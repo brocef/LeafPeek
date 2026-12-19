@@ -27,6 +27,19 @@ def test_the_table_is_sound():
     assert all(item.category in ("Equip", "Use", "Etc", "Setup", "Cash") for item in table)
 
 
+def test_several_items_share_a_name_only_when_their_ids_differ(tmp_path, monkeypatch):
+    """The shared-name item, criterion 7: what counts is the game's IDs, not the table's entries."""
+    entries = [(1, "Listed Twice", "Equip"), (1, "Listed Twice", "Equip"), (2, "In Two Categories", "Equip"), (2, "In Two Categories", "Etc"),
+               (3, "One", "Equip"), (4, "Two", "Equip"), (5, "Two", "Equip"), (6, "Hero's", "Equip"), (7, "Hero's", "Etc")]
+    (tmp_path / "items.json").write_text(json.dumps({"items": [
+        {"id": i, "name": name, "category": category, "sub_category": "", "cash": False} for i, name, category in entries]}), encoding="utf-8")
+    monkeypatch.setattr(items, "__file__", str(tmp_path / "items.py"))
+    index = items._index.__wrapped__()  # not through the cache, which keeps the game's own table for the other tests
+    monkeypatch.setattr(items, "_index", lambda: index)
+    assert [name for name in ("Listed Twice", "In Two Categories", "One", "Two", "Hero's", "Hero\u2019s", "Not There") if items.several(name)] == [
+        "Two", "Hero's", "Hero\u2019s"]
+
+
 @pytest.mark.parametrize("shown, category, expected", [
     ("Charm of the U...", "Etc", 4000020), ("Charm of the Undead", "Etc", 4000020), ("Charm of the U...", "Use", None),
     ("Charm of...", "Etc", 4000020), ("Ch...", "Etc", None)])

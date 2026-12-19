@@ -103,6 +103,12 @@ def named(name: str, among: Collection[str] | None = None) -> Item | None:
     return found[0] if len(found) == 1 else None
 
 
+def several(name: str) -> bool:
+    """Whether more than one of the game's items has this full name, in any category and the Cash Shop's included, so that a list
+    that shows only names does not say which it is. Items are counted by ID: one entered twice is one item."""
+    return len({i for item in _index().by_name.get(straight(name), ()) for i in item.ids}) > 1
+
+
 def names(category: str) -> tuple[str, ...]:
     """Every name of the category as the table writes it, sorted as readings have them (with straight apostrophes)."""
     index = _index()

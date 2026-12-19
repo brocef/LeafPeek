@@ -72,8 +72,8 @@ def low(store: Store, name: str, now: float, leave_out: str | None = None, days:
     that had the item, over `days`, with `leave_out`'s shop left out. The price at position floor((n - 1) / 4) of the n shops'
     prices, sorted from 0: the lowest for 3 or 4 shops, leaving out the single lowest from 5 shops and the lowest two from 9,
     so one misread or joke listing does not make it. No ten-times rule, which would leave the clean ones out when most are
-    scrolled, and no sales (a sale of a name is as mixed as a listing). None below `ENOUGH_SHOPS` shops. The scrolled-item
-    price item's spec, decision 6."""
+    scrolled, and no sales (a sale of a name is as mixed as a listing). None below `ENOUGH_SHOPS` shops. It cannot tell apart
+    different items of one name, so `verdict.judge` does not ask it for those. The scrolled-item price item's spec, decision 6."""
     shops: dict[str, float] = {}
     for row in _newest_by_shop(store.listings(name, now - days * DAY), leave_out):
         shops[row["seller"]] = min(shops.get(row["seller"], row["each"]), row["each"])

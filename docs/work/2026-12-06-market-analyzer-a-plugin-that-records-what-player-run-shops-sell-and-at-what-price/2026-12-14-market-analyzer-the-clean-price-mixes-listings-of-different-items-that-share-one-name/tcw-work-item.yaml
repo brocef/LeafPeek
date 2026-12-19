@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: 'Market Analyzer: the clean price mixes listings of different items that share
   one name'
-stage: request
+stage: implement
 priority: low
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price

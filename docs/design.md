@@ -1876,7 +1876,10 @@ it is from that cost; the panel says the same in words, with a range for how a c
 section 11). A price far above the cost is a bad deal; one below it is never called a good deal, since every known error in
 the cost raises it. Every price is the Market Analyzer's own from its scans over the look-back: a scroll's usual price, and
 for the clean item the lower quartile of the shops' newest listings, since shop rows do not show stats and listings of one
-name mix clean and scrolled items. A missing price gives no figure and is named. The description is paired with the shop
+name mix clean and scrolled items. A missing price gives no figure and is named. A name that several of the game's items share
+(18 names of equipment: Blue Moon is a top and an earring, Dark Shadow has a male and a female version, Lollipop is also a Cash
+Shop item) gives no figure either, and the reason is said, since a shop row does not say which of them it is and the clean price
+could be another item's (decided 2026-12-19; `items.several`, which counts game IDs). The description is paired with the shop
 row under the mouse at both points the mouse can be on (with and without a line naming the item's maker above the name,
 which the reader does not read), and a price is given only when they agree; a box at the picture's edge, a point near a row
 boundary beside a row of the same name or an unread one, a sold row of the name, and a remembered row unless the scroll bar

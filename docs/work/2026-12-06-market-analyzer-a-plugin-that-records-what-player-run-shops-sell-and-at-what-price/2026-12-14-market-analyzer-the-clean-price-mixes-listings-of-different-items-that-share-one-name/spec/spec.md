@@ -1,6 +1,8 @@
 # Spec: no cost to make for a piece of equipment whose name several items share
 
-Status: a recommendation. No code changes until it is accepted.
+**Decision (2026-12-19, by the orchestrator): rule a, for all 18 names,** the 11 male and female pairs and Hero's Gladius included.
+A wrong price shown as certain is worse than none, and nothing recorded shows that the two versions of a pair cost the same.
+Telling the listings apart by picture (b) is not built, leaving it to the other item (c) is not taken, and the store does not change.
 
 ## Capability changes
 
@@ -113,7 +115,8 @@ figure. The reason is: **"can't be priced, since several items share its name"**
 
 - It is decided from the item table, in one new function in `leafpeek/tables/items.py`. The equipment table alone would miss
   the six names shared with a Cash Shop or Etc item.
-- `judge` asks it just before it looks up the clean price, and answers with the existing `CannotMake`. The overlay (grey line),
+- It counts items, by their game IDs, not entries: an item listed twice in the table, also in two categories, is one item.
+- `judge` asks it before it looks up any price or works out any cost, so a shared name takes no more time than before. It answers with the existing `CannotMake`. The overlay (grey line),
   the panel and the command (exit code 1) already show that answer's reason, so none of them changes.
 - What is decided earlier stays: a clean item still says nothing, and stats that do not match still say so.
 - `--id` does not lift it, since the ID chooses the item and not its listings.
@@ -148,7 +151,9 @@ With listings of the item and of every scroll it needs in 3 shops:
 5. `leafpeek price "Blue Moon" --id 1032011 --stats Evasion+4` prints that reason and no cost, and exits with 1. Without `--id` it
    still lists the IDs and exits with 2.
 6. A clean Blue Moon earring still gives `Clean`.
-7. The design and the two capability records say the rule.
+7. An item listed twice with one ID, in one category or in two, is not "several items": it still gets a figure.
+8. For a shared name, `judge` looks up no price and starts no cost calculation.
+9. The design and the two capability records say the rule.
 
 Two existing tests expect Blue Moon's missing scroll prices to be named, and change with the rule:
 `test_blue_moon_needs_its_type` and `test_a_name_several_differing_items_share_needs_an_id`.

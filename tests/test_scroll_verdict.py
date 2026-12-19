@@ -8,6 +8,7 @@ import pytest
 from leafpeek.plugins.market_analyzer import verdict as v
 from leafpeek.plugins.market_analyzer.prices import Usual
 from leafpeek.plugins.market_analyzer.scrolling import Cost, Unreachable
+from leafpeek.tables import equipment, items
 
 PRICES = {"Overall Armor LUK Scroll: Greater": 49_000, "Overall Armor LUK Scroll: Intermediate": 675_700, "Overall Armor LUK Scroll: Lesser": 70_000,
           "Overall Armor DEX Scroll: Greater": 27_000, "Overall Armor DEX Scroll: Intermediate": 420_000, "Overall Armor DEX Scroll: Lesser": 65_000}
@@ -92,8 +93,71 @@ def test_blue_moon_needs_its_type():
     assert found == v.Unmatched(v.SEVERAL)
     assert v.sentence("Blue Moon", 2, found) == "Can't price Blue Moon: several items have this name"
     earring = v.judge("Blue Moon", None, "Earrings", 2, [("Magic Def.", 33, 0), ("Evasion", 7, 4)], 3, 1_000_000, scroll_price, clean_price, -10, 10)
-    assert isinstance(earring, v.Missing) and "Blue Moon" not in earring.names  # priced as the earring: only its scrolls are missing
-    assert all(name.startswith("Earring") for name in earring.names)
+    assert earring == v.CannotMake(v.SHARED_NAME)  # its type says which item it is, but not which the shops' listings are
+
+
+# The shared-name item (2026-12-14-market-analyzer-the-clean-price-mixes-listings-of-different-items-that-share-one-name)
+
+IDS: dict[str, set[int]] = {}  # every name's game IDs, over all categories
+for _item in items.table():
+    IDS.setdefault(_item.name, set()).update(_item.ids)
+SHARED = sorted(name for name, ids in IDS.items() if len(ids) > 1 and equipment.of(name))
+
+
+def scrolled_one(record, asked=None):
+    """The verdict on this piece of equipment with one scroll's stat added and every price known; `asked` gets each name looked up."""
+    def price(name):
+        if asked is not None:
+            asked.append(name)
+        return Usual(50_000, "listed by 3 shops")
+
+    scroll = next(s for s in equipment.scrolls_for(record.kind) if s.destroy == 0)
+    stats = [(stat, record.stats.get(stat, 0) + scroll.adds.get(stat, 0), scroll.adds.get(stat, 0)) for stat in {**record.stats, **scroll.adds}]
+    return v.judge(record.name, record.gender, None, 1, stats, record.slots - 1, 2_000_000, price, price, -10, 10, record=record)
+
+
+def test_the_shared_names_are_of_each_kind():
+    """Criterion 2: two different items, a male and a female version, a Cash Shop item beside it, and an item of another category."""
+    assert len(SHARED) == 18
+    assert {"Blue Moon", "Dark Shadow", "Red Cloth Vest", "Lollipop", "Black Cat Gloves", "Hero's Gladius"} <= set(SHARED)
+
+
+@pytest.mark.parametrize("name", SHARED)
+def test_equipment_whose_name_several_items_share_gets_no_figure(name):
+    """Criteria 1, 2 and 8: a shop row does not say which of the items it is, so no price is even looked up."""
+    for record in equipment.of(name):
+        asked = []
+        assert scrolled_one(record, asked) == v.CannotMake(v.SHARED_NAME)
+        assert asked == []
+
+
+def test_no_cost_is_worked_out_for_a_shared_name(monkeypatch):
+    def never(*_):
+        raise AssertionError("a cost was worked out")
+
+    monkeypatch.setattr(v.scrolling, "cost", never)
+    monkeypatch.setattr(v.scrolling, "reachable", never)
+    assert scrolled_one(equipment.by_id(1032011)) == v.CannotMake(v.SHARED_NAME)
+
+
+def test_a_shared_name_is_said_in_words():
+    found = scrolled_one(equipment.by_id(1032011))
+    assert " ".join(v.lines(found, 37)) == "Cost to make: can't be priced, since several items share its name"
+    assert v.sentence("Blue Moon", 1, found) == "Blue Moon (+1): can't be priced, since several items share its name."
+
+
+def test_a_clean_item_of_a_shared_name_is_still_clean():
+    _, clean_price = priced()
+    found = v.judge("Blue Moon", None, "Earrings", 0, [("Magic Def.", 33, 0), ("Evasion", 3, 0)], 5, 1_000_000, clean_price, clean_price, -10, 10)
+    assert found == v.Clean()
+
+
+def test_one_item_listed_twice_still_gets_a_figure(monkeypatch):
+    """Criterion 7, through `judge`: the Blue Avenger entered twice with its one ID."""
+    index = items._index()
+    twice = {**index.by_name, "Blue Avenger": index.by_name["Blue Avenger"] * 2}
+    monkeypatch.setattr(items, "_index", lambda: items._Index(index.by_key, twice, index.by_id, index.names))
+    assert isinstance(avenger(), v.Priced)
 
 
 def test_a_figure_out_of_reach_gives_the_lucky_end_alone():

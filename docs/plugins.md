@@ -15,6 +15,8 @@ game until "Fewer" closes it), and anything with no free place even so, or dragg
 
 `leafpeek price` takes the equipment's name and what its description shows as added, for example
 `leafpeek price "Blue Avenger" --stats LUK+10 DEX+3 --asking 3999999`; `leafpeek price --help` lists the rest.
+Neither it nor the Market Analyzer prices equipment whose name several of the game's items share (Blue Moon is a top and an earring),
+because a shop's list does not say which one is sold.
 
 Your own plugins go in `~/LeafPeekData/plugins`. Each plugin's files are in `plugin-data/<name>` in the data folder (`~/LeafPeekData` unless the core's `data_folder` setting names another), and its log is `logs/plugins/<name>.log` there (see "Logs" below).
 
