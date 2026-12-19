@@ -10,13 +10,14 @@ import cv2
 import numpy as np
 import pytest
 import fakes
-from chrome_like import LINED_UP, as_shown, each_way, starts, through_browser
+from chrome_like import LINED_UP, STARTS, analysed, as_shown, chrome_like, each_way, moved, starts, through_browser
 from kept_pictures import kept
 
 from leafpeek.builtin import inventory, shop, slots
 from leafpeek.engine.analysis import analyse
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES
+from leafpeek.engine.learning import name_learned
 from leafpeek.extend import PanelPlace
 from leafpeek.frames import data
 from leafpeek.tables import items
@@ -154,14 +155,57 @@ CONTENTS = {2: ("Mokbi Throwing Stars", "700"), 3: ("Red Potion", "63"), 7: ("Pu
 
 @starts
 def test_an_inventory_from_a_browser_is_read_in_full(start):
-    found = analyse(through_browser(with_items(CONTENTS), *start, seed=sum(start)), [inventory.EXTENSION], browser=True)["inventory"].value
+    found = analysed(through_browser(with_items(CONTENTS), *start, seed=sum(start)), [inventory.EXTENSION], start)[1]["inventory"].value
     assert found.tab == "use"
     read = {i: (s.name, str(s.count)) for i, s in enumerate(found.slots) if not s.empty}
-    lost = [i for i in CONTENTS if read.get(i) == (None, "None")]
-    assert {i: CONTENTS[i] if i in lost else said for i, said in read.items()} == CONTENTS
-    # Both a row and a column off, Pumpkin Pie is not named (2026-12-19; work item
-    # 2026-12-19-item-names-are-lost-when-a-browser-s-picture-starts-one-row-or-column-off-the-game-s-doubled-pixels).
-    assert len(lost) <= (1 if start == (1, 1) else 0)
+    assert read == CONTENTS
+
+
+@starts
+def test_the_engine_finds_the_start_and_names_every_item_there(tmp_path, monkeypatch, start):
+    """A whole double-size picture, the status bar included, as Chrome sends it. These items are not named in a picture that is off when they are
+    compared with the game's own colours."""
+    from test_learning import made, taught
+    from test_status_bar import EXTENSION as STATUS_BAR, doubled_over_a_map
+
+    contents = {3: ("Blood Avarice", None), 7: ("Forked Dagger", None), 8: ("Red Potion", "63")}
+    pixels = with_items(contents)
+    x, y = slot_at(14)
+    pixels[y:y + 32, x:x + 32] = made(1)
+    whole, (down, across), areas = doubled_over_a_map("level-42"), start, {}
+    whole[100:100 + 2 * 400, 200:200 + 2 * 400] = pixels[:400, :400].repeat(2, 0).repeat(2, 1)
+    used, nearest = [], items.nearest
+    monkeypatch.setattr(items, "nearest", lambda slot, learned=None, start=None: used.append(start) or nearest(slot, learned, start))
+    sent = chrome_like(moved(whole, down, across), noise=1.0)
+    readings = analyse(sent, [STATUS_BAR, inventory.EXTENSION], areas, browser=True)
+    assert (areas["inventory"].scale, areas["inventory"].down, areas["inventory"].across) == (2, down, across)
+    assert used and set(used) == {start}  # the very start: some items are named with a wrong one too
+    found = name_learned(sent, readings, areas, taught(tmp_path, (made(1), "Odd Leaf")))["inventory"].value.slots
+    assert {n: slot.name for n, slot in enumerate(found) if not slot.empty} == {3: "Blood Avarice", 7: "Forked Dagger", 8: "Red Potion", 14: "Odd Leaf"}
+
+
+def test_at_normal_size_a_browser_s_picture_has_no_start(tmp_path, monkeypatch):
+    from test_learning import made, taught
+
+    used, areas = [], {}
+    monkeypatch.setattr(items, "nearest", lambda slot, learned=None, start=None: used.append((learned is not None, start)))
+    pixels = through_browser(with_items(CONTENTS))  # near the game's colours, so that no fingerprint matches
+    readings = analyse(pixels, [inventory.EXTENSION], areas, browser=True)
+    name_learned(pixels, readings, areas, taught(tmp_path, (made(1), "Odd Leaf")))
+    assert set(used) == {(False, None), (True, None)}
+
+
+@pytest.mark.parametrize("start", STARTS[1:], ids=["row-off", "column-off", "both-off"])
+def test_the_mouse_over_part_of_an_item_is_weighed_against_its_picture_as_sent(start):
+    """Pet Food has the colours of the mouse pointer's hand, of which a picture that is off shows up to 24 pixels fewer. Compared with the game's own
+    colours, the hand over it would pass for the item's."""
+    pixels = with_items({12: ("Pet Food", None)})
+    x, y = slot_at(12)
+    names = []
+    for _ in range(2):
+        names.append(analysed(through_browser(pixels, *start), [inventory.EXTENSION], start)[1]["inventory"].value.slots[12].name)
+        pixels[y + 7:y + 12, x + 24:x + 29] = slots.HAND[0]
+    assert names == ["Pet Food", None]
 
 
 # Whether a slot without a name is covered (`Slot.covered`): True only with the pointer's hand found over it, False only in plain view.
@@ -257,16 +301,15 @@ def test_an_item_under_a_hand_of_a_form_never_recorded_is_not_said_to_be_in_plai
 @each_way
 def test_a_named_slot_and_an_empty_one_do_not_say_whether_they_are_covered(browser):
     pixels = with_items(CONTENTS)
-    found = analyse(as_shown(pixels, browser), [inventory.EXTENSION], browser=bool(browser))["inventory"].value.slots
+    found = read_each_way(pixels, browser).slots
     assert found[3].name and found[0].empty and all(slot.covered is None for slot in found if slot.name or slot.empty)
-    assert all(slot.name or slot.empty for slot in found) or browser == (1, 1)  # there one is not named (the test above)
+    assert all(slot.name or slot.empty for slot in found)
 
 
 LEARNED = Path(__file__).parent / "fixtures" / "browser-learned"  # real slots as Chrome on Windows sent them, and learned pictures (crops.json)
 
 
 def test_real_slots_from_chrome_on_windows_are_named_by_learned_pictures():
-    from leafpeek.engine.learning import name_learned
     from leafpeek.tables.seen import LearnedPictures
 
     pixels = window({})
@@ -317,10 +360,15 @@ def pointed(pixels, number, at=(100, 50)):
     return pixels
 
 
+def read_each_way(pixels, browser):
+    """The inventory of the pixels themselves, or of the picture a browser sends that begins there (`each_way`)."""
+    readings = analysed(through_browser(pixels, *browser), [inventory.EXTENSION], browser)[1] if browser else analyse(pixels, [inventory.EXTENSION])
+    return readings["inventory"].value
+
+
 @each_way
 def test_a_count_under_the_pointer_is_not_read_short(browser):
-    pixels = pointed(with_items({21: ("Blue Potion", "150")}), 21)
-    found = analyse(as_shown(pixels, browser), [inventory.EXTENSION], browser=bool(browser))["inventory"].value
+    found = read_each_way(pointed(with_items({21: ("Blue Potion", "150")}), 21), browser)
     assert found.slots[21].count is None
 
 
@@ -349,11 +397,12 @@ SHORT = [("closed", 103, 141), ("closed", 104, 140), ("closed", 104, 141), ("clo
 def test_a_count_whose_next_digit_the_hand_hides_is_never_read_short(browser):
     """Through the reader, which finds the hand itself."""
     clean = with_items(SWEEP)
-    truth = [s.count for s in analyse(as_shown(clean, browser), [inventory.EXTENSION], browser=bool(browser))["inventory"].value.slots]
+    truth = [s.count for s in read_each_way(clean, browser).slots]
+    assert truth.count(None) == 30 - len(SWEEP)
     for form, x, y in SHORT:
         colours, where = fakes.hand(form)
         pixels = fakes.pasted(clean, colours, where, y, x)
-        found = analyse(as_shown(pixels, browser), [inventory.EXTENSION], browser=bool(browser))["inventory"].value
+        found = read_each_way(pixels, browser)
         assert all(s.count in (None, t) for s, t in zip(found.slots, truth)), (form, x, y, [(s.count, t) for s, t in zip(found.slots, truth) if s.count not in (None, t)])
 
 

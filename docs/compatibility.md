@@ -194,7 +194,7 @@ more). **1× interface**: the interface at its normal size.
 | Reader | 1× interface | 2× interface | Note | Evidence |
 |---|---|---|---|---|
 | Status bar | Supported | Supported | Name and job are read too, shown with two shares at 1× from one character. | [status bar][cap-bar], [name and job][b-namejob], [test_browser_names.py][t-browser-names] |
-| Inventory | Not supported | Supported | `browser-app` also names the items that `leafpeek run` learned on the same computer. Items on cooldown are named too, as far as simulated pictures show; none was recorded from a real browser yet ([task][task-cooldown]). | [inventory][cap-inventory], [test_browser_recordings.py][t-browser], [test_inventory.py][t-inventory], [test_browser_cooldown.py][t-cooldown], [normal size][b-normal-shops] |
+| Inventory | Not supported | Supported | `browser-app` also names the items that `leafpeek run` learned on the same computer. Items on cooldown are named too, as far as simulated pictures show; none was recorded from a real browser yet ([task][task-cooldown]). Items are named also when the picture starts a row or a column off the browser's blocks of colour; one real picture a row off shows it, and a column off only simulated pictures do. | [inventory][cap-inventory], [test_browser_recordings.py][t-browser], [test_inventory.py][t-inventory], [test_browser_cooldown.py][t-cooldown], [normal size][b-normal-shops] |
 | NPC shops | Not supported | Supported | The row selected in the shop's own list, whose text is white, is left unread. | [shops][cap-shops], [normal size][b-normal-shops] |
 | Player shops | Not supported | Not supported | | [player shops][cap-player-shops] |
 | Item names in descriptions | Untested | Untested | | [item descriptions][cap-descriptions] |

@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+title: 'Player shops: read the scroll bar when its thumb is in sight though something
+  covers the rest, and know a list too short to scroll'
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price

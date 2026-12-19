@@ -15,7 +15,7 @@ from leafpeek.builtin.shop import digits
 from leafpeek.engine.colours import snapped
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES
-from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, from_browser
+from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, _frame, from_browser
 from leafpeek.tables import items
 
 if TYPE_CHECKING:
@@ -82,23 +82,24 @@ def under_hand(picture: np.ndarray, kept: np.ndarray) -> bool:
     return slots.hand_pixels(picture[part]) - slots.hand_pixels(kept[part]) >= slots.HIDES
 
 
-def nearest(picture: np.ndarray, learned: LearnedPictures | None = None) -> tuple[tuple[str, np.ndarray] | None, int | None]:
+def nearest(picture: np.ndarray, learned: LearnedPictures | None = None, start: items.Start | None = None) -> tuple[tuple[str, np.ndarray] | None, int | None]:
     """For a slot of a browser's picture: the item picture it is clearly nearest to (`items.nearest`, or under a cooldown's band
-    `items.nearest_cooled`), or None; and the row the band begins at, or None. Without regard to the mouse (`under_hand`)."""
+    `items.nearest_cooled`), or None; and the row the band begins at, or None. Without regard to the mouse (`under_hand`).
+    `start`: where the doubled interface begins, None when that is not known."""
     top = slots.cooldown_top(picture)
-    found = items.nearest(picture, learned)
+    found = items.nearest(picture, learned, start)
     if found is None and top is not None:
-        found = items.nearest_cooled(picture, top, learned)
+        found = items.nearest_cooled(picture, top, learned, start)
     return found, top
 
 
-def _slot(picture: np.ndarray, tab: str | None, hand: np.ndarray | None = None) -> Slot:
-    """`hand`: where the pointer's hand is over the slot (`slots.count`)."""
+def _slot(picture: np.ndarray, tab: str | None, hand: np.ndarray | None = None, start: items.Start | None = None) -> Slot:
+    """`hand`: where the pointer's hand is over the slot (`slots.count`). `start`: as for `nearest`."""
     if slots.is_empty(picture):
         return Slot(empty=True)
     known, cooldown = items.pictured(slots.fingerprint(picture)), None
     if known is None and from_browser():
-        found, cooldown = nearest(picture)
+        found, cooldown = nearest(picture, start=start)
         if found and not under_hand(picture, found[1]):
             known = items.pictured(found[0])
     elif known is None and (cooldown := slots.cooldown_top(picture)) is not None:
@@ -147,9 +148,11 @@ class InventoryReader(Reader):
         places = [(FIRST[0] + c * PITCH[0], FIRST[1] + r * PITCH[1]) for r in range(ROWS) for c in range(COLUMNS)]
         tab = _tab(area)
         over = pointer.hand_over(area)  # once for the window; each slot gets its part
+        frame = _frame()
+        start = None if frame is None else frame.start
         found = []
         for x, y in places:
-            slot = _slot(area[y:y + slots.SIZE, x:x + slots.SIZE], tab, None if over is None else over[y:y + slots.SIZE, x:x + slots.SIZE])
+            slot = _slot(area[y:y + slots.SIZE, x:x + slots.SIZE], tab, None if over is None else over[y:y + slots.SIZE, x:x + slots.SIZE], start)
             found.append(replace(slot, place=(x, y, slots.SIZE, slots.SIZE)) if slot.name or slot.empty else unnamed(area, x, y, over))
         return {"inventory": Reading.of(Inventory(tab, tuple(found), _mesos(area)))}
 
