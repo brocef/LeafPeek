@@ -120,9 +120,6 @@ TEXT_GAP = 7
 TRACK = (204, 168, 25, 211)  # the scroll bar between its arrows: x, y, width, height; its thumb is the same width
 SCROLL_END = TRACK[3] - 25  # 186: the thumb's top at the bottom of the track (the thumb is 25 high)
 ARROWS, ARROW = (154, 380), 13  # the tops of the upper and the lower arrow, as wide as the track and at its x, and their height
-# Whether the picture of the grey arrows was cut from an own capture. LeafPeek's own capture is compared exactly, so it knows a list too short
-# to scroll only then. The picture here was worked out from Chrome's on Windows, at most 4 of 255 away from them.
-GREY_IS_EXACT = False
 FOR_SALE, SOLD = ((0, 0, 0), (227, 217, 205)), ((187, 187, 187), (248, 245, 242))  # ink and background, as blue, green, red
 
 # In a browser's pictures (`from_browser`), measured on 495 of Chrome's from Windows and on recorded windows sent as Chrome sends them
@@ -228,7 +225,8 @@ def _bar() -> tuple[np.ndarray, np.ndarray]:
 
 @cache
 def _arrows() -> tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]:
-    """The upper and the lower arrow of a list that can scroll (blue, cut from capture-20261208-123008), then those of one that cannot (grey)."""
+    """The upper and the lower arrow of a list that can scroll (blue, cut from capture-20261208-123008), then those of one that cannot (grey,
+    equal to the pieces cut from own captures on Windows, `tests/fixtures/windows/shop-bar-arrow-*-grey.png`)."""
     blue, grey = (pictures.read(str(TEMPLATES / name)) for name in ("player-shop-arrows.png", "player-shop-arrows-grey.png"))
     return (blue[:ARROW], blue[ARROW:]), (grey[:ARROW], grey[ARROW:])
 
@@ -243,8 +241,6 @@ def _lines_like(part: np.ndarray, drawn: np.ndarray, near: int = NEAR_BAR, light
 
 def _arrow_in_sight(window: np.ndarray, grey: bool) -> bool:
     """Whether either arrow of the scroll bar is whole and has this colour."""
-    if grey and not (GREY_IS_EXACT or from_browser()):
-        return False
     left, width = TRACK[0], TRACK[2]
     return any(bool(_lines_like(window[top:top + ARROW, left:left + width], drawn, NEAR_ARROW, NEAR_ARROW_LIGHT).all())
                for top, drawn in zip(ARROWS, _arrows()[grey]))

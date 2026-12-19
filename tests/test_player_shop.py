@@ -4,6 +4,7 @@ folder, so these tests read them only where they are, and never write a seller's
 from __future__ import annotations
 
 from dataclasses import asdict
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -247,12 +248,6 @@ def _bar_window(*thumbs, arrows=(None, None)):
 BLUE, GREY = ("blue", "blue"), ("grey", "grey")
 
 
-@pytest.fixture
-def grey_known(monkeypatch):
-    """The grey arrows taken as known exactly, whether or not they were cut from an own capture yet."""
-    monkeypatch.setattr(player_shop, "GREY_IS_EXACT", True)
-
-
 def _over_lines(window, first, last, colour=(40, 200, 40)):
     """Something over these lines of the bar, counted from the track's top."""
     left, top, width = player_shop.TRACK[:3]
@@ -280,7 +275,7 @@ def test_a_whole_thumb_is_read_whatever_covers_the_rest(at, arrows):
 
 @pytest.mark.parametrize("change", ["two thumbs", "a pixel changed", "its first line covered", "its last line covered", "no arrow in sight", "a grey arrow",
                                     "an empty track", "a covered track"])
-def test_a_doubtful_bar_gives_no_position(change, grey_known):
+def test_a_doubtful_bar_gives_no_position(change):
     """Criterion 4. The lines 130 to 150 are covered in every one, so that today's rule for a free track decides none."""
     window = {"two thumbs": lambda: _bar_window(0, 93, arrows=BLUE),
               "a pixel changed": lambda: _bar_window(93, arrows=BLUE),
@@ -306,7 +301,7 @@ def _six(window, rows):
 
 @pytest.mark.parametrize("rows", [0, 2, 6])
 @pytest.mark.parametrize("arrows", [GREY, ("grey", None), (None, "grey")])
-def test_a_list_too_short_to_scroll_shows_its_start_and_its_end(rows, arrows, grey_known):
+def test_a_list_too_short_to_scroll_shows_its_start_and_its_end(rows, arrows):
     """Criterion 5. Exactly six rows are such a list too. One grey arrow is enough, with part of the track covered."""
     for covered in (False, True):
         window = _six(_bar_window(arrows=arrows), rows)
@@ -317,14 +312,15 @@ def test_a_list_too_short_to_scroll_shows_its_start_and_its_end(rows, arrows, gr
 
 
 @pytest.mark.parametrize("arrows", [(None, None), ("grey", "blue"), ("blue", "grey"), ("blue", None)])
-def test_an_empty_track_is_no_short_list_without_its_grey_arrows(arrows, grey_known):
+def test_an_empty_track_is_no_short_list_without_its_grey_arrows(arrows):
     assert _bar(_bar_window(arrows=arrows)) == (None, None, None)
 
 
-def test_an_own_capture_never_calls_a_list_short_by_arrows_known_only_from_a_browser(monkeypatch):
-    monkeypatch.setattr(player_shop, "GREY_IS_EXACT", False)
-    assert _bar(_bar_window(arrows=GREY)) == (None, None, None)
-    assert _bar(_over_lines(_bar_window(93, arrows=BLUE), 0, 20)) == (False, False, 93)  # the thumb is read all the same
+def test_the_grey_arrows_are_the_ones_the_game_draws():
+    """Cut from LeafPeek's own captures on Windows; every pixel is equal, so an own capture knows a short list by them."""
+    for name, arrow in zip(("up", "down"), player_shop._arrows()[1]):
+        cut = cv2.imread(str(Path(__file__).parent / "fixtures" / "windows" / f"shop-bar-arrow-{name}-grey.png"))
+        assert cut.shape == arrow.shape and (cut == arrow).all()
 
 
 def test_the_blue_arrows_are_the_ones_the_game_draws():
