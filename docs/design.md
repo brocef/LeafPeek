@@ -1430,13 +1430,31 @@ anything being announced, and returns to alive without `revived`.
 
 `Gains` tells each EXP, party bonus, meso and item message once (`exp_received`, `mesos_gained`, `item_gained`). The reader gives the lines on screen, newest first, as the value
 `gain_lines`. It changes in nearly every frame, so it is marked as not announced (`ValueDefinition.announced`): helpers and snapshots see it, and no `value_changed` is sent. The helper works
-out how far the stack of lines moved since the last observation. Messages under another window are missed. An item's name is never guessed, so about one item message in ten is missed on busy backgrounds. A name that the item table does not have, whole or shortened, is a misreading (for example the end of a name whose beginning was not found): it is told as `item_not_in_table`, never as `item_gained`. The reader also gives `gain_unread`, the places of fresh lines that end in a bracket, as every message it reads does, but could not be read; `leafpeek run` saves a picture of the message area alone for each `item_not_in_table`, and for unread lines at most once a minute, in `~/LeafPeekData/debug`. At most `debug_pictures_kept` debug pictures (100 unless changed) are kept: after each picture, and when `leafpeek run` starts, the oldest by the time in its name is deleted (its `.png` and its `.json`), at most 10 at a time; a picture moved into a folder inside `debug`, a renamed one, and a `.png` or `.json` without its partner are never deleted (`leafpeek/frames/keeping.py`). An item line is read only when 8 empty columns lie before its first ink inside the message area: a longer line could go on left of the area, and if the area's edge fell inside a word space, its last words would be read as the whole name. In every item line seen, the first ink is at column 93 or later of the area.
+out how far the stack of lines moved since the last observation. Messages under another window are missed. An item's name is never guessed, so about one item message in twenty is missed on busy backgrounds. A name that the item table does not have, whole or shortened, is a misreading (for example the end of a name whose beginning was not found): it is told as `item_not_in_table`, never as `item_gained`. The reader also gives `gain_unread`, the places of fresh lines that end in a bracket, as every message it reads does, but could not be read; `leafpeek run` saves a picture of the message area alone for each `item_not_in_table`, and for unread lines at most once a minute, in `~/LeafPeekData/debug`. At most `debug_pictures_kept` debug pictures (100 unless changed) are kept: after each picture, and when `leafpeek run` starts, the oldest by the time in its name is deleted (its `.png` and its `.json`), at most 10 at a time; a picture moved into a folder inside `debug`, a renamed one, and a `.png` or `.json` without its partner are never deleted (`leafpeek/frames/keeping.py`). An item line is read only when 8 empty columns lie before its first ink inside the message area: a longer line could go on left of the area, and if the area's edge fell inside a word space, its last words would be read as the whole name. In every item line seen, the first ink is at column 93 or later of the area.
 
 Something bright behind a letter can make it look like another: with the gap below an i's dot lit up, "Orange Potion" reads as "Orange
 Potlon". Light only adds ink, so the font itself says which letters can be changed into which (`Font.lit_from`). A name that no item has
 is put right only when the added ink lacks the shadow that real ink casts, at most 3 pixels were added, and exactly one known name
 results. Otherwise it keeps the name read, so that an item the tables lack is still told as `item_not_in_table`. A name the tables have is
 never changed.
+
+**An item the tables have is told at its first reading.** One message in six is read in one picture only, mostly because something bright
+moves behind it. So the reader must not hand on a doubtful line: a line with a known name counts as not read when it could really say
+something else (`gain_messages._doubtful`). It could, when
+
+- a letter of the name or a digit of the count lacks the shadow of ink that light could have added, such as an 8 made from a 3;
+- a shortened name is not as wide as the game cuts names (70 to 105 columns with its dots); or
+- a longer name that ends with a space and this one can be there, because at least half of the edge of its extra letters is brighter than
+  the pixel where its shadow would be.
+
+The last two are about names that lose their beginning. The strength is taken from the last bracket. Over bright ground it comes out too
+high, and letters on darker ground further left are then too dark to be ink: "Blue Snail Shell" was read "Snail Shell" in lines drawn over
+recorded ground. Two equal readings do not prevent this, since the ground stays the same while the character stands still. A strength of 0.95,
+which was enough for one reading before, does not either, as it is the strength that is wrong. An item the tables lack is told after two equal
+readings at every strength (work item 2026-12-19 on an item read only once).
+
+Three limits stay. Below strength 0.58 a shadow can be as bright as ink, so light behind a letter is found there only over clearly bright
+ground. A longer name that the tables lack cannot be looked for. A beginning under a window or the mouse pointer leaves no trace.
 
 To follow the stack, `Gains` must say whether a line is the one it saw before. Two item lines can be one message only when their count is
 the same and their names are alike (`gain_messages.alike`): equal, one a shortened form of the other, or, when the tables lack one of
@@ -1451,8 +1469,8 @@ fitting itself (a drawn 3 also fits an 8, so fitting alone cannot choose), then 
 must fit (its ink bright and its shadow there), beginning where letters begin with nothing letter-like in the 8 columns left of it; a shorter name is not read when a longer one that ends with it could be
 there with its beginning hidden. When several forms fit, the line is read as the whole name if each of them can only be that one item, by the rule that
 names a shortened name (`items.identify`): the dots of "Blue Seraph..." lie inside the "is" of "Blue Seraphis". "Bloody Mant..." can also be
-Bloody Mantis Pants, so Bloody Mantis stays unread (work item 2026-12-18 on a name's own shortened form). Such a line is marked `drawn`, and `Gains` believes it at once, since it is a whole known name or
-nothing and the share sends only about two pictures a second (work item 2026-12-18 on gain messages from a browser's pictures). This needs the
+Bloody Mantis Pants, so Bloody Mantis stays unread (work item 2026-12-18 on a name's own shortened form). Such a line is marked `drawn`. `Gains` tells it at once, as every
+known name; that matters most here, as the share sends only about two pictures a second (work item 2026-12-18 on gain messages from a browser's pictures). This needs the
 Windows letters for a browser on Windows, which `font_set: auto` gives (section 9).
 
 Lines read exactly as in the last picture, with one read at least, are taken as the same moment of the game: `Gains` tells nothing
@@ -1462,11 +1480,11 @@ seconds later (work item 2026-12-18, the same picture sent again). Different pic
 in the kept browser pictures or the recordings.
 
 The time of `mesos_gained` and `item_gained` is that of the picture in which the message was told, not when it appeared. In the recordings
-all mesos in view were told in their first picture, and items within 0.35 seconds in 95 of 100 cases and 1.04 seconds at most, since a name
-below `SURE` is believed when read twice. A covered message is told when it is uncovered, up to about 4 seconds after it appeared. So the
-Progression Tracker can count a gain from the last moments before Start or Resume: 69 in 3,233 made-up clicks, up to 0.7 seconds back, and up
-to 3.7 seconds back with the messages covered. The same limit the other way round: an item read once before Pause or End and again after it is
-left out. There is no rule against this, because messages fade at different rates and some start at half strength, so a rule by strength lost
+all mesos in view were told in their first picture, and 97 of 100 items too; the latest item was told after 1.03 seconds, when its name could
+first be read. A covered message is told when it is uncovered, up to about 4 seconds after it appeared. So the
+Progression Tracker can count a gain from the last moments before Start or Resume: 13 gains in 3,233 made-up clicks, up to 0.7 seconds back, and up
+to 3.7 seconds back with the messages covered (71 gains while an item needed two readings). An item read once before Pause or End is told then,
+and is no longer left out. There is no rule against this, because messages fade at different rates and some start at half strength, so a rule by strength lost
 real gains (work item 2026-12-19 on gain messages from a pause, which also has the numbers of a rule for items that was not built).
 
 

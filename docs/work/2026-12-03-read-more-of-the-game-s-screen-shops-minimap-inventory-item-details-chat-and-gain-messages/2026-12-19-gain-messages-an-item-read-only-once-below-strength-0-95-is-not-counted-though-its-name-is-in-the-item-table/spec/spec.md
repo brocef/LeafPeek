@@ -24,7 +24,9 @@ On all 86 recordings (7,028 pictures, 489 readings of item lines) 126 items are 
 ### The 27, by eye
 
 - **All 27 are right,** the name and the count. Every count is 1.
-- **Each is a message of its own.** The two pictures before each were looked at as well: none had been told before.
+- **26 are messages of their own.** The two pictures before each were looked at as well: none had been told before.
+- **One is not** (corrected while building). A "Lupin's Banana" was read in two pictures, but the helper took the second reading for a new
+  message, and today's rule then told it a picture later. So the recordings hold 152 readable item messages, not 153, and 26 are lost.
 - **Strength:** 0.459 to 0.949.
 
 Why there was no second reading:
@@ -83,7 +85,10 @@ end a longer name. In none of them is any of the longer name's beginning there.
 
 ### Can one message be told twice, or two as one?
 
-On the recordings, believing at once tells no message twice and changes no EXP and no mesos.
+On the recordings, believing at once changes no EXP and no mesos. It tells one item twice (corrected while building; this said none): the
+"Lupin's Banana" above. A fading mesos line looked a little brighter than in the picture before (0.557, then 0.588), so `_moved` took all
+four lines for new ones. The mesos and the two EXP messages there are counted twice today already. The fault is in following the stack, not
+in this rule, and needs an item of its own.
 
 But a wrong first reading costs more than a missing one. `_same` (used at `gains.py:121`) takes a line with another count or another known
 name for a new message. To measure this, each of the 489 readings was replaced by a wrong one, one at a time:
@@ -151,8 +156,10 @@ All are equipment, and light has to add 3 pixels to the first:
 They are made in the reader, on a name that the tables have, at every strength:
 
 1. **Lit letters.** Every letter of the name and digit of the count that light could have made (`Font.lit_from`) must have its shadow. The
-   limit is the one `_put_right` uses: 30 brighter than a shadow can be (`NO_SHADOW`). Right recorded readings are over by 8 at most. A
-   name that was put right is checked as the name it was put right to.
+   limit is the one `_put_right` uses: 30 brighter than a shadow can be (`NO_SHADOW`). Right recorded readings are over by 8 at most. The
+   letters of a name that was put right are not asked about again, only its count: putting right has already shown that it is the only
+   known name that fits. (Corrected while building: the same light often lies beside the letter that was put right, and would have
+   refused it.)
 2. **A shortened name must be as wide as the game cuts it.** `items.known` accepts any beginning before the "...", so "C..." is a known name
    today. The reader for a browser's pictures already asks for 70 to 105 columns (`SHORT`). The recorded ones are 91 to 96.
 3. **No longer name can be there.** When a longer name of the category ends with a space and the name read, its extra letters are drawn
@@ -183,7 +190,8 @@ within 0.35 seconds in 95 of 100 cases", and the item read once before Pause and
 
 On the recordings (a measurement, reported in the implement round):
 
-1. 153 items are told: the 126 of today and the 27 listed. EXP stays 11,332 and mesos 7,196.
+1. 153 items are told: the 126 of today and the 27 listed, one of them a second time (see "Can one message be told twice"). EXP stays 11,332 and
+   mesos 7,196.
 2. All 489 item readings are the same as before.
 3. The events from the recordings as a browser would send them are the same as before.
 

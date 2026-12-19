@@ -10,10 +10,17 @@ Gaps: 'Only with UI Size Ideal or an unenlarged interface, and only the messages
   shadow is missing and exactly one item fits; otherwise it is told as read. Two different
   items with the same count, picked up one after the other, are two messages; two items
   whose shortened names are the same can still be taken for one while a line is out of
-  sight. An item''s name below strength 0.95 is believed only when it was read twice, so
-  a message read once is not told. A name the table has both with an
-  I and with an l in the same place would not be read (none does today). About one item message in ten is
-  missed, when something bright or moving is behind the name. An item message whose
+  sight. From LeafPeek''s own capture an item the table has is told at its first reading, and a line that could really say
+  something else is not read: when a letter of the name or a digit of the count lacks the shadow that ink casts, when a
+  shortened name is narrower or wider than the game cuts names, or when a longer name that ends with the one read can be
+  there. Three limits stay. Below strength 0.58 a shadow can be as bright as ink, so a letter or digit made by something
+  bright behind it (a 3 looking like an 8) is found there only over clearly bright ground. A longer name that the item table
+  lacks cannot be looked for, so one that loses its beginning over bright ground would be counted as the shorter item. A
+  name whose beginning lies under a window or the mouse pointer can be counted as the shorter item too. An item the table
+  lacks is told after two equal readings. A name the table has both with an
+  I and with an l in the same place would not be read (none does today). About one item message in twenty is
+  missed, when something bright or moving is behind the name. When something bright passes behind the messages, they can all be
+  taken for new ones and told again; in the recordings this happened to one item. An item message whose
   first ink is within 8 columns of the message area''s left edge is not read, as its
   first words could be cut off there at a word space; in every one seen the first
   ink is at column 93 or later. On Windows (the windows font set) EXP, meso and item
