@@ -415,3 +415,82 @@ def test_an_identity_check_during_a_stand_still_changes_nothing():
     before = (list(helper._lines), helper._time)
     told = s.running.run(s.time, [])
     assert [e for e in told if e.kind in KINDS] == [] and (list(helper._lines), helper._time) == before
+
+
+# How fast the lines fade (the item on messages told twice). The strengths are from the recordings named, and the stack's newest line comes first.
+
+def _fading(speed, line=EXP, pictures=4, seconds=0.25):
+    """A screen on which one line has been told and fades by `speed` a second, so that the helper knows the speed."""
+    s = Screen()
+    s.frame()
+    for i in range(pictures):
+        s.lines_at((line, 0.98 - speed * seconds * i), seconds=seconds)
+    s.events.clear()
+    return s
+
+
+def test_a_weak_line_that_looks_brighter_is_not_told_again():
+    """`auto-new-level-digit-20261206-003202` at 7.42 s: 39 EXP were counted twice."""
+    s = Screen()
+    s.frame()
+    exp = GainLine("exp", 39)
+    assert s.lines_at((exp, 0.969), seconds=0.33) == [(39, False)]
+    for strength in (0.906, 0.849, 0.796, 0.745, 0.686, 0.643, 0.580, 0.635, 0.596):
+        assert s.lines_at((exp, strength), seconds=0.34) == []
+
+
+def test_four_lines_of_which_one_looks_brighter_are_not_told_again():
+    """`auto-level-up-20261206-012118` at 1.05 s: an item, the mesos and two EXP messages were counted again."""
+    s, banana, exp, mesos = Screen(), GainLine("item", 1, "Lupin's Banana", "Etc"), GainLine("exp", 75), GainLine("mesos", 72)
+    s.lines_at((exp, 0.945), (exp, 0.835), (mesos, 0.702), seconds=0.35)
+    assert len(s.lines_at((banana, 0.98), (exp, 0.882), (exp, 0.729), (mesos, 0.569), seconds=0.35)) == 1
+    assert s.lines_at((banana, 0.949), (exp, 0.863), (exp, 0.725), (mesos, 0.557), seconds=0.35) == []
+    assert s.lines_at((banana, 0.898), (exp, 0.808), (exp, 0.698), (mesos, 0.588), seconds=0.35) == []
+
+
+def test_equal_lines_that_stop_fading_in_fast_play_are_new():
+    """`party-exp-missed` at 15.15 s: the pair before could not be read over bright ground, and 14 EXP were lost."""
+    party, exp, before = GainLine("party_exp", 3), GainLine("exp", 11), GainLine("exp", 20)
+    s = _fading(0.75, before)
+    assert s.lines_at((party, 0.847), (exp, 0.820)) == [(11, False), (3, True)]
+    assert s.lines_at((party, 0.855), (exp, 0.831)) == [(11, False), (3, True)]
+
+
+def test_equal_lines_that_hardly_fade_in_slow_play_are_not_new():
+    s = _fading(0.15, GainLine("exp", 20))
+    assert len(s.lines_at((PARTY, 0.847), (EXP, 0.820))) == 2
+    assert s.lines_at((PARTY, 0.845), (EXP, 0.818)) == []
+
+
+def test_six_different_lines_that_hardly_fade_for_one_picture_are_not_told_again():
+    """`gameplay-2026-12-03` at 105.65 s: the game stood nearly still for a moment."""
+    six = (GainLine("party_exp", 3), GainLine("exp", 9), GainLine("party_exp", 5), GainLine("exp", 17), GainLine("mesos", 45), POTION)
+    s = Screen()
+    s.frame()
+    assert len(s.lines_at(*((line, 0.949) for line in six))) == 6
+    assert s.lines_at(*((line, 0.780) for line in six)) == []
+    assert s.lines_at(*((line, 0.765) for line in six), seconds=0.33) == []
+
+
+def test_a_new_line_may_have_faded_by_more_than_one_in_a_second():
+    """`auto-level-up-20261205-121803` at 5.35 s: a new pair at 0.569 and 0.592 was lost."""
+    eight, seven = GainLine("exp", 8), GainLine("exp", 7)
+    s = Screen()
+    s.frame()
+    assert len(s.lines_at((PARTY, 0.769), (eight, 0.796), (PARTY, 0.698), (eight, 0.706), (MESOS, 0.702), (GainLine("party_exp", 5), 0.612), seconds=0.35)) == 6
+    assert s.lines_at((PARTY, 0.569), (seven, 0.592), seconds=0.34) == [(7, False), (2, True)]
+
+
+def test_a_strong_line_that_looks_brighter_is_a_new_one():
+    """Three equal messages, the third just come: the line below it faded as it should, so only the newest line's strength shows that it is new."""
+    s = _fading(0.8, GainLine("exp", 20))
+    assert s.lines_at((EXP, 0.800), (EXP, 0.700)) == [(EXP.amount, False)] * 2
+    assert s.lines_at((EXP, 0.835), (EXP, 0.600)) == [(EXP.amount, False)]
+
+
+def test_a_stint_that_starts_forgets_how_fast_the_lines_faded():
+    helper = next(h for h in _fading(0.75).running._helpers if isinstance(h, Gains))
+    fresh = Gains()
+    assert helper._speed != fresh._speed
+    helper._start()
+    assert helper._speed == fresh._speed

@@ -5,16 +5,28 @@ The same message often appears several times in a row, so what counts is how far
 
 from __future__ import annotations
 
+from statistics import median
+
 from leafpeek.builtin.gain_messages import alike
 from leafpeek.helpers import Helper
 from leafpeek.tables.items import identify, known
 
-FASTEST = 1.15  # the share of its strength a line can lose in a second (measured: up to 1.05)
+FASTEST = 1.3  # the share of its strength a line can lose in a second (measured: up to 1.24, where the status bar confirms the messages)
 SLOWEST = 0.1  # the share it loses at least (measured: 0.15)
 USUAL = 0.2  # the share it normally loses at most
 SHAKE = 0.02  # how far a measured strength can be off
 GONE = 0.25
 CLEAR = 0.6  # a line this strong is normally read
+
+# All lines fade at one speed, which differs between recordings (0.1 to 1.2 a second) and hardly changes from one picture to the next. The numbers
+# below were measured on the 86 recordings (work item 2026-12-19 on messages counted again). Where a range is given, every value in it counts the
+# same messages when every picture is used.
+START = 0.2  # the speed taken before any was seen: that of slow play, so that a line which hardly fades is not taken for a new one
+LEAST = 0.15  # a speed counts as at least this: below it, the fading in one picture is no more than SHAKE
+LIKELY = 1.5  # a new line has seldom faded by more than this many times the speed since the last picture (range: 1.2 to 2)
+BRIGHTER = 0.06  # how much brighter than before something behind it can make a line look (measured: up to 0.055; range: 0.06 to 0.08)
+HARDLY = 0.2  # lines that lost less than this share of what the speed says hardly faded (delicate: from 0.25 up, messages are told again)
+STILL = 1.8  # what it costs to say that lines stayed which hardly faded (range: 1.6 to 2.5)
 
 
 class Gains(Helper):
@@ -30,6 +42,7 @@ class Gains(Helper):
         self._item: list = []  # an item the table lacks, read once
         self._time = -1.0
         self._seen: tuple | None = None  # the lines last read, to tell a picture that stands still
+        self._speed = START  # the share of their strength that the lines lost in a second when last seen
 
     def on_observation(self, events, state, emit) -> None:
         if any(e.kind == "stint_started" for e in events):
@@ -53,7 +66,7 @@ class Gains(Helper):
             self._lines = [line and (line, time) for line in lines]
             self._told, self._item = [line is not None for line in lines], [None] * len(lines)
         else:
-            moved = _moved(self._lines, lines, time, self._time)
+            moved, self._speed = _moved(self._lines, lines, time, self._time, self._speed)
             size, fresh = len(lines), [None] * moved
             self._told = ([False] * moved + self._told)[:size]
             self._item = (fresh + self._item)[:size]
@@ -96,15 +109,19 @@ def _same(old, new) -> bool:
     return (old.kind, old.amount) == (new.kind, new.amount) and (old.kind != "item" or alike(old, new))
 
 
-def _moved(old: list, new: list, time: float, since: float) -> int:
-    """How many lines are new: the number of places the old ones moved up that explains best what is seen now. `since` is the time of the last observation."""
+def _moved(old: list, new: list, time: float, since: float, speed: float) -> tuple[int, float]:
+    """How many lines are new: the number of places the old ones moved up that explains best what is seen now. `since` is the time of the last
+    observation, and `speed` how fast the lines faded then. Also gives how fast they fade now."""
     if not any(new):
-        return 0
+        return 0, speed
+    expected = max(speed, LEAST)
     youngest = 1 - FASTEST * (time - since) - SHAKE  # a new line is at least this strong
+    likely = 1 - min(FASTEST, LIKELY * expected) * (time - since) - SHAKE  # at the speed of the moment, it is at least this strong
     fresh = 1 - USUAL * (time - since) - SHAKE  # and normally this strong
-    scores = []
+    scores, stayed = [], []
     for moved in range(len(new) + 1):
         score = -0.02 * moved
+        lines = []  # of each line that stayed: what it lost, in how many seconds, and its strength now
         for place, line in enumerate(new):
             if place < moved:
                 score += -0.3 if line is None else 0.5 if line.strength >= youngest else -2
@@ -118,10 +135,23 @@ def _moved(old: list, new: list, time: float, since: float) -> int:
                     score -= 0.5  # it must still be here
                 elif before.strength - USUAL * seconds > CLEAR:
                     score -= GONE  # it should still be here, unless it faded quickly
-            elif _same(before, line) and -SHAKE <= (lost := before.strength - line.strength) <= FASTEST * seconds + 2 * SHAKE:
+            elif _same(before, line) and _can_lose(lost := before.strength - line.strength, seconds, weak=line.strength < likely):
                 # A line as strong as before is probably a new one, but only if it is strong: something bright behind a weaker one can hide the fading.
                 score += 0.3 if lost < SLOWEST * seconds and line.strength >= fresh else 1
+                lines.append((lost, seconds, line.strength))
             else:
                 score -= 2
+        # Lines that stop fading while play goes on are new ones with the same text. This is asked once for all lines and not for each, because they
+        # fade together: when the game stands still for a moment, six different lines stop at once and are still the same six.
+        if lines and lines[0][2] >= likely and median(lost - HARDLY * expected * seconds for lost, seconds, _ in lines) < -SHAKE:
+            score -= STILL
         scores.append(score)
-    return scores.index(max(scores))
+        stayed.append(lines)
+    best = scores.index(max(scores))
+    return best, median(lost / seconds for lost, seconds, _ in stayed[best]) if stayed[best] else speed
+
+
+def _can_lose(lost: float, seconds: float, weak: bool) -> bool:
+    """Whether one line can have lost this much strength. Only a line too weak to be a new one may look clearly brighter than before: a strong one
+    that does is a new message with the same text."""
+    return -(BRIGHTER if weak else SHAKE) <= lost <= FASTEST * seconds + 2 * SHAKE

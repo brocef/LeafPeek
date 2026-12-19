@@ -1456,6 +1456,21 @@ readings at every strength (work item 2026-12-19 on an item read only once).
 Three limits stay. Below strength 0.58 a shadow can be as bright as ink, so light behind a letter is found there only over clearly bright
 ground. A longer name that the tables lack cannot be looked for. A beginning under a window or the mouse pointer leaves no trace.
 
+**How far the stack moved is judged by how fast its lines fade** (`gains._moved`). The same message often comes several times in a row, so its text
+does not tell whether a line is new. All lines fade at one speed. It differs between recordings, from 0.1 to 1.2 of a line's strength a second,
+but hardly changes from one picture to the next. `Gains` keeps the speed it saw last and forgets it when a stint starts. Two rules rest on it:
+
+- **A line may look a little brighter than before** (0.06), as when something bright passes behind it, but only when it is too weak to be a
+  new one. Before, one such line made the whole stack look new, and its messages were counted again.
+- **Lines that hardly fade while play goes on are new ones** with the same text. This counts once against a number of new lines, not once for each
+  line, because all lines fade together: when the game stands still for a moment, they all stop and are still the same.
+
+On the 86 recordings this removed all 5 messages that were counted too often (189 EXP, 72 mesos, one item) and lowered the lost ones in the
+sharp recordings from 9 to 3; the status bar's EXP was the check. Allowing a brighter line everywhere was not taken: it loses up to five times as many
+equal messages. Waiting for a second picture was not taken either: it loses more than it saves. The numbers suit pictures in which new lines look strong
+(0.94 or more from LeafPeek's own capture, 0.88 as a browser sends them). They do worse in pictures blurred as those before 2026-12-03 were
+(section 5.1), where no line passes 0.581 (work item 2026-12-19 on messages counted again).
+
 To follow the stack, `Gains` must say whether a line is the one it saw before. Two item lines can be one message only when their count is
 the same and their names are alike (`gain_messages.alike`): equal, one a shortened form of the other, or, when the tables lack one of
 them, with letters that light could have changed. Two known names that differ are two items, even by one letter. Before, only the count
@@ -2881,6 +2896,14 @@ own spec review:
   is held from when it was first dimmed; cut to its height now, it moved the title bars below it with each picture. The
   trade: a title bar can stay over the chat box for 3 seconds after a better place opens, and a dimmed card can lie over the
   status bar's band where it lay over an area before, or the other way round.
+- Two items of 2026-12-18 on what the layout remembers of a card.
+  - A card whose "N more" the player opened keeps its held height past its column's end also while its lines are back at its
+    cap and it is drawn closed; cut back there, a card over the chat box was drawn past the end and cut back by turns, and moved
+    the card below it (work item 2026-12-18-overlay-layout-a-card-with-n-more-open-over-the-chat-box-keeps-its-height-while-its-lines-change).
+  - A card missing from the pictures for 3 seconds, the time the layout holds everything else, comes back as a new card: its
+    width, heights, column and fold for want of room are forgotten, by the times the layout is given. Missing for less, it keeps
+    them, so a plugin's brief restart moves nothing. A card whose drag begins or ends forgets them at once, since its place was
+    the player's (work item 2026-12-18-overlay-layout-a-card-that-was-hidden-or-dragged-comes-back-without-its-old-column-and-sizes).
 
 **Counting EXP without a level, review round 1 (2026-12-16)**: a multi review of the item that counts EXP while the level is
 not read. Changes made as a result (7.2, 6.6):

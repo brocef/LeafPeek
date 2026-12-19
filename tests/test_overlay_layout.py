@@ -2115,3 +2115,119 @@ def test_a_wheel_step_moves_one_line_and_half_steps_add_up():
         return int(_shown_rows(screen.now(picture=PICTURE))[0][4:])
 
     assert turn(1) == 1 and turn(3) == 4 and turn(0.5) == 4 and turn(0.5) == 5 and turn(-2) == 3
+
+
+# Work item 2026-12-18-overlay-layout-a-card-with-n-more-open-over-the-chat-box-keeps-its-height-while-its-lines-change.
+
+def test_an_open_n_more_over_the_chat_box_keeps_its_height_while_its_lines_cross_its_cap():
+    """The first column lies over the chat box: with the band at 713 it ends at 563. "N more" open, with lines going 24 and 14 by
+    turns: at 24 it is drawn open down to 672 (530 tall), at 14 it shows all its lines closed. It is drawn 530 tall throughout,
+    not 530 and cut back to the column's end (421) by turns, and the card after it keeps its place."""
+    room, heights, after = Layout(), [], []
+    for step in range(41):
+        units = 24 if step % 2 == 0 else 14
+        cards = [_rows_card("b", units, more_open=True), _box("c", 60)]
+        placed = room.place(PICTURE, [_band(713)], Sizes(1, 1), (60, 26), None, None, None, cards, None, step / 10).cards
+        heights.append(placed["b"].rect.height)
+        after.append((placed["c"].rect.x, placed["c"].rect.y))
+    assert set(heights) == {530}, heights
+    assert len(set(after)) == 1, after
+    for step in range(41, 75):  # its lines stay at 14: 3 s after it last needed 530, it is drawn at its height now
+        placed = room.place(PICTURE, [_band(713)], Sizes(1, 1), (60, 26), None, None, None, [_rows_card("b", 14, more_open=True)],
+                            None, step / 10).cards["b"]
+    assert placed.rect.height == 310, placed
+
+
+def test_a_card_without_n_more_open_is_still_cut_back_at_the_column_s_end():
+    room = Layout()
+    room.place(PICTURE, [_band(713)], Sizes(1, 1), (60, 26), None, None, None, [_rows_card("b", 14)], None, 0.0)
+    area = KeepOut(Rect(600, 0, 10, 10), "inventory")  # elsewhere: only the column's end limits it
+    tall = CardBox("b", 200, lambda cap: 500 if cap >= 14 else 30 + 20 * cap, 14)
+    room.place(PICTURE, [_band(713), area], Sizes(1, 1), (60, 26), None, None, None, [tall], None, 0.1)
+    placed = room.place(PICTURE, [_band(713), area], Sizes(1, 1), (60, 26), None, None, None, [_rows_card("b", 14)], None, 0.2).cards["b"]
+    assert placed.rect.bottom <= 563 + 1e-6, placed
+
+
+# Work item 2026-12-18-overlay-layout-a-card-that-was-hidden-or-dragged-comes-back-without-its-old-column-and-sizes.
+
+def _height_after(missing, comes_back_at=None):
+    """A card 400 tall at 0 s, missing until `missing`, then back needing 250: the height it is drawn at."""
+    room = Layout()
+    room.place(PICTURE, [_band(713)], Sizes(1, 1), (60, 26), None, None, None, [_box("a", 400)], None, 0.0)
+    for step in range(1, int(round(missing * 10))):
+        room.place(PICTURE, [_band(713)], Sizes(1, 1), (60, 26), None, None, None, [], None, step / 10)
+    return room.place(PICTURE, [_band(713)], Sizes(1, 1), (60, 26), None, None, None, [_box("a", 250)], None, missing).cards["a"].rect.height
+
+
+def test_a_card_missing_for_less_than_three_seconds_keeps_its_height():
+    assert _height_after(0.1) == 400 and _height_after(2.9) == 400
+
+
+def test_a_card_missing_for_three_seconds_comes_back_as_a_new_card():
+    assert _height_after(3.0) == 250
+
+
+def test_a_card_folded_for_room_and_missing_for_three_seconds_comes_back_open():
+    room, sizes = Layout(), Sizes(1, 1)
+    no_room = [_band(713), KeepOut(Rect(0, 150, PICTURE[0], 400), "inventory")]  # no column has room for it open
+    placed = room.place(PICTURE, no_room, sizes, (60, 26), None, None, None, [_box("a", 300)], None, 0.0).cards["a"]
+    assert placed.folded
+    room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [], None, 1.0)
+    placed = room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 300)], None, 3.0).cards["a"]
+    assert not placed.folded, placed
+
+
+def test_a_card_the_player_dragged_comes_back_as_a_new_card():
+    room, sizes = Layout(), Sizes(1, 1)
+    room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 400)], None, 0.0)
+    room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 300, dragged=(700, 300))], None, 0.1)
+    placed = room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 250)], None, 0.2).cards["a"]
+    assert placed.rect.height == 250, placed
+
+
+def test_a_dragged_card_keeps_its_own_height_while_dragged():
+    room, sizes = Layout(), Sizes(1, 1)
+    room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 400)], None, 0.0)
+    first = room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 300, dragged=(700, 300))], None, 0.1)
+    later = room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 250, dragged=(700, 300))], None, 0.2)
+    assert first.cards["a"].rect.height == 300 and later.cards["a"].rect.height == 300
+
+
+def test_a_card_missing_for_three_seconds_comes_back_at_its_width_now():
+    room, sizes = Layout(), Sizes(1, 1)
+    room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 100, width=300)], None, 0.0)
+    kept = room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 100, width=200)], None, 2.9).cards["a"]
+    room = Layout()
+    room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 100, width=300)], None, 0.0)
+    new = room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 100, width=200)], None, 3.0).cards["a"]
+    assert kept.rect.width == 300 and new.rect.width == 200, (kept, new)
+
+
+def test_a_card_dragged_and_given_back_takes_its_first_column_with_room_at_once():
+    room, sizes = Layout(), Sizes(1, 1)
+    area = KeepOut(Rect(0, 100, 260, 600), "inventory")  # over the first column: the card goes to a later one
+    first = room.place(PICTURE, [_band(713), area], sizes, (60, 26), None, None, None, [_box("a", 200)], None, 0.0).cards["a"]
+    assert first.rect.x > 8, first
+    room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 200, dragged=(700, 300))], None, 0.1)
+    back = room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 200)], None, 0.2).cards["a"]
+    assert back.rect.x == 8, back
+
+
+def _sizes_after(pictures):
+    """The width and height of card "a" at the last of `pictures`: (cards, time) pairs."""
+    room = Layout()
+    for cards, now in pictures:
+        placed = room.place(PICTURE, [_band(713)], Sizes(1, 1), (60, 26), None, None, None, cards, None, now).cards
+    return placed["a"].rect.width, placed["a"].rect.height
+
+
+def test_a_dragged_card_missing_for_three_seconds_comes_back_as_a_new_card():
+    gone = [([], step / 10) for step in range(1, 30)]
+    dragged = _box("a", 400, width=300, dragged=(700, 300))
+    assert _sizes_after([([dragged], 0.0), *gone, ([_box("a", 250, width=200)], 3.0)]) == (200, 250)
+    assert _sizes_after([([dragged], 0.0), *gone, ([_box("a", 250, width=200, dragged=(700, 300))], 3.0)]) == (200, 250)
+
+
+def test_a_card_whose_drag_ended_while_it_was_missing_comes_back_as_a_new_card():
+    pictures = [([_box("a", 100)], 0.0), ([_box("a", 400, dragged=(700, 300))], 0.1), ([], 0.2), ([_box("a", 250)], 0.3)]
+    assert _sizes_after(pictures)[1] == 250

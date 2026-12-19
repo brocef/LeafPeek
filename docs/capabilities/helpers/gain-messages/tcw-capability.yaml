@@ -19,8 +19,14 @@ Gaps: 'Only with UI Size Ideal or an unenlarged interface, and only the messages
   name whose beginning lies under a window or the mouse pointer can be counted as the shorter item too. An item the table
   lacks is told after two equal readings. A name the table has both with an
   I and with an l in the same place would not be read (none does today). About one item message in twenty is
-  missed, when something bright or moving is behind the name. When something bright passes behind the messages, they can all be
-  taken for new ones and told again; in the recordings this happened to one item. An item message whose
+  missed, when something bright or moving is behind the name. Whether a message is new is judged by how
+  fast the lines fade, as the same text often comes twice. Over the sharp recordings no message is told again, and 3 that were read are not
+  told (18 EXP). With fewer pictures more are lost: with one every half second 2 in 100, with one every three quarters of a second
+  5 in 100, about nine in ten of them beside an equal message. This needs new lines that look strong. The smallest strongest new line of a
+  recording was 0.94 from LeafPeek''s own capture on the Mac and 0.88 in pictures made as a browser sends them; it was not measured on Windows or
+  in a real browser share. Where no line passes about 0.58, as in recordings blurred by the capture LeafPeek had until 2026-12-03, many messages are
+  lost. A line that shows another message than its place
+  did before, without the stack having moved, is not told; 13 messages were lost so, all in those blurred recordings. An item message whose
   first ink is within 8 columns of the message area''s left edge is not read, as its
   first words could be cut off there at a word space; in every one seen the first
   ink is at column 93 or later. On Windows (the windows font set) EXP, meso and item
