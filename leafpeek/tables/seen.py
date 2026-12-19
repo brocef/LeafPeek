@@ -240,5 +240,6 @@ class LearnedPictures:
         held = {f: art for f in entries if (art := self._art.get(f)) is not None}
         self.fingerprints = tuple(held)
         self.pictures = np.array(list(held.values()), np.uint8).reshape(len(held), slots.SIZE, slots.SIZE, 3)
+        self.cooled = slots.cooled(self.pictures).astype(np.uint8)  # as a cooldown's band darkens them, worked out once for every slot
         self._names = {f: items.pictured(f) if items.has_picture(f) else None if entries[f]["shared"] or items.scroll_picture(art) else entries[f]["name"]
                        for f, art in held.items()}  # a scroll's: a file that `SeenItems` has not corrected yet

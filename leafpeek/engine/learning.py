@@ -137,8 +137,7 @@ class Learner:
                     found = {self.seen.named(f) for f, art in self.seen.pictures() if art is not None and slots.cooled_alike(picture, top, art)}
                     if len(found) == 1 and (name := found.pop()):
                         item = items.named(name, among=items.in_tab(value.tab))
-                        under = top <= slots.DIGITS_TOP - 1 - slots.EDGE
-                        slot = replace(slot, name=name, count=slots.count(picture, cooldown=under, hand=hand(slot)), id=item.id if item else None, covered=None)
+                        slot = replace(slot, name=name, count=slots.count(picture, cooldown=slots.count_covered(top), hand=hand(slot)), id=item.id if item else None, covered=None)
                     done.append(slot)
                     continue
                 whole = _framed(pixels, x, y, FRAME)
@@ -195,14 +194,15 @@ def name_learned(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Map
             if slot.empty or slot.name is not None and items.pictured(slots.fingerprint(picture)) == slot.name:  # exact, so in no doubt
                 done.append(slot)
                 continue
-            fingerprint, kept = items.nearest(picture, learned) or (None, None)
+            found, top = inventory.nearest(picture, learned)
+            fingerprint, kept = found or (None, None)
             if fingerprint is not None and items.shipped(fingerprint):
                 done.append(slot)  # as the reader has it, which left it unnamed when the mouse covers it
                 continue
             name = learned.named(fingerprint) if fingerprint is not None and not inventory.under_hand(picture, kept) else None
             if name is not None:
                 item, over = items.named(name, among=items.in_tab(value.tab)), hand()
-                count = slots.count(picture, hand=None if over is None else over[y:y + slots.SIZE, x:x + slots.SIZE])
+                count = slots.count(picture, cooldown=slots.count_covered(top), hand=None if over is None else over[y:y + slots.SIZE, x:x + slots.SIZE])
                 slot = replace(slot, name=name, count=count, id=item.id if item else None, covered=None)
             elif slot.name is not None:
                 slot = inventory.unnamed(window, x, y, hand())

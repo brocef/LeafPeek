@@ -46,11 +46,18 @@ it never makes a shipped picture name a slot it would not name today.
 
 - A learned picture without a name (nobody pointed at the item yet, or two items share the picture) leaves its slot unnamed.
 - A slot whose colours are exactly a shipped picture's keeps that name.
+- An item on cooldown is compared with every picture as the dark band would show it (below).
 - Left out are learned pictures kept under a cooldown's dark band, which show an item in a passing state, and files that are not
   the picture their name says.
 
 Only the program that starts LeafPeek can name such a folder, and only `browser-app` does. A server's players never see each
 other's learned items, nor those of the person who runs the server.
+
+**Items on cooldown.** A dark band covers the slot from below while the item cannot be used again. LeafPeek finds the row where the band
+begins, darkens each known picture from there, and compares. In a browser's pictures the nearest one names the slot when at most 20 pixels
+are off (30 without a band) and no other is nearly as near. Most items are named this way; left unnamed are those that look too much like
+another once darkened (Magic Potion), that hide nearly all of the slot's background, so that no band is found (Black Kitty, AP and SP
+Reset Scroll), or whose colours a browser changes too much (Steel Shield, The Green Relaxer). None was named wrongly when measured.
 
 **A known limit, accepted by the owner (2026-12-06).** A browser changes colours by more than some items differ: Fire Boar's Tooth and
 Wild Boar Tooth are told apart only by exact colours, and both are left unnamed in a browser's pictures. An item that has no kept

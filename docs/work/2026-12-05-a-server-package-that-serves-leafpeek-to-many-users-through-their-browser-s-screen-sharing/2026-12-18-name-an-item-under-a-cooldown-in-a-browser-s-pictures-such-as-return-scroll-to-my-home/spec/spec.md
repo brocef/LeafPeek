@@ -28,8 +28,8 @@ pictures in the data folder.
   limit: named in 1 of 20 runs.) No count is read in any.
 - The three recorded slots are never named today.
 
-**The band's colour comes through well.** The empty slot's colour under the band is (99, 122, 132). In the simulation it is at most 3
-from that, in 21,540 pixels of the real banded pictures. In Chrome's own pictures, flat colours of that brightness are at most 2 off.
+**The band's colour comes through well.** The empty slot's colour under the band is (99, 122, 132), which the known rule for the band
+(`slots.cooled`) gives as (100, 122, 132). In the simulation it is at most 3 from the latter, in 21,540 pixels of the real banded pictures. In Chrome's own pictures, flat colours of that brightness are at most 2 off.
 
 **The band's shape.** In all real pictures the two rows above the first fully dark row are darkened by about 11% and 75%. Bands made up
 this way differ from the real ones by at most 1 in the part compared, outside those two rows.
@@ -70,7 +70,7 @@ Everything here applies only while a browser's picture is read.
 
 ### 1. Find the band
 
-The band begins at the first row with at least 2 pixels within 3 of (99, 122, 132). There is none when any pixel from that row down is
+The band begins at the first row with at least 2 pixels within 3 of (100, 122, 132). There is none when any pixel from that row down is
 within 8 (`NEAR_EMPTY`) of the empty slot's own colour. This is today's rule with limits for near colours.
 
 Limits of 5 to 16 were tried, with 1 to 3 pixels. They find the row too early in 1% to 22% of pictures, against 0.03% here.
@@ -96,16 +96,18 @@ undarkened comparison named.
 - The digits are told by brightness, with today's limits darkened as the band darkens them: 150 becomes 89, and 60 becomes 47.
 - The number is not given when something may hide a further digit: the hand's mask reaches into the place after the last digit, a pixel
   there has the hand's colours, or a pixel there is darker or brighter than the band allows (19 to 138, with 6 to spare).
+- Nor is it given when a further digit is cut off at the slot's right edge, as in the window's last column. (Added while building: 2000
+  was read as 200 there.)
 
-The last check is needed. Without it, a hand drawn with the small mouse picture made 11 and 17 read as 1 in 4 of 43,245 reads.
+The check of brightness is needed. Without it, a hand drawn with the small mouse picture made 11 and 17 read as 1 in 4 of 43,245 reads.
 
 ### What the rule gives
 
 | Pictures | Right | Unnamed | Wrong |
 |---|---|---|---|
 | The 11 real ones, 20 runs each | 220 | 0 | 0 |
-| Known items with a name, band from rows 1 to 18 (today 1,167 right) | 12,640 | 968 | 0 |
-| The same, rows 19 to 31 (today 9,618 right) | 9,618 | 210 | 0 |
+| Known items with a name, band from rows 1 to 18 (today 1,167 right) | 12,568 | 1,040 | 0 |
+| The same, rows 19 to 31 (today 9,561 right) | 9,561 | 267 | 0 |
 | Chrome's own pictures, band drawn over them, rows 1 to 18 (today 1,190 right) | 9,872 | 1,306 | 0 |
 
 - **Counts of the real ones:** the same as own capture's in every run. Two have none in own capture either.
@@ -132,7 +134,7 @@ With the shipped pictures alone, 91% of the shipped items are named from rows 1 
 3. With an item's own picture taken away, no shipped picture is named as another, except the two boar teeth.
 4. No shipped picture without a band is taken for one under a band in a browser's picture.
 5. A count drawn under the band is read right or not at all. With every form of the hand at the places around it, it is never read
-   wrong; the test includes the places where 11 and 17 were read as 1 without the last check of design 3.
+   wrong; the test includes the places where 11 and 17 were read as 1 without design 3's check of brightness.
 6. A learned item is named under a band, and a learned picture without a name leaves its slot unnamed there.
 7. Own capture: the tests in `tests/test_cooldown.py` pass unchanged, and all distinct recorded slots read the same before and after.
 8. `docs/design.md`, `docs/items.md`, `docs/compatibility.md` and the inventory capability no longer say that an item under a band has no
