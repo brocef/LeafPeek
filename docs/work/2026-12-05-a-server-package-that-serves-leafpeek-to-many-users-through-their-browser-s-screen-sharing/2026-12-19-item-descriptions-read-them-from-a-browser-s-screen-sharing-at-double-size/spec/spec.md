@@ -215,12 +215,21 @@ Everything here applies only while `from_browser()` is true.
 
 | Part | Its inks | Brightness within | Colour within |
 |---|---|---|---|
-| Name | orange; white | 3; 9 | 170; 32 |
-| White line | white | 9 | 32 |
-| Requirements | white; grey; red | 9; 3; 3 | 32; 38; by start |
+| Name | orange; white | 3; 9 | 170; 60 |
+| White line | white | 14 | 60 |
+| Requirements | white; grey; red | 9; 3; 3 | 60; 38; by start |
 | Jobs | can; cannot | 3 | 140; 38 |
 | Marks | can | 3 | 140 |
-| Stat lines | white; cream; light blue; red | 9; 4; 3; 3 | 32; 55; 55; by start |
+| Stat lines | white; cream; light blue; red | 9; 4; 3; 3 | 60; 55; 55; by start |
+| A box without its dot: line; can; cannot | | 14; 3; 3 | 60; 170; 85 |
+
+**Changed while building** (2026-12-19). White was 32 in colour, and the box without its dot had the limits of reading:
+
+- **Why:** over very colourful ground, at a start a column off on a Mac, the white line of a box under the hand was missed. The worn item beside
+  it was then read for the hovered one. White was up to 43 off in colour there, and 11.4 in brightness.
+- **Why it is safe:** the box lets no ground through that is nearly as bright as white. For a box without its dot, one too many only means that nothing is read.
+- The dot's tint check uses the wider range of the edge rule too: over pure white, a Mac's picture had the box's colour just beyond the exact range.
+- The sweep over the real pictures gives the same readings as before, all of them.
 
 Red within 105 in colour when lined up, 142 with one direction off, 170 with both. `Frame.start` already holds the start. Red and "can" must
 also be redder than blue, since the ground is always bluer.

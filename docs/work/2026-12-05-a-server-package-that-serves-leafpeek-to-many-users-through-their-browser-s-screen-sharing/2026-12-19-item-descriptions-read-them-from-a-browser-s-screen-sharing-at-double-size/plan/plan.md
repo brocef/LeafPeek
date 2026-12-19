@@ -13,8 +13,8 @@ Option A of the spec, in one change. The numbers in brackets are the spec's acce
 
 ### 1. The colours
 
-- **Files:** `leafpeek/engine/colours.py`, `tests/test_colours.py` (or the file that tests `restored`).
-- `Ink`: a colour, how far off in brightness, how far off in colour, and whether it must be redder than blue. `nearest_ink` gives a copy in
+- **Files:** `leafpeek/engine/colours.py`, `tests/test_descriptions_browser.py`.
+- `Ink`: a colour, how far off in brightness, how far off in colour, and whether it must be redder than blue. `in_inks` gives a copy in
   which each pixel takes the nearest ink that fits, by one system's weights or by either's; any other pixel takes `NO_COLOUR`.
 - **Done when** its own tests pass: each limit, the choice between two inks, both weights.
 
@@ -30,8 +30,8 @@ Option A of the spec, in one change. The numbers in brackets are the spec's acce
 ### 3. The two searches over the whole picture
 
 - **Files:** the same two.
-- **The dot:** limits in colour and brightness as whole numbers over the picture, then a shrinking of that mask by the dot's shape. Only the few
-  places left are looked at exactly.
+- **The dot:** limits in colour and brightness as whole numbers over the picture, then a shrinking of that mask by the dot's shape. Two places
+  side by side cannot be dots, which clears an even area such as a sky. Only the few places left are looked at exactly.
 - **A box without a dot:** a line of 224 pixels crosses two of the columns that stand 112 apart. Only rows that are white in two such
   neighbours, and not white just above both, are looked at. Then the line's ends, the mark, and last the jobs row.
 - Both keep today's two bounds, and giving up means "covered".
@@ -43,6 +43,7 @@ Option A of the spec, in one change. The numbers in brackets are the spec's acce
 - **Files:** `tools/measure_browser_descriptions.py` (new), `tests/test_descriptions_browser.py`.
 - Built right after step 3. Tried on made pairs, one of them wrong on purpose: exit code 1 and the wrong part printed.
 - It says no seller, title or character's name. A pair whose boxes are not at the same place is counted apart.
+- It must not pass by comparing nothing: exit code 1 too when no description was compared, or when it would test another folder's LeafPeek.
 
 ### 5. Measurements, not tests
 
