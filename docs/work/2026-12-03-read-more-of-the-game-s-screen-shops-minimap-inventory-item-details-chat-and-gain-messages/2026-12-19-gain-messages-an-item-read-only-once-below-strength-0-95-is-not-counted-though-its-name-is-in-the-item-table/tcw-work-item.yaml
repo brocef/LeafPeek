@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+title: 'Gain messages: an item read only once below strength 0.95 is not counted,
+  though its name is in the item table'
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-03-read-more-of-the-game-s-screen-shops-minimap-inventory-item-details-chat-and-gain-messages
