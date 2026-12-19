@@ -1,0 +1,18 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/character-switch/ in the data folder, named character-switch-1, character-switch-2, ...
+# Wanted: how long a change of character hides the status bar, and how many pictures after it comes back the name can be read.
+title: Change to another character and back
+work: leafpeek.work/2026-12-01-milestone-2-state-events-helpers-embedding-and-the-exp-example/2026-12-03-notice-a-quick-change-to-another-character-when-the-name-cannot-be-read
+kind: recording        # recording or capture
+platform: any          # mac, windows or any
+amount: 1              # how many results finish the task
+seconds: 240           # the longest one recording may last; it stops by itself then
+instructions: |
+  You need two characters in the same world. If one has a capital I or a small L in its name, use that one. Start on the character with the lower level.
+  1. Keep windows and the pointer off the status bar, and press Start Recording.
+  2. Change to the other character, as fast as the game lets you.
+  3. Once in the game, stay there for about 5 seconds.
+  4. Change back to the first character, again as fast as you can, and stay for about 5 seconds.
+  5. Do steps 2 to 4 once more.
+  6. Press Stop Recording.
+  - If the game asks for a password or PIN on the way, press Stop Recording before you enter it. The recording is useful even so.
