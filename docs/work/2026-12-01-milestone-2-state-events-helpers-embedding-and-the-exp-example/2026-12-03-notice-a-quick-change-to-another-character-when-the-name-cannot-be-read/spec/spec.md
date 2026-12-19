@@ -4,25 +4,27 @@ The **folded name** is the value `character_name_folded`: the character's name w
 The game draws the two letters with the same pixels, so a name with either is never accepted as `character_name`. The folded
 name is read for such names too.
 
-**Decision:** two rules together.
+**Decision:** the folded name, not `character_name`, tells the state which character is played.
 
-1. The folded name, not `character_name`, tells the state which character is played.
-2. When the status bar comes back after being away, values wait until the name is read too, for at most 2 seconds. There is at
-   most one such wait until the name has been read again.
-
-This closes situations 2 and 3 wherever the name can be seen, and situation 1 under the conditions of Goal 1.
+This closes situations 2 and 3 below wherever the name can be seen, and situation 1 from the first picture that shows the new name.
 Where no name can be read at all, the rules stay as they are.
+
+**Split off on 2026-12-19.** An earlier form of this spec had a second rule: values wait for the name after the status bar was away. It is
+now an item of its own, `2026-12-19-hold-values-until-the-character-s-name-is-read-when-the-status-bar-comes-back`, and waits for a
+recording of a real change of character. Its design, numbers and criteria are in this file at commit 33b6e298.
 
 ## Capability changes
 
 - `state/sessions` changes: a switch is noticed for a character whose name has a capital I or a lowercase l, whatever its level
-  and however short the time away. Its Gaps line gains: where no name is read, a switch in under 10 seconds to a higher level is
-  not noticed.
+  and however short the time away. Its Gaps line gains two limits: what can enter the old stint before the new name is read, and that
+  without any name a switch in under 10 seconds to the same or a higher level is not noticed.
 - None is added or removed, and no taxonomy term changes.
 
 ## Problem
 
 ### What the code does
+
+Lines are those of 4affd0fb.
 
 - The state compares names through the one value marked `identity`, which is `character_name`
   (`leafpeek/builtin/status_bar.py:372`, `leafpeek/engine/state.py:124`).
@@ -52,10 +54,6 @@ All 90 recordings were read: 7,032 frames, 6,477 of them with the status bar, 1,
 
 - **No recording holds a switch.** Two characters appear, never in one recording. How long a real switch hides the status bar,
   and which values change first, is therefore **not known**.
-- A debug picture of 2026-12-16 shows the character-select screen. Such a picture is saved after 5 seconds without a status bar
-  (`leafpeek/host/diagnostics.py:24`), so it was away at least that long that time.
-- The status bar was away for more than 0.6 s 21 times: 14 times for 0.6 to 1.35 s (map changes among them), once for 6.5 s, and 6
-  times for 15 to 52 s (settings, window sizes, a restart).
 - The folded name was read in 6,081 of the 6,477 frames, and was right in all of them: one text for each character, at every size.
 - 393 of the other 396 frames are eight recordings of 2 December 2026. The name is in plain view there but drawn darker than the
   reader accepts, so it is reported `covered`. No later recording has this.
@@ -81,101 +79,51 @@ Only the name separates a switch from all the others.
 ## Goals
 
 1. A switch between two characters whose folded names differ is noticed by the first picture that shows the new name, whatever
-   the level and the time away. No value of the new character enters the old stint, if either of these is true:
-   - the first picture of the new character shows its name; or
-   - at least one observation before it had no status bar (or was a capture failure), the old name was read since the last wait began,
-     and the new name is read within 2 seconds of the first picture back.
-
-   Otherwise the first pictures can enter the old stint, as today, until the new name is read (criterion 14).
+   the level and the time away. When the first picture of the new character shows its name, none of its values enters the old stint.
+   - **Not reached:** pictures of a fade that come before the new name is read. They can still enter the old stint, as today: HP and
+     MP at once; level and EXP when they look like ordinary play (the same level and a little more EXP), or after two such pictures.
+     That is the split-off item.
 2. A character with I or l in its name is treated as one without: one misread level, or a long time away, causes no silence while
    the name can be read.
-3. No silence in normal play beyond the pictures of a fade.
+3. No new silence in normal play.
+   - **Not reached:** after more than 10 s away with the name covered, or after a lower level beside a covered name, everything is silent
+     until the name is read, for up to 30 s, as today.
 
 ## Non-goals
 
+- Holding values until the name is read after the status bar was away (the split-off item).
 - Switches where no name can be read: a covered name, or a browser's picture at normal size, where name and job are reported
   `covered`. Today's rules stay (see "Rules compared").
 - Two characters whose names differ only in I against l. Their folded names are the same, so the name says "same
-  character". Today such a switch is noticed only by a lower level or 10 s away.
+  character" (see Risks).
 - Guessing `character_name`, or announcing the folded name as an event.
 - Reading the darker names of the eight old recordings, and the browser's names at normal size.
 - `AWAY`, `NAME_WAIT`, the group's rules, and anything in `leafpeek/platform/`.
 
 ## Design
 
-### Rule 1: the folded name is the identity
+### The folded name is the identity
 
 - `character_name_folded` becomes the value marked `identity`. `character_name` becomes an ordinary value, accepted at once.
 - That is safe. `character_name` is read only when the name has neither letter, and the folded name is then the same text from the
-  same picture. So a different `character_name` always comes with a different folded name, which holds everything.
+  same picture. So a different `character_name` always comes with a different folded name, which starts a check before anything is accepted.
 - `stint_ended` goes on carrying the accepted `character_name`, and None for a name with I or l. It must not carry the folded name,
   which would be a guess under that key. Today the state takes it from the identity value (`state.py:207-217`), so this needs care.
 - The folded name stays unannounced (`announced=False`).
 
-### Rule 2: values wait for the name after the bar was away
+### Extensions
 
-**Terms.** The bar is **away** in an observation with no status bar value at all, or in a capture failure. A picture is **back**
-when it has a status bar value and the observation just before it was away. **The name** is the folded name.
-
-**When a wait begins.** In a picture that is back, when all of these are true:
-
-- the stint's name is known, and this picture does not show a name;
-- the name was read since the last wait began (or no wait has begun in this stint);
-- no identity check was running before this picture, and none starts in it.
-
-**While it lasts**, nothing read is accepted, and nothing read is announced. Old values are shown as not visible. It has no event of its
-own. Capture events go on as usual.
-
-**When it ends.** At the first of these:
-
-- a picture shows the stint's name: that picture is judged as usual;
-- an identity check starts (below);
-- a picture with a status bar value comes 2 seconds or more after the picture that began the wait: that picture is judged as usual;
-- the stint ends.
-
-The 2 seconds are time, not a number of pictures. Being away again neither restarts nor lengthens them, and a picture back after they
-have passed is judged at once.
-
-**At most one wait until the name is read again (decided).** Otherwise a bar that flickers with its name covered would start the 2
-seconds again and again, and programs would see old, invisible values for ever without any event. So a covered name costs at most 2
-seconds each time it goes from read to unread, however often the bar goes away.
-
-**The 2 seconds are a choice, not a measurement (decided).** In the recordings the name was one picture late after a map change. A
-browser may send only about one picture a second, so 2 seconds leave room for one more. No recording shows a switch. The
-collection task `tasks/character-switch.yaml` asks for one; the build does not wait for it, and the number can be changed after it.
-
-### What the wait loses
-
-Values read during the wait are **thrown away, not kept for later**. Judging goes on from the first picture after it.
-
-- A change that is undone within the wait is never seen: HP that falls and is healed, or an extension's value that changes and
-  changes back.
-- Several gains become one. EXP 1,000, then 1,100 and 1,200 during the wait, is announced as one gain of 200 afterwards. The sum is
-  right; the steps and their times are gone.
-- A level-up is confirmed later than it happened. HP that is 0 only within the wait is never seen as 0, so that death may not be announced.
-
-An identity check loses the same today, and for longer: until the name is read, or for 30 seconds with the status bar in view.
-
-### The wait and an identity check
-
-The two never run together, and the check always comes first.
-
-- **A check starts during the wait.** Every picture of the wait is first looked at for the causes of a check, as today: another name, a
-  lower level or need, 10 seconds away. If one is there, the wait is over and the check runs from that picture, with its own 30 seconds.
-- **The 2 seconds pass while a check runs.** Nothing happens. The wait ended when the check started, so it releases nothing; only the
-  check's own end does.
-- **The bar goes away during a check.** No wait begins when it comes back. The check goes on as today: a different name seen once still
-  counts, so the same name in a later picture confirms it, and the time with the bar in view is kept and goes on. More than 10
-  seconds away starts the check afresh, as today.
-- **A check that ends without a name** (after 30 seconds) changes nothing here. The next return begins a wait only if the name was read
-  since the last wait began, so at most one wait follows.
-- **A picture sent again** (`again=True`). Time goes on: a repeat 2 seconds or more after the wait began ends it, and is judged by
-  the rules for repeats. It confirms nothing: an unusual change in it is held, and only a new picture can confirm it. Nor can it confirm a
-  different name.
+- **An extension that gives its own `character_name` and no folded name no longer takes part** in telling characters apart. Before, its
+  `character_name` was the value compared. To take part it gives `character_name_folded` too, the name with every capital I written
+  as a lowercase l.
+- **Two values marked `identity`:** the state uses the first it finds, in the order the extensions were given, and ignores the mark on the
+  other (`state.py:124`). The engine puts the built-in extensions first (`leafpeek/engine/loop.py:94`), so there it is always the status bar's. This
+  does not change.
+- Both are written where extension authors look: the comment on `identity` in `leafpeek/extend.py`, and design 7.1 and 12.6.
 
 ### Rules compared
 
-- **A:** rule 1. Rule 2 changes none of A's numbers in the two tables below; its own are after them.
+- **A:** the rule of this spec.
 - **B:** a shorter time away starts a check (today 10 s).
 - **C:** after more than 1 s away with no name read, another job or another HP or MP maximum starts a check.
 
@@ -204,22 +152,12 @@ they were two characters.
 | C | 45 | 2 | 2 | 2 | 2 |
 
 - Every missed switch put wrong values into the old stint. A put in none, as the name is read in every picture of this trial.
+- With the name and job left out of the first picture, as in a fade, A too let a value of the new character into the old stint in all 45.
+  The switch itself is still noticed when the name is read.
 - The 1 and 2 missed by B and C are joins between recordings of nearly the same moment (same level and maxima), not a weakness
   a real pair of characters would often show.
 - The 45 switches to a lower level are noticed by every rule, today's included.
 - After a switch, A is silent for one picture (0.25 s); B and C for 30 s.
-
-**Why rule 2 is needed.** The same 45 switches, with name and job left out of the first pictures, as in a fade. "Wrong" counts the
-switches that put a value of the new character into the old stint.
-
-| Pictures without a name | Today | Rule 1 alone | Both rules |
-|---|---|---|---|
-| 0 | 45 wrong | 0 | **0** |
-| 1, 2 or 8 | 45 wrong | 45 wrong | **0** |
-| 9 (the ninth comes at 2 s) | 45 wrong | 45 wrong | 45 wrong |
-
-In normal play rule 2 held back 2 pictures in all 90 recordings, about 0.6 s of 33 minutes, and started no check. A
-bar that flickers every other picture for 20 s, with the name covered, has 4 of its 40 pictures held: the first 2 seconds.
 
 **With no name read at all**, A changes nothing: 4 checks and 77 s silent, and 45 of 45 quick switches to a higher level missed.
 
@@ -233,7 +171,7 @@ bar that flickers every other picture for 20 s, with the name covered, has 4 of 
 - Comparing the name's pixels without reading them would need a new reader value. It would gain only the eight old recordings: a
   browser's pictures change the colours around the letters.
 
-C can be looked at again once the collection task's recording shows how long a real switch takes.
+C can be looked at again once the split-off item's recording shows how long a real switch takes.
 
 ### Situation 2: the same rule, nothing more
 
@@ -253,27 +191,12 @@ The section as it would become, where it changes. In "A stint ends":
 
 > - the character changes: a different folded name is confirmed by a second picture (section 7.2).
 
-After "Capture failures do not end a stint", two paragraphs. The first:
+After "Capture failures do not end a stint", one paragraph:
 
 > **Which name is compared.** Characters are told apart by `character_name_folded`, the name with every capital I written as a
 > lowercase l, because the game draws both letters alike and `character_name` is not read for a name with either. "The name"
 > below means this one. `character_name` itself is never guessed, and `stint_ended` carries it only when it was accepted. Two
 > characters whose names differ only in I against l count as one character by name.
-
-The second:
-
-> **After the status bar was away, values wait for the name.** The bar can fade in, and its numbers can then be read a picture before
-> its name. When the bar comes back (the observation before had no status bar value, or was a capture failure), the stint's name
-> is known and the picture does not show it, nothing read is accepted until the name is read, for at most 2 seconds from that picture.
-> Being away again does not restart or lengthen this, and there is at most one such wait until the name has been read again. Old
-> values are shown as not visible. The wait has no event. The 2 seconds are a choice; no real switch has been recorded yet.
->
-> What is read during the wait is thrown away, not kept, as during an identity check: a change undone within it is never seen, and
-> several gains become one.
->
-> An identity check always comes first. Its causes are looked at in every picture of the wait; when one starts, the wait is over and only
-> the check's end releases values. No wait begins while a check runs, or in the picture in which one ends. A picture sent again (7.2) lets
-> the time go on but confirms nothing.
 
 The first cause of an identity check, and the paragraph after the list:
 
@@ -283,25 +206,37 @@ The first cause of an identity check, and the paragraph after the list:
 > does any of these causes when the same frame shows the stint's name: a lower level is then a misread, and a long time away
 > changes nothing.
 
+**A correction.** The section says that values are "held" during a check and "then judged". The code throws them away: while a check runs, `observe`
+does not judge the units at all (`state.py`, `observe`), so nothing of those pictures is kept. Only a change that was already held before the check
+stays held. The wording becomes:
+
+> - during identity check, nothing read is accepted or announced, built-in or from an extension. It is **thrown away, not kept**: a change
+>   undone before the check ends is never seen, and several gains become one. A change already held before the check (7.2) stays held;
+> - it ends in one of these ways:
+>   - **the name is read**: the same name confirms the old stint, and that picture's values are judged by the normal rules (a lower
+>     level is thrown away as a misread). A different name read a second time ends the stint and starts a new one, and the values of the
+>     picture that confirms it become the new stint's first values (`first = True`);
+
 The end of the section, in place of "If the name is never readable, …":
 
-> If no name can be read (it is covered, or a browser's picture is at normal size), stints still work, but a switch is noticed only by
-> the other causes. A switch in under 10 seconds to a character with the same or a higher level is then not noticed, and its values
-> enter the old stint. One misread lower level then silences every value for 30 seconds. Both are accepted limits (work item
-> `2026-12-03-notice-a-quick-change-to-another-character-when-the-name-cannot-be-read`, which counted the other rules).
+> **What is not noticed.** Pictures of a new character that come before its name is read can enter the old stint, when no check is
+> running: HP and MP at once, level and EXP by the rules of 7.2. If no name can be read at all (it is covered, or a browser's picture is at
+> normal size), stints still work, but a switch is noticed only by the other causes. A switch in under 10 seconds to a character with
+> the same or a higher level is then not noticed, and one misread lower level silences every value for up to 30 seconds. These are accepted
+> limits.
 
 The rest of 7.4 stays. These places change with it:
 
-- 7.1: the comment on `identity` says "only the folded character name".
+- 7.1: the comment on `identity` says "only the folded character name", and a paragraph gives the two rules of "Extensions" above. 12.6 points to it.
 - 7.2, the row "`character_name` changes": it becomes "the name changes (`character_name_folded`, 7.4)".
 - 6.5: the folded name is also what tells characters apart.
-- 7.3: the sentence on old values shown as not visible during an identity check also names this wait.
 - `FoldedName`'s docstring (`status_bar.py:233-236`) says that `character_name` tells characters and stints apart. It changes too.
 
 ## Acceptance criteria
 
-Criteria 1 to 8 and 13 to 18 are tests with made-up readings through `GameState([EXTENSION])`, 0.25 s apart unless they say otherwise,
-as `Player` in `tests/test_state.py` does. "Wlllow" and "lvy" are folded names with `character_name` unread.
+Criteria 1 to 8 and 13 to 16 are tests with made-up readings through `GameState([EXTENSION])`, 0.25 s apart, as `Player` in
+`tests/test_state.py` does. "Wlllow" and "lvy" are folded names with `character_name` unread. "Unnamed" means that both names and the
+job are unread.
 
 1. **Quick switch.** "Wlllow" at level 41; status bar away for 5 s; then "lvy" with other EXP, HP, MP and job. The first picture
    gives only `identity_check_started`, and no value in the snapshot is visible. The second gives `stint_ended`
@@ -317,13 +252,9 @@ as `Player` in `tests/test_state.py` does. "Wlllow" and "lvy" are folded names w
 5. **Situation 3.** "Wlllow", no level, 12 s away, then the same name with no level: no identity check starts and the stint goes on.
    With the same need and more EXP, the EXP is accepted in the first picture. With less EXP at the same need, it is accepted in
    the second. Below 0.5% the old EXP stays.
-6. **A fade.** "Wlllow" at level 41; one picture or 5 s without a status bar; then level 60 with other HP and MP and both names
-   unread. Those pictures give no identity check, no `value_changed` and no visible value while less than 2 s have passed since the
-   first of them.
-   - Then "lvy" is read twice: the result is that of criterion 1, with no value of the new character in stint 1.
-   - "Wlllow" is read instead, at level 41: the values of that picture are accepted, with no identity check.
-   - A lower level in the first picture starts an identity check in that picture.
-   - A stint whose name was never read does not wait.
+6. **A fade.** "Wlllow" at level 41; 5 s without a status bar; then one unnamed picture with level 60 and other EXP, HP and MP. HP and MP enter
+   stint 1, level and EXP are held and stay as they were, and no check starts. Then "lvy" is read twice: the second picture starts stint 2,
+   and level 60 never entered stint 1. This pins the limit of Goal 1.
 7. **No name at all.** With both names unread from the start of the stint the results are as today: 30 s of silence after a lower level
    or 12 s away, and no check for a higher level after 5 s.
 8. **Events.** `stint_ended` carries "Snow" for a stint of "Snow", and None for a stint of "Wlllow". No `value_changed` ever names
@@ -333,61 +264,43 @@ as `Player` in `tests/test_state.py` does. "Wlllow" and "lvy" are folded names w
    change to: the first picture of the new character shows the old values, each with an age; the second shows only the new
    character's, with no age, and no value that the second picture did not read.
 10. **Other tests.** No other expected result changes. Made-up readings that give a `character_name` also give the folded name, as
-   the reader does.
-11. **Recordings.** Replaying all recordings with `character_name` left out gives at most 1 identity check, no stint ended as
-    `character_changed` or `character_unknown`, and at most 2 pictures held by rule 2. This is measured once and
-    written in the implement round, since the recordings are not in the repository.
-12. **Documents.** Design 6.5, 7.1, 7.2, 7.3 and 7.4 say what is above, and a release note tells players about it.
+    the reader does.
+11. **Recordings.** Replaying all recordings with `character_name` left out gives at most 1 identity check, and no stint ended as
+    `character_changed` or `character_unknown`. This is measured once and written in the implement round, since the recordings are not in the
+    repository.
+12. **Documents.** Design 6.5, 7.1, 7.2, 7.4 and 12.6 say what is above, and a release note tells players about it.
+13. **No absence was seen.** "Wlllow" at level 41, HP 100, EXP 1,000; the next picture is unnamed, with HP 90 and EXP 1,010 at 50.5%. Both
+    enter stint 1 at once. "lvy" read in the two pictures after it starts stint 2.
+14. **The bar goes away during a check.**
+    - "lvy" once starts a check; one observation has no bar; then an unnamed picture gives no event; then "lvy" ends stint 1 as
+      `character_changed` in that picture.
+    - A check that starts with "lvy" and then sees unnamed pictures, with 1 s without a bar among them, ends after 30 s with the bar in
+      view.
+15. **Names alike but for I and l.** The same folded name after 12 s away, with level 14, other EXP, HP and job: no check starts. HP and job are the
+    new ones; level and EXP stay the old ones however often the new ones are read. This pins the limit in Risks.
+16. **Extensions.** An extension after the status bar that marks a value of its own as `identity` does not change which value is compared. With that
+    extension alone, its value is compared.
 
-The next six are about the wait. Each begins with a picture of "Wlllow" at level 41, HP 100, EXP 1,000. "Unnamed" means that both
-names and the job are unread.
+Criterion 14 of commit 33b6e298 is 13 here, and the last two parts of its 17 are 14. Its 6, 13, 15, 16 and 18 and the first part of 17 went with
+the split-off rule.
 
-13. **Time, not pictures.** With pictures 1 s apart: an observation without a bar, then unnamed pictures with HP 90. Those at 0 and 1 s
-    give no `value_changed`; the one at 2 s accepts HP 90. Run it twice: with an absent bar, and with a capture failure
-    (`no_picture`, reason `MINIMIZED`) in its place. With "lvy" in the pictures at 1 and 2 s instead, the new stint starts at 2 s and
-    stint 1 has none of its values.
-14. **No absence was seen.** The next picture is unnamed, with HP 90 and EXP 1,010 at 50.5%, and no observation was without a bar. Both
-    enter stint 1 at once. "lvy" read in the two pictures after it starts stint 2. This pins the limit of Goal 1.
-15. **A flickering bar.** For 20 s, pictures without a bar and unnamed pictures take turns, HP changing each time. Nothing is accepted
-    before 2 s after the first unnamed picture; the first one at 2 s or later is accepted, and every one after it. Then "Wlllow" is
-    read once and the bar goes away once more: the next unnamed picture waits again.
-16. **What is lost.** After an observation without a bar: unnamed with HP 50, unnamed with HP 100, then "Wlllow" with HP 100 gives no HP
-    event. EXP 1,100 and 1,200 in unnamed pictures, then "Wlllow" with 1,200, gives one `value_changed` for EXP, from 1,000 to 1,200.
-17. **The wait and a check.**
-    - *Check in the wait:* a wait begins; the next picture is unnamed with level 14 and gives `identity_check_started`. Unnamed
-      pictures with level 41 and HP 90 follow for 3 s: no value is accepted. "Wlllow" then ends the check as `same_character`. Without
-      it, the check ends 30 s after it started, and the next return of the bar starts no wait.
-    - *Absence in a check:* "lvy" once starts a check; one observation has no bar; then an unnamed picture gives no event; then "lvy"
-      ends stint 1 as `character_changed` in that picture.
-    - *Time in a check:* a check that starts with "lvy" and then sees unnamed pictures, with 1 s without a bar among them, ends after 30 s
-      with the bar in view, not later because of a wait.
-18. **A picture sent again.** After an observation without a bar, an unnamed picture with level 42, EXP 5 and HP 90 begins a wait.
-    Sent again (`again=True`) 1 s after it, nothing is accepted. Sent again at 2 s, HP 90 is accepted and the level stays 41; at 3 s it
-    still does. A new picture with the same readings then makes it 42.
-
-**Tried already**, in a scratch folder only: both rules laid over today's code, with the folded name filled in as criterion 10 says.
-Of 733 tests in 14 test files (state, helpers, status bar, engine, subscriptions, extensions, host, plugins, replay) 731 passed. Only
-the two of criterion 9 failed. The sequences of criteria 13 to 18 were run too and gave the results above.
-
-With the limit of one wait, A's false checks, the pictures held in the recordings and the table of pictures without a name were worked out
-again and did not change. The table of missed switches was not: the name is read in every picture there, so no wait begins. The full suite was
-not run with the trial.
+**Tried already**, in a scratch folder only: this rule laid over today's code, with the folded name filled in as criterion 10 says. Only the two
+tests of criterion 9 failed, in 14 test files (state, helpers, status bar, engine, subscriptions, extensions, host, plugins, replay).
 
 ## Risks
 
 - **A name read wrong.** Read once, it costs one picture of silence. Read wrong the same way twice, it would end the stint. There were
   0 wrong names in 6,081 frames, and a partly covered name is refused (`tests/test_status_bar.py`, the covered-name tests).
-- **Names that differ only in I against l.** The check after 10 s away now ends at once as "same character", where today the
-  level and EXP decide after 30 s. A player would need two such characters.
-- **Values lost in the wait.** What is read in up to 2 seconds is thrown away (see "What the wait loses"), where today it is accepted.
-  It cost 2 pictures in all recordings. An identity check does the same today for up to 30 seconds, and rule 1 makes those rarer.
-- **An absence no picture shows.** At 4 pictures a second a bar away for less than 0.25 s can be missed, and from a browser at about one a
-  second, less than 1 s. If the new character's first picture is then unnamed, its values enter the old stint (criterion 14).
-  Whether a real switch can be that short is not known; the time a map change takes makes it unlikely.
-- **A wait used up before the switch.** If the bar blinks while the name is covered, and the switch follows before the name is read
-  again, there is no second wait. The first unnamed pictures after the switch then enter the old stint.
-- **No recording of a real switch.** That the return from character select fades like a map change, and that 2 seconds are enough, are
-  assumptions. `tasks/character-switch.yaml` collects the evidence.
+- **Names that differ only in I against l now count as the same character at once.** A player would need two such characters.
+  - If the second has a lower level (or, with the level unread, a level that needs less EXP), its level and EXP are refused for the whole stint, while its HP, MP and
+    job are shown. The old level and EXP stay, with a growing age. Today a new stint follows after 30 s of silence. Tried on the code both ways, with
+    5 s and 12 s away.
+  - If the second has the same or a higher level, its values enter the old stint, as today after less than 10 s away. After more than 10 s
+    away, today's check gives a new stint when the level differs or the EXP is lower.
+  - It ends with the next change of window, or a restart of LeafPeek.
+- **A fade puts values into the old stint.** See Goal 1. HP and MP, and with the same level and a little more EXP also the EXP, as today.
+- **An extension with its own `character_name`** must give the folded name too. No extension outside LeafPeek is known.
+- **No recording of a real switch.** `tasks/character-switch.yaml` collects one, for the split-off item.
 - **Few characters.** Two names were seen. A name with I or l was only simulated from them, and drawn by the tests' letters.
 
 ## QA plan
@@ -400,4 +313,5 @@ To be posted as the item's comment; the agent that wrote this spec does not post
   must show the old stint ending as "character_changed" each time.
 - **Needed:** two characters, at least one with an I or an l in its name, on a Mac or Windows at a size where the name is read.
 - **Should not change:** map changes, level-ups and deaths start no new stint.
+- **Known and accepted:** for a moment after the change, before the new name is readable, the old session may show the new HP and MP.
 - **Not tested:** a covered name, a browser's picture at normal size, and two names that differ only in I against l.

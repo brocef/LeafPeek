@@ -2,7 +2,7 @@
 # The results go to tasks/character-switch/ in the data folder, named character-switch-1, character-switch-2, ...
 # Wanted: how long a change of character hides the status bar, and how many pictures after it comes back the name can be read.
 title: Change to another character and back
-work: leafpeek.work/2026-12-01-milestone-2-state-events-helpers-embedding-and-the-exp-example/2026-12-03-notice-a-quick-change-to-another-character-when-the-name-cannot-be-read
+work: leafpeek.work/2026-12-01-milestone-2-state-events-helpers-embedding-and-the-exp-example/2026-12-19-hold-values-until-the-character-s-name-is-read-when-the-status-bar-comes-back
 kind: recording        # recording or capture
 platform: any          # mac, windows or any
 amount: 1              # how many results finish the task
