@@ -1987,7 +1987,16 @@ STAT+N ...` gives the same verdict by hand; it reads the Market Analyzer's datab
 **Empty places and rows taken out in the player's own shop** (decided 2026-12-19). The own shop is cut into parts when the top of its list changes, and a change in place is compared, so its sales are
 recorded while it is open. When the whole list is in sight, the places after its last row are known to be empty, while a covered one is only not known: so a cover over empty places changes nothing,
 and a row put in at the end joins the visit. A row taken out moves the rows below it up. With those covered, that can look like a sale, so a change that a row taken out explains as well is never
-counted as one, in a list of any length (`visits.rows_moved_up`). Some sales are missed for it, when a stack falls to exactly what the one below it shows.
+counted as one, in a list of any length (`visits.rows_moved_up`). Some sales are missed for it, when a stack falls to exactly what the one below it shows. The last places in view may have been filled from below
+the view: where the item has several rows at that price, a change there is not counted either, so a real sale in the sixth place is then missed.
+
+**One row of the player's own shop is one row, whatever counts were seen of it** (decided 2026-12-19). A part of the own shop's visit used to know a row by all it shows, its count too, so a count that fell while
+the scroll bar was not read became a second row; a later sale was then counted too high, or, far more often, not at all. Now stock is believed only to fall (`visits.Stack`): a count no higher than a row's newest one
+is that row, and the part lists it at its first count, which the next part is compared with. Rows seen together in one picture stay separate, and a higher count seen again after a lower one shows that there are
+two. A second stack with fewer left that was never in one picture with the first is therefore listed only once the first is seen again. Where the belief is wrong, because the player added to a stack, a row can
+be listed twice and a sale missed, but none is counted too many: a part counts no sale of an item of which it holds more rows than any one picture showed (`visits.Rows`). Other players' shops are recorded as
+before. Counting sales by the place that changed was tried and made up more sales among equal stacks. Work item
+`2026-12-19-market-analyzer-a-part-of-the-own-shop-that-holds-two-counts-of-one-row-makes-a-later-sale-too-high`.
 
 **The last price the player listed an item for** (decided 2026-12-19). It is worked out from the visits marked as the player's own shop,
 with nothing new stored: the price for one item in the newest record that lists it, from the rows for sale, or the sold ones when all

@@ -10,12 +10,17 @@ place read in both. No reading from a single picture enters the view or the rows
 
 A list too short to scroll is in sight whole, so its places after the last row are known to be empty (`PAST_END`). A row put in
 there joins the visit and ends nothing. A row taken out moves the rows below it up, which can look like a sale when some of them
-are covered; what a row taken out explains as well is never counted as a sale (`rows_moved_up`)."""
+are covered; what a row taken out explains as well is never counted as a sale (`rows_moved_up`).
+
+A row of the own shop is known through its counts (`Stack`): its stock is believed only to fall, so a count no higher than the row's
+newest one is the same row, sold from, and a part lists the row once, at the count it had first. Where the belief is wrong, because
+the player added to a stack of an open shop, the row is listed once too often and a sale may be missed; none is counted too many,
+since a part counts no sale of an item of which it holds more rows than any one picture showed (`Rows.unsure`)."""
 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Container, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -111,17 +116,25 @@ def _shows(row: Row) -> tuple:
     return row.name, row.price, row.per_bundle, row.count, row.sold
 
 
-def rows_moved_up(before: Picture, now: Picture) -> bool:
+def _kind(row: Row) -> tuple:
+    return row.name, row.price, row.per_bundle
+
+
+def rows_moved_up(before: Picture, now: Picture, several: Container[tuple] = ()) -> bool:
     """Whether rows taken out of the list, with the rows below them moved up, explain every place that shows something else than
-    before. A place not read, then or now, rules nothing out, but a change is explained only by a row known to have been below."""
-    for first in range(len(before)):
-        for gone in range(1, len(before) - first):
-            pairs = [(old, new, before[at + gone] if at >= first and at + gone < len(before) else None if at >= first else old)
-                     for at, (old, new) in enumerate(zip(before, now)) if new is not None]
-            if all((below is not None or old is None or _shows(old) == _shows(new)) and (below is None or _shows(below) == _shows(new))
-                   for old, new, below in pairs):
-                return True
-    return False
+    before. A place not read, then or now, rules nothing out. A change is explained only by a row known to have been below, or, in
+    the last places in view, by a row from below the view: one of an item, price and bundle of which the visit saw `several` rows."""
+    def explained(at: int, first: int, gone: int) -> bool:
+        old, new = before[at], now[at]
+        if new is None:
+            return True
+        if at >= first and at + gone >= len(before):  # what came here was below the view
+            return old is None or _shows(old) == _shows(new) or _kind(old) in several
+        was = old if at < first else before[at + gone]
+        return was is None and (old is None or _shows(old) == _shows(new)) or was is not None and _shows(was) == _shows(new)
+
+    return any(all(explained(at, first, gone) for at in range(len(before)))
+               for first in range(len(before)) for gone in range(1, max(len(before) - first, 2)))  # at the last place, one row gone
 
 
 def news(top: Picture | None, now: Picture) -> bool:
@@ -164,6 +177,24 @@ def own_shop(visit: Visit) -> bool:
 
 
 @dataclass
+class Stack:
+    """One row of the own shop's list, through the counts seen of it."""
+    first: Row
+    newest: Row
+
+
+def _left(row: Row) -> tuple[bool, int]:
+    """What is left of a row, to be compared: a sold one has the least."""
+    return not row.sold, row.count
+
+
+class Rows(Counter):
+    """The rows of a part of the own shop's visit. `unsure` holds each item, with its price for one, of which the part holds more
+    rows than any one picture showed: the player may have added to a stack, which then looks like two."""
+    unsure: frozenset[tuple[str, float]] = frozenset()
+
+
+@dataclass
 class Visit:
     seller: str
     title: str
@@ -179,7 +210,9 @@ class Visit:
     top: Picture | None = None  # the top view: the rows of the list's first places, each read alike in two pictures in a row
     held: tuple[float, Picture] | None = None  # a picture at the top with news for the view, with its time, until confirmed
     last: Counter = field(default_factory=Counter)  # the rows read in the visit's newest picture
-    steady: Counter = field(default_factory=Counter)  # as `rows`, but only rows read alike in two pictures in a row
+    stacks: list[Stack] = field(default_factory=list)  # the rows read alike in two pictures in a row, each known through its counts
+    order: dict[Row, None] = field(default_factory=dict)  # every row so read, as first seen: the order in which they are stored
+    together: Counter = field(default_factory=Counter)  # the most rows of an item, price and bundle that one picture showed
     parted: bool = False  # whether it is cut into parts while open, from the first picture that said so
     compared: bool = True  # False for a part begun by a change otherwise, which records no sales against the part before
 
@@ -189,10 +222,44 @@ class Visit:
         read only after the visit began."""
         return own(self.seller, self.player)
 
-    def add(self, rows: Iterable[Row], into: Counter | None = None) -> None:
-        into = self.rows if into is None else into
-        for row, times in Counter(rows).items():
-            into[row] = max(into[row], times)
+    def add(self, rows: Counter) -> None:
+        for row, times in rows.items():
+            self.rows[row] = max(self.rows[row], times)
+
+    def match(self, rows: Counter) -> None:
+        """Gives the rows read in one picture to the stacks, the highest count first, each to another stack. A count no higher than
+        a stack's newest is that stack, sold from; of several such stacks, the one with the least left. Any other count is a stack
+        of its own. If it is no higher than some stack's first count, it is that stack, seen again: the lower count taken for it
+        meanwhile was another's."""
+        free = list(self.stacks)
+        self.order.update(dict.fromkeys(rows))
+        for kind, times in Counter(_kind(row) for row in rows.elements()).items():
+            self.together[kind] = max(self.together[kind], times)
+        for row in sorted(rows.elements(), key=_left, reverse=True):
+            same = [s for s in free if _kind(s.first) == _kind(row)]
+            found = min((s for s in same if _left(row) <= _left(s.newest)), key=lambda s: _left(s.newest), default=None)
+            if found is None:
+                found = min((s for s in same if _left(row) <= _left(s.first)), key=lambda s: _left(s.newest), default=None)
+                if found is not None:
+                    other = Stack(found.newest, found.newest)
+                    self.stacks.append(other)
+                    free.append(other)  # this picture may show it too
+                else:
+                    found = Stack(row, row)
+                    self.stacks.append(found)
+            found.newest = row
+            free = [s for s in free if s is not found]
+
+    def gathered(self) -> Rows:
+        """Each stack once, at its first count, which the next part's is compared with."""
+        held = Counter(stack.first for stack in self.stacks)
+        rows = Rows({row: held[row] for row in self.order if row in held})
+        rows.unsure = frozenset((name, price / bundle) for (name, price, bundle), times in self.kinds().items() if times > self.together[name, price, bundle])
+        return rows
+
+    def kinds(self) -> Counter:
+        """How many rows the part holds of each item, price and bundle."""
+        return Counter(_kind(stack.first) for stack in self.stacks)
 
 
 class Visits:
@@ -244,16 +311,17 @@ class Visits:
             twice = read & visit.last  # the rows this picture and the one before both show
             if not self.parted(visit):
                 rows = read
-                visit.add(twice.elements(), visit.steady)
+                visit.add(rows)
+                visit.match(twice)
             else:
-                if not visit.parted:  # from now on a row joins only once read alike in two pictures in a row, so the
-                    visit.parted, visit.rows = True, Counter(visit.steady)  # rows gathered before are kept only if they were
+                visit.parted = True  # from now on only rows read alike in two pictures in a row are kept, those gathered before too
                 if value.get("first_row_visible") is True:
                     visit, rows = self._at_top(visit, places_of(value), now, out)
                 else:  # not at the top (scrolled, or the scroll bar not read)
                     rows = twice
+                visit.match(rows)
+                visit.rows = visit.gathered()
             visit.last = read
-            visit.add(rows.elements())
             if now - visit.written >= WRITE_EVERY:
                 visit.written = now
                 out.append((visit, False))
@@ -263,7 +331,8 @@ class Visits:
 
     def _at_top(self, visit: Visit, picture: Picture, now: float, out: list[tuple[Visit, bool]]) -> tuple[Visit, Counter]:
         """A picture of a visit cut into parts that shows the list's first row: the visit it belongs to and the rows to
-        gather, which are the top view's rows, never the picture's own. A picture with news for the view (`news`) is held
+        gather, which are the top view's rows at the places this picture read too, never the picture's own: what the view keeps at a
+        covered place may be an old count. A picture with news for the view (`news`) is held
         back until the next picture at the top agrees with it (`confirmed`). Then the view takes what both read; if that
         changes a place the view held, the part is written as finished and the next part begins with the new view. A
         picture with no news drops a held one (a misreading in one picture makes nothing); one with news that does not
@@ -271,15 +340,16 @@ class Visits:
         view = None if visit.held is None else confirmed(visit.top, visit.held[1], picture)
         if view is None:
             visit.held = (now, picture) if news(visit.top, picture) else None
-            return visit, self._rows(visit.top if visit.held is None else None)
+            return visit, self._rows([row for row, new in zip(visit.top, picture) if new is not None] if visit.held is None else None)
         began, held = visit.held
         visit.held = None
         found = SAME if visit.top is None else change(visit.top, view)
-        if found == IN_PLACE and rows_moved_up(visit.top, [old if new is None else new for old, new in zip(held, picture)]):
+        if found == IN_PLACE and rows_moved_up(visit.top, [old if new is None else new for old, new in zip(held, picture)],
+                                                     {kind for kind, times in visit.kinds().items() if times > 1}):
             found = OTHERWISE  # perhaps no sale at all: a row may have been taken out
         if found == SAME:  # only places never read before are taken
             visit.top = view
-            return visit, self._rows(view)
+            return visit, self._rows([row for row, old, new in zip(view, held, picture) if old is not None and new is not None])
         if found == OTHERWISE:  # the list itself changed: what the old view held at an unread place is not kept
             view = [new if old is not None and new is not None else None for old, new in zip(held, picture)]
         visit.seen = began  # the part lasted until the change was first seen
@@ -329,14 +399,16 @@ def compare(previous: Counter | None, now: Counter) -> tuple[list[Sale], dict[tu
     what they show, not where they are in the list, so this is the belief that the two visits saw the same rows. A
     visit that did not scroll to a stack would otherwise count it as sold. The belief is wrong when each visit missed a
     different row of the item at that price and they saw as many: then a sale can still be counted that did not happen.
-    An item at a new price is not compared, so a drop hidden by a price change is missed."""
+    An item at a new price is not compared, so a drop hidden by a price change is missed. Nor is an item of which a part of the own
+    shop's visit is `unsure` how many rows it has (`Rows`)."""
     previous = previous or Counter()
+    unsure = now.unsure if isinstance(now, Rows) else ()
     sales, was = [], {}
     for name, each in sorted({(r.name, r.each) for r in now}):
         kinds = [r for r in now if r.name == name and r.each == each]
         before = {r.each for r in previous if r.name == name}
         items = 0
-        if each in before and _stacks(now, name, each) >= _stacks(previous, name, each):
+        if each in before and (name, each) not in unsure and _stacks(now, name, each) >= _stacks(previous, name, each):
             items = max(_newly_sold(previous, now, name, each), _stock(previous, name, each) - _stock(now, name, each))
         elif before and not any(r.name == name and r.each in before for r in now):
             was[(name, each)] = min(before)
