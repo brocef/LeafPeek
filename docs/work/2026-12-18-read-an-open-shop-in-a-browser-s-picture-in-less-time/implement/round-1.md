@@ -93,3 +93,8 @@ The game's own pictures do not go through `snapped`: their differences, both way
   for this item.
 - `docs/release-notes/upcoming/2026-12-18-read-an-open-shop-in-a-browser-s-picture-in-less-time.md`.
 - No capability record changes (spec); `docs/compatibility.md` is unchanged, as no limit changes.
+
+## Checks
+
+On 82c1f874: the full Windows suite, 5045 passed, 321 skipped, 0 failed (17 minutes); `leafpeek check-rules leafpeek/` exits 0;
+`tcw validate` reports 0 errors, 0 warnings.
