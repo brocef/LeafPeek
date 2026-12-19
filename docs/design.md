@@ -2725,6 +2725,14 @@ own spec review:
   is held from when it was first dimmed; cut to its height now, it moved the title bars below it with each picture. The
   trade: a title bar can stay over the chat box for 3 seconds after a better place opens, and a dimmed card can lie over the
   status bar's band where it lay over an area before, or the other way round.
+- Two items of 2026-12-18 on what the layout remembers of a card.
+  - A card whose "N more" the player opened keeps its held height past its column's end also while its lines are back at its
+    cap and it is drawn closed; cut back there, a card over the chat box was drawn past the end and cut back by turns, and moved
+    the card below it (work item 2026-12-18-overlay-layout-a-card-with-n-more-open-over-the-chat-box-keeps-its-height-while-its-lines-change).
+  - A card missing from the pictures for 3 seconds, the time the layout holds everything else, comes back as a new card: its
+    width, heights, column and fold for want of room are forgotten, by the times the layout is given. Missing for less, it keeps
+    them, so a plugin's brief restart moves nothing. A card whose drag begins or ends forgets them at once, since its place was
+    the player's (work item 2026-12-18-overlay-layout-a-card-that-was-hidden-or-dragged-comes-back-without-its-old-column-and-sizes).
 
 **Counting EXP without a level, review round 1 (2026-12-16)**: a multi review of the item that counts EXP while the level is
 not read. Changes made as a result (7.2, 6.6):

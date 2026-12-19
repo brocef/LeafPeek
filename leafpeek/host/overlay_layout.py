@@ -352,6 +352,11 @@ class Held:
         """Drop the size held for `key`, so that the next one asked is taken as it is."""
         self._held.pop(key, None)
 
+    def forget_card(self, name: str) -> None:
+        """Drop every size held for a card: under its name, or under a key that starts with it."""
+        for key in [key for key in self._held if key == name or isinstance(key, tuple) and key and key[0] == name]:
+            del self._held[key]
+
 
 # ------------------------------------------------------------------------------------------------------------- card content
 
@@ -1168,6 +1173,8 @@ class Layout:
         self._dimmed: dict[str, tuple[str, bool, bool]] = {}  # the cards last drawn dimmed for want of any place, by `_held_key`
         self._past_end: set[str] = set()  # the cards whose title bar was last placed past its column's end
         self._for_room: dict[str, float | None] = {}  # the cards folded for want of room, and since when the open card has fitted
+        self._last_placed: dict[str, float] = {}  # when the layout last placed each card itself (not where the player dragged it)
+        self._dragged: set[str] = set()  # the cards drawn where the player dragged them, at the last picture
 
     def place(self, picture: tuple[float, float], keep: Sequence[KeepOut], sizes: Sizes, dock: tuple[float, float],
               dock_dragged: tuple[float, float] | None, minimap_right: float | None, notices: tuple[float, float] | None,
@@ -1183,6 +1190,15 @@ class Layout:
         # A card that is missing from this picture, or that the player dragged, is not placed here: when it comes back, nothing
         # is remembered of it having been dimmed, or past its column's end.
         placing = {card.name for card in cards if card.dragged is None}
+        dragging = {card.name for card in cards if card.dragged is not None}
+        # A card missing from the pictures for 3 s, or whose drag began or ended, comes back as a new card: its column, sizes and
+        # fold for want of room are forgotten. Missing for less, it is the same card, as after a plugin's brief restart.
+        for name in [name for name, at in self._last_placed.items() if now - at >= HOLD]:  # missing until now, or still
+            self._forget_card(name)
+        for name in (dragging & self._last_placed.keys()) | (placing & self._dragged):
+            self._forget_card(name)
+        self._dragged = dragging
+        self._last_placed.update(dict.fromkeys(placing, now))
         self._past_end &= placing
         for name in self._dimmed.keys() - placing:
             del self._dimmed[name]
@@ -1345,8 +1361,11 @@ class Layout:
             if h > rect.height and not opened:
                 # A closed card's held height never carries it past its column's end: it is cut back to the room's end, so its
                 # height stays steady there while its lines' heights change. A card with "N more" open reaches past the column's
-                # end on purpose (down to the band), so only what lies below it limits its held height.
-                end = ends(columns[k], w)
+                # end on purpose (down to the band), so only what lies below it limits its held height. One whose "N more" the
+                # player opened but whose lines are back at its cap, drawn closed, is cut at the column's end without the chat
+                # box allowance, the band: cut at the allowance, it was drawn past it and cut back by turns as its lines crossed
+                # its cap. Right of the chat box the two ends are the same.
+                end = max(ends(columns[k], w), end_at_band(columns[k], w)) if box.more_open else ends(columns[k], w)
                 if rect.y + h > end:
                     h = max(rect.height, end - rect.y)
             met = [r for r in obstacles if replace(rect, height=h).meets(r)] if h > rect.height else []
@@ -1384,6 +1403,14 @@ class Layout:
             self.heights.forget((card.name, "dimmed"))
             self._dimmed[card.name] = key
         return self.heights.keep((card.name, "dimmed"), value, now)
+
+    def _forget_card(self, name: str) -> None:
+        """Forget all that is remembered of a card: its sizes, its column, its fold for want of room."""
+        self.widths.forget_card(name)
+        self.heights.forget_card(name)
+        self._columns.pop(name, None)
+        self._for_room.pop(name, None)
+        self._last_placed.pop(name, None)
 
     def _forget_open(self, name: str) -> None:
         """Drop the card's open heights held, with "N more" closed and open, and its fewest-lines height."""
