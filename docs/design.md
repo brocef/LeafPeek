@@ -825,7 +825,8 @@ These ship with the framework and are added through the same extension interface
   its one-line bar "Street: Name" is read with the pixel letters of names (the gap before the colon is not
   fixed: 2 to 5 empty columns, as in "Dungeon:" and "Victoria Road :", so the street is read up to its last ink, alone; no street
   begins with another, so a cover over a street's end cannot leave another real street); full, its two lines are read with the minimap's own
-  letters (section 9). Compact, it shows no name: the reason is `no_name_shown`. A faded minimap is not found (`not_open`). A title
+  letters (section 9). Compact, it shows no name: the reason is `no_name_shown`. At a change of map the game
+  dims the whole screen to black and back: for about a second the minimap is not found (`not_open`), and the last map is kept. A title
   is given only when it is read exactly, nothing covers its end, and it is in the table (`not_in_table` otherwise).
   A second value, `minimap_edge`, not announced, is the minimap's real right edge in interface pixels from the area's left: the
   WORLD button's right end (`not_open` when it is not found). The host turns it into the view's `minimap_right`, so the overlay's
@@ -2923,3 +2924,8 @@ starts an identity check, which can cost true EXP.
 **The minimap title item (2026-12-19)**: a check that reads the minimap's title only when it changes was measured and not built. The
 design no longer gives readers settings that were never built: the check, `interval`, `slow`, and the display mode and font set handed
 to `read` (sections 6.1, 6.2, 6.4 and 12.6).
+
+**The dimmed minimap item (2026-12-19)**: the early recordings thought to show the minimap fading are blurred by the way pictures were
+taken until the morning of 2026-12-03 (section 5.1). The game dims the minimap only together with the whole screen, for 0.75 to 1.04 seconds at each of
+10 recorded map changes. Reading the dimmed title was measured and not built: no map change is missed, and the name would come at most
+0.35 seconds earlier (section 6.5).

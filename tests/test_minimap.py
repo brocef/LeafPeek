@@ -284,7 +284,7 @@ RECORDED = {
     "gameplay-2026-12-03": [((1, 166), ("Dungeon", "Ant Tunnel IV")), ((167, 2000), None)],
     "level-up-41-to-42": [(None, ("Hidden Street", "Land of Wild Boar"))],
     "m0-p2-1366-sharp-2026-12-03": [(None, ("Hidden Street", "Free Market <3>"))],
-    "own-shop-open": [(None, ("Hidden Street", "Free Market <3>"))],  # a faded minimap: nothing is read, and nothing wrong
+    "own-shop-open": [(None, ("Hidden Street", "Free Market <3>"))],  # a blurred recording: nothing is read, and nothing wrong
     # Single pictures saved with the overlay's Capture button (2026-12-07), full and minimized; None is the compact minimap.
     "capture-20261207-102234": [(None, ('Hidden Street', 'Free Market <1>'))],
     "capture-20261207-102237": [(None, None)],
@@ -339,7 +339,7 @@ def test_recordings(name):
         elif found.value is not None:
             assert (found.value.street, found.value.name) == expected, path
             read_any = True
-    if name not in ("own-shop-open", "m0-kill-2026-12-02") and any(t is not None for _, t in RECORDED[name]):  # a compact minimap shows no name
+    if name not in ("own-shop-open", "m0-kill-2026-12-02") and any(t is not None for _, t in RECORDED[name]):  # blurred; a compact one has no name
         assert read_any
 
 
