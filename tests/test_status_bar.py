@@ -252,7 +252,7 @@ def test_read_says_whether_the_bar_is_missing_or_drawn_at_a_size_it_cannot_read(
     if kind == "covered":
         assert said == [unknown]
     else:
-        assert said == [unknown, "the status bar is drawn at a size LeafPeek cannot read: set UI Size to Ideal in the game's options"]
+        assert said == [unknown, "the status bar is drawn at a size LeafPeek cannot read: try setting UI Size to Ideal in the game's options"]
 
 
 def test_read_follows_the_running_game_and_says_why_there_is_nothing():
@@ -536,7 +536,7 @@ def _readings(reason="", value=None):
 
 
 def test_the_setting_is_called_unsupported_from_the_20th_picture_at_another_scale():
-    count, pixels = status_bar.DisplayModeCount("windows"), np.zeros((1080, 1920, 3), np.uint8)
+    count, pixels = status_bar.DisplayModeCount(), np.zeros((1080, 1920, 3), np.uint8)
     seen = [count.seen(_readings(status_bar.ANOTHER_SCALE), pixels) for _ in range(19)]
     assert {r.reason for one in seen for r in one.readings.values()} == {"display_mode_unknown"} and not any(one.began for one in seen)
     nothing = count.seen(_readings("display_mode_unknown"), pixels)  # neither adds nor clears
@@ -554,7 +554,7 @@ def test_the_setting_is_called_unsupported_from_the_20th_picture_at_another_scal
 
 @pytest.mark.parametrize("clearing", ["bar read", "covered", "new size"])
 def test_the_count_starts_again_when_the_bar_shows_at_its_normal_size_or_the_size_changes(clearing):
-    count, pixels = status_bar.DisplayModeCount("windows"), np.zeros((1080, 1920, 3), np.uint8)
+    count, pixels = status_bar.DisplayModeCount(), np.zeros((1080, 1920, 3), np.uint8)
     for _ in range(19):
         count.seen(_readings(status_bar.ANOTHER_SCALE), pixels)
     if clearing == "new size":
@@ -566,59 +566,7 @@ def test_the_count_starts_again_when_the_bar_shows_at_its_normal_size_or_the_siz
 
 def test_readings_without_a_status_bar_pass_unchanged():
     readings = {"inventory": Reading.none("not_open")}
-    assert status_bar.DisplayModeCount("mac").seen(readings, np.zeros((10, 10, 3), np.uint8)).readings == readings
-
-
-@pytest.mark.parametrize("system, size, said", [("windows", (2560, 1440), "Try setting"),  # a window of that size is untested
-                                                ("windows", (1920, 1080), "Try setting"),
-                                                ("mac", (1920, 1080), "Try setting"),  # full screen at 1920 x 1080 is untested
-                                                ("mac", (2560, 1600), "Try setting"),
-                                                ("mac", (3840, 2160), "Try setting"),  # 1024 x 768 in full screen gives this scale too
-                                                ("mac", (1800, 1168), "Try setting"),
-                                                ("linux", (1920, 1080), "Try setting")])
-def test_the_advice_says_set_only_where_ideal_is_supported(system, size, said):
-    at = status_bar.default_scales(*size)[0]  # the window at the picture's own size, and a full screen at the same size
-    assert status_bar.advice(system, at, size) == f"LeafPeek cannot read the game at this UI Size. {said} UI Size to Ideal in the game's options."
-
-
-def test_a_scale_only_full_screen_resolutions_give_says_set_only_when_all_of_them_are_supported():
-    full_screen = status_bar.DefaultScale(1.3, 0, 0, ((status_bar.FULL_SCREEN, (1024, 768)), (status_bar.FULL_SCREEN, (1366, 768))))
-    assert " Set UI Size" in status_bar.advice("mac", full_screen, (1800, 1168))
-    assert "Try setting" in status_bar.advice("windows", full_screen, (1800, 1168))
-    assert "Try setting" in status_bar.advice("mac", None, (1800, 1168))
-
-
-def test_the_advice_s_table_is_docs_compatibility_s_ideal_column():
-    """Each "Supported" in the Ideal column of docs/compatibility.md's window and full-screen tables, by system, and nothing else."""
-    import re
-    page = (Path(__file__).parent.parent / "docs" / "compatibility.md").read_text(encoding="utf-8")
-    found: dict = {}
-    system = way = None
-    for line in page.splitlines():
-        if line.startswith("## "):
-            system = {"## Mac": "mac", "## Windows": "windows"}.get(line.strip())
-            way = None
-        elif line.startswith("### "):
-            way = {"### In a window": status_bar.WINDOW, "### In full screen": status_bar.FULL_SCREEN}.get(line.strip())
-        elif system and way and line.startswith("|") and not line.startswith("|---"):
-            cells = [cell.strip() for cell in line.strip("|").split("|")]
-            if cells[0] in ("Window size", "Resolution"):
-                continue
-            sizes = {(int(w), int(h)) for w, h in re.findall(r"(\d+) × (\d+)", cells[0])}
-            found.setdefault((system, way), set())
-            if cells[1] == "Supported":
-                found[(system, way)] |= sizes
-    assert found == status_bar.IDEAL_SUPPORTED
-
-
-def test_set_is_said_only_when_every_way_of_the_picture_s_own_size_is_supported():
-    both = status_bar.DefaultScale(1.875, 0, 0, ((status_bar.WINDOW, (2560, 1440)), (status_bar.FULL_SCREEN, (2560, 1440))))
-    assert "Try setting" in status_bar.advice("windows", both, (2560, 1440))  # the window is untested
-    with_window = dict(status_bar.IDEAL_SUPPORTED)
-    with_window[("windows", status_bar.WINDOW)] = {(2560, 1440)}
-    import unittest.mock
-    with unittest.mock.patch.dict(status_bar.IDEAL_SUPPORTED, with_window):
-        assert " Set UI Size" in status_bar.advice("windows", both, (2560, 1440))
+    assert status_bar.DisplayModeCount().seen(readings, np.zeros((10, 10, 3), np.uint8)).readings == readings
 
 
 def test_read_starts_counting_again_when_the_window_goes():

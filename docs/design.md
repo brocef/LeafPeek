@@ -669,9 +669,9 @@ than staying silent.
     and one for each picture of browser-check) turns `another_scale` into `display_mode_unknown`, and into
     `unsupported_display_mode` from the 20th such picture in a row. A picture with nothing found neither adds nor clears; the
     bar at its normal size, a new picture size, or the window gone clears.
-  - At the 20th, the engine gives one `problem`: "LeafPeek cannot read the game at this UI Size. Set UI Size to Ideal in the
-    game's options.", or "Try setting" unless docs/compatibility.md lists Ideal as supported for every way of showing the game
-    that could give the picture (a window and a full screen of the picture's own size look the same).
+  - At the 20th, the engine gives one `problem`: "LeafPeek cannot read the game at this UI Size. Try setting UI Size to Ideal
+    in the game's options." It is the one text everywhere: Ideal is untested at many sizes, and a picture cannot tell a window
+    from a full screen of the same size.
     The log names the scales tried. The filter is not mentioned: at another scale the setting is unsupported with or without
     it.
   - When the count clears, the engine gives `problem_ended` with the same text, and the host's notice goes.

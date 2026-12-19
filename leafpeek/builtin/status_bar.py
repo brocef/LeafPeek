@@ -85,18 +85,13 @@ OTHER_SCALE = 0.79
 ANOTHER_SCALE = "another_scale"  # the reason `locate` gives then; `DisplayModeCount` turns it into a public one
 
 
-WINDOW, FULL_SCREEN = "window", "full screen"
-
-
 @dataclass(frozen=True)
 class DefaultScale:
-    """A scale at which UI Size Default can draw the interface in a picture, where the badge then is, and the ways of showing the
-    game that give it: (WINDOW or FULL_SCREEN, the game's size or resolution)."""
+    """A scale at which UI Size Default can draw the interface in a picture, and where the badge then is."""
 
     scale: float
     x: float
     y: float
-    ways: tuple[tuple[str, tuple[int, int]], ...]
 
 
 def default_scales(width: int, height: int) -> list[DefaultScale]:
@@ -104,19 +99,15 @@ def default_scales(width: int, height: int) -> list[DefaultScale]:
     in full screen at a resolution stretched by the smaller of the two ratios and centred. The scales LeafPeek reads, 1 and 2,
     are left out."""
     found: dict[float, DefaultScale] = {}
-    for way, (w, h) in ((WINDOW, (width, height)), *((FULL_SCREEN, size) for size in GAME_SIZES)):
+    for w, h in ((width, height), *GAME_SIZES):
         if w > width or h > height:
             continue
         stretch = min(width / w, height / h)
         scale = stretch * max(1.0, h / 768)
         if abs(scale - 1) < 0.01 or abs(scale - 2) < 0.01:
             continue
-        key = round(scale, 4)
-        if key in found:
-            found[key] = DefaultScale(found[key].scale, found[key].x, found[key].y, (*found[key].ways, (way, (w, h))))
-        else:
-            bottom = (height + h * stretch) / 2
-            found[key] = DefaultScale(scale, width / 2 - (512 - 125) * scale, bottom - 24 * scale, ((way, (w, h)),))
+        bottom = (height + h * stretch) / 2
+        found.setdefault(round(scale, 4), DefaultScale(scale, width / 2 - (512 - 125) * scale, bottom - 24 * scale))
     return list(found.values())
 
 
@@ -151,29 +142,9 @@ def other_scale(pixels: np.ndarray) -> tuple[float, DefaultScale | None]:
     return best
 
 
-# Where UI Size Ideal is Supported, by system and way of showing the game: docs/compatibility.md's Ideal column, which
-# tests/test_status_bar.py compares with this table. Elsewhere it is untested, and the advice says "try".
-IDEAL_SUPPORTED = {
-    ("mac", WINDOW): {(1024, 768), (1280, 720), (1366, 768), (1920, 1080), (1920, 1200), (2560, 1440)},
-    ("mac", FULL_SCREEN): {(1024, 768), (1280, 720), (1366, 768)},
-    ("windows", WINDOW): set(),
-    ("windows", FULL_SCREEN): {(2560, 1440)},
-}
-UNREADABLE = "LeafPeek cannot read the game at this UI Size."
-
-
-def advice(system: str, at: DefaultScale | None, size: tuple[int, int]) -> str:
-    """What a player is told when the interface is drawn at a scale LeafPeek does not read, in a picture of this size (width,
-    height). A picture cannot tell apart the ways of showing the game that give one scale (on a wide screen, many full-screen
-    resolutions do). The game at the picture's own size is the likely one, but a window and a full screen of that size give the
-    same picture: "Set" only when Ideal is supported for both (each that gives the scale). With no way of the picture's own
-    size, "Set" only when Ideal is supported for every way that gives the scale. "Try setting" otherwise: never "Set" where
-    docs/compatibility.md does not mark Ideal supported."""
-    ways = at.ways if at is not None else ()
-    supported = [size_of in IDEAL_SUPPORTED.get((system, way), ()) for way, size_of in ways]
-    own = [ok for (_, size_of), ok in zip(ways, supported) if size_of == size]
-    known = all(own) if own else bool(supported) and all(supported)
-    return f"{UNREADABLE} {'Set' if known else 'Try setting'} UI Size to Ideal in the game's options."
+# What a player is told when the interface has been drawn at a scale LeafPeek does not read for `PICTURES` pictures in a row.
+# One text everywhere: "try", since Ideal is untested at many sizes, and for the player it is the same step.
+NOTICE = "LeafPeek cannot read the game at this UI Size. Try setting UI Size to Ideal in the game's options."
 
 
 PICTURES = 20  # pictures in a row at another scale before the setting is called unsupported (design 6.2)
@@ -197,8 +168,7 @@ class DisplayModeCount:
     A picture with nothing of the bar found neither adds nor clears; the bar found at its normal size, or a new picture size,
     clears."""
 
-    def __init__(self, system: str) -> None:
-        self.system = system
+    def __init__(self) -> None:
         self._count, self._size, self._notice = 0, None, ""
 
     def seen(self, readings: dict[str, Reading], pixels: np.ndarray) -> Counted:
@@ -212,8 +182,7 @@ class DisplayModeCount:
         if reason == ANOTHER_SCALE:
             self._count += 1
             if self._count >= PICTURES and not self._notice:
-                at = other_scale(pixels)[1]
-                self._notice = began = advice(self.system, at, (pixels.shape[1], pixels.shape[0]))
+                self._notice = began = NOTICE
                 scales = tuple(round(one.scale, 4) for one in default_scales(pixels.shape[1], pixels.shape[0]))
         elif reason != "display_mode_unknown":
             ended = self.clear() or ended

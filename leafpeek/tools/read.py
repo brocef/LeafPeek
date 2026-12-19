@@ -25,7 +25,7 @@ def describe(readings: dict[str, Reading]) -> str:
     if reasons == {"display_mode_unknown"}:
         return "no status bar found: it may be covered, or the game is not showing it"
     if reasons == {"unsupported_display_mode"}:
-        return "the status bar is drawn at a size LeafPeek cannot read: set UI Size to Ideal in the game's options"
+        return "the status bar is drawn at a size LeafPeek cannot read: try setting UI Size to Ideal in the game's options"
 
     def show(name: str, text: str = "{}") -> str:
         value = readings[name].value
@@ -50,9 +50,8 @@ class _Printer:
 
 def _show(out: TextIO) -> Show:
     printer = _Printer(out)
-    # The pictures in a row at a scale LeafPeek does not read, as the engine counts them (design 6.2). The advice itself is the
-    # engine's; this line gives the short one, so the system does not matter.
-    count = DisplayModeCount("")
+    # The pictures in a row at a scale LeafPeek does not read, as the engine counts them (design 6.2).
+    count = DisplayModeCount()
 
     def show(seen: Observation, start: float, font_set: str) -> None:
         if seen.pixels is not None:

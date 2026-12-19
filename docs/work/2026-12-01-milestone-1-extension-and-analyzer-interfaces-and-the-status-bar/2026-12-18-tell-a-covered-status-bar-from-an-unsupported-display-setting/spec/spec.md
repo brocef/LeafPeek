@@ -229,3 +229,12 @@ given anew after 20 pictures. A test covers each reason, through the engine and 
 - **The notice survives a failed picture.** The engine gives the `problem` and its `problem_ended` from what the count holds
   against what it last passed on, so when handling a picture raises after the count, they are given at the next picture.
 - **`leafpeek read` starts counting again when the window goes**, as the engine does.
+
+## Added (2026-12-18, one text)
+
+At the orchestrating session's decision, D4 and criterion 7 (and the earlier amendment to it) are replaced. The notice is always
+"LeafPeek cannot read the game at this UI Size. Try setting UI Size to Ideal in the game's options.", and `leafpeek read` says
+"the status bar is drawn at a size LeafPeek cannot read: try setting UI Size to Ideal in the game's options". Since the review's
+correction, "Set" was almost never said, and for the player both mean the same step; one text is never wrong. The table of
+sizes where Ideal is supported, its comparison with docs/compatibility.md, the ways of showing the game and the system passed to
+the count are gone. `GAME_SIZES` and its comparison with the platform layer's list stay. The owner approves the text at qa.

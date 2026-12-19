@@ -135,6 +135,25 @@ It also noted something outside this change: a full screen at 1280 × 720 on a 2
 2, which the 2× reading takes as Ideal and partly reads. That is the scale-2 case design 6.2 leaves open (Default at a whole
 step), not this item's.
 
+## One text (2026-12-18, the orchestrator's decision)
+
+D4 and criterion 7 are replaced (spec, "Added (2026-12-18, one text)"). The notice is always "LeafPeek cannot read the game at
+this UI Size. Try setting UI Size to Ideal in the game's options." `leafpeek read`'s line says "try setting" too.
+
+Removed:
+- `IDEAL_SUPPORTED`, `advice`, `WINDOW` and `FULL_SCREEN`;
+- `DefaultScale.ways`;
+- the system passed to `DisplayModeCount`, and the engine's line that set it from `pictures_from`;
+- the tests of the advice and of the table against docs/compatibility.md.
+
+`GAME_SIZES` and its test against the platform layer's list stay. Updated with it: design 6.2, docs/compatibility.md, the
+release note, `reading/display-mode`'s record, and the QA plan (posted again).
+
+**Decisions for the owner:**
+1. The text above.
+2. `problem_ended` (above).
+
+
 ## Checks
 
 On 848dfe10, the review's fixes with origin/main (5694f3e4, the descriptions fix) merged in:
@@ -143,3 +162,8 @@ On 848dfe10, the review's fixes with origin/main (5694f3e4, the descriptions fix
 - `tcw validate` reports only the other item's error named above.
 
 An earlier run on 70b4e6f6, before the reviews, gave 5089 passed and 321 skipped.
+
+After the one-text change: the touched test files (test_status_bar, test_engine, test_browser_check, test_host, test_state,
+test_status_bar_recordings) gave 433 passed and 16 skipped; check-rules exits 0; tcw validate reports only the other item's
+error. The engine lost only the line that set the count's system, so the full suite was not run again, as the orchestrator
+said.

@@ -44,7 +44,7 @@ def read(png: bytes) -> dict[str, Any]:
     areas: dict[str, ReadArea] = {}
     # One picture alone: a status bar at a scale LeafPeek does not read says only `display_mode_unknown` (design 6.2's count needs
     # 20 in a row).
-    readings = DisplayModeCount("").seen(analyse(pixels, BUILT_IN_EXTENSIONS, areas, browser=True), pixels).readings
+    readings = DisplayModeCount().seen(analyse(pixels, BUILT_IN_EXTENSIONS, areas, browser=True), pixels).readings
     found: dict[str, Any] = {"size": [int(pixels.shape[1]), int(pixels.shape[0])],
                              "double_size": max((a.scale for a in areas.values()), default=None) == 2 if areas else None}
     for name in VALUES:

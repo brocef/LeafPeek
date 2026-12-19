@@ -7,8 +7,8 @@
 ## New
 
 - When the game draws its interface at a size LeafPeek cannot read (UI Size Default in a window taller than 768 pixels, or
-  stretched in full screen), the overlay says so after a few seconds and asks you to set UI Size to Ideal in the game's options
-  (or to try it, where Ideal is untested at that size). The message goes away once the status bar is read again.
+  stretched in full screen), the overlay says so after a few seconds and asks you to try setting UI Size to Ideal in the game's
+  options. The message goes away once the status bar is read again.
 
 ## For plugin authors
 

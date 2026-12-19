@@ -11,8 +11,7 @@ limits is in its record in [capabilities/](capabilities/); this page gathers the
 Under UI Size **Ideal** the game copies its interface at 1×, or at exactly 2× from 1440 pixels tall. Under **Default** it is
 smoothed to fit any window taller than 768 pixels, which no reader can read yet; at 768 or less both settings draw the same
 picture, filter or not ([design.md][design], 6.2). LeafPeek tells it from a covered status bar: when the bar is drawn at such a scale for
-20 pictures in a row, the overlay says LeafPeek cannot read the game at this UI Size, and to set UI Size to Ideal (or to try it,
-where this page does not mark Ideal supported for that size). A covered bar, or a screen without one, is only "not found"
+20 pictures in a row, the overlay says LeafPeek cannot read the game at this UI Size, and to try setting UI Size to Ideal. A covered bar, or a screen without one, is only "not found"
 ([status bar][cap-bar]).
 
 Sizes are the game's resolution, as its Resolution menu names it; in a window the captured picture is that size too (on a
@@ -50,7 +49,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | 1024 × 768, 1280 × 720 or 1366 × 768 | Supported | Supported | | [findings-m0.md][m0] (question 4), [test_sizes_recording.py][t-sizes], [test_status_bar_recordings.py][t-bar-rec] |
 | 800 × 600 | Untested | Untested | Layout measured at 1×; read only in made-up pictures, never in play. | [findings-m0.md][m0] (question 4), [test_status_bar.py][t-bar] |
 | Other sizes 768 tall or less | Untested | Untested | Only the sizes above were measured. | |
-| 1920 × 1080 or 1920 × 1200 | Supported | Not supported | Under Default the enlarged interface is reported as unsupported after 20 pictures, and the overlay says to set UI Size to Ideal. | [test_sizes_recording.py][t-sizes], [test_status_bar_recordings.py][t-bar-rec] |
+| 1920 × 1080 or 1920 × 1200 | Supported | Not supported | Under Default the enlarged interface is reported as unsupported after 20 pictures, and the overlay says to try UI Size Ideal. | [test_sizes_recording.py][t-sizes], [test_status_bar_recordings.py][t-bar-rec] |
 | 2560 × 1440 | Supported | Not supported | Ideal draws the interface at 2×. | [test_sizes_recording.py][t-sizes], [status bar][cap-bar] |
 | Taller than 1440 (2560 × 1600, 3840 × 2160) | Untested | Not supported | Default is smoothed there. At 1536 tall Ideal would draw a whole 2×, untested. | [status bar][cap-bar], [design.md][design] (6.2) |
 
@@ -59,7 +58,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Resolution | Ideal | Default | Note | Evidence |
 |---|---|---|---|---|
 | 1024 × 768, 1280 × 720 or 1366 × 768 | Supported | Not supported | Ideal stays at 1× (2× on a screen 1440 tall); Default is stretched and smoothed. Shown on a screen 1440 tall, and 1366 × 768 also on one 1168 tall, where Default was reported as unsupported. | [findings-m0.md][m0] (question 4), [test_sizes_recording.py][t-sizes], [test_status_bar_recordings.py][t-bar-rec] |
-| Other resolutions (800 × 600, 1920 × 1080 and up) | Untested | Not supported | Default is stretched and smoothed: 800 × 600 was measured at 1.95×, and an enlarged interface is reported as unsupported after 20 pictures, and the overlay says to set UI Size to Ideal. | [findings-m0.md][m0] (question 4), [test_status_bar_recordings.py][t-bar-rec] |
+| Other resolutions (800 × 600, 1920 × 1080 and up) | Untested | Not supported | Default is stretched and smoothed: 800 × 600 was measured at 1.95×, and an enlarged interface is reported as unsupported after 20 pictures, and the overlay says to try UI Size Ideal. | [findings-m0.md][m0] (question 4), [test_status_bar_recordings.py][t-bar-rec] |
 
 ### Screens
 

@@ -95,7 +95,7 @@ class Engine:
         panels_by_name(self._extensions)  # refuses two panels with one name now, not at the first picture
         self._game = GameState(self._extensions)
         # The pictures in a row in which the status bar is drawn at a scale LeafPeek does not read (design 6.2).
-        self._display = status_bar.DisplayModeCount("")
+        self._display = status_bar.DisplayModeCount()
         self._told = ""  # the notice of that count last given in events that were passed on; "" when none stands
         self._helpers = Running(self._game, helpers)
         self._learner: Learner | None = None
@@ -195,7 +195,6 @@ class Engine:
             events += self._display_mode(seen.time, status_bar.Counted({}))
         else:
             readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, used)
-            self._display.system = self._frames.pictures_from or ""
             counted = self._display.seen(readings_seen, seen.pixels)
             readings_seen = counted.readings
             readings, new = self._learn(lambda learner: learner.complete(seen.pixels, readings_seen, areas)) or (readings_seen, [])
