@@ -173,7 +173,7 @@ The helper needs the letters of the picture it follows. The engine therefore run
 | names rule alone | 125 | 11,332 | 7,196 |
 | both | 126: this Orange Potion is the only event added | 11,332 | 7,196 |
 
-Tried with a free likeness of names before the rule above was written; criterion 6 repeats it with the rule.
+The first three rows were tried with a free likeness of names, before the rule above was written. The last is the finished code.
 
 ## Acceptance criteria
 

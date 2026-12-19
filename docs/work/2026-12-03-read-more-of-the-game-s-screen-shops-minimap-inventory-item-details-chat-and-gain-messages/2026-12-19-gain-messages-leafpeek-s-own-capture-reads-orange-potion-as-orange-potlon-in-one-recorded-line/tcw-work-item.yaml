@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Gain messages: LeafPeek''s own capture reads Orange Potion as Orange Potlon
   in one recorded line'
-stage: request
+stage: implement
 priority: medium
 parent: leafpeek.work/2026-12-03-read-more-of-the-game-s-screen-shops-minimap-inventory-item-details-chat-and-gain-messages

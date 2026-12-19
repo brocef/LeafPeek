@@ -5,6 +5,7 @@ The same message often appears several times in a row, so what counts is how far
 
 from __future__ import annotations
 
+from leafpeek.builtin.gain_messages import alike
 from leafpeek.helpers import Helper
 from leafpeek.tables.items import identify, known
 
@@ -91,7 +92,8 @@ def _kept(old, time: float):
 
 
 def _same(old, new) -> bool:
-    return (old.kind, old.amount) == (new.kind, new.amount)  # one letter of an item's name can be misread
+    """Whether two lines can be one message. Two items with the same count are two messages, unless their names are alike (`alike`)."""
+    return (old.kind, old.amount) == (new.kind, new.amount) and (old.kind != "item" or alike(old, new))
 
 
 def _moved(old: list, new: list, time: float, since: float) -> int:

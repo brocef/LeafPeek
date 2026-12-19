@@ -5,7 +5,13 @@ Gaps: 'Only with UI Size Ideal or an unenlarged interface, and only the messages
   so far. Long item names are shortened by the game; a shortened name that begins
   several names of its category is told as shown. A name several items share is told
   without a single ID. A name the item table does not have is taken as a misreading:
-  it is told as item_not_in_table and not counted. A name the table has both with an
+  it is told as item_not_in_table and not counted. When something bright behind a letter
+  made it look like another ("Orange Potlon"), the name is put right if the letter''s
+  shadow is missing and exactly one item fits; otherwise it is told as read. Two different
+  items with the same count, picked up one after the other, are two messages; two items
+  whose shortened names are the same can still be taken for one while a line is out of
+  sight. An item''s name below strength 0.95 is believed only when it was read twice, so
+  a message read once is not told. A name the table has both with an
   I and with an l in the same place would not be read (none does today). About one item message in ten is
   missed, when something bright or moving is behind the name. An item message whose
   first ink is within 8 columns of the message area''s left edge is not read, as its

@@ -21,9 +21,9 @@ _BROWSER: ContextVar[bool] = ContextVar("leafpeek_from_browser", default=False)
 
 def from_browser() -> bool:
     """Whether the picture being read came through a browser's screen sharing, whose colours are near the game's but not
-    exact. The program that supplies the pictures says so (`analyse(..., browser=True)`); outside a call of `analyse`, and
-    for the Mac's own capture, it is False. A reader may use rules that tolerate near colours only when it is True.
-    A cached function must not depend on it unless it is part of the cache's key."""
+    exact. The program that supplies the pictures says so (`analyse(..., browser=True)`), and the engine's helpers
+    get the same answer; outside these, and for the Mac's own capture, it is False. A reader may use rules that tolerate near
+    colours only when it is True. A cached function must not depend on it unless it is part of the cache's key."""
     return _BROWSER.get()
 
 
@@ -32,15 +32,17 @@ _FONT_SET: ContextVar[str] = ContextVar("leafpeek_font_set", default="crossover"
 
 def font_set() -> str:
     """The font set for the text the operating system draws in the picture being read: "crossover" (the Mac's) or "windows"
-    (design section 9). The program that supplies the pictures says so (`analyse(..., font_set=...)`); outside a call of
-    `analyse` it is "crossover". A cached function must not depend on it unless it is part of the cache's key."""
+    (design section 9). The program that supplies the pictures says so (`analyse(..., font_set=...)`). The engine's helpers
+    run with the set of the picture they follow; outside these and `analyse` it is "crossover". A cached function must
+    not depend on it unless it is part of the cache's key."""
     return _FONT_SET.get()
 
 
 @contextmanager
 def _reading_as(browser: bool, font_set: str = "crossover") -> Iterator[None]:
     """What `from_browser()` and `font_set()` answer inside the `with`. Not part of the extension interface: `analyse` uses it, and so
-    does the step after it that reads the counts of the items it names (`leafpeek.engine.learning.name_learned`)."""
+    do the step after it that reads the counts of the items it names (`leafpeek.engine.learning.name_learned`) and the engine, for its
+    helpers."""
     token, letters = _BROWSER.set(browser), _FONT_SET.set(font_set)
     try:
         yield
