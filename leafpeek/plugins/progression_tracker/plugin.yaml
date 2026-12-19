@@ -1,4 +1,4 @@
 title: Progression Tracker
 short_title: Tracker
 command: [python, main.py]
-events: [exp_progress, died, death_updated, mesos_gained, item_gained, capture_paused, capture_resumed, game_window_lost, game_window_found]
+events: [stint_started, exp_progress, died, death_updated, mesos_gained, item_gained, capture_paused, capture_resumed, game_window_lost, game_window_found]

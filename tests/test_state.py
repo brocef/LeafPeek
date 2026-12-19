@@ -100,6 +100,25 @@ def test_unusual_changes_wait_for_a_later_reading(held, later, accepted):
     assert [new["exp"] for _, new in changes(p.see(**later))] == accepted
 
 
+@pytest.mark.parametrize("held, later", [
+    (dict(level=42, exp=5, exp_percent=0.1), dict(exp=9, exp_percent=0.2)),  # the level rises
+    (dict(exp=900, exp_percent=45.0), dict(exp=910, exp_percent=45.5)),  # EXP falls
+])
+def test_a_value_read_but_held_back_is_visible_with_its_old_value_and_time(held, later):
+    """Design 7.3, "Whether a value is current": `visible` says that a value was read, and `read_at` when it was accepted."""
+    p = Player()
+    p.see()
+    before = p.time
+    p.see(**held)
+    now = p.state.snapshot()
+    for name in held:
+        assert (now[name].value, now[name].read_at, now[name].visible) == (START[name], before, True)
+    p.see(**later)  # confirms it
+    now = p.state.snapshot()
+    for name, value in {**held, **later}.items():
+        assert (now[name].value, now[name].read_at, now[name].visible) == (value, p.time, True)
+
+
 def test_a_lower_level_is_never_accepted_while_the_name_is_the_same():
     p = Player()
     p.see()

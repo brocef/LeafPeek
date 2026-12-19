@@ -1125,7 +1125,8 @@ read in the last picture, so an EXP that is read but refused is visible while th
 out from the EXP is accepted without being visible. `picture_time` is `None` before the first picture and from the moment
 `state.reading` says that no picture arrives; one capture that fails or times out changes neither. A program reads
 `picture_time` before `snapshot()`: in the other order, a picture handled in between makes a new value look old. Plugins get it as
-`state.picture_time`, and the Debugger's labels go by it, as the web pages do.
+`state.picture_time`. The Debugger's labels go by it, as the web pages do, and so does the Progression Tracker at Start and Resume: the
+next gain counted from an EXP that was not current then began before the click, so it is left out.
 
 ### 7.4 Characters and stints
 
@@ -1396,7 +1397,9 @@ ground behind a name passes any rule loose enough for the browser's ink. They ar
 then the count from 1 to 999 whose drawing differs from the line in the fewest pixels, at least 4 fewer than any other count and
 fitting itself (a drawn 3 also fits an 8, so fitting alone cannot choose), then exactly one of the category's names, whole or shortened,
 must fit (its ink bright and its shadow there), beginning where letters begin with nothing letter-like in the 8 columns left of it; a shorter name is not read when a longer one that ends with it could be
-there with its beginning hidden. Such a line is marked `drawn`, and `Gains` believes it at once, since it is a whole known name or
+there with its beginning hidden. When several forms fit, the line is read as the whole name if each of them can only be that one item, by the rule that
+names a shortened name (`items.identify`): the dots of "Blue Seraph..." lie inside the "is" of "Blue Seraphis". "Bloody Mant..." can also be
+Bloody Mantis Pants, so Bloody Mantis stays unread (work item 2026-12-18 on a name's own shortened form). Such a line is marked `drawn`, and `Gains` believes it at once, since it is a whole known name or
 nothing and the share sends only about two pictures a second (work item 2026-12-18 on gain messages from a browser's pictures). This needs the
 Windows letters for a browser on Windows, which `font_set: auto` gives (section 9).
 

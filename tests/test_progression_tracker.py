@@ -399,7 +399,7 @@ def test_a_negative_length_is_saved_as_0_and_read_as_0(tmp_path):
     """The time away from the game is taken off with the event's own time, while Pause uses the time of the last drawing,
     which can be earlier, so a healthy session can measure a little less than nothing."""
     session = main.Session()
-    session.resume(100.0, True)
+    session.resume(100.0)
     session.add(Event("game_window_lost", 1, 100.1, 1, {}))
     session.add(Event("game_window_found", 1, 103.0, 2, {}))
     assert session.to_json(102.0)["seconds"] == 0
@@ -679,3 +679,216 @@ def test_a_false_level_up_given_up_leaves_only_the_true_gain(player, level):
         if n == 4:
             assert player.tracker.session.exp == 900_000  # the false level-up, counted as on main
     assert player.tracker.session.exp == 600 and player.tracker.session.lost == 0
+
+
+# EXP gained while the session was paused is left out, also when it was read but not accepted before the click
+# (2026-12-19-progression-tracker-do-not-count-exp-gained-while-the-session-was-paused-when-the-exp-was-read-but-not).
+
+
+class Played(Player):
+    """Pictures four a second through the real game state and the EXP and deaths helpers. After each, the tracker gets the events
+    and then the state, as the host sends them. The state is drawn a moment after its picture was taken."""
+
+    def __init__(self, folder):
+        super().__init__(folder)
+        self.game, self.window, self.values = GameState([status_bar.EXTENSION]), make_window(1366, 768), {}
+        self.helpers = Running(self.game, ["exp_progress", "deaths"])
+        self.taken, self.picture_time = 999.75, None  # when the last picture was taken, and the newest one of the last state
+
+    def rows(self):
+        return self.tracker.rows(State(self.time, self.values, self.areas, picture_time=self.picture_time))
+
+    def events(self, level, exp, percent, hp=None, name="Snow"):
+        """Takes a picture and returns its events, without telling the tracker. A value of None is covered."""
+        self.taken += 0.25
+        read = {"level": level, "exp": exp, "exp_percent": percent, "exp_format": None if exp is None else "number_and_percent",
+                "hp": hp, "max_hp": None if hp is None else 500, "character_name": name, "character_name_folded": name}
+        readings = {n: Reading.none("covered") if v is None else Reading.of(v) for n, v in read.items()}
+        events = self.game.observe(self.taken, self.window, readings)
+        return [*events, *self.helpers.run(self.taken, events)]
+
+    def tell(self, events):
+        for e in events:
+            if e.kind in main.plugin._functions:
+                self.tracker.add(Event(e.kind, e.stint, e.time, e.sequence, e.data))
+
+    def see(self):
+        self.time, self.picture_time = self.taken + 0.1, self.taken
+        self.values = {n: Value(a.value, a.read_at, a.visible) for n, a in self.game.snapshot().items()}
+        self.rows()
+
+    def picture(self, *read, **more):
+        self.tell(self.events(*read, **more))
+        self.see()
+
+    @property
+    def exp(self):
+        return self.tracker.session.exp
+
+
+@pytest.fixture
+def played(tmp_path):
+    return Played(tmp_path)
+
+
+def paused_at(played, *read, **more):
+    """A session that was started and paused with this EXP accepted."""
+    for _ in range(2):
+        played.picture(*read, **more)
+    played.press("Start session")
+    played.press("Pause")
+
+
+def test_a_level_up_in_a_pause_with_the_level_covered_is_left_out(played):
+    """The request's first sequence: below 0.5% the EXP is read but not judged."""
+    paused_at(played, 42, 353_364, 99.0)
+    played.picture(None, 92, 0.02)
+    for _ in range(8):
+        played.picture(None, 1_500, 0.38)
+    played.press("Resume")
+    played.picture(None, 2_000, 0.51)
+    played.picture(None, 2_100, 0.54)
+    assert played.exp == 100  # from 2,000, the first EXP accepted after the click
+    played.picture(None, 2_300, 0.59)
+    assert played.exp == 300
+
+
+def test_a_jump_in_a_pause_held_back_at_the_click_is_left_out(played):
+    """The request's second sequence."""
+    paused_at(played, 42, 1_000, 50.0)
+    for _ in range(8):
+        played.picture(42, None, None)
+    played.picture(42, 1_400, 70.0)
+    played.press("Resume")
+    played.picture(42, 1_400, 70.0)
+    played.picture(42, 1_410, 70.5)
+    assert played.exp == 10
+
+
+def test_a_gain_held_back_at_the_click_is_left_out_without_a_gap(played):
+    """Everything was read all the time, so the gain does not cross a gap, and still began before the click."""
+    paused_at(played, 42, 353_364, 99.0)
+    played.picture(43, 92, 0.02)
+    played.press("Resume")
+    played.picture(43, 92, 0.02)
+    played.picture(43, 100, 0.03)
+    assert played.exp == 8
+
+
+def test_a_death_in_a_pause_held_back_at_the_click_is_left_out(played):
+    paused_at(played, 42, 100_000, 50.0, hp=300)
+    played.picture(42, 90_000, 45.0, hp=0)
+    played.press("Resume")
+    played.picture(42, 90_000, 45.0, hp=0)
+    played.picture(42, 90_010, 45.01, hp=0)
+    assert (played.exp, played.tracker.session.lost) == (10, 0)
+
+
+@pytest.mark.parametrize("button", ["Start session", "Resume"])
+def test_with_an_up_to_date_exp_the_very_next_gain_counts_in_full(played, button):
+    """The click is always a moment after the last picture, and the EXP is as new as that picture."""
+    if button == "Resume":
+        paused_at(played, 42, 1_000, 50.0)
+    played.picture(42, 1_000, 50.0)
+    played.press(button)
+    played.picture(42, 1_020, 51.0)
+    assert played.exp == 20
+
+
+def test_with_an_up_to_date_exp_a_level_up_right_after_the_click_counts(played):
+    paused_at(played, 42, 353_364, 99.0)
+    played.press("Resume")
+    played.picture(43, 92, 0.02)
+    played.picture(43, 92, 0.02)
+    assert played.exp == 3_569 + 92
+
+
+def test_with_an_up_to_date_exp_a_death_right_after_the_click_counts(played):
+    paused_at(played, 42, 100_000, 50.0, hp=300)
+    played.press("Resume")
+    played.picture(42, 90_000, 45.0, hp=0)
+    played.picture(42, 90_000, 45.0, hp=0)
+    assert (played.exp, played.tracker.session.lost) == (0, 10_000)
+
+
+def test_started_before_any_exp_was_accepted_the_first_gain_counts(played):
+    """The first EXP accepted is no gain, so every gain began after the click, also one that crosses a gap."""
+    played.picture(None, None, None)
+    played.press("Start session")
+    played.picture(42, 1_000, 50.0)
+    for _ in range(8):
+        played.picture(42, None, None)
+    played.picture(42, 1_020, 51.0)
+    assert played.exp == 20
+
+
+@pytest.mark.parametrize("covered_again", [0, 8], ids=["next picture", "after a gap"])
+def test_an_old_exp_read_unchanged_after_the_click_counts_the_next_gain(played, covered_again):
+    """Nothing was gained before that reading, so all of the next gain came after the click."""
+    paused_at(played, 42, 1_000, 50.0)
+    played.picture(42, None, None)
+    played.press("Resume")
+    played.picture(42, 1_000, 50.0)
+    for _ in range(covered_again):
+        played.picture(42, None, None)
+    played.picture(42, 1_020, 51.0)
+    assert played.exp == 20
+
+
+def test_a_new_stint_after_the_click_counts_its_first_gain(played):
+    """Another character's first EXP is no gain, so the old one's EXP no longer matters."""
+    paused_at(played, 42, 1_000, 50.0)
+    played.picture(42, None, None)
+    played.press("Resume")
+    for _ in range(3):
+        played.picture(30, 500, 20.0, name="Rain")
+    played.picture(30, 510, 20.4, name="Rain")
+    assert played.exp == 10
+
+
+def test_an_exp_accepted_just_before_the_click_whose_event_comes_after_it(played):
+    """The last state drawn had the old EXP. The gain accepted before the click is not counted; the next one is, in full."""
+    paused_at(played, 42, 1_000, 50.0)
+    played.picture(42, 1_400, 70.0)  # held back
+    late = played.events(42, 1_400, 70.0)
+    played.time = played.taken + 0.05  # the next drawing comes after this picture was taken, and still has the state from before it
+    played.press("Resume")
+    played.tell(late)
+    assert played.exp == 0
+    played.picture(42, 1_410, 70.5)
+    assert played.exp == 10
+
+
+def test_a_state_that_comes_before_its_event_does_not_count_the_gain(played):
+    """The host reads the values after it has passed on the events, so a state can be ahead of them by a picture."""
+    paused_at(played, 42, 1_000, 50.0)
+    played.picture(42, 1_400, 70.0)  # held back
+    played.press("Resume")
+    late = played.events(42, 1_400, 70.0)
+    played.see()
+    played.tell(late)
+    assert played.exp == 0
+    played.picture(42, 1_410, 70.5)
+    assert played.exp == 10
+
+
+@pytest.mark.parametrize("visible, counted", [(True, 800), (False, 0)])
+def test_without_a_picture_time_the_exp_is_old_when_it_is_not_visible(player, visible, counted):
+    """No picture arrives, or an older LeafPeek sends none: what is left is `visible`, as in the Debugger."""
+    player.press("Start session")
+    player.press("Pause")
+    player.values["exp"] = Value(20_000, 0.0, visible)
+    player.press("Resume")
+    player.after(1, exp=800)
+    assert player.tracker.session.exp == counted
+    player.after(1, exp=30)
+    assert player.tracker.session.exp == counted + 30
+
+
+def test_an_event_the_state_at_the_click_already_held_does_not_use_up_the_old_exp():
+    """The old EXP was read at 9.5; the event of that very reading arrives after the click, and the gain after it is the one left out."""
+    session = main.Session()
+    session.resume(10.0, Value(1_400, 9.5, True))
+    for sequence, (time, amount) in enumerate(((9.5, 400), (10.25, 70), (10.5, 5)), 1):
+        session.add(Event("exp_progress", 1, time, sequence, {"amount": amount, "across_gap": False}))
+    assert session.exp == 5

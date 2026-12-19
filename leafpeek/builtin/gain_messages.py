@@ -380,10 +380,23 @@ def _clearly_absent(lit: _Lit, other: _Drawing, drawing: _Drawing, count_pen: in
     return bool(lit.bright[:, start:start + beginning.shape[1]][beginning].mean() < CLEARLY_ABSENT)
 
 
+def _the_one(named: list[_Drawing], category: str) -> _Drawing | None:
+    """The drawing a line is read as, from all those of the category's names that fit it. Several can fit and still be one item: the
+    dots of "Blue Seraph..." lie inside the "is" of "Blue Seraphis". Then it is the whole name, when each of them is that same item by
+    the rule that names a shortened one (`items.identify`). None when any could be another: "Bloody Mant..." is also Bloody Mantis Pants."""
+    if len(named) < 2:
+        return named[0] if named else None
+    item, *others = (items.identify(drawing.text, category) for drawing in named)
+    if item is None or any(other != item for other in others):
+        return None
+    return next((drawing for drawing in named if drawing.text == item.name), None)
+
+
 def _item_drawn(line: np.ndarray) -> GainLine | None:
     """An item line in a browser's picture, found by drawing: the ending " earned. (Category)", then the count " xN" that differs
-    least (`_count`), then exactly one of the category's names, whole or shortened, with nothing letter-like in the 8 columns left of it. Unread when any
-    step finds none or several, and when a longer name that ends with this one could be there with its beginning hidden."""
+    least (`_count`), then the category's names, whole or shortened, with nothing letter-like in the 8 columns left of them: one that fits, or several
+    that are all one item (`_the_one`). Unread when any step finds none or several, and when a longer name that ends with one that fits could be there
+    with its beginning hidden."""
     if not font().can_draw(")"):
         return None
     bracket = font().draw(")", width=WIDTH, start=WIDTH - font().advance(")"))
@@ -411,10 +424,10 @@ def _item_drawn(line: np.ndarray) -> GainLine | None:
         lefts = count_pen - names.reach
         candidates = np.flatnonzero((lefts >= 8) & begins[np.clip(lefts, 0, WIDTH)])
         named = [names.shown[i] for i in candidates if _fits(lit, names.shown[i], count_pen - names.shown[i].advance)]
-        if len(named) != 1:
+        drawing = _the_one(named, category)
+        if drawing is None:
             return None
-        drawing = named[0]
-        if any(not _clearly_absent(lit, other, drawing, count_pen) for other in names.longer.get(drawing.text, ())):
+        if any(not _clearly_absent(lit, other, shown, count_pen) for shown in named for other in names.longer.get(shown.text, ())):
             return None
         ink = np.zeros((ROWS, WIDTH + 2 * PAD), bool)  # with PAD columns on each side
         for d, pen in ((drawing, count_pen - drawing.advance), (count, count_pen), (end, end_pen)):
