@@ -6,6 +6,7 @@ It is an extension like any other. Positions are relative to the top-left corner
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from functools import cache
 
 import cv2
@@ -70,6 +71,159 @@ def find_above_black_bar(pixels: np.ndarray) -> tuple[float, int, int]:
     return float(score), left + dx, dy
 
 
+# The status bar drawn at a scale LeafPeek does not read (design 6.2; work item
+# 2026-12-18-tell-a-covered-status-bar-from-an-unsupported-display-setting). UI Size Default enlarges the interface with smoothing
+# by the window's height / 768, and in full screen also by the stretch of the game's resolution to the screen. Only the badge is
+# looked for there, to tell such a setting from a covered bar; nothing is read.
+# Every size the game offers, windowed or as a full-screen resolution (the reference project's ui_layout.py GAME_SIZES, as in
+# leafpeek/platform/mac/windows.py, which a reader does not import).
+GAME_SIZES = ((800, 600), (1024, 768), (1280, 720), (1366, 768), (1920, 1080), (1920, 1200), (2560, 1440), (2560, 1600),
+              (2732, 1536), (3840, 2160))
+# Measured on 2026-12-18 (the item's spec, "The measurements"): the badge at its right scale scores 0.973 to 0.990 in the Mac's
+# 208 real Default pictures; nothing else, on either computer, scores above 0.611. The bound is midway.
+OTHER_SCALE = 0.79
+ANOTHER_SCALE = "another_scale"  # the reason `locate` gives then; `DisplayModeCount` turns it into a public one
+
+
+WINDOW, FULL_SCREEN = "window", "full screen"
+
+
+@dataclass(frozen=True)
+class DefaultScale:
+    """A scale at which UI Size Default can draw the interface in a picture, where the badge then is, and the ways of showing the
+    game that give it: (WINDOW or FULL_SCREEN, the game's size or resolution)."""
+
+    scale: float
+    x: float
+    y: float
+    ways: tuple[tuple[str, tuple[int, int]], ...]
+
+
+def default_scales(width: int, height: int) -> list[DefaultScale]:
+    """Each scale at which UI Size Default can draw the badge in a picture of this size: windowed at the picture's own size, or
+    in full screen at a resolution stretched by the smaller of the two ratios and centred. The scales LeafPeek reads, 1 and 2,
+    are left out."""
+    found: dict[float, DefaultScale] = {}
+    for way, (w, h) in ((WINDOW, (width, height)), *((FULL_SCREEN, size) for size in GAME_SIZES)):
+        if w > width or h > height:
+            continue
+        stretch = min(width / w, height / h)
+        scale = stretch * max(1.0, h / 768)
+        if abs(scale - 1) < 0.01 or abs(scale - 2) < 0.01:
+            continue
+        key = round(scale, 4)
+        if key in found:
+            found[key] = DefaultScale(found[key].scale, found[key].x, found[key].y, (*found[key].ways, (way, (w, h))))
+        else:
+            bottom = (height + h * stretch) / 2
+            found[key] = DefaultScale(scale, width / 2 - (512 - 125) * scale, bottom - 24 * scale, ((way, (w, h)),))
+    return list(found.values())
+
+
+@cache
+def drawn_badge(scale: float, filtered: bool) -> np.ndarray:
+    """The badge enlarged with smoothing, as UI Size Default draws it; with the filter, also sharpened as design 6.2 says (the
+    picture plus 1.1 times its difference from a copy blurred by 0.55 x scale)."""
+    label = _label("lv")
+    size = (max(1, round(label.shape[1] * scale)), max(1, round(label.shape[0] * scale)))
+    drawn = cv2.resize(label, size, interpolation=cv2.INTER_LINEAR).astype(np.float32)
+    if filtered:
+        drawn = drawn + 1.1 * (drawn - cv2.GaussianBlur(drawn, (0, 0), 0.55 * scale))
+    return np.clip(drawn, 0, 255).astype(np.uint8)
+
+
+def other_scale(pixels: np.ndarray) -> tuple[float, DefaultScale | None]:
+    """The badge's best score at the scales UI Size Default can give at this picture's size, and that scale (0 and None when
+    none can)."""
+    best: tuple[float, DefaultScale | None] = (0.0, None)
+    for at in default_scales(pixels.shape[1], pixels.shape[0]):
+        near = max(4, round(3 * at.scale))
+        for filtered in (False, True):
+            drawn = drawn_badge(round(at.scale, 4), filtered)
+            h, w = drawn.shape[:2]
+            left, top = max(0, round(at.x) - near), max(0, round(at.y) - near)
+            part = pixels[top:round(at.y) + h + near, left:round(at.x) + w + near]
+            if part.shape[0] < h or part.shape[1] < w:
+                continue
+            score = float(cv2.minMaxLoc(cv2.matchTemplate(part, drawn, cv2.TM_CCOEFF_NORMED))[1])
+            if score > best[0]:
+                best = (score, at)
+    return best
+
+
+# Where UI Size Ideal is Supported, by system and way of showing the game: docs/compatibility.md's Ideal column, which
+# tests/test_status_bar.py compares with this table. Elsewhere it is untested, and the advice says "try".
+IDEAL_SUPPORTED = {
+    ("mac", WINDOW): {(1024, 768), (1280, 720), (1366, 768), (1920, 1080), (1920, 1200), (2560, 1440)},
+    ("mac", FULL_SCREEN): {(1024, 768), (1280, 720), (1366, 768)},
+    ("windows", WINDOW): set(),
+    ("windows", FULL_SCREEN): {(2560, 1440)},
+}
+UNREADABLE = "LeafPeek cannot read the game at this UI Size."
+
+
+def advice(system: str, at: DefaultScale | None, size: tuple[int, int]) -> str:
+    """What a player is told when the interface is drawn at a scale LeafPeek does not read, in a picture of this size (width,
+    height). A picture cannot tell apart the ways of showing the game that give one scale (on a wide screen, many full-screen
+    resolutions do). The game at the picture's own size, in a window or in full screen, is the likely one: "Set" when Ideal is
+    supported for it. Otherwise "Set" only when Ideal is supported for every way that gives the scale; "Try setting" when not."""
+    ways = at.ways if at is not None else ()
+    supported = [size_of in IDEAL_SUPPORTED.get((system, way), ()) for way, size_of in ways]
+    own = [ok for (_, size_of), ok in zip(ways, supported) if size_of == size]
+    known = any(own) if own else bool(supported) and all(supported)
+    return f"{UNREADABLE} {'Set' if known else 'Try setting'} UI Size to Ideal in the game's options."
+
+
+PICTURES = 20  # pictures in a row at another scale before the setting is called unsupported (design 6.2)
+
+
+@dataclass(frozen=True)
+class Counted:
+    """A picture's readings with the public reasons, and what changed: `began` is the notice when the setting has just been called
+    unsupported, `ended` the notice that no longer holds. `scales` are the scales tried, for the log."""
+
+    readings: dict[str, Reading]
+    began: str = ""
+    ended: str = ""
+    scales: tuple[float, ...] = ()
+
+
+class DisplayModeCount:
+    """Counts the pictures in a row in which the status bar is drawn at a scale LeafPeek does not read (design 6.2). One for each
+    stream of pictures: the engine, `leafpeek read`, and each picture of browser-check. `analyse` keeps nothing between pictures;
+    its `another_scale` becomes `display_mode_unknown` here, and `unsupported_display_mode` from the 20th picture on.
+    A picture with nothing of the bar found neither adds nor clears; the bar found at its normal size, or a new picture size,
+    clears."""
+
+    def __init__(self, system: str) -> None:
+        self.system = system
+        self._count, self._size, self._notice = 0, None, ""
+
+    def seen(self, readings: dict[str, Reading], pixels: np.ndarray) -> Counted:
+        ended = self.clear() if pixels.shape[:2] != self._size else ""
+        self._size = pixels.shape[:2]
+        level = readings.get("level")
+        if level is None:  # no status bar among the extensions
+            return Counted(readings, ended=ended)
+        reason = level.reason if level.value is None else ""
+        began, scales = "", ()
+        if reason == ANOTHER_SCALE:
+            self._count += 1
+            if self._count >= PICTURES and not self._notice:
+                at = other_scale(pixels)[1]
+                self._notice = began = advice(self.system, at, (pixels.shape[1], pixels.shape[0]))
+                scales = tuple(round(one.scale, 4) for one in default_scales(pixels.shape[1], pixels.shape[0]))
+        elif reason != "display_mode_unknown":
+            ended = self.clear() or ended
+        public = "unsupported_display_mode" if self._notice else "display_mode_unknown"
+        return Counted({name: Reading.none(public) if r.reason == ANOTHER_SCALE else r for name, r in readings.items()}, began, ended, scales)
+
+    def clear(self) -> str:
+        """Starts again, and gives the notice that no longer holds, if one was given."""
+        ended, self._count, self._notice = self._notice, 0, ""
+        return ended
+
+
 class StatusBar(PanelDefinition):
     name = "status_bar"
     areas = {"level": AreaSpec(33, 0, 34, 13), "job": AreaSpec(67, -6, 128, 11), "name": AreaSpec(67, 8, 128, 11),
@@ -83,7 +237,10 @@ class StatusBar(PanelDefinition):
         if any(_find(pixels, name, x + LABELS[name][0], y + LABELS[name][1], NEAR)[0] >= MATCH for name in ("hp", "mp", "exp")):
             return Reading.none("covered")
         score, left, top = find_above_black_bar(pixels)
-        return PanelPlace(left, top) if score >= MATCH else Reading.none("unsupported_display_mode")
+        if score >= MATCH:
+            return PanelPlace(left, top)
+        # Nothing of the bar at its normal size: drawn at another scale, or covered, or not shown (login, loading).
+        return Reading.none(ANOTHER_SCALE if other_scale(pixels)[0] >= OTHER_SCALE else "display_mode_unknown")
 
 
 def brightness(area: np.ndarray) -> np.ndarray:

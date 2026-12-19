@@ -16,6 +16,7 @@ import leafpeek.plugins
 from leafpeek.engine.glyphs import CHOICES
 from leafpeek.engine.inputs import FrameInput
 from leafpeek.engine.loop import Engine
+from leafpeek.engine.state import Event
 from leafpeek.frames.data import chosen_data_folder
 from leafpeek.helpers import BUILT_IN
 from leafpeek.host import early, logs
@@ -106,7 +107,7 @@ class Host:
         self._plugins = bridge.Plugins(manifests, self.folder / "plugin-data", self.engine.subscribe, lambda name: self._values[name],
                                        logs=self.logs / "plugins", sizes=self.log_sizes, collector=collector)
         self._by_name = {p.manifest.name: p for p in self._plugins.all}
-        self._events = self.engine.subscribe(("problem", "capture_resumed", "game_window_found", "game_window_lost"))
+        self._events = self.engine.subscribe(("problem", "problem_ended", "capture_resumed", "game_window_found", "game_window_lost"))
         self._notice, self._scale = "", 1
         self._seen: tuple[Any, int] | None = None  # the game's picture's size and scale, as the log last said them
         self._messages: queue.SimpleQueue[Mapping[str, Any]] = queue.SimpleQueue()
@@ -340,14 +341,7 @@ class Host:
             self._report(problems)
             self._act(owner, changed)
         for event in self._events.poll():
-            if event.kind == "game_window_found":
-                log.info("the game's window was found, %d×%d", *event.data["size"])
-            elif event.kind == "game_window_lost":
-                log.info("the game's window was lost")
-            else:
-                if event.kind == "problem" and event.data["text"] != self._notice:
-                    log.warning("the overlay shows: %s", event.data["text"])
-                self._notice = event.data["text"] if event.kind == "problem" else ""
+            self._noticed(event)
         areas = self.engine.state.areas()
         self._scale = max((area.scale for area in areas.values()), default=self._scale)  # without a status bar, the last one known
         if (picture := self.engine.state.picture) is not None and (picture, self._scale) != self._seen:  # once for each change of size or display mode
@@ -356,6 +350,20 @@ class Host:
         newest = self.engine.state.picture_time  # before the values, as `_status_bar_values` says
         self._plugins.step(now, {"time": now, "picture_time": newest, "values": self.engine.state.snapshot(), "areas": bridge.areas_for_plugins(areas), "scale": self._scale,
                                  "text_size": self._values[CORE]["text_size"]})
+
+    def _noticed(self, event: Event) -> None:
+        """The notice the overlay shows: the newest `problem`, until its `problem_ended` or a `capture_resumed`."""
+        if event.kind == "game_window_found":
+            log.info("the game's window was found, %d×%d", *event.data["size"])
+        elif event.kind == "game_window_lost":
+            log.info("the game's window was lost")
+        elif event.kind == "problem_ended":  # only the notice it names: a newer problem stays
+            if event.data["text"] == self._notice:
+                self._notice = ""
+        else:
+            if event.kind == "problem" and event.data["text"] != self._notice:
+                log.warning("the overlay shows: %s", event.data["text"])
+            self._notice = event.data["text"] if event.kind == "problem" else ""
 
     def _handle_messages(self) -> None:
         """What the displays sent, in order. One that fails is logged, and the rest are still handled."""

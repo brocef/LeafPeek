@@ -94,6 +94,8 @@ class Engine:
         self._extensions = [*BUILT_IN_EXTENSIONS, *extensions]
         panels_by_name(self._extensions)  # refuses two panels with one name now, not at the first picture
         self._game = GameState(self._extensions)
+        # The pictures in a row in which the status bar is drawn at a scale LeafPeek does not read (design 6.2).
+        self._display = status_bar.DisplayModeCount("")
         self._helpers = Running(self._game, helpers)
         self._learner: Learner | None = None
         self._learning_failed = False
@@ -187,12 +189,18 @@ class Engine:
             if self._samples is not None:
                 self._samples.no_picture()
             events = self._game.no_picture(seen.time, seen.reason)
+            if seen.reason in GONE:
+                events += self._display_mode(seen.time, status_bar.Counted({}, ended=self._display.clear()))
         else:
             readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, used)
+            self._display.system = self._frames.pictures_from or ""
+            counted = self._display.seen(readings_seen, seen.pixels)
+            readings_seen = counted.readings
             readings, new = self._learn(lambda learner: learner.complete(seen.pixels, readings_seen, areas)) or (readings_seen, [])
             readings = self._name(seen.pixels, readings, areas, used)
             self._keep_sample(seen.pixels, readings_seen, areas, used)
             events = self._game.observe(seen.time, seen.window, readings, again=seen.again)
+            events += self._display_mode(seen.time, counted)
         events += self._explain(seen)
         events += self._helpers.run(seen.time, events)
         new += self._learn(lambda learner: learner.gained(events)) or []
@@ -208,6 +216,18 @@ class Engine:
         if self._keep:
             self._keep_picture(seen, used, readings_seen, readings)
         self._subscriptions.publish(events)
+        return events
+
+    def _display_mode(self, time: float, counted: status_bar.Counted) -> list[Event]:
+        """The notice that the interface is drawn at a scale LeafPeek does not read, once, and its end (design 6.2)."""
+        events = []
+        if counted.ended:
+            log.info("the status bar is no longer drawn at a scale LeafPeek does not read")
+            events.append(self._game.make("problem_ended", time, False, {"text": counted.ended}))
+        if counted.began:
+            log.warning("the status bar is drawn at a scale LeafPeek does not read, %d pictures in a row (scales tried: %s)",
+                        status_bar.PICTURES, ", ".join(f"{scale:g}" for scale in counted.scales))
+            events += self._game.report(time, counted.began)
         return events
 
     def _keep_picture(self, seen: Observation, used: str, readings_seen: Mapping[str, Any], readings: Mapping[str, Any]) -> None:

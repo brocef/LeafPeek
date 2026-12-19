@@ -44,7 +44,7 @@ class Player:
     def hide(self, seconds=0.25):
         """A frame without a status bar."""
         self.time += seconds
-        new = self.state.observe(self.time, WINDOW, {n: Reading.none("unsupported_display_mode") for n in self.values})
+        new = self.state.observe(self.time, WINDOW, {n: Reading.none("display_mode_unknown") for n in self.values})
         self.events += new
         return new
 

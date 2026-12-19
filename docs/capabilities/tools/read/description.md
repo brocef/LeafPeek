@@ -1,1 +1,1 @@
-As a player or developer, I can see what LeafPeek reads from the running game or a recording, printed whenever it changes.
+As a player or developer, I can see what LeafPeek reads from the running game or a recording, printed whenever it changes, and when nothing is read, whether no status bar is found or it is drawn at a size LeafPeek cannot read.

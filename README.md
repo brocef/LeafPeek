@@ -384,6 +384,7 @@ The events ([design, section 7.5](docs/design.md#75-events)) include:
 | `value_changed`, `value_changed:NAME` | Any value, or the one named, changed; `event.data` has `old` and `new`. |
 | `stint_started`, `stint_ended` | One character's continuous stretch in one game window began or ended. |
 | `problem` | Something is wrong, in plain words, such as a missing permission. |
+| `problem_ended` | A `problem` no longer holds; `event.data["text"]` is its text. So far only the UI Size one. |
 | `level_up`, `exp_progress`, `died`, `revived` | With `helpers=["level_ups", "exp_progress", "deaths"]`. |
 | `exp_received`, `mesos_gained`, `item_gained` | Gain messages, with `helpers=["gains"]`. An item the item table lacks is a misreading, given as `item_not_in_table`. |
 

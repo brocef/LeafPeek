@@ -21,6 +21,7 @@ from typing import Any
 
 
 from leafpeek import look
+from leafpeek.builtin.status_bar import DisplayModeCount
 from leafpeek.engine import inputs
 from leafpeek.engine.analysis import ReadArea, analyse
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
@@ -41,7 +42,9 @@ def read(png: bytes) -> dict[str, Any]:
     if pixels is None:
         raise ValueError("this is not a picture that can be read")
     areas: dict[str, ReadArea] = {}
-    readings = analyse(pixels, BUILT_IN_EXTENSIONS, areas, browser=True)
+    # One picture alone: a status bar at a scale LeafPeek does not read says only `display_mode_unknown` (design 6.2's count needs
+    # 20 in a row).
+    readings = DisplayModeCount("").seen(analyse(pixels, BUILT_IN_EXTENSIONS, areas, browser=True), pixels).readings
     found: dict[str, Any] = {"size": [int(pixels.shape[1]), int(pixels.shape[0])],
                              "double_size": max((a.scale for a in areas.values()), default=None) == 2 if areas else None}
     for name in VALUES:

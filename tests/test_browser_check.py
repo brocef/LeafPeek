@@ -329,3 +329,11 @@ def share_named_otherwise(monkeypatch, tmp_path):
     share.start()
     yield f"pc.local:{share.server.server_port}"
     share.stop()
+
+
+def test_one_picture_at_another_scale_says_only_that_the_display_mode_is_unknown():
+    """Work item 2026-12-18-tell-a-covered-status-bar-from-an-unsupported-display-setting: one picture cannot make 20 in a row."""
+    from test_status_bar import _default_window
+    ok, png = cv2.imencode(".png", _default_window())
+    found = browser_check.read(png.tobytes())
+    assert found["level"] == "not read: display_mode_unknown" and found["exp"] == "not read: display_mode_unknown"

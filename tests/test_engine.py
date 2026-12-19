@@ -448,3 +448,78 @@ def test_a_picture_sent_again_that_overtakes_its_first_copy_is_new():
         frames._shown = frames._arrived
     frames.submit(np.full((20, 30, 3), 2, np.uint8), again=True)
     assert not frames.next(stopped).again
+
+
+# The status bar drawn at a scale LeafPeek does not read (work item
+# 2026-12-18-tell-a-covered-status-bar-from-an-unsupported-display-setting).
+
+def _pictures(engine, pixels, times, start=0.0):
+    """Gives the engine the same picture `times` times, a quarter second apart; the events, and the readings `GameState` saw."""
+    from conftest import make_window
+    window, events, seen = make_window(pixels.shape[1], pixels.shape[0]), [], []
+    observe = engine._game.observe
+    engine._game.observe = lambda time, window, readings, **more: seen.append(dict(readings)) or observe(time, window, readings, **more)
+    for n in range(times):
+        events += engine.process(Observation(start + n / 4, window, pixels, None))
+    engine._game.observe = observe
+    return events, seen
+
+
+def _reasons(seen):
+    return [seen_once["level"].reason for seen_once in seen]
+
+
+def test_a_covered_or_absent_status_bar_is_never_called_unsupported():
+    from test_status_bar import _painted_over
+    for pixels in (np.zeros((768, 1366, 3), np.uint8), _painted_over(frame_with("level-41").pixels)):
+        events, seen = _pictures(leafpeek.Engine(frames=leafpeek.PushInput()), pixels, 25)
+        assert set(_reasons(seen)) == {"display_mode_unknown"} and not [e for e in events if e.kind.startswith("problem")]
+
+
+def test_a_status_bar_at_another_scale_is_called_unsupported_from_the_20th_picture_and_its_end_is_said():
+    from test_status_bar import _default_window
+    engine, pixels = leafpeek.Engine(frames=leafpeek.PushInput()), _default_window()
+    events, seen = _pictures(engine, pixels, 19)
+    assert _reasons(seen) == ["display_mode_unknown"] * 19 and not [e for e in events if e.kind.startswith("problem")]
+    _, between = _pictures(engine, np.zeros_like(pixels), 1, 5.0)  # nothing found: neither adds nor clears
+    assert _reasons(between) == ["display_mode_unknown"]
+    events, seen = _pictures(engine, pixels, 3, 6.0)
+    assert _reasons(seen) == ["unsupported_display_mode"] * 3
+    told = [e.data["text"] for e in events if e.kind == "problem"]
+    assert told == ["LeafPeek cannot read the game at this UI Size. Try setting UI Size to Ideal in the game's options."]
+    assert {r.reason for seen_once in seen for r in seen_once.values()} & {"another_scale"} == set()
+    small = frame_with("level-41", 1920, 1080)  # the bar at its normal size, in a picture of the same size
+    events, seen = _pictures(engine, small.pixels, 1, 8.0)
+    assert [(e.kind, e.data["text"]) for e in events if e.kind.startswith("problem")] == [("problem_ended", told[0])]
+    assert seen[0]["level"].value == 41
+
+
+def test_the_window_gone_ends_the_notice():
+    from test_status_bar import _default_window
+    engine = leafpeek.Engine(frames=leafpeek.PushInput())
+    _pictures(engine, _default_window(), 20)
+    events = engine.process(Observation(10.0, None, None, CaptureReason.WINDOW_GONE))
+    assert [e.kind for e in events if e.kind.startswith("problem")] == ["problem_ended"]
+
+
+def test_the_host_s_notice_shows_the_problem_until_its_end(tmp_path):
+    from test_status_bar import _default_window
+    host = leafpeek.Host(leafpeek.PushInput(), tmp_path)
+    _pictures(host.engine, _default_window(), 20)
+    for event in host._events.poll():
+        host._noticed(event)
+    assert host.view()["notices"] == [{"text": "LeafPeek cannot read the game at this UI Size. Try setting UI Size to Ideal in the "
+                                                "game's options.", "tone": "warning"}]
+    _pictures(host.engine, frame_with("level-41", 1920, 1080).pixels, 1, 6.0)
+    for event in host._events.poll():
+        host._noticed(event)
+    assert host.view()["notices"] == []
+
+
+def test_a_newer_problem_is_not_ended_by_the_end_of_another(tmp_path):
+    from leafpeek.engine.state import Event
+    from types import MappingProxyType
+    host = leafpeek.Host(leafpeek.PushInput(), tmp_path)
+    host._noticed(Event("problem", 1, 0.0, 1, MappingProxyType({"text": "newer"})))
+    host._noticed(Event("problem_ended", 1, 0.0, 2, MappingProxyType({"text": "older"})))
+    assert host._notice == "newer"

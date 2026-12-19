@@ -13,10 +13,11 @@ import pytest
 from browser_like import browser_like
 from conftest import make_window
 from fakes import FakeClock, FakeGame, fake_platform
+from leafpeek.builtin import status_bar
 from leafpeek.builtin.status_bar import EXTENSION, INK, Level, StatusBar, brightness, level_tiles, number_ink
 from leafpeek.engine.analysis import analyse, corner, interface
 from leafpeek.engine.glyphs import Font, columns
-from leafpeek.extend import Extension
+from leafpeek.extend import Extension, Reading
 from leafpeek.frames.recording import RecordingWriter
 from leafpeek.platform.base import CaptureResult, Frame
 from leafpeek.tools import events, read
@@ -220,7 +221,7 @@ def test_a_status_bar_above_the_black_bar_of_full_screen_is_found():
 
 def test_a_frame_without_a_status_bar_has_no_values():
     readings = analyse(np.zeros((768, 1366, 3), np.uint8), [EXTENSION])
-    assert {r.reason for r in readings.values()} == {"unsupported_display_mode"}
+    assert {r.reason for r in readings.values()} == {"display_mode_unknown"}
 
 
 def test_read_prints_a_recordings_readings_when_they_change(tmp_path):
@@ -234,6 +235,24 @@ def test_read_prints_a_recordings_readings_when_they_change(tmp_path):
     assert len(lines) == 2
     assert "level 40" in lines[0] and "EXP 40,848 (13.88%)" in lines[0] and "HP 919/1359" in lines[0] and "name unknown" in lines[0]
     assert "level 41" in lines[1] and "EXP 244,913 (75.53%)" in lines[1]
+
+
+@pytest.mark.parametrize("kind", ["covered", "another scale"])
+def test_read_says_whether_the_bar_is_missing_or_drawn_at_a_size_it_cannot_read(tmp_path, kind):
+    """Work item 2026-12-18-tell-a-covered-status-bar-from-an-unsupported-display-setting: `leafpeek read` counts as the engine does."""
+    pixels = _painted_over(frame_with("level-41").pixels) if kind == "covered" else _default_window()
+    writer = RecordingWriter(tmp_path / "rec", start=0.0)
+    for n in range(25):
+        writer.frame(Frame(pixels=pixels, time=n / 4, window=make_window(pixels.shape[1], pixels.shape[0])))
+    writer.close()
+    out = io.StringIO()
+    assert read.read_recording(tmp_path / "rec", out) == 0
+    said = [line.split(" s  ", 1)[1] for line in out.getvalue().splitlines()]
+    unknown = "no status bar found: it may be covered, or the game is not showing it"
+    if kind == "covered":
+        assert said == [unknown]
+    else:
+        assert said == [unknown, "the status bar is drawn at a size LeafPeek cannot read: set UI Size to Ideal in the game's options"]
 
 
 def test_read_follows_the_running_game_and_says_why_there_is_nothing():
@@ -453,3 +472,138 @@ def same_ink(pixels):
 def test_the_game_s_own_pixels_are_inked_as_before(name, size):
     """The stored templates were made with these rules, so on the game's own pixels they must find exactly the same ink."""
     assert same_ink(frame_with(name, *size).pixels)
+
+
+# The status bar drawn at a scale LeafPeek does not read (work item
+# 2026-12-18-tell-a-covered-status-bar-from-an-unsupported-display-setting).
+
+def _default_window(width=1920, height=1080):
+    """UI Size Default in a window: the 1× picture enlarged with smoothing to the window's size."""
+    small = frame_with("level-41", round(width * 768 / height), 768).pixels
+    return cv2.resize(small, (width, height), interpolation=cv2.INTER_LINEAR)
+
+
+def _default_full_screen(resolution, screen=(1800, 1168), filtered=False):
+    """UI Size Default in full screen: the game's picture at its resolution stretched to the screen and centred."""
+    game = frame_with("level-41", *resolution).pixels
+    stretch = min(screen[0] / resolution[0], screen[1] / resolution[1])
+    size = (round(resolution[0] * stretch), round(resolution[1] * stretch))
+    drawn = cv2.resize(game, size, interpolation=cv2.INTER_LINEAR)
+    if filtered:  # the filter's sharpening, as design 6.2 gives it
+        soft = drawn.astype(np.float32)
+        drawn = np.clip(soft + 1.1 * (soft - cv2.GaussianBlur(soft, (0, 0), 0.55 * stretch)), 0, 255).astype(np.uint8)
+    pixels = np.zeros((screen[1], screen[0], 3), np.uint8)
+    left, top = (screen[0] - size[0]) // 2, (screen[1] - size[1]) // 2
+    pixels[top:top + size[1], left:left + size[0]] = drawn
+    return pixels
+
+
+def _painted_over(pixels):
+    """The bar gone, the world still there: the bottom rows replaced by the rows above them."""
+    pixels, rows = pixels.copy(), max(60, pixels.shape[0] // 12)
+    pixels[-rows:] = pixels[-2 * rows:-rows]
+    return pixels
+
+
+@pytest.mark.parametrize("pixels, scale", [
+    (lambda: _default_window(), 1.4062),
+    (lambda: _default_full_screen((1366, 768), filtered=True), 1.3177),
+    (lambda: _default_full_screen((800, 600)), 1.9467),
+], ids=["1920x1080 window", "1366x768 full screen, filtered", "800x600 full screen"])
+def test_the_badge_at_a_scale_ui_size_default_gives_is_found_and_nothing_is_read(pixels, scale):
+    """The bound, `OTHER_SCALE`, set from the measurements in the item's spec."""
+    pixels = pixels()
+    score, at = status_bar.other_scale(pixels)
+    assert score >= status_bar.OTHER_SCALE and round(at.scale, 4) == scale
+    readings = analyse(pixels, [EXTENSION])
+    assert {(r.value, r.reason) for r in readings.values()} == {(None, status_bar.ANOTHER_SCALE)}
+
+
+@pytest.mark.parametrize("pixels", [
+    lambda: _painted_over(frame_with("level-41").pixels),
+    lambda: _painted_over(frame_with("level-41", 1920, 1080).pixels),
+    lambda: np.zeros((1080, 1920, 3), np.uint8),
+    lambda: _painted_over(_default_window()),
+], ids=["1366x768 painted over", "1920x1080 painted over", "black", "Default painted over"])
+def test_a_picture_without_the_bar_is_not_taken_for_another_scale(pixels):
+    pixels = pixels()
+    assert status_bar.other_scale(pixels)[0] < status_bar.OTHER_SCALE
+    assert {r.reason for r in analyse(pixels, [EXTENSION]).values()} == {"display_mode_unknown"}
+
+
+def _readings(reason="", value=None):
+    return {"level": Reading(value, reason), "exp": Reading(None if reason else 5, reason)}
+
+
+def test_the_setting_is_called_unsupported_from_the_20th_picture_at_another_scale():
+    count, pixels = status_bar.DisplayModeCount("windows"), np.zeros((1080, 1920, 3), np.uint8)
+    seen = [count.seen(_readings(status_bar.ANOTHER_SCALE), pixels) for _ in range(19)]
+    assert {r.reason for one in seen for r in one.readings.values()} == {"display_mode_unknown"} and not any(one.began for one in seen)
+    nothing = count.seen(_readings("display_mode_unknown"), pixels)  # neither adds nor clears
+    assert nothing.readings["level"].reason == "display_mode_unknown" and not nothing.began and not nothing.ended
+    twentieth = count.seen(_readings(status_bar.ANOTHER_SCALE), pixels)
+    assert {r.reason for r in twentieth.readings.values()} == {"unsupported_display_mode"}
+    assert twentieth.began == "LeafPeek cannot read the game at this UI Size. Try setting UI Size to Ideal in the game's options."
+    assert 1.4062 in twentieth.scales
+    after = count.seen(_readings(status_bar.ANOTHER_SCALE), pixels)
+    assert after.readings["level"].reason == "unsupported_display_mode" and not after.began  # said once
+    read_again = count.seen(_readings("", 41), pixels)
+    assert read_again.ended == twentieth.began and read_again.readings["level"].value == 41
+    assert count.seen(_readings(status_bar.ANOTHER_SCALE), pixels).readings["level"].reason == "display_mode_unknown"  # counted again
+
+
+@pytest.mark.parametrize("clearing", ["bar read", "covered", "new size"])
+def test_the_count_starts_again_when_the_bar_shows_at_its_normal_size_or_the_size_changes(clearing):
+    count, pixels = status_bar.DisplayModeCount("windows"), np.zeros((1080, 1920, 3), np.uint8)
+    for _ in range(19):
+        count.seen(_readings(status_bar.ANOTHER_SCALE), pixels)
+    if clearing == "new size":
+        pixels = np.zeros((1200, 1920, 3), np.uint8)
+    else:
+        count.seen(_readings("covered") if clearing == "covered" else _readings("", 41), pixels)
+    assert count.seen(_readings(status_bar.ANOTHER_SCALE), pixels).readings["level"].reason == "display_mode_unknown"
+
+
+def test_readings_without_a_status_bar_pass_unchanged():
+    readings = {"inventory": Reading.none("not_open")}
+    assert status_bar.DisplayModeCount("mac").seen(readings, np.zeros((10, 10, 3), np.uint8)).readings == readings
+
+
+@pytest.mark.parametrize("system, size, said", [("windows", (2560, 1440), "Set"), ("windows", (1920, 1080), "Try setting"),
+                                                ("mac", (1920, 1080), "Set"),
+                                                ("mac", (3840, 2160), "Try setting"),  # 1024 x 768 in full screen gives this scale too
+                                                ("mac", (1800, 1168), "Try setting"),
+                                                ("linux", (1920, 1080), "Try setting")])
+def test_the_advice_says_set_only_where_ideal_is_supported(system, size, said):
+    at = status_bar.default_scales(*size)[0]  # the window at the picture's own size, and a full screen at the same size
+    assert status_bar.advice(system, at, size) == f"LeafPeek cannot read the game at this UI Size. {said} UI Size to Ideal in the game's options."
+
+
+def test_a_scale_only_full_screen_resolutions_give_says_set_only_when_all_of_them_are_supported():
+    full_screen = status_bar.DefaultScale(1.3, 0, 0, ((status_bar.FULL_SCREEN, (1024, 768)), (status_bar.FULL_SCREEN, (1366, 768))))
+    assert " Set UI Size" in status_bar.advice("mac", full_screen, (1800, 1168))
+    assert "Try setting" in status_bar.advice("windows", full_screen, (1800, 1168))
+    assert "Try setting" in status_bar.advice("mac", None, (1800, 1168))
+
+
+def test_the_advice_s_table_is_docs_compatibility_s_ideal_column():
+    """Each "Supported" in the Ideal column of docs/compatibility.md's window and full-screen tables, by system, and nothing else."""
+    import re
+    page = (Path(__file__).parent.parent / "docs" / "compatibility.md").read_text(encoding="utf-8")
+    found: dict = {}
+    system = way = None
+    for line in page.splitlines():
+        if line.startswith("## "):
+            system = {"## Mac": "mac", "## Windows": "windows"}.get(line.strip())
+            way = None
+        elif line.startswith("### "):
+            way = {"### In a window": status_bar.WINDOW, "### In full screen": status_bar.FULL_SCREEN}.get(line.strip())
+        elif system and way and line.startswith("|") and not line.startswith("|---"):
+            cells = [cell.strip() for cell in line.strip("|").split("|")]
+            if cells[0] in ("Window size", "Resolution"):
+                continue
+            sizes = {(int(w), int(h)) for w, h in re.findall(r"(\d+) × (\d+)", cells[0])}
+            found.setdefault((system, way), set())
+            if cells[1] == "Supported":
+                found[(system, way)] |= sizes
+    assert found == status_bar.IDEAL_SUPPORTED

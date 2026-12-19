@@ -657,6 +657,24 @@ than staying silent.
   some scale (above), readers return `None` with the reason `unsupported_display_mode`, and the `problem` event suggests turning
   the filter off if it is on. Detection goes on being tried. A covered status bar shows no anchor, so it only leaves the mode
   unknown.
+- **As built (2026-12-18, work item `2026-12-18-tell-a-covered-status-bar-from-an-unsupported-display-setting`).** The readers
+  read the interface at 1× and 2× only, so "visible at some scale" is checked for the LV. badge alone. When neither it, nor an
+  HP, MP or EXP label (`covered`), nor the badge above a full-screen black bar is found, the status bar looks for the badge
+  enlarged with smoothing, plain and filtered, to each scale UI Size Default can give at the picture's size (windowed at
+  height ÷ 768, and each of the game's resolutions stretched to the picture in full screen), and reads nothing there.
+  - A score of `OTHER_SCALE` (0.79) or more gives one picture's internal reason `another_scale`. The badge at its right scale
+    scored 0.973 to 0.990 in the Mac's real Default pictures; nothing else, on either computer, scored above 0.611.
+  - Anything less gives `display_mode_unknown`: covered, or a screen that shows no bar.
+  - `analyse` keeps nothing between pictures. A `DisplayModeCount` for each stream of pictures (the engine, `leafpeek read`,
+    and one for each picture of browser-check) turns `another_scale` into `display_mode_unknown`, and into
+    `unsupported_display_mode` from the 20th such picture in a row. A picture with nothing found neither adds nor clears; the
+    bar at its normal size, a new picture size, or the window gone clears.
+  - At the 20th, the engine gives one `problem`: "LeafPeek cannot read the game at this UI Size. Set UI Size to Ideal in the
+    game's options.", or "Try setting" where docs/compatibility.md does not list Ideal as supported for that size and system.
+    The log names the scales tried. The filter is not mentioned: at another scale the setting is unsupported with or without
+    it.
+  - When the count clears, the engine gives `problem_ended` with the same text, and the host's notice goes.
+  - The doctor does not report the display mode yet (work item 2026-12-18-the-doctor-reports-the-display-mode).
 
 **The filter can be drawn.** Templates under `smooth_filtered` are drawn from 1× templates, like `smooth` ones, and then
 sharpened as the game does it: the enlarged picture plus 1.1 times its difference from a copy blurred by 0.55 × scale
@@ -1176,6 +1194,7 @@ number** that increases by one with each event.
 | `panel_shown`, `panel_hidden` | panel name |
 | `identity_check_started`, `identity_check_ended` | outcome: same character or different character |
 | `problem` | a plain explanation: missing permission, a lossy frame format, an extension or plugin that was turned off, and so on |
+| `problem_ended` | the text of a `problem` that no longer holds; so far only the interface drawn at a size LeafPeek cannot read (6.2) |
 | `value_added`, `value_removed` | a value that appeared or disappeared because an extension was added or removed while running (12.6) |
 | `helper_restarted` | a helper's process was restarted; its totals count again from now (12.6) |
 | `events_dropped`, `subscription_closed` | see section 7.6 |

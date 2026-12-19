@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 import pytest
 
-from leafpeek.builtin.status_bar import EXTENSION, StatusBar
+from leafpeek.builtin.status_bar import ANOTHER_SCALE, EXTENSION, StatusBar
 from leafpeek.engine.analysis import analyse
 from leafpeek.frames import data, labels
 
@@ -75,9 +75,10 @@ def test_nothing_is_read_wrongly_when_part_of_the_status_bar_is_covered():
 
 @pytest.mark.parametrize("recording, frame", [("m0-p2-sizes-2026-12-03", "000147"), ("m0-p2-sizes-2026-12-03", "000190"),
                                               ("m0-p2-dell-2-2026-12-03", "000690"), ("m0-p2-dell-2-2026-12-03", "000720")])
-def test_an_enlarged_interface_is_reported_as_unsupported(recording, frame):
+def test_an_enlarged_interface_is_found_at_another_scale(recording, frame):
+    """One picture says only that the bar is drawn at another scale; `DisplayModeCount` calls the setting unsupported after 20."""
     readings = analyse(picture(recording, frame), [EXTENSION])
-    assert {(r.value, r.reason) for r in readings.values()} == {(None, "unsupported_display_mode")}
+    assert {(r.value, r.reason) for r in readings.values()} == {(None, ANOTHER_SCALE)}
 
 
 def test_one_frame_takes_less_than_50_ms():
@@ -109,7 +110,7 @@ def test_the_level_reads_44_then_45_through_the_level_up():
             away.append((path.stem, reading.reason))
         else:
             levels.append(reading.value)
-    assert away == [(f"0000{n}", "unsupported_display_mode") for n in (63, 64, 65)]  # 3 frames during the level-up where the bar is not found
+    assert away == [(f"0000{n}", "display_mode_unknown") for n in (63, 64, 65)]  # 3 frames during the level-up where the bar is not found
     assert levels == sorted(levels) and set(levels) == {44, 45} and levels.count(45) >= 50
 
 
@@ -136,5 +137,5 @@ def test_the_level_reads_49_in_every_frame_that_shows_the_bar():
 
     first, second = (read_all(name) for name in LEVEL_49)
     away = [f"{n:06d}" for n in range(1, 21)]  # the first 20 frames of the first recording, where the bar is not found
-    assert first == {f"{n:06d}": (None, "unsupported_display_mode") if f"{n:06d}" in away else (49, "") for n in range(1, 100)}
+    assert first == {f"{n:06d}": (None, "display_mode_unknown") if f"{n:06d}" in away else (49, "") for n in range(1, 100)}
     assert second == {f"{n:06d}": (49, "") for n in range(1, 82)}

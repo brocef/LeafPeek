@@ -74,7 +74,8 @@ its `started` and `shown` settings, `settings`, `own_page`, and what the plugin 
   messages, the status bar's texts, the minimap and the rest. The overlay keeps its own drawing clear of them.
 - `minimap_right` is the minimap's real right edge, from its WORLD button, or `null` when the minimap is not found. The
   `minimap` area is wider than the minimap itself, so a display that keeps clear of the minimap uses this edge.
-- `notices` are `[{"text", "tone"}]`: the core's problem as a `warning`, and each report from the settings as `warning` or `info`.
+- `notices` are `[{"text", "tone"}]`: the core's problem as a `warning` (until its `problem_ended`, or pictures arriving again after
+  a gap), and each report from the settings as `warning` or `info`.
   `notice` is the same texts joined, kept for older displays; a display that finds no `notices` shows `notice` as one warning.
  A display that draws on the game leaves out the shapes and
 panel of a plugin whose `shown` is `false`.
