@@ -186,7 +186,7 @@ def test_a_reader_slower_than_the_share_reads_the_newest_picture(share):
         frames.close()
 
 
-def test_a_picture_is_handed_on_as_sent_again_only_when_it_is_the_one_handed_on_last(share):
+def test_a_picture_is_handed_on_as_sent_again_only_when_it_is_the_one_handed_on_last(share, short_questions):
     """The repeated-picture item: the page's "again" mark, and the very PNG this reader handed on last. A picture sent again after
     one this reader skipped, or a new picture with the same pixels, is a new look at the game."""
     post(share, picture(1))
