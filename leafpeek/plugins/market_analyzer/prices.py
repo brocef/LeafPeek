@@ -4,7 +4,9 @@ The usual price follows cozy.markets: once an item has sold 10 or more times, th
 over the last day, 3 days or week, whichever is shortest and holds 10 sales; before that, the median of what it is
 listed for, taking each shop's newest listing, from 3 or more shops. Lowball and joke prices are left out. The player's own
 shop's listings and sales count like any other's (they are real); only a shop's own listings and sales are left out of the
-price its rows are judged against on the game, which can also look back another number of days than the page's week."""
+price its rows are judged against on the game, which can also look back another number of days than the page's week.
+
+The last own price (`own_last`) is what the player last asked for an item in their own shop, however long ago."""
 
 from __future__ import annotations
 
@@ -15,7 +17,7 @@ from statistics import mean, median
 from typing import Any
 
 from leafpeek.plugins.market_analyzer.store import Store
-from leafpeek.tables import equipment, straight
+from leafpeek.tables import equipment, items, straight
 
 DAY = 86_400.0
 WEEK = 7 * DAY
@@ -82,6 +84,57 @@ def low(store: Store, name: str, now: float, leave_out: str | None = None, days:
     return Usual(sorted(shops.values())[(len(shops) - 1) // 4], f"lowest quarter of {len(shops)} shops")
 
 
+@dataclass(frozen=True)
+class OwnLast:
+    """The last price the player listed an item for. `low` and `high` are None for what may be equipment: a shop's list does not show
+    its stats, so nothing says which piece a price was for."""
+    low: float | None  # for one item; below `high` when the item was listed at several prices
+    high: float | None
+    bundle: tuple[int, int] | None  # the price and size of the bundle, when every row had the same
+    time: float  # when the shop was last seen so
+
+
+def may_be_equipment(name: str) -> bool:
+    """Whether any of the game's items with this name is equipment. Asked of the item table: the reader gives no category for a name
+    that is in two (Leaf is an Etc item and a hat)."""
+    return any(item.category == "Equip" for item in items.all_named(name))
+
+
+def own_last(store: Store, name: str) -> OwnLast | None:
+    """The last price the player listed an item for, from the newest record of their own shop that lists it: of its rows for sale, or of
+    the sold ones when all are sold. Any of the player's characters counts, and only visits marked as the own shop. None when there is
+    none. It knows nothing of shops on the screen, so that it can be asked for an item seen anywhere."""
+    found = store.own_listings(name)
+    if found is None:
+        return None
+    seen, rows = found
+    if may_be_equipment(name) or any(category == "Equip" for *_, category in rows):
+        return OwnLast(None, None, None, seen)
+    bundles = {(price, size) for price, size, sold, _ in rows if not sold} or {(price, size) for price, size, _, _ in rows}
+    each = [price / size for price, size in bundles]
+    return OwnLast(min(each), max(each), next(iter(bundles)) if len(bundles) == 1 else None, seen)
+
+
+def money(n: float) -> str:
+    """A price for one item: whole, but with up to two decimals below 100, where a bundle's price for one can be a small part."""
+    if n >= 100:
+        return f"{math.floor(n + 0.5):,}"
+    return f"{n:.2f}".rstrip("0").rstrip(".") if n >= 0.01 else "<0.01"
+
+
+def own_price(last: OwnLast) -> str:
+    """The last own price in figures: "1,050", or the lowest and the highest, "900-1,200"."""
+    low, high = money(last.low), money(last.high)
+    return low if low == high else f"{low}-{high}"
+
+
+def own_words(last: OwnLast, now: float, each: bool) -> tuple[str, ...]:
+    """What to say of the last own price on the game, the fullest first: with its age in whole days, when it is a day old or more, and
+    without. `each` says that the price is for one item, beside a row that sells several in a bundle."""
+    words, days = f"yours {own_price(last)}{' each' * each}", int((now - last.time) // DAY)
+    return (f"{words}, {days}d ago", words) if days >= 1 else (words,)
+
+
 def percent(each: float, market: float) -> int:
     """How far a price for one item is from the market price, in whole percent, halves rounded away from zero: 975 against
     1000 is -3. Worked out as (each - market) * 100 / market, so that 1025 against 1000 is exactly 2.5. Never -0."""
@@ -101,8 +154,16 @@ def _points(points: list[tuple[float, float]], start: float, end: float) -> list
     return [(start + (span + 0.5) * width, median(p for _, p in found)) for span, found in sorted(spans.items())]
 
 
+def _own_on_page(last: OwnLast | None) -> dict[str, Any]:
+    """The last own price as the page shows it, with `why` there is none: "not seen" or "equipment"."""
+    if last is None or last.low is None:
+        return {"price": None, "several": False, "bundle": None, "time": last and last.time, "why": "equipment" if last else "not seen"}
+    bundle = f"{last.bundle[1]:,} for {last.bundle[0]:,}" if last.bundle and last.bundle[1] > 1 else None
+    return {"price": own_price(last), "several": money(last.low) != money(last.high), "bundle": bundle, "time": last.time, "why": None}
+
+
 def item(store: Store, name: str, now: float) -> dict[str, Any]:
-    """Everything the page shows about an item, from the last 7 days."""
+    """Everything the page shows about an item, from the last 7 days, and the player's own last price, however old."""
     since = now - WEEK
     listings, sales, found = store.listings(name, since), store.sales(name, since), usual(store, name, now)
     current = sorted(_newest_by_shop(listings), key=lambda r: (r["each"], -r["time"]))
@@ -111,6 +172,7 @@ def item(store: Store, name: str, now: float) -> dict[str, Any]:
     return {
         "name": name, "id": item_id, "category": category,
         "several_items": equipment.shared(name) in (equipment.DIFFERENT, equipment.NOT_KNOWN),  # the prices can be of different items
+        "own_last": _own_on_page(own_last(store, name)),
         "summary": {"usual": found.price if found else None, "usual_how": found.how if found else "too few scans",
                     "average_listed": mean(unsold) if unsold else None,
                     "average_sold": sum(s["each"] * s["items"] for s in sales) / sum(s["items"] for s in sales) if sales else None,

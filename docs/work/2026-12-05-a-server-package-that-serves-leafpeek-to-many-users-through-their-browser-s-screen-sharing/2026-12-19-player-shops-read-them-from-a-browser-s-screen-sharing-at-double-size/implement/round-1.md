@@ -20,7 +20,7 @@ Branch `player-shop-browser`, worktree `.claude/worktrees/player-shop-browser`. 
 | Own capture, 838 different recorded windows with both sets of letters (criterion 8) | all 1,676 readings the same before and after |
 | Own capture's time for one window, before and after | median 14.3 ms before, 14.2 after (1,050 readings each, taken twice) |
 | A browser's picture at 2560 × 1440, status bar alone and with player shops | median 7.4 ms and 34.7 ms (40 pictures). LeafPeek and other programs were running (load about 5) |
-| The related test files | 2,293 passed, 82 skipped. After origin/main was merged in, the shop, Market Analyzer and engine tests again: 1,229 passed, 79 skipped; own capture still the same |
+| The related test files | 2,293 passed, 82 skipped. After origin/main was merged in, the shop, Market Analyzer and engine tests again: 1,229 passed, 79 skipped; own capture still the same. After a second merge, with the last own price: the Market Analyzer, plugin, look and browser shop tests, 817 passed, 33 skipped |
 
 ## Broken on purpose
 
@@ -31,7 +31,8 @@ Python reuse compiled files. So every break was done again without them.
 ## While the character's name is not known
 
 A shop is marked neither as the player's own nor as another's (`own` is None). The overlay calls it by its seller's name and shows price labels. Its rows are kept and count toward the market price like any
-shop's, as the player's own do anyway; no row is judged against its own shop's prices. Nothing in that rule was changed. One thing differs from a known own shop: its rows are kept from a single picture.
+shop's, as the player's own do anyway; no row is judged against its own shop's prices. Nothing in that rule was changed. Two things differ from a known own shop: its rows are kept from a single picture, and the last own price (new on main) does not
+take its prices, since that uses only visits marked as the player's own.
 
 ## What the plan or spec got wrong
 
