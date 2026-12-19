@@ -5,7 +5,7 @@ name every item and map the game shows, not only those someone happened to see (
 
 | File | What it holds |
 | --- | --- |
-| `leafpeek/tables/items.json` | Every item: its ID, name, category (Equip, Use, Setup, Etc or Cash), sub-category, and whether the Cash Shop sells it. |
+| `leafpeek/tables/items.json` | Every item: its ID, name, category (Equip, Use, Setup, Etc or Cash), sub-category, whether the Cash Shop sells it, and a mark where all the IDs of its name agree (below). |
 | `leafpeek/tables/maps.json` | Every map: its ID, name, street, region, and whether it is a town. |
 | `leafpeek/tables/equipment.json` | Every piece of equipment's gender, standard stats and slot count, and every equipment scroll's effect, success rate, destroy rate and the kind of equipment it is for. |
 | `leafpeek/tables/meowdb.json` | Links only: game item ID to meowdb.com's item number. See below. |
@@ -36,6 +36,8 @@ date of each file are kept in each table's `about` block.
   IDs start with 1, is therefore Equip; the game keeps it in the inventory's decoration tab (seen by the owner,
   2026-12-06).
 - The two item files are joined into one table.
+- An item gets the mark `one_item` when several IDs have its name and their records agree ("Names whose IDs agree", below). It is an
+  answer worked out from the fields that are left out; the fields themselves are not kept.
 - **In their own table, `equipment.json`** (2026-12-14), from `items.json` only: each piece of equipment's gender, slot count
   (OSMS's `tuc`; null for the 7 records without one) and standard stats, and each equipment scroll's tier, success and
   destroy rates (as fractions) and effect. Stats are named as the game's descriptions name them (`incDEX` DEX, `incPDD`
@@ -78,6 +80,21 @@ gives the ID of that version (`Item.of_gender`), and none when no ID of the name
 
 The game's messages shorten long names ("Horny Mushroo..."). A shortened name names an item only when exactly one name
 in its category begins with it. LeafPeek never guesses between items (design 6.4).
+
+### Names whose IDs agree
+
+14 names have several IDs whose records in OSMS's files are the same in every field but the ID and the picture's address: Red Potion,
+Blue Potion, Elixir, Compensation Box, Maple Leaf, Dark Marble, The Proof of a Hero, Encrypted Document, Old Ring, Omok Table, and the
+Omok Pieces Slime, Mushroom, Pig and Octopus (files of 2026-12-09). Their records have `"one_item": true`.
+
+- **Who uses it:** `equipment.shared` answers "one item" for them, and the Market Analyzer's web page then does not say that the prices can
+  be of different items. The percent beside a shop row does not depend on it.
+- **Every field counts,** one that OSMS adds later too. A single difference, even in the wording of a description, means no mark. No mark
+  says nothing: it does not mean that the items differ.
+- **Equipment never gets it.** The Cash Shop's records of equipment say so little that 39 names of it agree as well, most of them with an
+  empty description.
+- **What it does not show:** OSMS's pictures of the IDs were not compared, and the game could treat two IDs differently in a way OSMS does
+  not list.
 
 ## Links to meowdb.com
 

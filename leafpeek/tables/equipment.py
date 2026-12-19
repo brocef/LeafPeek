@@ -111,17 +111,21 @@ ONE_ITEM, DIFFERENT, NOT_KNOWN = "one item", "different items", "not known"
 def shared(name: str) -> str | None:
     """What the tables show of a name that several of the game's IDs have (`items.several`), or None when only one has it:
 
-    - ONE_ITEM: every ID is an equipment scroll, all with the same effect, so a player cannot tell them apart;
+    - ONE_ITEM: every ID is an equipment scroll, all with the same effect, so a player cannot tell them apart; or OSMS's records of
+      the IDs agree in every field (the two Red Potions; `items.Item.one_item`);
     - DIFFERENT: the IDs are in two categories or sub-categories (Leaf is an Etc item and a hat), or are scrolls that differ, or
       only some of them are equipment scrolls;
-    - NOT_KNOWN: the tables hold nothing else to compare them by (the two Red Potions). Pieces of equipment are not compared here."""
+    - NOT_KNOWN: the IDs' records differ in something that does not show two items (one of the two Lemons is limited in time). Pieces
+      of equipment are not compared here."""
     if not items.several(name):
         return None
     found = items.all_named(name)
     effects = {_table().effects.get(i) for item in found for i in item.ids}
     if effects != {None}:
         return ONE_ITEM if len(effects) == 1 else DIFFERENT
-    return DIFFERENT if len(found) > 1 or len(found[0].sub_categories) > 1 else NOT_KNOWN
+    if len(found) > 1 or len(found[0].sub_categories) > 1:
+        return DIFFERENT
+    return ONE_ITEM if found[0].one_item else NOT_KNOWN
 
 
 def stat_names() -> frozenset[str]:

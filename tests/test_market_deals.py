@@ -508,7 +508,8 @@ def test_the_page_s_data_says_when_the_prices_can_be_of_different_items():
     """Criterion 7: for every shared name that is not shown to be one item, with the numbers, history and listings all there."""
     equipment_alone, others = shared_names()
     said = {name for name in equipment_alone | others | {"Opal"} if prices.item(Store(":memory:"), name, NOW)["several_items"]}
-    assert said == (equipment_alone | others) - ONE_ITEM and len(said) == 105
+    assert said == (equipment_alone | others) - ONE_ITEM and len(said) == 91
+    assert {"Lemon", "Nependeath Seed", "Leaf", "Blue Moon"} <= said and not {"Red Potion", "Blue Potion", "Elixir"} & said
     for name in ("Leaf", "Red Potion", "Blue Moon", "Opal", "Gloves Attack Scroll: Lesser"):
         store = Store(":memory:")
         market(store, name)
