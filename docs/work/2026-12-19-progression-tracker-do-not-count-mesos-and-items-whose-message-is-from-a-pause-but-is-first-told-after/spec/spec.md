@@ -1,7 +1,7 @@
 # Spec: mesos and items whose message is from a pause
 
-**Proposal: write the fault down as a limit, and change no code.** A small rule for items is described as the alternative. The
-orchestrator decides between them before anything is built.
+**Decision (2026-12-19): the fault is written down as a limit, and no code changes.** The orchestrator chose this over a small rule for
+items, which was not built. That rule and its numbers are kept below, so that nobody has to measure again.
 
 ## Capability changes
 
@@ -93,40 +93,37 @@ At 3 to 4 pictures a second. "Lost" is a gain made after the click and left out.
 
 - Any change to the helper, the events or what the tracker counts.
 - Items read once before Pause or End and a second time after it. They are left out today, though they were gained in the session. It is the
-  same fault the other way round, and as rare.
+  same limit the other way round. The design text names it; it gets no item of its own.
 - EXP, which is counted from the status bar and was corrected by its own item.
 
 ## Design
 
-**Proposed: the limit.** Two texts change:
+**The limit.** Two texts change:
 
 - `Gaps` in `docs/capabilities/plugins/progression-tracker/tcw-capability.yaml`.
-- `docs/design.md` 8.4: an event's time is when the message was told, how late that can be, and that strength does not tell the age.
+- `docs/design.md` 8.4: an event's time is when the message was told, how late that can be, why there is no rule, and the same limit the
+  other way round, at Pause and End.
 
 Why not the rule: it would put a permanent field into an event that every plugin gets, to avoid one extra item in about 50 clicks during
 dense play. A larger limit of the same kind stays either way, and covered messages are not helped.
 
-**Alternative: the rule for items.**
+**The alternative, not built: a rule for items.** It would have left 13 of the 69 wrong gains and lost none. With the messages covered it
+would have changed nothing.
 
-- `item_gained` gets one more field, `first_read`: the time of the picture in which the name was first read, if that was the picture just
+- `item_gained` would get one more field, `first_read`: the time of the picture in which the name was first read, if that was the picture just
   before, and otherwise the event's own time.
-- The tracker leaves out an item whose `first_read` is not after the click.
-- `mesos_gained` stays as it is, since mesos are told when first read.
-- Other plugins would see one more key in the data of `item_gained`. All they get today, and when, stays the same. In this repository only
+- The tracker would leave out an item whose `first_read` is not after the click.
+- `mesos_gained` would stay as it is, since mesos are told when first read.
+- Other plugins would see one more key in the data of `item_gained`. All they get today, and when, would stay the same. In this repository only
   `tests/test_gains.py` compares all the values of the event, and would need the new one.
 
 ## Acceptance criteria
 
-For the proposal:
-
 1. The tracker's `Gaps` say that after Start or Resume a meso or item gain from the last moments before the click can be counted: usually
    less than a second, and up to about 4 seconds when the messages were covered.
-2. `docs/design.md` 8.4 says that the time of `mesos_gained` and `item_gained` is when the message was told, gives the delays above, and says
-   that strength does not give a message's age.
+2. `docs/design.md` 8.4 says that the time of `mesos_gained` and `item_gained` is when the message was told, gives the delays above, says in
+   one sentence why there is no rule, and names the same limit at Pause and End.
 3. No file under `leafpeek/` changes, and `tcw validate` has no errors.
-
-If the alternative is chosen, this spec is revised first. Its criteria would be: the request's second case counts nothing; the same item
-gained again after the click counts; the replay above gives 13 wrong and none lost; and every field sent today is unchanged.
 
 ## Risks
 

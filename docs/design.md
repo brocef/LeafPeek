@@ -1409,6 +1409,14 @@ game's window does not change, and such a picture must neither count its lines a
 seconds later (work item 2026-12-18, the same picture sent again). Different pictures in a row did not read as exactly equal lines
 in the kept browser pictures or the recordings.
 
+The time of `mesos_gained` and `item_gained` is that of the picture in which the message was told, not when it appeared. In the recordings
+all mesos in view were told in their first picture, and items within 0.35 seconds in 95 of 100 cases and 1.04 seconds at most, since a name
+below `SURE` is believed when read twice. A covered message is told when it is uncovered, up to about 4 seconds after it appeared. So the
+Progression Tracker can count a gain from the last moments before Start or Resume: 69 in 3,233 made-up clicks, up to 0.7 seconds back, and up
+to 3.7 seconds back with the messages covered. The same limit the other way round: an item read once before Pause or End and again after it is
+left out. There is no rule against this, because messages fade at different rates and some start at half strength, so a rule by strength lost
+real gains (work item 2026-12-19 on gain messages from a pause, which also has the numbers of a rule for items that was not built).
+
 
 `RateTracker` turns any numeric value or running total into a rate per hour over a chosen time window, ignoring
 gaps when asked to. The EXP tracker uses it for EXP per hour; the same class gives mesos per hour.

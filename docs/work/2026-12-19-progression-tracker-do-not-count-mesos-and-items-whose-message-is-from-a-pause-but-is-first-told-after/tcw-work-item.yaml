@@ -1,5 +1,5 @@
 tcw-version: 4.4.2
 title: 'Progression Tracker: do not count mesos and items whose message is from a
   pause but is first told after Resume'
-stage: request
+stage: implement
 priority: medium
