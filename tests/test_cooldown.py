@@ -81,3 +81,12 @@ def test_a_count_whose_next_digit_the_hand_covers_is_not_read_short_under_the_ba
     for pixels, count in ((clean, int(text)), (fakes.pasted(clean, *fakes.hand(form), 32 + y, 32 + x), None)):
         over = pointer.hand_over(pixels)
         assert slots.count(pixels[32:64, 32:64], cooldown=True, hand=None if over is None else over[32:64, 32:64]) == count
+
+
+def test_a_count_cut_off_at_the_window_s_edge_is_not_read_short_under_the_band():
+    """The last column's slots are 30 pixels wide in the reader's window: 2000 was read as 200."""
+    for text, count in (("2000", None), ("200", 200), ("1000", 1000), ("17", 17)):
+        art = kept("Return Scroll to My Home")
+        write_count(art, text)
+        slot = inventory._slot(banded(art, 9)[:, :30], "use")
+        assert (slot.name, slot.count) == ("Return Scroll to My Home", count)

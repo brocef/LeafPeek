@@ -229,7 +229,7 @@ def count(slot: np.ndarray, left: int = 0, cooldown: bool = False, hand: np.ndar
             if cooldown:  # the checks below look for the digits' own colours, which the band darkens: here any of the pointer hides one
                 # (darkened digits' colours are too near items' own darkened colours to look for); the hand found by its pictures counts too,
                 # since its white and its outline are none of its colours looked for here
-                hidden = hand_pixels(after) > 0 or from_browser() and (_over_band(after) or _cut_off(slot, pen)) or \
+                hidden = hand_pixels(after) > 0 or _cut_off(slot, pen) or from_browser() and _over_band(after) or \
                     hand is not None and bool(hand[DIGITS_TOP - 1:DIGITS_TOP + 10, pen:pen + PLACE].any())
             else:  # the hand found by its pictures first; the colour checks after it catch covers that are no known form
                 hidden = (hand is not None and bool(hand[DIGITS_TOP - 1:DIGITS_TOP + 10, pen:pen + PLACE].any())) or hand_hides(after) \
