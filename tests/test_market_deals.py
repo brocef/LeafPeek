@@ -282,9 +282,9 @@ def test_the_declared_settings_load_and_their_defaults_are_the_plugin_s():
     block = yaml.safe_load((Path(main.__file__).parent / "plugin.yaml").read_text(encoding="utf-8"))["settings"]
     found, problems = declared.declarations(block, "market_analyzer")
     assert problems == []
-    assert [s.name for s in found] == ["show_deals", "good_deal_percent", "bad_deal_percent", "lookback_days"]
+    assert [s.name for s in found] == ["show_deals", "show_own_prices", "good_deal_percent", "bad_deal_percent", "lookback_days"]
     assert {s.name: s.default for s in found} == DEFAULTS
-    assert [(s.minimum, s.maximum) for s in found] == [(None, None), (-100, 0), (0, 1000), (1, 30)]
+    assert [(s.minimum, s.maximum) for s in found] == [(None, None), (None, None), (-100, 0), (0, 1000), (1, 30)]
 
 
 # Whose shop it is, and the row under the mouse (plan step 5)
