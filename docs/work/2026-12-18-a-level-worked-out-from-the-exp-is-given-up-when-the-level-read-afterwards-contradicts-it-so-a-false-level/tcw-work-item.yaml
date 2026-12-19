@@ -1,5 +1,5 @@
 tcw-version: 4.4.2
 title: A level worked out from the EXP is given up when the level read afterwards
   contradicts it, so a false level-up does not stop the count for good
-stage: review
+stage: completed
 priority: medium
