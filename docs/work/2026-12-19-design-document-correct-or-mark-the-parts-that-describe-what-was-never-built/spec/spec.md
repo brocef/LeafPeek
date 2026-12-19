@@ -74,7 +74,7 @@ Code paths are inside `leafpeek/` unless they begin with `tests/`, `examples/`, 
 |---|---|---|---|---|
 | 9 | 5, lines 274-277; diagram, 236; 15, line 2310 | an interface `Hotkeys` | none in `platform/base.py` | Mark: no item found; 5.3 says "deferred" |
 | 10 | 5, lines 261-298 | the interfaces' listing | lacks `WindowFinder.backing_scale` (`platform/base.py:118`) and `Canvas` (`:149`); `handle`'s argument is `handler` (`:294`) | Correct |
-| 11 | 5.2, line 374 | without permission, a `problem` event says what to allow | at the start `LocalCapture.open` raises `PermissionError` with the explanation (`engine/inputs.py:90-97`); later only `capture_paused` with the reason (`engine/state.py:186`), since `_explain` covers only `timed_out` and `failed` (`engine/loop.py:36`, `:284`) | Correct |
+| 11 | 5.2, line 374 | without permission, a `problem` event says what to allow | at the start `LocalCapture.open` raises `PermissionError` with the explanation (`engine/inputs.py:90-97`); later only `capture_paused` with the reason (`engine/state.py:186`), since `_explain` covers only `timed_out` and `failed` (`engine/loop.py:36`, `:284`) | Correct, and mark the event while running: own work item, 2026-12-19 |
 | 12 | 5.2, line 377 | `stream_lost` means a frame stream's connection dropped | pushed pictures give it after 3 seconds without one (`engine/inputs.py:215`) | Correct |
 | 13 | 5.2, lines 380-381 | the doctor warns when a source cannot see through windows | it does not (`tools/doctor.py:21-68`), and both sources can (`platform/mac/capture.py:89`, `platform/win/capture.py:84`) | Remove that half sentence |
 | 14 | 5.4, lines 482-489 | the shared tests check closed, minimized and moved windows | the shared file checks size, colour order, closing, and three sources in turn (`tests/platform_contract/test_contract.py:40`, `:53`, `:63`, `:89`); the rest is tested only on Windows (`test_win_own_window.py`) | Correct |
@@ -182,6 +182,21 @@ No safety rule of section 2 was found broken. Three demands are not met, and the
 1. **Extensions from outside.** The plugin architecture's spec, goal 6, says that readers are part of LeafPeek and "not added from outside (the owner, 2026-12-08)". M3 and M5 still plan worker processes and an extension in its own package. Rows 8, 53, 59, 63 and 73 mark them as planned until this is decided.
 2. **Whole frames for plugins** (row 64). The same goal says that plugins get "never pictures". 12.7 offers them.
 3. **No plan found** for hotkeys (row 9), a record of each gap (row 38), and the events for panels shown and hidden (row 39). They are marked without an item.
+
+## Decisions
+
+The orchestrator approved the 73 rows on 2026-12-19, with these additions:
+
+1. **A permission lost while running** (row 11). The design keeps its demand for a `problem` event. The text says that today only
+   `capture_paused` comes, and that a work item covers it. The orchestrator files that item.
+2. **Extensions from outside and whole frames for plugins** (questions 1 and 2; rows 8, 53, 59, 63, 64 and 73). They are marked as
+   planned. 12.6 and 12.7 each say once that goal 6 of the plugin architecture says otherwise and that this is open. The owner
+   decides.
+3. **The EXP check** (row 34). The text says that `agrees` always answers True today, and that the rules on changes and the ranges
+   of needs (7.2) protect these values.
+4. **Two unmerged branches**, `covered-bar-mac` and `test-speed-mac`, also edit the design. The lines they change stay as they are
+   where that is possible.
+5. **No plan found** (question 3). These marks say "no work item yet".
 
 ## Acceptance criteria
 
