@@ -205,7 +205,8 @@ def test_captures_in_one_second_have_names_of_their_own(clips, monkeypatch):
     for _ in range(3):
         clips.capture()
     finish(clips)
-    assert sorted(captures()) == ["capture-20261207-101010", "capture-20261207-101010-2", "capture-20261207-101010-3"]
+    first = "capture-20261207-101010"  # the others are built from it, so that test_capture_names.py does not take them for real captures
+    assert sorted(captures()) == [first, f"{first}-2", f"{first}-3"]
 
 
 def test_with_no_picture_nothing_is_captured(clips):
