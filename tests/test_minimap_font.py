@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -138,3 +139,29 @@ def test_a_pair_must_be_one_piece_of_ink():
     """Two letters drawn apart are never learned as a pair: with W unknown, "Wa" drawn as two pieces gives no pairing."""
     ink = drawn(["W", "a"])
     assert list(minimap_font._groupings(ink, columns(ink), "Wa", dict(known_but("W", "V").letters), pairs=True)) == []
+
+
+def test_the_gap_of_each_pair_of_letters_is_learned():
+    """Inside words and across a space, beside the pairs already known; a touching pair gives the gaps of its outer letters."""
+    start = replace(known_but("W", "V"), pair_gaps={"xy": 1}, word_pair_gaps={})
+    font, _ = minimap_font.learn([(touching("Warning Street", "Wa"), "Warning Street")], start)
+    inside = {"ar", "rn", "ni", "in", "ng", "St", "tr", "re", "ee", "et"}
+    assert font.pair_gaps == {"xy": 1, **dict.fromkeys(inside, LETTER_GAP)}
+    assert font.word_pair_gaps == {"gS": SPACE_GAP}
+
+
+@pytest.mark.parametrize("known, message", [
+    ({"pair_gaps": {"re": LETTER_GAP + 1}}, r"'re'.*2, 3.*nothing was written"),
+    ({"word_pair_gaps": {"gS": SPACE_GAP + 1}}, r"'g S'.*5, 6.*nothing was written"),
+    # each pair has one gap, but t-e must be t-r less e-r plus e-e
+    ({"pair_gaps": {"er": LETTER_GAP, "te": LETTER_GAP + 1}}, r"no spacing of the letters gives every gap.*nothing was written")])
+def test_gaps_that_disagree_stop_the_run(known, message):
+    start = replace(known_but("W", "V"), **{"pair_gaps": {}, "word_pair_gaps": {}, **known})
+    with pytest.raises(SystemExit, match=message):
+        minimap_font.learn([(touching("Warning Street", "Wa"), "Warning Street")], start)
+
+
+def test_the_pairs_are_written_and_read_back():
+    font, _ = minimap_font.learn([(touching("Warning Street", "Wa"), "Warning Street")], known_but("W", "V"))
+    again = minimap.TitleFont.parse(font.dump())
+    assert again.pair_gaps == font.pair_gaps != {} and again.word_pair_gaps == font.word_pair_gaps != {}

@@ -15,6 +15,10 @@ exactly one piece, must not have the ink of any known letter, and must be wider 
 when exactly one grouping fits. A word that nothing fits even then stops the run, and nothing is written: the title was named wrongly,
 or a letter's ink is unlike the one known. So does a line whose spaces are not its widest gaps, or whose ink has fewer gaps than its title
 has spaces. The cutting and grouping are shared with `leafpeek description-font` (`leafpeek.tools.letter_groups`).
+
+The gap of each pair of letters is kept too, inside words and across a space, so that the reader can tell when something hidden has
+widened one. Every pair has one gap, and one spacing of the letters gives them all (`leafpeek.engine.spacing`); gaps that disagree stop
+the run, and nothing is written.
 """
 
 from __future__ import annotations
@@ -111,10 +115,18 @@ def _inks(ink: np.ndarray, found: Iterable[list[letter_groups.Placed]]) -> Itera
         yield {c: ink[:, a:b] for c, a, b in placed}, [start - end for (_, _, end), (_, start, _) in zip(placed, placed[1:])]
 
 
+def _measured(gaps: dict[str, int], a: str, b: str, gap: int, space: str = "") -> None:
+    """Keeps the gap between a and b, or stops the run when another was measured."""
+    if gaps.setdefault(a + b, gap) != gap:
+        seen = ", ".join(map(str, sorted((gap, gaps[a + b]))))
+        raise SystemExit(f"the pair {a + space + b!r} shows two gaps ({seen}); nothing was written")
+
+
 def learn(lines: list[Line], font: minimap.TitleFont) -> tuple[minimap.TitleFont, list[str]]:
     """The font with what the lines teach, and the words it could not settle."""
     known = dict(font.letters)
     letter_gaps, space_gaps = set(font.letter_gaps), set(font.space_gaps)
+    pair_gaps, word_pair_gaps = dict(font.pair_gaps), dict(font.word_pair_gaps)
     pending = []
     for ink, text in lines:
         try:
@@ -125,24 +137,31 @@ def learn(lines: list[Line], font: minimap.TitleFont) -> tuple[minimap.TitleFont
             raise SystemExit(f"{text!r}: {split}")
         words, spaces = split
         space_gaps.update(spaces)
-        pending += [(ink, runs, word) for runs, word in zip(words, text.split(" "))]
+        texts = text.split(" ")
+        for first, second, gap in zip(texts, texts[1:], spaces):
+            _measured(word_pair_gaps, first[-1], second[0], gap, " ")
+        pending += [(ink, runs, word) for runs, word in zip(words, texts)]
     while True:
         left = []
         for ink, runs, word in pending:
-            found = list(_inks(ink, letter_groups.settled(ink, runs, word, known)))  # two of its letters may touch
+            found = list(letter_groups.settled(ink, runs, word, known))  # two of its letters may touch
             if not found:
                 raise SystemExit(f"{word!r}: no grouping of its {len(runs)} pieces fits the letters already known, even with two letters"
                                  " touching; nothing was written")
             if len(found) == 1:
-                inks, gaps = found[0]
-                known.update(inks)
-                letter_gaps.update(gaps)
+                known.update({c: ink[:, a:b] for c, a, b in found[0]})
+                for (first, _, end), (second, begin, _) in zip(found[0], found[0][1:]):
+                    letter_gaps.add(begin - end)
+                    _measured(pair_gaps, first[-1], second[0], begin - end)
             else:
                 left.append((ink, runs, word))
         if len(left) == len(pending):
             break
         pending = left
-    return minimap.TitleFont(known, frozenset(letter_gaps), frozenset(space_gaps)), [w for _, _, w in pending]
+    learned = minimap.TitleFont(known, frozenset(letter_gaps), frozenset(space_gaps), pair_gaps, word_pair_gaps)
+    if not learned.spacings():
+        raise SystemExit("no spacing of the letters gives every gap seen; nothing was written")
+    return learned, [w for _, _, w in pending]
 
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
@@ -182,6 +201,7 @@ def _run(args: argparse.Namespace) -> int:
         texts = [t for t in sources if pair in t]
         print(f"two letters that touch, learned as one entry: {pair!r}, in {', '.join(f'{t!r} ({sources[t]})' for t in texts)}")
     print(f"gaps between letters: {sorted(font.letter_gaps)}; between words: {sorted(font.space_gaps)}")
+    print(f"pairs of letters with a measured gap: {len(font.pair_gaps)} inside words, {len(font.word_pair_gaps)} across a space")
     if unsettled:
         print(f"not settled yet, for want of other titles: {', '.join(unsettled)}")
     if not args.dry_run:
