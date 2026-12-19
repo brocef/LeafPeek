@@ -401,3 +401,53 @@ def test_with_one_waiting_a_newer_picture_replaces_the_one_that_waits():
         frames.submit(_shade(shade))
     assert int(frames.next(stopped).pixels[0, 0, 0]) == 4
     assert frames._waiting.empty()
+
+
+def test_a_picture_marked_as_sent_again_confirms_nothing():
+    """The repeated-picture item: the browser share sends its last picture again while the game stands still, marked as such.
+    It is no second reading; the same pixels unmarked are one, since two real pictures of a game standing still can be alike."""
+    engine = leafpeek.Engine(extensions=[leafpeek.builtin.status_bar.EXTENSION])
+    first, rise = frame_with("level-40"), frame_with("level-41")  # a level that rises is held until a second reading agrees
+    engine.process(Observation(0.0, first.window, first.pixels, None))
+    engine.process(Observation(0.25, rise.window, rise.pixels, None))
+    for i in range(5):
+        engine.process(Observation(1.25 + i, rise.window, rise.pixels, None, again=True))
+    assert engine.state.snapshot()["level"].value == 40
+    assert engine.state.snapshot()["hp"].read_at == 5.25  # a value that is not held is still current
+    engine.process(Observation(7.0, rise.window, rise.pixels, None))
+    assert engine.state.snapshot()["level"].value == 41
+
+
+def test_a_picture_sent_again_is_new_when_the_engine_never_read_the_one_it_repeats():
+    """Review round 1, finding 1: `again` reaches the engine only when it took the picture repeated before."""
+    from leafpeek.engine.inputs import PushInput
+    one, two = (np.full((20, 30, 3), shade, np.uint8) for shade in (1, 2))
+    stopped = threading.Event()
+    frames = PushInput(most_waiting=1)
+    frames.submit(one)
+    frames.submit(two)
+    frames.submit(two, again=True)  # replaces the unread picture 2
+    seen = frames.next(stopped)
+    assert int(seen.pixels[0, 0, 0]) == 2 and not seen.again
+    frames.submit(two, again=True)  # the engine read picture 2 now
+    assert frames.next(stopped).again
+    frames.submit(two, again=True)
+    assert frames.next(stopped).again  # a repeat of a repeat of what it read
+    frames.submit(one)
+    frames.submit(one, again=True)
+    frames.submit(two, again=True)  # mark from the sender, but what it repeats was never read
+    assert not frames.next(stopped).again
+
+
+def test_a_picture_sent_again_that_overtakes_its_first_copy_is_new():
+    """Review round 1, finding 1: the first copy is unpacked more slowly and dropped, as `number < _taken`."""
+    from leafpeek.engine.inputs import PushInput
+    frames = PushInput()
+    frames.submit(np.full((20, 30, 3), 1, np.uint8))
+    stopped = threading.Event()
+    frames.next(stopped)
+    with frames._lock:  # picture 2 has its number; its repeat arrives and is queued before picture 2 is unpacked
+        frames._arrived += 1
+        frames._shown = frames._arrived
+    frames.submit(np.full((20, 30, 3), 2, np.uint8), again=True)
+    assert not frames.next(stopped).again

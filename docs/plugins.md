@@ -43,6 +43,9 @@ settings:                        # optional: what the player can change (below)
   kills_counted: {type: integer, default: 10, minimum: 1, maximum: 100, description: Kills whose EXP is added up.}
 ```
 
+A `level_up` told from the EXP while the level could not be read can turn out false. A later `value_changed` whose level is
+lower then undoes it (design 8.1); no other event says so. A plugin that keeps a count of level-ups takes one off then.
+
 `title` is text, and `command` and `events` are lists of words; a `plugin.yaml` that breaks this, or cannot be read, leaves its
 plugin out, with a line in the log saying why. `short_title` is optional; one that is not text or is over 16 letters is left out
 (the chip then shows the title, cut to fit), with a line in the log, and the plugin still loads.

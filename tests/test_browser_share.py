@@ -171,7 +171,7 @@ def test_a_reader_slower_than_the_share_reads_the_newest_picture(share):
     frames = SharedInput(share.address)
     handed = threading.Semaphore(0)
     submit = frames._frames.submit
-    frames._frames.submit = lambda pixels: (submit(pixels), handed.release())
+    frames._frames.submit = lambda pixels, **told: (submit(pixels, **told), handed.release())
     frames.open()
     try:
         post(share, picture(1))
@@ -182,6 +182,25 @@ def test_a_reader_slower_than_the_share_reads_the_newest_picture(share):
             assert handed.acquire(timeout=10)
         assert int(within(frames).pixels[0, 0, 0]) == 4
         assert frames._frames._waiting.empty()
+    finally:
+        frames.close()
+
+
+def test_a_picture_is_handed_on_as_sent_again_only_when_it_is_the_one_handed_on_last(share):
+    """The repeated-picture item: the page's "again" mark, and the very PNG this reader handed on last. A picture sent again after
+    one this reader skipped, or a new picture with the same pixels, is a new look at the game."""
+    post(share, picture(1))
+    post(share, picture(1), {"again": True})  # the reader was not reading yet: it never saw the first
+    frames = SharedInput(share.address)
+    frames.open()
+    try:
+        assert not within(frames).again
+        post(share, picture(1), {"again": True})
+        assert within(frames).again
+        post(share, picture(1))  # a new picture from the page that happens to be alike
+        assert not within(frames).again
+        post(share, picture(2), {"again": True})  # marked, but not the picture handed on last
+        assert not within(frames).again
     finally:
         frames.close()
 

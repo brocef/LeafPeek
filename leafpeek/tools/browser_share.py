@@ -282,6 +282,7 @@ class SharedInput(FrameInput):
     def _follow(self) -> None:
         share, number = None, 0
         told = None  # the reason last told, until the share answers again
+        handed = None  # the PNG handed on last, to know a picture the page sends again (`again`)
         while not self._closed.is_set():
             try:
                 found = latest(self.address, number)
@@ -306,7 +307,7 @@ class SharedInput(FrameInput):
                 told = None
             run, arrived, png, about = found
             if run != share or (arrived and arrived < number):  # a share started again counts from 1
-                share, number = run, 0
+                share, number, handed = run, 0, None
                 if not arrived:
                     continue
             if not arrived:
@@ -318,7 +319,11 @@ class SharedInput(FrameInput):
                     raise ValueError("this is not a picture that can be read")
                 system = system_of(about.get("browser"))
                 self._from = system  # before the picture is handed on: it is read with its own system's letters
-                self._frames.submit(pixels)
+                # Sent again, and the very picture handed on last. A picture this reader skipped may lie between, so the
+                # page's mark alone is not enough; when in doubt it counts as new. Whether the engine read the picture it
+                # repeats is for PushInput to tell.
+                self._frames.submit(pixels, again=about.get("again") is True and png == handed)
+                handed = png
             except Exception:  # not a picture that can be read; the next one may be. The thread must never end on its own
                 self._closed.wait(self.retry)
                 continue
