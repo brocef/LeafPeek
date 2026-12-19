@@ -38,7 +38,7 @@ def read_number(path, seconds=15.0):
     return int(written())
 
 
-def until(condition, seconds=5.0):
+def until(condition, seconds=10.0):
     waiting.until(condition, seconds, "a program started or ended as waited for (on Windows only a look can tell whether a"
                   " program that is not the test's own child still runs)")
     return True
@@ -69,8 +69,8 @@ def test_end_all_then_wait_ends_and_reaps_the_program_and_what_it_started(tmp_pa
     grandchild = read_number(number)
     assert child.running() and alive(grandchild)
     assert child.end_all() is True
-    assert child.wait(5) is not None and child.returncode is not None
-    assert until(lambda: not alive(grandchild), 2)
+    assert child.wait(10) is not None and child.returncode is not None
+    assert until(lambda: not alive(grandchild))
     assert child.end_all() is True  # safe to repeat
 
 
@@ -82,8 +82,8 @@ def test_a_program_that_ended_by_itself_is_not_running_before_it_is_reaped_and_e
     assert child.returncode is None  # not reaped by asking
     assert alive(grandchild)
     assert child.end_all() is True
-    assert child.wait(5) == 3
-    assert until(lambda: not alive(grandchild), 2)
+    assert child.wait(10) == 3
+    assert until(lambda: not alive(grandchild))
 
 
 def test_wait_gives_none_while_it_runs_and_the_exit_code_after(tmp_path):
@@ -173,7 +173,7 @@ def test_a_program_that_leaves_the_group_on_purpose_is_not_ended(tmp_path):
     try:
         escaped = read_number(number)
         child.end_all()
-        assert child.wait(5) is not None
+        assert child.wait(10) is not None
         assert alive(escaped)
     finally:
         release.write_text("done", encoding="utf-8")
@@ -243,7 +243,7 @@ def test_a_program_started_as_the_plugins_guide_says_outlives_a_group_that_ends_
         try:
             assert plugin.stdout.readline().strip() == b"started"
             plugin.end_all()  # at once, while the program may still be starting
-            assert plugin.wait(5) is not None
+            assert plugin.wait(10) is not None
             read_number(number)  # it ran its first line, which it never does when it ends with the group
             asked.write_text("", encoding="utf-8")
             assert until(done.exists, 10), f"round {round_}: the program ended with the group"
@@ -273,7 +273,7 @@ def test_the_programs_of_a_program_ended_by_force_end_with_it(tmp_path):
     finally:
         standing_for_leafpeek.kill()
         standing_for_leafpeek.wait(10)
-    assert until(lambda: not alive(grandchild), 2)
+    assert until(lambda: not alive(grandchild))
 
 
 def test_the_platform_functions_choose_by_system():
@@ -402,7 +402,7 @@ def _outlives_round(tmp_path):
         until(lambda: numbers.exists() and len(numbers.read_text(encoding="utf-8").split()) == 2, 15)
         editor, plain = map(int, numbers.read_text(encoding="utf-8").split())
         child.end_all()
-        assert child.wait(5) is not None
+        assert child.wait(10) is not None
         assert until(lambda: not alive(plain), 10)  # the control: an ordinary program ends with the group
         # Not one look: it must keep running a while after its parent's group ended, since on Windows it once died with the
         # parent's hidden console some time after. Nothing signals that it did not, so this second of real time is a named

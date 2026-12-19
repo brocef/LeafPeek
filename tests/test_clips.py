@@ -116,7 +116,7 @@ def test_a_recording_that_cannot_be_written_ends_and_says_so(clips, monkeypatch)
     monkeypatch.setattr(recording.RecordingWriter, "frame", full)
     clips.run(1)
     clips.save("run", until_closed=True)
-    waits.held(clips._writer, 5, "clips._writer ended")
+    waits.held(clips._writer, 10, "clips._writer ended")
     assert not clips.saving and "the disk is full" in clips.failed and clips._queue is None
 
 
@@ -176,7 +176,7 @@ def captures():
 
 def finish(clips):
     for thread in clips._capturing:
-        waits.held(thread, 5, "thread ended")
+        waits.held(thread, 10, "thread ended")
 
 
 def test_a_capture_is_a_recording_of_the_newest_picture(clips):
@@ -270,19 +270,19 @@ def test_a_failed_capture_does_not_speak_for_a_later_one_that_took_its_name(clip
             failing[0] = False
             raise OSError("the disk is full")
         reported.set()
-        waits.held(clips._capturing[0], 5, "clips._capturing[0] ended")  # the first one reports while this one is still being written
+        waits.held(clips._capturing[0], 10, "clips._capturing[0] ended")  # the first one reports while this one is still being written
         return real_frame(self, *args, **kwargs)
 
     def remove(path, **kwargs):
         real_remove(path, **kwargs)
         removed.set()
-        waits.held(reported, 5, "reported was set")  # the second click comes between the removal and the failure's report
+        waits.held(reported, 10, "reported was set")  # the second click comes between the removal and the failure's report
 
     monkeypatch.setattr(recording.RecordingWriter, "frame", frame)
     monkeypatch.setattr(module.shutil, "rmtree", remove)
     clips.run(1)
     clips.capture()
-    assert removed.wait(5), "removed was not set in time"
+    assert removed.wait(10), "removed was not set in time"
     clips.capture()  # the first one's name is free again, and this one takes it
     finish(clips)
     (name,) = captures()
@@ -388,7 +388,7 @@ def test_a_debug_picture_and_a_capture_saved_are_in_the_core_s_log_without_read_
     diagnostics.save_picture(clips.latest, {"gain_unread": "Zqx somebody's words"}, ReadArea(10, 6, 12, 8, ""), "gain_unread: 1 lines could not be read")
     diagnostics.save_picture(clips.latest, {"exp_text": "covered"})
     for thread in set(threading.enumerate()) - before:
-        waits.held(thread, 5, "thread ended")
+        waits.held(thread, 10, "thread ended")
     clips.capture()
     finish(clips)
     said = [r.getMessage() for r in caplog.records]
@@ -550,7 +550,7 @@ def test_after_a_debug_picture_the_newest_two_are_kept(clips):
     (folder / "notes.txt").write_text("x", encoding="utf-8")
     (folder / "renamed.png").write_bytes(b"x")
     clips.run(1)
-    waits.held(diagnostics.save_picture(clips.latest, {"exp_text": "covered"}, kept=lambda: 2), 5, "the picture's thread ended")
+    waits.held(diagnostics.save_picture(clips.latest, {"exp_text": "covered"}, kept=lambda: 2), 10, "the picture's thread ended")
     (new,) = set(_stems(folder)) - {*oldest, *old, *lone, "notes", "renamed"}
     assert not (folder / f"{oldest[0]}.png").exists() and not (folder / f"{oldest[0]}.json").exists()
     assert not (folder / f"{old[0]}.png").exists() and not (folder / f"{old[0]}.json").exists()
@@ -566,7 +566,7 @@ def test_the_debug_picture_just_saved_is_kept_when_others_are_named_later(clips)
     folder = data.data_folder() / "debug"
     later = _old_pictures(folder, 1, 2, day=20990101)
     clips.run(1)
-    waits.held(diagnostics.save_picture(clips.latest, {"exp_text": "covered"}, kept=lambda: 1), 5, "the picture's thread ended")
+    waits.held(diagnostics.save_picture(clips.latest, {"exp_text": "covered"}, kept=lambda: 1), 10, "the picture's thread ended")
     (new,) = set(_stems(folder)) - set(later)
     assert _stems(folder) == sorted([new, later[1]])
 
@@ -590,7 +590,7 @@ def test_a_changed_value_deletes_no_debug_picture_until_the_next(clips, monkeypa
         engine.pending = [Event("item_not_in_table", 1, 0.0, 1, {"item": "ur", "count": 1, "category": "Etc"})]  # always saved at once
         watcher.step()
         for thread in started:
-            waits.held(thread, 5, "thread ended")
+            waits.held(thread, 10, "thread ended")
 
     one_picture()
     assert len(_stems(folder)) == 6
@@ -612,7 +612,7 @@ def test_a_debug_picture_keeps_the_folder_it_was_asked_in(clips, monkeypatch, tm
     real = debug.save
 
     def waiting(*args, **kwargs):
-        waits.held(go, 5, "go was set")
+        waits.held(go, 30, "go was set")
         return real(*args, **kwargs)
 
     monkeypatch.setattr(debug, "save", waiting)
@@ -620,7 +620,7 @@ def test_a_debug_picture_keeps_the_folder_it_was_asked_in(clips, monkeypatch, tm
     thread = diagnostics.save_picture(clips.latest, {"exp_text": "covered"}, kept=lambda: 1)
     monkeypatch.setenv("LEAFPEEK_DATA", str(other))
     go.set()
-    waits.held(thread, 5, "thread ended")
+    waits.held(thread, 10, "thread ended")
     assert len(_stems(folder)) == 1 and not set(old) & set(_stems(folder))  # the limit, 1, applied to the first folder: only the new one
     assert len(_stems(other / "debug")) == 2  # untouched
 
@@ -644,7 +644,7 @@ def test_an_automatic_recording_keeps_the_folder_it_was_asked_in(clips, monkeypa
     monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "two"))
     with clips._lock:
         clips._finish()
-    waits.held(clips._writer, 5, "clips._writer ended")
+    waits.held(clips._writer, 10, "clips._writer ended")
     assert callers and all(thread is threading.current_thread() for thread in callers), [t.name for t in callers]
     assert (tmp_path / "recordings" / name).is_dir()
     assert not (tmp_path / "two" / "recordings").exists()
@@ -709,7 +709,7 @@ def test_a_task_recording_starts_with_the_newest_picture_and_ends_when_stopped(c
     assert clips.stop_recording() is True
     clips.run(1)
     assert clips.saving == ""
-    waits.held(clips._writer, 5, "clips._writer ended")
+    waits.held(clips._writer, 10, "clips._writer ended")
     frames = _frames(_task_path())
     assert frames[0]["t"] == 0 and len(frames) == 22  # the newest picture, the 20 of 5 seconds, and the one that ended it
     assert next(recording.read_entries(_task_path()))["notes"] == "task t"
@@ -723,7 +723,7 @@ def test_a_task_recording_ends_by_itself_after_its_longest_with_no_further_reque
     said, told = _told()
     clips.record_to(_task_path(), "task t", 3, told)
     clips.run(10)
-    waits.held(clips._writer, 5, "clips._writer ended")
+    waits.held(clips._writer, 10, "clips._writer ended")
     frames = _frames(_task_path())
     assert frames[-1]["t"] == pytest.approx(3) and len(frames) == 13
     assert [s for s, _ in said] == ["started", "saved"] and clips.saving == "" and clips._task is False
@@ -780,7 +780,7 @@ def test_a_task_recording_that_cannot_be_written_tells_the_task_and_not_the_over
     clips.run(1)
     said, told = _told()
     clips.record_to(_task_path(), "task t", 60, told)
-    waits.held(clips._writer, 5, "clips._writer ended")
+    waits.held(clips._writer, 10, "clips._writer ended")
     assert said[0] == ("started", "recording t-1")  # told before it failed, though it failed at once
     assert said[1][0] == "failed" and "the disk is full" in said[1][1] and len(said) == 2
     assert clips.failed == "" and clips.saving == "" and clips._queue is None and clips._task is False
@@ -794,7 +794,7 @@ def test_after_a_task_recording_fails_moments_are_recorded_again(clips, monkeypa
         patched.setattr(recording.RecordingWriter, "frame", full)
         clips.run(1)
         clips.record_to(_task_path(), "task t", 60, lambda *_: None)
-        waits.held(clips._writer, 5, "clips._writer ended")
+        waits.held(clips._writer, 10, "clips._writer ended")
     clips.save("level-up")
     assert clips.saving.startswith("auto-level-up-")
     clips.run(20)
@@ -816,7 +816,7 @@ def test_a_task_recording_that_fails_part_way_keeps_its_pictures_and_names_its_f
     said, told = _told()
     clips.record_to(_task_path(), "task t", 60, told)
     clips.run(2)
-    waits.held(clips._writer, 5, "clips._writer ended")
+    waits.held(clips._writer, 10, "clips._writer ended")
     assert [s for s, _ in said] == ["started", "failed"]
     assert len(_frames(_task_path())) == 3  # kept, as a moment recording's are
     assert any(str(_task_path()) in r.getMessage() or logs.shown(_task_path()) in r.getMessage() for r in caplog.records

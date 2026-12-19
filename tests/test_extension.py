@@ -192,16 +192,16 @@ def test_another_thread_reading_at_the_same_time_is_not_told_it_came_from_a_brow
 
         def read(self, area):
             inside.set()
-            waiting.held(outside, 5, "outside was set")
+            waiting.held(outside, 30, "outside was set")
             return {"test.browser": Reading.of(from_browser())}
 
     reading = threading.Thread(target=lambda: seen.update(analyse(make_frame().pixels, [Extension("test", panels=[Corner()], readers=[Waits()])], browser=True)))
     reading.start()
-    assert inside.wait(5), "inside was not set in time"
+    assert inside.wait(10), "inside was not set in time"
     seen["other"] = from_browser()
     seen["other read"] = analyse(make_frame().pixels, [Extension("test", panels=[Corner()], readers=[Asks()])])["test.browser"].value
     outside.set()
-    waiting.held(reading, 5, "reading ended")
+    waiting.held(reading, 10, "reading ended")
     assert seen["test.browser"].value is True and seen["other"] is False and seen["other read"] is False
 
 

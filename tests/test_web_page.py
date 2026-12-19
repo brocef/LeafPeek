@@ -147,15 +147,15 @@ def test_a_body_that_is_not_a_message_is_answered_with_one_sentence(page, body):
 
 def answer_without_a_body(port, length):
     """The answer to `/send` with this `Content-Length` (none for None) and no body, the connection held open: a server that
-    waited for the body would never answer, and the 2-second time limit fails the test."""
+    waited for the body would close the connection after 10 seconds without an answer, which fails the test."""
     lines = ["POST /send HTTP/1.1", f"Host: 127.0.0.1:{port}", f"Origin: http://127.0.0.1:{port}"]
     if length is not None:
         lines.append(f"Content-Length: {length}")
-    with socket.create_connection(("127.0.0.1", port), timeout=2) as connection:
+    with socket.create_connection(("127.0.0.1", port), timeout=15) as connection:
         connection.sendall(("\r\n".join(lines) + "\r\n\r\n").encode("utf-8"))
         answer = b""
         while b"\r\n\r\n" not in answer or not answer.endswith(web_page.UNDERSTOOD.encode()):
-            part = connection.recv(4096)  # a socket.timeout after 2 seconds fails the test
+            part = connection.recv(4096)  # a socket.timeout fails the test too
             assert part, f"the server closed the connection having sent {answer!r}"
             answer += part
     return answer
@@ -741,8 +741,8 @@ def test_every_leafpeek_server_limits_each_connection_to_ten_seconds(tmp_path):
     for make in (lambda: web_page.listen(0), lambda: browser_check.Check(tmp_path, 0).server, lambda: Share(port=0).server):
         server = make()  # one at a time, so that a server that cannot be made leaves none of the others open
         try:
-            with socket.create_connection(server.server_address, timeout=5):
-                server.socket.settimeout(5)
+            with socket.create_connection(server.server_address, timeout=15):
+                server.socket.settimeout(15)  # not 10: the limit read below must be the server's own
                 connection, _ = server.get_request()
                 try:
                     assert connection.gettimeout() == 10

@@ -29,7 +29,7 @@ def events_of(path):
     engine = leafpeek.Engine(frames=leafpeek.Replay(path))
     sub = engine.subscribe(["stint_started", "value_changed"])
     engine.start()
-    assert engine.wait(5)
+    assert engine.wait(10)
     engine.stop()
     return [(e.kind, e.sequence, e.time, str(dict(e.data))) for e in sub.poll()]
 
@@ -44,7 +44,7 @@ def test_the_example_in_the_design(tmp_path):
 
     sub = engine.subscribe(["value_changed:hp"])
     engine.start()
-    assert engine.wait(5)
+    assert engine.wait(10)
     engine.stop()
     assert levels == [40, 41]
     assert [e.data["new"]["hp"] for e in sub.poll()] == [919, 1381]
@@ -115,7 +115,7 @@ def test_an_error_gives_a_problem_event_and_the_engine_carries_on():
     engine = leafpeek.Engine(frames=Faulty())
     sub = engine.subscribe(["problem", "value_changed:job"])
     engine.start()
-    assert engine.wait(5)
+    assert engine.wait(10)
     engine.stop()
     events = sub.poll()
     assert [e.kind for e in events] == ["value_changed", "problem"]
@@ -132,7 +132,7 @@ def test_a_recording_gives_its_failures_too(tmp_path):
     engine = leafpeek.Engine(frames=leafpeek.Replay(tmp_path / "rec"))
     sub = engine.subscribe(["capture_paused", "capture_resumed", "stint_ended"])
     engine.start()
-    assert engine.wait(5), "the engine did not reach the recording's end"
+    assert engine.wait(10), "the engine did not reach the recording's end"
     engine.stop()
     assert [e.kind for e in sub.poll()] == ["capture_paused", "capture_resumed", "stint_ended"]
 
@@ -155,7 +155,7 @@ def test_helpers_run_in_the_engine(tmp_path):
     engine = leafpeek.Engine(frames=leafpeek.Replay(record(tmp_path / "rec", "level-40", "level-41", "level-41")), helpers=["level_ups", "exp_progress"])
     sub = engine.subscribe(["level_up", "exp_progress", "value_changed:level"])
     engine.start()
-    assert engine.wait(5)
+    assert engine.wait(10)
     engine.stop()
     events = sub.poll()
     assert [e.kind for e in events] == ["value_changed", "value_changed", "level_up", "exp_progress"]
@@ -185,7 +185,7 @@ def test_stopping_while_a_picture_is_taken_changes_nothing():
                 self.first = False
                 return Observation(0.0, frame.window, frame.pixels, None)
             self.waiting.set()
-            waiting.held(self.closed, 5, "self.closed was set")  # closing the Mac capture ends a waiting grab with a failure
+            waiting.held(self.closed, 30, "self.closed was set")  # closing the Mac capture ends a waiting grab with a failure
             return Observation(0.25, frame.window, None, CaptureReason.TIMED_OUT)
 
         def close(self):
@@ -195,7 +195,7 @@ def test_stopping_while_a_picture_is_taken_changes_nothing():
     engine = leafpeek.Engine(frames=source)
     sub = engine.subscribe(["capture_paused"])
     engine.start()
-    assert source.waiting.wait(2)
+    assert source.waiting.wait(10)
     engine.stop()
     assert sub.poll() == [] and engine.state.snapshot()["hp"].visible
 

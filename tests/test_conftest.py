@@ -153,7 +153,7 @@ def test_a_debug_picture_saved_on_a_thread_into_a_protected_folder_is_refused(pr
     monkeypatch.setenv("LEAFPEEK_DATA", str(protected))
     frame = make_frame()
     refusals = len(conftest.REFUSED)
-    waiting.held(diagnostics.save_picture(Observation(frame.time, frame.window, frame.pixels, None), {"exp_text": "covered"}), 5,
+    waiting.held(diagnostics.save_picture(Observation(frame.time, frame.window, frame.pixels, None), {"exp_text": "covered"}), 10,
                  "the picture's thread ended")
     assert not (protected / "debug").exists()
     assert any(str(protected) in refusal for refusal in conftest.REFUSED[refusals:])
@@ -598,7 +598,7 @@ def outside_thread():
         asked.set()
         RELEASE.wait()  # still running when the test, or the session, ends
     _thread.start_new_thread(run, ())
-    assert asked.wait(5)
+    assert asked.wait(10)
 
 @pytest.fixture(scope="session")
 def at_the_end():

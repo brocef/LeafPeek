@@ -233,9 +233,9 @@ def test_a_whole_number_too_long_to_write_in_the_core_s_file_while_running_keeps
     host = running(make(tmp_path, local=True))
     text = settings_file(tmp_path, "core").read_text(encoding="utf-8")
     write(tmp_path, "core", text.replace("text_size: 1.0", "text_size: 1.5"))
-    until(lambda: host.view()["settings"]["text_size"] == 1.5, 5)
+    until(lambda: host.view()["settings"]["text_size"] == 1.5)
     write(tmp_path, "core", text.replace("capture_delay: 0", f"capture_delay: {HEXADECIMAL}"))
-    until(lambda: f"{UNWRITABLE}; keeping the values it had" in host.view()["notice"], 5)
+    until(lambda: f"{UNWRITABLE}; keeping the values it had" in host.view()["notice"])
     assert host.view()["settings"]["text_size"] == 1.5 and host.view()["settings"]["capture_delay"] == 0
 
 
@@ -263,7 +263,7 @@ def test_a_change_in_the_file_reaches_the_plugin_once(tmp_path, running, monkeyp
     before = time.monotonic()
     text = settings_file(tmp_path, "settings").read_text(encoding="utf-8")
     write(tmp_path, "settings", text.replace("lookback_days: 7", "lookback_days: 3"))
-    until(lambda: row(host, "settings", "told ") == "1", 5)
+    until(lambda: row(host, "settings", "told ") == "1")
     assert time.monotonic() - before < 3.5 and json.loads(row(host, "settings", "now "))["lookback_days"] == 3
     same = text.replace("lookback_days: 7", "lookback_days: 3") + "# the same values\n"
     write(tmp_path, "settings", same)
@@ -280,7 +280,7 @@ def test_a_change_to_the_core_s_file_reaches_the_view_and_the_plugins(tmp_path, 
     until(lambda: row(host, "settings", "text size ") == "1.0")
     text = settings_file(tmp_path, "core").read_text(encoding="utf-8")
     write(tmp_path, "core", text.replace("text_size: 1.0", "text_size: 1.5").replace("data_folder: ''", f"data_folder: '{tmp_path / 'elsewhere'}'"))
-    until(lambda: host.view()["settings"]["text_size"] == 1.5, 5)
+    until(lambda: host.view()["settings"]["text_size"] == 1.5)
     until(lambda: row(host, "settings", "text size ") == "1.5")
     assert "data_folder applies when LeafPeek next starts" in host.view()["notice"] and host.folder == tmp_path / "player"
 

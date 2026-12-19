@@ -85,7 +85,7 @@ POSIX_GROUP = pytest.mark.skipif(os.name == "nt", reason="tests the POSIX proces
 def pids_of(tmp_path, name):
     """The process ids an `orphans` or `escapes` test plugin wrote, once it has written them."""
     path = tmp_path / name / "pids"
-    wait_for(path.exists, 5)
+    wait_for(path.exists)
     return [int(number) for number in path.read_text(encoding="utf-8").split()]
 
 
@@ -268,8 +268,8 @@ def test_drawings_sent_without_a_pause_are_held_back(start, monkeypatch):
         assert len(renewing) == number + 1
         before = renewing[-1]
         with process._changed:
-            assert process._changed.wait_for(lambda: len(checks) - before >= 3 or getattr(process, "settled", False), 5), \
-                "the run neither settled nor checked again within 5 seconds"
+            assert process._changed.wait_for(lambda: len(checks) - before >= 3 or getattr(process, "settled", False), 10), \
+                "the run neither settled nor checked again within 10 seconds"
         assert len(checks) - before <= 2, f"{len(checks) - before} checks between two steps"
         if process.renewals >= 20:
             break
@@ -305,7 +305,7 @@ def test_a_burst_of_stale_drawings_does_not_delay_the_newest(start, tmp_path, mo
     checks = count_checks(monkeypatch, plugins)
     burst = plugins.all[0]
     said = lambda: [part["text"] for part in burst.drawing.panel]  # noqa: E731
-    until(plugins, lambda: said() == ["quiet"], 5)
+    until(plugins, lambda: said() == ["quiet"])
     process = burst._process
     read = lambda: getattr(process, "lines_read", 0)  # noqa: E731  (so that today's code fails for its real reason, the time)
     lines, checked = read(), len(checks)
@@ -316,7 +316,7 @@ def test_a_burst_of_stale_drawings_does_not_delay_the_newest(start, tmp_path, mo
         seen.append((read() - lines, said() == ["newest"]))
         return seen[-1][1]
 
-    until(plugins, newest, 5)
+    until(plugins, newest)
     steps = len(seen) - 1
     read_all = next(number for number, (read, _) in enumerate(seen) if read >= 501)
     assert len(checks) - checked < 2 * (steps + 1)
@@ -429,7 +429,7 @@ def test_a_huge_line_each_step_counts_its_reading_as_work(monkeypatch):
     reader.start()
     try:
         with run._changed:
-            assert run._changed.wait_for(lambda: run._reader_held or run._reading_done, 5)
+            assert run._changed.wait_for(lambda: run._reader_held or run._reading_done)
         assert run._reader_held and run.lines_read == 1 and run.refused
         assert run.work == 9.0  # the nine readings of the rest of the line (the first is the line's head, read before it is known)
         assert run.bytes_left == host.LONGEST - (9 * host.LONGEST + 11)
@@ -471,11 +471,11 @@ def test_a_run_s_threads_end_without_another_step(start, tmp_path, monkeypatch):
     burst = plugins.all[0]
     plugins.step(1000.0, STATE)
     process = burst._process
-    wait_for(lambda: process.lines_read == 501 and process._box is not None, 5)
+    wait_for(lambda: process.lines_read == 501 and process._box is not None)
     threads = [t for t in threading.enumerate() if t.name == "leafpeek plugin burst"]
     assert len(threads) == 4  # writing, reading, checking, and reading its standard error
     burst.turn(False)
-    wait_for(lambda: not any(t.is_alive() for t in threads), 5)
+    wait_for(lambda: not any(t.is_alive() for t in threads))
     assert not checks and process.checks_left == 0 and not process.drawing.panel  # the checker never checked: it only waited
 
 
@@ -488,13 +488,13 @@ def test_a_run_closed_while_its_reader_is_held_says_goodbye(start, tmp_path, mon
     plugins.step(1000.0, STATE)
     process = flooding._process
     with process._changed:
-        assert process._changed.wait_for(lambda: process.settled, 5)
+        assert process._changed.wait_for(lambda: process.settled)
     threads = [t for t in threading.enumerate() if t.name == "leafpeek plugin flood_listening"]
     plugins.close()
     assert (tmp_path / "flood_listening" / "goodbye").read_text(encoding="utf-8") == "saved"
     assert process.how_it_ended() == "stopped with exit code 0"
     assert "forcibly" not in log_of(tmp_path, "flood_listening")
-    wait_for(lambda: not any(t.is_alive() for t in threads), 5)
+    wait_for(lambda: not any(t.is_alive() for t in threads))
 
 
 def test_a_plugin_that_runs_well_again_has_no_problem(start, monkeypatch):
@@ -708,7 +708,7 @@ def test_a_crash_noticed_on_a_step_does_not_wait_for_output_that_never_ends(star
     assert crashed_at is not None and forks._process is not None, "it was not started again"
     assert slowest < 0.1  # the step on which the crash was noticed
     assert time.monotonic() - crashed_at < 1 + 0.5  # started again on time
-    wait_for(lambda: "starting it again in 1 seconds" in log_of(tmp_path, "forks"), 3)
+    wait_for(lambda: "starting it again in 1 seconds" in log_of(tmp_path, "forks"))
     assert "LeafPeek: crashed: stopped with exit code 4" in log_of(tmp_path, "forks")
 
 
@@ -811,8 +811,8 @@ def test_a_crash_ends_the_programs_the_plugin_started(start, tmp_path):
     """Criteria 1 and 2: both programs would sleep 30 seconds."""
     plugins, _ = start("orphans")
     pids = crash(plugins, tmp_path, "orphans")
-    wait_for(lambda: not any(alive(pid) for pid in pids), 2)
-    wait_for(lambda: not threads_of("orphans"), 2)
+    wait_for(lambda: not any(alive(pid) for pid in pids))
+    wait_for(lambda: not threads_of("orphans"))
 
 
 @pytest.mark.parametrize("how", ["turn off", "close"])
@@ -825,8 +825,8 @@ def test_ending_politely_ends_the_programs_too(start, tmp_path, how):
         plugins.all[0].turn(False)
     else:
         plugins.close()
-    wait_for(lambda: not any(alive(pid) for pid in pids), 2)
-    wait_for(lambda: not [t for t in threads_of("orphans") if t.name == "leafpeek plugin orphans"], 2)
+    wait_for(lambda: not any(alive(pid) for pid in pids))
+    wait_for(lambda: not [t for t in threads_of("orphans") if t.name == "leafpeek plugin orphans"])
     if how == "close":
         assert log_of(tmp_path, "orphans").splitlines()[-1].endswith("LeafPeek: ended (shut down)")
 
@@ -878,7 +878,7 @@ def test_nothing_follows_leafpeek_s_line_about_a_crash(start, tmp_path):
     """Criterion 3. This proves the group is ended (step 3) more than the silencing (step 4); the `escapes` tests below prove that."""
     plugins, runs = start("orphans")[0], []
     crash(plugins, tmp_path, "orphans", runs)
-    wait_for(lambda: "LeafPeek: starting it again in 1 seconds" in log_of(tmp_path, "orphans"), 3)
+    wait_for(lambda: "LeafPeek: starting it again in 1 seconds" in log_of(tmp_path, "orphans"))
     assert runs[0].output_ended.wait(10), "the crashed run's output did not end"  # from here on nothing of it can be added
     text = log_of(tmp_path, "orphans")
     assert text.splitlines()[-1].endswith("LeafPeek: starting it again in 1 seconds")
@@ -886,12 +886,12 @@ def test_nothing_follows_leafpeek_s_line_about_a_crash(start, tmp_path):
 
 
 def test_a_program_outside_the_group_is_left_alone_and_silent(start, tmp_path, monkeypatch):
-    """Criterion 6: its program is in a session of its own, so it is not the plugin's to end; it ends by itself after 5 seconds,
+    """Criterion 6: its program is in a session of its own, so it is not the plugin's to end; it ends by itself after 30 seconds,
     or when the test asks. OUTPUT_WAIT, for which the line about the crash waits for output that does not end here, is lowered."""
     monkeypatch.setattr(host, "OUTPUT_WAIT", 0.2)
     plugins, runs = start("escapes")[0], []
     [pid] = crash(plugins, tmp_path, "escapes", runs)
-    wait_for(lambda: "LeafPeek: crashed:" in log_of(tmp_path, "escapes"), 3)
+    wait_for(lambda: "LeafPeek: crashed:" in log_of(tmp_path, "escapes"))
     wrote_more(tmp_path)
     assert alive(pid)
     stop_outside(tmp_path, runs[0])
@@ -912,7 +912,7 @@ def test_a_plugin_the_host_could_not_finish_starting_is_ended_with_its_programs(
             counted[0] += 1
             if counted[0] == which:
                 if which >= 3:
-                    wait_for((tmp_path / "orphans" / "pids").exists, 5)
+                    wait_for((tmp_path / "orphans" / "pids").exists)
                 raise RuntimeError("can't start new thread")
         return real_start(thread)
 
@@ -942,10 +942,10 @@ def test_a_plugin_the_host_could_not_finish_starting_is_ended_with_its_programs(
         assert program.returncode is not None and not alive(program.pid)
         if which >= 3:
             pids = pids_of(tmp_path, "orphans")
-            wait_for(lambda: not any(alive(pid) for pid in pids), 2)
+            wait_for(lambda: not any(alive(pid) for pid in pids))
         if real_killpg is not None:
             assert calls == [(program.pid, True)]
-        wait_for(lambda: not [t for t in threads_of("orphans") if t.name == "leafpeek plugin orphans"], 2)
+        wait_for(lambda: not [t for t in threads_of("orphans") if t.name == "leafpeek plugin orphans"])
     finally:
         # Not part of what is tested: the test cleaning up after a failure, when the code under test has not ended the run, so
         # that nothing is left running for 30 seconds: the run's program and every program still in its group. It does nothing

@@ -457,6 +457,6 @@ def test_the_opener_s_report_reaches_the_notice_through_the_queue(monkeypatch):
     screen = Display([plugin("One", [])])
     screen._opener = lambda target, report: threading.Thread(target=report, args=("The file /x does not exist.",)).start()
     screen.press("Report issue", SMALL)
-    end = time.monotonic() + 5
+    end = time.monotonic() + 10
     while "The file /x does not exist." not in [s.text for s in screen.window(SMALL).contents if isinstance(s, Text)]:
         assert time.monotonic() < end

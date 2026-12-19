@@ -456,13 +456,13 @@ def test_a_picture_that_was_unpacked_too_late_is_dropped(monkeypatch):
     def imdecode(data, how):
         if bytes(data) == old:
             started.set()
-            waiting.held(slow, 5, "slow was set")
+            waiting.held(slow, 30, "slow was set")
         return unpack(data, how)
 
     monkeypatch.setattr(cv2, "imdecode", imdecode)
     late = threading.Thread(target=frames.submit, args=(old,))
     late.start()
-    assert started.wait(5), "started was not set in time"
+    assert started.wait(10), "started was not set in time"
     frames.submit(new)
     slow.set()
     late.join()

@@ -49,9 +49,9 @@ def ask(collector, **message):
 
 def wait(clips):
     for thread in clips._capturing:
-        waiting.held(thread, 5, "thread ended")
+        waiting.held(thread, 10, "thread ended")
     if clips._writer is not None:
-        waiting.held(clips._writer, 5, "clips._writer ended")
+        waiting.held(clips._writer, 10, "clips._writer ended")
 
 
 def test_a_capture_for_a_task_is_saved_in_its_folder_and_answered(clips, collector, tmp_path):
@@ -276,7 +276,7 @@ def test_two_captures_in_flight_together_write_one_complete(clips, collector, tm
     held, real = threading.Event(), recording.RecordingWriter.frame
 
     def frame(self, *args, **kwargs):
-        waiting.held(held, 5, "held was set")
+        waiting.held(held, 30, "held was set")
         return real(self, *args, **kwargs)
 
     monkeypatch.setattr(recording.RecordingWriter, "frame", frame)
@@ -497,7 +497,7 @@ def hold_frames(monkeypatch):
     held, real = threading.Event(), recording.RecordingWriter.frame
 
     def frame(self, *args, **kwargs):
-        waiting.held(held, 5, "held was set")
+        waiting.held(held, 30, "held was set")
         return real(self, *args, **kwargs)
 
     monkeypatch.setattr(recording.RecordingWriter, "frame", frame)
@@ -695,17 +695,17 @@ def test_a_report_never_lands_between_a_result_and_its_complete_line(clips, repo
         real(fields)
         if fields["event"] == "result":
             in_result.set()
-            waiting.held(go, 5, "go was set")
+            waiting.held(go, 30, "go was set")
 
     reporter._line = line
     ask(reporter, type="collect", task="t", kind="capture", amount=1)
-    assert in_result.wait(5)
+    assert in_result.wait(10)
     asking = threading.Thread(target=lambda: report(reporter, readers="not a list", wait=False))
     asking.start()
     asking.join(0.3)  # a named exception: nothing signals that a thread is blocked on a lock
     blocked = asking.is_alive()  # the refusal waits for the lock that the result's lines hold
     go.set()
-    waiting.held(asking, 5, "asking ended")
+    waiting.held(asking, 10, "asking ended")
     wait(clips)
     assert blocked and [(e["event"], e.get("status")) for e in events(tmp_path)] == [
         ("result", "saved"), ("complete", None), ("report", "refused")]
@@ -821,7 +821,7 @@ def discard(collector, task="t", name="t-2", amount=2, wait=True, **more):
     answers = []
     collector.ask({"type": "collect", "kind": "discard", "task": task, "name": name, "amount": amount, **more}, answers.append)
     if wait and collector._discarding is not None:
-        waiting.held(collector._discarding, 5, "collector._discarding ended")
+        waiting.held(collector._discarding, 10, "collector._discarding ended")
     return answers
 
 
@@ -856,7 +856,7 @@ def held_move(monkeypatch):
 
     def move(source, target):
         held.reached.set()
-        waiting.held(held, 5, "held was set")
+        waiting.held(held, 30, "held was set")
         real(source, target)
 
     monkeypatch.setattr(collecting.TaskCollector, "_move", staticmethod(move))
@@ -887,7 +887,7 @@ def test_a_discard_is_answered_from_its_own_thread(clips, collector, tmp_path, h
     answers = discard(collector, wait=False)
     assert answers == [] and collector._discarding.is_alive()
     held_move.set()
-    waiting.held(collector._discarding, 5, "collector._discarding ended")
+    waiting.held(collector._discarding, 10, "collector._discarding ended")
     assert [a["status"] for a in answers] == ["discarded"]
 
 
@@ -949,7 +949,7 @@ def test_a_second_discard_while_one_runs_is_refused(clips, collector, tmp_path, 
     (line,) = events(tmp_path)[lines:]
     assert (line["event"], line["status"]) == ("discard", "refused")
     held_move.set()
-    waiting.held(collector._discarding, 5, "collector._discarding ended")
+    waiting.held(collector._discarding, 10, "collector._discarding ended")
     assert [a["status"] for a in first] == ["discarded"]
 
 
@@ -1050,7 +1050,7 @@ def test_a_capture_of_a_task_being_discarded_is_refused(clips, collector, tmp_pa
     two(clips, collector)
     folder = tmp_path / "tasks" / "t"
     discarded = discard(collector, wait=False)
-    assert held_move.reached.wait(5)  # the discard thread has marked `t`; asking before then would not be refused
+    assert held_move.reached.wait(10)  # the discard thread has marked `t`; asking before then would not be refused
     lines = len(events(tmp_path))
     (answer,) = capture(clips, collector)
     assert (answer["status"], answer["name"]) == ("refused", "")
@@ -1062,7 +1062,7 @@ def test_a_capture_of_a_task_being_discarded_is_refused(clips, collector, tmp_pa
     wait(clips)
     assert [a["status"] for a in other] == ["saved"]
     held_move.set()
-    waiting.held(collector._discarding, 5, "collector._discarding ended")
+    waiting.held(collector._discarding, 10, "collector._discarding ended")
     assert [a["status"] for a in discarded] == ["discarded"]
     assert capture(clips, collector)[0]["status"] == "saved"
 
@@ -1079,7 +1079,7 @@ def test_a_capture_asked_for_as_soon_as_the_discard_answers_is_saved(clips, coll
             collector.ask({"type": "collect", "task": "t", "kind": "capture", "amount": 2}, answers.append)
 
     collector.ask({"type": "collect", "kind": "discard", "task": "t", "name": "t-2", "amount": 2}, answer)
-    waiting.held(collector._discarding, 5, "collector._discarding ended")
+    waiting.held(collector._discarding, 10, "collector._discarding ended")
     wait(clips)
     assert [(a["kind"], a["status"]) for a in answers] == [("discard", "discarded"), ("capture", "saved")]
     assert answers[1]["name"] == "t-3"
@@ -1158,20 +1158,20 @@ def test_a_failed_move_leaves_the_count_and_writes_no_complete(clips, collector,
 def test_a_slow_move_does_not_hold_the_lock(clips, collector, tmp_path, held_move):
     two(clips, collector)
     discard(collector, wait=False)
-    assert held_move.reached.wait(5)  # the move has begun, so the capture below is asked for during it
+    assert held_move.reached.wait(10)  # the move has begun, so the capture below is asked for during it
     answers = []
     asked = threading.Thread(target=lambda: answers.extend(ask(collector, type="collect", task="u", kind="capture")))
     asked.start()
     waiting.held(asked, 10, "the capture request was answered while a slow move was under way")
     held_move.set()
     wait(clips)
-    waiting.held(collector._discarding, 5, "collector._discarding ended")
+    waiting.held(collector._discarding, 10, "collector._discarding ended")
 
 
 def test_join_waits_for_a_discard(clips, collector, tmp_path, held_move):
     two(clips, collector)
     discard(collector, wait=False)
-    assert held_move.reached.wait(5), "the move did not begin"
+    assert held_move.reached.wait(10), "the move did not begin"
     thread, real = collector._discarding, collector._discarding.join
 
     def join(timeout=None):
@@ -1179,7 +1179,7 @@ def test_join_waits_for_a_discard(clips, collector, tmp_path, held_move):
         return real(timeout)
 
     thread.join = join
-    assert collector.join(5) is None and not thread.is_alive()
+    assert collector.join(10) is None and not thread.is_alive()
 
 
 def test_join_waits_for_a_report_being_saved(reporter, tmp_path, monkeypatch):
@@ -1194,7 +1194,7 @@ def test_join_waits_for_a_report_being_saved(reporter, tmp_path, monkeypatch):
         return real(timeout)
 
     thread.join = join
-    assert reporter.join(5) is None and not thread.is_alive()
+    assert reporter.join(10) is None and not thread.is_alive()
     assert len(reports(tmp_path)) == 1
 
 

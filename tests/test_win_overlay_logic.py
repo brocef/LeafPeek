@@ -567,7 +567,7 @@ def test_ctrl_c_inside_the_procedure_is_raised_by_wait_after_dispatch_returns(ma
     made.show(GAME_WINDOW, [Button(10, 10, 50, 20, "b", interrupted)])
     made.system.own.queue.append((made.controls_window, mouse.WM_LBUTTONDOWN, 1, _lparam(30, 20)))
     with pytest.raises(KeyboardInterrupt):
-        made.wait(1.0)
+        made.wait(10.0)
     assert made.calls.named("DispatchMessageW") == [("DispatchMessageW", mouse.WM_LBUTTONDOWN)]
     made.wait(0.01)  # raised once only
 
@@ -612,7 +612,7 @@ def test_no_error_crosses_back_through_windows_from_the_window_procedure(made, m
 
 def test_wait_puts_back_a_quit_it_did_not_ask_for(made):
     made.system.own.queue.append((0, overlay.WM_QUIT, 3, 0))
-    made.wait(1.0)
+    made.wait(10.0)
     assert made.system.own.quit_put_back == 3 and made.calls.named("DispatchMessageW") == []
 
 

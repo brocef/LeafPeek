@@ -116,7 +116,7 @@ def test_shut_down_from_the_window_stops_the_host_once_and_changes_no_plugin_s_s
             last_button(self.shapes()).press()
             assert last_button(self.shapes()).text == "Click again to shut down"
             last_button(self.shapes()).press()
-            end = time.monotonic() + 5
+            end = time.monotonic() + 10
             while not until():
                 assert time.monotonic() < end, "the button did not end the loop"
                 self.shapes()

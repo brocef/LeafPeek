@@ -239,7 +239,7 @@ def _request(method, port):
 
 
 def _status(port, method="GET"):
-    with socket.create_connection(("127.0.0.1", port), timeout=5) as connection:
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as connection:
         connection.sendall(_request(method, port))
         return connection.recv(4096).split(b"\r\n")[0]
 

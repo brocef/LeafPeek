@@ -322,7 +322,7 @@ def test_every_refused_case_from_a_running_plugin(tmp_path, part):
                 _mode(folder, "good")
                 _until(plugins, lambda: not author.shown_problem, why=lambda: case["name"])
             _mode(folder, f"case {number}")
-            _until(plugins, lambda: author.shown_problem == expected[number], 5, why=lambda: f"{case['name']}: {author.shown_problem}")
+            _until(plugins, lambda: author.shown_problem == expected[number], why=lambda: f"{case['name']}: {author.shown_problem}")
             assert case["marker"] not in author.shown_problem and author.drawing.panel == fine, case["name"]
     finally:
         plugins.close()

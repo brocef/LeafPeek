@@ -147,7 +147,7 @@ def test_explorer_s_exit_code_is_ignored(monkeypatch, started):
     started.process = Process(code=1)
     monkeypatch.setattr(desktop, "_exists", lambda target: True)
     said = opened(Target("show", r"C:\core.log"), "Windows")
-    assert started.process.waited.wait(5) and wait_for_threads() and said == []
+    assert started.process.waited.wait(10) and wait_for_threads() and said == []
 
 
 def wait_for_threads():

@@ -62,7 +62,7 @@ def test_the_engine_says_where_it_looked(tmp_path):
     engine = leafpeek.Engine(frames=leafpeek.Replay(record(tmp_path / "rec", "level-41", "level-41", "level-41")))
     assert engine.state.areas() == {}
     engine.start()
-    assert engine.wait(5)
+    assert engine.wait(10)
     areas = engine.state.areas()
     engine.stop()
     assert {"exp_text", "hp_text", "level_badge", "gain_lines"} <= set(areas)

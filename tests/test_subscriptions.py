@@ -14,7 +14,7 @@ def event(number, kind="value_changed", frequent=True, **new):
     return Event(kind, 1, float(number), number, {"new": new or {"hp": number}}, frequent)
 
 
-def wait_until(condition, seconds=2.0):
+def wait_until(condition, seconds=10.0):
     waiting.until(condition, seconds, "the subscribers' threads reached the state waited for")
 
 

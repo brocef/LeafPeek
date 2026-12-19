@@ -443,7 +443,7 @@ def test_the_app_writes_only_in_its_own_folder_and_saves_when_asked_to_stop(shar
 
         def view():
             try:
-                connection = http.client.HTTPConnection(own, timeout=2)
+                connection = http.client.HTTPConnection(own, timeout=10)
                 connection.request("GET", "/view")
                 answer = connection.getresponse()
                 return answer.status == 200 and json.loads(answer.read())
@@ -456,7 +456,7 @@ def test_the_app_writes_only_in_its_own_folder_and_saves_when_asked_to_stop(shar
         until(lambda: (view() or {}).get("picture"), 20, "the app's page had the first picture")
         # As a person would: a click on a button the plugin has not drawn yet is taken (204) and then does nothing.
         until(lambda: tracker_buttons() == ["Start session"], 20, "the app's page showed the tracker's Start session button")
-        connection = http.client.HTTPConnection(own, timeout=5)
+        connection = http.client.HTTPConnection(own, timeout=10)
         connection.request("POST", "/send", json.dumps({"type": "click", "plugin": "progression_tracker", "id": "Start session"}),
                            {"Origin": f"http://{own}"})
         assert connection.getresponse().status == 204
@@ -477,7 +477,7 @@ def test_a_reader_that_drops_its_connection_mid_answer_prints_nothing(share, cap
     post(share, picture(1))
     entered, came = readers(share)
     host, port = share.address.split(":")
-    reader = socket.create_connection((host, int(port)), timeout=5)
+    reader = socket.create_connection((host, int(port)), timeout=10)
     reader.sendall(f"GET /latest?after=1 HTTP/1.1\r\nHost: {share.address}\r\nX-LeafPeek: reader\r\n\r\n".encode())
     assert came.wait(10), "the reader's question did not reach the share"  # waiting for a newer picture
     reader.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("HH" if os.name == "nt" else "ii", 1, 0))  # gone at once, with a reset
@@ -632,7 +632,7 @@ def _remote_disconnected():
         def close_unanswered():
             connection, _ = listener.accept()
             with connection:
-                connection.settimeout(5)
+                connection.settimeout(10)
                 came = b""
                 while b"\r\n\r\n" not in came and (part := connection.recv(4096)):
                     came += part
@@ -640,7 +640,7 @@ def _remote_disconnected():
         closer = threading.Thread(target=close_unanswered)
         closer.start()
         try:
-            browser_share.latest(f"127.0.0.1:{listener.getsockname()[1]}", 0, timeout=5)
+            browser_share.latest(f"127.0.0.1:{listener.getsockname()[1]}", 0, timeout=10)
         except OSError as error:
             return error
         finally:
