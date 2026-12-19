@@ -46,6 +46,17 @@ settings:                        # optional: what the player can change (below)
 A `level_up` told from the EXP while the level could not be read can turn out false. A later `value_changed` whose level is
 lower then undoes it (design 8.1); no other event says so. A plugin that keeps a count of level-ups takes one off then.
 
+**Which events a plugin gets** depends on when it starts:
+
+- **On when LeafPeek starts**: every event it asked for, from the first picture on, however long its program takes to start. An
+  event's `time` can therefore be earlier than the moment the plugin started.
+- **Turned on later**: those from its start on. Nothing from before is sent.
+- **Started again after a crash, or after a start that failed**: those from its new start on. What happened in between is not sent.
+
+In every case the first `state` holds all the values, and its `picture_time` is not `None` while the game is being read. So a plugin
+that needs to know where things stand reads the state, and does not wait for `stint_started` or `game_window_found`. The limits on
+events that wait for a slow plugin are in docs/design.md, section 7.6.
+
 `title` is text, and `command` and `events` are lists of words; a `plugin.yaml` that breaks this, or cannot be read, leaves its
 plugin out, with a line in the log saying why. `short_title` is optional; one that is not text or is over 16 letters is left out
 (the chip then shows the title, cut to fit), with a line in the log, and the plugin still loads.

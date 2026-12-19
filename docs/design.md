@@ -1218,6 +1218,12 @@ callbacks and polling, for different or even the same events, without anything g
   thread, and window contents must not be changed from other threads. A Tk program calls `sub.poll()` from a
   timer in its own main loop (`root.after`). The example overlay shows this.
 
+**When a plugin's subscription begins and ends.** A plugin that is on when LeafPeek starts is subscribed before the engine reads its
+first picture, and the events wait for its program, so it gets every event from the first picture on. One turned on later, or started
+again after a crash, is subscribed just before its program is started. Nothing from before is sent to it: the original events could be
+counted twice by a plugin that saves what it counts, and ones made again would look like a new stint. It reads the state instead. The
+subscription ends when the plugin is turned off, at every crash or failed start, and when LeafPeek stops.
+
 **When a subscription falls behind:**
 
 - **Every event kind is either frequent or not.** `value_changed` is frequent for values marked `frequent` (HP,
@@ -2810,3 +2816,8 @@ paragraph on near colours). The covered status bar, the item's other half, is le
 **The browser shop item (2026-12-18)**: an open NPC shop in a browser's picture took about 150 ms a frame, half of it putting near
 colours onto the shop's own and half the search for the pointer's hand. The first is now done the same way faster, from 256 pixels
 (section 6.2's paragraph on near colours); the hand search is left as it is, for the reasons that paragraph's work item gives.
+
+**The first-events item (2026-12-18)**: a plugin was subscribed only after its program had been started, so on a slow or busy computer
+the first picture's events (the window found, the stint started, the first values) could be gone by then. A plugin that is on is now
+subscribed as the host is made (section 7.6). Holding the first picture back until every plugin was ready was not taken, as a plugin
+that cannot start would then hold up reading.
