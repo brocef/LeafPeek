@@ -1,6 +1,6 @@
 # Spec: refuse a digit of a gain message that could be another one
 
-Measured on 2026-12-19 from commit a5413e10. No code is changed yet: the options and the advice are for the orchestrator to decide.
+Measured on 2026-12-19 from commit a5413e10. The orchestrator accepted the advised way on 2026-12-19.
 
 ## In short
 
@@ -162,16 +162,14 @@ A trial version beside `_phrase` was run on all 3,983 different recorded message
 
 ### Cost
 
-**Not measured properly yet.** A time with the computer to itself could not be arranged on 2026-12-19: other measurements, a test run and a browser share were going on.
+Measured with the built code on 2026-12-19, the reader before and after in turns, over 40 areas of six messages, 10 times each:
 
-Only a short try exists, with old and new in turns over 40 areas of six messages, twice each, while other work may have run:
+| Six messages, median | Before | After | Median ratio |
+|---|---|---|---|
+| LeafPeek's own capture | 2.21 ms | 2.49 ms | 1.12 |
+| From a browser | 2.00 ms | 2.26 ms | 1.13 |
 
-| Six messages, median | Today | With the rule |
-|---|---|---|
-| LeafPeek's own capture | 2.15 ms | 2.38 ms |
-| From a browser | 1.96 ms | 2.19 ms |
-
-So about 0.2 ms for a picture with six messages is to be expected. The implementer measures it again on a quiet computer.
+**The computer was not quiet:** another measurement, a browser share with LeafPeek and the Mac's own indexing were running. So only the ratio counts.
 
 ## Acceptance criteria
 
