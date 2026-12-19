@@ -403,6 +403,24 @@ def test_a_name_read_later_in_the_visit_marks_it_when_it_is_written_again():
     assert _own(game.store) == [("Hero A", 1)]
 
 
+def test_prices_of_a_shop_seen_while_the_character_s_name_is_not_known_are_kept_and_count():
+    """Neither the player's own nor another's: the overlay names its seller, and its rows are kept and count toward the market price
+    like any shop's, as the player's own do (`test_the_player_s_own_listings_and_sales_still_count_in_prices`)."""
+    from leafpeek.plugin import Row as PanelRow
+    game = Game(now=NOW)
+    for seller in ("Seller A", "Seller B"):  # a price needs three shops
+        listed(game.store, seller, "Opal", 900, NOW - 100)
+    assert prices.usual(game.store, "Opal", game.now) is None
+    for _ in range(2):
+        drawn = game.show(shop([row("Opal", 800, 5)], "Hero A"))
+    assert [r.parts for r in drawn if isinstance(r, PanelRow)][-1] == ("Hero A's shop: 0 good deals, 0 bad deals on screen",)
+    game.show(None, GONE + 1)
+    game.show(None)
+    assert [(r["name"], r["own"]) for r in game.store.listings() if r["seller"] == "Hero A"] == [("Opal", None)]
+    assert prices.usual(game.store, "Opal", game.now) == prices.Usual(900, "listed by 3 shops")
+    assert prices.usual(game.store, "Opal", game.now, leave_out="Hero A") is None  # nor is it judged against itself meanwhile
+
+
 def test_the_overlay_calls_the_player_s_own_shop_theirs_in_another_colour():
     from leafpeek.plugin import Row as PanelRow
     from leafpeek.plugins.market_analyzer.main import GREEN, OWN
