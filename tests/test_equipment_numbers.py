@@ -190,9 +190,11 @@ def test_each_description_keeps_its_place_in_the_value_when_its_numbers_do_not_r
 
 def test_a_box_whose_end_is_not_known_counts_as_at_the_picture_s_edge():
     """Neither its name nor its stats say where it ends."""
-    found, = numbers(picture(("Iron Ore", d.WHITE)), "crossover")
-    assert (found.name, found.at_edge) == ("Iron Ore", False)
     pixels = picture(("Iron Ore", d.WHITE))
+    box = pixels[198:302, 298:582]
+    box[box.max(-1) < 120] = (90, 45, 45)  # the scenery there, so that the name has a box around it
+    found, = numbers(pixels.copy(), "crossover")
+    assert (found.name, found.at_edge) == ("Iron Ore", False)
     pixels[200:214, 330:334] = 255
     found, = numbers(pixels, "crossover")
     assert (found.name, found.stats, found.at_edge) == (None, None, True)

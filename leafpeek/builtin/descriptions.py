@@ -16,7 +16,7 @@ from typing import Any
 import cv2
 import numpy as np
 
-from leafpeek.builtin import player_shop, shop
+from leafpeek.builtin import player_shop, pointer, shop
 from leafpeek.builtin.gain_messages import font, with_capital_i
 from leafpeek.engine import colours
 from leafpeek.engine.analysis import corner, interface
@@ -730,6 +730,11 @@ TINTED = ((50, 136), (0, 92), (0, 90))  # the box's colours: blue, green and red
 # ended 1 column from the right edge (a Mac recording) and 5 rows above the bottom (the owner's task picture
 # win-fonts-descriptions-10, with the mouse's hand on the box's corner), so the margin is wider than either.
 EDGE = 8
+# How far above a box's end the row near its foot is taken. The box ends with 2 rows of its border, and the rows 3 to 5 above its end were
+# free of text in all 281 descriptions of the owner's recordings (2026-12-19). The lowest box there goes 102 rows below the name's top.
+FOOT = 4
+# The width of a description's box: 230 for equipment, 282 for another item (the recordings, and 338 descriptions shared from Windows).
+NARROWEST = 230
 # Why a name line is not paired: the two points the mouse can be on (`hovered_points`) give different texts, or one gives none,
 # so the row depends on whether the box has the line naming the item's owner, which is not read (work item
 # 2026-12-14-descriptions-pairing-a-description-with-its-shop-row-for-letter-learning-name-line-is-24-rows-off-when-the).
@@ -765,6 +770,12 @@ def _box_touches_edge(picture: np.ndarray, x: int, y: int, after: int | None = N
     recording, frame 624), never over both. Scenery that happens to have the box's colours makes the box look larger, so a box
     is taken to touch the edge rather than wrongly not to.
 
+    The pointer's hand can also cut the row at the name short. No box is narrower than `NARROWEST`, and with the stats read
+    (`after` is then the white line's end) the box is exactly that wide. Otherwise the right edge is measured a second time, along
+    a row near the box's foot, which has no text either and is too far down for the same hand. It counts only where the box's
+    colour also stands above it, from below such a hand down to that row: scenery beside the foot is seldom that tall.
+    Where no margin shows a box as tall as boxes are (a light line behind the box can break them all), it is taken to touch the edge.
+
     The descriptions reader's own area begins at the name's top, so it has no row above the name: there `after`, the first
     column right of what was read (the white line's end, or the name's), is given, and the right edge is where the colour
     ends along the name's top row from that column on, where only the box's margin is. The area also begins at the box's
@@ -773,14 +784,29 @@ def _box_touches_edge(picture: np.ndarray, x: int, y: int, after: int | None = N
     the box's tint from its top to its bottom as the outer columns do."""
     height, width = picture.shape[:2]
     wider = NEAR_TINT if extend.from_browser() else 0
+
+    def end(line: np.ndarray) -> int:
+        return _box_end(_tinted(line, wider))
+
+    begins = x - DOT_AT[0]
     if after is None:
-        right = x + _box_end(_tinted(picture[max(0, y - 3), x:], wider))
+        first = x + end(picture[max(0, y - 3), x:])
         left = (x - 6, x - 4)
     else:
-        right = after + _box_end(_tinted(picture[y - DOT_AT[1], after:], wider))
-        left = (x - 6, x - 4) if x - 6 >= 0 else (x - DOT_AT[0], x - DOT_AT[0] + 1)
-    margins = [c for c in (*left, right - 6, right - 4) if 0 <= c < width]
-    bottom = max(y + _box_end(_tinted(picture[y:, c], wider)) for c in margins)
+        first = after + end(picture[y - DOT_AT[1], after:])
+        left = (x - 6, x - 4) if x - 6 >= 0 else (begins, begins + 1)
+    ends = [max(first, begins + NARROWEST)]
+    known = after == begins + WIDTH  # the stats are read
+    foot, below_hand = max([y + end(picture[y:, c]) for c in left if c >= 0], default=y) - FOOT, y + pointer.SIZE
+    if not known and foot >= below_hand + FOOT:
+        second = x + end(picture[foot, x:])
+        beside = picture[below_hand:foot + 1, min(second - 4, width - 1)][::-1]  # from the foot up
+        if second > ends[0] and end(beside) >= len(beside) - 1:  # its last pixel may be the one without the tint
+            ends.append(second)
+    margins = [c for c in (*left, *(right - n for right in ends for n in (6, 4))) if 0 <= c < width]
+    right, bottom = max(ends), max(y + end(picture[y:, c]) for c in margins)
+    if not known and bottom - FOOT < below_hand + FOOT:
+        return True
     return right >= width - EDGE or bottom >= height - EDGE
 
 
