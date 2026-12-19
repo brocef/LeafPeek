@@ -375,6 +375,7 @@ picture arrives). Read `picture_time` first and `snapshot()` after it; in the ot
 | `player_shop` | An open player shop's title, seller and visible rows. |
 | `inventory` | The open inventory's tab, mesos and visible slots. A filled slot without a name says in `covered` whether the mouse covers it (`None`: not certain). |
 | `descriptions` | The description under the mouse, then the worn item's if shown beside it. |
+| `equipment_numbers` | For the same descriptions, a piece of equipment's stats and remaining enhancements, given also when its name, Type or Attack Speed does not read. Not announced. |
 
 ### Events
 

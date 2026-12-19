@@ -90,6 +90,10 @@ def of(name: str, gender: str | None = None, kind: int | None = None) -> tuple[E
     return tuple(e for e in _table().by_name.get(name, ()) if (gender is None or e.gender == gender) and (kind is None or e.kind == kind))
 
 
+def every() -> tuple[Equipment, ...]:
+    return tuple(_table().by_id.values())
+
+
 def by_id(item_id: int) -> Equipment | None:
     return _table().by_id.get(item_id)
 

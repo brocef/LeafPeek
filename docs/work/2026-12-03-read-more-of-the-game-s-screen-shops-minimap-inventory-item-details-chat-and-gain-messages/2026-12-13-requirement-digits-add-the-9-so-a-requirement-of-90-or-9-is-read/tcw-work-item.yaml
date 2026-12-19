@@ -1,5 +1,5 @@
 tcw-version: 4.3.0
 title: 'Requirement digits: add the 9, so a requirement of 90 or 9 is read'
-stage: request
+stage: discarded
 priority: medium
 parent: leafpeek.work/2026-12-03-read-more-of-the-game-s-screen-shops-minimap-inventory-item-details-chat-and-gain-messages

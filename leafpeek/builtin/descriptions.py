@@ -78,6 +78,20 @@ class Description:
     at_edge: bool = False
 
 
+@dataclass(frozen=True)
+class EquipmentNumbers:
+    """What one description shows of a piece of equipment's stats and slots, also when its name or one of its words does not read. One for
+    each description, in the order of `descriptions`: the item under the mouse first."""
+    stats: tuple[Stat, ...] | None  # None when any stat, the slots, a requirement or the jobs did not read, and for other items
+    enhancements: int | None  # how many scrolls can still be used on it; None with `stats`
+    type: str | None  # None when its word does not read
+    name: str | None  # None when it does not read, and `improved` and `gender` with it; otherwise all three as in `Description`
+    improved: int | None
+    gender: str | None
+    place: tuple[int, int, int, int]  # as `Description.place`; as narrow as what was read
+    at_edge: bool  # as `Description.at_edge`; also True when neither the name nor the stats say where the box ends
+
+
 @cache
 def _dot() -> Finder:
     shape = np.array([[abs(x - 2) + abs(y - 2) <= 2 for x in range(5)] for y in range(5)])
@@ -223,8 +237,9 @@ def _stat_tops(area: np.ndarray) -> tuple[int, list[int]] | None:
     return line, tops
 
 
-def _line(area: np.ndarray) -> tuple[str, str | int, int] | None:
-    """A stat's name, its value, and what was added to it."""
+def _line(area: np.ndarray) -> tuple[str, str | int | None, int] | None:
+    """A stat's name, its value, and what was added to it; None when it does not read. Of Type and Attack Speed, whose value is a
+    word, a label that reads is given with None for a word that does not."""
     parts = _parts(area)
     if parts is None:
         return None
@@ -234,7 +249,7 @@ def _line(area: np.ndarray) -> tuple[str, str | int, int] | None:
     label, values = label[:-1], _all(12, white)
     if label in ("Type", "Attack Speed"):
         values = tuple(v for v in values if v in (TYPES if label == "Type" else SPEEDS))
-        return (label, values[0], 0) if len(values) == 1 else None
+        return label, values[0] if len(values) == 1 else None, 0
     if len(values) != 1 or not re.fullmatch(r"[+-]?\d+%?", values[0]):
         return None
     total, rest = int(values[0].rstrip("%")), cream[:, filled[-1] + 1:]
@@ -246,8 +261,9 @@ def _line(area: np.ndarray) -> tuple[str, str | int, int] | None:
     return label, total, found[1]
 
 
-def _equipment(area: np.ndarray) -> tuple[Equipment, int] | None:
-    """What the description says, and where it ends."""
+def _equipment_lines(area: np.ndarray) -> tuple[dict[str, str | int | None], Equipment, int] | None:
+    """What an equipment description says, where only the words after Type and Attack Speed may be unread: each line's value by its
+    label, the equipment (whose `type` is "" when unread), and where the description ends. None when anything else does not read."""
     found = _stat_tops(area)
     if found is None:
         return None
@@ -262,7 +278,17 @@ def _equipment(area: np.ndarray) -> tuple[Equipment, int] | None:
     if "Type" not in found or not lines or lines[-1][0] != "Remaining Enhancements":  # without the last line, some could be hidden
         return None
     stats = tuple(Stat(*line) for line in lines if line[0] not in ("Type", "Attack Speed", "Remaining Enhancements"))
-    return Equipment(found["Type"], found.get("Attack Speed"), tuple(zip(REQUIREMENTS, requirements)), jobs, stats, found["Remaining Enhancements"]), top
+    return found, Equipment(found["Type"] or "", found.get("Attack Speed"), tuple(zip(REQUIREMENTS, requirements)), jobs, stats, found["Remaining Enhancements"]), top
+
+
+def _whole(found: tuple[dict[str, str | int | None], Equipment, int] | None) -> tuple[Equipment, int] | None:
+    """The equipment and where its description ends, when every word was read too."""
+    return None if found is None or None in found[0].values() else found[1:]
+
+
+def _equipment(area: np.ndarray) -> tuple[Equipment, int] | None:
+    """What the description says, and where it ends; None when anything of it does not read."""
+    return _whole(_equipment_lines(area))
 
 
 @dataclass(frozen=True)
@@ -509,29 +535,51 @@ class DescriptionPanel(PanelDefinition):
         return Reading.none("covered") if _line_left(pixels, x - BESIDE, y) else PanelPlace(x, y)
 
 
+def _numbers(area: np.ndarray, x: int, y: int, name: tuple[str, int, str | None, int] | None,
+             lines: tuple[dict[str, str | int | None], Equipment, int] | None) -> EquipmentNumbers:
+    """The numbers of the description whose dot is at (x, y), from its name (`_name`) and its lines (`_equipment_lines`)."""
+    kit, bottom = (None, 14) if lines is None else lines[1:]
+    shown, improved, gender, end = name or (None, None, None, 0)
+    if shown is not None and (item := items.named(shown, among={"Equip"} if kit or improved or gender else None)) is not None:
+        shown = item.name  # the table's spelling, as in `Description`
+    width = WIDTH if kit else end
+    left, top = x - DOT_AT[0], y - DOT_AT[1]
+    at_edge = not width or _box_touches_edge(area, x, y, after=left + width)
+    return EquipmentNumbers(kit and kit.stats, kit and kit.enhancements, (kit and kit.type) or None, shown, improved, gender,
+                            (left, top, width, bottom), at_edge)
+
+
 class DescriptionReader(Reader):
-    name, panel, area, produces = "descriptions", "descriptions", "window", ("descriptions",)
+    """`descriptions` gives every description whole or not at all, apart from the stats of equipment. `equipment_numbers` gives beside it
+    the stats and slots of equipment whose name or words do not read (the equipment hover item's spec, section 5). It has a value
+    wherever a description is found, so that this reader's area counts as read exactly when `descriptions` has a value."""
+    name, panel, area, produces = "descriptions", "descriptions", "window", ("descriptions", "equipment_numbers")
 
     def read(self, area: np.ndarray) -> dict[str, Reading]:
-        found = []
+        boxes = []
         for x, y in sorted(_dot().places(area)):
             one = area[y - DOT_AT[1]:, x - DOT_AT[0]:]
-            name = _name(one)
-            if name is None:
-                return {"descriptions": Reading.none("unreadable")}
-            equipment, bottom = _equipment(one) or (None, 14)
-            # Equipment when its stats, a gender or an improvement show; otherwise any category, since the stats of equipment can be unreadable
-            item = items.named(name[0], among={"Equip"} if equipment or name[1] or name[2] else None)
-            *name, end = name
-            place = (x - DOT_AT[0], y - DOT_AT[1], WIDTH if equipment else end, bottom)
-            # A gender picks one version when a male and a female one share the name (docs/game-data.md)
-            item_id = (item.of_gender(name[2]) if name[2] else item.id) if item else None
-            # The area is cut at the picture's edge (`AreaSpec(cut=True)`), so near it the area's edge is the picture's
-            at_edge = _box_touches_edge(area, x, y, after=place[0] + place[2])
-            if item is not None:
-                name[0] = item.name  # the table's spelling, which can have a curly apostrophe
-            found.append(Description(*name, item_id, equipment, place, at_edge))
-        return {"descriptions": Reading.of(tuple(found))}
+            boxes.append((x, y, _name(one), _equipment_lines(one)))
+        numbers = Reading.of(tuple(_numbers(area, *box) for box in boxes))
+        if any(name is None for _, _, name, _ in boxes):
+            return {"descriptions": Reading.none("unreadable"), "equipment_numbers": numbers}
+        return {"descriptions": Reading.of(tuple(self._description(area, *box) for box in boxes)), "equipment_numbers": numbers}
+
+    @staticmethod
+    def _description(area: np.ndarray, x: int, y: int, name: tuple[str, int, str | None, int],
+                     lines: tuple[dict[str, str | int | None], Equipment, int] | None) -> Description:
+        shown, improved, gender, end = name
+        equipment, bottom = _whole(lines) or (None, 14)
+        # Equipment when its stats, a gender or an improvement show; otherwise any category, since the stats of equipment can be unreadable
+        item = items.named(shown, among={"Equip"} if equipment or improved or gender else None)
+        place = (x - DOT_AT[0], y - DOT_AT[1], WIDTH if equipment else end, bottom)
+        # A gender picks one version when a male and a female one share the name (docs/game-data.md)
+        item_id = (item.of_gender(gender) if gender else item.id) if item else None
+        # The area is cut at the picture's edge (`AreaSpec(cut=True)`), so near it the area's edge is the picture's
+        at_edge = _box_touches_edge(area, x, y, after=place[0] + place[2])
+        if item is not None:
+            shown = item.name  # the table's spelling, which can have a curly apostrophe
+        return Description(shown, improved, gender, item_id, equipment, place, at_edge)
 
 
 # The name line and the item under the mouse, for learning letters (`leafpeek description-font`, and the samples kept in
@@ -722,4 +770,5 @@ def _name_line(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mappi
     return (ink, texts[0]) if higher == texts else ROW_DEPENDS_ON_OWNER
 
 
-EXTENSION = Extension("descriptions", panels=[DescriptionPanel()], readers=[DescriptionReader()], values=[ValueDefinition("descriptions", announced=False)])
+EXTENSION = Extension("descriptions", panels=[DescriptionPanel()], readers=[DescriptionReader()],
+                      values=[ValueDefinition("descriptions", announced=False), ValueDefinition("equipment_numbers", announced=False)])
