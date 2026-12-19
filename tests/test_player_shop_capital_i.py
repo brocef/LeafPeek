@@ -4,6 +4,8 @@ with the names font, as `tests/test_shop_covers.py` draws them."""
 
 from __future__ import annotations
 
+from dataclasses import asdict
+
 import numpy as np
 import pytest
 
@@ -12,6 +14,8 @@ from leafpeek.builtin import player_shop, slots
 from leafpeek.builtin.gain_messages import with_capital_i
 from leafpeek.engine import glyphs
 from leafpeek.tables import items
+from test_market_analyzer import Game, shop
+from test_market_deals import NOW, labels, market
 from test_shop_covers import BACKGROUND, FONT_SETS, INTERMEDIATE, drawn, fresh, reading, shortened, slot_of, window_with  # noqa: F401
 
 # (as the game shows it, its full name, its category): the rule makes the first "Blue One-Iined T-Shirt", and cannot decide
@@ -43,6 +47,19 @@ def test_a_name_the_capital_i_rule_gets_wrong_is_read(font_set, shown, full, cat
     found = reading(font_set, lambda: player_shop._row(window_with(row_of(shown)), 0))  # drawn with the set's letters too
     assert isinstance(found, player_shop.PlayerShopRow)
     assert (found.name, found.id, found.category, found.count, found.price) == (full, item.id, category, 8, 9999)
+
+
+@pytest.mark.parametrize("font_set", FONT_SETS)
+@pytest.mark.parametrize("name, category, expected", [("Hero's Gladius", None, []), ("Red Potion", "Use", ["+900%"])])
+def test_a_read_row_whose_name_is_a_weapon_and_an_etc_item_gets_no_label(font_set, name, category, expected):
+    """The Market Analyzer's shared-name item, criterion 3, with the real reader before the plugin: the row has no category, so the
+    check for equipment does not stop its label. Red Potion, two IDs of one kind, shows that a label can be drawn here."""
+    found = reading(font_set, lambda: player_shop._row(window_with(row_of(name, "1 for 10,000 mesos")), 0))
+    assert isinstance(found, player_shop.PlayerShopRow) and (found.name, found.category, found.price) == (name, category, 10_000)
+    game = Game(now=NOW)
+    market(game.store, name)
+    drawn = game.show(shop([{**asdict(found), "place": list(found.place)}], "Seller D"))
+    assert [d.text for d in labels(drawn)] == expected
 
 
 @pytest.mark.parametrize("font_set", FONT_SETS)

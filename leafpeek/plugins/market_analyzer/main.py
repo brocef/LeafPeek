@@ -15,7 +15,8 @@ covers a row, the row keeps its last label as long as the list has surely not mo
 rule the Debugger shares). Work item:
 2026-12-08-market-analyzer-overlay-beside-each-row-of-another-player-s-shop-how-far-its-price-is-from-the-market-s.
 
-Equipment rows get no label, since a piece of equipment's price depends on its stats. While the mouse is on a scrolled piece
+Equipment rows get no label, since a piece of equipment's price depends on its stats. Nor does a row whose name the tables show to
+be of different items (`equipment.shared`: Leaf is an Etc item and a hat), since the market price can be the other item's. While the mouse is on a scrolled piece
 of equipment in another player's shop and its description is read (`descriptions`), the description is paired with the row
 under the mouse (`verdict.pair`, checking both points the mouse can be on) and a verdict is drawn below the description: what
 it would cost on average to buy a clean one and scroll it to the same stats (`scrolling`, `verdict`), the clean price used,
@@ -303,7 +304,7 @@ class Analyzer:
         """The label beside a row, and its percent: in the chat box, level with the row, when it fits inside the window's area."""
         if row is None or not place or row.sold or row.category == "Equip":  # an equip's price depends on its stats, which are not read
             return None
-        if (market := self.usual(row.name, seller, days)) is None:
+        if (market := self.usual(row.name, seller, days)) is None or equipment.shared(row.name) == equipment.DIFFERENT:
             return None
         p = prices.percent(row.each, market.price)
         text = f"{p:+d}%" if p else "0%"

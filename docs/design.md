@@ -1879,7 +1879,12 @@ for the clean item the lower quartile of the shops' newest listings, since shop 
 name mix clean and scrolled items. A missing price gives no figure and is named. A name that several of the game's items share
 (18 names of equipment: Blue Moon is a top and an earring, Dark Shadow has a male and a female version, Lollipop is also a Cash
 Shop item) gives no figure either, and the reason is said, since a shop row does not say which of them it is and the clean price
-could be another item's (decided 2026-12-19; `items.several`, which counts game IDs). The description is paired with the shop
+could be another item's (decided 2026-12-19; `items.several`, which counts game IDs). The percent beside a shop row is left out
+less often: only for a name the tables show to be of different items, in two categories or sub-categories (12 names that are not
+equipment alone: Leaf is an Etc item and a hat), or a scroll whose IDs differ in effect (none today). A name whose IDs the tables do
+not tell apart, such as the two Red Potions, keeps it, since a buyer sees the same thing in every shop. The web page shows the prices
+of every shared name, and says that they can be of different items unless the tables show one item (ten Lesser scrolls; decided
+2026-12-19; `equipment.shared`). The description is paired with the shop
 row under the mouse at both points the mouse can be on (with and without a line naming the item's maker above the name,
 which the reader does not read), and a price is given only when they agree; a box at the picture's edge, a point near a row
 boundary beside a row of the same name or an unread one, a sold row of the name, and a remembered row unless the scroll bar

@@ -30,6 +30,7 @@ class Item:
     ids: tuple[int, ...]
     sub_category: str  # the first ID's, when several share the name
     cash: bool  # whether any of its IDs is sold in the Cash Shop
+    sub_categories: frozenset[str] = frozenset()  # every ID's
 
     @property
     def id(self) -> int | None:
@@ -67,7 +68,8 @@ def _index() -> _Index:
     groups: dict[tuple[str, str], list[dict]] = {}
     for record in json.loads(Path(__file__).with_name("items.json").read_text(encoding="utf-8"))["items"]:
         groups.setdefault((record["name"], record["category"]), []).append(record)
-    by_key = {key: Item(*key, tuple(r["id"] for r in found), found[0]["sub_category"], any(r["cash"] for r in found)) for key, found in groups.items()}
+    by_key = {key: Item(*key, tuple(r["id"] for r in found), found[0]["sub_category"], any(r["cash"] for r in found),
+                        frozenset(r["sub_category"] for r in found)) for key, found in groups.items()}
     by_name: dict[str, tuple[Item, ...]] = {}
     names: dict[str, list[str]] = {}
     by_key = {(straight(name), category): item for (name, category), item in by_key.items()}
@@ -103,10 +105,15 @@ def named(name: str, among: Collection[str] | None = None) -> Item | None:
     return found[0] if len(found) == 1 else None
 
 
+def all_named(name: str) -> tuple[Item, ...]:
+    """The items with this full name, one for each category that has it."""
+    return _index().by_name.get(straight(name), ())
+
+
 def several(name: str) -> bool:
     """Whether more than one of the game's items has this full name, in any category and the Cash Shop's included, so that a list
     that shows only names does not say which it is. Items are counted by ID: one entered twice is one item."""
-    return len({i for item in _index().by_name.get(straight(name), ()) for i in item.ids}) > 1
+    return len({i for item in all_named(name) for i in item.ids}) > 1
 
 
 def names(category: str) -> tuple[str, ...]:

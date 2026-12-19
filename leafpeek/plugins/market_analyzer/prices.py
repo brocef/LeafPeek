@@ -15,7 +15,7 @@ from statistics import mean, median
 from typing import Any
 
 from leafpeek.plugins.market_analyzer.store import Store
-from leafpeek.tables import straight
+from leafpeek.tables import equipment, straight
 
 DAY = 86_400.0
 WEEK = 7 * DAY
@@ -110,6 +110,7 @@ def item(store: Store, name: str, now: float) -> dict[str, Any]:
     item_id, category = store.identity(name)
     return {
         "name": name, "id": item_id, "category": category,
+        "several_items": equipment.shared(name) in (equipment.DIFFERENT, equipment.NOT_KNOWN),  # the prices can be of different items
         "summary": {"usual": found.price if found else None, "usual_how": found.how if found else "too few scans",
                     "average_listed": mean(unsold) if unsold else None,
                     "average_sold": sum(s["each"] * s["items"] for s in sales) / sum(s["items"] for s in sales) if sales else None,
