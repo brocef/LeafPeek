@@ -1158,13 +1158,15 @@ class _Column:
 
 class Layout:
     """Placement with its memory: the steadied areas, the held card sizes (each card's fewest-lines height among them, which
-    decides whether it fits in the room it is offered, above something in its column or before the column's end), each card's column, and the cards folded
-    for want of room."""
+    decides whether it fits in the room it is offered, above something in its column or before the column's end), each card's column, the title bars
+    past their column's end, and the cards folded for want of room."""
 
     def __init__(self) -> None:
         self.steady = Steady()
         self.widths, self.heights = Held(), Held()
         self._columns: dict[str, list[float | None]] = {}  # each card's column: [index, since, wanted elsewhere since]
+        self._dimmed: dict[str, tuple[str, bool, bool]] = {}  # the cards last drawn dimmed for want of any place, by `_held_key`
+        self._past_end: set[str] = set()  # the cards whose title bar was last placed past its column's end
         self._for_room: dict[str, float | None] = {}  # the cards folded for want of room, and since when the open card has fitted
 
     def place(self, picture: tuple[float, float], keep: Sequence[KeepOut], sizes: Sizes, dock: tuple[float, float],
@@ -1178,6 +1180,13 @@ class Layout:
         every = [k.rect for k in keep]
         taken: list[Rect] = []
         band = band_of(keep, picture)
+        # A card that is missing from this picture, or that the player dragged, is not placed here: when it comes back, nothing
+        # is remembered of it having been dimmed, or past its column's end.
+        placing = {card.name for card in cards if card.dragged is None}
+        self._past_end &= placing
+        for name in self._dimmed.keys() - placing:
+            del self._dimmed[name]
+            self.heights.forget((name, "dimmed"))
 
         def dimmed_by(rect: Rect, dragged: bool) -> bool:
             return any(rect.meets(r) for r in (every if dragged else dims_only))
@@ -1292,24 +1301,45 @@ class Layout:
             # put its title bar in the room a later card needs, folding that card too.
             if for_room != was_for_room and natural is not None and card.name in self._columns:
                 self._columns[card.name] = [natural[0], now, None]
-            choice = self._hold(card.name, natural, columns, box, w, sizes, obstacles, ends, next_x, picture, now)
-            if choice is None:  # no free place in the picture, even for its title bar: its first slot, dimmed
-                start = self._start(columns[current], w, sizes, obstacles)
-                cursor = max(columns[current].cursor or start, start)
+            # A title bar last placed past its column's end is held by the end it was placed by: judged by the ordinary end, it
+            # would leave at once, and come back as soon as its other place was gone.
+            past_end = box.folded and card.name in self._past_end
+            choice = self._hold(card.name, natural, columns, box, w, sizes, obstacles, end_at_band if past_end else ends, next_x, picture,
+                                now, end_of if past_end else None)
+            self._past_end.discard(card.name)
+            if box.folded and choice is not None and choice[1][0].y >= end_of(columns[choice[0]], w):
+                self._past_end.add(card.name)
+            if choice is None:  # no free place in the picture, even for its title bar: the next slot of its column, dimmed
+                # Its column is the one it is held in, so that it stays there while its place comes and goes; without one, or
+                # where that one is too narrow for it now, the column of the card before it, where it is held from then on.
+                k = self._held_column(card.name, columns, w, obstacles, next_x, picture)
+                if k is None:
+                    k = current
+                    self._columns[card.name] = [k, now, None]
+                start = self._start(columns[k], w, sizes, obstacles)
+                cursor = max(columns[k].cursor or start, start)
                 cap = MOST_LINES if box.folded else _fewest(box)
                 opened = box.more_open and not box.folded and box.units > cap  # as on a free place: "Fewer" only with something to fold
                 real = (box.opened_height if opened else box.height)(cap)
-                h = self._keep_height(_held_key(box), real, now)
-                if h > real and _first(inside(Rect(columns[current].x, cursor, w, h), picture), obstacles) is not None:
-                    h = real  # as on a free place, a held height never carries it onto what lies below (or, kept inside the picture, above)
-                rect = inside(Rect(columns[current].x, cursor, w, h), picture)
+                h = self._keep_dimmed_height(box, real, now)
+                rect = inside(Rect(columns[k].x, cursor, w, real), picture)
+                held = inside(Rect(columns[k].x, cursor, w, h), picture)
+                # As on a free place, a held height never carries it onto something. What it lies on at its height now does not
+                # count, since it has no place clear of that: it is cut back to 8 u above what it would newly meet below, or,
+                # where it would be moved up onto something above, to the picture's bottom.
+                met = [r for r in obstacles if held.meets(r) and not rect.meets(r)]
+                if met:
+                    h = max(real, min([picture[1], *(r.y - sizes.gap for r in met if r.y >= rect.bottom)]) - rect.y)
+                rect = inside(Rect(columns[k].x, cursor, w, h), picture)
                 placed_cards[card.name] = Placed(rect, True, cap, for_room, opened)
                 taken.append(rect)
                 # Drawn in this column, it counts in the column's width, and the columns its searches made beyond it are
                 # dropped, as for a card placed: the next column's x then does not depend on whether it had a place.
-                columns[current].widest = max(columns[current].widest, w)
-                drop_empty(current)
+                columns[k].widest = max(columns[k].widest, w)
+                drop_empty(k)
+                current = max(current, k)  # the cards after it go on from its column, as after a card placed there
                 continue
+            self._dimmed.pop(card.name, None)
             k, (rect, cap, opened) = choice
             h = self._keep_height(_held_key(box), (box.opened_height if opened else box.height)(cap), now)
             if h > rect.height and not opened:
@@ -1343,6 +1373,17 @@ class Layout:
         if not folded:
             self.heights.forget((name, False, not more_open))
         return self.heights.keep(key, value, now)
+
+    def _keep_dimmed_height(self, card: CardBox, value: float, now: float) -> float:
+        """Holds the height of a card drawn dimmed, from the picture where it was first drawn so: a height from while it had a
+        place, or from before the player folded it or opened or closed its "N more", does not count. The height `_keep_height`
+        holds goes on beside it, for when the card has a place again."""
+        key = _held_key(card)
+        self._keep_height(key, value, now)
+        if self._dimmed.get(card.name) != key:
+            self.heights.forget((card.name, "dimmed"))
+            self._dimmed[card.name] = key
+        return self.heights.keep((card.name, "dimmed"), value, now)
 
     def _forget_open(self, name: str) -> None:
         """Drop the card's open heights held, with "N more" closed and open, and its fewest-lines height."""
@@ -1394,11 +1435,16 @@ class Layout:
 
     def _hold(self, name: str, natural: tuple[int, tuple[Rect, int, bool]] | None, columns: list[_Column],
               card: CardBox, w: float, sizes: Sizes, obstacles: list[Rect], end_of: Callable[[_Column, float], float],
-              next_x: Callable[[_Column, float, list[Rect]], float], picture: tuple[float, float], now: float) -> tuple[int, tuple[Rect, int, bool]] | None:
+              next_x: Callable[[_Column, float, list[Rect]], float], picture: tuple[float, float], now: float,
+              own_end: Callable[[_Column, float], float] | None = None) -> tuple[int, tuple[Rect, int, bool]] | None:
         """A card goes back to an earlier column only after it has fitted there for 3 s, and no sooner than 3 s after it last
         changed column. It is never kept in a column where it no longer fits within the column's end: it then takes its natural
         place at once, and that counts as its last change of column. `card` is the card as it is drawn: a card folded for want
-        of room is held by its title bar's place, under the same record."""
+        of room is held by its title bar's place, under the same record.
+
+        `own_end`, the columns' ordinary end, is given for a title bar last placed past it. Such a place is a last resort in
+        whichever column it was found, so while its place in its column is still past that end, it is held there from a later
+        column as from an earlier one."""
         held = self._columns.get(name)
         if natural is None:
             return None
@@ -1414,7 +1460,7 @@ class Layout:
         # held column lies behind the card above and the card keeps its order by moving on. An earlier column is held, whether
         # or not it lies behind the card above, so that the card does not jump between two columns as the room in one comes
         # and goes.
-        if k > column:
+        if k > column and own_end is None:
             self._columns[name] = [k, now, None]
             return natural
         if wanted is None:
@@ -1422,17 +1468,27 @@ class Layout:
         if now - wanted >= HOLD and now - since >= HOLD:
             self._columns[name] = [k, now, None]
             return natural
-        while column >= len(columns):  # an earlier column it is held in beyond those made: make it
-            x = next_x(columns[-1], w, obstacles)
-            if x + w > picture[0]:
-                self._columns[name] = [k, now, None]
-                return natural
-            columns.append(_Column(x))
-        kept = self._fit(columns[int(column)], card, w, sizes, obstacles, end_of, picture, now)
-        if kept is None:
+        at = self._held_column(name, columns, w, obstacles, next_x, picture)
+        kept = self._fit(columns[at], card, w, sizes, obstacles, end_of, picture, now) if at is not None else None
+        if at is None or kept is None or own_end is not None and k > at and kept[0].y < own_end(columns[at], w):
             self._columns[name] = [k, now, None]
             return natural
-        return int(column), kept
+        return at, kept
+
+    def _held_column(self, name: str, columns: list[_Column], w: float, obstacles: list[Rect],
+                     next_x: Callable[[_Column, float, list[Rect]], float], picture: tuple[float, float]) -> int | None:
+        """The column the card is held in, made again when it lies beyond those made, or None when it has none or is too wide
+        for it inside the picture."""
+        held = self._columns.get(name)
+        if held is None:
+            return None
+        column = int(held[0])
+        while column >= len(columns):
+            x = next_x(columns[-1], w, obstacles)
+            if x + w > picture[0]:
+                return None
+            columns.append(_Column(x))
+        return column if columns[column].x + w <= picture[0] + 1e-6 else None
 
     def _start(self, column: _Column, w: float, sizes: Sizes, obstacles: list[Rect]) -> float:
         """The column's top: 142 u, or below any keep-out area or item that reaches lower across the column's width from above."""
