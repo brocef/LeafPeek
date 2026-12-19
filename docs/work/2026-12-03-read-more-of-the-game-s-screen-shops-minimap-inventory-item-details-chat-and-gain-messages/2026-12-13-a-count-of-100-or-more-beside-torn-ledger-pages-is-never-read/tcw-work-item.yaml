@@ -1,5 +1,6 @@
 tcw-version: 4.3.0
-title: A count of 100 or more beside Torn Ledger Pages is never read
-stage: request
+title: Replace the shipped picture of Torn Ledger Pages, which shows the pointer's
+  hand
+stage: implement
 priority: low
 parent: leafpeek.work/2026-12-03-read-more-of-the-game-s-screen-shops-minimap-inventory-item-details-chat-and-gain-messages

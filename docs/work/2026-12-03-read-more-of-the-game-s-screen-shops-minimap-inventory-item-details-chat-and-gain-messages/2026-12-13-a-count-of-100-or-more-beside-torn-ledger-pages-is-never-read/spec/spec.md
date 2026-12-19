@@ -81,8 +81,12 @@ the part right of the count. The other 10 have no such slot in the recorded inve
 
 1. Replace `88249035e047f61c.png` with the same slot from picture 478 of `auto-session-20261204-105026`. It is a 32 by 32 crop and
    shows no player. Its name stays right, because its fingerprint is the same.
-2. `tools/learn_pictures.py`: keep the first picture of a fingerprint in which `pointer.search` finds no hand, in the inventory
-   (`:75`) and in shops (`:64`). On the three recorded forms of this slot that refuses 473 and 477 and takes 478.
+2. `tools/learn_pictures.py`: search for the hand once in each window (`pointer.hand_over`), in shops and in the inventory, and keep the
+   first picture of a fingerprint that the hand does not lie over. (Changed on 2026-12-19, at implement: the first version searched each
+   slot alone, which misses a hand with fewer than 8 of its own pixels in the slot.)
+   - A shop item whose every picture is under the hand is not added to the table: the hand may lie over the part the fingerprint
+     covers. A line says so.
+   - An item already in the table keeps its name, and gets no picture. A line says so.
 3. `tests/test_items.py`: remove `REFUSED` (`:342`) and its comment, and add a test that the search finds no hand in any kept picture.
 
 No file under `leafpeek/` changes except the picture.
@@ -106,13 +110,15 @@ more reason not to loosen those checks.
    Torn Ledger Pages at 100, 589 and 999 once `REFUSED` is removed.
 3. The new picture's fingerprint is `88249035e047f61c`, and rows 2 to 17, columns 12 to 29 equal the old picture's.
 4. Given first a slot with the hand over its corner and then the same slot without it, the tool keeps the second. The test uses a
-   generated picture, and fails without the tool's change.
+   generated picture, and fails without the tool's change. When every picture is under the hand, the tool keeps none, does not stop
+   with an error and says so, in the shop and in the inventory.
 5. `git diff --stat` shows nothing under `leafpeek/` but the one picture.
 
 ## Risks
 
 - Another test may rely on the old picture's corner. The full suite, run at implement, would show it. It was not run for this spec.
-- A hand with fewer than 8 of its own pixels in the slot is not found by the search, so the tool could still keep such a picture.
+- A hand with fewer than 8 of its own pixels in the whole window, or one with something drawn over it that no known form has, is not
+  found, so the tool could still keep such a picture.
 
 ## QA plan
 

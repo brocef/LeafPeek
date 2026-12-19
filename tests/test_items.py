@@ -13,7 +13,7 @@ from kept_pictures import FOLDER, cleared, recorded_digits, tinted_left
 from test_inventory import write_count
 
 from leafpeek import cli, extend
-from leafpeek.builtin import slots
+from leafpeek.builtin import pointer, slots
 from leafpeek.engine.inputs import Observation
 from leafpeek.frames import debug
 from leafpeek.tables import items
@@ -336,18 +336,17 @@ def test_a_kept_picture_once_its_recorded_count_is_cleared_shows_no_digit():
     assert showing == 69  # a helper that found no count could not pass
 
 
-# Torn Ledger Pages' art has 23 to 45 pixels of the pointer's colours (slots.HAND) in the 8 columns after a three-digit count,
-# at least slots.HIDES, so a count of 100 or more beside it is taken for one the pointer covers, and refused. The separate item
-# 2026-12-13-a-count-of-100-or-more-beside-torn-ledger-pages-is-never-read is about that; these are pinned until it is done.
-REFUSED = {("88249035e047f61c", 100), ("88249035e047f61c", 589), ("88249035e047f61c", 999)}
+def test_no_kept_picture_shows_the_pointer_s_hand():
+    """The picture of Torn Ledger Pages had the hand over its corner until 2026-12-19, which looked like a fault in reading counts."""
+    shown = [items.pictured(path.stem) for path in sorted(FOLDER.glob("*.png")) if pointer.search(cv2.imread(str(path)))]
+    assert shown == []
 
 
 def test_a_count_drawn_over_a_cleared_kept_picture_is_read():
-    """Each count drawn over each kept picture, its recorded count cleared, is read as drawn (except REFUSED)."""
+    """Each count drawn over each kept picture, its recorded count cleared, is read as drawn."""
     for path in sorted(FOLDER.glob("*.png")):
         picture = cleared(cv2.imread(str(path)))
         for number in [*range(1, 100), 100, 589, 999]:
             slot = picture.copy()
             write_count(slot, str(number))
-            expected = None if (path.stem, number) in REFUSED else number
-            assert slots.count(slot) == expected, (items.pictured(path.stem), number)
+            assert slots.count(slot) == number, (items.pictured(path.stem), number)

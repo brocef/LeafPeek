@@ -65,7 +65,7 @@ picture, shipped or learned, but looks that much like one that has would be name
 keeps this rare.
 
 1. Record an NPC shop, with the tabs of your own side, and the inventory.
-2. `.venv/bin/python tools/learn_pictures.py RECORDING` adds every item whose name a shop row shows, keeps the picture of every item in the table that has none yet, and lists the inventory's pictures that are still unknown. In a Git worktree it refuses when started this way, and prints the command to run instead (CONTRIBUTING.md, "Commands that rewrite LeafPeek's own files").
+2. `.venv/bin/python tools/learn_pictures.py RECORDING` adds every item whose name a shop row shows, keeps the picture of every item in the table that has none yet, and lists the inventory's pictures that are still unknown. A picture with the pointer's hand over it is never kept; an item seen only that way is printed as left out, and needs another recording. In a Git worktree it refuses when started this way, and prints the command to run instead (CONTRIBUTING.md, "Commands that rewrite LeafPeek's own files").
 3. Name those by eye from their descriptions in the recording (`examples/descriptions.py RECORDING` prints the names), and add them by hand. `~/LeafPeekData/items/seen.json` already has the names that were learned while playing. Leave out what is not certain, and scrolls for equipment ("Dagger Attack Scroll: …"), whose picture every scroll of the same tier shares (below). Then run the tool again, so that the pictures of the items added by hand are kept too.
 
 ## The pictures of the scroll tiers
