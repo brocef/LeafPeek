@@ -6,7 +6,9 @@ Every seller and title here is invented. Where the owner's pictures are read, no
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import sys
 from itertools import product
 from pathlib import Path
 
@@ -279,6 +281,31 @@ def test_a_misread_picture_that_the_share_sends_again_never_enters_the_market_an
     plugin.send(plugin.message(None, values=own))
     assert _visits(plugin.game.store) == 1
     assert [(r["name"], r["each"]) for r in plugin.game.store.listings()] == [("Elixir", 1449)]
+
+
+@pytest.mark.parametrize("price, wrong", [(1449, False), (144, True)])
+def test_the_command_compares_a_folder_with_own_captures_and_tells_no_player_s_words(tmp_path, letters, capsys, monkeypatch, price, wrong):
+    """Criterion 11. The capture and the share agree, or differ in one price."""
+    spec = importlib.util.spec_from_file_location("measure_browser_player_shops", Path(__file__).parents[1] / "tools" / "measure_browser_player_shops.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+
+    def whole(price):
+        pixels = frame_with("level-41").pixels.copy()
+        pixels[60:490, 300:860] = drawn(row("Elixir", price, 14), row("Leaf", 5))
+        return pixels.repeat(2, 0).repeat(2, 1)
+
+    cv2.imwrite(str(tmp_path / "1-share.png"), windows_like(whole(1449)))
+    cv2.imwrite(str(tmp_path / "1-exact.png"), whole(price))
+    (tmp_path / "pictures.jsonl").write_text('{"file": "1-share.png", "time": 12.5}\n', encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["tool", str(tmp_path), "--against", str(tmp_path), "--names", "*-share.png", "--replace", "share", "exact",
+                                      "--out", str(tmp_path / "out.jsonl"), "--font-set", letters])
+    assert tool.main() == int(wrong)
+    out, said = (tmp_path / "out.jsonl").read_text(encoding="utf-8"), capsys.readouterr().out
+    line = json.loads(out)
+    assert (line["file"], line["time"], line["rows"][0], line["title_read"], line["seller_read"]) == ("1-share.png", 12.5, ["Elixir", 14, 1, 1449, False], True, True)
+    assert ("row 1: ['Elixir', 14, 1, 1449, False], where the capture has ['Elixir', 14, 1, 144, False]" in said) is wrong
+    assert not any(words in out + said for words in (TITLE, SELLER))
 
 
 # The owner's recordings, sent as a browser would send them
