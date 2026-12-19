@@ -11,6 +11,7 @@ from typing import TextIO
 
 from leafpeek.builtin.status_bar import EXTENSION, DisplayModeCount
 from leafpeek.engine.analysis import analyse
+from leafpeek.engine.loop import GONE
 from leafpeek.engine.inputs import Observation
 from leafpeek.extend import Reading
 from leafpeek.frames import data
@@ -56,8 +57,11 @@ def _show(out: TextIO) -> Show:
     def show(seen: Observation, start: float, font_set: str) -> None:
         if seen.pixels is not None:
             printer.show(seen.time - start, describe(count.seen(analyse(seen.pixels, [EXTENSION], font_set=font_set), seen.pixels).readings))
-        elif seen.window is not None:
-            printer.show(-1, f"no picture: {seen.reason.value}")
+        else:
+            if seen.reason in GONE:  # the engine's count starts again then too
+                count.clear()
+            if seen.window is not None:
+                printer.show(-1, f"no picture: {seen.reason.value}")
 
     return show
 

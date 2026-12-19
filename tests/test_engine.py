@@ -550,3 +550,24 @@ def test_the_game_s_sizes_are_the_platform_layer_s():
     from leafpeek.builtin import status_bar
     from leafpeek.platform.mac.windows import GAME_SIZES
     assert status_bar.GAME_SIZES == GAME_SIZES
+
+
+def test_a_notice_whose_picture_failed_is_given_at_the_next_picture(monkeypatch):
+    """The reviewer's finding 1: when a step after the count raises on the 20th picture, nothing of it is passed on; the notice
+    is then given at the next picture, and its end likewise."""
+    from test_status_bar import _default_window
+    engine, pixels = leafpeek.Engine(frames=leafpeek.PushInput()), _default_window()
+    _pictures(engine, pixels, 19)
+    name = engine._name
+    monkeypatch.setattr(engine, "_name", lambda *given: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        engine.process(Observation(5.0, frame_with("level-41", 1920, 1080).window, pixels, None))
+    monkeypatch.setattr(engine, "_name", name)
+    events, _ = _pictures(engine, pixels, 1, 6.0)
+    assert [e.kind for e in events if e.kind.startswith("problem")] == ["problem"]
+    monkeypatch.setattr(engine, "_name", lambda *given: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        engine.process(Observation(7.0, frame_with("level-41", 1920, 1080).window, frame_with("level-41", 1920, 1080).pixels, None))
+    monkeypatch.setattr(engine, "_name", name)
+    events, _ = _pictures(engine, np.zeros_like(pixels), 1, 8.0)
+    assert [e.kind for e in events if e.kind.startswith("problem")] == ["problem_ended"]

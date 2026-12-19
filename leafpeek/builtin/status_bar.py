@@ -165,12 +165,14 @@ UNREADABLE = "LeafPeek cannot read the game at this UI Size."
 def advice(system: str, at: DefaultScale | None, size: tuple[int, int]) -> str:
     """What a player is told when the interface is drawn at a scale LeafPeek does not read, in a picture of this size (width,
     height). A picture cannot tell apart the ways of showing the game that give one scale (on a wide screen, many full-screen
-    resolutions do). The game at the picture's own size, in a window or in full screen, is the likely one: "Set" when Ideal is
-    supported for it. Otherwise "Set" only when Ideal is supported for every way that gives the scale; "Try setting" when not."""
+    resolutions do). The game at the picture's own size is the likely one, but a window and a full screen of that size give the
+    same picture: "Set" only when Ideal is supported for both (each that gives the scale). With no way of the picture's own
+    size, "Set" only when Ideal is supported for every way that gives the scale. "Try setting" otherwise: never "Set" where
+    docs/compatibility.md does not mark Ideal supported."""
     ways = at.ways if at is not None else ()
     supported = [size_of in IDEAL_SUPPORTED.get((system, way), ()) for way, size_of in ways]
     own = [ok for (_, size_of), ok in zip(ways, supported) if size_of == size]
-    known = any(own) if own else bool(supported) and all(supported)
+    known = all(own) if own else bool(supported) and all(supported)
     return f"{UNREADABLE} {'Set' if known else 'Try setting'} UI Size to Ideal in the game's options."
 
 

@@ -569,8 +569,10 @@ def test_readings_without_a_status_bar_pass_unchanged():
     assert status_bar.DisplayModeCount("mac").seen(readings, np.zeros((10, 10, 3), np.uint8)).readings == readings
 
 
-@pytest.mark.parametrize("system, size, said", [("windows", (2560, 1440), "Set"), ("windows", (1920, 1080), "Try setting"),
-                                                ("mac", (1920, 1080), "Set"),
+@pytest.mark.parametrize("system, size, said", [("windows", (2560, 1440), "Try setting"),  # a window of that size is untested
+                                                ("windows", (1920, 1080), "Try setting"),
+                                                ("mac", (1920, 1080), "Try setting"),  # full screen at 1920 x 1080 is untested
+                                                ("mac", (2560, 1600), "Try setting"),
                                                 ("mac", (3840, 2160), "Try setting"),  # 1024 x 768 in full screen gives this scale too
                                                 ("mac", (1800, 1168), "Try setting"),
                                                 ("linux", (1920, 1080), "Try setting")])
@@ -607,3 +609,25 @@ def test_the_advice_s_table_is_docs_compatibility_s_ideal_column():
             if cells[1] == "Supported":
                 found[(system, way)] |= sizes
     assert found == status_bar.IDEAL_SUPPORTED
+
+
+def test_set_is_said_only_when_every_way_of_the_picture_s_own_size_is_supported():
+    both = status_bar.DefaultScale(1.875, 0, 0, ((status_bar.WINDOW, (2560, 1440)), (status_bar.FULL_SCREEN, (2560, 1440))))
+    assert "Try setting" in status_bar.advice("windows", both, (2560, 1440))  # the window is untested
+    with_window = dict(status_bar.IDEAL_SUPPORTED)
+    with_window[("windows", status_bar.WINDOW)] = {(2560, 1440)}
+    import unittest.mock
+    with unittest.mock.patch.dict(status_bar.IDEAL_SUPPORTED, with_window):
+        assert " Set UI Size" in status_bar.advice("windows", both, (2560, 1440))
+
+
+def test_read_starts_counting_again_when_the_window_goes():
+    from leafpeek.engine.inputs import Observation
+    from leafpeek.platform.base import CaptureReason
+    out = io.StringIO()
+    show, pixels = read._show(out), _default_window()
+    for n in range(20):
+        show(Observation(n / 4, None, pixels, None), 0.0, "crossover")
+    show(Observation(6.0, None, None, CaptureReason.WINDOW_GONE), 0.0, "crossover")
+    show(Observation(7.0, None, pixels, None), 0.0, "crossover")
+    assert out.getvalue().splitlines()[-1].endswith("no status bar found: it may be covered, or the game is not showing it")

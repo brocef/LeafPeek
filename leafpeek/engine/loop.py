@@ -96,6 +96,7 @@ class Engine:
         self._game = GameState(self._extensions)
         # The pictures in a row in which the status bar is drawn at a scale LeafPeek does not read (design 6.2).
         self._display = status_bar.DisplayModeCount("")
+        self._told = ""  # the notice of that count last given in events that were passed on; "" when none stands
         self._helpers = Running(self._game, helpers)
         self._learner: Learner | None = None
         self._learning_failed = False
@@ -190,7 +191,8 @@ class Engine:
                 self._samples.no_picture()
             events = self._game.no_picture(seen.time, seen.reason)
             if seen.reason in GONE:
-                events += self._display_mode(seen.time, status_bar.Counted({}, ended=self._display.clear()))
+                self._display.clear()
+            events += self._display_mode(seen.time, status_bar.Counted({}))
         else:
             readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, used)
             self._display.system = self._frames.pictures_from or ""
@@ -216,22 +218,23 @@ class Engine:
         if self._keep:
             self._keep_picture(seen, used, readings_seen, readings)
         self._subscriptions.publish(events)
+        self._told = self._display.notice  # only now: when a step above raises, the notice is given at the next picture
         return events
 
     def _display_mode(self, time: float, counted: status_bar.Counted, resumed: bool = False) -> list[Event]:
-        """The notice that the interface is drawn at a scale LeafPeek does not read, once, and its end (design 6.2). A brief failure
-        (a time-out, say) keeps the count, so that an occasional one cannot keep it from reaching 20; but a display clears its notice
+        """The notice that the interface is drawn at a scale LeafPeek does not read, and its end (design 6.2), from what the count
+        holds against what was last passed on (`_told`), so that a picture whose handling failed loses neither. A brief failure (a
+        time-out, say) keeps the count, so that an occasional one cannot keep it from reaching 20; but a display clears its notice
         at `capture_resumed`, so a notice that still holds is given again after it."""
-        events = []
-        if counted.ended:
+        events, notice = [], self._display.notice
+        if self._told and self._told != notice:
             log.info("the status bar is no longer drawn at a scale LeafPeek does not read")
-            events.append(self._game.make("problem_ended", time, False, {"text": counted.ended}))
+            events.append(self._game.make("problem_ended", time, False, {"text": self._told}))
         if counted.began:
             log.warning("the status bar is drawn at a scale LeafPeek does not read, %d pictures in a row (scales tried: %s)",
                         status_bar.PICTURES, ", ".join(f"{scale:g}" for scale in counted.scales))
-            events += self._game.report(time, counted.began)
-        elif resumed and self._display.notice:
-            events += self._game.report(time, self._display.notice)
+        if notice and (notice != self._told or resumed):
+            events += self._game.report(time, notice)
         return events
 
     def _keep_picture(self, seen: Observation, used: str, readings_seen: Mapping[str, Any], readings: Mapping[str, Any]) -> None:
@@ -332,5 +335,6 @@ class Engine:
                 if text != self._error:  # say it once, not four times a second
                     log.exception("the engine could not handle a picture")
                     self._subscriptions.publish(self._game.report(last, text))
+                    self._told = ""  # a display now shows the error in its place; the UI Size notice is given again at the next picture
                 self._error = text
                 self._stopped.wait(0.1)

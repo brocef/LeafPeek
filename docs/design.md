@@ -670,13 +670,15 @@ than staying silent.
     `unsupported_display_mode` from the 20th such picture in a row. A picture with nothing found neither adds nor clears; the
     bar at its normal size, a new picture size, or the window gone clears.
   - At the 20th, the engine gives one `problem`: "LeafPeek cannot read the game at this UI Size. Set UI Size to Ideal in the
-    game's options.", or "Try setting" where docs/compatibility.md does not list Ideal as supported for that size and system.
+    game's options.", or "Try setting" unless docs/compatibility.md lists Ideal as supported for every way of showing the game
+    that could give the picture (a window and a full screen of the picture's own size look the same).
     The log names the scales tried. The filter is not mentioned: at another scale the setting is unsupported with or without
     it.
   - When the count clears, the engine gives `problem_ended` with the same text, and the host's notice goes.
   - A moment without a picture for a brief reason (a time-out, a failure, a missing permission) keeps the count, so that an
     occasional one cannot keep it from reaching 20. A display clears its notice at `capture_resumed`, so the engine gives the
-    `problem` again after it while the notice still holds.
+    `problem` again after it while the notice still holds. The engine compares the notice with the one it last passed on, so a
+    picture whose handling fails loses neither the notice nor its end: they are given at the next picture.
   - The doctor does not report the display mode yet (work item 2026-12-18-the-doctor-reports-the-display-mode).
 
 **The filter can be drawn.** Templates under `smooth_filtered` are drawn from 1× templates, like `smooth` ones, and then

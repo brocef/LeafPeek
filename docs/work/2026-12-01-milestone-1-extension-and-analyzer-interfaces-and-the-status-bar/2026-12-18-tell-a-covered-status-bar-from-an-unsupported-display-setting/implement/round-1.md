@@ -95,6 +95,46 @@ The check is under 5 ms, including the four halved starts the browser search tri
 - The collection task `tasks/ui-size-default-windows.yaml` will confirm the bound on Windows when its result arrives.
 - `tcw validate` reports one error that is on main, in the overlay dimmed-card item, not this one.
 
+## The orchestrator's review (2026-12-18), and what changed
+
+1. **The notice was lost after a pause** with `timed_out`, `failed` or `permission_missing`. Those keep the count, and the host
+   clears its notice at `capture_resumed`. Fixed by giving the `problem` again after a `capture_resumed` while the notice still
+   holds; the count is not cleared at a brief failure, as the orchestrator advised. Tested for every `CaptureReason` through the
+   engine and the host. The spec has an amendment to Goal 4.
+2. **The two lists of the game's sizes.** `leafpeek/platform/mac/windows.py` imports on Windows, so a test now compares it with
+   `status_bar.GAME_SIZES`.
+3. **Design section 9** no longer says the doctor reports `unsupported_display_mode`.
+
+## Independent review (2026-12-18)
+
+A read-only reviewer that did not write the change went over 18a06578. I checked each finding myself.
+
+1. **Accepted: the notice was lost if handling the 20th picture raised.** The count had changed before `_learn`, `_name`,
+   `observe` and the helpers ran, so the `problem` was never passed on and never given again. Reproduced. Now `_display_mode`
+   compares the count's notice with `_told`, the one last passed on, which is set only after `publish`. An engine error also
+   resets it, since the error's problem then takes the host's notice. Both the notice and its end are given at the next picture.
+2. **Accepted: a wrong "Set" on Windows in a window of 2560 × 1440.** The full screen of that size is supported, but a window
+   is untested, and the picture cannot tell them apart.
+3. **Accepted: a wrong "Set" on a Mac in full screen at 1920 × 1080 or 1920 × 1200.** The fix for 2 and 3: "Set" needs every
+   way of the picture's own size to be supported (`all`, not `any`). It is now said only where nothing untested could give the
+   picture. Spec criterion 7 changes with it (amendment).
+4. **Rejected: each brief time-out gives the `problem` again**, and the host logs "the overlay shows" again. Each time-out
+   gives `capture_paused` and `capture_resumed`, and the host really does take the notice off and put it back, so the log line
+   is true. A plugin subscribed to `problem` sees a repeat after each gap, as it sees `capture_resumed`. Changing when the host
+   clears its notice would change every problem's behaviour, which is outside this item. If time-outs turn out to be frequent in
+   play, the log line can say less.
+5. **Accepted: `leafpeek read` kept its count when the window went.** It now clears it at the same reasons as the engine
+   (`GONE`).
+
+Each fix's test was seen failing without it: the failed picture, the advice's cases, and `leafpeek read`'s count.
+
+The reviewer found nothing in the count's other rules, the order of events in one picture, a newer problem surviving another's
+end, the badge places of merged ways, or browser pictures (their system is unknown, so "Try setting").
+
+It also noted something outside this change: a full screen at 1280 × 720 on a 2560 × 1440 screen is a Default scale of exactly
+2, which the 2× reading takes as Ideal and partly reads. That is the scale-2 case design 6.2 leaves open (Default at a whole
+step), not this item's.
+
 ## Checks
 
 On 70b4e6f6: the full Windows suite, `5089 passed, 321 skipped in 1009.62s (0:16:49)`; `leafpeek check-rules leafpeek/` exits 0; `tcw validate` reports only the

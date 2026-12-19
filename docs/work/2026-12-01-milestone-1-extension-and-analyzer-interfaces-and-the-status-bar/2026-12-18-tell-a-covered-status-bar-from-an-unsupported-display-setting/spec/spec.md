@@ -219,3 +219,13 @@ clear the count (`permission_missing`, `timed_out`, `failed`), the next picture 
 clears its notice; the engine then gives the same `problem` again after it, while the notice still holds. For the reasons
 that clear the count (`window_gone`, `minimized`, `off_screen`, `stream_lost`), the notice ends with `problem_ended` and is
 given anew after 20 pictures. A test covers each reason, through the engine and the host.
+
+## Added (2026-12-18, the independent review)
+
+- **Criterion 7 changes.** A window and a full screen of the picture's own size give the same picture, so "Set" needs Ideal
+  supported for both. Windows at 2560 × 1440 now says "Try setting" (a window of that size is untested there), and so does a
+  Mac at 1920 × 1080 (full screen at that resolution is untested). "Set" is said only where every way that could give the
+  picture is supported, so it is never said where docs/compatibility.md does not mark Ideal supported.
+- **The notice survives a failed picture.** The engine gives the `problem` and its `problem_ended` from what the count holds
+  against what it last passed on, so when handling a picture raises after the count, they are given at the next picture.
+- **`leafpeek read` starts counting again when the window goes**, as the engine does.
