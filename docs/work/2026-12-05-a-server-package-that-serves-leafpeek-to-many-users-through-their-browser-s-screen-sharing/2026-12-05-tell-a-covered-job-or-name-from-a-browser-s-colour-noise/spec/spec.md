@@ -1,6 +1,6 @@
 # Spec: tell a covered job or name from a browser's colour noise
 
-Written 2026-12-19. It waits for an answer to the question under "Decision needed". No code is changed yet.
+Written 2026-12-19, and changed the same day after the decision and a review by Codex ("Decision").
 
 ## Capability changes
 
@@ -73,7 +73,7 @@ So the item is worth doing: it is rare as a kind of share, but total where it oc
 ## Non-goals
 
 - The inventory and shops at normal size; other browsers; Chrome on Windows (no picture of it is in the data folder here).
-- Names covered by something of exactly the bar's own colour (see "What is left").
+- Names covered by something of nearly the bar's own colour (see "What is left").
 - Correcting `browser_like` for the other readers' tests. That needs an item of its own.
 
 ## Design
@@ -92,7 +92,10 @@ brighter than the bar, so one plain colour cannot pass for both. Chrome keeps br
 
 The edge was the same in all 16 recorded status bars, and beside the job's letters in the two Windows test pictures (180 of 180 pixels each).
 
-**The job needs only step 1.** No rectangle that hides or adds ink turns one of the 23 jobs into another.
+**The job needs only step 1.** No rectangle that hides or adds ink turns one of the 23 jobs into another. Other shapes were not tried, apart from the
+pointer's hand over names.
+
+**What step 1 newly accepts:** a narrow cover over column 0 alone, with the bar's brightness and another tint. It hides no letter.
 
 ### Why not the patch averages the request suggests
 
@@ -110,45 +113,67 @@ does on an even one.
 ### Wrong names
 
 Every rectangle that leaves the ink of another readable name was listed: 9,109 covers over 182 three-letter names, from 1 row or column up. They were
-painted in random colours, mostly greys near the bar's brightness and colours near the bar, and sent through the fitted model at normal size.
+painted in random colours, mostly greys near the bar's brightness and colours near the bar, and sent through the fitted model, half of them with half a
+step of noise.
 
-| Blocks start on | Covers tried | Wrong names today | Step 1 and 2 | Steps 1 to 3 |
-|---|---|---|---|---|
-| even column | 309,706 | 9,932 | 1,392 | 466 |
-| odd column | 309,706 | 33 | 1,642 | 529 |
+**These numbers are no rate for real play.** The covers were chosen because they leave a readable wrong name, and most have nearly the bar's colour.
+
+The last column is the paired count: the same picture is refused by today's check and read with a wrong name by steps 1 to 3.
+
+| Size | Blocks start on | Covers tried | Wrong today | Wrong with steps 1 to 3 | Refused today, wrong with steps 1 to 3 |
+|---|---|---|---|---|---|
+| normal | even column, even row | 127,526 | 4,157 | 180 | 1 |
+| normal | even column, odd row | 127,526 | 4,097 | 155 | 1 |
+| normal | odd column, even row | 127,526 | 10 | 148 | 148 |
+| normal | odd column, odd row | 127,526 | 19 | 149 | 149 |
+| double | even column, even row | 72,000 | 2,653 | 115 | 0 |
+| double | even column, odd row | 68,000 | 2,769 | 96 | 0 |
+| double | odd column, even row | 72,000 | 2,642 | 114 | 3 |
+| double | odd column, odd row | 72,000 | 2,744 | 103 | 9 |
+| all | | 794,104 | 19,091 | 1,060 | 311 |
 
 - **Today's check already gives wrong names in a browser's pictures** when the blocks start on an even column: a thin grey cover loses half its colour
   difference. With the top 2 rows under a plain grey (56, 56, 56), "hana" is read as "nana" today, and "hero" as "nero".
-- Criterion 5 was run on the model with steps 1 to 3: the three names are read in plain view in all 24 cases (four starts, two sizes), and none of the
-  19,872 covered pictures is read at all. Today's check gives 6 wrong names there.
-- At double size (227,725 covers, steps 1 and 2 only) wrong names fall from 8,595 to 1,284.
 - **The pointer's hand,** a sample of its forms at every place over the name (226,800 placements at normal size, 45,360 at double): no wrong name, today or
   with steps 1 and 2. Step 3 can only refuse more.
+- **The first letter hidden from the left,** by covers from column 0 over 1 to 39 columns: over the full height none leaves the ink of another name or job.
+  Of 120,920 covered pictures, some of them covered over part of the height only, 10,803 give a wrong name today, 21,089 with step 1 alone, and none with
+  steps 1 to 3.
 - `character_name_folded` is the value measured throughout. `character_name` uses the same check and refuses more.
 
 ### What is left
 
-Every wrong name left is of one kind: whole letters at the end of the name hidden by a cover whose colour is within 5 steps of the bar's own. "h" read as
-"n", and every other change within a letter, is gone.
+Nearly every wrong name left is of one kind: whole letters at the end of the name hidden by a cover whose colour is within 5 steps of the bar's own.
+LeafPeek's own capture accepts all but 13 of the 1,060, because such a cover looks like an empty bar.
 
-LeafPeek's own capture accepts 985 of the 995 that are left, because such a cover looks like an empty bar. No picture can tell them apart.
+**"l" read as "i" can still happen.** One pixel, the gap under the dot, tells the two apart when one row is hidden. A search over only the covers that
+change a letter other than by hiding the end found 4 such names among 407,022 pictures at normal size, 3 of them refused today, and none among
+100,434 at double size. All 4 had half a step of noise added. Without added noise, which is how the real Chrome pictures look, none of 16,144 covers aimed
+at this pair passed. The nearest was 2.58 off, against the limit of 2.0.
 
-## Decision needed
+What was tried is plain rectangles and the pointer's hand. Covers of other shapes and patterned covers were not.
 
-The brief says that any wrong name that today's check would have refused rules a proposal out. **Read to the letter, this one is ruled out:** on an odd
-start today's check refuses nearly everything, so nearly all of the 529 count. So would any rule that reads names there at all.
+## Decision
 
-The choices:
+The choices were:
 
-- **A (recommended):** accept the rule, judged by "no wrong name beyond covers in the bar's own colour". Wrong names in a browser's pictures fall about tenfold
-  in total, and the refused shares are read.
-- **B:** use steps 2 and 3 without step 1. The wrong names that exist today mostly go, and the 1366 wide share stays unread.
-- **C:** step 1 for the job only, which cannot be read wrong, and the name as today.
-- **D:** close the item. The wrong names on even starts then need an item of their own.
+- **A:** steps 1 to 3.
+- **B:** steps 2 and 3 without step 1. Most of today's wrong names go, and a share with an odd start stays unread.
+- **C:** step 1 for the job only, and the name as today.
+- **D:** close the item.
+
+**Decided 2026-12-19 by the orchestrator: A,** for a browser's pictures only.
+
+- **Codex advised B:** keep today's check and add steps 2 and 3, because A lets in names that today's check refuses (the paired count above).
+- **The orchestrator's reason for A:** the condition was meant to keep out new kinds of wrong names. What is left needs a cover that matches the bar within 2
+  steps of brightness and 3 of tint, which is stricter than what LeafPeek's own capture accepts.
+- **A limit of that reason, found afterwards:** the 2 and 3 steps hold for the picture Chrome sends. A cover one row high loses about half of its tint on the
+  way, so in the game it can differ by up to about twice as much, and the own capture refuses a few such covers (13 of the 1,060 above).
+
+Step 1 for the names is a commit of its own, so that it can be left out without the rest (choice B, with the job read). An independent reviewer judges it
+before any merge.
 
 ## Acceptance criteria
-
-For choice A:
 
 1. The 7 pictures of share `20261205-210557` read the same job and name as share `20261206-000030`, which reads as before. Skipped without the data folder.
 2. Every other picture in `browser-check` reads the same status bar values as before.
@@ -162,9 +187,10 @@ For choice A:
 
 ## Risks
 
-- **The margin in brightness is small.** The real pictures are off by 1.72 against the limit of 2.0. A noisier browser would have names refused that
-  are read today. At a simulated noise of 1.0, 80% to 87% of names are read at normal size. With a limit of 2.4 one change within a letter got through.
+- **The margin in brightness is small.** The real pictures are off by up to 1.86 against the limit of 2.0. A noisier browser would have names refused that
+  are read today. At a simulated noise of 1.0, 81% to 86% of names are read at normal size, where today's check reads nearly all of them
+  on an even start. With a higher limit more covers pass.
 - **Few real pictures.** Two shares at normal size, one character, one computer, one version of Chrome.
 - **The edge beside a name's letters was not seen on Windows,** only beside the job's. If it differs there, names are refused, not read wrong.
-- **The covers are drawn, not recorded.** They are plain rectangles; a patterned cover was not tried, apart from the hand.
+- **The covers are drawn, not recorded.**
 - The branch `covered-bar-mac` changes other parts of `status_bar.py`.
