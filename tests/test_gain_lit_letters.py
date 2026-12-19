@@ -51,8 +51,9 @@ def name(picture):
 
 def test_the_letters_that_light_can_change_are_worked_out_from_the_font(letters):
     found = {c: {a: n for a, n in font().lit_from(c) if n <= 3} for c in font().glyphs if c != " "}
-    assert {c: smaller for c, smaller in found.items() if smaller} == {
-        "l": {"i": 1, "!": 1}, "j": {"i": 2}, "t": {"l": 3}, "h": {"n": 2}, "y": {"v": 2}, "O": {"C": 3}, "Q": {"O": 3}, ",": {".": 2}, ":": {".": 1}}
+    wide_j = {} if letters == "windows" else {"j": {"i": 2}}  # on Windows a j moves the pen one column more than an i
+    assert {c: smaller for c, smaller in found.items() if smaller} == wide_j | {
+        "l": {"i": 1, "!": 1}, "t": {"l": 3}, "h": {"n": 2}, "y": {"v": 2}, "O": {"C": 3}, "Q": {"O": 3}, ",": {".": 2}, ":": {".": 1}}
 
 
 def test_another_font_has_other_letters_that_light_can_change():
@@ -68,8 +69,27 @@ def test_another_font_has_other_letters_that_light_can_change():
 @pytest.mark.parametrize("true, seen, category", [("Orange Potion", "Orange Potlon", "Use"), ("Bronze Aroa Bo...", "Brohze Aroa Bo...", "Equip"),
                                                   ("Orange Potion", "Orange Potjon", "Use"), ("Slime Bubble", "Slime Bubbte", "Etc")])
 def test_a_letter_changed_by_light_is_put_right(letters, true, seen, category):
+    if letters == "windows" and "j" in seen:
+        pytest.skip("no light makes an i a j on Windows: a j is one column wider there")
     assert items.known(true, category) and not items.known(seen, category)
     assert name(lit(true, seen, category)) == true
+
+
+def test_an_i_lit_up_into_a_j_s_shape_gives_no_other_name_on_windows():
+    """The two pixels of a j's tail, lit up below an i: no letter of the Windows font has that ink and width, so nothing is told."""
+    with extend._reading_as(False, "windows"):
+        true = "Orange Potion x1 earned. (Use)"
+        picture = write(background("dark"), 0, true, WHITE, STRENGTH)
+        rows = picture[AREA.height - 12:AREA.height - 12 + ROWS]
+        i = WIDTH - font().advance(true) + font().advance("Orange Pot")
+        j, dot = font().glyphs["j"].ink, i + font().glyphs["i"].before
+        shape = np.zeros(rows.shape[:2], bool)
+        shape[:, dot - 1:dot + 1] = j
+        new = shape & ~drawn(true)[0]
+        assert 0 < new.sum() <= gain_messages.MOST_LIT
+        assert name(picture) == "Orange Potion"
+        rows[new] = BEHIND
+        assert name(picture) in (None, "Orange Potion")
 
 
 def test_a_letter_with_its_shadow_is_kept_so_an_item_the_table_lacks_is_told_as_unknown(letters):

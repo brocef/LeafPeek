@@ -28,7 +28,7 @@ def item(name, category):
 @pytest.mark.parametrize("one, other, category, same", [
     ("Orange Potion", "Orange Potion", "Use", True),
     ("Orange Potlon", "Orange Potion", "Use", True),  # a misread letter
-    ("Orange Potlon", "Orange Potjon", "Use", True),  # misread twice, each time from the same letter
+    ("Brohze Aroa Bo...", "Bronze Aroa Bo...", "Equip", True),
     ("Orange Potxon", "Orange Potion", "Use", False),  # no light makes an i an x
     ("Orange Potlonn", "Orange Potion", "Use", False),  # another length
     ("Pie Flour", "Orange Potion", "Use", False),
@@ -45,6 +45,13 @@ def test_which_names_are_alike(font_set, one, other, category, same):
     with extend._reading_as(False, font_set):
         assert alike(item(one, category), item(other, category)) is same
         assert alike(item(other, category), item(one, category)) is same
+
+
+@pytest.mark.parametrize("font_set, same", [("crossover", True), ("windows", False)])
+def test_a_letter_misread_twice_is_alike_when_one_letter_can_give_both(font_set, same):
+    """An i lit up can read as an l, and on the Mac as a j too; on Windows a j is one column wider, so it cannot."""
+    with extend._reading_as(False, font_set):
+        assert alike(item("Orange Potlon", "Use"), item("Orange Potjon", "Use")) is same
 
 
 def test_two_names_the_table_has_are_never_alike_though_light_could_change_one_into_the_other(monkeypatch):
