@@ -614,7 +614,7 @@ def test_through_the_real_game_state(player, level_read):
         read = level_read == "always" or level_read == "first" and n == 0
         readings = {"level": Reading.of(48) if read else Reading.none("unreadable"), "exp": Reading.of(100_000 + 1000 * n),
                     "exp_percent": Reading.of(round(10 + 0.1 * n, 2)), "exp_format": Reading.of("number_and_percent"),
-                    "character_name": Reading.of("Snow")}
+                    "character_name": Reading.of("Snow"), "character_name_folded": Reading.of("Snow")}
         for e in helpers.run(t, game.observe(t, window, readings)):
             if e.kind == "exp_progress":
                 player.tracker.add(Event(e.kind, e.stint, e.time, e.sequence, e.data))
@@ -636,7 +636,7 @@ def test_a_level_up_with_no_level_ever_read_waits_then_counts_the_lump(player):
     def draw(seconds, exp, percent):
         t = start + seconds
         readings = {"level": Reading.none("unreadable"), "exp": Reading.of(exp), "exp_percent": Reading.of(percent),
-                    "exp_format": Reading.of("number_and_percent"), "character_name": Reading.of("Snow")}
+                    "exp_format": Reading.of("number_and_percent"), "character_name": Reading.of("Snow"), "character_name_folded": Reading.of("Snow")}
         for e in helpers.run(t, game.observe(t, window, readings)):
             if e.kind == "exp_progress":
                 player.tracker.add(Event(e.kind, e.stint, e.time, e.sequence, e.data))
@@ -671,7 +671,7 @@ def test_a_false_level_up_given_up_leaves_only_the_true_gain(player, level):
     for n, (read, exp, percent) in enumerate(readings):
         t = player.time + 1
         seen = {"level": Reading.none("unreadable") if read is None else Reading.of(read), "exp": Reading.of(exp),
-                "exp_percent": Reading.of(percent), "exp_format": Reading.of("number_and_percent"), "character_name": Reading.of("Snow")}
+                "exp_percent": Reading.of(percent), "exp_format": Reading.of("number_and_percent"), "character_name": Reading.of("Snow"), "character_name_folded": Reading.of("Snow")}
         for e in helpers.run(t, game.observe(t, window, seen)):
             if e.kind == "exp_progress":
                 player.tracker.add(Event(e.kind, e.stint, e.time, e.sequence, e.data))

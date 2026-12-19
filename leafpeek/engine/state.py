@@ -205,20 +205,20 @@ class GameState:
         out.stint.append(self._event("stint_started", time, size=(window.drawing.width, window.drawing.height)))
 
     def _end(self, out: _Events, time: float, reason: str) -> None:
-        out.stint.append(self._event("stint_ended", time, reason=reason, character_name=self._name()))
+        out.stint.append(self._event("stint_ended", time, reason=reason, character_name=self._accepted("character_name")))
 
     def _lose_window(self, out: _Events, time: float, reason: str) -> None:
         self._end(out, time, reason)
         out.other.append(self._event("game_window_lost", time))
         self._window = self._paused = None
 
-    def _name(self) -> Any:
-        unit = next((u for u in self._units if self._identity in u.names), None)
-        return unit.accepted[self._identity] if unit and unit.accepted else None
+    def _accepted(self, name: str | None) -> Any:
+        unit = next((u for u in self._units if name in u.names), None)
+        return unit.accepted[name] if unit and unit.accepted else None
 
     def _same_character(self, out: _Events, time: float, read: dict[str, Any]) -> bool:
         """Whether this frame's values may be judged, which an identity check prevents (design section 7.4)."""
-        known, name = self._name(), read.get(self._identity)
+        known, name = self._accepted(self._identity), read.get(self._identity)
         if known is not None and name == known:
             if self._check:
                 self._finish(out, time, "same_character")
