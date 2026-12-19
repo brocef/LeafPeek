@@ -40,13 +40,21 @@ In every wrong case in own capture the hand covered that row. The bottom edge wa
 |---|---|---|
 | Find the hand (`pointer.hand_over`) and take what it covers for the box | Exact | Costs a search in each picture; from a browser it can miss |
 | Call the box "at the edge" whenever the row ends early | Simple | Free boxes of a narrow name would be lost, since the width of the box is not read |
-| **Measure the right edge along a second row, near the foot** | No search and no new reading rule | Scenery in the box's colour beside that row could lengthen the box |
+| **Use the box's known width, and a second row near the foot where it is not known** | No search and no new reading rule | Scenery in the box's colour beside that row could lengthen the box |
 
-**Advice: the second row,** 4 rows above the box's end. In all 281 descriptions of the owner's recordings the rows 3 to 5 above the end are free of text. The
-lowest of those boxes ends 102 rows below the name's top, so one hand cannot cover both rows.
+**Advice: the last one.**
 
+- **With the stats read,** the box is 230 wide, so nothing needs measuring. So it was in the owner's recordings (122 of 125) and in the 495 browser pictures (187 of 200). Nearly all
+  the others measured wider, because scenery in the box's colour lay beside them. No box is narrower.
+- **Without them** it is 230 or 282 wide. The right edge is then measured a second time, 4 rows above the box's end. In all 281 descriptions of the recordings the rows 3 to 5 above the
+  end are free of text. The lowest of those boxes ends 102 rows below the name's top, so one hand cannot cover both rows.
 - **Against scenery:** the second row counts only where the box's colour also stands above it, from below the hand down to that row.
-- **The columns measured today stay,** so a box that is called "at the edge" today is never called free by the change.
+
+- **Where no margin shows a box as tall as boxes are,** it is "at the edge". A light line in the scenery behind a box can break all its margins a little below the name.
+  This too is only for boxes whose stats are not read.
+
+The first version used the second row for equipment too. One of the 495 browser pictures showed that to be wrong: scenery in the box's colour stood beside a free box from below the name to the
+picture's edge, so the box was called "at the edge" with its stats read and no hand near.
 
 ## Acceptance criteria
 
@@ -58,7 +66,8 @@ lowest of those boxes ends 102 rows below the name's top, so one hand cannot cov
 
 ## Risks
 
-- A free box under a hand, or before scenery in the box's colour, could be called "at the edge" more often, and the verdict would be missing there. Criteria 2 and 3 measure it.
+- A free box whose stats are not read could be called "at the edge" more often before tall scenery in the box's colour. The verdict needs the stats, so it loses nothing there.
+- A future kind of equipment box wider than 230 would be measured too narrow only under a hand; without one the name's row still shows its end.
 
 ## QA plan
 
