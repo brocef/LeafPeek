@@ -168,6 +168,7 @@ class Font:
     def __init__(self, glyphs: Mapping[str, Glyph]) -> None:
         self.glyphs = dict(glyphs)
         self._by_ink = {(g.ink.shape, g.ink.tobytes()): c for c, g in self.glyphs.items()}
+        self._lit_from: dict[str, tuple[tuple[str, int], ...]] | None = None  # worked out when first asked for
 
     @classmethod
     def parse(cls, data: Mapping[str, Any]) -> Font:
@@ -209,6 +210,17 @@ class Font:
                 g = self.glyphs[c]
                 total += g.before + g.ink.shape[1] + g.after
         return total
+
+    def lit_from(self, letter: str) -> tuple[tuple[str, int], ...]:
+        """The letters that a bright background can make look like this one, each with how many pixels it must light up: those that
+        move the pen as far and whose ink, drawn from the same pen, lies inside this one's. Light only ever adds ink."""
+        if self._lit_from is None:
+            side = max((abs(n) + g.ink.shape[1] for g in self.glyphs.values() for n in (g.before, g.after)), default=0)
+            ink = {c: self.draw(c, width=self.advance(c) + 2 * side, start=side) for c in self.glyphs if c != " "}
+            self._lit_from = {c: tuple((a, int((whole & ~part).sum())) for a, part in ink.items()
+                                       if a != c and part.shape == whole.shape and not (part & ~whole).any())
+                              for c, whole in ink.items()}
+        return self._lit_from.get(letter, ())
 
     def texts(self, ink: np.ndarray, start: int | None = None, limit: int | None = None) -> list[str]:
         """Every text whose drawing is exactly this ink, for fonts whose letters can touch. Two letters can look identical,

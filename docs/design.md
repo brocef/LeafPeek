@@ -779,7 +779,7 @@ class Reader(ABC):
 ```
 
 `area` is the area's pixels, blue-green-red, with the interface at its normal size. The array is read-only, so one reader cannot
-spoil the frame for another. While it reads, a reader may ask `from_browser()` and `font_set()` (`leafpeek/extend.py`).
+spoil the frame for another. While it reads, a reader may ask `from_browser()` and `font_set()` (`leafpeek/extend.py`); the engine runs the helpers with the same answers.
 
 Rules every reader follows, built-in or from an extension:
 
@@ -1431,6 +1431,17 @@ anything being announced, and returns to alive without `revived`.
 `Gains` tells each EXP, party bonus, meso and item message once (`exp_received`, `mesos_gained`, `item_gained`). The reader gives the lines on screen, newest first, as the value
 `gain_lines`. It changes in nearly every frame, so it is marked as not announced (`ValueDefinition.announced`): helpers and snapshots see it, and no `value_changed` is sent. The helper works
 out how far the stack of lines moved since the last observation. Messages under another window are missed. An item's name is never guessed, so about one item message in ten is missed on busy backgrounds. A name that the item table does not have, whole or shortened, is a misreading (for example the end of a name whose beginning was not found): it is told as `item_not_in_table`, never as `item_gained`. The reader also gives `gain_unread`, the places of fresh lines that end in a bracket, as every message it reads does, but could not be read; `leafpeek run` saves a picture of the message area alone for each `item_not_in_table`, and for unread lines at most once a minute, in `~/LeafPeekData/debug`. At most `debug_pictures_kept` debug pictures (100 unless changed) are kept: after each picture, and when `leafpeek run` starts, the oldest by the time in its name is deleted (its `.png` and its `.json`), at most 10 at a time; a picture moved into a folder inside `debug`, a renamed one, and a `.png` or `.json` without its partner are never deleted (`leafpeek/frames/keeping.py`). An item line is read only when 8 empty columns lie before its first ink inside the message area: a longer line could go on left of the area, and if the area's edge fell inside a word space, its last words would be read as the whole name. In every item line seen, the first ink is at column 93 or later of the area.
+
+Something bright behind a letter can make it look like another: with the gap below an i's dot lit up, "Orange Potion" reads as "Orange
+Potlon". Light only adds ink, so the font itself says which letters can be changed into which (`Font.lit_from`). A name that no item has
+is put right only when the added ink lacks the shadow that real ink casts, at most 3 pixels were added, and exactly one known name
+results. Otherwise it keeps the name read, so that an item the tables lack is still told as `item_not_in_table`. A name the tables have is
+never changed.
+
+To follow the stack, `Gains` must say whether a line is the one it saw before. Two item lines can be one message only when their count is
+the same and their names are alike (`gain_messages.alike`): equal, one a shortened form of the other, or, when the tables lack one of
+them, with letters that light could have changed. Two known names that differ are two items, even by one letter. Before, only the count
+was compared, and an item picked up right after another could be taken for it and lost (work item 2026-12-19 on Orange Potlon).
 
 From a browser's pictures (`from_browser()`) the reader takes ink by brightness, not by exact colour, and tells yellow from white by blue
 alone: the browser keeps colour only once per 2 × 2 block and spreads it. Item lines there are not taken apart letter by letter, as pale
