@@ -12,7 +12,8 @@ import pytest
 from chrome_like import chrome_like, halved
 from leafpeek import extend
 from leafpeek.builtin import pointer
-from leafpeek.builtin.status_bar import FoldedName, Name, StatusBar
+from leafpeek.builtin.status_bar import BEHIND, EXTENSION, JOBS, FoldedName, Job, Name, StatusBar
+from leafpeek.engine.analysis import analyse
 from leafpeek.engine.glyphs import Font
 from test_status_bar import frame_with
 
@@ -25,18 +26,20 @@ GREYS = [(grey,) * 3 for grey in range(48, 68)]
 
 
 @cache
-def bar() -> np.ndarray:
-    """The bar around the name's area, which holds no name in this picture."""
+def bar(which: str) -> np.ndarray:
+    """The bar around the name's or the job's area, with nothing written there."""
     pixels = frame_with("level-41").pixels
-    place, area = StatusBar().locate(pixels), StatusBar.areas["name"]
+    place, area = StatusBar().locate(pixels), StatusBar.areas[which]
     top, left = place.y + area.y - ABOVE, place.x + area.x - LEFT
-    return pixels[top:top + ROWS, left:left + LEFT + area.width].copy()
+    piece = pixels[top:top + ROWS, left:left + LEFT + area.width].copy()
+    piece[ABOVE:ABOVE + area.height, LEFT:] = np.array(BEHIND[which], np.uint8)[:, None]
+    return piece
 
 
-def drawn(name: str) -> np.ndarray:
-    """The piece with a name in it, as the game draws one: white letters with a faint edge."""
-    piece = bar().copy()
-    ink = Font.load("names").draw(name, piece.shape[1] - LEFT, start=4)
+def drawn(text: str, which: str = "name") -> np.ndarray:
+    """The piece with a name or job in it, as the game draws one: white letters with a faint edge."""
+    piece = bar(which).copy()
+    ink = Font.load("names").draw(text, piece.shape[1] - LEFT, start=4)
     area = piece[ABOVE:ABOVE + ink.shape[0], LEFT:]
     area[cv2.dilate(ink.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))) > 0] = EDGE
     area[ink] = 255
@@ -113,3 +116,43 @@ def test_a_name_under_the_pointer_s_hand_is_never_read_as_another(name, start, s
             piece[y[inside], x[inside]] = colours[rows[inside], columns[inside]]
             pieces.append(piece)
     assert {read(area) for area in sent(pieces, start, size)} <= {None, name}
+
+
+def job(area: np.ndarray) -> str | None:
+    with extend._reading_as(True):
+        return Job().read(area)["job"].value
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("start", STARTS)
+def test_every_job_in_plain_view_is_read(start, size):
+    """Where a block takes its colour from the dark column beside the bar, the area's first column loses part of the bar's tint."""
+    assert [job(area) for area in sent([drawn(name, "job") for name in JOBS], start, size)] == list(JOBS)
+
+
+@pytest.mark.parametrize("down, across", STARTS)
+def test_the_job_is_read_in_a_whole_picture(down, across):
+    """The area begins on an odd column in a window 1366 wide, so the blocks of `across` 0 begin one column before it."""
+    picture = chrome_like(frame_with("level-41").pixels, down, across)
+    assert analyse(picture, [EXTENSION], browser=True)["job"].value == "Bandit"
+
+
+@pytest.mark.parametrize("start", STARTS)
+def test_something_brighter_or_darker_over_the_first_column_still_counts_as_a_cover(start):
+    for colour in ((78, 73, 65), (48, 43, 35), (200, 200, 200), (0, 0, 0)):
+        piece = drawn("Bandit", "job")
+        piece[ABOVE:ABOVE + 11, LEFT] = colour
+        assert job(sent([piece], start, 1)[0]) is None
+
+
+@pytest.mark.parametrize("start", STARTS)
+def test_a_job_hidden_from_the_left_is_never_read_as_another(start):
+    """With the bar's own colours, the cover that is hardest to see."""
+    for name in JOBS:
+        pieces = []
+        for width in range(1, 40):
+            for rows in (slice(None), slice(0, 2), slice(-2, None), slice(0, 5), slice(5, None)):
+                piece = drawn(name, "job")
+                piece[ABOVE:ABOVE + 11, LEFT:LEFT + width][rows] = np.array(BEHIND["job"], np.uint8)[rows, None]
+                pieces.append(piece)
+        assert {job(area) for area in sent(pieces, start, 1)} <= {None, name}

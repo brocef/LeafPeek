@@ -227,7 +227,12 @@ def _text_ink(area: np.ndarray, text: str) -> np.ndarray | None:
     darker = float(np.median(middle / behind))
     if not 0.8 < darker < 1.1 or (np.abs(middle - darker * behind) > 3).any():
         return None
-    if any((np.abs(row - m) > STEADY).any() for row, m in zip(plain, middle)):
+    uneven = np.abs(area - middle[:, None]).max(axis=2) > STEADY
+    if from_browser() and text == "job":
+        # A browser may give the first column part of the colour of the dark column beside the bar, though never its brightness. Text
+        # starts at column 4, so nothing that covers this column alone hides a letter.
+        uneven[:, 0] = np.abs(brightness(area[:, 0]) - brightness(middle)) > STEADY
+    if (uneven & ~near).any():
         return None
     return None if from_browser() and text == "name" and not _bar_shows(area, ink, darker) else ink
 
