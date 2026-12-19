@@ -1,6 +1,13 @@
 # Spec: an item whose name the tables have is counted when it is read once, after three checks on the reading
 
-**State: waiting for the orchestrator's decision between the options under Design.** The advice is option E.
+**Decision (2026-12-19, by the orchestrator): option E, with all three checks and the helper rule.** It counts the 27 without losing a
+recorded reading, and it stops the names that lose their beginning. B and C leave that open, and D rests on a strength that is wrong in
+exactly those lines.
+
+- **A name that the tables lack** needs two readings at every strength.
+- **Below strength 0.58** the weaker shadow check is accepted, with no special rule for an 8.
+- **Accepted as well:** a longer name that the tables lack, and a beginning under a window or the mouse pointer.
+- All three limits are written in the capability's gaps.
 
 ## Capability changes
 
@@ -131,7 +138,7 @@ All are equipment, and light has to add 3 pixels to the first:
 | B. Believe a known name at once | 153 | 37 |
 | C. B, only when every letter and digit that light could have made has its shadow | 153 | 33 |
 | D. A lower strength than 0.95 | 0.9: 132, 0.8: 145, 0.7: 151, 0.45: 153 | 10 and more |
-| **E. B with three checks** (advised) | 153 | 0 |
+| **E. B with three checks** (chosen) | 153 | 0 |
 
 - EXP (11,332), mesos (7,196) and the 126 items of today are the same in every row.
 - **A browser's pictures** are not changed by any option: 149 items from the same recordings at about four pictures a second, 137 at two.
