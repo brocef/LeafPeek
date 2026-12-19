@@ -14,7 +14,7 @@ import numpy as np
 from leafpeek.builtin.exp_need import EXACT, NEED_FELL, NEXT, NOT_TOLD, SAME, may_be_same, need, relation
 from leafpeek.frames import pictures
 from leafpeek.engine.glyphs import TEMPLATES, Font, columns, overlaid, per_set
-from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
+from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, from_browser
 
 LABELS = {"lv": (0, 0, 27, 13), "hp": (207, -6, 18, 9), "mp": (316, -6, 19, 9), "exp": (428, -6, 21, 9)}  # x, y, width, height
 MATCH = 0.97  # 1 is a perfect match; the same artwork at another scale reaches about 0.9
@@ -186,11 +186,41 @@ BEHIND = {"job": ((90, 86, 78), (86, 80, 72), (83, 77, 68), (79, 74, 66), (76, 7
           "name": ((62, 57, 49), (63, 58, 49), (63, 58, 49), (63, 58, 49), (63, 58, 49), (63, 58, 49), (63, 58, 49), (63, 58, 50),
                    (63, 58, 50), (62, 57, 49), (62, 57, 49))}
 
+# In a browser's pictures a cover one or two rows high loses about half of its tint to the rows beside it, so it can look like the bar.
+# A name is then read only if the letters' edge and the bar's tint show too. The game draws one colour on every pixel directly above,
+# below or beside a letter (the same in all recorded names, on the Mac and on Windows), and the plain bar at the corners.
+EDGE = (69, 62, 56)
+BESIDE = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
+# How far a pixel's brightness may be from the edge's or the bar's, which are 4.8 apart. Chrome's own pictures: up to 1.46; drawn names
+# on the bar of Windows, which mixes two colours: 1.72. The nearest cover over an "l" that leaves an "i", without added noise: 2.16.
+NEAR_EDGE = 2.0
+# How far red less blue may be from the bar's own (-14 to -13). Chrome's own pictures: up to 1.07; drawn names on the bar of Windows: 2.89.
+NEAR_TINT = 3
+
+
+def _off_the_bar(area: np.ndarray, ink: np.ndarray, near: np.ndarray) -> tuple[float, float]:
+    """How far a name in a browser's picture is from its edge all around it and the plain bar everywhere else: the largest difference
+    in brightness, and in tint. A cover over part of a letter also hides that part's edge, or leaves an edge with no letter.
+    Brightness comes through for every pixel; the tint is blended between pixels, so it is compared only away from the letters and
+    from the area's left end. `near` is the ink and the pixels around it."""
+    behind = np.array(BEHIND["name"], float)[:, None]
+    light, plain = brightness(area), np.broadcast_to(brightness(behind), ink.shape)
+    # How much darker the picture is as a whole, from the average: the bar can mix colours a step apart, and one step in a single
+    # pixel or a row's middle is 1.6% of its brightness.
+    darker = light[~near].mean() / plain[~near].mean()
+    beside = cv2.dilate(ink.astype(np.uint8), BESIDE).astype(bool)
+    edge = np.abs(light - np.where(beside, brightness(np.array(EDGE)), plain) * darker)[~ink]
+    away = ~cv2.dilate(ink.astype(np.uint8), np.ones((3, 5), np.uint8)).astype(bool)
+    away[:, :2] = False
+    tint = np.abs(area[..., 2].astype(float) - area[..., 0] - (behind[..., 2] - behind[..., 0]) * darker)[away]
+    return float(edge.max()), float(tint.max(initial=0))
+
 
 def _text_ink(area: np.ndarray, text: str) -> np.ndarray | None:
     """The ink of a name or job, or None when something covers part of its area. Unlike the numbers, these texts have no closing
     bracket, and some letters differ only in their top or bottom rows, so a cover would not show in the letters. The bar behind them
-    has a known colour in each row, except for a faint edge one pixel around the letters. Captures can be a little darker as a whole."""
+    has a known colour in each row, except for a faint edge one pixel around the letters. Captures can be a little darker as a whole.
+    In a browser's pictures a name's edge must show as well (`_off_the_bar`)."""
     ink = area.min(axis=2) > 170
     near = cv2.dilate(ink.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
     behind = np.array(BEHIND[text], float)
@@ -201,7 +231,18 @@ def _text_ink(area: np.ndarray, text: str) -> np.ndarray | None:
     darker = float(np.median(middle / behind))
     if not 0.8 < darker < 1.1 or (np.abs(middle - darker * behind) > 3).any():
         return None
-    return None if any((np.abs(row - m) > STEADY).any() for row, m in zip(plain, middle)) else ink
+    uneven = np.abs(area - middle[:, None]).max(axis=2) > STEADY
+    if from_browser():
+        # A browser may give the first column part of the colour of the dark column beside the bar, though never its brightness. Text
+        # starts at column 4, so nothing that covers this column alone hides a letter.
+        uneven[:, 0] = np.abs(brightness(area[:, 0]) - brightness(middle)) > STEADY
+    if (uneven & ~near).any():
+        return None
+    if from_browser() and text == "name":
+        edge, tint = _off_the_bar(area, ink, near)
+        if edge > NEAR_EDGE or tint > NEAR_TINT:
+            return None
+    return ink
 
 
 class Job(Reader):
