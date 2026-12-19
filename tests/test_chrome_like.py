@@ -6,12 +6,13 @@ from __future__ import annotations
 import cv2
 import numpy as np
 import pytest
-from chrome_like import STARTS, through_browser
+from chrome_like import STARTS, starts, through_browser
 from conftest import owner_data_folder
 from kept_pictures import kept
 
 from leafpeek.builtin import slots
 from leafpeek.engine.analysis import analyse, corner, interface
+from leafpeek.engine.colours import as_sent
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
 from leafpeek.frames import data
 from leafpeek.tables import items
@@ -51,10 +52,17 @@ def test_the_four_starts_are_four_different_pictures():
             assert (np.abs(one.astype(int) - other).max(-1) > 10).sum() >= 50  # of 1,024 pixels
 
 
+@starts
+def test_leafpeek_s_own_pictures_as_sent_are_those_of_the_tests_helper(start):
+    """The two are written apart, so that a mistake in either shows here."""
+    pictures = items._kept()[1]
+    assert (as_sent(pictures, *start) == np.array([through_browser(picture, *start, noise=0) for picture in pictures])).all()
+
+
 @pytest.mark.owner_data
 @pytest.mark.skipif(not (SHARE / "001.png").exists(), reason="needs the owner's Chrome share of 2026-12-06 10:16")
 def test_a_row_off_the_simulated_items_differ_as_much_as_in_chrome_s_own_picture():
-    """The one share of an inventory that was a row off. Four of its names are lost there (the work item on item names lost a row or column off)."""
+    """The one share of an inventory that was a row off. All its names are read there, four of which were lost until 2026-12-19."""
     seen = {}
     for number in ("001", "005"):
         pixels, areas = cv2.imread(str(SHARE / f"{number}.png")), {}
@@ -63,7 +71,7 @@ def test_a_row_off_the_simulated_items_differ_as_much_as_in_chrome_s_own_picture
         seen[number] = [(slot.name, halved[y + 44 + 34 * (n // 5):, x + 36 * (n % 5):][:slots.SIZE, :slots.SIZE]) for n, slot in enumerate(found.slots)]
         assert areas["inventory"].down == (number == "001")
     named = [(name, picture) for (name, _), (_, picture) in zip(seen["005"], seen["001"]) if name]
-    assert len(named) == 15
+    assert len(named) == 15 and [name for name, _ in seen["001"]] == [name for name, _ in seen["005"]]
     for name, picture in named:
         page = np.full((48, 48, 3), slots.FRAME, np.uint8)
         page[8:40, 8:40] = kept(name)

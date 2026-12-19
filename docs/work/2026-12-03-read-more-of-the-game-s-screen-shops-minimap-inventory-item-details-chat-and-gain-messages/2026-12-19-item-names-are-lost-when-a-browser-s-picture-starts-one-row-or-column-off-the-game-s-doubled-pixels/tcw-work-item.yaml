@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: Item names are lost when a browser's picture starts one row or column off the
   game's doubled pixels
-stage: request
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-03-read-more-of-the-game-s-screen-shops-minimap-inventory-item-details-chat-and-gain-messages

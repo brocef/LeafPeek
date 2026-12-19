@@ -14,9 +14,17 @@ is a column off and (1, 1) both, which no share of a doubled interface has shown
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+from dataclasses import replace
+from unittest import mock
+
 import cv2
 import numpy as np
 import pytest
+
+from leafpeek import extend
+from leafpeek.engine.analysis import ReadArea, analyse
+from leafpeek.extend import Extension, Reading
 
 TO_YUV = np.array([[0.2126, 0.7152, 0.0722], [-0.1146, -0.3854, 0.5], [0.5, -0.4542, -0.0458]])  # BT.709, from red-green-blue
 FROM_YUV = np.linalg.inv(TO_YUV)
@@ -59,6 +67,18 @@ def through_browser(pixels: np.ndarray, down: int = 0, across: int = 0, seed: in
     picture, halved again from there as the core does. With noise, as a margin."""
     sent = chrome_like(moved(pixels.repeat(2, 0).repeat(2, 1), down, across), noise=noise, seed=seed)
     return halved(sent[down:down + 2 * pixels.shape[0], across:across + 2 * pixels.shape[1]])
+
+
+def analysed(seen: np.ndarray, extensions: Iterable[Extension], start: tuple[int, int]) -> tuple[np.ndarray, dict[str, Reading], dict[str, ReadArea]]:
+    """A halved picture (`through_browser`) read as the engine reads the double-size one it comes from, where it finds this start: that
+    double-size picture, the readings, and the areas in it. Far quicker than sending a whole picture 1,440 pixels tall, which the engine needs to
+    look for a start; `test_inventory.test_the_engine_finds_the_start_and_names_every_item_there` does that."""
+    (down, across), frame, areas = start, extend.Frame, {}
+    with mock.patch.object(extend, "Frame", lambda pixels, start=None: frame(pixels, start=(down, across))):
+        readings = analyse(seen, extensions, areas, browser=True)
+    areas = {name: replace(area, x=2 * area.x + across, y=2 * area.y + down, width=2 * area.width, height=2 * area.height, scale=2, down=down, across=across)
+             for name, area in areas.items()}
+    return moved(seen.repeat(2, 0).repeat(2, 1), down, across), readings, areas
 
 
 def as_shown(pixels: np.ndarray, browser: bool | tuple[int, int], seed: int = 0) -> np.ndarray:

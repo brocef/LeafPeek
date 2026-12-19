@@ -53,11 +53,23 @@ it never makes a shipped picture name a slot it would not name today.
 Only the program that starts LeafPeek can name such a folder, and only `browser-app` does. A server's players never see each
 other's learned items, nor those of the person who runs the server.
 
+**Pictures that start a row or a column off.** A browser sends one colour for each block of 2 x 2 pixels. At double size, one pixel of the
+game usually fills one block. In some shares the picture begins one row, one column, or both, off those blocks: two pixels of the game then
+share a block, and an item looks less like its own picture. There LeafPeek compares the slot with the pictures as Chrome would send them at
+that start, shipped and learned ones alike. It works them out from the kept pictures when a share first needs them.
+
+- An item's own picture is then 0 pixels off, so fewer are allowed than in a lined-up picture: 26 in place of 30.
+- Every recorded name that is read in a lined-up picture is read there too.
+- The way Chrome sends colours was measured on a Mac. A real share that starts a row off was recorded; one that starts a column off was not.
+- A lined-up picture, and LeafPeek's own capture, are read as before.
+
 **Items on cooldown.** A dark band covers the slot from below while the item cannot be used again. LeafPeek finds the row where the band
 begins, darkens each known picture from there, and compares. In a browser's pictures the nearest one names the slot when at most 20 pixels
-are off (30 without a band) and no other is nearly as near. Most items are named this way; left unnamed are those that look too much like
-another once darkened (Magic Potion), that hide nearly all of the slot's background, so that no band is found (Black Kitty, AP and SP
-Reset Scroll), or whose colours a browser changes too much (Steel Shield, The Green Relaxer). None was named wrongly when measured.
+are off (30 without a band) and no other is nearly as near. In a picture that starts a row or a column off, at most 17 may be. Most items
+are named this way; left unnamed are those that look too much like another once darkened (Magic Potion), that hide nearly all of the
+slot's background, so that no band is found (Black Kitty, AP and SP Reset Scroll), or whose colours a browser changes too much (Steel
+Shield, The Green Relaxer). Magic Potion, Steel Shield and The Green Relaxer are lost only in a lined-up picture. None was named wrongly
+when measured.
 
 **A known limit, accepted by the owner (2026-12-06).** A browser changes colours by more than some items differ: Fire Boar's Tooth and
 Wild Boar Tooth are told apart only by exact colours, and both are left unnamed in a browser's pictures. An item that has no kept
