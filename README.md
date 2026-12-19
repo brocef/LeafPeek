@@ -367,7 +367,7 @@ picture arrives). Read `picture_time` first and `snapshot()` after it; in the ot
 | Value | |
 |---|---|
 | `level`, `exp`, `exp_percent`, `hp`, `hp_max`, `mp`, `mp_max`, `job`, `character_name` | The status bar. |
-| `character_name_folded` | The name with every capital I written as l; read even where `character_name` is not. |
+| `character_name_folded` | The name with every capital I written as l; read even where `character_name` is not. It is what tells characters apart. Not announced. |
 | `map` | From the minimap: the map's game ID, name and street. |
 | `minimap_edge` | From the minimap: its real right edge, from the WORLD button, so that the overlay sits beside it. Not announced. |
 | `shop` | An open NPC shop's visible rows (a covered row is None), your own rows and your mesos. |

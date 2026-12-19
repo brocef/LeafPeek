@@ -158,7 +158,9 @@ class ValueDefinition:
     """How changes of one value are accepted (design section 7.2). A value without a definition is accepted at once."""
 
     name: str
-    identity: bool = False  # it identifies the character
+    # It tells characters apart (design 7.4). Only the first value marked so counts, and the engine puts the built-in ones first:
+    # `character_name_folded`. An extension that reads the name itself gives that value too, not only `character_name`.
+    identity: bool = False
     frequent: bool = False  # it changes many times a minute
     announced: bool = True  # its changes are events; otherwise only helpers and snapshots see it
     is_unusual: Callable[[Any, Any], bool] = never  # must a change wait for a later reading?

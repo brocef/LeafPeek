@@ -3,4 +3,7 @@ name: Follow stints and characters
 Status: Partial
 Subject:
 - leafpeek.taxonomy/session-tracking
-Gaps: Inside one process. Character switches have only been tested with made-up readings.
+Gaps: Inside one process. Character switches have only been tested with made-up readings. Pictures of a new character that come before its name can be
+  read can put HP and MP, and sometimes EXP, into the old stint. Where no name can be read (it is covered, or a browser's picture is at normal size), a switch in
+  under 10 seconds to a character with the same or a higher level is not noticed. Two characters whose names differ only in a capital I against a
+  lowercase l count as one.

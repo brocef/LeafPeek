@@ -232,8 +232,8 @@ class Name(Reader):
 class FoldedName(Reader):
     """The character's name with every capital I written as a lowercase l (`character_name_folded`). `character_name` is not
     read when the name has either letter, since the two have the same pixels; this value is the same whichever letters the name
-    has, so a plugin can compare it with another name written the same way, such as a shop's seller. It is a value of its own so
-    that `character_name`, which tells characters and stints apart, stays never guessed."""
+    has. It tells characters and stints apart (design 7.4), and a plugin can compare it with another name written the same way,
+    such as a shop's seller. It is a value of its own so that `character_name` stays never guessed."""
 
     name, panel, area, produces = "name_folded_text", "status_bar", "name", ("character_name_folded",)
 
@@ -369,5 +369,4 @@ class LevelAndExp(GroupCheck):
 
 EXTENSION = Extension("status_bar", panels=[StatusBar()], readers=[Level(), Exp(), Hp(), Mp(), Name(), FoldedName(), Job()],
                       checks=[LevelAndExp(), _AtMost("hp", "hp_max"), _AtMost("mp", "mp_max")],
-                      values=[ValueDefinition("character_name", identity=True),
-                              ValueDefinition("character_name_folded", announced=False)])  # for plugins; character_name's changes are the events
+                      values=[ValueDefinition("character_name_folded", identity=True, announced=False)])  # character_name's changes are the events

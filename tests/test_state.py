@@ -19,25 +19,28 @@ START = {"level": 41, "exp": 1000, "exp_percent": 50.0, "exp_format": "number_an
 
 
 class Player:
-    """Feeds a GameState four frames a second. A value of None means that it could not be read."""
+    """Feeds a GameState four frames a second. A value of None means that it could not be read. The folded name is the one
+    `character_name` gives, as the reader does for a name without I or l, unless a test gives its own."""
 
     def __init__(self, **values):
         self.state, self.time, self.events = GameState([EXTENSION]), 0.0, []
         self.values = {**START, **values}
 
+    def readings(self):
+        values = {"character_name_folded": self.values["character_name"], **self.values}
+        return {n: Reading.none("covered") if v is None else Reading.of(v) for n, v in values.items()}
+
     def see(self, window=WINDOW, seconds=0.25, **values):
         self.time += seconds
         self.values.update(values)
-        readings = {n: Reading.none("covered") if v is None else Reading.of(v) for n, v in self.values.items()}
-        new = self.state.observe(self.time, window, readings)
+        new = self.state.observe(self.time, window, self.readings())
         self.events += new
         return new
 
     def again(self, seconds=1.0):
         """The last picture once more, as the browser share sends it while the game stands still: the same readings."""
         self.time += seconds
-        readings = {n: Reading.none("covered") if v is None else Reading.of(v) for n, v in self.values.items()}
-        new = self.state.observe(self.time, WINDOW, readings, again=True)
+        new = self.state.observe(self.time, WINDOW, self.readings(), again=True)
         self.events += new
         return new
 
@@ -682,3 +685,186 @@ def test_during_an_identity_check_no_old_value_is_shown_as_visible():
     assert not any(value.visible for value in now.values())  # read in this picture, but not accepted: not current
     events = p.see(character_name="Snow", level=41)
     assert kinds(events)[0] == "identity_check_ended" and p.state.snapshot()["level"].visible
+
+
+# Characters are told apart by the folded name (item 2026-12-03-notice-a-quick-change-…). The numbers are that item's criteria.
+
+UNNAMED = {"character_name_folded": None, "job": None}  # a picture of a fade: `character_name` is not read in these tests anyway
+LVY = {"character_name": None, "character_name_folded": "lvy", "hp": 900, "hp_max": 1000, "mp": 400, "mp_max": 500, "job": "Magician"}
+SNOW = {"character_name": "Snow", "character_name_folded": "Snow"}
+HIGHER = {"level": 60, "exp": 90_000, "exp_percent": 30.0}
+
+
+def folded(name="Wlllow", **values):
+    """A character whose name has an I or an l, so that only its folded name is read, seen once."""
+    p = Player(character_name=None, character_name_folded=name, **values)
+    p.see()
+    return p
+
+
+def value(p, name):
+    return p.state.snapshot()[name].value
+
+
+def ended(p):
+    return [(e.data["reason"], e.data["character_name"]) for e in p.events if e.kind == "stint_ended"]
+
+
+def assert_a_switch_is_noticed(p, **new):
+    """The first picture of the new character only starts a check; the second starts its stint, with no value from before."""
+    assert kinds(p.see(**new)) == ["identity_check_started"]
+    assert not any(v.visible for v in p.state.snapshot().values())
+    events = p.see()
+    assert kinds(events)[:3] == ["stint_ended", "stint_started", "identity_check_ended"]
+    assert (events[0].data["reason"], events[2].data["outcome"]) == ("character_changed", "different_character")
+    assert all(e.data["first"] and e.stint == 2 for e in events if e.kind == "value_changed")
+    assert value(p, "hp") == p.values["hp"] and value(p, "exp") == p.values["exp"]
+
+
+@pytest.mark.parametrize("away", [0, 20], ids=["at once", "after 5 s away"])
+@pytest.mark.parametrize("old, new", [
+    ({}, HIGHER),
+    ({}, dict(level=42, exp=90, exp_percent=3.0)),
+    ({}, dict(exp=1100, exp_percent=55.0)),
+    (dict(level=None, exp=100_000, exp_percent=20.0), dict(exp=110_000, exp_percent=20.0)),
+], ids=["level 60", "level 42", "the same level", "no level, a higher need"])
+def test_a_switch_to_a_name_with_i_or_l_is_noticed_whatever_the_level(away, old, new):
+    """Criterion 1."""
+    p = folded(**old)
+    for _ in range(away):
+        p.hide()
+    assert_a_switch_is_noticed(p, **LVY, **new)
+
+
+def test_a_switch_between_a_name_with_i_or_l_and_one_without_is_noticed():
+    """Criteria 2 and 8."""
+    p = Player()
+    p.see()
+    assert_a_switch_is_noticed(p, **LVY, **HIGHER)
+    assert ended(p) == [("character_changed", "Snow")]
+    assert "character_name" not in p.state.snapshot()
+    p = folded("lvy")
+    assert_a_switch_is_noticed(p, **{**LVY, **SNOW}, **HIGHER)
+    assert ended(p) == [("character_changed", None)]  # the folded name would be a guess
+    assert value(p, "character_name") == "Snow"
+    assert not any("character_name_folded" in e.data["new"] for e in p.events if e.kind == "value_changed")
+
+
+def test_one_misread_folded_name_changes_nothing():
+    """Criterion 3."""
+    p = folded()
+    assert kinds(p.see(character_name_folded="lvy")) == ["identity_check_started"]
+    assert p.again() == []
+    event, = p.see(character_name_folded="Wlllow")
+    assert (event.kind, event.data["outcome"], event.stint) == ("identity_check_ended", "same_character", 1)
+
+
+def test_one_misread_lower_level_beside_a_folded_name_causes_no_silence():
+    """Criterion 4."""
+    p = folded()
+    assert p.see(level=14) == []
+    event, = p.see(level=41, exp=1100, exp_percent=55.0)
+    assert event.data["new"]["exp"] == 1100
+
+
+@pytest.mark.parametrize("exp, percent, first, second", [
+    (110_000, 22.0, 110_000, 110_000),
+    (90_000, 18.0, 100_000, 90_000),
+    (1_000, 0.2, 100_000, 100_000),
+], ids=["more EXP", "less EXP", "below 0.5%"])
+def test_a_long_time_away_beside_a_folded_name_causes_no_silence(exp, percent, first, second):
+    """Criterion 5."""
+    p = folded(level=None, exp=100_000, exp_percent=20.0)
+    for _ in range(48):
+        p.hide()
+    p.see(exp=exp, exp_percent=percent)
+    assert value(p, "exp") == first
+    p.see()
+    assert value(p, "exp") == second
+    assert not {"identity_check_started", "stint_ended"} & set(kinds(p.events))
+
+
+def test_an_unnamed_picture_of_a_fade_lets_hp_and_mp_into_the_old_stint():
+    """Criterion 6, a limit: nothing yet says that this is another character."""
+    p = folded()
+    for _ in range(20):
+        p.hide()
+    assert kinds(p.see(**{**LVY, **UNNAMED}, **HIGHER)) == ["value_changed"] * 2
+    assert (value(p, "level"), value(p, "exp"), value(p, "hp"), value(p, "mp")) == (41, 1000, 900, 400)
+    assert_a_switch_is_noticed(p, **LVY)
+    assert (value(p, "level"), [e.stint for e in p.events if e.kind == "value_changed" and e.data["new"].get("level") == 60]) == (60, [2])
+
+
+def test_an_unnamed_picture_without_an_absence_is_judged_at_once():
+    """Criterion 13, a limit."""
+    p = folded()
+    p.see(**UNNAMED, hp=90, exp=1010, exp_percent=50.5)
+    assert (value(p, "hp"), value(p, "exp"), p.state.snapshot()["hp"].visible) == (90, 1010, True)
+    assert_a_switch_is_noticed(p, **LVY)
+
+
+def test_without_any_name_a_lower_level_or_a_long_time_away_causes_silence_and_a_higher_level_does_not():
+    """Criterion 7: as before."""
+    p = folded(None)
+    assert kinds(p.see(level=14)) == ["identity_check_started"]
+    p.values["level"] = 41
+    for _ in range(118):
+        assert p.see() == []
+    p = folded(None)
+    for _ in range(48):
+        p.hide()
+    assert kinds(p.see()) == ["identity_check_started"]
+    p = folded(None)
+    for _ in range(20):
+        p.hide()
+    p.see(**HIGHER)
+    p.see()
+    assert value(p, "level") == 60 and "identity_check_started" not in kinds(p.events)
+
+
+def test_the_status_bar_going_away_during_a_check_does_not_start_it_afresh():
+    """Criterion 14, first part."""
+    p = folded()
+    assert kinds(p.see(**LVY, **HIGHER)) == ["identity_check_started"]
+    assert p.hide() == []
+    assert p.see(**UNNAMED) == []
+    p.see(character_name_folded="lvy")
+    assert ended(p) == [("character_changed", None)]
+
+
+def test_a_check_without_a_name_ends_after_thirty_seconds_with_the_bar_in_view():
+    """Criterion 14, second part: 20 pictures, 1 second without a bar, then pictures until the check ends."""
+    p = folded()
+    p.see(character_name_folded="lvy")
+    for _ in range(20):
+        assert p.see(**UNNAMED) == []
+    for _ in range(4):
+        assert p.hide() == []
+    for _ in range(100):  # the first has no picture with the bar before it, so 5 and 24.75 seconds in view
+        assert p.see() == []
+    assert "identity_check_ended" in kinds(p.see())
+
+
+def test_two_names_that_differ_only_in_i_and_l_count_as_one_character():
+    """Criterion 15, a limit: the folded names are the same, so the lower level is taken for a misread, for the whole stint."""
+    p = folded()
+    for _ in range(48):
+        p.hide()
+    for _ in range(200):
+        p.see(**{**LVY, "character_name_folded": "Wlllow"}, level=14, exp=7, exp_percent=1.0)
+    assert (value(p, "hp"), value(p, "job"), value(p, "level"), value(p, "exp")) == (900, "Magician", 41, 1000)
+    assert not {"identity_check_started", "stint_ended"} & set(kinds(p.events))
+
+
+def test_of_two_values_marked_as_the_identity_the_first_counts():
+    """Criterion 16. The engine puts the built-in extensions first."""
+    other = replace(patch_extension(), values=[ValueDefinition("x.patch", identity=True)])
+    p = Player(**{"x.patch": "one"})
+    p.state = GameState([EXTENSION, other])
+    p.see()
+    assert "identity_check_started" not in kinds(p.see(**{"x.patch": "two"}))
+    assert kinds(p.see(character_name="Frost")) == ["identity_check_started"]
+    p = Player(**{"x.patch": "one"})
+    p.state = GameState([other])
+    p.see()
+    assert kinds(p.see(**{"x.patch": "two"})) == ["identity_check_started"]
