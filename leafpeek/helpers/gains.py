@@ -13,7 +13,6 @@ FASTEST = 1.15  # the share of its strength a line can lose in a second (measure
 SLOWEST = 0.1  # the share it loses at least (measured: 0.15)
 USUAL = 0.2  # the share it normally loses at most
 SHAKE = 0.02  # how far a measured strength can be off
-SURE = 0.95  # an item's name this strong is believed at once
 GONE = 0.25
 CLEAR = 0.6  # a line this strong is normally read
 
@@ -28,7 +27,7 @@ class Gains(Helper):
     def _start(self) -> None:
         self._lines: list | None = None  # what was last read in each place and when, newest first
         self._told: list[bool] = []
-        self._item: list = []  # an item read once
+        self._item: list = []  # an item the table lacks, read once
         self._time = -1.0
         self._seen: tuple | None = None  # the lines last read, to tell a picture that stands still
 
@@ -68,12 +67,13 @@ class Gains(Helper):
     def _tell(self, place: int, line, emit) -> None:
         if line.kind == "item":
             name = (line.item, line.amount, line.category)
-            # Something bright behind a faded name can turn one letter into another, so such a name is believed when read twice. A name
-            # found by drawing (from a browser's pictures) is a whole known name or nothing, and is often in one picture only.
-            if line.strength < SURE and not line.drawn and self._item[place] != name:
-                self._item[place] = name
-                return
-            if not known(line.item, line.category):  # a misreading, such as the end of a name whose beginning was not found
+            # One message in six is read in one picture only, so a name the table has is told at its first reading: the reader leaves out
+            # a line that could really say something else (`gain_messages._doubtful`). A name the table lacks is often a misreading, such
+            # as the end of a name whose beginning was not found, and is told when it is read twice.
+            if not known(line.item, line.category):
+                if self._item[place] != name:
+                    self._item[place] = name
+                    return
                 emit("item_not_in_table", item=line.item, count=line.amount, category=line.category)
             else:
                 found = identify(line.item, line.category)

@@ -65,9 +65,9 @@ def test_another_item_picked_up_while_the_first_is_out_of_sight_is_a_message_of_
     """As in pictures 526 to 528 of `gameplay-2026-12-03`: the second item's line was taken for the first's, and both were lost."""
     s = Screen()
     s.frame()
-    assert s.frame(POTION, new_at=0.94) == []  # below 0.95 a name must be read twice
-    assert s.frame(PIE, new_at=0.85, unread=[1]) == []
-    assert names(s.frame()) == ["Orange Potion", "Pie Flour"]
+    assert names(s.frame(POTION, new_at=0.94)) == ["Orange Potion"]
+    assert names(s.frame(PIE, new_at=0.85, unread=[1])) == ["Pie Flour"]
+    assert s.frame() == []
     assert s.frame() == []
 
 
@@ -83,9 +83,9 @@ def test_another_item_is_told_though_the_one_before_it_was_told_and_is_out_of_si
                                       ("Orange Potion", "Orange Potion", "Orange Potlon", "Orange Potion"),
                                       ("Orange Potion", "Orange Potlon", "Orange Potion", "Orange Potion")])
 def test_one_message_with_a_misread_letter_is_told_once(readings):
-    s, told = Screen(), []
+    s = Screen()
     s.frame()
-    s.frame(item(readings[0], "Use"), new_at=0.94)
+    told = s.frame(item(readings[0], "Use"), new_at=0.94)
     for reading in readings[1:]:
         s.lines[0][0] = item(reading, "Use")
         told += s.frame()

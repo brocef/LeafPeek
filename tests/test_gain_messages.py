@@ -140,7 +140,7 @@ def test_a_fresh_line_is_read_or_told_as_unread_and_a_faded_or_absent_one_is_nei
     assert unread(background(behind)) == ()
 
 
-@pytest.mark.parametrize("shown, category", [("Blue One-lined T-Shirt", "Equip"), ("Pig Il...", "Equip"), ("Return Scroll to El Nath", "Use"),
+@pytest.mark.parametrize("shown, category", [("Blue One-lined T-Shirt", "Equip"), ("Pig Illustrated", "Equip"), ("Return Scroll to El Nath", "Use"),
                                              ("Iron Hog's Tooth", "Etc"), ("Orange Potion", "Use")])
 def test_a_name_whose_l_could_be_a_capital_i_is_read_as_the_table_has_it(shown, category):
     """The letters cannot tell a capital I from an l, so each l is tried both ways and the reading in the table is kept."""

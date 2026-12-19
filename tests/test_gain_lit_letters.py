@@ -91,9 +91,11 @@ def test_a_name_that_fits_two_items_is_kept(letters, monkeypatch):
 
 
 def test_a_name_the_table_has_is_never_changed(letters, monkeypatch):
+    """When light made a letter of it, the line is not read: the name could be the other one."""
     both = ("Orange Potion", "Orange Potlon")
     monkeypatch.setattr(gain_messages.items, "known", lambda shown, category=None: shown in both)
-    assert name(lit("Orange Potion", "Orange Potlon")) == "Orange Potlon"
+    assert name(lit("Orange Potion", "Orange Potlon")) is None
+    assert name(lit("Orange Potion", "Orange Potlon", shadow=True)) == "Orange Potlon"
 
 
 def test_more_than_three_added_pixels_are_not_explained_away(letters):

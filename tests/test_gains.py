@@ -110,15 +110,39 @@ def test_a_new_item_is_told_at_once():
     assert s.frame() == []
 
 
-def test_a_faded_item_needs_two_equal_readings():
+@pytest.mark.parametrize("strength", [0.98, 0.94, 0.7, 0.5])
+def test_an_item_the_table_has_is_told_at_its_first_reading(strength):
+    s = Screen(fade=0.02)
+    s.frame()
+    assert s.frame(POTION, new_at=strength) == [("Orange Potion", 1, "Use", 2000001, [2000001])]
+    assert s.frame() == s.frame() == []
+
+
+def test_an_item_read_once_before_and_after_pictures_in_which_it_is_not_read_is_told_once():
     s = Screen()
     s.frame()
     assert s.frame(POTION, unread=[0]) == []
-    s.lines[0][0] = GainLine("item", 1, "Orange Potlon", "Use")
-    assert s.frame() == []
-    s.lines[0][0] = POTION
-    assert s.frame() == []
     assert s.frame() == [("Orange Potion", 1, "Use", 2000001, [2000001])]
+    assert s.frame(unread=[0]) == s.frame() == s.frame() == []
+
+
+@pytest.mark.parametrize("strength", [1.0, 0.95, 0.6])
+def test_an_item_the_table_lacks_needs_two_equal_readings_at_every_strength(strength):
+    s = Screen(fade=0.02)
+
+    def unknown():
+        return [e.data["item"] for e in s.events if e.kind == "item_not_in_table"]
+
+    s.frame()
+    s.frame(GainLine("item", 1, "Strange Potion", "Use"), new_at=strength)
+    assert unknown() == []
+    s.lines[0][0] = GainLine("item", 1, "Strange Potlon", "Use")
+    s.frame()
+    assert unknown() == []  # two readings, but not equal
+    s.frame()
+    assert unknown() == ["Strange Potlon"]
+    s.frame()
+    assert unknown() == ["Strange Potlon"]
 
 
 DRAWN = GainLine("item", 1, "Orange Potion", "Use", drawn=True)  # found by drawing a whole known name, from a browser's pictures
@@ -132,17 +156,17 @@ def browser_screen():
     return s
 
 
-def test_a_drawn_item_seen_once_below_sure_is_told():
+def test_a_drawn_item_seen_once_is_told():
     s = browser_screen()
     s.lines = [[DRAWN, 1.1]]  # first seen at 0.7, after the fade below
     assert s.frame(seconds=1.1) == [("Orange Potion", 1, "Use", 2000001, [2000001])]
     assert s.frame(seconds=1.1) == []
 
 
-def test_an_item_that_was_not_drawn_still_needs_two_readings_below_sure():
+def test_an_item_that_was_not_drawn_is_told_at_once_too():
     s = browser_screen()
     s.lines = [[POTION, 1.1]]
-    assert s.frame(seconds=1.1) == []
+    assert s.frame(seconds=1.1) == [("Orange Potion", 1, "Use", 2000001, [2000001])]
 
 
 def test_a_drawn_item_seen_in_two_pictures_as_one_line_is_told_once():
@@ -267,7 +291,7 @@ def test_no_single_missing_picture_changes_the_total():
 def test_a_name_the_table_does_not_have_is_not_counted(line):
     s = Screen()
     s.frame()
-    assert s.frame(line) == []
+    assert s.frame(line) == s.frame() == []
     told = [e for e in s.events if e.kind == "item_not_in_table"]
     assert [(e.data["item"], e.data["count"], e.data["category"]) for e in told] == [(line.item, 1, line.category)]
     assert s.frame() == [] and len([e for e in s.events if e.kind == "item_not_in_table"]) == 1  # told once
@@ -317,12 +341,21 @@ def test_a_single_line_sent_again_is_told_once_and_the_same_text_new_on_top_once
 
 
 def test_an_item_sent_again_is_no_second_reading():
-    s = Screen()
+    """An item the table lacks needs two readings, and the same picture once more is none."""
+    unknown, s = GainLine("item", 1, "Strange Potion", "Use"), Screen()
+
+    def told():
+        return len([e for e in s.events if e.kind == "item_not_in_table"])
+
     s.frame()
-    assert s.lines_at((POTION, 0.8), seconds=0.5) == []
-    assert [g for _ in range(8) for g in s.again(0.5)] == []
-    assert s.lines_at((POTION, 0.7), seconds=0.5) == [("Orange Potion", 1, "Use", 2000001, [2000001])]
-    assert s.lines_at((POTION, 0.6), seconds=0.5) == []
+    s.lines_at((unknown, 0.8), seconds=0.5)
+    for _ in range(8):
+        s.again(0.5)
+    assert told() == 0
+    s.lines_at((unknown, 0.7), seconds=0.5)
+    assert told() == 1
+    s.lines_at((unknown, 0.6), seconds=0.5)
+    assert told() == 1
 
 
 def test_a_long_stand_still_tells_nothing_and_keeps_nothing_more():
