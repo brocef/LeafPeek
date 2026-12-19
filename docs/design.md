@@ -804,9 +804,9 @@ These ship with the framework and are added through the same extension interface
   they put the number shown at most at 977,470, and even if the boundary were later, the number stays below 10,000,000
   through level 89 (work item `2026-12-05-read-exp-texts-of-ten-or-more-digits`). A name with a capital I or a lowercase l is not read
   as `character_name` (the two letters have the same pixels); `character_name_folded` gives every name with each I written
-  as l, read for such names too, for plugins that compare the name with another written the same way (the Market
-  Analyzer's own shop); the plugin library's `same_name` does that comparison, so every plugin uses one rule. It makes no
-  events.
+  as l, read for such names too. It tells characters apart (section 7.4), and plugins compare it with another name written the
+  same way (the Market Analyzer's own shop); the plugin library's `same_name` does that comparison, so every plugin uses one
+  rule. It makes no events.
 - **Minimap**: the map, as one value, `map`: the `Map` from the table of the game's maps (`leafpeek/tables/maps.json`, with its
   ID, name, street, region and whether it is a town), or a `MapTitle` with every ID when maps share the title, such as Hidden
   Street's "Coconut Harvest". The minimap is found by its "WORLD" button, and its state by the "–" and "+" beside it. Minimized,
@@ -937,13 +937,19 @@ class ValueDefinition:
     name: str                          # "exp", "map", or an extension's own, e.g. "mybuffs.active"
     type: type                         # int, str, a dataclass, ...
     frequent: bool                     # True: changes many times a minute (affects queue limits, section 7.6)
-    identity: bool = False             # True: identifies the character (only the character name)
+    identity: bool = False             # True: tells characters apart (only the folded character name)
     is_unusual: Callable[[old, new], bool] = never      # which changes must be confirmed (7.2)
     resolve: Callable[[old, held, later], str] = same_or_back   # "confirm", "back" or "undecided" (7.2)
 ```
 
 Values are kept and compared later, so they must be of a kind that cannot change: numbers, text, tuples, frozensets and so on, but not
 lists or arrays. A reader that returns anything else has its reading refused.
+
+**The value that tells characters apart** (7.4) is the built-in `character_name_folded`. Only one value can be it: the state uses
+the first one marked `identity`, in the order the extensions were given, and ignores the mark on any other. The engine puts the
+built-in extensions first. So an extension that reads the character's name itself, for example from pictures the built-in reader
+cannot read, must give `character_name_folded` too (the name with every capital I written as a lowercase l). With
+`character_name` alone, its name is shown but no change of character is noticed by it.
 
 A value that belongs to a group check uses the group's rules instead (section 6.6), because rules such as "EXP
 falls without a level change" need several values at once. Extension values are named with the extension's
@@ -986,7 +992,7 @@ The built-in rules (EXP keeps rising during play, so "the same EXP again" cannot
 | EXP rises by more than 15% of the level in one step, same level | yes | a later reading at the same level is at or above the held EXP | a later reading below the held EXP |
 | level rises | yes | a later reading shows the held level, with EXP at or above the held EXP | a later reading shows the old level |
 | level falls | **never accepted within a stint**: levels never go down in the game. A lower level is thrown away as a misread, and it is also an identity signal (7.4), since it may be a different character | — | — |
-| `character_name` changes | yes | the same new name is read again | the old name is read again |
+| the name changes (`character_name_folded`, 7.4) | yes | the same new name is read again | the old name is read again |
 | everything else built-in | no | — | — |
 
 **When the level cannot be read**, because it has a digit that was never seen, has one or three digits, or the mouse
@@ -1121,29 +1127,38 @@ when it is first read, and that first reading never ends the stint.
 
 - the window is gone (`window_gone`), or a window with a different operating-system identifier becomes the game
   window (for example after restarting the game);
-- the character changes: a different character name is confirmed (section 7.2).
+- the character changes: a different folded name is confirmed by a second picture (section 7.2).
 
 **Capture failures do not end a stint.** `minimized`, `off_screen`, `timed_out`, `failed` and
 `permission_missing` start a gap instead (section 7.3). The stint, and every accepted value, carries on when
 pictures return.
 
+**Which name is compared.** Characters are told apart by `character_name_folded`, the name with every capital I written as a
+lowercase l, because the game draws both letters alike and `character_name` is not read for a name with either. "The name"
+below means this one. `character_name` itself is never guessed, and `stint_ended` carries it only when it was accepted. Two
+characters whose names differ only in I against l count as one character by name: the lower level of the second is then taken for
+a misread, so its level and EXP are not accepted in that stint.
+
 **Guarding against a character switch.** Switching characters can show the new character's level and EXP before
 the name is read clearly. To stop the new character's values being accepted into the old stint:
 
 - the game state enters **identity check** when any of these happens:
-  - a character name is read that differs from the stint's name;
+  - a name is read that differs from the stint's name;
   - a group check reports an identity signal (the status bar's: a lower level is read, or, with the level unread on
     either side, a level that needs less EXP, which is the same evidence read another way);
   - capture has failed continuously for more than 10 seconds (a capture gap, section 5.2);
   - the status bar has been absent for more than 10 seconds (the character-select screen hides it).
 
   A name area that is merely covered or unreadable while the status bar is present does not start an identity
-  check by itself. Nor does any of these causes when the same frame shows the stint's name.
-- during identity check, every value, built-in or from an extension, is held and nothing is announced;
+  check by itself. Nor does any of these causes when the same frame shows the stint's name: a lower level is then a
+  misread, and a long time away changes nothing.
+- during identity check, nothing read is accepted or announced, built-in or from an extension. It is **thrown away, not
+  kept**: a change undone before the check ends is never seen, and several gains become one. A change already held before
+  the check (7.2) stays held;
 - it ends in one of these ways:
-  - **the name is read**: the same name confirms the old stint, and held values are then judged by the normal
-    rules (a lower level is thrown away as a misread). A different, confirmed name ends the stint and starts
-    a new one, and the held values become the new stint's first values (`first = True`);
+  - **the name is read**: the same name confirms the old stint, and that picture's values are judged by the normal
+    rules (a lower level is thrown away as a misread). A different name read a second time ends the stint and starts
+    a new one, and the values of the picture that confirms it become the new stint's first values (`first = True`);
   - **the name is not read within 30 seconds of the status bar being visible again** (for example when no font
     set can read it, as may happen under Whisky): the group checks' `continuity` rules decide. For the status
     bar, the same level and EXP at or above the old value means the same character, and the stint continues. With
@@ -1152,9 +1167,13 @@ the name is read clearly. To stop the new character's values being accepted into
     Anything else, or no answer, ends the stint and starts a new one with the character unknown. Either way a
     `problem` event says the name could not be read.
 
-The stint's name is filled in by the first name reading of the stint without any identity check. If the
-name is never readable, stints still work, but a character switch is detected only through the continuity
-rules.
+The stint's name is filled in by the first name reading of the stint without any identity check.
+
+**What is not noticed.** Pictures of a new character that come before its name is read can enter the old stint, when no check
+is running: HP and MP at once, level and EXP by the rules of 7.2. If no name can be read at all (it is covered, or a browser's
+picture is at normal size), stints still work, but a switch is noticed only by the other causes. A switch in under 10 seconds to
+a character with the same or a higher level is then not noticed, and one misread lower level silences every value for up to 30
+seconds. These are accepted limits.
 
 **The game state never compares values across a stint boundary.** Every value and event carries its stint
 identifier.
@@ -1941,7 +1960,8 @@ only at 1×. A panel's `locate` gets the frame's pixels. A reader gets its area'
 produces. Both may ask `from_browser()`, which is True while a picture from a browser's screen sharing is read: its colours are near
 the game's, never exact, and only then should rules that tolerate that be used. A cached function must not depend on it unless it is
 part of the cache's key. Group checks get the values read from one frame. Value definitions, display modes, font sets, template tools and worker
-processes, all used below, come later.
+processes, all used below, come later. An extension that reads the character's name gives `character_name_folded` with it, or it
+takes no part in telling characters apart (7.1).
 
 ```python
 from leafpeek.extend import Extension, PanelDefinition, Reader, ValueDefinition, Reading
@@ -2813,3 +2833,10 @@ colours onto the shop's own and half the search for the pointer's hand. The firs
 the first picture's events (the window found, the stint started, the first values) could be gone by then. A plugin that is on is now
 subscribed as the host is made (section 7.6). Holding the first picture back until every plugin was ready was not taken, as a plugin
 that cannot start would then hold up reading.
+
+**The folded-name item (2026-12-19)**: characters were told apart by `character_name`, which is not read for a name with a capital I
+or a lowercase l, so a quick switch to or from such a character went unnoticed and one misread lower level silenced it for 30
+seconds. The folded name does it now (section 7.4). Over all recordings, a shorter time away or a changed maximum as a cause of an
+identity check was worse on both counts, false checks and missed switches. Holding values until the name is read after the status bar
+was away is left for an item of its own, as no recording shows a real switch. Section 7.4 also said that values read during an identity
+check are held and judged afterwards; the code throws them away, and the text now says so.

@@ -138,6 +138,7 @@ plugin.run()
   state.picture_time`. `value.visible` says only that it was read there; a value that was read but refused is visible too, and what you
   get is then the older one. `picture_time` is `None` when no picture arrives, and from a LeafPeek from before it was added.
 - `state.values["level"].value` is a value, and `state.areas` says where each is read. `plugin.data_folder` is for the plugin's own files, and `@plugin.on_start` and `@plugin.on_end` are for reading and saving them.
+- `character_name_folded` is the value that identifies the character: a new stint starts when it changes. `character_name` is missing for a name with a capital I or a lowercase l, and so is the `character_name` of that stint's `stint_ended`. A plugin that keeps something for each character goes by the folded name in `state.values`. Two characters whose names differ only in those letters have the same one.
 - `same_name(name, folded)` tells whether a name read with capital I and lowercase l told apart, such as a player shop's seller, is the same as `character_name_folded`, which writes every capital I as a lowercase l. It is how the built-in plugins tell the player's own shop; it gives None when either name is missing.
 - `leafpeek.helpers.covered` keeps a plugin's own memory of a list it is given, such as a shop's rows, so that a place the mouse covers
   now can be shown as it was read before: `remember(memory, key, places, read_at, same)` gives each place, with when it was last read
