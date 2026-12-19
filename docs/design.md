@@ -1446,6 +1446,7 @@ artwork, so it never depends on the font set.
   `leafpeek minimap-font` learns one when no grouping of single letters fits a word, taking exactly one adjacent pair as one
   piece that is unlike every known letter and wider than its known letters. The windows overlay holds "Vi" and "Wa". Other
   pairs read as no map until a picture shows them; the Mac's letters hold no pair, so its reading is unchanged.
+  The overlay also names its own measured gaps (`pair_gaps` and `word_pair_gaps`, below): a key it does not name would be the Mac's.
   Then `bold14` (2026-12-13), the bold letters of descriptions' names, learned by `leafpeek description-font` from pictures
   that label themselves (below); every shared letter not learned is left out, so a name with one reads as no name, never as
   a Mac letter.
@@ -1505,6 +1506,16 @@ font called Moris9 to Galmuri9 on Mac. Milestone 0 found Arial for names, chat, 
 half way from the panel's colour to white, which gives the same letters on any panel. At that level a letter can fall into
 several pieces, such as the two strokes of an H, so its letters (`builtin/templates/minimap.json`) are learned with
 `leafpeek minimap-font` from recordings whose titles a person names, and matched from their first piece to their last. Single pictures saved with the overlay's Capture button serve as well as recordings. As of 2026-12-07 it has 58 letters, enough for 318 of the 359 titles (the rest need G, ' or Y); the minimized bar's letters cover 358 (all but the one with `*`).
+
+**Gaps in the full title** (2026-12-19). Two letters of a word are never read when they are further apart than expected. Otherwise
+something that is not ink could hide a narrow letter and leave another map's name: "VII" read as "VI", since V and I are 1
+column apart and the 4 columns left were a gap the digit 1 also has. The letters file keeps the gap measured for each pair of letters,
+inside words and across a space, and `leafpeek minimap-font` adds to them.
+
+Most titles hold a pair no picture showed. Its gap is worked out from the others, as the bold letters' spacing is
+(`leafpeek/engine/spacing.py`, which both use). On the Mac this gave the right gap for each of the 136 pairs it could be checked on. A
+pair the others do not settle may have any gap letters have; a test hides every run of letters inside every name of the table, with both
+font sets, and none may read as another name. A gap narrower than expected is allowed, since something hidden only widens one.
 
 Other characters' and monsters' name tags are the names font (`builtin/templates/names.json`) in white on a box 16 rows
 high, with rounded corners, that darkens what is behind it to 3/8 of its brightness. The box is the text's advance plus 4

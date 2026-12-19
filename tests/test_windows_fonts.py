@@ -238,6 +238,9 @@ def test_the_minimap_overlay_is_learned_from_windows_pictures_alone():
     assert "W" not in learned and "V" not in learned  # never seen apart on Windows yet
     assert learned | set(overlay["left_out"]) >= set(shared["letters"])
     assert not learned & set(overlay["left_out"])
+    # A key the overlay does not name would be the Mac's. Its pairs are those of the Windows title pictures.
+    assert {"Mo", "wa", "Co"} <= set(overlay["pair_gaps"]) and {"pI", "yS"} <= set(overlay["word_pair_gaps"])
+    assert set(overlay["pair_gaps"].values()) <= set(overlay["letter_gaps"])
 
 
 NPC_ROWS = {  # side, name, price, count
