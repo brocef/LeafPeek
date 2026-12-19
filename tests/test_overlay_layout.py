@@ -2191,3 +2191,23 @@ def test_a_dragged_card_keeps_its_own_height_while_dragged():
     first = room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 300, dragged=(700, 300))], None, 0.1)
     later = room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 250, dragged=(700, 300))], None, 0.2)
     assert first.cards["a"].rect.height == 300 and later.cards["a"].rect.height == 300
+
+
+def test_a_card_missing_for_three_seconds_comes_back_at_its_width_now():
+    room, sizes = Layout(), Sizes(1, 1)
+    room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 100, width=300)], None, 0.0)
+    kept = room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 100, width=200)], None, 2.9).cards["a"]
+    room = Layout()
+    room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 100, width=300)], None, 0.0)
+    new = room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 100, width=200)], None, 3.0).cards["a"]
+    assert kept.rect.width == 300 and new.rect.width == 200, (kept, new)
+
+
+def test_a_card_dragged_and_given_back_takes_its_first_column_with_room_at_once():
+    room, sizes = Layout(), Sizes(1, 1)
+    area = KeepOut(Rect(0, 100, 260, 600), "inventory")  # over the first column: the card goes to a later one
+    first = room.place(PICTURE, [_band(713), area], sizes, (60, 26), None, None, None, [_box("a", 200)], None, 0.0).cards["a"]
+    assert first.rect.x > 8, first
+    room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 200, dragged=(700, 300))], None, 0.1)
+    back = room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 200)], None, 0.2).cards["a"]
+    assert back.rect.x == 8, back
