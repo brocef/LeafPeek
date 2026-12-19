@@ -1,0 +1,14 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/ui-size-default-windows/ in the data folder, named ui-size-default-windows-1, ...
+title: UI Size Default on Windows
+work: leafpeek.work/2026-12-01-milestone-1-extension-and-analyzer-interfaces-and-the-status-bar/2026-12-18-tell-a-covered-status-bar-from-an-unsupported-display-setting
+kind: recording        # recording or capture
+platform: windows      # mac, windows or any
+amount: 1              # how many results finish the task
+seconds: 120           # the longest one recording may last; it stops by itself then
+instructions: |
+  1. In the game's options, set UI Size to Default with the filter off, and the window to 1920 x 1080.
+  2. Press Start Recording and stand still for about 10 seconds.
+  3. Turn the filter on and stand still for about 10 seconds.
+  4. Switch to full screen and stand still for about 10 seconds.
+  5. Press Stop Recording, then set UI Size back to Ideal and the window as it was.
