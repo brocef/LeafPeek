@@ -1,16 +1,17 @@
 # Spec: are the 33 shared names one item each?
 
-**Status: measured, waiting for a decision** between the options under Design. Nothing is built.
+**Decision (2026-12-19, by the orchestrator): option B.** The item table keeps one answer for a name: that the records of its IDs agree in
+everything OSMS says of them. Equipment is left out, and no percent changes.
 
-**Advice: option B.** Keep in the item table that the IDs of a name agree in everything OSMS says of them. This is so for 14 of the 33
-names, Red Potion, Blue Potion and Elixir among them. The web page then stops saying that their prices can be of different items. No
-name loses its percent.
+- This is so for 14 of the 33 names, Red Potion, Blue Potion and Elixir among them. The web page stops saying that their prices can be
+  of different items.
+- **Why:** the sentence went on the page on 2026-12-19, and for the three potions it is now shown to be needless. Option C rests on marks
+  nobody has explained. Option D takes labels away without a shown reason.
 
 ## Capability changes
 
-- Option B changes `plugins/market-analyzer`: the web page's sentence goes for 14 names. The percent labels stay as they are.
-- Option A changes nothing.
-- No taxonomy term changes. `capabilities.yaml` is written once the option is chosen.
+- `plugins/market-analyzer`: the web page's sentence goes for 14 names. The percent labels stay as they are.
+- No taxonomy term changes.
 
 ## Problem
 
@@ -143,7 +144,7 @@ shop.
 | | Percent label | Sentence on the web page | Cost |
 |---|---|---|---|
 | A. Change nothing | as today | 105 names | none |
-| **B. Keep "every field agrees"** (advised) | as today | 91 names: goes for the 14 of group 1 | one mark in the item table, one rule in the update |
+| **B. Keep "every field agrees"** (chosen) | as today | 91 names: goes for the 14 of group 1 | one mark in the item table, one rule in the update |
 | C. B, and leave out IDs marked `quest`, `pquest` or `tradeBlock` | as today | 85 names: goes for groups 3 and 4 too | as B, and it rests on marks nobody has explained |
 | D. Take the label from names whose records differ | lost for up to 19 names | as B | percents lost with no shown reason |
 
@@ -162,7 +163,8 @@ a shop, so in practice the page changes for those three. If that is not worth a 
 - `build` (`leafpeek/tools/tables.py:187`) compares the whole records of a name's IDs, without the ID and the picture's address. A field
   OSMS adds later is compared too, so a new difference is noticed without a change here.
 - It looks only at names whose IDs are all in one category and one sub-category, and are not equipment.
-- Where all agree, the item table keeps that one answer for the name, and none of the fields.
+- Where all agree, each of the name's records in the item table gets the mark `one_item`, and none of the fields. A record without it says
+  nothing.
 - `equipment.shared` gives "one item" for such a name. The rules for scrolls and for two categories come first, as today.
 - `docs/game-data.md`, the tables' own text on what was changed from OSMS's files, `docs/design.md` (line 1897 on) and the capability's
   gaps say so.
@@ -171,8 +173,6 @@ The tables can be made from the files already fetched (`tables update --from`), 
 and the new generation id.
 
 ## Acceptance criteria
-
-For option B. For option A there are none.
 
 1. `equipment.shared` gives "one item" for exactly 24 of the 55 names that are not equipment alone: the 10 scrolls and the 14 of group 1.
    It gives "different items" for the same 12 as today, and "not known" for the other 19.
