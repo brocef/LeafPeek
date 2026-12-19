@@ -19,7 +19,7 @@ files' own `until`, whose time limit only makes a test fail.
 - **Criterion 4, off before the first step.** Start `good`, publish `exp(5)`, turn it off, publish `exp(7)`, turn it on, and step until
   it draws "seen 0". Then publish `exp(9)` and step until "seen 9". It passes today and must still pass after step 2, where leaving
   out the new ending would break it.
-- **Criterion 4, off while it runs (a guard).** The same after its first drawing.
+- **Criterion 4, off while it runs.** The same, turned off only once it draws "seen 5". It fails today, as that first event is lost.
 - **Criterion 5.** Give `stints` a command that cannot run (as `test_a_command_that_cannot_run_turns_off_only_its_plugin` does) and a
   `subscribe` that keeps each subscription it makes. After one step the first subscription gives nothing for an event published then.
   After a step with a later `now`, past the wait, there is a second subscription.
@@ -29,8 +29,12 @@ files' own `until`, whose time limit only makes a test fail.
 The `start` fixture needs a way to change a manifest and to keep the subscriptions: an optional `changed` (fields for
 `dataclasses.replace`) and an optional `subscribe`.
 
+- **Closed before the first step** (added by the orchestrator at implement). Two plugins, closed without a step: an event published then
+  waits in neither subscription.
+
 **`tests/test_debugger.py`**:
 
+- **The same through a `Host`** that is stopped and was never started.
 - **Criterion 2.** Make a `Host` with a `PushInput`, and pass one picture to `host.engine.process` before `host.start()`. Then wait until
   the Debugger's panel lists `stint_started` and `game_window_found`, each once. Nothing depends on which thread is faster.
 
@@ -49,6 +53,7 @@ All in `Running`, in one commit with the tests:
 - `crashed`: `_unsubscribe` also when there is no process.
 - `step`: `if self._events is None: self._events = self._subscribe(...)`, inside the `try` and before `_Process(...)`. The line after
   `_Process(...)` goes.
+- A new `close`, which `Plugins.close` calls for each plugin: it sets `closed` and ends the subscription.
 - The docstring of `Running` says when the subscription is made and ended.
 
 `_subscribe` stays, since later starts use it. Every one of these calls is on the host's own thread, except `__init__`, which runs
