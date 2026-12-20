@@ -36,15 +36,22 @@ the picture's own end. Where the picture is not known, the area's end counts as 
 
 **Cost:** scenery in the box's colour that goes on from the box to the picture's own edge still makes it "at the edge".
 
-**What the area's false end had hidden.** A box that seemed to reach it was "at the edge", whatever else was wrong. Two cases would now be called free at the real edge, so both get a rule:
+**What the area's false end had hidden.** A box that seemed to reach it was "at the edge", whatever else was wrong. Without it, two older faults could call a box at the real edge free:
 
-- **The box seems wider than it is,** because scenery in its colour lies beside the name, and a hand covers its left margin. The right margin is then looked for in the wrong column. With the stats read it is now looked for where the known width (230) puts it, otherwise also at the widths boxes have (230 and 282).
-- **The box seems taller than any box** (338 rows, one line of text more than the tallest seen), its width is not read, and a hand covers the name's row. The row near its foot then lies in the scenery. Such a box is now "at the edge".
+- **Scenery beside the name** makes the box look wider than it is. With a hand over the left margin, the right margin was then looked for in the wrong column. It is now looked for where the box's width puts it.
+- **Scenery below the left margin,** the stats not read, and a hand over the name's row: the row taken for the foot lay in the scenery and did not show the box's right end.
+
+**The width without the stats** is therefore turned round. A box counts as 282 wide, unless one of two rows ends at 230:
+
+- the row at the name, if the box's colour does not stand again at column 276 to 278, as it would beyond a hand;
+- the row near the foot, as before.
+
+This takes the place of the second measured right edge and of its check for tall scenery.
 
 **The two values:** `at_edge` is worked out once for each box, and both values take it. The width is known when the stats read, also when a word does not. Until now the function worked this out from where the text ended, so a name of
 another item that ends in just that column would have counted as stats. It is now told.
 
-**The docstring:** for the right edge, the code's larger width is the careful one and stays; the words change. For the right margin the code was wrong, as above.
+**The docstring:** for the right edge, the code's larger width is the careful one and stays; the words change. For the right margin the code was wrong, as above. The words now say both.
 
 ## Acceptance criteria
 
@@ -58,7 +65,7 @@ another item that ends in just that column would have counted as stats. It is no
 ## Risks
 
 - A free box whose stats do not read may be called "at the edge" more often. No verdict is given without the stats.
-- A box wider than 282, or taller than any seen, under a hand.
+- A box wider than 282 under a hand. None was seen.
 
 ## QA plan
 

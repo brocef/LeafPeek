@@ -315,6 +315,13 @@ def under_hand(pixels, top, left, form="open"):
     return fakes.pasted(pixels, *fakes.hand(form), AT[1] + top, AT[0] + left)
 
 
+def without_stats(pixels):
+    """The box of `edge_box` with its last line gone, so that its stats do not read."""
+    _, tops = d._stat_tops(piece("Iron Knuckle"))
+    pixels[AT[1] + tops[-1]:AT[1] + tops[-1] + d.HEIGHT, AT[0] + 8:AT[0] + 222] = (100, 45, 45)
+    return pixels
+
+
 def told(pixels, way):
     (found,) = parts(own(pixels) if way is None else shared(pixels, *way))
     return found
@@ -360,8 +367,9 @@ def test_tall_scenery_in_the_box_s_colour_does_not_lengthen_equipment(way):
     A column off the blocks, a Mac's picture does not give these stats."""
     pixels, _ = edge_box(40, 40)
     pixels[AT[1] + 16:, AT[0] + 230:] = (100, 45, 45)
-    found = told(pixels, way)
-    assert found["numbers"] and not found["at_edge"]
+    for shown in (pixels, under_hand(pixels, -14, 212)):  # also with the name's row cut short, so that no row shows where the box ends
+        found = told(shown, way)
+        assert found["numbers"] and not found["at_edge"]
 
 
 @each
@@ -376,11 +384,12 @@ def test_scenery_beside_a_hand_over_the_left_margin_does_not_make_a_box_at_the_b
 @each
 def test_a_box_whose_margins_do_not_show_how_low_it_goes_is_at_the_edge(way):
     """As in a real piece: a light line behind the box breaks all its margins a little below the name, and a hand covers the name's row."""
-    pixels, _ = edge_box(1, 40, equipment=False)
-    for columns in (slice(AT[0], AT[0] + 8), slice(AT[0] + 222, AT[0] + 230), slice(AT[0] + 274, AT[0] + 282)):
-        pixels[AT[1] + 22:AT[1] + 26, columns] = (190, 190, 190)
-    found = told(under_hand(pixels, -10, 130), way)
-    assert found["name"] and found["at_edge"]
+    for right, below in ((1, 40), (40, 1)):
+        pixels, _ = edge_box(right, below, equipment=False)
+        for columns in (slice(AT[0], AT[0] + 8), slice(AT[0] + 222, AT[0] + 230), slice(AT[0] + 274, AT[0] + 282)):
+            pixels[AT[1] + 22:AT[1] + 26, columns] = (190, 190, 190)
+        found = told(under_hand(pixels, -10, 130), way)
+        assert found["name"] and found["at_edge"], (right, below)
 
 
 def taller(ink, rows):
@@ -443,21 +452,23 @@ def test_a_box_whose_foot_is_lost_in_scenery_is_at_the_edge(way):
 def test_equipment_whose_stats_are_not_read_is_as_wide_as_its_foot_shows(way):
     """A hand lies over the name's row. The box ends 20 columns from the picture's edge, so a box of the other width would not fit."""
     pixels, _ = edge_box(20, 40)
-    _, tops = d._stat_tops(piece("Iron Knuckle"))
-    pixels[AT[1] + tops[-1]:AT[1] + tops[-1] + d.HEIGHT, AT[0] + 8:AT[0] + 222] = BOX_COLOUR  # its last line
-    found = told(under_hand(pixels, -14, 212), way)
+    found = told(under_hand(without_stats(pixels), -14, 212), way)
     assert found["name"] and not found["numbers"] and not found["at_edge"]
 
 
 @each
-@pytest.mark.parametrize("equipment", [True, False], ids=["equipment", "other item"])
-def test_scenery_beside_the_name_does_not_hide_the_right_margin(way, equipment):
+@pytest.mark.parametrize("kind", ["equipment", "equipment without its stats", "other item"])
+def test_scenery_beside_the_name_does_not_hide_the_right_margin(way, kind):
     """The box looks wider than it is, and a hand covers its left margin: its right margin, where boxes end, still shows how low it goes."""
     for below, at_edge in ((1, True), (40, False)):
-        pixels, height = edge_box(60, below, equipment)
+        equipment = kind != "other item"
+        pixels, height = edge_box(80, below, equipment)
+        if kind == "equipment without its stats":
+            without_stats(pixels)
         pixels[AT[1] - 6:AT[1] + 20, AT[0] + (230 if equipment else 282):][:, :20] = BOX_COLOUR
-        found = told(under_hand(pixels, height - 40, -22), way)
-        assert found["name"] and found["at_edge"] == at_edge, below
+        for above in (40, 46, 52):  # the row above the hand is free of text, or is not
+            found = told(under_hand(pixels, height - above, -22), way)
+            assert found["name"] and found["at_edge"] == at_edge, (below, above)
 
 
 @stats_read
