@@ -41,7 +41,9 @@ No `at_edge` changed, so there was none to look at. Letter learning asks the sam
 - Readings in which the hand hid a box's dot or name are counted but not judged: 2,442, 180, 2,310 and 0.
 - In none of them did the two values disagree, or anything but `at_edge` change whether the stats read.
 
-**What is newly lost:** 524 of the 58,977 readings of two boxes in own capture without scenery. The worn item's stats are then hidden by the hand, so its box counts as 282 wide.
+**What is newly lost:** free boxes were called "at the edge" 524 times (each box of a pair counted) in the 58,977 readings of two boxes in own capture without scenery; before, never. Four of those scenes were read again one by
+one: in each such reading the hand hid the worn item's stats, and neither row showed that its box ends at 230, so it counted as 282 wide. The hovered item's stats were read in most of them, so there a verdict would be lost. In the game the
+hand belongs to the hovered item, up and to the left of both boxes, so it is not expected on the worn item's. No real picture shows it.
 
 ## Test result
 
