@@ -9,7 +9,8 @@ Gaps: The party size is not read. The compact minimap shows no name.
   need a Y, but that map's minimap cannot be expanded, and one title has *); the minimized
   bar reads all but the one title with *. The two titles with a curly apostrophe (Zelya's
   Home and Road's End) are found only if the game draws it like a straight one, which has
-  not been seen. Not from a browser's screen sharing.
+  not been seen. From a browser's screen sharing only at double size, and from
+  Chrome on Windows no real picture that shows a name was seen yet.
   On Windows (the windows font set) the title letters are learned from 11 Windows titles,
   32 letters so far, and the touching pairs Vi and Wa as one entry each, so Victoria Road
   and Warning Street titles read where their other letters are known. Another pair that
