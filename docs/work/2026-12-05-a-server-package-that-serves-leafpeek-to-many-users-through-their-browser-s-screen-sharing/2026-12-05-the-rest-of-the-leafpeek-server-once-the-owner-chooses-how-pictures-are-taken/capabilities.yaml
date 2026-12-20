@@ -1,5 +1,5 @@
 # Declared by the spec of 2026-12-20. The child items that build each part write the records.
-# tools/browser-check changes only if open question 5 chooses A or B.
+# Decision 5 (2026-12-20): browser-check loses its own page; browser-share's page is rebuilt on the share kit.
 new:
   - leafpeek.capabilities/server/sign-in
   - leafpeek.capabilities/server/share-screen
@@ -12,6 +12,7 @@ changed:
   - leafpeek.capabilities/frames/areas-only
   - leafpeek.capabilities/apps/displays
   - leafpeek.capabilities/tools/browser-check
+  - leafpeek.capabilities/tools/browser-share
 removed: []
 taxonomy:
   new:
