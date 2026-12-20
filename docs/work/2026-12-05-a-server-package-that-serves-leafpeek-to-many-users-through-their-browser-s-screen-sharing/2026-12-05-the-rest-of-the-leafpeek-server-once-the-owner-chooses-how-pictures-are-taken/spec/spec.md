@@ -5,11 +5,12 @@ The design of parts 3 to 7 of the server epic, brought up to date now that the o
 then held them. This spec keeps what still holds, changes what does not, and says why each time. It does not edit the
 epic's spec.
 
-The work is too large for one item. Section **Parts** splits it into nine child items, in order, each with its criteria.
+The work is too large for one item. Section **Parts** splits it into ten child items, in order, each with its criteria.
 Five choices that neither the owner nor the code settled were decided while the owner was away, with two advisors;
 section **Decisions taken without the owner** says what was chosen and what changes if the owner chooses otherwise.
-Revised on 2026-12-20 after the first review (Codex and an adversarial reviewer): the host process's messages are one
-table, the launcher is a part of its own, and every design statement has a criterion.
+Revised on 2026-12-20 after two reviews (Codex and an adversarial reviewer, each time): the host process's messages are
+one table, the launcher is a part of its own, every design statement has a criterion, and the second review's fixes are
+in place (unchanged areas, acknowledgments, the launcher's rights, the parts' order).
 
 ## Capability changes
 
@@ -30,8 +31,8 @@ New (users: players, and operators who host a server):
 Changed:
 
 - `host/process`: the host process takes a picture sent again without its bytes, a halved picture with its block start,
-  area pictures (with part 5), a checking mode that starts no plugin, display messages that it answers, and the
-  kept-picture setting (with part 8); it says which areas it needs; a player's logs hold no details of the operator's
+  area pictures (with part 6), a checking mode that starts no plugin, display messages that it answers, and the
+  kept-picture setting (with part 9); it says which areas it needs; a player's logs hold no details of the operator's
   computer.
 - `frames/areas-only` (now Missing): becomes Partial. Pushed pictures can be areas of the shared picture plus regular
   whole pictures, and the host says which areas it needs. The capture agent's half stays with milestone 4.
@@ -125,7 +126,7 @@ Three facts measured since 2026-12-05 change the epic's design most:
 3. **Halving helps by about four.** For the same pictures, averaging each 2 × 2 block (as the engine does for a
    doubled interface) gives 1.15 and 1.44 MB; the bottom 220 rows (status bar and gain messages) are 432 and 845 KB,
    and 136 and 253 KB halved. These sizes come from OpenCV's encoder (`cv2.imencode`), not Chrome's, so they compare
-   halved with whole but do not say what Chrome will send; part 5 measures with Chrome's own encoder. The script is in
+   halved with whole but do not say what Chrome will send; part 6 measures with Chrome's own encoder. The script is in
    the work notes, not the repository.
 
 ## Goals
@@ -136,12 +137,13 @@ Three facts measured since 2026-12-05 change the epic's design most:
 2. Up to 20 players at once on one server by default (an operator's setting). Each player's core and plugins are
    separate from everyone else's: they run as an operating-system user of their own, and cannot read another player's
    folder or the server's secrets.
-3. Upload aims at a home connection: **at most 5 megabits per second on average after the first 30 seconds, with the
-   interface at double size at 2560 × 1440, and the status bar, the inventory, a shop and the minimap open**, measured
-   with Chrome's own PNGs. Pictures stay lossless. At normal size the rate is measured and written down, with no
-   target. If part 5 measures double size over 5, part 5 is not accepted: its numbers go to the owner, who decides
-   what comes next (for example the follow-up item for sending only the changed parts of a picture). The target is not
-   moved. The estimate below already misses it with those panels open.
+3. Upload aims at a home connection: **at most 5 megabits per second on average over every whole minute after the first
+   30 seconds of a share, with the interface at double size at 2560 × 1440, and the status bar, the inventory, a shop
+   and the minimap open while the player uses them**, measured with Chrome's own PNGs (criterion 41 says how). Pictures
+   stay lossless. At normal size the rate is measured and written down, with no target. If part 6 measures double size
+   over 5 in any such minute, part 6 is not accepted: its numbers go to the owner, who decides what comes next (for
+   example the follow-up item for sending only the changed parts of a picture). The target is not moved. The estimate
+   below, made before skipping unchanged areas, misses it with those panels open.
 4. What a player's plugins write, their settings and plugin choices are kept between visits, and deleted with their
    account.
 5. Pictures are kept only after the player agrees, only of moments the core could not read or that the player asks to
@@ -170,7 +172,8 @@ Three facts measured since 2026-12-05 change the epic's design most:
   `2026-12-12-choose-the-font-set-at-run-time-…`, its D1 and D2: `PushInput(pictures_from=…)` and the message `B`).
 - Learning items from a browser's pictures: the item "Learn an item's name by pointing at it in a browser's pictures"
   (2026-12-18). Until it exists, a server player teaches LeafPeek nothing; see "Learned items".
-- Sending only the changed parts of a picture: a follow-up, for the owner to order if part 5 misses goal 3.
+- Sending only the changed parts of a picture (pieces smaller than a panel's area, cut wherever pixels changed): a
+  follow-up, for the owner to order if part 6 misses goal 3. Part 6 only skips a whole area that did not change.
 - What the epic's spec leaves out: payments, phones and tablets, several server machines, plugins players upload,
   milestone 4's capture agent and frame streams, chat reading, a capture program for players.
 - Other browsers than Chrome and Edge, for now: the share needs `MediaStreamTrackProcessor` for its worker, and only
@@ -290,25 +293,41 @@ service" below is that program.
 
 Framing is as today for every message: 4 bytes of length, 1 byte of kind, then the content (`process.py:1-4`). A
 **picture with a head** is: 4 bytes (big-endian) with the head's length, the head as a UTF-8 JSON object, then the PNG.
-Positions are always in pixels of the shared picture at its full size. Every `E` is answered and the process goes on;
-only what the last row names ends it.
+Positions are in pixels of the shared picture at its full size; the one exception is `W`'s `bar`, which is the status
+bar's place in the halved picture, as `_spread` takes it (`analysis.py:77-79`). Every `E` is answered and the process
+goes on; only what the last row names ends it.
+
+**What this spec settles, and what each part's spec settles.** This table settles which messages exist, what each
+carries and what a failure does. The exact layout of each field and its checks (`W`'s `areas` and `check`, the types
+in `A`'s head, `chosen`, and how a one-shot request such as `whole` is cleared and asked again) are written in the spec
+of the part that builds the message, whose criteria send malformed input. Every such layout follows these rules:
+
+- numbers are whole numbers, never fractions or text; widths, heights and intervals are above zero;
+- an area lies inside the full size it names, and on a halved share starts and ends on the block grid;
+- an object has exactly the keys its layout names;
+- a failure is an `E` naming the message's kind (`about`) and its `ask` when it had one, and the process goes on.
+
+**Answers.** Every message the session service waits on carries an `ask` number and gets exactly one answer: `D` when
+it was done (or, for a display message, when the host refused it with a reason), `E` with the same `ask` when the
+message itself was wrong. These are the asked `M`, `S`, `B` and the in `K`. Pictures and `R` carry no `ask` and get an
+answer only when they fail.
 
 | Kind | Way | Content | Checked, and what a failure does | Part |
 |---|---|---|---|---|
 | `P` | in | a PNG of the whole picture at full size (as today) | PNG signature, at most 16,000,000 pixels before unpacking, unpacks (`inputs.py:28-34`, `191-193`); `E`, dropped | today |
-| `H` | in | picture with a head: `{"full": [w, h], "start": [down, across]}` and the halved whole picture | head is an object with exactly these keys; `w`, `h` whole numbers of at least 4, `w × h` at most 16,000,000; `down`, `across` each 0 or 1; the PNG is exactly `((w − across) ÷ 2, (h − down) ÷ 2)` rounded down, as `_halved` cuts; `E`, dropped | 5 |
-| `A` | in | picture with a head: `{"full": [w, h], "x", "y", "width", "height", "start": [down, across] or null, "chosen": [down, across] or absent}` and the area | before any `P` or `H`: `E`; `full` not the last whole picture's full size: `E` and `W` asks for a whole picture; the area not inside `full`; with a `start`: it equals the last halved picture's, and `x − across`, `y − down`, `width`, `height` are even, and the PNG is `(width ÷ 2, height ÷ 2)`; without: the PNG is `(width, height)`; `chosen` only without a `start` (the check strip); `E`, dropped | 5 |
-| `R` | in | empty | hands the last picture handed to the engine (whole, halved or area) to `PushInput.submit(…, again=True)`; before any picture, or with content: `E` | 1 (areas: 5) |
+| `H` | in | picture with a head: `{"full": [w, h], "start": [down, across], "frame": n}` and the halved whole picture | `w`, `h` at least 4, `w × h` at most 16,000,000; `down`, `across` each 0 or 1; the PNG is exactly `((w − across) ÷ 2, (h − down) ÷ 2)` rounded down, as `_halved` cuts; `frame` (the kit's count of the frames it took in this share) above the last `H`'s or `A`'s; `E`, dropped | 6 |
+| `A` | in | picture with a head: which of `W`'s areas it is (`area`), `full`, its place and size, `start` or none, `chosen` or none, `frame`, and the area's pixels | before any `P` or `H`: `E`; an `area` that the last `W` did not name: `E`; `full` not the last whole picture's full size: `E` and `W` asks for a whole picture; the area not inside `full`; with a `start`: the last whole picture was an `H` with that start (the share kit sends an `H` first whenever its start changes, so anything else means that rule was broken), the area is on that block grid, and the PNG is half its width and height; without: the PNG is its width and height, and it is the check strip (with `chosen`) or the last whole picture was a `P`; `E`, dropped | 6 |
+| `R` | in | empty | hands the last observation handed to the engine (the same pixels and the same areas) to `PushInput.submit(…, again=True)`; before any picture, or with content: `E` | 1 (areas: 6) |
 | `M` | in | a display message (as today), or `{"ask": n, "message": {…}}` | plain: as today, `E` on failure, no answer on success; asked: always answered by `D`, never `E`, if `n` is a whole number from 0 to 2^53 − 1 and no other key is present, else `E` | 1 |
-| `S` | in | empty | only while checking: starts the plugins whose saved `started` is on, then the process is running; not checking (started without `--checking`, or after an `S`), or with content: `E`, nothing changes | 1 |
-| `B` | in | as the font-set item defines it (this spec recommends `{"browser": …, "surface": …}`) | as that item says; a failure is an `E` | font-set item |
-| `K` | in | `{"keep": "on" \| "off" \| "now"}` | another value or key: `E`; `now` before any picture: `E`; `now` answers with an out `K` of the picture read last | 8 |
+| `S` | in | `{"ask": n}` | only while checking: starts the plugins whose saved `started` is on, then the process is running, and answers `D` with `taken: true`; not checking (started without `--checking`, or after an `S`), or other content: `E` with the `ask`, nothing changes | 1 |
+| `B` | in | as the font-set item defines it, with an `ask` (this spec recommends `{"ask": n, "browser": …, "surface": …}` and asks that item for the `ask`) | as that item says; success is a `D`, a failure an `E` with the `ask` | font-set item |
+| `K` | in | `{"ask": n, "keep": "on" \| "off" \| "now"}` | `on` and `off` answer `D`; `now` answers with an out `K` of the picture read last; another value or key, or `now` before any picture: `E` with the `ask` | 9 |
 | `G` | in | as today, until plugin-architecture part B removes it | the session program never sends it | today |
 | `V` | out | the view as JSON (as today) | | today |
 | `E` | out | `{"problem": text, "about": kind, "ask": n}` | `about` (new) is the kind of the message it answers; `ask` only when that message had one | 1 |
-| `D` | out | `{"ask": n, "taken": true}` or `{"ask": n, "taken": false, "reason": text}` | the answer to an asked `M` | 1 |
-| `W` | out | JSON: `doubled`, `start`, `bar`, `areas`, `whole`, `whole_every`, `check`, `check_every`, `halve` (see "Sending less") | written whenever one of them changes | 5 |
-| `K` | out | picture with a head: `{"reason": text, "full": [w, h]}` and the PNG | written by a new binary write beside `Process.write`, which writes only JSON today (`process.py:143-144`) | 8 |
+| `D` | out | `{"ask": n, "taken": true}` or `{"ask": n, "taken": false, "reason": text}` | the answer to an asked `M`, `S`, `B` or in `K` (`taken: false` only for `M`) | 1 |
+| `W` | out | JSON: `doubled`, `start`, `bar`, `areas` (each with a name, a place and size, and how often it may be sent), `whole`, `whole_every`, `check`, `check_every`, `halve` (see "Sending less") | written whenever one of them changes | 6 |
+| `K` | out | picture with a head: `{"ask": n, "reason": text, "full": [w, h]}` and the PNG; `ask` only when it answers `K` `now` | written by a new binary write beside `Process.write`, which writes only JSON today (`process.py:143-144`) | 9 |
 | any | in | | ends the process with exit code 2, as today: a length of 0 or over 64 MB, input closed mid-message, an unknown kind (`process.py:53-59`, `186`) | today |
 
 ### The session service
@@ -324,10 +343,15 @@ only what the last row names ends it.
   names an account, a share or a process, so nothing a client sends can reach another account (review B6).
 - **Answers.** Each message a page sends that is not a picture or `again` carries an `ask` number from the page and
   gets exactly one answer `{ask, taken, reason}`: from the session service when it refuses (a limit, the rights table,
-  an older generation, no host process running), otherwise from the host process's `D`, sent to it as an asked `M` with
-  the session service's own number and mapped back. With no `D` within 5 seconds (a host process that ended meanwhile),
-  the answer is refused with "no answer". That is how the server's `Connection.send` resolves. A picture or `again` gets
-  no answer; an `E` about it is written to the operator's log with the account's id.
+  an older generation, no host process running), otherwise from the host process. The session service sends it on with
+  its own `ask` number (a display message as an asked `M`; Start as `S`; the browser's name and the share's kind as `B`;
+  a keep request as an in `K`) and maps the answer back: `D` with `taken: true` is taken, `D` with `taken: false` or an
+  `E` with that `ask` is refused with its reason. With no answer within 5 seconds (a host process that ended
+  meanwhile), the answer is refused with "no answer". That is how the server's `Connection.send` resolves. A picture or
+  `again` gets no answer; an `E` about it is written to the operator's log with the account's id.
+- **State changes on the answer, not on the request.** The session service changes what it keeps about a host process
+  only when the host process's `D` arrives: the gate becomes running on the `D` for `S`; keeping is on or off on the
+  `D` for `K`. On an `E` or no answer it stays as it was, and the page's request resolves refused.
 - **Starting and stopping.** The host process starts when the account's first share starts, through the launcher
   (below), as `leafpeek host-process --browser --checking <data>/accounts/<id>/` with the operator's `--plugins`
   folders, an environment holding only what it needs (no database address, password or sign-in secret), and `TZ` set
@@ -339,13 +363,15 @@ only what the last row names ends it.
   process's input, waits up to 10 seconds, and has the launcher end what is left.
 - **The gate: checking or running.** The session service keeps, beside the generation, whether the account's host
   process is checking or running.
-  - A share that starts a host process starts it checking; only that share's Start (`S`) makes it running.
+  - A share that starts a host process starts it checking; only that share's Start (`S`), once answered `D`, makes it
+    running.
   - A share that replaces another, or starts during the 60-second grace, joins the host process as it is. If it is
     checking, the new page shows the check step and its Start applies. If it is running, the new page skips the check
     step and says the plugins are already running. Going back to checking would stop the plugins, which ends a
     tracker's session on a mere page reload; so it does not.
   - A host process started again after ending on its own starts with `--checking`; if the account was running, the
-    session service sends `S` before anything else.
+    session service sends `S` before any picture, and the account is running again on its `D`. An `E` or no answer
+    counts as the host process ending on its own.
 - **Views.** The session service passes each `V` on to the account's pages and overlay, without `data` (no page reads
   it; plugin-architecture spec, "The plugin contract"). It sends one at most every 200 ms, and at most once a second
   while the view's text is over 300,000 bytes, the same rule as the local app's polling
@@ -355,20 +381,38 @@ only what the last row names ends it.
   (an IPv6 address counted by its /64, as part C counts). A message over a limit is refused with a reason; a connection
   that keeps sending over the limits for 10 seconds is closed.
 - **A client's address** is the one the reverse proxy writes in `X-Forwarded-For`, trusted only on connections that
-  come from the proxy's own address (a setting); on any other connection it is the socket's own. Without this every
-  client would look like the proxy, and "20 per address" would cap the server at 20. Part 2's plan checks that the
-  chosen proxy replaces a header the client sent rather than adding to it, or else takes the entry the proxy added.
+  come from the proxy. The Compose file gives the proxy a fixed address on a network of its own (or names a subnet that
+  only the proxy is on), and the setting names that address or subnet. On any other connection the address is the
+  socket's own, and a connection from elsewhere that carries `X-Forwarded-For` also writes an `ALERT` line with both
+  addresses (something reaches the session program around the proxy). Without this every client would look like the
+  proxy, and "20 per address" would cap the server at 20. Part 2's plan checks that the chosen proxy replaces a header
+  the client sent rather than adding to it, or else takes the entry the proxy added, and that Compose keeps the proxy's
+  address fixed across restarts.
 - **Limits on what pictures cost** (the 16 MB limit alone does not bound memory). The session service reads each
-  picture's width and height from its PNG header before passing it on, and refuses one larger than the full size the
-  share last named (part 5) or than 16,000,000 pixels (the host process's own bound, `inputs.py:25`). At most one
-  picture per account waits to be written to its host process: a newer one takes the waiting one's place, except that a
-  full-size whole picture is replaced only by another. Each host process unpacks one picture at a time
-  (`process.py:162-165`), so at most as many are unpacked at once as there are host processes, which admission bounds.
+  picture's width and height from its PNG header before passing it on, and refuses one over 16,000,000 pixels (the host
+  process's own bound, `inputs.py:25`; part 4). Once pictures carry their full size (part 6), it also refuses one
+  larger than the full size the share last named.
+- **Waiting pictures.** Pictures wait to be written to the host process in slots, one per kind, so that one kind never
+  pushes out another (part 4 has only the first):
+  - **whole**: a newer whole picture takes the waiting one's place, except that a full-size one is replaced only by
+    another full-size one;
+  - **one per area** that the last `W` named (part 6): a newer picture of the same area takes its place, and a picture
+    of an area the last `W` did not name is refused;
+  - **the check strip** (part 6).
+
+  When a halved whole picture arrives, the areas waiting from earlier frames (by their `frame`) are dropped, since it
+  holds newer pixels of them; a full-size `P`, which names no frame, drops every waiting area (an area lost this way is
+  sent again within 3 seconds, see "Sending less"). Slots are written in the order their pictures arrived. `W` names
+  at most a fixed number of areas (part 6's spec sets it), so an account holds at most that many waiting pictures plus
+  two. Each host process unpacks one picture at a time (`process.py:162-165`), so at most as many are unpacked at once
+  as there are host processes, which admission bounds.
 - **Counting** (review B7): the session service counts the bytes it receives and sends per connection and writes them
   to its log once a minute, with the pictures' count and the share's kind. Two more lines, with times to the
-  millisecond and the account's id: **"share started"** when the first picture of a generation arrives, and **"first
-  values"** when it first passes on, after that, a view whose `status_bar` is not `null` (`host.py:226`). Pictures and
-  their bytes are never written to a log or to disk, except kept pictures.
+  millisecond and the account's id: **"share started"** when the first message of a generation arrives, which the
+  share page sends as soon as the browser accepts the share (the player has chosen the window), before it takes a
+  picture; and **"first values"** when it first passes on, after that, a view whose `status_bar` is not `null`
+  (`host.py:226`). Each counting line gives the times its minute began and ended, so a minute can be placed against
+  "share started". Pictures and their bytes are never written to a log or to disk, except kept pictures.
 - **Time zone** (review, later-part list): the share page sends the browser's time zone
   (`Intl.DateTimeFormat().resolvedOptions().timeZone`); the session service checks it against the time zone names the
   container knows and passes it as `TZ`, or `UTC` when unknown. The Progression Tracker's times then are the player's
@@ -388,10 +432,22 @@ another player's settings, logs or kept pictures, or the server's secrets.
 - **Folders.** `<data>` and `<data>/accounts/` belong to the server's user and let others pass through but not list
   them (`0711`); `<data>/kept/` is `0700`. While an account runs, its folder and every folder in it belong to its pool
   user and the server's group with the group passed on to new files (`2750`, set-group-id), and its files are `0640`.
-- **The launcher** is a small program that alone may change user (it runs as root in the container, or holds only
-  `CAP_SETUID`, `CAP_SETGID`, `CAP_CHOWN`, `CAP_FOWNER` and `CAP_KILL`; part 3's plan checks which the container
-  allows). It keeps which pool user it gave to which account; the session program names only accounts. It does only
-  these, asked by the session program over a pipe:
+- **The launcher** is a small program that alone may change user. It keeps which pool user it gave to which account;
+  the session program names only accounts.
+- **How the launcher gets its rights.** The container's entrypoint runs as root. It starts the launcher as root, with
+  one end of a pipe pair, then starts Next.js and the session program as the server's user, giving the session program
+  the other end. The launcher keeps only the capabilities it needs (`CAP_SETUID`, `CAP_SETGID`, `CAP_CHOWN`,
+  `CAP_FOWNER`, `CAP_KILL`, and for walking folders a pool user closed, `CAP_DAC_OVERRIDE` and `CAP_DAC_READ_SEARCH`)
+  and drops the rest at its start. When the launcher or the session program ends, the entrypoint ends the other and the
+  container stops, so the container's restart policy starts both again and the launcher's own start cleans up.
+  - **A pool user cannot use it.** The launcher's file is `0750 root:<the server's group>`, so a pool user cannot run
+    it (and would gain nothing if it could: the rights come from being started as root). Its pipe is held only by the
+    session program, and no host process inherits it (below).
+  - **What part 3's plan must check, not assume**: that the image's entrypoint runs as root while both programs run as
+    the server's user; that the container's capability set holds the ones listed (Docker's default set is believed to,
+    but that is not checked here) and that `no-new-privileges` does not get in the way; and that a pool user can neither
+    run the launcher's file nor open its pipe through `/proc`.
+- **What the launcher does**, asked by the session program over its pipe, and nothing else:
   - **start** an account: refused for an account it already runs, and for an id that is not a well-formed account id.
     It picks a free pool user itself, one that runs nothing and owns nothing outside account folders. It walks the
     account's folder (below), giving it to that user as "Folders" says, then starts `leafpeek host-process` for it as
@@ -399,7 +455,8 @@ another player's settings, logs or kept pictures, or the server's secrets.
     given plus `HOME` and `TMPDIR` set to `home/` and `tmp/` inside the account's folder, `umask 027`, and a memory
     limit on the whole tree. It starts no other program.
   - **end** an account (refused for one it did not start): ends every process of its pool user and waits until none
-    is left; deletes the folder's `tmp/` and everything the pool user owns outside account folders (in `/tmp`,
+    is left; deletes the folder's `tmp/` and `home/` (nothing a player keeps is there: see "Kept between visits") and
+    everything the pool user owns outside account folders (in `/tmp`,
     `/var/tmp`, `/dev/shm`, and its shared memory, semaphores and message queues); walks the folder back to the
     server's user; frees the pool user.
   - at its own start: ends every pool user's processes and does end's cleaning for each (a crash part way).
@@ -409,6 +466,11 @@ another player's settings, logs or kept pictures, or the server's secrets.
   `ALERT` line for each. It runs only while no process of the folder's pool user runs (before the host process starts,
   or after all have ended), so nobody but the server's own user can change a path during the walk; walking by open
   folder is the second defence.
+- **Folders a pool user closed.** A pool user can set a folder it owns to `0000`, or make it read-only, so that its
+  owner-to-be could neither list it nor remove a link in it. The walk must still enter and clean it: with
+  `CAP_DAC_OVERRIDE` and `CAP_DAC_READ_SEARCH` it opens such a folder as root would; without them it first gives the
+  folder a mode it can use (`0700`), by name inside its open parent after a no-follow check that the name is a folder,
+  which is safe because no process of the pool user runs. Part 3's plan checks which way the container allows.
 - **What part 3's plan must check, not assume**, on the container's kernel and file system: that `O_NOFOLLOW` and
   no-follow ownership changes behave as above; that a set-group-id folder passes its group to new files and folders;
   whether `fs.protected_hardlinks` stops a pool user making a second name for another user's file; and every place a
@@ -416,7 +478,15 @@ another player's settings, logs or kept pictures, or the server's secrets.
   namespace, a private `/tmp` and `/dev/shm` per host process may replace cleaning them.
 - **The memory limit on the tree**: a control group per pool user if the container lets the launcher make one; if not,
   a limit per process (`RLIMIT_AS`) with a limit on the pool user's process count (`RLIMIT_NPROC`, which counts that
-  user's processes, so the tree). Part 3's plan checks which the container allows.
+  user's processes, so the tree). Part 3's plan checks which the container allows. What happens differs, and the
+  launcher and session service handle each:
+  - **A control group**: when the tree goes over, the kernel ends a process in it, and which one is the kernel's choice.
+    The launcher sets the group to end all its processes together (`memory.oom.group`, which part 3's plan checks), and
+    reports the end; the session service treats it as a host process that ended on its own (started again once).
+  - **`RLIMIT_AS`**: nothing is ended by the kernel. An allocation over the limit fails in the process that asked: a
+    plugin gets a `MemoryError` and may go on or end; the host process likewise. The tree can then hold up to the limit
+    times the process count, which is what `RLIMIT_NPROC` bounds. The host process's limit must leave room for a
+    picture of 16,000,000 pixels (criterion 50 measures what it uses).
 - **Kept pictures are outside the account's folder**, in `<data>/kept/<id>/`, owned by the server's user, so no
   host process can reach or rename them (the host process never writes there anyway).
 - **Logs while running**: Next.js reads `logs/` of a folder a pool user owns, as a member of the server's group. The
@@ -444,8 +514,10 @@ The page "Share the game" of the mockup `share.html` (web redesign): choose the 
   kind of share. This spec recommends one message for both: `B` with `{"browser": …, "surface": …}`, sent before the
   first picture and whenever either changes; the two items decide.
 - **Pictures.** The share kit's worker takes frames as `browser_share.html`'s does today (picture-rate item, D2): at
-  most one new picture every 500 ms, never starting one before the last was sent; while nothing changes for a second,
-  it sends "again" with no picture, and the session service sends `R`. Sending less is part 5 (below).
+  most one new picture every 500 ms, never starting one before the last was sent; while Chrome gives it no new frame
+  for a second, it sends "again" with no picture, and the session service sends `R`. That is today's rule: the worker
+  compares no pixels (`browser_share.html:68-72`, where `changed` means only that Chrome gave a new frame). Sending less,
+  and skipping areas whose pixels did not change, is part 6 (below).
 - **The check step** replaces the player-facing job of `leafpeek browser-check`: after the window is chosen, the page
   shows from the live view whether the status bar is found, the values read, the map name, and pictures a second, as the
   mockup shows. "Start" turns the share from checking to running the player's plugins. Both steps use the same host
@@ -461,7 +533,7 @@ The page "Share the game" of the mockup `share.html` (web redesign): choose the 
 - **The share ends** when the browser stops it, the window closes, the page closes, or the player presses Stop. The
   pages say which, as the mockup's "Sharing stopped" banner shows.
 
-### Sending less (part 5)
+### Sending less (part 6)
 
 The epic designed this for the capture agent (`docs/design.md:549-561`). The server needs it first.
 
@@ -474,24 +546,36 @@ The epic designed this for the capture agent (`docs/design.md:549-561`). The ser
   message table says (review S6).
 - **What the host asks for** (`W`): whether the interface is doubled (`doubled`), the engine's last block start
   (`start`) and the status bar's place as `_spread` takes it (`bar`: top and left in the halved picture, the one value
-  not in full-size pixels); the areas of the panels it found, plus a margin, on the block grid (`areas`); a whole
-  picture at full size now (`whole`: at the start, after a size change, when a panel is lost, when reading fails, when
-  `stream_lost` ended); the interval between halved whole pictures (`whole_every`, 5 seconds); the check strip and its
-  interval (`check`, `check_every`, below); and whether to halve at all (`halve`). The share kit sends only what was
-  asked, and sends a full-size whole picture on its own when the window's size changes. Panels that open later (the
-  inventory, a shop, a description) are found in the next whole picture, so they are noticed up to one interval late
-  (`docs/design.md:549-561`).
+  not in full-size pixels); the areas of the panels it found, plus a margin, on the block grid, each with a name and how
+  often it may be sent (`areas`); a whole picture at full size now (`whole`: at the start, after a size change, when a
+  panel is lost, when reading fails, when `stream_lost` ended, after a disagreement on the check strip); the interval
+  between halved whole pictures (`whole_every`, 5 seconds); the check strip and its interval (`check`, `check_every`,
+  below); and whether to halve at all (`halve`). The share kit sends only what was asked, and sends a full-size whole
+  picture on its own when the window's size changes. Panels that open later (the inventory, a shop, a description) are
+  found in the next whole picture, so they are noticed up to one interval late (`docs/design.md:549-561`).
+- **The bottom strip is narrowed** to the rows and columns the readers use there: the status bar's panel and the place
+  of the gain messages, as two areas, not the whole width of the bottom 220 rows that fact 3 measured.
 - **The browser halves, by the engine's rule where it can, and is checked where it cannot** (decision 1). For each
   picture the share kit:
-  1. applies `_scale`'s test exactly (same rows, columns, 95% and darkness rule); when it passes, the start is (0, 0)
-     and each block's top-left pixel is taken, not averaged, as the engine does (`analysis.py:174`);
+  1. applies `_scale`'s test exactly (same rows, columns, 95% and darkness rule). When it passes, the start is (0, 0),
+     and the kit halves a picture (whole or area) only if every 2 × 2 block in it repeats exactly, so that taking a
+     block's top-left pixel and averaging the block give the same pixel; otherwise it sends that picture full size. On
+     such frames the engine's readers take pixels while `interface()` averages (Problem); halving must not pick one.
+     The item `2026-12-20-the-engine-s-two-halved-pictures-agree-readers-and-interface-take-the-same-pixels-when-the-interface-is`
+     decides that, and its answer may change this rule. The game's world beside the status bar is not doubled
+     (`analysis.py:68`), so a whole picture of such a frame is likely to go full size, and such shares cost more;
   2. otherwise measures `_spread` at each of the four starts around `W`'s `bar`, by `_spread`'s rows, columns and cut
      (`analysis.py:77-85`), in whole numbers (the sum of `|4x − (a + b + c + d)|`, which orders the starts as the mean
      does when they cover the same pixels), and takes the least, the earlier in `STARTS` order on a tie;
   3. averages each 2 × 2 block per channel as `(a + b + c + d + 2) >> 2`, which equals `INTER_AREA` (`_halved`;
      rounding down does not), on the pixels it would otherwise encode (the same `drawImage` of the frame, in sRGB),
      cutting the edges as `_halved` does (the rows and columns before the start, and an odd last one); whole pictures
-     and areas are halved on the same block grid, and areas start and end on it.
+     and areas are halved on the same block grid, and areas start and end on it;
+  4. halves an area only on the start of the last whole picture it sent, and a full-size `P` has none. So when the
+     start it takes differs from the last `H`'s, or the last whole picture was a `P`, it first sends a halved whole
+     picture `H` on the new start, then the areas. If step 1 does not let it halve that whole picture, it sends the
+     areas unhalved until it can. Each change of start costs one halved whole picture; part 6's plan measures how often
+     the start changes on the owner's shares.
 
   A start named once by the host would go stale when the picture moves by a row, and the status bar would still be
   found, so nothing would say reading had failed; so the kit chooses per picture.
@@ -499,14 +583,40 @@ The epic designed this for the capture agent (`docs/design.md:549-561`). The ser
   template search stays in the engine), so it cannot drop the starts where the bar is not found, as `_doubled` does
   (`analysis.py:98-102`), and it uses the bar's place from an earlier picture. A floating-point near tie could also
   order two starts differently. So:
-  - `W` asks for a **check strip** every 30 seconds and whenever reading fails: the full-size pixels `_doubled` needs,
-    the status bar plus the 60 × 1120 pixels `_spread` measures, beginning on an even row and column so that a start
-    found in it is the picture's. The kit sends it as an unhalved `A` with `chosen`, the start it chose for that same
-    frame. The host process runs `_doubled` on the strip; if its start differs from `chosen`, `W` sets `halve` off, the
-    kit sends full-size pictures for the rest of the share, and the operator's log says so. Part 5's plan may decide
-    when to try halving again.
+  - `W` asks for a **check strip** every 30 seconds and whenever reading fails: the full-size pixels both of the
+    engine's tests need, that is `_scale`'s bottom 48 rows in the middle 1580 columns (`analysis.py:62-70`), and the
+    status bar plus the 60 × 1120 pixels `_spread` measures, beginning on an even row and column so that a start found
+    in it is the picture's. The kit sends it as an unhalved `A` with `chosen`, the start it chose for that same frame
+    (none when it sent the frame full size).
+  - The host process decides on the strip as the engine's whole path decides on a whole picture
+    (`analysis.py:173-184`): `_scale`'s test first (taking the height and evenness rules from `full`), then the status
+    bar at normal size, then `_doubled`. It is a **disagreement** when that decision's start differs from `chosen`, and
+    also when it finds none (`_doubled` returns `None`, for example when the status bar has moved outside the strip).
+  - On a disagreement, `W` sets `halve` off and asks for a full-size whole picture; the kit sends full-size pictures for
+    the rest of the share, and the operator's log says so. The engine reads that whole picture by its own path, and
+    its result, not the strip's, sets `doubled`, `start` and `bar` in `W`. Part 6's plan may decide when to try halving
+    again, only after a full-size whole picture read by the engine's path agrees with the kit's choice.
   - Reading that fails also brings a full-size whole picture, from which the engine finds its own start and `W` names
     `bar` again.
+- **Skipping areas that did not change** (new: nothing does this today; today's `again` means only that Chrome gave no
+  new frame, see "The share page"):
+  - The kit keeps, for each area `W` names, the pixels of the newest frame it sent for it, in an `A` or inside an `H`
+    (its baseline). It sends nothing for an area whose pixels in this frame, as it would send them, equal the baseline:
+    no picture and no mark.
+  - It sends in the order of the frames, except that a halved whole picture may arrive after areas of later frames
+    (it takes longer to encode). Every `H` and `A` carries its `frame`, and the host process keeps, for each area, the
+    pixels of the newest frame it got: an `H` that arrives after an area's last send, but comes from an earlier frame,
+    leaves the area's newer pixels on top in the rebuilt picture. So the host holds what the kit's baseline holds.
+  - Every area is sent again at least every 3 seconds even if it did not change, because a message can be lost on the
+    way (a waiting slot taken by a newer picture; `PushInput`'s 4 waiting pictures, `inputs.py:23`, `199-203`) and the
+    kit would otherwise never learn it.
+  - `PushInput.next` reports `stream_lost` after 3 seconds without a picture (`LOST`, `inputs.py:24`, `211-216`). While
+    Chrome gives frames but nothing changed and no whole picture is due, the kit sends nothing; so it sends "again" (and
+    the session service `R`) whenever a second passes in which it sent nothing, as today's worker does while Chrome
+    gives no frame.
+  - Every baseline resets, so the next frame sends every area, when `W`'s areas, the start or `halve` change, and when
+    a new share generation starts.
+  - `W` may set how often each area may be sent (for example the minimap once a second).
 - **What the host process does with a halved picture.** It rebuilds a full-size picture by repeating each pixel 2 × 2
   from the start (the cut edges copied from their neighbours), and hands the engine that picture with "doubled, blocks
   start at (row, column)". The engine then skips its own search (`analysis.py:173-184`) and takes the halved pixels it
@@ -514,15 +624,25 @@ The epic designed this for the capture agent (`docs/design.md:549-561`). The ser
   scale and start (`analysis.py:205`), the view and the overlay get full-size places as today, and every caller of
   `interface()` (listed under Problem) keeps working: averaging an exact 2 × 2 repeat from the start gives back the
   halved pixels unchanged (`analysis.py:134`), so nothing is halved twice. The cost is one full-size array per picture,
-  as whole pictures cost today.
-- **Reading an area picture**: the engine reads the panels whose last known place the area covers; panels outside every
-  area keep their last values and are not taken as lost; the reading rate counts only whole pictures and areas that hold
-  the status bar. `R` after an area hands that area again. The rate item's later design (its spec, "For a later item:
-  area pictures", D5) is the start for this.
+  as whole pictures cost today. After a full-size `P`, with unhalved areas, the engine is told nothing and finds its own
+  start, as today.
+- **Reading an area picture**: the host process keeps the rebuilt full-size picture (the last whole picture with every
+  area received since laid on it, the newest frame on top) and hands the engine that picture with the areas that
+  brought new pixels. The engine reads the panels whose last known place those areas cover; panels outside them keep
+  their last values and are not taken as lost. `R` hands the last observation again: the same pixels and the same
+  areas, marked `again`. The rate item's later design (its spec, "For a later item: area pictures", D5) is the start
+  for this.
+- **The reading rate** (`per_second`) counts every observation that has pixels today, `again` ones included
+  (`leafpeek/engine/loop.py:284-285`, `leafpeek/engine/reading_status.py:36-45`). With areas it counts whole pictures
+  and areas that hold the status bar; a skipped area is no observation, so it does not count; an `R` counts as `again`
+  counts today.
 - **When the interface changes size** (UI Size, or the window): a halved picture of an interface at normal size has no
   readable status bar, reading fails, and the host asks for a full-size whole picture, from which `W` is sent again.
+- **Part 6's plan starts by measuring**, before anything is built, on the owner's two kept shares (fact 1, read only):
+  how often each area is unchanged from one frame to the next, how many frames pass `_scale`'s test, and the sizes of
+  the halved pictures and areas as Chrome's own encoder writes them. Criterion 41 stays the gate.
 - **The estimate, honestly**, at double size with the status bar, the inventory, a shop and the minimap open (goal 3),
-  from OpenCV's sizes (fact 3):
+  from OpenCV's sizes (fact 3), before skipping unchanged areas and narrowing the bottom strip:
 
   | What | How often | Megabits per second |
   |---|---|---|
@@ -533,8 +653,10 @@ The epic designed this for the capture agent (`docs/design.md:549-561`). The ser
   | **in all** | | **about 9 to 12** |
 
   The panels' row assumes they cover about a quarter of the halved picture and cost what its average pixel costs; both
-  are assumptions part 5's plan measures. With only the status bar open the total is 4 to 6. So with those panels open
-  the estimate misses 5 by about two times; part 5 measures with Chrome's encoder (criterion 41).
+  are assumptions part 6's plan measures. With only the status bar open the total is 4 to 6. So with those panels open
+  the estimate misses 5 by about two times. Skipping unchanged areas saves most on panels the player is not using; the
+  gain messages, the minimap's dots and a pointer moving over a panel change often, so how much it saves is not known
+  until part 6's plan measures it (criterion 41).
 
 ### Plugin pages and settings
 
@@ -557,7 +679,7 @@ The epic designed this for the capture agent (`docs/design.md:549-561`). The ser
   files or the server's secrets, and Next.js could read both. So Next.js opens from the account's folder one name at a
   time, each without following a link (`O_NOFOLLOW`, with `O_DIRECTORY` for `logs` and `logs/plugins`, and `O_NONBLOCK`
   so a named pipe cannot block it), and reads only a regular file with one name (`fstat` after opening). Anything else
-  is left out of `/logs` and answers 404. Node has no call that opens a name inside an open folder; part 7's plan checks
+  is left out of `/logs` and answers 404. Node has no call that opens a name inside an open folder; part 8's plan checks
   a way (for example `/proc/self/fd/<folder>/<name>` on Linux) and that `O_NOFOLLOW` holds on the container's file
   system.
 - **No operator details in a player's logs** (comment of 2026-12-08): the host process writes its "started" line
@@ -571,7 +693,7 @@ The web redesign's item for the server's pages (`2026-12-15-the-server-s-pages-�
 
 - **This item builds each page working**: what it shows, what it sends and its states, from the library's existing
   components, with no look of its own. Sign-in: part 2. Share, with the check step and the share's notices: part 4.
-  Account, `/settings` and `/logs`: part 7. Kept pictures and consent: part 8.
+  Account, `/settings` and `/logs`: part 8. Kept pictures and consent: part 9.
 - **The pages item gives each page the mockups' look** afterwards, without changing what it does, and may start on a
   page once the part that builds it is done. No part here waits for it.
 
@@ -580,6 +702,9 @@ The web redesign's item for the server's pages (`2026-12-15-the-server-s-pages-�
 - Everything the host process writes is in the account's folder: `settings/`, `plugin-data/`, `logs/`, `items/`
   (`leafpeek/host/host.py:80-107`). Which plugins are on is the `started` setting of each plugin's file, so plugin
   choices are kept with no new storage.
+- **Not kept**: `home/` and `tmp/` in the account's folder (the host process's `HOME` and `TMPDIR`) are emptied each
+  time the host process ends (the launcher's end), so a plugin keeps nothing there between visits. Plugins keep their
+  data in `plugin-data/`.
 - **Learned items.** `leafpeek host-process` names no folder of learned items and has no option for it
   (`docs/design.md`, line 883), and a browser's pictures teach nothing. So a server player's inventory names only the
   items that ship with LeafPeek. The learn-by-pointing item decides where a player's near copies go; when it does, the
@@ -591,7 +716,7 @@ The web redesign's item for the server's pages (`2026-12-15-the-server-s-pages-�
 - **Disk** (review S7): once an hour the server measures each account folder; above 500 MB (setting) it writes an
   `ALERT` line for the operator and shows the player a notice. It deletes nothing of a plugin's data.
 
-### Kept pictures (part 8)
+### Kept pictures (part 9)
 
 As the epic designed them (off by default; consent text names other players' names and chat, who can see them, what
 for, and for how long; 30 days; 50 a day; owner's decisions of 2026-12-05), with these changes:
@@ -608,15 +733,16 @@ for, and for how long; 30 days; 50 a day; owner's decisions of 2026-12-05), with
   share, never an upload of the player's choosing.
 - **Time limit** (review S3): an hourly sweep, and one at start, deletes files and rows whose `taken_at` (the server's
   time when the row was written) is over 30 days old. Tested with the clock moved forward.
-- **With area pictures** (part 5), the picture kept is the last whole picture, rebuilt with the newest areas on it, so
-  it shows what was read; a halved one is kept as the host process rebuilt it.
+- **With area pictures** (part 6), the picture kept is the one the host process handed the engine last: the last whole
+  picture rebuilt with the newest areas on it, so it shows what was read; a halved one is kept as the host process
+  rebuilt it. Whichever of parts 6 and 9 is built second makes this hold.
 
 ### For operators
 
 - **Settings** are environment variables, listed with defaults in `server/.env.example`: the database, the sign-in
-  secrets, the server's public address, the proxy's address, the data folder, most players at once (20, at most the
-  pool's size), the message, picture and connection limits above, the idle-share time, kept-picture limits, the
-  folder-size warning, extra plugin folders, the host process's memory limit, the privacy notice's file, and
+  secrets, the server's public address, the proxy's address or subnet (fixed in the Compose file), the data folder, most
+  players at once (20, at most the pool's size), the message, picture and connection limits above, the idle-share
+  time, kept-picture limits, the folder-size warning, extra plugin folders, the host process's memory limit, the privacy notice's file, and
   `NEXT_TELEMETRY_DISABLED=1` (set in the image too, review S5).
 - **A full server** refuses: when the most players at once already have a host process (those in their 60-second grace
   count, review B5), a new share gets "The server is full" and no host process starts.
@@ -665,7 +791,7 @@ This item provides, and the public server item adds to without changing:
 Each part changes the documents for what it builds: `docs/design.md` sections 5.5 (sending less from a browser), 12.5
 (the server's parts) and 15 (package layout); `docs/displays.md` (the host process's messages, the server, the
 development share); `docs/compatibility.md` (the server is a new way pictures arrive; "Keeping this current");
-`README.md` (the recommended way to use LeafPeek); and a new `docs/server.md` (part 9).
+`README.md` (the recommended way to use LeafPeek); and a new `docs/server.md` (part 10).
 
 ### Answers to the review of 2026-12-05 deferred with these parts
 
@@ -673,19 +799,19 @@ The review's text is in the epic's session; its findings are summarised in the e
 
 | Finding | Answer |
 |---|---|
-| B3, upload depends on the interface size | Measured again with browser pictures (facts 1 and 3). Goal 3 names double size, the panels open and Chrome's encoder; decision 1 halves in the browser; part 5 measures both sizes (criterion 41). |
+| B3, upload depends on the interface size | Measured again with browser pictures (facts 1 and 3). Goal 3 names double size, the panels open and Chrome's encoder; decision 1 halves in the browser; part 6 measures both sizes (criterion 41). |
 | B4, one system of positions | "Sending less": full-size pixels always, the full size sent beside, halving and its start said, never a size change (criteria 38 and 39). |
-| S1, criterion 6 cannot fail | Criterion 49 has pass marks: pictures read per second and a memory ceiling, with the sending-less mix. |
+| S1, criterion 6 cannot fail | Criterion 50 has pass marks: pictures read per second and a memory ceiling, with the sending-less mix. |
 | S2, criterion 2 checked by eye | Criterion 24 starts the clock at "share started" and reads both times from the server's log; criterion 40 adds a slow upload. |
-| S3, the kept pictures' time limit | Hourly sweep and one at start; `taken_at` is the row's; tested with a moved clock (criterion 47). |
+| S3, the kept pictures' time limit | Hourly sweep and one at start; `taken_at` is the row's; tested with a moved clock (criterion 48). |
 | S4, criterion 10 two ways | No plugin page exists to check (part B); criterion 29 checks that the built pages have no `iframe` and that a page request never reaches a host process. |
 | S6, host process isolation | The message table's checks and picture limits are designed here; isolation is decision 4 (criteria 16 to 21, and 30). |
-| S7, disk limits | Per account and per disk limits for kept pictures (criterion 47); folder-size warning (criterion 46). |
-| S8, privacy | Discord `identify` only (criterion 12); `/privacy` from the start (criterion 48); backups (above). |
-| S9, upgrades | "Kept between visits", upgrades (criterion 37); account deletion stops the host first and survives a crash (criterion 44). |
+| S7, disk limits | Per account and per disk limits for kept pictures (criterion 48); folder-size warning (criterion 47). |
+| S8, privacy | Discord `identify` only (criterion 12); `/privacy` from the start (criterion 49); backups (above). |
+| S9, upgrades | "Kept between visits", upgrades (criterion 37); account deletion stops the host first and survives a crash (criterion 45). |
 | S10, part order | Parts below; each has criteria; documents change with each part. |
 | S11, overlap with milestone 4 | Area logic in the engine and `leafpeek/frames`; two images, one shared stage. |
-| Later-part list | Byte, message, picture and connection limits (criterion 31); halving (decision 1); learner and areas (it learns nothing from a browser); two programs (decision 2); time zone (criteria 2 and 23); logs never hold pictures (criterion 36). |
+| Later-part list | Byte, message, picture and connection limits (criterion 33); halving (decision 1); learner and areas (it learns nothing from a browser); two programs (decision 2); time zone (criteria 2 and 23); logs never hold pictures (criterion 36). |
 
 ## Acceptance criteria
 
@@ -701,14 +827,16 @@ Each is checked as written, by a test unless a person is named. The part that me
 3. A host process's `logs/core.log` has no Python version and no system details; its standard error has both. A
    traceback's path inside the `leafpeek` package starts at `leafpeek/`.
 4. A host process started with `--checking`, for a folder where a test plugin's saved `started` is on, reads pictures
-   and starts no plugin process (none is running, its log has no "started" line), also after a `turn` on; after `S`,
-   that plugin starts. A second `S`, and an `S` to a process started without `--checking`, are answered with `E` naming
-   `S`, and nothing else changes.
+   and starts no plugin process (none is running, its log has no "started" line), also after a `turn` on; after `S`
+   with an `ask`, that plugin starts and the `S` is answered `D` with that `ask` and `taken: true`. A second `S`, and an
+   `S` to a process started without `--checking`, are answered with `E` naming `S` and carrying its `ask`, and nothing
+   else changes.
 5. An asked `M` holding a click on a known plugin is answered `D` with its `ask` and `taken: true`; one on an unknown
    plugin, `D` with `taken: false` and the host's reason; an envelope whose `ask` is not a whole number, or that has
    another key, is answered with `E` naming `M`. A plain `M` behaves as today.
-6. Each failure the message table lists for `R`, `M` and `S` is answered with `E` and the process reads the next
-   message; a length of 0, a message cut short and an unknown kind still end it with code 2.
+6. Each failure the message table lists for `R`, `M` and `S` is answered with `E` naming the kind, and carrying the
+   `ask` when the message had one, and the process reads the next message; a length of 0, a message cut short and an
+   unknown kind still end it with code 2.
 7. `docs/displays.md`'s message table lists `R`, `S`, the asked `M`, `D` and `E`'s `about`, and `--browser` and
    `--checking` say what a server sends.
 
@@ -740,17 +868,23 @@ Each is checked as written, by a test unless a person is named. The part that me
     the session program's environment (`/proc/<pid>/environ`) and the image's server files that hold secrets: each is
     refused.
 17. The launcher refuses another program, a malformed account id, a second start for an account it runs, and an end
-    for an account it did not start; the session program cannot name a pool user. A test plugin that allocates past the
-    memory limit is ended, and the launcher reports the end to the session program. After end, no process of the pool
-    user is left (a plugin that started a child of its own included) and the folder belongs to the server's user again.
+    for an account it did not start; the session program cannot name a pool user. A pool user cannot run the launcher's
+    file (refused for lack of permission) and cannot open the launcher's or the session program's pipe through `/proc`.
+    **Memory**, by the mechanism part 3's plan chose: with a control group, a test plugin that allocates past the limit
+    ends the whole tree, and the launcher reports the end to the session program; with `RLIMIT_AS`, that plugin gets a
+    `MemoryError` (its log says so), the host process goes on reading pictures, and no process of the tree holds more
+    than the limit. After end, no process of the pool user is left (a plugin that started a child of its own included)
+    and the folder belongs to the server's user again.
 18. **Hostile links.** A test plugin leaves in its account's folder a symbolic link to `<data>/kept/`, one to a file of
-    the server's user, a folder replaced by a link to another account's folder, a named pipe, and a second name for one
-    of its own files. After end, none of them is in the folder, each has an `ALERT` line, and no file outside the folder
-    changed owner. A test that pauses the walk (a test hook) and swaps a folder for a link meanwhile also changes the
-    owner of nothing outside the folder.
+    the server's user, a folder replaced by a link to another account's folder, a named pipe, a second name for one of
+    its own files, a folder set to `0000` holding a link, and a read-only folder holding a link. After end, none of the
+    links, the pipe or the second name is in the folder, each has an `ALERT` line, both closed folders belong to the
+    server's user, and no file outside the folder changed owner. A test that pauses the walk (a test hook) and swaps a
+    folder for a link meanwhile also changes the owner of nothing outside the folder.
 19. **Leftovers.** With a pool of one user given to two accounts in turn: what the first account's test plugin wrote in
     `/tmp`, `/var/tmp`, `/dev/shm`, its `TMPDIR` and its `HOME`, and a shared-memory segment it made, are gone before the
-    second starts, and the second's `TMPDIR` and `HOME` are inside its own folder.
+    second starts (the first account's `home/` and `tmp/` are empty), and the second's `TMPDIR` and `HOME` are inside its
+    own folder.
 20. While a host process runs, a process running as the server's user reads its `logs/core.log` and a log file the host
     process made after a rotation; a process running as another pool user cannot.
 21. In the container, a test plugin in a host process cannot open a TCP connection to Postgres or to an address outside
@@ -765,8 +899,9 @@ Each is checked as written, by a test unless a person is named. The part that me
     fake `getDisplayMedia` returning `displaySurface: "monitor"` gets part A's notice on the pages. With the time zone
     `Asia/Tokyo` the host process gets `TZ=Asia/Tokyo`; with one the container does not know, `TZ=UTC`.
 24. **Live, by the owner** on the owner's Mac, game at 2560 × 1440, double size, signed in on a local server: the
-    server's log line "first values" comes at most 10 seconds after "share started"; then, for 3 kills recorded on
-    screen with the page beside the game, the page's EXP changes within 2 seconds of the game's bar (frame count).
+    server's log line "first values" comes at most 10 seconds after "share started" (written when the browser accepted
+    the share); then, for 3 kills recorded on screen with the page beside the game, the page's EXP changes within 2
+    seconds of the game's bar (frame count).
 25. Two accounts share at once, each from generated pictures of a different level: each sees only its own level. A test
     sends, on account A's connection, messages naming B's plugin, B's account id, a share number and a process number:
     B's host process receives nothing.
@@ -784,21 +919,29 @@ Each is checked as written, by a test unless a person is named. The part that me
 29. The built server's pages contain no `iframe` (a test searches the build's HTML and the page sources). A page request
     (`G`) sent on the WebSocket is refused by the rights table, and the host process receives no `G`. While the view's
     `status_bar` is `null` for 5 seconds during a share, every page shows "LeafPeek cannot see the game".
-30. A picture whose PNG header names a size larger than the share's full size, or than 16,000,000 pixels, is refused
-    with a reason and never reaches the host process. A test sends 50 pictures faster than its host process reads them:
-    the session service never holds more than one waiting picture for that account. On the share page, with a test
-    plugin saved on, the check step starts no plugin until Start.
-31. **Limits.** A WebSocket message over 16 MB, the 11th picture in a second, the 21st display message in a second, a
-    6th connection of one account and a 21st from one address are each refused with a reason; a connection that keeps
-    over a limit for 10 seconds is closed. Through the reverse proxy, two clients with different addresses are counted
-    apart, two addresses in one IPv6 /64 together, and an `X-Forwarded-For` a client sends itself is not believed.
-32. **Answers.** On the server's `Connection`, a click on a known plugin resolves taken; one on an unknown plugin resolves
+30. A picture whose PNG header names more than 16,000,000 pixels is refused with a reason and never reaches the host
+    process. A test sends 50 whole pictures faster than its host process reads them: the session service never holds
+    more than one waiting whole picture for that account. On the share page, with a test plugin saved on, the check
+    step starts no plugin until Start.
+31. **Answers.** On the server's `Connection`, a click on a known plugin resolves taken; one on an unknown plugin resolves
     refused with the host process's reason; one over a limit, or a Start from an older generation, resolves refused
     with the session service's reason; one sent while the host process is stopped by a test resolves refused within 6
-    seconds.
-33. **Views.** With a test plugin that changes its view every 50 ms, a page receives at most 5 views a second; with a view
+    seconds. A Start resolves taken only after the host process's `D`: with a test host process that holds back its
+    answer to `S`, the session service still counts the account as checking (a second page joining it shows the check
+    step) until the `D` arrives; with one that answers `S` with an `E`, the Start resolves refused with its reason and
+    the account stays checking. The browser's name and kind of share (`B`) get an answer the same way.
+32. **Views.** With a test plugin that changes its view every 50 ms, a page receives at most 5 views a second; with a view
     over 300,000 bytes, at most 1 a second; with a view that does not change, none after the first; no view sent has a
     `data` field.
+
+**Limits, the record of shares and stopping** [part 5]
+
+33. **Limits.** A WebSocket message over 16 MB, the 11th picture in a second, the 21st display message in a second, a
+    6th connection of one account and a 21st from one address are each refused with a reason; a connection that keeps
+    over a limit for 10 seconds is closed. Through the reverse proxy, two clients with different addresses are counted
+    apart, two addresses in one IPv6 /64 together, and an `X-Forwarded-For` a client sends itself is not believed. A
+    connection that reaches the session program from an address other than the proxy's, carrying `X-Forwarded-For`, is
+    counted by its socket's address and writes an `ALERT` line.
 34. **Idle shares.** With the idle time set to its least and a share whose pictures show no status bar, the share is
     ended with the idle sentence, its record says idle, and a new share of another account is admitted in its place;
     with the setting at 0, it is not ended.
@@ -806,101 +949,124 @@ Each is checked as written, by a test unless a person is named. The part that me
     the server, crashed) is caused by a test and leaves a row with that reason and both times. Ending a share through
     the channel from Next.js shows its reason on every page of the account within 5 seconds and stops the share.
 36. **Counting.** With a share running for a little over a minute (the clock moved in the test), the log has a counting
-    line per connection with bytes, pictures and the share's kind, and one "share started" and one "first values" line
-    with times. No log or file outside `<data>/kept/` contains a PNG's signature.
+    line per connection with bytes, pictures, the share's kind and the times its minute began and ended, and one "share
+    started" line, written before the first picture arrives, and one "first values" line, with times. No log or file
+    outside `<data>/kept/` contains a PNG's signature.
 37. **Stopping for an upgrade.** With two host processes running, one with a test plugin that saves when asked to stop
     and one with a plugin that ignores stopping, stopping the session program saves the first plugin's data, and no
     process of either pool user is left 10 seconds later.
 
-**Sending less** [part 5]
+**Sending less** [part 6]
 
 38. Python tests: an area outside the full size it names, or off the block grid of a halved share, is refused with `E`;
     each other failure the message table lists for `H` and `A` (a malformed head, a PNG of another size than it claims,
     a halved picture not half its full size, a start other than 0 or 1, an area before any whole picture, an area of
-    another full size) is answered with `E` naming its kind and the process goes on; `R` after a halved picture or an
-    area hands it again marked `again`; a halved whole picture is never taken as a window size change (the view's
-    `picture` keeps the full size); panels outside the areas keep their values; `W` asks for a whole picture at the
-    start, after a size change, after a panel is lost and when reading fails.
+    another full size, an area `W` did not name, an area with a start after a `P`) is answered with `E` naming its kind
+    and the process goes on; `R` after a halved picture or an area hands it again marked `again`; a halved whole picture
+    is never taken as a window size change (the view's `picture` keeps the full size); panels outside the areas keep
+    their values; `W` asks for a whole picture at the start, after a size change, after a panel is lost and when reading
+    fails. The session service refuses a picture larger than the full size the share last named, and a test sending
+    many areas, a halved whole picture and a check strip faster than the host process reads them sees each kind and
+    each area keep its own waiting slot: no `H` or check strip is pushed out by an area.
 39. **Halving is exact, and a difference is caught.** On generated doubled frames, including ones whose blocks start one
     row lower than the last and ones that pass `_scale`'s test, the share kit (run in Chrome by Playwright) and the
     engine choose the same start and give the same interface pixels; the engine fed the kit's halved picture with its
     start gives the same readings, the same `ReadArea`s (in full-size pixels) and the same `Frame.start` as when fed the
-    full-size picture; and every `interface()` caller listed under Problem gets the same pixels both ways (on frames
-    that pass `_scale`, those whose blocks all repeat exactly). On a frame where the two choose differently (generated
-    so that the least spread falls on a start where the status bar is not found, or, if part 5's plan shows none can be
-    generated, the kit made to choose another start by a test option), the next check strip turns `halve` off, and from
-    then on the readings equal the engine's on full-size pictures.
+    full-size picture; and every `interface()` caller listed under Problem gets the same pixels both ways. On the frames
+    whose start moved, the kit sends an `H` on the new start before their areas, and the host process answers no `E`
+    to any of them. A frame that passes `_scale`'s test with a block that does not repeat exactly is sent full size,
+    never halved. On a frame where the two choose differently (generated so that the least spread falls on a start
+    where the status bar is not found, or, if part 6's plan shows none can be generated, the kit made to choose another
+    start by a test option), and on a check strip in which `_doubled` finds nothing (the status bar moved out of it), the
+    host process turns `halve` off and asks for a full-size whole picture, and from then on the readings equal the
+    engine's on full-size pictures.
 40. **A slow upload**: with the share page's upload held to 5 megabits per second, a Playwright test sharing generated
-    2560 × 1440 double-size pictures sees "first values" in the server's log at most 10 seconds after "share started",
-    and, after the first 30 seconds, a level change drawn in the pictures on the page within 2 seconds. Part 5's plan
-    must check whether Chrome's own throttling holds back WebSocket messages; if not, the test limits the rate at a
-    proxy of its own.
-41. **Live, by the owner**, criterion 24's session lasting 10 minutes, with Chrome's own PNGs, standing in a shop with
-    the status bar, the inventory, the shop and the minimap open throughout: the server's per-minute log shows the
-    megabits per second received in every whole minute after the first, at double size and then at normal size. Both
-    are written in `docs/server.md`. Double size passes at 5 or less in every such minute. If it does not, part 5 is not
-    accepted: its report gives the numbers to the owner, who decides what comes next.
+    2560 × 1440 double-size pictures, padded with noise outside the interface's panels so that each is at least 4.7 MB
+    as PNG, sees "first values" in the server's log at most 10 seconds after "share started" (written when the fake
+    share was accepted, before the first picture), and, after the first 30 seconds, a level change drawn in the pictures
+    on the page within 2 seconds. Part 6's plan must check whether Chrome's own throttling holds back WebSocket messages;
+    if not, the test limits the rate at a proxy of its own.
+41. **Live, by the owner**, criterion 24's session lasting 10 minutes, with Chrome's own PNGs, at double size: the owner
+    stands in a shop with the status bar, the inventory, the shop and the minimap open, and for the whole 10 minutes
+    buys and sells, moving the pointer over the panels. The server's counting lines give the megabits per second
+    received in every whole minute that begins at least 30 seconds after "share started". The same is then done at
+    normal size. Both are written in `docs/server.md`. Double size passes at 5 or less in every such minute. If it does
+    not, part 6 is not accepted: its report gives the numbers to the owner, who decides what comes next.
+42. **Areas that did not change.** With the share kit in Chrome (Playwright) and a host process, on generated frames in
+    which Chrome gives a new frame each time but only the inventory changes: no `A` is sent for the other areas except
+    once every 3 seconds each; the kit sends "again" whenever a second passes with nothing sent, and in 30 seconds the
+    engine never reports `stream_lost`; after `W` changes its areas, the start or `halve`, and after a new share
+    generation, every area is sent with the next frame; an area `W` gives a rate of once a second is sent at most once a
+    second; when a panel closes, its area is sent and `W` asks for a whole picture. In Python, an `H` whose `frame` is
+    older than an area's last `A` leaves that area's pixels from the `A` in the rebuilt picture, and the reading rate
+    does not count skipped areas.
 
-**The development share on the share kit** [part 6]
+**The development share on the share kit** [part 7]
 
-42. `leafpeek/tools/browser_share.html` and `leafpeek/tools/browser_check.html` are gone; `leafpeek browser-share`
+43. `leafpeek/tools/browser_share.html` and `leafpeek/tools/browser_check.html` are gone; `leafpeek browser-share`
     serves a React page from `web/local-app`'s build; no source in `web/local-app` calls `getDisplayMedia` or
     `MediaStreamTrackProcessor` except through the share kit (a test searches the sources).
-43. A Playwright test with a fake `getDisplayMedia` of generated double-size pictures shares through `browser-share`;
+44. A Playwright test with a fake `getDisplayMedia` of generated double-size pictures shares through `browser-share`;
     `browser-app` reads the level, and `browser-share`'s log shows halved pictures and areas after the first whole one.
     `leafpeek browser-check --shared` still prints its reading of the same share.
 
-**Kept between visits, settings and logs** [part 7]
+**Kept between visits, settings and logs** [part 8]
 
-44. A player starts and stops a tracker session, turns the Debugger off, signs out and in again: the session is listed
+45. A player starts and stops a tracker session, turns the Debugger off, signs out and in again: the session is listed
     and the Debugger is off. Deleting the account ends its host process first (a test sees its whole tree exit before
     the folder goes), removes its folders (checked on disk) and every row (checked in the database), and closes its
     pages. A test stops the server after the host process ended and before the folder was removed: meanwhile sign-in and
     WebSockets for that account are refused, and after the restart the folder and rows are gone.
-45. `/logs` lists only the account's own logs; `/logs/../x`, `/logs/%2e%2e`, and another account's log name answer 404;
+46. `/logs` lists only the account's own logs; `/logs/../x`, `/logs/%2e%2e`, and another account's log name answer 404;
     `/logs/core` shows the last 500 lines and downloads the whole file, also while the host process runs as its pool
     user. With a running host process's test plugin making `logs/core.log` a symbolic link to another account's log,
     `logs/plugins` a link to another account's `logs/`, `logs/pipe.log` a named pipe, and `logs/two.log` a second name
     of another file: none is listed, each answers 404 within a second, and no other account's text is shown.
     `/settings/<owner>` opens that owner's settings.
-46. With the folder-size warning at 1 MB and an account folder over it, the hourly measure (run by the test) writes an
+47. With the folder-size warning at 1 MB and an account folder over it, the hourly measure (run by the test) writes an
     `ALERT` line and the account's pages show the notice; nothing in the folder is deleted.
 
-**Kept pictures** [part 8]
+**Kept pictures** [part 9]
 
-47. Without consent, after a session with reading failures, `<data>/kept/<id>/` does not exist or is empty. With
+48. Without consent, after a session with reading failures, `<data>/kept/<id>/` does not exist or is empty. With
     consent, a covered status bar for 5 seconds adds one picture to the list within 10 seconds; Keep this moment adds
     one; deleting one removes its file and row; turning consent off removes all; the 51st in a day, the 201st in all,
     and any with the disk under its floor are not kept and the page says why; with the clock moved 31 days ahead, the
-    hourly sweep deletes them. Python tests: an in `K` with another value or key, and `K` `now` before any picture, are
-    answered with `E` naming `K`; an out `K` is a picture with a head whose PNG unpacks to the picture read last.
+    hourly sweep deletes them. Python tests: an in `K` `on` or `off` is answered `D` with its `ask`; an in `K` with
+    another value or key, and `K` `now` before any picture, are answered with `E` naming `K` and carrying its `ask`; an
+    out `K` answering `now` carries that `ask` and is a picture with a head whose PNG unpacks to the picture read last.
 
-**For operators** [part 9]
+**For operators** [part 10]
 
-48. `/privacy` with no file set names each thing stored that "For operators" lists, that shared pictures are dropped
+49. `/privacy` with no file set names each thing stored that "For operators" lists, that shared pictures are dropped
     after reading, the kept pictures' 30 days and the backup advice, and how to delete the account; with a file set it
     shows that file; the sign-in page links it.
-49. On the machine named in `docs/server.md`, a script feeds 20 host processes from browser pictures at the share's
+50. On the machine named in `docs/server.md`, a script feeds 20 host processes from browser pictures at the share's
     pace and mix (halved whole pictures and areas) for 10 minutes: every host process reads at least 95% of the
     pictures it is sent, each tree stays under the host memory limit, and the totals are written in `docs/server.md`.
-50. **By the owner**: on a computer without the repository's development tools, following `docs/server.md` with `docker
+51. **By the owner**: on a computer without the repository's development tools, following `docs/server.md` with `docker
     compose up` starts a server where Discord sign-in and criterion 24 work, reached at its HTTPS address.
-51. `.venv/bin/pytest`, `npm test`, `leafpeek check-rules leafpeek/` and `tcw validate` pass. `docs/design.md`,
+52. `.venv/bin/pytest`, `npm test`, `leafpeek check-rules leafpeek/` and `tcw validate` pass. `docs/design.md`,
     `docs/displays.md`, `docs/compatibility.md` and `README.md` describe the server as built.
 
 ## Risks
 
 - **Upload over real home connections.** The estimate with the inventory, a shop and the minimap open is about twice
-  goal 3's 5 megabits per second, so part 5 is likely to miss it and the owner to be asked for the changed-parts
-  follow-up. Criterion 41 is measured on the owner's network; uploads vary. A share that cannot keep the pace lowers it
+  goal 3's 5 megabits per second, so part 6 is likely to miss it and the owner to be asked for the changed-parts
+  follow-up. Skipping unchanged areas may close part of the gap; how much is measured first (part 6's plan). Shares
+  whose frames pass `_scale`'s test send their whole pictures full size (halving step 1), which costs more again.
+  Criterion 41 is measured on the owner's network; uploads vary. A share that cannot keep the pace lowers it
   on its own (the worker never starts a picture before the last was sent), so the risk is late values, not a broken
   share. Panels that open later are found up to 5 seconds late.
-- **The first picture is full size.** At 5 megabits per second a 5 MB whole picture takes about 8 seconds, close to
-  goal 1's 10. If criterion 40 fails on it, part 5's plan may send the bottom strip at full size first (enough to find
-  the status bar, its size and the block start) and the rest halved.
+- **The first picture is full size.** At 5 megabits per second a 5 MB whole picture takes about 8 seconds, and goal
+  1's 10 seconds count from the moment the player chose the window, so it is close. If criterion 40 fails on it, part
+  6's plan may send the bottom strip at full size first (enough to find the status bar, its size and the block start)
+  and the rest halved.
 - **Halving that differs from the engine's** would change readings silently. Criterion 39 runs both on the same frames,
   the check strip catches a difference within 30 seconds, and the share kit's halving is reviewed by a person with the
   rest of the kit. Until a difference is caught, up to 30 seconds of readings may come from another start.
+- **Areas the host process does not hold.** A skipped area is right only while the host holds what the kit last sent;
+  a message lost on the way breaks that until the area's next send, at most 3 seconds later (criterion 42).
 - **Chrome changes.** The share relies on `MediaStreamTrackProcessor` in a worker and on `displaySurface`; a Chrome
   change could stop it. The share page's check step shows it at once.
 - **A browser on Windows sharing a window of another size than the game**, or a share shrunk by Chrome: part A's
@@ -929,49 +1095,61 @@ Each is checked as written, by a test unless a person is named. The part that me
 
 ## Parts
 
-The plan makes each part a child item, in this order. Each is built and tested on its own. "Blocked by" names items
-outside this one.
+The plan makes each part a child item, in this order. Each is built and tested on its own. "Blocked by" names the parts
+and the items outside this one that must be done first.
 
-1. **The host process for a server** (Python only). `R`; `--checking` and `S`; the asked `M` and `D`; `E`'s `about`;
-   the player's logs without operator details; honouring `TZ`; `docs/displays.md`. Criteria 1 to 7. Blocked by nothing.
+1. **The host process for a server** (Python only). `R`; `--checking` and `S`; the asked `M`, `D` and the `ask` on
+   `S`; `E`'s `about`; the player's logs without operator details; honouring `TZ`; `docs/displays.md`. Criteria 1 to 7.
+   Blocked by nothing.
 2. **The server's skeleton.** `server/` in the workspace; Next.js and the session program from one image; sign-in with
    Discord through Better Auth (if part 2's plan confirms it), and the sign-in page; Postgres, `pg` and the locked
    migration step; the session program's WebSocket that refuses what criterion 10 names and closes revoked sessions;
-   the channel from Next.js; the container image, the Compose file with the reverse proxy, `.env.example`;
-   `web/next-check` removed. Criteria 8 to 15. Adds dependencies (owner's review). Blocked by nothing now that
-   decisions 2 and 3 are taken.
-3. **The launcher and the pool of host users** (decision 4). The pool in the image; the folders' modes; the launcher's
-   start, end and recovery, walking without following links, cleaning a pool user's leftovers; the memory limit on the
-   tree; the network denied. Tested by starting host processes through the launcher directly, before any share exists.
-   Criteria 16 to 21. Adds the launcher (person's review) and perhaps system packages (owner's review). Blocked by
-   parts 1 and 2.
-4. **Sharing and the plugin pages.** The share kit and the share page (whole pictures at two a second, again, the
-   check step); the session service's host processes through the launcher, admission, replacement with generations and
-   the gate, grace, restart once, answers, the limits on messages, connections and addresses and on what pictures cost,
-   views, the time zone's check, the idle end, the record of shares, ending from the server, counting and its log
-   lines, stopping for an upgrade; the library's pages over the WebSocket; "LeafPeek cannot see the game". Criteria 22
-   to 37. Blocked by part 3. Part 4 (sharing) is blocked by the font-set item and plugin-architecture part A, and the
-   font-set item decides `B`'s fields together with part A. Works on a local network; part 5 makes it fit the internet.
-5. **Sending less.** Areas, whole pictures and halved pictures in the engine and `leafpeek/frames`; the host process's
-   `H`, `A` and `W` and the check strip; the share kit halves, finds the start and sends what is asked. Criteria 38 to 41.
-6. **The development share on the share kit.** browser-share's page rebuilt as a React page in `web/local-app` on the
-   share kit; its protocol extended for halving, areas and `W`; browser-check's page removed. Criteria 42 and 43.
-7. **Kept between visits, settings and logs.** Account folders, durable account deletion, the account page,
+   the channel from Next.js; the container image, the Compose file with the reverse proxy at a fixed address,
+   `.env.example`; `web/next-check` removed. Criteria 8 to 15. Adds dependencies (owner's review). Blocked by nothing
+   now that decisions 2 and 3 are taken.
+3. **The launcher and the pool of host users** (decision 4). The pool in the image; the entrypoint that starts the
+   launcher as root; the folders' modes; the launcher's start, end and recovery, walking without following links
+   (closed folders included), cleaning a pool user's leftovers; the memory limit on the tree; the network denied.
+   Tested by starting host processes through the launcher directly, before any share exists. Criteria 16 to 21. Adds
+   the launcher (person's review) and perhaps system packages (owner's review). Blocked by parts 1 and 2.
+4. **Sharing and the plugin pages.** The share kit and the share page (whole pictures at two a second, again, the check
+   step); the session service's host processes through the launcher, admission, replacement with generations and the
+   gate, grace, restart once, answers, the size bound and the whole picture's waiting slot, views, the time zone's
+   check; the library's pages over the WebSocket; "LeafPeek cannot see the game". Criteria 22 to 32. Blocked by part 3,
+   the font-set item and plugin-architecture part A (the font-set item decides `B`'s fields together with part A).
+   Works on a local network; part 6 makes it fit the internet.
+5. **Limits, the record of shares and stopping.** The limits on messages, connections and addresses (with the proxy's
+   `ALERT`); the idle end; the record of shares; ending a share from the server; counting and its log lines; stopping
+   for an upgrade. Criteria 33 to 37. Blocked by part 4.
+6. **Sending less.** Areas, whole pictures and halved pictures in the engine and `leafpeek/frames`; the host process's
+   `H`, `A` and `W`, the rebuilt picture and the check strip; the session service's slot per area; the share kit
+   halves, finds the start, skips unchanged areas and sends what is asked. Its plan starts with the measurements in
+   "Sending less". Criteria 38 to 42. Blocked by part 4 for the share kit and the session service; **its Python half**
+   (the engine, `leafpeek/frames` and the host process's messages, criterion 38 and the Python checks of 39 and 42)
+   needs only part 1 and can be built beside parts 2 to 4. Not blocked by the item
+   `2026-12-20-the-engine-s-two-halved-pictures-agree-readers-and-interface-take-the-same-pixels-when-the-interface-is`,
+   whose answer may change step 1 of halving. A miss of criterion 41 stops it there and goes to the owner.
+7. **The development share on the share kit.** browser-share's page rebuilt as a React page in `web/local-app` on the
+   share kit; its protocol extended for halving, areas and `W`; browser-check's page removed. Criteria 43 and 44.
+   Blocked by part 6 (the kit's halving and areas).
+8. **Kept between visits, settings and logs.** Account folders, durable account deletion, the account page,
    `/settings` and `/logs` with logs opened without following links, the folder-size warning, upgrades written down.
-   Criteria 44 to 46.
-8. **Kept pictures.** Consent, `K` both ways, the list, deleting, limits and sweeps. Criterion 47.
-9. **For operators.** `docs/server.md` (running, settings, the pool and the launcher, backups, upgrades, duties,
-   privacy), `/privacy` and its default notice, the 20-player measurement, the self-hosting check, the design
-   documents. Criteria 48 to 51.
+   Criteria 45 to 47. Blocked by part 4.
+9. **Kept pictures.** Consent, `K` both ways with its answers, the list, deleting, limits and sweeps. Criterion 48.
+   Blocked by part 8 (account deletion removes kept pictures).
+10. **For operators.** `docs/server.md` (running, settings, the pool and the launcher, backups, upgrades, duties,
+    privacy), `/privacy` and its default notice, the 20-player measurement, the self-hosting check, the design
+    documents. Criteria 49 to 52. Blocked by parts 5 to 9 (criterion 50 feeds halved pictures and areas; the documents
+    describe every part).
 
 Outside this item:
 
 - **Plugin-architecture part C** (pairing and the overlay) can start after part 4, which gives it the WebSocket and the
-  pages over it, and can finish only after part 7, which builds the `/settings` and `/logs` its Configure and Open logs
+  pages over it, and can finish only after part 8, which builds the `/settings` and `/logs` its Configure and Open logs
   open.
 - **The server's pages item** gives each page its look after the part that builds it (see "The server's pages and the
   pages item"); nothing here waits for it.
-- **The public server item** needs parts 8 and 9 (kept pictures; the privacy notice and `docs/server.md`) and the
+- **The public server item** needs parts 9 and 10 (kept pictures; the privacy notice and `docs/server.md`) and the
   server's pages item.
 
 ## Decisions taken without the owner
@@ -987,7 +1165,7 @@ is found by the browser per picture, not named once by the host, because a stale
 browser's rule cannot equal the engine's, a full-size check strip catches the difference. Codex: halving works only if
 the colours, block start, edges and rounding equal the engine's exactly; measure with Chrome's PNGs; 4 to 6 does not
 meet 5. The other advisor: halving, but the browser picks the start per picture, with `(a+b+c+d+2)>>2` rounding and the
-engine told the start. **If the owner chooses full-size areas or slower whole pictures instead**: part 5 drops halving
+engine told the start. **If the owner chooses full-size areas or slower whole pictures instead**: part 6 drops halving
 and criterion 39, and goal 3 becomes "measured and written down", so the public server must expect players with fast
 uploads only.
 
@@ -1015,11 +1193,17 @@ stay.
 **5. Development pages: browser-check's page goes, browser-share's is rebuilt on the share kit.** The owner decided "no
 plain HTML pages", and two copies of the picture-taking code would both need a person's review while only one could
 halve. Codex: remove browser-check's page, keep `--shared`, make browser-share's page React. The other advisor: the
-same, with the React page on the share kit in `web/local-app`. **If the owner keeps `browser_share.html`**: part 6
+same, with the React page on the share kit in `web/local-app`. **If the owner keeps `browser_share.html`**: part 7
 goes, and the development pair cannot test halving or areas.
 
 Eight more defects the advisors raised were accepted and are in the design above: checking starts no plugin
 (criteria 4 and 30); share generations (27); revoked sessions close their connections (11); limits on what pictures cost
-(30); durable account deletion (44); a slow-upload check (40); fact 3's encoder (goal 3, criterion 41); halved pictures
+(30); durable account deletion (45); a slow-upload check (40); fact 3's encoder (goal 3, criterion 41); halved pictures
 in full-size positions (39). The first review of this spec (2026-12-20) added the message table, answers, the gate on
-replacement and restart, the check strip, the launcher's part, and criteria 5, 6, 15, 18 to 20 and 31 to 37.
+replacement and restart, the check strip, the launcher's part, and criteria 5, 6, 15, 18 to 20 and 31 to 37 (numbered
+as now).
+
+Reviews of this spec: two rounds on 2026-12-20, each by Codex and an adversarial reviewer. By the orchestrator's
+decision, the review stops there: the exact layout of each message's fields is left to the spec of the part that
+builds it, within the rules in "The host process's messages", and the orchestrator checked the second round's fixes
+against the spec itself, without a third full review.
