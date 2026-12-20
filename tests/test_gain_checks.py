@@ -77,6 +77,37 @@ def test_a_name_whose_beginning_is_lost_is_not_read_as_a_shorter_one(ground, tru
     assert newest(on_two_grounds(f"{shorter} x1 earned. ({category})", "", **ground)) == (shorter, 1)  # alone on that ground it is read
 
 
+WINDOW = (70, 35, 25)  # the colour of a see-through window of the game; about 30% of what is behind it shows through
+
+
+def under_a_window(text, columns, through=0.3, strength=0.93, ground="dark"):
+    """The line with a window over its first `columns` columns and everything left of them."""
+    picture = write(background(ground), 0, text, WHITE, strength).astype(float)
+    end = WIDTH - font().advance(text) + columns
+    picture[TOP - 1:, :end] = picture[TOP - 1:, :end] * through + np.array(WINDOW) * (1 - through)
+    return np.round(picture).astype(np.uint8)
+
+
+LOST = [("Maple Leaf", "Leaf", "Etc"), ("Blue Snail Shell", "Snail Shell", "Etc"), ("Green Apple", "Apple", "Use")]
+
+
+@pytest.mark.parametrize("strength", [0.93, 0.75, 0.6])
+@pytest.mark.parametrize("true, shorter, category", LOST)
+def test_a_name_whose_beginning_is_under_a_see_through_window_is_not_read_as_a_shorter_one(true, shorter, category, strength):
+    """The window ends at each column of the name. Where it ends in the space before the shorter name, that one is all there is in ink's colour."""
+    assert items.known(true, category) and items.known(shorter, category)
+    text = f"{true} x1 earned. ({category})"
+    seen = {newest(under_a_window(text, columns, strength=strength)) for columns in range(1, font().advance(true))} - {None}
+    assert {name for name, _ in seen if items.known(name, category)} <= {true}  # a scrap such as "eaf" is no item, so it is never counted
+
+
+@pytest.mark.parametrize("through", [0.3, 0.0])
+@pytest.mark.parametrize("longer, name, category", LOST)
+def test_a_short_name_beside_a_window_is_read(longer, name, category, through):
+    """Nothing of the longer name shows through, so it is not there."""
+    assert newest(under_a_window(f"{name} x1 earned. ({category})", 0, through)) == (name, 1)
+
+
 @pytest.mark.parametrize("true, hidden, left_over", [("Rudolph Sl...", "Rudolph ", "Sl..."), ("Mint Snow C...", "Mint Snow ", "C...")])
 def test_a_shortened_name_narrower_than_the_game_cuts_it_is_not_read(true, hidden, left_over):
     assert items.known(left_over, "Equip") and font().advance(left_over) < gain_messages.SHORT[0]
