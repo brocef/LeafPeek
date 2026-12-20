@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
+from typing import NamedTuple
 
 import cv2
 import numpy as np
@@ -70,6 +71,41 @@ def restored(area: np.ndarray, colours: Iterable[tuple[object, int]], light: flo
         colour = np.asarray(colour, np.int16)
         fits = (np.abs(bright - colour.astype(np.float32) @ LIGHT) <= light) & (np.abs(seen - colour).max(axis=-1) <= limit)
         out[fits] = np.broadcast_to(colour, area.shape)[fits].astype(area.dtype)
+    return out
+
+
+LIGHT_MAC = np.array([0.0722, 0.7152, 0.2126], np.float32)  # BT.709's, as Chrome on a Mac sends it
+SENDERS = (LIGHT, LIGHT_MAC)
+
+
+class Ink(NamedTuple):
+    """A text's colour, and how far from it a browser's pixel may be."""
+
+    colour: tuple[int, int, int]
+    light: float  # in brightness
+    channel: int  # in the channel that is farthest off
+    redder: bool = False  # whether the pixel must also have more red than blue, for a red or orange ink on a ground that is always blue
+
+
+def light_off(area: np.ndarray, colour: tuple[int, int, int], sender: np.ndarray | None = None) -> np.ndarray:
+    """How far each pixel is from a colour in brightness, by this sender's weights (`LIGHT` or `LIGHT_MAC`), or with None by those that fit
+    the pixel better, where it is not known which system sent the picture."""
+    off = area.astype(np.float32) - np.array(colour, np.float32)
+    return np.min([np.abs(off @ weights) for weights in (SENDERS if sender is None else (sender,))], axis=0)
+
+
+def in_inks(area: np.ndarray, inks: Sequence[Ink], sender: np.ndarray | None = None) -> np.ndarray:
+    """A copy of `area` in exact colours, as `restored` gives, for inks whose limits differ: each pixel takes the colour of the ink that it
+    fits and is nearest to in its farthest channel, and `NO_COLOUR` when it fits none."""
+    seen, out = area.astype(np.int16), np.empty_like(area)
+    out[:] = NO_COLOUR
+    nearest = np.full(area.shape[:2], 256, np.int16)
+    for ink in inks:
+        channel = np.abs(seen - np.array(ink.colour, np.int16)).max(axis=-1)
+        fits = (channel <= ink.channel) & (channel < nearest) & (light_off(area, ink.colour, sender) <= ink.light)
+        if ink.redder:
+            fits &= seen[..., 2] > seen[..., 0]
+        out[fits], nearest[fits] = ink.colour, channel[fits]
     return out
 
 

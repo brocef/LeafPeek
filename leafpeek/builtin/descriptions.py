@@ -2,6 +2,7 @@
 
 The background is dark but see-through, so only pixels that have exactly a text's colour count. Names and values are smoothed: of those letters, only the fully covered pixels are compared.
 An equipment description whose dot the pointer covers (near the screen's bottom edge the game moves the box up, under the pointer) is found by its white line, its jobs row and its first stat's mark; the whole reading is then covered, and nothing is read from it.
+A browser's pictures have no exact colours. At double size the same rules read a copy of the box in exact colours (`_in_exact_colours`), and the dot and the line are looked for in near ones.
 """
 
 from __future__ import annotations
@@ -12,11 +13,14 @@ from dataclasses import dataclass
 from functools import cache
 from typing import Any
 
+import cv2
 import numpy as np
 
-from leafpeek.builtin import player_shop, shop
+from leafpeek.builtin import player_shop, pointer, shop
 from leafpeek.builtin.gain_messages import font, with_capital_i
+from leafpeek.engine import colours
 from leafpeek.engine.analysis import corner, interface
+from leafpeek.engine.colours import Ink
 from leafpeek.engine.find import Finder, _packed
 from leafpeek.engine.glyphs import Font, Glyph, columns, overlaid, per_set
 from leafpeek import extend
@@ -33,6 +37,9 @@ CAN, CANNOT = (0, 102, 255), (85, 102, 119)  # the jobs that can wear it, and th
 DOT_AT = (3, 2)
 NAME, WIDTH, GAP = 9, 224, 12  # where the name begins, the width of a description of equipment, and the empty columns that end a name
 NAME_HEIGHT = 13  # the rows of the bold name letters, in every font set
+# The column of a box's border that shows what is behind it, in a box of equipment and in another item's, which is wider. The border is
+# this column between two of the box's colour, and a name can end right against it ("Overall Armor LUK Scroll: Intermediate").
+SEE_THROUGH = (228, 280)
 BESIDE, OWNER = 238, 24  # how far apart two descriptions are, and how much lower a name is below the owner's
 LINE = range(112, 190)  # rows in which the white line can be, below "Untradable" and the like
 REQUIREMENTS, ROW, NUMBER = ("level", "str", "dex", "int", "luk", "fame"), (-96, 12), (142, 165)  # rows above the line, and where the numbers are
@@ -92,10 +99,12 @@ class EquipmentNumbers:
     at_edge: bool  # as `Description.at_edge`; also True when neither the name nor the stats say where the box ends
 
 
+DOT_SHAPE = np.array([[abs(x - 2) + abs(y - 2) <= 2 for x in range(5)] for y in range(5)])
+
+
 @cache
 def _dot() -> Finder:
-    shape = np.array([[abs(x - 2) + abs(y - 2) <= 2 for x in range(5)] for y in range(5)])
-    return Finder(np.where(shape[..., None], DOT, 0).astype(np.uint8), shape)
+    return Finder(np.where(DOT_SHAPE[..., None], DOT, 0).astype(np.uint8), DOT_SHAPE)
 
 
 @per_set
@@ -142,9 +151,17 @@ def _plain(ink: np.ndarray) -> str:
 
 
 def _first_line(area: np.ndarray, colour: tuple[int, int, int], height: int) -> np.ndarray | None:
-    """The name's ink in this colour, from where the name begins to the first `GAP` empty columns; None when there is none
-    near its beginning."""
+    """The name's ink in this colour, from where the name begins to the first `GAP` empty columns, or to the box's border where that
+    shows something of this colour behind the box; None when there is none near its beginning.
+
+    The border is known by a single column of the colour from top to bottom, at one of its two places. No letter fills a column, and
+    neither does the pointer's hand over the border, whose white has a dark outline: such a name stays unread."""
     ink = _is(area[:height, NAME:], colour)
+    for column in SEE_THROUGH:
+        border = ink[:, column - NAME:column - NAME + 2]
+        if border.shape[1] and border[:, 0].all() and not border[:, 1:].any():
+            ink = ink[:, :column - NAME]
+            break
     filled = np.flatnonzero(ink.any(axis=0))
     if not len(filled) or filled[0] > GAP:
         return None
@@ -504,6 +521,130 @@ def _white_line_boxes(pixels: np.ndarray) -> list[tuple[int, int]] | None:
     return [(int(x), int(y)) for x, y in zip(xs, ys)]
 
 
+# --- A browser's pictures at double size (work item
+# 2026-12-19-item-descriptions-read-them-from-a-browser-s-screen-sharing-at-double-size). The ink is not see-through and brightness is
+# sent for every pixel, so a tight limit there tells ink from ground; the colour is shared with the neighbours and can be far off. The
+# limits were measured on 338 descriptions shared by Chrome on Windows, and on recorded ones sent as both systems send them.
+N_WHITE, N_CREAM, N_ORANGE, N_MORE = Ink(WHITE, 9, 60), Ink(CREAM, 4, 55), Ink(ORANGE, 3, 170), Ink(MORE, 3, 55)
+N_GREY, N_CAN, N_CANNOT = Ink(NOT_NEEDED, 3, 38), Ink(CAN, 3, 140, redder=True), Ink(CANNOT, 3, 38)
+# For finding a box whose dot is covered, where missing one is the danger (the worn item beside it would be read for it) and one too many
+# only reads nothing: as far off as these inks were at any start, over the most colourful ground. The box lets no ground be as bright.
+N_LINE, N_ANY_CAN, N_ANY_CANNOT = Ink(WHITE, 14, 60), Ink(CAN, 3, 170), Ink(CANNOT, 3, 85)
+RED_CHANNEL = (105, 142, 170)  # how far red may be off: in a picture lined up with the browser's blocks, a row or a column off, and both
+RED_LIGHT = 3
+SENDER_LIGHT = 2.5  # how near a job's orange is to its brightness by the sender's own weights; by the other system's it is farther
+N_DOT = Ink(DOT, 4, 110)
+DOT_BLUER = 30  # how much more blue than red each pixel of the dot has at least
+AROUND_DOT, FEWEST_AROUND = 12, 9  # of the 12 pixels beside the dot in its 5 x 5, how many are at least that far from it in brightness
+DOT_MARGIN, DOT_TINT = (6, 90), 0.3  # the rows below the dot in which the box's left margin must have its tint, and the least part of them
+NEAR_TINT = 6  # how much wider `TINTED` is for a browser's picture, where the box's margin and its edge are looked for
+
+
+def _in_exact_colours(box: np.ndarray, off: int) -> np.ndarray:
+    """A browser's picture of a description (from its name's top and its left edge) in the game's exact colours, for the rules that read
+    LeafPeek's own capture. Each part takes only the colours that the game draws there, and everything else becomes `NO_COLOUR`,
+    which those rules take for a cover. `off`: in how many directions the picture begins off the browser's blocks (0 to 2)."""
+    out = np.empty_like(box)
+    out[:] = colours.NO_COLOUR
+    out[:NAME_HEIGHT] = colours.in_inks(box[:NAME_HEIGHT], (N_ORANGE, N_WHITE))
+    if box.shape[0] <= LINE.start or box.shape[1] < WIDTH:
+        return out
+    lines = np.flatnonzero(_is(colours.in_inks(box[LINE.start:LINE.stop, :WIDTH], (N_LINE,)), WHITE).all(axis=1))
+    if not len(lines):
+        return out
+    line = LINE.start + int(lines[0])
+    sender = _sender(box[line + JOB_ROWS[0]:line + JOB_ROWS[1], :WIDTH])
+    not_met, less = (Ink(colour, RED_LIGHT, RED_CHANNEL[off], redder=True) for colour in (NOT_MET, LESS))
+
+    def part(rows: slice, across: slice, *inks: Ink) -> np.ndarray:
+        out[rows, across] = colours.in_inks(box[rows, across], inks, sender)
+        return out[rows, across]
+
+    out[line, :WIDTH] = WHITE
+    part(slice(line + ROW[0], line + ROW[0] + ROW[1] * len(REQUIREMENTS)), slice(*NUMBER), N_WHITE, N_GREY, not_met)
+    part(slice(line + JOB_ROWS[0], line + JOB_ROWS[1]), slice(WIDTH), N_CAN, N_CANNOT)
+    part(slice(line + STATS, None), slice(8), N_CAN)
+    for top in _stat_tops(out)[1]:
+        stat = part(slice(top, top + HEIGHT), slice(8, WIDTH), N_WHITE, N_CREAM, N_MORE, less)
+        # The edges of the bold white value are half see-through and look like MORE. A change stands only after its "(" in cream.
+        white, cream = (np.flatnonzero(_is(stat, colour).any(axis=0)) for colour in (WHITE, CREAM))
+        after = cream[cream > white[-1]] if len(white) else cream[:0]
+        before = stat[:, :after[0] if len(after) else None]
+        before[_is(before, MORE, LESS)] = colours.NO_COLOUR
+    return out
+
+
+def _sender(jobs: np.ndarray) -> np.ndarray | None:
+    """Which system's weights of brightness fit the orange in a description's jobs row; None when neither fits more of it."""
+    near = (np.abs(jobs.astype(np.int16) - np.array(CAN, np.int16)).max(axis=-1) <= N_CAN.channel) & (jobs[..., 2] > jobs[..., 0])
+    here = jobs[near][None]
+    fits = [int((colours.light_off(here, CAN, weights) <= SENDER_LIGHT).sum()) for weights in colours.SENDERS]
+    return None if fits[0] == fits[1] else colours.SENDERS[int(fits[1] > fits[0])]
+
+
+def _light(pixels: np.ndarray) -> np.ndarray:
+    """Each pixel's brightness by both systems' weights, to the nearest whole number. The two searches over a whole picture share it."""
+    return cv2.transform(pixels, np.array(colours.SENDERS))
+
+
+def _near_dots(pixels: np.ndarray, light: np.ndarray) -> list[tuple[int, int]]:
+    """Where a description's dot is, by near colours. Whole numbers over the picture rule out nearly every place (with a margin of 1 for
+    their rounding); the few that are left are looked at exactly, with what is around them: no pixel beside the dot has its
+    brightness, and the box's own colour runs down its left margin."""
+    low, high = (np.clip(np.array(DOT) + sign * N_DOT.channel, 0, 255).tolist() for sign in (-1, 1))
+    may_be = cv2.inRange(pixels, tuple(low), tuple(high))
+    for n, weights in enumerate(colours.SENDERS):
+        middle = float(np.array(DOT) @ weights)
+        fits = cv2.inRange(light[..., n], middle - N_DOT.light - 1, middle + N_DOT.light + 1)
+        either = fits if n == 0 else cv2.bitwise_or(either, fits)
+    may_be = cv2.erode(cv2.bitwise_and(may_be, either), DOT_SHAPE.astype(np.uint8), borderType=cv2.BORDER_CONSTANT, borderValue=0) > 0
+    # Two places side by side are no dots: the shape of one covers 4 of the 12 pixels beside the other. So an even area, such as a sky of
+    # the dot's colour, is gone at once.
+    alone = may_be.copy()
+    alone[:, 1:] &= ~may_be[:, :-1]
+    alone[:, :-1] &= ~may_be[:, 1:]
+    ys, xs = (at - 2 for at in np.nonzero(alone))
+    # A box has a margin left of its dot, and a name that the picture cuts is not read.
+    inside = (xs >= DOT_AT[0]) & (ys >= DOT_AT[1]) & (ys - DOT_AT[1] + NAME_HEIGHT <= pixels.shape[0])
+    ys, xs = ys[inside], xs[inside]
+    around = pixels[ys[:, None, None] + np.arange(5)[:, None], xs[:, None, None] + np.arange(5)]
+    off, bluer = colours.light_off(around, DOT), around[..., 0].astype(np.int16) - around[..., 2]
+    fits = (off[:, DOT_SHAPE] <= N_DOT.light).all(axis=1) & (bluer[:, DOT_SHAPE] >= DOT_BLUER).all(axis=1)
+    fits &= (off[:, ~DOT_SHAPE] >= AROUND_DOT).sum(axis=1) >= FEWEST_AROUND
+    return [(x, y) for x, y in zip(xs[fits].tolist(), ys[fits].tolist())
+            if _tinted(pixels[y + DOT_MARGIN[0]:y + DOT_MARGIN[1], x - DOT_AT[0]:x - DOT_AT[0] + 2], NEAR_TINT).mean() >= DOT_TINT]
+
+
+def _near_line_boxes(pixels: np.ndarray, light: np.ndarray) -> list[tuple[int, int]] | None:
+    """`_white_line_boxes` by near colours. A line of `WIDTH` pixels crosses two neighbours of the columns that stand half as far apart, so
+    only rows that are white in two such neighbours are looked at, and not those that are white just above both, as inside a white window."""
+    height, width = pixels.shape[:2]
+    half = WIDTH // 2
+    columns = np.concatenate([np.zeros((1, len(range(0, width, half))), bool), (light[:, ::half] >= 255 - N_LINE.light - 1).any(axis=-1)])
+    here, above = columns[1:, :-1] & columns[1:, 1:], columns[:-1, :-1] & columns[:-1, 1:]
+    rows = np.flatnonzero((here & ~above).any(axis=1))
+    rows = rows[(rows >= -JOB_ROWS[0]) & (rows + STATS + MARK[0] < height)]
+    white = np.zeros((len(rows), width + 2), np.int32)  # with a column that is not white at either end
+    white[:, 1:-1] = _is(colours.in_inks(pixels[rows], (N_LINE,)), WHITE)
+    before = np.cumsum(white, axis=1)  # how many white pixels each row has up to each column
+    run = (before[:, WIDTH:-1] - before[:, :-WIDTH - 1] == WIDTH) & (white[:, :-WIDTH - 1] == 0) & (white[:, WIDTH + 1:] == 0)
+    places = [(int(x), int(rows[n])) for n, x in np.argwhere(run)]
+    places = [(x, y) for x, y in places if _is(colours.in_inks(pixels[y + STATS + MARK[0]:y + STATS + MARK[0] + 1, x + MARK[1]:x + MARK[2]], (N_ANY_CAN,)), CAN).all()]
+    if len(places) > MOST_PLACES:
+        return None
+    boxes = []
+    for x, y in places:  # each job must show ink, but which of its two colours need not be certain, as it is not read
+        jobs = _is(colours.in_inks(pixels[y + JOB_ROWS[0]:y + JOB_ROWS[1], x:x + WIDTH], (N_ANY_CAN, N_ANY_CANNOT)), CAN, CANNOT)
+        if all(jobs[:, a:b].any() for a, b in JOBS.values()):
+            boxes.append((x, y))
+    return None if len(boxes) > MOST_BOXES else boxes
+
+
+def _dots(area: np.ndarray) -> list[tuple[int, int]]:
+    """Where the dots of the descriptions are, from left to right."""
+    return sorted(_near_dots(area, _light(area)) if extend.from_browser() else _dot().places(area))
+
+
 def _has_its_dot(x: int, y: int, dots: list[tuple[int, int]]) -> bool:
     """Whether one of the dots found is the one of the box whose white line begins at (x, y)."""
     return any(dx - DOT_AT[0] == x and y - (dy - DOT_AT[1]) in LINE for dx, dy in dots)
@@ -516,7 +657,8 @@ def _line_left(pixels: np.ndarray, x: int, y: int) -> bool:
     pointer or below the picture's edge, while the worn item's box beside them still shows its dot."""
     if x < 1:
         return False
-    rows = _is(pixels[max(0, y + LINE.start - OWNER):y + LINE.stop, x - 1:x + WIDTH + 1], WHITE)
+    rows = pixels[max(0, y + LINE.start - OWNER):y + LINE.stop, x - 1:x + WIDTH + 1]
+    rows = _is(colours.in_inks(rows, (N_LINE,)) if extend.from_browser() else rows, WHITE)
     return bool((rows[:, 1:-1].all(axis=1) & ~rows[:, 0] & ~rows[:, -1]).any())
 
 
@@ -525,8 +667,11 @@ class DescriptionPanel(PanelDefinition):
     areas = {"window": AreaSpec(0, 0, 480, 380, cut=True)}
 
     def locate(self, pixels: np.ndarray) -> PanelPlace | Reading:
-        found = _dot().places(pixels)
-        boxes = _white_line_boxes(pixels)
+        if extend.from_browser():
+            light = _light(pixels)
+            found, boxes = _near_dots(pixels, light), _near_line_boxes(pixels, light)
+        else:
+            found, boxes = _dot().places(pixels), _white_line_boxes(pixels)
         if boxes is None or any(not _has_its_dot(x, y, found) for x, y in boxes):  # a box whose dot the pointer covers, or a search that gave up
             return Reading.none("covered")
         if not found:
@@ -556,9 +701,14 @@ class DescriptionReader(Reader):
     name, panel, area, produces = "descriptions", "descriptions", "window", ("descriptions", "equipment_numbers")
 
     def read(self, area: np.ndarray) -> dict[str, Reading]:
-        boxes = []
-        for x, y in sorted(_dot().places(area)):
+        boxes, browser = [], extend.from_browser()
+        frame = extend._frame()
+        if browser and (frame is None or frame.start is None):  # the interface at its normal size, where nothing was measured
+            return {name: Reading.none("unreadable") for name in self.produces}
+        for x, y in _dots(area):
             one = area[y - DOT_AT[1]:, x - DOT_AT[0]:]
+            if browser:
+                one = _in_exact_colours(one, sum(frame.start))
             boxes.append((x, y, _name(one), _equipment_lines(one)))
         numbers = Reading.of(tuple(_numbers(area, *box) for box in boxes))
         if any(name is None for _, _, name, _ in boxes):
@@ -591,6 +741,11 @@ TINTED = ((50, 136), (0, 92), (0, 90))  # the box's colours: blue, green and red
 # ended 1 column from the right edge (a Mac recording) and 5 rows above the bottom (the owner's task picture
 # win-fonts-descriptions-10, with the mouse's hand on the box's corner), so the margin is wider than either.
 EDGE = 8
+# How far above a box's end the row near its foot is taken. The box ends with 2 rows of its border, and the rows 3 to 5 above its end were
+# free of text in all 281 descriptions of the owner's recordings (2026-12-19). The lowest box there goes 102 rows below the name's top.
+FOOT = 4
+# The width of a description's box: 230 for equipment, 282 for another item (the recordings, and 338 descriptions shared from Windows).
+NARROWEST = 230
 # Why a name line is not paired: the two points the mouse can be on (`hovered_points`) give different texts, or one gives none,
 # so the row depends on whether the box has the line naming the item's owner, which is not read (work item
 # 2026-12-14-descriptions-pairing-a-description-with-its-shop-row-for-letter-learning-name-line-is-24-rows-off-when-the).
@@ -607,8 +762,8 @@ def hovered_points(description: Description) -> tuple[tuple[int, int], tuple[int
     return (x, y), (x, y - OWNER)
 
 
-def _tinted(pixels: np.ndarray) -> np.ndarray:
-    return np.all([(pixels[..., i] >= low) & (pixels[..., i] <= high) for i, (low, high) in enumerate(TINTED)], axis=0)
+def _tinted(pixels: np.ndarray, wider: int = 0) -> np.ndarray:
+    return np.all([(pixels[..., i] >= low - wider) & (pixels[..., i] <= high + wider) for i, (low, high) in enumerate(TINTED)], axis=0)
 
 
 def _box_end(tinted: np.ndarray) -> int:
@@ -626,6 +781,12 @@ def _box_touches_edge(picture: np.ndarray, x: int, y: int, after: int | None = N
     recording, frame 624), never over both. Scenery that happens to have the box's colours makes the box look larger, so a box
     is taken to touch the edge rather than wrongly not to.
 
+    The pointer's hand can also cut the row at the name short. No box is narrower than `NARROWEST`, and with the stats read
+    (`after` is then the white line's end) the box is exactly that wide. Otherwise the right edge is measured a second time, along
+    a row near the box's foot, which has no text either and is too far down for the same hand. It counts only where the box's
+    colour also stands above it, from below such a hand down to that row: scenery beside the foot is seldom that tall.
+    Where no margin shows a box as tall as boxes are (a light line behind the box can break them all), it is taken to touch the edge.
+
     The descriptions reader's own area begins at the name's top, so it has no row above the name: there `after`, the first
     column right of what was read (the white line's end, or the name's), is given, and the right edge is where the colour
     ends along the name's top row from that column on, where only the box's margin is. The area also begins at the box's
@@ -633,14 +794,30 @@ def _box_touches_edge(picture: np.ndarray, x: int, y: int, after: int | None = N
     left margin is measured 3 and 2 left of the dot instead, the area's first two columns, which on the edge-guard frames hold
     the box's tint from its top to its bottom as the outer columns do."""
     height, width = picture.shape[:2]
+    wider = NEAR_TINT if extend.from_browser() else 0
+
+    def end(line: np.ndarray) -> int:
+        return _box_end(_tinted(line, wider))
+
+    begins = x - DOT_AT[0]
     if after is None:
-        right = x + _box_end(_tinted(picture[max(0, y - 3), x:]))
+        first = x + end(picture[max(0, y - 3), x:])
         left = (x - 6, x - 4)
     else:
-        right = after + _box_end(_tinted(picture[y - DOT_AT[1], after:]))
-        left = (x - 6, x - 4) if x - 6 >= 0 else (x - DOT_AT[0], x - DOT_AT[0] + 1)
-    margins = [c for c in (*left, right - 6, right - 4) if 0 <= c < width]
-    bottom = max(y + _box_end(_tinted(picture[y:, c])) for c in margins)
+        first = after + end(picture[y - DOT_AT[1], after:])
+        left = (x - 6, x - 4) if x - 6 >= 0 else (begins, begins + 1)
+    ends = [max(first, begins + NARROWEST)]
+    known = after == begins + WIDTH  # the stats are read
+    foot, below_hand = max([y + end(picture[y:, c]) for c in left if c >= 0], default=y) - FOOT, y + pointer.SIZE
+    if not known and foot >= below_hand + FOOT:
+        second = x + end(picture[foot, x:])
+        beside = picture[below_hand:foot + 1, min(second - 4, width - 1)][::-1]  # from the foot up
+        if second > ends[0] and end(beside) >= len(beside) - 1:  # its last pixel may be the one without the tint
+            ends.append(second)
+    margins = [c for c in (*left, *(right - n for right in ends for n in (6, 4))) if 0 <= c < width]
+    right, bottom = max(ends), max(y + end(picture[y:, c]) for c in margins)
+    if not known and bottom - FOOT < below_hand + FOOT:
+        return True
     return right >= width - EDGE or bottom >= height - EDGE
 
 

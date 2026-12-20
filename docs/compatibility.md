@@ -136,9 +136,9 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Status bar | Supported | | [status bar][cap-bar] |
 | Inventory | Supported | | [inventory][cap-inventory] |
 | NPC shops | Supported | Checked on one shop. | [shops][cap-shops] |
-| Player shops | Supported | | [player shops][cap-player-shops] |
-| Item names in descriptions | Supported | Only names whose letters are learned. | [item descriptions][cap-descriptions] |
-| Equipment stats in descriptions | Supported | Only descriptions whose stat letters are learned: 19 of the 51 different ones seen in player shops on 2026-12-19 (hats, gloves, capes, and some tops, bottoms and spears). Not yet: outfits, shields, shoes, most weapons, and a piece with "(+N)" after its name. The stats and remaining slots alone (`equipment_numbers`) need neither the name nor the words: they read in 27 of the 28 descriptions kept in the repository. Not yet: a bow's, whose "Knockback Chance" has a "%". | [item descriptions][cap-descriptions], [Windows stat letters][w-type-words] |
+| Player shops | Supported | A title with a sign LeafPeek has no picture of, such as "[" or "?", is not read. | [player shops][cap-player-shops] |
+| Item names in descriptions | Supported | Only names whose letters are learned. An improved item's "(+N)" is read for 1, 2, 3, 4, 6 and 7; with any other N the whole name stays unread. | [item descriptions][cap-descriptions], [the "(+N)" on Windows][w-plus-n] |
+| Equipment stats in descriptions | Supported | Only descriptions whose stat letters are learned: 19 of the 51 different ones seen in player shops on 2026-12-19 (hats, gloves, capes, and some tops, bottoms and spears). Not yet: outfits, shields, shoes and most weapons, and a piece whose "(+N)" is not one of 1, 2, 3, 4, 6 and 7. The stats and remaining slots alone (`equipment_numbers`) need neither the name nor the words: they read in 27 of the 28 descriptions kept in the repository. Not yet: a bow's, whose "Knockback Chance" has a "%". | [item descriptions][cap-descriptions], [Windows stat letters][w-type-words] |
 | EXP, meso and item messages | Supported | Shown in one recording: every EXP and meso message and 20 of 22 item messages are read. | [gain messages][cap-gains] |
 | Map name from the minimap | Supported | Only titles whose letters are learned. | [minimap][cap-minimap] |
 
@@ -151,7 +151,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | The web page: sidebar, Overview, plugin pages and Settings | Untested | Not yet opened on Windows; waits for the Windows session's qa. | [plugins' web page][cap-web-page] |
 | Scrolling a card with the wheel | Untested | Windows gives the wheel to the window with the keyboard focus, the game; whether it ever gives the overlay's window one over a scrolling card is measured at the Development panel item's qa. Up and Down scroll the card either way. | [overlay][cap-overlay], [design.md][design] (5.3a) |
 | Overlay over exclusive full screen | Not supported | The overlay is not shown over it. The game's own full screen is borderless, so this matters only if a game version offers exclusive full screen. | [overlay][cap-overlay], [design.md][design] (5.3a) |
-| Market Analyzer's verdict on a scrolled item | Untested | The descriptions that read in full so far are unscrolled ones. The stats of some scrolled ones read, but not their names, which end in an orange "(+N)". | [Market Analyzer][cap-market], [Windows stat letters][w-type-words] |
+| Market Analyzer's verdict on a scrolled item | Untested | The names of scrolled pieces read since 2026-12-19, for "(+1)", "(+2)", "(+3)", "(+4)", "(+6)" and "(+7)". Two different scrolled pieces have read in full so far (Dark Pilfer and Gold Arbion); the others' stats read too, but not yet their Type or speed. A test gives a verdict on a kept picture of Gold Arbion (+2); it has not been tried in play. | [Market Analyzer][cap-market], [the "(+N)" on Windows][w-plus-n] |
 | Progression Tracker sessions | Untested | | [Progression Tracker][cap-tracker] |
 
 ## Linux
@@ -197,8 +197,8 @@ more). **1× interface**: the interface at its normal size.
 | Inventory | Not supported | Supported | `browser-app` also names the items that `leafpeek run` learned on the same computer. Items on cooldown are named too, as far as simulated pictures show; none was recorded from a real browser yet ([task][task-cooldown]). Items are named also when the picture starts a row or a column off the browser's blocks of colour; one real picture a row off shows it, and a column off only simulated pictures do. | [inventory][cap-inventory], [test_browser_recordings.py][t-browser], [test_inventory.py][t-inventory], [test_browser_cooldown.py][t-cooldown], [normal size][b-normal-shops] |
 | NPC shops | Not supported | Supported | The row selected in the shop's own list, whose text is white, is left unread. | [shops][cap-shops], [normal size][b-normal-shops] |
 | Player shops | Not supported | Untested | Read in recorded windows sent as Chrome on a Mac sends them; no real picture of one from Chrome on a Mac was seen yet. | [player shops][cap-player-shops], [test_player_shop_browser.py][t-shop-browser] |
-| Item names in descriptions | Untested | Untested | | [item descriptions][cap-descriptions] |
-| Equipment stats in descriptions | Untested | Untested | | [item descriptions][cap-descriptions] |
+| Item names in descriptions | Not supported | Untested | Read in recorded descriptions sent as Chrome on a Mac sends them; no real one from Chrome on a Mac was seen yet. | [item descriptions][cap-descriptions], [test_descriptions_browser.py][t-descriptions-browser] |
+| Equipment stats in descriptions | Not supported | Untested | As the names above. | [item descriptions][cap-descriptions], [test_descriptions_browser.py][t-descriptions-browser] |
 | EXP, meso and item messages | Untested | Untested | | [gain messages][cap-gains] |
 | Map name from the minimap | Not supported | Not supported | | [minimap][cap-minimap], [map name from a browser][b-map] |
 
@@ -209,6 +209,8 @@ Untested from Chrome on Windows.
 |---|---|---|---|---|
 | EXP, meso and item messages | Untested | Supported | Measured on 240 pictures from Chrome 159 at 2560 × 1440. Read: most EXP and meso lines, but none in which a digit could be another one (an 8 that looks like a 3); an item line only when its count up to 999 is clear and only one known item fits it, and none was read wrongly. The share sends about two pictures a second, and a message stays readable there for about a second; at one a second some came and went between two pictures ([picture rate][b-rate]). | [gain messages][cap-gains], [from a browser][b-gains] |
 | Player shops | Not supported | Supported | Measured on 495 pictures from Chrome 159 at 2560 × 1440, all lined up with the browser's blocks of colour; a start a row or a column off rests on simulated pictures. Read: 1,700 of 2,493 rows, 468 titles and 470 sellers, none of them wrongly; nearly all the rows left unread were under the pointer or a description. The scroll bar's place was read in 303 of them, and a list too short to scroll was known in 115 more. | [player shops][cap-player-shops], [test_player_shop_browser.py][t-shop-browser], [from a browser][b-player-shops] |
+| Item names in descriptions | Not supported | Supported | Measured on 338 descriptions in pictures from Chrome 159 at 2560 × 1440. 310 names read, none wrongly. An improved item's "(+N)" is read for 1, 2, 3, 4, 6 and 7, as in LeafPeek's own capture: 66 of the 83 such names. Not read: 15 with "(+5)" or "(+10)", 10 with a "-" or a "q", which the windows letters lack, and 3 partly under the pointer. A name on two lines is not read. | [item descriptions][cap-descriptions], [from a browser][b-descriptions], [the "(+N)" on Windows][w-plus-n], [test_descriptions_browser.py][t-descriptions-browser] |
+| Equipment stats in descriptions | Not supported | Supported | In the same pictures the stats, remaining enhancements, requirements and jobs of 200 of about 205 pieces read, none wrongly. For 22 of them the name does not read: then `equipment_numbers` gives the stats and enhancements, and `descriptions` gives nothing. 116 lack the word after Type or Attack Speed. A stat with a "%" does not read. | [item descriptions][cap-descriptions], [from a browser][b-descriptions], [test_descriptions_browser.py][t-descriptions-browser] |
 
 ### Learning items, the overlay and plugins
 
@@ -217,7 +219,7 @@ Untested from Chrome on Windows.
 | Learning items' pictures | Not supported | Not supported | Items learned by `leafpeek run` on the same computer are used at 2×. | [learned items][cap-learned] |
 | Overlay on the game | Not supported | Not supported | | [overlay][cap-overlay], [browser share][cap-share] |
 | Market Analyzer's record of player shops and their prices | Not supported | Supported | With player shops as above: measured from Chrome on Windows, from a Mac only in simulated pictures. | [Market Analyzer][cap-market], [from a browser][b-player-shops] |
-| Market Analyzer's verdict on a scrolled item | Not supported | Untested | It needs a player shop and the description's equipment stats, which are untested from a browser. | [Market Analyzer][cap-market] |
+| Market Analyzer's verdict on a scrolled item | Not supported | Untested | It would have appeared in none of the 495 pictures from Chrome on Windows, though scrolled items' names now read for "(+1)", "(+2)", "(+3)", "(+4)", "(+6)" and "(+7)". Mostly no one row of the shop was certain: the description or the pointer covered it, or the mouse was on no row. The mouse also has to rest on one row for two pictures. Two scrolled items did so: one's Type did not read, and the other's shop had a seller whose name did not. Expect it seldom. | [Market Analyzer][cap-market], [from a browser][b-descriptions], [the "(+N)" on Windows][w-plus-n] |
 | Progression Tracker sessions | Untested | Untested | | [Progression Tracker][cap-tracker] |
 
 ## Other picture sources
@@ -233,7 +235,7 @@ Untested from Chrome on Windows.
 1. Windows in a window (not full screen), and at 125% or 150% display scaling: the owner's checks were planned and not run.
 2. Chrome, Edge and Firefox on Windows sharing the game: most players of a public server would arrive this way.
 3. Firefox, Safari and Edge on a Mac, with `leafpeek browser-check`.
-4. Item descriptions and gain messages from a browser's pictures.
+4. Item descriptions shared from Chrome on a Mac, and gain messages from there.
 5. An 800 × 600 window in play, and UI Size Ideal taller than 1440.
 6. macOS before 26, and Windows 10.
 7. A Progression Tracker session on Windows.
@@ -255,6 +257,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [t-browser]: ../tests/test_browser_recordings.py
 [t-browser-names]: ../tests/test_browser_names.py
 [t-shop-browser]: ../tests/test_player_shop_browser.py
+[t-descriptions-browser]: ../tests/test_descriptions_browser.py
 [t-inventory]: ../tests/test_inventory.py
 [t-cooldown]: ../tests/test_browser_cooldown.py
 [task-cooldown]: ../tasks/cooldown-browser.yaml
@@ -291,10 +294,12 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [w-platform]: work/2026-12-01-milestone-6-windows/2026-12-12-windows-platform-layer-find-the-game-window-capture-it-with-windows-graphics-capture-and-the-rules-check-s
 [w-agent]: work/2026-12-01-milestone-6-windows/2026-12-12-a-capture-agent-on-windows-feeds-an-engine-on-another-computer
 [w-type-words]: work/2026-12-01-milestone-6-windows/2026-12-19-windows-learn-the-missing-words-after-type-and-attack-speed-so-that-more-equipment-descriptions-read-in-full
+[w-plus-n]: work/2026-12-01-milestone-6-windows/2026-12-19-windows-read-the-n-behind-an-improved-item-s-name-so-that-scrolled-pieces-get-their-name
 [b-double]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-05-read-double-size-interface-pictures-from-a-browser-s-screen-sharing
 [b-namejob]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-05-tell-a-covered-job-or-name-from-a-browser-s-colour-noise
 [b-normal-shops]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-06-read-the-inventory-and-shops-from-a-browser-s-screen-sharing-at-normal-size
 [b-gains]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-18-gain-messages-from-a-browser-s-pictures-most-exp-and-meso-lines-and-every-item-line-go-unread-so-the
+[b-descriptions]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-19-item-descriptions-read-them-from-a-browser-s-screen-sharing-at-double-size
 [b-player-shops]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-19-player-shops-read-them-from-a-browser-s-screen-sharing-at-double-size
 [b-rate]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-18-the-browser-share-sends-pictures-often-enough-that-a-gain-message-is-not-missed-between-two-of-them
 [b-letters]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-18-with-font-set-auto-pictures-shared-from-a-browser-on-windows-are-read-with-windows-letters-as-the-share

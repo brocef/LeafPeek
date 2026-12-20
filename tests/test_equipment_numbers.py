@@ -49,6 +49,16 @@ def corner(crop):
     return x - d.DOT_AT[0], y - d.DOT_AT[1]
 
 
+def nameless(crop):
+    """The crop's frame with the end of its name covered, so that the name does not read."""
+    pixels = frame(crop)
+    x, y = corner(crop)
+    name = pixels[y:y + d.NAME_HEIGHT, x + d.NAME:x + d.WIDTH]
+    end = int(np.flatnonzero(name.any(axis=(0, 2)))[-1]) + 1
+    name[:, end - 8:end] = 0
+    return pixels
+
+
 def line_tops(crop):
     """The top row, in the frame, of each stat line of the crop's description."""
     x, y = corner(crop)
@@ -76,11 +86,19 @@ def test_a_stat_whose_number_holds_an_unlearned_letter_gives_no_numbers():
 
 
 def test_a_description_without_a_readable_name_gives_its_numbers_and_no_name():
-    crop = CROPS_BY_NAME["Gold Arbion (+2)"]  # its orange "(+2)" is not learned
-    seen = read(frame(crop))
+    crop = CROPS_BY_NAME["Gold Arbion (+2)"]
+    seen = read(nameless(crop))
     assert seen["descriptions"].reason == "unreadable"
     found, = seen["equipment_numbers"].value
     assert (found.name, found.improved, found.gender) == (None, None, None)
+    assert (found.stats, found.enhancements, found.type) == (*expected(crop), "Gloves")
+
+
+def test_an_improved_item_s_name_comes_with_its_n():
+    crop = CROPS_BY_NAME["Gold Arbion (+2)"]
+    seen = read(frame(crop))
+    (found,), (whole,) = seen["equipment_numbers"].value, seen["descriptions"].value
+    assert (found.name, found.improved, found.gender) == (whole.name, whole.improved, whole.gender) == ("Gold Arbion", 2, None)
     assert (found.stats, found.enhancements, found.type) == (*expected(crop), "Gloves")
 
 
@@ -190,9 +208,11 @@ def test_each_description_keeps_its_place_in_the_value_when_its_numbers_do_not_r
 
 def test_a_box_whose_end_is_not_known_counts_as_at_the_picture_s_edge():
     """Neither its name nor its stats say where it ends."""
-    found, = numbers(picture(("Iron Ore", d.WHITE)), "crossover")
-    assert (found.name, found.at_edge) == ("Iron Ore", False)
     pixels = picture(("Iron Ore", d.WHITE))
+    box = pixels[198:302, 298:582]
+    box[box.max(-1) < 120] = (90, 45, 45)  # the scenery there, so that the name has a box around it
+    found, = numbers(pixels.copy(), "crossover")
+    assert (found.name, found.at_edge) == ("Iron Ore", False)
     pixels[200:214, 330:334] = 255
     found, = numbers(pixels, "crossover")
     assert (found.name, found.stats, found.at_edge) == (None, None, True)
@@ -273,10 +293,10 @@ def printed(folder, capsys, *frames):
 def test_the_tool_prints_each_description_once_and_counts_them(tmp_path, capsys):
     helm = CROPS_BY_NAME["Bone Helm"]
     x, y = corner(helm)
-    nameless = frame(CROPS_BY_NAME["Gold Arbion (+2)"])
+    unnamed = nameless(CROPS_BY_NAME["Gold Arbion (+2)"])
     cosmetic = frame(helm)
     cosmetic[line_tops(helm)[1]:, :] = 0
-    out = printed(tmp_path, capsys, frame(helm), frame(helm), nameless, frame(BOW), cosmetic, covered_dot(frame(helm), x, y, -12, -10))
+    out = printed(tmp_path, capsys, frame(helm), frame(helm), unnamed, frame(BOW), cosmetic, covered_dot(frame(helm), x, y, -12, -10))
     assert out[0] == ("  1. Bone Helm: STR 4, MaxHP 5, Weapon Def. 49 (-1), Accuracy 4; 7 slots left; numbers fit it, all slots left"
                       " [2 times, first in picture 1]")
     assert out[1].startswith("  2. name not read: ") and "numbers fit " in out[1] and "NO item" not in out[1]

@@ -1,0 +1,9 @@
+new: []
+changed:
+  - leafpeek.capabilities/reading/item-descriptions
+  - leafpeek.capabilities/plugins/market-analyzer
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []
