@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from typing import Any
 
@@ -80,8 +80,9 @@ class Description:
     id: int | None = None  # the game's ID; None when several items have the name and the gender shown does not pick one (docs/game-data.md)
     equipment: Equipment | None = None  # None for other items, and when a part of it could not be read
     place: tuple[int, int, int, int] | None = None  # x, y, width and height of what was read, in the reader's area, in pixels of the interface
-    # Whether the box reaches near the picture's right or bottom edge, where the game may have pushed it away from the mouse,
-    # so that the mouse is no longer where `hovered_points` puts it (`_box_touches_edge`)
+    # Whether the game may have moved the box away from the mouse, so that the mouse is not where `hovered_points` puts it: the box, or
+    # the worn item's box beside the hovered one, reaches near the picture's right or bottom edge (`_box_touches_edge`,
+    # `_worn_box_at_edge`). The worn item's own description says it of its own box alone.
     at_edge: bool = False
 
 
@@ -650,16 +651,34 @@ def _has_its_dot(x: int, y: int, dots: list[tuple[int, int]]) -> bool:
     return any(dx - DOT_AT[0] == x and y - (dy - DOT_AT[1]) in LINE for dx, dy in dots)
 
 
+def _white_line(pixels: np.ndarray, x: int, rows: range) -> bool:
+    """Whether a description's white line begins at column x in one of these rows. One that the picture's right edge cuts counts too."""
+    if not 1 <= x < pixels.shape[1]:
+        return False
+    part = pixels[max(0, rows.start):rows.stop, x - 1:x + WIDTH + 1]
+    white = _is(colours.in_inks(part, (N_LINE,)) if extend.from_browser() else part, WHITE)
+    return bool((white[:, 1:WIDTH + 1].all(axis=1) & ~white[:, 0] & ~white[:, WIDTH + 1:].any(axis=1)).any())
+
+
 def _line_left(pixels: np.ndarray, x: int, y: int) -> bool:
     """Whether there is another description there, whose dot is covered. The one that was found is then the worn item, not the one under the mouse.
     `_white_line_boxes` finds most covered equipment boxes by their jobs row and stat mark; this check, which needs the white
     line alone, is kept for the dotless boxes it cannot find: those whose jobs row or first stat's mark is hidden too, by the
     pointer or below the picture's edge, while the worn item's box beside them still shows its dot."""
-    if x < 1:
-        return False
-    rows = pixels[max(0, y + LINE.start - OWNER):y + LINE.stop, x - 1:x + WIDTH + 1]
-    rows = _is(colours.in_inks(rows, (N_LINE,)) if extend.from_browser() else rows, WHITE)
-    return bool((rows[:, 1:-1].all(axis=1) & ~rows[:, 0] & ~rows[:, -1]).any())
+    return _white_line(pixels, x, range(y + LINE.start - OWNER, y + LINE.stop))
+
+
+def _worn_box_at_edge(pixels: np.ndarray, x: int, y: int, others: Mapping[tuple[int, int], bool]) -> bool:
+    """Whether the worn item's box stands beside the description whose dot is at (x, y) and touches the picture's edge, or may. The game then
+    moved both boxes (seen to the left, in 47 pictures shared from Windows and 132 Mac captures, 2026-12-19). `others` says of each other dot whether its box touches.
+
+    The worn item's dot is `BESIDE` columns to the right, at any height. Without it there, a white line tells that a box is there all the
+    same; how far that box reaches is not known, so it counts as touching."""
+    beside = [touches for (other, _), touches in others.items() if other == x + BESIDE]
+    if beside:
+        return any(beside)
+    top = y - DOT_AT[1]
+    return _white_line(pixels, x - DOT_AT[0] + BESIDE, range(top + LINE.start - OWNER, top + LINE.stop + OWNER))
 
 
 class DescriptionPanel(PanelDefinition):
@@ -710,10 +729,17 @@ class DescriptionReader(Reader):
             if browser:
                 one = _in_exact_colours(one, sum(frame.start))
             boxes.append((x, y, _name(one), _equipment_lines(one)))
-        numbers = Reading.of(tuple(_numbers(area, *box) for box in boxes))
+        numbers = [_numbers(area, *box) for box in boxes]
+        # Told of the hovered item's description alone, the first
+        moved = bool(boxes) and _worn_box_at_edge(area, *boxes[0][:2], {box[:2]: one.at_edge for box, one in zip(boxes[1:], numbers[1:])})
+        if moved:
+            numbers[0] = replace(numbers[0], at_edge=True)
         if any(name is None for _, _, name, _ in boxes):
-            return {"descriptions": Reading.none("unreadable"), "equipment_numbers": numbers}
-        return {"descriptions": Reading.of(tuple(self._description(area, *box) for box in boxes)), "equipment_numbers": numbers}
+            return {"descriptions": Reading.none("unreadable"), "equipment_numbers": Reading.of(tuple(numbers))}
+        found = [self._description(area, *box) for box in boxes]
+        if moved:
+            found[0] = replace(found[0], at_edge=True)
+        return {"descriptions": Reading.of(tuple(found)), "equipment_numbers": Reading.of(tuple(numbers))}
 
     @staticmethod
     def _description(area: np.ndarray, x: int, y: int, name: tuple[str, int, str | None, int],
@@ -757,7 +783,7 @@ def hovered_points(description: Description) -> tuple[tuple[int, int], tuple[int
     lower one from the name alone, `HOVERED` from the dot, and the higher one `OWNER` rows above it, for a box with a line
     above the name naming the player who made or first owned the item, which begins the box that much higher. `HOVERED` is
     measured from the box's top (the owner's Mac captures of 2026-12-14); the line is not read, so a caller that pairs the
-    description with a row checks both (the scrolled-item price item's spec, decision 1)."""
+    description with a row checks both (the scrolled-item price item's spec, decision 1). With `at_edge` neither point holds."""
     x, y = description.place[0] + DOT_AT[0] + HOVERED[0], description.place[1] + DOT_AT[1] + HOVERED[1]
     return (x, y), (x, y - OWNER)
 
@@ -883,8 +909,8 @@ def name_line(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mappin
 def why_no_line(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, Any],
                 font_set: str = "crossover") -> tuple[np.ndarray, str] | str:
     """`name_line`'s line and text, or why there are none: no description (its dot may be under the mouse), a name that is not
-    white (an improved item's is orange), another description's covered dot beside it, a box at the frame's edge (the game may
-    have pushed it away from the mouse), not exactly one row or slot under the mouse that shows a text, or a row that depends
+    white (an improved item's is orange), another description's covered dot beside it, a box at the frame's edge, or the worn item's
+    beside it there (the game may have pushed it away from the mouse), not exactly one row or slot under the mouse that shows a text, or a row that depends
     on whether the box has the line naming the item's owner (`ROW_DEPENDS_ON_OWNER`: the point `OWNER` rows higher, where the
     mouse is then, does not give the same one text)."""
     token = extend._FONT_SET.set(font_set)
@@ -936,6 +962,8 @@ def _name_line(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mappi
         return "another description beside it"
     if _box_touches_edge(picture, x, y):
         return "the box is at the frame's edge"
+    if _worn_box_at_edge(picture, x, y, {at: _box_touches_edge(picture, *at) for at in ((left + a, top + b) for a, b in dots[1:])}):
+        return "the worn item's box beside it is at the frame's edge"
     texts = [text for text in _row_text(picture, readings, areas, x + HOVERED[0], y + HOVERED[1]) if text]
     if not texts:
         return "no row or slot under the mouse shows its text"

@@ -458,6 +458,28 @@ def test_a_description_beside_another_whose_dot_is_covered_gives_nothing():
     assert line_of(pixels) is None
 
 
+def with_worn_item(pixels, bottom):
+    """The worn item's box beside the one of `shop_frame`, down to this row."""
+    dy, dx = (int(n[0]) for n in np.nonzero((pixels == d.DOT).all(axis=-1)))
+    x, y = dx - 2 + d.BESIDE, dy  # the dot's first row holds its middle column
+    pixels[y - 12:bottom, x - 7:x - 7 + 230] = TINT
+    shape = np.array([[abs(c - 2) + abs(r - 2) <= 2 for c in range(5)] for r in range(5)])
+    pixels[y:y + 5, x:x + 5][shape] = d.DOT
+    return pixels, (x - d.DOT_AT[0], y - d.DOT_AT[1])
+
+
+def test_a_worn_item_s_box_at_the_frame_s_edge_beside_the_box_gives_no_line():
+    """The game then moved both boxes, so the row at the mouse's computed point can be another item's."""
+    pixels = shop_frame(["Opal", "Blue Axe"], box=(230, 70))
+    assert reason_of(with_worn_item(pixels.copy(), 719)[0]) == "the worn item's box beside it is at the frame's edge"
+    pixels, (x, y) = with_worn_item(pixels, 600)
+    assert line_of(pixels)[1] == "Blue Axe"
+    pixels[y:y + 10, x:x + 10] = TINT  # its dot hidden: only its white line says that it is there
+    assert line_of(pixels)[1] == "Blue Axe"
+    pixels[y + 150, x:x + d.WIDTH] = d.WHITE
+    assert reason_of(pixels) == "the worn item's box beside it is at the frame's edge"
+
+
 @pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.skipif(not data.recording_path(MAIN).exists(), reason="needs the project owner's recordings")
 @pytest.mark.parametrize("frame", SEEN)
