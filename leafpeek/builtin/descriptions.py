@@ -699,16 +699,25 @@ class DescriptionPanel(PanelDefinition):
         return Reading.none("covered") if _line_left(pixels, x - BESIDE, y) else PanelPlace(x, y)
 
 
-def _numbers(area: np.ndarray, x: int, y: int, name: tuple[str, int, str | None, int] | None,
+def _to_the_picture_s_end(area: np.ndarray) -> np.ndarray:
+    """The picture from this area's corner to its own right and lower end, so that the area's end is not taken for the picture's. The area
+    itself where the picture is not known (`leafpeek.extend._frame`): its end then counts as the picture's."""
+    frame = extend._frame()
+    at = None if frame is None else frame.place(area)
+    return area if at is None else frame.pixels[at[0]:, at[1]:]
+
+
+def _numbers(picture: np.ndarray, x: int, y: int, name: tuple[str, int, str | None, int] | None,
              lines: tuple[dict[str, str | int | None], Equipment, int] | None) -> EquipmentNumbers:
-    """The numbers of the description whose dot is at (x, y), from its name (`_name`) and its lines (`_equipment_lines`)."""
+    """The numbers of the description whose dot is at (x, y), from its name (`_name`) and its lines (`_equipment_lines`). The picture
+    begins at the reader's area's corner (`_to_the_picture_s_end`)."""
     kit, bottom = (None, 14) if lines is None else lines[1:]
     shown, improved, gender, end = name or (None, None, None, 0)
     if shown is not None and (item := items.named(shown, among={"Equip"} if kit or improved or gender else None)) is not None:
         shown = item.name  # the table's spelling, as in `Description`
     width = WIDTH if kit else end
     left, top = x - DOT_AT[0], y - DOT_AT[1]
-    at_edge = not width or _box_touches_edge(area, x, y, after=left + width)
+    at_edge = not width or _box_touches_edge(picture, x, y, after=left + width, known=bool(kit))
     return EquipmentNumbers(kit and kit.stats, kit and kit.enhancements, (kit and kit.type) or None, shown, improved, gender,
                             (left, top, width, bottom), at_edge)
 
@@ -729,21 +738,20 @@ class DescriptionReader(Reader):
             if browser:
                 one = _in_exact_colours(one, sum(frame.start))
             boxes.append((x, y, _name(one), _equipment_lines(one)))
-        numbers = [_numbers(area, *box) for box in boxes]
+        picture = _to_the_picture_s_end(area)
+        numbers = [_numbers(picture, *box) for box in boxes]
         # Told of the hovered item's description alone, the first
         moved = bool(boxes) and _worn_box_at_edge(area, *boxes[0][:2], {box[:2]: one.at_edge for box, one in zip(boxes[1:], numbers[1:])})
         if moved:
             numbers[0] = replace(numbers[0], at_edge=True)
         if any(name is None for _, _, name, _ in boxes):
             return {"descriptions": Reading.none("unreadable"), "equipment_numbers": Reading.of(tuple(numbers))}
-        found = [self._description(area, *box) for box in boxes]
-        if moved:
-            found[0] = replace(found[0], at_edge=True)
+        found = [self._description(*box, one.at_edge) for box, one in zip(boxes, numbers)]
         return {"descriptions": Reading.of(tuple(found)), "equipment_numbers": Reading.of(tuple(numbers))}
 
     @staticmethod
-    def _description(area: np.ndarray, x: int, y: int, name: tuple[str, int, str | None, int],
-                     lines: tuple[dict[str, str | int | None], Equipment, int] | None) -> Description:
+    def _description(x: int, y: int, name: tuple[str, int, str | None, int],
+                     lines: tuple[dict[str, str | int | None], Equipment, int] | None, at_edge: bool) -> Description:
         shown, improved, gender, end = name
         equipment, bottom = _whole(lines) or (None, 14)
         # Equipment when its stats, a gender or an improvement show; otherwise any category, since the stats of equipment can be unreadable
@@ -751,8 +759,6 @@ class DescriptionReader(Reader):
         place = (x - DOT_AT[0], y - DOT_AT[1], WIDTH if equipment else end, bottom)
         # A gender picks one version when a male and a female one share the name (docs/game-data.md)
         item_id = (item.of_gender(gender) if gender else item.id) if item else None
-        # The area is cut at the picture's edge (`AreaSpec(cut=True)`), so near it the area's edge is the picture's
-        at_edge = _box_touches_edge(area, x, y, after=place[0] + place[2])
         if item is not None:
             shown = item.name  # the table's spelling, which can have a curly apostrophe
         return Description(shown, improved, gender, item_id, equipment, place, at_edge)
@@ -771,7 +777,7 @@ EDGE = 8
 # free of text in all 281 descriptions of the owner's recordings (2026-12-19). The lowest box there goes 102 rows below the name's top.
 FOOT = 4
 # The width of a description's box: 230 for equipment, 282 for another item (the recordings, and 338 descriptions shared from Windows).
-NARROWEST = 230
+NARROWEST, WIDEST = 230, 282
 # Why a name line is not paired: the two points the mouse can be on (`hovered_points`) give different texts, or one gives none,
 # so the row depends on whether the box has the line naming the item's owner, which is not read (work item
 # 2026-12-14-descriptions-pairing-a-description-with-its-shop-row-for-letter-learning-name-line-is-24-rows-off-when-the).
@@ -800,25 +806,29 @@ def _box_end(tinted: np.ndarray) -> int:
     return int(inside[-1]) + 1 if len(inside) else 0
 
 
-def _box_touches_edge(picture: np.ndarray, x: int, y: int, after: int | None = None) -> bool:
+def _box_touches_edge(picture: np.ndarray, x: int, y: int, after: int | None = None, known: bool = False) -> bool:
     """Whether the box of the description whose dot is at (x, y) reaches near the frame's right or bottom edge: its right edge
     is where its colour ends along the row above the name, its bottom the lowest end of its colour down its left and right
     margins, where there is no text. The pointer can lie over one margin (in a box pushed up, over the left one; Mac
     recording, frame 624), never over both. Scenery that happens to have the box's colours makes the box look larger, so a box
     is taken to touch the edge rather than wrongly not to.
 
-    The pointer's hand can also cut the row at the name short. No box is narrower than `NARROWEST`, and with the stats read
-    (`after` is then the white line's end) the box is exactly that wide. Otherwise the right edge is measured a second time, along
-    a row near the box's foot, which has no text either and is too far down for the same hand. It counts only where the box's
-    colour also stands above it, from below such a hand down to that row: scenery beside the foot is seldom that tall.
-    Where no margin shows a box as tall as boxes are (a light line behind the box can break them all), it is taken to touch the edge.
+    The pointer's hand can also cut the row at the name short, so the box is never taken for narrower than boxes are. With the stats read
+    (`known`) it is `NARROWEST` wide. Without them it is taken to be `WIDEST`, unless one of two rows ends where a box of `NARROWEST`
+    does: the row at the name, when the box's colour does not stand again at the other width's right margin, as it would beyond a hand;
+    or a row near the box's foot, which has no text either and is too far down for the same hand. Where the row at the name shows the
+    box's colour farther than that, with the stats read or not, the farther end counts.
 
-    The descriptions reader's own area begins at the name's top, so it has no row above the name: there `after`, the first
-    column right of what was read (the white line's end, or the name's), is given, and the right edge is where the colour
-    ends along the name's top row from that column on, where only the box's margin is. The area also begins at the box's
-    left, `DOT_AT[0]` columns left of the dot, so the left margin's columns 6 and 4 left of the dot are outside it; there the
-    left margin is measured 3 and 2 left of the dot instead, the area's first two columns, which on the edge-guard frames hold
-    the box's tint from its top to its bottom as the outer columns do."""
+    The right margin is looked for where those widths put it, not where the colour ends, since scenery beside the name makes the box look
+    wider than it is, and a hand can lie over the left margin. Where no margin shows a box as tall as boxes are (a light line behind
+    the box can break them all) and the stats are not read, the box is taken to touch the edge.
+
+    The descriptions reader gives the picture from its own area's corner on (`_to_the_picture_s_end`). That begins at the name's top, so
+    it has no row above the name: there `after`, the first column right of what was read (the white line's end, or the name's), is
+    given, and the right edge is where the colour ends along the name's top row from that column on, where only the box's margin is.
+    It also begins at the box's left, `DOT_AT[0]` columns left of the dot, so the left margin's columns 6 and 4 left of the dot are
+    outside it; there the left margin is measured 3 and 2 left of the dot instead, its first two columns, which on the edge-guard
+    frames hold the box's tint from its top to its bottom as the outer columns do."""
     height, width = picture.shape[:2]
     wider = NEAR_TINT if extend.from_browser() else 0
 
@@ -827,22 +837,21 @@ def _box_touches_edge(picture: np.ndarray, x: int, y: int, after: int | None = N
 
     begins = x - DOT_AT[0]
     if after is None:
-        first = x + end(picture[max(0, y - 3), x:])
-        left = (x - 6, x - 4)
+        row, start, left = max(0, y - 3), x, (x - 6, x - 4)
     else:
-        first = after + end(picture[y - DOT_AT[1], after:])
-        left = (x - 6, x - 4) if x - 6 >= 0 else (begins, begins + 1)
-    ends = [max(first, begins + NARROWEST)]
-    known = after == begins + WIDTH  # the stats are read
-    foot, below_hand = max([y + end(picture[y:, c]) for c in left if c >= 0], default=y) - FOOT, y + pointer.SIZE
-    if not known and foot >= below_hand + FOOT:
-        second = x + end(picture[foot, x:])
-        beside = picture[below_hand:foot + 1, min(second - 4, width - 1)][::-1]  # from the foot up
-        if second > ends[0] and end(beside) >= len(beside) - 1:  # its last pixel may be the one without the tint
-            ends.append(second)
-    margins = [c for c in (*left, *(right - n for right in ends for n in (6, 4))) if 0 <= c < width]
-    right, bottom = max(ends), max(y + end(picture[y:, c]) for c in margins)
-    if not known and bottom - FOOT < below_hand + FOOT:
+        row, start, left = y - DOT_AT[1], after, (x - 6, x - 4) if x - 6 >= 0 else (begins, begins + 1)
+    first = start + end(picture[row, start:])
+    below_hand = y + pointer.SIZE + FOOT
+    box = NARROWEST
+    if not known:
+        foot = max([y + end(picture[y:, c]) for c in left if c >= 0], default=y) - FOOT
+        again = _tinted(picture[row, begins + WIDEST - 6:begins + WIDEST - 3], wider).any()
+        ends = [first] * (not again) + [x + end(picture[foot, x:])] * (foot >= below_hand)
+        if not any(abs(one - begins - NARROWEST) <= 2 for one in ends):
+            box = WIDEST
+    margins = [c for c in (*left, *(begins + one - n for one in {NARROWEST, box} for n in (6, 4))) if 0 <= c < width]
+    right, bottom = max(first, begins + box), max(y + end(picture[y:, c]) for c in margins)
+    if not known and bottom - FOOT < below_hand:
         return True
     return right >= width - EDGE or bottom >= height - EDGE
 
