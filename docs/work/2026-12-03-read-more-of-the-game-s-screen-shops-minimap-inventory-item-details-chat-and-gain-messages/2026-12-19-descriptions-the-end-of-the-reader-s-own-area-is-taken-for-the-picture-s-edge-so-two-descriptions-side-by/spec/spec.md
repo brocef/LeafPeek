@@ -64,7 +64,8 @@ another item that ends in just that column would have counted as stats. It is no
 
 ## Risks
 
-- A free box whose stats do not read may be called "at the edge" more often. No verdict is given without the stats.
+- A free box whose stats do not read may be called "at the edge" more often. For the hovered box that loses nothing, as no verdict is given without its stats. For the worn item's box it can lose the hovered one's verdict,
+  when a hand hides the worn item's stats and its box ends 9 to 60 columns from the picture's edge. The hand belongs to the hovered item, up and to the left of both boxes, so it is not expected there.
 - A box wider than 282 under a hand. None was seen.
 
 ## QA plan
