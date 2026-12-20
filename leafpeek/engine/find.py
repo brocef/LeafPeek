@@ -67,11 +67,11 @@ class Finder:
             tops, lefts = tops[fits], lefts[fits]
         return [(int(x), int(y)) for y, x in zip(tops, lefts) if (packed[y:y + height, x:x + width] == self._picture)[self._only].all()]
 
-    def near(self, pixels: np.ndarray, limit: float) -> list[tuple[int, int]]:
+    def near(self, pixels: np.ndarray, limit: float, rough: int | tuple[int, int, int] = ROUGH) -> list[tuple[int, int]]:
         """The left and top of the one place where the picture appears nearly, for a browser's pictures, whose colours are near the
         game's but never exact; or no place. Near means a mean squared difference per value under `limit`. The same few pixels that
-        `places` checks first, each allowed to be up to ROUGH off in every channel, rule out nearly every place quickly; the rest
-        are scored in full."""
+        `places` checks first, each allowed to be up to `rough` off in every channel (or so much in blue, green and red), rule out
+        nearly every place quickly; the rest are scored in full."""
         height, width = self._bgr.shape[:2]
         rows, columns = pixels.shape[0] - height + 1, pixels.shape[1] - width + 1
         if rows <= 0 or columns <= 0:
@@ -81,11 +81,11 @@ class Finder:
         # One pixel rules out nearly every place, unless it is grey, black or white, as much of the game is; then a second one too.
         for y, x in self._points[:1 if len(set(self._bgr[self._points[0]].tolist())) > 1 else 2]:
             colour = self._bgr[y, x].astype(int)
-            fits = cv2.inRange(pixels[y:y + rows, x:x + columns], np.clip(colour - ROUGH, 0, 255), np.clip(colour + ROUGH, 0, 255))
+            fits = cv2.inRange(pixels[y:y + rows, x:x + columns], np.clip(colour - rough, 0, 255), np.clip(colour + rough, 0, 255))
             possible = fits if possible is None else possible & fits
         tops, lefts = _listed(possible)
         for y, x in self._points:
-            fits = (np.abs(pixels[tops + y, lefts + x].astype(np.int16) - self._bgr[y, x]) <= ROUGH).all(axis=-1)
+            fits = (np.abs(pixels[tops + y, lefts + x].astype(np.int16) - self._bgr[y, x]) <= rough).all(axis=-1)
             tops, lefts = tops[fits], lefts[fits]
         if len(tops) > MOST:  # a picture full of its colours: nothing in it can be told apart
             return []

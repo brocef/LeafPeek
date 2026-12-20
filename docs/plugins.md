@@ -163,6 +163,9 @@ plugin.run()
   item's name, or the word after Type or Attack Speed, could not be read, where `descriptions` gives no stats or nothing at all; `name`,
   `improved`, `gender` and `type` are then `None`. `stats` is `None` when any number did not read, and for an item without stats. So check
   `stats` before using an entry, and use `descriptions` when you need to know the item.
+- In both `descriptions` and `equipment_numbers`, `at_edge` is `True` when the game may have moved the description away from the mouse,
+  because its box, or the worn item's box beside it, reaches near the picture's right or bottom edge. Do not work out where the mouse is from
+  its `place` then. The worn item's own entry says it of its own box alone.
 - In `state.values["shop"].value` and `state.values["player_shop"].value`, a row that could not be read is `None`, and `covered` says why. It has
   one entry for each row: for `player_shop` those of `rows`, for `shop` those of `stock` and then those of `own`. `True` means that something
   (the pointer's hand, a description, another window) certainly lies over the row, `False` that the row is certainly in plain view but LeafPeek
