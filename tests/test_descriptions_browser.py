@@ -410,6 +410,15 @@ def test_a_tall_box_is_at_the_bottom_edge_only_where_the_picture_ends(way):
 
 
 @stats_read
+def test_scenery_beside_the_name_as_far_as_the_picture_goes_may_be_the_box(way):
+    """Also with the stats read, whose boxes were never seen wider than 230: a free box taken for one at the edge only loses a verdict."""
+    pixels, _ = edge_box(40, 40)
+    pixels[AT[1] - 6:AT[1] + 20, AT[0] + 230:] = BOX_COLOUR
+    found = told(pixels, way)
+    assert found["numbers"] and found["at_edge"]
+
+
+@stats_read
 def test_scenery_below_a_box_that_passes_the_reader_s_area_is_not_the_picture_s_edge(way):
     pixels, height = edge_box(40, 400)
     pixels[AT[1] + height:AT[1] + AREA.height + 30, AT[0] - 5:AT[0] + 8] = BOX_COLOUR
@@ -420,11 +429,24 @@ def test_scenery_below_a_box_that_passes_the_reader_s_area_is_not_the_picture_s_
 
 @each
 def test_a_box_whose_foot_is_lost_in_scenery_is_at_the_edge(way):
-    """Its width is not read, a hand lies over the name's row, and below its left margin the box's colour goes on for longer than any box is tall."""
-    pixels, height = edge_box(1, 500, equipment=False)
-    pixels[AT[1] + height:AT[1] + AREA.height + 30, AT[0] - 5:AT[0] + 8] = BOX_COLOUR
-    found = told(under_hand(pixels, -10, 130), way)
-    assert found["name"] and found["at_edge"]
+    """Its width is not read, a hand lies over the name's row, and below its left margin the box's colour goes on: a little, or past the reader's area."""
+    cut = 230 - int(fakes.hand("open")[1][10 - 2].argmax())  # here the name's row ends where that of a box of equipment does
+    for right, rows in product((1, 8), (28, AREA.height)):
+        pixels, height = edge_box(right, 500, equipment=False)
+        pixels[AT[1] + height:AT[1] + height + rows, AT[0] - 5:AT[0] + 8] = BOX_COLOUR
+        for left in (130, 200, cut, 262):
+            found = told(under_hand(pixels, -10, left), way)
+            assert found["name"] and found["at_edge"], (right, rows, left)
+
+
+@each
+def test_equipment_whose_stats_are_not_read_is_as_wide_as_its_foot_shows(way):
+    """A hand lies over the name's row. The box ends 20 columns from the picture's edge, so a box of the other width would not fit."""
+    pixels, _ = edge_box(20, 40)
+    _, tops = d._stat_tops(piece("Iron Knuckle"))
+    pixels[AT[1] + tops[-1]:AT[1] + tops[-1] + d.HEIGHT, AT[0] + 8:AT[0] + 222] = BOX_COLOUR  # its last line
+    found = told(under_hand(pixels, -14, 212), way)
+    assert found["name"] and not found["numbers"] and not found["at_edge"]
 
 
 @each

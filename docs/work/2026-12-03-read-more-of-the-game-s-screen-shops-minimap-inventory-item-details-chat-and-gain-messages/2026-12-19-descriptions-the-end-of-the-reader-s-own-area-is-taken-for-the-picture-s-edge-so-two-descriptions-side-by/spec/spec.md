@@ -27,7 +27,7 @@ None. No capability says what `at_edge` means.
 
 | Way | For | Against |
 |---|---|---|
-| An area of full size has no edge on that side | One comparison | Right only while every box ends more than 8 before the area does. That holds for the width (468 of 480). For the height it rests on the tallest box seen so far, and a taller one would be called free at the edge |
+| An area of full size has no edge on that side | One comparison | Right only while every box ends more than 8 before the area does. That holds for the width (468 of 480). For the height it rests on the tallest box seen so far (322 rows, 354 with the 24 rows a second box can stand lower), and a taller one could be called free at the edge |
 | A wider and taller area | No new idea | Only moves the same fault, and every reader of `areas` would see another size |
 | **Ask for the picture itself** | Right for any box and any picture, also one that ends where the area does | The reader looks past its area for this one answer |
 
@@ -38,13 +38,13 @@ the picture's own end. Where the picture is not known, the area's end counts as 
 
 **What the area's false end had hidden.** A box that seemed to reach it was "at the edge", whatever else was wrong. Two cases would now be called free at the real edge, so both get a rule:
 
-- **The box seems wider than it is,** because scenery in its colour lies beside the name, and a hand covers its left margin. The right margin is then looked for in the wrong column. It is now also looked for at the widths boxes have (230 and 282).
-- **The box seems taller than any box,** its width is not read, and a hand covers the name's row. The row near its foot then lies in the scenery. Such a box is now "at the edge".
+- **The box seems wider than it is,** because scenery in its colour lies beside the name, and a hand covers its left margin. The right margin is then looked for in the wrong column. With the stats read it is now looked for where the known width (230) puts it, otherwise also at the widths boxes have (230 and 282).
+- **The box seems taller than any box** (338 rows, one line of text more than the tallest seen), its width is not read, and a hand covers the name's row. The row near its foot then lies in the scenery. Such a box is now "at the edge".
 
 **The two values:** `at_edge` is worked out once for each box, and both values take it. The width is known when the stats read, also when a word does not. Until now the function worked this out from where the text ended, so a name of
 another item that ends in just that column would have counted as stats. It is now told.
 
-**The docstring:** the code's larger width is the careful one and stays. The words change.
+**The docstring:** for the right edge, the code's larger width is the careful one and stays; the words change. For the right margin the code was wrong, as above.
 
 ## Acceptance criteria
 

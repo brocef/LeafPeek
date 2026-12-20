@@ -778,8 +778,6 @@ EDGE = 8
 FOOT = 4
 # The width of a description's box: 230 for equipment, 282 for another item (the recordings, and 338 descriptions shared from Windows).
 NARROWEST, WIDEST = 230, 282
-# The tallest box seen ends 322 rows below its name's top (equipment, in the recordings and shared from Windows). This is one line of text more.
-TALLEST = 338
 # Why a name line is not paired: the two points the mouse can be on (`hovered_points`) give different texts, or one gives none,
 # so the row depends on whether the box has the line naming the item's owner, which is not read (work item
 # 2026-12-14-descriptions-pairing-a-description-with-its-shop-row-for-letter-learning-name-line-is-24-rows-off-when-the).
@@ -815,16 +813,15 @@ def _box_touches_edge(picture: np.ndarray, x: int, y: int, after: int | None = N
     recording, frame 624), never over both. Scenery that happens to have the box's colours makes the box look larger, so a box
     is taken to touch the edge rather than wrongly not to.
 
-    The pointer's hand can also cut the row at the name short. No box is narrower than `NARROWEST`, so the right edge is never taken to be
-    nearer than that. With the stats read (`known`) the box is exactly that wide, and nothing else is measured for a row cut short; where
-    the row at the name shows the box's colour farther than that, the farther end still counts, to be on the safe side. Without the stats the
-    right edge is measured a second time, along a row near the box's foot, which has no text either and is too far down for the same
-    hand. It counts only where the box's colour also stands above it, from below such a hand down to that row: scenery beside the foot is
-    seldom that tall. Where no margin shows a box as tall as boxes are (a light line behind the box can break them all), or one seems
-    taller than any box (`TALLEST`: scenery goes on below it, so the foot is not known), the box is taken to touch the edge.
+    The pointer's hand can also cut the row at the name short, so the box is never taken for narrower than boxes are. With the stats read
+    (`known`) it is `NARROWEST` wide. Without them it is taken to be `WIDEST`, unless one of two rows ends where a box of `NARROWEST`
+    does: the row at the name, when the box's colour does not stand again at the other width's right margin, as it would beyond a hand;
+    or a row near the box's foot, which has no text either and is too far down for the same hand. Where the row at the name shows the
+    box's colour farther than that, with the stats read or not, the farther end counts.
 
-    Scenery beside the name makes the box look wider than it is, and a hand can lie over the left margin. So the right margin is looked
-    for where the known width puts it, and without the stats at each measured right edge and at each width that boxes have up to there.
+    The right margin is looked for where those widths put it, not where the colour ends, since scenery beside the name makes the box look
+    wider than it is, and a hand can lie over the left margin. Where no margin shows a box as tall as boxes are (a light line behind
+    the box can break them all) and the stats are not read, the box is taken to touch the edge.
 
     The descriptions reader gives the picture from its own area's corner on (`_to_the_picture_s_end`). That begins at the name's top, so
     it has no row above the name: there `after`, the first column right of what was read (the white line's end, or the name's), is
@@ -840,23 +837,21 @@ def _box_touches_edge(picture: np.ndarray, x: int, y: int, after: int | None = N
 
     begins = x - DOT_AT[0]
     if after is None:
-        first = x + end(picture[max(0, y - 3), x:])
-        left = (x - 6, x - 4)
+        row, start, left = max(0, y - 3), x, (x - 6, x - 4)
     else:
-        first = after + end(picture[y - DOT_AT[1], after:])
-        left = (x - 6, x - 4) if x - 6 >= 0 else (begins, begins + 1)
-    ends = [max(first, begins + NARROWEST)]
-    foot, below_hand = max([y + end(picture[y:, c]) for c in left if c >= 0], default=y) - FOOT, y + pointer.SIZE
-    if not known and foot >= below_hand + FOOT:
-        second = x + end(picture[foot, x:])
-        beside = picture[below_hand:foot + 1, min(second - 4, width - 1)][::-1]  # from the foot up
-        if second > ends[0] and end(beside) >= len(beside) - 1:  # its last pixel may be the one without the tint
-            ends.append(second)
-    right = max(ends)
-    may_end = {begins + NARROWEST} if known else {*ends, *(begins + w for w in (NARROWEST, WIDEST) if begins + w <= right)}
-    margins = [c for c in (*left, *(one - n for one in may_end for n in (6, 4))) if 0 <= c < width]
-    bottom = max(y + end(picture[y:, c]) for c in margins)
-    if not known and not below_hand + 2 * FOOT <= bottom <= y - DOT_AT[1] + TALLEST:
+        row, start, left = y - DOT_AT[1], after, (x - 6, x - 4) if x - 6 >= 0 else (begins, begins + 1)
+    first = start + end(picture[row, start:])
+    below_hand = y + pointer.SIZE + FOOT
+    box = NARROWEST
+    if not known:
+        foot = max([y + end(picture[y:, c]) for c in left if c >= 0], default=y) - FOOT
+        again = _tinted(picture[row, begins + WIDEST - 6:begins + WIDEST - 3], wider).any()
+        ends = [first] * (not again) + [x + end(picture[foot, x:])] * (foot >= below_hand)
+        if not any(abs(one - begins - NARROWEST) <= 2 for one in ends):
+            box = WIDEST
+    margins = [c for c in (*left, *(begins + one - n for one in {NARROWEST, box} for n in (6, 4))) if 0 <= c < width]
+    right, bottom = max(first, begins + box), max(y + end(picture[y:, c]) for c in margins)
+    if not known and bottom - FOOT < below_hand:
         return True
     return right >= width - EDGE or bottom >= height - EDGE
 
