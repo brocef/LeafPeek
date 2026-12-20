@@ -7,6 +7,9 @@ The minimap has three states, told apart by its "–" and "+" buttons beside the
 - **compact**: the map's picture, with no name at all.
 
 A title is given only when it is read exactly and is in the table of the game's maps (`leafpeek/tables/maps.json`).
+
+A browser's pictures have no exact colours. At double size the button and the title are read there by near ones, held closely in
+brightness, which a browser sends for every pixel (the part "A browser's pictures", below). At normal size nothing is read from them.
 """
 
 from __future__ import annotations
@@ -21,10 +24,11 @@ import numpy as np
 
 from leafpeek.frames import pictures
 from leafpeek.builtin.gain_messages import font
+from leafpeek.engine.colours import Ink, brightness, in_inks
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES, columns, overlaid, per_set
 from leafpeek.engine.spacing import SPACES, Spacing, solve
-from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
+from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, from_browser
 from leafpeek.tables import maps, straight
 
 REACH = 520  # columns left of the "WORLD" button that the area takes in: the longest title, "Street: Name", needs about 420
@@ -69,8 +73,33 @@ def _world() -> Finder:
     return Finder(pictures.read(str(TEMPLATES / "minimap-world.png")))
 
 
+# --- A browser's pictures at double size (work item 2026-12-06-read-the-map-name-from-a-browser-s-screen-sharing). The minimap's title
+# and bar let nothing of the scene through, so each pixel's brightness is the game's to a step or two, while its colour is shared with
+# its neighbours. Measured on Chrome's pictures from a Mac and on own captures sent as both systems send them, at every start.
+# The button differs by at most 602 (mean squared). At normal size, where nothing is to be read, it differs by 983 or more, and any other
+# place by 4,500.
+N_WORLD, WORLD_ROUGH = 800, (110, 12, 55)
+N_BLUE, N_GREY = Ink(BLUE, 4, 40), Ink(GREY, 4, 24)
+# The bar, the two columns of its edge, and the white line beside that. Any other pixel counts as ink, as a dark cover does in the own capture.
+N_BAR = (Ink((BAR,) * 3, 3, 24), Ink((136,) * 3, 3, 110), Ink((255,) * 3, 6, 40))
+# Where nothing is drawn, the panel and the bar are far nearer to their colours (within 1 in every channel), so a cover of another colour
+# shows there: the nearest other grey of the game's windows is 2 from the bar's. Only in the 2 columns beside the icon and the last one
+# does the panel take some of another colour.
+N_PANEL, N_PANEL_EDGE = Ink((204, 187, 153), 3, 5), Ink((204, 187, 153), 3, 24)
+EMPTY_BAR = 1  # how far an empty pixel of the bar may be off, in every channel
+N_DARK = 24  # the icon's frame is darker than this
+N_INK = (215.2, 219.8)  # brighter is ink, darker is not; between them are soft edges that can be either
+SURE = 2 / 3  # the least part of a letter's ink that must be ink for certain (0.78 or more in every title measured)
+
+
+def _places(pixels: np.ndarray) -> list[tuple[int, int]]:
+    """Where the "WORLD" button is."""
+    found = _world().places(pixels)
+    return found or (_world().near(pixels, N_WORLD, WORLD_ROUGH) if from_browser() else [])
+
+
 def _button(area: np.ndarray) -> tuple[int, int] | None:
-    found = _world().places(area)
+    found = _places(area)
     return found[0] if len(found) == 1 else None
 
 
@@ -79,7 +108,7 @@ class MinimapPanel(PanelDefinition):
     areas = {"top": AREA}
 
     def locate(self, pixels: np.ndarray) -> PanelPlace | Reading:
-        found = _world().places(pixels)
+        found = _places(pixels)
         if len(found) != 1:
             return Reading.none("not_open")
         x, y = found[0]
@@ -88,7 +117,10 @@ class MinimapPanel(PanelDefinition):
 
 def state(area: np.ndarray, x: int, y: int) -> str | None:
     """"full", "minimized" or "compact", from the "–" and "+" buttons; None when they show neither colour."""
-    colours = [tuple(area[y + dy, x + dx].tolist()) if 0 <= x + dx < area.shape[1] else None for dx, dy in (MINUS, PLUS)]
+    pixels = [area[y + dy, x + dx] if 0 <= x + dx < area.shape[1] else None for dx, dy in (MINUS, PLUS)]
+    if from_browser():
+        pixels = [None if p is None else in_inks(p[None, None], (N_BLUE, N_GREY))[0, 0] for p in pixels]
+    colours = [None if p is None else tuple(p.tolist()) for p in pixels]
     return {(BLUE, GREY): "full", (GREY, GREY): "minimized", (GREY, BLUE): "minimized", (BLUE, BLUE): "compact"}.get(tuple(colours))
 
 
@@ -117,6 +149,10 @@ def _titled(streets: list[str], names: list[str]) -> Reading:
 
 def _minimized(area: np.ndarray, x: int, y: int) -> Reading:
     end = x + BAR_END
+    seen, off = area, 0
+    if from_browser():
+        rows, area, off = slice(y + BAR_TEXT, y + BAR_BELOW + 1), area.copy(), EMPTY_BAR
+        area[rows, :end] = in_inks(area[rows, :end], N_BAR)
     below = area[y + BAR_BELOW, :end].astype(int)
     grey = (below.max(axis=1) == below.min(axis=1)) & (below[:, 0] >= 130)
     left = end
@@ -125,7 +161,10 @@ def _minimized(area: np.ndarray, x: int, y: int) -> Reading:
     text = area[y + BAR_TEXT:y + BAR_TEXT + LINE_ROWS, left:end]
     ink = text.min(axis=2) < DARK
     filled = np.flatnonzero(ink.any(axis=0))
-    if not len(filled) or not (text[:, filled[-1] + 2:] == BAR).all():  # something covers the bar after the name, or its end
+    if not len(filled):
+        return Reading.none("unreadable")
+    after = seen[y + BAR_TEXT:y + BAR_TEXT + LINE_ROWS, left + filled[-1] + 2:end].astype(np.int16)
+    if not (np.abs(after - BAR) <= off).all():  # something covers the bar after the name, or its end
         return Reading.none("unreadable")
     letters = font()
     colon = letters.glyphs[":"].ink
@@ -238,6 +277,41 @@ class TitleFont:
         found = rest(0)
         return None if too_many else found
 
+    def near_readings(self, sure: np.ndarray, may_be: np.ndarray, panel: np.ndarray) -> list[tuple[str, tuple[int | None, ...]]] | None:
+        """`readings` for a browser's picture, where a soft edge is sometimes ink and sometimes not (`may_be`, which holds the `sure` ink
+        too). A letter fits when all the sure ink in its columns is its own, all its ink may be ink, and most of it is sure, since a cover
+        can be as bright as a soft edge. Nothing between two letters is sure ink. Each reading must begin where the game puts a line,
+        with only the `panel` before it, and have only the panel after its last letter and its shadow, as `title_lines` asks of the own capture."""
+        any_sure, width = sure.any(axis=0), sure.shape[1]
+        empty = panel.all(axis=0)
+        gaps = sorted(self.letter_gaps | self.space_gaps)
+        rests: dict[int, list[tuple[str, tuple[int | None, ...]]]] = {}
+        too_many = False
+
+        def rest(start: int) -> list[tuple[str, tuple[int | None, ...]]]:
+            nonlocal too_many
+            if start in rests:
+                return rests[start]
+            found: list[tuple[str, tuple[int | None, ...]]] = []
+            for c in self.alike():
+                g = self.letters[c]
+                end = start + g.shape[1]
+                if end > width or (sure[:, start:end] & ~g).any() or (g & ~may_be[:, start:end]).any() or sure[:, start:end].sum() < SURE * g.sum():
+                    continue
+                inside = (None,) * (len(c) - 1)
+                if empty[end - 1 + SHADOW:].all() and not any_sure[end:].any():
+                    found.append((c, inside))
+                for gap in gaps:
+                    if any_sure[end:end + gap].any() or end + gap >= width:
+                        break
+                    found += [(c + text, (*inside, gap, *more)) for text, more in rest(end + gap)]
+            too_many |= len(found) > MOST
+            rests[start] = found[:MOST]
+            return rests[start]
+
+        found = [one for start in FIRST if empty[:start - 1].all() and not any_sure[:start].any() for one in rest(start)]
+        return None if too_many or len(found) > MOST else found
+
     def fitting(self, readings: list[tuple[str, tuple[int | None, ...]]], texts: Iterable[str]) -> list[str]:
         """The texts that one of the readings can be: the same letters, a gap between words wherever a text has a space, and a gap
         its two letters can have everywhere else. The gap inside an entry of two letters (None) fits only where the text has no space."""
@@ -281,15 +355,17 @@ def title_font() -> TitleFont:
     return TitleFont.parse(overlaid("minimap"))
 
 
+def _title_left(area: np.ndarray, y: int, dark: np.ndarray) -> int | None:
+    """Where the full title's lines are measured from: 2 columns right of the icon's dark frame; None when the frame is not there."""
+    edges = np.flatnonzero(dark.sum(axis=0) >= ICON_EDGE)
+    return int(edges[-1]) + 2 if y + ICON[1] <= area.shape[0] and len(edges) else None
+
+
 def title_lines(area: np.ndarray, x: int, y: int) -> tuple[np.ndarray, np.ndarray] | None:
     """The full title's two lines as on/off ink, or None when the map's icon is not where it should be, or something covers a line's end."""
-    if y + ICON[1] > area.shape[0]:
+    left = _title_left(area, y, area[y + ICON[0]:y + ICON[1], :x].min(axis=2) < 30)
+    if left is None:
         return None
-    dark = (area[y + ICON[0]:y + ICON[1], :x].min(axis=2) < 30).sum(axis=0)
-    edges = np.flatnonzero(dark >= ICON_EDGE)
-    if not len(edges):
-        return None
-    left = int(edges[-1]) + 2
     title = area[y + LINES[0]:y + LINES[1] + LINE_ROWS, left:x + RIGHT].min(axis=2).astype(np.int16)
     panel = Counter(title.ravel().tolist()).most_common(1)[0][0]
     if panel >= 230:
@@ -309,12 +385,33 @@ def title_lines(area: np.ndarray, x: int, y: int) -> tuple[np.ndarray, np.ndarra
     return lines[0], lines[1]
 
 
+def near_title_lines(area: np.ndarray, x: int, y: int) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]] | None:
+    """`title_lines` for a browser's picture: for each line, the pixels that are ink for certain, those that may be, and the bare panel's."""
+    light = brightness(area)
+    left = _title_left(area, y, light[y + ICON[0]:y + ICON[1], :x] < N_DARK)
+    if left is None:
+        return None
+    lines = []
+    for top in LINES:
+        rows, across = slice(y + top, y + top + LINE_ROWS), slice(left, x + RIGHT)
+        line = light[rows, across]
+        sure, may_be = line > N_INK[1], line >= N_INK[0]
+        panel, edge = ((in_inks(area[rows, across], (ink,)) == ink.colour).all(axis=-1) for ink in (N_PANEL, N_PANEL_EDGE))
+        panel[:, :2], panel[:, -1] = edge[:, :2], edge[:, -1]
+        lines.append((sure, may_be, panel))
+    return lines
+
+
 def _full(area: np.ndarray, x: int, y: int) -> Reading:
-    lines = title_lines(area, x, y)
-    if lines is None:
-        return Reading.none("unreadable")
     letters = title_font()
-    read = letters.readings(lines[0]), letters.readings(lines[1])
+    if from_browser():
+        near = near_title_lines(area, x, y)
+        read = [letters.near_readings(*line) for line in near] if near else None
+    else:
+        lines = title_lines(area, x, y)
+        read = [letters.readings(line) for line in lines] if lines else None
+    if read is None:
+        return Reading.none("unreadable")
     if not read[0] or not read[1]:  # none, or too many to be sure the true one is among them
         return Reading.none("unreadable")
     streets = letters.fitting(read[0], {straight(m.street) for m in maps.table()})  # the letters have only the straight apostrophe
