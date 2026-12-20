@@ -847,6 +847,14 @@ These ship with the framework and are added through the same extension interface
   A second value, `minimap_edge`, not announced, is the minimap's real right edge in interface pixels from the area's left: the
   WORLD button's right end (`not_open` when it is not found). The host turns it into the view's `minimap_right`, so the overlay's
   dock sits beside the minimap and not beside the much wider area the reader searches (the new overlay layout, 2026-12-15).
+  From a browser's pictures at double size both values are read by near colours (2026-12-19, work item `2026-12-06-read-the-map-name-from-a-browser-s-screen-sharing`).
+  The title's panel and the bar let nothing of the scene through, so each pixel's brightness is the game's to a step or two:
+  - **The button** is found by `Finder.near` with limits of its own: green within 12, red within 55, blue within 110, since its orange takes much colour from its neighbours.
+  - **The bar** is read by the same rules on a copy in exact colours. After the name every pixel must be within 1 of the bar's grey, as the game's windows have greys only 2 away.
+  - **The full title's letters** are known as ink or not, and some soft edges lie just at that line. A browser's brightness cannot tell which side, so a pixel from 215.2 to 219.8 may be either. A letter needs two thirds of its ink to be brighter than that,
+    because a cover can be as bright as a soft edge. Before the first letter and after the last one's shadow only the bare panel may show, within 3 in brightness and 5 in colour.
+  A cover of the panel's or the bar's own colour over the last letters leaves a shorter title, as in LeafPeek's own capture. From a browser a cover within about 2 of the
+  panel's colour can do so too; no even area of such a colour was found in 120 recorded pictures. At normal size nothing is read.
 - **Inventory** (when open): the chosen tab, the mesos, and the item and count of each visible slot, as one value, `inventory`. The chosen tab is told by one pixel of each tab; while the game makes the chosen tab flash after a new item arrives in it, that pixel cycles through three pinks in place of its usual colour, and those count as chosen too (a tab that is not chosen flashes in greys). No such tab, or two, still give no tab (work item 2026-12-16-inventory-the-etc-tab-is-not-recognised-and-some-etc-and-equip-slots-stay-unnamed-from-the-owner-s-reports). Items are recognised by a fingerprint of their picture (`leafpeek/tables/pictures.json`),
   which is the same in the inventory and in shops. Equipment improved with a scroll looks the same; its description tells them apart. A slot is known, empty or unknown, and a count that the mouse hides in part is not read. The pointer's hand is found by its pictures, every form recorded (`leafpeek/builtin/templates/pointer-hand/`), once a picture in the game's pictures and shared by the inventory and shop windows (section 6.4), and once per window in a browser's pictures; and a count is not read when the hand reaches into its next digit's place, also under a cooldown's dark band (work item 2026-12-19-inventory-a-count-under-a-cooldown-s-band-must-not-be-read-short-when-the-mouse-pointer-s-hand-covers-its); colour checks catch other covers (work item 2026-12-13-the-test-picture-of-the-pointer-s-hand-is-see-through-where-the-real-hand-is-white-check-counts-under-the).
   In a browser's pictures no fingerprint matches, so an item is named by the kept picture it is clearly nearest to (`leafpeek/tables/item-pictures`, one per known item, kept since 2026-12-06 by the owner's choice). Two items
@@ -1474,6 +1482,14 @@ readings at every strength (work item 2026-12-19 on an item read only once).
 
 Three limits stay. Below strength 0.58 a shadow can be as bright as ink, so light behind a letter is found there only over clearly bright
 ground. A longer name that the tables lack cannot be looked for. A beginning under a window or the mouse pointer leaves no trace.
+
+**Over almost white ground an item line is read by its shadows.** There the ground has ink's own colour, so the line cannot be taken apart by
+colour, but only ink casts a shadow. When no text is found, the line gets a second try (`gain_messages._item_by_shadow`): it is read by drawing,
+as in a browser's pictures (below), and then has to say exactly that. All of its ink must have the colour at the line's true strength (ink less its
+shadow), and nothing else in the columns of the name and the count may look like ink beside a shadow. `_doubtful` is asked as well, and a line it
+refused gets no second try. A name that ends a longer known one is never read here: "Leaf" may be the end of "Maple Leaf". Looking whether
+letters show where the longer name would begin was not taken, as a solid window shows none and looks like ground. On the Windows recording this
+tells 20 of 22 item messages instead of 16 (work item 2026-12-12 on gain messages over bright ground).
 
 **How far the stack moved is judged by how fast its lines fade** (`gains._moved`). The same message often comes several times in a row, so its text
 does not tell whether a line is new. All lines fade at one speed. It differs between recordings, from 0.1 to 1.2 of a line's strength a second,
@@ -3093,3 +3109,6 @@ them, with the stricter limits of 26 and 17, since a wrong name is worse than no
 
 **The equipment hover item, its reader (2026-12-19)**: the prices of equipment are to wait for its stats and remaining slots, and on Windows most descriptions lose both to one unread
 word or name. The orchestrator chose a value of its own, `equipment_numbers`, over a looser `descriptions`, whose other users rely on it being whole (section 6).
+
+**The map name from a browser (2026-12-19)**: the full title's letters are stored as ink or not, with no shades. Learning their shades anew was not taken, since the
+Windows letters would need new pictures of every title. Letting a soft edge be either, and asking for enough certain ink, reads every title measured (section 6.5).

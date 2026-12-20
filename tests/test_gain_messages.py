@@ -506,7 +506,7 @@ def seraphis_beside_sky():
 def test_a_longer_name_hidden_before_any_form_that_fits_leaves_the_line_unread(table, start):
     """No name ends with "Blue Seraphis", but "My Blue Seraph..." ends with its shortened form, and "My" could be hidden."""
     table(["Blue Seraphis", "My Blue Seraphim Hat"])
-    assert "My Blue Seraph..." in {d.text for d in gain_messages._names("Equip").longer["Blue Seraph..."]}
+    assert "My Blue Seraph..." in gain_messages._names("Equip").longer["Blue Seraph..."]
     assert "Blue Seraphis" not in gain_messages._names("Equip").longer
     assert lines_browser(seraphis_beside_sky(), start=start)[0] is None
 
@@ -575,7 +575,7 @@ def test_every_name_in_the_table_is_read_as_itself_or_not_at_all(category, part)
 @pytest.mark.parametrize("category, part", [(c, p) for c in CATEGORIES for p in range(0, len(items.names(c)), PART)])
 def test_a_name_shortened_by_up_to_three_letters_is_never_read_as_another_item(category, part):
     """The shortened forms nearest to a whole name. Each is read as shown, as the only item it can be, or not at all."""
-    shown = {d.text for d in gain_messages._names(category).shown}
+    shown = set(gain_messages._names(category).shown)
     forms = sorted({form for name in items.names(category)[part:part + PART] for cut in range(3, len(name))
                     if cut >= len(name) - 3 and (form := name[:cut].rstrip() + "...") in shown})
     lines = item_lines([f"{form} x1 earned. ({category})" for form in forms], browser=False)

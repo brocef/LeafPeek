@@ -1,17 +1,17 @@
 # Spec: gain lines over bright ground
 
-**Outcome: no change to the reader now.** The Mac's recordings do not show the weakness. Made lines show a real one, for yellow
-lines over evenly light ground, but no recording on this Mac holds such a line. The Windows recording has to be measured first.
+**Outcome: item lines of LeafPeek's own capture get a second try, by their shadows.** The Mac's recordings hardly show the weakness. The
+Windows recording does: 6 of its 22 item messages were read in none of its pictures. EXP and meso lines are left as they are.
 
 ## Capability changes
 
-None. `helpers/gain-messages` already says that fresh lines over bright ground often go unread on Windows, and names this item.
+`helpers/gain-messages` changes. Over pale ground, item messages that were lost are told. Its gaps say which names still are not.
 
 ## Problem
 
 On Windows, 95 of 719 pictures held a line counted as fresh and not read. 88% of those lines lay over bright ground (mean grey
-above 120), against 32% of the lines read. Those pictures are not on this Mac; only eight cut-out lines are
-(`tests/fixtures/windows/gain-*.png`), and all eight are read.
+above 120), against 32% of the lines read. Both computers' recordings were then counted without the reader: the Mac's first, then the
+Windows one.
 
 ### How the Mac's lines were counted
 
@@ -86,45 +86,89 @@ The Mac's recordings hold no yellow line over ground above 160, so they can neit
   message, and all agree.
 - **Item lines separated perfectly:** at most 7 more messages. 4 of them were never stronger than 0.5.
 
+The second try for yellow EXP and meso lines was left out: no recording on either computer holds a yellow line of strength 0.45 or more over
+light ground that is lost for good.
+
+## The Windows recording
+
+719 pictures, counted in the same way on 2026-12-19:
+
+| Messages | Followed | Read | Read in no picture |
+|---|---|---|---|
+| EXP | 29 | 29 | 0 |
+| Mesos | 15 | 15 | 0 |
+| Items | 22 | 16 | 6 |
+
+The 29 EXP messages add up to 698, and so did the EXP bar. The six lost items are Red Snail Shell, Leaf (twice), Arrows for Cros... x15, Red
+Potion and Firewood. Five were seen fresh.
+
+**Why they are lost.** `_item` takes a line apart by colour: every pixel of ink's colour must belong to a letter. Over almost white ground the
+ground itself has that colour, mostly behind the ending. At the closest strength tried, 6 to 376 pixels too many were left, and in two lines some
+of the ink was missing. The ink is still 100 or more brighter than its shadow. `_doubtful` was never asked.
+
+## A fault found on the way: main reads a wrong name behind a see-through window
+
+Lines were drawn as the game blends them, over ground cut from recordings: 43,432 lines, whole and with a window over the beginning of the name.
+Of those with a see-through window (30% shows through) main reads 311 rightly and **21 as another item**; with a solid window 23. Each is a name
+that loses its beginning: "Maple Leaf" is read "Leaf", "Turkey Egg" is read "Egg", "Green Apple" is read "Apple".
+
+This is a fault of its own, in the first try, and is not changed here. What two checks would do to it:
+
+| In the first try, refuse a name that ends a longer one | Wrong names left, see-through | Solid | Right whole lines lost, of 11,160 |
+|---|---|---|---|
+| always | 0 of 21 | 0 of 23 | 298 |
+| when half the longer name's letters show faintly (15% of full contrast) | 0 of 21 | 23 of 23 | 7 |
+
+The second check would cure the see-through window for almost nothing. It is proposed, not built.
+
 ## Goals
 
-- Know how often lines over bright ground are lost, at which step, and what a fix could gain.
-- Decide whether to change the reader.
+- Item messages of LeafPeek's own capture over pale ground are read, without adding one wrong name.
+- No line read today reads differently, and a browser's pictures are read as before.
 
 ## Non-goals
 
-- A looser colour range for item lines. It risks wrong names for at most 7 messages. At least one faded name is already misread
-  over bright ground ("Brohze Aroa Bo..."); the item table catches it.
-- A browser's pictures, which have their own rules and their own finished item.
-- A new recording from the owner. The Windows one is kept for this item and should be enough.
+- EXP and meso lines, and the digits of any line.
+- The wrong names main reads behind a window (above).
+- A looser colour range for item lines. It risks wrong names.
+- `_unread`, which takes a faded line over bright ground for a fresh one. It only decides when a debug picture is saved.
+- A new recording from the owner.
 
 ## Design
 
-Nothing is built for 3 messages. The next step is a measurement by the Windows session, on its kept recording of 719 pictures:
+When `_item` finds no text, `_item_by_shadow` tries the line again. A line that `_doubtful` refused gets no second try.
 
-1. Find each line by its ink against its shadow, with the true strength as above.
-2. Count the lines that are truly fresh (0.85 or more) and unread, by colour (yellow or white), kind, and ground.
-3. Count the messages that are read in no picture.
+1. **Is a message there?** The last bracket must be as much brighter than its shadow as the faintest line taken. Most places stop here.
+2. **Read it by drawing,** as a browser's pictures are (`_item_drawn`).
+3. **It must say exactly that.** All of the text's ink has ink's colour at the line's true strength, and the columns of the name and the count hold
+   nothing else like ink beside a shadow. Drawing alone is forgiving: it takes "Orange Potian" for Orange Potion.
+4. **A name that ends a longer known one is refused,** always. "Leaf" may be the end of "Maple Leaf" under a window.
+5. **`_doubtful` is asked,** as for the first try.
 
-**If yellow lines over light ground are lost there,** the change to plan is the second try: when `_phrase` finds nothing, judge the
-strength from ink less shadow and try again, with the same limits on the phrase and the digits. Tried outside the repository on 4320
-made lines, it read 1010 instead of 240 of 1080 yellow lines over light ground, added none elsewhere, and gave no wrong amount.
+The line carries its true strength, ink less shadow. `Gains` follows messages by it, and `_item_drawn`'s own value is far too high over pale ground.
 
-**If the lines lost there are items with something bright behind the name,** close this item without a change.
+**Why rule 4 is so strict.** Looking at the ground where the longer name would begin was tried: refuse only when letters show there. A solid window
+shows none and looks like any ground, so 22 wrong names would be added behind solid windows. The strict rule costs 127 of 8,333 further right
+lines on made ground, 37 of 2,925 over pale ground, and the two Leaf messages of the recording.
 
-`_unread` could judge freshness the same way. It only decides when a debug picture is saved (at most once a minute), so this is not
-worth a change of its own, but belongs in the second try if that is built.
+**The names are no longer drawn in advance.** Drawing all 16,000 ways to show Equip's names took 1.3 s at the first such line, which would now fall
+into play on LeafPeek's own capture too. Where each name would begin is now worked out from the letters' widths, and only names that begin
+where the line does are drawn. Both ways of reading use this; the lists are equal.
+
+**Where it reaches.** LeafPeek's own capture with both sets of letters, the Mac's and the Windows ones. Not a browser's pictures.
 
 ## Acceptance criteria
 
-1. This spec states, for the Mac's recordings, the lines and messages unread by ground and strength, the step, and the most a fix
-   could gain. Met.
-2. The same three counts exist for the Windows recording, made without the reader. Open.
-3. If a change follows: no reading that exists today changes on any recording, every new reading agrees with the other pictures of its
-   message, and the time per picture is measured before and after.
+1. This spec states, for the Mac's and the Windows recordings, the lines and messages unread, the step, and what a fix could gain. Met.
+2. On the Windows recording 20 of 22 item messages are told, each rightly; the two Leaf messages stay unread.
+3. No reading that exists today changes, on any recording of either computer or on the 240 kept browser pictures.
+4. On the made lines behind a window the branch reads no more wrong names than main: 21 see-through, 23 solid. On whole lines it reads none wrong.
+5. The line's strength is within 0.02 of the one it was drawn with.
+6. An ordinary picture takes at most 5% longer. The cost of the worst picture, six messages that nothing reads, is stated.
 
 ## Risks
 
-- **Few light maps.** The Mac's recordings cover few of the game's maps. Snow or open sky behind yellow lines could lose messages that
-  fade fast, and nothing here would show it.
-- **The count knows only the known texts.** A message of another kind is seen by its last bracket alone, or not at all if it has none.
+- **Few maps.** The recordings cover few of the game's maps. Made lines stand in for the rest, over ground cut from those recordings.
+- **Names the tables lack.** One that looks like a known name could be told as it. Of 43,432 made lines with one letter changed, main
+  reads 6 as a known name and the branch 8; the two more differ only by a capital I for an l, which the game draws alike.
+- **Names that end a longer one stay unread over pale ground.** The capability's gaps say so.

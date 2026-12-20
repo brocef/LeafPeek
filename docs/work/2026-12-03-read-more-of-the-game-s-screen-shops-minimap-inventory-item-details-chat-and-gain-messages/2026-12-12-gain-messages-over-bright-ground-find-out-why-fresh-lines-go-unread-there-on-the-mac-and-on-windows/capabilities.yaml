@@ -1,5 +1,6 @@
 new: []
-changed: []
+changed:
+  - leafpeek.capabilities/helpers/gain-messages
 removed: []
 taxonomy:
   new: []
