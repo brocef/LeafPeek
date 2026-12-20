@@ -383,6 +383,78 @@ def test_a_box_whose_margins_do_not_show_how_low_it_goes_is_at_the_edge(way):
     assert found["name"] and found["at_edge"]
 
 
+def taller(ink, rows):
+    """A piece of equipment with its second stat line repeated, so that at most this many rows show."""
+    _, tops = d._stat_tops(ink)
+    return np.vstack([ink[:tops[-1]], *[ink[tops[1]:tops[1] + d.PITCH]] * ((rows - len(ink)) // d.PITCH), ink[tops[-1]:]])
+
+
+BOX_COLOUR = (100, 45, 45)
+AREA = d.DescriptionPanel.areas["window"]
+
+
+# A column off the blocks, a Mac's picture does not give these stats
+stats_read = pytest.mark.parametrize("way", [None, *(way for way in WAYS if not way[1][1])], ids=["own", *(f"{system}-{down}{across}" for system, (down, across) in WAYS if not across)])
+
+
+@stats_read
+def test_a_tall_box_is_at_the_bottom_edge_only_where_the_picture_ends(way):
+    """Its end lies within the last 8 rows of the reader's area, which is full in both pictures: one goes on below, the other ends there too."""
+    ink = taller(piece("Iron Knuckle")[:, :225], AREA.height - 6)
+    ends = len(ink) + 6
+    assert AREA.height - d.EDGE <= ends <= AREA.height
+    for below, at_edge in ((40, False), (AREA.height - ends, True)):
+        pixels = put(np.full((AT[1] + ends + below, AT[0] + 270, 3), SCENERY, np.uint8), ink)
+        found = told(pixels, way)
+        assert found["numbers"] and found["at_edge"] == at_edge, below
+
+
+@stats_read
+def test_scenery_below_a_box_that_passes_the_reader_s_area_is_not_the_picture_s_edge(way):
+    pixels, height = edge_box(40, 400)
+    pixels[AT[1] + height:AT[1] + AREA.height + 30, AT[0] - 5:AT[0] + 8] = BOX_COLOUR
+    assert not told(pixels, way)["at_edge"]
+    pixels[AT[1] + height:, AT[0] - 5:AT[0] + 8] = BOX_COLOUR  # as far as the picture goes, it may be the box
+    assert told(pixels, way)["at_edge"]
+
+
+@each
+def test_a_box_whose_foot_is_lost_in_scenery_is_at_the_edge(way):
+    """Its width is not read, a hand lies over the name's row, and below its left margin the box's colour goes on for longer than any box is tall."""
+    pixels, height = edge_box(1, 500, equipment=False)
+    pixels[AT[1] + height:AT[1] + AREA.height + 30, AT[0] - 5:AT[0] + 8] = BOX_COLOUR
+    found = told(under_hand(pixels, -10, 130), way)
+    assert found["name"] and found["at_edge"]
+
+
+@each
+@pytest.mark.parametrize("equipment", [True, False], ids=["equipment", "other item"])
+def test_scenery_beside_the_name_does_not_hide_the_right_margin(way, equipment):
+    """The box looks wider than it is, and a hand covers its left margin: its right margin, where boxes end, still shows how low it goes."""
+    for below, at_edge in ((1, True), (40, False)):
+        pixels, height = edge_box(60, below, equipment)
+        pixels[AT[1] - 6:AT[1] + 20, AT[0] + (230 if equipment else 282):][:, :20] = BOX_COLOUR
+        found = told(under_hand(pixels, height - 40, -22), way)
+        assert found["name"] and found["at_edge"] == at_edge, below
+
+
+@stats_read
+def test_both_values_say_the_same_when_the_word_after_type_is_not_read(way):
+    """The stats read, so the box's width is known, though `descriptions` gives no stats."""
+    ink = piece("Iron Knuckle")[:, :225].copy()
+    _, tops = d._stat_tops(ink)
+    word = ink[tops[0]:tops[0] + d.HEIGHT]
+    word[4:7][(word[4:7] == d.WHITE).all(-1)] = 0
+    for right, at_edge in ((40, False), (1, True)):
+        pixels, _ = edge_box(right, 40)
+        pixels = put(np.full(pixels.shape, SCENERY, np.uint8), ink)
+        pixels[AT[1] + 16:, AT[0] + 230:] = BOX_COLOUR  # tall, so that it counts where the width is not known
+        seen = own(pixels) if way is None else shared(pixels, *way)
+        (one,), (numbers,) = seen["descriptions"].value, seen["equipment_numbers"].value
+        assert one.equipment is None and numbers.stats and numbers.type is None
+        assert (one.at_edge, numbers.at_edge) == (at_edge, at_edge), right
+
+
 # --- the worn item's box beside it ----------------------------------------------------------------------------------------------------
 
 
@@ -405,6 +477,17 @@ def test_a_box_beside_a_worn_item_s_at_the_right_edge_is_not_trusted_for_its_pla
     for higher in (0, d.OWNER, -d.OWNER):
         assert edges(pair(1, higher=higher), way) == [True, True], higher
         assert edges(pair(40, higher=higher), way) == [False, False], higher
+
+
+@each
+def test_scenery_beside_a_worn_item_s_box_is_not_the_picture_s_edge(way):
+    """The worn item's box ends 12 columns before the reader's area does. Scenery in the box's colour fills them, and the picture goes on."""
+    for columns in (4, 20):
+        pixels = pair(300)
+        pixels[:, pixels.shape[1] - 300:][:, :columns] = BOX_COLOUR
+        assert edges(pixels, way) == [False, False], columns
+    assert edges(pair(AREA.width - d.BESIDE - 230), way) == [False, False]  # the picture ends where the area does
+    assert edges(pair(d.EDGE), way) == [True, True]
 
 
 @each
