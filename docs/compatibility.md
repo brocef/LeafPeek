@@ -200,7 +200,7 @@ more). **1× interface**: the interface at its normal size.
 | Item names in descriptions | Not supported | Untested | Read in recorded descriptions sent as Chrome on a Mac sends them; no real one from Chrome on a Mac was seen yet. | [item descriptions][cap-descriptions], [test_descriptions_browser.py][t-descriptions-browser] |
 | Equipment stats in descriptions | Not supported | Untested | As the names above. | [item descriptions][cap-descriptions], [test_descriptions_browser.py][t-descriptions-browser] |
 | EXP, meso and item messages | Untested | Untested | | [gain messages][cap-gains] |
-| Map name from the minimap | Not supported | Not supported | | [minimap][cap-minimap], [map name from a browser][b-map] |
+| Map name from the minimap | Not supported | Supported | Measured on 34 pictures from Chrome 158 with 6 maps, in both forms that show a name; two of them start a row off the browser's blocks of colour. Each read right. A start a column off rests on simulated pictures; there 3 of 371 long titles, all ending in "Shop", are not read. | [minimap][cap-minimap], [map name from a browser][b-map], [test_minimap_browser.py][t-minimap-browser] |
 
 Read from Chrome on Windows, with the windows letters. Only what has been measured there is listed; every other reader is
 Untested from Chrome on Windows.
@@ -209,6 +209,7 @@ Untested from Chrome on Windows.
 |---|---|---|---|---|
 | EXP, meso and item messages | Untested | Supported | Measured on 240 pictures from Chrome 159 at 2560 × 1440. Read: most EXP and meso lines, but none in which a digit could be another one (an 8 that looks like a 3); an item line only when its count up to 999 is clear and only one known item fits it, and none was read wrongly. The share sends about two pictures a second, and a message stays readable there for about a second; at one a second some came and went between two pictures ([picture rate][b-rate]). | [gain messages][cap-gains], [from a browser][b-gains] |
 | Player shops | Not supported | Supported | Measured on 495 pictures from Chrome 159 at 2560 × 1440, all lined up with the browser's blocks of colour; a start a row or a column off rests on simulated pictures. Read: 1,700 of 2,493 rows, 468 titles and 470 sellers, none of them wrongly; nearly all the rows left unread were under the pointer or a description. The scroll bar's place was read in 303 of them, and a list too short to scroll was known in 115 more. | [player shops][cap-player-shops], [test_player_shop_browser.py][t-shop-browser], [from a browser][b-player-shops] |
+| Map name from the minimap | Not supported | Untested | Read in recorded titles sent as Chrome on Windows sends them. The 495 real pictures all show the small minimap without a name: there it is known that no name is shown, and where the minimap ends ([task][task-minimap]). Only titles whose letters are learned, as in LeafPeek's own capture. | [minimap][cap-minimap], [map name from a browser][b-map], [test_minimap_browser.py][t-minimap-browser] |
 | Item names in descriptions | Not supported | Supported | Measured on 338 descriptions in pictures from Chrome 159 at 2560 × 1440. 310 names read, none wrongly. An improved item's "(+N)" is read for 1, 2, 3, 4, 6 and 7, as in LeafPeek's own capture: 66 of the 83 such names. Not read: 15 with "(+5)" or "(+10)", 10 with a "-" or a "q", which the windows letters lack, and 3 partly under the pointer. A name on two lines is not read. | [item descriptions][cap-descriptions], [from a browser][b-descriptions], [the "(+N)" on Windows][w-plus-n], [test_descriptions_browser.py][t-descriptions-browser] |
 | Equipment stats in descriptions | Not supported | Supported | In the same pictures the stats, remaining enhancements, requirements and jobs of 200 of about 205 pieces read, none wrongly. For 22 of them the name does not read: then `equipment_numbers` gives the stats and enhancements, and `descriptions` gives nothing. 116 lack the word after Type or Attack Speed. A stat with a "%" does not read. | [item descriptions][cap-descriptions], [from a browser][b-descriptions], [test_descriptions_browser.py][t-descriptions-browser] |
 
@@ -235,7 +236,7 @@ Untested from Chrome on Windows.
 1. Windows in a window (not full screen), and at 125% or 150% display scaling: the owner's checks were planned and not run.
 2. Chrome, Edge and Firefox on Windows sharing the game: most players of a public server would arrive this way.
 3. Firefox, Safari and Edge on a Mac, with `leafpeek browser-check`.
-4. Item descriptions shared from Chrome on a Mac, and gain messages from there.
+4. Item descriptions shared from Chrome on a Mac, and gain messages from there; map names shared from Chrome on Windows.
 5. An 800 × 600 window in play, and UI Size Ideal taller than 1440.
 6. macOS before 26, and Windows 10.
 7. A Progression Tracker session on Windows.
@@ -258,9 +259,11 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [t-browser-names]: ../tests/test_browser_names.py
 [t-shop-browser]: ../tests/test_player_shop_browser.py
 [t-descriptions-browser]: ../tests/test_descriptions_browser.py
+[t-minimap-browser]: ../tests/test_minimap_browser.py
 [t-inventory]: ../tests/test_inventory.py
 [t-cooldown]: ../tests/test_browser_cooldown.py
 [task-cooldown]: ../tasks/cooldown-browser.yaml
+[task-minimap]: ../tasks/minimap-browser-windows.yaml
 [t-replay]: ../tests/test_replay.py
 [t-sizes]: ../tests/test_sizes_recording.py
 [t-bar-rec]: ../tests/test_status_bar_recordings.py
