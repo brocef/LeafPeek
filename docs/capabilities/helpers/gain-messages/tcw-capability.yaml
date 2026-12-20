@@ -20,7 +20,8 @@ Gaps: 'Only with UI Size Ideal or an unenlarged interface, and only the messages
   there. Three limits stay. Below strength 0.58 a shadow can be as bright as ink, so a letter or digit made by something
   bright behind it (a 3 looking like an 8) is found there only over clearly bright ground. A longer name that the item table
   lacks cannot be looked for, so one that loses its beginning over bright ground would be counted as the shorter item. A
-  name whose beginning lies under a window or the mouse pointer can be counted as the shorter item too. An item the table
+  name whose beginning lies under a solid window or the mouse pointer can be counted as the shorter item too; under a
+  see-through window, which leaves about 30% of the letters'' contrast, such a line is not read. An item the table
   lacks is told after two equal readings. A name the table has both with an
   I and with an l in the same place would not be read (none does today). About one item message in twenty is
   missed, when something bright or moving is behind the name. Whether a message is new is judged by how

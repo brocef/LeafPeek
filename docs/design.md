@@ -1470,7 +1470,9 @@ something else (`gain_messages._doubtful`). It could, when
 - a letter of the name or a digit of the count lacks the shadow of ink that light could have added, such as an 8 made from a 3;
 - a shortened name is not as wide as the game cuts names (70 to 105 columns with its dots); or
 - a longer name that ends with a space and this one can be there, because at least half of the edge of its extra letters is brighter than
-  the pixel where its shadow would be.
+  the pixel where its shadow would be, by 15% of the line's strength or more. A see-through window of the game leaves about 30%, so
+  "Maple Leaf" with its beginning under one is not read as "Leaf" (work item
+  2026-12-19-gain-messages-a-name-that-loses-its-beginning-behind-a-see-through-window-is-counted-as-a-shorter-item).
 
 The last two are about names that lose their beginning. The strength is taken from the last bracket. Over bright ground it comes out too
 high, and letters on darker ground further left are then too dark to be ink: "Blue Snail Shell" was read "Snail Shell" in lines drawn over
@@ -1479,7 +1481,7 @@ which was enough for one reading before, does not either, as it is the strength 
 readings at every strength (work item 2026-12-19 on an item read only once).
 
 Three limits stay. Below strength 0.58 a shadow can be as bright as ink, so light behind a letter is found there only over clearly bright
-ground. A longer name that the tables lack cannot be looked for. A beginning under a window or the mouse pointer leaves no trace.
+ground. A longer name that the tables lack cannot be looked for. A beginning under a solid window or the mouse pointer leaves no trace.
 
 **Over almost white ground an item line is read by its shadows.** There the ground has ink's own colour, so the line cannot be taken apart by
 colour, but only ink casts a shadow. When no text is found, the line gets a second try (`gain_messages._item_by_shadow`): it is read by drawing,

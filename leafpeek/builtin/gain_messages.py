@@ -313,6 +313,7 @@ def alike(one: GainLine, other: GainLine) -> bool:
 
 SHORT = (70, 105)  # how wide a shortened name with its "..." may be; the two seen were 85 and 86 columns before the "..."
 MOST_THERE = 0.5  # a longer name's beginning is taken as there when this share of its lower right edge is brighter than its shadow
+FAINT = 0.15  # by at least this share of the line's strength: a see-through window of the game leaves about 0.3 of it, a solid one nothing
 
 
 @per_set(maxsize=1024)
@@ -331,8 +332,8 @@ def _longer(name: str, category: str) -> tuple[str, ...]:
 
 def _there(line: np.ndarray, text: str, longer: str, strength: float) -> bool:
     """Whether the line can say `longer`, which ends with `text`, both whole lines: at least MOST_THERE of the lower right edge of its extra
-    letters is brighter than the pixel below and to the right, as ink is beside its shadow. False when it is wider than the area, as the
-    game shortens such a name."""
+    letters is brighter by FAINT than the pixel below and to the right, as ink is beside its shadow, also under a see-through window. False
+    when it is wider than the area, as the game shortens such a name."""
     pen = WIDTH - font().advance(longer)
     if pen < 8:  # no room for the empty columns a line begins after (`_first_column`)
         return False
@@ -343,7 +344,7 @@ def _there(line: np.ndarray, text: str, longer: str, strength: float) -> bool:
     light = line.min(axis=-1)
     drop = np.zeros_like(light)
     drop[:-1, :-1] = light[:-1, :-1] - light[1:, 1:]
-    return bool(edge.any() and (drop[edge] >= 0.3 * 255 * strength).mean() >= MOST_THERE)
+    return bool(edge.any() and (drop[edge] >= FAINT * 255 * strength).mean() >= MOST_THERE)
 
 
 def _doubtful(line: np.ndarray, name: str, rest: str, digits: int, category: str, strength: float, proved: bool) -> bool:

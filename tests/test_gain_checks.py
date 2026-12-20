@@ -108,6 +108,35 @@ def test_a_short_name_beside_a_window_is_read(longer, name, category, through):
     assert newest(under_a_window(f"{name} x1 earned. ({category})", 0, through)) == (name, 1)
 
 
+@pytest.mark.parametrize("true, shorter, category", LOST)
+def test_a_faded_name_under_a_darker_window_is_not_read_as_a_shorter_one(true, shorter, category):
+    """What shows is measured against the line's own strength: a quarter of a line at half strength is an eighth of full contrast."""
+    hidden = font().advance(true) - font().advance(shorter)
+    text = f"{true} x1 earned. ({category})"
+    assert newest(under_a_window(text, hidden, through=0.25, strength=0.5)) is None
+
+
+@pytest.mark.parametrize("true, shorter, category", LOST)
+def test_a_lost_beginning_is_found_when_a_part_of_it_shows_nothing(true, shorter, category):
+    """Something solid, such as the mouse pointer, on the first quarter of the hidden letters as well."""
+    hidden, text = font().advance(true) - font().advance(shorter), f"{true} x1 earned. ({category})"
+    picture = under_a_window(text, hidden)
+    left = WIDTH - font().advance(text)
+    picture[TOP - 1:, left:left + hidden // 4] = 20
+    assert newest(picture) is None
+
+
+@pytest.mark.parametrize("rows", [(110, 85, 60, 35, 10), (110, 20, 20, 20, 20)], ids=["soft steps everywhere", "a sharp step in places"])
+@pytest.mark.parametrize("longer, name, category", LOST)
+def test_a_short_name_is_read_beside_ground_with_a_pattern(longer, name, category, rows):
+    """Ground that is a little brighter than the pixel below and to the right at most places, or much brighter at few, is no longer name."""
+    text = f"{name} x1 earned. ({category})"
+    picture = background("dark")
+    for y in range(-1, 12):
+        picture[TOP + y, :WIDTH - font().advance(text)] = rows[y % 5]
+    assert newest(write(picture, 0, text, WHITE, 0.93)) == (name, 1)
+
+
 @pytest.mark.parametrize("true, hidden, left_over", [("Rudolph Sl...", "Rudolph ", "Sl..."), ("Mint Snow C...", "Mint Snow ", "C...")])
 def test_a_shortened_name_narrower_than_the_game_cuts_it_is_not_read(true, hidden, left_over):
     assert items.known(left_over, "Equip") and font().advance(left_over) < gain_messages.SHORT[0]
