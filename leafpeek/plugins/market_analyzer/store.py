@@ -105,7 +105,7 @@ class Store:
             self._db.close()  # Store.opened then uses memory, and nothing else would close it
             raise
         self.changes = 0  # counts writes, so that what is built from the store can tell when to build it again
-        self._listing, self._read_only = LISTING, False
+        self._listing, self._read_only, self._marked = LISTING, False, True
 
     @classmethod
     def read_only(cls, path: Path | str) -> Store:
@@ -140,6 +140,7 @@ class Store:
                 for name in set(added) - _present(store._db, table):
                     listing = listing.replace(f"{table[0]}.{name}", f"null as {name}")
             store._listing = listing
+            store._marked = "own" in _present(store._db, "visits")
         except sqlite3.DatabaseError as error:
             store._db.close()
             if getattr(error, "sqlite_errorname", "") == "SQLITE_READONLY_ROLLBACK":
@@ -234,6 +235,15 @@ class Store:
         keys = ("name", "id", "category", "price", "per_bundle", "count", "sold", "rows", "was", "visit", "seller", "title", "server", "channel", "map", "time", "own")
         return [{**dict(zip(keys, row)), "sold": bool(row[6]), "each": row[3] / row[4], "own": None if row[16] is None else bool(row[16])}
                 for row in self._db.execute(query, given)]
+
+    def own_listings(self, name: str) -> tuple[float, list[tuple[int, int, bool, str]]] | None:
+        """The rows of an item in the newest record of the player's own shop that lists it: when that record was last seen, and each
+        row's price, bundle, whether it is sold, and category. None when no visit marked as the own shop lists it."""
+        if not self._marked:  # an older database opened for reading only: no visit is marked
+            return None
+        rows = self._db.execute("""select v.id, v.seen, l.price, l.per_bundle, l.sold, l.category from listings l join visits v on v.id = l.visit
+                                where l.name = ? and v.own = 1 order by v.seen desc, v.id desc""", (name,)).fetchall()
+        return (rows[0][1], [(price, bundle, bool(sold), category or "") for visit, _, price, bundle, sold, category in rows if visit == rows[0][0]]) if rows else None
 
     def sales(self, name: str, since: float = 0.0) -> list[dict[str, Any]]:
         query = "select s.each, s.items, s.time, v.seller from sales s join visits v on v.id = s.visit where s.name = ? and s.time >= ? order by s.time"

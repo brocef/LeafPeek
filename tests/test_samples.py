@@ -67,6 +67,14 @@ def test_an_unread_name_over_a_known_row_is_kept_once(tmp_path):
     assert len(kept(tmp_path)) == 1  # nor after a restart
 
 
+def test_an_improved_item_s_orange_name_is_never_kept(tmp_path):
+    """Its row shows no "(+N)", so as a sample the name line would teach wrong letters."""
+    running = engine(tmp_path)
+    twice(running, 0.0, shop_frame(["Opal", "Blue Cap"], name="Blue Cap (+1)", colour=d.ORANGE))
+    twice(running, 0.25, shop_frame(["Opal", "Blue Cap"], name="Blue Cap", colour=d.ORANGE))
+    assert kept(tmp_path) == []
+
+
 def test_nothing_is_kept_outside_development_mode_or_on_the_shared_set(tmp_path):
     twice(engine(tmp_path, keep=False), 0.0, frame())
     twice(engine(tmp_path, font_set="crossover"), 0.0, frame())

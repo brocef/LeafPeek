@@ -345,7 +345,7 @@ def test_the_app_reads_the_share_s_pictures_as_a_browser_s(share, short_question
 
 @pytest.mark.parametrize("damaged", [False, True], ids=["whole", "damaged"])
 def test_the_app_names_what_leafpeek_run_learned_and_changes_nothing_in_its_folder(share, short_questions, tmp_path, damaged):
-    from test_inventory import through_browser
+    from chrome_like import through_browser
     from test_learning import inventory_with, made
     from leafpeek.builtin import slots
     from leafpeek.tables.seen import SeenItems

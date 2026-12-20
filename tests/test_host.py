@@ -810,6 +810,7 @@ class _State:
 
     def __init__(self, areas, values=None, picture=(1366, 768), picture_time=None):
         self._areas, self._values, self.picture, self.picture_time = areas, values or {}, picture, picture_time
+        self.new_picture_time = picture_time
         self.reading = WAITING
 
     def areas(self):
@@ -971,6 +972,16 @@ def test_a_picture_handled_while_the_view_is_made_makes_no_new_value_old(tmp_pat
     assert host._status_bar_values(11.2) == {"hp": {"value": 5, "age": None}}
 
 
+def test_plugins_are_told_when_the_newest_new_picture_was_taken(tmp_path, monkeypatch):
+    """It is earlier than the newest picture's time while a browser's share sends its last picture again."""
+    told, host = [], leafpeek.Host(PushInput(), tmp_path / "player")
+    monkeypatch.setattr(host._plugins, "step", lambda now, state: told.append(state))
+    host.engine.state = _State({}, {}, picture_time=11.0)
+    host.engine.state.new_picture_time = 10.0
+    host._step(11.2)
+    assert [(state["picture_time"], state["new_picture_time"]) for state in told] == [(11.0, 10.0)]
+
+
 def test_the_engine_sets_the_values_before_the_picture_s_time(pictures):
     """The engine's half of the rule above: a view made after any one of the assignments it makes for a picture shows no value as
     old. With the time set first, the last picture's values would be compared with the new picture's time."""
@@ -1045,32 +1056,27 @@ FOLDED = ["character_name"]  # what is not read when the name has an I or an l
 
 
 def test_a_character_with_a_lower_level_leaves_no_old_value_looking_current(pictures):
-    """Neither name can be read but for its folded form, so the engine checks for 30 seconds before it forgets the old values."""
+    """Only the folded names can be read, and they tell the two characters apart: one picture shows the old values, with their
+    age, and the next only the new ones."""
     pictures.picture(0.0, without=FOLDED, character_name_folded="lvy")
     new = {"level": 12, "exp": 300, "exp_percent": 9.5, "hp": 210, "hp_max": 300, "mp": 80, "mp_max": 90, "job": "Magician",
            "character_name_folded": "Willow"}
-    for i in range(1, 25):
-        values = pictures.picture(i * APART, without=FOLDED, **new)
-        assert {n: e["value"] for n, e in values.items()} == {n: {**SEEN, "character_name_folded": "lvy"}[n] for n in SHOWN - {"character_name"}}
-        assert set(ages(values).values()) == {int(i * APART + APART - 0.01)}
-    assert i * APART > 25
-    for i in range(i + 1, 31):
-        values = pictures.picture(i * APART, without=FOLDED, **new)
+    values = pictures.picture(APART, without=FOLDED, **new)
+    assert {n: e["value"] for n, e in values.items()} == {n: {**SEEN, "character_name_folded": "lvy"}[n] for n in SHOWN - {"character_name"}}
+    assert set(ages(values).values()) == {2}
+    values = pictures.picture(2 * APART, without=FOLDED, **new)
     assert values == {n: {"value": new[n], "age": None} for n in SHOWN - {"character_name"}}
 
 
 def test_a_character_with_a_higher_level_replaces_the_old_values_without_an_old_one_looking_current(pictures):
-    """No check starts. The old character's name could be read and the new one's only folded, so the old name stays, with an age."""
+    """The old character's name could be read and the new one's only folded. No value of the old one stays, not even its name or
+    its job, which is covered in the new one's pictures."""
     pictures.picture(0.0)
-    new = {"level": 60, "exp": 5000, "exp_percent": 1.25, "hp": 2000, "hp_max": 2100, "character_name_folded": "Willow"}
+    new = {"level": 60, "exp": 5000, "exp_percent": 1.25, "hp": 2000, "hp_max": 2100, "mp": 300, "mp_max": 310, "character_name_folded": "Willow"}
     values = pictures.picture(APART, without=[*FOLDED, "job"], **new)
-    assert values["level"] == {"value": 41, "age": 2} and values["exp"] == {"value": 244913, "age": 2}
+    assert values == {n: {"value": SEEN[n], "age": 2} for n in SHOWN}
     values = pictures.picture(2 * APART, without=[*FOLDED, "job"], **new)
-    assert values["level"] == {"value": 60, "age": None} and values["exp"] == {"value": 5000, "age": None}
-    assert values["hp"] == {"value": 2000, "age": None}
-    assert values["job"] == {"value": "Bandit", "age": 3}  # covered, so still the old character's
-    assert values["character_name"] == {"value": "Fernmoss", "age": 3}
-    assert values["character_name_folded"] == {"value": "Willow", "age": None}
+    assert values == {n: {"value": new[n], "age": None} for n in SHOWN - {"character_name", "job"}}
 
 
 def test_a_short_failure_makes_no_value_old_but_a_longer_one_does(pictures):

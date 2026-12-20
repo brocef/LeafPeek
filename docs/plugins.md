@@ -11,10 +11,13 @@ game until "Fewer" closes it), and anything with no free place even so, or dragg
 |---|---|
 | Debugger | everything that is read and where, with each item outlined and described, and what was noticed last; and what was read before, in violet with its age, where the mouse covers it now; each kind of drawing can be hidden with a setting of its own (below) |
 | Progression Tracker | EXP, mesos and items in sessions that you start, pause and end, in a panel of its own and nothing else on the game; its `shown` setting (below) hides the panel, and it keeps tracking and saving the session while hidden; it counts EXP even while the level is not read, and says when EXP waits because the level is not read |
-| Market Analyzer | what player shops offer and sell, and at what price; how far each row of another player's shop is from the market price, on the game, green for good deals and red for bad ones; a web page to look an item up (its usual price, history and current listings). Below a hovered scrolled item's description, what it would cost on average to make from a clean one, and how far the asking price is from that (`leafpeek price` gives the same by hand) |
+| Market Analyzer | what player shops offer and sell, and at what price; how far each row of another player's shop is from the market price, on the game, green for good deals and red for bad ones, and the last price you listed that item for in your own shop; a web page to look an item up (your last price, its usual price, history and current listings). Below a hovered scrolled item's description, what it would cost on average to make from a clean one, and how far the asking price is from that (`leafpeek price` gives the same by hand) |
 
 `leafpeek price` takes the equipment's name and what its description shows as added, for example
 `leafpeek price "Blue Avenger" --stats LUK+10 DEX+3 --asking 3999999`; `leafpeek price --help` lists the rest.
+Neither it nor the Market Analyzer prices equipment whose name several of the game's items share (Blue Moon is a top and an earring),
+because a shop's list does not say which one is sold. For the same reason the Market Analyzer shows no percent beside a row whose name is
+known to be of different items (Leaf is an Etc item and a hat), and its web page says when a name's prices can be of different items.
 
 Your own plugins go in `~/LeafPeekData/plugins`. Each plugin's files are in `plugin-data/<name>` in the data folder (`~/LeafPeekData` unless the core's `data_folder` setting names another), and its log is `logs/plugins/<name>.log` there (see "Logs" below).
 
@@ -137,7 +140,12 @@ plugin.run()
 - A value is current when it was accepted from the newest picture: `state.picture_time is not None and value.read_at >=
   state.picture_time`. `value.visible` says only that it was read there; a value that was read but refused is visible too, and what you
   get is then the older one. `picture_time` is `None` when no picture arrives, and from a LeafPeek from before it was added.
+- `state.looked_at("player_shop")` is when a value was last read in a new look at the game. A browser's share sends its last picture again
+  while the game stands still; the value is then read again and its `read_at` moves, but two such readings do not confirm each other. Use it
+  in place of `read_at` when a plugin believes a reading only once two pictures agree. It rests on `state.new_picture_time`, when the
+  newest picture was taken that was not sent again; from a LeafPeek from before it was added that is `None`, and `looked_at` gives `read_at`.
 - `state.values["level"].value` is a value, and `state.areas` says where each is read. `plugin.data_folder` is for the plugin's own files, and `@plugin.on_start` and `@plugin.on_end` are for reading and saving them.
+- `character_name_folded` is the value that identifies the character: a new stint starts when it changes. `character_name` is missing for a name with a capital I or a lowercase l, and so is the `character_name` of that stint's `stint_ended`. A plugin that keeps something for each character goes by the folded name in `state.values`. Two characters whose names differ only in those letters have the same one.
 - `same_name(name, folded)` tells whether a name read with capital I and lowercase l told apart, such as a player shop's seller, is the same as `character_name_folded`, which writes every capital I as a lowercase l. It is how the built-in plugins tell the player's own shop; it gives None when either name is missing.
 - `leafpeek.helpers.covered` keeps a plugin's own memory of a list it is given, such as a shop's rows, so that a place the mouse covers
   now can be shown as it was read before: `remember(memory, key, places, read_at, same)` gives each place, with when it was last read
@@ -150,6 +158,18 @@ plugin.run()
   the pointer's hand is over it, `False` when it is in plain view but LeafPeek could not name its item, and `None` when neither is
   certain (under a description's box, for example). For every other slot it is `None`. `False` does not mean that LeafPeek does not know the
   item: in a browser's pictures, a known item can also stay unnamed under a cooldown's dark band, or when it looks too much like another item.
+- `state.values["equipment_numbers"].value` has one entry for each description in the picture, the item under the mouse first: a piece of
+  equipment's `stats` (each with `name`, `total` and `added`) and `enhancements`, the scrolls it can still take. They are given also when the
+  item's name, or the word after Type or Attack Speed, could not be read, where `descriptions` gives no stats or nothing at all; `name`,
+  `improved`, `gender` and `type` are then `None`. `stats` is `None` when any number did not read, and for an item without stats. So check
+  `stats` before using an entry, and use `descriptions` when you need to know the item.
+- In both `descriptions` and `equipment_numbers`, `at_edge` is `True` when the game may have moved the description away from the mouse,
+  because its box, or the worn item's box beside it, reaches near the picture's right or bottom edge. Do not work out where the mouse is from
+  its `place` then. The worn item's own entry says it of its own box alone.
+- In `state.values["shop"].value` and `state.values["player_shop"].value`, a row that could not be read is `None`, and `covered` says why. It has
+  one entry for each row: for `player_shop` those of `rows`, for `shop` those of `stock` and then those of `own`. `True` means that something
+  (the pointer's hand, a description, another window) certainly lies over the row, `False` that the row is certainly in plain view but LeafPeek
+  could not read it, and `None` that neither is certain, or that the row was read. A value from an older LeafPeek has no `covered`.
 - `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went; `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
 
 ## UI parts
@@ -438,7 +458,7 @@ at a time with the time before each (see "Logs" above); write it as UTF-8.
 | `hello` | `protocol` (1), `leafpeek` (LeafPeek's version, such as `"0.2.0"`), `data_folder`, `settings` (its own settings, as `plugin.settings` holds them) |
 | `settings` | `settings`: all its own settings, after the player changed one |
 | `event` | `event`: `kind`, `stint`, `time`, `sequence`, `data`. A **stint** is one continuous stretch of one character in one game window, started and ended by the core (`stint_started`, `stint_ended`); it is not the Progression Tracker's session, which the player starts and ends |
-| `state` | `time`, `values`, `areas`, `scale`, `text_size`, `picture_time` |
+| `state` | `time`, `values`, `areas`, `scale`, `text_size`, `picture_time`, `new_picture_time` |
 | `click` | `id` of a button, a value's button, a table row or a chip |
 | `input` | `id` of an `input` part, and `text`: what the player typed (at most 200 letters) |
 | `page` | `id` of a paged table, and `offset`: the row the player asked to start from |

@@ -49,6 +49,12 @@ HAND_BODY = 4
 
 # In a browser's pictures (`from_browser`) colours are near, not exact; measured on Chrome's pictures of a doubled interface, halved.
 NEAR_EMPTY = 8  # largest channel difference from EMPTY of an empty slot's pixels: 1 there; a filled slot's differ by 225
+# When a picture is in plain view (`in_plain_view`). In a browser's pictures colours are near: in the owner's of 2026-12-18 the
+# frame of a slot in plain view is at most 2 from its colour, while white, which other windows have, is 8 to 10 from it.
+NEAR_FRAME, NEAR_BLACK, NEAR_SHADOW = 5, 40, 8
+FRAME_SHOWN = 0.5  # the smallest share of each visible side of the frame in its own colour: a dark or grey box passes for an outline or a shadow
+BACKGROUND_SHOWN = 40  # the fewest pixels of an empty slot's colour around the item: a box of the frame's own colour has none. Of the
+# 221 pictures known on 2026-12-18, 5 have fewer, whose items fill their slot; such an item is only not said to be in plain view.
 BRIGHT, DARK = 150, 60  # a count's digits are at least 197 bright there (the darkest fill, 255/204/153, is 197), their outline at most 6
 # A pixel this near one of HAND's colours counts as the hand. Less than the search's NEAR_HAND_PICTURE (24, `pointer`), which
 # compares a whole shape: here each pixel is judged alone, and within 24 lie a shop slot's background (FRAME) and two of FILL's rows.
@@ -61,6 +67,13 @@ NEAR_FILL = 32  # part of a digit beside a count: each pixel this near its row's
 # runs, turns each colour into TIMES times it plus PLUS (blue, green, red), within 1; measured on capture-20261208-122122 against
 # the item's description. The band's top edge is soft: its EDGE rows above the first fully darkened row are neither.
 COOLDOWN_TIMES, COOLDOWN_PLUS, EDGE = 0.468, np.array([0, 18, 27]), 2
+# The band in a browser's pictures (work item 2026-12-18-name-an-item-under-a-cooldown-in-a-browser-s-pictures-such-as-return-scroll-to-my-home).
+# The empty slot's colour under it comes through at most 3 off, and flat colours as bright at most 2 off in Chrome's own pictures. A row
+# shows the band with 2 such pixels: with 1, or with a limit of 5 or more, an item's own colours pass for it more often.
+NEAR_BAND, BAND_SHOWN = 3, 2
+BRIGHT_UNDER, DARK_UNDER = 89, 47  # BRIGHT and DARK as the band darkens them
+# Under the band every pixel is 18.6 (black) to 137.9 (white) bright. Beyond that, with 6 to spare, something lies over it.
+LEAST_UNDER, MOST_UNDER = 12.6, 143.9
 
 
 @per_set
@@ -102,13 +115,29 @@ def cooldown_top(slot: np.ndarray) -> int | None:
     """The first row of a cooldown's band over this slot, or None. The band shows where the slot's empty colour, darkened, can be
     seen; rows the item covers wholly cannot say, so a band may begin higher than this (the comparison then finds nothing)."""
     if from_browser():
-        return None
+        return _near_cooldown_top(slot)
     shows = _near(slot[1:SIZE - 1, 1:SIZE - 1], cooled(EMPTY)).any(axis=1)
     if not shows.any():
         return None
     top = int(np.argmax(shows)) + 1
     below = slot[top:SIZE - 1, 1:SIZE - 1]
     return None if (below == EMPTY).all(axis=-1).any() else top  # under the band nothing has the empty colour itself
+
+
+def _near_cooldown_top(slot: np.ndarray) -> int | None:
+    """`cooldown_top` in a browser's picture, by the same rule with near colours. It is asked for every filled slot, so it looks for the two
+    ranges of colour with OpenCV, on the bytes as they are."""
+    inside, band = slot[1:SIZE - 1, 1:SIZE - 1], cooled(EMPTY)
+    shows = np.count_nonzero(cv2.inRange(inside, band - NEAR_BAND, band + NEAR_BAND), axis=1) >= BAND_SHOWN
+    if not shows.any():
+        return None
+    first, empty = int(np.argmax(shows)), np.array(EMPTY, float)
+    return None if cv2.inRange(inside[first:], empty - NEAR_EMPTY, empty + NEAR_EMPTY).any() else first + 1
+
+
+def count_covered(top: int | None) -> bool:
+    """Whether a cooldown's band from this row covers the count wholly, its soft edge above it; False without a band."""
+    return top is not None and top <= DIGITS_TOP - 1 - EDGE
 
 
 def cooled_alike(slot: np.ndarray, top: int, art: np.ndarray) -> bool:
@@ -131,8 +160,8 @@ def _digit_at(area: np.ndarray, inside: np.ndarray, edge: np.ndarray, cooldown: 
     """Whether this digit is drawn here, its outline where `edge` says. Exact colours from the game (darkened under a cooldown's
     band, within 1); brightness in a browser's picture."""
     if from_browser():
-        light = brightness(area)
-        return bool((light[edge] < DARK).all() and (light[1:-1][inside[1:-1]] > BRIGHT).all())
+        light, (dark, bright) = brightness(area), (DARK_UNDER, BRIGHT_UNDER) if cooldown else (DARK, BRIGHT)
+        return bool((light[edge] < dark).all() and (light[1:-1][inside[1:-1]] > bright).all())
     if cooldown:
         return bool(_near(area[edge], cooled((0, 0, 0))).all() and _near(area[1:-1][inside[1:-1]], cooled(_colours(inside))).all())
     return bool((area[edge] == 0).all() and (area[1:-1][inside[1:-1]] == _colours(inside)).all())
@@ -156,6 +185,27 @@ def hand_hides(area: np.ndarray) -> bool:
     return int((area[:, :, None] == HAND[:4]).all(-1).any(-1).sum()) >= HAND_BODY
 
 
+def in_plain_view(window: np.ndarray, x: int, y: int, frame: tuple[int, int, int], left: bool = True) -> bool:
+    """Whether the item's picture at (x, y) of the window is certainly covered by nothing, apart from the hand where its search finds it
+    (`pointer.hand_over`): the hand is not there by its colours, every pixel of the one-pixel frame inside the window is the frame's
+    colour, black or a shadow (an item's outline and shadow reach over it), at least FRAME_SHOWN of each side is the frame's own colour,
+    and the empty slot's colour shows around the item. `frame` is the frame's colour: `FRAME` in the inventory, `EMPTY` in shops. Without
+    `left`, the left side is not looked at: in shops the count is there."""
+    end, picture, (height, width) = SIZE, window[y:y + SIZE, x:x + SIZE], window.shape[:2]
+    near, black, dim, around = (NEAR_FRAME, NEAR_BLACK, NEAR_SHADOW, NEAR_EMPTY) if from_browser() else (0, 0, 1.5, 0)
+    if hand_hides(picture) or int((np.abs(picture.astype(np.int16) - EMPTY).max(axis=-1) <= around).sum()) < BACKGROUND_SHOWN:
+        return False
+    for row, column, inside in ((y - 1, np.s_[x:x + end], y > 0), (y + end, np.s_[x:x + end], y + end < height),
+                                (np.s_[y:y + end], x - 1, left and x > 0), (np.s_[y:y + end], x + end, x + end < width)):
+        if not inside:
+            continue
+        side = window[row, column]
+        own = (np.abs(side.astype(np.int16) - frame) <= near).all(axis=-1)
+        if own.mean() < FRAME_SHOWN or not (own | (side <= black).all(axis=-1) | shadow(side, frame, dim)).all():
+            return False
+    return True
+
+
 def fingerprint(slot: np.ndarray) -> str:
     """The same for every slot with this item. It leaves out where the count, a time limit's clock and the frame of the chosen item are."""
     return hashlib.sha256(slot[2:18, 12:30].tobytes()).hexdigest()[:16]
@@ -177,11 +227,31 @@ def count(slot: np.ndarray, left: int = 0, cooldown: bool = False, hand: np.ndar
         else:
             after = slot[DIGITS_TOP - 1:DIGITS_TOP + 10, pen:pen + 8]
             if cooldown:  # the checks below look for the digits' own colours, which the band darkens: here any of the pointer hides one
-                hidden = hand_pixels(after) > 0  # (darkened digits' colours are too near items' own darkened colours to look for)
+                # (darkened digits' colours are too near items' own darkened colours to look for); the hand found by its pictures counts too,
+                # since its white and its outline are none of its colours looked for here
+                hidden = hand_pixels(after) > 0 or _cut_off(slot, pen) or from_browser() and _over_band(after) or \
+                    hand is not None and bool(hand[DIGITS_TOP - 1:DIGITS_TOP + 10, pen:pen + PLACE].any())
             else:  # the hand found by its pictures first; the colour checks after it catch covers that are no known form
                 hidden = (hand is not None and bool(hand[DIGITS_TOP - 1:DIGITS_TOP + 10, pen:pen + PLACE].any())) or hand_hides(after) \
                     or _partly_hidden(slot, pen)
             return int(text) if text and not hidden else None
+
+
+def _over_band(area: np.ndarray) -> bool:
+    """Whether something lies over a cooldown's band here, in a browser's picture: a pixel darker or brighter than any under the band, such as
+    the black outline or the white of a hand that its search did not find."""
+    light = brightness(area)
+    return bool(((light < LEAST_UNDER) | (light > MOST_UNDER)).any())
+
+
+def _cut_off(slot: np.ndarray, pen: int) -> bool:
+    """Whether a further digit under a cooldown's band is cut off at the slot's right edge, as in the last column of slots: 2000 is not 200."""
+    for inside, outline in _digits().values():
+        area = slot[DIGITS_TOP - 1:DIGITS_TOP - 1 + inside.shape[0], pen:pen + inside.shape[1]]
+        width = area.shape[1]
+        if 5 <= width < inside.shape[1] and _digit_at(area, inside[:, :width], outline[:, :width], cooldown=True):  # under 5, no room for a digit
+            return True
+    return False
 
 
 def _tinted(slot: np.ndarray, pen: int) -> bool:

@@ -13,10 +13,12 @@ from kept_pictures import FOLDER, cleared, recorded_digits, tinted_left
 from test_inventory import write_count
 
 from leafpeek import cli, extend
-from leafpeek.builtin import slots
+from leafpeek.builtin import pointer, slots
+from leafpeek.engine.colours import as_sent
 from leafpeek.engine.inputs import Observation
 from leafpeek.frames import debug
 from leafpeek.tables import items
+from leafpeek.tables import seen as seen_module
 from leafpeek.tables.seen import LearnedPictures, SeenItems
 
 
@@ -25,6 +27,19 @@ def test_the_table_is_sound():
     assert len({(i.name, i.category) for i in table}) == len(table)
     assert len({i for item in table for i in item.ids}) == sum(len(item.ids) for item in table)
     assert all(item.category in ("Equip", "Use", "Etc", "Setup", "Cash") for item in table)
+
+
+def test_several_items_share_a_name_only_when_their_ids_differ(tmp_path, monkeypatch):
+    """The shared-name item, criterion 7: what counts is the game's IDs, not the table's entries."""
+    entries = [(1, "Listed Twice", "Equip"), (1, "Listed Twice", "Equip"), (2, "In Two Categories", "Equip"), (2, "In Two Categories", "Etc"),
+               (3, "One", "Equip"), (4, "Two", "Equip"), (5, "Two", "Equip"), (6, "Hero's", "Equip"), (7, "Hero's", "Etc")]
+    (tmp_path / "items.json").write_text(json.dumps({"items": [
+        {"id": i, "name": name, "category": category, "sub_category": "", "cash": False} for i, name, category in entries]}), encoding="utf-8")
+    monkeypatch.setattr(items, "__file__", str(tmp_path / "items.py"))
+    index = items._index.__wrapped__()  # not through the cache, which keeps the game's own table for the other tests
+    monkeypatch.setattr(items, "_index", lambda: index)
+    assert [name for name in ("Listed Twice", "In Two Categories", "One", "Two", "Hero's", "Hero\u2019s", "Not There") if items.several(name)] == [
+        "Two", "Hero's", "Hero\u2019s"]
 
 
 @pytest.mark.parametrize("shown, category, expected", [
@@ -51,7 +66,7 @@ def test_each_unknown_item_is_listed_once_until_it_is_in_the_table(tmp_path, mon
     assert cli.main(["items"]) == 0
     shown = capsys.readouterr().out
     assert "not in the tables: 2" in shown and "OSMS Data Explorer" in shown and "CC BY 4.0" in shown and "Nexon" in shown
-    assert "Maps: 396" in shown and "5386 IDs" in shown
+    assert "Maps: 397" in shown and "5386 IDs" in shown
 
 
 def test_items_and_maps_are_found_by_part_of_their_name(capsys):
@@ -198,6 +213,66 @@ def test_what_is_learned_later_is_read_and_an_unchanged_list_is_not_read_again(t
     learned.refresh()
 
 
+def test_learned_pictures_as_sent_are_made_once_for_each_start_and_only_new_ones_when_more_are_learned(tmp_path, monkeypatch):
+    one, other, made = learned_art(1), learned_art(2), []
+    monkeypatch.setattr(seen_module, "as_sent", lambda pictures, *start: made.append((len(pictures), start)) or as_sent(pictures, *start))
+    learned, seen = LearnedPictures(tmp_path), taught(tmp_path, (one, "Odd Leaf"))
+    learned.refresh()
+    for _ in range(3):
+        learned.refresh()
+        assert (learned.sent((1, 0))[0] == as_sent(one[None], 1, 0)).all() and len(learned.sent((0, 1))[0]) == 1
+    assert made == [(1, (1, 0)), (1, (0, 1))]
+    seen.picture(slots.fingerprint(other), other, None)
+    seen.save()
+    learned.refresh()
+    pictures, dark = learned.sent((1, 0))
+    assert (pictures == as_sent(np.array([one, other]), 1, 0)).all() and (dark == slots.cooled(pictures)).all()
+    seen.picture(slots.fingerprint(other), None, "Other Leaf")  # a name alone needs no picture made
+    seen.save()
+    learned.refresh()
+    assert len(learned.sent((1, 0))[0]) == 2 and made == [(1, (1, 0)), (1, (0, 1)), (1, (1, 0))]
+
+
+@pytest.mark.parametrize("start", [None, (0, 0)], ids=["not known", "lined up"])
+@pytest.mark.parametrize("top", [None, 9], ids=["in plain view", "under a band"])
+def test_no_picture_as_sent_is_made_or_used_unless_the_start_is_off(tmp_path, monkeypatch, start, top):
+    """LeafPeek's own capture never gets this far: only a browser's pictures are compared with the nearest one."""
+    learned = LearnedPictures(tmp_path)
+    taught(tmp_path, (learned_art(1), "Odd Leaf"))
+    learned.refresh()
+    for module in (items, seen_module):
+        monkeypatch.setattr(module, "as_sent", lambda *_: pytest.fail("a picture was made as sent"))
+    items._kept_sent.cache_clear()
+    for pictures in (items._kept()[1][::10], learned.pictures):
+        for picture in pictures:
+            slot = picture.copy()
+            if top is not None:
+                slot[top:] = slots.cooled(slot[top:])
+            found = items.nearest(slot, learned, start) if top is None else items.nearest_cooled(slot, top, learned, start)
+            assert found is None or (found[1][:2] == picture[:2]).all()
+    assert items.nearest(learned_art(1), learned, start)[0] == slots.fingerprint(learned_art(1))
+
+
+@pytest.mark.parametrize("start", [None, (0, 0), (1, 0), (0, 1), (1, 1)])
+@pytest.mark.parametrize("top, limit, limit_off", [(None, 30, 26), (1, 20, 17)], ids=["in plain view", "under a band"])
+def test_the_limits_are_those_of_the_start(start, top, limit, limit_off):
+    """An item's own picture with ever more pixels clearly different: named up to the one limit lined up or where the start is not known, and up to
+    the other where it is off."""
+    own = next(art for f, art in zip(*items._kept()) if items.pictured(f) == "Screw")
+    shown = (own if start in (None, (0, 0)) else as_sent(own[None], *start)[0]).copy()
+    if top is not None:
+        shown[top:] = slots.cooled(shown[top:])
+    most = 0
+    for many in range(1, 60):
+        slot = shown.copy()
+        part = slot[items.FINGERPRINT].reshape(-1, 3)
+        part[:many] = np.where(part[:many] > 127, 0, 255)
+        slot[items.FINGERPRINT] = part.reshape(16, 18, 3)
+        found = items.nearest(slot, None, start) if top is None else items.nearest_cooled(slot, top, None, start)
+        most = many if found is not None and items.pictured(found[0]) == "Screw" else most
+    assert most == (limit if start in (None, (0, 0)) else limit_off)
+
+
 @pytest.mark.parametrize("damage", ['{"names": {"Half', "[" * 200_000 + "]" * 200_000, '{"names": {}, "pictures": {"../x": {}}}', "\udcff"],
                          ids=["half written", "nested too deep", "wrong kind", "not text"])
 def test_a_damaged_list_is_left_as_it_is_and_what_was_read_before_stays(tmp_path, caplog, damage):
@@ -336,18 +411,17 @@ def test_a_kept_picture_once_its_recorded_count_is_cleared_shows_no_digit():
     assert showing == 69  # a helper that found no count could not pass
 
 
-# Torn Ledger Pages' art has 23 to 45 pixels of the pointer's colours (slots.HAND) in the 8 columns after a three-digit count,
-# at least slots.HIDES, so a count of 100 or more beside it is taken for one the pointer covers, and refused. The separate item
-# 2026-12-13-a-count-of-100-or-more-beside-torn-ledger-pages-is-never-read is about that; these are pinned until it is done.
-REFUSED = {("88249035e047f61c", 100), ("88249035e047f61c", 589), ("88249035e047f61c", 999)}
+def test_no_kept_picture_shows_the_pointer_s_hand():
+    """The picture of Torn Ledger Pages had the hand over its corner until 2026-12-19, which looked like a fault in reading counts."""
+    shown = [items.pictured(path.stem) for path in sorted(FOLDER.glob("*.png")) if pointer.search(cv2.imread(str(path)))]
+    assert shown == []
 
 
 def test_a_count_drawn_over_a_cleared_kept_picture_is_read():
-    """Each count drawn over each kept picture, its recorded count cleared, is read as drawn (except REFUSED)."""
+    """Each count drawn over each kept picture, its recorded count cleared, is read as drawn."""
     for path in sorted(FOLDER.glob("*.png")):
         picture = cleared(cv2.imread(str(path)))
         for number in [*range(1, 100), 100, 589, 999]:
             slot = picture.copy()
             write_count(slot, str(number))
-            expected = None if (path.stem, number) in REFUSED else number
-            assert slots.count(slot) == expected, (items.pictured(path.stem), number)
+            assert slots.count(slot) == number, (items.pictured(path.stem), number)

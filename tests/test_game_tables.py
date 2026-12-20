@@ -31,12 +31,13 @@ def test_the_tables_are_complete():
     files = doc["about"]["files"]
     assert len(doc["items"]) == sum(f["records"] - f["left_out"] for f in files.values()) == 5386
     assert files["cash_shop.json"]["left_out"] == 212 and files["items.json"]["left_out"] == 0
-    assert len(map_doc["maps"]) == map_doc["about"]["files"]["maps.json"]["records"] == 396
+    assert len(map_doc["maps"]) == map_doc["about"]["files"]["maps.json"]["records"] == 397
     assert len({r["id"] for r in doc["items"]}) == len(doc["items"])
 
 
 def test_the_tables_hold_only_facts():
-    assert all(set(r) == {"id", "name", "category", "sub_category", "cash"} for r in _items_doc()["items"])
+    facts = {"id", "name", "category", "sub_category", "cash"}
+    assert all(set(r) == facts or set(r) == facts | {"one_item"} and r["one_item"] is True for r in _items_doc()["items"])
     assert all(set(r) == {"id", "name", "street", "region", "town"} for r in _doc("maps.json")["maps"])
 
 
@@ -211,6 +212,73 @@ def test_blue_moon_is_two_items_until_its_type_is_known():
     both = equipment.of("Blue Moon")
     assert sorted(e.id for e in both) == [1032011, 1041078] and not both[0].same_build(both[1])
     assert [e.id for e in equipment.of("Blue Moon", None, equipment.kind_of_type("Earrings"))] == [1032011]
+
+
+# The names that several IDs have and that are not equipment alone, as the tables show them (the Market Analyzer's shared-name item,
+# 2026-12-19-market-analyzer-the-usual-price-its-percent-label-and-the-web-page-mix-the-items-of-a-shared-name)
+DIFFERENT = {"Free Spirit", "GM's Blessing of Wind", "Hero's Gladius", "Inkwell's Blessing", "Leaf", "Maplemas Wreath", "Moon Bunny's Rice Cake",
+             "Orange Mushroom Invasion", "Pepe Beak", "Red Snail Invasion", "Ribbon Pig Invasion", "Snowman"}
+SCROLLS = {f"{kind} Scroll: Lesser" for kind in (
+    "Bottomwear DEF", "Earring Crit. Damage", "Earring Evasion", "Gloves Attack", "Gloves Magic Attack", "Overall Armor DEX", "Overall Armor INT",
+    "Overall Armor LUK", "Overall Armor STR", "Topwear DEF")}
+# The names whose IDs agree in every field of OSMS's files (2026-12-19-item-tables-find-out-whether-the-33-names-with-several-ids-of-one-kind-are-one-item-each)
+AGREEING = {"Red Potion", "Blue Potion", "Elixir", "Compensation Box", "Maple Leaf", "Dark Marble", "The Proof of a Hero", "Encrypted Document", "Old Ring",
+            "Omok Table", "Omok Piece: Slime", "Omok Piece: Mushroom", "Omok Piece: Pig", "Omok Piece: Octopus"}
+ONE_ITEM = SCROLLS | AGREEING
+
+
+def shared_names() -> tuple[set[str], set[str]]:
+    """Every name that several IDs have, from the table's own records: those of equipment alone, and the others."""
+    found: dict[str, dict[int, str]] = {}
+    for record in _items_doc()["items"]:
+        found.setdefault(record["name"], {})[record["id"]] = record["category"]
+    shared = {name: set(ids.values()) for name, ids in found.items() if len(ids) > 1}
+    equipment_alone = {name for name, categories in shared.items() if categories == {"Equip"}}
+    return equipment_alone, set(shared) - equipment_alone
+
+
+def test_what_the_tables_show_of_each_shared_name():
+    """12 names are different items, 24 are one (10 scrolls, and 14 whose IDs agree in OSMS's files), and of the other 19 nothing is known."""
+    from leafpeek.tables import equipment
+
+    equipment_alone, others = shared_names()
+    assert (len(equipment_alone), len(others)) == (60, 55)
+    assert {name for name in others if equipment.shared(name) == equipment.DIFFERENT} == DIFFERENT
+    assert {name for name in others if equipment.shared(name) == equipment.ONE_ITEM} == ONE_ITEM
+    not_known = {name for name in others if equipment.shared(name) == equipment.NOT_KNOWN}
+    assert len(not_known) == 19 and {"Lemon", "Nependeath Seed", "Old Gold Watch", "Lie Detector Test", "Husky"} <= not_known
+    assert {r["name"] for r in _items_doc()["items"] if "one_item" in r} == AGREEING
+    assert equipment.ONE_ITEM not in {equipment.shared(name) for name in equipment_alone}
+    assert equipment.shared("Opal") is None and equipment.shared("Not There") is None
+    assert equipment.shared("Hero\u2019s Gladius") == equipment.DIFFERENT  # either apostrophe
+
+
+def test_what_made_up_tables_show_of_a_shared_name(tmp_path, monkeypatch):
+    """Criteria 4 and 5, which no name of the game's tables shows."""
+    from leafpeek.tables import equipment
+
+    entries = [(1, "Listed Twice", "Use", "Potion"), (1, "Listed Twice", "Use", "Potion"), (2, "In Two Categories", "Use", ""), (2, "In Two Categories", "Etc", ""),
+               (3, "Two Kinds", "Cash", "Pet"), (4, "Two Kinds", "Cash", "Weather Effect"), (5, "One Kind", "Cash", "Pet"), (6, "One Kind", "Cash", "Pet"),
+               (11, "Same Scroll", "Use", "Scroll"), (12, "Same Scroll", "Use", "Scroll"), (13, "Better Scroll", "Use", "Scroll"),
+               (14, "Better Scroll", "Use", "Scroll"), (15, "Surer Scroll", "Use", "Scroll"), (16, "Surer Scroll", "Use", "Scroll"),
+               (17, "Scroll And Not", "Use", "Scroll"), (18, "Scroll And Not", "Use", "Scroll"), (19, "Agreeing", "Use", ""), (20, "Agreeing", "Use", ""),
+               (21, "Half Marked", "Use", ""), (22, "Half Marked", "Use", "")]
+    marked = {19, 20, 21, 13, 14}  # a mark on two scrolls that differ changes nothing: their own rule comes first
+    scrolls = [(11, "Same Scroll", 1.0, 1), (12, "Same Scroll", 1.0, 1), (13, "Better Scroll", 1.0, 1), (14, "Better Scroll", 1.0, 2),
+               (15, "Surer Scroll", 1.0, 1), (16, "Surer Scroll", 0.6, 1), (17, "Scroll And Not", 1.0, 1)]
+    (tmp_path / "items.json").write_text(json.dumps({"items": [
+        {"id": i, "name": name, "category": category, "sub_category": sub, "cash": False} | ({"one_item": True} if i in marked else {}) for i, name, category, sub in entries]}), encoding="utf-8")
+    (tmp_path / "equipment.json").write_text(json.dumps({"equipment": [], "scrolls": [
+        {"id": i, "name": name, "kind": 105, "tier": "Lesser", "success": success, "destroy": 0.0, "adds": {"LUK": luk}}
+        for i, name, success, luk in scrolls]}), encoding="utf-8")
+    for module, load in ((items, "_index"), (equipment, "_table")):
+        monkeypatch.setattr(module, "__file__", str(tmp_path / "module.py"))
+        made = getattr(module, load).__wrapped__()  # not through the cache, which keeps the game's own table for the other tests
+        monkeypatch.setattr(module, load, lambda made=made: made)
+    assert {name: equipment.shared(name) for _, name, _, _ in entries} == {
+        "Listed Twice": None, "In Two Categories": None, "Two Kinds": equipment.DIFFERENT, "One Kind": equipment.NOT_KNOWN, "Same Scroll": equipment.ONE_ITEM,
+        "Better Scroll": equipment.DIFFERENT, "Surer Scroll": equipment.DIFFERENT, "Scroll And Not": equipment.DIFFERENT,
+        "Agreeing": equipment.ONE_ITEM, "Half Marked": equipment.NOT_KNOWN}
 
 
 def test_every_description_type_has_a_kind_with_equipment():

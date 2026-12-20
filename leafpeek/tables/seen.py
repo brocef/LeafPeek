@@ -15,6 +15,7 @@ import numpy as np
 
 from leafpeek import extend
 from leafpeek.builtin import slots
+from leafpeek.engine.colours import as_sent
 from leafpeek.frames import pictures
 from leafpeek.plugin import set_aside
 from leafpeek.tables import items, straight
@@ -88,6 +89,15 @@ class SeenItems:
         for fingerprint in self._pictures:
             if (art := pictures.read(str(folder / f"{fingerprint}.png"))) is not None:
                 self._art[fingerprint] = art
+                self._share_scroll(fingerprint, art)
+
+    def _share_scroll(self, fingerprint: str, art: np.ndarray) -> None:
+        """Marks a kept picture that every equipment scroll of one tier shares, so that it has no name, also when one was kept: the
+        learner leaves scrolls' names out, so the first other item with the picture would name every scroll of the tier."""
+        entry = self._pictures[fingerprint]
+        if (entry["name"] is not None or not entry["shared"]) and items.scroll_picture(art):
+            entry.update({"name": None, "shared": True})
+            self._changed = True
 
     def add(self, name: str, category: str | None, where: str) -> bool:
         """Records a name. Whether it was new."""
@@ -114,7 +124,8 @@ class SeenItems:
         yield from self._art.items()
 
     def picture(self, fingerprint: str, art: np.ndarray | None, name: str | None, spilled: bool = False) -> bool:
-        """Records a picture, or its name. A picture that two items have gets no name. Whether the picture was new.
+        """Records a picture, or its name. A picture that two items have gets no name, and neither does one that
+        equipment scrolls share. Whether the picture was new.
 
         `spilled` says the picture was kept while its slot's frame was not wholly seen (learning's `_spilled`): something may cover
         a corner of it outside the part the fingerprint covers, so the fingerprint is the clean picture's. The entry says so
@@ -127,7 +138,10 @@ class SeenItems:
             self._art[fingerprint] = art.copy()
             self._unsaved.add(fingerprint)
             self._changed = True
+            self._share_scroll(fingerprint, art)
             return True
+        if art is not None:
+            self._share_scroll(fingerprint, art)
         if art is not None and not spilled and entry.get("spilled") is True:
             del entry["spilled"]
             self._art[fingerprint] = art.copy()
@@ -176,6 +190,7 @@ class LearnedPictures:
         self._read: tuple[int, int, int] | None = None  # the list as it was when all of it was read: its time, size and file number
         self._art: dict[str, np.ndarray | None] = {}  # each picture read; None for one that is left out for good
         self._names: dict[str, str | None] = {}
+        self._sent: dict[items.Start, dict[str, np.ndarray]] = {}  # each picture as a browser sends it, for each start asked for
         self._told = False  # whether the log says that the list cannot be read, until it can be again
         self._hold({})
 
@@ -223,8 +238,22 @@ class LearnedPictures:
         with extend._reading_as(browser=False):  # the pictures have the game's exact colours; in a browser's no band is looked for
             self._art[fingerprint] = art if slots.cooldown_top(art) is None else None
 
+    def sent(self, start: items.Start) -> tuple[np.ndarray, np.ndarray]:
+        """The pictures held as Chrome sends them where the interface begins at this start, and the same darkened by a cooldown's band, in the
+        order of `fingerprints`. Each picture is made once for each start, so a newly learned item costs only its own."""
+        if start not in self._sent_now:
+            made = self._sent.setdefault(start, {})
+            if new := [n for n, fingerprint in enumerate(self.fingerprints) if fingerprint not in made]:
+                made.update(zip([self.fingerprints[n] for n in new], as_sent(self.pictures[new], *start)))
+            held = np.array([made[f] for f in self.fingerprints], np.uint8).reshape(self.pictures.shape)
+            self._sent_now[start] = held, slots.cooled(held).astype(np.uint8)
+        return self._sent_now[start]
+
     def _hold(self, entries: Mapping[str, dict]) -> None:
         held = {f: art for f in entries if (art := self._art.get(f)) is not None}
         self.fingerprints = tuple(held)
         self.pictures = np.array(list(held.values()), np.uint8).reshape(len(held), slots.SIZE, slots.SIZE, 3)
-        self._names = {f: items.pictured(f) if items.has_picture(f) else None if entries[f]["shared"] else entries[f]["name"] for f in held}
+        self.cooled = slots.cooled(self.pictures).astype(np.uint8)  # as a cooldown's band darkens them, worked out once for every slot
+        self._sent_now: dict[items.Start, tuple[np.ndarray, np.ndarray]] = {}  # what `sent` gives for the pictures held now
+        self._names = {f: items.pictured(f) if items.has_picture(f) else None if entries[f]["shared"] or items.scroll_picture(art) else entries[f]["name"]
+                       for f, art in held.items()}  # a scroll's: a file that `SeenItems` has not corrected yet

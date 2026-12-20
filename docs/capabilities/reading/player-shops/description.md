@@ -4,7 +4,8 @@ one item begins so, or, for an equipment scroll shortened so that its four tiers
 sale or sold), the bundles in stock, the items per bundle, the price per bundle, and whether the row is sold. A
 row's line that something covers is read when the cover begins only where that line's text can no longer be: after a name
 shortened with "...", after a whole "N for P mesos", or 8 or more empty columns after a whole name; otherwise the row is
-left unread. The title or the seller's name that anything covers is left unread, as is a line whose text reaches the end
+left unread. Of each unread row the program is told whether something covers it, whether it is in plain view (its item's
+name is not in the tables, say), or that neither is certain. The title or the seller's name that anything covers is left unread, as is a line whose text reaches the end
 of its box; the
 title's white box goes on past the part read, so a title with ink in that part's last 8 columns, wider than any space
 between words in the font, is left unread too. A cover of exactly the background's colour cannot be seen, so the title is
@@ -15,11 +16,13 @@ the names font (a character the font lacks, say); a count still waiting is writt
 reading of a shop window a minute or more after the last line, so only a count made in the last minute before the last
 shop window LeafPeek reads can go unwritten. The window stays found while the pointer lights its buttons. From the window's
 scroll bar it also says whether the first row and the last row of the shop's whole list are among the visible ones, or
-that this is not known (when anything covers the bar), and where the bar's thumb is, in pixels down its track (0 at the
-top to 186 at the bottom), or that this is not known, so a plugin can see any scroll the thumb shows; an empty row below the last one also shows that the list's last
+that this is not known (when something covers the bar's thumb, or both of its arrows and more of it), and where the bar's thumb is, in pixels down its track (0 at the
+top to 186 at the bottom), or that this is not known. A list too short to scroll, of six rows or fewer, is known by its grey arrows: its first and last rows
+are visible and its place is 0. So a plugin can see any scroll the thumb shows. An empty row below the last one also shows that the list's last
 row is visible, though not whether its first is. The Market Analyzer plugin takes this value as it is, and tells
 the player's own shop by its seller's name. A capital I looks like a lowercase l; a seller's name in which one cannot
 be told from the other (a capital followed only by l's, such as "Vl") is read with l, and the same name always reads the
 same. A row's item name is decided by the table of items, each l tried both ways, whole or shortened with "...": so a name
 with a lowercase l at a word's start ("Blue One-lined T-Shirt") or a capital I the usual rule cannot decide ("Return Scroll
-to El Nath") is read; a name the table has both ways is left unread.
+to El Nath") is read; a name the table has both ways is left unread. All of this is read from the game's own
+pictures and from a browser's screen sharing with the interface at double size.

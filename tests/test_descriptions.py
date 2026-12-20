@@ -163,6 +163,17 @@ def test_a_worn_item_is_never_read_for_a_moved_up_box_beside_it():
     assert (reading.value, reading.reason) == (None, "covered")
 
 
+def test_a_requirement_s_digit_is_never_read_as_another():
+    """All ten are learned, and no digit is another one with some of its pixels hidden, so a partly covered digit is not read
+    as a different one."""
+    shapes = {digit: np.frombuffer(key, bool).reshape(7, -1) for key, digit in d._digits().items()}
+    assert sorted(shapes) == list("0123456789")
+    for a, whole in shapes.items():
+        for b, other in shapes.items():
+            if a != b and whole.shape == other.shape:
+                assert (other & ~whole).any(), f"{b} is a part of {a}"
+
+
 def test_lines_without_a_jobs_row_do_not_hide_a_moved_up_box():
     """Codex's case in review round 2: the picture of the test above, plus seven white lines with a mark below them but no jobs
     row. They are not boxes, so they must not count towards MOST_BOXES; round 2 counted them, took nothing, and read the worn
@@ -447,6 +458,28 @@ def test_a_description_beside_another_whose_dot_is_covered_gives_nothing():
     pixels[y + 150, [x - 1, x + d.WIDTH]] = 0
     assert d.why_no_line(pixels, readings, areas) == "another description beside it"
     assert line_of(pixels) is None
+
+
+def with_worn_item(pixels, bottom):
+    """The worn item's box beside the one of `shop_frame`, down to this row."""
+    dy, dx = (int(n[0]) for n in np.nonzero((pixels == d.DOT).all(axis=-1)))
+    x, y = dx - 2 + d.BESIDE, dy  # the dot's first row holds its middle column
+    pixels[y - 12:bottom, x - 7:x - 7 + 230] = TINT
+    shape = np.array([[abs(c - 2) + abs(r - 2) <= 2 for c in range(5)] for r in range(5)])
+    pixels[y:y + 5, x:x + 5][shape] = d.DOT
+    return pixels, (x - d.DOT_AT[0], y - d.DOT_AT[1])
+
+
+def test_a_worn_item_s_box_at_the_frame_s_edge_beside_the_box_gives_no_line():
+    """The game then moved both boxes, so the row at the mouse's computed point can be another item's."""
+    pixels = shop_frame(["Opal", "Blue Axe"], box=(230, 70))
+    assert reason_of(with_worn_item(pixels.copy(), 719)[0]) == "the worn item's box beside it is at the frame's edge"
+    pixels, (x, y) = with_worn_item(pixels, 600)
+    assert line_of(pixels)[1] == "Blue Axe"
+    pixels[y:y + 10, x:x + 10] = TINT  # its dot hidden: only its white line says that it is there
+    assert line_of(pixels)[1] == "Blue Axe"
+    pixels[y + 150, x:x + d.WIDTH] = d.WHITE
+    assert reason_of(pixels) == "the worn item's box beside it is at the frame's edge"
 
 
 @pytest.mark.owner_data  # reads the owner's recordings

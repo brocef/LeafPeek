@@ -10,12 +10,14 @@ import cv2
 import numpy as np
 import pytest
 import fakes
+from chrome_like import LINED_UP, STARTS, analysed, as_shown, chrome_like, each_way, moved, starts, through_browser
 from kept_pictures import kept
 
 from leafpeek.builtin import inventory, shop, slots
 from leafpeek.engine.analysis import analyse
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES
+from leafpeek.engine.learning import name_learned
 from leafpeek.extend import PanelPlace
 from leafpeek.frames import data
 from leafpeek.tables import items
@@ -147,23 +149,63 @@ def with_items(contents, at=(100, 50)):
     return pixels
 
 
-def through_browser(pixels, down=0, across=0, seed=0):
-    """As a browser sends a doubled interface, and halved again as the core does."""
-    from browser_like import browser_like
-    doubled = np.pad(pixels.repeat(2, 0).repeat(2, 1), ((down, 2 - down), (across, 2 - across), (0, 0)), mode="edge")
-    sent = browser_like(doubled, down, across, noise=2.0, seed=seed, smooth=True)
-    return cv2.resize(sent[down:down + 2 * pixels.shape[0], across:across + 2 * pixels.shape[1]], pixels.shape[1::-1], interpolation=cv2.INTER_AREA)
-
-
 CONTENTS = {2: ("Mokbi Throwing Stars", "700"), 3: ("Red Potion", "63"), 7: ("Pumpkin Pie", "552"), 8: ("Magic Potion", "28"),
             9: ("Warrior Potion", "9"), 15: ("Return Scroll to Lith Harbor", "4"), 21: ("Blue Potion", "150")}
 
 
-@pytest.mark.parametrize("start", [(0, 0), (1, 0), (0, 1), (1, 1)])
+@starts
 def test_an_inventory_from_a_browser_is_read_in_full(start):
-    found = analyse(through_browser(with_items(CONTENTS), *start, seed=sum(start)), [inventory.EXTENSION], browser=True)["inventory"].value
+    found = analysed(through_browser(with_items(CONTENTS), *start, seed=sum(start)), [inventory.EXTENSION], start)[1]["inventory"].value
     assert found.tab == "use"
-    assert {i: (s.name, str(s.count)) for i, s in enumerate(found.slots) if not s.empty} == CONTENTS
+    read = {i: (s.name, str(s.count)) for i, s in enumerate(found.slots) if not s.empty}
+    assert read == CONTENTS
+
+
+@starts
+def test_the_engine_finds_the_start_and_names_every_item_there(tmp_path, monkeypatch, start):
+    """A whole double-size picture, the status bar included, as Chrome sends it. These items are not named in a picture that is off when they are
+    compared with the game's own colours."""
+    from test_learning import made, taught
+    from test_status_bar import EXTENSION as STATUS_BAR, doubled_over_a_map
+
+    contents = {3: ("Blood Avarice", None), 7: ("Forked Dagger", None), 8: ("Red Potion", "63")}
+    pixels = with_items(contents)
+    x, y = slot_at(14)
+    pixels[y:y + 32, x:x + 32] = made(1)
+    whole, (down, across), areas = doubled_over_a_map("level-42"), start, {}
+    whole[100:100 + 2 * 400, 200:200 + 2 * 400] = pixels[:400, :400].repeat(2, 0).repeat(2, 1)
+    used, nearest = [], items.nearest
+    monkeypatch.setattr(items, "nearest", lambda slot, learned=None, start=None: used.append(start) or nearest(slot, learned, start))
+    sent = chrome_like(moved(whole, down, across), noise=1.0)
+    readings = analyse(sent, [STATUS_BAR, inventory.EXTENSION], areas, browser=True)
+    assert (areas["inventory"].scale, areas["inventory"].down, areas["inventory"].across) == (2, down, across)
+    assert used and set(used) == {start}  # the very start: some items are named with a wrong one too
+    found = name_learned(sent, readings, areas, taught(tmp_path, (made(1), "Odd Leaf")))["inventory"].value.slots
+    assert {n: slot.name for n, slot in enumerate(found) if not slot.empty} == {3: "Blood Avarice", 7: "Forked Dagger", 8: "Red Potion", 14: "Odd Leaf"}
+
+
+def test_at_normal_size_a_browser_s_picture_has_no_start(tmp_path, monkeypatch):
+    from test_learning import made, taught
+
+    used, areas = [], {}
+    monkeypatch.setattr(items, "nearest", lambda slot, learned=None, start=None: used.append((learned is not None, start)))
+    pixels = through_browser(with_items(CONTENTS))  # near the game's colours, so that no fingerprint matches
+    readings = analyse(pixels, [inventory.EXTENSION], areas, browser=True)
+    name_learned(pixels, readings, areas, taught(tmp_path, (made(1), "Odd Leaf")))
+    assert set(used) == {(False, None), (True, None)}
+
+
+@pytest.mark.parametrize("start", STARTS[1:], ids=["row-off", "column-off", "both-off"])
+def test_the_mouse_over_part_of_an_item_is_weighed_against_its_picture_as_sent(start):
+    """Pet Food has the colours of the mouse pointer's hand, of which a picture that is off shows up to 24 pixels fewer. Compared with the game's own
+    colours, the hand over it would pass for the item's."""
+    pixels = with_items({12: ("Pet Food", None)})
+    x, y = slot_at(12)
+    names = []
+    for _ in range(2):
+        names.append(analysed(through_browser(pixels, *start), [inventory.EXTENSION], start)[1]["inventory"].value.slots[12].name)
+        pixels[y + 7:y + 12, x + 24:x + 29] = slots.HAND[0]
+    assert names == ["Pet Food", None]
 
 
 # Whether a slot without a name is covered (`Slot.covered`): True only with the pointer's hand found over it, False only in plain view.
@@ -187,21 +229,18 @@ def unknown_item(number=COVERED):
 
 def seen_as(pixels, browser, number=COVERED):
     pixels = np.ascontiguousarray(pixels[:340, :300])  # the window and a little more: a browser's picture takes long to make
-    found = analyse(through_browser(pixels) if browser else pixels, [inventory.EXTENSION], browser=browser)["inventory"].value.slots[number]
+    found = analyse(as_shown(pixels, browser), [inventory.EXTENSION], browser=bool(browser))["inventory"].value.slots[number]
     assert found.name is None and not found.empty
     return found.covered
 
 
-both = pytest.mark.parametrize("browser", [False, True], ids=["exact", "browser"])
-
-
-@both
+@each_way
 @pytest.mark.parametrize("number", [0, 4, COVERED, 25, 29])  # the corners too, where the window's edge cuts the frame off
 def test_an_unknown_item_in_plain_view_is_not_covered(browser, number):
     assert seen_as(unknown_item(number), browser, number) is False
 
 
-@both
+@each_way
 def test_an_item_s_outline_and_shadow_over_its_frame_do_not_cover_it(browser):
     pixels = unknown_item()
     x, y = slot_at(COVERED)
@@ -210,7 +249,7 @@ def test_an_item_s_outline_and_shadow_over_its_frame_do_not_cover_it(browser):
     assert seen_as(pixels, browser) is False
 
 
-@both
+@each_way
 @pytest.mark.parametrize("form", ["open", "closed", "pointing", "leaning"])
 def test_an_unknown_item_under_the_hand_is_covered(browser, form):
     colours, where = fakes.hand(form)
@@ -218,7 +257,7 @@ def test_an_unknown_item_under_the_hand_is_covered(browser, form):
     assert seen_as(fakes.pasted(unknown_item(), colours, where, y + 6, x + 4), browser) is True
 
 
-@both
+@each_way
 @pytest.mark.parametrize("colour", [(0, 0, 0), NEAR_BLACK, WHITE, MID_GREY, slots.FRAME], ids=["black", "near black", "white", "grey", "the frame's colour"])
 @pytest.mark.parametrize("text", [False, True])
 def test_an_item_wholly_under_a_box_is_never_said_to_be_in_plain_view(browser, colour, text):
@@ -231,7 +270,7 @@ def test_an_item_wholly_under_a_box_is_never_said_to_be_in_plain_view(browser, c
     assert seen_as(pixels, browser) is None
 
 
-@both
+@each_way
 @pytest.mark.parametrize("colour", [(0, 0, 0), NEAR_BLACK, WHITE, MID_GREY], ids=["black", "near black", "white", "grey"])
 def test_an_item_with_one_side_of_its_frame_under_a_box_may_be_covered(browser, colour):
     pixels = unknown_item()
@@ -240,7 +279,7 @@ def test_an_item_with_one_side_of_its_frame_under_a_box_may_be_covered(browser, 
     assert seen_as(pixels, browser) is None
 
 
-@both
+@each_way
 @pytest.mark.parametrize("colour", [WHITE, (120, 60, 60)], ids=["white", "blue"])
 def test_an_item_with_a_corner_under_a_box_may_be_covered(browser, colour):
     """Less than half of two sides: more than half of each is still the frame's own colour."""
@@ -250,7 +289,7 @@ def test_an_item_with_a_corner_under_a_box_may_be_covered(browser, colour):
     assert seen_as(pixels, browser) is None
 
 
-@both
+@each_way
 def test_an_item_under_a_hand_of_a_form_never_recorded_is_not_said_to_be_in_plain_view(browser):
     """A hand is smaller than a slot, so one that the search does not know may lie inside the frame and leave all of it in view."""
     pixels = unknown_item()
@@ -259,18 +298,18 @@ def test_an_item_under_a_hand_of_a_form_never_recorded_is_not_said_to_be_in_plai
     assert seen_as(pixels, browser) is None
 
 
-@both
+@each_way
 def test_a_named_slot_and_an_empty_one_do_not_say_whether_they_are_covered(browser):
     pixels = with_items(CONTENTS)
-    found = analyse(through_browser(pixels) if browser else pixels, [inventory.EXTENSION], browser=browser)["inventory"].value.slots
-    assert found[3].name and found[0].empty and all(slot.covered is None for slot in found)
+    found = read_each_way(pixels, browser).slots
+    assert found[3].name and found[0].empty and all(slot.covered is None for slot in found if slot.name or slot.empty)
+    assert all(slot.name or slot.empty for slot in found)
 
 
 LEARNED = Path(__file__).parent / "fixtures" / "browser-learned"  # real slots as Chrome on Windows sent them, and learned pictures (crops.json)
 
 
 def test_real_slots_from_chrome_on_windows_are_named_by_learned_pictures():
-    from leafpeek.engine.learning import name_learned
     from leafpeek.tables.seen import LearnedPictures
 
     pixels = window({})
@@ -293,19 +332,22 @@ def test_real_slots_from_chrome_on_windows_are_named_by_learned_pictures():
         assert all(found[n].covered is False for n in (7, 17, 22, 23)) and all(slot.covered is None for slot in found.values() if slot.name)
 
 
-def test_two_items_that_a_browser_cannot_tell_apart_are_both_left_unnamed():
+@starts
+def test_two_items_that_a_browser_cannot_tell_apart_are_both_left_unnamed(start):
     contents = {0: ("Fire Boar's Tooth", "3"), 1: ("Wild Boar Tooth", "5")}
-    found = analyse(through_browser(with_items(contents)), [inventory.EXTENSION], browser=True)["inventory"].value
+    found = analyse(through_browser(with_items(contents), *start), [inventory.EXTENSION], browser=True)["inventory"].value
     assert [(s.name, s.count) for s in found.slots[:2]] == [(None, None), (None, None)]
 
 
-def test_without_being_told_it_came_from_a_browser_its_near_colours_are_not_read():
-    pixels = through_browser(with_items(CONTENTS))
+@starts
+def test_without_being_told_it_came_from_a_browser_its_near_colours_are_not_read(start):
+    pixels = through_browser(with_items(CONTENTS), *start)
     assert analyse(pixels, [inventory.EXTENSION])["inventory"].reason == "not_open"  # its title is not there exactly
     with_title = pixels.copy()
     with_title[50:50 + TITLE.shape[0], 100:100 + TITLE.shape[1]] = TITLE
     found = analyse(with_title, [inventory.EXTENSION])["inventory"].value
-    assert found.tab is None and not any(s.empty or s.name for s in found.slots)  # the exact rules alone decide
+    # The exact rules alone decide. A row off, the noise happens to give one pixel of the chosen tab its exact colour.
+    assert (found.tab is None or (start, found.tab) == ((1, 0), "use")) and not any(s.empty or s.name for s in found.slots)
 
 
 def pointed(pixels, number, at=(100, 50)):
@@ -318,12 +360,15 @@ def pointed(pixels, number, at=(100, 50)):
     return pixels
 
 
-@pytest.mark.parametrize("browser", [False, True])
+def read_each_way(pixels, browser):
+    """The inventory of the pixels themselves, or of the picture a browser sends that begins there (`each_way`)."""
+    readings = analysed(through_browser(pixels, *browser), [inventory.EXTENSION], browser)[1] if browser else analyse(pixels, [inventory.EXTENSION])
+    return readings["inventory"].value
+
+
+@each_way
 def test_a_count_under_the_pointer_is_not_read_short(browser):
-    pixels = pointed(with_items({21: ("Blue Potion", "150")}), 21)
-    if browser:
-        pixels = through_browser(pixels)
-    found = analyse(pixels, [inventory.EXTENSION], browser=browser)["inventory"].value
+    found = read_each_way(pointed(with_items({21: ("Blue Potion", "150")}), 21), browser)
     assert found.slots[21].count is None
 
 
@@ -348,52 +393,55 @@ SHORT = [("closed", 103, 141), ("closed", 104, 140), ("closed", 104, 141), ("clo
          ("leaning-mouse-red", 109, 147), ("pointing-thumb-mouse", 108, 148)]
 
 
-@pytest.mark.parametrize("browser", [False, True], ids=["mac", "browser"])
+@each_way
 def test_a_count_whose_next_digit_the_hand_hides_is_never_read_short(browser):
     """Through the reader, which finds the hand itself."""
     clean = with_items(SWEEP)
-    truth = [s.count for s in analyse(through_browser(clean) if browser else clean, [inventory.EXTENSION], browser=browser)["inventory"].value.slots]
+    truth = [s.count for s in read_each_way(clean, browser).slots]
+    assert truth.count(None) == 30 - len(SWEEP)
     for form, x, y in SHORT:
         colours, where = fakes.hand(form)
         pixels = fakes.pasted(clean, colours, where, y, x)
-        found = analyse(through_browser(pixels) if browser else pixels, [inventory.EXTENSION], browser=browser)["inventory"].value
+        found = read_each_way(pixels, browser)
         assert all(s.count in (None, t) for s, t in zip(found.slots, truth)), (form, x, y, [(s.count, t) for s, t in zip(found.slots, truth) if s.count not in (None, t)])
 
 
 # Counts whose last digit is a 1, 2, 4 or 7: with the hand over that digit's lower stroke, little or none of its fill shows
 # (a review's sweep over one slot found them read short, 17 as 1, 44 as 4, 554 as 55)
-# One case for each count, so that a run with workers spreads them out.
-@pytest.mark.parametrize("browser, texts", [(b, (t,)) for b, ts in ((False, ("11", "14", "17", "41", "42")), (True, ("11", "17", "44", "554")))
-                                            for t in ts], ids=lambda v: v[0] if isinstance(v, tuple) else ("browser" if v else "mac"))
-def test_a_count_is_never_read_short_wherever_the_hand_is_over_its_slot(browser, texts):
+# One case for each count and each way, so that a run with workers spreads them out.
+@pytest.mark.parametrize("browser, text", [
+    pytest.param(browser, text, id=f"{way}-{text}")
+    for way, browser in zip(["exact", "lined-up", "row-off", "column-off", "both-off"], [False, *STARTS])
+    for text in (("11", "17", "44", "554") if browser else ("11", "14", "17", "41", "42"))])
+def test_a_count_is_never_read_short_wherever_the_hand_is_over_its_slot(browser, text):
     """The open hand at every place, 1 pixel apart, where it overlaps one slot, its shape over the slot given as the reader
-    gives it (widened by a pixel in a browser's pictures)."""
+    gives it (widened by a pixel in a browser's pictures). At the starts that are off, 3 pixels apart, for the suite's time."""
     from leafpeek import extend
     shown, margin = HAND[..., 3] > 0, 8  # the inventory's background round the slot, for the browser's blur at its edges
-    token = extend._BROWSER.set(browser)
+    places = range(-31, 32, 3 if browser and browser != LINED_UP else 1)
+    token = extend._BROWSER.set(bool(browser))
     try:
-        for text in texts:
-            clean = np.full((32 + 2 * margin, 32 + 2 * margin, 3), 221, np.uint8)
-            write_count(slot := clean[margin:margin + 32, margin:margin + 32], text)
-            slot[slots.DIGITS_TOP + 11:] = PICTURE[slots.DIGITS_TOP + 11:]
-            slot[:slots.DIGITS_TOP - 1] = PICTURE[:slots.DIGITS_TOP - 1]
-            assert slots.count((through_browser(clean) if browser else clean)[margin:margin + 32, margin:margin + 32]) == int(text)
-            wrong = []
-            for y in range(-31, 32):
-                for x in range(-31, 32):
-                    pixels = clean.copy()
-                    top, left = margin + y, margin + x
-                    rows, cols = slice(max(top, 0), top + 32), slice(max(left, 0), left + 32)
-                    mask = shown[rows.start - top:rows.start - top + pixels[rows, cols].shape[0], cols.start - left:cols.start - left + pixels[rows, cols].shape[1]]
-                    pixels[rows, cols][mask] = HAND[..., :3][rows.start - top:, cols.start - left:][:mask.shape[0], :mask.shape[1]][mask]
-                    seen = through_browser(pixels) if browser else pixels
-                    hand = fakes.pasted(np.zeros((*pixels.shape[:2], 1), bool), np.ones((32, 32, 1), bool), shown, top, left)[..., 0]
-                    if browser:
-                        hand = cv2.dilate(hand.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
-                    got = slots.count(seen[margin:margin + 32, margin:margin + 32], hand=hand[margin:margin + 32, margin:margin + 32])
-                    if got not in (None, int(text)):
-                        wrong.append((x, y, got))
-            assert not wrong, (text, wrong[:10])
+        clean = np.full((32 + 2 * margin, 32 + 2 * margin, 3), 221, np.uint8)
+        write_count(slot := clean[margin:margin + 32, margin:margin + 32], text)
+        slot[slots.DIGITS_TOP + 11:] = PICTURE[slots.DIGITS_TOP + 11:]
+        slot[:slots.DIGITS_TOP - 1] = PICTURE[:slots.DIGITS_TOP - 1]
+        assert slots.count(as_shown(clean, browser)[margin:margin + 32, margin:margin + 32]) == int(text)
+        wrong = []
+        for y in places:
+            for x in places:
+                pixels = clean.copy()
+                top, left = margin + y, margin + x
+                rows, cols = slice(max(top, 0), top + 32), slice(max(left, 0), left + 32)
+                mask = shown[rows.start - top:rows.start - top + pixels[rows, cols].shape[0], cols.start - left:cols.start - left + pixels[rows, cols].shape[1]]
+                pixels[rows, cols][mask] = HAND[..., :3][rows.start - top:, cols.start - left:][:mask.shape[0], :mask.shape[1]][mask]
+                seen = as_shown(pixels, browser)
+                hand = fakes.pasted(np.zeros((*pixels.shape[:2], 1), bool), np.ones((32, 32, 1), bool), shown, top, left)[..., 0]
+                if browser:
+                    hand = cv2.dilate(hand.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+                got = slots.count(seen[margin:margin + 32, margin:margin + 32], hand=hand[margin:margin + 32, margin:margin + 32])
+                if got not in (None, int(text)):
+                    wrong.append((x, y, got))
+        assert not wrong, (text, wrong[:10])
     finally:
         extend._BROWSER.reset(token)
 

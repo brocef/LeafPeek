@@ -1,0 +1,19 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/win-plus-n-names/ in the data folder, named win-plus-n-names-1, ...
+# Wanted: Windows pictures of improved items' names that show the digits not learned yet: 5, 8 and 9 (never seen) and 0 (one name).
+# A digit is learned only when two different items show it.
+title: Names of upgraded items with (+5) and more
+work: leafpeek.work/2026-12-01-milestone-6-windows/2026-12-19-windows-read-the-n-behind-an-improved-item-s-name-so-that-scrolled-pieces-get-their-name
+kind: capture          # recording or capture
+platform: windows      # mac, windows or any
+amount: 7              # how many results finish the task
+delay: 5               # seconds counted down before each picture
+instructions: |
+  In other players' shops, or your own inventory or Equip tab: one picture per item.
+  1. Press Capture.
+  2. Within 5 seconds, rest the pointer on the item so its whole description shows, with the pointer off the name, and keep still.
+  Get these, as far as you can. Any equipment will do:
+  - (+5), two different items;
+  - (+8), two different items;
+  - (+9), two different items;
+  - (+10), an item other than Dark Avenger (F).

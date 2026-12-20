@@ -1,0 +1,4 @@
+schema: 1
+revisions:
+  leafpeek.capabilities/plugins/market-analyzer: c390f39cc779cf60
+  leafpeek.capabilities/tools/price: e5a82935db6678e7

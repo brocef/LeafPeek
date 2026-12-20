@@ -11,6 +11,12 @@ still learns in play is which **picture** is which item, because the inventory s
 - a description shows the name above the same picture at double size, so pointing at an unknown item once is enough.
 
 A picture that two items share gets no name, and a picture is only learned while nothing covers it. Some items reach over their slot's frame (Cranberry Sauce, The Green Relaxer): their black outline and their shadow there are not taken for a cover, and in the inventory neither are their own colours (the Maplemas Ham's plate), as long as each side of the frame is still at least half frame, black or shadow, the pointer's hand is not found there, and fewer than 20 pixels of the hand's colours are on the slot and its frame (since something else may still cover part of such a frame, a picture kept this way is marked `"spilled": true` in `seen.json`, and replaced by the first one seen with its whole frame); and their see-through edges, which darken whatever is behind them, are left out when the description's picture is compared with the slot's. Scrolls for equipment ("Dagger Attack Scroll: …") are left out, because every scroll of one tier shares one picture.
+
+Those four pictures (below) never get a name, whichever item they are seen with: an item that is not a scroll can have one too.
+Until 2026-12-19 the first such item named every scroll of that tier; "Blackbull's Deed to the Land" did so for the Greater ones. A
+name kept in `seen.json` that way is taken away when LeafPeek next starts, and the picture is marked `"shared": true`. So the deed
+has no name in the inventory either.
+
 A newly arrived item's slot has an orange frame while its tab flashes, so it is learned after the flashing ends; the other slots of a flashing tab are learned as usual.
 The pictures are kept in `~/LeafPeekData/items/`.
 
@@ -40,11 +46,30 @@ it never makes a shipped picture name a slot it would not name today.
 
 - A learned picture without a name (nobody pointed at the item yet, or two items share the picture) leaves its slot unnamed.
 - A slot whose colours are exactly a shipped picture's keeps that name.
+- An item on cooldown is compared with every picture as the dark band would show it (below).
 - Left out are learned pictures kept under a cooldown's dark band, which show an item in a passing state, and files that are not
   the picture their name says.
 
 Only the program that starts LeafPeek can name such a folder, and only `browser-app` does. A server's players never see each
 other's learned items, nor those of the person who runs the server.
+
+**Pictures that start a row or a column off.** A browser sends one colour for each block of 2 x 2 pixels. At double size, one pixel of the
+game usually fills one block. In some shares the picture begins one row, one column, or both, off those blocks: two pixels of the game then
+share a block, and an item looks less like its own picture. There LeafPeek compares the slot with the pictures as Chrome would send them at
+that start, shipped and learned ones alike. It works them out from the kept pictures when a share first needs them.
+
+- An item's own picture is then 0 pixels off, so fewer are allowed than in a lined-up picture: 26 in place of 30.
+- Every recorded name that is read in a lined-up picture is read there too.
+- The way Chrome sends colours was measured on a Mac. A real share that starts a row off was recorded; one that starts a column off was not.
+- A lined-up picture, and LeafPeek's own capture, are read as before.
+
+**Items on cooldown.** A dark band covers the slot from below while the item cannot be used again. LeafPeek finds the row where the band
+begins, darkens each known picture from there, and compares. In a browser's pictures the nearest one names the slot when at most 20 pixels
+are off (30 without a band) and no other is nearly as near. In a picture that starts a row or a column off, at most 17 may be. Most items
+are named this way; left unnamed are those that look too much like another once darkened (Magic Potion), that hide nearly all of the
+slot's background, so that no band is found (Black Kitty, AP and SP Reset Scroll), or whose colours a browser changes too much (Steel
+Shield, The Green Relaxer). Magic Potion, Steel Shield and The Green Relaxer are lost only in a lined-up picture. None was named wrongly
+when measured.
 
 **A known limit, accepted by the owner (2026-12-06).** A browser changes colours by more than some items differ: Fire Boar's Tooth and
 Wild Boar Tooth are told apart only by exact colours, and both are left unnamed in a browser's pictures. An item that has no kept
@@ -52,7 +77,7 @@ picture, shipped or learned, but looks that much like one that has would be name
 keeps this rare.
 
 1. Record an NPC shop, with the tabs of your own side, and the inventory.
-2. `.venv/bin/python tools/learn_pictures.py RECORDING` adds every item whose name a shop row shows, keeps the picture of every item in the table that has none yet, and lists the inventory's pictures that are still unknown. In a Git worktree it refuses when started this way, and prints the command to run instead (CONTRIBUTING.md, "Commands that rewrite LeafPeek's own files").
+2. `.venv/bin/python tools/learn_pictures.py RECORDING` adds every item whose name a shop row shows, keeps the picture of every item in the table that has none yet, and lists the inventory's pictures that are still unknown. A picture with the pointer's hand over it is never kept; an item seen only that way is printed as left out, and needs another recording. In a Git worktree it refuses when started this way, and prints the command to run instead (CONTRIBUTING.md, "Commands that rewrite LeafPeek's own files").
 3. Name those by eye from their descriptions in the recording (`examples/descriptions.py RECORDING` prints the names), and add them by hand. `~/LeafPeekData/items/seen.json` already has the names that were learned while playing. Leave out what is not certain, and scrolls for equipment ("Dagger Attack Scroll: …"), whose picture every scroll of the same tier shares (below). Then run the tool again, so that the pictures of the items added by hand are kept too.
 
 ## The pictures of the scroll tiers

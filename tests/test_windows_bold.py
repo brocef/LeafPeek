@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -20,14 +21,18 @@ from leafpeek.extend import Reading
 from leafpeek.frames import pictures
 from leafpeek.tables.seen import SeenItems
 from leafpeek.tools import description_font
+from fakes import HAND_FORMS, hand, pasted
 
 CROPS = Path(__file__).parent / "fixtures" / "windows" / "bold14"
 NAMES = json.loads((CROPS / "names.json").read_text(encoding="utf-8"))
 # The letters learned so far, and the committed names they read: a run that loses a letter fails here.
 LEARNED = set(" '().:ABCDFGJKLMNOPRSTVWXabcdefghiklmnoprstuvwxyz") | {"tt"}  # 2026-12-15: the samples kept in play, (F) and (M)
+# 2026-12-19: the "(+N)" of improved items. On Windows the "+" touches a 4, 6 or 7 after it, so each is one entry with it
+LEARNED |= set("+123") | {"+4", "+6", "+7"}
 SAME_AS_THE_MAC = set("EHIU")  # learned, and the same as the Mac's, so the overlay does not repeat them
 # every committed name but these reads; their letters are not all learned yet (5, ' and -; q)
-UNREAD = {"5 O'Clock Shadow", "One-Handed Axe Attack Scroll: Intermediate", "Pet Equip Jump Scroll: Lesser"}
+UNREAD = {"5 O'Clock Shadow", "One-Handed Axe Attack Scroll: Intermediate", "Pet Equip Jump Scroll: Lesser",
+          "Dark Avenger (+10)"}  # no second name shows a 0 yet
 READ = set(NAMES.values()) - UNREAD
 SHARED_SHA256 = "9be9a8ab81f37d375624cd33adfe850becf99eaa0006cea991787a011a447199"  # bold14.json before this item
 
@@ -50,11 +55,17 @@ def crossover():
     yield from reading("crossover")
 
 
-def around(ink: np.ndarray) -> np.ndarray:
-    """A description's top, as the reader cuts it from its dot, with this name line in white."""
+def around(ink: np.ndarray, colour: tuple[int, int, int] = d.WHITE) -> np.ndarray:
+    """A description's top, as the reader cuts it from its dot, with this name line in white, or in an improved item's orange."""
     area = np.full((40, d.NAME + ink.shape[1] + 30, 3), (124, 74, 68), np.uint8)
-    area[:ink.shape[0], d.NAME:d.NAME + ink.shape[1]][ink] = d.WHITE
+    area[:ink.shape[0], d.NAME:d.NAME + ink.shape[1]][ink] = colour
     return area
+
+
+def parts(name: str) -> tuple[str, int, tuple[int, int, int]]:
+    """A committed name without its "(+N)", its N (0 for a clean piece), and the colour the game shows it in."""
+    found = re.fullmatch(r"(.+) \(\+(\d+)\)", name)
+    return (found[1], int(found[2]), d.ORANGE) if found else (name, 0, d.WHITE)
 
 
 def test_each_crop_holds_only_its_line_s_ink_in_two_colours():
@@ -68,9 +79,10 @@ def test_with_the_windows_letters_each_crop_reads_as_its_name_or_not_at_all(wind
     """Exactly the crops whose letters are all learned read, each as its name; every other one reads as nothing."""
     assert set(READ) <= set(NAMES.values())
     for file, name in NAMES.items():
-        found = d._name(around(description_font.ink_of(CROPS / file)))
+        base, improved, colour = parts(name)
+        found = d._name(around(description_font.ink_of(CROPS / file), colour))
         if name in READ:
-            assert found is not None and found[0] == name, file
+            assert found is not None and found[:2] == (base, improved), file
         else:
             assert found is None, file  # a letter not learned yet leaves the name unread, never misread
 
@@ -83,7 +95,36 @@ def test_every_letter_learned_so_far_is_in_the_overlay():
 
 def test_with_the_shared_letters_no_crop_reads(crossover):
     for file in NAMES:
-        assert d._name(around(description_font.ink_of(CROPS / file))) is None, file
+        assert d._name(around(description_font.ink_of(CROPS / file), parts(NAMES[file])[2])) is None, file
+
+
+def test_an_improved_name_that_is_not_whole_is_not_read(windows):
+    """Whichever of its last columns are gone, the name gives no other N and never a clean piece."""
+    for file, name in NAMES.items():
+        base, improved, colour = parts(name)
+        if not improved:
+            continue
+        ink = description_font.ink_of(CROPS / file)
+        for end in range(ink.shape[1] - 40, ink.shape[1]):
+            assert d._name(around(ink[:, :end], colour)) is None, (file, end)
+
+
+@pytest.mark.parametrize("form", sorted(HAND_FORMS))
+def test_the_hand_over_an_improved_name_never_changes_it(windows, form):
+    """The hand at fixed places over the end of three names: the right name and N, or nothing. Every form at every place over
+    every committed one was measured once, outside the suite (the work item's implement round)."""
+    colours, where = hand(form)
+    reads = {True: 0, False: 0}
+    for file in ("blue-avenger-1.png", "serpents-tongue-4.png", "sai-6.png"):
+        base, improved, colour = parts(NAMES[file])
+        line = around(description_font.ink_of(CROPS / file), colour)
+        end = line.shape[1] - 30
+        for left in range(end - 36, end + 2, 4):
+            for top in (-26, -18, -8, 0, 5, 9):
+                found = d._name(pasted(line, colours, where, top, left))
+                assert found is None or found[:2] == (base, improved), (file, top, left)
+                reads[found is not None] += 1
+    assert reads[True] and reads[False]  # at some places the hand covers the ink, at others not
 
 
 def test_the_shared_letters_are_as_they_were():

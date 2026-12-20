@@ -1,4 +1,6 @@
 tcw-version: 4.3.0
 title: Whole-screen sharing makes a card move back and forth over a window it hides
-stage: inbox
+stage: spec
 priority: medium
+blocked-by:
+- leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-08-plugin-architecture-one-contract-beside-the-core-or-in-the-server-s-sandbox-plugin-ui-as-data-and-the/2026-12-15-the-game-s

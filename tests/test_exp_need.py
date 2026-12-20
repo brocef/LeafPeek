@@ -62,3 +62,20 @@ def test_an_old_percentage_below_half_a_percent_is_not_told():
     """Review round 1, finding 2: at 0.01% the last digit alone could double the need, so it tells nothing."""
     assert relation(reading(50, 0.01), reading(1_000, 10.0)) == NOT_TOLD
     assert relation(reading(50, 0.01, 50), reading(1_000, 10.0)) == NOT_TOLD
+
+
+def test_readings_of_one_level_next_to_its_end_stay_the_same_level():
+    """Criterion 6 of 2026-12-17-narrow-the-exp-need-check-…: two texts the game showed at level 43. It never shows more than
+    99.99%, so 391,159 of 391,160 reads 99.99%, which rounding alone does not give. The flat 0.5% covers it."""
+    assert relation(reading(390_945, 99.95), reading(391_159, 99.99)) == SAME
+
+
+def test_a_misread_a_little_too_low_is_no_fall_of_the_need():
+    """The flat 0.5% again: a need that fell would start an identity check when the name is not read."""
+    assert relation(reading(327_600, 50.0), reading(326_600, 50.0)) == SAME
+
+
+def test_the_last_digit_explains_no_more_than_the_rounding():
+    """At 0.50% the true need is within 1% of the computed one, so with the flat 0.5% a need 2% larger is another level's."""
+    assert relation(reading(2_500, 0.50), reading(101_000, 20.0)) == SAME
+    assert relation(reading(2_500, 0.50), reading(102_000, 20.0)) == UNEXPLAINED

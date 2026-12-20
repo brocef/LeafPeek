@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
+from typing import NamedTuple
 
 import cv2
 import numpy as np
@@ -54,11 +55,96 @@ def _snapped_8_bit(area: np.ndarray, palette: np.ndarray, limit: int) -> np.ndar
     return result
 
 
+LIGHT = np.array([0.114, 0.587, 0.299], np.float32)  # BT.601's weights for blue, green and red, as Chrome on Windows sends brightness
+NO_COLOUR = (255, 0, 255)  # what `restored` gives a pixel that is none of the colours looked for; no text or background is this pink
+
+
+def restored(area: np.ndarray, colours: Iterable[tuple[object, int]], light: float) -> np.ndarray:
+    """A copy of `area` in which each pixel near one of `colours` has exactly that colour, and every other pixel `NO_COLOUR`, so that the
+    rules for the game's own pixels, which take any other colour for a cover, can read it. Near is at most `light` from its brightness and,
+    in each channel, at most the limit given with it: a browser sends brightness for every pixel, so it can be held to much more tightly
+    than colour, which neighbours share. A colour may be one for each row of `area`, as an array of (rows, 1, 3)."""
+    seen, out = area.astype(np.int16), np.empty_like(area)
+    out[:] = NO_COLOUR
+    bright = area.astype(np.float32) @ LIGHT
+    for colour, limit in colours:
+        colour = np.asarray(colour, np.int16)
+        fits = (np.abs(bright - colour.astype(np.float32) @ LIGHT) <= light) & (np.abs(seen - colour).max(axis=-1) <= limit)
+        out[fits] = np.broadcast_to(colour, area.shape)[fits].astype(area.dtype)
+    return out
+
+
+LIGHT_MAC = np.array([0.0722, 0.7152, 0.2126], np.float32)  # BT.709's, as Chrome on a Mac sends it
+SENDERS = (LIGHT, LIGHT_MAC)
+
+
+class Ink(NamedTuple):
+    """A text's colour, and how far from it a browser's pixel may be."""
+
+    colour: tuple[int, int, int]
+    light: float  # in brightness
+    channel: int  # in the channel that is farthest off
+    redder: bool = False  # whether the pixel must also have more red than blue, for a red or orange ink on a ground that is always blue
+
+
+def light_off(area: np.ndarray, colour: tuple[int, int, int], sender: np.ndarray | None = None) -> np.ndarray:
+    """How far each pixel is from a colour in brightness, by this sender's weights (`LIGHT` or `LIGHT_MAC`), or with None by those that fit
+    the pixel better, where it is not known which system sent the picture."""
+    off = area.astype(np.float32) - np.array(colour, np.float32)
+    return np.min([np.abs(off @ weights) for weights in (SENDERS if sender is None else (sender,))], axis=0)
+
+
+def in_inks(area: np.ndarray, inks: Sequence[Ink], sender: np.ndarray | None = None) -> np.ndarray:
+    """A copy of `area` in exact colours, as `restored` gives, for inks whose limits differ: each pixel takes the colour of the ink that it
+    fits and is nearest to in its farthest channel, and `NO_COLOUR` when it fits none."""
+    seen, out = area.astype(np.int16), np.empty_like(area)
+    out[:] = NO_COLOUR
+    nearest = np.full(area.shape[:2], 256, np.int16)
+    for ink in inks:
+        channel = np.abs(seen - np.array(ink.colour, np.int16)).max(axis=-1)
+        fits = (channel <= ink.channel) & (channel < nearest) & (light_off(area, ink.colour, sender) <= ink.light)
+        if ink.redder:
+            fits &= seen[..., 2] > seen[..., 0]
+        out[fits], nearest[fits] = ink.colour, channel[fits]
+    return out
+
+
 def brightness(area: np.ndarray) -> np.ndarray:
     """How bright each pixel is, from 0 to 255: BT.709, the weights a browser's video uses (blue, green, red). Brightness comes through
     a browser for every pixel, while colour is shared between neighbours."""
     area = area.astype(float)
     return 0.0722 * area[..., 0] + 0.7152 * area[..., 1] + 0.2126 * area[..., 2]
+
+
+# Brightness and the two values of colour that video has, from blue, green and red (BT.709), and back.
+_TO_VIDEO = np.array([[0.0722, 0.7152, 0.2126], [0.5, -0.3854, -0.1146], [-0.0458, -0.4542, 0.5]])
+_FROM_VIDEO = np.linalg.inv(_TO_VIDEO)
+_AROUND = 2  # pixels repeated around each picture in `as_sent`, so that none takes colour from the next one
+
+
+def as_sent(pictures: np.ndarray, down: int, across: int) -> np.ndarray:
+    """Pictures of one size (number, height, width, colour), in the game's exact colours, as Chrome on a Mac would send them in a doubled
+    interface that begins `down` rows and `across` columns (0 or 1) into its 2 x 2 blocks of colour, halved again as the engine does.
+
+    Chrome sends brightness for every pixel, in 219 steps, and one colour for each block: that of its left column, the two rows averaged.
+    Each pixel then gets a colour blended between the blocks around it. Measured on Chrome's own pictures, as is the tests' helper, which is
+    written apart from this one on purpose (tests/chrome_like.py; work item 2026-12-19-item-names-are-lost-when-a-browser-s-picture-starts-
+    one-row-or-column-off-the-game-s-doubled-pixels)."""
+    many, height, width = pictures.shape[:3]
+    if not many:
+        return pictures.copy()
+    tall, wide = height + 2 * _AROUND, width + 2 * _AROUND
+    page = np.pad(pictures, ((0, 0), (_AROUND, _AROUND), (_AROUND, _AROUND), (0, 0)), mode="edge").reshape(many * tall, wide, 3)  # one below the other
+    doubled = np.pad(page.repeat(2, 0).repeat(2, 1), ((down, 2 - down), (across, 2 - across), (0, 0)), mode="edge")
+    video = doubled.astype(float) / 255 @ _TO_VIDEO.T
+    video[..., 0] = np.round(219 * video[..., 0]) / 219
+    for n in (1, 2):
+        left = 224 * video[:, ::2, n]
+        blocks = np.round((left[::2] + left[1::2]) / 2)
+        video[..., n] = cv2.resize(blocks, video.shape[1::-1], interpolation=cv2.INTER_LINEAR) / 224
+    sent = np.clip(np.round(video @ _FROM_VIDEO.T * 255), 0, 255).astype(np.uint8)
+    halved = cv2.resize(sent[down:down + 2 * many * tall, across:across + 2 * wide], (wide, many * tall), interpolation=cv2.INTER_AREA)
+    return halved.reshape(many, tall, wide, 3)[:, _AROUND:_AROUND + height, _AROUND:_AROUND + width].copy()
 
 
 def near(area: np.ndarray, colours: Iterable[tuple[int, int, int]], limit: int) -> np.ndarray:

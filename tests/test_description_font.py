@@ -429,6 +429,39 @@ def test_a_name_not_in_the_table_is_never_taken():
     assert outcomes(report) == {"made up": "not in the table", "made up, given": "not in the table"}
 
 
+def test_a_committed_improved_name_is_taken_and_teaches_its_signs():
+    """The "(+N)" stands in no table and no list: only a committed line, typed from its picture, may have it."""
+    texts = ("Iron Ore", "Gold Ore", "Blue Calaf (+1)", "Dark Gigantic (+1)")
+    shown = {"Blue Calaf (+1)": "Blue Calaf (F) (+1)", "Dark Gigantic (+1)": df.descriptions.shown_forms("Dark Gigantic")[0] + " (+1)"}
+    letters, report = df.learn([Line(drawn(shown.get(t, t)), (t,), t, improved=t in shown) for t in texts])
+    assert outcomes(report) == {t: f"taken: {shown.get(t, t)}" for t in texts}
+    assert {"+", "1"} <= set(letters)
+
+
+def test_an_improved_name_is_refused_when_the_table_lacks_it_or_it_was_not_committed():
+    not_known = Line(drawn("Iron Oreo (+1)"), ("Iron Oreo (+1)",), "made up", improved=True)
+    in_play = Line(drawn("Iron Ore (+1)"), ("Iron Ore (+1)",), "in play")
+    letters, report = df.learn([not_known, in_play])
+    assert outcomes(report)["made up"] == outcomes(report)["in play"] == "not in the table"
+    assert not set(letters) - {" "}
+
+
+def test_one_item_s_name_with_two_n_is_one_witness():
+    letters, report = df.learn([Line(drawn(t), (t,), t, improved=True) for t in ("Iron Ore (+1)", "Iron Ore (+11)")])
+    assert all(outcome.startswith("taken") for outcome in outcomes(report).values()) and not set(letters) - {" "}
+
+
+def test_a_kept_sample_of_an_improved_name_teaches_nothing(tmp_path):
+    ink = drawn("Iron Ore (+1)")
+    for i in (1, 2):
+        pictures.write(str(tmp_path / f"{i}.png"), np.where(ink[..., None], np.uint8(255), np.uint8(0)).repeat(3, axis=2))
+        (tmp_path / f"{i}.json").write_text(json.dumps({"candidates": ["Iron Ore (+1)"], "text": "Iron Ore"}), encoding="utf-8")
+    samples = df.kept_samples(tmp_path)
+    assert len(samples) == 2 and not any(sample.improved for sample in samples)
+    letters, report = df.learn(samples)
+    assert {outcome for _, outcome in report} == {"not in the table"} and not set(letters) - {" "}
+
+
 def test_candidates():
     assert df.candidates("Iron Ore") == ["Iron Ore"]
     assert df.candidates("Earring Crit. Damage Scr...") == [f"Earring Crit. Damage Scroll: {tier}" for tier in

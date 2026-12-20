@@ -12,6 +12,7 @@ from typing import Any
 
 import numpy as np
 
+from leafpeek import extend
 from leafpeek.builtin import descriptions, gain_messages, inventory, minimap, player_shop, shop, status_bar
 from leafpeek.engine.analysis import ReadArea, analyse, panels_by_name
 from leafpeek.engine.glyphs import choose_set
@@ -66,6 +67,9 @@ class StateView:
         # accepted from that picture. None before the first picture and once `reading` says that no picture arrives. Read it before
         # `snapshot()`: in the other order, a picture handled in between makes a new value look old.
         self.picture_time: float | None = None
+        # The same for the newest picture that was not the last one sent again (`Observation.again`): a value whose `read_at` is later was
+        # read again in a picture already read, which is no second look at the game. None only before the first picture.
+        self.new_picture_time: float | None = None
 
     def snapshot(self) -> Mapping[str, Accepted]:
         return self._values
@@ -194,7 +198,8 @@ class Engine:
             self._keep_sample(seen.pixels, readings_seen, areas, used)
             events = self._game.observe(seen.time, seen.window, readings, again=seen.again)
         events += self._explain(seen)
-        events += self._helpers.run(seen.time, events)
+        with extend._reading_as(self._browser, used):  # a helper can ask for the letters of the picture too
+            events += self._helpers.run(seen.time, events)
         new += self._learn(lambda learner: learner.gained(events)) or []
         self._learn(lambda learner: learner.seen.save())
         events += [self._game.make("new_item", seen.time, False, item) for item in new]
@@ -203,6 +208,8 @@ class Engine:
         if seen.pixels is not None:
             self.state.picture = (seen.pixels.shape[1], seen.pixels.shape[0])
             self.state.picture_time = seen.time  # after the values, so that a reader never compares old values with a new time
+            if not seen.again:
+                self.state.new_picture_time = seen.time
         elif self.state.reading.state == "no_picture":  # not at a brief failure, which leaves `reading` as it was too
             self.state.picture_time = None
         if self._keep:

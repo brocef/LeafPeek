@@ -1,0 +1,10 @@
+new: []
+changed:
+  - leafpeek.capabilities/reading/shops
+  - leafpeek.capabilities/reading/player-shops
+  - leafpeek.capabilities/tools/overlay
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

@@ -13,7 +13,7 @@ import dataclasses
 import types
 import typing
 
-from leafpeek.builtin.descriptions import Description, Equipment, Stat
+from leafpeek.builtin.descriptions import Description, Equipment, EquipmentNumbers, Stat
 from leafpeek.builtin.gain_messages import GainLine
 from leafpeek.builtin.inventory import Inventory, Slot
 from leafpeek.builtin.minimap import MapTitle
@@ -32,18 +32,21 @@ VALUES = {
     "character_name": OWN, "character_name_folded": OWN, "job": OWN,
     "gain_lines": {GainLine: {"kind": OWN, "amount": OWN, "item": OWN, "category": OWN, "strength": OWN, "drawn": OWN}},
     "gain_unread": OWN,
-    "shop": {Shop: {"stock": SHOP_ITEM, "own": SHOP_ITEM, "own_tab": OWN, "buy_back": OWN, "mesos": OWN}},
+    "shop": {Shop: {"stock": SHOP_ITEM, "own": SHOP_ITEM, "own_tab": OWN, "buy_back": OWN, "mesos": OWN, "covered": OWN}},
     "player_shop": {PlayerShop: {
         "title": WITHHELD_HERE, "seller": WITHHELD_HERE,
         "rows": {PlayerShopRow: {"name": OWN, "id": OWN, "category": OWN, "count": OWN, "per_bundle": OWN, "price": OWN,
                                  "sold": OWN, "place": OWN}},
-        "first_row_visible": OWN, "last_row_visible": OWN, "scroll_position": OWN}},
+        "first_row_visible": OWN, "last_row_visible": OWN, "scroll_position": OWN, "covered": OWN}},
     "inventory": {Inventory: {"tab": OWN, "mesos": OWN, "slots": {Slot: {"name": OWN, "count": OWN, "id": OWN, "empty": OWN,
                                                                           "place": OWN, "covered": OWN}}}},
     "descriptions": {Description: {
         "name": OWN, "improved": OWN, "gender": OWN, "id": OWN, "place": OWN, "at_edge": OWN,
         "equipment": {Equipment: {"type": OWN, "attack_speed": OWN, "requirements": OWN, "jobs": OWN, "enhancements": OWN,
                                   "stats": {Stat: {"name": OWN, "total": OWN, "added": OWN}}}}}},
+    "equipment_numbers": {EquipmentNumbers: {
+        "stats": {Stat: {"name": OWN, "total": OWN, "added": OWN}}, "enhancements": OWN, "type": OWN, "name": OWN, "improved": OWN,
+        "gender": OWN, "place": OWN, "at_edge": OWN}},
     "map": {Map: {"id": OWN, "name": OWN, "street": OWN, "region": OWN, "town": OWN},
             MapTitle: {"street": OWN, "name": OWN, "ids": OWN, "id": OWN}},
     "minimap_edge": OWN,

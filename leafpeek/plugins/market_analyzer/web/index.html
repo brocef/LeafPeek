@@ -1,7 +1,8 @@
 <!doctype html><meta charset="utf-8"><title>Market Analyzer</title>
 <!-- The Market Analyzer's page (docs/plugins.md): the newest listings, and a search for an item's usual price, history and
      current listings. Sellers' names and shop titles are other players' words, so everything is put in with textContent.
-     The player's own shop (`own` true) is shown as "your shop", in its own colour. -->
+     The player's own shop (`own` true) is shown as "your shop", in its own colour, and so is the last price they listed an
+     item for (`own_last`). -->
 <style>
   body { font: 13px system-ui; background: #12171c; color: #dde; margin: 8px; }
   .ask { display: flex; gap: 6px; margin-bottom: 8px; }
@@ -16,6 +17,7 @@
   .own { color: #60c0ff; }
   .numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
   .numbers div { background: #1c242c; border-radius: 4px; padding: 4px 6px; } .numbers b { display: block; font-size: 14px; color: #fff; }
+  .numbers .mine { grid-column: 1 / -1; } .numbers .mine b { color: #60c0ff; }
   .small { font-size: 11px; } canvas { width: 100%; height: 150px; background: #161d24; border-radius: 4px; display: block; }
   .matches button { margin: 0 4px 4px 0; } .wrap { overflow-x: auto; }
 </style>
@@ -93,6 +95,20 @@ function chart(canvas, item) {
   pen.fillStyle = "#ffe060"; pen.fillText("- - usual", left + 110, height - 4);
 }
 
+const NO_OWN_PRICE = {
+  "not seen": "Not seen in your own shop yet. LeafPeek knows your shop once it has read your character's name.",
+  "equipment": "No price for equipment yet: a shop's list does not show its stats, so a clean and a scrolled one look the same.",
+};
+// The last price the player listed the item for, or why there is none: across all three columns, above the market's numbers
+function ownLast(last) {
+  const box = el("div", "Your last price", "small mine");
+  box.append(el("b", last.price === null ? "–" : `${last.price} each`));
+  const day = () => new Date(last.time * 1000).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"});
+  box.append(last.price === null ? NO_OWN_PRICE[last.why]
+    : [last.several ? "Listed at more than one price" : last.bundle, ago(last.time), day()].filter(Boolean).join(" · "));
+  return box;
+}
+
 function drawFound() {
   const found = document.getElementById("found"), search = data.search;
   found.replaceChildren();
@@ -107,11 +123,15 @@ function drawFound() {
   const item = search.item, s = item.summary;
   found.append(el("h2", item.name + (item.id ? ` #${item.id}` : "")));
   const numbers = el("div", null, "numbers");
+  numbers.append(ownLast(item.own_last));
   for (const [label, value] of [["Usual, last 7 days", money(s.usual)], ["Average listed", money(s.average_listed)], ["Average sold", money(s.average_sold)],
                                 ["Lowest now", money(s.lowest_listed)], ["Highest now", money(s.highest_listed)], ["Listed · sold", `${s.listings} · ${s.sold}`]]) {
     const box = el("div", label, "small"); box.append(el("b", value)); numbers.append(box);
   }
   found.append(numbers, el("p", `Usual price: ${s.usual_how}. Last 7 days, price of one item.`, "dim small"));
+  if (item.several_items) {
+    found.append(el("p", "Several of the game's items have this name, and a shop's list does not say which one is sold, so these prices can be of different items.", "small"));
+  }
   const spans = el("div");
   for (const [label, seconds] of [["Week", 7 * 86400], ["3 days", 3 * 86400], ["24h", 86400]]) {
     const b = el("button", label, seconds === span ? "chosen" : ""); b.onclick = () => { span = seconds; drawFound(); }; spans.append(b);
