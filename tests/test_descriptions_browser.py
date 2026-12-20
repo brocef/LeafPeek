@@ -383,6 +383,90 @@ def test_a_box_whose_margins_do_not_show_how_low_it_goes_is_at_the_edge(way):
     assert found["name"] and found["at_edge"]
 
 
+# --- the worn item's box beside it ----------------------------------------------------------------------------------------------------
+
+
+def pair(right, below=120, higher=0, worn=True):
+    """Two boxes as the game draws them, the worn item's `d.BESIDE` columns to the right and `higher` rows above, over even ground. The worn item's box ends
+    `right` columns from the picture's right edge and `below` rows from its bottom. Also where the first name begins."""
+    (x, y), hovered, other = (40, 60), piece("Iron Knuckle")[:, :225], piece("Dark Pilfer")[:, :225]
+    top = y - higher
+    pixels = put(np.full((top + len(other) + 6 + below, x + d.BESIDE + 225 + 5 + right, 3), SCENERY, np.uint8), hovered, (x, y))
+    return put(pixels, other, (x + d.BESIDE, top)) if worn else pixels
+
+
+def edges(pixels, way):
+    return [n["at_edge"] for n in parts(own(pixels) if way is None else shared(pixels, *way))]
+
+
+@each
+def test_a_box_beside_a_worn_item_s_at_the_right_edge_is_not_trusted_for_its_place(way):
+    """The game moves both to the left. The names stand level, or one is `OWNER` rows lower, below a line with the maker's name."""
+    for higher in (0, d.OWNER, -d.OWNER):
+        assert edges(pair(1, higher=higher), way) == [True, True], higher
+        assert edges(pair(40, higher=higher), way) == [False, False], higher
+
+
+@each
+def test_a_box_beside_a_worn_item_s_at_the_bottom_is_not_trusted_for_its_place(way):
+    """Not seen in the game yet: the worn item's box is the lower one, and the hovered one ends well above the picture's bottom."""
+    shown = len(piece("Iron Knuckle"))
+    lower = max(0, shown - len(piece("Dark Pilfer"))) + 24
+    pixels = pair(40, below=1, higher=-lower)
+    assert len(pixels) - (60 + shown + 6) > d.EDGE
+    assert edges(pixels, way) == [True, True]
+
+
+def test_both_values_say_it_and_nothing_else_of_them_changes():
+    near, far = own(pair(1)), own(pair(40))
+    for name in ("descriptions", "equipment_numbers"):
+        assert [one.at_edge for one in near[name].value] == [True, True]
+        assert tuple(dataclasses.replace(one, at_edge=False) for one in near[name].value) == far[name].value
+
+
+def test_the_worn_item_s_own_place_says_only_what_its_own_box_shows():
+    """The first box at the bottom does not change what is said of the second."""
+    pixels = pair(40, higher=60)
+    pixels = pixels[:60 + len(piece("Iron Knuckle")) + 7]
+    assert len(pixels) - (len(piece("Dark Pilfer")) + 6) > d.EDGE
+    assert edges(pixels, None) == [True, False]
+
+
+@each
+def test_a_worn_item_s_box_whose_dot_is_not_seen_is_not_trusted(way):
+    """Its white line alone says that it is there: the hand lies over its dot, and the first stat's mark is hidden too, so the search for boxes does not find it."""
+    pixels = pair(40)
+    x, y = 40 + d.BESIDE, 60
+    line, tops = d._stat_tops(piece("Dark Pilfer"))
+    pixels[y:y + d.NAME_HEIGHT, x:x + 225] = SCENERY
+    pixels[y + tops[0]:y + tops[0] + d.HEIGHT, x:x + 8] = SCENERY
+    assert edges(pixels, way) == [True]
+    pixels[y + line, x:x + 225] = SCENERY
+    assert edges(pixels, way) == [False]
+
+
+@each
+def test_something_white_where_the_worn_item_s_box_would_stand_is_no_box(way):
+    """A window as white as the line that begins a few columns before that place, or ends a few after the line would."""
+    x = 40 + d.BESIDE
+    for begins, ends in ((x - 10, x + d.WIDTH), (x, x + d.WIDTH + 10)):
+        pixels = pair(40, worn=False)
+        pixels[60 + 140:60 + 180, begins:ends] = 255
+        assert edges(pixels, way) == [False], (begins, ends)
+    pixels = pair(40, worn=False)
+    pixels[60 + 140, x:x + d.WIDTH] = 255
+    assert edges(pixels, way) == [True]  # exactly as wide, it may be one
+
+
+@each
+def test_a_worn_item_s_box_that_the_picture_cuts_is_not_trusted(way):
+    """The game was never seen to draw one. With 4 of its columns in the picture its dot does not show, and its white line reaches the picture's edge."""
+    cut = 40 + d.BESIDE + 4
+    assert edges(pair(40)[:, :cut], way) == [True]
+    assert edges(pair(40, worn=False)[:, :cut], way) == [False]
+    assert edges(pair(40)[:, :cut + 60], way)[0]
+
+
 # --- long names before something white ------------------------------------------------------------------------------------------------
 
 SCROLLS = ("Overall Armor LUK Scroll: Intermediate", "Gloves Crit. Rate Scroll: Intermediate")  # with the Windows letters the first ends right against the border
