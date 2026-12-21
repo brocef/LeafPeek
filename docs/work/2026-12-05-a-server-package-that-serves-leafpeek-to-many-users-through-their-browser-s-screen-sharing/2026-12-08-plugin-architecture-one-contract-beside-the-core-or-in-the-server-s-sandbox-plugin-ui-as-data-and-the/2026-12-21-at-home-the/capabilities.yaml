@@ -3,7 +3,6 @@ new:
 changed:
   - leafpeek.capabilities/tools/browser-share/home-network
   - leafpeek.capabilities/apps/overlay
-  - leafpeek.capabilities/apps/displays
 removed: []
 taxonomy:
   new: []
