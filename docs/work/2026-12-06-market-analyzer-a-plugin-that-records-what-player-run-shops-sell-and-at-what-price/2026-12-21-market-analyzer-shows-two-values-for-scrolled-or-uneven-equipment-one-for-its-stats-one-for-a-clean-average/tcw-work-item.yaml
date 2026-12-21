@@ -1,0 +1,8 @@
+tcw-version: 4.4.2
+title: 'Market Analyzer shows two values for scrolled or uneven equipment: one for
+  its stats, one for a clean, average one'
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
+blocked-by:
+- leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price/2026-12-19-market-analyzer-record-the-price-of-a-piece-of-equipment-only-after-its-stats-and-upgrade-slots-were-read
