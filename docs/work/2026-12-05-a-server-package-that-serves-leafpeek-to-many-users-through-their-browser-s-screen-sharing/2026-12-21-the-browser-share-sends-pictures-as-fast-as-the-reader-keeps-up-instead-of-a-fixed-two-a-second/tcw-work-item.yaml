@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+title: The browser share sends pictures as fast as the reader keeps up, instead of
+  a fixed two a second
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing

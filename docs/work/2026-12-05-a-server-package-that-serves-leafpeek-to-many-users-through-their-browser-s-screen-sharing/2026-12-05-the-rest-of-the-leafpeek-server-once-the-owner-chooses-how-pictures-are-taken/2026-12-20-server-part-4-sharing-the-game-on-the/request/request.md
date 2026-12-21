@@ -23,3 +23,12 @@ Sending less (parts 6a and 6b; this part works on a local network); limits and t
 
 - the parent's spec (`../spec/spec.md` from this item's folder): the design, the criteria, "Parts", and the review rounds of 2026-12-20.
 - The parent's QA plan (its comment of 2026-12-20).
+
+## Added 2026-12-21
+
+The owner asked (2026-12-21) for the browser share to send pictures as fast as the reader keeps up, instead of a fixed two a
+second: the reader says "ready for more" as soon as a picture starts arriving, with at most one or two pictures on the way.
+That is the item `2026-12-21-the-browser-share-sends-pictures-as-fast-as-the-reader-keeps-up-instead-of-a-fixed-two-a-second`
+(under the server epic). It contradicts the parent spec's decision 2 ("Two pictures a second, not four") and its "Pictures"
+paragraph (the share kit's worker keeps the 500 ms pace), and may meet its limit of 10 pictures a second from a client. This
+part's spec takes the scheme that item settles, instead of the fixed pace. The parent spec is left as written until then.
