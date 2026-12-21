@@ -6,7 +6,8 @@
 - **The timing pass** gets `-m timing -n 0` and the arguments that choose tests: the paths, `-k`, `-m` (joined to its own, as
   `timing and (<yours>)`), `--ignore`, `--ignore-glob` and `--deselect`. Every other option goes to the parallel pass only:
   `--basetemp` or `--junitxml` in both would overwrite the first pass's files. The timing pass is left out when the arguments
-  ask for one process (`-n 0`), since the parallel pass then ran the timing tests itself.
+  ask for one process (`-n 0`), since the parallel pass then ran the timing tests itself, and when they hold an option with
+  which pytest only prints and runs no test (`--help`, `--version`, `--markers`, `--fixtures`, `--co`, ...: `ONLY_PRINT`).
 
 Both passes run from the tree that holds this file, with the Python that runs it, so a worktree's copy tests that worktree.
 Paths, and options' values that are paths, are made absolute first, so they mean what they meant in the caller's folder.
@@ -87,6 +88,15 @@ VALUE_IS_A_PATH = frozenset("""
     --debug
 """.split())
 
+# The options with which pytest prints something and runs no test, in every spelling it accepts (it takes no abbreviations).
+# What the first pass prints is already whole: help, version, markers and cache do not depend on the tests chosen;
+# `--collect-only` turns the workers off, so nothing leaves the timing tests out of its list; and the fixtures come from the
+# same files in both passes. A timing pass would only run tests nobody asked for. Not `--setup-plan`: workers leave the
+# timing tests out of its plan.
+ONLY_PRINT = frozenset("""
+    -h --help -V --version --markers --fixtures --funcargs --fixtures-per-test --co --collect-only --collectonly --cache-show
+""".split())
+
 
 class Part(NamedTuple):
     """One path, or one option with its value, as the command line gave it."""
@@ -98,6 +108,16 @@ class Part(NamedTuple):
 
     def arguments(self) -> list[str]:
         return [*self.written] + ([] if self.value is None else [self.joined + self.value])
+
+    def options(self) -> set[str]:
+        """The options this part gives: one, or one for each letter of short options written together (`-xh` is `-x -h`),
+        up to the one whose value follows. A path, a value, and everything after `--`, give none."""
+        first = self.joined or (self.written[0] if self.written else "")
+        if not self.option or first == "--":
+            return set()
+        if first.startswith("--") or len(first.rstrip("=")) <= 2:
+            return {self.option}
+        return {"-" + letter for letter in first.rstrip("=")[1:]}
 
 
 def parts(arguments: list[str], nargs: Nargs) -> list[Part]:
@@ -167,7 +187,7 @@ def passes(arguments: list[str], where: Path, nargs: Nargs | None = None) -> tup
     nargs = read_options(arguments) if nargs is None else nargs
     given = [seen_from_the_tree(part, where) for part in parts(arguments, nargs)]
     parallel = [argument for part in given for argument in part.arguments()]
-    if last(given, "-n", "--numprocesses") == "0":
+    if last(given, "-n", "--numprocesses") == "0" or any(part.options() & ONLY_PRINT for part in given):
         return parallel, None
     marks, names = last(given, "-m"), last(given, "-k")
     timing = ["-m", f"timing and ({marks})" if marks and marks.strip() else "timing", "-n", "0"]

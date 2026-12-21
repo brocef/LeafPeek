@@ -84,6 +84,9 @@ code:
    (`-m timing -n 0`), so that the other workers' load does not decide them. It gets only the arguments that choose tests:
    paths, `-k`, `-m`, `--ignore`, `--ignore-glob` and `--deselect`.
 
+With an option that only prints and runs no test (`--help`, `--version`, `--markers`, `--fixtures`, `--co`, ...), only the
+first pass runs: what it prints is already whole, and the timing tests are listed there too.
+
 When your arguments match no test in either pass (a mistyped `-k`, say), the exit code is 5, pytest's "no tests collected".
 
 Other ways to run them:

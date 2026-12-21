@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -154,7 +155,10 @@ def test_another_option_s_path_is_made_absolute_and_goes_to_the_parallel_pass_on
 def test_an_option_s_value_is_never_a_path_of_tests(tree, given, options_of_this_run):
     if given[0] not in options_of_this_run:
         pytest.skip(f"{given[0]} belongs to a plugin this run left out; its value is then a path, as pytest takes it")
-    assert tool.passes(given, tree)[0] == given and _chosen(given, tree) == []
+    if given[0] in tool.ONLY_PRINT:  # `--cache-show`: no timing pass at all, so no path in it either
+        assert tool.passes(given, tree) == (given, None)
+    else:
+        assert tool.passes(given, tree)[0] == given and _chosen(given, tree) == []
 
 
 def test_everything_after_two_dashes_is_a_path(tree):
@@ -170,6 +174,39 @@ def test_one_process_asked_for_leaves_the_timing_pass_out(tree, given):
 @pytest.mark.parametrize("given", [["-n", "4"], ["-n", "0", "-n", "2"], ["-n", "auto"], [], ["-k", "-n0"]])
 def test_workers_asked_for_keep_the_timing_pass(tree, given):
     assert tool.passes(given, tree)[1] is not None
+
+
+ONLY_PRINTS = ["--help", "-h", "-V", "--version", "--markers", "--fixtures", "--funcargs", "--fixtures-per-test", "--co",
+               "--collect-only", "--collectonly", "--cache-show"]
+
+
+@pytest.mark.parametrize("given", [[option] for option in ONLY_PRINTS] + [["-xh"], ["-qV"], ["tests", "-k", "web", "--co"]])
+def test_an_option_that_only_prints_leaves_the_timing_pass_out(tree, given):
+    """It runs no test, and the first pass prints all there is to print: the timing pass would only run tests nobody asked for."""
+    parallel, timing = tool.passes(given, tree)
+    assert timing is None
+    assert parallel == [str((tree / "tests").resolve()) if argument == "tests" else argument for argument in given]
+
+
+@pytest.mark.parametrize("given", [["-k", "h"], ["-kh"], ["-ph"], ["-p", "h"], ["--", "-h"], ["-k=-V"], ["--setup-plan"]])
+def test_a_value_that_looks_like_such_an_option_keeps_the_timing_pass(tree, given):
+    assert tool.passes(given, tree)[1] is not None
+
+
+def test_every_option_that_only_prints_is_one_of_pytest_s(options_of_this_run):
+    assert set(tool.ONLY_PRINT) == set(ONLY_PRINTS)
+    missing = set(tool.ONLY_PRINT) - set(options_of_this_run)
+    if "--cache-show" in missing and "--cache-clear" not in options_of_this_run:
+        missing.discard("--cache-show")  # belongs to the cache plugin, which this run left out
+    assert not missing
+
+
+@pytest.mark.parametrize("option", ["--help", "--co"])
+def test_the_script_given_an_option_that_only_prints_runs_no_test(tmp_path, option):
+    ran = _run(_small_tree(tmp_path / "small"), option)
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    assert "The timing tests" not in ran.stdout and not re.search(r"\d+ passed", ran.stdout), ran.stdout  # the help says "(p)assed"
+    assert ("usage:" in ran.stdout) if option == "--help" else ("test_timed" in ran.stdout), ran.stdout
 
 
 @pytest.mark.parametrize("parallel, timing, code", [
