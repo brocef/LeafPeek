@@ -181,14 +181,14 @@ def shifts(upper: Sequence[Row | None], lower: Sequence[Row | None]) -> list[int
 
 
 def runs(said: Iterable[str], between: str = " ") -> str:
-    """The words in order, each run of one word written once with how many times it came: "0 0 0 93" is "0 ×3 93"."""
+    """The words in order, each run of one word written once with how many times it came: "0 0 0 93" is "0 x3 93"."""
     out: list[list] = []
     for word in said:
         if out and out[-1][0] == word:
             out[-1][1] += 1
         else:
             out.append([word, 1])
-    return between.join(word if n == 1 else f"{word} ×{n}" for word, n in out)
+    return between.join(word if n == 1 else f"{word} x{n}" for word, n in out)
 
 
 def even(places: Sequence[int]) -> bool:
