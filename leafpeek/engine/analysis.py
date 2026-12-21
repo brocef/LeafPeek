@@ -126,12 +126,18 @@ class ReadArea:
     down: int = 0  # at scale 2, the row and column where the 2 x 2 blocks start
     across: int = 0
     browser: bool = False  # the picture came through a browser's screen sharing (`leafpeek.extend.from_browser`)
+    # At scale 2, whether the readers were given every other pixel, as when `_scale` finds the status bar an exact double; otherwise each
+    # 2 x 2 block was averaged (`_doubled`). The game's world beside the panels is not doubled, so there the two pictures differ.
+    exact: bool = False
 
 
 def interface(pixels: np.ndarray, area: ReadArea) -> np.ndarray:
     """The picture as the readers saw it, with the interface at its normal size: what an area's coordinates, less its block start and divided by
-    its scale, point into. Averaging an exact copy gives the same pixels as taking every other one."""
-    return pixels if area.scale == 1 else _halved(pixels, area.down, area.across)
+    its scale, point into. At scale 2 that is every other pixel when the readers were given those (`ReadArea.exact`), and each 2 x 2 block
+    averaged otherwise. The two differ where blocks are not exact copies, as over the game's world."""
+    if area.scale == 1:
+        return pixels
+    return np.ascontiguousarray(pixels[area.down::2, area.across::2]) if area.exact else _halved(pixels, area.down, area.across)
 
 
 def corner(area: ReadArea) -> tuple[int, int]:
@@ -171,6 +177,7 @@ def _analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[st
         return {name: known[name] if name in known else _locate(panel, picture) for name, panel in panels.items()}
 
     whole, scale, down, across = pixels, _scale(pixels), 0, 0
+    exact = scale == 2  # the readers are given every other pixel; the near copies below average the blocks instead
     pixels = pixels.view() if scale == 1 else np.ascontiguousarray(pixels[::scale, ::scale])
     known: dict[str, PanelPlace | Reading] = {}
     if scale == 1 and whole.shape[0] >= 1440 and STATUS_BAR in panels:
@@ -203,5 +210,5 @@ def _analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[st
             reason = next((readings[n].reason for n in reader.produces if n in readings and readings[n].value is None), "")
             width, height = _size(place, spec, pixels)
             areas[reader.name] = ReadArea(scale * (place.x + spec.x) + across, scale * (place.y + spec.y) + down, scale * width, scale * height,
-                                          reason, scale, down, across, browser)
+                                          reason, scale, down, across, browser, exact)
     return readings

@@ -16,7 +16,7 @@ from fakes import FakeClock, FakeGame, fake_platform
 from leafpeek.builtin.status_bar import EXTENSION, INK, Level, StatusBar, brightness, level_tiles, number_ink
 from leafpeek.engine.analysis import analyse, corner, interface
 from leafpeek.engine.glyphs import Font, columns
-from leafpeek.extend import Extension
+from leafpeek.extend import Extension, Reader, Reading
 from leafpeek.frames.recording import RecordingWriter
 from leafpeek.platform.base import CaptureResult, Frame
 from leafpeek.tools import events, read
@@ -410,6 +410,30 @@ def test_the_interface_is_given_as_the_readers_saw_it():
     x, y = corner(badge)
     spec = StatusBar.areas["level"]
     assert badge.down == 1 and Level().read(seen[y:y + spec.height, x:x + spec.width])["level"].value == 42
+
+
+class Kept(Reader):
+    """Keeps the pixels it is given, to compare them with what `interface` gives for its area: their shape and bytes, as a reading's
+    value cannot change."""
+    name, panel, area, produces = "test.kept", "test.corner", "patch", ("test.kept",)
+
+    def read(self, area):
+        return {"test.kept": Reading.of((area.shape, area.tobytes()))}
+
+
+def test_an_exact_double_gives_the_interface_as_the_readers_saw_it_where_the_map_is_not_doubled():
+    """The status bar is an exact double, so the readers are given every other pixel. The map beside the panels is not doubled (as
+    in tall windows under UI Size Ideal), so there averaging each 2 x 2 block would give other pixels than the readers saw."""
+    pixels = doubled_over_a_map("level-42")
+    areas = {}
+    readings = analyse(pixels, [EXTENSION, Extension("test", panels=[Corner()], readers=[Kept()])], areas)
+    patch, (shape, kept) = areas["test.kept"], readings["test.kept"].value
+    kept = np.frombuffer(kept, np.uint8).reshape(shape)
+    x, y = corner(patch)
+    blocks = pixels[patch.y:patch.y + patch.height, patch.x:patch.x + patch.width]
+    assert patch.scale == 2 and readings["level"].value == 42
+    assert not (blocks[::2, ::2] == blocks[1::2, 1::2]).all()  # the patch's blocks are not exact copies
+    assert (interface(pixels, patch)[y:y + kept.shape[0], x:x + kept.shape[1]] == kept).all()
 
 
 @pytest.mark.parametrize("width", [1, 2, 3])

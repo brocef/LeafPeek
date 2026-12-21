@@ -631,7 +631,11 @@ W × H, and centred. What happens to the interface depends on UI Size (milestone
 The resolution cannot be read from the frame's size, so in full screen the display mode finder, once built, tries the stretch of every
 resolution the game offers. Under Ideal, the step to 2× depends on the height of the stretched picture: on a screen 1440 pixels
 tall, 1024 × 768 in full screen is at 2× (`sizes-lg-2026-12-03`). At 2× every pixel is repeated (exactly in the Mac's own capture, as near copies in a browser's; see "Near copies from a browser" below), so the frame is halved before anything is read,
-and extensions always see the interface at its normal size (`leafpeek/engine/analysis.py`).
+and extensions always see the interface at its normal size (`leafpeek/engine/analysis.py`). An exact double is halved by taking every
+other pixel; near copies are halved by averaging each 2 × 2 block. Whatever looks at the halved picture after the readers (learning items,
+a description's name and value lines, the minimap font, through `analysis.interface`) gets the readers' own picture, made the same way:
+the two ways differ over the game's world, which is not doubled (work item
+`2026-12-20-the-engine-s-two-halved-pictures-agree-readers-and-interface-take-the-same-pixels-when-the-interface-is`).
 
 The **display mode** is therefore a pair: a scale, and a drawing method. The possible combinations are:
 
@@ -691,7 +695,7 @@ frames do not match stays `unsupported_display_mode` (above), and is not guessed
 block and change pixels by a step or two, so a doubled interface is no longer an exact copy, and its blocks can start on an
 odd row. When a picture at least 1440 tall shows no status bar at normal size, the core averages each 2 × 2 block from each possible
 start, keeps the starts at which the status bar is found, and of those reads the one at which the pixels around the status bar
-differ least inside the blocks. Other panels play no part in that choice. Learning items reads the same averaged picture. The same path also reads exact copies that the
+differ least inside the blocks. Other panels play no part in that choice. Learning items reads the same averaged picture there. The same path also reads exact copies that the
 exact test turns down (blocks that start on an odd row or column, an odd width or height, black bars along the bottom), which
 were not read before. The status bar's
 readers accept the slightly fainter white digits, bracket corners and bar that this leaves. At normal size nothing averages
