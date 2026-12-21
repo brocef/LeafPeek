@@ -1,0 +1,19 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/win-bold-letters-zyq/ in the data folder, named win-bold-letters-zyq-1, ...
+# Wanted: Windows pictures of item descriptions whose bold names show letters not learned yet: capital Z, Y and Q, and small j and q.
+# A letter is learned only when two different items show it; "Zard" already gives one Z.
+title: Item names with Z, Y, Q, j or q
+work: leafpeek.work/2026-12-01-milestone-6-windows/2026-12-21-windows-descriptions-learn-the-bold-letters-z-y-q-j-and-q-which-no-two-committed-names-show-yet
+kind: capture          # recording or capture
+platform: windows      # mac, windows or any
+amount: 6              # how many results finish the task
+delay: 5               # seconds counted down before each picture
+instructions: |
+  In other players' shops, an NPC shop, or your own inventory: one picture per item.
+  1. Press Capture.
+  2. Within 5 seconds, rest the pointer on the item so its whole description shows, with the pointer off the name, and keep still.
+  Get these, as far as you can. Any item will do, equipment or not:
+  - a name with a capital Z other than Zard, for example Zakum Helmet, Zeco, Triangular Zamadar or a Zhu-Ge-Liang item;
+  - two different names with a capital Y;
+  - two different names with a capital Q;
+  - two different names with a small j or a small q.
