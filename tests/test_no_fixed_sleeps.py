@@ -51,7 +51,6 @@ EXCEPTIONS: list[tuple[str, str | None, int, str]] = [
     ("tests/plugins/stubborn/main.py", None, 1, "a plugin that does not end when asked: what the tests of PATIENCE and ENDED_WAIT need"),
     ("tests/plugins/deaf/main.py", None, 1, "a plugin that reads nothing: what the test of STUCK needs"),
     ("tests/plugins/forks/main.py", None, 1, "a plugin whose program keeps its standard error open for a while after it crashed"),
-    ("tests/test_collecting.py", "asking.join(0.3)", 1, "a refusal is seen blocked on the lock the result's lines hold; nothing signals that a thread is blocked"),
     ("tests/test_win_overlay_logic.py", "made.wait(", 7, "the overlay's own wait, the code under test, which handles the window's messages for up to that long against a fake system; a call that waits its time out is at the shortest limit that does its job, and one that ends early has a long one"),
     ("tests/test_win_capture.py", "time.sleep(0.2)  # long enough for the other grab to arrive", 1, "two grabs at once: the second must arrive while the first starts the session, and nothing signals that a thread is waiting on a lock"),
     ("tests/test_win_wgc.py", "time.sleep(0.01)", 1, "a real window's message loop, turned for a real Windows capture session: the pace is how often Windows sees the window change"),

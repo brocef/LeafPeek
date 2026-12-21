@@ -492,11 +492,21 @@ def test_a_report_without_an_engine_is_refused(collector, tmp_path):
     assert reports(tmp_path) == []
 
 
+class Held(threading.Event):
+    """Set to let a held step go on. `reached` is set once a thread has come to that step: a test that needs the step to be
+    under way waits for it."""
+
+    def __init__(self):
+        super().__init__()
+        self.reached = threading.Event()
+
+
 def hold_frames(monkeypatch):
-    """Holds every recording's frame write until the event is set."""
-    held, real = threading.Event(), recording.RecordingWriter.frame
+    """Holds every recording's frame write until the event is set. `reached` is set once any recording has come to one."""
+    held, real = Held(), recording.RecordingWriter.frame
 
     def frame(self, *args, **kwargs):
+        held.reached.set()
         waiting.held(held, 30, "held was set")
         return real(self, *args, **kwargs)
 
@@ -634,6 +644,7 @@ def test_a_slow_report_does_not_hold_the_lock(clips, reporter, tmp_path, monkeyp
     held = hold_frames(monkeypatch)
     clips.run(1)
     assert report(reporter, wait=False) == []
+    assert held.reached.wait(10), "the report did not begin to write its picture"  # so the capture is asked for during it
     asked = threading.Thread(target=lambda: ask(reporter, type="collect", task="t", kind="capture"))
     asked.start()
     waiting.held(asked, 10, "the capture request was answered while a slow report was being saved")
@@ -685,11 +696,27 @@ def test_a_bad_about_writes_no_line(reporter, tmp_path):
     assert events(tmp_path) == []
 
 
+class WaitedLock:
+    """A lock that sets `waited` when a thread finds it taken, just before that thread waits for it."""
+
+    def __init__(self):
+        self.lock, self.waited = threading.Lock(), threading.Event()
+
+    def __enter__(self):
+        if not self.lock.acquire(blocking=False):
+            self.waited.set()
+            self.lock.acquire()
+
+    def __exit__(self, *exc):
+        self.lock.release()
+
+
 def test_a_report_never_lands_between_a_result_and_its_complete_line(clips, reporter, tmp_path):
     """A report refused at once writes its line as soon as it has the lock: while a task's result line is being written, it
     must wait until the complete line is written too."""
     clips.run(1)
     real, in_result, go = reporter._line, threading.Event(), threading.Event()
+    lock = reporter._lock = WaitedLock()
 
     def line(fields):
         real(fields)
@@ -700,10 +727,10 @@ def test_a_report_never_lands_between_a_result_and_its_complete_line(clips, repo
     reporter._line = line
     ask(reporter, type="collect", task="t", kind="capture", amount=1)
     assert in_result.wait(10)
+    assert not lock.waited.is_set()  # so that only the report asked for below can set it
     asking = threading.Thread(target=lambda: report(reporter, readers="not a list", wait=False))
     asking.start()
-    asking.join(0.3)  # a named exception: nothing signals that a thread is blocked on a lock
-    blocked = asking.is_alive()  # the refusal waits for the lock that the result's lines hold
+    blocked = lock.waited.wait(10)  # the refusal waits for the lock that the result's lines hold
     go.set()
     waiting.held(asking, 10, "asking ended")
     wait(clips)
@@ -839,20 +866,12 @@ def tree(folder):
     return sorted(str(p.relative_to(folder)) for p in folder.rglob("*"))
 
 
-class HeldMove(threading.Event):
-    """Set to let the discard's move go on. `reached` is set once the discard has come to its move, so after it has marked
-    its task as being discarded (`_discarding_task`): a test that needs the discard in progress waits for it."""
-
-    def __init__(self):
-        super().__init__()
-        self.reached = threading.Event()
-
-
 @pytest.fixture
 def held_move(monkeypatch):
-    """Holds the discard's move until the event is set."""
+    """Holds the discard's move until the event is set. `reached` is set once the discard has come to its move, so after it has
+    marked its task as being discarded (`_discarding_task`)."""
     from leafpeek.host import collecting
-    held, real = HeldMove(), collecting.TaskCollector._move
+    held, real = Held(), collecting.TaskCollector._move
 
     def move(source, target):
         held.reached.set()
