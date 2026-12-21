@@ -15,6 +15,15 @@ from leafpeek.frames import labels as labels_module
 from leafpeek.tools import moments
 
 
+def _made_by(header: dict) -> str:
+    """The program and version a header names. Recordings made before the project was renamed name it under `maplesyrup`."""
+    if "leafpeek" in header:
+        return f"leafpeek {header['leafpeek']}"
+    if "maplesyrup" in header:
+        return f"maplesyrup {header['maplesyrup']} (LeafPeek's earlier name)"
+    return "an unknown program"
+
+
 def summarise(path: Path) -> list[str]:
     entries = list(recording.read_entries(path))
     header, body = entries[0], entries[1:]
@@ -30,7 +39,7 @@ def summarise(path: Path) -> list[str]:
     span = body[-1]["t"] if body else 0.0
     lines = [
         f"recording: {path}",
-        f"created: {header['created']} by leafpeek {header['leafpeek']} on {header['platform']}",
+        f"created: {header.get('created', 'unknown')} by {_made_by(header)} on {header.get('platform', 'unknown')}",
         f"length: {span:.1f} s",
         f"frames: {kinds['frame']}",
         "capture failures: " + (f"{sum(failures.values())} (" + ", ".join(f"{r}: {n}" for r, n in sorted(failures.items())) + ")" if failures else "0"),
