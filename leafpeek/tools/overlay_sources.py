@@ -12,8 +12,10 @@ import errno
 import http.client
 import json
 import logging
+import os
 import queue
 import socket
+import statistics
 import sys
 import threading
 import time
@@ -137,6 +139,38 @@ class Lines(Source):
         print(json.dumps(message), file=self._out, flush=True)
 
 
+class Trips:
+    """The overlay's development line (spec D8), once a minute: how long a question for the view took from asking to the end of the
+    answer (median and 90th percentile), and how many new views were handed a second. With browser-app's own line, it says where
+    the delay between the game and the drawing goes."""
+
+    def __init__(self, clock: Callable[[], float], every: float = 60.0) -> None:
+        self._every = every
+        self._since = clock()
+        self._trips: list[float] = []
+        self._views = 0
+
+    def trip(self, seconds: float) -> None:
+        self._trips.append(seconds)
+
+    def view(self) -> None:
+        self._views += 1
+
+    def line(self, now: float) -> str | None:
+        """The line once `every` seconds have passed since the last one (or the start), and then the counts start again; else None."""
+        took = now - self._since
+        if took < self._every:
+            return None
+        trips, views = sorted(self._trips), self._views
+        self._since, self._trips, self._views = now, [], 0
+        per_second = f"{views / took:.1f} views drawn a second"
+        if not trips:
+            return f"overlay: no question answered; {per_second}"
+        ninetieth = statistics.quantiles(trips, n=10, method="inclusive")[8] if len(trips) > 1 else trips[0]
+        return (f"overlay: request trip median {statistics.median(trips) * 1000:.0f} ms, 90th percentile {ninetieth * 1000:.0f} ms; "
+                f"{per_second}")
+
+
 class _Closed(Exception):
     """The source was closed before a question could be asked."""
 
@@ -196,7 +230,8 @@ class AppSource(Source):
 
     When a question fails, the drawing keeps only the dock, a notice says why, and the source asks again after `BACKOFF`; the first
     view resets it. A refusal (403) is not asked again (spec D5). `wait(seconds)` waits between questions and is True once the
-    source is closing (tests give their own); `clock` times the questions."""
+    source is closing (tests give their own); `clock` times the questions. In development mode (LEAFPEEK_DEVELOPMENT=1, read once
+    here, as `leafpeek run` reads it) it prints and logs `Trips`' line once a minute."""
 
     stops = True
 
@@ -215,6 +250,7 @@ class AppSource(Source):
         self._open: set[http.client.HTTPConnection] = set()
         self._messages: queue.SimpleQueue[Any] = queue.SimpleQueue()
         self._failed_kinds: set[str] = set()  # each kind of failed message is logged once
+        self._trips = Trips(clock) if os.environ.get("LEAFPEEK_DEVELOPMENT", "") == "1" else None
 
     # what is drawn
 
@@ -297,6 +333,7 @@ class AppSource(Source):
     def _views(self, handed: Callable[[dict[str, Any]], None]) -> None:
         failures, last = 0, None
         while not self._closing.is_set():
+            asked = self._clock()
             try:
                 status, body = self._ask("GET", "/view")
             except _Closed:
@@ -307,6 +344,8 @@ class AppSource(Source):
                 self._lost(reason(error, self._there, self._answer_within))
                 found = None
             else:
+                if self._trips is not None:
+                    self._trips.trip(self._clock() - asked)
                 if status == REFUSED:  # the same address would be refused again
                     with self._lock:
                         self._state = NOT_ASKED
@@ -327,6 +366,10 @@ class AppSource(Source):
                 if body != last:  # the first view after a loss is always handed
                     last = body
                     handed(found)
+                    if self._trips is not None:
+                        self._trips.view()
+            if self._trips is not None and (line := self._trips.line(self._clock())) is not None:
+                self._tell(line, logging.INFO)
             if self._wait(pause):
                 return
 

@@ -30,7 +30,7 @@ from leafpeek.host.targets import AppTargets
 from leafpeek.overlay import Box, Button, Text
 from leafpeek.tools import overlay as overlay_tool
 from leafpeek.tools.overlay import Connected
-from leafpeek.tools.overlay_sources import AppSource, Source, app_address
+from leafpeek.tools.overlay_sources import AppSource, Source, Trips, app_address
 
 # Step 1: the address (spec D1, criterion 1)
 
@@ -614,3 +614,40 @@ def test_the_help_names_app(capsys):
     with pytest.raises(SystemExit):
         cli.main(["overlay", "--help"])
     assert "--app ADDRESS" in capsys.readouterr().out
+
+
+# Step 7: the development line (spec D8, criterion 7)
+
+
+def test_the_minute_line_gives_the_trips_and_the_views_drawn_a_second():
+    now = [500.0]
+    trips = Trips(lambda: now[0])
+    for ms in range(10, 101, 10):
+        trips.trip(ms / 1000)
+    for _ in range(25):
+        trips.view()
+    now[0] += 59.9
+    assert trips.line(now[0]) is None  # nothing before the minute
+    now[0] += 0.1
+    assert trips.line(now[0]) == "overlay: request trip median 55 ms, 90th percentile 91 ms; 0.4 views drawn a second"
+    trips.trip(0.02)
+    now[0] += 60
+    assert trips.line(now[0]) == "overlay: request trip median 20 ms, 90th percentile 20 ms; 0.0 views drawn a second"  # counted afresh
+    now[0] += 60
+    assert trips.line(now[0]) == "overlay: no question answered; 0.0 views drawn a second"
+
+
+@pytest.mark.parametrize("development, printed", [("1", True), (None, False), ("0", False)])
+def test_in_development_mode_the_overlay_prints_its_minute_line(app, running, monkeypatch, capsys, caplog, development, printed):
+    caplog.set_level(logging.INFO, logger="leafpeek")
+    if development is None:
+        monkeypatch.delenv("LEAFPEEK_DEVELOPMENT", raising=False)
+    else:
+        monkeypatch.setenv("LEAFPEEK_DEVELOPMENT", development)
+    overlay = running(app.port)
+    overlay.handed.wait_for(1)
+    overlay.now[0] += 60
+    overlay.waits.reach(len(overlay.waits.seen) + 2)  # a question asked after the minute, and its line told
+    err = capsys.readouterr().err
+    assert ("overlay: request trip median" in err) == printed
+    assert any("overlay: request trip median" in r.getMessage() for r in caplog.records) == printed
