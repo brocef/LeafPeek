@@ -344,6 +344,10 @@ class Screen:
     def _plugin_setting(self, owner: str, name: str, value: Any) -> None:
         self._send({"type": "setting", "owner": owner, "name": name, "value": value})
 
+    def report(self, text: str, tone: str = "warning") -> None:
+        """Shows `text` as a notice of `tone` for `REPORT_KEPT` seconds, as what opening a place reports is. From any thread."""
+        self._reports.put((text, tone if tone in TONES else "warning"))
+
     def _take_reports(self, now: float) -> list[tuple[str, str, float]]:
         """Empties the queue of reports, on the main thread, and gives those still shown, each with when it goes."""
         while True:

@@ -6,49 +6,68 @@ It reads views on standard input and writes what the player clicks on standard o
 from __future__ import annotations
 
 import argparse
-import json
 import logging
 import sys
 import threading
-from collections.abc import Iterable
+import time
+from collections.abc import Callable, Iterable
 from typing import Any, TextIO
 
+from leafpeek import desktop
 from leafpeek.frames import data
 from leafpeek.host import logs
 from leafpeek.host.screen import Screen
-from leafpeek.host.targets import RemoteTargets
 from leafpeek.overlay import Overlay, Shape
 from leafpeek.platform import Platform
+from leafpeek.tools.overlay_sources import Lines, Source
 
 log = logging.getLogger("leafpeek")
+CLOSING_WITHIN = 6.0  # seconds `close` waits for a source that can be stopped; a safety net that logs, never a wait that is needed
 
 
 class Connected:
-    """An overlay whose host is at the other end of two streams of lines."""
+    """An overlay whose host is somewhere else: its views come from a `Source`, and the player's messages go back through it. Given
+    anything else, `views` are lines of JSON (standard input) and the messages are written to `out` as lines (`Lines`)."""
 
-    def __init__(self, views: Iterable[str], out: TextIO, platform: Platform | None = None) -> None:
-        self._views, self._out = views, out
+    def __init__(self, views: Source | Iterable[str], out: TextIO | None = None, platform: Platform | None = None, *,
+                 opener: Callable[[desktop.Target, Callable[[str], object]], object] | None = None,
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        self.source = views if isinstance(views, Source) else Lines(views, out)
         self._view: dict[str, Any] | None = None
-        self._ended = False
-        # The core is elsewhere: the settings window's Configure and Open logs say so, and its last button closes only this overlay.
-        self._screen = Screen(self._send, data.leafpeek_folder() / "overlay.json", targets=RemoteTargets())
+        self._thread: threading.Thread | None = None
+        self.handed: Callable[[dict[str, Any]], object] = lambda view: None  # called after each new view is kept (tests wait on it)
+        # The core is elsewhere: the source's targets say where Configure and Open logs lead, and the last button closes only this overlay.
+        self._screen = Screen(self.source.send, data.leafpeek_folder() / "overlay.json", targets=self.source.targets(), opener=opener,
+                              clock=clock)
+        self.source.report = self._screen.report
         self.overlay = Overlay(self._draw, platform=platform, picture=lambda: self._view["picture"] if self._view else None)
         # The canvas's own widths, and the mouse read here, on the game's computer: neither comes from the host.
         self._screen.measure, self._screen.pointer = self.overlay.measure, self.overlay.pointer
 
-    def _send(self, message: Any) -> None:
-        print(json.dumps(message), file=self._out, flush=True)
+    def _keep(self, view: dict[str, Any]) -> None:
+        self._view = view
+        self.handed(view)
 
     def _draw(self) -> list[Shape]:
-        return self._screen.shapes(self._view) if self._view else []
+        view = self.source.drawable(self._view)
+        return self._screen.shapes(view, notices=self.source.notices()) if view else []
 
     def read(self) -> None:
-        """Keeps the newest view, until there are no more."""
-        try:
-            for line in self._views:
-                self._view = json.loads(line)
-        finally:
-            self._ended = True
+        """Keeps the newest view, until there are no more (or the source is closed), on the caller's thread."""
+        self.source.run(self._keep)
+
+    def start(self) -> None:
+        """Reads the views on a thread of its own."""
+        self._thread = threading.Thread(target=self.read, name="overlay-views", daemon=True)
+        self._thread.start()
+
+    def close(self) -> None:
+        """Asks the source to stop, and waits for it where it can be stopped (standard input cannot be cut off)."""
+        self.source.close()
+        if self._thread is not None and self.source.stops:
+            self._thread.join(CLOSING_WITHIN)
+            if self._thread.is_alive():
+                log.warning("the overlay's connection did not end within %g seconds of closing", CLOSING_WITHIN)
 
     def run(self) -> None:
         """Until the views end or the player shuts it down. Meanwhile what is logged is in `<data folder>/logs/overlay.log`, with the
@@ -56,9 +75,10 @@ class Connected:
         detach = logs.attach(logs.LogFile(data.data_folder() / "logs" / "overlay.log", *logs.sizes({})))
         log.info("%s", logs.started_line("LeafPeek's overlay"))
         try:
-            threading.Thread(target=self.read, daemon=True).start()
-            self.overlay.run(until=lambda: self._ended or self._screen.shut_down)
+            self.start()
+            self.overlay.run(until=lambda: self.source.ended or self._screen.shut_down)
         finally:
+            self.close()
             log.info("LeafPeek's overlay ended")
             detach()
 

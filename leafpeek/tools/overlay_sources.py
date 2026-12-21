@@ -8,9 +8,13 @@ somewhere else"; the home overlay item).
 
 from __future__ import annotations
 
+import json
+from collections.abc import Callable, Iterable
 from ipaddress import AddressValueError, IPv4Address
+from typing import Any, TextIO
 
 from leafpeek.host import quiet_server
+from leafpeek.host.targets import RemoteTargets, Targets
 from leafpeek.tools import ports
 
 APP_PORT = 8770  # browser-app's own port, unless its --port changed it
@@ -62,3 +66,55 @@ def app_address(text: str) -> tuple[str, int]:
     except (AddressValueError, ValueError):
         raise refused(_NAME) from None
     raise refused(_NOT_HOME)
+
+
+class Source:
+    """Where an overlay's views come from and where its messages go: what `leafpeek.tools.overlay.Connected` draws through, so that
+    a new way to reach a core (part C's WebSocket) needs no change to the drawing."""
+
+    ended = False  # True once no more views will come, which ends the overlay
+    stops = False  # whether `close` ends `run` soon (standard input cannot be cut off)
+
+    def __init__(self) -> None:
+        self.report: Callable[[str, str], object] = lambda text, tone: None  # shows (text, tone) on the overlay for a while
+
+    def run(self, handed: Callable[[dict[str, Any]], None]) -> None:
+        """Blocks, handing each new view, until the views end or `close` is called."""
+        raise NotImplementedError
+
+    def send(self, message: Any) -> None:
+        """Passes a message of the player's on to the core."""
+        raise NotImplementedError
+
+    def notices(self) -> list[tuple[str, str]]:
+        """The source's own notices, as (text, tone) pairs."""
+        return []
+
+    def drawable(self, view: dict[str, Any] | None) -> dict[str, Any] | None:
+        """The view as it is to be drawn now, or None for nothing at all."""
+        return view
+
+    def targets(self) -> Targets:
+        """What the settings window's buttons open: by default what is safe with the core elsewhere."""
+        return RemoteTargets()
+
+    def close(self) -> None:
+        """Asks `run` to end."""
+
+
+class Lines(Source):
+    """Views read as lines of JSON from `views` (standard input), and messages written as lines of JSON to `out` (standard output)."""
+
+    def __init__(self, views: Iterable[str], out: TextIO | None) -> None:
+        super().__init__()
+        self._views, self._out = views, out
+
+    def run(self, handed: Callable[[dict[str, Any]], None]) -> None:
+        try:
+            for line in self._views:
+                handed(json.loads(line))
+        finally:
+            self.ended = True
+
+    def send(self, message: Any) -> None:
+        print(json.dumps(message), file=self._out, flush=True)
