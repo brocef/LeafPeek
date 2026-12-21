@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: tools/test.py --help only prints the help, and runs no tests
-stage: qa
+stage: completed
 priority: medium
 blocked-by:
 - leafpeek.work/2026-12-15-make-the-test-suite-fast-run-tests-in-parallel-wait-on-events-instead-of-fixed-sleeps-and-other-measured
