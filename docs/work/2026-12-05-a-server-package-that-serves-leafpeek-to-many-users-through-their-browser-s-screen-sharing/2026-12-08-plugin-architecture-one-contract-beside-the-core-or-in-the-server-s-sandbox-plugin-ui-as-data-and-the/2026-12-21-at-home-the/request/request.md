@@ -1,53 +1,64 @@
 # At home, the overlay on the game's computer draws what LeafPeek on another computer reads, connecting at an address the player types
 
-The owner wants a deployment style where the computer with the game runs only the browser's screen sharing and LeafPeek's overlay,
-while the core and the plugins run on another computer: today the Mac's `browser-app` at home, later the LeafPeek server. This item
-is the home step: the overlay connects to `browser-app` on the home network, at an address the player types, with no sign-in. The
-server's version (pairing, a sign-in token, a WebSocket) is part C, `2026-12-15-the-overlay`, and this step rehearses it.
+The owner was not in this session; the request was made to the Windows session ("Test suite speedup round 1") on 2026-12-21
+and sent here. The owner's words are quoted; anything beyond them is marked **Assumption**, for spec to confirm or change.
 
-## What the owner said (2026-12-21, to the Windows session, relayed)
+## What and why
 
-"We should also plan to make sure we can do the browser+overlay <-> server deployment style next. In other words, on the macine
-with the game client, we share the game screen with the browser but we also have an overlay running locally. The core and plugins
-run on another machine."
+The owner wants a deployment style where the computer with the game runs only the browser's screen sharing and LeafPeek's
+overlay, while the core and the plugins run on another computer:
 
-## What exists
+> "We should also plan to make sure we can do the browser+overlay <-> server deployment style next. In other words, on the
+> macine with the game client, we share the game screen with the browser but we also have an overlay running locally. The core
+> and plugins run on another machine."
 
-- `leafpeek overlay` already runs on the game's computer and draws views from a core elsewhere: it reads views on standard input and
-  writes display messages on standard output (docs/displays.md, "The overlay for a host somewhere else"). Nothing connects it over
-  the network yet; no `--connect` option exists (cli.py, tools/overlay.py, browser_app.py).
-- `browser-app` already serves its view and takes display messages over HTTP for its own page, and listens on the home network only
-  for the addresses given with `--network` (the completed home-network item).
-- Design section 2 already says how a connected overlay behaves: it receives only views to draw, sends only display messages, and
-  reads nothing of the game but its window's place.
+Why: the game's computer then does almost no LeafPeek work (reading pictures and running plugins happen elsewhere), yet the player
+still sees the plugins' drawings on the game itself, not only on a web page.
 
-## Points for the spec (from the Windows session, and the orchestrator)
+**Assumption: this item is the home step.** At home today the other computer is the Mac running `browser-app`; later it is the
+LeafPeek server. Connecting to the server (pairing, a sign-in token, a WebSocket) is already part C of the plugin-architecture
+item (`2026-12-15-the-overlay`). This item connects the overlay to `browser-app` on the home network at an address the player
+types, with no sign-in, as `browser-share --network` does for pictures, and so rehearses part C.
 
-1. **The home step first,** like `browser-share --network`: the overlay connects to `browser-app` on the Mac at an address the user
-   types, no sign-in; pairing and sign-in stay with part C.
-2. **Where things go on screen.** The core reads places in the browser's picture; the overlay draws on the real game window. Part A
-   (`2026-12-15-the-game-s`) makes the view say what was shared and maps a window share onto the game window's frame; every
-   drawing (shop rows, inventory hover) must use it.
-3. **Delay.** The overlay draws a view from about one picture ago plus the network; drawings that follow the pointer may trail it.
-   The faster-share item helps; measure it on the PC.
-4. **Plugins' own overlay parts and settings** (the Market Analyzer's row marks, the progression panel) come as views from the remote
-   host: check which drawings assume they run beside the core.
-5. **Prefer what exists:** `browser-app`'s HTTP view and messages may be enough at home, with no new package; a new package is
-   asked for first (design section 2's dependency rule).
-6. **Checks on the PC:** the Windows session can run the overlay against the Mac's `browser-app` with the game shared from Chrome,
-   measuring how far drawings trail and whether they line up. Checks that need the owner playing become collection tasks.
+## Product changes
 
-## Origin
+- A player at home can run the overlay on the game's computer, point it at LeafPeek running on another computer of theirs, and see
+  the plugins' drawings on the game: status, rows, marks and panels, lined up with the game's window.
+- The overlay's buttons and the plugins' own drawn parts work as they do beside a local core, except where the core's computer is
+  needed (as docs/displays.md already says for a host elsewhere).
+- **Assumption:** the overlay shows when it has lost its connection and comes back by itself when the other computer answers again.
 
-The owner's request of 2026-12-21 through the Windows session ("Test suite speedup round 1"): plan this deployment style next.
+## Out of scope
+
+- Pairing, sign-in and anything specific to the LeafPeek server (part C).
+- How the browser picture maps onto the game window (part A, `2026-12-15-the-game-s`), which this item relies on.
+- Sharing pictures (the browser share and its pace: the faster-share, away-pace and HTTPS one-page items).
+- The overlay's redesign.
+
+## Constraints
+
+- Design section 2: a connected overlay receives only views to draw, sends only display messages, and reads nothing of the game but
+  its window's place. Only addresses the player typed are reached or let in.
+- A new package (for example a WebSocket library) is asked for first, under the dependency rule; **assumption:** what `browser-app`
+  already serves over HTTP is preferred if it is enough.
+- Works with the game on Windows and the core on the Mac (today's home setup), and the other way round where it can.
+- The delay between the game and what is drawn is measured: a view is about one picture old, plus the network. Drawings that follow
+  the pointer may trail it.
+- No fixed waits.
 
 ## References
 
-- Blocked by `2026-12-15-the-game-s` (part A, at request): without the mapping from the browser's picture to the game window,
-  everything the overlay draws for a window share is off by the window's title bar.
-- Part C, `2026-12-15-the-overlay`: the server's version of this; what this step settles (how views and messages travel, how
-  delay is handled) should carry over.
-- The HTTPS one-page share item (`2026-12-21-share-the-game-from-the-mac-s-own-leafpeek-page-at-home-over-https-…`): if
-  `browser-app` moves to HTTPS, the overlay's connection must trust the same home certificate.
-- The faster-share item: fewer stale views; its timing line measures part of the delay.
-- docs/displays.md, docs/design.md section 2, `leafpeek/tools/overlay.py`, `leafpeek/tools/browser_app.py`.
+- Part A, `leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-08-plugin-architecture-one-contract-beside-the-core-or-in-the-server-s-sandbox-plugin-ui-as-data-and-the/2026-12-15-the-game-s`:
+  blocks this item; without it every drawing for a window share is off by the window's title bar.
+- Part C, `…/2026-12-15-the-overlay`: the server's version; what this item settles about views, messages and delay should carry over.
+- docs/displays.md, "The overlay for a host somewhere else": `leafpeek overlay` already reads views on standard input and writes
+  messages on standard output; nothing connects it over a network yet.
+- The completed home-network item (`…/2026-12-17-opt-in-home-network-listening-for-browser-share-and-browser-app-…`): today's
+  `--network` rule for `browser-app`.
+- The HTTPS one-page share item: if `browser-app` moves to HTTPS, the overlay must trust the same home certificate.
+- The faster-share item: fresher views; its timing line measures part of the delay.
+- The Windows session offers checks on the PC: the overlay against the Mac's `browser-app` with the game shared from Chrome,
+  measuring how far drawings trail and whether they line up; checks with the owner playing become collection tasks.
+- The Windows session's points for the spec (2026-12-21): home step first; where drawings go (part A); delay; which plugins'
+  drawn parts assume a core beside them; checks on the PC.
+- Not asked directly: the owner was reached only through the Windows session, and gave no other material.
