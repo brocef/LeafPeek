@@ -107,3 +107,33 @@ They are in `/private/tmp/claude-501/s/188118116391/scratchpad/faster-reading/`.
 
 - None in the taxonomy or the capabilities: `capabilities.yaml` stays empty, as the spec says.
 - `docs/design.md` 6.4 gains one dated sentence.
+
+## Step 9: the paired timings (criteria 3 and 4), run by the orchestrator, 2026-12-21
+
+Run with `timing_pairs.py 5` in the scratch folder, on branch f1af61ad against the export of main at 27328a2f, once no other worker ran on the Mac. LeafPeek's `browser-app` kept reading the share from the Windows PC throughout (the owner was playing), as it must stay running. Every value, as printed:
+
+```
+uptime before: 9:58  up 1 day, 23:47, 3 users, load averages: 2.18 3.25 3.66
+
+== criterion 3: browser, player shop (2560); pass if every pair's ratio below 0.85
+pair 1 (main first): main 60.34 ms, branch 47.64 ms, ratio 0.790
+pair 2 (branch first): main 60.56 ms, branch 48.05 ms, ratio 0.794
+pair 3 (main first): main 60.33 ms, branch 48.08 ms, ratio 0.797
+pair 4 (branch first): main 60.70 ms, branch 48.14 ms, ratio 0.793
+pair 5 (main first): main 60.48 ms, branch 48.47 ms, ratio 0.801
+worst ratio 0.801: PASS
+
+== criterion 4: Mac, ordinary play (1366); pass if median ratio at most 1.03
+pair 1 (main first): main 7.83 ms, branch 5.85 ms, ratio 0.747
+pair 2 (branch first): main 8.01 ms, branch 5.88 ms, ratio 0.734
+pair 3 (main first): main 7.88 ms, branch 5.86 ms, ratio 0.744
+pair 4 (branch first): main 7.95 ms, branch 5.83 ms, ratio 0.734
+pair 5 (main first): main 7.94 ms, branch 5.85 ms, ratio 0.736
+median ratio 0.736: PASS
+
+uptime after: 10:00  up 1 day, 23:49, 3 users, load averages: 2.50 3.09 3.56
+criteria: 3 PASS, 4 PASS
+```
+
+- **Criterion 3 passes:** every pair 20 to 21% faster on browser shop pictures (worst ratio 0.801, the rule asks below 0.85).
+- **Criterion 4 passes:** ordinary play 26% faster (median ratio 0.736, the rule allows at most 1.03).
