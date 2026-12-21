@@ -224,7 +224,59 @@ class Font:
 
     def texts(self, ink: np.ndarray, start: int | None = None, limit: int | None = None) -> list[str]:
         """Every text whose drawing is exactly this ink, for fonts whose letters can touch. Two letters can look identical,
-        so there may be several; the search stops after `limit` of them. `start` is the column the first letter's space begins at; by default it is not checked."""
+        so there may be several; the search stops after `limit` of them. `start` is the column the first letter's space begins at; by default it is not checked.
+
+        The search holds the ink, and each letter's, as bits of one Python integer: bit number column × rows + row is the
+        pixel at (row, column). Each try of a letter is then a few operations on integers, not several small NumPy calls,
+        which is where the time went. The letters are read from `self.glyphs` on every call, because readers change them after
+        loading. When a letter's height is not the ink's, the search with arrays below runs instead: NumPy stretches a
+        letter of one row over the ink, and raises for other heights, and that is kept exactly."""
+        if ink.ndim != 2 or ink.dtype != bool:
+            return self._texts_with_arrays(ink, start, limit)
+        rows, width = ink.shape
+        letters = []
+        for c, g in self.glyphs.items():
+            shape = g.ink.shape
+            if len(shape) != 2 or shape[0] != rows or g.ink.dtype != bool:
+                return self._texts_with_arrays(ink, start, limit)
+            letters.append((c, g.before, shape[1], g.after, _letter_bits(g.ink)))
+        filled = np.flatnonzero(ink.any(axis=0))
+        if not len(filled):
+            return []
+        whole = _bits(ink)
+        found: list[str] = []
+        dead: set[tuple[int, int]] = set()  # places from which no text fits
+
+        def follow(pen: int, rest: int, text: str) -> None:
+            place, before = (pen, rest), len(found)
+            if place in dead or (limit is not None and len(found) >= limit):
+                return
+            if not rest:
+                found.append(text)
+                return
+            first = ((rest & -rest).bit_length() - 1) // rows  # the first column with ink left
+            for c, ahead, columns, behind, bits in letters:
+                left = pen + ahead
+                if left < 0 or left + columns > width or first < left:
+                    continue
+                placed = bits << (left * rows)
+                if placed & ~whole:  # the letter has ink where the picture has none
+                    continue
+                after = rest & ~placed
+                end = left + columns + behind
+                if after & ((1 << (max(0, end - 1) * rows)) - 1):  # ink this letter should have explained
+                    continue
+                follow(end, after, text + c)
+            if len(found) == before:
+                dead.add(place)
+
+        pens = {int(filled[0]) - g.before for g in self.glyphs.values()} if start is None else {start}
+        for pen in pens:
+            follow(pen, whole, "")
+        return sorted(set(found))
+
+    def _texts_with_arrays(self, ink: np.ndarray, start: int | None, limit: int | None) -> list[str]:
+        """The same search as `texts`, with NumPy arrays, for letters of another height than the ink's."""
         filled = np.flatnonzero(ink.any(axis=0))
         if not len(filled):
             return []
@@ -272,6 +324,25 @@ class Font:
                 return None
             text += c
         return text
+
+
+def _bits(ink: np.ndarray) -> int:
+    """The ink as one integer, column by column: bit number column × rows + row is the pixel at (row, column)."""
+    return int.from_bytes(np.packbits(ink.T.reshape(-1), bitorder="little").tobytes(), "little")
+
+
+_LETTER_BITS: dict[tuple[tuple[int, ...], bytes], int] = {}  # each letter's ink as bits, by the ink's shape and pixels
+
+
+def _letter_bits(ink: np.ndarray) -> int:
+    """A letter's ink as bits, remembered by its shape and pixels, so that a letter replaced or changed after loading gets its own."""
+    key = (ink.shape, ink.tobytes())
+    bits = _LETTER_BITS.get(key)
+    if bits is None:
+        if len(_LETTER_BITS) >= 10_000:  # the fonts hold a few hundred letters; only tests that make their own add more
+            _LETTER_BITS.clear()
+        bits = _LETTER_BITS[key] = _bits(ink)
+    return bits
 
 
 def columns(ink: np.ndarray) -> list[tuple[int, int]]:
