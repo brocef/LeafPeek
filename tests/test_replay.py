@@ -7,6 +7,7 @@ import json
 import numpy as np
 
 from conftest import make_frame, make_window
+import leafpeek
 from leafpeek import cli
 from leafpeek.frames import recording
 from leafpeek.frames.replay import Replay
@@ -89,3 +90,52 @@ def test_info_shows_each_attempt_of_a_redone_step_and_counts_labelled_frames_onc
     lines = info.summarise(path)
     assert "       1.0 s  first (discarded)" in lines and "       3.0 s  first" in lines
     assert "labelled frames: 1 (1 checked)" in lines
+
+
+def rewrite_header(path, remove=(), **values):
+    """Rewrites a recording's header line: the keys in `remove` left out, `values` set. An older recording's header, made
+    from one written today."""
+    lines = (path / "recording.jsonl").read_text(encoding="utf-8").splitlines()
+    header = {k: v for k, v in json.loads(lines[0]).items() if k not in remove} | values
+    lines[0] = json.dumps(header)
+    (path / "recording.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return header
+
+
+def test_recording_info_reads_a_header_that_names_maplesyrup(tmp_path, capsys):
+    # Recordings made before the project was renamed name the program under `maplesyrup`, not `leafpeek`.
+    path = write_sample(tmp_path / "rec")
+    header = rewrite_header(path, remove=("leafpeek",), maplesyrup="0.0.1")
+    assert cli.main(["recording", "info", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert f"created: {header['created']} by maplesyrup 0.0.1 (LeafPeek's earlier name) on {header['platform']}" in out
+    assert "frames: 2" in out
+
+
+def test_recording_info_reads_a_part_cut_from_a_maplesyrup_recording(tmp_path, capsys):
+    # A cut copies its source's header, so the part names `maplesyrup` too.
+    path = write_sample(tmp_path / "rec")
+    rewrite_header(path, remove=("leafpeek",), maplesyrup="0.0.1")
+    part = tmp_path / "part"
+    assert cli.main(["recording", "cut", str(path), str(part), "--end", "100", "--category", "test"]) == 0
+    capsys.readouterr()
+    assert cli.main(["recording", "info", str(part)]) == 0
+    out = capsys.readouterr().out
+    assert "by maplesyrup 0.0.1 (LeafPeek's earlier name) on" in out
+    assert "cut from: rec, 0 to 100 s" in out
+
+
+def test_recording_info_says_unknown_for_a_header_without_program_created_or_platform(tmp_path, capsys):
+    path = write_sample(tmp_path / "rec")
+    rewrite_header(path, remove=("leafpeek", "created", "platform"))
+    assert cli.main(["recording", "info", str(path)]) == 0
+    assert "created: unknown by an unknown program on unknown" in capsys.readouterr().out
+
+
+def test_recording_info_names_leafpeek_as_before(tmp_path):
+    from leafpeek.tools import info
+
+    path = write_sample(tmp_path / "rec")
+    header = json.loads((path / "recording.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert header["leafpeek"] == leafpeek.__version__
+    assert f"created: {header['created']} by leafpeek {leafpeek.__version__} on {header['platform']}" in info.summarise(path)
