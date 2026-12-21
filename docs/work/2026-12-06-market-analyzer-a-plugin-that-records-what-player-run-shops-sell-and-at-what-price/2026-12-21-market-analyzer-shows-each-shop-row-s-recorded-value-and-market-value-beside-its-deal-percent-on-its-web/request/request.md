@@ -44,3 +44,11 @@ The owner's statement of 2026-12-21, relayed by the Windows session.
 - The deal-percent overlay item (at qa), named above: what this extends.
 - 2026-12-15-the-market-analyzer-s-web-page-as-ui-parts-search-figures-history-chart-and-listings: the web page's redesign,
   amended the same day to show this.
+
+## Added 2026-12-21: the owner confirmed "recorded value"
+
+The owner, 2026-12-21, through the session on the Windows computer (exact words):
+
+> Ah yes, recorded value simply means the value that LeafPeek saw and added to the database
+
+So the first assumption above holds: the recorded value is the row's asking price as LeafPeek read it and recorded it.
