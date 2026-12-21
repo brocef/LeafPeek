@@ -1,9 +1,9 @@
 # Part A: the view says what a browser shared, and the overlay places a window share on the game window's whole frame.
+# host/process is not changed: the B message is only given its shape here (spec D2), and is built with the LeafPeek server.
 new: []
 changed:
 - leafpeek.capabilities/apps/overlay
 - leafpeek.capabilities/apps/displays
-- leafpeek.capabilities/host/process
 - leafpeek.capabilities/tools/browser-share
 - leafpeek.capabilities/tools/browser-check
 removed: []
