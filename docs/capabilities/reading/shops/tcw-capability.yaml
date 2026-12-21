@@ -11,7 +11,7 @@ Gaps: Only with UI Size Ideal or an unenlarged interface, only the visible rows,
   forms, and two of them also with the small mouse picture the game draws over the hand's
   lower right); another form, or the hand with something else drawn over it (the mouse
   picture over another form included), is caught only by the colours of the hand beside
-  the count, and could leave a count read short. In the game's own pictures those colours count only where black, white or the hand's own colours are on every side, as everywhere in the recorded forms, so an item's picture that shares the hand's lightest cream beside its count (Auto HP Potion Skill) is not taken for the hand. On Windows
+  the count, and could leave a count read short. In the game's own pictures the check for whether the hand hides a digit or an item counts those colours only where black, white or the hand's own colours are on every side, as everywhere in the recorded forms (the checks under a cooldown's band and for a digit beside the hand still count them all), so an item's picture that shares the hand's lightest cream beside its count (Auto HP Potion Skill) is not taken for the hand. On Windows
   (the windows font set) the names, prices, counts and mesos total are read with the
   letters measured there (checked on two tabs of one weapon shop). A shortened Lesser or Chaos
   equipment scroll that could be several tiers is named only if the game draws its picture where

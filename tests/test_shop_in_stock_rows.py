@@ -103,8 +103,8 @@ def test_the_icon_s_cream_beside_the_count_is_not_the_hand():
 
 @pytest.mark.parametrize("form", sorted(HAND_FORMS))
 def test_the_hand_s_colours_touch_only_black_white_or_its_own(form):
-    """Criterion 4: in every recorded form, each pixel of the hand's colours has, on its four sides, only black, white, one of the
-    hand's colours or a pixel outside the hand. The rule in `slots.hand_hides` rests on it."""
+    """Criterion 4: in every recorded form, each pixel of the hand's colours has, on its four sides, only black, white or one of the
+    hand's colours. A see-through neighbour, or the picture's edge, fails. The rule in `slots.hand_hides` rests on it."""
     picture = HAND_FORMS[form]
     colours, opaque = picture[..., :3], picture[..., 3] == 255
     assert set(np.unique(picture[..., 3]).tolist()) <= {0, 255}  # nothing part see-through, which would mix colours

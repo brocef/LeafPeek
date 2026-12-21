@@ -27,6 +27,9 @@
 3. **The wider tests.**
    - Run the files in spec criterion 5. Done when all pass.
    - A failure there that comes from the rule goes back to step 2. No test is loosened.
+   - Corrected after review round 1: that list was not the whole sweep. `in_plain_view` also decides `covered` in
+     `tests/test_remembered_on_real_pictures.py` (and `tests/test_tier_icons.py`, which imports it), which round 1 did not
+     run. Ten inventory crops there now read slot 11 as in plain view, which is right (spec goal 3). Run those files too.
 4. **The crops' README.** In `tests/fixtures/windows/in-stock-rows/README.md`:
    - say the crops were cut one interface column right of `ROW_PLACE`, so crop column 0 is window column 6;
    - give the boundary-column evidence, and how the tests place them;

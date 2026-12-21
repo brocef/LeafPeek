@@ -1,5 +1,5 @@
 {
- "about": "Covered rows and slots from the owner's Windows pictures, for the Debugger's remembered parts (work item 2026-12-13-debugger-overlay-keep-drawing-what-was-read-before-when-the-mouse-covers-it-from-the-game-state, plan step 6). Each crop is a lossless PNG at the interface's own size (the pictures are at scale 2 and were halved by leafpeek.engine.analysis.interface at the area the core gave), cut at `region` of the panel's window. `source` is in the data folder, never in the repository. `reading` is the crop pasted at `region` into a black window of the panel's size and read with the 'windows' font set; it is the same as the whole picture's reading for rows, slots and the bar's three fields (title and seller are then None, the weak case of spec decision 3, and are never written here). Row and slot numbers count from 1. `not_read`: places read as None (covered; or a slot neither empty nor named: slots 11, 12, 18, 29 and 30 are never named on Windows). The shortened scroll rows (player-shop rows 1, 2, 4 and 6 of t5 to t7, rows 1 and 6 of t8 and t9, row 4 of 184020, rows 3 and 5 of 184227 and 184236, and row 3 of 184311) were in not_read before the scroll-icon item (2026-12-14), which names such a row by its tier's icon, and are read now. Row 6 of 184541 and 184550 (Iron Truncheon, 1322027) was in not_read only because the item table lacked the name; the pointer rests after its text. The tables' refresh to OSMS's files of 2026-12-09 added it, and the row is read now. `before`: the same shop or inventory in another picture; `kept` is what the revised rule (spec decisions 2 to 4: shifts that compare nothing are no match, inventory shifts by whole grid rows only, a key field None on either side is no difference, an entry field None on either side is no difference) keeps against it with the key as these crops give it (title and seller None, the bar's three fields as read): places not read here and read there. `kept_count_only`: places read here with a count None that `before` fills. `refused` names the condition that refused. `kept_against_a_made_up_clear_before`: the same rule against a 'before' made from this crop's own reading, each place not read filled with a made-up row and the same bar fields; no real picture of these shops has those rows read. `pairs_same_shop_in_time_order`: every earlier-to-later pair of one shop or of the inventory. `pairs_other_shops`: every pair of two different shops; the rule refuses all of them.",
+ "about": "Covered rows and slots from the owner's Windows pictures, for the Debugger's remembered parts (work item 2026-12-13-debugger-overlay-keep-drawing-what-was-read-before-when-the-mouse-covers-it-from-the-game-state, plan step 6). Each crop is a lossless PNG at the interface's own size (the pictures are at scale 2 and were halved by leafpeek.engine.analysis.interface at the area the core gave), cut at `region` of the panel's window. `source` is in the data folder, never in the repository. `reading` is the crop pasted at `region` into a black window of the panel's size and read with the 'windows' font set; it is the same as the whole picture's reading for rows, slots and the bar's three fields (title and seller are then None, the weak case of spec decision 3, and are never written here). Row and slot numbers count from 1. `not_read`: places read as None (covered; or a slot neither empty nor named: slots 11, 12, 18, 29 and 30 are never named on Windows). The shortened scroll rows (player-shop rows 1, 2, 4 and 6 of t5 to t7, rows 1 and 6 of t8 and t9, row 4 of 184020, rows 3 and 5 of 184227 and 184236, and row 3 of 184311) were in not_read before the scroll-icon item (2026-12-14), which names such a row by its tier's icon, and are read now. Row 6 of 184541 and 184550 (Iron Truncheon, 1322027) was in not_read only because the item table lacked the name; the pointer rests after its text. The tables' refresh to OSMS's files of 2026-12-09 added it, and the row is read now. Slot 11 of the inventory crops t1 to t11 (a red potion with a count of 2, never named on Windows) had `covered` None until the in-stock rows item (2026-12-21), because some pixels of the potion's own light colours were taken for the pointer's hand. Since that item a pixel of the hand's colours counts for the hand only beside black, white or the hand's own colours, and the slot reads false: in plain view. That was checked by eye on the enlarged crops: nothing covers the slot. `before`: the same shop or inventory in another picture; `kept` is what the revised rule (spec decisions 2 to 4: shifts that compare nothing are no match, inventory shifts by whole grid rows only, a key field None on either side is no difference, an entry field None on either side is no difference) keeps against it with the key as these crops give it (title and seller None, the bar's three fields as read): places not read here and read there. `kept_count_only`: places read here with a count None that `before` fills. `refused` names the condition that refused. `kept_against_a_made_up_clear_before`: the same rule against a 'before' made from this crop's own reading, each place not read filled with a made-up row and the same bar fields; no real picture of these shops has those rows read. `pairs_same_shop_in_time_order`: every earlier-to-later pair of one shop or of the inventory. `pairs_other_shops`: every pair of two different shops; the rule refuses all of them.",
  "font_set": "windows",
  "time_order": [
   "t1",
@@ -190,7 +190,7 @@
        32,
        32
       ],
-      "covered": null
+      "covered": false
      },
      {
       "name": null,
@@ -606,7 +606,7 @@
        32,
        32
       ],
-      "covered": null
+      "covered": false
      },
      {
       "name": null,
@@ -1027,7 +1027,7 @@
        32,
        32
       ],
-      "covered": null
+      "covered": false
      },
      {
       "name": null,
@@ -1445,7 +1445,7 @@
        32,
        32
       ],
-      "covered": null
+      "covered": false
      },
      {
       "name": null,
@@ -1863,7 +1863,7 @@
        32,
        32
       ],
-      "covered": null
+      "covered": false
      },
      {
       "name": null,
@@ -2288,7 +2288,7 @@
        32,
        32
       ],
-      "covered": null
+      "covered": false
      },
      {
       "name": null,
@@ -2715,7 +2715,7 @@
        32,
        32
       ],
-      "covered": null
+      "covered": false
      },
      {
       "name": null,
@@ -3140,7 +3140,7 @@
        32,
        32
       ],
-      "covered": null
+      "covered": false
      },
      {
       "name": null,
@@ -3558,7 +3558,7 @@
        32,
        32
       ],
-      "covered": null
+      "covered": false
      },
      {
       "name": null,
@@ -3976,7 +3976,7 @@
        32,
        32
       ],
-      "covered": null
+      "covered": false
      },
      {
       "name": null,

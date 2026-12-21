@@ -87,6 +87,12 @@ halves a 2× interface (`engine/analysis.py:174`, `pixels[::2, ::2]`) and placed
 2. A hand-coloured pixel is taken for the hand only when its four neighbours are all black, white or one of the hand's
    colours. This applies in the game's own pictures.
 3. Every count the tests read today still reads the same, and every place where a hand form hides a digit is still refused.
+   - Corrected after review round 1: one other reading changes. Slot 11 of ten Windows inventory crops
+     (`tests/fixtures/windows/covered/`, inv-t1 to t11, no t7) now has `covered` false, where it had None.
+   - This is right. The slot holds a red potion with a count of 2, and nothing covers it (checked by eye on the enlarged
+     crops). Its potion has 52 pixels of the hand's colours, and only 14 of them are beside black, white or the hand's own
+     colours, so `in_plain_view` no longer takes it for the hand.
+   - `crops.json` now records false for that slot. No other reading in those crops changes.
 
 ## Non-goals
 
