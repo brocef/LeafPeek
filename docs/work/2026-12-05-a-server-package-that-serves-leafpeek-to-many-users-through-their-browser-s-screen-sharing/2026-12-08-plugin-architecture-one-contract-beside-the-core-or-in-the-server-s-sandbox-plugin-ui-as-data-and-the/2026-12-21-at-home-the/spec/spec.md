@@ -115,7 +115,8 @@ browser would, and gets no more than that browser; docs/displays.md says so in "
 
 ### D6. Drawings in the right place: what this item needs from part A
 
-Part A must land, with these four things, before this item's implement starts. A comment on part A lists them.
+Part A must land, with these four things, before step 8 of this item's plan and before this item is merged; the steps
+before that can be built first (corrected while planning). A comment on part A lists them.
 
 1. **`share` in `browser-app`'s view**, on the `browser-share` → `SharedInput` → `Host(browser=True)` route
    (`leafpeek/tools/browser_app.py:41-47`), not only the server's: the share page sends `displaySurface`, and the view says
@@ -223,7 +224,9 @@ QA notes and docs/compatibility.md.
     minute lines and `browser-app`'s faster-share lines (if merged).
 11. `.venv\Scripts\leafpeek overlay --app pc.local:8770` prints the name refusal and exits.
 
-Pointer-following drawings in a player shop need the owner playing: a collection task in `tasks/`. The reverse setup
+Pointer-following drawings in a player shop need the owner playing. They are measured in the same screen recording as
+check 10 (QA scenario 5), not by a collection task: a task's results are LeafPeek's own recordings, of the game's window
+alone, which never show the overlay (corrected while planning; the plan's step 10). The reverse setup
 (game on the Mac) is optional: the same steps with the roles swapped.
 
 ## Risks
