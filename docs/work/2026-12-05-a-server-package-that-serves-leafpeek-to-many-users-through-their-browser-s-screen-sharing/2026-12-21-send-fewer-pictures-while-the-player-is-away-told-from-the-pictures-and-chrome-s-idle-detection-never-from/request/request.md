@@ -47,3 +47,16 @@ The owner's request of 2026-12-21 through the Windows session ("Test suite speed
   its idea 2 (skip areas that did not change) compares the same kind of areas; the two should share one comparison.
 - The server plan's parts 4 and 6 (the server's share page; sending less): the server's share would take the same rule.
 - docs/design.md section 2 (what LeafPeek may and may not watch), and `leafpeek check-rules`.
+
+## Added 2026-12-21
+
+Facts about Chrome's `IdleDetector`, from the Windows session, on the owner's question whether it covers only the browser or the
+whole computer (not checked here; spec should confirm them against Chrome's documentation):
+
+- **The whole computer.** "active" or "idle" comes from the system's idle timer: keyboard, mouse or touch anywhere, the game
+  included. It never gives keys or places; only `userState` (active or idle) and `screenState` (locked or unlocked).
+- **The shortest threshold a page may set is 60 seconds.** It is slow to say "away" and says "back" at once. So the pictures
+  should drive the short pauses, and `IdleDetector` the long breaks and locked screens.
+- **It needs the "idle-detection" permission** once, on a secure page; 127.0.0.1 counts as secure.
+- **Chrome and Edge only.** Elsewhere the item works from the pictures alone.
+- **It keeps reporting while the share page is hidden** behind the game.
