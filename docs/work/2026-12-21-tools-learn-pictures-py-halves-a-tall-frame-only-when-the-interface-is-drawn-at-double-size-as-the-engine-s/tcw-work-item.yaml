@@ -1,5 +1,5 @@
 tcw-version: 4.4.2
 title: tools/learn_pictures.py halves a tall frame only when the interface is drawn
   at double size, as the engine's _scale decides
-stage: spec
+stage: completed
 priority: medium
