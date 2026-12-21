@@ -29,10 +29,13 @@ NAMES = json.loads((CROPS / "names.json").read_text(encoding="utf-8"))
 LEARNED = set(" '().:ABCDFGJKLMNOPRSTVWXabcdefghiklmnoprstuvwxyz") | {"tt"}  # 2026-12-15: the samples kept in play, (F) and (M)
 # 2026-12-19: the "(+N)" of improved items. On Windows the "+" touches a 4, 6 or 7 after it, so each is one entry with it
 LEARNED |= set("+123") | {"+4", "+6", "+7"}
+LEARNED |= {"5"}  # 2026-12-21: "Cromi (+5)" from a report, and "5 O'Clock Shadow"; the "+" stands apart from the 5
+LEARNED |= {"-"}  # 2026-12-21: "Black Red-Lined Shoes" from a report, and "One-Handed Axe Attack Scroll: Intermediate"
 SAME_AS_THE_MAC = set("EHIU")  # learned, and the same as the Mac's, so the overlay does not repeat them
-# every committed name but these reads; their letters are not all learned yet (5, ' and -; q)
-UNREAD = {"5 O'Clock Shadow", "One-Handed Axe Attack Scroll: Intermediate", "Pet Equip Jump Scroll: Lesser",
-          "Dark Avenger (+10)"}  # no second name shows a 0 yet
+# every committed name but these reads; their letters are not all learned yet (q)
+UNREAD = {"Pet Equip Jump Scroll: Lesser",
+          "Dark Avenger (+10)",  # no second name shows a 0 yet
+          "Zard (+5)"}  # 2026-12-21: from a report; its "Z" is not learned yet
 READ = set(NAMES.values()) - UNREAD
 SHARED_SHA256 = "9be9a8ab81f37d375624cd33adfe850becf99eaa0006cea991787a011a447199"  # bold14.json before this item
 
@@ -111,11 +114,11 @@ def test_an_improved_name_that_is_not_whole_is_not_read(windows):
 
 @pytest.mark.parametrize("form", sorted(HAND_FORMS))
 def test_the_hand_over_an_improved_name_never_changes_it(windows, form):
-    """The hand at fixed places over the end of three names: the right name and N, or nothing. Every form at every place over
+    """The hand at fixed places over the end of four names: the right name and N, or nothing. Every form at every place over
     every committed one was measured once, outside the suite (the work item's implement round)."""
     colours, where = hand(form)
     reads = {True: 0, False: 0}
-    for file in ("blue-avenger-1.png", "serpents-tongue-4.png", "sai-6.png"):
+    for file in ("blue-avenger-1.png", "serpents-tongue-4.png", "sai-6.png", "cromi-5.png"):
         base, improved, colour = parts(NAMES[file])
         line = around(description_font.ink_of(CROPS / file), colour)
         end = line.shape[1] - 30

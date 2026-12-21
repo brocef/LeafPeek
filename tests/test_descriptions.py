@@ -41,6 +41,35 @@ def test_a_name_is_read_over_any_scenery(name, improved, gender):
         assert [(f.name, f.improved, f.gender) for f in found] == [(name.removesuffix(" (F)"), improved, gender)]
 
 
+def test_a_maker_s_line_above_the_name_changes_nothing():
+    """Made equipment shows the name of the player who made it, "<name>'s" in orange, `OWNER` rows above the item's name. It is outside
+    the reader's area, which begins at the name's top, and it is never read. Here a made one, in the Mac's letters."""
+    for name, colour in (("Black Red-Lined Shoes", d.WHITE), ("Dark Avenger (F) (+12)", d.ORANGE)):
+        plain = picture((name, colour))
+        made = plain.copy()
+        ink = d._bold(14).draw("Maker's", 120, start=0)
+        made[200 - d.OWNER:200 - d.OWNER + ink.shape[0], 360:480][ink] = d.ORANGE
+        assert (made != plain).any()
+        assert read(made) == read(plain) and read(plain).value is not None
+
+
+def test_a_name_ends_at_the_border_of_a_box_wider_than_usual():
+    """The game widens a box to fit a long name. Its see-through border, white here as a white window stands behind it, is then at
+    neither of the two usual places, and the name ends 9 columns before it (a Windows report of 2026-12-14; here in the Mac's letters)."""
+    name = "One-Handed Axe Attack Scroll: Intermediate"
+    pixels = picture()  # the scenery alone: `picture` draws a name in 220 columns, too few for this one
+    x, y = 300, 200
+    pixels[y + 2:y + 7, x + 3:x + 8][d.DOT_SHAPE] = d.DOT
+    ink = d._bold(14).draw(name, 400, start=0)
+    pixels[y:y + ink.shape[0], x + d.NAME:x + d.NAME + 400][ink] = d.WHITE
+    border = d.NAME + int(np.flatnonzero(ink.any(axis=0))[-1]) + 10  # 9 empty columns after the name's last
+    assert border > d.WIDEST
+    pixels[y - 8:y + 40, x + border:x + border + 20] = 255  # the window behind
+    pixels[y - 8:y + 40, x + border + 1] = (124, 74, 68)  # the box's last column of its own colour, beyond its border
+    found = read(pixels).value or ()
+    assert [(f.name, f.id) for f in found] == [(name, 2043101)]
+
+
 def test_an_improved_item_and_the_worn_one():
     found = read(picture(("Dark Avenger (F) (+12)", d.ORANGE), ("Iron Ore", d.WHITE))).value
     assert [(f.name, f.improved, f.gender, f.id) for f in found] == [("Dark Avenger", 12, "F", 1051016), ("Iron Ore", 0, None, 4010001)]

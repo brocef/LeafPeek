@@ -396,7 +396,12 @@ def step(running, time, pixels):
 
 
 def test_an_unread_description_keeps_its_labelled_value_lines_once(tmp_path):
-    shoes = frame(next(c for c in CROPS if c["shows"] == "Black Red-Lined Shoes"))  # its name does not read: no Type, no unchanged stat
+    # Its name made unreadable (the windows letters read it since they learned "-"): then no Type and no unchanged stat labels itself
+    shoes = frame(next(c for c in CROPS if c["shows"] == "Black Red-Lined Shoes"))
+    (x, y), = d._dot().places(shoes)
+    name = shoes[y - d.DOT_AT[1]:y - d.DOT_AT[1] + d.NAME_HEIGHT, x - d.DOT_AT[0] + d.NAME:x - d.DOT_AT[0] + d.WIDTH]
+    end = int(np.flatnonzero(name.any(axis=(0, 2)))[-1]) + 1
+    name[:, end - 8:end] = 0
     calaf = frame(next(c for c in CROPS if c["shows"] == "Blue Calaf (F)"))
     running = engine(tmp_path)
     step(running, 0.0, shoes)

@@ -1,6 +1,8 @@
 tcw-version: 4.4.2
 title: 'Windows descriptions: find a Use item''s description (a scroll, no stats block)
   at 1366×768, whose bold name reaches the box''s right border'
-stage: request
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-01-milestone-6-windows
+blocked-by:
+- leafpeek.work/2026-12-01-milestone-6-windows/2026-12-21-windows-descriptions-read-an-item-whose-description-starts-with-the-maker-s-line-name-s-in-orange-above-its
