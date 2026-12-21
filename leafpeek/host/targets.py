@@ -1,12 +1,14 @@
 """What each button of the settings window opens: a place on this computer, or a sentence saying where the thing is.
 
 `LocalTargets` is for the overlay in the same program as the core (`leafpeek run`); `RemoteTargets` for one whose core runs
-somewhere else (`leafpeek overlay`), which never sees that computer's paths. The paired overlay will add a third.
+somewhere else (`leafpeek overlay`), which never sees that computer's paths; `AppTargets` for one that reads `browser-app` on another
+computer (`leafpeek overlay --app`), whose settings page it can open. The paired overlay of part C will add one for the server.
 """
 
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import quote
 
 from leafpeek.desktop import Target
 from leafpeek.host import logs
@@ -56,3 +58,20 @@ class RemoteTargets(Targets):
 
     def _where(self, what: str, owner: str) -> Target | str:
         return {"configure": SETTINGS_ELSEWHERE, "logs": logs.where(owner)[1], "screenshots": CAPTURES_ELSEWHERE}[what]
+
+
+ENCODE_URI_COMPONENT_KEEPS = "!'()*-._~"  # besides letters and digits: what the page's encodeURIComponent leaves as it is
+
+
+class AppTargets(RemoteTargets):
+    """The core is `browser-app` on another computer, at `address` (host, port), which lets this computer in: Configure opens its
+    settings page in this computer's browser, at the web app's route for the owner; the rest say where the things are."""
+
+    def __init__(self, address: tuple[str, int]) -> None:
+        self._address = address
+
+    def _where(self, what: str, owner: str) -> Target | str:
+        if what == "configure":
+            host, port = self._address
+            return Target("web", f"http://{host}:{port}/#/settings/{quote(owner, safe=ENCODE_URI_COMPONENT_KEEPS)}")
+        return super()._where(what, owner)

@@ -23,7 +23,7 @@ from typing import Any, TextIO
 
 from leafpeek.host import quiet_server
 from leafpeek.host.host import INTERVAL
-from leafpeek.host.targets import RemoteTargets, Targets
+from leafpeek.host.targets import AppTargets, RemoteTargets, Targets
 from leafpeek.tools import ports
 
 log = logging.getLogger("leafpeek")
@@ -240,6 +240,10 @@ class AppSource(Source):
         if isinstance(reading, dict) and reading.get("state") != "reading":
             return _emptied(view, "shapes")
         return view
+
+    def targets(self) -> Targets:
+        """Configure opens browser-app's settings page here; Open logs and the captures say they are on the core's computer."""
+        return AppTargets(self.address)
 
     # the questions
 

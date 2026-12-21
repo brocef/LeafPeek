@@ -20,8 +20,10 @@ import waiting
 from fakes import FakeGame, fake_platform
 from test_host import Measuring, deep, plugin
 from test_settings_window_tools import press
+from leafpeek.desktop import Target
 from leafpeek.host import web_page
 from leafpeek.host.screen import SENT_KEPT
+from leafpeek.host.targets import AppTargets
 from leafpeek.overlay import Box, Button, Text
 from leafpeek.tools.overlay import Connected
 from leafpeek.tools.overlay_sources import AppSource, Source, app_address
@@ -539,3 +541,15 @@ def test_without_pictures_the_cards_are_drawn_without_their_shapes_from_browser_
     lines.read()
     lines.overlay.step(0)
     assert boxes_of(canvas.shown[1])
+
+
+# Step 5: Configure opens browser-app's settings page (spec D7)
+
+
+def test_configure_opens_browser_app_s_settings_page_in_this_computer_s_browser(data, running):
+    """Criterion 6, through the overlay."""
+    overlay = running(8770, start=False)
+    overlay.press("Settings")
+    overlay.press("Configure")
+    assert overlay.opened == [Target("web", "http://127.0.0.1:8770/#/settings/core")]
+    assert isinstance(overlay.source.targets(), AppTargets)

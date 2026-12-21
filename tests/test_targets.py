@@ -7,7 +7,7 @@ import pytest
 import leafpeek
 from leafpeek.desktop import Target
 from leafpeek.engine.inputs import PushInput
-from leafpeek.host.targets import ISSUES, LocalTargets, RemoteTargets
+from leafpeek.host.targets import ISSUES, AppTargets, LocalTargets, RemoteTargets
 
 SETTINGS_SENTENCE = "The settings are on the computer that runs LeafPeek's core."
 LOGS_SENTENCE = "The logs are on the computer that runs LeafPeek's core."
@@ -73,3 +73,16 @@ def test_an_unknown_button_is_a_mistake(host):
         LocalTargets(host).where("delete", "core")
     with pytest.raises(ValueError):
         RemoteTargets().where("delete", "core")
+
+
+def test_with_browser_app_elsewhere_configure_opens_its_settings_page_and_the_rest_say_where_they_are():
+    """The home overlay item, criterion 6: `leafpeek overlay --app`."""
+    targets = AppTargets(("192.168.1.20", 8770))
+    assert not targets.local  # the last button reads Close overlay
+    assert targets.where("configure", "core") == Target("web", "http://192.168.1.20:8770/#/settings/core")
+    assert targets.where("configure", "Market Analyzer/x") == Target("web", "http://192.168.1.20:8770/#/settings/Market%20Analyzer%2Fx")
+    assert targets.where("configure", "a-b_c.d!~*'()") == Target("web", "http://192.168.1.20:8770/#/settings/a-b_c.d!~*'()")
+    for owner in ("core", "debugger"):
+        assert targets.where("logs", owner) == LOGS_SENTENCE
+        assert targets.where("screenshots", owner) == "The captures are on the computer that runs LeafPeek's core."
+        assert targets.where("report", owner) == Target("web", ISSUES)
