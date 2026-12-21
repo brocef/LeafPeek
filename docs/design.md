@@ -739,7 +739,14 @@ from 256 pixels, and keeps the way before on smaller areas, where it is quicker.
 colours takes 12 ms instead of 62, and a browser frame with a shop open about 99 ms instead of 147 at 2560 × 1440. Most of the
 rest is the search for the pointer's hand over the shop's pale background; the ways to make that cheaper that were measured
 would change which of two equally fitting hands is kept, or save nothing while the hand is over the shop (work item
-`2026-12-18-read-an-open-shop-in-a-browser-s-picture-in-less-time`).
+`2026-12-18-read-an-open-shop-in-a-browser-s-picture-in-less-time`). Since then a quick test comes first in a browser's pictures
+(`pointer._may_pass_by_outline`): the hand's outline over the whole area, then the other tests counted pixel by pixel at the few
+places left. It only rules out a form whose every place falls short of a test by more than 0.125 of a pixel, far more than a
+correlation's error from a whole count (6e-5 measured on Windows), and every form it does not rule out goes through the tests as
+before, with the same correlations over the same boxes, so the hands found are the same on any computer. Once a form passes it,
+the search's other forms skip it, as they mostly fit the same hand. A player shop's counts take 2.9 ms instead of 6.6, the
+inventory a sixth less and an NPC shop a quarter less, and a picture with the hand over the inventory 4% to 7% more (work item
+`2026-12-21-find-the-pointer-s-hand-faster-in-browser-pictures`).
 Learning is left out for such pictures, but items learned from the game's own pictures can name items in them (section 6.5, "Learning"). With nothing open, the tolerant searches add 4 to 5 ms to a picture (4.2 to 4.75 ms measured on the nine Chrome pictures, against a limit of 5 ms; most of it is the title's and the coin's searches); looking for other panels
 only in the halved picture, once the status bar is found only there, saves more than that. The interface at normal size, where
 these windows' one-pixel text loses its colour, is its own work item.

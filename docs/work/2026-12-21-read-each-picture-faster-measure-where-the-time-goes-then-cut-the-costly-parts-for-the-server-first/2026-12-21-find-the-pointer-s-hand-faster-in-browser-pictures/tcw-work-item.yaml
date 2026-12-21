@@ -1,5 +1,5 @@
 tcw-version: 4.4.2
 title: Find the pointer's hand faster in browser pictures
-stage: request
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-21-read-each-picture-faster-measure-where-the-time-goes-then-cut-the-costly-parts-for-the-server-first
