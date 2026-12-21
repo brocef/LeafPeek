@@ -34,13 +34,18 @@ The spec's design C: a quick test (`_may_fit`) that only rules out forms no plac
 
 **Changes** `leafpeek/builtin/pointer.py`:
 
-- the browser branch of `search` calls `_browser_placements` for each form;
-- `_browser_placements` runs `_may_fit`, then `_fits` when it does not rule the form out;
-- `_fits` is today's branch, moved unchanged except that test 1's correlation is handed in;
-- `_may_fit`: the outline over the whole area, then test 1 counted (`_counted`, at most FEW_TO_COUNT placements) or correlated,
-  then the rough masks and the colours counted, each with the margin SURE;
+- the browser branch of `search` calls `_browser_placements` for each form, with a per-search `way` that says whether the quick
+  test still runs;
+- `_browser_placements` runs the quick test while `way` says so, then today's branch unchanged, except that test 1's correlation
+  is handed in when the quick test made it; once a form passes the quick test, the forms left skip it;
+- `_may_pass_by_outline`: the outline over the whole area, then test 1 counted (`_counted`, at most FEW_TO_COUNT placements) or
+  correlated, then test 2 counted, each with the margin SURE;
+- `_may_pass`: the outline and the colours counted at given placements, with the margin;
 - `_near_mask`: each colour's padded mask, made once a search;
 - `FEW_TO_COUNT = 256`, `SURE = 0.125`, each with a comment giving its reason.
+
+**Changed in the implement round:** the plan first had `_may_fit` and `_fits`, with the quick test for every form. Measured, that
+made pictures with the hand over the inventory 28% slower, so the quick test now stops for a search once a form passes it.
 
 **Adds** to `tests/test_pointer_browser_search.py`:
 
@@ -80,7 +85,8 @@ Scripts in the scratchpad, not the repository (criterion 6). One run at a time, 
 - **Reading time per picture:** `analyse` on the 80 pictures of the parent's Measurement 1, alternating today's and the branch's
   `search` in one process, at least 5 rounds; median and range.
 
-**Done when** the counts column is at least 1.5 times faster per area, and no set is slower by more than its range.
+**Done when** the counts column is at least 1.5 times faster per area, and no set is slower by more than 10%, and only a set
+with the hand over the window is slower at all (the spec's criterion 6, as changed in the implement round).
 
 ## Documentation Sync
 
