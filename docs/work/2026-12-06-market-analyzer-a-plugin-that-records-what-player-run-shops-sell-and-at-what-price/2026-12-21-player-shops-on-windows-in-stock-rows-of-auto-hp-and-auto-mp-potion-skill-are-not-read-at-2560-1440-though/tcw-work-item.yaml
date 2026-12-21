@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Player shops on Windows: in-stock rows of Auto HP and Auto MP Potion Skill
   are not read at 2560×1440, though the same rows read once sold'
-stage: review
+stage: implement
 priority: medium
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
