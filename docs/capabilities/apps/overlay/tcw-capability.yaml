@@ -1,7 +1,8 @@
 tcw-version: 4.3.0
 name: Draw on top of the game
 Status: Partial
-Gaps: 'With a host on another computer, the developer brings the connection. On Windows,
+Gaps: 'With a host on another computer, the developer brings the connection, except
+  `browser-app` on the home network (`leafpeek overlay --app`). On Windows,
   wheel turns over the settings window are not taken by it: Windows sends them to
   the window with the keyboard focus, which is the game''s. The overlay is not shown
   over a game in exclusive full screen. Only what LeafPeek reads is kept clear: the

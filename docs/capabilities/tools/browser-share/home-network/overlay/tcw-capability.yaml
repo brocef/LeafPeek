@@ -1,0 +1,13 @@
+tcw-version: 4.4.2
+name: Draw the plugins on the game from LeafPeek on another computer at home
+Status: Partial
+parent: leafpeek.capabilities/tools/browser-share/home-network
+Gaps: Not yet tried on the Windows PC with the game. Until part A of the plugin-architecture
+  item lands, the drawings for a shared window sit below what they mark by the height
+  of its title bar. No password, as for the plugins' page. IPv4 number addresses only,
+  over plain HTTP. The Development plugin's buttons are not on it. Drawings that follow
+  the pointer trail it by the delay between the game and the drawing.
+Subject:
+- leafpeek.taxonomy/overlay
+- leafpeek.taxonomy/frame-streaming
+- leafpeek.taxonomy/web-app

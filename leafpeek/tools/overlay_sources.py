@@ -255,7 +255,8 @@ class AppSource(Source):
     # what is drawn
 
     def notices(self) -> list[tuple[str, str]]:
-        state, why = self._state, self._reason
+        with self._lock:  # the state and its reason together
+            state, why = self._state, self._reason
         if state == CONNECTING:
             return [(f"Connecting to LeafPeek at {self.where}", "info")]
         if state == LOST:

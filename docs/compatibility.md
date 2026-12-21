@@ -219,6 +219,7 @@ Untested from Chrome on Windows.
 |---|---|---|---|---|
 | Learning items' pictures | Not supported | Not supported | Items learned by `leafpeek run` on the same computer are used at 2×. | [learned items][cap-learned] |
 | Overlay on the game | Not supported | Not supported | | [overlay][cap-overlay], [browser share][cap-share] |
+| The overlay on the game's computer, LeafPeek on another (`--app`) | Untested | Untested | `leafpeek overlay --app` on the game's computer drawing what `browser-app` on another computer reads. Built and tested with fake servers on a Mac; not yet tried on the Windows PC with the game. Until part A lands, a shared window's drawings sit below what they mark by its title bar. The delay between the game and the drawing is not measured yet. | [home overlay][cap-home-overlay], [the item][w-home-overlay], [test_overlay_app.py][t-overlay-app] |
 | Market Analyzer's record of player shops and their prices | Not supported | Supported | With player shops as above: measured from Chrome on Windows, from a Mac only in simulated pictures. | [Market Analyzer][cap-market], [from a browser][b-player-shops] |
 | Market Analyzer's verdict on a scrolled item | Not supported | Untested | It would have appeared in none of the 495 pictures from Chrome on Windows, though scrolled items' names now read for "(+1)", "(+2)", "(+3)", "(+4)", "(+6)" and "(+7)". Mostly no one row of the shop was certain: the description or the pointer covered it, or the mouse was on no row. The mouse also has to rest on one row for two pictures. Two scrolled items did so: one's Type did not read, and the other's shop had a seller whose name did not. Expect it seldom. | [Market Analyzer][cap-market], [from a browser][b-descriptions], [the "(+N)" on Windows][w-plus-n] |
 | Progression Tracker sessions | Untested | Untested | | [Progression Tracker][cap-tracker] |
@@ -282,6 +283,9 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [cap-overlay-tool]: capabilities/tools/overlay/tcw-capability.yaml
 [cap-share]: capabilities/tools/browser-share/tcw-capability.yaml
 [cap-home]: capabilities/tools/browser-share/home-network/tcw-capability.yaml
+[cap-home-overlay]: capabilities/tools/browser-share/home-network/overlay/tcw-capability.yaml
+[w-home-overlay]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-08-plugin-architecture-one-contract-beside-the-core-or-in-the-server-s-sandbox-plugin-ui-as-data-and-the/2026-12-21-at-home-the/spec/spec.md
+[t-overlay-app]: ../tests/test_overlay_app.py
 [b-home-qa]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-17-opt-in-home-network-listening-for-browser-share-and-browser-app-so-the-game-can-be-played-and-shared-on-one/qa/round-1.md
 [cap-bar]: capabilities/reading/status-bar/tcw-capability.yaml
 [cap-inventory]: capabilities/reading/inventory/tcw-capability.yaml

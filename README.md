@@ -312,6 +312,8 @@ keeps the names and shop titles of the players whose shops you open, with no lim
 
 `overlay`, `host-process`, `browser-share`, `browser-app`, `collect`, `label`, `build-templates`, `minimap-font` and
 `description-font` run parts of LeafPeek elsewhere ([docs/displays.md](docs/displays.md)) or teach it new pictures.
+`overlay --app` draws on the game what `browser-app` on another computer of your home network reads
+([docs/displays.md](docs/displays.md), "From `browser-app` on another computer at home").
 
 ## Using LeafPeek from Python
 

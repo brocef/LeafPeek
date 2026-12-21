@@ -280,6 +280,16 @@ leafpeek browser-app --share 192.168.1.10:8772 --network     # on the Mac: Windo
 Then Chrome on Windows can open the plugins' page at http://192.168.1.20:8770, the address `browser-app` prints. Both options
 last for that run only; without them, nothing listens beyond this computer.
 
+To see the plugins on the game itself as well, run the overlay on Windows with the address `browser-app` printed (see "The
+overlay for a host somewhere else"):
+
+```bash
+leafpeek overlay --app http://192.168.1.20:8770              # on Windows: the Mac's address, as browser-app printed it
+```
+
+`browser-app --network` already lets in the computer its `--share` names, so the overlay on the game's computer needs no other
+option. An overlay on a third computer needs that computer's address after `--network`, as its browser would.
+
 **Who can connect.** Only the computers named. `browser-share --network` takes the number address of each computer that
 will read the share (one or more, after one `--network` or each after its own). `browser-app --network` lets in the
 computer its `--share` names, and any address given after `--network`. Any other computer's connection is closed at once,
@@ -292,7 +302,8 @@ address too: the share refuses a reader that names it by a name (403).
 at http://127.0.0.1:8772/ on the game's computer, and only that computer can open it or send it pictures. A computer named
 to `browser-app` gets the whole plugins' page: it can turn plugins on or off and change their settings, and it sees the
 character's name, job, level, EXP, HP and MP. There is **no password**: anyone using a named computer can do this, and so can a device that takes a named computer's address on the
-network. Each command prints who it lets in.
+network. Each command prints who it lets in. An overlay started with `--app` on a named computer gets no more than its
+browser: it reads the same view and sends the same messages.
 
 **Finding a computer's address.** On a Mac: System Settings, Wi-Fi (or Network), Details beside the connected network,
 TCP/IP, "IP address"; or `ipconfig getifaddr en0` in Terminal for Wi-Fi on most Macs. On Windows: Settings, Network &
@@ -316,7 +327,8 @@ with the new address; most routers can be told to keep one address for a compute
   there, or another app that runs commands for you, such as a coding agent, even when that app itself runs inside a
   terminal. Without it, LeafPeek says it finds no way to the address. An app that is not in the list can be added by hand;
   it can take a short while to count, and an app that keeps each version in a new folder may need it again after an update.
-  The Mac's own `curl` and `nc` are not held back, so they can reach the address while LeafPeek cannot.
+  The Mac's own `curl` and `nc` are not held back, so they can reach the address while LeafPeek cannot. With the game on
+  the Mac and `browser-app` on another computer, `leafpeek overlay --app` needs the same permission for the app that started it.
 
 Tried once, on 2026-12-18, with the share on Windows and `browser-app` on a Mac: the Mac needed the Local Network permission,
 and Windows let the Mac in without asking, on a network it calls "Public". What each dialog shows has not been checked yet
@@ -337,6 +349,42 @@ other players' names and chat.
 ## The overlay for a host somewhere else
 
 `leafpeek overlay` runs on the computer with the game. It reads views on standard input and writes messages on standard output, one JSON object per line. Connect those to your server in any way you like.
+
+### From `browser-app` on another computer at home
+
+`leafpeek overlay --app ADDRESS` draws on the game what `leafpeek browser-app` on another computer of the home network reads,
+with no other program between them (setup in "From another computer on the home network"):
+
+- **The address** is the one `browser-app` printed, such as `http://192.168.1.20:8770`, typed for each run. It may be given
+  with or without `http://` and a last `/`, and without the port, which is then 8770. It must be `127.0.0.1`, `localhost`, or a
+  number address on a home network (10.x.x.x, 172.16.x.x to 172.31.x.x, 192.168.x.x or 169.254.x.x). A name such as
+  `pc.local`, an address on the internet, IPv6, `https://`, a port that is not 1 to 65535, or anything after the address
+  stops the command with one line saying why, before anything opens.
+- **How it connects.** It asks `browser-app` for its view (`GET /view`) every 0.1 seconds, and redraws only when the view
+  changed. What the player presses is posted to `/send`, in order, with the `Host` and `Origin` `browser-app`'s own page
+  sends. A message `browser-app` refuses is shown as a notice for 10 seconds and written to `overlay.log`. It uses plain HTTP
+  and nothing beyond Python's own library.
+- **What it draws.** Before the first view: the dock and "Connecting to LeafPeek at ADDRESS". Once views come: everything,
+  as `leafpeek run`'s overlay does. While the view says pictures are not arriving: the cards, but not the plugins' shapes on
+  the game, which would mark where things were.
+- **A lost connection.** When `browser-app` stops answering, the cards and the shapes go, the dock stays, and a notice says
+  "Reconnecting to LeafPeek at ADDRESS:" and why: nothing answers on that port; it closed the connection without answering
+  (it was stopped, or does not let this computer in); no answer in 5 seconds (a wrong address, or a firewall); or no way to
+  that address (on a Mac, the Local Network permission). It asks again after 1, 2, 4, then every 5 seconds, and draws
+  everything again by itself once `browser-app` answers; the terminal says so. A click or a setting changed while the
+  connection is lost is dropped, not sent later; the settings window shows `browser-app`'s value again with the next view.
+- **A refusal.** When `browser-app` answers 403 (a name or an address it does not go by), the overlay says so and does not
+  ask again until it is started again.
+- **Its buttons.** Configure opens `browser-app`'s settings page for the core or that plugin in this computer's browser,
+  which `browser-app` lets in. Open logs, the captures and the last button are as below, for any core elsewhere.
+- **The Development plugin** is not in `browser-app`, so its buttons are not on this overlay; collection tasks still use
+  `leafpeek run`. With `LEAFPEEK_DEVELOPMENT=1`, the overlay prints and logs once a minute how long a question for the view
+  took (median and 90th percentile) and how many new views it drew a second.
+- **The delay.** What it draws is about one picture old when `browser-app` reads it, plus the network and up to 0.1 seconds
+  before the next question. Drawings that follow the pointer, such as the Market Analyzer's verdict beside a hovered shop row,
+  trail it by that much.
+
+### Its settings window and log
 
 The mouse pointer's place, which fades a card only while the pointer is not over it, is read on this computer, only read, and
 never sent anywhere. Its settings window works as `leafpeek run`'s does, except where the core's computer is needed. Configure says "The settings are on the computer that runs LeafPeek's core." and Open logs "The logs are on the computer that runs LeafPeek's core.", for the core and every plugin; no path of that computer ever reaches the overlay. There is no Capture or View screenshots, since no pictures are at hand. Report issue opens the issues page in this computer's browser, and nothing the browser prints reaches standard output. Start, Stop, Show, Hide and the text size send `setting` messages on standard output, as every display does. The last button reads Close overlay and, after a second click, ends only this program; the core keeps running. When a place cannot be opened, the window says why and the reason is written to `overlay.log`.

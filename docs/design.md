@@ -125,6 +125,9 @@ listen on the home network, for that run only, and let in only the home-network 
 `browser-app`, also the computer its `--share` names, which the user typed too); every other computer's connection is
 closed before anything of it is read, and the share's page, and the pictures sent to it, are still taken from the same
 computer only. That is how "addresses that the user … has configured" holds for them (decided 2026-12-17, the home-network
+item). `leafpeek overlay --app ADDRESS` reaches only the address the user typed, which must be this computer or a home-network
+address, over plain HTTP; it receives only views, sends only the display messages a page sends (never input), and reads
+nothing of the game but its window's place and the pointer's, as every overlay does (decided 2026-12-21, the home overlay
 item). None of this touches the game: what LeafPeek sends is its own copies of pictures it took.
 
 **Nothing in LeafPeek can reach back to the game.** The capture agent accepts only instructions about capture
@@ -2309,6 +2312,14 @@ Mac and Windows have one: on the Mac, each button is a small window of its own; 
 holds every button and the settings window, and takes the mouse only where they are drawn (section 5.3a). On the game's own
 computer, all plugins share the host's overlay.
 
+**The overlay at home, for `browser-app` on another computer** (decided 2026-12-21, the home overlay item). `leafpeek
+overlay` draws through a source of views (`leafpeek/tools/overlay_sources.py`): `Lines` reads them on standard input, and
+`AppSource`, with `--app ADDRESS`, asks `leafpeek browser-app` on another computer of the home network for its view every 0.1
+seconds over plain HTTP and posts the player's messages to its `/send`, with nothing added to `browser-app`. While the
+connection is lost it draws the dock alone with a notice, and asks again after 1, 2, 4 and then every 5 seconds; its Configure
+opens `browser-app`'s settings page (`AppTargets`). Part C adds a WebSocket source for the server without changing the drawing.
+Where a browser's picture of a window lies on the game is part A's, below.
+
 **The overlay for a server, and a browser's share** (decided 2026-12-15, plugin-architecture item; **planned, not built**: its parts A, `2026-12-15-the-game-s`, and C). With the core on a
 LeafPeek server, the same overlay draws that server's view (part C of that item). When the pictures come from a browser,
 the view's `share` says what was shared: `{"surface": "window"}`, `"monitor"` (a whole screen), `"browser"` (a tab) or
@@ -3137,3 +3148,8 @@ word or name. The orchestrator chose a value of its own, `equipment_numbers`, ov
 
 **The map name from a browser (2026-12-19)**: the full title's letters are stored as ink or not, with no shades. Learning their shades anew was not taken, since the
 Windows letters would need new pictures of every title. Letting a soft edge be either, and asking for enough certain ink, reads every title measured (section 6.5).
+
+**The home overlay item, spec review round 1 (2026-12-21)**: the overlay at home asks `browser-app` with a plain `GET /view`
+every 0.1 seconds and redraws on a change, rather than a long poll, which would answer about as often since the view changes
+at least once a second; the view gains no time stamps, and the delay is measured once from a screen recording on the PC; the
+plugins' shapes are hidden without pictures only with `--app`, not for every overlay (12.8, section 2).
