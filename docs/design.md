@@ -816,7 +816,10 @@ known to draw one, and the replay of every Mac recording changed no reading (wor
 on 2026-12-19 and left out: reading the title usually takes about 0.8 ms a pass (full) or 1.4 ms (minimized), so skipping it would
 save about 0.6% of one processor core at most in usual play. A reader whose letters take long may keep the last texts by their exact
 ink, as the NPC shop and the descriptions do: the same ink always gives the same text, so rule 4 holds (work item
-2026-12-06-read-the-minimap-title-only-when-it-changes).
+2026-12-06-read-the-minimap-title-only-when-it-changes). On 2026-12-21 the costly panels were measured not to repeat pixel for
+pixel in consecutive pictures (player shop: 0 of 99 browser pictures; NPC shop: 0 of 107 Mac pictures), so reusing a whole
+panel's readings was set aside again; the search for texts was made faster instead (work item
+2026-12-21-read-each-picture-faster-measure-where-the-time-goes-then-cut-the-costly-parts-for-the-server-first).
 
 ### 6.5 Built-in panels and readers
 
