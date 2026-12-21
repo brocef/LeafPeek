@@ -325,7 +325,7 @@ Windows numbers 1.
     place (equal for the made picture), and the largest-difference box where the test painted a mark into the browser's picture only.
 19. `docs/design.md` 12.8 no longer says "planned, not built" for part A; `docs/displays.md` lists `share` and `B`;
     `docs/compatibility.md`'s "Overlay on the game" row says what was measured; the five capability records are updated and the taxonomy term
-    exist as declared; `tcw validate` reports 0 errors; `leafpeek check-rules leafpeek/` exits 0; the full suite passes.
+    exists as declared; `tcw validate` reports 0 errors; `leafpeek check-rules leafpeek/` exits 0; the full suite passes.
 
 ## Risks
 
