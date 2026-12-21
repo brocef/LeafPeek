@@ -1,6 +1,6 @@
 # Description boxes from the owner's reports (Windows)
 
-Three item descriptions that LeafPeek did not read, from the owner's "unrecognized item" reports on Windows, each hovering a
+Four item descriptions that LeafPeek did not read, from the owner's "unrecognized item" reports on Windows, each hovering a
 row of another player's shop. Every crop is 1:1 from the report's frame. Places are in the crop's pixels: x, y, width, height.
 
 ## cromi-plus-5-report-155446.png
@@ -17,6 +17,21 @@ row of another player's shop. Every crop is 1:1 from the report's frame. Places 
   It is also the case noted on the item about a description box the game moves up near the screen's bottom.
 - **Blurred:** two players' name tags below the box's lower right corner, with a box blur from (450, 468) to the crop's corner.
   That blur also covers the box's last few pixels there.
+
+## zard-plus-5-report-154800.png
+
+- **From:** `report-item-20261221-154800`, frame `000001.png`, 2560 × 1440, scale 2; cut at x 1138, y 658 of the frame, 490 × 432.
+  The report's frame was deleted after this crop was cut, so only this crop exists. Its margin is about 10 pixels on every side
+  but the bottom, not 40.
+- **The box:** about (10, 10, 467, 417). The pointer's hand is at its top left corner.
+- **What it says:** "Zard (+5)" in orange; REQ LEV 40, REQ STR 85 (red), REQ DEX 40 (red), REQ INT 0, REQ LUK 0, REQ FAM 0; the job
+  row with WARRIOR lit; Type: Two-handed Sword; Attack Speed: Fast; Weapon Attack: +74 (60 +14); Remaining Enhancements: 0.
+- **What main read (e8fd7675, when the report was made; the same on db58dd19 and on `windows-descriptions` at c08f4a77, read from
+  this crop pasted back at its place into a 2560 × 1440 frame of the same session):** `descriptions` unreadable; `equipment_numbers`
+  read Weapon Attack 74 (14 added) and 0 enhancements, but no name, at place (0, 0, 224, 190). The "Z" is on the windows bold14
+  letters' `left_out` list. Its name line alone, as the reader sees it, is `../../zard-5.png`.
+- **For:** `2026-12-21-windows-descriptions-read-the-name-of-an-improved-item-whose-n-is-a-number-not-learned-yet-starting-with-5`.
+- **Blurred:** nothing. No player's name is inside.
 
 ## black-red-lined-shoes-maker-line-report-153829.png
 

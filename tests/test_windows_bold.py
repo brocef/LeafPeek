@@ -34,7 +34,8 @@ LEARNED |= {"-"}  # 2026-12-21: "Black Red-Lined Shoes" from a report, and "One-
 SAME_AS_THE_MAC = set("EHIU")  # learned, and the same as the Mac's, so the overlay does not repeat them
 # every committed name but these reads; their letters are not all learned yet (q)
 UNREAD = {"Pet Equip Jump Scroll: Lesser",
-          "Dark Avenger (+10)"}  # no second name shows a 0 yet
+          "Dark Avenger (+10)",  # no second name shows a 0 yet
+          "Zard (+5)"}  # 2026-12-21: from a report; its "Z" is not learned yet
 READ = set(NAMES.values()) - UNREAD
 SHARED_SHA256 = "9be9a8ab81f37d375624cd33adfe850becf99eaa0006cea991787a011a447199"  # bold14.json before this item
 
