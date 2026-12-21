@@ -1,0 +1,4 @@
+schema: 1
+revisions:
+  leafpeek.capabilities/tools/browser-share/home-network: 68a22c7686bbe1ff
+  leafpeek.capabilities/apps/overlay: e9a081f404a0e14f
