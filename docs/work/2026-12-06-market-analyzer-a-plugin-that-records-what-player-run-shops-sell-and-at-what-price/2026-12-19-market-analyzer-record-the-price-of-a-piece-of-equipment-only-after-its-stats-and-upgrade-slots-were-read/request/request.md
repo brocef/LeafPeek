@@ -50,3 +50,16 @@ nearly all others is the word after "Type:". Learning those words is an item of 
 - **The rule needs only the numbers.** Say whether a piece may count as checked when its numbers and slots read but a word does not. The Type also follows from the item's ID.
 - **16 of 64 descriptions show only a Type,** no stats and no slots (cosmetic pieces, it seems). They can never be checked by this rule. Say what happens to their price; this may be a question for the owner.
 - **The name did not read in 15 of the 48,** mostly with 0 or 1 slots left. The shop row under the mouse still gives the name.
+
+## Added 2026-12-21: the overlay shows which rows still need a hover
+
+The owner, 2026-12-21, through the session on the Windows computer (exact words):
+
+> Also the market analyzer overlay UI should show whether or not the user needs to hover an item in a shop in order to ingest its stats
+
+This settles point 6 above ("What the player sees") for the overlay: each shop row whose stats LeafPeek has not read yet
+is marked as needing a hover, and the mark changes or goes away once the hover has read them. A row tried but not read in
+full is told apart from one not tried. Which rows need it follows the owner's earlier rule (2026-12-21): a hover is needed
+only for equipment that can be scrolled. The new item
+2026-12-21-market-analyzer-shows-two-values-for-scrolled-or-uneven-equipment-one-for-its-stats-one-for-a-clean-average
+depends on these hovers.
