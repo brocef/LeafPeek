@@ -37,9 +37,11 @@ CAN, CANNOT = (0, 102, 255), (85, 102, 119)  # the jobs that can wear it, and th
 DOT_AT = (3, 2)
 NAME, WIDTH, GAP = 9, 224, 12  # where the name begins, the width of a description of equipment, and the empty columns that end a name
 NAME_HEIGHT = 13  # the rows of the bold name letters, in every font set
-# The column of a box's border that shows what is behind it, in a box of equipment and in another item's, which is wider. The border is
-# this column between two of the box's colour, and a name can end right against it ("Overall Armor LUK Scroll: Intermediate").
-SEE_THROUGH = (228, 280)
+# The first column in which a box's border can stand: that of a box of equipment, the narrowest. Another item's box is wider (its border
+# at 280), and the game widens one further to fit a long name. The border is a column that shows what is behind the box, between two of
+# the box's colour, and a name can end right against it ("Overall Armor LUK Scroll: Intermediate", "One-Handed Axe Attack Scroll:
+# Intermediate").
+BORDER_FROM = 228
 BESIDE, OWNER = 238, 24  # how far apart two descriptions are, and how much lower a name is below the owner's
 LINE = range(112, 190)  # rows in which the white line can be, below "Untradable" and the like
 REQUIREMENTS, ROW, NUMBER = ("level", "str", "dex", "int", "luk", "fame"), (-96, 12), (142, 165)  # rows above the line, and where the numbers are
@@ -155,13 +157,15 @@ def _first_line(area: np.ndarray, colour: tuple[int, int, int], height: int) -> 
     """The name's ink in this colour, from where the name begins to the first `GAP` empty columns, or to the box's border where that
     shows something of this colour behind the box; None when there is none near its beginning.
 
-    The border is known by a single column of the colour from top to bottom, at one of its two places. No letter fills a column, and
-    neither does the pointer's hand over the border, whose white has a dark outline: such a name stays unread."""
+    The border is known by a single column of the colour from top to bottom, the first such column from `BORDER_FROM` on. No letter fills
+    a column (the tallest letters' ink is 12 of the 13 rows), so the border is never taken inside a name; such a column beyond the box only
+    cuts away what is not the name. The pointer's hand over the border, whose white has a dark outline, leaves white of its own that no
+    letter matches: such a name stays unread."""
     ink = _is(area[:height, NAME:], colour)
-    for column in SEE_THROUGH:
-        border = ink[:, column - NAME:column - NAME + 2]
-        if border.shape[1] and border[:, 0].all() and not border[:, 1:].any():
-            ink = ink[:, :column - NAME]
+    start = BORDER_FROM - NAME
+    for column in start + np.flatnonzero(ink[:, start:].all(axis=0)):
+        if not ink[:, column + 1:column + 2].any():
+            ink = ink[:, :column]
             break
     filled = np.flatnonzero(ink.any(axis=0))
     if not len(filled) or filled[0] > GAP:

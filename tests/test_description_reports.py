@@ -7,15 +7,20 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pytest
 
+from leafpeek import extend
 from leafpeek.builtin import descriptions as d
 from leafpeek.engine.analysis import analyse
 from leafpeek.frames import pictures
+from fakes import HAND_FORMS, hand, pasted
 
 REPORTS = Path(__file__).parent / "fixtures" / "windows" / "bold14" / "descriptions" / "reports-2026-12-21"
 # Each crop: its file, its frame's width and height, and where it was cut from that frame
 CROMI = ("cromi-plus-5-report-155446.png", 2560, 1440, 1110, 615)
 SHOES = ("black-red-lined-shoes-maker-line-report-153829.png", 2560, 1440, 1125, 648)  # the maker's line and the lower left blurred
+SCROLL = ("one-handed-axe-attack-scroll-1366-report-081802.png", 1366, 768, 334, 406)
+LONG_NAME = "One-Handed Axe Attack Scroll: Intermediate"
 
 
 def frame(crop: tuple[str, int, int, int, int]) -> np.ndarray:
@@ -52,3 +57,32 @@ def test_a_name_below_the_maker_s_line_reads():
     found, numbers = read(SHOES)
     assert (found.name, found.improved, found.gender, found.id, found.at_edge) == ("Black Red-Lined Shoes", 0, None, 1072108, False)
     assert (numbers.name, numbers.improved, numbers.at_edge) == ("Black Red-Lined Shoes", 0, False)
+
+
+def test_a_long_scroll_name_ends_at_its_box_s_border():
+    """The game widened this box to fit the name, so its see-through border stands at neither place of the two usual widths. The shop
+    window behind it is white, and the name ends 9 columns before it, so the border and the white beyond were read as part of the name."""
+    found, numbers = read(SCROLL)
+    assert (found.name, found.improved, found.gender, found.id, found.equipment, found.at_edge) == (LONG_NAME, 0, None, 2043101, None, False)
+    assert (numbers.name, numbers.stats, numbers.at_edge) == (LONG_NAME, None, False)
+
+
+@pytest.mark.parametrize("form", sorted(HAND_FORMS))
+def test_the_hand_over_the_end_of_a_long_name_never_changes_it(form):
+    """The hand over the end of the scroll's name and over its box's border: the name, or none."""
+    pixels = frame(SCROLL)
+    (x, y), = d._dot().places(pixels)
+    box = pixels[y - d.DOT_AT[1]:, x - d.DOT_AT[0]:]
+    colours, where = hand(form)
+    reads = {True: 0, False: 0}
+    token = extend._FONT_SET.set("windows")
+    try:
+        assert d._name(box)[0] == LONG_NAME
+        for left in range(280, 340, 3):  # the name ends at column 316 from the box's left, and the border is at 326
+            for top in (-26, -18, -8, 0, 5, 9):
+                found = d._name(pasted(box, colours, where, top, left))
+                assert found is None or found[0] == LONG_NAME, (top, left)
+                reads[found is not None] += 1
+    finally:
+        extend._FONT_SET.reset(token)
+    assert reads[False]  # at some places the hand covers the name
