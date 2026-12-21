@@ -41,6 +41,18 @@ def test_a_name_is_read_over_any_scenery(name, improved, gender):
         assert [(f.name, f.improved, f.gender) for f in found] == [(name.removesuffix(" (F)"), improved, gender)]
 
 
+def test_a_maker_s_line_above_the_name_changes_nothing():
+    """Made equipment shows the name of the player who made it, "<name>'s" in orange, `OWNER` rows above the item's name. It is outside
+    the reader's area, which begins at the name's top, and it is never read. Here a made one, in the Mac's letters."""
+    for name, colour in (("Black Red-Lined Shoes", d.WHITE), ("Dark Avenger (F) (+12)", d.ORANGE)):
+        plain = picture((name, colour))
+        made = plain.copy()
+        ink = d._bold(14).draw("Maker's", 120, start=0)
+        made[200 - d.OWNER:200 - d.OWNER + ink.shape[0], 360:480][ink] = d.ORANGE
+        assert (made != plain).any()
+        assert read(made) == read(plain) and read(plain).value is not None
+
+
 def test_an_improved_item_and_the_worn_one():
     found = read(picture(("Dark Avenger (F) (+12)", d.ORANGE), ("Iron Ore", d.WHITE))).value
     assert [(f.name, f.improved, f.gender, f.id) for f in found] == [("Dark Avenger", 12, "F", 1051016), ("Iron Ore", 0, None, 4010001)]

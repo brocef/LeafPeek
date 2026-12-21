@@ -15,6 +15,7 @@ from leafpeek.frames import pictures
 REPORTS = Path(__file__).parent / "fixtures" / "windows" / "bold14" / "descriptions" / "reports-2026-12-21"
 # Each crop: its file, its frame's width and height, and where it was cut from that frame
 CROMI = ("cromi-plus-5-report-155446.png", 2560, 1440, 1110, 615)
+SHOES = ("black-red-lined-shoes-maker-line-report-153829.png", 2560, 1440, 1125, 648)  # the maker's line and the lower left blurred
 
 
 def frame(crop: tuple[str, int, int, int, int]) -> np.ndarray:
@@ -43,3 +44,11 @@ def test_cromi_plus_5_reads_with_its_n():
     found, numbers = read(CROMI)
     assert (found.name, found.improved, found.gender, found.id, found.at_edge) == ("Cromi", 5, None, 1372007, False)
     assert (numbers.name, numbers.improved, numbers.at_edge) == ("Cromi", 5, False)
+
+
+def test_a_name_below_the_maker_s_line_reads():
+    """The line naming the player who made the item stands above the name, outside the reader's area, which begins at the name's top.
+    The name did not read for want of the windows letter "-". The crop's lower left is blurred, so its stats do not read here."""
+    found, numbers = read(SHOES)
+    assert (found.name, found.improved, found.gender, found.id, found.at_edge) == ("Black Red-Lined Shoes", 0, None, 1072108, False)
+    assert (numbers.name, numbers.improved, numbers.at_edge) == ("Black Red-Lined Shoes", 0, False)
