@@ -4,10 +4,12 @@ wait is on an event, with a time limit that fails."""
 
 from __future__ import annotations
 
+import http.client
 import io
 import json
 import logging
 import queue
+import socket
 import threading
 import time
 from dataclasses import replace
@@ -20,11 +22,13 @@ import waiting
 from fakes import FakeGame, fake_platform
 from test_host import Measuring, deep, plugin
 from test_settings_window_tools import press
+from leafpeek import cli
 from leafpeek.desktop import Target
 from leafpeek.host import web_page
 from leafpeek.host.screen import SENT_KEPT
 from leafpeek.host.targets import AppTargets
 from leafpeek.overlay import Box, Button, Text
+from leafpeek.tools import overlay as overlay_tool
 from leafpeek.tools.overlay import Connected
 from leafpeek.tools.overlay_sources import AppSource, Source, app_address
 
@@ -553,3 +557,60 @@ def test_configure_opens_browser_app_s_settings_page_in_this_computer_s_browser(
     overlay.press("Configure")
     assert overlay.opened == [Target("web", "http://127.0.0.1:8770/#/settings/core")]
     assert isinstance(overlay.source.targets(), AppTargets)
+
+
+# Step 6: the `--app` option (spec D1, criterion 1, end to end)
+
+
+class Recorded:
+    """Stands in for `Connected`: records what it was made with and whether it ran."""
+
+    made = []
+
+    def __init__(self, *args, **kwargs):
+        self.args, self.ran = args, False
+        Recorded.made.append(self)
+
+    def run(self):
+        self.ran = True
+
+
+@pytest.fixture
+def no_connections(monkeypatch):
+    """`Connected` and every way to open a connection, recorded and never used."""
+    Recorded.made = []
+    opened = []
+    monkeypatch.setattr(overlay_tool, "Connected", Recorded)
+    monkeypatch.setattr(socket, "create_connection", lambda *args, **kwargs: opened.append(args))
+    monkeypatch.setattr(http.client.HTTPConnection, "connect", lambda self: opened.append(self.host))
+    return opened
+
+
+@pytest.mark.parametrize("text", ["pc.local:8770", "8.8.8.8", "[::1]:8770", "https://192.168.1.20:8770", "192.168.1.20:0",
+                                  "192.168.1.20:70000", "", "192.168.1.20/view"])
+def test_a_refused_address_stops_the_command_before_anything_opens(no_connections, capsys, text):
+    assert cli.main(["overlay", "--app", text]) == 1
+    out, err = capsys.readouterr()
+    assert out == "" and err.count("\n") == 1 and err.startswith(f"leafpeek overlay cannot start: --app {text} ")
+    assert Recorded.made == [] and no_connections == []
+
+
+def test_an_address_starts_the_overlay_on_browser_app_there(no_connections, data):
+    assert cli.main(["overlay", "--app", "http://192.168.1.20:8770/"]) == 0
+    made = Recorded.made[0]
+    assert made.ran and isinstance(made.args[0], AppSource) and made.args[0].address == ("192.168.1.20", 8770)
+    assert no_connections == []  # nothing is asked until the overlay runs
+
+
+def test_without_app_the_views_come_on_standard_input(no_connections, data, monkeypatch):
+    stdin, stdout = io.StringIO(), io.StringIO()
+    monkeypatch.setattr("sys.stdin", stdin)
+    monkeypatch.setattr("sys.stdout", stdout)
+    assert cli.main(["overlay"]) == 0
+    assert Recorded.made[0].ran and Recorded.made[0].args[:2] == (stdin, stdout)
+
+
+def test_the_help_names_app(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["overlay", "--help"])
+    assert "--app ADDRESS" in capsys.readouterr().out

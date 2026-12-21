@@ -1,6 +1,8 @@
 """`leafpeek overlay`: the overlay for a host that runs somewhere else (docs/displays.md).
 
-It reads views on standard input and writes what the player clicks on standard output, one JSON object per line.
+With `--app ADDRESS` it asks `leafpeek browser-app` on another computer of the home network for its view and posts what the player
+clicks to it (`AppSource`). Otherwise it reads views on standard input and writes what the player clicks on standard output, one
+JSON object per line (`Lines`).
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from leafpeek.host import logs
 from leafpeek.host.screen import Screen
 from leafpeek.overlay import Overlay, Shape
 from leafpeek.platform import Platform
-from leafpeek.tools.overlay_sources import Lines, Source
+from leafpeek.tools.overlay_sources import AppSource, Lines, Source, app_address
 
 log = logging.getLogger("leafpeek")
 CLOSING_WITHIN = 6.0  # seconds `close` waits for a source that can be stopped; a safety net that logs, never a wait that is needed
@@ -83,13 +85,28 @@ class Connected:
             detach()
 
 
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--app", metavar="ADDRESS", help="the address browser-app printed on another computer, such as "
+                        "http://192.168.1.20:8770; without it, views come on standard input")
+
+
 def _run(args: argparse.Namespace) -> int:
+    if args.app is not None:
+        try:
+            address = app_address(args.app)  # first: nothing is made or opened for an address that is refused
+        except ValueError as refused:
+            print(refused, file=sys.stderr)
+            return 1
     try:
-        Connected(sys.stdin, sys.stdout).run()
+        if args.app is not None:
+            Connected(AppSource(address)).run()
+        else:
+            Connected(sys.stdin, sys.stdout).run()
     except RuntimeError as error:
         print(error, file=sys.stderr)
         return 1
     return 0
 
 
-COMMAND = ("overlay", "Show on top of the game what a host somewhere else sends on standard input", lambda parser: None, _run)
+COMMAND = ("overlay", "Show on top of the game what LeafPeek elsewhere reads: from browser-app with --app, otherwise on standard input",
+           _arguments, _run)
