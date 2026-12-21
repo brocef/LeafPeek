@@ -1,0 +1,11 @@
+new:
+  - leafpeek.capabilities/tools/browser-share/home-network/overlay
+changed:
+  - leafpeek.capabilities/tools/browser-share/home-network
+  - leafpeek.capabilities/apps/overlay
+  - leafpeek.capabilities/apps/displays
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []
