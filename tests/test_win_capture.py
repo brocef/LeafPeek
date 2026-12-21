@@ -9,6 +9,7 @@ import time
 import numpy as np
 import pytest
 
+import waiting
 from leafpeek.platform.base import CaptureReason, GameWindow, Rect, Size
 from leafpeek.platform.win import capture
 from leafpeek.platform.win.capture import WinFrameSource, cut, drawing_offset, size_problem
@@ -41,46 +42,52 @@ class FakePicture:
 
 
 class FakeSession:
-    def __init__(self, handle, pictures=(), stop_seconds=0.0):
-        self.handle, self.pictures, self.stop_seconds = handle, list(pictures), stop_seconds
+    """A capture session. `held_stop`: `stop` does not return until it is set. `when_waiting`: called once, the first time a grab
+    waits for a picture, so that a test makes something happen during the wait instead of after a fixed time."""
+
+    def __init__(self, handle, pictures=(), held_stop=None, when_waiting=None):
+        self.handle, self.pictures, self.held_stop, self.when_waiting = handle, list(pictures), held_stop, when_waiting
         self.started, self.item_closed, self.error, self.stopped = time.monotonic(), False, None, False
-        self.arrived = threading.Event()
+        self.changed = threading.Condition()
 
     @property
     def last_arrival(self):
         return max((p.arrived for p in self.pictures), default=None)
 
     def deliver(self, picture):
-        self.pictures.append(picture)
-        self.arrived.set()
+        with self.changed:
+            self.pictures.append(picture)
+            self.changed.notify_all()
 
     def newest_after(self, since, timeout):
-        end = time.monotonic() + timeout
-        while True:
-            later = [p for p in self.pictures if p.arrived > since]
-            if later:
-                return max(later, key=lambda p: p.arrived)
-            left = end - time.monotonic()
-            if left <= 0:
-                return None
-            self.arrived.wait(min(left, 0.01))
+        def later():
+            return [p for p in self.pictures if p.arrived > since]
+
+        with self.changed:
+            if not later() and self.when_waiting is not None:
+                happen, self.when_waiting = self.when_waiting, None
+                happen()  # during the wait: a picture may arrive, or the window change
+            self.changed.wait_for(later, timeout)
+            found = later()
+            return max(found, key=lambda p: p.arrived) if found else None
 
     def stop(self):
-        time.sleep(self.stop_seconds)
+        if self.held_stop is not None:
+            waiting.held(self.held_stop, 10, "the test let the session stop")
         self.stopped = True
 
 
 class Sessions:
     """The factory: makes fake sessions and remembers them. `next_pictures` go into the next session made."""
 
-    def __init__(self, error=None, stop_seconds=0.0):
-        self.made, self.error, self.stop_seconds, self.next_pictures = [], error, stop_seconds, []
+    def __init__(self, error=None, held_stop=None):
+        self.made, self.error, self.held_stop, self.next_pictures, self.when_waiting = [], error, held_stop, [], None
 
     def __call__(self, handle):
         if self.error is not None:
             raise self.error
-        session = FakeSession(handle, self.next_pictures, self.stop_seconds)
-        self.next_pictures = []
+        session = FakeSession(handle, self.next_pictures, self.held_stop, self.when_waiting)
+        self.next_pictures, self.when_waiting = [], None
         self.made.append(session)
         return session
 
@@ -138,7 +145,7 @@ def test_a_grab_gives_the_drawing_area_of_the_newest_picture(setup):
     old, new = FakePicture(1016, 739, arrived=time.monotonic() - 1), FakePicture(1016, 739)
     new.mark(8, 31, (1, 2, 3))
     sessions.next_pictures = [old, new]
-    result = source.grab(game(), 1.0)
+    result = source.grab(game(), 10.0)
     assert result.frame is not None and result.frame.pixels.shape == (700, 1000, 3)
     assert tuple(result.frame.pixels[0, 0]) == (1, 2, 3) and result.frame.time == new.arrived
     assert result.frame.window.screen == INSIDE and old.reads == 0
@@ -147,19 +154,20 @@ def test_a_grab_gives_the_drawing_area_of_the_newest_picture(setup):
 def test_the_newest_picture_is_returned_whatever_its_age(setup):
     source, sessions, _ = setup
     sessions.next_pictures = [FakePicture(1016, 739, arrived=time.monotonic() - 60)]
-    assert source.grab(game(), 0.2).frame is not None
+    assert source.grab(game(), 10.0).frame is not None
 
 
 def test_a_picture_from_before_a_size_or_position_change_is_never_returned(setup):
     source, sessions, window = setup
     sessions.next_pictures = [FakePicture(1016, 739)]
-    assert source.grab(game(), 0.5).frame is not None
-    time.sleep(0.01)
+    first = source.grab(game(), 10.0).frame
+    assert first is not None
+    waiting.until(lambda: time.monotonic() > first.time, 10, "the clock moved on from the picture's time")  # Windows' clock ticks every 15.6 ms
     window.state[1] = seen(inside=Rect(208, 131, 1000, 700), frame=Rect(200, 100, 1016, 739))  # moved
     result = source.grab(game(), 0.2)
     assert result.reason is CaptureReason.TIMED_OUT
     sessions.made[0].deliver(FakePicture(1016, 739))
-    result = source.grab(game(), 0.5)
+    result = source.grab(game(), 10.0)
     assert result.frame is not None and result.frame.window.screen == Rect(208, 131, 1000, 700)
 
 
@@ -170,8 +178,8 @@ def test_a_picture_of_the_old_size_is_not_used_and_the_grab_waits_for_one_of_the
     window.state[1] = seen(inside=Rect(108, 131, 1200, 800), frame=Rect(100, 100, 1216, 839))
     session = sessions.made[0]
     session.deliver(FakePicture(1016, 739))  # arrived after the change was noticed, but of the old size
-    threading.Timer(0.1, lambda: session.deliver(FakePicture(1216, 839))).start()
-    result = source.grab(game(inside=Rect(108, 131, 1200, 800)), 1.0)
+    session.when_waiting = lambda: session.deliver(FakePicture(1216, 839))
+    result = source.grab(game(inside=Rect(108, 131, 1200, 800)), 10.0)
     assert result.frame is not None and result.frame.pixels.shape == (800, 1200, 3)
 
 
@@ -184,8 +192,8 @@ def test_a_picture_replaced_before_it_could_be_read_gives_way_to_the_newer_one(s
 
     first = Gone(1016, 739, arrived=time.monotonic() - 1)
     sessions.next_pictures = [first]
-    threading.Timer(0.05, lambda: sessions.made[0].deliver(FakePicture(1016, 739))).start()
-    result = source.grab(game(), 1.0)
+    sessions.when_waiting = lambda: sessions.made[0].deliver(FakePicture(1016, 739))
+    result = source.grab(game(), 10.0)
     assert result.frame is not None and result.frame.time > first.arrived
 
 
@@ -211,8 +219,8 @@ def test_the_reason_table_is_checked_before_any_session_starts(setup, state, exp
 
 @pytest.mark.parametrize("state, expected", [(None, CaptureReason.WINDOW_GONE), (seen(minimized=True), CaptureReason.MINIMIZED)])
 def test_a_window_closed_or_minimized_during_a_wait_gives_that_reason_not_timed_out(setup, state, expected):
-    source, _, window = setup
-    threading.Timer(0.05, lambda: window.state.__setitem__(1, state)).start()
+    source, sessions, window = setup
+    sessions.when_waiting = lambda: window.state.__setitem__(1, state)
     assert source.grab(game(), 0.3).reason is expected
 
 
@@ -227,33 +235,40 @@ def test_a_closed_source_fails_at_once(setup):
     source.close()
     before = time.monotonic()
     result = source.grab(game(), 5.0)
-    assert result.reason is CaptureReason.FAILED and "closed" in result.detail and time.monotonic() - before < 0.1
+    assert result.reason is CaptureReason.FAILED and "closed" in result.detail and time.monotonic() - before < 5.0 / 2  # not the grab's limit
 
 
 def test_close_returns_within_a_second_while_a_grab_waits(setup):
-    source, _, _ = setup
-    results = []
+    """Told from a close that waits for the grab, which would take 10 s. The second itself is measured with a real window, in
+    tests/platform_contract: here a busy computer alone could take that long."""
+    source, sessions, _ = setup
+    results, waits = [], threading.Event()
+    sessions.when_waiting = waits.set
     grabbing = threading.Thread(target=lambda: results.append(source.grab(game(), 10.0)))
     grabbing.start()
-    time.sleep(0.1)
+    assert waits.wait(10), "the grab did not wait for a picture"
     before = time.monotonic()
     source.close()
-    assert time.monotonic() - before < 1.0
-    grabbing.join(1.0)
+    waiting.held(grabbing, 4.0, "the waiting grab ended once the source was closed")
+    # The grab sees the close only at the end of one wait of _SLICE; the 4 s limit alone would not notice it raised to 3 s
+    assert capture._SLICE < 1 and time.monotonic() - before < 4.0
     assert results and results[0].reason is CaptureReason.FAILED and "closed" in results[0].detail
 
 
 def test_close_returns_within_a_second_when_the_session_takes_two_seconds_to_stop():
-    sessions = Sessions(stop_seconds=2.0)
+    """It waits CLOSE_WAIT, less than a second, and not the 10 s for which the session may be held."""
+    let_stop = threading.Event()
+    sessions = Sessions(held_stop=let_stop)  # a session that takes as long to stop as the test says
     source = WinFrameSource(session_factory=sessions, look=Window())
     sessions.next_pictures = [FakePicture(1016, 739)]
-    assert source.grab(game(), 0.5).frame is not None
+    assert source.grab(game(), 10.0).frame is not None
     before = time.monotonic()
     source.close()
-    assert time.monotonic() - before < 1.0
+    assert capture.CLOSE_WAIT < 1 and time.monotonic() - before < 4.0
+    let_stop.set()
     stopping = [t for t in threading.enumerate() if t.name == "leafpeek-win-capture-stop"]
     for thread in stopping:
-        thread.join(3.0)
+        waiting.held(thread, 10, "thread ended")
     assert sessions.made[0].stopped
 
 
@@ -265,7 +280,7 @@ def test_windows_refusing_capture_gives_permission_missing_until_a_session_start
         assert result.reason is CaptureReason.PERMISSION_MISSING and "Privacy" in result.detail
     sessions.error = None
     sessions.next_pictures = [FakePicture(1016, 739)]
-    assert source.grab(game(), 0.5).frame is not None
+    assert source.grab(game(), 10.0).frame is not None
     source.close()
 
 
@@ -296,21 +311,25 @@ def test_a_session_whose_window_closed_is_replaced_on_the_next_grab_for_the_same
     source.grab(game(), 0.05)
     sessions.made[0].item_closed = True  # Windows reused the handle for a new game window
     sessions.next_pictures = [FakePicture(1016, 739)]
-    assert source.grab(game(), 0.5).frame is not None
+    assert source.grab(game(), 10.0).frame is not None
     assert len(sessions.made) == 2 and sessions.made[0].stopped
 
 
 def test_a_silent_session_is_started_again_once(setup, monkeypatch):
     monkeypatch.setattr(capture, "SILENCE", 0.05)
     source, sessions, _ = setup
+    def silence_passes():  # time passing is the behaviour; SILENCE is lowered to 0.05 s
+        since = time.monotonic()
+        waiting.until(lambda: time.monotonic() - since > capture.SILENCE * 2, 10, "SILENCE passed")
+
     source.grab(game(), 0.01)
-    time.sleep(0.1)
+    silence_passes()
     source.grab(game(), 0.01)  # silent for longer than SILENCE: started again
-    time.sleep(0.1)
+    silence_passes()
     source.grab(game(), 0.01)  # still silent: not again
     assert len(sessions.made) == 2 and sessions.made[0].stopped
     sessions.made[1].deliver(FakePicture(1016, 739, arrived=time.monotonic() - 1))
-    time.sleep(0.1)
+    silence_passes()
     source.grab(game(), 0.01)  # it sent a picture, then fell silent again: started again
     assert len(sessions.made) == 3
 
@@ -329,11 +348,11 @@ def test_two_grabs_at_once_start_one_session():
 
     source = WinFrameSource(session_factory=slow_factory, look=Window())
     results = []
-    threads = [threading.Thread(target=lambda: results.append(source.grab(game(), 2.0))) for _ in range(2)]
+    threads = [threading.Thread(target=lambda: results.append(source.grab(game(), 10.0))) for _ in range(2)]
     for thread in threads:
         thread.start()
     for thread in threads:
-        thread.join(5)
+        waiting.held(thread, 15, "thread ended")  # longer than a grab may wait
     source.close()
     assert len(made) == 1
     assert [r.frame is not None for r in results] == [True, True]
@@ -343,20 +362,20 @@ def test_after_a_minimize_and_restore_the_picture_from_before_is_not_returned(se
     source, sessions, window = setup
     old = FakePicture(1016, 739, colour=(1, 1, 1))
     sessions.next_pictures = [old]
-    assert source.grab(game(), 1.0).frame is not None
+    assert source.grab(game(), 10.0).frame is not None
     window.state[1] = seen(minimized=True)
     assert source.grab(game(), 0.2).reason is CaptureReason.MINIMIZED
     window.state[1] = seen()  # restored, at the same place and size
     result = source.grab(game(), 0.2)
     assert result.frame is None and result.reason is CaptureReason.TIMED_OUT  # the old picture is not new
     sessions.made[0].deliver(FakePicture(1016, 739, colour=(2, 2, 2)))
-    assert tuple(source.grab(game(), 1.0).frame.pixels[0, 0]) == (2, 2, 2)
+    assert tuple(source.grab(game(), 10.0).frame.pixels[0, 0]) == (2, 2, 2)
 
 
 def test_a_session_whose_window_is_gone_is_stopped(setup):
     source, sessions, window = setup
     sessions.next_pictures = [FakePicture(1016, 739)]
-    assert source.grab(game(), 1.0).frame is not None
+    assert source.grab(game(), 10.0).frame is not None
     del window.state[1]
     assert source.grab(game(), 0.2).reason is CaptureReason.WINDOW_GONE
     assert sessions.made[0].stopped
@@ -399,4 +418,4 @@ def test_an_access_denied_copy_gives_permission_missing(setup):
             raise error
 
     sessions.next_pictures = [Refused(1016, 739)]
-    assert source.grab(game(), 1.0).reason is CaptureReason.PERMISSION_MISSING
+    assert source.grab(game(), 10.0).reason is CaptureReason.PERMISSION_MISSING

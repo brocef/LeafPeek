@@ -134,7 +134,8 @@ The three tables are written beside their places first and moved in one after an
 **generation id**, the sha256 of the lines `<file name> <sha256 of its bytes>` for every OSMS file read; if a run is stopped
 between two moves, LeafPeek refuses the tables, naming each one's id, until the update is run again. `git status` shows a
 half-finished run. `--from FOLDER` reads files already downloaded instead. It never touches
-`meowdb.json`. Review the changes, run `.venv/bin/pytest`, and commit the tables.
+`meowdb.json`. Review the changes, run `.venv/bin/python tools/test.py` (its timing pass checks that the tables' lookups are quick), and
+commit the tables.
 
 LeafPeek never fetches anything while it reads the game.
 

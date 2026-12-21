@@ -10,6 +10,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+
+import waiting
 import yaml
 from conftest import make_window
 from fakes import FakeStopRequests
@@ -76,7 +78,7 @@ def test_with_another_data_folder_collected_data_goes_there_and_the_rest_stays(l
     clips._kept.append(seen)
     clips.capture()
     for thread in clips._capturing:
-        thread.join(5)
+        waiting.held(thread, 10, "thread ended")
     assert [p.name[:8] for p in (elsewhere / "recordings").iterdir()] == ["capture-"]
     assert (leafpeek / "recordings" / "old").is_dir() and not (leafpeek / "debug").exists()  # nothing already there moves, and nothing new is added
 

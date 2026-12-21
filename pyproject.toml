@@ -38,7 +38,9 @@ windows = [
     "winrt-Windows.Storage.Streams==4!10.0.28000.2957; sys_platform == 'win32'",
     "typing-extensions==4.16.0; sys_platform == 'win32'",
 ]
-dev = ["pytest"]
+# pytest-xdist runs the tests in several processes at once, and execnet is the one package it brings in besides pytest. Both
+# are pinned, as the windows extra is, for the review of design section 2; both are used only by the tests.
+dev = ["pytest", "pytest-xdist==3.9.0", "execnet==2.1.2"]
 
 [project.scripts]
 leafpeek = "leafpeek.cli:main"
@@ -55,8 +57,11 @@ leafpeek = ["builtin/templates/*", "builtin/templates/*/*.json", "builtin/templa
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = ["-p", "pytester"]  # the `pytester` fixture, for the guard's own tests (tests/test_conftest.py)
+# The `pytester` fixture, for the guard's own tests (tests/test_conftest.py); workers, as many as tests/conftest.py's
+# worker_count gives (`-n 0` for one process); an idle worker takes tests queued for a busy one.
+addopts = ["-p", "pytester", "-n", "auto", "--dist", "worksteal"]
 markers = [
     "live: needs the game running and LEAFPEEK_LIVE=1",
     "owner_data: reads the owner's data folder; the guard refuses any write to it",
+    "timing: its result depends on how fast the computer is; left out of a run with workers, run in one process (tools/test.py)",
 ]

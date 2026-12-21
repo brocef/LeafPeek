@@ -157,37 +157,48 @@ def test_runs_of_the_same_text_are_written_once():
 
 
 def test_the_check_reads_from_a_kept_share_and_opens_no_port_of_its_own(tmp_path, monkeypatch, capsys):
+    from leafpeek.tools import browser_share
     from leafpeek.tools.browser_share import Share
+    monkeypatch.setattr(browser_share, "WAIT", 0.2)  # the check's last question waits this long for a picture that never comes
     share = Share(port=0)
     share.start()
     monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path))
     served = []
     monkeypatch.setattr(browser_check, "QuietServer", lambda *a, **k: served.append(a))
     png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
-    keep = threading.Event()
+    real = share.after
 
-    def page():  # the page, sending a picture each 0.2 seconds
-        while not keep.wait(0.2):
+    def after(number, wait):  # the page sends a picture when the check first asks, as it would while the check runs
+        if share.arrived == 0:
             share.put(png, {"format": "NV12", "browser": "Test 1"})
+        return real(number, wait)
 
-    threading.Thread(target=page, daemon=True).start()
+    share.after = after
     try:
-        code = browser_check.main(["--shared", "--share", share.address, "--seconds", "2"])
+        code = browser_check.main(["--shared", "--share", share.address, "--seconds", "1"])
     finally:
-        keep.set()
         share.stop()
     out = capsys.readouterr().out
     assert code == 0 and served == [] and "level: 41" in out and "pixel format: NV12" in out
     assert list((tmp_path / "browser-check").glob("*/001.png"))
 
 
-def test_the_check_says_when_no_share_is_running(capsys):
+@pytest.fixture
+def short_question(monkeypatch):
+    """The check's question to a share that does not answer gives up after 0.3 s, not 3.5 s. A port that is bound but not listening
+    refuses the question on Windows, after about 2 s, and leaves it unanswered on the Mac; the check takes both the same way."""
+    from leafpeek.tools import browser_share
+    real = browser_share.latest
+    monkeypatch.setattr(browser_share, "latest", lambda address, after, timeout: real(address, after, timeout=0.3))
+
+
+def test_the_check_says_when_no_share_is_running(capsys, short_question):
     import socket
-    with socket.socket() as one:
+    with socket.socket() as one:  # bound, not listening, until the check is done: no answer, and no other test can take it
         one.bind(("127.0.0.1", 0))
         port = one.getsockname()[1]
-    assert browser_check.main(["--shared", "--share", f"127.0.0.1:{port}", "--seconds", "1"]) == 1
-    assert "leafpeek browser-share" in capsys.readouterr().out
+        assert browser_check.main(["--shared", "--share", f"127.0.0.1:{port}", "--seconds", "1"]) == 1
+    assert f"Nothing answers at 127.0.0.1:{port}. Start leafpeek browser-share" in capsys.readouterr().out
 
 
 def test_a_second_check_on_the_same_port_is_refused(tmp_path):
@@ -235,15 +246,15 @@ def test_a_port_in_use_is_one_line_and_opens_nothing(opened, capsys):
     assert printed.out == "" and not opened
 
 
-def test_a_shared_check_ignores_the_port(capsys):
+def test_a_shared_check_ignores_the_port(capsys, short_question):
     """The port-checks item, criterion 5: with --shared it opens no port, so --port is not checked."""
     import socket
-    with socket.socket() as one:
+    with socket.socket() as one:  # bound, not listening, until the check is done: no answer, and no other test can take it
         one.bind(("127.0.0.1", 0))
         port = one.getsockname()[1]
-    assert browser_check.main(["--shared", "--share", f"127.0.0.1:{port}", "--seconds", "1", "--port", "70000"]) == 1
+        assert browser_check.main(["--shared", "--share", f"127.0.0.1:{port}", "--seconds", "1", "--port", "70000"]) == 1
     printed = capsys.readouterr()
-    assert "leafpeek browser-share" in printed.out and "65535" not in printed.err and "Traceback" not in printed.err
+    assert f"Nothing answers at 127.0.0.1:{port}." in printed.out and "65535" not in printed.err and "Traceback" not in printed.err
 
 
 def test_a_picture_shorter_than_its_length_is_closed_without_an_answer(check):
@@ -300,7 +311,10 @@ def test_a_refusal_after_pictures_ends_the_check_and_keeps_what_was_read(monkeyp
     monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path))
     png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
     left = answers(monkeypatch, ("one", 1, png, {}), Answered(500), ("one", 2, png, {}), Answered(REFUSED))
+    paused = []
+    monkeypatch.setattr(browser_check.time, "sleep", paused.append)
     assert browser_check.main(["--shared", "--share", "127.0.0.1:1", "--seconds", "600"]) == 0
+    assert paused == [1.0]  # after the 500 only
     printed = capsys.readouterr().out
     assert left == [] and "Reading the share at 127.0.0.1:1: it refused this reader (403)." in printed
     assert "pictures read: 2" in printed and "level: 41" in printed and "Pictures and readings kept in" in printed

@@ -1813,6 +1813,7 @@ def worst_case_seconds(measure):
     return statistics.median(times[1:])
 
 
+@pytest.mark.timing
 @pytest.mark.skipif(sys.platform != "darwin", reason="timed with the Mac canvas's measure")
 def test_the_worst_case_draws_in_under_10_ms_on_the_mac():
     """Criterion 17, with AppKit's measure kept as the Mac canvas keeps it (by text, size, face and weight)."""
@@ -1824,6 +1825,7 @@ def test_the_worst_case_draws_in_under_10_ms_on_the_mac():
     assert seconds < 0.010
 
 
+@pytest.mark.timing
 @pytest.mark.skipif(sys.platform != "win32", reason="timed with the Windows canvas's real measure")
 @pytest.mark.parametrize("screen_scale", [1.0, 1.5])
 def test_the_worst_case_draws_in_under_10_ms_on_windows(real_windows_canvas, screen_scale):

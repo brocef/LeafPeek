@@ -11,6 +11,7 @@ import pytest
 import yaml
 
 import leafpeek
+import waiting
 from leafpeek.engine.inputs import PushInput
 from leafpeek.engine.glyphs import CHOICES
 from leafpeek.host import plugins as bridge
@@ -40,10 +41,15 @@ def make(tmp_path, *names, **given):
 
 
 def until(true, seconds=10.0):
-    end = time.monotonic() + seconds
-    while not true():
-        assert time.monotonic() < end, "it did not happen"
-        time.sleep(0.05)
+    waiting.until(true, seconds, "the host's view, or a file it writes, did not reach the state waited for (the host signals no"
+                  " event a test could wait on instead)")
+
+
+def taken(host, tmp_path, owner):
+    """Waits until the host has taken in `owner`'s settings file as it is now on disk: two looks agreed on it
+    (settings.SettingsFile.check). Nothing signals that, so it is polled."""
+    now = settings_file(tmp_path, owner).read_bytes()  # as written: on Windows, write_text writes each line end as \r\n
+    waiting.until(lambda: host._files[owner]._known == now, 10, f"the host took in the new {owner} settings file")
 
 
 def entry(host, name):
@@ -222,13 +228,14 @@ def test_a_whole_number_too_long_to_write_in_the_core_s_file_does_not_stop_the_h
     assert settings_file(tmp_path, "core").read_text(encoding="utf-8") == text
 
 
-def test_a_whole_number_too_long_to_write_in_the_core_s_file_while_running_keeps_the_values(tmp_path, running):
+def test_a_whole_number_too_long_to_write_in_the_core_s_file_while_running_keeps_the_values(tmp_path, running, monkeypatch):
+    monkeypatch.setattr(settings, "CHECKED", 0.05)  # seconds between two looks at the file: 1 outside the tests
     host = running(make(tmp_path, local=True))
     text = settings_file(tmp_path, "core").read_text(encoding="utf-8")
     write(tmp_path, "core", text.replace("text_size: 1.0", "text_size: 1.5"))
-    until(lambda: host.view()["settings"]["text_size"] == 1.5, 5)
+    until(lambda: host.view()["settings"]["text_size"] == 1.5)
     write(tmp_path, "core", text.replace("capture_delay: 0", f"capture_delay: {HEXADECIMAL}"))
-    until(lambda: f"{UNWRITABLE}; keeping the values it had" in host.view()["notice"], 5)
+    until(lambda: f"{UNWRITABLE}; keeping the values it had" in host.view()["notice"])
     assert host.view()["settings"]["text_size"] == 1.5 and host.view()["settings"]["capture_delay"] == 0
 
 
@@ -246,27 +253,34 @@ def test_a_plugin_s_setting_holding_a_whole_number_too_long_to_write_is_left_out
     assert list(on_disk(tmp_path, "settings")) == ["started", "shown", *SETTINGS]
 
 
-def test_a_change_in_the_file_reaches_the_plugin_once(tmp_path, running):
-    """Criterion 7."""
+def test_a_change_in_the_file_reaches_the_plugin_once(tmp_path, running, monkeypatch):
+    """Criterion 7. The file is looked at every 0.05 s instead of every second. A save with the same values is taken in and
+    tells the plugin nothing: a further, different change then reaches the plugin as its second tell, and a wrong tell of the
+    same values would have reached it first (spec D5 of the test speed-up item)."""
+    monkeypatch.setattr(settings, "CHECKED", 0.05)
     host = running(make(tmp_path, "settings"))
     until(lambda: row(host, "settings", "hello "))
     before = time.monotonic()
     text = settings_file(tmp_path, "settings").read_text(encoding="utf-8")
     write(tmp_path, "settings", text.replace("lookback_days: 7", "lookback_days: 3"))
-    until(lambda: row(host, "settings", "told ") == "1", 5)
+    until(lambda: row(host, "settings", "told ") == "1")
     assert time.monotonic() - before < 3.5 and json.loads(row(host, "settings", "now "))["lookback_days"] == 3
-    write(tmp_path, "settings", text.replace("lookback_days: 7", "lookback_days: 3") + "# the same values\n")
-    time.sleep(2.5)
-    assert row(host, "settings", "told ") == "1"
+    same = text.replace("lookback_days: 7", "lookback_days: 3") + "# the same values\n"
+    write(tmp_path, "settings", same)
+    taken(host, tmp_path, "settings")
+    write(tmp_path, "settings", text.replace("lookback_days: 7", "lookback_days: 4"))
+    until(lambda: json.loads(row(host, "settings", "now "))["lookback_days"] == 4)
+    assert row(host, "settings", "told ") == "2"
 
 
-def test_a_change_to_the_core_s_file_reaches_the_view_and_the_plugins(tmp_path, running):
+def test_a_change_to_the_core_s_file_reaches_the_view_and_the_plugins(tmp_path, running, monkeypatch):
     """Criterion 8, the host's half."""
+    monkeypatch.setattr(settings, "CHECKED", 0.05)  # seconds between two looks at the file: 1 outside the tests
     host = running(make(tmp_path, "settings", local=True))
     until(lambda: row(host, "settings", "text size ") == "1.0")
     text = settings_file(tmp_path, "core").read_text(encoding="utf-8")
     write(tmp_path, "core", text.replace("text_size: 1.0", "text_size: 1.5").replace("data_folder: ''", f"data_folder: '{tmp_path / 'elsewhere'}'"))
-    until(lambda: host.view()["settings"]["text_size"] == 1.5, 5)
+    until(lambda: host.view()["settings"]["text_size"] == 1.5)
     until(lambda: row(host, "settings", "text size ") == "1.5")
     assert "data_folder applies when LeafPeek next starts" in host.view()["notice"] and host.folder == tmp_path / "player"
 
@@ -303,8 +317,10 @@ def test_an_edit_and_a_message_together_are_both_kept(tmp_path, running):
 
 
 def test_crashes_write_nothing_and_turning_on_is_always_acted_on(tmp_path, running, monkeypatch):
-    """Criterion 11, the host's half."""
+    """Criterion 11, the host's half. The files are looked at every 0.05 s instead of every second; once both saves are taken
+    in, a message the host handles on its next step shows that the step which took them in has ended."""
     monkeypatch.setattr(bridge, "CRASHES", 2)
+    monkeypatch.setattr(settings, "CHECKED", 0.05)
     host = running(make(tmp_path, "crashes", "broken_command"))
     written = {name: settings_file(tmp_path, name).read_bytes() for name in ("crashes", "broken_command")}
     until(lambda: not entry(host, "crashes")["on"] and not entry(host, "broken_command")["on"], 15)
@@ -312,7 +328,10 @@ def test_crashes_write_nothing_and_turning_on_is_always_acted_on(tmp_path, runni
     assert entry(host, "crashes")["started"] is True
     for name in written:  # saved again without a change: still off
         write(tmp_path, name, written[name].decode() + "# saved again\n")
-    time.sleep(2.5)
+    for name in written:
+        taken(host, tmp_path, name)
+    host.send({"type": "text_size", "size": 1.3})
+    until(lambda: host.view()["settings"]["text_size"] == 1.3)
     assert not entry(host, "crashes")["on"] and not entry(host, "broken_command")["on"]
     host.send({"type": "setting", "owner": "crashes", "name": "started", "value": True})
     host.send({"type": "turn", "plugin": "broken_command", "on": True})
@@ -328,10 +347,12 @@ def test_a_message_for_a_damaged_file_keeps_it_as_a_copy(tmp_path, running):
     running(host)
     until(lambda: row(host, "settings", "hello ") == json.dumps(SETTINGS))
     host.send({"type": "setting", "owner": "settings", "name": "lookback_days", "value": 4})
-    until(lambda: list(settings_file(tmp_path, "settings").parent.glob("settings.broken-*.yaml")))
-    copy = next(settings_file(tmp_path, "settings").parent.glob("settings.broken-*.yaml"))
+    # The host moves the damaged file aside, writes the new one, and only then shows the value: looking at the files before that
+    # could find the new one not there yet.
+    until(lambda: entry(host, "settings")["settings"]["lookback_days"] == 4)
+    (copy,) = settings_file(tmp_path, "settings").parent.glob("settings.broken-*.yaml")
     assert copy.read_text(encoding="utf-8") == "started: [\n"
-    until(lambda: on_disk(tmp_path, "settings")["lookback_days"] == 4)
+    assert on_disk(tmp_path, "settings")["lookback_days"] == 4
 
 
 def test_a_settings_folder_that_cannot_be_written_never_stops_the_host(tmp_path, running, caplog):

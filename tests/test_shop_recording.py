@@ -64,6 +64,7 @@ def test_stars_that_can_be_recharged():
     assert found == {("Kumbi Throwing Stars", 1527, 44), ("Kumbi Throwing Stars", 1920, 700), ("Mokbi Throwing Stars", 1000, 0), ("Mokbi Throwing Stars", 1350, 700)}
 
 
+@pytest.mark.timing
 def test_one_frame_takes_less_than_50_ms():
     pixels, times = frames(SHOP, 30)[1], []
     for _ in range(20):

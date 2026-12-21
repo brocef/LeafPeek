@@ -27,6 +27,13 @@ if str(TREE) not in sys.path[:1]:
     sys.path.insert(0, str(TREE))
 os.environ["PYTHONPATH"] = os.pathsep.join([str(TREE), *filter(None, [os.environ.get("PYTHONPATH")])])
 
+# In a worker of a parallel run (pytest-xdist sets PYTEST_XDIST_WORKER before the worker loads this file, and nothing has
+# imported NumPy yet): one OpenBLAS thread, unless the variable is already set. Each worker would otherwise start one thread
+# per logical processor and reserve memory for each (leafpeek/cli.py, `limit_threads`), for arithmetic the tests do not use.
+# Programs the tests start, and inner runs, get it too, which changes nothing they check (spec D12 of the test speed-up item).
+if os.environ.get("PYTEST_XDIST_WORKER") and "OPENBLAS_NUM_THREADS" not in os.environ:
+    os.environ["OPENBLAS_NUM_THREADS"] = "1"
+
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_configure(config):

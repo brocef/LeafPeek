@@ -18,6 +18,7 @@ import pytest
 from leafpeek import platform
 from leafpeek.platform.base import Child
 from system_help import alive
+import waiting
 
 POSIX_ONLY = pytest.mark.skipif(os.name == "nt", reason="tests the POSIX process group; Windows has job objects")
 WINDOWS_ONLY = pytest.mark.skipif(os.name != "nt", reason="tests the Windows job object's kill on close")
@@ -30,31 +31,32 @@ def program(folder, name, text):
 
 
 def read_number(path, seconds=15.0):
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        if path.exists() and (text := path.read_text(encoding="utf-8").strip()):
-            return int(text)
-        time.sleep(0.05)
-    raise AssertionError(f"{path.name} was never written")
+    def written():
+        return path.exists() and path.read_text(encoding="utf-8").strip()
+
+    waiting.until(written, seconds, f"the program wrote {path.name} (a file is all it can tell the test)")
+    return int(written())
 
 
-def until(condition, seconds=5.0):
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        if condition():
-            return True
-        time.sleep(0.05)
-    return condition()
+def until(condition, seconds=10.0):
+    waiting.until(condition, seconds, "a program started or ended as waited for (on Windows only a look can tell whether a"
+                  " program that is not the test's own child still runs)")
+    return True
 
 
-def parent_of_a_sleeper(tmp_path, exit_code=None, grandchild_seconds=60):
-    """A program that starts a grandchild sleeping `grandchild_seconds`, writes its number, then sleeps, or exits with
-    `exit_code`."""
+# A program that runs until it is ended: by the end of its group, which each test that starts one brings about (its `finally`
+# ends the group, whatever happens). Not by reading a shared standard input to its end: on Windows a program reading a pipe holds
+# up every other program that uses the same pipe, even one only starting.
+HOLDS = "import threading; threading.Event().wait()"
+
+
+def parent_of_a_sleeper(tmp_path, exit_code=None):
+    """A program that starts a grandchild, writes its number, then runs until it is ended, or exits with `exit_code`."""
     number = tmp_path / "grandchild.txt"
-    ending = f"sys.exit({exit_code})" if exit_code is not None else "time.sleep(60)"
+    ending = f"sys.exit({exit_code})" if exit_code is not None else "threading.Event().wait()"
     command = program(tmp_path, "parent", f"""
-        import subprocess, sys, time
-        grandchild = subprocess.Popen([sys.executable, "-c", "import time; time.sleep({grandchild_seconds})"])
+        import subprocess, sys, threading
+        grandchild = subprocess.Popen([sys.executable, "-c", {HOLDS!r}])
         open(r"{number}", "w", encoding="utf-8").write(str(grandchild.pid))
         {ending}
     """)
@@ -67,8 +69,8 @@ def test_end_all_then_wait_ends_and_reaps_the_program_and_what_it_started(tmp_pa
     grandchild = read_number(number)
     assert child.running() and alive(grandchild)
     assert child.end_all() is True
-    assert child.wait(5) is not None and child.returncode is not None
-    assert until(lambda: not alive(grandchild), 2)
+    assert child.wait(10) is not None and child.returncode is not None
+    assert until(lambda: not alive(grandchild))
     assert child.end_all() is True  # safe to repeat
 
 
@@ -80,14 +82,15 @@ def test_a_program_that_ended_by_itself_is_not_running_before_it_is_reaped_and_e
     assert child.returncode is None  # not reaped by asking
     assert alive(grandchild)
     assert child.end_all() is True
-    assert child.wait(5) == 3
-    assert until(lambda: not alive(grandchild), 2)
+    assert child.wait(10) == 3
+    assert until(lambda: not alive(grandchild))
 
 
 def test_wait_gives_none_while_it_runs_and_the_exit_code_after(tmp_path):
-    child = platform.processes().start(program(tmp_path, "short", "import time, sys; time.sleep(1); sys.exit(4)"))
+    child = platform.processes().start(program(tmp_path, "short", "import sys; sys.stdin.read(); sys.exit(4)"), stdin=subprocess.PIPE)
     try:
-        assert child.wait(0.1) is None and child.running()
+        assert child.wait(0.1) is None and child.running()  # it runs until its standard input closes
+        child.stdin.close()
         assert child.wait(10) == 4 and not child.running()
     finally:
         child.end_all()
@@ -135,7 +138,7 @@ def test_a_stoppable_program_asked_to_stop_runs_its_handler(tmp_path):
 
 
 def test_only_a_stoppable_program_can_be_asked_to_stop(tmp_path):
-    child = platform.processes().start(program(tmp_path, "sleeper", "import time; time.sleep(60)"))
+    child = platform.processes().start(program(tmp_path, "sleeper", HOLDS))
     try:
         with pytest.raises(ValueError):
             child.ask_to_stop()
@@ -144,21 +147,39 @@ def test_only_a_stoppable_program_can_be_asked_to_stop(tmp_path):
         child.wait(5)
 
 
+def released(release, number=None, done=None):
+    """A program that runs until the file `release` exists, or for 60 seconds at most: one that outlives its group on purpose,
+    so that only the test can end it (a named exception in tests/test_no_fixed_sleeps.py). With `number`, it first writes its
+    own process number there: the sign that it has started. With `done`, it writes that file once released: the sign that it
+    was still running then."""
+    first = f"open(r'{number}', 'w', encoding='utf-8').write(str(os.getpid()))\n" if number is not None else ""
+    last = f"\nif os.path.exists(r'{release}'): open(r'{done}', 'w').write('done')" if done is not None else ""
+    return (f"import os, time\n{first}end = time.monotonic() + 60\n"
+            f"while not os.path.exists(r'{release}') and time.monotonic() < end: time.sleep(0.05)" + last)
+
+
 def test_a_program_that_leaves_the_group_on_purpose_is_not_ended(tmp_path):
-    number = tmp_path / "escaped.txt"
+    """The escaped program writes its own number once it runs, and the test waits for that. On Windows, a program that leaves the
+    group with the breakaway flag alone, as here, shares its starter's hidden console, and ends with it when the group ends while
+    the program is still starting; a test below has the flags docs/plugins.md gives, with which it does not."""
+    number, release = tmp_path / "escaped.txt", tmp_path / "release.txt"
     command = program(tmp_path, "escaper", f"""
-        import os, subprocess, sys, time
+        import os, subprocess, sys, threading
         leave = {{"creationflags": subprocess.CREATE_BREAKAWAY_FROM_JOB}} if os.name == "nt" else {{"start_new_session": True}}
-        escaped = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(4)"], **leave)
-        open(r"{number}", "w", encoding="utf-8").write(str(escaped.pid))
-        time.sleep(60)
+        subprocess.Popen([sys.executable, "-c", {released(release, number)!r}], **leave)
+        threading.Event().wait()
     """)
     child = platform.processes().start(command)
-    escaped = read_number(number)
-    child.end_all()
-    assert child.wait(5) is not None
-    assert alive(escaped)
-    assert until(lambda: not alive(escaped), 15)  # it ends by itself, so nothing is left behind
+    try:
+        escaped = read_number(number)
+        child.end_all()
+        assert child.wait(10) is not None
+        assert alive(escaped)
+    finally:
+        release.write_text("done", encoding="utf-8")
+        child.end_all()
+        child.wait(5)
+    assert until(lambda: not alive(escaped), 15)  # it ends once released, so nothing is left behind
 
 
 def test_a_program_a_plugin_starts_as_the_guide_says_keeps_off_the_plugin_s_messages(tmp_path):
@@ -177,7 +198,7 @@ def test_a_program_a_plugin_starts_as_the_guide_says_keeps_off_the_plugin_s_mess
             leave = {{"start_new_session": True}}
         started = subprocess.Popen([sys.executable, "-c", {talks!r}], stdin=subprocess.DEVNULL, stdout=sys.stderr,
                                    stderr=sys.stderr, **leave)
-        started.wait(10)
+        assert started.wait(10) == 0
         open(r"{read}", "w").write(sys.stdin.readline())
     """), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
@@ -205,26 +226,24 @@ def test_a_program_started_as_the_plugins_guide_says_outlives_a_group_that_ends_
     DETACHED_PROCESS or CREATE_NO_WINDOW. With the breakaway flag alone, the program shares the plugin's hidden console, and
     ends with it when the group ends while the program is still starting. Here the group ends as soon as the stand-in plugin
     has started the program. The program writes its number, then waits until it is asked, so it is seen running after the
-    group's end; it ends by itself after 30 seconds, so that it is never left behind."""
+    group's end; it ends by itself after 60 seconds, so that it is never left behind."""
     for round_ in range(BREAKAWAY_ROUNDS):
         folder = tmp_path / f"round-{round_}"
         folder.mkdir()
         number, asked, done = folder / "number.txt", folder / "asked", folder / "done"
-        waits = (f"import os, time\nopen(r'{number}', 'w').write(str(os.getpid()))\nend = time.monotonic() + 30\n"
-                 f"while not os.path.exists(r'{asked}') and time.monotonic() < end: time.sleep(0.01)\n"
-                 f"if os.path.exists(r'{asked}'): open(r'{done}', 'w').write('done')")
+        waits = released(asked, number, done)
         plugin = platform.processes().start(program(folder, "plugin", f"""
-            import subprocess, sys, time
+            import subprocess, sys, threading
             flags = subprocess.CREATE_BREAKAWAY_FROM_JOB | subprocess.{flag}
             subprocess.Popen([sys.executable, "-c", {waits!r}], creationflags=flags, stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             print("started", flush=True)
-            time.sleep(60)
+            threading.Event().wait()  # until its group is ended
         """), stdout=subprocess.PIPE)
         try:
             assert plugin.stdout.readline().strip() == b"started"
             plugin.end_all()  # at once, while the program may still be starting
-            assert plugin.wait(5) is not None
+            assert plugin.wait(10) is not None
             read_number(number)  # it ran its first line, which it never does when it ends with the group
             asked.write_text("", encoding="utf-8")
             assert until(done.exists, 10), f"round {round_}: the program ended with the group"
@@ -243,8 +262,9 @@ def test_the_programs_of_a_program_ended_by_force_end_with_it(tmp_path):
     middle = program(tmp_path, "middle", f"""
         import time
         from leafpeek import platform
+        import threading
         child = platform.processes().start({command!r})
-        time.sleep(60)
+        threading.Event().wait()
     """)
     standing_for_leafpeek = subprocess.Popen(middle)
     try:
@@ -253,7 +273,7 @@ def test_the_programs_of_a_program_ended_by_force_end_with_it(tmp_path):
     finally:
         standing_for_leafpeek.kill()
         standing_for_leafpeek.wait(10)
-    assert until(lambda: not alive(grandchild), 2)
+    assert until(lambda: not alive(grandchild))
 
 
 def test_the_platform_functions_choose_by_system():
@@ -309,7 +329,7 @@ def test_a_failed_assignment_raises_its_own_error_and_still_closes_the_job(tmp_p
 def test_a_job_windows_refuses_to_end_is_reported_and_still_closed(tmp_path, monkeypatch, caplog):
     from leafpeek.platform.win import _jobs
 
-    child = platform.processes().start(program(tmp_path, "sleeper", "import time; time.sleep(60)"))
+    child = platform.processes().start(program(tmp_path, "sleeper", HOLDS))
     terminate = _jobs.terminate
     monkeypatch.setattr(_jobs, "terminate", lambda job: terminate(0))  # a handle Windows refuses
     try:
@@ -334,9 +354,8 @@ def test_a_second_stop_request_ends_the_program_at_once(tmp_path):
         while not asked:
             time.sleep(0.05)
         open(r"{first}", "w", encoding="utf-8").write("first")
-        end = time.monotonic() + 60
-        while time.monotonic() < end:  # hangs while stopping
-            time.sleep(0.05)
+        import threading
+        threading.Event().wait()  # hangs while stopping, until the second request ends it
         sys.exit(0)
     """)
     child = platform.processes().start(command, stoppable=True)
@@ -356,40 +375,40 @@ def test_a_second_stop_request_ends_the_program_at_once(tmp_path):
 # Programs started for the player: `detached` (part 3, spec decision 5; acceptance criterion 15)
 
 
-def test_a_detached_program_outlives_the_group_of_the_program_that_started_it(tmp_path):
+@pytest.mark.parametrize("round_", range(10 if os.name == "nt" else 1))  # rounds of their own, which workers run side by side
+def test_a_detached_program_outlives_the_group_of_the_program_that_started_it(tmp_path, round_):
     """An editor opened from a plugin's settings window must outlive the plugin, and LeafPeek: its parent here is in a group of
     LeafPeek's (on Windows, a job that ends everything in it), and ending that group leaves the detached program running, while
     a program the parent started in the ordinary way ends with it. On Windows the editor once died with the parent's hidden
     console in most runs, but not all, so there it is tried 10 times: stress coverage, while the flags test below is the exact
     check (item "Windows: a detached program dies with the job of the program that started it")."""
-    for round_ in range(10 if os.name == "nt" else 1):
-        _outlives_round(tmp_path / f"round-{round_}")
+    _outlives_round(tmp_path)
 
 
 def _outlives_round(tmp_path):
-    tmp_path.mkdir()
     numbers, release = tmp_path / "numbers.txt", tmp_path / "release.txt"
-    waits = f"import os, time\nend = time.monotonic() + 60\nwhile not os.path.exists(r'{release}') and time.monotonic() < end: time.sleep(0.05)"
+    waits = released(release)
     command = program(tmp_path, "opener", f"""
-        import subprocess, sys, time
+        import subprocess, sys, threading
         from leafpeek import platform
         editor = platform.processes().start([sys.executable, "-c", {waits!r}], detached=True)
         plain = subprocess.Popen([sys.executable, "-c", {waits!r}])  # in the parent's group, as any program it starts
         open(r"{numbers}", "w", encoding="utf-8").write(f"{{editor.pid}} {{plain.pid}}")
-        time.sleep(60)
+        threading.Event().wait()
     """)
     child = platform.processes().start(command)
     editor = None
     try:
-        end = time.monotonic() + 15
-        while not (numbers.exists() and len(numbers.read_text(encoding="utf-8").split()) == 2) and time.monotonic() < end:
-            time.sleep(0.05)
+        until(lambda: numbers.exists() and len(numbers.read_text(encoding="utf-8").split()) == 2, 15)
         editor, plain = map(int, numbers.read_text(encoding="utf-8").split())
         child.end_all()
-        assert child.wait(5) is not None
+        assert child.wait(10) is not None
         assert until(lambda: not alive(plain), 10)  # the control: an ordinary program ends with the group
+        # Not one look: it must keep running a while after its parent's group ended, since on Windows it once died with the
+        # parent's hidden console some time after. Nothing signals that it did not, so this second of real time is a named
+        # exception in tests/test_no_fixed_sleeps.py.
         end = time.monotonic() + 1
-        while time.monotonic() < end:  # not one look: it must keep running a while after its parent's group ended
+        while time.monotonic() < end:
             assert alive(editor)
             time.sleep(0.1)
     finally:

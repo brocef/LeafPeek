@@ -13,6 +13,8 @@ import sys
 
 import pytest
 
+import waiting
+
 SCRIPT = """
 import json, os, sys
 import leafpeek.cli
@@ -159,10 +161,7 @@ def test_a_plugin_starts_with_the_core_s_setting_and_without_numpy(tmp_path, mon
     host = Host(PushInput(), tmp_path / "player", [more])
     host.start()
     try:
-        end = time.monotonic() + 20
-        while not seen.exists():
-            assert time.monotonic() < end, "the plugin did not start"
-            time.sleep(0.05)
+        waiting.until(seen.exists, 20, "the plugin started and wrote what it saw (a file is all it can tell the test)")
         assert json.loads(seen.read_text(encoding="utf-8")) == ["1", False]
     finally:
         host.stop()

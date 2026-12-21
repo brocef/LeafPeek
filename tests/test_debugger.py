@@ -326,32 +326,35 @@ def test_the_settings_file_is_made_with_them_all_on(tmp_path, monkeypatch):
     assert list(on_disk) == ["started", "shown", *SETTINGS] and all(value is True for value in on_disk.values())
 
 
+STATUS_BAR = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
+
+
 @pytest.fixture
 def host(tmp_path, monkeypatch):
     """A host that is reading the status bar, with the Debugger drawing its EXP."""
     monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
-    frames = PushInput()
-    host = leafpeek.Host(frames, tmp_path)
-    png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
-
-    def exp_drawn():
-        frames.submit(png)
-        return "244913 75.53%" in _host_texts(host)
-
+    host = leafpeek.Host(PushInput(), tmp_path)
     host.start()
     try:
-        until(exp_drawn)
+        until(lambda: _exp_drawn(host))
         yield host
     finally:
         host.stop()
 
 
+def _drawn(host):
+    """What the Debugger draws, after sending the picture again: 3 seconds without a picture count as the game lost. For every
+    wait in a test that uses `host`."""
+    host.engine._frames.submit(STATUS_BAR)
+    return _debugger(host)
+
+
+def _exp_drawn(host):
+    return "244913 75.53%" in [s.get("text") for s in _drawn(host)["shapes"]]
+
+
 def _debugger(host):
     return next(p for p in host.view()["plugins"] if p["name"] == "debugger")
-
-
-def _host_texts(host):
-    return [s.get("text") for s in _debugger(host)["shapes"]]
 
 
 def test_the_first_picture_s_events_are_listed_however_late_the_debugger_starts(tmp_path, monkeypatch):
@@ -388,12 +391,23 @@ def _pid(host):
 def test_a_setting_applies_without_a_restart(host, tmp_path):
     """Criterion 8, with show_read_areas (the plan's decision 6): the status bar is the only picture a test host reads."""
     pid = _pid(host)
-    others = {(a.x, a.y) for name, a in host.engine.state.areas().items() if setting_for(name) != "show_read_areas"}
-    assert not {(s["x"], s["y"]) for s in _debugger(host)["shapes"] if s["shape"] == "outline"} <= others  # the status bar's boxes
+
+    def outlines():
+        return {(s["x"], s["y"]) for s in _drawn(host)["shapes"] if s["shape"] == "outline"}
+
+    beside = set()  # the areas of the other settings, kept from the look that found everything drawn
+
+    def all_drawn():
+        exp = _exp_drawn(host)  # first, since it sends the picture: with the game lost there are no areas until it has
+        beside.clear()
+        beside.update((a.x, a.y) for name, a in host.engine.state.areas().items() if setting_for(name) != "show_read_areas")
+        return exp and beside and not outlines() <= beside  # the status bar's boxes
+
+    until(all_drawn)
     host.send({"type": "setting", "owner": "debugger", "name": "show_read_areas", "value": False})
-    until(lambda: "244913 75.53%" not in _host_texts(host), 3.0)
     # what is left is drawn at the areas of the other settings only (the gain lines' box, beside the status bar)
-    assert {(s["x"], s["y"]) for s in _debugger(host)["shapes"] if s["shape"] == "outline"} <= others and _pid(host) == pid
+    until(lambda: not _exp_drawn(host) and outlines() and outlines() <= beside)
+    assert _pid(host) == pid
     assert yaml.safe_load((tmp_path / "settings" / "plugins" / "debugger.yaml").read_text(encoding="utf-8"))["show_read_areas"] is False
 
 
@@ -413,18 +427,19 @@ def _with_handles(view):
 
 def test_with_everything_off_the_debugger_draws_nothing_and_keeps_running(host):
     """Criterion 9: no shapes and an empty panel, so the overlay draws no panel or handle for it; it still gets states."""
+    until(lambda: _drawn(host) and has_handle(host.view(), "debugger"))  # its panel may come a drawing later than the EXP the fixture waits for
     pid, before = _pid(host), _with_handles(host.view())
     assert "debugger" in before
     for name in SETTINGS:
         host.send({"type": "setting", "owner": "debugger", "name": name, "value": False})
-    until(lambda: not _debugger(host)["shapes"] and not _debugger(host)["panel"], 3.0)
+    until(lambda: not (drawn := _drawn(host))["shapes"] and not drawn["panel"])
     view = host.view()
     after = _with_handles(view)
     # Only the debugger's handle goes. A plugin whose first panel arrives late (the market analyzer on Windows) may join `after`.
     assert _debugger(host)["on"] and "debugger" not in after and before - {"debugger"} <= after
     assert not [s for s in Display(view["plugins"]).now() if getattr(s, "text", None) == "244913 75.53%"]
     host.send({"type": "setting", "owner": "debugger", "name": "show_read_areas", "value": True})
-    until(lambda: "244913 75.53%" in _host_texts(host), 3.0)
+    until(lambda: _exp_drawn(host))
     assert _pid(host) == pid
 
 

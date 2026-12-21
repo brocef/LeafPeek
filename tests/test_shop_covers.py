@@ -383,8 +383,14 @@ def sample_names():
     return random.Random(1).sample(names, SAMPLED) + random.Random(2).sample(marked, SAMPLED) + ["Gold Moon Shoes"]
 
 
+# The two sweeps below are each split into parts that take every PARTS-th line from the same list, so that a run with
+# workers spreads them out; together the parts sweep every line, as one test did before.
+COVER_PARTS, DOTS_PARTS = 8, 2
+
+
+@pytest.mark.parametrize("part", range(COVER_PARTS))
 @pytest.mark.parametrize("font_set", FONT_SETS)
-def test_real_covers_never_give_a_wrong_line(font_set, cached_text):
+def test_real_covers_never_give_a_wrong_line(font_set, part, cached_text):
     """Criterion 2's sweep: lines of item names (shortened as the game does) and prices, covered at every column. Every line
     read is the drawn text, or for a name, a text that names the same item."""
     from leafpeek.tables import items
@@ -392,7 +398,7 @@ def test_real_covers_never_give_a_wrong_line(font_set, cached_text):
     try:
         sample = sample_names()
         wrong, read = [], 0
-        for text, price in [(n, False) for n in sample] + [(p, True) for p in PRICES]:
+        for text, price in ([(n, False) for n in sample] + [(p, True) for p in PRICES])[part::COVER_PARTS]:
             shown = text if price else shortened(text, SHORTENED_WITHIN[font_set])
             if shown is None:
                 continue
@@ -408,13 +414,14 @@ def test_real_covers_never_give_a_wrong_line(font_set, cached_text):
                         wrong.append((shown, column, found))
         assert not wrong, wrong[:10]
         assert read > 0
-        print(f"{font_set}: {len(sample)} names and {len(PRICES)} prices, {read} covered lines read")
+        print(f"{font_set}, part {part}: of {len(sample)} names and {len(PRICES)} prices, {read} covered lines read")
     finally:
         extend._FONT_SET.reset(token)
 
 
+@pytest.mark.parametrize("part", range(DOTS_PARTS))
 @pytest.mark.parametrize("font_set", FONT_SETS)
-def test_the_hand_round_a_shortened_name_s_dots_never_gives_a_wrong_line(font_set, cached_text):
+def test_the_hand_round_a_shortened_name_s_dots_never_gives_a_wrong_line(font_set, part, cached_text):
     """Where ink right against a cover is read as the text's own (a name's last dot), densely: each form of the hand at every
     height from 31 rows above the line to 10 below, with its leftmost pixel within the line at every column from 6 before
     the first dot of a shortened name's "..." to 3 after its last dot. Every line read is the drawn text, or a text naming
@@ -423,10 +430,8 @@ def test_the_hand_round_a_shortened_name_s_dots_never_gives_a_wrong_line(font_se
     token = extend._FONT_SET.set(font_set)
     try:
         wrong, read, tried = [], 0, 0
-        for text in sample_names():
-            shown = shortened(text, SHORTENED_WITHIN[font_set])
-            if shown is None or shown == text:
-                continue
+        cut = [(text, shown) for text in sample_names() if (shown := shortened(text, SHORTENED_WITHIN[font_set])) not in (None, text)]
+        for text, shown in cut[part::DOTS_PARTS]:
             truth, line = items.shown_anywhere(shown), drawn(shown)
             dots = ink_columns(shown)
             first_dot = ink_columns(shown[:-3])[-1] + 1

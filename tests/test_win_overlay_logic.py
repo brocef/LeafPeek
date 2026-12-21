@@ -567,7 +567,7 @@ def test_ctrl_c_inside_the_procedure_is_raised_by_wait_after_dispatch_returns(ma
     made.show(GAME_WINDOW, [Button(10, 10, 50, 20, "b", interrupted)])
     made.system.own.queue.append((made.controls_window, mouse.WM_LBUTTONDOWN, 1, _lparam(30, 20)))
     with pytest.raises(KeyboardInterrupt):
-        made.wait(1.0)
+        made.wait(10.0)
     assert made.calls.named("DispatchMessageW") == [("DispatchMessageW", mouse.WM_LBUTTONDOWN)]
     made.wait(0.01)  # raised once only
 
@@ -587,7 +587,7 @@ def test_messages_arriving_without_end_do_not_hold_wait_past_its_time(made, monk
     monkeypatch.setattr(made.system.own, "PeekMessageW", endless)
     start = time.monotonic()
     made.wait(0.1)
-    assert time.monotonic() - start < 1.0
+    assert time.monotonic() - start < 5  # held by the messages, it would never return
 
 
 def test_no_error_crosses_back_through_windows_from_the_window_procedure(made, monkeypatch):
@@ -612,7 +612,7 @@ def test_no_error_crosses_back_through_windows_from_the_window_procedure(made, m
 
 def test_wait_puts_back_a_quit_it_did_not_ask_for(made):
     made.system.own.queue.append((0, overlay.WM_QUIT, 3, 0))
-    made.wait(1.0)
+    made.wait(10.0)
     assert made.system.own.quit_put_back == 3 and made.calls.named("DispatchMessageW") == []
 
 
@@ -623,8 +623,8 @@ def test_wait_returns_early_once_a_drag_move_was_handled_and_smooth_has_passed(m
     made._procedure(made.controls_window, mouse.WM_LBUTTONDOWN, 1, _lparam(30, 20))
     made._procedure(made.controls_window, mouse.WM_MOUSEMOVE, 1, 0)
     start = time.monotonic()
-    made.wait(2.0)
-    assert time.monotonic() - start < 1.0 and not made._drag.moved
+    made.wait(10.0)
+    assert time.monotonic() - start < 5 and not made._drag.moved
 
 
 def test_close_twice_destroys_both_windows_once_and_frees_everything(made):

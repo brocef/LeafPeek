@@ -8,9 +8,12 @@ import ntpath
 import os
 import posixpath
 import shutil
+import socketserver
 import sqlite3
 import tempfile
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import cv2
@@ -18,6 +21,7 @@ import numpy as np
 import pytest
 
 import conftest
+import waiting
 from leafpeek.frames import data, keeping
 
 
@@ -149,7 +153,8 @@ def test_a_debug_picture_saved_on_a_thread_into_a_protected_folder_is_refused(pr
     monkeypatch.setenv("LEAFPEEK_DATA", str(protected))
     frame = make_frame()
     refusals = len(conftest.REFUSED)
-    diagnostics.save_picture(Observation(frame.time, frame.window, frame.pixels, None), {"exp_text": "covered"}).join(5)
+    waiting.held(diagnostics.save_picture(Observation(frame.time, frame.window, frame.pixels, None), {"exp_text": "covered"}), 10,
+                 "the picture's thread ended")
     assert not (protected / "debug").exists()
     assert any(str(protected) in refusal for refusal in conftest.REFUSED[refusals:])
 
@@ -183,9 +188,10 @@ import os, threading, time
 from pathlib import Path
 from leafpeek.frames import keeping
 
-def delete_later(wait):
+def delete_later():
+    # A thread that asks the guard to delete the target's folder, and ends. Its refusal is noted while the test, or the
+    # session, is still being checked: the checks join every thread first.
     def run():
-        time.sleep(wait)
         recordings = Path(os.environ["GUARD_TARGET"]) / "recordings"
         try:
             keeping._change("delete folder", recordings, next(recordings.iterdir()).name)
@@ -200,10 +206,10 @@ def delete_later(wait):
 def test_a_thread_s_refusal_fails_its_own_test(pytester, monkeypatch, target):
     result = _inner(pytester, monkeypatch, DELETE_LATER + """
 def test_one():
-    delete_later(0.3)
+    delete_later()
 
 def test_two():
-    time.sleep(1)
+    pass
 """)
     assert result.ret != 0
     errors = [line for line in result.outlines if line.startswith("ERROR")]
@@ -215,11 +221,12 @@ def test_two():
 
 def test_a_thread_still_running_after_its_test_fails_that_test(pytester, monkeypatch):
     result = _inner(pytester, monkeypatch, """
-import threading, time
+import threading
+from conftest import RELEASE
 
 def test_slow():
-    threading.Thread(target=time.sleep, args=(2,), name="slow helper").start()
-""", settings="\nTEST_THREAD_WAIT = 0.2\n")
+    threading.Thread(target=RELEASE.wait, name="slow helper").start()  # runs until every check is done
+""", settings=WITH_RELEASE + "\nTEST_THREAD_WAIT = 0.2\nSESSION_THREAD_WAIT = 0.2\n")
     assert result.ret != 0
     assert "slow helper" in result.stdout.str() and "was still running" in result.stdout.str()
 
@@ -255,7 +262,6 @@ def test_a_late_thread_fails_the_run(pytester, monkeypatch, target, write_target
 import conftest, os
 conftest.EXTRA.append(os.environ["GUARD_WRITE_TARGET"])  # protected for this inner run
 """ + _late("""
-        time.sleep(0.3)
         recordings = Path(os.environ["GUARD_TARGET"]) / "recordings"
         try:
             keeping._change("delete folder", recordings, next(recordings.iterdir()).name)
@@ -275,17 +281,295 @@ conftest.EXTRA.append(os.environ["GUARD_WRITE_TARGET"])  # protected for this in
 
 
 def test_a_thread_still_running_at_the_end_fails_the_run(pytester, monkeypatch):
-    result = _inner(pytester, monkeypatch, _late("        time.sleep(3)\n"), settings="\nSESSION_THREAD_WAIT = 0.3\n")
+    result = _inner(pytester, monkeypatch, "from conftest import RELEASE\n" + _late("        RELEASE.wait()  # runs until every check is done\n"),
+                    settings=WITH_RELEASE + "\nSESSION_THREAD_WAIT = 0.3\n")
     assert result.ret == 1
     assert "late helper" in result.stdout.str()
 
 
 def test_a_clean_inner_run_exits_0(pytester, monkeypatch):
-    result = _inner(pytester, monkeypatch, _late("        time.sleep(0.1)\n") + """
+    result = _inner(pytester, monkeypatch, _late("        pass\n") + """
 def test_with_a_quick_thread():
     threading.Thread(target=lambda: None).start()
 """)
     assert result.ret == 0, result.stdout.str()
+
+
+# The same checks with workers (the test speed-up item, spec D2 and acceptance criterion 5). Each inner run below gets `-n 2`
+# through PYTEST_ADDOPTS, so `_inner` stays as it is. Its threads wait on RELEASE, which `pytest_unconfigure` sets after every
+# check has run, instead of a number of seconds.
+
+WITH_RELEASE = """
+import threading
+RELEASE = threading.Event()  # set once every check has run: a thread waiting on it outlives them all
+
+def pytest_unconfigure(config):
+    RELEASE.set()
+"""
+
+
+@pytest.fixture
+def two_workers(monkeypatch):
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-n 2")
+
+
+REFUSE_WHEN = """
+import os, threading
+from pathlib import Path
+from leafpeek.frames import keeping
+
+def refuse(when=None):
+    \"\"\"A thread that asks the guard to delete the target's folder once `when` is set (at once with none), and ends.\"\"\"
+    def run():
+        if when is not None:
+            assert when.wait(10), "the test never let the thread go on"
+        recordings = Path(os.environ["GUARD_TARGET"]) / "recordings"
+        try:
+            keeping._change("delete folder", recordings, next(recordings.iterdir()).name)
+        except BaseException:
+            pass  # the thread ends quietly; the guard has noted the refusal
+    thread = threading.Thread(target=run)
+    thread.start()
+    return thread
+"""
+
+
+def test_in_a_worker_a_thread_s_refusal_fails_its_own_test(pytester, monkeypatch, target, two_workers):
+    result = _inner(pytester, monkeypatch, REFUSE_WHEN + """
+import pytest
+
+@pytest.fixture
+def ended():
+    done = threading.Event()
+    yield done
+    done.set()  # the test's body has ended; the check after it has not run yet
+
+def test_one(ended):
+    refuse(ended)
+
+def test_two():
+    pass
+""")
+    assert result.ret != 0
+    errors = [line for line in result.outlines if line.startswith("ERROR")]
+    assert any("test_inner.py::test_one" in line for line in errors), result.outlines
+    assert not any("test_two" in line for line in errors), result.outlines
+    assert result.parseoutcomes()["passed"] == 2
+    assert target.is_dir()
+
+
+def test_in_a_worker_a_thread_still_running_after_its_test_fails_that_test(pytester, monkeypatch, two_workers):
+    result = _inner(pytester, monkeypatch, """
+import threading, conftest
+
+def test_slow():
+    threading.Thread(target=conftest.RELEASE.wait, name="slow helper").start()
+""", settings=WITH_RELEASE + "\nTEST_THREAD_WAIT = 0.2\nSESSION_THREAD_WAIT = 0.2\n")
+    assert result.ret != 0
+    assert "slow helper" in result.stdout.str() and "was still running" in result.stdout.str()
+
+
+def test_in_a_worker_a_late_refusal_fails_the_run(pytester, monkeypatch, target, two_workers):
+    result = _inner(pytester, monkeypatch, REFUSE_WHEN + """
+import pytest
+
+@pytest.fixture(scope="session")
+def late():
+    yield
+    refuse()
+
+def test_uses_it(late):
+    pass
+""")
+    assert result.ret == 1, result.stdout.str()
+    assert result.parseoutcomes()["passed"] == 1
+    assert "after their tests ended" in result.stdout.str() and str(target) in result.stdout.str()
+    assert target.is_dir()
+
+
+@pytest.mark.parametrize("workers", ["0", "2"])
+def test_a_late_refusal_fails_a_run_that_collected_no_test(pytester, monkeypatch, write_target, workers):
+    """Its status would be 5, which tools/test.py takes as passing when its other pass ran something."""
+    monkeypatch.setenv("PYTEST_ADDOPTS", f"-n {workers} -k no_such_test")
+    result = _inner(pytester, monkeypatch, """
+import conftest, os, threading
+from pathlib import Path
+
+conftest.EXTRA.append(os.environ["GUARD_WRITE_TARGET"])  # protected for this inner run
+
+def write():
+    try:
+        open(Path(os.environ["GUARD_WRITE_TARGET"]) / "late.txt", "w").close()
+    except BaseException:
+        pass  # the thread ends quietly; the guard has noted the refusal
+
+threading.Thread(target=write).start()  # as the file is read, before any test
+
+def test_left_out():
+    pass
+""")
+    output = result.stdout.str()
+    assert "after their tests ended" in output and str(write_target / "late.txt") in output
+    assert result.ret == 1, output
+    assert list(write_target.iterdir()) == []
+
+
+def test_in_a_worker_a_thread_still_running_at_the_end_fails_the_run(pytester, monkeypatch, two_workers):
+    result = _inner(pytester, monkeypatch, """
+import threading, conftest, pytest
+
+@pytest.fixture(scope="session")
+def late():
+    yield
+    threading.Thread(target=conftest.RELEASE.wait, name="late helper").start()
+
+def test_uses_it(late):
+    pass
+""", settings=WITH_RELEASE + "\nSESSION_THREAD_WAIT = 0.2\n")
+    assert result.ret == 1, result.stdout.str()
+    assert "late helper" in result.stdout.str()
+
+
+def test_a_worker_that_crashes_after_its_last_test_fails_the_run(pytester, monkeypatch, two_workers):
+    """Spec D2, detail 2. xdist counts a worker's crash after its last test against that test; the controller also names the
+    worker and the error xdist gives it, and fails the run itself, so that a crash fails the run even where xdist names no
+    test."""
+    result = _inner(pytester, monkeypatch, """
+import os, pytest
+
+@pytest.fixture(scope="session")
+def crash_at_the_end():
+    yield
+    os._exit(3)
+
+def test_uses_it(crash_at_the_end):
+    pass
+""")
+    assert result.ret == 1, result.stdout.str()
+    assert "ended without finishing" in result.stdout.str()
+
+
+TIMED = """
+import pytest
+
+@pytest.mark.timing
+def test_timed():
+    pass
+
+def test_plain():
+    pass
+"""
+TIMING_MARKER = """
+def pytest_configure(config):
+    config.addinivalue_line("markers", "timing: a timing test")
+"""
+
+
+@pytest.mark.parametrize("asked, ran, left_out", [
+    ("-n 2", {"passed": 1}, True),  # with workers: left out (the workers leave it out, so the summary counts no "deselected"), and the line says so
+    ("-n 2 test_inner.py::test_timed", {"passed": 1}, False),  # named on the command line: never left out
+    ("-n 0", {"passed": 2}, False),  # without workers: run with the others
+])
+def test_timing_tests_are_left_out_only_of_a_run_with_workers(pytester, monkeypatch, asked, ran, left_out):
+    """Spec D3 and acceptance criterion 6."""
+    monkeypatch.setenv("PYTEST_ADDOPTS", asked)
+    result = _inner(pytester, monkeypatch, TIMED, settings=TIMING_MARKER)
+    assert result.ret == 0, result.stdout.str()
+    assert result.parseoutcomes() == ran, result.stdout.str()
+    assert ("1 timing tests were left out of this run with workers" in result.stdout.str()) == left_out
+
+
+@pytest.mark.parametrize("processors, arguments, live, expected", [
+    (18, ["tests"], False, 7),  # the bound: (18 - 4) // 2, which leaves 4 logical processors free with two runs at once
+    (8, ["tests"], False, 2),
+    (7, ["tests"], False, 0),  # a bound of 1 or less: one process
+    (6, ["tests"], False, 0),
+    (None, ["tests"], False, 0),  # the number of processors unknown
+    (18, [], False, 7),  # no path (only -k or -m): the bound
+    (18, ["tests/test_a.py::test_one"], False, 0),  # one or two single tests: one process
+    (18, ["tests/test_a.py::test_one", "tests/test_b.py::test_two[1]"], False, 0),
+    (18, ["tests/test_a.py::test_one", "tests/test_a.py::test_two", "tests/test_a.py::test_three"], False, 4),  # one file
+    (18, ["tests/test_a.py"], False, 4),  # files only: at most 4 for each
+    (18, ["tests/test_a.py", "tests/test_b.py::test_two"], False, 7),  # two files: 8, then the bound
+    (8, ["tests/test_a.py"], False, 2),  # the bound comes first
+    (18, ["tests/test_a.py", "tests"], False, 7),  # a folder anywhere: the bound alone
+    (18, ["tests"], True, 0),  # LEAFPEEK_LIVE set
+    (18, ["tests/platform_contract"], False, 0),  # a path inside the live tests
+    (18, ["tests/platform_contract/test_capture.py::test_one", "tests/test_a.py"], False, 0),
+])
+def test_the_worker_count_follows_its_rules(processors, arguments, live, expected, monkeypatch):
+    """Spec D1 and acceptance criterion 7, with given numbers: the bound and the other rules, without the measured count."""
+    monkeypatch.setattr(conftest, "CHOSEN", None)
+    assert conftest.worker_count(processors, arguments, live) == expected
+
+
+@pytest.mark.parametrize("processors, arguments, live, expected", [
+    (18, ["tests"], False, 7),  # the bound is 7 too
+    (64, ["tests"], False, 7),  # the bound is 30
+    (16, ["tests"], False, 6),  # the bound is lower
+    (8, ["tests"], False, 2),  # the bound is lower
+    (7, ["tests"], False, 0),
+    (18, ["tests/test_a.py"], False, 4),  # the limit for one file is lower
+    (18, ["tests/test_a.py", "tests/test_b.py"], False, 7),
+    (18, ["tests/test_a.py::test_one"], False, 0),
+    (18, ["tests"], True, 0),
+])
+def test_the_measured_worker_count_is_never_passed(processors, arguments, live, expected):
+    """Spec D1: the count chosen from the measurements (7), or less where another rule gives less."""
+    assert conftest.worker_count(processors, arguments, live) == expected
+
+
+TIMED_IN_ONE_PROCESS = """
+import os
+import pytest
+
+@pytest.mark.timing
+def test_timed():
+    assert os.environ.get("PYTEST_XDIST_WORKER") is None  # in the run's own process, not a worker
+
+def test_plain():
+    assert os.environ.get("PYTEST_XDIST_WORKER") is None
+"""
+
+
+def test_a_run_whose_count_is_0_runs_in_one_process_with_its_timing_tests(pytester, monkeypatch):
+    """Acceptance criterion 7: with `-n auto` and `--dist worksteal`, a hook answering 0 (here for LEAFPEEK_LIVE) gives one
+    process, and the timing test runs."""
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-n auto --dist worksteal")
+    monkeypatch.setenv("LEAFPEEK_LIVE", "1")
+    monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)  # set when this test itself runs in a worker
+    result = _inner(pytester, monkeypatch, TIMED_IN_ONE_PROCESS, settings=TIMING_MARKER)
+    assert result.ret == 0, result.stdout.str()
+    assert result.parseoutcomes() == {"passed": 2}, result.stdout.str()
+    assert "left out" not in result.stdout.str()
+
+
+MISSES = """
+import threading
+import conftest
+
+def test_misses():
+    # what tests/waiting.py's held does when its limit is reached, on a thread of the test's own
+    def wait():
+        conftest.MISSED.append("the stand-in's call never came")
+        raise conftest.WaitMissed("the stand-in's call never came")
+    thread = threading.Thread(target=wait)
+    thread.start()
+    assert thread.join(10) is None and not thread.is_alive()
+
+def test_after():
+    pass
+"""
+
+
+@pytest.mark.parametrize("workers", ["-n 0", "-n 2"])
+def test_a_test_during_which_a_wait_is_missed_fails(pytester, monkeypatch, workers):
+    """Acceptance criterion 4: a missed `held` wait, even on another thread, fails the test it happened in, and only that one."""
+    monkeypatch.setenv("PYTEST_ADDOPTS", workers)
+    result = _inner(pytester, monkeypatch, MISSES)
+    assert result.ret == 1, result.stdout.str()
+    assert result.parseoutcomes().get("passed") == 2 and result.parseoutcomes().get("errors") == 1, result.stdout.str()
+    result.stdout.fnmatch_lines(["*ERROR at teardown of test_misses*", "*a wait reached its limit: the stand-in's call never came*"])
 
 
 @pytest.mark.skipif(os.name == "nt", reason="on Windows conftest chooses a folder outside the home folder instead")
@@ -303,17 +587,18 @@ def test_a_thread_started_outside_threading_does_not_break_the_checks(pytester, 
     # system's screen capture could be one) gets a stand-in Thread object, a "dummy thread", when it asks for
     # threading.current_thread(). A dummy thread cannot be joined, so the checks must pass over it, after a test and at the end.
     result = _inner(pytester, monkeypatch, """
-import _thread, threading, time
+import _thread, threading
 import pytest
+from conftest import RELEASE
 
 def outside_thread():
     asked = threading.Event()
     def run():
         threading.current_thread()  # makes the dummy thread
         asked.set()
-        time.sleep(0.5)  # still running when the test, or the session, ends
+        RELEASE.wait()  # still running when the test, or the session, ends
     _thread.start_new_thread(run, ())
-    asked.wait(5)
+    assert asked.wait(10)
 
 @pytest.fixture(scope="session")
 def at_the_end():
@@ -322,7 +607,7 @@ def at_the_end():
 
 def test_it(at_the_end):
     outside_thread()
-""")
+""", settings=WITH_RELEASE)
     assert result.ret == 0, result.stdout.str()
     assert result.parseoutcomes() == {"passed": 1}, result.stdout.str()
 
@@ -405,3 +690,28 @@ def test_a_write_through_a_volume_or_globalroot_spelling_of_a_protected_folder_i
         with pytest.raises(conftest.OwnerDataTouched):
             open(target, "w", encoding="utf-8")
     assert not (protected / "x.txt").exists()
+
+
+@pytest.mark.parametrize("given, used", [({}, conftest.STOP_LOOK), ({"poll_interval": 0.3}, 0.3)])
+def test_a_server_looks_for_its_stop_often_unless_told_otherwise(monkeypatch, given, used):
+    """conftest's STOP_LOOK reaches a server of the kind LeafPeek starts, and leaves alone an interval the caller gives."""
+    assert conftest.STOP_LOOK < 0.1
+    waits, looked = [], threading.Event()
+
+    class Recording(socketserver._ServerSelector):  # what `serve_forever` waits with
+        def select(self, timeout=None):
+            waits.append(timeout)
+            looked.set()
+            return super().select(timeout)
+
+    monkeypatch.setattr(socketserver, "_ServerSelector", Recording)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+    serving = threading.Thread(target=server.serve_forever, kwargs=given)
+    serving.start()
+    try:
+        assert looked.wait(10), "the server did not begin to serve"
+    finally:
+        server.shutdown()
+        server.server_close()
+        waiting.held(serving, 10, "the server's thread ended")
+    assert set(waits) == {used}

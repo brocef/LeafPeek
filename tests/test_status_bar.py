@@ -277,16 +277,30 @@ def test_a_third_level_tile_is_not_ignored():
     assert analyse(pixels, [EXTENSION])["level"].value is None
 
 
+def _fastest(read, times=5):
+    """The fastest of `times` runs of `read`, in seconds."""
+    fastest = float("inf")
+    for _ in range(times):
+        start = time.perf_counter()
+        read()
+        fastest = min(fastest, time.perf_counter() - start)
+    return fastest
+
+
+@pytest.mark.timing
 def test_a_name_of_identical_letters_is_refused_quickly():
+    """Each reading is timed on its own, as the fastest of five, after one unmeasured reading of another name (which loads
+    the letters), so that a busy machine does not fail it by chance."""
+    warm = frame_with("level-41").pixels.copy()
+    write(warm, "name", "names", "lIlIlIlIlIlI", start=4)
+    analyse(warm, [EXTENSION])
     pixels = frame_with("level-41").pixels.copy()
     write(pixels, "name", "names", "IlIlIlIlIlIl", start=4)
-    start = time.perf_counter()
     assert analyse(pixels, [EXTENSION])["character_name"].reason == "ambiguous"
-    assert time.perf_counter() - start < 0.05
+    assert _fastest(lambda: analyse(pixels, [EXTENSION])) < 0.05
     write(pixels, "name", "names", "IlIlIlIlIlIl", start=4)[5, 100] = 255  # a stray mark after the name
-    start = time.perf_counter()
     assert analyse(pixels, [EXTENSION])["character_name"].value is None
-    assert time.perf_counter() - start < 0.05
+    assert _fastest(lambda: analyse(pixels, [EXTENSION])) < 0.05
 
 
 def test_another_extension_is_read_alongside_the_status_bar():

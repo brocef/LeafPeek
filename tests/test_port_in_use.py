@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
+import waiting
 from leafpeek import platform
 from leafpeek.host import quiet_server
 from leafpeek.tools import browser_app, browser_check, browser_share, run
@@ -88,6 +89,9 @@ def test_a_program_on_this_computer_s_own_address_stops_a_start_on_all_addresses
 
 
 def free_port():
+    """A port free a moment ago. The two tests that use it need a port other than 0, since the check is skipped for port 0. The
+    one on criterion 3 binds nothing (the check refuses first); the one "as on Windows" binds it at once, and another test
+    worker taking the same port within that moment is the only way it could fail."""
     with socket.socket() as one:
         one.bind(("127.0.0.1", 0))
         return one.getsockname()[1]
@@ -200,5 +204,4 @@ def test_a_leafpeek_server_that_is_asked_ends_that_connection_at_once():
     finally:
         first.shutdown()
         first.server_close()
-    serving.join(5)
-    assert not serving.is_alive()
+    waiting.held(serving, 5, "the server's thread ended once it was shut down")

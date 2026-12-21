@@ -253,7 +253,7 @@ def test_a_look_change_needs_no_node_and_no_rebuild(tmp_path):
             assert "--canopy: #102030;" in answer.read().decode("utf-8")
     finally:
         child.stdin.close()
-        child.wait(timeout=30)
+        assert child.wait(timeout=30) == 0, "the server program ended cleanly once its input closed"
 
 
 # Criterion 11: the build's size, and the package taking all of it.

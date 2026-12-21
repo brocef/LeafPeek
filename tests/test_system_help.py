@@ -12,7 +12,7 @@ from system_help import alive, unwritable
 
 
 def test_alive_is_true_for_a_running_program_and_false_once_it_has_ended():
-    program = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    program = subprocess.Popen([sys.executable, "-c", "import threading; threading.Event().wait()"])  # runs until killed
     try:
         assert alive(program.pid)
     finally:

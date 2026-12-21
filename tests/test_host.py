@@ -18,10 +18,11 @@ import cv2
 import numpy as np
 import pytest
 
+import waiting
 import leafpeek
 from leafpeek import look
 from fakes import FakeClock, FakeGame, fake_platform
-from test_web_page import refused_before_the_body
+from test_web_page import refused_before_the_body, view_made_for
 from leafpeek.engine.inputs import Observation, PushInput
 from leafpeek.engine.loop import FAILING, StateView
 from leafpeek.engine.state import Accepted
@@ -190,10 +191,8 @@ def test_cards_do_not_cover_one_another_or_the_status_bar_at_any_text_size(scale
 
 
 def until(true, seconds=15.0):
-    end = time.monotonic() + seconds
-    while not true():
-        assert time.monotonic() < end, "it did not happen"
-        time.sleep(0.05)
+    waiting.until(true, seconds, "the host's view, or a file it writes, reached the state waited for (it signals no event a test"
+                  " could wait on instead)")
 
 
 def tracker(host):
@@ -214,13 +213,13 @@ def test_a_host_without_an_overlay_or_a_game(tmp_path, monkeypatch):
 
     def ready():
         inputs[0].submit(png)
-        return "exp" in one.engine.state.snapshot() and buttons(tracker(one)) == buttons(tracker(two)) == ["Start session"]
+        return "exp" in one.engine.state.snapshot() and buttons(tracker(one)) == buttons(tracker(two)) == ["Start session"] \
+            and any("244913 75.53%" == s.get("text") for s in one.view()["plugins"][0]["shapes"])  # the debugger's
 
     try:
         one.start()
         two.start()
-        until(ready)
-        until(lambda: any("244913 75.53%" == s.get("text") for s in one.view()["plugins"][0]["shapes"]))  # the debugger's
+        until(ready)  # all of it while pictures come: 3 seconds without one count as the game lost
         assert one.view()["picture"] == (1366, 768) and one.view()["status_bar"] and two.view()["picture"] is None
         one.send({"type": "click", "plugin": "progression_tracker", "id": "Start session"})
         until(lambda: buttons(tracker(one)) == ["Pause", "End"])
@@ -457,13 +456,13 @@ def test_a_picture_that_was_unpacked_too_late_is_dropped(monkeypatch):
     def imdecode(data, how):
         if bytes(data) == old:
             started.set()
-            slow.wait(5)
+            waiting.held(slow, 30, "slow was set")
         return unpack(data, how)
 
     monkeypatch.setattr(cv2, "imdecode", imdecode)
     late = threading.Thread(target=frames.submit, args=(old,))
     late.start()
-    started.wait(5)
+    assert started.wait(10), "started was not set in time"
     frames.submit(new)
     slow.set()
     late.join()
@@ -482,10 +481,12 @@ def test_a_flood_of_clicks_does_not_keep_a_plugin_from_saving(tmp_path):
     finally:
         before = time.monotonic()
         host.stop()
-    assert time.monotonic() - before < 2 and (tmp_path / "plugin-data/progression_tracker/current.json").exists()
+    from leafpeek.host import host as hosting
+    # It did not wait out STOP_WAIT working through the clicks before the plugins saved.
+    assert time.monotonic() - before < hosting.STOP_WAIT / 2 and (tmp_path / "plugin-data/progression_tracker/current.json").exists()
 
 
-def test_the_example_web_page(tmp_path):
+def test_the_example_web_page(tmp_path, monkeypatch):
     serve = runpy.run_path(str(Path(__file__).parent.parent / "examples/web_page.py"))["serve"]
     host = leafpeek.Host(PushInput(), tmp_path)
     host.start()
@@ -503,7 +504,9 @@ def test_the_example_web_page(tmp_path):
     try:
         until(lambda: buttons(tracker(host)))
         assert ask("/")[1] == (Path(web_page.__file__).with_name("web") / "app" / "index.html").read_bytes()
-        assert ask("/plugins/progression_tracker")[0] == 404 and json.loads(ask("/view")[1]) == json.loads(json.dumps(host.view()))
+        assert ask("/plugins/progression_tracker")[0] == 404
+        (status, body), view = view_made_for(host, monkeypatch, lambda: ask("/view"))
+        assert status == 200 and json.loads(body) == view and view["plugins"]
         assert [ask(p)[0] for p in ("/plugins/nobody", "/plugins/../../plugin.yaml", "/x")] == [404] * 3
         page = f"127.0.0.1:{server.server_port}"  # the refused posts send no body: it would race the server's close
         assert refused_before_the_body(page, "/send", page, None, len(click)) \
@@ -698,7 +701,7 @@ def test_stop_waits_for_a_stuck_step_only_so_long(tmp_path, monkeypatch, caplog)
 
     def step(now):
         stuck.set()
-        release.wait(30)
+        waiting.held(release, 30, "release was set")
 
     monkeypatch.setattr(host, "_step", step)
     host.start()
@@ -706,7 +709,9 @@ def test_stop_waits_for_a_stuck_step_only_so_long(tmp_path, monkeypatch, caplog)
         assert stuck.wait(10)
         started = time.monotonic()
         host.stop()
-        assert time.monotonic() - started < 4  # 0.5 s, then the plugins' 2 seconds to save at most
+        # It did not wait for the step, held for 30 seconds: 0.5 s (STOP_WAIT above), then the plugins' 2 seconds to save at most.
+        # 8 s leaves a busy computer room, and still fails when one of these limits grows to many seconds.
+        assert time.monotonic() - started < 8
         assert "the host's own thread was still busy 0.5 seconds after it was asked to stop; stopping anyway" in caplog.text
     finally:
         release.set()
@@ -727,7 +732,7 @@ def test_a_step_released_after_the_plugins_were_closed_starts_and_ends_nothing(t
         started = [p for p in host._plugins.all if p.on]
         if started and all(p._process for p in started) and not held.is_set():  # every plugin running: hold this step
             held.set()
-            release.wait(30)
+            waiting.held(release, 30, "release was set")
             real(time.monotonic())
             done.set()
             return

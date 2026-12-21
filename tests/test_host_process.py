@@ -15,6 +15,8 @@ from queue import Empty, Queue
 
 import cv2
 import pytest
+
+import waiting
 import yaml
 from test_status_bar import frame_with
 
@@ -24,10 +26,10 @@ from leafpeek.host import process as host_process
 from leafpeek.host.process import message, read_message
 
 
-def start(folder, stderr=subprocess.DEVNULL, more=()):
+def start(folder, stderr=subprocess.DEVNULL, more=(), program=("-m", "leafpeek")):
     """host-process, started as a program that can be asked to stop (Ctrl+Break on Windows, SIGTERM on POSIX)."""
     environment = {**os.environ, "LEAFPEEK_DATA": str(folder / "data")}
-    return platform.processes().start([sys.executable, "-m", "leafpeek", "host-process", str(folder / "player"), *more],
+    return platform.processes().start([sys.executable, *program, "host-process", str(folder / "player"), *more],
                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, env=environment, stoppable=True)
 
 
@@ -161,9 +163,19 @@ def test_input_that_cannot_be_answered_is_refused_and_it_goes_on(tmp_path):
         end(running.program)
 
 
+# `python -m leafpeek` (leafpeek/__main__.py), with the view written again every 0.2 s instead of every 2
+SOONER = """
+from leafpeek.cli import limit_threads, main
+limit_threads(["host-process"])  # before NumPy is imported, as `main` does
+from leafpeek.host import process
+process.KEEP_ALIVE = 0.2
+raise SystemExit(main())
+"""
+
+
 def test_it_ends_with_2_when_nobody_reads_its_output(tmp_path):
     """Even while its view does not change and its input stays open: the view is written again every KEEP_ALIVE seconds."""
-    program = start(tmp_path)
+    program = start(tmp_path, program=("-c", SOONER))
     try:
         repeated = []
 
@@ -180,7 +192,7 @@ def test_it_ends_with_2_when_nobody_reads_its_output(tmp_path):
         # test rather than hold it up; ending the program in `finally` ends the thread's read.
         watcher = threading.Thread(target=watch, daemon=True)
         watcher.start()
-        watcher.join(30)
+        waiting.held(watcher, 30, "watcher ended")
         assert repeated, "the same view did not come twice within 30 s"
         program.stdout.close()
         assert program.wait(10) == 2  # while its input is still open
@@ -229,6 +241,9 @@ def test_a_request_to_stop_while_a_picture_is_being_handled_still_saves(tmp_path
 
 
 def test_a_request_to_stop_while_stopping_does_not_cut_it_short(tmp_path):
+    """The delays place the request at different moments of a stop already under way (the input closed). Nothing outside the
+    program signals each stage of its stopping, so the sweep of real delays stays (a named exception in
+    tests/test_no_fixed_sleeps.py): 0.77 s in all."""
     for delay in (0, 0.02, 0.05, 0.1, 0.2, 0.4):
         running = Running(tmp_path / str(delay))
         try:
@@ -313,29 +328,34 @@ def _pipe_with(*messages):
 
 
 class _Collected:
-    def __init__(self):
-        self.data = bytearray()
+    """An output that keeps what is written. With `views`, `enough` is set once that many views have been written."""
+
+    def __init__(self, views=None):
+        self.data, self.views, self.enough = bytearray(), views, threading.Event()
 
     def write(self, data):
         self.data += bytes(data)
+        if self.views is not None and self.data.count(b"V{") >= self.views:
+            self.enough.set()
         return len(data)
 
     def flush(self):
         pass
 
 
-def test_the_view_is_written_again_when_it_has_not_changed():
-    out, (source, writing) = _Collected(), _pipe_with()
+def test_the_view_is_written_again_when_it_has_not_changed(monkeypatch):
+    """The view never changes, so the second view written is the keep-alive; KEEP_ALIVE is lowered so it comes soon."""
+    monkeypatch.setattr(host_process, "KEEP_ALIVE", 0.2)
+    out, (source, writing) = _Collected(views=2), _pipe_with()
     process = host_process.Process(_StillHost(), PushInput(), out)
     result = []
     thread = threading.Thread(target=lambda: result.append(process.run(source)))
     thread.start()
     try:
-        time.sleep(host_process.KEEP_ALIVE + 1)
-        assert out.data.count(b"V{") >= 2  # the first view, and the same again within KEEP_ALIVE + 1 seconds
+        assert out.enough.wait(10), "the same view was not written a second time"
     finally:
         process.stop_asked()
-        thread.join(10)
+        waiting.held(thread, 10, "thread ended")
         os.close(writing)
         source.close()
     assert result == [130]
@@ -350,7 +370,7 @@ def test_a_message_still_being_handled_after_the_wait_is_left_with_a_warning(mon
 
     def stuck(kind, content):
         handling.set()
-        release.wait(10)
+        waiting.held(release, 30, "release was set")
 
     monkeypatch.setattr(process, "handle", stuck)
     result = []
@@ -360,8 +380,9 @@ def test_a_message_still_being_handled_after_the_wait_is_left_with_a_warning(mon
         assert handling.wait(10)
         started = time.monotonic()
         process.stop_asked()
-        thread.join(10)
-        assert result == [130] and time.monotonic() - started < host_process.HANDLING_WAIT + 1
+        waiting.held(thread, 10, "thread ended")
+        # Less than the 5 s it waits outside the tests, and far less than the 30 s for which the message is held.
+        assert result == [130] and time.monotonic() - started < host_process.HANDLING_WAIT + 4
         assert [r.getMessage() for r in caplog.records] == ["a message was still being handled after 0.5 seconds; stopping anyway"]
     finally:
         release.set()
@@ -391,12 +412,20 @@ def test_a_closed_string_is_left_by_its_quote_even_after_an_escaped_backslash():
     assert host_process.parse(b'["\\\\", [1]]') == ["\\", [1]]
 
 
+@pytest.mark.timing
 def test_a_long_unclosed_string_of_escaped_quotes_is_checked_in_linear_time():
-    """Review round 1, fix 6: the check runs before json.loads on every message, so it may never take long."""
-    started = time.monotonic()
+    """Review round 1, fix 6: the check runs before json.loads on every message, so it may never take long. The fastest of
+    five checks after one unmeasured one, so that a busy machine does not fail it."""
+    message = b'["' + b'\\"' * 200_000
     with pytest.raises(ValueError):
-        host_process.parse(b'["' + b'\\"' * 200_000)
-    assert time.monotonic() - started < 2
+        host_process.parse(message)
+    fastest = float("inf")
+    for _ in range(5):
+        started = time.perf_counter()
+        with pytest.raises(ValueError):
+            host_process.parse(message)
+        fastest = min(fastest, time.perf_counter() - started)
+    assert fastest < 2
 
 
 def test_a_stop_request_takes_no_lock():
@@ -406,6 +435,5 @@ def test_a_stop_request_takes_no_lock():
     with process._ended._cond:
         asking = threading.Thread(target=process.stop_asked, daemon=True)
         asking.start()
-        asking.join(2)
-        assert not asking.is_alive()
+        waiting.held(asking, 10, "stop_asked returned while the Event's lock was held")
     assert process.signalled

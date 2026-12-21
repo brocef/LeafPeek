@@ -13,6 +13,7 @@ from dataclasses import replace
 
 import pytest
 
+import waiting
 import leafpeek
 from fakes import FakeGame, FakeStopRequests, fake_platform
 from leafpeek import desktop
@@ -76,10 +77,8 @@ class Started:
 
 
 def wait_for_openers():
-    end = time.monotonic() + 5
-    while any(t.name == desktop.THREAD for t in threading.enumerate()):
-        assert time.monotonic() < end, "the waiting thread did not end"
-        time.sleep(0.01)
+    waiting.until(lambda: not any(t.name == desktop.THREAD for t in threading.enumerate()), 5,
+                  "the thread waiting for the opened program ended (it is started by the code under test, which keeps no hold on it)")
 
 
 @pytest.fixture
@@ -117,7 +116,7 @@ def test_shut_down_from_the_window_stops_the_host_once_and_changes_no_plugin_s_s
             last_button(self.shapes()).press()
             assert last_button(self.shapes()).text == "Click again to shut down"
             last_button(self.shapes()).press()
-            end = time.monotonic() + 5
+            end = time.monotonic() + 10
             while not until():
                 assert time.monotonic() < end, "the button did not end the loop"
                 self.shapes()
@@ -152,7 +151,7 @@ def remote(tmp_path, steps, views_done):
 
     def views():
         yield line
-        views_done.wait(10)
+        waiting.held(views_done, 10, "views_done was set")
 
     canvas, out = Scripted(steps), io.StringIO()
     return Connected(views(), out, replace(fake_platform(FakeGame()), overlay=lambda: canvas)), out

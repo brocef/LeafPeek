@@ -408,38 +408,40 @@ def test_a_count_whose_next_digit_the_hand_hides_is_never_read_short(browser):
 
 # Counts whose last digit is a 1, 2, 4 or 7: with the hand over that digit's lower stroke, little or none of its fill shows
 # (a review's sweep over one slot found them read short, 17 as 1, 44 as 4, 554 as 55)
-@each_way
-def test_a_count_is_never_read_short_wherever_the_hand_is_over_its_slot(browser):
+# One case for each count and each way, so that a run with workers spreads them out.
+@pytest.mark.parametrize("browser, text", [
+    pytest.param(browser, text, id=f"{way}-{text}")
+    for way, browser in zip(["exact", "lined-up", "row-off", "column-off", "both-off"], [False, *STARTS])
+    for text in (("11", "17", "44", "554") if browser else ("11", "14", "17", "41", "42"))])
+def test_a_count_is_never_read_short_wherever_the_hand_is_over_its_slot(browser, text):
     """The open hand at every place, 1 pixel apart, where it overlaps one slot, its shape over the slot given as the reader
     gives it (widened by a pixel in a browser's pictures). At the starts that are off, 3 pixels apart, for the suite's time."""
     from leafpeek import extend
     shown, margin = HAND[..., 3] > 0, 8  # the inventory's background round the slot, for the browser's blur at its edges
-    texts = ("11", "17", "44", "554") if browser else ("11", "14", "17", "41", "42")
     places = range(-31, 32, 3 if browser and browser != LINED_UP else 1)
     token = extend._BROWSER.set(bool(browser))
     try:
-        for text in texts:
-            clean = np.full((32 + 2 * margin, 32 + 2 * margin, 3), 221, np.uint8)
-            write_count(slot := clean[margin:margin + 32, margin:margin + 32], text)
-            slot[slots.DIGITS_TOP + 11:] = PICTURE[slots.DIGITS_TOP + 11:]
-            slot[:slots.DIGITS_TOP - 1] = PICTURE[:slots.DIGITS_TOP - 1]
-            assert slots.count(as_shown(clean, browser)[margin:margin + 32, margin:margin + 32]) == int(text)
-            wrong = []
-            for y in places:
-                for x in places:
-                    pixels = clean.copy()
-                    top, left = margin + y, margin + x
-                    rows, cols = slice(max(top, 0), top + 32), slice(max(left, 0), left + 32)
-                    mask = shown[rows.start - top:rows.start - top + pixels[rows, cols].shape[0], cols.start - left:cols.start - left + pixels[rows, cols].shape[1]]
-                    pixels[rows, cols][mask] = HAND[..., :3][rows.start - top:, cols.start - left:][:mask.shape[0], :mask.shape[1]][mask]
-                    seen = as_shown(pixels, browser)
-                    hand = fakes.pasted(np.zeros((*pixels.shape[:2], 1), bool), np.ones((32, 32, 1), bool), shown, top, left)[..., 0]
-                    if browser:
-                        hand = cv2.dilate(hand.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
-                    got = slots.count(seen[margin:margin + 32, margin:margin + 32], hand=hand[margin:margin + 32, margin:margin + 32])
-                    if got not in (None, int(text)):
-                        wrong.append((x, y, got))
-            assert not wrong, (text, wrong[:10])
+        clean = np.full((32 + 2 * margin, 32 + 2 * margin, 3), 221, np.uint8)
+        write_count(slot := clean[margin:margin + 32, margin:margin + 32], text)
+        slot[slots.DIGITS_TOP + 11:] = PICTURE[slots.DIGITS_TOP + 11:]
+        slot[:slots.DIGITS_TOP - 1] = PICTURE[:slots.DIGITS_TOP - 1]
+        assert slots.count(as_shown(clean, browser)[margin:margin + 32, margin:margin + 32]) == int(text)
+        wrong = []
+        for y in places:
+            for x in places:
+                pixels = clean.copy()
+                top, left = margin + y, margin + x
+                rows, cols = slice(max(top, 0), top + 32), slice(max(left, 0), left + 32)
+                mask = shown[rows.start - top:rows.start - top + pixels[rows, cols].shape[0], cols.start - left:cols.start - left + pixels[rows, cols].shape[1]]
+                pixels[rows, cols][mask] = HAND[..., :3][rows.start - top:, cols.start - left:][:mask.shape[0], :mask.shape[1]][mask]
+                seen = as_shown(pixels, browser)
+                hand = fakes.pasted(np.zeros((*pixels.shape[:2], 1), bool), np.ones((32, 32, 1), bool), shown, top, left)[..., 0]
+                if browser:
+                    hand = cv2.dilate(hand.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+                got = slots.count(seen[margin:margin + 32, margin:margin + 32], hand=hand[margin:margin + 32, margin:margin + 32])
+                if got not in (None, int(text)):
+                    wrong.append((x, y, got))
+        assert not wrong, (text, wrong[:10])
     finally:
         extend._BROWSER.reset(token)
 

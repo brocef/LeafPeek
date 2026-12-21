@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -581,8 +582,15 @@ def test_a_stretch_begins_only_where_the_exp_reads(player):
     assert line(player) == WAITS
 
 
-def test_the_line_changes_nothing_else(tmp_path):
-    """Criterion 6: in criteria 1 and 2 the EXP gained row and the data are as they would be without the line."""
+def test_the_line_changes_nothing_else(tmp_path, monkeypatch):
+    """Criterion 6: in criteria 1 and 2 the EXP gained row and the data are as they would be without the line. The clock stands
+    still: the data holds when the session started, and the two sessions are started one after the other."""
+    class Fixed(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 18, 22, 0, 39, tzinfo=tz)
+
+    monkeypatch.setattr(main, "datetime", Fixed)
     for case, values in enumerate(({}, dict(ACCEPTED))):
         for name in ("shown", "plain"):
             (tmp_path / f"{name}{case}").mkdir()

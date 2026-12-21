@@ -17,15 +17,31 @@ from leafpeek.engine.inputs import PushInput
 from leafpeek.host import web_page
 
 
-def test_a_server_bound_first_answers_the_view_once_started(tmp_path):
+def view_made_for(host, monkeypatch, ask):
+    """What `ask()` gives, a question for `/view`, and the view the host made to answer it, as JSON gives it back. A view asked of
+    the host before or after the question may differ: the plugins go on drawing."""
+    made, view = [], host.view
+
+    def kept():
+        seen = view()
+        made.append(json.loads(json.dumps(seen)))
+        return seen
+
+    with monkeypatch.context() as patched:
+        patched.setattr(host, "view", kept)
+        answer = ask()
+    assert len(made) == 1, "the host was asked for one view"
+    return answer, made[0]
+
+
+def test_a_server_bound_first_answers_the_view_once_started(tmp_path, monkeypatch):
     host = leafpeek.Host(PushInput(), tmp_path)
     host.start()
     server = web_page.listen(0)
     try:
         web_page.start(server, host)
-        with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/view", timeout=10) as answer:
-            assert answer.status == 200
-            assert json.loads(answer.read()) == json.loads(json.dumps(host.view()))
+        (status, body, _), view = view_made_for(host, monkeypatch, lambda: ask(server.server_port, "/view"))
+        assert status == 200 and json.loads(body) == view and view["plugins"]
     finally:
         server.shutdown()
         server.server_close()
@@ -131,15 +147,15 @@ def test_a_body_that_is_not_a_message_is_answered_with_one_sentence(page, body):
 
 def answer_without_a_body(port, length):
     """The answer to `/send` with this `Content-Length` (none for None) and no body, the connection held open: a server that
-    waited for the body would never answer, and the 2-second time limit fails the test."""
+    waited for the body would close the connection after 10 seconds without an answer, which fails the test."""
     lines = ["POST /send HTTP/1.1", f"Host: 127.0.0.1:{port}", f"Origin: http://127.0.0.1:{port}"]
     if length is not None:
         lines.append(f"Content-Length: {length}")
-    with socket.create_connection(("127.0.0.1", port), timeout=2) as connection:
+    with socket.create_connection(("127.0.0.1", port), timeout=15) as connection:
         connection.sendall(("\r\n".join(lines) + "\r\n\r\n").encode("utf-8"))
         answer = b""
         while b"\r\n\r\n" not in answer or not answer.endswith(web_page.UNDERSTOOD.encode()):
-            part = connection.recv(4096)  # a socket.timeout after 2 seconds fails the test
+            part = connection.recv(4096)  # a socket.timeout fails the test too
             assert part, f"the server closed the connection having sent {answer!r}"
             answer += part
     return answer
@@ -221,6 +237,7 @@ from pathlib import Path
 
 import yaml
 
+import waiting
 from leafpeek.host import plugins as host_plugins
 from leafpeek.host import ui_parts as host_ui_parts
 
@@ -230,12 +247,11 @@ EVERY_PART = TESTS / "plugins" / "every_part"
 
 
 def _until(true, seconds=15.0):
-    """Waits for `true()`; the time limit is only a safety net."""
-    end = time.monotonic() + seconds
-    while not (found := true()):
-        assert time.monotonic() < end, "it did not happen"
-        time.sleep(0.05)
-    return found
+    """Waits for `true()` and returns what it gave; the time limit is only a safety net. The host's threads signal nothing a
+    test could wait on, so this looks again through tests/waiting.py."""
+    found = []
+    waiting.until(lambda: found.append(true()) or found[-1], seconds, "it did not happen")
+    return found[-1]
 
 
 def _fake_host(tmp_path, monkeypatch, *names, settings=None):
@@ -390,7 +406,7 @@ def test_each_kind_of_setting_the_form_sends_reaches_its_file(served):
 
 def test_what_the_server_gives_in_each_connection_state(tmp_path, monkeypatch):
     """Criterion 19, the Python half (spec Decision 9): reading waits with no pictures; a stopped server refuses the
-    connection; a view held 3 seconds is not answered within the connection's 2 seconds."""
+    connection; a view that is held is not answered within the time the client waits (0.5 s here, 2 s in the web library)."""
     host = _fake_host(tmp_path, monkeypatch)
     host.start()
     server = web_page.serve(host, 0)
@@ -410,15 +426,15 @@ def test_what_the_server_gives_in_each_connection_state(tmp_path, monkeypatch):
 
     class Slow:
         def view(self):
-            released.wait(3)
+            waiting.held(released, 10, "the test let the slow page answer")
             return {}
 
     slow = web_page.serve(Slow(), 0)
     try:
         started = time.monotonic()
         with pytest.raises((TimeoutError, urllib.error.URLError)):
-            urllib.request.urlopen(f"http://127.0.0.1:{slow.server_port}/view", timeout=2)
-        assert time.monotonic() - started < 2.9
+            urllib.request.urlopen(f"http://127.0.0.1:{slow.server_port}/view", timeout=0.5)
+        assert time.monotonic() - started < 8  # the client's own 0.5 s, not the view's answer, which waits until it is released
     finally:
         released.set()
         slow.shutdown()
@@ -725,8 +741,8 @@ def test_every_leafpeek_server_limits_each_connection_to_ten_seconds(tmp_path):
     for make in (lambda: web_page.listen(0), lambda: browser_check.Check(tmp_path, 0).server, lambda: Share(port=0).server):
         server = make()  # one at a time, so that a server that cannot be made leaves none of the others open
         try:
-            with socket.create_connection(server.server_address, timeout=5):
-                server.socket.settimeout(5)
+            with socket.create_connection(server.server_address, timeout=15):
+                server.socket.settimeout(15)  # not 10: the limit read below must be the server's own
                 connection, _ = server.get_request()
                 try:
                     assert connection.gettimeout() == 10

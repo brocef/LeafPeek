@@ -225,6 +225,7 @@ def white_and_marks(kind):
     return pixels
 
 
+@pytest.mark.timing
 @pytest.mark.parametrize("kind, boxes, reason", [("alternating", [], "not_open"), ("striped", [], "not_open"), ("cut", None, "covered"), ("sparse", [], "not_open")])
 def test_the_search_for_a_box_without_its_dot_stays_quick_on_any_picture(kind, boxes, reason):
     """Criterion 10 on pictures made to be slow: the limit is 5 ms per picture on real ones, so 50 ms is generous. The best of
@@ -232,6 +233,7 @@ def test_the_search_for_a_box_without_its_dot_stays_quick_on_any_picture(kind, b
     In `cut` the search gives up, so the picture reads as covered: nothing is read from a picture the game cannot draw."""
     pixels = white_and_marks(kind)
     d._dot().places(pixels)  # as `locate` does first, which converts the picture once for both searches
+    d._white_line_boxes(pixels)  # the warm-up; nothing is kept per picture
     times = []
     for _ in range(5):
         start = time.perf_counter()

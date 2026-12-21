@@ -2481,7 +2481,18 @@ display.
   monitor, off screen, cloaked, minimized, closed) on a window the tests make themselves, with no game needed. The pure
   Windows logic (`tests/test_win_*.py`) is tested on every computer with made-up window records and fake capture sessions.
 - **Rules test** (section 2) runs everywhere.
-- **The whole suite runs on Windows** as on the Mac (`.venv\Scripts\pytest`). On Windows the tests choose
+- **How the suite runs.** `tools/test.py` runs it in two passes, and fails if either does (CONTRIBUTING.md, "Running the tests"):
+  - **The parallel pass** runs the tests in several processes at once, the workers (pytest-xdist). A run takes at most half of
+    the logical processors less 4, so that two runs at once leave 4 free for the game and other work, and never more than 7,
+    the count measured as best on the owner's Mac. It has no workers on a computer with 7 logical processors or fewer, and
+    none with live tests, which share one game window.
+  - **The timing pass** runs the tests whose result depends on how fast the computer is (the `timing` marker), in one process,
+    so that other workers do not decide them.
+  - The guard on where tests may write works in every worker, and what a worker finds after its last test fails the run.
+- **No test waits for a fixed time.** It waits on an event, a queue or a program's line, with a time limit that fails the test.
+  Where nothing can signal, it polls through `tests/waiting.py`. A test that shows a limit of the code's own lowers that limit.
+  `tests/test_no_fixed_sleeps.py` refuses anything else; a wait that must stay is named there, with its reason.
+- **The whole suite runs on Windows** as on the Mac (`.venv\Scripts\python tools\test.py`). On Windows the tests choose
   `C:\Temp\leafpeek-tests` as their temporary folder themselves, since Windows' own is inside the home folder.
 - **Boundary test** (`tests/test_os_boundary.py`): system-specific calls only through the platform layer, including a
   program of one system (`open`, `explorer`, `cmd`, `powershell`, ...) given to a function that runs it, written at the call
@@ -3062,6 +3073,15 @@ picture twice (the engine's own tests do), and a picture the reader skipped woul
 section 10, AGENTS.md and CONTRIBUTING.md forbade them. No test used one (the only `.jpg` in the tests is a blank picture
 made in `tests/test_host.py` to check that the host refuses a JPEG), so section 14.1 now forbids them too, and section 10
 names tests as well as templates.
+
+**The test speed-up, spec and code reviews (2026-12-18)**: section 14.4 now says how the suite runs. Decided there:
+
+- The suite runs in parallel by default. The number of workers is bounded for each run, instead of a lock between runs: each
+  form of such a lock had defects, and at most two full runs at once is already a standing rule.
+- Tests that measure speed run in a pass of their own, in one process.
+- Fixed waits in tests are refused by a test, with a named list of exceptions.
+- pytest-xdist and execnet join the packages used for development, each pinned to one version. A person reviews that change
+  before it is merged (section 2).
 
 **The large-frames item (2026-12-18)**: the inventory's and shop's tolerant search was the part of a browser frame's reading
 that grows most with the picture's size. Listing its candidates with OpenCV halves it without changing any reading (section 6.2's

@@ -17,6 +17,7 @@ from __future__ import annotations
 import ntpath
 import os
 import shutil
+import socketserver
 import sys
 import tempfile
 import threading
@@ -29,6 +30,14 @@ import pytest
 
 from leafpeek.frames import data, keeping
 from leafpeek.platform.base import Frame, GameWindow, Rect, Size
+
+
+# How often, in seconds, a server a test starts in its own process looks whether it was asked to stop. Python's own default is
+# 0.5, so each `shutdown()` took up to half a second, and about 130 tests make one. This changes only how soon a stop is noticed:
+# a connection ends the wait at once, whatever the number, so requests are answered as before. Only the default changes, so a
+# `poll_interval` that a caller gives is used as given. Programs the tests start are not affected.
+STOP_LOOK = 0.02
+socketserver.BaseServer.serve_forever.__defaults__ = (STOP_LOOK,)
 
 
 def make_window(width=32, height=24, id=7):
@@ -98,6 +107,15 @@ class OwnerDataTouched(BaseException):
 
 REFUSED: list[str] = []  # every change the guard refused in this session, for the checks after each test and at the end
 _reported = [0]  # how many of them a test has already failed for
+
+
+class WaitMissed(BaseException):
+    """A wait through `tests/waiting.py`'s `held` that reached its limit. Not an Exception, so that product code's own
+    `except Exception` cannot swallow it on the thread it ran on."""
+
+
+MISSED: list[str] = []  # every wait through `held` that reached its limit, for the same checks as REFUSED
+_missed = [0]  # how many of them a test has already failed for
 
 
 def _inside(path: str, base: str, paths=os.path) -> bool:
@@ -330,7 +348,8 @@ TEST_THREAD_WAIT = 5  # seconds the threads a test started, together, may take t
 def _nothing_refused(_guard):
     """After each test (and its own fixtures), joins every thread it started, daemon or not, for TEST_THREAD_WAIT seconds in all,
     so that what they do is counted against this test and not a later one. Then fails the test, once, naming everything wrong:
-    a thread still running, a change the guard refused (a thread of its own included), or `_change` left replaced."""
+    a thread still running, a change the guard refused (a thread of its own included), a wait through `held` that reached its
+    limit (on any thread), or `_change` left replaced."""
     before = set(threading.enumerate())
     yield
     deadline = time.monotonic() + TEST_THREAD_WAIT
@@ -341,6 +360,9 @@ def _nothing_refused(_guard):
     new, _reported[0] = REFUSED[_reported[0]:], len(REFUSED)
     if new:
         problems.append("the guard refused changes outside the tests' temporary folders: " + "; ".join(new))
+    missed, _missed[0] = MISSED[_missed[0]:], len(MISSED)
+    if missed:
+        problems.append("a wait reached its limit: " + "; ".join(missed))
     if keeping._change is not _guard:
         problems.append("keeping._change was replaced and not put back")
     if problems:
@@ -350,18 +372,134 @@ def _nothing_refused(_guard):
 SESSION_THREAD_WAIT = 10  # seconds the threads still running after the last test, together, may take to end
 
 
+def _worker(config) -> bool:
+    """Whether this process is a pytest-xdist worker. Decided by what xdist gives the worker's configuration, never by the
+    PYTEST_XDIST_WORKER variable, which also reaches every program a test starts, inner pytest runs included."""
+    return hasattr(config, "workerinput")
+
+
+# How many workers a run gets (`-n auto`, from pyproject.toml's addopts; any `-n` on the command line overrides it).
+
+# The smallest count within 10% of the fastest, measured on the owner's Mac on 2026-12-18 (spec D1): the parallel pass took 118 s
+# with 7 workers, the most the bound below allows there, and 134 s with 6. None would leave the bound alone.
+CHOSEN: int | None = 7
+PER_FILE = 4  # the most workers for each test file a command names, when it names only files or tests in files
+
+
+def worker_count(processors: int | None, arguments: list[str], live: bool) -> int:
+    """The number of workers for a run, from the number of logical processors, the command's path arguments and whether live
+    tests are asked for (spec D1). 0 means one process, as `-n 0`.
+
+    - At most half of the logical processors less 4, so that two runs at once leave 4 free; none when that is 1 or less.
+    - Never more than CHOSEN.
+    - None with live tests (LEAFPEEK_LIVE, or a path in tests/platform_contract): they share the game's window and the screen.
+    - None for one or two single tests (`file::test`) and nothing else.
+    - At most PER_FILE for each file, when only files or tests in files are named; a folder anywhere means no limit per file.
+    A path is a file when the part before any `::` ends in `.py`; anything else is a folder."""
+    if processors is None:
+        return 0
+    bound = (processors - 4) // 2
+    if bound <= 1 or live:
+        return 0
+    paths = [argument.split("::", 1)[0] for argument in arguments]
+    if any("platform_contract" in Path(path).parts for path in paths):
+        return 0
+    count = bound if CHOSEN is None else min(CHOSEN, bound)
+    if not paths or any(not path.endswith(".py") for path in paths):
+        return count  # no path (only -k or -m), or a folder: no limit per file
+    if all("::" in argument for argument in arguments) and len(arguments) <= 2:
+        return 0
+    return min(count, PER_FILE * len({os.path.normcase(os.path.abspath(path)) for path in paths}))
+
+
+@pytest.hookimpl(optionalhook=True)  # pytest-xdist's hook for `-n auto`
+def pytest_xdist_auto_num_workers(config):
+    return worker_count(os.cpu_count(), [str(argument) for argument in config.args], bool(os.environ.get("LEAFPEEK_LIVE")))
+
+# Timing tests (the `timing` marker): in a run with workers they are left out, so that the other workers' load does not decide
+# them; `tools/test.py` runs them afterwards in one process (`-m timing -n 0`). A run without workers runs them with the others.
+
+TIMING_COMMAND = "python -m pytest -m timing -n 0"  # what the summary line names; tools/test.py runs it after the parallel pass
+_left_out = [0]  # in a worker: how many timing tests it left out; in the controller: the most any worker left out
+
+
+def _named(item, config) -> bool:
+    """Whether the command line names `item` itself (`file::test`, with or without its parameters), not only its file or a
+    folder: a test named on the command line is never left out."""
+    for argument in config.args:
+        path, colons, rest = str(argument).partition("::")
+        if not colons:
+            continue
+        where = os.path.join(config.invocation_params.dir, path)  # relative to where pytest was started, in a worker too
+        try:
+            same = os.path.exists(where) and os.path.samefile(where, item.path)
+        except OSError:
+            same = False
+        if same and (item.nodeid.split("::", 1)[1] == rest or item.nodeid.split("::", 1)[1].startswith(rest + "[")
+                     or item.nodeid.split("::", 1)[1].startswith(rest + "::")):
+            return True
+    return False
+
+
+def pytest_collection_modifyitems(config, items):
+    """In a worker, leaves out the timing tests the command line does not name, and counts them for the summary."""
+    if not _worker(config):
+        return
+    left = [item for item in items if item.get_closest_marker("timing") is not None and not _named(item, config)]
+    if left:
+        items[:] = [item for item in items if item not in left]
+        config.hook.pytest_deselected(items=left)
+    _left_out[0] = len(left)
+
+
+def pytest_terminal_summary(terminalreporter, exitstatus, config):
+    """In the controller, one line saying how many timing tests were left out and how to run them."""
+    if not _worker(config) and _left_out[0]:
+        terminalreporter.write_line(f"{_left_out[0]} timing tests were left out of this run with workers; run them in one process "
+                                    f"with: {TIMING_COMMAND} (tools/test.py runs both)")
+
+FROM_WORKERS: list[str] = []  # in the controller: what the workers found after their last test, as lines to print
+
+
+@pytest.hookimpl(optionalhook=True)  # a hook of pytest-xdist's: unknown, and never called, without it
+def pytest_testnodedown(node, error):
+    """In the controller, as each worker ends: takes what the worker found after its last test (`pytest_sessionfinish` puts it
+    in `workeroutput`, which xdist sends after that hook). A worker that crashed may send nothing; it is noted, so that the run
+    fails even when no test was running in it."""
+    found = getattr(node, "workeroutput", None) or {}
+    FROM_WORKERS.extend(found.get("leafpeek_guard", []))
+    _left_out[0] = max(_left_out[0], found.get("leafpeek_timing_left_out", 0))  # every worker collects, and leaves out, the same
+    if error is not None:
+        FROM_WORKERS.append(f"the worker {getattr(node, 'gateway', node).id} ended without finishing: {error}")
+
+
 def pytest_sessionfinish(session, exitstatus):
     """After the last test, joins every thread still running, daemon or not, for SESSION_THREAD_WAIT seconds in all. A thread
-    still running then, or a refusal no test has failed for yet (a thread's, after its test ended), fails the whole run."""
+    still running then, or a refusal or missed wait no test has failed for yet (a thread's, after its test ended), fails the
+    whole run. In a worker, what it finds goes to the controller (`pytest_testnodedown`), which prints it and fails the run: a
+    worker's own output and exit status reach nobody."""
     deadline = time.monotonic() + SESSION_THREAD_WAIT
     running = [t for t in threading.enumerate() if t is not threading.current_thread() and not _dummy(t)]
     for thread in running:
         thread.join(max(0.0, deadline - time.monotonic()))
     still = [t.name for t in running if t.is_alive()]
     late, _reported[0] = REFUSED[_reported[0]:], len(REFUSED)
+    missed, _missed[0] = MISSED[_missed[0]:], len(MISSED)
+    found = []
     if still:
-        print(f"\nthe threads {', '.join(still)} were still running {SESSION_THREAD_WAIT} seconds after the last test")
+        found.append(f"the threads {', '.join(still)} were still running {SESSION_THREAD_WAIT} seconds after the last test")
     if late:
-        print("\nthe guard refused changes outside the tests' temporary folders after their tests ended: " + "; ".join(late))
-    if (still or late) and session.exitstatus == 0:  # any other status already says the run failed, or why it stopped
+        found.append("the guard refused changes outside the tests' temporary folders after their tests ended: " + "; ".join(late))
+    if missed:
+        found.append("a wait reached its limit after its test ended: " + "; ".join(missed))
+    if _worker(session.config):
+        session.config.workeroutput["leafpeek_guard"] = found
+        session.config.workeroutput["leafpeek_timing_left_out"] = _left_out[0]
+        return
+    found = FROM_WORKERS + found
+    for line in found:
+        print("\n" + line)
+    # Any other status already says the run failed, or why it stopped. "No tests collected" (5) does not: tools/test.py takes it
+    # as passing when its other pass ran something.
+    if found and session.exitstatus in (pytest.ExitCode.OK, pytest.ExitCode.NO_TESTS_COLLECTED):
         session.exitstatus = 1

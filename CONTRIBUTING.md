@@ -33,7 +33,7 @@ repository, and refuses in an installed copy. In a Git worktree, see
 
 ## Setting up
 
-Set up as the [README](README.md#install) says, adding the `dev` extra, which brings pytest:
+Set up as the [README](README.md#install) says, adding the `dev` extra, which brings pytest and pytest-xdist:
 
 - Mac: `.venv/bin/pip install -e '.[mac,dev]'`
 - Windows: `.venv\Scripts\python -m pip install -e ".[windows,dev]"`, after
@@ -72,8 +72,38 @@ variable is set by putting `$env:NAME = "value";` before the command.
 Run the tests after every change:
 
 ```sh
-.venv/bin/pytest
+.venv/bin/python tools/test.py
 ```
+
+On Windows: `.venv\Scripts\python tools\test.py`. It runs the tests in two passes and exits with the first failing pass's
+code:
+
+1. **The parallel pass**: every test but the timing tests, in several worker processes at once (pytest-xdist). It gets every
+   pytest argument you give (`tools/test.py tests/test_inventory.py -k slot`).
+2. **The timing pass**: the tests marked `timing`, which measure how long something takes, in one process
+   (`-m timing -n 0`), so that the other workers' load does not decide them. It gets only the arguments that choose tests:
+   paths, `-k`, `-m`, `--ignore`, `--ignore-glob` and `--deselect`.
+
+When your arguments match no test in either pass (a mistyped `-k`, say), the exit code is 5, pytest's "no tests collected".
+
+Other ways to run them:
+
+- `.venv/bin/pytest` (Windows: `.venv\Scripts\pytest`) is the parallel pass alone: the quicker check. Its last line says how
+  many timing tests it left out and the command that runs them.
+- `.venv/bin/pytest -m timing -n 0` is the timing pass alone. `-m timing` needs `-n 0`: in a run with workers the timing
+  tests are always left out.
+- Add `-n 0` to run in one process, for one test, a debugger (`--pdb`, `breakpoint()`) or a narrow `-k` or `-m` filter:
+  `.venv/bin/pytest -n 0 tests/test_inventory.py -k slot`. A run with `-n 0` runs the timing tests it selects too.
+  Naming one or two single tests (`file.py::test`) already runs in one process.
+
+The number of workers is chosen by `tests/conftest.py` (`worker_count`): at most half of the logical processors less 4, so
+that two runs at once still leave 4 free, and never more than 7, the count measured as best on the owner's Mac; none (one process) on a computer with 7 logical processors or fewer, and none for
+live tests; at most 4 for each file when the command names only files. Do not start more than two full runs at once.
+
+Tests never pause for a fixed time. They wait on what the code signals (an Event, a queue, a line from a program,
+`Thread.join`); where nothing can signal they poll through `tests/waiting.py`, the only file allowed to pause.
+`tests/test_no_fixed_sleeps.py` fails on a `sleep`, a `Timer` with a number, a `wait` or `join` whose result is thrown away, or
+`assert not x.wait(<number>)`, anywhere else in `tests/`. A wait that must stay is named there, with its reason and number.
 
 The same command works in a Git worktree (for example one under `.claude/worktrees/`), with no other setup than giving the
 main tree's `.venv` by its path, since a worktree has none of its own: the root `conftest.py` makes the run, and every
@@ -118,7 +148,7 @@ library's exports or its packages change, also run `npm run check:next`, which b
 ### Live tests
 
 These need the running game and a person at the computer, and are skipped unless `LEAFPEEK_LIVE=1` is set. Run them only
-with the game open:
+with the game open (a live run always runs in one process):
 
 ```sh
 LEAFPEEK_LIVE=1 .venv/bin/pytest tests/platform_contract
@@ -129,7 +159,8 @@ On Windows: `$env:LEAFPEEK_LIVE = "1"; .venv\Scripts\pytest tests\platform_contr
 ### Where tests may write
 
 - **Never in your home folder outside the repository, nor in LeafPeek's data folder.** `tests/conftest.py` refuses such
-  writes and deletions. A refusal is a defect to fix, not a check to loosen.
+  writes and deletions. A refusal is a defect to fix, not a check to loosen. This holds in every worker.
+- Each worker keeps a temporary folder of its own, inside the run's.
 - A test whose threads still run 5 seconds after it ends fails.
 - On Windows, where the system's temporary folder is inside the home folder, the tests use `C:\Temp\leafpeek-tests`,
   which they make and clear themselves.

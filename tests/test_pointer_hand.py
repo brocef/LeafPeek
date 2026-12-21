@@ -12,7 +12,7 @@ import cv2
 import kept_pictures
 import numpy as np
 import pytest
-from chrome_like import LINED_UP, as_shown, each_way, starts, through_browser
+from chrome_like import LINED_UP, STARTS, as_shown, each_way, starts, through_browser
 from fakes import pasted
 from test_inventory import PICTURE, window, write_count
 
@@ -247,15 +247,17 @@ def readings(name, text, browser, given=True):
     return found
 
 
-@each_way
-@pytest.mark.parametrize("name", FORMS)
-def test_a_count_is_never_read_short_with_the_hand_s_shape_given(name, browser):
-    many, few = COUNTS[bool(browser)]
-    for text in many if name in THREE else few:
-        found = readings(name, text, browser)
-        wrong = [(x, y, got) for x, y, got in found if got not in (None, int(text))]
-        assert not wrong, (text, wrong[:10])
-        assert any(got == int(text) for *_, got in found), text
+# One case for each form, way of arriving and count, so that a run with workers spreads them out.
+@pytest.mark.parametrize("name, browser, text", [
+    pytest.param(name, browser, text, id=f"{name}-{way}-{text}")
+    for name in FORMS
+    for way, browser in zip(["exact", "lined-up", "row-off", "column-off", "both-off"], [False, *STARTS])
+    for text in COUNTS[bool(browser)][0 if name in THREE else 1]])
+def test_a_count_is_never_read_short_with_the_hand_s_shape_given(name, browser, text):
+    found = readings(name, text, browser)
+    wrong = [(x, y, got) for x, y, got in found if got not in (None, int(text))]
+    assert not wrong, (text, wrong[:10])
+    assert any(got == int(text) for *_, got in found), text
 
 
 def test_the_open_hand_was_read_short_without_its_shape():

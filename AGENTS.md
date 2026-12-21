@@ -43,7 +43,11 @@ Run `tcw validate` before committing.
 ## Development
 
 - Use the virtual environment in `.venv/` (set up as CONTRIBUTING.md says; it must be a Python that includes Tk,
-  for the label window). Run `.venv/bin/pytest` after every change (on Windows, `.venv\Scripts\pytest`).
+  for the label window). Run `.venv/bin/python tools/test.py` after every change (on Windows, `.venv\Scripts\python
+  tools\test.py`): the tests in parallel, then the timing tests in one process. `.venv/bin/pytest` alone is the parallel
+  pass, the quicker check; add `-n 0` for one process (a debugger, a narrow filter). Never start more than two full runs at once.
+- Never add a fixed sleep to a test: wait on an event, a queue or a program's line, and poll only through `tests/waiting.py`
+  where nothing can signal (`tests/test_no_fixed_sleeps.py` checks it).
 - In a Git worktree the same command tests that worktree's code: the root `conftest.py` puts the tree first on the import path
   and in `PYTHONPATH`, and stops the run (exit code 4) if `leafpeek` still comes from elsewhere (CONTRIBUTING.md, "Running
   the tests").

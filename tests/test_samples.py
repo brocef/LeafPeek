@@ -180,20 +180,25 @@ def test_an_unread_name_on_the_shared_set_is_not_kept(tmp_path, monkeypatch):
 def test_a_slow_disk_never_holds_up_the_reading(tmp_path, monkeypatch):
     """The sample is written on a thread of its own; one arriving while another is being written is dropped, not waited for."""
     import threading
-    import time
 
+    import waiting
     from leafpeek.frames import pictures as written
 
-    release = threading.Event()
+    release, finished = threading.Event(), []
     write = written.write
-    monkeypatch.setattr(samples.pictures, "write", lambda path, picture: (release.wait(5), write(path, picture)))
+
+    def slow(path, picture):
+        waiting.held(release, 10, "release was set")
+        write(path, picture)
+        finished.append(path)
+
+    monkeypatch.setattr(samples.pictures, "write", slow)
     running = engine(tmp_path)
-    started = time.monotonic()
     running.process(Observation(0.0, WINDOW, frame(), None))
     running.process(Observation(0.125, WINDOW, frame(), None))
     running.process(Observation(0.25, WINDOW, frame("Pink Bow"), None))  # while the first is still being written
     running.process(Observation(0.375, WINDOW, frame("Pink Bow"), None))
-    assert time.monotonic() - started < 2
+    assert finished == []  # all four were read before the first sample was written; a wait for it would fail after 10 s
     release.set()
     running._samples.wait()
     assert [json.loads(p.read_text(encoding="utf-8"))["text"] for p in kept(tmp_path)] == ["Blue Cap"]
