@@ -1,9 +1,9 @@
 ---
 verdict: accepted
-judges: 1
+judges: 2
 ---
 
-# QA round 1
+# QA round 2 (the first QA round; numbered after implement round 2)
 
 This is a bug fix, not a feature. Under the owner's standing rule, a non-feature item at qa is accepted for the owner. The Windows session ran scenario 1 on the owner's Windows PC on 2026-12-21:
 - **The code:** 4fa9138c, in a throwaway worktree.
