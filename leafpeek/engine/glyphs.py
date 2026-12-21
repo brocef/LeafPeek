@@ -264,7 +264,7 @@ class Font:
                     continue
                 after = rest & ~placed
                 end = left + columns + behind
-                if after & ((1 << (max(0, end - 1) * rows)) - 1):  # ink this letter should have explained
+                if after & ((1 << (min(max(0, end - 1), width) * rows)) - 1):  # ink this letter should have explained
                     continue
                 follow(end, after, text + c)
             if len(found) == before:

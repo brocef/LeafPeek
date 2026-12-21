@@ -155,6 +155,11 @@ def test_texts_a_letter_that_ends_before_its_own_last_column_is_still_read():
     assert same_as_before(font, _ink([[1]]), start=0) == ["A"]
 
 
+def test_texts_a_letter_whose_space_after_is_huge_is_still_read():
+    font = _letters(A=([[1]], 0, 1 << 100))  # the old search's slice stops at the ink's edge; a shift that far would raise
+    assert same_as_before(font, _ink([[1]]), start=0) == ["A"]
+
+
 def test_texts_overlapping_letters_fit_against_the_whole_ink():
     font = _letters(A=([[1, 1]], 0, 0), B=([[1, 1]], -1, 0))
     assert same_as_before(font, _ink([[1, 1, 1]]), start=0) == ["AB"]
