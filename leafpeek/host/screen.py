@@ -197,7 +197,7 @@ class Screen:
         viewed = self._settings.get(name, usual)
         if name in self._sent:
             value, at = self._sent[name]
-            if viewed != value and time.monotonic() - at < SENT_KEPT:
+            if viewed != value and self._clock() - at < SENT_KEPT:
                 return value
             del self._sent[name]
         return viewed
@@ -212,7 +212,7 @@ class Screen:
         return self._value("capture_delay", 0)
 
     def _set(self, name: str, value: Any) -> None:
-        self._sent[name] = (value, time.monotonic())
+        self._sent[name] = (value, self._clock())
         self._send({"type": "setting", "owner": "core", "name": name, "value": value})
         self._save()
 

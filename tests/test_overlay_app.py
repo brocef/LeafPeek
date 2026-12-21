@@ -6,17 +6,25 @@ from __future__ import annotations
 
 import io
 import json
+import logging
+import queue
 import threading
+import time
 from dataclasses import replace
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
 
 import pytest
 
+import waiting
 from fakes import FakeGame, fake_platform
 from test_host import Measuring, deep, plugin
 from test_settings_window_tools import press
+from leafpeek.host import web_page
+from leafpeek.host.screen import SENT_KEPT
 from leafpeek.overlay import Box, Button, Text
 from leafpeek.tools.overlay import Connected
-from leafpeek.tools.overlay_sources import Source, app_address
+from leafpeek.tools.overlay_sources import AppSource, Source, app_address
 
 # Step 1: the address (spec D1, criterion 1)
 
@@ -80,13 +88,21 @@ def canvas_and_platform():
     return canvas, replace(fake_platform(FakeGame()), overlay=lambda: canvas)
 
 
+def texts_of(shapes):
+    return [s.text for s in deep(shapes) if isinstance(s, (Text, Button))]
+
+
+def boxes_of(shapes):
+    """The plugins' boxes on the game: those of `tracker`, 30 by 40."""
+    return [s for s in shapes if isinstance(s, Box) and (s.width, s.height) == (30, 40)]
+
+
 def texts(canvas):
-    return [s.text for s in deep(canvas.shown[1]) if isinstance(s, (Text, Button))]
+    return texts_of(canvas.shown[1])
 
 
 def boxes(canvas):
-    """The plugins' boxes on the game: those of `tracker`, 30 by 40."""
-    return [s for s in canvas.shown[1] if isinstance(s, Box) and (s.width, s.height) == (30, 40)]
+    return boxes_of(canvas.shown[1])
 
 
 class Handing(Source):
@@ -140,3 +156,386 @@ def test_a_report_from_any_thread_is_shown_as_a_notice(data):
     reporting.join()
     connected.overlay.step(0)
     assert "No such setting." in texts(canvas)
+
+
+# Steps 3 and 4: `AppSource`, views and messages over browser-app's own HTTP (spec D2, D3), lost and found again (D5)
+
+
+class FakeHost:
+    """What `web_page`'s server asks of a host: the view the test sets, and messages, refused with `refusing` when it is set."""
+
+    def __init__(self, current):
+        self.current, self.sent, self.refusing = current, queue.SimpleQueue(), None
+
+    def view(self):
+        return self.current
+
+    def send(self, message):
+        if self.refusing:
+            raise ValueError(self.refusing)
+        self.sent.put(message)
+
+
+class Waits:
+    """Stands in for `AppSource`'s waits, and records each number of seconds. The next `quick` waits return at once. Otherwise a
+    wait of the interval (under a second) passes as it would, ending early at `stop`; a longer one (a wait before asking again),
+    and any wait while `pause` holds, lasts until `release` or `stop`."""
+
+    def __init__(self):
+        self.seen, self.quick, self.paused = [], 0, False
+        self._changed, self._wake, self.stopped = threading.Condition(), threading.Event(), threading.Event()
+
+    def __call__(self, seconds):
+        with self._changed:
+            self.seen.append(seconds)
+            self._changed.notify_all()
+            if self.quick > 0:
+                self.quick -= 1
+                return self.stopped.is_set()
+            hold = self.paused or seconds >= 1
+        if not hold:
+            return self.stopped.wait(seconds)
+        if not self._wake.wait(30):  # a safety net: every test releases or stops it
+            return True
+        self._wake.clear()
+        return self.stopped.is_set()
+
+    def reach(self, count):
+        """Waits until `count` waits have begun."""
+        with self._changed:
+            assert self._changed.wait_for(lambda: len(self.seen) >= count, 10), f"{count} waits began (seen: {self.seen})"
+
+    def pause(self):
+        """Holds the next wait, and returns once it has begun: the loop is then between two questions."""
+        with self._changed:
+            self.paused, count = True, len(self.seen) + 1
+        self.reach(count)
+
+    def release(self):
+        self.paused = False
+        self._wake.set()
+
+    def stop(self):
+        self.stopped.set()
+        self._wake.set()
+
+    def retries(self, after=0):
+        """The waits before asking again (a second or more), from the `after`th wait on."""
+        return [s for s in self.seen[after:] if s >= 1]
+
+
+class Handed:
+    """Counts the views `Connected` keeps, so that a test can wait for the next one."""
+
+    def __init__(self):
+        self.count, self._changed = 0, threading.Condition()
+
+    def __call__(self, _view):
+        with self._changed:
+            self.count += 1
+            self._changed.notify_all()
+
+    def wait_for(self, count, seconds=10):
+        """Returns how long it took for `count` views to be kept."""
+        began = time.monotonic()
+        with self._changed:
+            assert self._changed.wait_for(lambda: self.count >= count, seconds), f"view {count} was handed (seen {self.count})"
+        return time.monotonic() - began
+
+
+class Running:
+    """An `AppSource` for `port` at 127.0.0.1 with fake waits, drawn by a `Connected` on a fake canvas, with a fake clock."""
+
+    def __init__(self, port, start=True, **given):
+        self.waits, self.handed, self.now = Waits(), Handed(), [1000.0]
+        self.source = AppSource(("127.0.0.1", port), wait=self.waits, clock=lambda: self.now[0], **given)
+        self.canvas, platform = canvas_and_platform()
+        self.opened = []
+        self.connected = Connected(self.source, platform=platform, opener=lambda target, report: self.opened.append(target),
+                                   clock=lambda: self.now[0])
+        self.connected.handed = self.handed
+        if start:
+            self.connected.start()
+
+    def draw(self):
+        self.connected.overlay.step(0)
+        return self.canvas.shown[1]
+
+    def press(self, text):
+        press(self.draw(), text)
+
+    def close(self):
+        self.waits.stop()  # first, so that a wait the test held ends as closing sets in
+        self.connected.close()
+        if self.connected._thread is not None:
+            waiting.held(self.connected._thread, 10, "the source's thread ended")
+
+
+@pytest.fixture
+def app(data):
+    """`web_page`'s real server for a fake host, at 127.0.0.1 on a port the system picks."""
+    host = FakeHost(view(tracker()))
+    server = web_page.listen(0)
+    web_page.start(server, host)
+    found = SimpleNamespace(host=host, server=server, port=server.server_port, servers=[server])
+    yield found
+    for one in found.servers:
+        one.shutdown()
+        one.server_close()
+
+
+@pytest.fixture
+def running():
+    made = []
+
+    def run(port, **given):
+        made.append(Running(port, **given))
+        return made[-1]
+
+    yield run
+    for one in made:
+        one.close()
+
+
+def test_the_view_is_asked_for_and_drawn_and_drawn_again_only_when_it_changes(app, running):
+    """Criterion 2's first part."""
+    overlay = running(app.port)
+    overlay.handed.wait_for(1)
+    assert "EXP 5" in texts_of(overlay.draw()) and boxes_of(overlay.draw())
+    app.host.current = view(tracker("EXP 6"))
+    assert overlay.handed.wait_for(2) < 1
+    assert "EXP 6" in texts_of(overlay.draw())
+    asked = len(overlay.waits.seen)
+    overlay.waits.reach(asked + 3)
+    assert overlay.handed.count == 2 and set(overlay.waits.seen) == {0.1}  # the same text again is not handed
+
+
+def test_a_press_is_posted_to_browser_app_as_its_page_posts_it(app, running):
+    overlay = running(app.port)
+    overlay.handed.wait_for(1)
+    overlay.press("Start")
+    assert app.host.sent.get(timeout=10) == {"type": "click", "plugin": "Tracker", "id": "start"}
+
+
+class Small(ThreadingHTTPServer):
+    """A server of this file at 127.0.0.1 on a port the system picks, answering as its handler says; `release` ends what waits."""
+
+    daemon_threads = True
+
+    def __init__(self, handler):
+        super().__init__(("127.0.0.1", 0), handler)
+        self.release, self.posts, self.asked = threading.Event(), queue.SimpleQueue(), 0
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+
+    def end(self):
+        self.release.set()
+        self.shutdown()
+        self.server_close()
+
+
+@pytest.fixture
+def small():
+    made = []
+
+    def make(handler):
+        made.append(Small(handler))
+        return made[-1]
+
+    yield make
+    for server in made:
+        server.end()
+
+
+def answering(status=200, body=None, post=None):
+    """A handler answering `/view` with `status` and `body` (the current view of `current` by default), and each POST as `post` does."""
+    current = [json.dumps(view(tracker())).encode()]
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def do_GET(self):
+            self.server.asked += 1
+            sent = body if body is not None else current[0]
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(sent)))
+            self.end_headers()
+            self.wfile.write(sent)
+
+        def do_POST(self):
+            self.server.posts.put((dict(self.headers), self.rfile.read(int(self.headers["Content-Length"]))))
+            if post == "never":
+                waiting.held(self.server.release, 30, "the test released a message that is never answered")
+                return
+            self.send_response(204)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+    Handler.current = current
+    return Handler
+
+
+def test_a_message_carries_the_host_and_origin_browser_app_lets_in(small, running):
+    server = small(answering())
+    overlay = running(server.server_port)
+    overlay.handed.wait_for(1)
+    overlay.press("Start")
+    headers, body = server.posts.get(timeout=10)
+    port = server.server_port
+    assert headers["Host"] == f"127.0.0.1:{port}" and headers["Origin"] == f"http://127.0.0.1:{port}"
+    assert headers["Content-Type"] == "application/json" and json.loads(body) == {"type": "click", "plugin": "Tracker", "id": "start"}
+
+
+def test_a_refused_message_is_logged_and_shown_and_views_keep_coming(app, running, caplog):
+    overlay = running(app.port)
+    overlay.handed.wait_for(1)
+    reported, shown = threading.Event(), overlay.source.report
+    overlay.source.report = lambda text, tone: (shown(text, tone), reported.set())
+    app.host.refusing = "No such setting."
+    overlay.press("Start")
+    waiting.held(reported, 10, "the refusal was reported")
+    assert "No such setting." in " ".join(texts_of(overlay.draw()))
+    assert any(r.levelname == "WARNING" and "No such setting." in r.getMessage() for r in caplog.records)
+    app.host.current = view(tracker("EXP 7"))
+    overlay.handed.wait_for(2)
+
+
+def test_a_message_that_is_never_answered_does_not_hold_up_the_views(small, running):
+    server = small(answering(post="never"))
+    overlay = running(server.server_port)
+    overlay.handed.wait_for(1)
+    overlay.press("Start")
+    server.posts.get(timeout=10)  # the message arrived, and is not answered
+    server.RequestHandlerClass.current[0] = json.dumps(view(tracker("EXP 8"))).encode()
+    assert overlay.handed.wait_for(2) < 1
+
+
+def test_only_display_messages_are_sent(app, running, caplog):
+    overlay = running(app.port)
+    overlay.handed.wait_for(1)
+    overlay.source.send({"type": "input", "keys": "a"})
+    assert any("input" in r.getMessage() for r in caplog.records)
+    overlay.source.send({"type": "click", "plugin": "Tracker", "id": "start"})
+    assert app.host.sent.get(timeout=10) == {"type": "click", "plugin": "Tracker", "id": "start"}
+    assert app.host.sent.empty()
+
+
+def card_and_boxes(shapes):
+    return "EXP 5" in texts_of(shapes) or "Start" in texts_of(shapes) or bool(boxes_of(shapes))
+
+
+def test_a_lost_connection_hides_what_would_mark_the_wrong_place_and_comes_back_by_itself(app, running, capsys):
+    """Criterion 3."""
+    overlay = running(app.port)
+    overlay.handed.wait_for(1)
+    assert card_and_boxes(overlay.draw())
+    overlay.waits.pause()
+    app.server.shutdown()
+    app.server.server_close()
+    app.servers.remove(app.server)
+    overlay.waits.quick = 4
+    began = len(overlay.waits.seen)
+    overlay.waits.release()
+    overlay.waits.reach(began + 5)
+    assert overlay.waits.retries(began) == [1, 2, 4, 5, 5]
+    reason = "nothing answers on that port. Is leafpeek browser-app running?"
+    notice = f"Reconnecting to LeafPeek at 127.0.0.1:{app.port}: {reason}"
+    assert overlay.source.notices() == [(notice, "warning")]
+    shapes = overlay.draw()
+    assert not card_and_boxes(shapes) and "Settings" in texts_of(shapes) and "Reconnecting to LeafPeek" in " ".join(texts_of(shapes))
+    assert capsys.readouterr().err.count(notice) == 1  # told once, not at each question
+    # back on the same port, with the same host: drawn again, with no new overlay
+    server = web_page.listen(app.port)
+    web_page.start(server, app.host)
+    app.servers.append(server)
+    overlay.waits.release()
+    overlay.handed.wait_for(2)
+    assert card_and_boxes(overlay.draw()) and overlay.source.notices() == []
+    assert f"LeafPeek at 127.0.0.1:{app.port} answers again." in capsys.readouterr().err
+    # the next loss starts again at 1
+    overlay.waits.pause()
+    server.shutdown()
+    server.server_close()
+    app.servers.remove(server)
+    began = len(overlay.waits.seen)
+    overlay.waits.quick = 1
+    overlay.waits.release()
+    overlay.waits.reach(began + 2)
+    assert overlay.waits.retries(began) == [1, 2]
+
+
+def test_a_setting_changed_while_lost_is_not_sent_and_the_window_shows_the_host_s_value_again(app, running, caplog):
+    caplog.set_level(logging.INFO, logger="leafpeek")
+    overlay = running(app.port)
+    overlay.handed.wait_for(1)
+    overlay.waits.pause()
+    app.server.shutdown()
+    app.server.server_close()
+    app.servers.remove(app.server)
+    overlay.waits.release()
+    overlay.waits.reach(len(overlay.waits.seen) + 1)  # waiting to ask again, lost
+    overlay.press("Settings")
+    overlay.press("+")
+    assert any("dropped" in r.getMessage() for r in caplog.records)
+    server = web_page.listen(app.port)
+    web_page.start(server, app.host)
+    app.servers.append(server)
+    overlay.waits.release()
+    overlay.handed.wait_for(2)
+    overlay.now[0] += SENT_KEPT + 1
+    overlay.draw()
+    assert overlay.connected._screen.text_size == 1.0 and app.host.sent.empty()
+
+
+def test_a_refusal_is_not_asked_again(small, running):
+    """Criterion 4: 403."""
+    server = small(answering(status=403, body=b""))
+    overlay = running(server.server_port)
+    waiting.held(overlay.connected._thread, 10, "the source stopped asking")
+    assert server.asked == 1 and overlay.waits.seen == []
+    port = server.server_port
+    assert overlay.source.notices() == [(f"LeafPeek at 127.0.0.1:{port} refused this overlay (403). Give --app the number address "
+                                         "browser-app printed. It is not asked again until the overlay is started again.", "warning")]
+
+
+@pytest.mark.parametrize("body", [b"hello", b'{"scale": 1}', b"[1, 2]", b'{"scale": true, "plugins": []}'])
+def test_an_answer_that_is_not_a_view_is_not_leafpeek_s_page(small, running, body):
+    """Criterion 4: 200 with text that is not a view."""
+    overlay = running(small(answering(body=body)).server_port)
+    overlay.waits.reach(1)
+    assert overlay.source.notices()[0][0].endswith(": it answered, but not as LeafPeek's page does.")
+    assert overlay.handed.count == 0
+
+
+def test_a_server_that_closes_without_answering(small, running):
+    """Criterion 4: a connection accepted and closed with no answer."""
+
+    class Closing(BaseHTTPRequestHandler):
+        def handle(self):
+            pass
+
+    overlay = running(small(Closing).server_port)
+    overlay.waits.reach(1)
+    assert "it closed the connection without answering: it was stopped, or it does not let this computer in" in overlay.source.notices()[0][0]
+
+
+def test_before_the_first_view_the_dock_and_connecting_are_drawn(data, running):
+    """Criterion 5's first part: the source is not started."""
+    overlay = running(9, start=False)
+    shapes = overlay.draw()
+    assert "Settings" in texts_of(shapes) and overlay.source.notices() == [("Connecting to LeafPeek at 127.0.0.1:9", "info")]
+    assert "Connecting to LeafPeek at 127.0.0.1:9" in " ".join(texts_of(shapes))
+
+
+def test_without_pictures_the_cards_are_drawn_without_their_shapes_from_browser_app_only(app, running):
+    """Criterion 5's second part."""
+    app.host.current = view(tracker(), state="no_picture")
+    overlay = running(app.port)
+    overlay.handed.wait_for(1)
+    shapes = overlay.draw()
+    assert "EXP 5" in texts_of(shapes) and not boxes_of(shapes)
+    canvas, platform = canvas_and_platform()
+    lines = Connected([json.dumps(view(tracker(), state="no_picture"))], io.StringIO(), platform)
+    lines.read()
+    lines.overlay.step(0)
+    assert boxes_of(canvas.shown[1])
