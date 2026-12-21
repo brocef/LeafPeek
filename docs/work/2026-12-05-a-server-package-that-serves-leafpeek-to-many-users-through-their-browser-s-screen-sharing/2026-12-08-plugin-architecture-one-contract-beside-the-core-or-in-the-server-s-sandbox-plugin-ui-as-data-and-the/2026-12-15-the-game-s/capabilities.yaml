@@ -1,0 +1,14 @@
+# Part A: the view says what a browser shared, and the overlay places a window share on the game window's whole frame.
+new: []
+changed:
+- leafpeek.capabilities/apps/overlay
+- leafpeek.capabilities/apps/displays
+- leafpeek.capabilities/host/process
+- leafpeek.capabilities/tools/browser-share
+- leafpeek.capabilities/tools/browser-check
+removed: []
+taxonomy:
+  new:
+  - leafpeek.taxonomy/frame/shared-surface
+  changed: []
+  removed: []
