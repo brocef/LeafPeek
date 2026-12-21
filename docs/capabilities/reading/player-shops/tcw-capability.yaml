@@ -8,13 +8,19 @@ Gaps: 'Only the six visible rows: the scroll bar tells whether the list''s first
   is. The thumb''s position is given in pixels, which maps to rows only for a known
   length. A 14-row list clicked on its track moved by pages of six, with the thumb
   at 0, 93 and 186; how the mouse wheel and the arrow buttons move the list and the
-  thumb is not recorded. A thumb between the ends was seen once, under the pointer,
-  drawn as at the ends wherever it was not covered. An empty row shows that the list''s
-  end is visible; the start still comes from the scroll bar alone, so with the bar
-  covered it is not known. No list short enough to need no scrolling has been recorded:
-  a shop with exactly six rows, if the game draws a thumb at the top there, would
-  wrongly read its last row as not visible. A thumb that stops a pixel short of an
-  end reads as that end not visible. Only the game''s own pictures, not yet a browser''s.
+  thumb is not recorded. No other place of the thumb was seen. The grey arrows of a
+  list too short to scroll were seen on Windows only, in LeafPeek''s own captures and from a browser;
+  the blue ones are the same on both systems. An empty row shows that the list''s
+  end is visible; the start still comes from the scroll bar alone, so with its thumb
+  covered it is not known. A thumb that stops a pixel short of an
+  end reads as that end not visible. From a browser''s pictures it is read only with
+  the interface at double size, and was measured on real pictures from Chrome on Windows
+  alone, all of them lined up with the browser''s blocks of colour; Chrome on a Mac, and
+  a start a row or a column off, rest on recorded windows sent as Chrome sends them.
+  There a row right beside the pointer''s hand is left unread more often, a row with
+  the hand over its name alone is not said to be covered but not known, and a cover
+  of nearly the background''s brightness and colour, not only of exactly its colour,
+  cannot be seen.
   The window is found by its coin alone, which no other window captured shows, but
   not every window in the game has been checked. A capital I looks like a lowercase
   l, so in the title and seller words are taken to begin with a capital; a row''s
@@ -33,8 +39,9 @@ Gaps: 'Only the six visible rows: the scroll bar tells whether the list''s first
   centred as the game centres it, with no space. The centring rule was measured on
   five names; a name the game centres with other rounding is left unread. Each letter''s
   empty columns at a name''s ends were checked against other characters'' name tags,
-  except Q, U, j and 8 (at either end) and X (at the end), which were not seen: a
-  seller whose name begins or ends with one may be left unread. A space followed by
+  except Q, U and 8 (at either end), X (at the end) and j (at the end on Windows; at either
+  end on the Mac), which were not seen: a seller whose name begins or ends with one may be
+  left unread. A space followed by
   a character the font lacks could leave a wider gap than the 8 columns checked at
   the title''s end (not seen). The seller box''s blue was measured on one machine''s
   captures; if another display or a game update shifts it, the seller is left unread.
@@ -42,7 +49,8 @@ Gaps: 'Only the six visible rows: the scroll bar tells whether the list''s first
   read as its first words only; whether the game keeps two spaces in a row is not
   known. On Windows (the windows font set) the seller, the item names and the prices
   are read with the letters measured there; every letter of the names overlay is now
-  measured in a Windows picture. A cover over a row''s end whose left part is exactly
+  measured in a Windows picture. Of the signs outside the Mac''s letters, Windows reads
+  ~ $ ] ^ and }; a title with another one, such as [ or ?, is left unread. A cover over a row''s end whose left part is exactly
   the row''s background colour cannot be seen; it could leave a name shorter than the
   item''s, which is still read only when an item has that name. A cover is taken to
   have at most one column of its own in the ink''s colour left of its other colours

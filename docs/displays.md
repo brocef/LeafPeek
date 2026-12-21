@@ -175,6 +175,11 @@ The page answers at http://127.0.0.1:8770 and at http://localhost:8770, the two 
 other name, even one that points at this computer, is refused (403), so that no other web site can reach the page through a
 name of its own; a message to `/send` is taken only from a page opened at the same name.
 
+`leafpeek run`, `browser-app`, `browser-share` and `browser-check` do not start on a port that another program, or another LeafPeek,
+already serves at 127.0.0.1 or, with `--network`, at the computer's home-network address; `--port` picks another. `run` and
+`browser-app` both use 8770 unless told otherwise, so to run both on one computer, give one of them `--port`. In a program of your
+own, `web_page.serve` and `web_page.listen` raise `OSError` for such a port.
+
 ## A host in a process of its own
 
 A program that is not written in Python, such as the LeafPeek server, can run each player's host as a process of its own:

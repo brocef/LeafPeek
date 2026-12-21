@@ -1,0 +1,9 @@
+new: []
+changed:
+  - leafpeek.capabilities/state/sessions
+removed: []
+taxonomy:
+  new: []
+  changed:
+    - leafpeek.taxonomy/game-state/identity-check
+  removed: []

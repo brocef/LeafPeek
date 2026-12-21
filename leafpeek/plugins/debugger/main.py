@@ -108,6 +108,9 @@ def _mesos(value: Mapping[str, Any]) -> str:
 # What is said of a slot without a name, by its `covered`: whether the pointer's hand is over it, or neither can be told
 UNNAMED = {True: "covered", False: "unknown", None: "unknown or covered"}
 
+# The same of a shop's row that was not read, by its entry in the shop's `covered`
+UNREAD = {True: "covered", False: "unreadable", None: "unreadable or covered"}
+
 
 def _slot_read(slot: Mapping[str, Any]) -> bool:
     return bool(slot["empty"] or slot["name"])
@@ -128,6 +131,12 @@ def inventory(area: Area, value: Mapping[str, Any], kept: list[covered.Kept] | N
             yield Row(f"{number:3}. {_item(slot) if slot['name'] else UNNAMED[slot.get('covered')]}", colour=colour)
 
 
+def _covered(value: Mapping[str, Any], rows: int) -> list[bool | None]:
+    """What a shop's value says of each of its rows; nothing is known of them in a value without it, from an older LeafPeek."""
+    said = list(value.get("covered") or ())
+    return said if len(said) == rows else [None] * rows
+
+
 def shop(area: Area, value: Mapping[str, Any], kept_stock: list[covered.Kept] | None = None, kept_own: list[covered.Kept] | None = None,
          now: float = 0.0) -> Iterator[Box | Text | Row]:
     """Rows that cannot be read have a number and no outline. `kept_stock` and `kept_own`: each list's rows as the memory gives
@@ -136,9 +145,9 @@ def shop(area: Area, value: Mapping[str, Any], kept_stock: list[covered.Kept] | 
     yield Row(f"shop: {stock} and own {value['own_tab'] or '?'}, {_mesos(value)}", colour=GREEN)
     raw = [*value["stock"], *value["own"]]
     kept = [*(kept_stock or _as_read(value["stock"])), *(kept_own or _as_read(value["own"]))]
-    for number, (item, (entry, place, read_at, remembered)) in enumerate(zip(raw, kept), 1):
+    for number, (item, (entry, place, read_at, remembered), over) in enumerate(zip(raw, kept, _covered(value, len(raw))), 1):
         if entry is None:
-            yield Row(f"{number:3}. unreadable or covered", colour=RED)
+            yield Row(f"{number:3}. {UNREAD[over]}", colour=RED)
         else:
             colour = REMEMBERED if remembered else GREEN
             yield from _outline(area, place, colour, number)
@@ -161,9 +170,10 @@ def player_shop(area: Area, value: Mapping[str, Any], player: str | None = None,
     mine = same_name(value["seller"], player) is True
     colour = OWN if mine else GREEN
     yield Row(f"{'your shop' if mine else 'player shop'}: {value['title'] or '?'} by {value['seller'] or '?'}, {part}", colour=colour)
-    for number, (raw, (row, place, read_at, remembered)) in enumerate(zip(value["rows"], kept or _as_read(value["rows"])), 1):
+    rows = value["rows"]
+    for number, (raw, (row, place, read_at, remembered), over) in enumerate(zip(rows, kept or _as_read(rows), _covered(value, len(rows))), 1):
         if row is None:
-            yield Row(f"{number:3}. unreadable or covered", colour=RED)
+            yield Row(f"{number:3}. {UNREAD[over]}", colour=RED)
         else:
             shown = REMEMBERED if remembered else colour
             yield from _outline(area, place, shown, number)
@@ -250,6 +260,22 @@ def items(state: State, *, shown: frozenset[str] = frozenset(SETTINGS), memory: 
         yield from drawn if found.visible else _all_remembered(drawn, _age(state.time, found.read_at))
 
 
+def numbers(state: State, *, shown: frozenset[str] = frozenset(SETTINGS)) -> Iterator[Row]:
+    """The stats and slots of equipment that `descriptions` gives without them, since a name or a word did not read
+    (`equipment_numbers`). Only what was read in the newest picture."""
+    found, whole = state.values.get("equipment_numbers"), state.values.get("descriptions")
+    if "show_descriptions" not in shown or found is None or not found.visible or not _current(state, found):
+        return
+    told = whole.value if whole is not None and whole.visible and _current(state, whole) else ()
+    for place, item in enumerate(found.value):
+        if item["stats"] is None or (place < len(told) and told[place]["equipment"]):
+            continue
+        yield Row(f"{'worn' if place else 'under the mouse'}: {item['name'] or 'name not read'}, {item['type'] or 'Type not read'}, "
+                  f"{item['enhancements']} enhancements left", colour=GREEN)
+        for stat in item["stats"]:
+            yield Row(f"     {stat['name']} {stat['total']}" + (f" ({stat['added']:+})" if stat["added"] else ""), colour=GREEN)
+
+
 def _all_remembered(drawn: Iterable[Box | Text | Row], age: str) -> Iterator[Box | Text | Row]:
     """A whole value that was not read in the last picture: everything known of it in `REMEMBERED`, each row with its age. What
     was not known stays red."""
@@ -322,7 +348,8 @@ for kind in ("level_up", "died", "death_updated", "revived", "stint_started", "s
 def draw(state: State) -> list[Box | Text | Row]:
     """Read where it is drawn, so that a changed setting shows at the next drawing. The events are kept also while their list is hidden."""
     shown = chosen(plugin.settings)
-    return [*boxes(state, shown=shown), *(noticed(last, state.time) if "show_recent_events" in shown else ()), *items(state, shown=shown, memory=seen)]
+    return [*boxes(state, shown=shown), *(noticed(last, state.time) if "show_recent_events" in shown else ()), *items(state, shown=shown, memory=seen),
+            *numbers(state, shown=shown)]
 
 
 if __name__ == "__main__":

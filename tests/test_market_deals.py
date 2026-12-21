@@ -17,6 +17,8 @@ from leafpeek.plugins.market_analyzer import main, prices
 from leafpeek.plugins.market_analyzer.main import DEFAULTS, deal_colour
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import JOIN
+from leafpeek.tables import items
+from test_game_tables import DIFFERENT, ONE_ITEM, shared_names
 from test_market_analyzer import Game, listed, row, shop, sold
 
 DAY = prices.DAY
@@ -280,9 +282,9 @@ def test_the_declared_settings_load_and_their_defaults_are_the_plugin_s():
     block = yaml.safe_load((Path(main.__file__).parent / "plugin.yaml").read_text(encoding="utf-8"))["settings"]
     found, problems = declared.declarations(block, "market_analyzer")
     assert problems == []
-    assert [s.name for s in found] == ["show_deals", "good_deal_percent", "bad_deal_percent", "lookback_days"]
+    assert [s.name for s in found] == ["show_deals", "show_own_prices", "good_deal_percent", "bad_deal_percent", "lookback_days"]
     assert {s.name: s.default for s in found} == DEFAULTS
-    assert [(s.minimum, s.maximum) for s in found] == [(None, None), (-100, 0), (0, 1000), (1, 30)]
+    assert [(s.minimum, s.maximum) for s in found] == [(None, None), (None, None), (-100, 0), (0, 1000), (1, 30)]
 
 
 # Whose shop it is, and the row under the mouse (plan step 5)
@@ -459,6 +461,69 @@ def test_the_page_says_its_usual_price_is_from_the_last_7_days():
     """Criterion 16's label, so that it is not taken for the market price beside a row, which can look back otherwise."""
     page = (Path(main.__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
     assert '["Usual, last 7 days", money(s.usual)]' in page and '["Usual", money(s.usual)]' not in page
+
+
+# A name that several of the game's items have (work item
+# 2026-12-19-market-analyzer-the-usual-price-its-percent-label-and-the-web-page-mix-the-items-of-a-shared-name)
+
+def shared_row(name, each):
+    """A row as the shop reader gives it: without a category when the name is in several."""
+    found = items.named(name)
+    return row(name, each, category=found.category if found else None)
+
+
+def drawn_for(name, each=900):
+    game = Game(now=NOW)
+    market(game.store, name)
+    return game.show(shop(placed(shared_row(name, each)), "Seller D"))
+
+
+@pytest.mark.parametrize("name", sorted(DIFFERENT))
+def test_a_name_of_different_items_gets_no_label_and_is_no_deal(name):
+    """Criteria 1 and 6: the market price can be the other item's."""
+    for each in (100, 900, 9000):
+        drawn = drawn_for(name, each)
+        assert labels(drawn) == [] and panel(drawn)[-1] == "Seller D's shop: 0 good deals, 0 bad deals on screen"
+
+
+def test_every_other_shared_name_keeps_its_label():
+    """Criteria 2 and 6: the scrolls that are one item, and the names of which the tables show no difference."""
+    names = shared_names()[1] - DIFFERENT
+    assert len(names) == 43 and ONE_ITEM | {"Red Potion", "Blue Potion", "Elixir"} <= names
+    for name in sorted(names) + ["Opal"]:
+        drawn = drawn_for(name)
+        assert [d.text for d in labels(drawn)] == ["-10%"], name
+        assert panel(drawn)[-1] == "Seller D's shop: 1 good deal, 0 bad deals on screen", name
+
+
+def test_one_item_listed_twice_keeps_its_label(monkeypatch):
+    """Criterion 4: Opal entered twice with its one ID."""
+    index = items._index()
+    twice = {**index.by_name, "Opal": index.by_name["Opal"] * 2}
+    monkeypatch.setattr(items, "_index", lambda: items._Index(index.by_key, twice, index.by_id, index.names))
+    assert [d.text for d in labels(drawn_for("Opal"))] == ["-10%"]
+
+
+def test_the_page_s_data_says_when_the_prices_can_be_of_different_items():
+    """Criterion 7: for every shared name that is not shown to be one item, with the numbers, history and listings all there."""
+    equipment_alone, others = shared_names()
+    said = {name for name in equipment_alone | others | {"Opal"} if prices.item(Store(":memory:"), name, NOW)["several_items"]}
+    assert said == (equipment_alone | others) - ONE_ITEM and len(said) == 91
+    assert {"Lemon", "Nependeath Seed", "Leaf", "Blue Moon"} <= said and not {"Red Potion", "Blue Potion", "Elixir"} & said
+    for name in ("Leaf", "Red Potion", "Blue Moon", "Opal", "Gloves Attack Scroll: Lesser"):
+        store = Store(":memory:")
+        market(store, name)
+        found = prices.item(store, name, NOW)
+        assert found["summary"]["usual"] == 1000 and found["summary"]["listings"] == 3, name
+        assert len(found["history"]["listed"]) == 3 and [l["vs_usual"] for l in found["listings"]] == [0, 0, 0], name
+
+
+def test_the_page_says_so_under_the_usual_price():
+    """Criterion 8, as far as the page's text shows it."""
+    page = (Path(main.__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
+    usual, said = page.index("`Usual price: ${s.usual_how}."), page.index("if (item.several_items)")
+    assert usual < said < page.index('"Price history"')
+    assert "Several of the game's items have this name, and a shop's list does not say which one is sold, so these prices can be of different items." in page
 
 
 def test_the_market_analyzer_has_no_copy_of_the_rule(monkeypatch):

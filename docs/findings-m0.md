@@ -74,8 +74,29 @@ screen (`m0-p2-1366-sharp-2026-12-03`, frame 000010).
 
 The window can also be dragged between the two screens while recording. That first failed: the capture kept the old
 screen's scale and lost most of the detail (`m0-p2-dell-2026-12-03`, from 27 s). It now uses the scale of the screen the
-window is on, and `m0-p2-dell-2-2026-12-03` is sharp before and after the drag. The interface can sit one pixel further
-left, right or down, from one recording to the next and also after the window is moved, so positions must not be fixed to the window's edge.
+window is on, and `m0-p2-dell-2-2026-12-03` is sharp before and after the drag.
+
+**The game's picture can sit one pixel further right or down in a frame, which then lacks one line at the opposite edge** (measured on
+2026-12-19). So positions must not be fixed to the window's edge. These are all the frames where it was found:
+
+| Recording | Window | Frames | Moved |
+|---|---|---|---|
+| `m0-p2-dell-2-2026-12-03` | 1366 × 768 | 1 to 644, and 646 | down |
+| `sizes-lg-2026-12-03` | 1920 × 1200 | 373, and 375 to 476 | down |
+| `sizes-lg-2026-12-03` | 1920 × 1080 | 289 to 366 | right and down |
+| `m0-p2-dell-2026-12-03` | 1366 × 768 | 1 to 22 | right |
+| `m0-smoke-2026-12-01` | 1366 × 768 | all 20 | right |
+| `m0-p2-settings-2026-12-03` | 1366 × 768 | 118 | right |
+
+In the 3,314 other windowed frames where the status bar's artwork was found exactly, the picture is in its usual place. Blurred recordings from before the
+capture was changed could not be measured. The lost row was seen; the lost column follows from the frame's width, which stays the same.
+
+**LeafPeek does not cause it.** Removing the title bar always cuts the same rows from the top, while the shift comes and goes at one
+window size, and goes sideways too. Keeping one pixel of each block (`game_pixels`) is not the cause either: the shift also occurs on the Dell and LG
+screens, where that step does nothing. It comes from CrossOver or macOS; the recordings do not tell which.
+
+**Nothing is read wrongly because of it.** Every status bar value is read in all 869 shifted frames. One case is not read: an inventory that touches the
+right edge exactly loses its last column in a frame moved right, and is reported `off_screen`. That was seen on frames moved by a script.
 
 ## 4. Where is the interface laid out, and how is it enlarged?
 
@@ -110,6 +131,9 @@ predicted scale is the smaller of screen width ÷ resolution width and screen he
 The stretching is bilinear (each screen pixel is a blend of the nearest game pixels). Drawing the 1× status bar that way
 matches the real frames at 0.991 to 1.000 in every area and mode; copying pixels without blending matches at 0.856 to 0.970.
 These scores come from a one-off script that was not kept. `filter_measure.py` gives the same kind of score for bilinear drawing.
+
+`tools/investigate/layout_measure.py RECORDING --one-x m0-p2-1366-sharp-2026-12-03:000010` gives the table's scales again, for
+`m0-p2-sizes-2026-12-03`, `m0-p2-settings-2026-12-03`, `m0-p2-dell-2026-12-03` and `m0-p2-dell-2-2026-12-03`.
 
 **Effect on the design:** sections 5.1 and 6.2 now describe full screen.
 

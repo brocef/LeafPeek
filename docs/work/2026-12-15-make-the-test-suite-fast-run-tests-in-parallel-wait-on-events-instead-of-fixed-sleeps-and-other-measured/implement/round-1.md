@@ -7,8 +7,8 @@ The code, tests and Windows checks were done on the Windows PC. The Mac's number
 "The Mac's measurements" below says how. The Windows times are given for comparison only; the Windows PC is slower than the
 Mac on most files and was not kept quiet.
 
-**Criterion 2 is not met.** `tools/test.py` takes 147 s on the Mac (median of 3), not 120 s or less. It took 165 s before the shorter
-waits; see "The second measurement".
+**Criterion 2 is not met.** `tools/test.py` takes 131 s on the Mac (median of 3), not 120 s or less. It took 165 s at first,
+and 147 s after the shorter waits; see "The third measurement".
 
 ## The Mac's measurements (2026-12-18)
 
@@ -690,7 +690,7 @@ and 2 skipped in the timing pass.
 - **7 workers** save 16 s more, and are now the chosen count (`CHOSEN`). D1 takes the smallest count within 10% of the fastest:
   the parallel pass took 118 s with 7 workers, so up to 130 s, and 6 workers took 134 s. Before the shorter waits 6 were within
   10%. D1's bound for this Mac is also 7, and already leaves 4 logical processors free with two runs at once.
-- **The 7-worker time is from one run.** It is measured again next.
+- **The 7-worker time is from one run.** It was measured again: see "The third measurement".
 
 ## Windows, 2026-12-18: the whole run, and options learned from pytest
 
@@ -927,6 +927,26 @@ Five pairs on 2cfd6e80, 23:05 to 23:20. Every parallel pass failed on one test,
 `test_every_capture_the_repository_names_is_there_and_sorted`; no other test failed in those passes. The fix of the second attempt
 had written two made-up capture names out whole in `test_clips.py`, and that test takes such names for real captures. They are now
 built from parts.
+
+## The third measurement (2026-12-18)
+
+The same Mac, with 7 workers as the default, at 90d3a507 (main at 9e045073 merged in). Every run ended with exit code 0.
+
+| Run | Seconds | Result |
+| --- | ---: | --- |
+| `tools/test.py`, three times | 142, 131.6, 130 | 5,492 passed, 115 skipped; then 20 passed, 2 skipped |
+| the whole suite in one process | 675 | 5,512 passed, 117 skipped |
+
+- **The median is 131.6 s.** Criterion 2 is not met by 12 s. Against main in one process (827 s, with fewer tests) it is 6.3 times as fast.
+- **The first run was not on a quiet Mac:** another project's short test run was going when it began.
+- **Criterion 9 is met.** In one process, five tests take more than 10 s, the longest 23.7 s, and all five read the owner's recordings.
+- **Criterion 3 is met on the Mac,** on e293c413, at the fourth attempt. The first two
+  failed, each with two tests that could fail by chance before this item too ("Failures beside a second run, and their causes" and "The second attempt at
+  five pairs, and its causes"). Those were fixed, and all tests were searched for the same faults. The third failed
+  in every parallel pass on one test, because of a mistake in those fixes ("The third attempt at five pairs, and its cause"); no other test failed in it.
+  After the correction, all five pairs were run from the start, with no
+  change between them: five times, two parallel passes were started together, and all ten passed, with 5,515 passed and 116 skipped, in 139 to 150 s each. The timing pass also passed beside a parallel pass. `tools/test.py` then
+  passed once more on the same commit. Its Windows half is in "Windows, 2026-12-18".
 
 ## What the plan or spec got wrong
 

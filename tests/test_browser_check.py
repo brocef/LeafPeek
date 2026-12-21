@@ -143,7 +143,8 @@ def test_what_is_not_its_own_is_refused(check, change):
 
 
 def test_the_inventory_s_items_and_the_shop_s_rows_are_listed():
-    from test_inventory import CONTENTS, through_browser, with_items
+    from chrome_like import through_browser
+    from test_inventory import CONTENTS, with_items
     png = cv2.imencode(".png", through_browser(with_items(CONTENTS)))[1].tobytes()
     found = browser_check.read(png)
     assert found["inventory"] == ("use tab, 7 filled slots, 0 left unnamed: Mokbi Throwing Stars 700, Red Potion 63, Pumpkin Pie 552, Magic Potion 28, "

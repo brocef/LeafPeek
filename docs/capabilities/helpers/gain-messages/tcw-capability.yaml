@@ -2,25 +2,52 @@ tcw-version: 4.3.0
 name: Be told about each EXP, meso and item message
 Status: Partial
 Gaps: 'Only with UI Size Ideal or an unenlarged interface, and only the messages seen
-  so far. Long item names are shortened by the game; a shortened name that begins
+  so far. An EXP, party bonus or meso message is not read when one of its digits could be another one, by the brightness and
+  shadow of the pixels in which the two differ: something behind the message can change the colour of an 8 so that it looks like
+  a 3. On lines drawn over recorded ground 378 of 789,000 readings were wrong before and 6 are now; those that stay have a
+  strength that was estimated too high or a 3 that looks like a 0. About 1 right line in 1,000 is refused, and none of the
+  4,621 recorded ones. Long item names are shortened by the game; a shortened name that begins
   several names of its category is told as shown. A name several items share is told
   without a single ID. A name the item table does not have is taken as a misreading:
-  it is told as item_not_in_table and not counted. A name the table has both with an
-  I and with an l in the same place would not be read (none does today). About one item message in ten is
-  missed, when something bright or moving is behind the name. An item message whose
+  it is told as item_not_in_table and not counted. When something bright behind a letter
+  made it look like another ("Orange Potlon"), the name is put right if the letter''s
+  shadow is missing and exactly one item fits; otherwise it is told as read. Two different
+  items with the same count, picked up one after the other, are two messages; two items
+  whose shortened names are the same can still be taken for one while a line is out of
+  sight. From LeafPeek''s own capture an item the table has is told at its first reading, and a line that could really say
+  something else is not read: when a letter of the name or a digit of the count lacks the shadow that ink casts, when a
+  shortened name is narrower or wider than the game cuts names, or when a longer name that ends with the one read can be
+  there. Three limits stay. Below strength 0.58 a shadow can be as bright as ink, so a letter or digit made by something
+  bright behind it (a 3 looking like an 8) is found there only over clearly bright ground. A longer name that the item table
+  lacks cannot be looked for, so one that loses its beginning over bright ground would be counted as the shorter item. A
+  name whose beginning lies under a solid window or the mouse pointer can be counted as the shorter item too; under a
+  see-through window, which leaves about 30% of the letters'' contrast, such a line is not read. An item the table
+  lacks is told after two equal readings. A name the table has both with an
+  I and with an l in the same place would not be read (none does today). About one item message in twenty is
+  missed, when something bright or moving is behind the name. Whether a message is new is judged by how
+  fast the lines fade, as the same text often comes twice. Over the sharp recordings no message is told again, and 3 that were read are not
+  told (18 EXP). With fewer pictures more are lost: with one every half second 2 in 100, with one every three quarters of a second
+  5 in 100, about nine in ten of them beside an equal message. This needs new lines that look strong. The smallest strongest new line of a
+  recording was 0.94 from LeafPeek''s own capture on the Mac and 0.88 in pictures made as a browser sends them; it was not measured on Windows or
+  in a real browser share. Where no line passes about 0.58, as in recordings blurred by the capture LeafPeek had until 2026-12-03, many messages are
+  lost. A line that shows another message than its place
+  did before, without the stack having moved, is not told; 13 messages were lost so, all in those blurred recordings. An item message whose
   first ink is within 8 columns of the message area''s left edge is not read, as its
   first words could be cut off there at a word space; in every one seen the first
   ink is at column 93 or later. On Windows (the windows font set) EXP, meso and item
-  messages are read, from one recording of 719 pictures; there too, fresh lines over
-  bright ground often go unread (work item 2026-12-12-gain-messages-over-bright-ground-find-out-why-fresh-lines-go-unread-there-on-the-mac-and-on-windows).
+  messages are read, from one recording of 719 pictures: every EXP and meso message and 20 of 22 item messages.
+  From LeafPeek''s own capture on either system, an item line over almost white ground is read by its shadows, but not when its name ends a longer
+  known one: "Leaf" could be the end of "Maple Leaf". The two messages missed in that recording are such
+  (work item 2026-12-12-gain-messages-over-bright-ground-find-out-why-fresh-lines-go-unread-there-on-the-mac-and-on-windows).
   From a browser''s pictures (Chrome on Windows, interface at 2x, read with the Windows letters, which font_set auto gives
   there; measured on 240 pictures, 2026-12-18), ink is told by brightness: 642 of 1023 lines ending in a bracket read as
   EXP or mesos, most of the rest faded. An item line there is read only when one count from 1 to 999 differs from the line
   in at least 4 fewer pixels than any other and fits, exactly one name of its category, whole or shortened, fits, and no
-  longer name ending with it could be hidden there. A count over 999 is not read. On made lines every count from 1 to 999
+  longer name ending with it could be hidden there. When several fit that can only be one item, such as Blue Seraphis and
+  its own shortened "Blue Seraph...", the line is read as the whole name. A count over 999 is not read. On made lines every count from 1 to 999
   reads right on dark ground, and no name of the table drawn whole is read as another. About 110 names are never read
-  there, because another name fits their line as well (81 with the Mac''s letters, 111 with the Windows letters), for
-  example AP and SP Reset Scroll, 2x and 3x EXP Coupon (15 min), Mushroom and Mushmom Spore, Bunny and Puppy Ears, the
+  there, because another name fits their line as well (76 with the Mac''s letters, 111 with the Windows letters), for
+  example Bloody Mantis (its shortened form can also be Bloody Mantis Pants), AP and SP Reset Scroll, 2x and 3x EXP Coupon (15 min), Mushroom and Mushmom Spore, Bunny and Puppy Ears, the
   HP and MP scrolls of one kind, and the numbered and lettered Setup items; about 95 more are wider than the message area
   or end a longer name. On the 240 pictures: 45 read, none wrongly, 40 of the 44 a person reads at line brightness
   160 or more. A name not in the table is not read there, so it is not told as item_not_in_table. The share sends about

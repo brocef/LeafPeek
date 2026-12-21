@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: Hold values until the character's name is read when the status bar comes back
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-01-milestone-2-state-events-helpers-embedding-and-the-exp-example

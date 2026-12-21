@@ -250,7 +250,8 @@ def test_close_returns_within_a_second_while_a_grab_waits(setup):
     before = time.monotonic()
     source.close()
     waiting.held(grabbing, 4.0, "the waiting grab ended once the source was closed")
-    assert time.monotonic() - before < 4.0
+    # The grab sees the close only at the end of one wait of _SLICE; the 4 s limit alone would not notice it raised to 3 s
+    assert capture._SLICE < 1 and time.monotonic() - before < 4.0
     assert results and results[0].reason is CaptureReason.FAILED and "closed" in results[0].detail
 
 

@@ -4,6 +4,9 @@ cases a and b)."""
 
 from __future__ import annotations
 
+import json
+from dataclasses import asdict
+
 import pytest
 
 from leafpeek.host.plugins import areas_for_plugins, plain
@@ -11,7 +14,7 @@ from leafpeek.plugin import Area, Row, State, Text, Value
 from leafpeek.plugins.market_analyzer import prices
 from leafpeek.plugins.market_analyzer.main import BAD_FULL, BLACK, LETTER, LINE, LINE_GREY, Analyzer
 from leafpeek.plugins.market_analyzer.store import Store
-from test_market_analyzer import listed, row, shop
+from test_market_analyzer import AGAIN, Messages, listed, row, shop
 
 NOW = 1_000_000.0
 SELLER = "Seller X"
@@ -88,7 +91,7 @@ def panel(drawn):
     return [" ".join(p for p in d.parts if isinstance(p, str)) for d in drawn if isinstance(d, Row)]
 
 
-def test_the_verdict_shows_below_the_description_on_the_second_drawing():
+def test_the_verdict_shows_below_the_description_on_the_second_picture():
     place = box_area(1, 30)
     first, second = Hover().twice(avenger_rows(), described(), place)
     assert verdict_lines(first, place) == [] and not any("costs" in line for line in panel(first))
@@ -166,10 +169,11 @@ def test_no_verdict_is_drawn(case):
                                                                      {"name": "Weapon Def.", "total": 80, "added": -3}])
     hover = Hover()
     if case == "own":
-        own_state = State(hover.now, {"player_shop": Value(shop(rows, SELLER), hover.now, True), "descriptions": Value([description], hover.now, True),
-                                      "character_name_folded": Value(SELLER, hover.now, True)}, {"player_shop": SHOP_AREA, "descriptions": place})
-        drawn = list(hover.analyzer.rows(own_state, {}))
-        drawn += list(hover.analyzer.rows(own_state, {}))
+        drawn = []
+        for at_time in (hover.now, hover.now + 0.2):  # two pictures
+            own_state = State(at_time, {"player_shop": Value(shop(rows, SELLER), at_time, True), "descriptions": Value([description], at_time, True),
+                                        "character_name_folded": Value(SELLER, at_time, True)}, {"player_shop": SHOP_AREA, "descriptions": place})
+            drawn += list(hover.analyzer.rows(own_state, {}))
         assert "Your shop" in panel(drawn)
     else:
         drawn = hover.twice(rows, description, place)[1]
@@ -220,6 +224,110 @@ def test_the_two_points_through_the_plugin(above, priced):
         assert _nothing(drawn, place)
     else:
         assert verdict_lines(drawn, place)[1].text.startswith(f"Asking {priced}")
+
+
+# The verdict waits for two pictures, however often the plugin draws each: the host sends its state every 0.1 seconds, more often
+# than a new picture is taken, and the plugin draws again after each click, typed text and table page.
+
+OTHER_STATS = [{"name": "DEX", "total": 6, "added": 0}, AVENGER_STATS[1], *AVENGER_STATS[2:]]  # another Blue Avenger, without the DEX
+
+
+class Hovered(Messages):
+    """The plugin given the host's messages while the mouse is on an item of another player's shop."""
+
+    def __init__(self, monkeypatch, **kwargs):
+        super().__init__(monkeypatch, **kwargs)
+        self.game.analyzer.open(store_with())
+
+    def hovering(self, rows, description, place):
+        """The message after a new picture; `description` None is the mouse on nothing, and `rows` None no shop."""
+        values, areas = {}, {}
+        for name, value, area in (("player_shop", rows and shop(rows, SELLER), SHOP_AREA), ("descriptions", description and [description], place)):
+            if value is not None:
+                values[name], areas[name] = {"value": value, "read_at": self.game.now, "visible": True}, asdict(area)
+        return self.message(None, values=values, areas=areas)
+
+    def show(self, message, again=()):
+        """What the verdict said in each drawing: of this message, and then of each kind `again` names. None where there was no verdict."""
+        before = len(self.drawn())
+        self.send(message)
+        for kind in again:
+            self.send(AGAIN[kind] or message)
+        return [self._verdict(drawing) for drawing in self.drawn()[before:]]
+
+    @staticmethod
+    def _verdict(drawing):
+        said = [line for line in (json.dumps(row) for row in drawing["panel"]) if "to make from a clean one" in line]
+        shown = [shape["text"] for shape in drawing["shapes"] if shape.get("text", "").startswith("Asking")]
+        assert len(said) == len(shown) <= 1  # the panel and the game say it together
+        return (shown[0].split(":")[0], "DEX +3" in said[0]) if said else None
+
+
+FIRST, OTHER = ("Asking 4.00M", True), ("Asking 1.00M", False)  # the price, and whether the description is the first Avenger's
+
+
+def two_avengers():
+    return [at(0, "Work Gloves", 50_000), at(1, "Blue Avenger", 3_999_999), at(2, "Red Potion", 50, category="Use"), at(3, "Blue Avenger", 1_000_000)]
+
+
+@pytest.mark.parametrize("picture_times", [True, False])  # False: an older LeafPeek, whose messages have no picture's time
+@pytest.mark.parametrize("again", list(AGAIN))
+def test_one_picture_drawn_again_gives_no_verdict(monkeypatch, again, picture_times):
+    host = Hovered(monkeypatch, picture_times=picture_times)
+    message = host.hovering(two_avengers(), described(), box_area(1, 30))
+    assert host.show(message, again=[again] * 3) == [None] * 4
+
+
+def test_the_second_picture_gives_the_verdict_and_it_stays_in_every_drawing(monkeypatch):
+    host = Hovered(monkeypatch)
+    again = [*AGAIN, *AGAIN]
+    assert set(host.show(host.hovering(two_avengers(), described(), box_area(1, 30)), again)) == {None}
+    for _ in range(3):
+        assert set(host.show(host.hovering(two_avengers(), described(), box_area(1, 30)), again)) == {FIRST}
+
+
+def test_a_description_one_picture_late_gives_no_verdict_at_the_wrong_row(monkeypatch):
+    """The mouse moves from the first Avenger to the other: one picture still has the first one's description, at the other's row."""
+    host = Hovered(monkeypatch)
+    again = list(AGAIN)
+    for _ in range(2):
+        shown = host.show(host.hovering(two_avengers(), described(), box_area(1, 30)), again)
+    assert set(shown) == {FIRST}
+    assert set(host.show(host.hovering(two_avengers(), described(), box_area(3, 30)), again)) == {None}  # late
+    other = described(improved=5, stats=OTHER_STATS)
+    assert set(host.show(host.hovering(two_avengers(), other, box_area(3, 30)), again)) == {None}
+    assert set(host.show(host.hovering(two_avengers(), other, box_area(3, 30)), again)) == {OTHER}
+
+
+def test_a_picture_the_browser_share_sends_again_gives_no_verdict(monkeypatch):
+    """It is read again, at its own new time, but it is the same look at the game (`State.new_picture_time`)."""
+    host = Hovered(monkeypatch)
+    rows, place, first = two_avengers(), box_area(1, 30), host.game.now
+    for _ in range(3):
+        assert host.show({**host.hovering(rows, described(), place), "new_picture_time": first}) == [None]
+    new = host.hovering(rows, described(), place)
+    assert host.show({**new, "new_picture_time": new["picture_time"]}) == [FIRST]
+
+
+@pytest.mark.parametrize("old", ["player_shop", "descriptions"])
+def test_both_the_shop_and_the_description_must_come_from_the_new_picture(monkeypatch, old):
+    host = Hovered(monkeypatch)
+    first = host.hovering(two_avengers(), described(), box_area(1, 30))
+    assert host.show(first) == [None]
+    second = host.hovering(two_avengers(), described(), box_area(1, 30))
+    assert host.show({**second, "values": {**second["values"], old: first["values"][old]}}) == [None]
+    assert host.show(second) == [FIRST]
+
+
+@pytest.mark.parametrize("between", ["no description", "no shop", "the mouse on another row"])
+def test_a_picture_without_the_pairing_ends_the_wait(monkeypatch, between):
+    host = Hovered(monkeypatch)
+    rows, place = two_avengers(), box_area(1, 30)
+    assert host.show(host.hovering(rows, described(), place)) == [None]
+    assert host.show({"no description": host.hovering(rows, None, place), "no shop": host.hovering(None, described(), place),
+                      "the mouse on another row": host.hovering(rows, described(), box_area(2, 30))}[between]) == [None]
+    assert host.show(host.hovering(rows, described(), place)) == [None]
+    assert host.show(host.hovering(rows, described(), place)) == [FIRST]
 
 
 # Codex's case: a remembered row is used only when the whole key was read and unchanged
@@ -310,10 +418,12 @@ def _capture(moved=0):
 
 
 def _drawn(hover, value, description, areas):
-    values = {"player_shop": Value(value, hover.now, True), "descriptions": Value([description], hover.now, True)}
-    state = State(hover.now, values, {"player_shop": areas["player_shop"], "descriptions": areas["descriptions"]})
-    list(hover.analyzer.rows(state, {}))
-    return list(hover.analyzer.rows(state, {}))
+    """The second of two pictures that show the same."""
+    for at_time in (hover.now, hover.now + 0.2):
+        values = {"player_shop": Value(value, at_time, True), "descriptions": Value([description], at_time, True)}
+        state = State(at_time, values, {"player_shop": areas["player_shop"], "descriptions": areas["descriptions"]})
+        drawn = list(hover.analyzer.rows(state, {}))
+    return drawn
 
 
 def test_the_captured_blue_arten_is_priced_at_its_own_row():

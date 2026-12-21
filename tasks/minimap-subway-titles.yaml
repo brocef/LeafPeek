@@ -1,0 +1,14 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/minimap-subway-titles/ in the data folder, named minimap-subway-titles-1, ...
+# Wanted: how far apart the game draws the 1 and the bracket in "Line 1 <Area 1>", and whether the letters "ff" or "ft" touch.
+title: Minimap in the Kerning City Subway
+work: leafpeek.work/2026-12-03-read-more-of-the-game-s-screen-shops-minimap-inventory-item-details-chat-and-gain-messages/2026-12-19-minimap-read-the-map-titles-with-a-1-before-a-bracket-or-with-ff-or-ft
+kind: capture          # recording or capture
+platform: any          # mac, windows or any
+amount: 2              # how many results finish the task
+instructions: |
+  1. Go to the Kerning City Subway, to Line 1 <Area 1> (any of its areas 1 to 4 will do).
+  2. Open the minimap fully, so that the street and the map's name show above the map. Keep windows and the pointer off it.
+  3. Press Capture.
+  4. If you happen to pass one of these maps, do the same there: Remains <Cliff>, Before Takeoff <To Orbis>, Rotting Shaft I or Rotting
+     Shaft II. Otherwise press Capture in another area of Line 1. No need to go looking.

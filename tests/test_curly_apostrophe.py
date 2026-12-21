@@ -87,7 +87,7 @@ def test_the_lists_that_show_an_item_give_the_table_s_name(name, found):
     text = player_shop._row_line(line, *player_shop.FOR_SALE, False)
     assert text is not None and items.shown_anywhere(text) == (table, items.named(table))
     assert gain_messages.item_name(name.replace("I", "l"), category) == name  # the event takes the table's name (helpers/gains.py)
-    assert table in {drawing.text for drawing in gain_messages._names(category).shown}  # a browser's lines are read by drawing
+    assert table in gain_messages._names(category).shown  # a browser's lines are read by drawing
 
 
 @pytest.mark.parametrize("name, found", ITEMS.items())

@@ -353,8 +353,8 @@ class Host:
         if (picture := self.engine.state.picture) is not None and (picture, self._scale) != self._seen:  # once for each change of size or display mode
             self._seen = (picture, self._scale)
             log.info("the game's picture is %d×%d, at scale %d", picture[0], picture[1], self._scale)
-        newest = self.engine.state.picture_time  # before the values, as `_status_bar_values` says
-        self._plugins.step(now, {"time": now, "picture_time": newest, "values": self.engine.state.snapshot(), "areas": bridge.areas_for_plugins(areas), "scale": self._scale,
+        newest, new = self.engine.state.picture_time, self.engine.state.new_picture_time  # before the values, as `_status_bar_values` says
+        self._plugins.step(now, {"time": now, "picture_time": newest, "new_picture_time": new, "values": self.engine.state.snapshot(), "areas": bridge.areas_for_plugins(areas), "scale": self._scale,
                                  "text_size": self._values[CORE]["text_size"]})
 
     def _handle_messages(self) -> None:

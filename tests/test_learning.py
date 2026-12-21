@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from pathlib import Path
 
 import cv2
 import numpy as np
 import pytest
+from chrome_like import analysed, starts, through_browser
 
 from leafpeek.builtin import descriptions, inventory, pointer, shop, slots
 from leafpeek.builtin.descriptions import Description
@@ -398,6 +400,87 @@ def test_a_whole_picture_is_never_replaced_by_one_with_a_covered_corner(tmp_path
     assert [kept.tolist() for _, kept in SeenItems(tmp_path).pictures()] == [art(3).tolist()]
 
 
+# The four pictures that every equipment scroll of one tier shares. An item that is not a scroll can have one too: the owner's
+# Greater scrolls were all named "Blackbull's Deed to the Land".
+
+TIERS = ("lesser", "intermediate", "greater", "chaos")
+DEED = "Blackbull's Deed to the Land"
+
+
+def scroll(tier, count=None):
+    """A tier's kept part where the inventory draws it, with a count over it when one is given."""
+    from test_inventory import write_count
+
+    picture = np.full((slots.SIZE, slots.SIZE, 3), slots.EMPTY, np.uint8)
+    picture[4:20, 10:28] = pictures.read(items.TIER_ICONS / f"{tier}.png")
+    if count:
+        write_count(picture, count)
+    return picture
+
+
+def real_scroll():
+    """The Greater scroll as the game draws it (auto-session-20261204-105026 frame 351, a shop row cut as the inventory cuts)."""
+    return pictures.read(Path(__file__).parent / "fixtures" / "tier-icons" / "npc-own-dagger-greater.png")[2:34, 2:34]
+
+
+def kept_wrongly(folder):
+    """The owner's file as it was: the Greater scroll's picture with the deed's name."""
+    fingerprint = slots.fingerprint(real_scroll())
+    assert fingerprint == "405f01a9636901f0"
+    entry = {"name": DEED, "shared": False, "first_seen": "2026-12-05T11:02:35-05:00"}
+    (folder / "seen.json").write_text(json.dumps({"names": {}, "pictures": {fingerprint: entry}}), encoding="utf-8")
+    pictures.write(folder / f"{fingerprint}.png", real_scroll())
+    return fingerprint
+
+
+def entries(folder):
+    return json.loads((folder / "seen.json").read_text(encoding="utf-8"))["pictures"]
+
+
+@pytest.mark.parametrize("described_first", [True, False])
+@pytest.mark.parametrize("count", [None, "100"])
+@pytest.mark.parametrize("tier", TIERS)
+def test_a_scroll_s_picture_is_not_named_by_another_item_s_description(tmp_path, tier, count, described_first):
+    learner, slot = Learner(SeenItems(tmp_path)), scroll(tier, count)
+    if not described_first:
+        look(learner, screen(in_inventory=slot), inventory=True)
+    look(learner, screen(in_inventory=slot, described=scroll(tier)), inventory=True, described=DEED)
+    assert look(learner, screen(in_inventory=slot), inventory=True)[0] is None
+    learner.seen.save()
+    assert [(e["name"], e["shared"]) for e in entries(tmp_path).values()] == [(None, True)]
+
+
+@pytest.mark.parametrize("tier", TIERS)
+def test_a_scroll_s_picture_is_not_named_by_another_item_s_shop_row(tmp_path, tier):
+    learner = Learner(SeenItems(tmp_path))
+    look(learner, screen(in_shop=scroll(tier)), sold=DEED)
+    assert look(learner, screen(in_inventory=scroll(tier)), inventory=True)[0] is None
+
+
+def test_a_wrong_name_already_kept_for_a_scroll_s_picture_goes_away_by_itself(tmp_path):
+    fingerprint = kept_wrongly(tmp_path)
+    learner = Learner(SeenItems(tmp_path))
+    assert look(learner, screen(in_inventory=real_scroll()), inventory=True, times=1)[0] is None
+    learner.seen.save()
+    assert entries(tmp_path)[fingerprint] == {"name": None, "shared": True, "first_seen": "2026-12-05T11:02:35-05:00"}
+
+
+def test_a_wrong_name_goes_away_when_its_picture_s_file_is_gone(tmp_path):
+    fingerprint = kept_wrongly(tmp_path)
+    (tmp_path / f"{fingerprint}.png").unlink()
+    learner = Learner(SeenItems(tmp_path))
+    assert look(learner, screen(in_inventory=real_scroll()), inventory=True)[0] is None
+
+
+def test_a_wrong_name_kept_for_a_scroll_s_picture_is_not_used_for_a_browser_s_pictures(tmp_path):
+    fingerprint = kept_wrongly(tmp_path)
+    before = (tmp_path / "seen.json").read_bytes()
+    learned = LearnedPictures(tmp_path)
+    learned.refresh()
+    assert learned.fingerprints == (fingerprint,) and learned.named(fingerprint) is None
+    assert (tmp_path / "seen.json").read_bytes() == before
+
+
 # Learned pictures used for a browser's pictures (`name_learned`). The items are made ones and shipped ones, sent as a browser sends them.
 
 SLOT = 12  # the slot that holds the item
@@ -434,12 +517,9 @@ def taught(folder, *named):
     return learned
 
 
-def read_from_browser(pixels, learned):
+def read_from_browser(pixels, learned, start):
     """The slots from slot 12 on, as the readers alone give them and with the learned pictures."""
-    from test_inventory import through_browser
-
-    pixels, areas = through_browser(pixels), {}
-    readings = analyse(pixels, [inventory.EXTENSION], areas, browser=True)
+    pixels, readings, areas = analysed(through_browser(pixels, *start), [inventory.EXTENSION], start)
     before = readings["inventory"]
     after = name_learned(pixels, readings, areas, learned)
     assert readings["inventory"] is before  # what the readers read is left for a report
@@ -455,39 +535,52 @@ def changed_in(picture, many):
     return picture
 
 
-def test_a_learned_item_is_named_in_a_browser_s_picture(tmp_path):
+@starts
+def test_a_learned_item_is_named_in_a_browser_s_picture(tmp_path, start):
     from test_inventory import write_count
 
     shown = made(1)
     write_count(shown, "37")
     learned = taught(tmp_path, (made(1), "Leaf"), (made(2), "Odd Leaf"))
-    (before, *_), (after, *rest) = read_from_browser(inventory_with(shown), learned)
+    (before, *_), (after, *rest) = read_from_browser(inventory_with(shown), learned, start)
     assert (before.name, before.covered) == (None, False)
     assert (after.name, after.count, after.id, after.covered, after.place) == ("Leaf", 37, 4000011, None, before.place)  # the Etc item, not the cash hat
     assert all(slot.empty for slot in rest)
 
 
-def test_an_item_with_nothing_learned_is_read_as_before(tmp_path):
+@starts
+def test_an_item_learned_while_a_browser_s_pictures_are_read_is_named_in_the_next_one(tmp_path, start):
+    learned, pixels = taught(tmp_path, (made(1), "Leaf")), inventory_with(made(1), made(2))
+    assert [slot.name for slot in read_from_browser(pixels, learned, start)[1][:2]] == ["Leaf", None]
+    taught(tmp_path, (made(2), "Odd Leaf"))  # by the other program
+    learned.refresh()
+    assert [slot.name for slot in read_from_browser(pixels, learned, start)[1][:2]] == ["Leaf", "Odd Leaf"]
+
+
+@starts
+def test_an_item_with_nothing_learned_is_read_as_before(tmp_path, start):
     from kept_pictures import kept
 
-    before, after = read_from_browser(inventory_with(kept("Red Potion"), made(1)), taught(tmp_path / "nothing"))
+    before, after = read_from_browser(inventory_with(kept("Red Potion"), made(1)), taught(tmp_path / "nothing"), start)
     assert before == after and [s.name for s in after[:2]] == ["Red Potion", None]
 
 
-def test_a_learned_picture_without_a_name_stops_a_shipped_one_from_naming_its_slot(tmp_path):
+@starts
+def test_a_learned_picture_without_a_name_stops_a_shipped_one_from_naming_its_slot(tmp_path, start):
     from kept_pictures import kept
 
     other = changed_in(kept("Screw"), 20)  # an item that LeafPeek does not ship, near enough to one that it does
     learned = taught(tmp_path, (other, None))
-    (before, *_), (after, *_) = read_from_browser(inventory_with(other), learned)
+    (before, *_), (after, *_) = read_from_browser(inventory_with(other), learned, start)
     assert before.name == "Screw" and (after.name, after.count, after.id, after.covered) == (None, None, None, False)
 
 
-def test_a_slot_near_both_a_shipped_and_a_learned_picture_gets_neither_name(tmp_path):
+@starts
+def test_a_slot_near_both_a_shipped_and_a_learned_picture_gets_neither_name(tmp_path, start):
     from kept_pictures import kept
 
     learned = taught(tmp_path, (changed_in(kept("Red Potion"), 5), "Odd Leaf"))
-    (before, *_), (after, *_) = read_from_browser(inventory_with(kept("Red Potion")), learned)
+    (before, *_), (after, *_) = read_from_browser(inventory_with(kept("Red Potion")), learned, start)
     assert before.name == "Red Potion" and after.name is None
 
 
@@ -501,7 +594,8 @@ def test_a_name_read_from_an_exact_picture_is_kept_beside_a_learned_one_like_it(
     assert name_learned(pixels, readings, areas, learned)["inventory"].value.slots[SLOT].name == "Red Potion"
 
 
-def test_a_learned_picture_under_a_cooldown_does_not_take_its_item_s_name_away(tmp_path):
+@starts
+def test_a_learned_picture_under_a_cooldown_does_not_take_its_item_s_name_away(tmp_path, start):
     from kept_pictures import kept
 
     scroll = kept("Return Scroll to My Home")
@@ -511,31 +605,32 @@ def test_a_learned_picture_under_a_cooldown_does_not_take_its_item_s_name_away(t
     assert slots.cooldown_top(under) is not None
     assert slots.fingerprint(under) == slots.fingerprint(scroll)
     under[2, 12] = under[2, 12] ^ 8  # as learned: not the shipped picture's own fingerprint
-    (before, *_), (after, *_) = read_from_browser(inventory_with(scroll, tab="use"), taught(tmp_path, (under, None)))
+    (before, *_), (after, *_) = read_from_browser(inventory_with(scroll, tab="use"), taught(tmp_path, (under, None)), start)
     assert before.name == after.name == "Return Scroll to My Home" and before == after
 
 
-def test_a_learned_item_mostly_under_the_hand_is_not_named(tmp_path):
+@starts
+def test_a_learned_item_mostly_under_the_hand_is_not_named(tmp_path, start):
     """A learned picture whose compared part holds much of the hand: without the rule for the hand it would name the slot."""
     from fakes import hand, pasted
     from test_inventory import slot_at
 
     colours, where = hand("open")
     x, y = slot_at(SLOT)
-    item = made(1)
-    item[2:18, 12:30] = slots.EMPTY
+    item = np.full((slots.SIZE, slots.SIZE, 3), slots.EMPTY, np.uint8)  # nothing beside the part compared, whose colours would blend into it
     item[4:9, 13:17] = 60
     covered = item.copy()
-    covered[8:13, 18:23] = slots.HAND[0]  # 25 pixels of the hand's colour, fewer than would make another picture of it
+    covered[8:13, 18:23] = slots.HAND[0]  # 25 pixels of the hand's colour, fewer than would make another picture of it; at least 20 of them keep it at every start
     learned = taught(tmp_path, (item, "Odd Leaf"))
-    (_, *_), (clean, *_) = read_from_browser(inventory_with(item), learned)
-    (_, *_), (after, *_) = read_from_browser(inventory_with(covered), learned)
+    (_, *_), (clean, *_) = read_from_browser(inventory_with(item), learned, start)
+    (_, *_), (after, *_) = read_from_browser(inventory_with(covered), learned, start)
     assert clean.name == "Odd Leaf" and after.name is None and after.covered is not False
-    (_, *_), (after, *_) = read_from_browser(pasted(inventory_with(item), colours, where, y, x), learned)
+    (_, *_), (after, *_) = read_from_browser(pasted(inventory_with(item), colours, where, y, x), learned, start)
     assert after.name is None and after.covered is True
 
 
-def test_a_learned_item_s_count_is_never_read_short_under_the_hand(tmp_path):
+@starts
+def test_a_learned_item_s_count_is_never_read_short_under_the_hand(tmp_path, start):
     """The hand at two places where a browser's 552 is read as 55 without the hand's shape (tests/test_inventory.py, SHORT), and at
     every sixth place over the slot and its count."""
     from fakes import hand, pasted
@@ -550,7 +645,7 @@ def test_a_learned_item_s_count_is_never_read_short_under_the_hand(tmp_path):
     places += [(form, down, right) for form in ("open", "closed-thumb-out") for down in range(8, 31, 6) for right in range(-20, 31, 6)]
     for form, down, right in places:
         colours, where = hand(form)
-        _, (slot, *_) = read_from_browser(pasted(inventory_with(item), colours, where, y + down, x + right), learned)
+        _, (slot, *_) = read_from_browser(pasted(inventory_with(item), colours, where, y + down, x + right), learned, start)
         read.add((slot.name, slot.count))
     assert ("Odd Leaf", None) in read and read <= {("Odd Leaf", 552), ("Odd Leaf", None), (None, None)}
 

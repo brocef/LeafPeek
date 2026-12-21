@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: Say what to allow when the permission to capture the screen is lost while LeafPeek
+  runs
+stage: request
+priority: medium

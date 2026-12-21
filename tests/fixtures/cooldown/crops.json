@@ -1,0 +1,80 @@
+{
+ "about": "Slots of the inventory, 32 x 32, in the game's exact colours: ten of Return Scroll to My Home on cooldown, with the row its dark band begins at and the count LeafPeek's own capture reads (null: none), and one of Green Hawkeye without a band, an item whose picture LeafPeek does not ship. They show items and counts; no player's name.",
+ "crops": [
+  {
+   "file": "return-scroll-row-19-7ad023.png",
+   "name": "Return Scroll to My Home",
+   "row": 19,
+   "count": null,
+   "source": "~/LeafPeekData/items/7ad023892fbc62f2.png"
+  },
+  {
+   "file": "return-scroll-row-05-9f6b0a.png",
+   "name": "Return Scroll to My Home",
+   "row": 5,
+   "count": 11,
+   "source": "~/LeafPeekData/items/9f6b0aa9681cbae6.png"
+  },
+  {
+   "file": "return-scroll-row-17-b6fdca.png",
+   "name": "Return Scroll to My Home",
+   "row": 17,
+   "count": 17,
+   "source": "~/LeafPeekData/items/b6fdca96628e8745.png"
+  },
+  {
+   "file": "return-scroll-row-03-d01038.png",
+   "name": "Return Scroll to My Home",
+   "row": 3,
+   "count": 17,
+   "source": "~/LeafPeekData/items/d0103840bd5f238d.png"
+  },
+  {
+   "file": "return-scroll-row-13-de62ab.png",
+   "name": "Return Scroll to My Home",
+   "row": 13,
+   "count": 11,
+   "source": "~/LeafPeekData/items/de62ab46304deee3.png"
+  },
+  {
+   "file": "return-scroll-row-15-e1dd23.png",
+   "name": "Return Scroll to My Home",
+   "row": 15,
+   "count": 11,
+   "source": "~/LeafPeekData/items/e1dd236a7c62c895.png"
+  },
+  {
+   "file": "return-scroll-row-01-f0990e.png",
+   "name": "Return Scroll to My Home",
+   "row": 1,
+   "count": 12,
+   "source": "~/LeafPeekData/items/f0990e87ed3cab82.png"
+  },
+  {
+   "file": "return-scroll-row-11-fb08f8.png",
+   "name": "Return Scroll to My Home",
+   "row": 11,
+   "count": 11,
+   "source": "~/LeafPeekData/items/fb08f8bf96bc71f8.png"
+  },
+  {
+   "file": "return-scroll-row-03-003202.png",
+   "name": "Return Scroll to My Home",
+   "row": 3,
+   "count": 11,
+   "source": "recording auto-new-level-digit-20261206-003202, slot 26, frame 61"
+  },
+  {
+   "file": "return-scroll-row-17-122122.png",
+   "name": "Return Scroll to My Home",
+   "row": 17,
+   "count": 15,
+   "source": "recording capture-20261208-122122, slot 24, frame 1"
+  }
+ ],
+ "not_shipped": {
+  "file": "green-hawkeye.png",
+  "name": "Green Hawkeye",
+  "source": "~/LeafPeekData/items/26fecc452f6401d7.png"
+ }
+}

@@ -243,6 +243,63 @@ def test_a_standard_stat_written_as_text_is_taken_as_its_number(tmp_path):
     assert next(r for r in equipment["equipment"] if r["id"] == 1051014)["stats"]["DEX"] == 6
 
 
+# Whether the IDs of a shared name agree (work item
+# 2026-12-19-item-tables-find-out-whether-the-33-names-with-several-ids-of-one-kind-are-one-item-each)
+
+
+def _pair(records, first: int, second: int, **fields) -> None:
+    """Adds two records of one name that differ only in the ID and the picture's address, and then gives the second one `fields`."""
+    one = {"id": first, "name": "Twin", "category": "Consumable", "sub_category": "Consume", "description": "Restores 35%.", "price": 500,
+           "spec": {"hpR": 35}, "stats": {"useCooldown": 30}, "icon_url": f"images/{first}.png"}
+    records += [one, {**json.loads(json.dumps(one)), "id": second, "icon_url": f"images/{second}.png", **fields}]
+
+
+def _marked(folder: Path) -> set[int]:
+    items, _, _ = tables.build(folder)
+    assert all(r["one_item"] is True for r in items["items"] if "one_item" in r)  # a record without the mark says nothing
+    return {r["id"] for r in items["items"] if "one_item" in r}
+
+
+def test_ids_whose_records_agree_are_marked_as_one_item(tmp_path):
+    """Criterion 4. The fixture's own two Red Potions differ in their description, and a name with one ID is never marked."""
+    assert _marked(FIXTURE) == set()
+    assert _marked(_changed(tmp_path, lambda records: _pair(records, 2000021, 2000022))) == {2000021, 2000022}
+
+
+@pytest.mark.parametrize("fields", [
+    {"price": 501}, {"description": "Restores 35% ."}, {"sub_category": "Potion"}, {"spec": {"hpR": 36}}, {"spec": {"hpR": 35, "time": 1}},
+    {"stats": {"useCooldown": 30, "tradeBlock": 1}}, {"stats": {}}, {"a_field_osms_adds_later": 0}], ids=str)
+def test_one_field_that_differs_leaves_the_answer_open(tmp_path, fields):
+    """Criterion 4: any field, whether or not the tables use it."""
+    assert _marked(_changed(tmp_path, lambda records: _pair(records, 2000021, 2000022, **fields))) == set()
+
+
+def test_a_third_id_that_differs_leaves_the_answer_open(tmp_path):
+    def change(records):
+        _pair(records, 2000021, 2000022)
+        records.append({**records[-1], "id": 2000023, "price": 1})
+
+    assert _marked(_changed(tmp_path, change)) == set()
+
+
+def test_equipment_whose_records_agree_is_not_marked(tmp_path):
+    """Criterion 5: OSMS's records of Cash Shop equipment say so little that they agree for items that differ."""
+    folder = _copy(tmp_path)
+    records = json.loads((FIXTURE / "cash_shop.json").read_text(encoding="utf-8"))
+    for item_id, name in ((1007003, "Cat Hat"), (1007430, "Cat Hat"), (5070001, "Loud Megaphone"), (5070011, "Loud Megaphone")):
+        records.append({"item_id": item_id, "name": name, "category": "Any", "sub_category": "", "description": "", "count": 1, "icon_url": f"{item_id}.png"})
+    _rewrite(folder, "cash_shop.json", records)
+    assert _marked(folder) == {5070001, 5070011}
+
+
+def test_a_mark_that_changes_is_among_the_changes_the_update_prints(tmp_path):
+    out = tmp_path / "tables"
+    out.mkdir()
+    tables.update(_changed(tmp_path / "before", lambda records: _pair(records, 2000021, 2000022)), out)
+    assert tables.update(_changed(tmp_path / "after", lambda records: _pair(records, 2000021, 2000022, price=1)), out) == [
+        "changed item 2000021: Twin", "changed item 2000022: Twin"]
+
+
 def test_the_three_tables_carry_one_generation_that_changes_with_any_file(tmp_path):
     made = {doc["about"]["generation"] for doc in tables.build(FIXTURE)}
     assert len(made) == 1

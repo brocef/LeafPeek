@@ -1,11 +1,28 @@
 tcw-version: 4.3.0
 name: Record player shops' prices and see good and bad deals
 Status: Partial
-Gaps: 'The server and channel are kept as unknown until they are read. Equipment rows
-  still get no percent. On Windows a hovered item is judged only where its description''s
-  stat letters are learned (3 of the 19 descriptions seen so far, all clean), so a verdict
-  on a scrolled item there is untested; the clean price includes scrolled listings of the
-  name, so it is a low figure taken as the lower quartile; overall stat scrolls are
+Gaps: 'While the game is shared from a browser, shops are recorded only with the interface
+  at double size, and covered rows lose their labels more often, since the scroll bar
+  is read less often there. The verdict on a hovered scrolled item can appear there
+  too, but seldom: on Windows a name with a (+N) is read only for 1, 2, 3, 4, 6 and 7, one row of the shop must be certain,
+  the seller''s name must be read, and the mouse must rest
+  on one row for two pictures; in 495 real pictures it would have appeared in none.
+  The server and channel are kept as unknown until they are read. Equipment rows
+  still get no percent, and neither do the 12 other names that the game''s tables show
+  to be of different items (such as Leaf, an Etc item and a hat), since the market price
+  can be the other item''s; a name of which the tables do not show it (such as the
+  two Lemons, one of them limited in time) keeps its percent, which would be wrong if
+  players price its items differently.
+  The page shows the prices of every shared name together, and says that they can be
+  of different items unless the tables show one item (ten Lesser scrolls, and 14 names
+  whose IDs agree in all the data, such as Red Potion and Elixir; their pictures were
+  not compared). On Windows a hovered item is judged only where its description''s
+  stat letters are learned (19 of 51 descriptions seen in player shops), and a scrolled one only when its N is
+  1, 2, 3, 4, 6 or 7; a verdict on a scrolled item there was given in a test, not yet in play; the clean price includes scrolled listings of the
+  name, so it is a low figure taken as the lower quartile; equipment whose name several
+  of the game''s items share (18 names, such as Blue Moon, a top and an earring) gets
+  no figure, and the reason is shown, since a shop row does not say which of them it
+  is; overall stat scrolls are
   priced only once their shortened rows have been recorded; the range shown beside
   the figure rests on an assumed rule for how clean stats vary; a price below the
   figure is not called a good deal; the verdict is left out when the two points the
@@ -21,8 +38,8 @@ Gaps: 'The server and channel are kept as unknown until they are read. Equipment
   from its start, so a sale made in that time is missed (but not in the player''s
   own shop seen at the top of its list, below); a visit that sees an item''s stock
   change keeps both counts as rows, so the next comparison of that item may be skipped,
-  except in the player''s own shop seen at the top of its list: there a change seen
-  twice at the same place (every changed place read the same in two pictures in a
+  except in the player''s own shop, where a row is listed once,
+  at the count first seen in that part of the visit. When the top of its list is seen, a change seen twice at the same place (every changed place read the same in two pictures in a
   row) ends the visit''s part and begins another, compared with it, so its sales are
   recorded while it stays open. In the player''s own shop a row is kept only once
   two pictures in a row read it the same (two pictures at the top for a place at the
@@ -32,26 +49,34 @@ Gaps: 'The server and channel are kept as unknown until they are read. Equipment
   misreading cannot). A change made while the list is scrolled away from its top is
   counted once the list is seen at its top again. What is still missed there: a change
   at the top while the changed place is covered in one of each two pictures in a row
-  (the pointer moving over it) waits until two pictures in a row read it; rows never
-  shown at the top of the list keep every count seen within a part, so their listings
-  can be stale, and a sale among them is counted only when a cut falls between two
+  (the pointer moving over it) waits until two pictures in a row read it; rows never shown at the top of the list keep the first count seen within a part,
+  so their listings can be stale, and a sale among them is counted only when a cut falls between two
   sightings of them; when an item, price or bundle at a place at the top changes,
   or the number of rows does (a row replaced, or the list closing up), the new part
   is not compared at all, so a sale elsewhere in the list at that moment is missed,
   and every sale is missed if a sold row closes up rather than staying greyed at its
-  place (not yet seen in a recording); and a list whose scroll bar is not read, a
-  short list or one with the pointer over the bar, is not cut while it is not read.
+  place (not yet seen in a recording); and a list whose scroll bar is not read, one
+  with something over its thumb, is not cut while it is not read.
+  In the player''s own shop a second stack of an item at the same price with fewer left, never in one picture with the first, is taken
+  for the first one sold from until the first is seen again, and no sale of the item is counted in a part that holds more of its rows than any one
+  picture showed. A sale in the last of the six rows in view is missed when the item has several stacks at that price, since a stack taken out looks
+  the same. Stock is believed only to fall: adding to a stack of an open shop can list it twice and hide a sale.
   Other players'' shops are not compared while open. A sale is dated when its visit,
   or its part of the player''s own shop, began, so it can be earlier than the sale
   by as long as a long or rejoined visit lasted. When two visits each missed a different
   row of the same item at the same price, or the seller took stock back, a sale that
-  did not happen can still be counted. Visits recorded before the player''s own shop
+  did not happen can still be counted; in the player''s own shop this is rarer, since a change there that a row taken out explains is not counted. A record of the player''s own shop made before
+  2026-12-19 can still hold one row at two counts, and the first comparison with it can be too high. Visits recorded before the player''s own shop
   was marked stay not known (no mark). A visit is marked as the player''s own when
   the shop''s seller and the character''s name in the status bar are read the same,
   with a capital I and a lowercase l taken as one letter (they look alike), so another
   character whose name differs from the player''s only by those letters would be marked
   as the player''s own. A shop whose seller''s name the reader cannot read (a character
   the names font lacks, or covered) is not recorded; none was seen in 1,404 recorded
-  frames of shop windows, and the reader''s log counts the names it could not match.'
+  frames of shop windows, and the reader''s log counts the names it could not match.
+  The last price I listed an item for is not given for equipment, whose stats a shop row does not show, nor for the five names that may be
+  equipment or another item (such as Leaf). A price changed below the first six rows of my shop''s list is shown together with the old one
+  until the shop is recorded again. A visit in which my character''s name was never read does not count, and the prices are not kept apart
+  by server. At large text sizes the age beside a row is left out first, then the price itself; the web page always has both.'
 Subject:
 - leafpeek.taxonomy/app

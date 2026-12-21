@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+title: 'Market Analyzer: record the price of a piece of equipment only after its stats
+  and upgrade slots were read under the mouse'
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price

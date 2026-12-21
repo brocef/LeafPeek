@@ -1,6 +1,6 @@
 """An open NPC shop: the visible rows, the chosen tabs and the player's mesos (found on `sweatbottom-shop`).
 
-The player can move the window, so it is found by its coin. Its text is dark and not smoothed, on one colour, so any other colour in a row means that the mouse, a description or a
+The player can move the window, so it is found by its coin. Its text is dark (white in the row selected in the stock) and not smoothed, on one colour, so any other colour in a row means that the mouse, a description or a
 dialog covers it, and the row is not read. The exception is the game's own button for recharging throwing stars (found on `auto-session-20261204-105026`).
 """
 
@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 
 from leafpeek.frames import pictures
-from leafpeek.builtin import pointer, slots
+from leafpeek.builtin import pointer, shop_rows, slots
 from leafpeek.builtin.gain_messages import font, item_name
 from leafpeek.engine.colours import brightness, near, snapped
 from leafpeek.engine.find import Finder
@@ -30,6 +30,7 @@ STOCK, OWN = 46, 276  # where names begin
 ROWS, PITCH, FIRST, WIDTH = 6, 40, 131, 157  # the width to the end of the row's colour
 PICTURE = {STOCK: (4, 126), OWN: (234, 126)}  # the first row's slot
 INK = 51
+WHITE = (255, 255, 255)  # the text of the row selected in the stock; in the player's list, a selected row's text is dark
 M_GAP = 5  # the fewest empty columns between a price and the M of "Mesos"; digits are closer together
 PLAIN, SELECTED = (227, 217, 205), ((41, 153, 231), (63, 171, 245), (51, 140, 214))  # behind the text, as blue, green, red
 BUTTON = 127  # where the black edge of the button "Rech." is in a row; its shadow is 1 pixel before it
@@ -72,6 +73,10 @@ class Shop:
     own_tab: str | None  # "equip", "use", "setup" or "etc"
     buy_back: bool | None  # the left side lists what was sold, not the stock
     mesos: int | None
+    # One entry for each row of `stock`, then of `own`. For a row that could not be read: True when something certainly lies over it, False
+    # when it is certainly in plain view, None when neither is certain (`shop_rows`). None for every row that was read. Compared, since
+    # the game state keeps the older of two equal values.
+    covered: tuple[bool | None, ...] = ()
 
 
 @cache
@@ -131,11 +136,20 @@ def _line(area: np.ndarray) -> str | None:
     return _text(ink.tobytes(), ink.shape[1]) if ink.any() else ""
 
 
-def _name_line(area: np.ndarray, among: frozenset[str] | None) -> str | None:
-    """A row's name, as `_line`, with its capital I's decided by the table of items: each l is tried both ways
+def _white_line(area: np.ndarray) -> str | None:
+    """The same for white text, which counts only on a selected row's colours. `area` has one more row of pixels above the text and
+    one below it: they hold no text, so white in them is something white that reaches into the line (it could make an i an l)."""
+    ink = (area == WHITE).all(axis=-1)
+    if ink[[0, -1]].any() or ink[:, -2:].any() or not _free(area, ink, *SELECTED):
+        return None
+    return _text(ink[1:-1].tobytes(), ink.shape[1]) if ink.any() else ""
+
+
+def _name_line(area: np.ndarray, among: frozenset[str] | None, white: bool = False) -> str | None:
+    """A row's name, as `_line` (or `_white_line`), with its capital I's decided by the table of items: each l is tried both ways
     (`gain_messages.item_name`) in the one category of `among` (the chosen tab's on the player's side; any, when None). None when
     the table has several of the readings; a name it has in none is kept with the word-start rule's guess."""
-    text = _line(area)
+    text = _white_line(area) if white else _line(area)
     return item_name(text, next(iter(among)) if among is not None and len(among) == 1 else None) if text else text
 
 
@@ -193,10 +207,14 @@ def _rows(window: np.ndarray, x: int, among: frozenset[str] | None = None, over:
         top = FIRST + row * PITCH
         line, below = window[top:top + 11, x:x + WIDTH], window[top + 18:top + 29, x + 15:x + WIDTH]
         recharge = _rechargeable(line)
-        name = _name_line(line[:, :BUTTON - 1] if recharge else line, among)
+        # A line of dark text has no white pixel, so no other row is read differently. A browser's white was never measured.
+        white = x == STOCK and not from_browser() and bool((line == WHITE).all(axis=-1).any())
+        if white:
+            line, below = window[top - 1:top + 12, x:x + WIDTH], window[top + 17:top + 30, x + 15:x + WIDTH]
+        name = _name_line(line[:, :BUTTON - 1] if recharge else line, among, white)
         if name == "":
             break
-        price = re.fullmatch(r"(\d{1,3}(?:,\d{3})*)" + ("" if recharge else " Mesos"), (_price_before_recharge(below) if recharge else _line(below)) or "")
+        price = re.fullmatch(r"(\d{1,3}(?:,\d{3})*)" + ("" if recharge else " Mesos"), (_price_before_recharge(below) if recharge else _white_line(below) if white else _line(below)) or "")
         if not name or not price:
             found.append(None)
             continue
@@ -205,6 +223,39 @@ def _rows(window: np.ndarray, x: int, among: frozenset[str] | None = None, over:
         left, first = PICTURE[x]
         place = (left, first + row * PITCH, x + WIDTH - left, 36)
         found.append(ShopItem(name, int(price[1].replace(",", "")), count, item.id if item else None, place))
+    return tuple(found)
+
+
+NEAR_INK = 16  # in a browser's pictures, the text's dark pixels are at most 8 from its colour (67,523 of them); a dark box's are not near it
+COIN_PLACE = (slice(15, 28), slice(0, 13))  # a row's small coin, from the top and left of its name: no text, and not the row's one colour
+
+
+def _known(window: np.ndarray, x: int, top: int) -> np.ndarray:
+    """Which pixels of a row's `shop_rows.part` have a colour the row itself can have: its text's, its background's, and the coin."""
+    area = window[shop_rows.part(x, top, WIDTH)]
+    selected = bool((window[top - 2, x:x + WIDTH] == SELECTED[0]).all(axis=-1).any())
+    backgrounds = SELECTED if selected else (PLAIN,)
+    if from_browser():  # beside the text, a pixel takes some of its colour; white text was never recorded there, so it is not known
+        text = near(area, [(INK, INK, INK)], NEAR_INK)
+        known = cv2.dilate(text.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) | near(area, backgrounds, NEAR_BACKGROUND)
+    else:
+        texts = ((INK, INK, INK), WHITE) if selected else ((INK, INK, INK),)
+        known = np.any([(area == colour).all(axis=-1) for colour in (*texts, *backgrounds)], axis=0)
+    known[-shop_rows.ABOVE:][COIN_PLACE] = True
+    return known
+
+
+def _covered(window: np.ndarray, given: np.ndarray, x: int, rows: tuple[ShopItem | None, ...], over: np.ndarray | None) -> tuple[bool | None, ...]:
+    """What `Shop.covered` says of one side's rows. `given` is the window before its near colours were put onto the exact ones."""
+    found: list[bool | None] = []
+    for row, item in enumerate(rows):
+        if item is not None:
+            found.append(None)
+            continue
+        top, (left, first) = FIRST + row * PITCH, PICTURE[x]
+        lines = ((0, 0), (18, 15))  # any unknown colour in either leaves the row unread
+        place = (left, first + row * PITCH, x + WIDTH - left, 36)
+        found.append(shop_rows.covered(given, (x, top, WIDTH), _known(window, x, top), lines, lines, place, over))
     return tuple(found)
 
 
@@ -241,12 +292,13 @@ class ShopReader(Reader):
     name, panel, area, produces = "shop", "shop", "window", ("shop",)
 
     def read(self, area: np.ndarray) -> dict[str, Reading]:
-        over = pointer.hand_over(area)  # in the picture as given; the snapped copy below has its size, so the mask fits it too
+        given, over = area, pointer.hand_over(area)  # in the picture as given; the snapped copy below has its size, so the mask fits it too
         if from_browser():  # then the exact colours below are found in a copy with the near ones put onto them
             area = snapped(area, COLOURS, NEAR)
         own_tab = _own_tab(area)  # what the player can sell is of that tab's category; the stock may be of any
-        return {"shop": Reading.of(Shop(_rows(area, STOCK, over=over), _rows(area, OWN, items.in_tab(own_tab), over), own_tab, _buy_back(area),
-                                        _mesos(area)))}
+        stock, own = _rows(area, STOCK, over=over), _rows(area, OWN, items.in_tab(own_tab), over)
+        covered = _covered(area, given, STOCK, stock, over) + _covered(area, given, OWN, own, over)
+        return {"shop": Reading.of(Shop(stock, own, own_tab, _buy_back(area), _mesos(area), covered))}
 
 
 EXTENSION = Extension("shop", panels=[ShopWindow()], readers=[ShopReader()], values=[ValueDefinition("shop", announced=False)])

@@ -4,7 +4,8 @@
 
 The status bar's fixed artwork (the "LV." badge and the HP, MP and EXP labels) is cut from a 1× frame, 1366 × 768,
 and found again in frames of RECORDING at a range of scales. A straight line through where the pieces were found gives
-the scale and position of the 1024 × 768 interface area, which is printed beside what design section 6.2 predicts.
+the scale and position of the 1024 × 768 interface area. Every fourth frame is measured, and a line is printed whenever the
+layout changes, with each resolution and UI Size that design section 6.2 predicts there, in a window or in full screen.
 Nothing cut from a frame is saved.
 """
 
@@ -20,12 +21,16 @@ import cv2
 import numpy as np
 
 from leafpeek.frames import data, recording
+from leafpeek.platform.mac.windows import GAME_SIZES
 
 AREA_WIDTH, AREA_HEIGHT = 1024, 768  # the interface area at 1× (design section 6.2)
 # The artwork's places in a 1366 × 768 frame: x, y, width, height.
 ANCHORS = {"LV.": (293, 741, 27, 19), "HP": (500, 736, 18, 13), "MP": (609, 736, 20, 13), "EXP": (722, 736, 24, 13)}
 SCALES = np.arange(0.9, 2.3, 0.02)
 MATCHED = 0.8  # normalised cross-correlation at or above this counts as found
+EVERY = 4  # one frame in this many is measured, since one takes most of a second
+SCALE_NEAR, PLACE_NEAR = 0.005, 4  # how far a measurement may be from a prediction that fits it; places in pixels
+MOVED = 0.9  # pixels; a layout that moved by this much is another one, so that a shift by one pixel shows (findings question 3)
 FEWEST_FRAMES = 4  # a window size seen in fewer frames is the window animating (part 1), not a setting
 
 
@@ -84,10 +89,45 @@ def measure(frame: np.ndarray, one_x: np.ndarray, anchors: dict[str, tuple[int, 
     return Layout(float(scale), float(x), y, min(scores.values()), tuple(places))
 
 
-def predicted(width: int, height: int, ui_size: str) -> Layout:
-    """Design section 6.2: Default enlarges by height ÷ 768, never below 1×; Ideal in whole steps."""
-    scale = max(1.0, height / AREA_HEIGHT) if ui_size == "default" else (2.0 if height >= 1440 else 1.0)
-    return Layout(scale, (width - AREA_WIDTH * scale) / 2, height - AREA_HEIGHT * scale, 1.0, ())
+def predicted(width: int, height: int, ui_size: str, resolution: tuple[int, int] | None = None) -> Layout:
+    """Design section 6.2, for a frame's size and the game's resolution (the frame's own size when not given, as in a window).
+
+    In full screen the game's picture is stretched to the frame, keeping its shape, and centred. Default enlarges the interface by
+    the resolution's height ÷ 768, never below 1×, and by the stretch; Ideal goes in whole steps by the stretched picture's height."""
+    across, down = resolution or (width, height)
+    stretch = min(width / across, height / down)
+    tall = down * stretch
+    scale = stretch * max(1.0, down / AREA_HEIGHT) if ui_size == "default" else (2.0 if tall >= 1440 else 1.0)
+    return Layout(scale, (width - AREA_WIDTH * scale) / 2, (height + tall) / 2 - AREA_HEIGHT * scale, 1.0, ())
+
+
+def _near(one: Layout, other: Layout, pixels: float) -> bool:
+    return abs(one.scale - other.scale) <= SCALE_NEAR and max(abs(one.x - other.x), abs(one.y - other.y)) <= pixels
+
+
+def fitting(found: Layout, width: int, height: int) -> list[str]:
+    """Every resolution and UI Size whose prediction is near what was found, with the predicted scale. Some cannot be told apart."""
+    names = []
+    for size in GAME_SIZES:
+        if size[0] > width or size[1] > height:
+            continue
+        full_screen = "" if size == (width, height) else " full screen"
+        for ui_size in ("default", "ideal"):
+            want = predicted(width, height, ui_size, size)
+            if _near(found, want, PLACE_NEAR):
+                names.append(f"{size[0]} × {size[1]}{full_screen}, {ui_size.capitalize()}: {want.scale:.4f}")
+    return names
+
+
+def layouts(path: Path, frames: list[dict[str, Any]], one_x: np.ndarray) -> Iterator[tuple[dict[str, Any], Layout | None]]:
+    """The first frame entry of each layout among frames of one size, and the layout (None when the status bar is not found)."""
+    last: list[Layout | None] = []
+    for entry in frames[::EVERY]:
+        found = measure(cv2.imread(str(path / entry["file"])), one_x)
+        if last and (found is last[0] or (found and last[0] and _near(found, last[0], MOVED))):
+            continue
+        last = [found]
+        yield entry, found
 
 
 def groups(path: Path) -> Iterator[tuple[str, dict[str, Any], tuple[int, int], list[dict[str, Any]]]]:
@@ -127,14 +167,12 @@ def main() -> int:
     args = parser.parse_args()
     one_x = read_frame(args.one_x)
     path = data.recording_path(args.recording)
-    print("step | window | frame | scale | area's left, top | worst match | predicted scale | predicted left, top")
-    for name, settings, (width, height), frames in groups(path):
-        entry = frames[len(frames) // 2]
-        found = measure(cv2.imread(str(path / entry["file"])), one_x)
-        want = predicted(width, height, settings.get("ui_size", "default"))
-        seen = (f"{found.scale:.4f} | {found.x:.1f}, {found.y:.1f} | {found.score:.3f}" if found
-                else "status bar not found | |")
-        print(f"{name or '-'} | {width} × {height} | {entry['file']} | {seen} | {want.scale:.4f} | {want.x:.1f}, {want.y:.1f}")
+    print("step | frame size | frame | scale | area's left, top | worst match | what fits, with its predicted scale")
+    for name, _, (width, height), frames in groups(path):
+        for entry, found in layouts(path, frames, one_x):
+            seen = (f"{found.scale:.4f} | {found.x:.1f}, {found.y:.1f} | {found.score:.3f} | "
+                    f"{'; '.join(fitting(found, width, height)) or 'nothing'}" if found else "status bar not found | | |")
+            print(f"{name or '-'} | {width} × {height} | {entry['file']} | {seen}")
     return 0
 
 

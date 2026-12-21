@@ -2,17 +2,27 @@ tcw-version: 4.3.0
 name: Read the description of the item under the mouse
 Status: Partial
 Gaps: 'Only with UI Size Ideal or an unenlarged interface. The text of items that are
-  not equipment is not read. Equipment with a type that is not in the list, or the digit
-  9 in its requirements, is read without its stats. On Windows only names whose letters
+  not equipment is not read. Equipment with a type that is not in the list is read
+  without its stats. On Windows only names whose letters
   are learned are read (20 bold letters so far, from the owner''s first pictures; more
-  come from samples kept in play), only white names (not +N or (F)/(M)), and only names
-  in the item table; equipment''s stats are read only where their small bold letters
-  (bold12) are learned: 18 so far (+, the digits, D H a e g r t), enough for 3 of the
-  19 descriptions seen (Hats); the others are read without their stats until more
-  come from the collection task and samples kept in play. The requirement rows and a
+  come from samples kept in play), only names in the item
+  table, and an improved item''s only when its N is 1, 2, 3, 4, 6 or 7; equipment''s stats are read only where their small bold letters
+  (bold12) are learned: 29 so far (+, the digits, B C D G H S T a e g l m o p r s t w),
+  enough for 19 of 51 descriptions seen in player shops (hats, gloves, capes, some tops,
+  bottoms and spears); the others are read without their stats until more come from the
+  collection task and samples kept in play. Their stats and remaining enhancements alone
+  need no name or word, but not a bow''s: its "%" is not learned. The requirement rows and a
   comparison''s changes read on Windows. A description whose
   dot the mouse pointer covers is not read: for equipment the reason is covered (and
   then no description in the picture is read), for other items not_open, as their box
-  has nothing else of its own colour to find it by.'
+  has nothing else of its own colour to find it by. From a browser''s pictures descriptions
+  are read only with the interface at double size; measured with Chrome on Windows
+  (310 of 338 names and the stats of 200 of about 205 pieces, none wrongly), from
+  a Mac only in simulated pictures. There too an improved item''s name is read with
+  the Windows letters only when its N is 1, 2, 3, 4, 6 or 7. Where a name is not read, equipment_numbers still gives
+  the stats and remaining enhancements, and descriptions gives nothing. A name that the game writes on two
+  lines, as it does when the name is wider than the description, is not read. When such a picture starts a row or a column off
+  the browser''s blocks of colour on Windows, pieces with a requirement in red are
+  mostly left unread; no real picture has started so yet.'
 Subject:
 - leafpeek.taxonomy/panel-finding

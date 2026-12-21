@@ -97,7 +97,9 @@ def test_a_name_several_differing_items_share_needs_an_id(tmp_path, capsys):
     code, out = run(capsys, "price", "Blue Moon", "--stats", "Evasion+4", "--data", str(tmp_path))
     assert code == 2 and "1032011" in out and "1041078" in out and "--id" in out
     code, out = run(capsys, "price", "Blue Moon", "--id", "1032011", "--stats", "Evasion+4", "--data", str(tmp_path))
-    assert code == 1 and "No price seen yet for:" in out  # the earring: its scrolls are not in this store
+    # the ID says which item is meant, but not which the shops' listings of the name are (the shared-name item)
+    assert code == 1 and "It can't be priced, since several items share its name." in out
+    assert "Cost to make" not in out and "No price seen yet" not in out
 
 
 def test_the_folder_is_unchanged_while_leafpeek_holds_the_database_with_a_visit_open(tmp_path, capsys):

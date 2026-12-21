@@ -8,7 +8,8 @@ looked for in a range, not in one colour.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from collections.abc import Iterator
+from dataclasses import dataclass, replace
 from itertools import product
 
 import numpy as np
@@ -41,7 +42,7 @@ class GainLine:
     item: str = ""  # the game shortens long names
     category: str = ""
     strength: float = 1.0  # 1 when new, falling to 0
-    drawn: bool = False  # an item found by drawing a whole known name (`_item_drawn`): it cannot have a letter misread
+    drawn: bool = False  # an item found by drawing a whole known name (`_item_drawn`), not read letter by letter
 
 
 class GainMessages(PanelDefinition):
@@ -102,9 +103,19 @@ def item_name(text: str, category: str | None) -> str | None:
     of the game's items, in the category (any, when None), whole or shortened with "..." (`items.known`). The one reading the
     table has; None when it has several, since either could be wrong; and with_capital_i's guess when it has none, so that the
     helper can say the name is not in the table."""
+    found = _known_readings(text, category)
+    if len(found) > 1:
+        return None
+    return found.pop() if found else with_capital_i(text)
+
+
+def _known_readings(text: str, category: str | None) -> set[str]:
+    """The names the table has among those the text can be, with each l an l or a capital I. With more l's than `MOST_READINGS` allows,
+    only with_capital_i's guess is tried."""
     places = [i for i, c in enumerate(text) if c == "l"]
-    if not places or 2 ** len(places) > MOST_READINGS:
-        return with_capital_i(text)
+    if 2 ** len(places) > MOST_READINGS:
+        guess = with_capital_i(text)
+        return {guess} if guess and items.known(guess, category) else set()
     found = set()
     for capitals in product("lI", repeat=len(places)):
         letters = list(text)
@@ -112,9 +123,7 @@ def item_name(text: str, category: str | None) -> str | None:
             letters[place] = letter
         if items.known(reading := "".join(letters), category):
             found.add(reading)
-    if len(found) > 1:
-        return None
-    return found.pop() if found else with_capital_i(text)
+    return found
 
 
 def _shadow(ink: np.ndarray) -> np.ndarray:
@@ -170,6 +179,37 @@ def _in_range_browser(pixels: np.ndarray, colour: np.ndarray, strength: float) -
     return ink & (blue <= light - BLUE_GAP if colour[0] < colour[1] / 2 else blue > light - BLUE_GAP)
 
 
+@per_set
+def _apart() -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]]:
+    """For each digit, each other one: the pixels that only one of the two has, how many they are, and the other one's ink."""
+    digits = _digits()
+    found = {}
+    for digit, ink in digits.items():
+        others = np.array([other for c, other in digits.items() if c != digit])
+        differ = others ^ ink
+        found[digit] = differ, differ.sum(axis=(1, 2)), others
+    return found
+
+
+DARKER = 40  # how much darker than ink at the line's strength a pixel may be and still look like ink: the strength is an estimate, often too high
+SHADOW = 0.3  # ink is brighter than its shadow by at least this share of its brightness
+FOR_ANOTHER = 0.8  # a digit is refused when this share of the pixels in which it differs from another one speaks for that one
+
+
+def _could_be_another(line: np.ndarray, columns: slice, digit: str, low: float) -> bool:
+    """Whether the digit read in these columns could be another one, by brightness and shadow alone. `low` is how bright the line's ink is
+    at least. What is behind a line can change the colour of its ink, most of all in a browser's pictures, and then the ink left over
+    can be that of a smaller digit: an 8 without its left side is a 3. Such ink is still bright and has its shadow.
+
+    Of 96,000 lines drawn over recorded ground and read in 1,429,000 pictures of them, 378 gave a wrong number, nearly always a 3 for an 8, and
+    6 with this check; about 1 right line in 1,000 is refused, and none of the 4,621 recorded ones (2026-12-19)."""
+    light = brightness(line[:, columns])
+    looks = np.zeros(light.shape, bool)
+    looks[:-1, :-1] = (light[:-1, :-1] >= low - DARKER) & (light[:-1, :-1] - light[1:, 1:] >= SHADOW * low)
+    differ, many, others = _apart()[digit]
+    return bool((((looks == others) & differ).sum(axis=(1, 2)) >= FOR_ANOTHER * many).any())
+
+
 def _phrase(line: np.ndarray) -> GainLine | None:
     light = line[..., 1:].min(axis=-1)
     best = None
@@ -190,12 +230,148 @@ def _phrase(line: np.ndarray) -> GainLine | None:
         costs = sorted((2 * int((d & ~cell).sum()) + int((cell & ~d).sum()), c) for c, d in _digits().items())
         if len(costs) < 10 or costs[0][0] > 6 or costs[1][0] - costs[0][0] < 3:  # a digit the font set lacks could be any
             return None
+        if _could_be_another(line, slice(layout.first_digit + i * wide, layout.first_digit + (i + 1) * wide), costs[0][1], strength * float(brightness(colour))):
+            return None
         amount += costs[0][1]
     return GainLine(layout.kind, int(amount), strength=float(strength))
 
 
+MOST_LIT = 3  # the most pixels a name may have gained from what is behind it
+# How much brighter than a shadow can be at the line's strength a pixel must be to be no shadow. The strength is an estimate: of the 487
+# item lines read right in the recordings none is over by more than 30, and the two with a wrong letter are by 60 and 205 (2026-12-19).
+NO_SHADOW = 30
+
+
+def _made_from(line: np.ndarray, text: str, strength: float) -> list[list[tuple[str, int]]]:
+    """For each letter of the whole line `text`, the letters that something bright behind it made it from, each with how many pixels were
+    added (`Font.lit_from`). Ink casts a shadow and light does not, so only a letter that lacks the shadow of its added ink has any."""
+    pen = WIDTH - font().advance(text)
+    shadow, brightest = _shadow(font().draw(text, width=WIDTH, start=pen)), (1 - strength) * 255 + NO_SHADOW
+    made_from = []
+    for letter in text:
+        ways = []
+        for other, added in font().lit_from(letter):
+            new = font().draw(letter, width=WIDTH, start=pen) & ~font().draw(other, width=WIDTH, start=pen)
+            cast = np.zeros_like(new)  # where the added ink alone casts a shadow
+            cast[1:, 1:] = new[:-1, :-1]
+            if (line[cast & shadow] > brightest).any():
+                ways.append((other, added))
+        made_from.append(ways)
+        pen += font().advance(letter)
+    return made_from
+
+
+def _put_right(line: np.ndarray, text: str, name: str, category: str, strength: float) -> str | None:
+    """The one known name that a name no item has really shows, or None. Something bright behind a letter can make it look like another:
+    an i whose gap below the dot is lit up is an l, and "Orange Potion" was read "Orange Potlon". Only a letter that lacks the shadow of
+    its added ink is tried as the letters it could have been made from (`_made_from`). `text` is the whole line as read, beginning with `name`,
+    its capital I's still as l's."""
+    could_be = [[(other, added) for other, added in ways if added <= MOST_LIT] for ways in _made_from(line, text, strength)[:len(name)]]
+
+    def tries(i: int, left: int) -> Iterator[str]:
+        if i == len(name):
+            yield ""
+            return
+        for letter, added in ((name[i], 0), *could_be[i]):
+            if added <= left:
+                yield from (letter + rest for rest in tries(i + 1, left - added))
+
+    found = set().union(*(_known_readings(each, category) for each in tries(0, MOST_LIT))) if any(could_be) else set()
+    return found.pop() if len(found) == 1 else None
+
+
+def _letters(text: str) -> str:
+    """The text as it is drawn: a capital I as an l, a curly apostrophe as a straight one."""
+    return straight(text).replace("I", "l")
+
+
+def _one_letter(one: str, other: str) -> bool:
+    """Whether two readings of a letter can be of the same one: equal, or both made from one letter by something bright behind it."""
+    return one == other or not {one, *(c for c, _ in font().lit_from(one))}.isdisjoint((other, *(c for c, _ in font().lit_from(other))))
+
+
+def alike(one: GainLine, other: GainLine) -> bool:
+    """Whether two readings of item lines can be of one message, by their names and categories: equal, one a shortened form of the other, or,
+    when the tables lack one of them, with letters that something bright behind them changed. Two known names that differ are two items,
+    even when they differ in one letter. The letters are those of the font set in use."""
+    if (one.item, one.category) == (other.item, other.category):
+        return True
+    misread = not (items.known(one.item, one.category) and items.known(other.item, other.category))
+
+    def same(a: str, b: str) -> bool:
+        return a == b or misread and len(a) == len(b) and all(map(_one_letter, a, b))
+
+    a, b = _letters(one.item), _letters(other.item)
+    ends = [len(text) - 3 for text in (a, b) if text.endswith("...")]
+    if ends:  # shortened: only the letters both show are compared
+        shown = min(ends)
+        if min(len(a.removesuffix("...")), len(b.removesuffix("..."))) < shown:  # the whole name is shorter than the shortened one
+            return False
+        a, b = a[:shown], b[:shown]
+    return same(a, b) and same(_letters(one.category), _letters(other.category))
+
+
+SHORT = (70, 105)  # how wide a shortened name with its "..." may be; the two seen were 85 and 86 columns before the "..."
+MOST_THERE = 0.5  # a longer name's beginning is taken as there when this share of its lower right edge is brighter than its shadow
+FAINT = 0.15  # by at least this share of the line's strength: a see-through window of the game leaves about 0.3 of it, a solid one nothing
+
+
+@per_set(maxsize=1024)
+def _longer(name: str, category: str) -> tuple[str, ...]:
+    """The ways the game can show the category's names, whole or shortened, that end with a space and `name`: "Blue Snail Shell" for
+    "Snail Shell". All as they are drawn (`_letters`), `name` too."""
+    found, stem = set(), name.removesuffix("...")
+    for whole in map(_letters, items.names(category)):
+        if whole.endswith(" " + name):
+            found.add(whole)
+        if stem != name:
+            found.update(whole[:at.end()] + "..." for at in re.finditer(" " + re.escape(stem), whole) if at.end() < len(whole))
+    return tuple(sorted(text for text in found if font().can_draw(text)
+                        and (not text.endswith("...") or SHORT[0] <= font().advance(text) <= SHORT[1])))
+
+
+def _there(line: np.ndarray, text: str, longer: str, strength: float) -> bool:
+    """Whether the line can say `longer`, which ends with `text`, both whole lines: at least MOST_THERE of the lower right edge of its extra
+    letters is brighter by FAINT than the pixel below and to the right, as ink is beside its shadow, also under a see-through window. False
+    when it is wider than the area, as the game shortens such a name."""
+    pen = WIDTH - font().advance(longer)
+    if pen < 8:  # no room for the empty columns a line begins after (`_first_column`)
+        return False
+    ink = font().draw(longer, width=WIDTH, start=pen)
+    edge = ink & ~font().draw(text, width=WIDTH, start=WIDTH - font().advance(text))
+    edge[:-1, :-1] &= ~ink[1:, 1:]
+    edge[-1], edge[:, -1] = False, False  # their shadow is outside the line
+    light = line.min(axis=-1)
+    drop = np.zeros_like(light)
+    drop[:-1, :-1] = light[:-1, :-1] - light[1:, 1:]
+    return bool(edge.any() and (drop[edge] >= FAINT * 255 * strength).mean() >= MOST_THERE)
+
+
+def _doubtful(line: np.ndarray, name: str, rest: str, digits: int, category: str, strength: float, proved: bool) -> bool:
+    """Whether a line read with a name that the tables have could really say something else. `rest` is the line after the name, with the
+    count in its first 2 + `digits` characters. Such a line counts as not read, since one reading is enough for `Gains`. It is, when
+
+    - a letter of the name or a digit of the count was made by something bright behind it, such as an 8 from a 3 (the name's letters
+      are not asked about when it is `proved`: put right, as the only known name that fits);
+    - a shortened name is not as wide as the game cuts names, so its beginning is lost; or
+    - a longer name that ends with this one can be there: where the last bracket is on something bright, the strength comes out too high,
+      and the beginning of a name on darker ground is then too dark to be ink ("Blue Snail Shell" read as "Snail Shell").
+
+    On the recordings no reading is doubtful. Of 33,278 lines drawn over recorded ground, 37 were read with a wrong known name, all of them
+    doubtful, and 0.4 % of the right ones are doubtful too (2026-12-19)."""
+    name = _letters(name)
+    if name.endswith("...") and not SHORT[0] <= font().advance(name) <= SHORT[1]:
+        return True
+    if any(_made_from(line, name + rest, strength)[len(name) if proved else 0:len(name) + 2 + digits]):
+        return True
+    return any(_there(line, name + rest, longer + rest, strength) for longer in _longer(name, category))
+
+
 def _item(line: np.ndarray) -> GainLine | None:
-    """An item line, read letter by letter. Every pixel of its ink must be explained."""
+    """An item line, read letter by letter. Every pixel of its ink must be explained. A name that no item has is put right when a letter
+    of it turns out to be a smaller one with something bright behind it (`_put_right`), and is otherwise given as it is. A line with a
+    known name that could really say something else is not read (`_doubtful`). When no text is found, as over pale ground, whose colour
+    passes as ink, the line is tried by its shadows (`_item_by_shadow`)."""
     if not font().can_draw(")"):
         return None
     bracket = font().draw(")", width=WIDTH, start=WIDTH - font().advance(")"))
@@ -211,8 +387,59 @@ def _item(line: np.ndarray) -> GainLine | None:
             texts = font().texts(ink[:, start:], limit=2)
             if len(texts) == 1:
                 if (found := ITEM.fullmatch(texts[0])) and (name := item_name(found[1], found[3])):
+                    put_right = None if items.known(name, found[3]) else _put_right(line, texts[0], found[1], found[3], top - lower)
+                    name = put_right or name
+                    if items.known(name, found[3]) and _doubtful(line, name, texts[0][found.end(1):], len(found[2]), found[3], top - lower,
+                                                                 proved=put_right is not None):
+                        return None
                     strength = np.percentile(line[:, start:][ink[:, start:]][:, 1:].min(axis=-1), 5) / 255
                     return GainLine("item", int(found[2]), name, found[3], float(strength))
+    return _item_by_shadow(line)
+
+
+SHARP = 0.7  # a pixel of ink's colour is letter-like when it is this share of the line's strength brighter than the pixel down-right of it
+
+
+def _item_by_shadow(line: np.ndarray) -> GainLine | None:
+    """The second try for a line of LeafPeek's own capture that could not be taken apart by colour: over almost white ground the ground
+    passes as ink, but only ink casts a shadow. The line is read by drawing, as in a browser's pictures (`_item_drawn`), and then has to
+    say exactly that (`_says`), since a name is told at its first reading. A name that ends a longer known one ("Leaf" of "Maple Leaf") is
+    never read here: a window over its beginning can look just like ground."""
+    bracket = font().draw(")", width=WIDTH, start=WIDTH - font().advance(")"))
+    if _cast(line, bracket) < FAINTEST:  # most places hold no message, and this is quick to see
+        return None
+    found = _item_drawn(line)
+    if found is None:
+        return None
+    name, rest = _letters(found.item), f" x{found.amount} earned. ({found.category})"
+    strength = _says(line, name, rest)
+    if strength is None or _longer(name, found.category) or _doubtful(line, name, rest, len(str(found.amount)), found.category, strength, proved=False):
+        return None
+    return replace(found, strength=strength)
+
+
+def _cast(line: np.ndarray, ink: np.ndarray) -> float:
+    """The strength of this ink, judged by how much brighter it is than its own shadow: what is behind a line adds about the same to both."""
+    rows, columns = np.nonzero(ink[:-1, :-1] & ~ink[1:, 1:])
+    light = line[..., 1:].min(axis=-1)
+    return min(1.0, float(np.median(light[rows, columns] - light[rows + 1, columns + 1])) / 255)
+
+
+def _says(line: np.ndarray, name: str, rest: str) -> float | None:
+    """The strength at which a line says exactly `name` and `rest`, the rest of the line from its count on, or None. All of the text's ink
+    must have the colour, and the columns of the name and the count may hold nothing else that looks like ink beside its shadow: that would
+    be another letter, such as the g of a name the tables lack where the known one has an a."""
+    text, pen = name + rest, WIDTH - font().advance(name + rest)
+    ink = font().draw(text, width=WIDTH, start=pen)
+    strength = _cast(line, ink)
+    light = line[..., 1:].min(axis=-1)
+    sharp = np.zeros_like(ink)
+    sharp[:-1, :-1] = light[:-1, :-1] - light[1:, 1:] >= SHARP * strength * 255
+    shown = slice(int(np.flatnonzero(ink.any(axis=0))[0]), WIDTH - font().advance(rest[rest.index(" earned"):]))
+    for colour in COLOURS:
+        passes = _in_range(line, colour, strength)
+        if passes[ink].all() and not (passes & sharp & ~ink)[:, shown].any():
+            return strength
     return None
 
 
@@ -222,7 +449,6 @@ CATEGORIES = ("Equip", "Use", "Setup", "Etc", "Cash")
 MOST_ITEMS = 999  # the largest count tried
 LEAD = 4  # how many fewer pixels the count read must differ by than any other count
 EXTRA = 14  # letter-like pixels in a drawing's columns that may not be its ink: on 240 pictures 10 read 38 item lines, 14 and 20 read 45, none wrongly
-SHORT = (70, 105)  # how wide a shortened name with its "..." may be; the two seen were 85 and 86 columns before the "..."
 BEGINS = 3  # a name's first ink is letter-like within this many columns of where it begins
 CLEARLY_ABSENT = 0.5  # a longer name's hidden beginning is taken as absent only when less of its ink than this is bright
 
@@ -243,6 +469,7 @@ class _Drawing:
     last: int
 
 
+@per_set(maxsize=4096)
 def _drawing(text: str) -> _Drawing | None:
     """The text drawn as the letters can, a capital I as an l and a curly apostrophe as a straight one; None when they cannot
     draw it."""
@@ -311,29 +538,37 @@ def _endings() -> dict[str, _Drawing]:
 
 @dataclass(frozen=True)
 class _Names:
-    shown: tuple[_Drawing, ...]  # every way the category's names can be shown, whole and shortened
+    shown: tuple[str, ...]  # every way the category's names can be shown, whole and shortened
     reach: np.ndarray  # for each, how far left of its pen's end its first ink is
-    longer: dict[str, tuple[_Drawing, ...]]  # for each shown text, the others that end with a space and it ("Blue Axe" for "Axe")
+    longer: dict[str, tuple[str, ...]]  # for each shown text, the others that end with a space and it ("Blue Axe" for "Axe")
 
 
 @per_set
 def _names(category: str) -> _Names:
-    """The category's names as drawings. Made the first time a line of the category is seen: about 1.4 s for Equip's 16,000 shown
-    forms on a 2024 Windows computer, 0.3 s or less for each other category (2026-12-18). A beginning hidden behind something would
-    leave a longer name that ends with a space and a shorter one looking like the shorter one, so those are kept too."""
-    shown: dict[str, _Drawing] = {}
+    """The category's names as the game can show them. Made the first time a line of the category is seen, so nothing is drawn here: Equip
+    has 16,000 shown forms, and only those that begin where a line does are ever drawn. A beginning hidden behind something would leave a
+    longer name that ends with a space and a shorter one looking like the shorter one, so those are kept too."""
+    glyphs, dots = font().glyphs, font().advance("...") if font().can_draw(".") else None
+    shown: dict[str, int] = {}
     for name in items.names(category):
-        forms = [name] + [name[:cut].rstrip() + "..." for cut in range(3, len(name))]
-        for text in forms:
-            if text not in shown and (drawing := _drawing(text)) is not None and (text == name or SHORT[0] <= drawing.advance <= SHORT[1]):
-                shown[text] = drawing
-    longer: dict[str, list[_Drawing]] = {}
-    for text, drawing in shown.items():
+        ends, letters = [0], straight(name).replace("I", "l")  # where the pen is after each letter, up to the first that cannot be drawn
+        for letter in letters:
+            if letter != " " and letter not in glyphs:
+                break
+            ends.append(ends[-1] + font().advance(letter))
+        first = glyphs[letters[0]].before if len(ends) > 1 else 0  # the column of the first ink
+        if len(ends) > len(letters) and name not in shown:
+            shown[name] = ends[-1] - first
+        for cut in range(3, len(name)) if dots is not None else ():
+            stem = name[:cut].rstrip()
+            if len(stem) < len(ends) and SHORT[0] <= ends[len(stem)] + dots <= SHORT[1] and stem + "..." not in shown:
+                shown[stem + "..."] = ends[len(stem)] + dots - first
+    longer: dict[str, list[str]] = {}
+    for text in shown:
         for space in (i for i, c in enumerate(text) if c == " "):
             if text[space + 1:] in shown:
-                longer.setdefault(text[space + 1:], []).append(drawing)
-    drawings = tuple(shown.values())
-    return _Names(drawings, np.array([d.advance + PAD - d.first for d in drawings], int), {text: tuple(found) for text, found in longer.items()})
+                longer.setdefault(text[space + 1:], []).append(text)
+    return _Names(tuple(shown), np.array(list(shown.values()), int), {text: tuple(found) for text, found in longer.items()})
 
 
 @dataclass(frozen=True)
@@ -380,10 +615,23 @@ def _clearly_absent(lit: _Lit, other: _Drawing, drawing: _Drawing, count_pen: in
     return bool(lit.bright[:, start:start + beginning.shape[1]][beginning].mean() < CLEARLY_ABSENT)
 
 
+def _the_one(named: list[_Drawing], category: str) -> _Drawing | None:
+    """The drawing a line is read as, from all those of the category's names that fit it. Several can fit and still be one item: the
+    dots of "Blue Seraph..." lie inside the "is" of "Blue Seraphis". Then it is the whole name, when each of them is that same item by
+    the rule that names a shortened one (`items.identify`). None when any could be another: "Bloody Mant..." is also Bloody Mantis Pants."""
+    if len(named) < 2:
+        return named[0] if named else None
+    item, *others = (items.identify(drawing.text, category) for drawing in named)
+    if item is None or any(other != item for other in others):
+        return None
+    return next((drawing for drawing in named if drawing.text == item.name), None)
+
+
 def _item_drawn(line: np.ndarray) -> GainLine | None:
     """An item line in a browser's picture, found by drawing: the ending " earned. (Category)", then the count " xN" that differs
-    least (`_count`), then exactly one of the category's names, whole or shortened, with nothing letter-like in the 8 columns left of it. Unread when any
-    step finds none or several, and when a longer name that ends with this one could be there with its beginning hidden."""
+    least (`_count`), then the category's names, whole or shortened, with nothing letter-like in the 8 columns left of them: one that fits, or several
+    that are all one item (`_the_one`). Unread when any step finds none or several, and when a longer name that ends with one that fits could be there
+    with its beginning hidden."""
     if not font().can_draw(")"):
         return None
     bracket = font().draw(")", width=WIDTH, start=WIDTH - font().advance(")"))
@@ -410,11 +658,11 @@ def _item_drawn(line: np.ndarray) -> GainLine | None:
         begins[:WIDTH] = free[:WIDTH] & letters_near
         lefts = count_pen - names.reach
         candidates = np.flatnonzero((lefts >= 8) & begins[np.clip(lefts, 0, WIDTH)])
-        named = [names.shown[i] for i in candidates if _fits(lit, names.shown[i], count_pen - names.shown[i].advance)]
-        if len(named) != 1:
+        named = [shown for i in candidates if _fits(lit, shown := _drawing(names.shown[i]), count_pen - shown.advance)]
+        drawing = _the_one(named, category)
+        if drawing is None:
             return None
-        drawing = named[0]
-        if any(not _clearly_absent(lit, other, drawing, count_pen) for other in names.longer.get(drawing.text, ())):
+        if any(not _clearly_absent(lit, _drawing(other), shown, count_pen) for shown in named for other in names.longer.get(shown.text, ())):
             return None
         ink = np.zeros((ROWS, WIDTH + 2 * PAD), bool)  # with PAD columns on each side
         for d, pen in ((drawing, count_pen - drawing.advance), (count, count_pen), (end, end_pen)):

@@ -5,7 +5,8 @@ Gaps: Only with UI Size Ideal or an unenlarged interface, only the visible rows,
   only NPC shops (players' shops are reading/player-shops). A capital I looks like
   a lowercase l, so the item table decides a row's name; a name the table lacks is shown
   with its words taken to begin with a capital, which can be wrong. From a browser's screen
-  sharing only at double size. A count partly under the mouse pointer is left unread.
+  sharing only at double size. From a browser the row selected in the shop's own list,
+  whose text is white, is left unread. A count partly under the mouse pointer is left unread.
   The pointer's hand is known in the forms recorded on the Mac (its finger moves, so in seven
   forms, and two of them also with the small mouse picture the game draws over the hand's
   lower right); another form, or the hand with something else drawn over it (the mouse

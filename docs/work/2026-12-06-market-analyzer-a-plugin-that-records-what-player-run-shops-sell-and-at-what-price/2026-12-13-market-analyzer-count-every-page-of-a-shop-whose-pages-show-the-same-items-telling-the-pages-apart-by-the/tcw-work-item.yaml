@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: 'Market Analyzer: count every page of a shop whose pages show the same items,
   telling the pages apart by the scroll bar''s thumb'
-stage: request
+stage: spec
 priority: medium
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price

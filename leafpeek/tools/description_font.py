@@ -22,6 +22,9 @@ on it. What the lines taken so teach is kept only when it changes nothing learne
 disagreement, the same ink for every letter, the same gap between any two letters whose sides the gaps linked, and the
 space's width when a word gap settled it); otherwise they are set aside, saying so.
 
+An improved item's name is orange and ends in "(+N)". No row shows the N, so such a line is never learned from in play: only a
+committed one, whose N was typed from its picture, teaches (`Line.improved`). One item's name with two N counts as one name.
+
 The description follows the pointer one frame late, so in a recording a line counts only when the frame before showed the same
 line over the same row's text; a single picture (a report's, a task's) was checked by eye and counts alone. A run never drops
 letters the overlay has unless `--allow-fewer` is given, since each run learns from nothing again.
@@ -43,6 +46,7 @@ from leafpeek.builtin import descriptions, inventory, player_shop, shop
 from leafpeek.builtin.descriptions import candidates
 from leafpeek.engine.analysis import ReadArea, analyse
 from leafpeek.engine.glyphs import SHARED, Font, columns, overlaid, overlay_path, tool_font_set, write_letters
+from leafpeek.engine.spacing import SPACES, solve
 from leafpeek.frames import data, pictures
 from leafpeek.tables import items
 from leafpeek.tools import letter_groups
@@ -54,7 +58,6 @@ EXTENSIONS = (descriptions.EXTENSION, player_shop.EXTENSION, shop.EXTENSION, inv
 # name), so that each run solves the spacing from every line again
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 
-SPACES = range(1, 16)  # the widths of the space the solver tries; one of 0 would not move the pen, and reading would go round forever
 DEFAULT_SPACE = 4  # the Mac's, taken when the pictures do not settle the space's width
 SPACE = {14: DEFAULT_SPACE, 12: 3}  # the Mac's space of each size of bold letters (`descriptions._bold`)
 HEIGHTS = {14: descriptions.NAME_HEIGHT, 12: descriptions.HEIGHT}  # the rows of each size's letters
@@ -70,6 +73,12 @@ class Line:
     # rather than from the line's own ink, and the IDs of the item the description names
     table: bool = False
     item: tuple[int, ...] = ()
+    # bold14 only: whether the name may end in "(+N)", as an improved item's does. No table and no list shows the N, so only a
+    # committed line, whose N was typed from its picture, may have one; a line kept in play never does
+    improved: bool = False
+
+
+IMPROVED = re.compile(r" \(\+\d+\)$")  # what an improved item's name ends in
 
 
 class Clash(Exception):
@@ -130,11 +139,15 @@ def _settle(line: Line, known: Mapping[str, np.ndarray], pairs: bool = False, si
         if not names:
             return "no label"
     else:
-        names = [name for name in dict.fromkeys(line.candidates) if items.known(name) and not name.endswith("...")]
+        # an improved item's name is checked, and its gender found, without the "(+N)", which is put back after both
+        ends = {name: found[0] for name in line.candidates if line.improved and (found := IMPROVED.search(name))}
+        names = [name for name in dict.fromkeys(line.candidates)
+                 if items.known(name.removesuffix(ends.get(name, ""))) and not name.endswith("...")]
         if not names:
             return "not in the table"
         # the line shows "(M)" or "(F)" after the name of equipment only one gender can wear, though the row does not
-        names = list(dict.fromkeys(form for name in names for form in descriptions.shown_forms(name)))
+        names = list(dict.fromkeys(form + ends.get(name, "") for name in names
+                                   for form in descriptions.shown_forms(name.removesuffix(ends.get(name, "")))))
     fits = {name: _fits(line.ink, name, known) for name in names}
     fitting = {name: found for name, found in fits.items() if found}
     if not fitting and pairs:
@@ -284,7 +297,7 @@ def _agreed(lines: Sequence[Line], taken: Mapping[int, tuple[str, list[list[Plac
             ink = lines[i].ink[:, a:b]
             key = ink.tobytes() + bytes(str(ink.shape), "ascii")
             entry = shown[c].setdefault(key, (ink, set(), []))
-            entry[1].add(name)
+            entry[1].add(IMPROVED.sub("", name))  # one item's name with two N is one witness, not two
             if lines[i].label not in entry[2]:
                 entry[2].append(lines[i].label)
             if size == 12 and lines[i].table and lines[i].item:
@@ -349,48 +362,18 @@ def spacing(observed: Mapping[tuple[str, str], Iterable[int]], spaces: Mapping[t
     spacing gives every gap."""
     edges = [(a, b, single(gaps), False) for (a, b), gaps in observed.items()] + \
             [(a, b, single(gaps), True) for (a, b), gaps in spaces.items()]
-    solutions = {width: solved for width in SPACES if (solved := _solve(edges, width)) is not None}
+    solutions = {width: solved for width in SPACES if (solved := solve(edges, width)) is not None}
     if not solutions:
         raise Clash("no spacing of the letters gives every gap seen")
     width = next(iter(solutions)) if len(solutions) == 1 else default if default in solutions else min(solutions)
     if len(solutions) > 1 and notes is not None:
         notes.append("the Mac's: no word gap settles it" if width == default else "the narrowest: no word gap settles it")
-    befores, afters = solutions[width]
-    return befores, afters, width
+    return solutions[width].before, solutions[width].after, width
 
 
 def single(gaps: Iterable[int]) -> int:
     (gap,) = set(gaps)
     return gap
-
-
-def _solve(edges: list[tuple[str, str, int, bool]], width: int) -> tuple[dict[str, int], dict[str, int]] | None:
-    """`before` and `after` for a space this wide, or None when no values give every gap."""
-    links: dict[tuple[str, str], list[tuple[tuple[str, str], int]]] = defaultdict(list)  # ("after", a) or ("before", b)
-    for a, b, gap, word_gap in edges:
-        total = gap - width if word_gap else gap
-        links["after", a].append((("before", b), total))
-        links["before", b].append((("after", a), total))
-    value: dict[tuple[str, str], int] = {}
-    for start in sorted(links):
-        if start in value:
-            continue
-        group, todo = [start], [start]
-        value[start] = 0
-        while todo:
-            node = todo.pop()
-            for other, total in links[node]:
-                if other not in value:
-                    value[other] = total - value[node]
-                    group.append(other)
-                    todo.append(other)
-                elif value[other] != total - value[node]:
-                    return None
-        shift = min(value[node] for node in group if node[0] == "before")
-        for node in group:  # befores down by the shift, afters up by it: every sum stays
-            value[node] += -shift if node[0] == "before" else shift
-    letters = {c for _, c in value}
-    return ({c: value.get(("before", c), 0) for c in letters}, {c: value.get(("after", c), 0) for c in letters})
 
 
 def font(letters: Mapping[str, Mapping]) -> Font:
@@ -418,7 +401,7 @@ def committed(font_set: str, letters: str = "bold14") -> list[Line]:
         if ink is None:
             raise SystemExit(f"description-font: the committed line {folder / file} cannot be read; nothing was written")
         if letters == "bold14":
-            found.append(Line(ink, (entry,), f"committed {file}"))
+            found.append(Line(ink, (entry,), f"committed {file}", improved=IMPROVED.search(entry) is not None))
         else:
             found.append(Line(ink, (entry["text"],), f"committed {file}", entry["table"], tuple(entry["item"])))
     return found
