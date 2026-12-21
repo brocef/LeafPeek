@@ -23,6 +23,7 @@ import numpy as np
 
 from leafpeek import own_tree
 from leafpeek.builtin import inventory, pointer, shop, slots
+from leafpeek.engine.analysis import _scale
 from leafpeek.extend import PanelPlace
 from leafpeek.frames import data
 from leafpeek.tables import items, straight
@@ -33,10 +34,12 @@ OFTEN = 3  # pictures in which a fingerprint must be seen, since the mouse may c
 
 
 def frames(name: str):
+    """Each frame of a recording at the interface's normal size: halved, every other pixel, exactly when the engine halves it, that is when
+    `_scale` finds the interface an exact double. A tall frame with the interface at normal size is kept whole."""
     for path in sorted((data.recording_path(name) / "frames").iterdir()):
         pixels = cv2.imread(str(path))
         if pixels is not None:
-            yield path.name, np.ascontiguousarray(pixels[::2, ::2]) if pixels.shape[0] >= 1440 else pixels
+            yield path.name, np.ascontiguousarray(pixels[::2, ::2]) if _scale(pixels) == 2 else pixels
 
 
 def one_item(shown: str, known: str) -> bool:
