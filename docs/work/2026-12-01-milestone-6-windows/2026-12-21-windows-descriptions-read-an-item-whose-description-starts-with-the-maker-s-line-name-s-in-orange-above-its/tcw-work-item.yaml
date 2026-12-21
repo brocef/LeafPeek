@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Windows descriptions: read an item whose description starts with the maker''s
   line ("<name>''s" in orange) above its name'
-stage: review
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-01-milestone-6-windows

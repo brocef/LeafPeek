@@ -1,7 +1,7 @@
 tcw-version: 4.4.2
 title: 'Windows descriptions: find a Use item''s description (a scroll, no stats block)
   at 1366×768, whose bold name reaches the box''s right border'
-stage: review
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-01-milestone-6-windows
 blocked-by:

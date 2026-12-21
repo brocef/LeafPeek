@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Windows descriptions: read the name of an improved item whose (+N) is a number
   not learned yet, starting with (+5)'
-stage: review
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-01-milestone-6-windows
