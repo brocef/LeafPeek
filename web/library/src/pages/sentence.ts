@@ -3,7 +3,7 @@
 import type { Snapshot } from "../connection/connection.js";
 import { numberText } from "../read/formats.js";
 import type { Tone } from "../read/types.js";
-import type { Reading } from "../read/view.js";
+import { USUAL_COMMAND, type Reading } from "../read/view.js";
 
 export interface Sentence {
   text: string;
@@ -12,7 +12,7 @@ export interface Sentence {
   reading: boolean;
 }
 
-export const NOT_RUNNING = "LeafPeek is not running. Start it with leafpeek run.";
+export const SHUTTING_DOWN = "LeafPeek is shutting down…";
 export const CONNECTING = "Connecting to LeafPeek…";
 export const WAITING = "Waiting for the first picture of the game";
 export const NO_PICTURES = "No pictures of the game are arriving.";
@@ -33,8 +33,29 @@ function readingText(perSecond: number | null): string {
   return perSecond === 0 ? "Reading · less than 1 a second" : `Reading · ${numberText(perSecond, 0)} a second`;
 }
 
-export function connectionSentence(snapshot: Snapshot, hasLook: boolean, reading: Reading): Sentence {
-  if (snapshot.state === "lost") return { text: NOT_RUNNING, tone: "bad", reading: false };
+/** What the page knows of LeafPeek besides the connection. */
+export interface Program {
+  /** Whether it is ending, or was shut down (`useStopping`). */
+  stopping: boolean;
+  /** The command it was started with. */
+  command: string;
+  /** Whether it runs on this page's own computer. */
+  here: boolean;
+}
+
+export const UNKNOWN: Program = { stopping: false, command: USUAL_COMMAND, here: true };
+
+/** What the page says once LeafPeek has not answered for a while. From another computer the network may be what failed. */
+function lost({ stopping, command, here }: Program): Sentence {
+  const start = here ? command : `${command} on the computer it runs on`;
+  if (stopping) return { text: `LeafPeek was shut down. Start it again with ${start}, and this page comes back by itself.`, tone: "info", reading: false };
+  return { text: here ? `LeafPeek is not running. Start it with ${start}.` : `LeafPeek does not answer. If it is not running, start it with ${start}.`,
+    tone: "bad", reading: false };
+}
+
+export function connectionSentence(snapshot: Snapshot, hasLook: boolean, reading: Reading, program: Program = UNKNOWN): Sentence {
+  if (snapshot.state === "lost") return lost(program);
+  if (program.stopping) return { text: SHUTTING_DOWN, tone: "info", reading: false };
   if (snapshot.state === "reconnecting") return { text: `Reconnecting (${snapshot.failures})…`, tone: "warning", reading: false };
   if (snapshot.state === "connecting" || !hasLook) return { text: CONNECTING, tone: "warning", reading: false };
   if (reading.state === "reading") return { text: readingText(reading.per_second), tone: "good", reading: true };

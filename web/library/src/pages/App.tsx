@@ -15,10 +15,11 @@ import { PluginPage } from "./PluginPage.js";
 import { hashFromRoute, type Route } from "./routes.js";
 import { senderOf } from "./send.js";
 import { Settings } from "./Settings.js";
-import { connectionSentence } from "./sentence.js";
+import { connectionSentence, UNKNOWN } from "./sentence.js";
 import { unsavedSettings } from "./ShutDown.js";
 import { Brand, ConnectionLine, Sidebar } from "./Sidebar.js";
 import { useSnapshot } from "./useSnapshot.js";
+import { useStopping } from "./useStopping.js";
 
 export interface AppProps {
   connection: Connection;
@@ -40,7 +41,10 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
   const route: Route = asked.page === "controls" && view.controls === null ? { page: "overview" } : asked;
   const sender = useMemo(() => senderOf(connection), [connection]);
   const navigation = useMemo(() => ({ go, href }), [go, href]);
-  const sentence = connectionSentence(snapshot, look !== null, view.reading);
+  const own = view.controls;
+  const { stopping, shuttingDown } = useStopping(snapshot, own?.stopping ?? false);
+  const program = own === null ? UNKNOWN : { stopping, command: own.started_with, here: own.here };
+  const sentence = connectionSentence(snapshot, look !== null, view.reading, program);
   const banner = sentence.reading ? null : <Banner text={sentence.text} tone={sentence.tone} />;
 
   if (look === null || snapshot.view === null) {
@@ -54,7 +58,7 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
     );
   }
 
-  const usable = snapshot.state === "connected";
+  const usable = snapshot.state === "connected" && !stopping; // LeafPeek takes nothing once it is ending
   const send = usable ? sender : null;
   let page: ReactNode;
   if (route.page === "plugin") {
@@ -64,7 +68,7 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
   } else if (route.page === "settings") {
     page = <Settings owner={route.owner} view={view} send={send} />;
   } else if (route.page === "controls" && view.controls !== null) {
-    page = <Controls controls={view.controls} unsaved={unsavedSettings(view)} send={send} shuttingDown={() => undefined} />;
+    page = <Controls controls={view.controls} unsaved={unsavedSettings(view)} send={send} shuttingDown={shuttingDown} />;
   } else {
     page = <Overview plugins={view.plugins} areas={view.areas} values={view.values} send={send} />;
   }

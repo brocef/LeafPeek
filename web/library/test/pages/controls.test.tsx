@@ -227,3 +227,112 @@ describe("the sources", () => {
     }
   });
 });
+
+describe("what the page says about LeafPeek ending", () => {
+  const line = () => document.querySelector(".lp-connection-text")?.textContent;
+  const banner = () => document.querySelector(".lp-banner") as HTMLElement | null;
+  const DOWN = "LeafPeek was shut down. Start it again with leafpeek run, and this page comes back by itself.";
+  const GOING = "LeafPeek is shutting down…";
+  const running = (fields: Record<string, unknown> = {}) => ({ ...settingsView(), controls: controls(fields) });
+
+  async function shutDownHere(connection: FakeConnection) {
+    await press("Shut down LeafPeek");
+    await press("Shut down");
+    return connection;
+  }
+
+  it("on the page that asked: shutting down, then shut down once the connection is lost, though no view ever said so", async () => {
+    const { connection } = page();
+    const last = connection.snapshot.view;
+    await shutDownHere(connection);
+    expect(line()).toBe(GOING);
+    expect(banner()?.textContent).toBe(GOING);
+    expect(banner()?.classList.contains("lp-tone-info")).toBe(true);
+    expect(button("Shut down LeafPeek").disabled && button("Open LeafPeek's log").disabled).toBe(true);
+    expect(screen.getByRole("link", { name: "Report an issue" })).toBeTruthy();
+    connection.set(last, "reconnecting", 1);
+    expect(line()).toBe(GOING); // one failed try is not the end
+    connection.set(last, "lost", 9);
+    expect(line()).toBe(DOWN);
+    expect(banner()?.classList.contains("lp-tone-info")).toBe(true);
+    connection.set(running());
+    expect(line()).toBe("Reading · 4 a second");
+    expect(banner()).toBeNull();
+    expect(button("Shut down LeafPeek").disabled).toBe(false);
+    connection.set(running(), "lost", 9); // a later loss is not that shutdown
+    expect(line()).toBe("LeafPeek is not running. Start it with leafpeek run.");
+  });
+
+  it("is over even when the first view after the start is the same as the last before the end", async () => {
+    const { connection } = page();
+    const last = connection.snapshot.view;
+    await shutDownHere(connection);
+    connection.set(last, "lost", 9);
+    connection.set(last);
+    expect(line()).toBe("Reading · 4 a second");
+  });
+
+  it("is not ended by the one view that was on its way when the answer came, but by the next", async () => {
+    const { connection } = page();
+    await shutDownHere(connection);
+    connection.set(running());
+    expect(line()).toBe(GOING);
+    connection.set(running({ stopping: true }));
+    expect(line()).toBe(GOING);
+    connection.set(connection.snapshot.view, "lost", 9);
+    expect(line()).toBe(DOWN);
+    connection.set(running());
+    expect(line()).toBe("Reading · 4 a second");
+  });
+
+  it("goes by a later view without stopping: LeafPeek was started again", async () => {
+    const { connection } = page();
+    await shutDownHere(connection);
+    connection.set(running());
+    connection.set(running());
+    expect(line()).toBe("Reading · 4 a second");
+  });
+
+  it("on another page that saw it stopping, also after Ctrl+C", () => {
+    const { connection } = shell(new FakeConnection(running({ stopping: true })), { page: "settings" });
+    expect(line()).toBe(GOING);
+    expect(button("Open log").disabled).toBe(true);
+    connection.set(connection.snapshot.view, "reconnecting", 2);
+    expect(line()).toBe(GOING);
+    connection.set(connection.snapshot.view, "lost", 9);
+    expect(line()).toBe(DOWN);
+    connection.set(running());
+    expect(line()).toBe("Reading · 4 a second");
+  });
+
+  it("on a page that saw neither, says that it is not running", () => {
+    const { connection } = page();
+    connection.set(connection.snapshot.view, "lost", 9);
+    expect(line()).toBe("LeafPeek is not running. Start it with leafpeek run.");
+    expect(banner()?.classList.contains("lp-tone-bad")).toBe(true);
+  });
+
+  it("names browser-app where that was started", () => {
+    const { connection } = page({ started_with: "leafpeek browser-app" });
+    connection.set(connection.snapshot.view, "lost", 9);
+    expect(line()).toBe("LeafPeek is not running. Start it with leafpeek browser-app.");
+    connection.set(running({ started_with: "leafpeek browser-app", stopping: true }), "lost", 9);
+    expect(line()).toBe("LeafPeek was shut down. Start it again with leafpeek browser-app, and this page comes back by itself.");
+  });
+
+  it("on another computer, says where to start it, and claims no more than it knows", () => {
+    const { connection } = shell(new FakeConnection(view({ controls: controlsElsewhere() })));
+    connection.set(connection.snapshot.view, "lost", 9);
+    expect(line()).toBe("LeafPeek does not answer. If it is not running, start it with leafpeek browser-app on the computer it runs on.");
+    connection.set(view({ controls: controlsElsewhere({ stopping: true }) }), "lost", 9);
+    expect(line()).toBe("LeafPeek was shut down. Start it again with leafpeek browser-app on the computer it runs on, and this page comes back "
+      + "by itself.");
+  });
+
+  it("does not say shutting down when the request was refused", async () => {
+    const { connection } = page();
+    connection.answer = () => ({ taken: false, reason: "No." });
+    await shutDownHere(connection);
+    expect(line()).toBe("Reading · 4 a second");
+  });
+});
