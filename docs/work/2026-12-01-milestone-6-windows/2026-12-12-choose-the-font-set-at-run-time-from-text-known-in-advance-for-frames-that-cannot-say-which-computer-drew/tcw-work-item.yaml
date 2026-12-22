@@ -1,7 +1,7 @@
 tcw-version: 4.3.0
 title: Choose the font set at run time from text known in advance, for frames that
   cannot say which computer drew them
-stage: spec
+stage: implement
 priority: medium
 effort: medium
 parent: leafpeek.work/2026-12-01-milestone-6-windows
