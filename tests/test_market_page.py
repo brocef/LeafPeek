@@ -509,6 +509,35 @@ def test_a_wrong_field_in_the_store_refuses_no_drawing(statement, capsys):
             assert [p["type"] for p in parts][:1] == ["input"] and len(parts) == 4
 
 
+@pytest.mark.parametrize("statement, seen", [
+    ("update listings set price = 1e400 where rowid = 1", 2), ("update listings set price = 9007199254740993 where rowid = 1", 2),
+    ("update listings set count = 9e300", 0), ("update listings set was = 1e400", 0), ("update visits set seen = 1e12 where rowid = 1", 1),
+    ("update visits set channel = 'four', title = null, map = null", 0), ("update listings set item_id = 'x'", 0)])
+def test_one_wrong_field_shows_as_a_dash_and_costs_nothing_else(statement, seen, capsys):
+    """`seen`: how many cells of the first shop's rows for Opal must be a dash, in the list and among the newest listings."""
+    page, store, _ = shown()
+    store._db.execute(statement)
+    parts = drawn(page)
+    assert "could not be drawn" not in json.dumps(parts) and capsys.readouterr().out == ""
+    newest = next(t for t in of("table", parts) if t.get("id") == "newest")
+    dashes = [cell for r in newest["rows"] if r["cells"][0]["text"] == "Opal" for cell in r["cells"][1:] if isinstance(cell, dict) and cell.get("text") == "–"]
+    if "count" in statement:
+        assert len(dashes) == 3  # "in stock" of the three that are not sold
+    else:
+        assert len(dashes) == (1 if seen else 0)
+
+
+def test_an_item_whose_figures_cannot_be_worked_out_costs_the_list_its_figures_alone(capsys):
+    page, store, clock = shown()
+    store._db.execute("update listings set price = -5 where rowid = 1")
+    for _ in range(3):
+        rows = {r["cells"][0]["text"]: r["cells"] for r in items_of(drawn(page))["rows"]}
+        clock.now += KEPT
+    assert len(rows) == 5 and rows["Opal"][1:] == ["–"] * 6 and rows["Garnet"][2] == {"price": 60}
+    said = capsys.readouterr().out
+    assert said.count("could not be drawn") == 1 and "Opal" not in said
+
+
 def test_words_the_player_types_can_be_anything():
     page, _, _ = shown()
     for typed in ("\ud800", "x" * 200, "\U0001F600" * 200, "%", "'", "\x00", "   "):

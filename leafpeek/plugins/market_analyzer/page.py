@@ -124,7 +124,7 @@ class Page:
         self._done = 0  # counts what the player did
         # each section as last built: (what it was built from, when, whether it could be drawn, the part)
         self._built: dict[str, tuple[Any, float, bool, Part]] = {}
-        self._told: dict[str, str] = {}  # the last error of each section written to the log, until it can be drawn again
+        self._told: dict[tuple[str, str], str] = {}  # the last error of each section and item written to the log, until it can be drawn again
 
     # What the player does
 
@@ -170,18 +170,18 @@ class Page:
             kept = self._built[title] = (given, now, drawn, part if drawn else Section(title, [part]))
         return kept[3]
 
-    def _apart(self, what: str, build: Callable[[], Any]) -> tuple[bool, Any]:
+    def _apart(self, what: str, build: Callable[[], Any], item: str = "") -> tuple[bool, Any]:
         """What `build` gives, or a line in its place when it raises. The log then has where it happened and the kind of error, once until it can be
-        drawn again, and never the error's own words, which could hold a player's name."""
+        drawn again, and never the error's own words, which could hold a player's name, nor the `item`."""
         try:
             found = build()
         except Exception as error:
             said = f"{type(error).__name__}\n{''.join(traceback.format_tb(error.__traceback__))}"
-            if self._told.get(what) != said:
-                self._told[what] = said
+            if self._told.get((what, item)) != said:
+                self._told[what, item] = said
                 print(f"the page's part \"{what}\" could not be drawn: {said}", end="")  # to the plugin's log
             return False, Notice("This part could not be drawn. The Market Analyzer's log says where it went wrong.", tone="bad")
-        self._told.pop(what, None)
+        self._told.pop((what, item), None)
         return True, found
 
     def status(self, problems: tuple[str, ...]) -> Part:
@@ -194,7 +194,7 @@ class Page:
         """A row that opens its item under it."""
         detail = [Row(OPENING, tone="neutral")]
         if key in self.opened:
-            drawn, found = self._apart("An item in full", lambda: self.item(name, good, bad))
+            drawn, found = self._apart("An item in full", lambda: self.item(name, good, bad), name)
             detail = found if drawn else [found]
         return TableRow(cells, id=key, detail=detail, action=lambda: self.unfold(key))
 
@@ -209,7 +209,7 @@ class Page:
             title = words(exact["name"]) if exact else f"Items called “{words(self.asked, ASKED)}”"
             if exact:
                 found = [i for i in found if i is not exact]
-                drawn, item = self._apart("An item in full", lambda: self.item(exact["name"], good, bad, exact["id"], titled=True))
+                drawn, item = self._apart("An item in full", lambda: self.item(exact["name"], good, bad, exact["id"], titled=True), exact["name"])
                 parts += item if drawn else [item]
             parts.append(Row(Button("Show all items", self.everything, id="all items"), tone="neutral"))
             if exact and not found:
@@ -225,19 +225,22 @@ class Page:
         first = min(self.first, max(0, (len(found) - 1) // ITEMS * ITEMS))
         rows, key = [], _keys()
         for i in found[first:first + ITEMS]:
-            rows.append(self._row(key("item", i["name"]), i["name"], self._item_cells(i), good, bad))
+            drawn, figures = self._apart("An item's figures in the list", lambda: self._figures(i), i["name"])
+            cells = [named(i["name"], i["id"], _note(i["category"], NAME)), *(figures if drawn else [NONE] * 6)]
+            rows.append(self._row(key("item", i["name"]), i["name"], cells, good, bad))
         parts.append(Table(["Item", "Usual price", "Lowest now", "7 days", "Listed", "Sold", "Last seen"], rows, title="Other items with these words" if exact else None,
                            empty=empty, id="items", total=len(found), offset=first, page=self.items_page))
         return Section(title, parts)
 
-    def _item_cells(self, item: dict[str, Any]) -> list[Any]:
+    def _figures(self, item: dict[str, Any]) -> list[Any]:
+        """An item's cells in the list, after its name."""
         name, now = item["name"], self.clock()
         listings, usual = self.store.listings(name, now - prices.WEEK), prices.usual(self.store, name, now)
         days, line = [d for d in prices.days(listings, now) if is_number(d)], Cell(NONE)
         if len(days) > 1:
             change = percent(days[-1], days[0])  # neutral: a dearer item is good for who sells it
             line = Cell("The middle price of each day", spark=days, note=None if change is None else f"{'↑' if change > 0 else '↓'} {abs(change)}%" if change else "no change")
-        return [named(name, item["id"], _note(item["category"], NAME)), money(usual.price if usual else None, about=item["category"] == "Equip"),
+        return [money(usual.price if usual else None, about=item["category"] == "Equip"),
                 money(prices.lowest_now(listings)), line, figure(item["listings"]), figure(sum(s["items"] for s in self.store.sales(name, now - prices.WEEK))), age(item["seen"])]
 
     def item(self, name: str, good: int, bad: int, item_id: int | None = None, titled: bool = False) -> list[Part]:
