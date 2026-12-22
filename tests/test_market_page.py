@@ -476,16 +476,17 @@ def longest_store():
 def test_the_longest_texts_everywhere_are_a_drawing_the_host_takes():
     """Criterion 9, without the open shop, which plan step 5 adds: some room is left for it."""
     store, called = longest_store()
-    page = Page(store, Clock())
-    page.search(called[0])
-    for id in [k for k in actions_of(page.parts())["click"] if k.startswith(("item ", "new "))][:3]:
-        click(page, id)
-    page.search("\U0001F600")
-    page.search(called[0])
-    count = checks.Count()
-    parts = json.loads(json.dumps([p.message() for p in page.parts(("x" * 900,) * 3)]))
-    checks.check_panel(parts, count, "web panel")
-    assert len(json.dumps(parts)) < 200_000 and count.letters < 18_000 and count.entries < 700 and count.points < 1_500 and count.ids < 60
+    page, most = Page(store, Clock()), checks.Count()
+    # every name (a list with two items open), one name by its first letters that others have too, and one whole name
+    for asked in ("", "\U0001F600" * 90, called[0]):
+        page.search(asked)
+        for id in [k for k in actions_of(page.parts())["click"] if k.startswith(("item ", "new "))][:3]:
+            click(page, id)
+        count, parts = checks.Count(), json.loads(json.dumps([p.message() for p in page.parts(("x" * 900,) * 3)]))
+        checks.check_panel(parts, count, "web panel")
+        assert len(json.dumps(parts)) < 200_000 and json.dumps(parts).count("\"chart\"") == (3 if asked == called[0] else 2), asked[-5:]
+        most = checks.Count(*(max(a, b) for a, b in zip(vars(most).values(), vars(count).values())))
+    assert 10_000 < most.letters < 16_000 and most.entries < 700 and most.points < 1_500 and most.ids < 60, most
 
 
 @pytest.mark.parametrize("statement", [
