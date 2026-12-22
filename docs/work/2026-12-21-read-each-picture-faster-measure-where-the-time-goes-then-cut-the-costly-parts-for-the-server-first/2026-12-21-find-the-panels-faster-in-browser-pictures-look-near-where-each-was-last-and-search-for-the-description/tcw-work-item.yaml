@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Find the panels faster in browser pictures: look near where each was last,
   and search for the description panel less'
-stage: review
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-21-read-each-picture-faster-measure-where-the-time-goes-then-cut-the-costly-parts-for-the-server-first
