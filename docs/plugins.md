@@ -309,7 +309,9 @@ in small letters.
   shaded usual range) `{"name", "points": [[time, low, high], …]}`; a reference (a level line) `{"name", "value", [tone]}`;
   a range (a choice of time span) `{"text", "seconds"}`, with `null` seconds for all of it, counted back from `end`.
   `clip`, `{[low], [high]}`, limits the value axis, so one mistyped price does not flatten the rest. Choosing a range
-  sends nothing.
+  sends nothing. The web page writes each reference's name beside the chart, at its line's height or as near as the other names
+  allow. References of exactly one value share one name, with a figure they all end in written once: "Highest 45.82" and
+  "Lowest 45.82" become "Highest and Lowest 45.82". A name longer than half the chart ends in "…", so keep names short.
 - **Chips** send an ordinary click with the chosen id (the kit calls `Chips`' action with it). An **input**'s button, or
   Enter, sends an `input` message with the text; the overlay never draws an input, since that needs the keyboard.
 - **Nesting.** Parts hold parts only in a `section` and in a table row's `detail`, at most 3 levels deep.
