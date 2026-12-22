@@ -146,6 +146,9 @@ If round A is still too large, cut it after step 7: sign-in works, and the sessi
     - C28's test goes through every route and both programs. See it fail once, by letting the log function write the library's second argument.
     - By hand, with what was tried written in the implement round: every route with every method; each header the server reads, forged; cookies doubled, cut and
       swapped between two accounts; two sign-ins at once in one browser; a sign-in at the moment `deleting_since` is set. What is found becomes a test first.
+    - **A made-up `Next-Action` header** (the security review's finding 4) makes Next.js print 75 characters of a stranger's choice and about 1.8 KB of its own
+      stack into the log, at each request; `TRACE` on a route prints a stack too. Look for a way to stop it inside the server (no page of ours uses such an action).
+      What is left is dropped at the proxy, in step 13.
 
 ### Round B
 
@@ -160,6 +163,7 @@ If round A is still too large, cut it after step 7: sign-in works, and the sessi
     - Fails: there is no Compose file. Then `server/Dockerfile` (built from the repository's root, with only `server/`, `web/library/` and the npm files let in; the
       install line of the spec's section 9), `Dockerfile.dockerignore`, `compose.yaml`, `Caddyfile`, `.env.example`
       and `server/README.md` with the first half of the spec's section 10.
+    - **The Caddyfile drops the `Next-Action` header** (step 11). A test sends one through the proxy and finds nothing of it in `docker compose logs server`.
     - Compose sets `init: true`, `restart: unless-stopped`, health checks, `depends_on` with `service_healthy`, and Postgres's volume at `/var/lib/postgresql` (its
       place since version 18).
     - C31's test takes the two commands out of `server/README.md` and runs them, so the text cannot drift from what works.

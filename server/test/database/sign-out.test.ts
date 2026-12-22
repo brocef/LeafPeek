@@ -1,9 +1,10 @@
 // Renewing a session, signing out, and an account that is being deleted (the spec's section 5).
+import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { serverDatabase, type Database } from "../database.ts";
+import { serverDatabase, waiting, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
-import type { Visitor } from "../visitor.ts";
+import { PLANTED, type Visitor } from "../visitor.ts";
 
 const SESSION = "__Host-leafpeek.session_token";
 const SIGNED_OUT = { status: 307, to: "/sign-in" };
@@ -125,6 +126,19 @@ describe("a cookie that is not ours", () => {
   });
 });
 
+describe("the attacker's cookie, planted from a neighbouring host", () => {
+  it.each(PLANTED)("%s signs nobody in, and ends nobody's session", async (_, plant) => {
+    const headers = { cookie: plant(`${SESSION}=${visitor.cookies.get(SESSION)}`) };
+    const victim = server.visitor();
+    expect(await victim.go("/", { headers })).toMatchObject(SIGNED_OUT);
+    expect((await victim.go("/sign-in", { headers })).status).toBe(200);
+    for (const [path, answer] of [["/session/renew", 401], ["/sign-out", 303], ["/sign-out/everywhere", 303]] as const) {
+      expect((await victim.go(path, { method: "POST", headers })).status, path).toBe(answer);
+    }
+    expect((await visitor.go("/")).status).toBe(200);
+  });
+});
+
 describe("a session", () => {
   it("is renewed once a day, only by /session/renew, which sends the cookie again", async () => {
     const fresh = await rowOf(visitor);
@@ -143,6 +157,22 @@ describe("a session", () => {
     expect(renewed.cookies).toEqual([expect.stringMatching(/^__Host-leafpeek\.session_token=.*Max-Age=604800;/)]);
     expect(days(Date.now(), (await rowOf(visitor)).expires_at)).toBeCloseTo(7, 2);
     expect((await visitor.go("/")).status).toBe(200);
+  });
+
+  it("is not renewed when it is signed out at the same moment", async () => {
+    await database.ask("update sign_in_sessions set expires_at = now() + interval '5 days' where token = $1", [tokenOf(visitor)]);
+    const other = new pg.Client({ connectionString: database.address });
+    await other.connect();
+    try {
+      await other.query("begin");
+      await other.query("delete from sign_in_sessions where token = $1", [tokenOf(visitor)]);
+      const renewed = post(visitor, "/session/renew"); // still finds the session, and then waits for the deletion to end
+      await expect.poll(() => waiting(database), { timeout: 3000 }).toBe(1);
+      await other.query("commit");
+      expect((await renewed).status).toBe(401);
+    } finally {
+      await other.end();
+    }
   });
 
   it("ends 90 days after it was made, however often it is renewed", async () => {

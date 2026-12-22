@@ -12,6 +12,20 @@ const PAGE_HEADERS = {
 
 const ENTITIES: Record<string, string> = { "&#x27;": "'", "&quot;": '"', "&lt;": "<", "&gt;": ">", "&amp;": "&" };
 
+/** `Cookie` headers that no browser would send for a cookie this host set, made of the name and value of a good one. A neighbouring
+ * host can set a cookie for the parent domain; a browser refuses it only when its name begins with __Host- exactly. */
+export const PLANTED: [string, (cookie: string) => string][] = [
+  ["behind the byte A0", (cookie) => `other=1; \xA0${cookie}`],
+  ["behind the byte A0, first in the header", (cookie) => `\xA0${cookie}; other=1`],
+  ["behind a space and the byte A0", (cookie) => `other=1;  \xA0 ${cookie}`],
+  ["behind a tab", (cookie) => `other=1; \t${cookie}`],
+  ["behind the mark that begins some texts", (cookie) => `other=1; \xEF\xBB\xBF${cookie}`],
+  ["behind an equals sign", (cookie) => `other=1; =${cookie}`],
+  ["in small letters", (cookie) => `other=1; ${cookie.replace("__Host-", "__host-")}`],
+  ["in capitals", (cookie) => `other=1; ${cookie.replace("__Host-", "__HOST-")}`],
+  ["twice", (cookie) => `${cookie}; ${cookie}`],
+];
+
 export type Answer = { status: number; to: string | null; cookies: string[]; html: string; text: string };
 type Request = { method?: string; origin?: string | null; headers?: Record<string, string>; body?: string };
 

@@ -31,3 +31,7 @@ export async function serverDatabase(postgres?: string): Promise<Database> {
   await migrate(database.address);
   return database;
 }
+
+/** How many questions of this database wait for a lock. */
+export const waiting = async (database: Database) =>
+  (await database.ask("select from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'")).length;

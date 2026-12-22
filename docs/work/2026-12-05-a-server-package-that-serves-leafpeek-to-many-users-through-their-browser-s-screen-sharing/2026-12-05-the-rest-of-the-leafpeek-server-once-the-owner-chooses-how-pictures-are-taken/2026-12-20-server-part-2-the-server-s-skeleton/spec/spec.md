@@ -178,7 +178,7 @@ library's documents describe the prefix and not this use of `useSecureCookies` [
 | Signing a player in to the attacker's account | the callback's `state` must match a signed cookie of the same browser, and works once (tried: a replay and a missing cookie are both refused). The library looks it up and deletes it in two steps, so eight at the same moment all passed; our function ends one attempt only once at a time |
 | Sending the player to another site afterwards | the return address is always `/`; nothing in a request can change it |
 | Text planted on the sign-in page through its address | the page knows the fixed list of codes in section 5 and shows its own sentence for any other |
-| Planting a cookie from a neighbouring subdomain | the `__Host-` names |
+| Planting a cookie from a neighbouring subdomain | the `__Host-` names, **and our own reading of the `Cookie` header**. The library strips the byte `A0` from a name and a browser does not, so a planted `<A0>__Host-leafpeek.session_token` signed a visitor in to the attacker's account (tried, Chromium 159). One function gives the library only the cookies whose name begins with `__Host-leafpeek.` after ordinary spaces, and none whose name comes twice. The session program reads its cookie through the same function |
 | Reading the cookie from a script | `HttpOnly` |
 | A forged or stolen token | the cookie is signed with `LEAFPEEK_SECRET`; a token read from a copy of the database is useless without it |
 | A forged `Host` or `X-Forwarded-Host` | the server builds addresses only from `LEAFPEEK_ADDRESS` (tried) |

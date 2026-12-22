@@ -1,11 +1,12 @@
 // Signing in (the spec's sections 4 and 5), against `next start` and a made-up Discord.
+import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { serverDatabase, type Database } from "../database.ts";
+import { serverDatabase, waiting, type Database } from "../database.ts";
 import { brokenOff, html, json, newPlayer, nothing, type MadeUpDiscord } from "../discord.ts";
 import type { Program } from "../program.ts";
 import { Server } from "../server.ts";
 import { GOOD, holdsASecret } from "../settings.ts";
-import type { Visitor } from "../visitor.ts";
+import { PLANTED, type Visitor } from "../visitor.ts";
 
 const CANCELLED = "You did not finish at Discord, so you are not signed in.";
 const EXPIRED = "This sign-in took too long or was used already. Press the button to begin again.";
@@ -221,6 +222,32 @@ describe("a sign-in that fails makes no session and says why", () => {
     expect(discord.asked.length).toBe(requests);
   });
 
+  it.each(PLANTED)("the attempt is the attacker's own, its cookie planted %s", async (_, plant) => {
+    const sessions = await count("sign_in_sessions");
+    const attacker = server.visitor();
+    const back = discord.agree(await attacker.start());
+    const headers = { cookie: plant(`${STATE}=${attacker.cookies.get(STATE)}`) };
+    await expectFailure(await visitor.go(back, { headers }), EXPIRED, sessions);
+  });
+
+  it("a new player ends four first sign-ins at the same moment: one works, and none blames the database", async () => {
+    const backs = await Promise.all(Array.from({ length: 4 }, async () => {
+      const one = server.visitor();
+      return { one, back: discord.agree(await one.start()) };
+    }));
+    const locker = new pg.Client({ connectionString: database.address });
+    await locker.connect();
+    try {
+      await locker.query("begin; lock table accounts in share mode"); // can be read; the four new accounts wait
+      const answers = Promise.all(backs.map(({ one, back }) => one.go(back)));
+      await expect.poll(() => waiting(database), { timeout: 3000 }).toBe(4);
+      await locker.query("commit");
+      expect((await answers).map(({ to }) => to).sort()).toEqual(["/", ...Array(3).fill("/sign-in?problem=failed")]);
+    } finally {
+      await locker.end();
+    }
+  });
+
   it("the attempt is too old", async () => {
     const back = discord.agree(await visitor.start());
     await database.ask("update sign_in_attempts set value = jsonb_set(value::jsonb, '{expiresAt}', '1000')::text");
@@ -258,7 +285,8 @@ it("tells the operator which settings Discord refused, and shows neither", async
   expect(holdsASecret(written)).toBe(false);
 });
 
-it.each(["https://evil.example", "https://play.example.evil.example", "http://play.example", "https://play.example:444", "null", null])(
+it.each(["https://evil.example", "https://play.example.evil.example", "http://play.example", "https://play.example:444", "https://play.example\xA0",
+  "https://play.example, https://play.example", "null", null])(
   "a sign-in that a page of %s starts is refused", async (origin) => {
     const attempts = await count("sign_in_attempts");
     expect(await visitor.go("/sign-in/start", { method: "POST", origin })).toMatchObject({ status: 403, to: null, cookies: [] });

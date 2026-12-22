@@ -1,7 +1,7 @@
 // What a player sees while the database is away (the spec's section 5), and that all is well again without a restart.
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { serverDatabase, type Database } from "../database.ts";
+import { serverDatabase, waiting, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
 import { Silent } from "../silent.ts";
@@ -188,11 +188,10 @@ describe("the sessions table is locked", () => {
     await locker.query("begin; lock table sign_in_sessions in access exclusive mode");
   });
   afterEach(() => locker.end());
-  const waiting = async () => (await database.ask("select from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'")).length;
 
   it("eight requests get the sentence, and none of their questions goes on in Postgres", async () => {
     await Promise.all(Array.from({ length: 8 }, () => expectSentence("/", AWAY)));
-    await expect.poll(waiting, { timeout: 3000 }).toBe(0);
+    await expect.poll(() => waiting(database), { timeout: 3000 }).toBe(0);
   });
 
   it("a sign-in that Discord answered in time ends well, though the database takes it past the 15 seconds", async () => {
@@ -203,7 +202,7 @@ describe("the sessions table is locked", () => {
     const limit = server.discord.nextLimit();
     const answer = other.go(back);
     const end = await limit;
-    await expect.poll(waiting, { timeout: 3000 }).toBe(1);
+    await expect.poll(() => waiting(database), { timeout: 3000 }).toBe(1);
     end();
     await locker.query("rollback");
     expect((await answer).to).toBe("/");

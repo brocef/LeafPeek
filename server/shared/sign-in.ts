@@ -14,6 +14,9 @@ const PROMPT = "none";
 /** Discord's word for a player who pressed Cancel. */
 const CANCELLED = "access_denied";
 
+/** The front of every cookie's name. Browsers take a cookie named __Host-… only from this host, over https, for the whole site. */
+const PREFIX = "__Host-leafpeek";
+
 const DAY = 24 * 60 * 60; // in seconds, as the library counts
 const LIMIT = 15_000; // milliseconds for a whole callback: the library's own questions to Discord have no limit
 
@@ -25,7 +28,7 @@ type Attempt = {
   timer?: NodeJS.Timeout;
   late: boolean; // the limit has passed, and the page has said that Discord is not answering
   knowsPlayer: boolean; // Discord has said who the player is: only the database is asked from here on
-  logged?: unknown; // what the library last gave to our log function
+  logged?: unknown; // the error that the library last gave to our log function
 };
 const attempts = new AsyncLocalStorage<Attempt>();
 
@@ -42,7 +45,7 @@ function make({ address, secret, discordId, discordSecret }: Settings, database:
     logger: {
       log: (_level, message, error) => {
         const attempt = attempts.getStore();
-        if (attempt) attempt.logged = error;
+        if (attempt && error !== undefined) attempt.logged = error;
         // The text goes on, after a colon, with what a client sent. What comes with it may hold a row.
         log(`the sign-in library: ${message.split(/[:\n]/)[0]}`, error === undefined ? {} : { error });
       },
@@ -86,11 +89,11 @@ function make({ address, secret, discordId, discordSecret }: Settings, database:
     },
     verification: { modelName: "sign_in_attempts", fields: { expiresAt: "expires_at", ...times } },
     advanced: {
-      // Browsers take a cookie named __Host-… only from this host, over https, for the whole site. The library would put
-      // __Secure- in front of that name, which undoes it; all that useSecureCookies decides is whether it does.
+      // The library would put __Secure- in front of the cookies' names, which undoes __Host-; all that useSecureCookies decides
+      // is whether it does.
       useSecureCookies: false,
       defaultCookieAttributes: { secure: true },
-      cookiePrefix: "__Host-leafpeek",
+      cookiePrefix: PREFIX,
       disableOriginCheck: false,
       disableCSRFCheck: false,
       ipAddress: { disableIpTracking: true },
@@ -133,11 +136,28 @@ let made: ReturnType<typeof make> | undefined;
 /** The library with our settings, made on first use: `next build` loads every route and has no settings. */
 const library = () => made ??= make(readSettings(process.env), nextDatabase());
 
+const OURS = new RegExp(`^ *(${PREFIX}\\.[\\w.-]+)=`);
+
+/** The cookies that this host set, out of a request's `Cookie` header. Every reading of a cookie goes through here. The library
+ * strips more from a name than a browser does (the byte A0): a neighbouring host could plant a cookie that the browser does not
+ * take for a __Host- one, and the library does. A name that comes twice counts as none, since nobody can tell which is ours. */
+function ourCookies(header: string | null): string {
+  const found = new Map<string, string>();
+  for (const part of (header ?? "").split(";")) {
+    const name = part.match(OURS)?.[1];
+    if (name) found.set(name, found.has(name) ? "" : part);
+  }
+  return [...found.values()].filter(Boolean).join(";");
+}
+
 /** Asks one of the library's routes. We write the whole request; nothing of the browser's is in it but what is given here. */
 async function ask(path: string, { headers, ...rest }: { method?: string; headers: Record<string, string>; body?: string }): Promise<Response> {
   const { address } = readSettings(process.env);
   return library().handler(new Request(`${address}/api/auth/${path}`, { ...rest, headers: { origin: address, ...headers } }));
 }
+
+/** Whether Postgres refused a row because there is one like it (its code for that). */
+const isThereAlready = (error: unknown) => (error as { code?: unknown } | undefined)?.code === "23505";
 
 const failed = (problem: Problem, cookies: string[] = []): Step => ({ to: `/sign-in?problem=${problem}`, cookies });
 
@@ -199,7 +219,7 @@ export async function finishSignIn(query: URLSearchParams, cookie: string | null
   const limit = new Promise<"late">((resolve) => {
     attempt.timer = setTimeout(() => { attempt.late = true; resolve("late"); }, LIMIT);
   });
-  const work = attempts.run(attempt, () => ask(`callback/discord?${sent}`, { headers: cookie ? { cookie } : {} }));
+  const work = attempts.run(attempt, () => ask(`callback/discord?${sent}`, { headers: { cookie: ourCookies(cookie) } }));
   try {
     const answer = await Promise.race([limit, work.finally(() => underWay.delete(state))]);
     if (answer === "late") return refused("discord");
@@ -207,7 +227,10 @@ export async function finishSignIn(query: URLSearchParams, cookie: string | null
     const to = answer.headers.get("location") ?? "";
     if (to === "/") return { to, cookies };
     const code = URL.parse(to, "https://any.example")?.searchParams.get("error") ?? "";
-    return refused(code === "invalid_code" ? whyNoToken(attempt.logged) : Object.hasOwn(CODES, code) ? CODES[code]! : "failed", cookies);
+    if (code === "invalid_code") return refused(whyNoToken(attempt.logged), cookies);
+    // A new player who ends several first sign-ins at once: another of them has just made the account.
+    if (code === "unable_to_create_user" && isThereAlready(attempt.logged)) return refused("failed", cookies);
+    return refused(Object.hasOwn(CODES, code) ? CODES[code]! : "failed", cookies);
   } catch (error) {
     log("a sign-in broke off", { error });
     return refused(attempt.knowsPlayer ? "database" : "discord");
@@ -223,15 +246,18 @@ type Found = { player: Player | "nobody" | "away"; cookies: string[] };
 
 /** Reads the session of a request's cookies. It never throws: Next.js would print what a page throws. */
 async function readSession(cookie: string | null, renew: boolean): Promise<Found> {
-  if (!cookie) return { player: "nobody", cookies: [] };
+  const ours = ourCookies(cookie);
+  if (!ours) return { player: "nobody", cookies: [] };
   try {
-    const { headers, response } = await library().api.getSession({ headers: new Headers({ cookie }), query: { disableRefresh: !renew }, returnHeaders: true });
+    const { headers, response } = await library().api.getSession({ headers: new Headers({ cookie: ours }), query: { disableRefresh: !renew }, returnHeaders: true });
     const cookies = headers.getSetCookie();
     if (!response) return { player: "nobody", cookies };
     const { session, user } = response;
     if (user.deletingSince) return { player: "nobody", cookies: [] };
     return { player: { session: session.id, account: user.id, name: user.name }, cookies };
   } catch (error) {
+    // The session was there and is gone: it was signed out while it was being renewed.
+    if (error instanceof APIError && error.status === "UNAUTHORIZED") return { player: "nobody", cookies: [] };
     log("a session could not be read", { error });
     return { player: "away", cookies: [] };
   }
@@ -258,6 +284,6 @@ export async function signOut(cookie: string | null, everywhere: boolean): Promi
     return stillSignedIn;
   }
   // The library's own sign-out removes the cookies also when it could not delete the session, so it comes after our deletion.
-  const { headers } = await library().api.signOut({ headers: new Headers({ cookie: cookie ?? "" }), returnHeaders: true });
+  const { headers } = await library().api.signOut({ headers: new Headers({ cookie: ourCookies(cookie) }), returnHeaders: true });
   return { to: "/sign-in", cookies: headers.getSetCookie() };
 }

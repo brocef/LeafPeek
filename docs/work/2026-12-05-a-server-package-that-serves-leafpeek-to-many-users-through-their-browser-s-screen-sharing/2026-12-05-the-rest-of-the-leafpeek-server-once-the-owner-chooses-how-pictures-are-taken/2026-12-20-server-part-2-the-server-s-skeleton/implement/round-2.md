@@ -40,7 +40,7 @@ Fifteen more lines were taken away or turned round one at a time, and each made 
 sign-in, the emptied address and browser name, the check of the id, both checks of a deleted account, the refresh of the name, our log function, throwing errors
 to our route, the `Origin`, the library's check of tables, the stopped timer, telling Discord's failures from the database's, and "everywhere".
 
-Not seen to fail, because no test guards them: `accountLinking`, `rateLimit` (the twenty sign-ins at once would only show a limit under 20), `telemetry`, and
+Not seen to fail, because no test guards them: `accountLinking`, `rateLimit` (`disableIpTracking` alone already switches the limit off; corrected after the security review), `telemetry`, and
 the library's own origin check. They are set by name as the spec says.
 
 ## What the plan or the spec got wrong
