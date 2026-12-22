@@ -69,3 +69,9 @@ debug_pictures_kept:
   maximum: 10000
   local: true
   description: Debug pictures to keep; past that, the oldest are deleted, at most 10 at a time. Move one into a folder inside debug to keep it. In a synced data folder, deletions reach every copy.
+item_icons:
+  type: boolean
+  default: true
+  description: >-
+    Whether tables show item icons. Each is downloaded from osmsdataexplorer.com when first shown; that site then sees your
+    internet address and which icons were asked for. Off: names alone, no downloads.

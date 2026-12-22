@@ -545,6 +545,18 @@ def _with_icons(part: dict) -> dict:
     return part | {"rows": rows}
 
 
+def items_in(panel: list[dict]) -> frozenset[int]:
+    """The IDs of the items that a panel `check_panel` gave names, in sections and rows' details too."""
+    found: set[int] = set()
+    for part in panel:
+        if part.get("type") == "section":
+            found |= items_in(part["parts"])
+        elif part.get("type") == "table":
+            for row in part["rows"]:
+                found |= {cell["item"] for cell in row["cells"] if isinstance(cell, dict) and "item" in cell} | items_in(row.get("detail", []))
+    return frozenset(found)
+
+
 def _with_icon(cell: Any) -> Any:
     if not isinstance(cell, dict) or "item" not in cell:
         return cell

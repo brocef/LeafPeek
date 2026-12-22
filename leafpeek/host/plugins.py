@@ -27,7 +27,7 @@ from leafpeek.host.logs import LogFile
 from leafpeek.host.logs import sizes as logs_of  # `logs` is also the name of Plugins' folder of logs
 from leafpeek.host.settings import ADDED, excerpt
 from leafpeek.engine.subscriptions import RENAMED, Subscription
-from leafpeek.host.ui_parts import FARTHEST, LONGEST_BUTTON, LONGEST_ID, LONGEST_TEXT, Count, Wrong, check_panel, check_shape, with_texts  # noqa: F401  (named here too)
+from leafpeek.host.ui_parts import FARTHEST, LONGEST_BUTTON, LONGEST_ID, LONGEST_TEXT, Count, Wrong, check_panel, check_shape, items_in, with_texts  # noqa: F401  (named here too)
 from leafpeek.plugin import Area
 
 log = logging.getLogger("leafpeek")
@@ -165,6 +165,7 @@ class Drawing:
     shapes: tuple[dict[str, Any], ...] = ()  # outline, label and line
     panel: tuple[dict[str, Any], ...] = ()  # UI parts, each with a `type`
     data: Any = None  # for programs and web pages
+    items: frozenset[int] = frozenset()  # the IDs its tables name, gathered once here, so that no view has to look through it
 
     @classmethod
     def of(cls, message: Mapping[str, Any]) -> Drawing:
@@ -194,7 +195,7 @@ class Drawing:
             raise Wrong("its data cannot be sent as JSON") from None
         if len(encoded) > MOST_DATA:
             raise Wrong("too much data")
-        return cls(shapes, panel, message.get("data"))
+        return cls(shapes, panel, message.get("data"), items_in(panel))
 
     def to_json(self) -> dict[str, Any]:
         """The drawing as the view holds it: nothing in it that was not checked, and only the new forms."""
