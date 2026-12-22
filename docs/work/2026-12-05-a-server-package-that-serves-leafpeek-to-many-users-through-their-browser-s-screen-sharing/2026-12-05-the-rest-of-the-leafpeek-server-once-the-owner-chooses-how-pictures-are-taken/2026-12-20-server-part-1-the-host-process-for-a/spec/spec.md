@@ -189,7 +189,9 @@ then the first picture with `again=True` gives an observation with `again` false
   handled the same whether or not anyone still waits.
 - **The one thing that blocks** is as today: a caller that stops reading the output blocks the writes, and closing it ends the process.
 - **`taken: true`** means the host took the message, not that a plugin acted on it.
-- **The answer to a `G`** quotes an error, which can hold the full path of the plugin's page. It is cleaned as section 6 says.
+- **The answer to a `G`** whose page cannot be read quotes the file's error, which can hold its full path. It is cleaned as section 6 says, and
+  the operator gets a warning with the whole error, once until the error changes. A plugin that does not exist is refused with a text of at most 1,000 letters, not
+  cleaned: it holds only what was sent.
 
 ### 6. Logs
 
@@ -234,34 +236,44 @@ The longest folder is replaced first. Each is looked for in every form it can ar
 - **with the home folder already written as `~`**, since `logs.shown` shortens a path before `Hide` sees it;
 - with either kind of slash, and with backslashes doubled (as Python quotes a Windows path in an error);
 - in capitals or not, since Macs and Windows do not tell them apart;
-- with its letters escaped as Python, JSON or an address writes them, also when the text around it was quoted more than once.
+- with its letters escaped as Python, JSON or an address writes them, also when the text around it was quoted more than once;
+- **right after what only looks like a letter or a longer path**: a line break, tab, space or emoji that quoting wrote out (`\n`, `\x1b`, `\u2028`, `%0A`), a colour code,
+  as itself or written out (`ESC[35m`), and a way up (`../..`). One rule in the code says this for steps 1 and 2. Inside a longer path (`/x/data/17`) a folder stays.
 
 Found while building, and added:
 
 - **The person's own folder that a known folder is in** (`/Users/x`, `/home/x`, `C:\Users\x`) counts as a home folder too: the launcher gives the
   process a `HOME` of its own, while Python and LeafPeek may be in the operator's.
 - **A folder beside a known one** (`/data/17(1)`, `/data/17-old`) is not taken for it. After a space it cannot be told: `/data/17 old`.
-- **Python's version** goes from the paths in its own folders, in every line (`<python>/lib/python314.zip`).
-- **A plugin's line that was cut** at 8,000 bytes loses its last letters first: names are shorter than folders, so half a folder at its end could
-  come into the 2,000 letters the log keeps.
+- **Python's version, and the system's name that stands after it**, go from every path in a known folder, in every line: `<python>/lib/python`,
+  `<python>/x.cpython` (from `x.cpython-314-darwin.so`), `x.cp`, `config`. Names that packages gave their files otherwise stay, also when they name a system.
 
 Not used: a folder that is the whole disk (`/`, `C:\`), and `/usr` or `/usr/local` when Python is installed there, since much else is too.
 
 **It must take time in proportion to the text, whatever the text is**, since a player's words can be quoted in a line. So the text is read
 once from left to right, and every search either ends within a fixed number of letters or moves the reading on past what it searched.
 
+**Only the start of a long text is read**, since Python runs no other thread during a search. `Hide` itself sets the limit, so no caller can forget it: 2,000 letters of a
+text for a view, an event or an answer, 8,000 of a log's message, 40,000 of a traceback. What is left ends in ` … (cut)`.
+
+- Names are shorter than folders, so the end of what was read can come into view. A little more than the limit is read, as much as the longest known folder can take in its
+  longest form, so that a folder that begins before the limit is seen whole. One that goes past the limit is left out.
+- Of a plugin's line that was already cut at 8,000 bytes, as much is left out at its end, for the same reason.
+- Standard error has the whole text.
+
 *Step 2, anything else, only in LeafPeek's own lines* (all of `core.log`, and the lines in a plugin's log that start with `LeafPeek:`), in
 the view's texts, and in the answer to a `G`:
 
 - An absolute path of two parts or more keeps only its last part: `/opt/x/run` becomes `…/run`. Windows drive and network paths count, and
   so does one that starts with `~/`.
-- **Where a path starts** is found wherever it stands: after a space, `'`, `"`, `=`, `[`, `(`, `:`, or `file://`. Quotes are never paired from the
+- **Where a path starts** is found wherever it stands: after a space, `'`, `"`, `=`, `[`, `(`, `:`, `file://`, or a written-out line break or colour code (step 1). Quotes are never paired from the
   start of the text, since an apostrophe in a plugin's title would then pair with the quote before a path.
 - **Where it ends:** with a quote before it, and no space between, at the next quote of that kind that no letter or slash follows (so `"/opt/o'neil/x"` and
   `'/opt/my name/x'` are whole), or at the end of the line when there is none. Without one, at a space or a closing sign.
 - A folder that holds a known folder, or a person's own folder (`/Users/x`, `/home/x`), is written `…`: its last part is a name.
 - `OpenCV(5.1.0)` becomes `OpenCV`, and `python3.14` in a path becomes `python`.
-- Left alone: words with a slash in them (`HP/MP`, `3 / 4`, `settings/core.yaml`), and web addresses (`http://`, `https://`, `ws://`, `wss://`).
+- Left alone: words with a slash in them (`HP/MP`, `3 / 4`, `settings/core.yaml`), and web addresses (`http://`, `https://`, `ws://`, `wss://`), also right after a written-out line
+  break or quote. So a Windows path without a drive that begins like one and goes on with `/` (`\nas/x`) stays too.
 
 **This is a second net, and no promise.** An unquoted path with a space in it, in no known folder, cannot be told from words: `/opt/my name/x`
 without quotes becomes `…/my name/x`. The same holds for a path right after a letter (`x/opt/name/run`), which looks like `HP/MP`.
@@ -273,8 +285,8 @@ LeafPeek's own version stays: a player needs it to report a problem.
 
 **Where in the code.**
 
-- `Lines.format`, the one place where every line of every log becomes text (`logs.py:77-90`). The message is cleaned before it is cut to
-  2,000 letters, so that no half of a path is left, and the traceback after it.
+- `Lines.format`, the one place where every line of every log becomes text (`logs.py:77-90`). The start of the message is cleaned before it is cut to
+  2,000 letters, so that no half of a path is left, and the start of the traceback after it.
 - `Host.view()`, for the texts of `notices` and `notice`, and each plugin's `problem`.
 - `Running.step`, for the text of a `problem` event on its way to a plugin, since the Debugger draws it (`plugins.py:716-720`).
 - `Process.handle`, for the `problem` of the answer to a `G`.
@@ -411,7 +423,7 @@ Each is a test unless it says otherwise. "The process" is a real `leafpeek host-
 12. A second `S`, and an `S` without `--checking`, get `E` with `about` `"S"` and the `ask`; the views before and after show the same plugins
     on. While checking, an `S` with another key, without an `ask` or with content that is not JSON gets `E`, and the process is still checking: a
     correct `S` is then taken.
-13. Input closed right after `S` ends the process with code 0 and leaves no plugin running.
+13. Input closed right after `S`, and once a plugin has started and drawn, ends the process with code 0 and leaves no plugin running.
 14. A display message `{"type": "start"}` is refused while checking, and nothing starts.
 
 **Logs** (parent 3)
@@ -427,8 +439,11 @@ Each is a test unless it says otherwise. "The process" is a real `leafpeek host-
 18. `Hide` by itself, for Mac, Linux and Windows paths (with a drive, a network path, doubled backslashes): each known folder becomes its name, longest first; `/data/17` is not found in
     `/data/170`; texts such as `HP/MP`, `3 / 4`, `https://a.b/c` and `settings/core.yaml` stay as they are; a path that crosses the 2,000th letter
     leaves no unshortened part. The review's texts are clean: `Jo's Tracker could not start: … '/opt/operator/bin/prog'`, the same with a space in the folder's name, `"/opt/o'neil/bin/prog"`,
-    `path=/opt/…`, `[/opt/…]`, `file:///opt/…`, and a known folder written with `~`. Hostile texts of 200,000 letters (only slashes, only backslashes, `/a`, `'/`, `'/a ` or `"/a'` repeated, and others) each take
+    `path=/opt/…`, `[/opt/…]`, `file:///opt/…`, and a known folder written with `~`. So are known folders after an escaped line break, tab, carriage return or colour code, quoted once and twice, while ordinary words there stay.
+    Hostile texts of 120,000 letters, three times what is ever read (only slashes, only backslashes, `/a`, `'/`, `'/a ` or `"/a'` repeated, and others) each take
     under 2 seconds, and twice the text takes no more than about twice the time (a timing test).
+    - **The largest messages.** Of each kind at 64 MB, of an error in the logs and of a text of the view, none keeps another thread's views waiting for 2 seconds (a timing test);
+      and of a text of 2,000,000 letters at most 40,000 are cleaned (counted). A long text cut at any place leaves no half of a known folder.
 19. A host without `hide_computer` writes the same first two lines as today, and the tests in `tests/test_logs.py` on main pass unedited.
 20. The places in `leafpeek/` that ask about the computer (section 6) are exactly those on the test's list.
 

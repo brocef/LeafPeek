@@ -267,10 +267,11 @@ What a player can see does not say where things are on the operator's computer: 
   `--plugins` folder), `leafpeek`, `<python>`, and `~` (the home folder).
 - **In LeafPeek's own lines, any other full path keeps only its last part**: `…/prog`. A path with a space in it and no quotes around it can
   keep more, so do not rely on this for folders LeafPeek was not told of.
-- `core.log` begins with LeafPeek's version only.
+- `core.log` begins with LeafPeek's version only, and Python's version is left out of the paths in the folders above.
+- **Of a very long text only the start is there**, ending in `… (cut)`: 2,000 letters of a line, a notice or a problem, 40,000 of a traceback.
 
 Standard error is not changed. It has the versions of Python and the system, both folders, what each name stands for, and every warning and
-error whole. **Not hidden:** what a plugin draws or writes itself, apart from the folders above. The plugin library shows an error in a plugin's
+error whole, also why a plugin's page asked for with `G` cannot be read (once until the reason changes). **Not hidden:** what a plugin draws or writes itself, apart from the folders above. The plugin library shows an error in a plugin's
 `draw` in its panel, with any path in the error's text.
 
 ## Sharing the game once, for readers that come and go
