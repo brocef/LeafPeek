@@ -19,6 +19,8 @@ The rule is one constant and one changed line. Most of the work is in the tests,
      - `tests/test_shop_selected_row.py`: the same over the white text of the row chosen in the stock.
      - Today they read 500 and "Elixir". A trial version failed in all 138 cases, and passed with the rule.
    - Then `leafpeek/builtin/shop.py`: `ROW_PEN = 1` beside `WIDTH`, with what was measured. `_text` calls `font().texts(pixels, start=ROW_PEN, limit=2)` and no longer cuts off the empty columns.
+     It also refuses a text that begins with a space (added while building: the font's space can explain a hidden beginning), with a test that draws a name at every
+     other column in both sets of letters.
    - The same file's opening text and the docstring of `_text` say so.
    - The five test files use `shop.ROW_PEN` instead of 1.
    - Done when the new tests pass, and so do the 59 test files that name the shop.

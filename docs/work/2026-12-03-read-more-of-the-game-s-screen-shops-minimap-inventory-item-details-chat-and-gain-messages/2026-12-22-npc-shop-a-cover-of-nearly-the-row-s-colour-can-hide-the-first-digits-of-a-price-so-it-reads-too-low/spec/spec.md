@@ -83,6 +83,10 @@ These are fewer lines than the request counts, since it also counted lines of ro
 
 `_text` reads the ink only as a text that begins at that column, by giving `Font.texts` its `start`. One new constant, `ROW_PEN = 1`, holds the column.
 
+A text that begins with a space is refused as well. The font has a space, 3 columns wide, so without this a beginning hidden over a multiple of 3
+columns is explained as spaces: "Mana Elixir" gave "           Elixir" with the Windows letters. (Found while building, 2026-12-22. The
+trial below counted only names an item has, so it did not show this; a price with spaces before it was never accepted.)
+
 One change in `_text` serves all three ways of reading a line, both sides, and `descriptions.py:902`. A line that begins elsewhere is unread (None), and
 with it the row.
 
