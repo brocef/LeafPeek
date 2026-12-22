@@ -72,14 +72,23 @@ CANCEL = {"type": "control", "do": "cancel_capture"}
 
 
 class FakeClips:
-    """Counts the captures asked of it. `captured` says what the last one did, as `Clips` does."""
+    """Counts the captures asked of it. `captured` says what the last one did and when it was asked for, as `Clips` does."""
 
     def __init__(self):
-        self.captured, self.notes = ("", -1.0), []
+        self.captured, self.notes, self.asked = ("", -1.0), [], 0
 
     def capture(self, note):
         self.notes.append(note)
-        self.captured = ("saved capture-x", 1.0)
+        self.tells("saved capture-x")
+
+    def tells(self, text):
+        """What a capture does that is asked for now, the overlay's button's too."""
+        self.asked += 1
+        self.captured = (text, float(self.asked))
+
+    def ends(self, text):
+        """What came of the capture that was being written, asked for when it began."""
+        self.captured = (text, self.captured[1])
 
 
 @pytest.fixture
@@ -357,15 +366,100 @@ def test_a_capture_being_written_refuses_another(capturing, clips):
     assert refused(capturing, CAPTURE) == "A capture is already under way."
 
 
-def test_an_error_while_capturing_is_told_and_another_can_be_asked_for(capturing, clips, monkeypatch):
-    def fails(note):
-        raise RuntimeError("no memory")
+SAVED = {"state": "saved", "text": "saved capture-x"}
+FAILED = {"state": "failed", "text": own_controls.NOT_CAPTURED}
 
-    monkeypatch.setattr(clips, "capture", fails)
+
+def shown(controls):
+    return controls.view(True)["capture"]
+
+
+@pytest.fixture
+def broken(clips, monkeypatch):
+    """Makes the next captures raise, first telling `text` as `Clips` does when it fails after naming the capture."""
+    def breaks(text=None):
+        def fails(note):
+            if text is not None:
+                clips.tells(text)
+            raise RuntimeError("no memory")
+
+        monkeypatch.setattr(clips, "capture", fails)
+
+    return breaks
+
+
+def test_a_cancelled_capture_does_not_bring_back_what_an_earlier_one_did(capturing, clips):
+    """Review round 1, finding 1: after Cancel capture the card said "saved", of the capture before."""
     capturing.ask(CAPTURE, True)
     capturing.step()
-    assert capturing.view(True)["told"] == [{"text": own_controls.NOT_CAPTURED, "tone": "warning"}]
+    assert shown(capturing) == SAVED
+    capturing.ask({**CAPTURE, "delay": 5}, True)
+    assert shown(capturing)["state"] == "counting"
+    capturing.ask(CANCEL, True)
+    assert shown(capturing) is None
+    capturing.step()
+    assert shown(capturing) is None
+    clips.tells("saving capture-o")  # one from the overlay's button, later
+    assert shown(capturing) == {"state": "saving", "text": "saving capture-o"}
+    clips.ends("saved capture-o")
+    assert shown(capturing) == {"state": "saved", "text": "saved capture-o"}
+
+
+def test_the_overlay_s_capture_taken_during_a_cancelled_wait_shows(capturing, clips):
+    capturing.ask({**CAPTURE, "delay": 5}, True)
+    clips.tells("saving capture-o")
+    assert shown(capturing) == {"state": "counting", "left": 5}
+    capturing.ask(CANCEL, True)
+    assert shown(capturing) == {"state": "saving", "text": "saving capture-o"}
+    clips.ends("saved capture-o")
+    assert shown(capturing) == {"state": "saved", "text": "saved capture-o"}
+
+
+def test_a_refused_capture_hides_nothing(capturing, clips):
+    clips.tells("saving capture-o")
+    refused(capturing, CAPTURE)
+    clips.ends("saved capture-o")
+    refused(capturing, {**CAPTURE, "delay": 31})
+    assert shown(capturing) == {"state": "saved", "text": "saved capture-o"}
+
+
+@pytest.mark.parametrize("text", [None, "saving capture-y"], ids=["before it was named", "after it was named"])
+def test_an_error_while_capturing_shows_as_failed_and_another_can_be_asked_for(capturing, clips, broken, monkeypatch, text):
+    """Review round 1, finding 1: not what the capture before it did, and not "saving" for ever."""
     capturing.ask(CAPTURE, True)
+    capturing.step()
+    broken(text)
+    capturing.ask(CAPTURE, True)
+    capturing.step()
+    capturing.step()
+    assert shown(capturing) == FAILED and capturing.view(True)["told"] == []
+    capturing.ask({**CAPTURE, "delay": 5}, True)
+    assert shown(capturing)["state"] == "counting"
+    capturing.ask(CANCEL, True)
+    assert shown(capturing) is None  # nor the failure of the one before
+    monkeypatch.undo()
+    capturing.ask(CAPTURE, True)
+    capturing.step()
+    assert shown(capturing) == SAVED
+
+
+def test_the_overlay_s_capture_after_an_error_shows(capturing, clips, broken):
+    broken()
+    capturing.ask(CAPTURE, True)
+    capturing.step()
+    assert shown(capturing) == FAILED
+    clips.tells("saved capture-o")
+    assert shown(capturing) == {"state": "saved", "text": "saved capture-o"}
+
+
+def test_an_error_is_still_shown_once_an_overlay_capture_asked_for_before_it_is_written(capturing, clips, broken):
+    broken()
+    capturing.ask({**CAPTURE, "delay": 5}, True)
+    clips.tells("saving capture-o")
+    capturing._clock.now += 5
+    capturing.step()
+    clips.ends("saved capture-o")
+    assert shown(capturing) == FAILED
 
 
 def test_no_waiting_capture_is_taken_once_leafpeek_is_ending(capturing, clips):

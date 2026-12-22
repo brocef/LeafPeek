@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import shutil
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +17,7 @@ import yaml
 from conftest import make_window
 from fakes import FakeStopRequests
 
+from leafpeek import desktop
 from leafpeek.engine.inputs import Observation, PushInput
 from leafpeek.frames import data, debug
 from leafpeek.frames.clips import Clips
@@ -729,3 +731,19 @@ def test_the_command_s_page_shuts_it_down_and_answers_until_the_host_has_stopped
     without_overlay.steps = [on_the_page, lambda: pytest.fail("the loop went on")]
     assert run._run(_command("--port", "0")) == 0
     assert seen == [True]
+
+
+def test_a_setting_sent_just_before_shut_down_on_the_page_is_saved(without_overlay, monkeypatch, capsys, leafpeek):
+    """Review round 1, finding 4. The host's own thread never comes to the message here, so that only its stop can save it."""
+    handle = run.Host._handle_messages
+    monkeypatch.setattr(run.Host, "_handle_messages", lambda self: threading.current_thread() is not self._thread and handle(self))
+    monkeypatch.setattr(desktop, "open", lambda *_: pytest.fail("a place was opened"))
+
+    def on_the_page():
+        port = _port(capsys.readouterr().out)
+        for message in ({"type": "setting", "owner": "core", "name": "text_size", "value": 1.5}, SHUT_DOWN):
+            assert _ask(port, "/send", json.dumps(message).encode(), Origin=f"http://127.0.0.1:{port}")[0] == 204
+
+    without_overlay.steps = [on_the_page, lambda: pytest.fail("the loop went on")]
+    assert run._run(_command("--port", "0")) == 0
+    assert core(leafpeek)["text_size"] == 1.5

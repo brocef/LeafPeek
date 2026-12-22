@@ -61,6 +61,8 @@ class OwnControls:
         self._due: float | None = None  # when the capture that waits is taken
         self._wait = 0  # the seconds it was asked to wait
         self._taking = False  # `step` is handing a capture to `Clips`
+        self._over: float | None = None  # when the capture was asked for that is no longer told of: a later one was asked on the page
+        self._failed = ""  # why the last capture asked on the page came to nothing, when `Clips` could not say it
         self._stopping = False
 
     def attach(self, host: Any, targets: Targets, clips: Clips | None = None, opener: Opener | None = None) -> None:
@@ -129,9 +131,10 @@ class OwnControls:
         if not core_setting("capture_delay").fit(delay)[0]:  # the setting's own limits, so that they are written once
             raise ValueError(NOT_UNDERSTOOD)
         self._need("capture")
-        if self._due is not None or self._taking or capture_state(self._clips.captured[0]) == "saving":
+        if self._due is not None or self._taking or capture_state(self._last_told()) == "saving":
             raise ValueError(BUSY)
         self._due, self._wait = self._clock() + delay, delay
+        self._over, self._failed = self._clips.captured[1], ""  # what the one before did is not told again, even if this one is cancelled
         return f"capture in {delay} seconds" if delay else "capture"
 
     def _note_place(self, what: Any, owner: Any) -> str:
@@ -151,16 +154,23 @@ class OwnControls:
             return []
         return [*(["capture", "screenshots"] if self._clips is not None else []), "configure", "logs", "shut_down"]
 
+    def _last_told(self) -> str:
+        """What the last capture did, the overlay's own included; "" once a later one was asked for on the page. A capture is known by
+        when it was asked for, which stays the same while it is written."""
+        text, asked = self._clips.captured
+        return "" if asked == self._over else text
+
     def _capture_now(self) -> dict[str, Any] | None:
-        """How the capture that waits or was last asked for goes, the overlay's own included."""
+        """How the capture that waits or was last asked for goes, the overlay's own included. A cancelled one leaves nothing to tell."""
         if self._clips is None:
             return None
         if self._due is not None and (left := self._due - self._clock()) > 0:
             return {"state": "counting", "left": min(self._wait, math.ceil(left))}  # a sum of two floats can be a hair too large
         if self._due is not None or self._taking:
             return {"state": "saving", "text": CAPTURING}
-        told = self._clips.captured[0]
-        return {"state": capture_state(told), "text": told} if told else None
+        if told := self._last_told():
+            return {"state": capture_state(told), "text": told}
+        return {"state": "failed", "text": self._failed} if self._failed else None
 
     def view(self, here: bool) -> dict[str, Any]:
         """The view's `controls`. For a page on another computer it offers nothing and holds no path of this one."""
@@ -187,14 +197,16 @@ class OwnControls:
             self._open(what, owner)
 
     def _capture(self) -> None:
+        failed = ""
         try:
             self._clips.capture(keeping.PAGE_CAPTURE_NOTE)
         except Exception:
             log.exception("a capture asked on the web page failed")
-            self._tell(NOT_CAPTURED, "warning")
-        finally:
-            with self._lock:
-                self._taking = False
+            failed = NOT_CAPTURED
+        with self._lock:
+            self._taking = False
+            if failed:  # `Clips` may still tell of the capture before, or say for ever that this one is being saved
+                self._over, self._failed = self._clips.captured[1], failed
 
     def _open(self, what: str, owner: str) -> None:
         try:
