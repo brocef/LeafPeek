@@ -1,7 +1,7 @@
 # Findings: can the player's browser read the game itself?
 
 **Yes: LeafPeek's own Python reader runs in a browser worker without a change, and all 19,581 values it read in 1,305 kept pictures are the desktop's.** On the owner's Mac it reads two pictures a second with about
-a quarter of one core beside a player shop and half a core at an NPC shop, also for seven minutes in a hidden tab. A slower Windows laptop may miss the goal at shops (an estimate), so one real test on such a laptop should
+a quarter of one core beside a player shop and half a core at an NPC shop, also for seven minutes in a hidden tab while a tab was shared. A slower Windows laptop may miss the goal at shops (an estimate), so one real test on such a laptop should
 come before parts 3, 5 and 6b are given up.
 
 Measured on 2026-12-22 with throw-away code, on an Apple M5 Max, in Playwright's Chromium 159 without a window. No product code was changed.
@@ -115,7 +115,7 @@ One check: with the browser held to background priority on this Mac, about 1.6 t
 
 ## 4. A hidden tab
 
-**It goes on at full speed.** The reading page was hidden throughout, and its worker read a shared tab that showed kept pictures at 2560 × 1440:
+**While a tab was shared, it went on at full speed.** The reading page was hidden throughout, and its worker read a shared tab that showed kept pictures at 2560 × 1440:
 
 | | |
 |---|---|
@@ -126,6 +126,16 @@ One check: with the browser held to background priority on this Mac, about 1.6 t
 | The worker's half-second timers | not slowed (longest 0.65 seconds) |
 | The page's own thread blocked for 8 seconds | the worker read on |
 | The Mac's load | rose to 56 through other work; the pace held, the 95th percentile of reading rose to 224 ms |
+
+**This seems to depend on the share itself.** Later tests followed a canvas on the page and shared nothing (sharing on this Mac made macOS ask the owner for a permission, so it was stopped):
+
+| Median time to read a picture | In front | Behind another tab |
+|---|---|---|
+| a tab shared, one run | 156 ms | 152 ms |
+| a canvas followed, first run | 120 ms | 304 ms |
+| a canvas followed, second run | 117 ms | 316 ms |
+
+So a browser may give a hidden page less of the processor, and spare one that shares. That is my reading, not proven. A real shared window on Windows decides it: the kit for that is on the branch `browser-reader-kit`.
 
 - The page takes the pictures with `MediaStreamTrackProcessor` and hands the stream to the worker, which picks one every half second as they arrive, without a timer.
 - **Ask for 10 pictures a second and take two.** When only two were asked for, 1.5 a second were read.
@@ -149,18 +159,101 @@ In 2018 Chrome's makers proposed slowing workers of hidden tabs. Nothing of it w
 - The plugins took 4 ms a picture (12 at the 95th percentile).
 - The host's thread and the real class need a proper form for this. That is the largest piece of new Python work.
 
-**The browser as the sandbox.** It keeps players apart and protects the player's computer, which is what parts 3 and 4 were to build. **It does not protect the account from a plugin:** Python in Pyodide can call the page's own
-functions, so a plugin could ask our site for things as the signed-in player.
+**The browser as the sandbox.** It keeps players apart and protects the player's computer, which is what parts 3 and 4 were to build. It does not protect the account from a plugin in the reader's worker (next heading).
 
-- LeafPeek's own plugins: no problem.
-- Strangers' plugins: a worker of their own, on another address and without network. That costs a second start and more memory, and was not tested. It also keeps a plugin that hangs from stopping the reader.
+### A player's own plugin from a local folder
 
-**Settings and plugin data: with the account, and a copy in the browser.** A browser can clear its storage, and players change computers. The three plugins and settings came to about 41 KB. Two open tabs need a rule for which one saves.
+**It works.** A small plugin outside the package (`plugin.yaml` and `main.py`) was handed to the page, got a made-up state, and its panel came back.
+
+| Step | Time |
+|---|---|
+| A second Pyodide for it, once | 0.9 to 1.2 s, 31 MB (38 with NumPy) |
+| The plugin's first start | 0.34 s, nearly all of it loading LeafPeek's plugin library |
+| Starting it again after a change | 3 ms |
+| One drawing | 0.6 ms |
+
+**Noticing a saved change:**
+
+- **A folder input** (every browser): a changed file can no longer be read (`NotReadableError`), so the player must choose the folder again. Tried.
+- **`showDirectoryPicker`** (Chrome and Edge only): its folder can be read again, and `FileSystemObserver` reports a change. Tried with the browser's private folder, which has the same interface: told after 1 ms. The picker itself and a folder on the disk were not tried.
+
+**Shipped plugins.** All three run unchanged in the reader's worker. In a worker of their own, all need NumPy, only because `leafpeek.plugin` imports the engine; the Market Analyzer needs OpenCV too, through the player shop's reader. A
+plugin library without those imports would save strangers' plugins 3 MB. A plugin that is not written in Python cannot run.
+
+**What a plugin can reach.** The same Python tried each thing in both places, with a made-up session cookie:
+
+| | In the reader's worker | In the closed worker |
+|---|---|---|
+| Our site as the signed-in player | reached | stopped |
+| Another web site | reached | stopped |
+| The site's saved data (IndexedDB) | reached | stopped |
+| A script from elsewhere | reached | stopped |
+| The game's picture | reached | not there |
+
+**The smallest arrangement that holds a stranger's plugin** (tried, all of it):
+
+- a frame with `sandbox="allow-scripts"` only, so that it has no origin of its own, no cookies and no storage;
+- its policy: `default-src 'none'; connect-src 'none'; worker-src blob:`, and scripts only from our own Pyodide files;
+- a worker in it for each plugin. The page hands it Pyodide's files, the plugin and the values, and takes back only drawings, which the host checks as today.
+
+**What remains open:** it can ask our own address for script files, and so put a few letters into our server's log. It can use much processor time or memory until the page ends its worker; that was not tried. It sees what it is given, which
+includes other players' names in shops. And the player can be fooled by what it draws. A security review should come before strangers' plugins are offered.
+
+**The cost** is about 1 second and 31 to 38 MB for each such plugin. LeafPeek's own can stay in the reader's worker.
+
+**What the browser itself makes impossible for a plugin:** reading or writing the game's memory, sending keys or clicks to it, reading or changing its files, and seeing its network traffic. No web page has a way to do these, short of a fault in the
+browser. Three of the four rules in design section 2 then hold without trust in the author; the game's files too, unless the player hands the page the game's folder.
+
+### Keeping data in the browser
+
+**IndexedDB is enough, also for SQLite.** Pyodide's IndexedDB file system makes a folder of it, and a plugin's `data_folder` works there unchanged. Tried, with a real end of the browser each time:
+
+| | |
+|---|---|
+| The Market Analyzer's file after closing and starting the browser | the same 16 visits and 114 listings; SQLite's own check is good |
+| After the browser was killed just after a save | the saved data whole; a file written after the save gone |
+| Replacing one file and adding to another, as the Progression Tracker does | right after both. The plugin itself saved nothing in these tests |
+| Loading at the start | 4 ms |
+| Saving | 1 to 4 ms for the plugins' files, 3 ms for a file of 1 MB, 33 for 10 MB, 190 for 50 MB |
+
+- **Files live in memory and are safe only after a save** (`syncfs`), which the host must ask for: say after each write of a plugin, at most once a second. What came after the last save is lost when the tab closes or crashes. A page that is closed gets no sure time to save.
+- **Each save writes a changed file whole.** Small files are no matter. A database of many megabytes would want the origin's private file system, which can change a part of a file; not tried.
+- After a power cut the last saves may be missing: by default a browser does not wait for the disk.
+- **Two tabs overwrite each other's files.** Only one may hold the data; a Web Lock can see to that. Not tried.
+
+**What a browser allows** ([documentation](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria)):
+
+| | Chrome and Edge | Firefox | Safari |
+|---|---|---|---|
+| Most for one site | 60% of the disk | 10% of the disk, at most 10 GB | about 60% |
+| Clears by itself | when the disk is nearly full, the site used longest ago first, all of its data at once | the same | also after 7 days of use without a visit to the site |
+| `navigator.storage.persist()` | decided by how the site is used, without asking; then only the player clears it | asks the player | decided without asking |
+
+A private window forgets everything at its end. So the browser's copy should not be the only one of anything that matters: the account keeps the other.
+
+### Which kind of worker
+
+**Reading belongs in a dedicated worker.** A service worker can only help with files.
+
+| | Can it read? | How long it lives |
+|---|---|---|
+| Dedicated worker | Yes. The page can hand it the picture stream (tried); by the standard only this kind may have `MediaStreamTrackProcessor` | as long as its page; went on for 7 minutes in a hidden tab |
+| Shared worker | Not tried. It would live as long as any of the site's pages, but the share still belongs to the page that asked for it | as long as one page uses it |
+| Service worker | No. [The standard](https://www.w3.org/TR/service-workers/) lets the browser end it whenever it has no event to handle | seen here: ended within 75 idle seconds |
+
+**A service worker does not shorten the second start.** Four starts each, in seconds: 1.5 to 1.6 from the browser's ordinary cache, 1.5 to 1.6 with a service worker that keeps the files. Nearly all of it is starting Python. It would make the site
+open without a connection, and keep all files of one version together. Neither is needed at first.
+
+### The server at the start
 
 **What the server would still do:** the site, sign-in, saved data, deleting an account, and the messages to a paired overlay.
 
-- **How many players?** By estimate, a small server (2 cores, 2 GB) could hold a thousand or more at once: if each saves 41 KB every 30 seconds, that is 33 small writes and 1.4 MB a second. Today's plan sets 20.
+- **How small?** By estimate, one small server (2 cores, 2 GB) with Postgres on it is enough for the site, Discord sign-in, a queue and a little stored data, for a thousand or more players at once: 41 KB from each every 30 seconds is 33 small
+  writes and 1.4 MB a second. Today's plan sets 20 players. Not measured.
 - The reader's files are the larger part: a thousand first visits are 18 GB. A content network would carry them.
+- **What would a queue protect?** Nothing that runs during play: reading costs the server nothing. It could smooth a rush of sign-ins, since Discord limits how often we may ask it, and hold back new accounts while the site is tried out. A limit on new
+  accounts a day does the same more simply. It matters again only if the server also reads (way B).
+- A site of files alone would cost almost nothing, but has no accounts; the owner decided on Postgres and Discord sign-in.
 
 **The overlay and other programs:** the values now arise in the browser, so they reach the overlay through the server (one view is 24 KB, sent when it changes) or not at all. This keeps the session program of part 2, but in a small form.
 
@@ -187,16 +280,17 @@ Python one is gone every change to a reader would be made twice. It is worth it 
 
 ## 8. What was not tested
 
-- **A real shared window.** The source was another tab, since Chromium without a window cannot share one. So: the game in front of the browser, a covered or full-screen game, and the real Chrome.
+- **A real shared window.** The source was another tab, or a canvas. So: the game in front of the browser, a covered or full-screen game, and the real Chrome.
 - **Windows, and any slower computer.** Whether Windows gives a hidden browser less processor time is not known; I found no statement by Chrome's makers.
 - Edge, Firefox and Safari themselves.
 - The game running beside it, battery, and a share of several hours.
 - Kept pictures of shops and descriptions from Chrome at 1366 × 768: there are none.
-- Saving to the account or the browser's storage, and a second worker for plugins.
+- Saving to the account; two tabs at once; the folder picker with a real folder; a plugin that uses up the processor or memory.
+- Where reading could be made faster: taken over by others, so there is no list here.
 
 ## 9. Recommendation
 
-**Way A, after one test.** Build a small throw-away page and let the owner share the real game with it on an ordinary Windows laptop for 15 minutes, with a player shop and an NPC shop open. Go on if it reads at least one picture a second at the NPC
+**Way A, after one test.** Run the kit with a real share on Windows, best on an ordinary laptop, with the game in front, and look at the pace behind another tab above all. Go on if it reads at least one picture a second at the NPC
 shop and two elsewhere, and the game does not stutter. Until then parts 3, 4, 5 and 6b keep waiting.
 
 - **Way A: the browser reads.** The server keeps the site, sign-in and saved data.
@@ -217,6 +311,6 @@ shop and two elsewhere, and the game does not stutter. Until then parts 3, 4, 5 
 | 9 kept pictures | smaller: with the player, or sent when they agree | both forms | whole |
 | 10 for operators | smaller: no measurement with 20 players | whole | whole |
 
-**New work in Way A:** the host without threads and plugins without programs; the worker and its loading page; saving; the repair of section 1; the standing comparison test; and probably our own OpenCV build.
+**New work in Way A:** the host without threads and plugins without programs; the worker and its loading page; saving in the browser and with the account; the closed frame, before strangers' plugins are offered; the repair of section 1; the standing comparison test; and probably our own OpenCV build.
 
 **Useful whichever way is chosen:** a faster NPC shop and inventory reader. They are the slowest on the desktop too.
