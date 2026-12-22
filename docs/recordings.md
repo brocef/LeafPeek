@@ -91,8 +91,10 @@ runs in a terminal, takes the pictures itself, and samples and pre-labels them. 
 the owner, collected inside `leafpeek run --overlay` with the overlay and the readers live, as recordings or captures.
 
 1. **Adding a task.** When planning work that needs data from the owner, add `tasks/<id>.yaml` in the plan's commit, naming
-   the work item in `work`, and say in the item that it waits on the task. Write the instructions so that the owner can follow
-   them without asking. The id is the file's name: lowercase letters, digits and `-`, at most 60. Set `platform` when the
+   the work item in `work`, and say in the item that it waits on the task. Write the instructions as short as they can be: one
+   sentence that names the picture wanted, such as "Capture a hovered item with Very Fast attack speed" (the owner, 2026-12-22).
+   Leave out how to get there and what the panel's buttons do. Use a numbered list only for steps that are peculiar or must be
+   exact and are not obvious; why the picture is wanted goes in the file's comment. The id is the file's name: lowercase letters, digits and `-`, at most 60. Set `platform` when the
    task's pictures must come from one computer: anything that reads system-drawn text (design section 9), and anything whose
    results the session on that computer is waiting for, since each computer's results and `tasks/events.jsonl` stay on it.
 

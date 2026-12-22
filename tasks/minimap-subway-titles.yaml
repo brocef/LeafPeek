@@ -9,9 +9,5 @@ kind: capture          # recording or capture
 platform: any          # mac, windows or any
 amount: 2              # how many results finish the task
 instructions: |
-  1. Go to the Kerning City Subway, to Line 1 <Area 1> (any of its areas 1 to 4 will do).
-  2. Open the minimap fully, so that the street and the map's name show above the map. Keep windows and the pointer off it.
-  3. Press Capture.
-  4. Press Capture again in another area of Line 1, or better in one of these maps if you happen to pass it. No need to go looking.
-  - Remains <Cliff>, Before Takeoff <To Orbis>, Rotting Shaft I or Rotting Shaft II.
-  - Zelya's Home or Road's End, both on Hidden Street.
+  Capture the fully open minimap in two areas of Kerning City Subway, Line 1 <Area 1> to <Area 4>.
+  Instead of the second, any of these if you pass one: Remains <Cliff>, Before Takeoff <To Orbis>, Rotting Shaft I or II, Zelya's Home, Road's End.

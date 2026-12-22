@@ -4,7 +4,7 @@
 # Joined on 2026-12-22 from three tasks. It also serves:
 # 2026-12-01-milestone-6-windows/2026-12-13-learn-the-small-bold-letters-bold12-of-equipment-stat-values-from-windows-pictures (equipment types and speeds)
 # 2026-12-01-milestone-6-windows/2026-12-19-windows-read-the-n-behind-an-improved-item-s-name-so-that-scrolled-pieces-get-their-name (the digits behind an improved item's name)
-# Already kept on the Windows computer: one q (Aquamarine), one Z (Zard), one two-handed axe, one (+10).
+# Already kept on the Windows computer: one q (Aquamarine), one Z (Zard), one (+10).
 title: Item descriptions with new letters
 work: leafpeek.work/2026-12-01-milestone-6-windows/2026-12-21-windows-descriptions-learn-the-bold-letters-z-y-q-j-and-q-which-no-two-committed-names-show-yet
 kind: capture          # recording or capture
@@ -12,14 +12,7 @@ platform: windows      # mac, windows or any
 amount: 8              # how many results finish the task
 delay: 5               # seconds counted down before each picture
 instructions: |
-  In any shop or your own inventory, one picture per item, each a different item. One item may serve several wishes.
-  1. Press Capture.
-  2. Within 5 seconds, rest the pointer on the item so its whole description shows, away from the game's edges and with the pointer off the name. Keep still.
-  Wanted, the most useful first:
-  - a name with (+8), and another with (+9) or (+10);
-  - a name with a capital Z other than Zard, such as Zeco or Zakum Helmet;
-  - a name with a small q or j, such as Aquamarine Ore;
-  - a name with a capital Y, such as Yellow Square, and a second one;
-  - a name with a capital Q, and a second one;
-  - a Staff, a Crossbow other than Eagle Crow, an axe;
-  - a weapon with Attack Speed: Very Slow.
+  Capture hovered items, each a different one, with the pointer off the name. Most useful first:
+  - a name with (+8), (+9) or (+10);
+  - a name with a capital Z (not Zard), Y or Q, or a small q or j, such as Zeco, Yellow Square or Aquamarine Ore;
+  - a weapon with Very Slow attack speed.

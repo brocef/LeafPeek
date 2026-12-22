@@ -7,9 +7,4 @@ platform: mac          # mac, windows or any
 amount: 2              # how many results finish the task
 seconds: 120           # the longest one recording may last; it stops by itself then
 instructions: |
-  Two recordings: first in the inventory (Use tab), then in an NPC shop (your own items, Use tab). You need stacks with 2- and 3-digit counts, such as 63 and 150.
-  1. Press Start Recording.
-  2. Move the pointer slowly from left to right across a stack's count, until just past the last digit.
-  3. Do the same on two more stacks: one with 2 digits, one with 3.
-  4. Press and hold the mouse button on a stack, slide slowly across its count, and let go on the same item.
-  5. Press Stop Recording. (It stops by itself after 2 minutes.)
+  Record the pointer moving slowly across the counts of three stacks, with both 2 and 3 digits, and then slowly dragging a stack across its own count. One recording in the inventory, one in an NPC shop.

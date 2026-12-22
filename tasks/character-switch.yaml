@@ -8,11 +8,6 @@ platform: any          # mac, windows or any
 amount: 1              # how many results finish the task
 seconds: 240           # the longest one recording may last; it stops by itself then
 instructions: |
-  You need two characters in the same world. If one has a capital I or a small L in its name, use that one. Start on the character with the lower level.
-  1. Keep windows and the pointer off the status bar, and press Start Recording.
-  2. Change to the other character, as fast as the game lets you.
-  3. Once in the game, stay there for about 5 seconds.
-  4. Change back to the first character, again as fast as you can, and stay for about 5 seconds.
-  5. Do steps 2 to 4 once more.
-  6. Press Stop Recording.
-  - If the game asks for a password or PIN on the way, press Stop Recording before you enter it. The recording is useful even so.
+  Record a change to another character and back, twice, as fast as the game lets you. Stay about 5 seconds in the game each time, with the status bar uncovered.
+  - Start on the character with the lower level.
+  - Stop the recording before you enter a password or PIN.

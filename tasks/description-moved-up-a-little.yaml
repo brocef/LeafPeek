@@ -9,11 +9,7 @@ platform: mac          # mac, windows or any
 amount: 4              # how many results finish the task
 delay: 5               # seconds counted down before each picture
 instructions: |
-  Goal: the hand's fingertip on the small blue dot just before an item's name in its description.
-  1. Open the inventory on the Equip tab, near the top of the game window.
-  2. Point at an equipment item: its description opens below the pointer.
-  3. Drag the window down a little at a time, until the description jumps up just enough that the hand covers the blue dot.
-  4. Hand on the item's picture or the job names? Too far: drag the window back up a little.
-  5. Press Capture, put the hand back on the dot within 5 seconds, and keep still.
-  6. Do the same with two more items (a taller description needs the window higher).
-  7. Last: an item of a kind you are wearing, so both descriptions show.
+  Capture a hovered equipment item whose description was moved up just enough that the hand covers the small blue dot before its name. Three different items, then one of a kind you are wearing, so that both descriptions show.
+  How to get there:
+  1. Start with the Equip tab near the top of the game: the description opens below the pointer.
+  2. Lower the inventory a little at a time until the description first jumps up. If the hand is on the item's picture or the job names, that was too far.
