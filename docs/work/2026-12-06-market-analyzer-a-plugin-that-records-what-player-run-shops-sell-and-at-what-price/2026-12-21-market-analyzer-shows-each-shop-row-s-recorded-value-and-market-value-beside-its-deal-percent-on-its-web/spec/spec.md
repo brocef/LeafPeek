@@ -24,11 +24,13 @@ The owner wants three things for each row of the shop page they have open, on th
 
 **That last case is the usual one today.** In a copy of the Mac's records (63 visits, up to 14 December), 151 rows for sale were not equipment, in shops not marked as the player's own. None had a market value: it needs 3 other shops or 10 sales, and only 3 of the 79 item names were in 3 shops at all. The Windows computer's records were not seen.
 
+**Most rows are equipment:** 232 of the 356 listings for sale in other shops, in the same records. Their prices are recorded today, and the game shows nothing beside them.
+
 **A defect found on the way.** Today the own price covers the end of the percent. Beside "-12%", the percent's letters end at x 271.3 and the own price's box begins at 269 (measured with the Mac's font at normal size). The plugin counts 0.6 of the text size for each letter and leaves out the box's padding (`MA/main.py:59,348`), which `leafpeek/host/overlay_layout.py:1699` adds.
 
 ## Goals
 
-- For each row LeafPeek can judge, all three are on the game near the row, and on the web page.
+- For each row for sale that LeafPeek reads in another player's shop, the recorded value is on the game near the row, with the market value and the percent where LeafPeek knows them. The web page shows the same.
 - A missing value is said to be missing, never guessed.
 - Nothing covers the shop's rows, its scroll bar, or an item's description.
 
@@ -44,7 +46,9 @@ The owner wants three things for each row of the shop page they have open, on th
 
 ### 1. Where it stands on the game
 
-Everything stays in the shop window's white chat box, right of the list's scroll bar, where the percent is today. LeafPeek reads nothing there: its rows and scroll bar end at x 229 (`leafpeek/builtin/player_shop.py`, `TRACK`), and the labels begin at x 239. The overlay is not in LeafPeek's own pictures either (design 12.8).
+Everything stays in the shop window's white chat box, right of the list's scroll bar, where the percent is today. LeafPeek reads nothing there: its rows and scroll bar end at x 229 (`leafpeek/builtin/player_shop.py`, `TRACK`), and the labels begin at x 239.
+
+**The labels in LeafPeek's own pictures.** They are not in the pictures of LeafPeek's own capture, nor in a window shared from a browser: both are of the game's window alone (design 12.8). They would be in a whole screen that is shared. Part A of the overlay for a browser's share (design 12.8, planned) draws no shapes for such a share, so the labels do not come back into what LeafPeek reads.
 
 **The room** is 273 interface pixels wide, up to the window's area's edge, and 36 high for each row. The game's interface size (1× or 2×) scales both the room and the text, so it changes nothing. Only the player's text size (0.6 to 2.5) does.
 
@@ -75,7 +79,7 @@ Drawing inside the row was not taken: the approved mockup says that rows are nev
  |     1 for 1,050 mesos        |#|  [yours 1,100, 3d ago]
  | [o] Mokbi Throwing Stars     |#|  [429 each, market ?]
  |     700 for 299,999 mesos    |#|
- | [o] Blue Avenger             |#|
+ | [o] Blue Avenger             |#|  [1.20M, market ?]
  |     1 for 1,200,000 mesos    |#|
 ```
 
@@ -90,9 +94,9 @@ Drawing inside the row was not taken: the approved mockup says that rows are nev
 
 Where there is no market value, the own price goes before `1,050, market ?`, which says less. The percent never gives way. At text size 1.5 the values usually fit whole, at 2 usually only the market value, at 2.5 only the percent. The web page always has all of it.
 
-**Widths** are worked out from the number of letters, since a plugin cannot measure: 0.73 of the text size a letter plus 1.1 for a percent, and 0.62 plus 1.2 for words. Both are a little above every measured text. This also ends the overlap described under "Problem".
+**Widths** are worked out from the number of letters, since a plugin cannot measure: 0.73 of the text size a letter plus 1.1 for a percent, and 0.62 plus 1.0 for words. Both are a little above every measured text at text sizes 0.6 to 2.5 (0.9 for words is 0.5 pixels short of `market 888M` at 0.6). This also ends the overlap described under "Problem".
 
-**An open description.** The box of the item under the mouse is 230 or 282 pixels wide and usually reaches into the chat box. Values and own prices that would lie on a description's box are not drawn. The percent stays as today.
+**An open description.** The box of the item under the mouse is 230 or 282 pixels wide and usually reaches into the chat box. Values and own prices that would lie on a description's box, or on the lines of the scrolled item's verdict below it, are not drawn. The percent and the verdict stay as today.
 
 ### 2. What is shown when something is missing
 
@@ -102,7 +106,7 @@ Where there is no market value, the own price goes before `1,050, market ?`, whi
 | too few prices | `1,050, market ?` | recorded value; "too few prices yet" |
 | not read | nothing; under the mouse it keeps what it had, by today's rule (`leafpeek.helpers.covered`) | the same rule; otherwise "Not read" |
 | sold | nothing, as today | "SOLD", with its recorded and market value, no percent |
-| equipment | nothing, as today; the place stays free for "hover to check" | recorded value; "depends on its stats" |
+| equipment | `1.20M, market ?`, no percent | recorded value; "depends on its stats" |
 | a name of different items (Leaf, 12 names) | `1,050, market ?` | recorded value; "several items have this name" |
 
 **The player's own shop:** nothing on the game, as today. The web page shows the rows with all three, but the percent has no colour, since "good" and "bad" are the buyer's view.
@@ -170,24 +174,24 @@ The page is one drawing behind the game, because the plugin library asks for `da
 - **New: `show_values`,** on at the start: "Show beside each row of another player's shop its recorded price and its market value, for one item."
 - `show_deals` keeps turning off the percent, the count of deals and the verdict. `show_own_prices` keeps turning off the own price. Each works without the others.
 - `lookback_days`, `good_deal_percent` and `bad_deal_percent` work as today.
-- No setting changes the web page's part, except `lookback_days`.
+- No setting changes the web page's part, except `lookback_days`. That setting's description says today that the web page always uses 7 days, so it is corrected: the page's "This shop" uses the setting, and its search always 7.
 
 A new one is needed because the values cover more of the chat than the percent. With `show_deals` alone, a player who wants the chat back would lose the percent too.
 
 ### How this meets the neighbours
 
-- **Hover to check:** its words stand where the percent stands, only beside equipment, where this item draws nothing. Once a clean piece has a market value, it can use the same label function.
+- **Hover to check:** its words take the percent's place beside equipment, where this item draws no percent; the values then stand after them, as they do after a percent. Until then the values begin where a percent would.
 - **Two values for equipment:** a second market value fits the first line at text size 1.
 - **The page as UI parts:** takes over the rows' data. The orchestrator should tell that item so.
-- **The last own price** (at qa): moves to the second line, and no longer covers the percent.
+- **The last own price** (at qa): moves to the second line, and no longer covers the percent. The orchestrator updates that item's QA plan when this is merged.
 
 ## Assumptions
 
 Chosen here because the owner has not said. The first three matter most.
 
 1. **`market ?` beside every row without a market value.** The owner asked for the values on each row, and it says why there is no percent. At first nearly every row will show it.
-2. **Nothing on the game beside equipment** until its stats are read. By the owner's own rule an unchecked piece will have no recorded price, and its place is promised to "hover to check". So most rows of an equipment shop stay empty for now.
-3. **The own shop is on the web page, with an uncoloured percent, and not on the game.** The owner's words are "current shop page", without saying whose.
+2. **Equipment shows its recorded value and `market ?`, with no percent.** The owner's "recorded value" is what LeafPeek saw and added to the database, and equipment is recorded today. Its market value depends on stats the shop's list does not show.
+3. **The own shop is on the web page, with an uncoloured percent, and not on the game.** The owner's words are "current shop page", without saying whose; the older request for the percent says "another player's shop". The owner is asked at qa.
 4. **Prices are for one item,** not for the bundle, since the market value is.
 5. **The own price gives way first** at large text sizes, since the three values are the newer wish.
 6. **The page forgets the shop** 2 seconds after it is out of sight. The owner asked for the current page; older rows are under "Newest listings".
@@ -197,16 +201,16 @@ Chosen here because the owner has not said. The first three matter most.
 "A shop" is another player's, with its seller read. Area 512 × 400 at (100, 50), scale 1, text size 1, unless said.
 
 1. Row at 1,050 for one, market value 1,190: `-12%` in full green, then `1,050, market 1,190` in black on white, right of the percent's box.
-2. The percent's text, colour and size are as at fb31068f in every case. With no second line, its place is too.
+2. Wherever a percent is drawn, its text, colour and size are as at fb31068f, and with no second line its place is too. Only the edge at which it no longer fits the area may move, by the corrected width.
 3. With an own last price, that stands on a second line, starting at x 339. Both lines lie within the row's 36 pixels, and no two boxes overlap.
-4. No market value: `1,050, market ?` at x 339, no percent, and the panel's counts leave the row out.
+4. No market value, equipment included: `1,050, market ?` at x 339, no percent, and the panel's counts leave the row out.
 5. A bundle of 700 for 299,999: `429 each, market ?`.
 6. Forms: 0.45 → `0.45`; 1,050 → `1,050`; 99,999 → `99,999`; 100,000 → `100K`; 1,234,000 → `1.23M`; 999,500 → `1.00M`.
-7. Beside equipment, sold rows and unread rows, and in the player's own shop, no values are drawn. A row under the mouse keeps its values while the list has surely not moved.
+7. Beside sold rows and unread rows, and in the player's own shop, no values are drawn. A row under the mouse keeps its values while the list has surely not moved.
 8. Text size 1.32 gives two lines and 1.33 one. On one line at size 2, `-12%` is followed by `market 1.20M`; at 2.5 only the percent is left. With no market value and an own price on one line, the own price comes first.
 9. No text is drawn past the area's right or bottom edge.
 10. For every text of criteria 1 to 8, the width rule is at least the width the Mac's overlay draws (a test on the Mac only).
-11. Values and own prices that would touch the box of a read description are not drawn; the percent is.
+11. Values and own prices that would touch the box of a read description, or a line of the verdict below it, are not drawn; the percent and the verdict are.
 12. `show_values` off: percent and own price only. `show_deals` off: values and own price stay, the panel names the seller only. All eight combinations of the three settings draw just what is on.
 13. The page's data holds, for each place on screen, the name, recorded value, bundle, market value, what it rests on or why there is none, percent, and sold mark; or that it was not read. Every kind of row in section 2's table is covered.
 14. For the same drawing, the percent on the page equals the one on the game, also with `lookback_days` 3.
@@ -219,7 +223,7 @@ Chosen here because the owner has not said. The first three matter most.
 ## Risks
 
 - **More of the shop's chat is covered,** at its left, where lines begin. `show_values` gives it back.
-- **Clutter for little** while few items have a market value (assumption 1).
+- **Clutter for little** while few items have a market value, and beside equipment, which never has one yet (assumptions 1 and 2).
 - **A description that is open but not read** has no known place, so values can lie on it until the mouse moves.
 - **Widths on Windows** were not measured here. An earlier item found its text 10 to 20% narrower than the Mac's, so the rule should hold.
 - **Rows read wrongly** show their wrong price as recorded, which is true: that is what the database holds.
@@ -236,8 +240,8 @@ QA plan
 - **Your own last price** stands on a line of its own below, and covers nothing.
 - **Hold the mouse on an item:** its description is not covered by the new text.
 - **On the web page:** open the Market Analyzer's page with the shop open. "This shop" lists the same rows with the same figures. Close the shop: after about 2 seconds the page says that none is in sight.
-- **Your own shop:** nothing new on the game; the page lists your rows, with no colour on the percent.
-- **Equipment:** nothing beside it on the game; the page shows its recorded price and says that the market value depends on its stats.
+- **Your own shop:** nothing new on the game; the page lists your rows, with no colour on the percent. Is that what you want, or should the game show the values in your own shop too?
+- **Equipment:** beside it on the game stand its recorded price and "market ?", with no percent; the page shows its recorded price and says that the market value depends on its stats.
 - **Large text:** set the text size to 200%. Less is shown, and nothing overlaps.
 - **Off:** turn `show_values` off. The percent and your own price stay.
 - **Not tested:** whether the market value itself is right; two values for equipment.

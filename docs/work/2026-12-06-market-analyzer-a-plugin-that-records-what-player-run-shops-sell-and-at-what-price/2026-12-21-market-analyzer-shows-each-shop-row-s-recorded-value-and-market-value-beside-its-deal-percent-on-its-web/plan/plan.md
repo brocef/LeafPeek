@@ -30,7 +30,7 @@ New tests go in `tests/test_market_row_values.py`, using `Game`, `row`, `shop` a
   - On the Mac only (skipped elsewhere): for every text of criteria 1 to 8, `main.wide(text, percent)` times the size is at least the width of the first shape that `overlay_layout._label` makes of it, with `leafpeek.platform.mac.overlay.measure`.
   - The own price's box begins right of the percent's box. This fails today.
 - **Change:** `MA/main.py`.
-  - `wide(text, percent=False)`: 0.73 a letter plus 1.1 for a percent, 0.62 plus 1.2 for words.
+  - `wide(text, percent=False)`: 0.73 a letter plus 1.1 for a percent, 0.62 plus 1.0 for words.
   - `_fits` uses it, and 15/11 of the size for the height. `_own_label` starts at the percent's width plus a gap of 0.6 of the size.
   - `LETTER` and `LINE` stay for the verdict's lines.
 - **Existing tests that change:** in `tests/test_market_own_price.py`, the own price's x and the widths at which it gives way; in `tests/test_market_deals.py`, the edge at which a percent no longer fits. Only these numbers change, not what they check.
@@ -46,11 +46,11 @@ This only moves code; nothing drawn changes. It comes before the riskiest step, 
 
 ### 5. The values on the game
 
-- **Tests:** criteria 1 to 5, 7, 8 and 9: the two lines, one line above text size 1.32, the order in which texts give way, and the rows that get none.
+- **Tests:** criteria 1 to 5, 7, 8 and 9: the two lines, one line above text size 1.32, the order in which texts give way, equipment with its recorded value and `market ?`, and the rows that get none.
 - **Change:** `MA/main.py`, `_beside_row` and the loop in `rows`.
   - Two lines when `2 * 15 / 11 * size <= height * scale`, the row's height from its `place`.
-  - No values for a sold row, for `category == "Equip"`, or where the row is None.
-  - A name of different items gets None as its market value, as `_label` does today.
+  - No values for a sold row or where the row is None.
+  - Equipment (`category == "Equip"`) and a name of different items get None as their market value, so their words end in `market ?`.
 - **Existing tests that change:** those that list every label in a shop now also find the values. Pass `show_values: False` in their settings where the values are not their subject, and move the own price to its second line in the three tests that check its place.
 - **Done:** the criteria above, and the panel's counts as before.
 
@@ -62,14 +62,14 @@ This only moves code; nothing drawn changes. It comes before the riskiest step, 
 
 ### 7. Keeping clear of a description
 
-- **Tests:** criterion 11: a description over two rows' labels, for equipment (230 wide) and for another item (282 wide), at scale 1 and 2; one that ends just before a label; and a description without a place.
-- **Change:** `MA/main.py`. The boxes come from every entry of `descriptions` with a `place`, from its left and top, with its height and the width of its kind, grown by 4. `_beside_row` leaves out values and own price that meet one.
+- **Tests:** criterion 11: a description over two rows' labels, for equipment (230 wide) and for another item (282 wide), at scale 1 and 2; one that ends just before a label; and a description without a place. Also the verdict's lines below a description: the values beside the rows they cover are left out.
+- **Change:** `MA/main.py`. The boxes come from every entry of `descriptions` with a `place`, from its left and top, with its height and the width of its kind, grown by 4. The verdict's lines are worked out before the rows' labels, and are boxes too; what is drawn keeps its order. `_beside_row` leaves out values and own price that meet a box.
 - **Done:** criterion 11.
 
 ### 8. The open shop in the page's data
 
 - **Tests:** criteria 13 to 16 and 18, with `picture_time` set in the state. Since `data` is asked before `draw`, each test draws, then asks.
-- **Change:** `MA/main.py`.
+- **Change:** `MA/plugin.yaml`: the description of `lookback_days` no longer says that the page always uses 7 days; the page's search does. `MA/main.py`:
   - The memory of covered rows is worked out for every shop with a known seller, before the returns for the own shop and for the settings. The verdict's use of it stays as it is.
   - `_page_shop(...)` builds `{"open", "why", "seller", "title", "own", "days", "rows"}`. Each row has `name`, `recorded`, `bundle`, `market`, `how`, `why`, `percent`, `sold`, or is null where not read. Prices are sent as text from `prices.money`.
   - It is kept while the shop is out of sight and a visit is open, and dropped when `state.picture_time` is None.
