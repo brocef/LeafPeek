@@ -59,3 +59,17 @@ export function settingsView(core: Record<string, unknown> = {}, plugin: Record<
     plugins: [pluginEntry("settings", { title: "Settings", settings: values, started: values.started, shown: values.shown })],
   });
 }
+
+/** The view's `controls` as `leafpeek run` gives them to a page on its own computer. */
+export function controls(fields: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    here: true, can: ["capture", "screenshots", "configure", "logs", "shut_down"], started_with: "leafpeek run", version: "0.1.0",
+    report: "https://github.com/brocef/LeafPeek/issues", captures_in: "~/LeafPeekData/recordings", capture: null, told: [], stopping: false,
+    ...fields,
+  };
+}
+
+/** The same for a page on another computer, which only `leafpeek browser-app --network` lets in. */
+export function controlsElsewhere(fields: Record<string, unknown> = {}): Record<string, unknown> {
+  return controls({ here: false, can: [], started_with: "leafpeek browser-app", captures_in: null, ...fields });
+}

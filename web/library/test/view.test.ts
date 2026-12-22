@@ -11,6 +11,7 @@ const EMPTY: ReadView = {
   notices: [],
   areas: [],
   values: null,
+  controls: null,
 };
 
 describe("readView", () => {
@@ -131,5 +132,48 @@ describe("readView", () => {
   it("gives a notice's tone it does not know as info, and leaves out a notice with no text", () => {
     expect(readView({ notices: [{ text: "a", tone: "loud" }, { text: 3 }, { tone: "bad" }, { text: "b" }] }).notices)
       .toEqual([{ text: "a", tone: "info" }, { text: "b", tone: "info" }]);
+  });
+});
+
+describe("the view's controls", () => {
+  const whole = {
+    here: true, can: ["capture", "screenshots", "configure", "logs", "shut_down"], started_with: "leafpeek run", version: "0.1.0",
+    report: "https://example.org/issues", captures_in: "~/LeafPeekData/recordings", capture: { state: "counting", left: 4 },
+    told: [{ text: "It does not exist", tone: "warning" }], stopping: false,
+  };
+  const controls = (given: unknown) => readView({ controls: given }).controls;
+
+  it("reads them as sent", () => {
+    expect(controls(whole)).toEqual(whole);
+    for (const state of ["saving", "saved", "failed"]) {
+      expect(controls({ ...whole, capture: { state, text: "saved x" } })?.capture).toEqual({ state, text: "saved x" });
+    }
+  });
+
+  it("gives none when they are missing or no object, as from an older host or another program's", () => {
+    for (const given of [undefined, null, 3, "x", true, []]) expect(controls(given)).toBeNull();
+  });
+
+  it("gives each key's empty value for a wrong one, and never throws", () => {
+    const empty = {
+      here: false, can: [], started_with: "leafpeek run", version: "", report: null, captures_in: null, capture: null, told: [], stopping: false,
+    };
+    expect(controls({})).toEqual(empty);
+    for (const wrong of [null, 3, "x", [], {}, [3, null], { state: 4 }, { state: "counting", left: "5" }, { state: "counting", left: -1 }, { state: "saved" }]) {
+      expect(controls(Object.fromEntries(Object.keys(whole).map((key) => [key, wrong])))).toMatchObject({
+        here: false, can: [], report: null, capture: null, told: [], stopping: false,
+      });
+    }
+  });
+
+  it("offers nothing for a name it does not know, and nothing at all to a page elsewhere", () => {
+    expect(controls({ ...whole, can: ["logs", "format_disk", 3, "logs"] })?.can).toEqual(["logs"]);
+    expect(controls({ ...whole, here: false })?.can).toEqual([]);
+  });
+
+  it("takes only an https address for the issues page", () => {
+    for (const report of ["http://example.org", "javascript:alert(1)", "//example.org", "HTTPS", "", " https://example.org"]) {
+      expect(controls({ ...whole, report })?.report).toBeNull();
+    }
   });
 });

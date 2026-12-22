@@ -25,7 +25,7 @@ export { Input } from "./parts/Input.js";
 export { Table } from "./parts/Table.js";
 export { Chart } from "./parts/Chart.js";
 export { readView } from "./read/view.js";
-export type { Declaration, ReadView, Reading, ReadingState, SettingType, ViewNotice, ViewPlugin, ViewValue } from "./read/view.js";
+export type { Control, Declaration, ReadView, Reading, ReadingState, SettingType, ViewCapture, ViewControls, ViewNotice, ViewPlugin, ViewValue } from "./read/view.js";
 export { hashFromRoute, routeFromHash } from "./pages/routes.js";
 export type { Route } from "./pages/routes.js";
 export { App } from "./pages/App.js";

@@ -8,6 +8,7 @@ describe("routes", () => {
     ["#/plugin/kill_counter", { page: "plugin", name: "kill_counter" }],
     ["#/plugin/own%20page", { page: "plugin", name: "own page" }],
     ["#/settings", { page: "settings" }],
+    ["#/controls", { page: "controls" }],
     ["#/settings/core", { page: "settings", owner: "core" }],
   ];
 
@@ -24,7 +25,7 @@ describe("routes", () => {
   });
 
   it("shows the Overview for anything else, and for a name that does not decode", () => {
-    for (const hash of ["", "#", "#/nonsense", "#/plugin/", "#/plugin/a/b", "#/plugin/%E0%A4%A", "#/settings/", "plugin/x"]) {
+    for (const hash of ["", "#", "#/nonsense", "#/plugin/", "#/plugin/a/b", "#/plugin/%E0%A4%A", "#/settings/", "#/controls/", "#/controls/x", "plugin/x"]) {
       expect(routeFromHash(hash)).toEqual({ page: "overview" });
     }
   });

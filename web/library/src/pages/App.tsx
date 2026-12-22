@@ -7,6 +7,7 @@ import type { Look } from "../look/look.js";
 import { LookProvider } from "../look/LookContext.js";
 import { readView } from "../read/view.js";
 import { Banner } from "./Banner.js";
+import { Controls } from "./Controls.js";
 import { Missing } from "./Missing.js";
 import { NavigationContext } from "./navigation.js";
 import { Overview } from "./Overview.js";
@@ -27,13 +28,15 @@ export interface AppProps {
   go(route: Route): void;
   /** The address a link to a route has (by default the local app's # part). */
   href?: (route: Route) => string;
-  /** The sidebar's foot; "On this computer" when none is given. */
+  /** The sidebar's foot; when none is given it says whether LeafPeek runs on this computer or on another. */
   foot?: ReactNode;
 }
 
-export function App({ connection, look, route, go, href = hashFromRoute, foot }: AppProps) {
+export function App({ connection, look, route: asked, go, href = hashFromRoute, foot }: AppProps) {
   const snapshot = useSnapshot(connection);
   const view = useMemo(() => readView(snapshot.view), [snapshot.view]);
+  // An address for Controls where the program has none shows the Overview.
+  const route: Route = asked.page === "controls" && view.controls === null ? { page: "overview" } : asked;
   const sender = useMemo(() => senderOf(connection), [connection]);
   const navigation = useMemo(() => ({ go, href }), [go, href]);
   const sentence = connectionSentence(snapshot, look !== null, view.reading);
@@ -59,6 +62,8 @@ export function App({ connection, look, route, go, href = hashFromRoute, foot }:
     page = plugin ? <PluginPage key={plugin.name} plugin={plugin} send={send} /> : <Missing name={route.name} />;
   } else if (route.page === "settings") {
     page = <Settings owner={route.owner} view={view} send={send} />;
+  } else if (route.page === "controls" && view.controls !== null) {
+    page = <Controls controls={view.controls} />;
   } else {
     page = <Overview plugins={view.plugins} areas={view.areas} values={view.values} send={send} />;
   }
@@ -66,7 +71,7 @@ export function App({ connection, look, route, go, href = hashFromRoute, foot }:
     <LookProvider look={look}>
       <NavigationContext.Provider value={navigation}>
         <div className="lp-app">
-          <Sidebar plugins={view.plugins} route={route} sentence={sentence} foot={foot} />
+          <Sidebar plugins={view.plugins} route={route} sentence={sentence} controls={view.controls} foot={foot} />
           <main className={`lp-main${usable ? "" : " lp-dimmed"}`}>
             {banner}
             {view.notices.map((notice, place) => <Banner key={place} text={notice.text} tone={notice.tone} />)}

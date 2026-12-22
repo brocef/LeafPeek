@@ -56,6 +56,33 @@ export interface ViewValue {
   age: number | null;
 }
 
+/** What a page may ask of the program that shows it, by the names the view gives them. */
+export const CONTROLS = ["capture", "screenshots", "configure", "logs", "shut_down"] as const;
+export type Control = (typeof CONTROLS)[number];
+
+/** How the capture asked for goes: `left` is how many whole seconds it still waits. */
+export type ViewCapture = { state: "counting"; left: number } | { state: "saving" | "saved" | "failed"; text: string };
+
+/** LeafPeek's own controls, which only the program on the player's computer gives its page (docs/displays.md). */
+export interface ViewControls {
+  /** Whether this page is on the computer that runs LeafPeek. */
+  here: boolean;
+  /** What is offered; nothing when not `here`. */
+  can: Control[];
+  /** The command LeafPeek was started with. */
+  started_with: string;
+  version: string;
+  /** The issues page: an https address, or null. */
+  report: string | null;
+  /** The captures' folder as text, or null where there is no Capture. */
+  captures_in: string | null;
+  capture: ViewCapture | null;
+  /** Why a place could not be opened. */
+  told: ViewNotice[];
+  /** Whether LeafPeek is ending. */
+  stopping: boolean;
+}
+
 export interface ReadView {
   plugins: ViewPlugin[];
   reading: Reading;
@@ -72,7 +99,12 @@ export interface ReadView {
   /** The status bar's values by the game state's names, without those not read; null when the view has none, as from an older
    * host. */
   values: Record<string, ViewValue> | null;
+  /** Null for a host that shows its page without them. */
+  controls: ViewControls | null;
 }
+
+/** The command named when no view has said which one was used. */
+export const USUAL_COMMAND = "leafpeek run";
 
 const WAITING: Reading = { state: "waiting", reason: null, per_second: null };
 
@@ -138,6 +170,41 @@ function declaration(entry: Dict): Declaration | null {
   };
 }
 
+function notices(value: Json): ViewNotice[] {
+  return dicts(value).flatMap((notice) => {
+    const text = s(notice.text);
+    if (text === null) return [];
+    const tone = typeof notice.tone === "string" && (TONES as readonly string[]).includes(notice.tone) ? (notice.tone as Tone) : "info";
+    return [{ text, tone }];
+  });
+}
+
+function capture(value: Json): ViewCapture | null {
+  if (!isDict(value)) return null;
+  const { state, left } = value;
+  if (state === "counting") return whole(left) && left >= 0 ? { state, left } : null;
+  const text = s(value.text);
+  return text !== null && (state === "saving" || state === "saved" || state === "failed") ? { state, text } : null;
+}
+
+function controls(value: Json): ViewControls | null {
+  if (!isDict(value)) return null;
+  const here = b(value.here);
+  const can = value.can;
+  const report = s(value.report);
+  return {
+    here,
+    can: here && Array.isArray(can) ? CONTROLS.filter((control) => can.includes(control)) : [],
+    started_with: s(value.started_with) || USUAL_COMMAND,
+    version: s(value.version) ?? "",
+    report: report?.startsWith("https://") ? report : null, // it becomes a link, and "javascript:" is an address too
+    captures_in: s(value.captures_in),
+    capture: capture(value.capture),
+    told: notices(value.told),
+    stopping: b(value.stopping),
+  };
+}
+
 /** The view as the pages draw it. Never throws, whatever JSON it is given. */
 export function readView(view: Json): ReadView {
   const found = dict(view);
@@ -151,13 +218,9 @@ export function readView(view: Json): ReadView {
     declarations,
     settings: dict(found.settings),
     unsaved: unsaved(found.unsaved),
-    notices: dicts(found.notices).flatMap((n) => {
-      const text = s(n.text);
-      if (text === null) return [];
-      const tone = typeof n.tone === "string" && (TONES as readonly string[]).includes(n.tone) ? (n.tone as Tone) : "info";
-      return [{ text, tone }];
-    }),
+    notices: notices(found.notices),
     areas: Object.keys(dict(found.areas)),
     values: values(found.values),
+    controls: controls(found.controls),
   };
 }
