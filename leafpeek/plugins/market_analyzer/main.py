@@ -51,7 +51,8 @@ OWN = "#60c0ff"  # the player's own shop, here and on the page
 GREY = "#c0c0c0"  # a shop whose seller is not known
 RED = "#ff5050"  # as the host shows a plugin's problems
 SEARCH = "search "
-DEFAULTS = {"show_deals": True, "show_own_prices": True, "good_deal_percent": -10, "bad_deal_percent": 10, "lookback_days": 7}  # as plugin.yaml declares them
+DEFAULTS = {"show_deals": True, "show_values": True, "show_own_prices": True, "good_deal_percent": -10, "bad_deal_percent": 10,
+            "lookback_days": 7}  # as plugin.yaml declares them
 GOOD_FULL, BAD_FULL = "#008a00", "#d00000"  # 4.5:1 and 5.7:1 against white
 WHITE = "#ffffff"  # the labels' backing: the shop window's chat box is this white
 OWN_TEXT, OWN_BACKING = look.colour("canopy").hex, look.colour("lantern").hex  # the last own price: the look's dark text on its colour for the player's own
@@ -230,8 +231,8 @@ class Analyzer:
         if own(seller, _player(state)):
             yield Row("Your shop", colour=OWN)
             return
-        deals, values, own_prices = given["show_deals"], given.get("show_values", True), given["show_own_prices"]
-        if not deals and not own_prices:
+        deals, values, own_prices = given["show_deals"], given["show_values"], given["show_own_prices"]
+        if not deals and not values and not own_prices:
             yield Row(f"{seller}'s shop", colour=GREEN)
             return
         picture = [(row_of(raw), raw.get("place") if raw else None) for raw in shop.value.get("rows") or ()]

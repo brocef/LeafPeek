@@ -6,8 +6,10 @@ from __future__ import annotations
 
 import sys
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
+import yaml
 
 from leafpeek.host.overlay_layout import Sizes, game_shapes
 from leafpeek.host.ui_parts import check_shape, read_shape
@@ -234,3 +236,24 @@ def test_nothing_is_drawn_past_the_area_s_edges(text_size):
         alone = labels(drawn_at(game, row("Opal", 1_050_000), text_size=text_size, show_values=False, show_own_prices=False))
         assert told(drawn)[:1] == told(alone)  # criterion 2: the percent never gives way
     assert 0 in seen and max(seen) > 0
+
+
+# The setting (criterion 12)
+
+@pytest.mark.parametrize("deals", [True, False])
+@pytest.mark.parametrize("values", [True, False])
+@pytest.mark.parametrize("own", [True, False])
+def test_each_setting_turns_off_its_own_label_only(deals, values, own):
+    game = game_with(row("Opal", 1100), prices_of=(("Opal", 1190),))
+    drawn = drawn_at(game, row("Opal", 1050), show_deals=deals, show_values=values, show_own_prices=own)
+    assert told(drawn) == ["-12%"] * deals + ["1,050, market 1,190"] * values + ["yours 1,100"] * own
+    panel = [" ".join(r.parts) for r in drawn if isinstance(r, PanelRow)]
+    assert panel[-1] == "Seller D's shop" + ": 1 good deal, 0 bad deals on screen" * deals
+
+
+def test_the_setting_is_declared_after_the_deals_and_on_at_the_start():
+    declared = yaml.safe_load((Path(main.__file__).parent / "plugin.yaml").read_text(encoding="utf-8"))["settings"]
+    assert {name: given["default"] for name, given in declared.items()} == main.DEFAULTS and main.DEFAULTS["show_values"] is True
+    assert list(declared)[:2] == ["show_deals", "show_values"]
+    assert declared["show_values"]["description"] == \
+        "Show beside each row of another player's shop its recorded price and its market value, for one item."

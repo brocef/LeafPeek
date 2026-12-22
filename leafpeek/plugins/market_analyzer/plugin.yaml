@@ -4,6 +4,7 @@ command: [python, main.py]
 events: []
 settings:
   show_deals: {type: boolean, default: true, description: "Show beside each row of another player's shop how far its price is from the market's, and, below a hovered scrolled item's description, the cost to make it."}
+  show_values: {type: boolean, default: true, description: "Show beside each row of another player's shop its recorded price and its market value, for one item."}
   show_own_prices: {type: boolean, default: true, description: "Show beside each row of another player's shop the last price you listed that item for in your own shop, and how long ago. Not for equipment."}
   good_deal_percent: {type: integer, default: -10, minimum: -100, maximum: 0, description: "A price this far below the market price, or further, is a good deal, shown in full green."}
   bad_deal_percent: {type: integer, default: 10, minimum: 0, maximum: 1000, description: "A price this far above the market price, or further, is a bad deal, shown in full red."}
