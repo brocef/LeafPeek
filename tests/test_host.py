@@ -1093,3 +1093,128 @@ def test_every_value_has_an_age_at_once_when_no_picture_can_arrive(pictures, rea
     pictures.picture(0.0)
     assert ages(pictures.none(3.2, reason)) == dict.fromkeys(SHOWN, 3)
     assert ages(pictures.picture(4.0)) == dict.fromkeys(SHOWN)
+
+
+# Checking mode (server part 1, section 3): the pictures are read, and no plugin runs until `begin()`.
+
+PLUGINS = Path(__file__).parent / "plugins"
+
+
+def _with_counters(folder, *names):
+    """A folder with copies of the plugin `counter`, by these names."""
+    import shutil
+    for name in names:
+        shutil.copytree(PLUGINS / "counter", folder / name)
+    return folder
+
+
+def _checking(tmp_path, *names, **more):
+    """A host that is checking, not started: each test takes its steps itself. Its own plugins are off, so that few programs start."""
+    settings = tmp_path / "player" / "settings" / "plugins"
+    settings.mkdir(parents=True)
+    for own in ("debugger", "market_analyzer", "progression_tracker"):
+        (settings / f"{own}.yaml").write_text("started: false\n", encoding="utf-8")
+    return leafpeek.Host(PushInput(), tmp_path / "player", [_with_counters(tmp_path / "more", *names)], **{"checking": True, **more})
+
+
+def _on(host):
+    return {p["name"] for p in host.view()["plugins"] if p["on"]}
+
+
+def _programs(host):
+    return [p.manifest.name for p in host._plugins.all if p._process is not None]
+
+
+def test_while_checking_no_plugin_runs_whatever_is_sent_or_changed_in_its_file(tmp_path):
+    host = _checking(tmp_path, "one", "two")
+    try:
+        assert _on(host) == set() and all(p._events is None for p in host._plugins.all)
+        assert next(p for p in host.view()["plugins"] if p["name"] == "one")["started"] is True  # as saved
+        host.send({"type": "turn", "plugin": "one", "on": False})
+        host.send({"type": "click", "plugin": "two", "id": "Count"})
+        host._step(1.0)
+        host.send({"type": "turn", "plugin": "one", "on": True})
+        host.send({"type": "setting", "owner": "debugger", "name": "started", "value": True})
+        host._step(2.0)
+        file = host.settings_file("progression_tracker")
+        file.write_text(file.read_text(encoding="utf-8").replace("started: false", "started: true"), encoding="utf-8")
+        for now in (4.0, 6.0, 8.0):  # a change in a file is taken in once it is the same at two looks
+            host._step(now)
+        started = {p["name"]: p["started"] for p in host.view()["plugins"]}
+        assert started["one"] and started["debugger"] and started["progression_tracker"]
+        assert _on(host) == set() and _programs(host) == [] and all(p._events is None for p in host._plugins.all)
+        assert not (tmp_path / "player" / "plugin-data").exists() and not (tmp_path / "player" / "logs" / "plugins").exists()
+    finally:
+        host._plugins.close()
+
+
+def test_begin_starts_those_saved_as_started_after_what_was_sent_before_it(tmp_path):
+    host = _checking(tmp_path, "one", "two")
+    try:
+        host.send({"type": "turn", "plugin": "one", "on": False})
+        host.begin()
+        assert _on(host) == set()  # begun on the host's own thread, in order
+        host._step(1.0)
+        assert _on(host) == {"two"} == set(_programs(host))
+        host.send({"type": "turn", "plugin": "one", "on": True})  # from now on a plugin is turned on as ever
+        host._step(2.0)
+        assert _on(host) == {"one", "two"} == set(_programs(host))
+        with pytest.raises(ValueError, match="checking"):
+            host.begin()
+    finally:
+        host._plugins.close()
+
+
+def test_all_plugins_are_subscribed_before_the_first_program_starts(tmp_path, monkeypatch):
+    """Starting a program takes time; the others would miss the events of that time (the review's finding 7)."""
+    from leafpeek.host import plugins as bridge
+    host = _checking(tmp_path, "one", "two", "three")
+    subscribed = []
+    real = bridge._Process
+
+    def starting(*args, **more):
+        subscribed.append(sum(p._events is not None for p in host._plugins.all))
+        return real(*args, **more)
+
+    monkeypatch.setattr(bridge, "_Process", starting)
+    try:
+        host.begin()
+        host._step(1.0)
+        assert subscribed == [3, 3, 3]
+    finally:
+        host._plugins.close()
+
+
+def test_a_plugin_that_cannot_be_let_go_does_not_hold_the_others(tmp_path, monkeypatch, caplog):
+    host = _checking(tmp_path, "one", "two")
+    monkeypatch.setattr(host._by_name["one"], "release", lambda: 1 / 0)
+    try:
+        host.begin()
+        host._step(1.0)
+        assert _on(host) == {"two"} and "one" in caplog.text
+    finally:
+        host._plugins.close()
+
+
+def test_only_a_checking_host_can_begin_and_no_display_can_ask_for_it(tmp_path):
+    host = leafpeek.Host(PushInput(), tmp_path / "a")
+    try:
+        with pytest.raises(ValueError, match="checking"):
+            host.begin()
+        assert "debugger" in _on(host)
+    finally:
+        host._plugins.close()
+    checking = _checking(tmp_path / "b", "one")
+    for message in ({"type": "start"}, {"type": "begin"}, {"type": None}):
+        with pytest.raises(ValueError):
+            checking.send(message)
+    checking._step(1.0)
+    assert _on(checking) == set()
+
+
+def test_begin_and_stop_at_once_leave_no_program_running(tmp_path):
+    host = _checking(tmp_path, "one", "two")
+    host.start()
+    host.begin()
+    host.stop()
+    assert all(p._process is None or not p._process.running for p in host._plugins.all)

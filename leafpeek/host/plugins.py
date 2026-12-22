@@ -22,6 +22,7 @@ import leafpeek
 from leafpeek import platform
 from leafpeek.engine.state import Event
 from leafpeek.host import logs
+from leafpeek.host.hide import Hide
 from leafpeek.host.logs import LogFile
 from leafpeek.host.logs import sizes as logs_of  # `logs` is also the name of Plugins' folder of logs
 from leafpeek.host.settings import ADDED, excerpt
@@ -469,13 +470,13 @@ class _Process:
         pipe = self._program.stderr
         try:
             while chunk := pipe.readline(LINE_BYTES):
-                longer = len(chunk) == LINE_BYTES and not chunk.endswith(b"\n")
+                longer = cut = len(chunk) == LINE_BYTES and not chunk.endswith(b"\n")
                 while longer and (rest := pipe.readline(LINE_BYTES)):  # the rest of a longer line is read and dropped
                     longer = not rest.endswith(b"\n")
                 text = chunk.decode("utf-8", errors="replace").rstrip("\r\n")
                 with self._quiet_lock:
                     if not self._quiet and self._log is not None:
-                        self._log.handle(logs.line(f"| {text}"))
+                        self._log.handle(logs.line(f"| {text}", theirs=True, cut=cut))
         except (OSError, ValueError):
             pass
         finally:
@@ -540,16 +541,18 @@ class Running:
     when the plugin is turned off, at every crash, also when no program ever ran, and when LeafPeek stops (design section 7.6)."""
 
     def __init__(self, manifest: Manifest, data_folder: Path, subscribe: Callable[[Iterable[str]], Subscription],
-                 settings: Callable[[], Mapping[str, Any]] = dict, log_file: logs.LogFile | None = None, collector: Any = None) -> None:
-        """`settings` gives its current settings, with `started` and `shown`. `log_file` is its log, shared by every run, so that
+                 settings: Callable[[], Mapping[str, Any]] = dict, log_file: logs.LogFile | None = None, collector: Any = None,
+                 hide: Hide | None = None, held: bool = False) -> None:
+        """While `held`, it is off and stays off, whatever its settings say, until `release`. `hide` cleans the text of a `problem` event, which a plugin may show to a player who is not at this computer. `settings` gives its current settings, with `started` and `shown`. `log_file` is its log, shared by every run, so that
         what each run writes and LeafPeek's own lines go through one lock. `collector` (leafpeek.host.collecting.TaskCollector) does
         what a plugin allowed to collect asks; every other plugin's requests are dropped."""
-        self._collector = collector
+        self._collector, self._hide = collector, hide
         self._refused = False  # the core's log has said that this plugin may not collect
         self._settings = settings
         self._log = log_file
         self._said: threading.Thread | None = None  # the last thread that writes LeafPeek's lines into its log; the next waits for it
-        self.manifest, self.on, self.problem = manifest, bool(settings().get("started", manifest.on)), ""
+        self._held = held
+        self.manifest, self.on, self.problem = manifest, not held and self._wanted(manifest), ""
         self._subscribe = subscribe
         self._events: Subscription | None = subscribe(manifest.events) if self.on else None
         self._folder = data_folder
@@ -557,6 +560,18 @@ class Running:
         self.closed = False  # set by `close`: from then on `step` touches nothing
         self._crashes: deque[float] = deque()
         self._start_at = self._started_at = 0.0
+
+    def _wanted(self, manifest: Manifest) -> bool:
+        """Whether its settings say that it is on."""
+        return bool(self._settings().get("started", manifest.on))
+
+    def release(self) -> None:
+        """Holds it no longer: it is on if its settings say so now, and subscribed at once, before any program is started."""
+        if self._held:
+            self._held = False
+            self.on = self._wanted(self.manifest)
+            if self.on:
+                self._events = self._subscribe(self.manifest.events)
 
     @property
     def drawing(self) -> Drawing:
@@ -621,7 +636,7 @@ class Running:
             self._log.close()
 
     def turn(self, on: bool) -> None:
-        if on == self.on:
+        if on == self.on or self._held:
             return
         self.on, self.problem, self._start_at = on, "", 0.0
         self._crashes.clear()
@@ -717,7 +732,10 @@ class Running:
             if event.kind == "subscription_closed":
                 self.crashed(now, "is too slow for its events", "was too slow for its events")
                 return
-            self._process.send({"type": "event", "event": {k: plain(getattr(event, k)) for k in ("kind", "stint", "time", "sequence", "data")}})
+            message = {k: plain(getattr(event, k)) for k in ("kind", "stint", "time", "sequence", "data")}
+            if self._hide is not None and event.kind == "problem":
+                message["data"]["text"] = self._hide(message["data"]["text"])  # an error of the engine, with paths of this computer
+            self._process.send({"type": "event", "event": message})
         self._process.stepped(now)
         self._process.send_state(state)
 
@@ -766,14 +784,23 @@ class Running:
 class Plugins:
     def __init__(self, manifests: Iterable[Manifest], data_folder: Path, subscribe: Callable[[Iterable[str]], Any],
                  settings: Callable[[str], Mapping[str, Any]] = lambda name: {}, *, logs: Path | None = None,
-                 sizes: tuple[int, int] | None = None, collector: Any = None) -> None:
-        """`collector` does what a plugin allowed to collect asks (Running). `subscribe` is the engine's. `settings` gives a plugin's current settings, by its name. `logs` is the folder of the plugins'
+                 sizes: tuple[int, int] | None = None, collector: Any = None, hide: Hide | None = None, held: bool = False) -> None:
+        """While `held`, no plugin runs, until `release`. `hide` cleans the logs and the `problem` events (Running). `collector` does what a plugin allowed to collect asks (Running). `subscribe` is the engine's. `settings` gives a plugin's current settings, by its name. `logs` is the folder of the plugins'
         logs, `<name>.log` each, of `sizes` (`log_file_kb` and `log_files_kept`); without it, what they write is read and dropped."""
         kb, kept = sizes or logs_of({})
         self.all = [Running(m, data_folder / m.name, subscribe, lambda name=m.name: settings(name),
-                            LogFile(logs / f"{m.name}.log", kb, kept, plain=True, group=logs.parent) if logs is not None else None,
-                            collector) for m in manifests]
+                            LogFile(logs / f"{m.name}.log", kb, kept, plain=True, group=logs.parent, hide=hide) if logs is not None else None,
+                            collector, hide, held) for m in manifests]
         self._closed = False
+
+    def release(self) -> None:
+        """Holds the plugins no longer. Every one is let go before a step starts the first program, which takes time, so none misses
+        an event meanwhile."""
+        for plugin in self.all:
+            try:
+                plugin.release()
+            except Exception:  # one plugin never holds up the others
+                log.exception("the plugin %s could not be let go", plugin.manifest.name)
 
     def step(self, now: float, state: Mapping[str, Any]) -> None:
         """Passes on what is new. Called several times a second."""

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import logging
 import queue
+import sys
 import threading
 import time
 from collections.abc import Iterable, Mapping
@@ -21,6 +23,7 @@ from leafpeek.helpers import BUILT_IN
 from leafpeek.host import early, logs
 from leafpeek.host import plugins as bridge
 from leafpeek.host.collecting import REPORT_WAIT
+from leafpeek.host.hide import Hide
 from leafpeek.host import settings as declared
 from leafpeek.host.ui_parts import BIGGEST  # the largest page offset: JavaScript and Python's floats both hold it exactly
 
@@ -33,6 +36,7 @@ PANEL = Path(__file__).with_name("web") / "panel.html"
 CORE = bridge.CORE
 TOLD = 10.0  # seconds for which the view's notice shows a problem with the settings
 ADDED = declared.ADDED  # the two settings the core gives every plugin
+_BEGIN = object()  # among the messages, where `begin` was called; no display can send it
 LONGEST_TYPED = 200  # letters a display may pass on from an `input` part
 # What the view's `values` can hold, by the game state's own names.
 STATUS_BAR_VALUES = ("level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max", "character_name", "character_name_folded", "job")
@@ -66,7 +70,8 @@ class Host:
     def __init__(self, frames: FrameInput, folder: str | Path, plugins: Iterable[str | Path] = (), browser: bool = False, *,
                  settings_folder: str | Path | None = None, local: bool = False, first_values: Mapping[str, Any] | None = None,
                  log_file_kb: int | None = None, log_files_kept: int | None = None, development: Path | None = None, collector: Any = None,
-                 font_set: str | None = None, learned: str | Path | None = None) -> None:
+                 font_set: str | None = None, learned: str | Path | None = None, hide_computer: bool = False,
+                 checking: bool = False) -> None:
         """Everything it writes is in `folder`, and its settings in `folder / "settings"` unless `settings_folder` says otherwise.
         `plugins` are folders with more plugins. `browser` says that the pictures come through a browser's screen sharing.
         `local` says that it runs on the player's own computer (`leafpeek run`), so that settings marked `local` exist. `first_values`
@@ -76,11 +81,16 @@ class Host:
         searched last; a plugin found there may collect for collection tasks through `collector` (leafpeek.host.collecting), and no
         other plugin may (design section 12.5). `font_set`, when given (`leafpeek run --font-set`), is used instead of the setting.
         `learned` is a folder of items that the same player's `leafpeek run` learned, which name items in a browser's pictures too; it is
-        only read (`Engine`). A program that runs hosts for several players must never name one player's folder for another."""
+        only read (`Engine`). A program that runs hosts for several players must never name one player's folder for another. `hide_computer` is for a player who is not at this computer
+        (`leafpeek host-process`): the logs, the view's texts and the problems told to plugins do not say where things are on it, and
+        `start` prints that on standard error instead (leafpeek.host.hide). `checking` reads the pictures and runs no plugin until
+        `begin`, so that a player can first see whether the game is read well."""
         self.folder = Path(folder).expanduser().absolute()  # a plugin runs in a folder of its own
         self.settings_folder = Path(settings_folder).expanduser().absolute() if settings_folder is not None else self.folder / "settings"
         self.local = local
-        manifests = bridge.find([Path(leafpeek.plugins.__file__).parent, *(Path(p).expanduser().absolute() for p in plugins),
+        more = [Path(p).expanduser().absolute() for p in plugins]
+        self._hide = Hide.for_host(self.folder, more) if hide_computer else None
+        manifests = bridge.find([Path(leafpeek.plugins.__file__).parent, *more,
                                  *([development] if development is not None else [])])
         if development is not None:
             manifests = self._allow_development(manifests, development, collector is not None)
@@ -104,12 +114,13 @@ class Host:
             read_from(self.engine)
         self._collector = collector
         self._plugins = bridge.Plugins(manifests, self.folder / "plugin-data", self.engine.subscribe, lambda name: self._values[name],
-                                       logs=self.logs / "plugins", sizes=self.log_sizes, collector=collector)
+                                       logs=self.logs / "plugins", sizes=self.log_sizes, collector=collector, hide=self._hide, held=checking)
+        self._checking, self._begin_lock = checking, threading.Lock()
         self._by_name = {p.manifest.name: p for p in self._plugins.all}
         self._events = self.engine.subscribe(("problem", "capture_resumed", "game_window_found", "game_window_lost"))
         self._notice, self._scale = "", 1
         self._seen: tuple[Any, int] | None = None  # the game's picture's size and scale, as the log last said them
-        self._messages: queue.SimpleQueue[Mapping[str, Any]] = queue.SimpleQueue()
+        self._messages: queue.SimpleQueue[Any] = queue.SimpleQueue()
         self._changed, self._stopped = threading.Event(), threading.Event()
         self._thread = threading.Thread(target=self._run, name="leafpeek host", daemon=True)
         self._report(problems)
@@ -163,8 +174,10 @@ class Host:
     def start(self) -> None:
         """Opens the core's log, which starts with two lines of its own and then what was logged before it opened (`early`)."""
         self._log = self._open_log()
+        if self._hide is not None:
+            self._tell_operator(self._hide)
         if self._log is not None:
-            for line in (logs.started_line(), self.where(self.settings_folder, self.folder)):
+            for line in (logs.started_line(), self.where(self.settings_folder, self.folder)) if self._hide is None else (logs.started_line(short=True),):
                 self._log.handle(log.makeRecord(log.name, logging.INFO, __file__, 0, line, (), None))
         early.release(self._log)
         if self._log is not None:
@@ -174,9 +187,19 @@ class Host:
         self.engine.start()
         self._thread.start()
 
+    def _tell_operator(self, hide: Hide) -> None:
+        """On standard error, what a player's log leaves out: with it, every line of that log can be read back in full."""
+        with contextlib.suppress(Exception):
+            for line in (logs.started_line(), f"settings in {self.settings_folder}, data in {self.folder}", hide.legend()):
+                print(line, file=sys.stderr, flush=True)
+
+    def for_player(self, text: str) -> str:
+        """A text as this host's player may see it: without this computer's folders when it hides them, else as it is."""
+        return text if self._hide is None else self._hide(text)
+
     def _open_log(self) -> logging.Handler | None:
         """The core's log, `<folder>/logs/core.log`. Its folder is made when the first line is written."""
-        return logs.LogFile(self.logs / "core.log", *self.log_sizes)
+        return logs.LogFile(self.logs / "core.log", *self.log_sizes, hide=self._hide)
 
     @staticmethod
     def where(settings: Path, data: Path) -> str:
@@ -220,8 +243,8 @@ class Host:
         areas = self.engine.state.areas()
         now = time.monotonic()
         told = [(text, level) for text, level, until in self._told if now < until]
-        notices = [{"text": self._notice, "tone": "warning"}] if self._notice else []
-        notices += [{"text": text, "tone": "info" if level <= logging.INFO else "warning"} for text, level in told]
+        notices = [{"text": self.for_player(self._notice), "tone": "warning"}] if self._notice else []
+        notices += [{"text": self.for_player(text), "tone": "info" if level <= logging.INFO else "warning"} for text, level in told]
         reading = self.engine.state.reading  # read once: the engine replaces the whole record
         return {"picture": self.engine.state.picture, "scale": self._scale, "status_bar": areas["exp_text"].y if "exp_text" in areas else None,
                 "areas": {name: [area.x, area.y, area.width, area.height] for name, area in areas.items()},
@@ -263,7 +286,7 @@ class Host:
         name = plugin.manifest.name
         values = self._values[name]
         return {"name": name, "title": plugin.manifest.title, "short_title": plugin.manifest.short_title, "on": plugin.on,
-                "problem": plugin.shown_problem, "started": values["started"], "shown": values["shown"], "settings": dict(values),
+                "problem": self.for_player(plugin.shown_problem), "started": values["started"], "shown": values["shown"], "settings": dict(values),
                 "own_page": self.page(name) != PANEL, **plugin.drawing.to_json()}
 
     def _declarations(self) -> dict[str, list[dict[str, Any]]]:
@@ -294,7 +317,7 @@ class Host:
         if kind == "setting":
             self._check_setting(message)
         else:
-            if kind in ("click", "input", "page", "turn") and not (isinstance(message.get("plugin"), str) and message["plugin"] in self._by_name):
+            if kind in ("click", "input", "page", "turn") and not self.knows(message.get("plugin")):
                 raise ValueError(f"there is no plugin {message.get('plugin')!r}")
             size, offset = message.get("size") if kind == "text_size" else None, message.get("offset") if kind == "page" else None
             if not (kind in ("click", "input", "page") and _sendable(message.get("id"), bridge.LONGEST_ID)
@@ -304,6 +327,16 @@ class Host:
                     or kind == "text_size" and isinstance(size, (int, float)) and 0 < size < 1000):
                 raise ValueError(f"a display cannot send {message!r}")
         self._messages.put(dict(message))
+        self._changed.set()
+
+    def begin(self) -> None:
+        """Ends the checking: the plugins saved as started are started, on the host's own thread, after everything sent before this. From
+        any thread. ValueError when the host is not checking, or no longer."""
+        with self._begin_lock:
+            if not self._checking:
+                raise ValueError("this host is not checking")
+            self._checking = False
+        self._messages.put(_BEGIN)
         self._changed.set()
 
     def _check_setting(self, message: Mapping[str, Any]) -> None:
@@ -318,6 +351,10 @@ class Host:
             raise ValueError(f"{owner}'s {name} must be {setting.allowed()}, not {message.get('value')!r}")
         if (owner, name) == (CORE, "font_set") and message["value"] not in CHOICES:  # the choices the view offers (`_declarations`)
             raise ValueError(f"{owner}'s {name} must be {FONT_SET_CHOICES}, not {message['value']!r}")
+
+    def knows(self, plugin: Any) -> bool:
+        """Whether this is the name of one of its plugins. Anything may be asked, as a display sent it."""
+        return isinstance(plugin, str) and plugin in self._by_name
 
     def page(self, plugin: str) -> Path:
         """The HTML file that shows a plugin: its own, or the one for every plugin."""
@@ -362,7 +399,9 @@ class Host:
         while not self._messages.empty():
             message = self._messages.get()
             try:
-                if message["type"] == "click":
+                if message is _BEGIN:
+                    self._plugins.release()
+                elif message["type"] == "click":
                     self._by_name[message["plugin"]].click(message["id"])
                 elif message["type"] == "input":
                     self._by_name[message["plugin"]].input(message["id"], message["text"])
