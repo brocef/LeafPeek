@@ -135,3 +135,80 @@ def test_what_ends_the_process_today_still_does_and_its_e_is_about_nothing(tmp_p
         assert running.program.wait(10) == 2
     finally:
         end(running.program)
+
+
+# `R`: the last picture again.
+
+def test_a_picture_said_again_reaches_the_engine_as_the_same_one(talking):
+    """C1."""
+    stopped, picture = threading.Event(), shade(1)
+    assert talking.say(b"P", png(picture)) == []
+    seen = [talking.frames.next(stopped)]
+    for _ in range(3):
+        assert talking.say(b"R") == []
+        seen.append(talking.frames.next(stopped))
+    assert [one.again for one in seen] == [False, True, True, True]
+    assert all(np.array_equal(one.pixels, picture) for one in seen)
+    assert all(before.time < after.time for before, after in zip(seen, seen[1:]))
+
+
+def test_without_a_picture_that_was_taken_there_is_nothing_to_say_again(talking):
+    """C2."""
+    def refused(content=b""):
+        (kind, answer), = talking.say(b"R", content)
+        return kind == "E" and set(answer) == {"problem", "about"} and answer["about"] == "R"
+
+    stopped = threading.Event()
+    assert refused()
+    talking.say(b"P", png(shade(1)))
+    assert refused(b"x") and talking.say(b"R") == []
+    assert [talking.frames.next(stopped).again for _ in range(2)] == [False, True]
+    assert talking.say(b"P", b"GIF89a")[0][0] == "E" and refused() and refused()
+    assert talking.frames._waiting.empty()  # nothing older was repeated
+    talking.say(b"P", png(shade(2)))
+    assert talking.say(b"R") == []
+    assert [(talking.frames.next(stopped).again) for _ in range(2)] == [False, True]
+
+
+class Read:
+    """An engine fed by the process's input, one observation at a time, with everything it told."""
+
+    def __init__(self, folder, **more):
+        self.talking = Talking(folder)
+        self.engine = leafpeek.Engine(frames=self.talking.frames, helpers=["gains"], **more)
+        self.events = self.engine.subscribe(("exp_received", "item_gained", "mesos_gained"))
+        self.stopped = threading.Event()
+
+    def say(self, kind, content=b""):
+        assert self.talking.say(kind, content) == []
+        seen = self.talking.frames.next(self.stopped)
+        self.engine.process(seen)
+        return seen
+
+
+def test_a_picture_said_again_confirms_nothing_and_keeps_the_values_current(tmp_path):
+    """C3: a level that rises is held until a second reading agrees."""
+    read = Read(tmp_path)
+    read.say(b"P", png(frame_with("level-40").pixels))
+    rise = read.say(b"P", png(frame_with("level-41").pixels))
+    for _ in range(5):
+        last = read.say(b"R")
+    values = read.engine.state.snapshot()
+    assert values["level"].value == 40 and values["hp"].read_at == last.time > rise.time
+    assert (read.engine.state.picture_time, read.engine.state.new_picture_time) == (last.time, rise.time)
+    read.say(b"P", png(frame_with("level-41").pixels))
+    assert read.engine.state.snapshot()["level"].value == 41
+    read.talking.host._plugins.close()
+
+
+def test_a_gain_message_in_a_picture_said_again_is_told_once(tmp_path):
+    """C3. The picture without the message comes first: a message in an engine's very first picture is never told."""
+    from test_browser_share import gain_picture
+    read = Read(tmp_path, browser=True, font_set="windows")
+    before = frame_with("level-41").pixels
+    read.say(b"P", png(np.repeat(np.repeat(before, 2, 0), 2, 1)))
+    read.say(b"P", gain_picture())
+    for _ in range(5):
+        read.say(b"R")
+    assert [(event.kind, event.data["amount"]) for event in read.events.poll()] == [("exp_received", 18)]
+    read.talking.host._plugins.close()

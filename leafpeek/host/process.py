@@ -1,6 +1,6 @@
 """`leafpeek host-process`: one player's host, driven through standard input and output (docs/displays.md).
 
-Every message, both ways, is 4 bytes with the length of the rest (big-endian), 1 byte for its kind, then its content. In: `P` a PNG picture, `M` a display message
+Every message, both ways, is 4 bytes with the length of the rest (big-endian), 1 byte for its kind, then its content. In: `P` a PNG picture, `R` the last picture again, `M` a display message
 as JSON (or one with an `ask` number, to be answered), `G` a request for a plugin's page. Out: `V` the view as JSON, `G` a page, `D` the
 answer to a message with an `ask`, `E` a problem and the kind it is about. It opens no port.
 
@@ -25,6 +25,8 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, BinaryIO
+
+import numpy as np
 
 from leafpeek import look, platform
 from leafpeek.engine.inputs import PushInput
@@ -160,6 +162,7 @@ class Process:
         self._handling = threading.Lock()  # held while a message is handled
         self._ended = threading.Event()  # the main thread stops waiting: the input closed or broke, nobody reads, or asked to stop
         self._stopping = threading.Event()  # nothing more is handled; errors met after this are dropped
+        self._last: np.ndarray | None = None  # the pixels of the last `P`, if it was taken: what `R` repeats
         self.reader_gone = False
         self.signalled = False
         self.code = 0  # 2 when what came in is broken or an answer could not be written
@@ -186,10 +189,16 @@ class Process:
 
     def handle(self, kind: bytes, content: bytes) -> None:
         if kind == b"P":
+            self._last = None  # when this one is refused, an older picture is not the one its sender would mean by "again"
             try:
-                self.frames.submit(content)
+                self._last = self.frames.submit(content)
             except ValueError as error:
                 self._refuse(kind, error)
+        elif kind == b"R":
+            if content or self._last is None:
+                self._refuse(kind, Refused("it must be empty" if content else "there is no picture to repeat: none was sent, or the last one was refused"))
+            else:
+                self.frames.submit(self._last, again=True)
         elif kind == b"M":
             try:
                 self._display_message(parse(content))
