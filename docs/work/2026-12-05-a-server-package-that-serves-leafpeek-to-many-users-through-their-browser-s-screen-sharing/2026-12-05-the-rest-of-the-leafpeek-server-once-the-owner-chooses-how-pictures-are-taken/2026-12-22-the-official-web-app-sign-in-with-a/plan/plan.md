@@ -8,7 +8,8 @@ Paths are inside `official-web-app/`. Each step begins with its tests, seen fail
 2. **Names and accounts.** `shared/names.ts` (new): the rule. `shared/sign-in.ts`: the plugin, `signInByName`, and which sessions count.
    Tests: `test/plain/names.test.ts` (new), and with step 3. [2, 9, 10]
 3. **The route and the page.** `app/sign-in/name/route.dev.ts` (new), `app/sign-in/page.tsx`, `next.config.mjs`, `app/only-ours.ts`.
-   Tests: `test/database/name-sign-in.test.ts` (new; `npm run dev` with plain requests), `test/browser/dev.test.ts`. [1, 2, 5, 6, 9, 10, 11]
+   Tests: `test/database/name-sign-in.test.ts` (new; `npm run dev` with plain requests), `test/browser/dev.test.ts`,
+   `test/plain/only-this-computer.test.ts` (new), with `test/dev.ts` (new) to start `npm run dev`. [1, 2, 5, 6, 9, 10, 11]
 4. **Off.** `test/database/name-off.test.ts`: the build, the pages and the route. [7]
 5. **Docker.** `compose.yaml`; `test/container/compose.test.ts`. [8]
 6. **Break each safety rule once**, and see a test fail. The list goes into the implement round.

@@ -21,6 +21,33 @@ describe("the README", () => {
   });
 });
 
+// Before the tests that make containers: these look that none was made.
+describe("signing in with a name alone", () => {
+  const config = (changes: Record<string, string> = {}) => {
+    const file = app.writeSettings(changes);
+    return new Program("docker", ["compose", "--env-file", file, "-f", join(REPOSITORY, "official-web-app/compose.yaml"), "config"],
+      { DOCKER_HOST: process.env.DOCKER_HOST, DOCKER_CONFIG: process.env.DOCKER_CONFIG });
+  };
+
+  it.each(["yes", "no"])("starts no container when .env holds its setting as %s, and says to remove it", async (value) => {
+    app.writeSettings({ LEAFPEEK_NAME_SIGN_IN: value });
+    const { code, output } = await app.run(UP);
+    expect(code).not.toBe(0);
+    expect(output).toContain("LEAFPEEK_NAME_SIGN_IN works only with npm run dev, never in Docker. Remove it from official-web-app/.env");
+    expect(app.secretsIn(output)).toEqual([]);
+    expect(await docker("ps", "--all", "--quiet", "--filter", `label=com.docker.compose.project=${app.project}`)).toBe("");
+  });
+
+  it("is given to no container, and an empty setting changes nothing", async () => {
+    await using plain = config();
+    expect(await plain.ended).toBe(0);
+    expect(plain.output).not.toContain("NAME_SIGN_IN");
+    await using empty = config({ LEAFPEEK_NAME_SIGN_IN: "" });
+    expect(await empty.ended).toBe(0);
+    expect(empty.output === plain.output).toBe(true); // not toBe: it would print the settings
+  });
+});
+
 describe("a wrong setting", () => {
   it.each(["LEAFPEEK_DOMAIN", "LEAFPEEK_SECRET", "LEAFPEEK_DATABASE_PASSWORD", "DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET"])(
     "starts no container when %s is empty, and names it", async (name) => {
@@ -55,32 +82,6 @@ describe("a wrong setting", () => {
     expect(app.secretsIn(output + log)).toEqual([]);
     await app.up();
     expect(await app.knows(await app.signedIn())).toBe(true);
-  });
-});
-
-describe("signing in with a name alone", () => {
-  const config = (changes: Record<string, string> = {}) => {
-    const file = app.writeSettings(changes);
-    return new Program("docker", ["compose", "--env-file", file, "-f", join(REPOSITORY, "official-web-app/compose.yaml"), "config"],
-      { DOCKER_HOST: process.env.DOCKER_HOST, DOCKER_CONFIG: process.env.DOCKER_CONFIG });
-  };
-
-  it.each(["yes", "no"])("starts no container when .env holds its setting as %s, and says to remove it", async (value) => {
-    app.writeSettings({ LEAFPEEK_NAME_SIGN_IN: value });
-    const { code, output } = await app.run(UP);
-    expect(code).not.toBe(0);
-    expect(output).toContain("LEAFPEEK_NAME_SIGN_IN works only with npm run dev, never in Docker. Remove it from official-web-app/.env");
-    expect(app.secretsIn(output)).toEqual([]);
-    expect(await docker("ps", "--all", "--quiet", "--filter", `label=com.docker.compose.project=${app.project}`)).toBe("");
-  });
-
-  it("is given to no container, and an empty setting changes nothing", async () => {
-    await using plain = config();
-    expect(await plain.ended).toBe(0);
-    expect(plain.output).not.toContain("NAME_SIGN_IN");
-    await using empty = config({ LEAFPEEK_NAME_SIGN_IN: "" });
-    expect(await empty.ended).toBe(0);
-    expect(empty.output === plain.output).toBe(true); // not toBe: it would print the settings
   });
 });
 
