@@ -432,6 +432,30 @@ HOSTILE = ["/", "\\", "/a", "'/", "'/a ", "\"/a'", "'/a", "C:", "C:\\", "/ ", "~
            "/data/accounts/17%20", "%22/data/accounts/17&", "<folder>%20", "~%20", "~%20b", "\\u300cD:\\\\", "%22&\\u300c/data/accounts/17%20"]
 
 
+def grows_in_proportion(seconds, short, long, most, limit=1):
+    """Fails when the long text takes over `most` times as long as the short one, or `limit` seconds. The short one is timed right before and right after
+    the long one, since a computer can change its speed from one moment to the next. Again only when the computer was busy, or the text is really slow."""
+    said = []
+    for _ in range(3):
+        before, taken, after = seconds(short), seconds(long), seconds(short)
+        if taken < limit and taken < max(most * min(before, after), 0.05):
+            return
+        said.append(f"{taken:.3f} s for {long} letters, between {before:.3f} and {after:.3f} s for {short}")
+    raise AssertionError("; ".join(said))
+
+
+def test_a_computer_that_changes_its_speed_does_not_fail_a_text_whose_time_is_in_proportion():
+    slower = iter([1, 2, 2, 2, 2, 2, 2, 2, 2])  # half as fast from the first long text on, as once seen on Windows
+    grows_in_proportion(lambda letters: letters / 1e6 * next(slower), 20_000, 40_000, 3.5)
+
+
+@pytest.mark.parametrize("speeds", [[1] * 9, [1, 1, 2] * 3, [2, 1, 1] * 3])
+def test_a_time_that_grows_with_the_square_is_found_whatever_the_speed(speeds):
+    slower = iter(speeds)
+    with pytest.raises(AssertionError, match="s for 40000 letters"):
+        grows_in_proportion(lambda letters: (letters / 1e5) ** 2 * next(slower), 20_000, 40_000, 3.5)
+
+
 @pytest.mark.timing
 @pytest.mark.parametrize("piece", HOSTILE)
 def test_the_time_stays_in_proportion_to_the_text(piece):
@@ -443,11 +467,7 @@ def test_the_time_stays_in_proportion_to_the_text(piece):
             hide(text, longest=letters), hide("x" + text, longest=letters + 1)  # all of it, though LeafPeek reads only the start
         return time.perf_counter() - start
 
-    short = min(seconds(20_000) for _ in range(3))
-    for _ in range(3):  # again only when the computer was busy, or the text is really slow
-        if (long := seconds(logs.TRACE)) < 1 and long < max(3.5 * short, 0.05):
-            return
-    raise AssertionError(f"{short:.3f} s for 20,000 letters, {long:.3f} s for {logs.TRACE}")
+    grows_in_proportion(seconds, 20_000, logs.TRACE, 3.5)
 
 
 RUNS = {"one run": lambda start, sign, letters: start + sign * letters, "many short runs": lambda start, sign, letters: (start + sign * 30) * (letters // (len(start) + 30))}
@@ -466,11 +486,7 @@ def test_long_runs_of_slashes_take_no_longer_in_proportion(runs, start, sign):
             hide(text, longest=letters)
         return time.perf_counter() - begun
 
-    short = min(seconds(25_000) for _ in range(3))
-    for _ in range(3):
-        if (long := seconds(100_000)) < 3 and long < max(7 * short, 0.05):
-            return
-    raise AssertionError(f"{short:.3f} s for 25,000 letters, {long:.3f} s for 100,000")
+    grows_in_proportion(seconds, 25_000, 100_000, 7, limit=3)
 
 
 # A host that hides, and one that does not.
