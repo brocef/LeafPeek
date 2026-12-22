@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: Market Analyzer shows each shop row's recorded value and market value beside
   its deal percent, on its web page and its overlay
-stage: request
+stage: spec
 priority: medium
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
