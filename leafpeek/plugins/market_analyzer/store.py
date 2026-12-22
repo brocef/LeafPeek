@@ -84,6 +84,7 @@ def _numbered_once_kept(visit: Visit) -> Iterator[None]:
         raise
 
 
+SHORT_WAIT = 1000  # milliseconds another program's lock is waited for at most, after `Store.hurry`
 HEADER = 100  # bytes: the database file's header, where bytes 18 and 19 say its journal mode (1 rollback, 2 WAL)
 
 
@@ -120,6 +121,7 @@ class Store:
             raise
         self.changes = 0  # counts writes, so that what is built from the store can tell when to build it again
         self._listing, self._read_only, self._marked = LISTING, False, True
+        self._usual_wait: int | None = None  # milliseconds a lock is waited for otherwise, while `hurry` holds
 
     @classmethod
     def read_only(cls, path: Path | str) -> Store:
@@ -207,9 +209,17 @@ class Store:
         self._db.close()
 
     def hurry(self) -> None:
-        """For the last writes before the plugin ends: another program's lock is waited for 1 second, not Python's usual 5, since
-        the host gives a plugin 2 seconds to end."""
-        self._db.execute("pragma busy_timeout = 1000")
+        """From now on another program's lock is waited for 1 second at most, not Python's usual 5. For the tries after a refusal, since
+        the plugin draws nothing meanwhile, and for the last writes, since the host gives a plugin 2 seconds to end."""
+        if self._usual_wait is None:
+            self._usual_wait = self._db.execute("pragma busy_timeout").fetchone()[0]
+            self._db.execute(f"pragma busy_timeout = {min(SHORT_WAIT, self._usual_wait)}")
+
+    def unhurry(self) -> None:
+        """A lock is waited for as long as before `hurry` again."""
+        if self._usual_wait is not None:
+            self._db.execute(f"pragma busy_timeout = {self._usual_wait}")
+            self._usual_wait = None
 
     def write(self, visit: Visit, finished: bool, sales: list[Sale], was: dict[tuple[str, float], float]) -> None:
         """Writes a visit with its listings and sales, replacing what was written of it before. A sale's time is when the

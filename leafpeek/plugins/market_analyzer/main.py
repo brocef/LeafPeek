@@ -112,6 +112,7 @@ class Analyzer:
         self.clock, self.store, self.visits = clock, None, Visits()
         self._waiting: list[tuple[Visit, bool]] = []  # visits still to write, oldest first, each with whether it has ended
         self._refused: tuple[float, str] | None = None  # when the database last refused a write, and why, until it takes one
+        self._lost: list[Visit] = []  # visits dropped for an error of their own, and not written since
         self._taken: float | None = None  # when the shop last taken in was read, which is its picture's own time
         self.asked: str | None = None
         self._data: tuple[tuple[int, str | None], dict[str, Any]] | None = None  # built once per write or search
@@ -139,28 +140,39 @@ class Analyzer:
                 self._refused = None  # so that what waits is tried once more
                 self._write_all([(self.visits.open, True)] if self.visits.open is not None else [])  # a shop still open is written as ended
             finally:
-                if self._waiting:
-                    print(f"{_shop_visits(len(self._waiting))} could not be kept")  # to the plugin's log
+                if lost := len(self._lost) + len(self._waiting):
+                    print(f"{_shop_visits(lost)} could not be kept")  # to the plugin's log
                 self.store.close()
 
     def _write_all(self, visits: list[tuple[Visit, bool]]) -> None:
         """Writes the visits, after those still waiting. When the database refuses one (it is locked or full, say), that one and all
-        after it wait, and none is tried for `WRITE_EVERY` seconds, since each try can take 5. They are written in order, because a
-        visit's sales are worked out from the same shop's visit before it. Any other error is the visit's own: it is dropped, or it
-        would hold up the rest for good."""
+        after it wait, and none is tried for `WRITE_EVERY` seconds. Until all are written, each try waits for a lock 1 second at most, not
+        5 (`Store.hurry`), since nothing is drawn meanwhile. They are written in order, because a visit's sales are worked out from the
+        same shop's visit before it. Any other error is the visit's own: it is dropped, or it would hold up the rest for good, and is
+        raised once the rest are written."""
         for visit, finished in visits:
             self._waiting = [w for w in self._waiting if w[0] is not visit] + [(visit, finished)]
+            self._lost = [v for v in self._lost if v is not visit]  # tried again
         if self._refused is not None and abs(self.clock() - self._refused[0]) < WRITE_EVERY:
             return
-        self._refused = None
+        self._refused, taken, wrong = None, False, None
         while self._waiting:
             visit, finished = self._waiting.pop(0)
             try:
                 self._write(visit, finished)
+                taken = True
             except sqlite3.OperationalError as error:
                 self._waiting.insert(0, (visit, finished))
                 self._refused = (self.clock(), str(error))
-                raise  # shown on the panel for one drawing, and written to the log
+                self.store.hurry()
+                raise error from wrong  # shown on the panel for one drawing, and written to the log
+            except Exception as error:
+                self._lost.append(visit)
+                wrong = wrong or error
+        if taken:
+            self.store.unhurry()
+        if wrong is not None:
+            raise wrong
 
     def _write(self, visit, finished: bool) -> None:
         sales, was = compare(self.store.previous(visit) if visit.compared else None, visit.rows)
@@ -171,13 +183,14 @@ class Analyzer:
         draws again after a click or typing, and a picture seen twice would confirm its own misreading (`Visits`). A picture is
         known by the shop's own `read_at`. The state's `picture_time` can still be the last picture's beside the new one's values.
         A picture that a browser's share sends again is read again, with a new `read_at`, but is no second look (`State.looked_at`):
-        it only shows that the shop is still open."""
+        it only shows that the shop is still open. What waits to be written is tried again all the same."""
         shop = state.values.get("player_shop")
         value = shop.value if shop is not None and shop.visible and isinstance(shop.value, Mapping) else None
         if value is not None and value.get("seller"):  # without one, only time passes, which ends a visit with no new picture too
             if self._taken is not None and state.looked_at("player_shop") <= self._taken <= shop.read_at:
                 if shop.read_at > self._taken:
                     self.visits.still(self.clock())
+                self._write_all([])
                 return
             self._taken = shop.read_at
         context = {"server": _known(state, "server"), "channel": _known(state, "channel"), "map": _map(_known(state, "map")),
