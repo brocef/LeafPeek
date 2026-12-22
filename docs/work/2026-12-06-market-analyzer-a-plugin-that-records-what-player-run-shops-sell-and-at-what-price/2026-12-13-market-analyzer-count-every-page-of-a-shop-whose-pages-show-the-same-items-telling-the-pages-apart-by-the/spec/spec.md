@@ -1,7 +1,7 @@
 # Spec: count every page of a shop whose pages show the same items
 
-**Revised on 2026-12-21**, three times that day: for the owner's recording of such a shop, for the review's six decisions, and for the
-decision after the second trial (comment of 2026-12-22, 02:57 UTC).
+**Revised on 2026-12-21**, four times that day: for the owner's recording of such a shop, for the review's six decisions, for the
+decision after the second trial (comment of 2026-12-22, 02:57 UTC), and for review round 1 (another price is weaker evidence).
 
 **That last decision:** sales are worked out from today's counts, exactly as today. The count by pages is kept apart and used only for
 how many rows a shop lists.
@@ -102,18 +102,20 @@ The thumb's place is taken to follow the first row shown in proportion. Even ste
 They do only if each step is a scroll of 1 to 5 rows. A pair of neighbouring pages **speaks against** a scroll of so many rows when, for
 some row that both pages would then show, one of these holds:
 
-1. The two pages show another item, price or bundle there.
+1. The two pages show another item or bundle there.
 2. The lower page has no row there.
 3. One page showed it sold, and the other showed it in stock **at a later time**. A sale explains the opposite order, so that is no
    evidence.
+4. The two pages show another price there. The seller may have changed it between the two pages, so this is as weak as point 3.
 
 The pages count as sharing no row when either of these holds:
 
 - every pair speaks against each of the five scrolls, using only evidence points 1 and 2; or
-- each of the five scrolls is spoken against by at least two pairs, using evidence points 1, 2 and 3. They need not be the same pairs for each scroll,
+- each of the five scrolls is spoken against by at least two pairs, using all four evidence points. They need not be the same pairs for each scroll,
   since all steps are equal.
 
-If a thumb place that showed a row sold later shows it in stock, this seller restocks rows. Point 3 is then not used again in that visit.
+If a thumb place that showed a row sold later shows it in stock, this seller restocks rows. Point 3 is then not used again in that visit;
+point 4 still is.
 
 ### In the recorded shop
 
@@ -234,6 +236,32 @@ of which 63,992 jumped over pages, missed some, or were closed and opened again.
 | Sold rows as evidence at all | 14 | 17,456 | yes: without it the recorded shop stays at 12 |
 | Every pair by its items alone (the first way of proof) | 14 | 15,950 | yes: without it no list of two pages is ever counted |
 
+### A changed price
+
+Review round 1 found that a price changed during the visit passed for proof that two pages are different. Until then another price was full
+evidence, like another item. Both rules judged the same 662,917 made-up visits: the reviewer's shops, and those of the trial above. In some
+the price of one row, or of an item on all its rows, changed once; in the others nothing changed, or rows were sold, restocked, added or removed. "Too high" and "exact" are of all rows of an item, as "Listed" says them.
+
+| Visits | Rule | Too high | Exact | Too low | Most rows too high |
+|---|---|---|---|---|---|
+| Moved by 1 to 5 rows, a price changed (127,856) | another price is full evidence | 356 | 7,342 | 120,158 | 91 |
+| Moved by 1 to 5 rows, a price changed (127,856) | **another price is weaker evidence** | 142 | 7,344 | 120,370 | 91 |
+| Moved by 1 to 5 rows, no price changed (275,635) | another price is full evidence | 156 | 19,041 | 256,438 | 38 |
+| Moved by 1 to 5 rows, no price changed (275,635) | **another price is weaker evidence** | 153 | 19,020 | 256,462 | 38 |
+| Moved by whole pages, a price changed (79,836) | another price is full evidence | 1,655 | 10,963 | 67,218 | 9 |
+| Moved by whole pages, a price changed (79,836) | **another price is weaker evidence** | 1,631 | 10,556 | 67,649 | 9 |
+| Moved by whole pages, no price changed (179,590) | another price is full evidence | 180 | 31,548 | 147,862 | 3 |
+| Moved by whole pages, no price changed (179,590) | **another price is weaker evidence** | 168 | 30,897 | 148,525 | 3 |
+
+- **The recorded shop** is said to list 24 rows by both rules.
+- **Counted as the reviewer did**, for each price apart, 343 visits moved by 1 to 5 rows were too high as built, and 132 are now.
+- **Taken, since too high is worse than too low.** It costs 4% of the exact counts in lists moved by whole pages where a price
+  changed, and 2% elsewhere. They are lost where pages differ
+  only by the price of the same item, as in a list of two pages.
+- **What stays too high in lists moved by whole pages** is nearly all of another kind: a row seen at its old and its new price is counted at both. No
+  single price then has more rows than the list held, but for 6 of these visits.
+- The figures of the other trials stay as they are: in their shops an item has one price, so both rules say the same there.
+
 ### Simpler forms that were rejected
 
 | Form | What went wrong |
@@ -265,7 +293,8 @@ is written beside today's rows.
 10. Three different pages, and one picture with the thumb at 93 and the first page's rows: as today.
 11. Lists moved by 1, 2, 3, 4 and 5 rows at a time that repeat every so many rows: as today. Also as today when one sold row is
     restocked between two pages.
-12. Eighteen times the same row: as today.
+12. Eighteen times the same row: as today. Also as today when a price is changed between two pages that share rows: another price in one pair of
+    pages proves nothing.
 13. Only pages 1 and 2 of 3 seen, or places 0, 62 and 186: as today.
 14. A fourth page added after three were seen: as today for the rest of the visit, since place 93 was read and is no longer held.
 15. The player's own shop: the same records and sales as today.
@@ -295,6 +324,8 @@ is written beside today's rows.
 - **The even steps.** The recorded shop cannot be counted without this belief, as its last two pages are the same.
 - **A seller who changes the list during a visit.** This is rare in the trial but can be far off: 45 and 70 rows too high in single
   visits to long lists, after a restock. Two pairs are asked for so that one restocked row is usually not enough.
+- **A price changed during a visit.** With another price as weaker evidence, 142 of 127,856 made-up visits moved by 1 to 5 rows were still too high
+  after one, by up to 91 rows, and 1,631 of 79,836 moved by whole pages, by up to 9 ("A changed price").
 - **A list changed while the window was shut for less than 2 seconds.** Its pages are kept, so two lists can be taken for one. In 40,000 made-up
   visits in which the window was shut for 1 second and one or two rows were added, removed or restocked meanwhile, 142 were too high
   (86 moved by whole pages, by up to 5 rows; 56 moved by 1 to 5 rows, by up to 29), against 22 with the pages dropped. Dropping them at

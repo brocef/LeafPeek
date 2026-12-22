@@ -2061,6 +2061,10 @@ the scroll bar's thumb, and their rows added up when the visit proves that the p
 - every place where the thumb was read is a page seen alike in two pictures in a row, and the places are the bar's ends and even steps between;
 - and the rows rule out that a step was a scroll of only 1 to 5 rows. Otherwise the number is as before.
 
+Another item or bundle, or a missing row, rules a scroll out where every two neighbouring pages show it. Another price, or a sold row later in
+stock, does so only where two pairs of pages show it, since the seller may change a price or restock a row during the visit. In 127,856 made-up
+visits with a changed price, in lists moved by 1 to 5 rows, 142 numbers were too high, against 356 with another price as full evidence.
+
 **Sales and prices do not use it.** They are worked out from the rows as gathered before. In made-up pairs of visits in which nothing was sold, sales worked
 out from the pages were made up more often (257 of 20,000 pairs, against 156), since a visitor can jump over pages. Only the page's "Listed" and the
 panel's "listings kept" say the larger number.
