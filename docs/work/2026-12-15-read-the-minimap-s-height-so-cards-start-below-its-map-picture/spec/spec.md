@@ -78,6 +78,15 @@ colours that let nothing through.
 - The minimap ends with the last of those 8 rows.
 - **Minimized.** The bar always ends 15 rows below the button's top.
 
+**State not known** (added after review round 1). The pointer on the "–" or "+" button hides the state, just when the player opens or
+closes the minimap. The frame then says which it is, with nothing less compared:
+
+- the whole border and one whole corner, of either drawing, for an open minimap;
+- the bar's whole right border and lower right corner, 10 rows in the corner's columns, for the bar. It was exactly the same in all 197 bars
+  of the own capture and all 16 from a browser.
+
+If the hand also covers the WORLD button, no minimap is found, as before.
+
 **How sure.** In the own capture every compared pixel must be exact. All 1,132 open minimaps were found, and each map gave a single
 value for each state. In a browser's pictures at double size each compared pixel may be off by up to 16 in each channel; in 41 of
 them the farthest was off by 14. All 145 open minimaps there were found, and the maps also recorded on the Mac gave the same values.
@@ -142,12 +151,19 @@ A trial with the real `Layout`, plain cards 220 wide and lines 18 high gave the 
 
 No card was folded or dimmed. "N more" still opens the rest.
 
+At text size 250% there can be too little room (found in review round 1). A dimmed title bar can then lie over the status bar where it
+did not before: in 84 of 900 made-up cases with two or three cards, at 1280 x 720 and an edge of 226. With five cards the new layout did
+better than the old one.
+
 ### 7. A minimap moved from the corner
 
 Whether the game allows this is not known. The rule is safe if it does: the edges come from the button, wherever it is.
 
 - Moved right, the rectangle still begins at the left of the reader's area, so the first column may start lower than it needs to.
 - Moved down, it begins at the area's top. A card then stops above it or starts below it, as with any window.
+- Moved up or down by more than 2 interface pixels, the held edges are dropped at once, since they are places in the old picture (added
+  after review round 1). Only the area's top counts. Its left differs from map to map where a minimap is wider than 560, and a change
+  of map is not a move.
 
 ### 8. Cost
 

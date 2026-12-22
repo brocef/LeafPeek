@@ -879,6 +879,8 @@ These ship with the framework and are added through the same extension interface
     ends 15 rows below the button's top.
   - **When it is certain**: every compared pixel must be exact in LeafPeek's own capture, and within 16 in each channel from a browser at double
     size (14 was the farthest measured). Anything over the border or the corner gives no value, never one guessed from a part.
+  - **The pointer on the "–" or "+" button** hides the minimap's state, just when the player opens or closes it. The frame then says which it is: the
+    whole border and one whole corner of either drawing, or the bar's whole right border and corner. No drawing fits another state's minimap.
   - **No reason is given** when the button is found and the edge is not certain. With one, the area would count as not read although its map was.
   - **The area stays 66 rows high**, since every display keeps clear of the areas it is given. The reader looks at the frame in the whole picture.
   - **The view** gives it as `minimap_bottom`. In 2,007 recorded pictures every open minimap had an edge, 142 to 226 rows down for the full one.
@@ -2387,7 +2389,7 @@ text), and the local web app reads `/look.css` and `/look.json` each time it loa
 - The first column starts 12 interface pixels below the minimap (the view's `minimap_bottom`), and never above 142. A second column moves only when it crosses the minimap.
 - The cards move **down at once**, and **up only after 60 seconds** in which no minimap reached as far. Walking through several maps therefore moves them to the lowest edge met, not up and down at each portal. The minimap's width is held in the same way.
 - **After 3 seconds** of a minimized minimap, or of none, the cards go back to 142. A change of map darkens the screen for only about a second.
-- Another picture size or interface scale drops what is held at once.
+- Another picture size or interface scale drops what is held at once, and so does a minimap moved up or down by more than 2 interface pixels.
 - The dock and the notices follow the minimap's edge as it is now, never the held one.
 - A card the player dragged onto the map picture stays fully drawn, since nothing LeafPeek reads is covered.
 

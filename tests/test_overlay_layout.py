@@ -246,6 +246,23 @@ def test_another_picture_size_or_scale_drops_the_minimap_s_picture_at_once():
         assert _picture_of(held, 300, 0.1, **change) == 300
 
 
+def test_a_minimap_moved_down_and_back_leaves_no_edge_held():
+    """Its edges are places in the picture, so those of the old place say nothing at the new one."""
+    held = layout.MinimapPicture()
+    assert _picture_of(held, 226, 0.0) == 226
+    assert _picture_of(held, 526, 5.0, area=Rect(0, 302, 560, 66)) == 526
+    assert _picture_of(held, 226, 6.0) == 226
+
+
+@pytest.mark.parametrize("area", [Rect(0, 3, 560, 66), Rect(0, 4, 560, 66), Rect(90, 2, 560, 66)])
+def test_a_change_of_map_is_not_a_move(area):
+    """The area's top can differ by a row from picture to picture, and its left with the width of a very wide minimap."""
+    held = layout.MinimapPicture()
+    assert _picture_of(held, 226, 0.0) == 226
+    assert _picture_of(held, None, 0.5, right=None, area=None) == 226
+    assert _picture_of(held, 150, 1.0, area=area) == 226 and _picture_of(held, 150, 60.9, area=area) == 226
+
+
 def test_every_part_is_drawn_as_the_spec_s_table_says():
     """Criterion 9, part by part: marks before toned values and rows, none on converted rows; old rows in the mono face."""
     made = card([

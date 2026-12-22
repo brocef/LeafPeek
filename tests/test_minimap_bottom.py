@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from chrome_like import LINED_UP, analysed
+from fakes import hand, pasted
 from leafpeek import extend
 from leafpeek.builtin import minimap as m
 from leafpeek.engine.analysis import analyse
@@ -57,6 +58,63 @@ def bottom(pixels, browser=False):
 @pytest.mark.parametrize("name", [*OWN, *FROM_CHROME])
 def test_the_lower_edge_is_the_first_row_below_the_minimap(name):
     assert bottom(piece(name), name in FROM_CHROME) == {**OWN, **FROM_CHROME}[name][1]
+
+
+def on_a_wide_picture(name):
+    """The piece without the 3 rows under it, on a dark picture with room for the pointer's hand on every side, and its button's place."""
+    made = piece(name)[:-3]
+    pixels = np.full((made.shape[0] + 40, 272, 3), 40, np.uint8)
+    pixels[:made.shape[0], 100:172] = made
+    with extend._reading_as(name in FROM_CHROME):
+        (x, y), = m._places(pixels)
+    return pixels, x, y
+
+
+@pytest.mark.parametrize("button", ["MINUS", "PLUS"])
+@pytest.mark.parametrize("name", [*OWN, *FROM_CHROME])
+def test_the_pointer_on_a_button_hides_no_edge(name, button):
+    """The player opens and closes the minimap with these buttons, so the pointer covers one just as the edge changes. The fingertip is
+    put on each pixel of the button. Where the hand covers the WORLD button too, no minimap is found, and nothing is said here."""
+    pixels, x, y = on_a_wide_picture(name)
+    colours, where = hand("pointing")
+    tip_row = int(np.flatnonzero(where.any(axis=1))[0])
+    tip_column = int(np.flatnonzero(where[tip_row])[0])
+    dx, dy = getattr(m, button)
+    states, edges = set(), set()
+    for row in range(y + dy - 4, y + dy + 5):
+        for column in range(x + dx - 4, x + dx + 5):
+            covered = pasted(pixels, colours, where, row - tip_row, column - tip_column)
+            with extend._reading_as(name in FROM_CHROME):
+                if m._places(covered) != [(x, y)]:
+                    continue
+                states.add(m.state(covered, x, y))
+            edges.add(bottom(covered, name in FROM_CHROME))
+    assert None in states  # some of these places do hide the state
+    assert edges == {{**OWN, **FROM_CHROME}[name][1]}
+
+
+def state_hidden(pixels):
+    """A copy with something over the "–" and "+" buttons, so that the minimap's state is not known."""
+    y = m._places(pixels)[0][1]
+    made = pixels.copy()
+    for dx, dy in (m.MINUS, m.PLUS):
+        made[y + dy, 30 + dx] = (250, 10, 250)
+    assert m.state(made, 30, y) is None
+    return made
+
+
+@pytest.mark.parametrize("name", OWN)
+def test_with_the_state_not_known_one_changed_pixel_of_the_frame_still_gives_no_edge(name):
+    pixels, (shown, end) = state_hidden(piece(name)), OWN[name]
+    assert bottom(pixels) == end
+    y = m._places(pixels)[0][1]
+    if shown == "minimized":
+        places = [(y + 5 + row, 30 + 28 + column) for row, line in enumerate(m.BAR_FRAME) for column, c in enumerate(line) if c != "."]
+    else:
+        places = [(row, 30 + column) for row in range(y + 5, end - 5) for column in (38, 39)]
+        places += [(end - 8 + row, 30 + 28 + column) for row, line in enumerate(m.CORNERS[shown]) for column, c in enumerate(line) if c != "."]
+    for row, column in places:
+        assert bottom(changed(pixels, row, column)) is None, (row, column)
 
 
 def open_pieces():

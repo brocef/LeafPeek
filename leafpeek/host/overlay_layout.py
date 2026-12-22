@@ -367,13 +367,14 @@ class Held:
 class MinimapPicture:
     """The open minimap, from its area's top left corner to where it ends on the right and below, held so that the cards do not move
     at each change of map. It grows at once, and shrinks only after 60 s in which no minimap reached as far. It is dropped 3 s after a
-    minimap last reached the cards' column, and at once when the picture's size or the interface's scale changes, since the held
-    edges are pixels of the old picture."""
+    minimap last reached the cards' column, and at once when the picture's size or the interface's scale changes, or the minimap is
+    moved up or down, since the held edges are places in the old picture."""
 
     def __init__(self) -> None:
         self._edges = Held()
         self._of: tuple[tuple[float, float], float] | None = None  # the picture's size and the scale the edges are for
         self._rect: Rect | None = None
+        self._top = 0.0  # the area's top that the edges are for
         self._reached = 0.0  # when a minimap last reached the column
 
     def update(self, area: Rect | None, right: float | None, bottom: float | None, sizes: Sizes, picture: tuple[float, float],
@@ -384,6 +385,11 @@ class MinimapPicture:
             self._drop()
         # One that ends higher than this leaves the column's top where it is
         if area is not None and right is not None and bottom is not None and bottom + sizes.margin + sizes.gap > COLUMN_TOP * sizes.u:
+            # Its left says nothing: it differs from map to map where the minimap is very wide.
+            if self._rect is not None and abs(area.y - self._top) > SAME * sizes.u:
+                self._drop()
+            if self._rect is None:
+                self._top = area.y
             self._reached = now
             self._rect = Rect(area.x, area.y, self._edges.keep("right", right, now, RISE) - area.x,
                               self._edges.keep("bottom", bottom, now, RISE) - area.y)

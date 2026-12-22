@@ -440,7 +440,8 @@ EDGE = 40  # the minimap ends this many columns right of the WORLD button's left
 
 # Where the minimap ends below (work item 2026-12-15-read-the-minimap-s-height-so-cards-start-below-its-map-picture): the open minimap's
 # frame lets nothing of the scene through. Its right border runs unbroken in two columns down to its lower right corner, which is always
-# the same 8 rows, one drawing for the full minimap and one for the compact one.
+# the same 8 rows, one drawing for the full minimap and one for the compact one. While the pointer is on the "–" or "+" button the state
+# is not known, and the frame alone says which of the three it is, the minimized bar by its own right end (`BAR_FRAME`).
 BORDER = (38, 39)  # the border's columns, right of the button's left
 BORDER_TOP = 5  # the first row looked at, below the button's top
 BAR_BOTTOM = 15  # the minimized bar ends this many rows below the button's top
@@ -448,41 +449,54 @@ CORNER_LEFT = 28  # the corner's first column, right of the button's left; its l
 IN_THE_CORNER = 3  # rows of the corner in which the border still runs straight
 N_FRAME = 16  # how far a browser's pixel may be off, in every channel (14 at most in the pictures measured)
 FRAME_COLOURS = {"e": (153, 119, 85), "w": (255, 255, 255), "b": (221, 204, 187), "c": (221, 221, 204), "d": (221, 204, 204),
-                 "a": (204, 187, 170), "g": (204, 204, 204), ".": (0, 0, 0)}  # "." lies outside the curve and is not compared
+                 "a": (204, 187, 170), "g": (204, 204, 204), "h": (221, 221, 221), "l": (187, 187, 187), "k": (136, 136, 136),
+                 ".": (0, 0, 0)}  # "." is the button or lies outside the curve, and is not compared
 CORNERS = {
     "full": ("eeeeeeeeeeew", "bbbbbbbbbbew", "ccccccccdeew", "bbbbbbbbbeww", "aaaaaaaeeeww", "eeeeeeeewww.", "wwwwwwwwwww.", "wwwwwwwww..."),
     "compact": ("eeeeeeeeeeew", "bbbbbbbbbbew", "ccccccccdeew", "bbbbbbbbbegw", "aaaaaaaeeeww", "eeeeeeeeggw.", "ggggggggwww.", "wwwwwwwww..."),
 }
+# The bar's right border and lower right corner, from the row BORDER_TOP to its last, in the corner's columns: the same in the 197 bars
+# of the own capture and the 16 from a browser in the recordings looked at.
+BAR_FRAME = (*[".......hlhk."] * 6, ".......lhhk.", "lllllllhhk..", "hhhhhhhhkk..", "kkkkkkkk....")
 
 
 @cache
-def _corners() -> tuple[np.ndarray, dict[str, tuple[np.ndarray, np.ndarray]]]:
-    """The two border pixels of a row, and each corner's pixels with which of them are compared."""
+def _frames() -> tuple[np.ndarray, dict[str, tuple[np.ndarray, np.ndarray]]]:
+    """The two border pixels of a row, and the pixels of each state's drawing with which of them are compared."""
     def drawn(rows: Iterable[str]) -> np.ndarray:
         return np.array([[FRAME_COLOURS[c] for c in row] for row in rows], np.int16)
 
-    return drawn(["ew"])[0], {name: (drawn(rows), np.array([[c != "." for c in row] for row in rows])) for name, rows in CORNERS.items()}
+    return drawn(["ew"])[0], {name: (drawn(rows), np.array([[c != "." for c in row] for row in rows]))
+                                for name, rows in {**CORNERS, "minimized": BAR_FRAME}.items()}
 
 
 def _bottom(pixels: np.ndarray, x: int, y: int, shown: str | None) -> int | None:
     """The first row below the minimap whose button is at (x, y) in the picture, or None when it is not certain: something covers the
-    border or the corner, or the picture ends before them. It is never guessed from a part."""
+    border or the corner, or the picture ends before them. It is never guessed from a part. When the state is not known (`shown` is None),
+    the whole border and one whole corner, or the bar's whole right end, still say it."""
     if shown == "minimized":
         return y + BAR_BOTTOM
-    if shown not in CORNERS or x + EDGE > pixels.shape[1]:
+    if x + EDGE > pixels.shape[1]:
         return None
-    border, corners = _corners()
-    corner, compared = corners[shown]
+    border, drawings = _frames()
     off = N_FRAME if from_browser() else 0
+
+    def drawn(name: str, top: int) -> bool:
+        drawing, compared = drawings[name]
+        seen = pixels[max(0, top):top + len(drawing), x + CORNER_LEFT:x + EDGE].astype(np.int16)
+        return seen.shape == drawing.shape and not (np.abs(seen - drawing)[compared] > off).any()
+
+    if shown is None and drawn("minimized", y + BORDER_TOP):
+        return y + BAR_BOTTOM
     column = pixels[y + BORDER_TOP:, x + BORDER[0]:x + BORDER[1] + 1].astype(np.int16)
     broken = (np.abs(column - border) > off).any(axis=(1, 2))
     if not broken.any():
         return None
     top = y + BORDER_TOP + int(broken.argmax()) - IN_THE_CORNER
-    seen = pixels[max(0, top):top + len(corner), x + CORNER_LEFT:x + EDGE].astype(np.int16)
-    if seen.shape != corner.shape or (np.abs(seen - corner)[compared] > off).any():
-        return None
-    return top + len(corner)
+    for name in CORNERS if shown is None else (shown,):
+        if drawn(name, top):
+            return top + len(CORNERS[name])
+    return None
 
 
 class MinimapReader(Reader):
