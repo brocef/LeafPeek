@@ -7,6 +7,7 @@ LeafPeek's `_jobs`, which ends everything in it when closed and lets a program l
 with the flags tested and says so. This program then ends the job after the delay tested. The started program writes `started`
 as its first line of Python and `alive` one second later; it survived when `alive` is written. Everything goes in a new
 temporary folder, deleted at the end. No variant opens a window (CREATE_NEW_CONSOLE would, once a round).
+Run with a virtual environment's Python, each round with DETACHED_PROCESS can leave a hidden console in Windows Terminal.
 
     python tools/measure_breakaway.py [repeats] [delays in ms, comma-separated]
 

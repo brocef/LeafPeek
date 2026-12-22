@@ -461,7 +461,9 @@ refuses, and what it reads is taken from the plugin. With `sys.stderr`, what it 
 
 When a plugin ends, however it ends (turned off, crashed, hung, too slow, LeafPeek shutting down, or LeafPeek failing to finish starting it), every program it started that is still in its process group (on Windows, its job object) is ended with it. They are ended at once, with no chance to save (on a Mac, with `SIGKILL`; on Windows, with `TerminateJobObject`), as soon as the plugin's own program has ended, often well before its 2 seconds are up. On Windows they also end if LeafPeek itself is ended. So a plugin that starts a helper program must wait for that program to finish before it ends. A program that puts itself in a session or process group of its own (on Windows, one started with `CREATE_BREAKAWAY_FROM_JOB`) is not ended; what it writes reaches the plugin's log only until the plugin has ended.
 
-On Windows, start such a program with `CREATE_BREAKAWAY_FROM_JOB | DETACHED_PROCESS` (no console) or `CREATE_BREAKAWAY_FROM_JOB | CREATE_NO_WINDOW` (a hidden console of its own). With the breakaway flag alone it shares the plugin's hidden console, whose host process is in the plugin's job. If the plugin ends within about 20 milliseconds of starting it, as a plugin that crashes at once may, the program then ends too, before it runs at all (measured with `tools/measure_breakaway.py`). Such a program, like any other, is given its three streams as said above.
+On Windows, start such a program with `CREATE_BREAKAWAY_FROM_JOB | CREATE_NO_WINDOW`, which gives it a hidden console of its own. With the breakaway flag alone it shares the plugin's hidden console, whose host process is in the plugin's job. If the plugin ends within about 20 milliseconds of starting it, as a plugin that crashes at once may, the program then ends too, before it runs at all (measured with `tools/measure_breakaway.py`). Such a program, like any other, is given its three streams as said above.
+
+Do not use `DETACHED_PROCESS` in place of `CREATE_NO_WINDOW`. The program then outlives the plugin too, but it has no console, so every console program it starts needs a new one. The `python.exe` of a virtual environment always starts one: the real Python. On Windows 11 the new console can come from Windows Terminal: on a busy computer such a program was seen to start more than 40 seconds late, and hidden consoles stayed behind.
 
 ```python
 import os
@@ -469,7 +471,7 @@ import subprocess
 import sys
 
 if os.name == "nt":
-    leave = {"creationflags": subprocess.CREATE_BREAKAWAY_FROM_JOB | subprocess.DETACHED_PROCESS}
+    leave = {"creationflags": subprocess.CREATE_BREAKAWAY_FROM_JOB | subprocess.CREATE_NO_WINDOW}
 else:
     leave = {"start_new_session": True}
 subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=sys.stderr, stderr=sys.stderr, **leave)
