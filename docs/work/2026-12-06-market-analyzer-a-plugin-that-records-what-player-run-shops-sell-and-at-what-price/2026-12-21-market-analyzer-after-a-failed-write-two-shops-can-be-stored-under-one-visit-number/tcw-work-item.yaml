@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Market Analyzer: after a failed write, two shops can be stored under one visit
   number'
-stage: implement
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
