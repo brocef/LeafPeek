@@ -79,7 +79,7 @@ colours that let nothing through.
 - **Minimized.** The bar always ends 15 rows below the button's top.
 
 **How sure.** In the own capture every compared pixel must be exact. All 1,132 open minimaps were found, and each map gave a single
-value for each state. In a browser's pictures at double size each compared pixel may be off by up to 16 in each channel; in 47 of
+value for each state. In a browser's pictures at double size each compared pixel may be off by up to 16 in each channel; in 41 of
 them the farthest was off by 14. All 145 open minimaps there were found, and the maps also recorded on the Mac gave the same values.
 
 **Not sure.** If the border is broken or the corner does not fit, no edge is given. It never guesses from a part. A window or the

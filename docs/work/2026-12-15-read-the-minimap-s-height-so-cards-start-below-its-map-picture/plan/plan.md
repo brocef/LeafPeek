@@ -57,7 +57,7 @@ Done when: these pass, with `tests/test_minimap_browser.py` and `tests/test_font
 Files: `leafpeek/host/host.py`, `tests/test_host.py`.
 
 - Failing test: beside the one for `minimap_right`, the same cases for `minimap_bottom`: scale 1; scale 2 with the area not at the
-  top; a value kept but not visible; no value; no area [6]. Add the key to `OLD_KEYS`' companions in
+  top; a value kept but not visible; no value; no area [6]. Add the key to the set of new keys (not `OLD_KEYS`) in
   `test_the_view_says_how_reading_goes`.
 - Code: `_minimap_bottom(areas)` beside `_minimap_right`, and the key in `view()`.
 
