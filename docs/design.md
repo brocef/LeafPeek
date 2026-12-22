@@ -34,14 +34,16 @@ deaths and rates per hour. An **EXP tracker** ships as the first example program
 the framework, not the framework's purpose, and nothing in the framework's core is specific to it.
 
 **What LeafPeek is not.** The framework (the `leafpeek` Python package) is not a hosted service and has no
-users, accounts or storage of its own. A separate package in this repository, the **LeafPeek server**, will be one (decided
-2026-12-05; work item `leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing`): a web application that a player signs in to and shares the game with. It is
-built on the framework, like any other program, and the framework does not depend on it. For the framework, where
+users, accounts or storage of its own. For the framework, where
 frames come from, who may connect, what is kept and for how long, and how programs are distributed are the
 responsibility of whoever runs LeafPeek: a person on their own computer, or a web application built on it.
 LeafPeek provides the pieces (section 5.5, section 12) and works the same whether everything runs on one
 computer, across two of the user's own machines, inside a container or virtual machine on one computer, or
 behind a hosted web service.
+
+**The official LeafPeek web app** is LeafPeek's own site, in `official-web-app/`. It is built on the library as any developer's program would be, and it
+is no part of the library: nothing in the library uses it or depends on it (decided 2026-12-22, by the owner). Its design is in
+[its own folder](../official-web-app/README.md), and this document does not describe it.
 
 ### 1.1 Parts
 
@@ -116,9 +118,9 @@ touched.
 **Sending pictures and results elsewhere.** Pictures of the game, and the values read from them, may travel
 between LeafPeek's own parts (capture agent, engine, plugins) over a network, but **only to addresses that the
 user or the hosting application has configured**. The framework never chooses a destination itself and contacts no internet
-service on its own, with one exception, item icons (below). The LeafPeek server is a separate program that an operator runs on purpose: it talks to its sign-in
-provider and to players' browsers, and receives only the pictures each player chooses to share. The rules about the
-game above apply to it unchanged, and its code that takes pictures in the browser is reviewed like the platform
+service on its own, with one exception, item icons (below). A web application built on the framework is a separate program that
+somebody runs on purpose, and what else it contacts is for its maker to say. The rules about the
+game above apply to it unchanged. LeafPeek's own code that takes pictures in a browser is reviewed like the platform
 layer. By default everything listens only on the same computer
 (`127.0.0.1`). `leafpeek browser-share --network ADDRESS ...` and `leafpeek browser-app --network [ADDRESS ...]` also
 listen on the home network, for that run only, and let in only the home-network addresses the user typed (for
@@ -729,7 +731,7 @@ cover of nearly the bar's own colour over whole letters at the end, which looks 
 row hidden in an "l", which leaves an "i".
 
 The program that supplies the pictures says whether they come from a browser: `analyse(..., browser=True)`, `Engine(browser=True)`,
-`Host(browser=True)` and `leafpeek host-process --browser`, which the server passes for browser players; `leafpeek browser-check` always
+`Host(browser=True)` and `leafpeek host-process --browser`, for a server whose players share from a browser; `leafpeek browser-check` always
 does, and so does `leafpeek browser-app`, which reads a share kept by `leafpeek browser-share` (docs/displays.md). Extensions ask `leafpeek.extend.from_browser()` while they read (section 12.6), and each area says so in `ReadArea.browser`.
 Only then do the inventory and shop readers use rules that tolerate near colours, so the Mac's own capture is read exactly as before.
 At double size, with that flag (work item `2026-12-05-read-the-inventory-and-shops-from-a-browser-s-screen-sharing`):
@@ -1903,7 +1905,7 @@ engine.stop()
 - **Pushing frames.** The application makes `pictures = PushInput()`, gives it to the engine as `frames`, and calls
   `pictures.submit(picture)` with each PNG or array it received in its own way (section 5.5). It can name the computer they come from.
 - **Planned, not built** (milestone 4): frame streams (`StreamInput`), plugins that connect to an embedded engine
-  (`serve_plugins`), and **engine names**. One LeafPeek server can then serve several engines: a frame stream
+  (`serve_plugins`), and **engine names**. One application can then serve several engines: a frame stream
   connects to `/engines/<name>/frames` and a plugin to `/engines/<name>/plugins`. The embedding application decides
   which names exist; it may create an engine when a stream for a new name arrives, after its own checks.
 
@@ -2232,7 +2234,7 @@ user adds. A web application that embeds engines (12.2) does not need the host a
 
 **The parts and where they run** (decided 2026-12-03). The core, the plugins and the displays are separate parts that exchange JSON messages. Only the overlay has to run on the computer with the game, and it is optional. So a server can
 run the core and the plugins from pictures that a browser shares, and show the plugins on a web page, while the player runs nothing. A page and an overlay can be used at the same time. One core and its plugins serve one player and one
-game. Running many of them, consent, accounts and privacy are up to whoever makes the server. This repository will provide one, the LeafPeek server (section 1, decided 2026-12-05); others can still build their own. `docs/displays.md` says how.
+game. Running many of them, consent, accounts and privacy are up to whoever makes the server. `docs/displays.md` says how to build one.
 
 **Three ways of deploying** (decided 2026-12-15, plugin-architecture item; web-first, as the owner directed). The same parts
 run in each:
@@ -2244,35 +2246,23 @@ run in each:
 | All local (`leafpeek run`; `--overlay` for drawings on the game) | everything | nothing | for players who share nothing, and developers |
 
 All local keeps the web app too: it is prebuilt and served by `leafpeek run` with no Node (since 2026-12-16 the page is always served, and `--page` is no longer needed). The app is built in the repository with `npm run build:app` into `leafpeek/host/web/app/` and committed, with `built-from.json` holding the hash of every input (the files Git tracks under `web/library/` and `web/local-app/`, and the root's `package.json` and `package-lock.json`) and every output; a Python test fails, naming that command, when the build is older than its sources, and the server reads that list on each load of the page, so a rebuild shows on the next reload (decided 2026-12-16, web redesign part 3). In "local overlay only"
-the player signs in on a LeafPeek server, shares the game's window there, and runs the overlay on the same computer. The
+the player signs in to a web app that somebody hosts, shares the game's window there, and runs the overlay on the same computer. The
 overlay is paired with that sign-in (a code shown on the overlay and confirmed on the website), draws every plugin's
 shapes and cards, and sends clicks and settings back; it takes no pictures (part C of the plugin-architecture item).
 
-**The LeafPeek server** (decided 2026-12-22, the server's part 2; in `server/`). So far players can sign in and out, and nothing more.
-
-- **Two programs.** Next.js serves the pages and the sign-in. The session program holds the WebSockets of signed-in players, and opens one only for the
-  server's own address and a live session.
-- **Postgres is the only channel between them.** Next.js changes the rows, and the session program asks every 2 seconds which of its sessions are still
-  good. A WebSocket is closed within 5 seconds of its session's end, also when the database fails or goes silent.
-- **Sign-in is with Discord, through Better Auth,** which only `server/shared/sign-in.ts` names. None of the library's own addresses is served. Of a player the
-  server keeps the Discord id, the name and the picture's address.
-- **A session** lasts 7 days from the last visit, and 90 days at the longest, which a rule in the database holds.
-- **What Next.js handles badly never reaches it** (`server/app/only-ours.ts`): requests that would fill the log or keep a connection for ever.
-- **Not yet:** the container and its proxy, a limit on requests (so the server must not be open to the internet), and sharing the game.
-
 **The web library and the workspace** (decided 2026-12-16, web redesign part 1). The web code is an npm workspace rooted at
-the repository's root (`package.json`, one committed `package-lock.json`, Node 24 as `.nvmrc` says), so the server's
-application can later sit beside `web/` as a sibling. Its library, `@leafpeek/web` in `web/library/`, holds everything both the
-local web app and the server show: one React component for each UI part, the lenient reader and the value formats in
+the repository's root (`package.json`, one committed `package-lock.json`, Node 24 as `.nvmrc` says), and
+everything in it belongs to the library. Its package `@leafpeek/web` in `web/library/` holds everything that the
+local web app shows, for any other web app to show too: one React component for each UI part, the lenient reader and the value formats in
 TypeScript (giving exactly the shared cases in `tests/ui_parts/`), and the `Connection` seam, through which a page gets the
 newest view, its state (connecting, connected, reconnecting or lost) and a way to send. `PollingConnection` asks the Python
 host's `/view` (200 ms after each answer, or a second while the last view's text is over 300,000 bytes) and posts to
-`/send`; the server will write its own over a WebSocket. The library is compiled by `tsc` to
+`/send`; another web app can write its own, over a WebSocket for example. The library is compiled by `tsc` to
 `dist/` (not committed), keeps React as a peer dependency and `"use client"` on its stateful modules, imports no style sheet
 and touches no browser global when a module loads, so both a Vite app and Next.js import it as it is. `panels.json` lists the
 seven panels and the view's `areas` keys that stand for each, checked by a Python test against the built-in readers.
-`npm run check:next` builds the server's own Next.js pages (`server/`), which proves that Next.js builds pages that import the
-library. Playing and the Python tests need no Node. The narrowest window the pages are meant for is 700 px wide
+`web/next-check/`, a Next.js application of one page, proves Next.js builds a page that imports the library
+(`npm run check:next`). Playing and the Python tests need no Node. The narrowest window the pages are meant for is 700 px wide
 (decided 2026-12-18): at that width no page scrolls sideways.
 
 ### 12.6 Writing an extension
@@ -2407,7 +2397,7 @@ holds every button and the settings window, and takes the mouse only where they 
 computer, all plugins share the host's overlay.
 
 **The overlay for a server, and a browser's share** (decided 2026-12-15, plugin-architecture item; **planned, not built**: its parts A, `2026-12-15-the-game-s`, and C). With the core on a
-LeafPeek server, the same overlay draws that server's view (part C of that item). When the pictures come from a browser,
+server, the same overlay draws that server's view (part C of that item). When the pictures come from a browser,
 the view's `share` says what was shared: `{"surface": "window"}`, `"monitor"` (a whole screen), `"browser"` (a tab) or
 `"unknown"`, and `null` only for the platform layer's own capture. Chrome's picture of a window includes its title bar,
 so the overlay places a `window` share on the game window's whole frame (`GameWindow.frame`: `kCGWindowBounds` on the
@@ -2667,8 +2657,8 @@ LeafPeek/
     look/                  # the shared look: look.json and what is made from it (12.8)
     plugins/               # debugger, market_analyzer, progression_tracker
     devtools/              # development aids, left out of a release: the Development plugin (12.5)
-  web/                     # library/ (@leafpeek/web), local-app/ (12.5)
-  server/                  # the LeafPeek server: Next.js pages and the programs beside them (12.5)
+  web/                     # library/ (@leafpeek/web), local-app/, next-check/ (12.5)
+  official-web-app/        # LeafPeek's own site, no part of the library (section 1)
   examples/                # small programs that embed an engine, among them exp_tracker.py
   tools/                   # measurements, and making templates and pictures
   guides/                  # collection guides for `leafpeek collect`
@@ -2879,7 +2869,7 @@ list; what else it named, except chat, is read by now (section 6.5).
 9. **Frame rate for hosted services.** How low can the frame rate and how small the areas sent go before events
    are noticeably late or missed? Milestone 4 measures this.
 10. **Overlays across machines.** Answered (2026-12-15, plugin-architecture item): one overlay, the host's, draws every
-    plugin, either on the game's computer or connected to a player's sign-in on a LeafPeek server (12.5, 12.8). Plugins
+    plugin, either on the game's computer or connected to a player's sign-in on a server (12.5, 12.8). Plugins
     do not draw windows of their own.
 11. **Resource use with many engines.** A hosted service running many engines, each with several extension
     processes, may run short of processor time, and readers inside one engine process compete for Python's
@@ -2900,8 +2890,8 @@ list; what else it named, except chat, is read by now (section 6.5).
     own capture of the same window could be read. Since then the status bar is read from them, doubled and at normal
     size (section 6.2, "Near copies from a browser"); the inventory, shops and item names at double
     size, but not yet at normal size. Either the readers learn to tolerate the rest, or players run a small capture program, or browsers on other
-    systems turn out to deliver exact pictures. Measured in the LeafPeek
-    server's work item (`spec/browser-capture-findings.md`); the owner has not chosen yet.
+    systems turn out to deliver exact pictures. Measured in the work
+    item about sharing from a browser (`spec/browser-capture-findings.md`); the owner has not chosen yet.
 
 14. **What `leafpeek run` saves by itself, before LeafPeek is shared.** The core's `record_moments` and
     `debug_pictures` settings are on by default (decided 2026-12-08, while the owner is the only player): recordings
@@ -3038,11 +3028,11 @@ project owner's direction. It found twelve problems in the change; all were fixe
 - Moved to open questions: resource use with many engines (18).
 
 **Plugin architecture, spec review (2026-12-08) and review round (2026-12-15)**: the plugin-architecture item, under the
-LeafPeek server's item. An adversarial spec review on 2026-12-08, then two Codex review rounds and a final check on
+item about serving many players. An adversarial spec review on 2026-12-08, then two Codex review rounds and a final check on
 2026-12-15. Changes made as a result:
 
 - Plugins bring no HTML: a plugin's panel is UI parts, drawn by the web app and the overlay; plugin pages go (12.5).
-- The overlay can be a client of a LeafPeek server, joined to a player's sign-in; section 2 says what it may receive
+- The overlay can be a client of a server, joined to a player's sign-in; section 2 says what it may receive
   and send (2, 12.5, 12.8; open question 10 answered).
 - A browser's window share is placed on the game window's whole frame, checked against the frame's size times the
   screen's scale, rather than guessed from the picture's size; any other share shows a warning (12.8).
@@ -3251,11 +3241,6 @@ through after a written-out line break or a colour code (section 12.5).
 that JSON wrote in code, and that a plugin's panel was not cleaned. Decoded copies of the text are now searched too, instead of adding patterns, and the panel's texts are
 cleaned as the plugin's log is (section 12.5). The review of that change found folders with a code right after them, Windows folders whose names begin like a code (`\\new`), and
 folders with a `&` in their name: a copy now decides itself where a folder ends, codes of one letter stay as they are, and an address is also read undivided.
-
-**The LeafPeek server's skeleton (2026-12-22)**: a review asked for sign-in code of our own in place of Better Auth; the owner chose Better Auth. Another found that a
-connection listening for Postgres's notices can hang without a sign, so the session program asks every 2 seconds instead. A security review found that the
-library reads a cookie's name more loosely than a browser does, so a neighbouring host could sign a visitor in to its own account; the server now picks its
-cookies out itself. An attacker's reading found that Next.js writes a stranger's words into the log, which the server now prevents (section 12.5).
 
 **Item icons fetched when first shown (2026-12-22)**: the first plan shipped all icons in one packed file, since fetching them would have broken
 section 2's "contacts no internet service on its own". OSMS Data Explorer's maker then allowed the fetching, and the owner decided for it: section 2 has

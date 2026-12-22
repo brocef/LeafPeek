@@ -128,11 +128,14 @@ flowchart LR
 
 There are two ways to use LeafPeek:
 
-- **Easiest:** use a LeafPeek web server through your browser, with nothing installed; install the overlay only if you want
-  drawings on top of the game. The hosted LeafPeek server is planned but not available yet; a server of your own can be
-  built with the pieces in [docs/displays.md](docs/displays.md).
+- **Easiest:** use a web app that somebody hosts, through your browser, with nothing installed; install the overlay only if
+  you want drawings on top of the game. None is available yet. Developers can build one of their own with the pieces in
+  [docs/displays.md](docs/displays.md).
 - **Local (optional):** run everything on your own computer, to share no data with a web server or to develop LeafPeek.
   This is what [Install](#install) sets up today.
+
+**The official LeafPeek web app** will be LeafPeek's own site for the first way. It is built with the library and is no part of it,
+and it is not open yet: [official-web-app/](official-web-app/README.md) says more.
 
 ## Install
 

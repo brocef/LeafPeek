@@ -1,0 +1,34 @@
+# Working on the official web app
+
+Setting it up is in the [README](../README.md), "Run it on your own computer". Run every command below in this folder, `official-web-app/`.
+
+## Commands
+
+| Command | What it does | Needs |
+|---|---|---|
+| `npm run library` | builds the library as it is now, and installs the app's packages again with a fresh copy of it | the root's packages (`npm ci --ignore-scripts` there) |
+| `npm run dev` | brings a local Postgres up to date and starts both programs, at `http://localhost:3000` and port 3001 | Postgres 17 or newer, and `.env` |
+| `npm test` | the plain tests and the type check | Node only |
+| `npm run test:full` | builds the app, then runs the database tests and the browser tests | see below |
+| `npm run build` | builds the app's pages | Node only |
+
+After any change here, run `npm test` and `npm run test:full`.
+
+**What `test:full` needs**
+
+- Postgres 17 or newer (on a Mac: `brew install postgresql@17`, with its `bin` folder on the `PATH`), or Docker running.
+- `openssl`, and Playwright's own Chromium (`npx playwright install chromium`, once).
+- Without one of them it fails and says what is missing. It starts a Postgres of its own and throws it away.
+- The browser has no window and is not your own, and no request leaves the computer: Discord is a made-up one.
+
+## How the app takes the library
+
+- **The app has its own `package.json` and `package-lock.json`.** It is no workspace of the root, so `npm ci` at the root installs nothing of the app.
+- **`@leafpeek/web` is `file:../web/library`, installed as a copy** (`.npmrc`, `install-links=true`), as if it came from a registry. Only what the library
+  publishes is there. A link in its place would lead to the React of the repository's root, and a page would hold two.
+- **The copy does not follow the library.** After a change under `web/library/`, or a merge that brings one, run `npm run library`.
+- `npm ci` alone copies the library as it was last built. If it was never built, the type check and the build say that `@leafpeek/web` cannot be found.
+
+## Packages
+
+Versions are written exactly for `better-auth`, `next`, `pg` and `ws`. A new package, or a newer version, is reviewed by a person before it is merged.

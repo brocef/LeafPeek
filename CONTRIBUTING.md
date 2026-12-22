@@ -48,7 +48,7 @@ Set up as the [README](README.md#install) says, adding the `dev` extra, which br
 
 ### Node, for web work
 
-Only changing the web code (`web/`) or the LeafPeek server (`server/`) needs Node; playing and the Python tests never do. Use Node 24 (`.nvmrc` says so, for
+Only changing the web code (`web/`) needs Node; playing and the Python tests never do. Use Node 24 (`.nvmrc` says so, for
 `nvm use`), then run `npm ci` at the repository's root. It fills one `node_modules/` there, which Git ignores. The library
 and how it is built are in [docs/design.md](docs/design.md), "The web library and the workspace".
 
@@ -61,13 +61,6 @@ fails, naming that command, when the build is older than its sources.
   when it used one that Git does not track.
 - When a merge leaves the build in conflict, take either side and run `npm run build:app` again.
 - Changing the look needs only `python -m leafpeek.look.build`: the app reads the look each time it loads.
-
-**Running the LeafPeek server** (`server/`, [docs/design.md](docs/design.md), 12.5) needs Postgres 17 or newer, with an empty database made once by
-`createdb leafpeek`, and an application in Discord's developer portal with the redirect `http://localhost:3000/api/auth/callback/discord`.
-
-1. Put `LEAFPEEK_SECRET` (from `openssl rand -hex 32`), `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET` into `server/.env`, which Git ignores. For another
-   database, also `LEAFPEEK_DATABASE`.
-2. Run `npm run dev -w @leafpeek/server`, and open `http://localhost:3000` in Chrome.
 
 ### On Windows
 
@@ -157,18 +150,7 @@ npm test
 ```
 
 It builds the library, runs its tests (which read the shared cases in `tests/ui_parts/`) and checks its types. When the
-library's exports or its packages change, also run `npm run check:next`, which builds the server's Next.js pages, which import the library.
-
-After changing anything under `server/` or its packages, also run the server's database and browser tests:
-
-```sh
-npm run test:server
-```
-
-- They need Postgres 17 or newer (on a Mac: `brew install postgresql@17`, with its `bin` folder on the `PATH`) or Docker running, `openssl`, and Playwright's
-  own Chromium (`npx playwright install chromium`, once). Without one of them they fail and say what is missing.
-- They start their own Postgres and throw it away. The browser has no window and is not your own, and no request leaves the computer: Discord is a made-up one.
-- `npm test` runs the server's plain tests, which need only Node.
+library's exports or its packages change, also run `npm run check:next`, which builds a Next.js page that imports the library.
 
 ### Live tests
 

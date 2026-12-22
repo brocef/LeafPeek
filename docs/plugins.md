@@ -413,7 +413,7 @@ tables as cards), and its `row` parts in one card, in a font whose letters are a
 spaces stay lined up. Run turns it on and off, Show on game shows or hides it on the overlay, and Settings changes its
 settings, text included.
 
-**Plugin pages are going** (the plugin-architecture item, under the LeafPeek server's item): `web/index.html` and
+**Plugin pages are going** (the plugin-architecture item): `web/index.html` and
 `host.page()` will be removed, and a plugin's panel will be described with UI parts that the web app and the overlay draw.
 Write new plugins' panels with UI parts rather than a page of their own.
 
