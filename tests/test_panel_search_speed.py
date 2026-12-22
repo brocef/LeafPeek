@@ -81,8 +81,9 @@ def spread_as_before(pixels, top, left, down, across):
     return float(np.abs(blocks - blocks.mean(axis=(1, 3), keepdims=True)).mean())
 
 
-def near_dots_as_before(pixels, light):
-    """`descriptions._near_dots` at ab8539af."""
+def near_dots_as_before(pixels):
+    """`descriptions._near_dots` at ab8539af, which was given the picture's brightness."""
+    light = d._light(pixels)
     low, high = (np.clip(np.array(d.DOT) + sign * d.N_DOT.channel, 0, 255).tolist() for sign in (-1, 1))
     may_be = cv2.inRange(pixels, tuple(low), tuple(high))
     for n, weights in enumerate(colours.SENDERS):
@@ -304,14 +305,77 @@ def test_spread_is_the_same_number():
     assert analysis._spread(np.zeros((10, 10, 3), np.uint8), 100, 0, 0, 0) == float("inf")
 
 
+def boxes_as_before(pixels):
+    """`descriptions._near_line_boxes` at 73bf81fc up to its last step, the rows in which a run of white was looked for."""
+    light, (height, width), half = d._light(pixels), pixels.shape[:2], d.WIDTH // 2
+    columns = np.concatenate([np.zeros((1, len(range(0, width, half))), bool), (light[:, ::half] >= 255 - d.N_LINE.light - 1).any(axis=-1)])
+    here, above = columns[1:, :-1] & columns[1:, 1:], columns[:-1, :-1] & columns[:-1, 1:]
+    rows = np.flatnonzero((here & ~above).any(axis=1))
+    rows = rows[(rows >= -d.JOB_ROWS[0]) & (rows + d.STATS + d.MARK[0] < height)]
+    white = np.zeros((len(rows), width + 2), np.int32)
+    white[:, 1:-1] = d._is(colours.in_inks(pixels[rows], (d.N_LINE,)), d.WHITE)
+    before = np.cumsum(white, axis=1)
+    run = (before[:, d.WIDTH:-1] - before[:, :-d.WIDTH - 1] == d.WIDTH) & (white[:, :-d.WIDTH - 1] == 0) & (white[:, d.WIDTH + 1:] == 0)
+    return [(int(x), int(rows[n])) for n, x in np.argwhere(run)]
+
+
+def test_every_white_line_is_still_looked_at(monkeypatch):
+    """Every run of white that was found before is found, wherever it begins, also in a row chosen for another run beside it."""
+    monkeypatch.setattr(d, "JOBS", {})  # every line whose first stat's mark is there counts as a box
+    found = 0
+    for seed in range(12):
+        rng = np.random.default_rng(seed)
+        pixels = np.full((420, 900, 3), (90, 45, 45), np.uint8)
+        for n in range(4):
+            y, x, wide = 40 + 90 * n, int(rng.integers(0, 900 - d.WIDTH)), d.WIDTH + int(rng.integers(-1, 2)) * (n % 2)
+            pixels[y - int(rng.integers(0, 2)) * 3:y + 1, 0:max(0, x - 1)] = 255  # another white area in the same row
+            pixels[y, x:x + wide] = np.clip(255 - rng.integers(0, 12, (len(pixels[y, x:x + wide]), 1)), 0, 255)
+            pixels[y + d.STATS + d.MARK[0], x + d.MARK[1]:x + d.MARK[2]] = d.CAN
+        expected = [(x, y) for x, y in boxes_as_before(pixels)
+                    if d._is(colours.in_inks(pixels[y + d.STATS + d.MARK[0]:y + d.STATS + d.MARK[0] + 1, x + d.MARK[1]:x + d.MARK[2]], (d.N_ANY_CAN,)), d.CAN).all()]
+        assert d._near_line_boxes(pixels) == expected
+        found += len(expected)
+    assert found >= 12
+
+
+@pytest.mark.parametrize("most", [0, 10 ** 9], ids=["whole-picture", "every-third"])
+def test_a_dot_is_found_at_every_place_of_the_grid(most, monkeypatch):
+    """At each of the 9 ways a place can lie to every third pixel, at the picture's corners, side by side, and among noise: the places the
+    exact rules are asked for are those they were asked for before, less only some that are not blue enough."""
+    monkeypatch.setattr(d, "MOST_COLOURED", most)
+    rng = np.random.default_rng(5)
+    pixels = np.full((66, 92, 3), (90, 45, 45), np.uint8)
+    places = [(2 + 7 * (n // 9) + n % 3, 2 + 9 * (n % 9) + n // 3 % 3) for n in range(63)] + [(63, 89), (63, 2), (2, 89)]
+    for y, x in [*places, (55, 40), (55, 41)]:  # the last two are side by side
+        pixels[y - 2:y + 3, x - 2:x + 3][d.DOT_SHAPE] = d.DOT
+    noise = np.where(rng.random((60, 90, 1)) < 0.93, np.array(d.DOT, np.uint8), rng.integers(0, 256, (60, 90, 3), np.uint8))
+    grey = np.where(rng.random((60, 90, 1)) < 0.93, np.array((190, 182, 170), np.uint8), np.array(d.DOT, np.uint8))  # as bright, but not blue
+    for one in (pixels, noise, grey, pixels[:4], pixels[:, :4], np.full((9, 11, 3), d.DOT, np.uint8)):
+        one = np.ascontiguousarray(one)
+        may_be = cv2.erode(d._may_be_dot(one), d.DOT_SHAPE.astype(np.uint8), borderType=cv2.BORDER_CONSTANT, borderValue=0) > 0
+        before = [(int(y), int(x)) for y, x in np.argwhere(may_be) if not may_be[y, max(0, x - 1):x + 2].sum() > 1]
+        blue = [(y, x) for y, x in before if (one[y - 2:y + 3, x - 2:x + 3][d.DOT_SHAPE].astype(int) @ (1, 0, -1) >= d.DOT_BLUER).all()]
+        got = list(zip(*(at.tolist() for at in d._may_have_dots(one))))
+        assert got == sorted(got) and set(blue) <= set(got) <= set(before)
+    found = set(zip(*(at.tolist() for at in d._may_have_dots(pixels))))
+    assert found == set(places)
+
+
+def test_white_by_whole_numbers_is_the_line_s_white():
+    rng = np.random.default_rng(6)
+    for low in (0, 190, 225, 238):
+        area = rng.integers(low, 256, (40, 700, 3), np.uint8)
+        assert np.array_equal(d._as_white_as_the_line(area), d._is(colours.in_inks(area, (d.N_LINE,)), d.WHITE))
+    assert d._as_white_as_the_line(np.zeros((0, 5, 3), np.uint8)).shape == (0, 5)
+
+
 def test_the_description_s_dots_are_the_same(made):
     rng = np.random.default_rng(11)
     pictures = [*made, *(sent(scene(30 + n, box=(40 + 90 * n, 30 + 20 * n)), start) for n, start in enumerate(STARTS)),
                 rng.integers(0, 256, (300, 500, 3), np.uint8)]
     for pixels in pictures:
-        light = d._light(pixels)
-        assert d._near_dots(pixels, light) == near_dots_as_before(pixels, light)
-    assert sum(bool(near_dots_as_before(pixels, d._light(pixels))) for pixels in pictures) >= 5
+        assert d._near_dots(pixels) == near_dots_as_before(pixels)
+    assert sum(bool(near_dots_as_before(pixels)) for pixels in pictures) >= 5
 
 
 # --- Criterion 2: a panel that moves, closes or opens elsewhere

@@ -262,7 +262,7 @@ def test_even_areas_are_ruled_out_before_anything_is_looked_at_closely(monkeypat
     window[40:380, 20:600] = 255
     for pixels in (sky, window):
         looked.clear()
-        assert d._near_dots(pixels, d._light(pixels)) == [] and d._near_line_boxes(pixels, d._light(pixels)) == []
+        assert d._near_dots(pixels) == [] and d._near_line_boxes(pixels) == []
         assert sum(looked) < pixels.size / 50
 
 
@@ -770,7 +770,7 @@ def dotted(colour=d.DOT, beside=(40, 40, 40), n_beside=12, margin=(100, 45, 45),
 ])
 def test_what_is_taken_for_a_dot(told, change):
     pixels = dotted(**change)
-    assert d._near_dots(pixels, d._light(pixels)) == ([(60, 50)] if told else [])
+    assert d._near_dots(pixels) == ([(60, 50)] if told else [])
 
 
 def test_blue_and_red_count_only_after_the_bracket():
@@ -799,7 +799,7 @@ def test_own_capture_never_enters_the_rules_for_a_browser(monkeypatch):
     def never(*_, **__):
         raise AssertionError("a rule for a browser's pictures")
 
-    for name in ("_light", "_near_dots", "_near_line_boxes", "_in_exact_colours", "_sender"):
+    for name in ("_light", "_may_have_dots", "_near_dots", "_near_line_boxes", "_in_exact_colours", "_sender"):
         monkeypatch.setattr(d, name, never)
     for name in ("in_inks", "light_off"):
         monkeypatch.setattr(colours, name, never)
