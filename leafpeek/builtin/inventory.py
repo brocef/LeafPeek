@@ -15,6 +15,7 @@ from leafpeek.builtin.shop import digits
 from leafpeek.engine.colours import snapped
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES
+from leafpeek.engine.kept import kept
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, _frame, from_browser
 from leafpeek.tables import items
 
@@ -30,6 +31,7 @@ CHOSEN = (129, 101, 234)
 # none of these.
 FLASHING = ((154, 132, 238), (179, 163, 242), (221, 214, 249))
 TOTAL = (60, 265, 98, 10)  # x, y, width, height of the mesos
+SLOT_FRAME = 1  # the pixels round a slot that say whether it is in plain view (`slots.in_plain_view`)
 NEAR_TITLE = 400  # the title's mean squared difference per value in a browser's pictures: 0 where it is (black and white come through
 # exactly in Chrome's), 8,959 at least anywhere else
 NEAR = 12  # in a browser's pictures, colours within this of the game's are taken as the game's (`leafpeek.engine.colours`)
@@ -141,6 +143,15 @@ def _mesos(window: np.ndarray) -> int | None:
     return int(text.replace(",", "")) if re.fullmatch(r"\d{1,3}(,\d{3})*", text or "") else None
 
 
+@kept(most=240)  # eight windows of slots, 4 KB each
+def _whole_slot(part: np.ndarray, x: int, y: int, tab: str | None, over: np.ndarray | None, start: items.Start | None) -> Slot:
+    """The slot at (x, y) of this part of the window: the slot and the frame round it, as far as the window goes (`SLOT_FRAME`), which is
+    all it is told from. `over`: where the pointer's hand is over the part, or None. `start`: as for `nearest`. Its place is left out."""
+    inside = np.s_[y:y + slots.SIZE, x:x + slots.SIZE]
+    slot = _slot(part[inside], tab, None if over is None else over[inside], start)
+    return slot if slot.name or slot.empty else replace(unnamed(part, x, y, over), place=None)
+
+
 class InventoryReader(Reader):
     name, panel, area, produces = "inventory", "inventory", "window", ("inventory",)
 
@@ -152,8 +163,10 @@ class InventoryReader(Reader):
         start = None if frame is None else frame.start
         found = []
         for x, y in places:
-            slot = _slot(area[y:y + slots.SIZE, x:x + slots.SIZE], tab, None if over is None else over[y:y + slots.SIZE, x:x + slots.SIZE], start)
-            found.append(replace(slot, place=(x, y, slots.SIZE, slots.SIZE)) if slot.name or slot.empty else unnamed(area, x, y, over))
+            left, top = max(0, x - SLOT_FRAME), max(0, y - SLOT_FRAME)
+            part = np.s_[top:y + slots.SIZE + SLOT_FRAME, left:x + slots.SIZE + SLOT_FRAME]
+            slot = _whole_slot(area[part], x - left, y - top, tab, None if over is None or not over[part].any() else over[part], start)
+            found.append(replace(slot, place=(x, y, slots.SIZE, slots.SIZE)))
         return {"inventory": Reading.of(Inventory(tab, tuple(found), _mesos(area)))}
 
 

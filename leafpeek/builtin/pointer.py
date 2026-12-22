@@ -21,6 +21,7 @@ import cv2
 import numpy as np
 
 from leafpeek.builtin import slots
+from leafpeek.engine.kept import kept
 from leafpeek.extend import _frame, from_browser
 from leafpeek.frames import pictures
 
@@ -176,6 +177,12 @@ def _index() -> dict[str, int]:
 
 
 def search(area: np.ndarray) -> list[tuple[str, int, int]]:
+    """Each placement of a form that fits this area (`_searched`)."""
+    return list(_searched(area))
+
+
+@kept(most=6)  # a few windows in two pictures; an NPC shop's is 0.5 MB
+def _searched(area: np.ndarray) -> tuple[tuple[str, int, int], ...]:
     """Each placement of a form that fits this area, searched in this area alone.
 
     A placement fits when at least HAND_SEEN of its own pixels fall inside the area and, in the game's pictures, every pixel of
@@ -194,7 +201,7 @@ def search(area: np.ndarray) -> list[tuple[str, int, int]]:
     limit = NEAR_HAND_PICTURE if browser else 0
     own = np.logical_or.reduce([_near(area, c, limit) for c in own_colours])
     if int(own.sum()) < HAND_SEEN:
-        return []
+        return ()
     own_inside, every_inside, outline_inside = _inside(height, width)
     found: list[tuple[str, int, int]] = []
     shared: list[tuple[float, str, int, int]] = []  # a browser's placements, with their share
@@ -203,12 +210,12 @@ def search(area: np.ndarray) -> list[tuple[str, int, int]]:
         rough = (_padded((area <= DARK_LIMIT).all(-1)), _padded((area >= 255 - limit).all(-1)), _padded(own))
         fit = _by_counting(area, rough, near, own_inside, every_inside, outline_inside)
         if None not in fit.values() and (chosen := _best(sum(fit.values(), []), clearly=True)) is not None:
-            return chosen
+            return tuple(chosen)
     else:
         exact = _padded(own)
         held, groups, regions = _regions(exact)
         if not regions:
-            return []
+            return ()
     for (name, solid, colours, mine, by_colour, other), own_in, every_in, outline_in in zip(forms, own_inside, every_inside, outline_inside):
         if browser:
             if name in fit:
@@ -220,7 +227,7 @@ def search(area: np.ndarray) -> list[tuple[str, int, int]]:
             part = solid[y0 - y + OUT:y1 - y + OUT, x0 - x + OUT:x1 - x + OUT]
             if (area[y0:y1, x0:x1][part] == colours[y0 - y + OUT:y1 - y + OUT, x0 - x + OUT:x1 - x + OUT][part]).all():
                 found.append((name, int(y) - OUT, int(x) - OUT))
-    return _best(shared) if browser else found
+    return tuple(_best(shared) if browser else found)
 
 
 def _best(shared: list[tuple[float, str, int, int]], clearly: bool = False) -> list[tuple[str, int, int]] | None:

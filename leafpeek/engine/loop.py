@@ -19,6 +19,7 @@ from leafpeek.engine.asking import Asking
 from leafpeek.engine.glyphs import choose_set
 from leafpeek.engine.helping import Running
 from leafpeek.engine.inputs import FrameInput, LocalCapture, Observation
+from leafpeek.engine.kept import Kept
 from leafpeek.engine.learning import Learner, name_learned
 from leafpeek.engine.reading_status import WAITING, PictureRate, ReadingStatus
 from leafpeek.engine.samples import Samples, ValueSamples
@@ -101,6 +102,7 @@ class Engine:
         panels_by_name(self._extensions)  # refuses two panels with one name now, not at the first picture
         self._game = GameState(self._extensions)
         self._helpers = Running(self._game, helpers)
+        self._steps = Kept()  # the answers of the readers' slow steps
         self._letters = ""  # the font set the last picture was read with
         self._learner: Learner | None = None
         self._learning_failed = False
@@ -202,7 +204,7 @@ class Engine:
             self._letters = used
             unseen: set[str] = set()
             lost: set[str] = set()
-            readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, used, seen.parts, unseen, lost)
+            readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, used, seen.parts, unseen, lost, self._steps)
             readings, new = self._learn(lambda learner: learner.complete(seen.pixels, readings_seen, areas)) or (readings_seen, [])
             readings = self._name(seen.pixels, readings, areas, used)
             self._keep_sample(seen.pixels, readings_seen, areas, used)

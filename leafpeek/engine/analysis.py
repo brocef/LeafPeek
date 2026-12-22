@@ -11,6 +11,7 @@ import numpy as np
 
 from leafpeek import extend
 from leafpeek.engine.glyphs import FONT_SETS
+from leafpeek.engine.kept import Kept, remembering
 from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, PanelPlace, Reader, Reading
 from leafpeek.frames.parts import Parts, Place
 
@@ -204,17 +205,18 @@ def panels_by_name(extensions: Iterable[Extension]) -> dict[str, PanelDefinition
 
 def analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str, ReadArea] | None = None, browser: bool = False,
             font_set: str = "crossover", parts: Parts | None = None, unseen: set[str] | None = None,
-            lost: set[str] | None = None) -> dict[str, Reading]:
+            lost: set[str] | None = None, kept: Kept | None = None) -> dict[str, Reading]:
     """Every value the extensions produce. All of them describe this one frame. `areas` is filled with where each reader looked, when its panel was found.
     Extensions always see the interface at its normal size. The areas are at the given picture's own coordinates. `browser` says that the
     picture came through a browser's screen sharing; extensions can ask `leafpeek.extend.from_browser()` while they read it. `font_set`
     is the letters of the text the operating system draws there (design section 9); extensions ask `leafpeek.extend.font_set()`.
     `parts` is how the picture was made, when it was sent in parts: the interface's size is then not searched for, and only the panels it
     names are looked for, each in its place. `unseen` is filled with the values of the other panels, which were not looked for (their reason
-    is `not_looked_for`), and `lost` with the named panels that were not found in their places."""
+    is `not_looked_for`), and `lost` with the named panels that were not found in their places. `kept` is the memory of an engine that reads one picture after
+    another (`leafpeek.engine.kept`): with it the answers are the same, and come sooner where the pixels are."""
     if font_set not in FONT_SETS:
         raise ValueError(f"unknown font set {font_set!r}; known: {', '.join(FONT_SETS)}")
-    with extend._reading_as(browser, font_set):
+    with extend._reading_as(browser, font_set), remembering(kept):
         return _analyse(pixels, extensions, areas, browser, parts, set() if unseen is None else unseen, set() if lost is None else lost)
 
 
