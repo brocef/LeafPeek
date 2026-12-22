@@ -1,6 +1,7 @@
 "use client";
 // The app's shell: the sidebar and the page for the route, the connection's banner when it is not reading, and the view's
-// notices. It reads no browser global, so Next.js can draw it on the server; the caller keeps the route and the look.
+// notices. It reads no browser global, so Next.js can draw it on the server; the caller keeps the route and the look. An app can put
+// pages of its own in the page's place.
 import { useMemo, type ReactNode } from "react";
 import type { Connection } from "../connection/connection.js";
 import type { Look } from "../look/look.js";
@@ -10,6 +11,7 @@ import { readView } from "../read/view.js";
 import { Banner } from "./Banner.js";
 import { Missing } from "./Missing.js";
 import { NavigationContext } from "./navigation.js";
+import { NotShared } from "./NotShared.js";
 import { Overview } from "./Overview.js";
 import { PluginPage } from "./PluginPage.js";
 import { hashFromRoute, type Route } from "./routes.js";
@@ -23,28 +25,36 @@ export interface AppProps {
   connection: Connection;
   /** The look's marks (`readLook`), or null until the caller has it. */
   look: Look | null;
-  route: Route;
+  /** The library's page to draw, or null for a page of the app's own: `children`. */
+  route: Route | null;
   /** Goes to another page; the caller changes `route`. */
   go(route: Route): void;
   /** The address a link to a route has (by default the local app's # part). */
   href?: (route: Route) => string;
-  /** The sidebar's foot; "On this computer" when none is given. */
+  /** The sidebar's foot; "On this computer" when none is given. The place for a link to a page of the app's own. */
   foot?: ReactNode;
+  /** How a game is shared in this app: stands on each of the library's pages while none is (the connection's state `not_shared`). */
+  howToShare?: ReactNode;
+  /** The app's own page, drawn while `route` is null, whatever the connection does. */
+  children?: ReactNode;
 }
 
-export function App({ connection, look, route, go, href = hashFromRoute, foot }: AppProps) {
+export function App({ connection, look, route, go, href = hashFromRoute, foot, howToShare, children }: AppProps) {
   const snapshot = useSnapshot(connection);
+  const shared = snapshot.state !== "not_shared";
   const view = useMemo(() => readView(snapshot.view), [snapshot.view]);
   const sender = useMemo(() => senderOf(connection), [connection]);
   const navigation = useMemo(() => ({ go, href }), [go, href]);
   const sentence = connectionSentence(snapshot, look !== null, view.reading);
-  const banner = sentence.reading ? null : <Banner text={sentence.text} tone={sentence.tone} />;
+  const banner = sentence.banner ? <Banner text={sentence.text} tone={sentence.tone} /> : null;
 
-  if (look === null || snapshot.view === null) {
+  if (route !== null && (look === null || (shared && snapshot.view === null))) {
     return (
       <LookProvider look={look ?? {}}>
         <div className="lp-app">
-          <nav className="lp-side" aria-label="LeafPeek"><Brand /><ConnectionLine sentence={sentence} /></nav>
+          <nav className="lp-side" aria-label="LeafPeek">
+            <Brand /><ConnectionLine sentence={sentence} />{foot !== undefined && <div className="lp-foot">{foot}</div>}
+          </nav>
           <main className="lp-main">{banner}</main>
         </div>
       </LookProvider>
@@ -54,7 +64,11 @@ export function App({ connection, look, route, go, href = hashFromRoute, foot }:
   const usable = snapshot.state === "connected";
   const send = usable ? sender : null;
   let page: ReactNode;
-  if (route.page === "plugin") {
+  if (route === null) {
+    page = children;
+  } else if (!shared) {
+    page = <NotShared page={route.page} howToShare={howToShare} />;
+  } else if (route.page === "plugin") {
     const plugin = view.plugins.find((p) => p.name === route.name);
     // Keyed by name: another plugin's page keeps nothing of this one's (typed text, folded sections, its own page's frame).
     page = plugin ? <PluginPage key={plugin.name} plugin={plugin} send={send} /> : <Missing name={route.name} />;
@@ -63,15 +77,16 @@ export function App({ connection, look, route, go, href = hashFromRoute, foot }:
   } else {
     page = <Overview plugins={view.plugins} areas={view.areas} values={view.values} send={send} />;
   }
+  const live = route !== null && shared; // a page drawn from the view
   return (
-    <LookProvider look={look}>
+    <LookProvider look={look ?? {}}>
       <NavigationContext.Provider value={navigation}>
         <div className="lp-app">
-          <Sidebar plugins={view.plugins} route={route} sentence={sentence} foot={foot} />
-          <main className={`lp-main${usable ? "" : " lp-dimmed"}`}>
-            {banner}
-            {view.notices.map((notice, place) => <Banner key={place} text={notice.text} tone={notice.tone} />)}
-            <ItemIconsProvider versions={view.icons} send={send}>{page}</ItemIconsProvider>
+          <Sidebar plugins={shared ? view.plugins : null} route={route} sentence={sentence} foot={foot} />
+          <main className={`lp-main${live && !usable ? " lp-dimmed" : ""}`}>
+            {live && banner}
+            {live && view.notices.map((notice, place) => <Banner key={place} text={notice.text} tone={notice.tone} />)}
+            {live ? <ItemIconsProvider versions={view.icons} send={send}>{page}</ItemIconsProvider> : page}
           </main>
         </div>
       </NavigationContext.Provider>

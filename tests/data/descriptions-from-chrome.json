@@ -1,11 +1,11 @@
 {
- "player-shops-20261219-123426/243.png": {"reason": "", "found": [[["Battle Shield", 0, null], null, [["Weapon Def.", 120, 0]], 7], [["Pan Lid", 0, null], null, [["Weapon Def.", 44, 0]], 7]]},
- "player-shops-20261219-123305/005.png": {"reason": "", "found": [[["Ascetic Path", 1, null], null, [["Weapon Attack", 77, 7]], 0]]},
- "player-shops-20261219-123316/016.png": {"reason": "", "found": [[["Emerald Earrings", 5, null], null, [["LUK", 5, 5], ["Magic Def.", 27, 0], ["Critical Damage", 2, 0]], 0]]},
+ "player-shops-20261219-123426/243.png": {"reason": "", "found": [[["Battle Shield", 0, null], "Shield", [["Weapon Def.", 120, 0]], 7], [["Pan Lid", 0, null], "Shield", [["Weapon Def.", 44, 0]], 7]]},
+ "player-shops-20261219-123305/005.png": {"reason": "", "found": [[["Ascetic Path", 1, null], "Polearm", [["Weapon Attack", 77, 7]], 0]]},
+ "player-shops-20261219-123316/016.png": {"reason": "", "found": [[["Emerald Earrings", 5, null], "Earrings", [["LUK", 5, 5], ["Magic Def.", 27, 0], ["Critical Damage", 2, 0]], 0]]},
  "player-shops-20261219-123305/001.png": {"reason": "", "found": [[["Green Napoleon", 0, null], "Cape", [["DEX", 4, 1], ["Weapon Def.", 22, 0], ["Accuracy", 3, -1]], 5]]},
  "player-shops-20261219-123316/026.png": {"reason": "covered", "found": []},
  "player-shops-20261219-123316/003.png": {"reason": "", "found": [[["Frog Claw", 0, null], null, null, null]]},
  "player-shops-20261219-123426/091.png": {"reason": "not_open", "found": []},
  "player-shops-20261219-123316/066.png": {"reason": "not_open", "found": []},
- "player-shops-20261219-123316/028.png": {"reason": "", "found": [[["Dark Crusader Chainmail", 0, "M"], null, [["STR", 5, -1], ["MaxMP", 5, 0], ["Weapon Def.", 114, -1], ["Magic Def.", 9, -1]], 10]]}
+ "player-shops-20261219-123316/028.png": {"reason": "", "found": [[["Dark Crusader Chainmail", 0, "M"], "Outfit", [["STR", 5, -1], ["MaxMP", 5, 0], ["Weapon Def.", 114, -1], ["Magic Def.", 9, -1]], 10]]}
 }

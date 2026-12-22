@@ -1,7 +1,7 @@
 tcw-version: 4.3.0
 title: bold12 reads at least 9 of the surveyed Windows equipment descriptions in full,
   once more value lines are collected
-stage: request
+stage: discarded
 priority: low
 parent: leafpeek.work/2026-12-01-milestone-6-windows
 blocked-by:

@@ -9,7 +9,7 @@ This is LeafPeek's own site: a web app that players sign in to with Discord, to 
   [docs/displays.md](../docs/displays.md) how to show plugins in a web app of your own. This app can change at any time without a word to those
   who build on it.
 
-So far a player can sign in and out, and nothing more.
+So far a player can sign in and out, and sees LeafPeek's web interface with a profile page. **No game can be shared yet**, so the interface has nothing to show and says so.
 
 **Do not open it to the internet yet.** It has no limit on requests: a stranger could fill its database, and make it ask Discord so often that
 Discord refuses it. Use the domain `localhost`, on your own computer.

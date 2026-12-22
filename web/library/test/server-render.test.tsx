@@ -60,4 +60,17 @@ describe("drawing the app's shell on a server", () => {
     expect(html).toContain("What is read");
     expect(html).toContain("Hello.");
   });
+
+  it("draws it while no game is shared", async () => {
+    const { App } = await import("../src/pages/App.js");
+    const { realLook } = await import("./helpers.js");
+    const snapshot = { view: null, state: "not_shared" as const, failures: 0 };
+    const connection = {
+      current: () => snapshot, subscribe: () => () => undefined,
+      send: async () => ({ taken: true as const }), close: () => undefined,
+    };
+    const html = renderToString(<App connection={connection} look={realLook()} route={{ page: "overview" }} go={() => undefined} />);
+    expect(html).toContain("No game is shared");
+    expect(html).toContain("<h1>Overview</h1>");
+  });
 });

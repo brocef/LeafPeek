@@ -1,0 +1,8 @@
+tcw-version: 4.4.2
+name: Use LeafPeek's web interface in the official LeafPeek web app
+Status: Partial
+Subject:
+- leafpeek.taxonomy/official-web-app
+- leafpeek.taxonomy/web-library
+Gaps: No game can be shared in the app yet, so no page shows anything that was read,
+  no plugin runs and no setting can be changed.

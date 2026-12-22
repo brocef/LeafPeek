@@ -14,7 +14,7 @@ import { Program } from "../program.ts";
 import { Server } from "../server.ts";
 import { askAt, ask, cookieOf, startSession } from "../session.ts";
 import { BY_NAME, GOOD } from "../settings.ts";
-import { Visitor } from "../visitor.ts";
+import { nameOn, Visitor } from "../visitor.ts";
 
 const SESSION = "__Host-leafpeek.session_token";
 const FORM = { "content-type": "application/x-www-form-urlencoded" };
@@ -57,7 +57,8 @@ describe("a name", () => {
   it("signs in, with the cookie of any other sign-in, and out again", async () => {
     const who = await signedIn("first");
     expect([...who.cookies.keys()]).toEqual([SESSION]);
-    expect((await who.go("/")).text).toContain("Signed in as first");
+    expect(nameOn(await who.go("/"))).toBe("first");
+    expect((await who.go("/profile")).text).toContain("A name, for local use");
     expect(await who.go("/sign-in")).toMatchObject({ status: 307, to: "/" });
     expect(await type(who, "somebody-else")).toMatchObject({ status: 303, to: "/", cookies: [] });
     expect(await who.go("/sign-out", { method: "POST" })).toMatchObject({ status: 303, to: "/sign-in" });
@@ -122,7 +123,7 @@ describe("a name account and a Discord account in one database are two", () => {
   it("when the Discord player comes first", async () => {
     const { id } = newPlayer();
     await inDiscord({ ...newPlayer("Made-up name two"), id });
-    expect((await (await signedIn(id)).go("/")).text).toContain(`Signed in as ${id}`);
+    expect(nameOn(await (await signedIn(id)).go("/"))).toBe(id);
     expect((await both(id)).map(({ name, discord_id }) => [name, discord_id])).toEqual([["Made-up name two", id], [id, null]]);
   });
 
@@ -152,7 +153,7 @@ it("with the setting off, neither program takes the session of a name account, a
   } finally {
     await session.program.stop();
   }
-  expect((await named.go("/")).text).toContain("Signed in as only-by-name"); // where the setting is on, it is as good as before
+  expect(nameOn(await named.go("/"))).toBe("only-by-name"); // where the setting is on, it is as good as before
 });
 
 /** Sends a request as it stands, also with a `Host` that fetch would not send. */

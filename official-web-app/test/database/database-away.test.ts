@@ -5,7 +5,7 @@ import { serverDatabase, waiting, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
 import { Silent } from "../silent.ts";
-import type { Visitor } from "../visitor.ts";
+import { nameOn, type Visitor } from "../visitor.ts";
 
 const AWAY = "The server cannot reach its database. Try again in a minute.";
 const STILL = "You are still signed in, because the server cannot reach its database. Try again in a minute.";
@@ -51,7 +51,7 @@ async function expectSentence(path: string, sentence: string): Promise<void> {
   expect(page.html).not.toContain(name);
 }
 
-const expectSignedIn = async () => expect((await visitor.go("/")).text).toContain(`Signed in as ${name}`);
+const expectSignedIn = async () => expect(nameOn(await visitor.go("/"))).toBe(name);
 
 describe("a table is out of reach", () => {
   it.each(["/sign-out", "/sign-out/everywhere"])("%s keeps the cookie and says that the player is still signed in", async (path) => {
@@ -82,7 +82,7 @@ describe("a table is out of reach", () => {
 
   it.each(["sign_in_sessions", "accounts"])("%s: the pages, the button and the renewal say so", async (table) => {
     await without(table, async () => {
-      await expectSentence("/", AWAY);
+      for (const path of ["/", "/settings", "/plugins/any", "/profile"]) await expectSentence(path, AWAY);
       await expectSentence("/sign-in", AWAY);
       expect((await post(visitor, "/sign-in/start")).to).toBe("/sign-in?problem=database");
       expect(await post(visitor, "/session/renew")).toMatchObject({ status: 503, cookies: [] });
@@ -126,10 +126,10 @@ async function expectAway(): Promise<void> {
   const began = performance.now();
   const [start, signOut, everywhere, renew, health] = await Promise.all([
     post(other, "/sign-in/start"), post(visitor, "/sign-out"), post(visitor, "/sign-out/everywhere"), post(visitor, "/session/renew"), visitor.go("/health"),
-    expectSentence("/", AWAY), expectSentence("/sign-in", AWAY), expectSentence("/?problem=still_signed_in", STILL),
+    expectSentence("/", AWAY), expectSentence("/profile", AWAY), expectSentence("/sign-in", AWAY), expectSentence("/profile?problem=still_signed_in", STILL),
   ]);
   expect(performance.now() - began).toBeLessThan(10_000);
-  expect([start.to, signOut.to, everywhere.to]).toEqual(["/sign-in?problem=database", "/?problem=still_signed_in", "/?problem=still_signed_in"]);
+  expect([start.to, signOut.to, everywhere.to]).toEqual(["/sign-in?problem=database", "/profile?problem=still_signed_in", "/profile?problem=still_signed_in"]);
   expect([renew.status, health.status]).toEqual([503, 503]);
   expect(visitor.cookies.has(SESSION)).toBe(true);
 }

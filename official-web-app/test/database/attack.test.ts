@@ -57,6 +57,8 @@ describe("a request that no page of ours makes is answered 404, and writes nothi
     ["with an action in a form, at /", { method: "POST", path: "/", headers: form, body: action }],
     ["with a form of files in capitals", { method: "POST", headers: { "content-type": "Multipart/Form-Data; boundary=b" }, body: action }],
     ["with a broken form of files", { method: "POST", headers: { "content-type": "multipart/form-data" }, body: "MARKER" }],
+    ["with a word of what the page shows that Next.js cannot read", { method: "GET", headers: { rsc: "1", "next-router-state-tree": "MARKER" } }],
+    ["for a name that is no text", { method: "GET", path: "/plugins/%E0%A4%AMARKER" }],
     ["TRACE at a route", { method: "TRACE", path: "/health" }],
     ["TRACE at a page", { method: "TRACE" }],
     ["for no path", { method: "GET", path: "*" }],
@@ -83,11 +85,11 @@ it.each(["/ws", "/", "/nowhere", "/_next/hmr"])("Next.js opens no WebSocket at %
   expect(error).toMatchObject({ code: "ECONNRESET" });
 });
 
-const ROUTES = ["/", "/api/auth/callback/discord", "/health", "/session/renew", "/sign-in", "/sign-in/start", "/sign-out", "/sign-out/everywhere"];
+const ROUTES = ["/", "/api/auth/callback/discord", "/health", "/plugins/[name]", "/profile", "/session/renew", "/settings", "/settings/[owner]", "/sign-in", "/sign-in/start", "/sign-out", "/sign-out/everywhere"];
 
 it("the list of routes here is whole", () => {
   const files = readdirSync(new URL("../../app/", import.meta.url), { recursive: true, encoding: "utf8" });
-  const routes = files.map((file) => file.replaceAll("\\", "/").match(/^(.*?)\/?(page\.tsx|route\.ts)$/)?.[1]).filter((route) => route !== undefined);
+  const routes = files.map((file) => file.replaceAll("\\", "/").match(/^(?:\(player\)\/)?(.*?)\/?(page\.tsx|route\.ts)$/)?.[1]).filter((route) => route !== undefined);
   expect(routes.map((route) => `/${route}`).sort()).toEqual(ROUTES);
 });
 

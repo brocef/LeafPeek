@@ -30,6 +30,19 @@ Decided by the owner on 2026-12-22.
   good. A WebSocket is closed within 5 seconds of its session's end, also when the database fails or goes silent.
 - **What Next.js handles badly never reaches it** (`app/only-ours.ts`): requests that would fill the log or keep a connection for ever.
 
+## The pages
+
+Decided by the owner on 2026-12-22: a signed-in player sees LeafPeek's existing web interface, with signing in and a profile added. There is no second design.
+
+- **The interface is the library's `App`,** in `app/(player)/Shell.tsx`. Overview, Settings and each plugin's page are the library's; their addresses are in `routes.ts` beside it.
+- **`app/(player)/not-shared.ts` is the connection for now:** it says that no game is shared. The real one will take its place there, and no page changes for it.
+- **The profile is our own page.** The server draws it, and the library shows it beside the side bar. The player's name at the side bar's foot leads to it.
+- **The layout around these pages stays** while a player goes from one to another, and with it the page's WebSocket. Next.js then does not draw it again, so **every
+  page asks by itself who is signed in** (`app/player.ts`). A test asks each page, and fails when one is missing from its list.
+- **The browser gets the player's name and nothing else of the account:** what `Shell` is given is sent to it.
+- **Pages outside the interface** (signing in, the database being away, an unknown address) are one card, `app/Gate.tsx`.
+- **`app/site.css` holds the few styles of our own.** It takes every colour and size from the library's look, which has one theme, dark.
+
 ## Signing in
 
 - **With Discord, through Better Auth,** which only `shared/sign-in.ts` names. None of Better Auth's own addresses is served.
@@ -136,9 +149,12 @@ Decided by the owner on 2026-12-22.
 
 ## Not yet
 
-A limit on requests (so the app must not be open to the internet), and sharing the game.
+A limit on requests (so the app must not be open to the internet), sharing the game, and with it what the interface shows.
 
 ## What reviews changed
+
+- **The interface (2026-12-22).** Its tests found two more ways for a stranger to fill the log, by about 3.5 KB a request: a name in the address that is no text, and a made-up
+  `next-router-state-tree`, the header in which a page says what it shows already. `app/only-ours.ts` now refuses both. For the second it asks a function of Next.js's own.
 
 - **The first part (2026-12-22).** A review asked for sign-in code of our own in place of Better Auth; the owner chose Better Auth.
 - Another found that a connection listening for Postgres's notices can hang without a sign, so the session program asks every 2 seconds instead.
