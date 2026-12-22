@@ -95,10 +95,11 @@ such name with its IDs.
 **One new object in the host's process, `ItemIcons` (`leafpeek/host/item_icons.py`).** `leafpeek run` and `leafpeek browser-app` make one and
 give it to their `Host`. No plugin, page, overlay or canvas fetches.
 
-1. A display draws a table and finds an `item` whose ID is not in the view's `icons`. It sends the `icons` message once for that ID.
+1. A display draws a table and finds an `item` whose ID is not in the view's `icons`. It sends that ID in an `icons` message, and again
+   after a minute if it is still missing.
 2. The host passes the IDs to `ItemIcons`, which puts those in `items.json` in a queue and returns at once.
-3. One thread looks in the folder, and two others download what is not there, so at most 2 downloads run at once and a kept icon never waits for the
-   network. The threads start with the first ID asked for.
+3. One thread looks in the folder, and two others see to the downloads of what is not there, so at most 2 run at once and a kept icon never waits for
+   the network. The threads start with the first ID asked for. Each download runs in a short-lived thread of its own, which can be left alone (below).
 4. When the icon is ready, the next view names it, and the display draws it.
 
 - **Only what is shown:** the page sends the IDs of rows it draws, the overlay those of rows it lays out. A page of a table that nobody opens
@@ -116,9 +117,19 @@ give it to their `Host`. No plugin, page, overlay or canvas fetches.
 | Address | `https://osmsdataexplorer.com/data/current/images/items/<ID in 8 digits>.png`, a constant with only the ID put in |
 | ID | one in `items.json` |
 | Redirect | never followed; counts as a failure |
-| Time | 5 seconds without an answer, 10 seconds for a whole picture (looked at when a part arrives, so a silence at the end can add 5) |
+| Time | 5 seconds without anything arriving, 10 seconds for a whole download, whatever the other side does |
 | Size | 64 KB; 128 pixels on a side, read from the file's head before it is unpacked |
 | Sent | `User-Agent: LeafPeek` and `Accept: image/png`; no cookie, no version, nothing of the player |
+
+**How the 10 seconds are kept.** Before every wait for the other side, the wait is made no longer than what is left: for a connection to each address of the
+name, a proxy's answer, the certificate exchange, and each part of the head, the picture and what follows it. So the connection is closed at the limit
+by the thread that uses it, without a timer.
+
+- **Looking up the site's name cannot be ended,** by this or by a timer that shuts the connection: there is no connection yet, and the system does it.
+  The download counts as failed at the limit all the same, and the others go on. The thread that hangs is left alone until the system answers;
+  it then makes no connection.
+- After such a failure the pause applies, so about 7 threads can be left in the first hour and one in each later hour, and only if the system
+  never answers.
 
 - **What arrives is a stranger's file.** It must be a whole PNG with correct check sums, 8 bits a channel, in full colour, without a palette and not
   interlaced (all 6,660 icons of 2026-12-22 are so), and must unpack to exactly the size its head says. Only the blocks that
@@ -136,6 +147,7 @@ give it to their `Host`. No plugin, page, overlay or canvas fetches.
 - **A changed icon:** a copy older than 30 days when LeafPeek first reads it from the folder is shown as it is, and downloaded again in the background. Not by ETag:
   it would mostly say "changed", and an icon is about 1 KB. A new picture has a new hash, so the page asks for a new address.
 - **How big:** at most one file for each item in `items.json`: about 6 MB, or 22 MB on the disk. Nothing has to be deleted.
+- **A half-written file** that a crash left is removed when LeafPeek next reads the folder, once it is an hour old. A newer one may be another LeafPeek's.
 - A folder that cannot be written is said once in the log; icons then stay in memory until LeafPeek ends.
 
 **When it does not work**
@@ -147,7 +159,8 @@ give it to their `Host`. No plugin, page, overlay or canvas fetches.
 | 404 | this ID is not asked for again until LeafPeek starts again; no pause |
 
 A success ends the doubling. The pause is a wait for its end or for LeafPeek stopping, whichever is first. The log gets one line when
-downloads begin to fail and one when they work again.
+downloads begin to fail and one when they work again. It names the kind of error, never a text that a server or a proxy sent; for a certificate that
+is not accepted it gives OpenSSL's reason.
 
 ### Off and offline
 
@@ -156,14 +169,15 @@ downloads begin to fail and one when they work again.
 - **Its description** (200 letters, the most allowed): "Whether tables show item icons. Each is downloaded from osmsdataexplorer.com when first
   shown; that site then sees your internet address and which icons were asked for. Off: names alone, no downloads."
 - **Off:** `icons` is `null`, tables look as without items, the queue is emptied, and the page's addresses for icons give 404. Kept files stay. It applies
-  at once. A display asks again once `icons` is `null` no longer, since the host has forgotten what was asked for.
+  at once. A display asks again once `icons` is `null` no longer, since the host has forgotten what was asked for. Off and on between two views goes
+  unseen by the page; it asks again within two minutes.
 - **Offline:** kept icons show; for the others the place beside the name stays empty.
 - A host without `ItemIcons` (`leafpeek host-process`, a program's own `Host`) does not have the setting.
 
 **In tests nothing is fetched.** Today nothing refuses it: the guard in `tests/conftest.py` (`_audit`) covers only files. It gets the network's
 events (`socket.getaddrinfo`, `socket.connect`, and the few others that look up or send), and refuses any address but this computer's own. (A UDP socket's `connect`, as in
-`quiet_server.network_address`, sends nothing and stays allowed.) For programs that tests start, `https_proxy` is set to a closed port on this
-computer; tried, `urllib` then fails at once.
+`quiet_server.network_address`, sends nothing and stays allowed.) For programs that tests start, `http_proxy` and `https_proxy` are set to a closed port
+on this computer, except for this computer's own addresses; tried, `urllib` then fails at once. The guard's docstring names what it does not refuse.
 
 ### How it looks
 
@@ -189,6 +203,8 @@ computer; tried, `urllib` then fails at once.
   every answer carries `Cross-Origin-Resource-Policy: same-origin`.
 - The credit at the foot of Settings is there when the host has the setting `item_icons` or gives icons, and not on a host without them.
 - When the page loses LeafPeek and finds it again, it sends the IDs it still lacks once more.
+- **An ID still missing is sent again after a minute,** since a message can be lost. A view that comes then does it, and one timer for the whole page does when no view changes.
+  So each is sent at most once a minute. The host answers one without an icon (404) from memory and does not ask the site.
 
 ### The overlay, and the change in `leafpeek/platform/`
 
@@ -261,18 +277,21 @@ Tests use a small server on this computer in place of OSMS, never OSMS itself.
 7. **The address:** the constant begins with `https://osmsdataexplorer.com/`. An ID not in `items.json` causes no request. A redirect, to any host, causes
    no second request.
 8. **Bad files are neither kept nor given out:** text, a cut-short PNG, one wrong byte, 129 pixels wide, 16 bits a channel, 64 KB and one byte
-   more, and an answer that goes on past the time limit.
+   more, and an answer that goes on past the time limit. **A download ends within its limit** when the head, the headers, a proxy's answer, the certificate
+   exchange, the picture or what follows it is slow or never ends. A name whose look-up hangs does not stop the other downloads.
 9. **A good file** is kept with the same visible pixels and with none of the original's text blocks.
 10. **At most 2** requests are open at once, with 20 IDs asked for.
 11. **No hammering,** with a clock the test moves: after a failure no request comes for 1 minute, then one, then none for 2 minutes, and never
-    more than 1 hour. After a 404 that ID is never asked for again, and others are. 50 failures give one log line.
+    more than 1 hour. After a 404 that ID is never asked for again, and others are. 50 failures give one log line,
+    with nothing in it that a server or a proxy sent.
 12. **Keeping:** a second start shows a kept icon with no request. A copy 31 days old is given at once and requested once. A damaged one is
-    requested again. Two `ItemIcons` on one folder, writing the same ID at once, leave one whole file.
+    requested again. Two `ItemIcons` on one folder, writing the same ID at once, leave one whole file. A half-written file of a crash is removed.
 13. **Off:** `icons` is `null`, a waiting queue causes no request, and the page's table is the same as without `item`. On again, icons come without a restart.
 14. **Tests cannot reach the internet:** a test that connects to an address outside this computer fails, and so does looking one up; a program
-    that a test starts cannot download over https.
+    that a test starts cannot download over http or https, and can ask a server on this computer.
 15. **The page:** an item cell has a 36-pixel place before and after its icon arrives, and the row's height is the same. The `img` has an empty
-    `alt`, and the address with the hash. After the connection is lost and found, missing IDs are sent again; otherwise each is sent once.
+    `alt`, and the address with the hash. After the connection is lost and found, missing IDs are sent again; otherwise each is sent
+    at most once a minute while it is missing, also when no view changes.
 16. **The page's address:** the right hash gives 200 and `image/png`; a wrong hash, an unknown ID, `/item-icons/../look.json` and
     `/item-icons/%32000000-….png` give 404; so does a request with `Sec-Fetch-Site: cross-site`. Another site's `Host` gives 403.
 17. **Both readers** give what the new cases in `tests/ui_parts/display.json` say, and no older case changes.
@@ -291,7 +310,7 @@ Tests use a small server on this computer in place of OSMS, never OSMS itself.
 - **An icon changed by a game patch** can be up to 30 days old.
 - **Python without certificates:** python.org's Python for the Mac needs its "Install Certificates" step, or every download fails.
   Names then show alone, and the log says why.
-- **A server that sends its answer's head one letter at a time** can hold a download thread past the 10 seconds. Only icons wait for it.
+- **A name look-up that the system never ends** leaves a thread behind for each try ("How the 10 seconds are kept"). Icons still come once look-ups work.
 - **Not checked:** the look on a real Windows screen, and what OSMS's site does under many LeafPeeks.
 
 ## QA plan

@@ -1,7 +1,7 @@
 // Items' icons in a table (the item-icons item, criterion 15 and the web halves of 5 and 13): the place, the picture, and which IDs
 // are asked for. The look in a real browser is measured by hand, since jsdom lays nothing out.
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ItemIconsProvider } from "../../src/parts/icons.js";
 import { partsElement, recorder, toneColour, withStyles } from "../helpers.js";
 
@@ -184,5 +184,49 @@ describe("asking for icons", () => {
     expect((await asked()).length).toBe(2);
     again([table()], {});
     expect(await asked()).toEqual([[RED, BLUE], [BLUE], [RED, BLUE]]);
+  });
+
+  describe("after a minute", () => {
+    afterEach(() => void vi.useRealTimers());
+    const passed = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
+
+    it("asks again for what is still missing, at most once a minute however often a view comes", async () => {
+      vi.useFakeTimers();
+      const { again, asked } = drawn([table()]);
+      expect(await asked()).toEqual([[RED, BLUE]]);
+      for (let at = 200; at <= 180_000; at += 200) { // a view every 0.2 seconds for 3 minutes; one icon comes after 90 seconds
+        await passed(200);
+        again([table()], at < 90_000 ? {} : { ...VERSIONS });
+        if (at === 59_800) expect((await asked()).length).toBe(1);
+        if (at === 60_000) expect(await asked()).toEqual([[RED, BLUE], [RED, BLUE]]);
+      }
+      expect(await asked()).toEqual([[RED, BLUE], [RED, BLUE], [BLUE], [BLUE]]);
+    });
+
+    it("asks again when no view changes, in an open section and a row's detail too", async () => {
+      vi.useFakeTimers();
+      const inside = (item: number) => table({ rows: [{ cells: [cell("x", item), ""] }] });
+      const { asked } = drawn([{ type: "section", title: "Open", parts: [inside(4000001)] }, { type: "section", title: "Folded", folded: true, parts: [inside(4000002)] }]);
+      await passed(59_999);
+      expect(await asked()).toEqual([[4000001]]);
+      await passed(1);
+      expect(await asked()).toEqual([[4000001], [4000001]]);
+    });
+
+    it("has one timer for the whole page, and none while nothing can be asked", async () => {
+      vi.useFakeTimers();
+      const { again, unmount } = drawn([table(), table({ rows: Array.from({ length: 50 }, (_, i) => ({ cells: [cell("x", 4000000 + i), ""] })) })]);
+      const timers = () => vi.getTimerCount();
+      const one = timers();
+      again([table()], {}, false);
+      expect(one - timers()).toBe(1);
+      again([table()], null);
+      expect(one - timers()).toBe(1);
+      again([table()], {});
+      expect(timers()).toBe(one);
+      unmount();
+      await passed(0);
+      expect(timers()).toBe(0);
+    });
   });
 });
