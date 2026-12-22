@@ -93,21 +93,18 @@ def compared(ours, theirs):
 
 
 def live(browser, address, args, count):
-    """The reader follows a shared window: in front, then behind another tab, then behind the whole other window."""
-    game = browser.page(address + "/game", new_window=not args.headless)
+    """The reader follows pictures as they come, twice a second: in front, behind another tab, and, when a window is shared, behind another window."""
+    game = browser.page(address + "/game", new_window=True) if args.share else None  # something to share, and the window put in front at the end
     page = browser.page(address + "/reader")
+    page.front()
     page.run('ask({ask: "start"})', limit=180)
-    out = {}
-    for surface in ("browser",) if args.headless else ("window", "browser"):
-        try:
-            page.front()
-            out["shared"] = page.run(f'share("{surface}", "{args.letters}", {min(count, 12)})', click=True, limit=60)
-            break
-        except RuntimeError as error:
-            out[f"sharing a {surface} failed"] = str(error).splitlines()[0]
-    else:
-        return out
-    front = None
+    out, count = {}, min(count, 12)
+    try:
+        if args.share:
+            print("PLEASE: in the browser, press the button, choose a window and press Share. You are asked once.", file=sys.stderr, flush=True)
+        out["source"] = page.run(f'{"share" if args.share else "canvas"}("{args.letters}", {count})', limit=1800)
+    except RuntimeError as error:
+        return {"problem": str(error).splitlines()[0]}  # not asked again
 
     def phase(name, seconds):
         before = browser.processor_seconds()
@@ -117,12 +114,11 @@ def live(browser, address, args, count):
         out.setdefault("share of one core, by process", {})[name] = [[kind, round(share, 2)] for share, kind in used if share >= .01]
         out.setdefault("the reader's page is", {})[name] = page.run("document.visibilityState")
 
-    page.front()
     phase("in front", args.visible)
     front = browser.page(address + "/front")
     front.front()
     phase("behind another tab", args.hidden)
-    if not args.headless:
+    if game is not None:
         front.close()
         page.front()
         game.window("maximized")
@@ -140,10 +136,13 @@ def main():
     p.add_argument("--visible", type=int, default=30, help="seconds in front, and behind the other window (default 30)")
     p.add_argument("--hidden", type=int, default=420, help="seconds behind another tab (default 420: some limits begin after 5 minutes)")
     p.add_argument("--browser", type=Path, help="the browser's program (default: Edge, else Chrome, where Windows has them)")
-    p.add_argument("--headless", action="store_true", help="without windows; then a tab is shared, not a window")
+    p.add_argument("--share", action="store_true", help="follow a window that the person at the computer chooses; without it, a canvas drawn by the page. Not on a Mac")
+    p.add_argument("--headless", action="store_true", help="without windows; not with --share")
     p.add_argument("--downloads", type=Path, default=Path(tempfile.gettempdir()) / f"reader-kit-pyodide-{VERSION}")
     p.add_argument("--repository", type=Path, default=next(q for q in HERE.parents if (q / "pyproject.toml").exists()))
     args = p.parse_args()
+    if args.share and (sys.platform == "darwin" or args.headless):
+        raise SystemExit("--share needs a person and a browser with windows, and is not used on a Mac, where the system would ask about recording the screen")
     sys.path[:0] = [str(HERE), str(args.repository)]
     import pages
     import reading
@@ -170,7 +169,7 @@ def main():
     say("reading on the desktop")
     ours = desktop()
     result["desktop"] = {"versions": reading.versions(), "times": times(ours)}
-    browser = Browser(program, args.headless, ["--auto-select-desktop-capture-source=reader kit: made game", "--auto-select-tab-capture-source-by-title=reader kit: made game"])
+    browser = Browser(program, args.headless)
     try:
         result["browser"]["version"] = browser.send("Browser.getVersion")["product"]
         say("starting three times, then reading in the browser")
@@ -185,7 +184,7 @@ def main():
         page.close()
         result["browser"] |= {"times": times(theirs["rows"]), "python memory MB": theirs["heap"]}
         result["compared"] = compared(ours, theirs["rows"])
-        say(f"sharing the made-up game, about {(args.visible * 2 + args.hidden) // 60 + 1} minutes; leave the mouse and windows alone")
+        say(f"following pictures for about {(args.visible * 2 + args.hidden) // 60 + 1} minutes; leave the browser's windows alone once they come")
         result["live"] = live(browser, address, args, len(pictures))
     finally:
         browser.close()

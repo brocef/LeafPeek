@@ -13,12 +13,13 @@ def found():
 
 
 class Browser:
-    def __init__(self, program, headless, flags=()):
+    def __init__(self, program, headless):
         self.profile = Path(tempfile.mkdtemp(prefix="reader-kit-"))
         self._n = 0
         self.program = subprocess.Popen([str(program), "--remote-debugging-port=0", f"--user-data-dir={self.profile}", "--no-first-run", "--no-default-browser-check",
+                                         "--use-mock-keychain", "--password-store=basic",  # the profile is thrown away: it keeps no password in the system's store
                                          "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost",  # it reaches this computer only
-                                         *(["--headless=new"] if headless else []), *flags, "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                         *(["--headless=new"] if headless else []), "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             self._connect(self._address())
         except BaseException:
@@ -109,9 +110,9 @@ class Page:
     def send(self, method, params=None, limit=LIMIT):
         return self.browser.send(method, params, self.session, limit)
 
-    def run(self, script, click=False, limit=LIMIT):
-        """The script's answer; `click` runs it as if the person had just clicked, which sharing needs."""
-        r = self.send("Runtime.evaluate", {"expression": script, "awaitPromise": True, "returnByValue": True, "userGesture": click}, limit)
+    def run(self, script, limit=LIMIT):
+        """The script's answer."""
+        r = self.send("Runtime.evaluate", {"expression": script, "awaitPromise": True, "returnByValue": True}, limit)
         if "exceptionDetails" in r:
             raise RuntimeError(r["exceptionDetails"].get("exception", {}).get("description") or r["exceptionDetails"]["text"])
         found = r["result"].get("value")
