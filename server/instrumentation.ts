@@ -6,6 +6,8 @@ export async function register(): Promise<void> {
     const { checkNumber, ourDatabase } = await import("./shared/database.ts");
     const { log } = await import("./shared/log.ts");
     const { orStop } = await import("./shared/start.ts");
+    const { takeOnlyOurs } = await import("./app/only-ours.ts");
+    takeOnlyOurs();
     await orStop(() => checkNumber(ourDatabase()));
     log("Next.js has started");
   }

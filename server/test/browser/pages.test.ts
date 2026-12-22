@@ -80,6 +80,17 @@ it("a player signs in, sees the name in a second tab too, and signing out in the
   expect(await ourCookies()).toEqual([]);
 });
 
+it("after a sign-out the browser's Back button does not bring the name back", async () => {
+  const page = await context.newPage();
+  await signIn(page);
+  await ourCookies();
+  await button(page, "Sign out");
+  await page.waitForURL(SIGN_IN);
+  await page.goBack();
+  await page.waitForURL(SIGN_IN);
+  expect(await page.getByText("Signed in as").count()).toBe(0);
+});
+
 it("signing out everywhere takes along the page of another browser", async () => {
   const other = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
