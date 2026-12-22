@@ -167,7 +167,6 @@ class Process:
         self._ended = threading.Event()  # the main thread stops waiting: the input closed or broke, nobody reads, or asked to stop
         self._stopping = threading.Event()  # nothing more is handled; errors met after this are dropped
         self._last: np.ndarray | None = None  # the pixels of the last `P`, if it was taken: what `R` repeats
-        self._unread: dict[str, str] = {}  # why each plugin's page could not be read, as the log last said it
         self.reader_gone = False
         self.signalled = False
         self.code = 0  # 2 when what came in is broken or an answer could not be written
@@ -234,21 +233,17 @@ class Process:
 
     def _page(self, plugin: Any) -> str:
         """The plugin's page. Whatever goes wrong while it is found or read may not end the process. It is a warning, for the operator, once
-        until it changes: a display may ask again and again. A name that no plugin has is a KeyError, and no warning."""
+        until it changes (`Host.page_unread`, which the views share). A name that no plugin has is a KeyError, and no warning."""
         if not self.host.knows(plugin):
             raise KeyError(plugin)
-        where = ""
+        page = None
         try:
             page = self.host.page(plugin)
-            where = f", {page},"
             html = standalone(page)
         except Exception as error:
-            why = f"{type(error).__name__}: {error}"
-            if self._unread.get(plugin) != why:
-                self._unread[plugin] = why
-                log.warning("the page of the plugin %s%s cannot be read: %s", plugin, where, why)
+            self.host.page_unread(plugin, error, page)
             raise _Unreadable(str(error)) from error
-        self._unread.pop(plugin, None)
+        self.host.page_read(plugin)
         return html
 
     def _display_message(self, found: Any) -> None:

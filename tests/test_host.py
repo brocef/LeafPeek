@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+import os
 import runpy
 import threading
 import time
@@ -23,6 +24,7 @@ import leafpeek
 from leafpeek import look
 from fakes import FakeClock, FakeGame, fake_platform
 from test_web_page import refused_before_the_body, view_made_for
+from unopenable import close_folder
 from leafpeek.engine.inputs import Observation, PushInput
 from leafpeek.engine.loop import FAILING, StateView
 from leafpeek.engine.state import Accepted
@@ -678,6 +680,16 @@ def test_a_development_folder_without_a_plugin_says_so_in_the_log(tmp_path, monk
     assert "development mode is on, but this copy of LeafPeek has no Development plugin" in [r.getMessage() for r in caplog.records]
 
 
+def test_a_development_plugin_that_cannot_be_opened_does_not_stop_the_start(tmp_path, monkeypatch, caplog):
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    folder = _development(tmp_path)
+    close_folder(monkeypatch, folder / "collector")
+    host = leafpeek.Host(PushInput(), tmp_path / "data", development=folder, collector=_Collector(tmp_path / "tasks"))
+    assert "debugger" in host._by_name and "collector" not in host._by_name
+    (told,) = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+    assert str(folder / "collector") in told and "PermissionError: " in told
+
+
 def test_a_plugin_of_the_same_name_found_first_is_named_in_the_log(tmp_path, monkeypatch, caplog):
     import shutil
 
@@ -888,6 +900,40 @@ def test_the_view_says_which_plugins_have_a_page_of_their_own(tmp_path):
     host = leafpeek.Host(PushInput(), tmp_path / "player", [tmp_path / "more"])
     pages = {p["name"]: p["own_page"] for p in host.view()["plugins"]}
     assert pages == {"debugger": False, "progression_tracker": False, "market_analyzer": True, "charts": True, "plain": False}
+
+
+def _with_two_pages(folder):
+    """A host with two plugins that have a page of their own, `charts` and `maps`; gives it and the `web` folder of `charts`."""
+    for name in ("charts", "maps"):
+        (folder / f"more/{name}/web").mkdir(parents=True)
+        (folder / f"more/{name}/plugin.yaml").write_text(f"title: {name}\ncommand: [python, main.py]", encoding="utf-8")
+        (folder / f"more/{name}/web/index.html").write_text("hello", encoding="utf-8")
+    return leafpeek.Host(PushInput(), folder / "player", [folder / "more"]), folder / "more/charts/web"
+
+
+def _shown_without_its_page_and_told_once(host, web, caplog):
+    for _ in range(3):
+        pages = {p["name"]: p["own_page"] for p in host.view()["plugins"]}
+        assert pages == {"debugger": False, "progression_tracker": False, "market_analyzer": True, "charts": False, "maps": True}
+    (told,) = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert "the plugin charts" in told and "PermissionError: " in told and str(web / "index.html") in told
+
+
+def test_a_web_folder_that_cannot_be_opened_does_not_stop_the_views(tmp_path, monkeypatch, caplog):
+    """The question raises on Python 3.13. The plugin is shown as one without a page of its own, and the log says why, once."""
+    host, web = _with_two_pages(tmp_path)
+    close_folder(monkeypatch, web)
+    _shown_without_its_page_and_told_once(host, web, caplog)
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs a folder that its permissions close to this user")
+def test_a_web_folder_without_permissions_is_told_by_every_python(tmp_path, caplog):
+    host, web = _with_two_pages(tmp_path)
+    web.chmod(0)
+    try:
+        _shown_without_its_page_and_told_once(host, web, caplog)
+    finally:
+        web.chmod(0o700)
 
 
 # The status bar's values in the view (`values`): each with its age, or None when it was accepted from the newest picture.

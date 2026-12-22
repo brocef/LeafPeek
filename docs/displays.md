@@ -73,7 +73,8 @@ its `started` and `shown` settings, `settings`, `own_page`, and what the plugin 
   `{}` when every value is in its file. A name goes once a later write of that file works, or the player's own change to the file
   is taken in. `notices` says why the write failed.
 - A plugin's `settings` holds all its current values, `started` and `shown` included; `own_page` is `true` when it brings a
-  page of its own (`web/index.html`, below) and `false` when `host.page()` gives the page for any plugin.
+  page of its own (`web/index.html`, below) and `false` when `host.page()` gives the page for any plugin, or cannot find out
+  (the `web` folder cannot be opened, say; the log then says why, once until the reason changes).
 
 - `areas` holds what each reader read in the last picture, as `{name: [x, y, width, height]}`: the shops, the inventory, the gain
   messages, the status bar's texts, the minimap and the rest. The overlay keeps its own drawing clear of them.
@@ -133,7 +134,7 @@ plugin on starts it even when it was turned off after crashing. `send()` raises 
 `web/index.html` will be removed, and pages will draw each plugin's panel from its UI parts. New plugins should describe
 their UI with UI parts.
 
-`host.page("progression_tracker")` is an HTML file that shows the plugin: its own `web/index.html` if it has one, and otherwise one that shows the panel of any plugin. Put it in an iframe with `sandbox="allow-scripts"`, which keeps it away
+`host.page("progression_tracker")` is an HTML file that shows the plugin: its own `web/index.html` if it has one, and otherwise one that shows the panel of any plugin. It raises `OSError` when it cannot find out which. Put it in an iframe with `sandbox="allow-scripts"`, which keeps it away
 from your site's cookies, and exchange these with `postMessage`:
 
 | | |
@@ -271,7 +272,7 @@ What a player can see does not say where things are on the operator's computer: 
 - **Of a very long text only the start is there**, ending in `… (cut)`: 2,000 letters of a line, a notice or a problem, 40,000 of a traceback.
 
 Standard error is not changed. It has the versions of Python and the system, both folders, what each name stands for, and every warning and
-error whole, also why a plugin's page asked for with `G` cannot be found or read (once until the reason changes). **Not hidden:** what a plugin draws or writes itself, apart from the folders above. The plugin library shows an error in a plugin's
+error whole, also why a plugin's page cannot be found or read, for a view or a `G` (once for both, until the reason changes). **Not hidden:** what a plugin draws or writes itself, apart from the folders above. The plugin library shows an error in a plugin's
 `draw` in its panel, with any path in the error's text.
 
 ## Sharing the game once, for readers that come and go

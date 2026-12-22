@@ -21,6 +21,7 @@ from leafpeek.overlay import Text
 from leafpeek.plugin import same_name, set_aside
 from leafpeek.platform import posix
 from system_help import alive
+from unopenable import close_folder
 import waiting
 
 FOLDER = Path(__file__).parent / "plugins"
@@ -204,6 +205,21 @@ def test_a_plugin_with_a_wrong_manifest_is_left_out(tmp_path):
         (tmp_path / name).mkdir()
         (tmp_path / name / "plugin.yaml").write_text(text, encoding="utf-8")
     assert [m.title for m in host.find([tmp_path, tmp_path / "missing"])] == ["Fine"]
+
+
+def test_a_plugin_whose_folder_cannot_be_opened_is_left_out_and_the_log_says_why(tmp_path, monkeypatch, caplog):
+    """On Python 3.13 the search itself raised, so nothing started; 3.14 left the plugin out without a word. A folder without a
+    plugin.yaml, and a file, are no plugins: nothing is said about them."""
+    for name in ("closed", "fine"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "plugin.yaml").write_text("title: Fine\ncommand: [python, main.py]", encoding="utf-8")
+    (tmp_path / "core").mkdir()
+    (tmp_path / "nothing").mkdir()
+    (tmp_path / "notes.txt").write_text("a file", encoding="utf-8")
+    close_folder(monkeypatch, tmp_path / "closed")
+    assert [m.name for m in host.find([tmp_path])] == ["fine"]
+    (told,) = [r.getMessage() for r in caplog.records]
+    assert str(tmp_path / "closed") in told and "PermissionError: " in told
 
 
 def test_a_plugin_that_hangs_is_started_again_and_its_drawing_goes_away(start, monkeypatch):
