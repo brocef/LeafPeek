@@ -100,6 +100,11 @@ def wide(text: str, percent: bool = False) -> float:
     return 0.73 * len(text) + 1.1 if percent else 0.62 * len(text) + 1.0
 
 
+def _no_shop(why: str, days: int) -> dict[str, Any]:
+    """What the page is told when there is no shop to show: "none in sight" or "seller not read"."""
+    return {"open": False, "why": why, "seller": None, "title": None, "own": False, "days": days, "rows": []}
+
+
 def _deals(n: int, kind: str) -> str:
     return f"{n} {kind} deal{'s' * (n != 1)}"
 
@@ -151,7 +156,8 @@ class Analyzer:
         self._hover: tuple[tuple, tuple[float, float]] | None = None
         self._told: set[str] = set()  # names whose stats were not read, already said on the panel this run
         self._said: tuple[int, int] | None = None  # the wrong thresholds last written to the log
-        self._memory: covered.Memory | None = None  # dropped whenever no labels are drawn, so no other shop takes it
+        self._memory: covered.Memory | None = None  # dropped whenever no shop with a known seller is in sight, so no other shop takes it
+        self._page = _no_shop("none in sight", DEFAULTS["lookback_days"])  # the open shop as the page shows it, from the last drawing
         self.notice = ""  # what happened to the database at start, shown on the panel
 
     def open(self, store: Store, notice: str = "") -> None:
@@ -246,42 +252,49 @@ class Analyzer:
             yield Row("good_deal_percent must be below bad_deal_percent; using -10 and 10", colour=RED)
         shop = state.values.get("player_shop")
         area = state.areas.get("player_shop")
-        self._memory, memory = None, self._memory  # kept again below only where labels are drawn
+        days = given["lookback_days"]
+        self._memory, memory = None, self._memory  # kept again below only where a shop's seller is known
         self._hover, hover = None, self._hover  # kept again below only where a description is paired
+        self._page, page = _no_shop("none in sight", days), self._page  # set again below where a shop is in sight
         if shop is None or not shop.visible or not isinstance(shop.value, Mapping) or area is None:
+            if page["open"] and self.visits.open is not None and state.picture_time is not None:  # out of sight for less than 2 seconds
+                self._page = page
             return
         seller = self._seller(shop.value)
         if seller is None:
+            if state.picture_time is not None:
+                self._page = _no_shop("seller not read", days)
             yield Row("A player's shop (seller not read)", colour=GREY)
             return
-        if own(seller, _player(state)):
+        picture = [(row_of(raw), raw.get("place") if raw else None) for raw in shop.value.get("rows") or ()]
+        # a covered place stands in for the row remembered there, while the list has surely not moved
+        # A scroll bar unread in either picture counts as a move: its labels are drawn unmarked, so the rule must be strict on
+        # what says where the list is (only shifts that compare nothing are not counted any more).
+        key = (seller, *(shop.value.get(name) for name in ("first_row_visible", "last_row_visible", "scroll_position")))
+        self._memory, merged = covered.remember(memory, key, picture, state.time, _same, unknown_differs=True)
+        judged = [(row, place) for row, place, _, _ in merged]
+        mine = own(seller, _player(state)) is True
+        if state.picture_time is not None:  # None: no picture of the game arrives, and the values are the last one's
+            self._page = self._page_shop(seller, shop.value.get("title"), mine, [row for row, _ in judged], days)
+        if mine:
             yield Row("Your shop", colour=OWN)
             return
         deals, values, own_prices = given["show_deals"], given["show_values"], given["show_own_prices"]
         if not deals and not values and not own_prices:
             yield Row(f"{seller}'s shop", colour=GREEN)
             return
-        picture = [(row_of(raw), raw.get("place") if raw else None) for raw in shop.value.get("rows") or ()]
-        first, last = shop.value.get("first_row_visible"), shop.value.get("last_row_visible")
-        scroll = shop.value.get("scroll_position")
-        # a covered place stands in for the row remembered there, while the list has surely not moved
-        # A scroll bar unread in either picture counts as a move: its labels are drawn unmarked, so the rule must be strict on
-        # what says where the list is (only shifts that compare nothing are not counted any more).
-        key = (seller, first, last, scroll)
-        self._memory, merged = covered.remember(memory, key, picture, state.time, _same, unknown_differs=True)
-        judged = [(row, place) for row, place, _, _ in merged]
         # The verdict uses a remembered row only when every field of the key was read in both pictures and is unchanged: the
         # rows alone can keep a wrong row when the scroll bar is unread (`covered`, "the weak case"), and a wrong row here names
         # a wrong asking price. It is worked out first, since the values keep clear of its lines, and drawn last.
         strict = memory is not None and None not in key and tuple(memory.key) == key
         rows = [row for row, _, _, _ in merged] if strict else [row for row, _ in picture]
-        told = list(self._verdict(state, area, seller, rows, hover, given["lookback_days"], good, bad)) if deals else []
+        told = list(self._verdict(state, area, seller, rows, hover, days, good, bad)) if deals else []
         boxes = _boxes(state) + [(t.x, t.y, t.x + wide(t.text) * t.size, t.y + TALL * t.size) for t in told if isinstance(t, Text)]
         counts = [0, 0]
         for row, place in judged:
             if row is None or not place or row.sold:
                 continue
-            market = self._market(row, seller, given["lookback_days"])
+            market = self._market(row, seller, days)
             p = prices.percent(row.each, market.price) if deals and market is not None else None
             words = prices.value_words(row.each, market and market.price, row.per_bundle > 1) if values else ()
             shown, drawn = self._beside_row(place, p, words, self._own_words(row) if own_prices else (), good, bad, area, state, boxes)
@@ -362,6 +375,22 @@ class Analyzer:
             return visit.seller
         return None
 
+    def _page_shop(self, seller: str, title: str | None, mine: bool, rows: list[ShopRow | None], days: int) -> dict[str, Any]:
+        """The open shop as the page shows it, with the same market values as on the game. A row that is not read is None. Prices are text,
+        for one item; `how` is what the market value rests on, and `why` why there is none: "stats", "several" items or too "few" prices."""
+        shown: list[dict[str, Any] | None] = []
+        for row in rows:
+            if row is None:
+                shown.append(None)
+                continue
+            market = self._market(row, seller, days)
+            why = None if market else "stats" if row.category == "Equip" else "several" if equipment.shared(row.name) == equipment.DIFFERENT else "few"
+            shown.append({"name": row.name, "recorded": prices.money(row.each), "bundle": prices.bundle_words(row.price, row.per_bundle),
+                          "market": market and prices.money(market.price), "how": market and market.how, "why": why,
+                          "percent": None if market is None or row.sold else prices.percent(row.each, market.price), "sold": row.sold})
+        title = title or (self.visits.open.title if self.visits.open is not None else "")
+        return {"open": True, "why": None, "seller": seller, "title": title, "own": mine, "days": days, "rows": shown}
+
     def _market(self, row: ShopRow, seller: str, days: int) -> prices.Usual | None:
         """The market value a row is judged against. None for equipment, whose price depends on its stats, which a row does not show, and
         for a name of different items, since it can be the other item's."""
@@ -419,14 +448,15 @@ class Analyzer:
             self.asked = id[len(SEARCH):].strip()
 
     def data(self) -> dict[str, Any] | None:
-        """Small, and built again only after a write or a search: it is sent with every drawing."""
+        """Small, since it is sent with every drawing. The listings and the search are built again only after a write or a search; `shop` is
+        the shop open at the last drawing, as the library asks for the data before it draws."""
         if self.store is None:
             return None
         key = (self.store.changes, self.asked)
         if self._data is None or self._data[0] != key:
             found = prices.search(self.store, self.asked, self.clock()) if self.asked is not None else None
             self._data = (key, {"stream": prices.stream(self.store), "search": found})
-        return self._data[1]
+        return {**self._data[1], "shop": self._page}
 
 
 plugin, analyzer = Plugin(), Analyzer()

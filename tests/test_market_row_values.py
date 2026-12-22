@@ -4,6 +4,7 @@ Every seller and title here is invented, never a real player's."""
 
 from __future__ import annotations
 
+import json
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -328,3 +329,120 @@ def test_no_values_on_the_verdict_below_a_description():
 def hover_state(hover, value, shop_area, place, description):
     return State(hover.now, {"player_shop": Value(value, hover.now, True), "descriptions": Value([description], hover.now, True)},
                  {"player_shop": shop_area, "descriptions": place})
+
+
+# The open shop in the page's data (criteria 13 to 16 and 18)
+
+def page(game, value, seconds=0.0, pictures=True, **given):
+    """The shop on the page after this picture. The library asks for `data` before it draws, so the page has it with the next drawing."""
+    settings = given.pop("settings", {})
+    state = replace(game.state(value, **given), picture_time=game.now if pictures else None)
+    game.drawn = list(game.analyzer.rows(state, settings))
+    game.now += seconds
+    return game.analyzer.data()["shop"]
+
+
+def shop_of(*rows, seller="Seller D", **given):
+    return shop(placed(*rows), seller, **given)
+
+
+def test_the_page_has_every_kind_of_row():
+    """Criterion 13."""
+    game = game_with(prices_of=(("Opal", 1190), ("Topaz", 1000), ("Leaf", 5), ("Blue Avenger", 9)))
+    found = page(game, shop_of(row("Opal", 1050), row("Mokbi Throwing Stars", 299_999, per_bundle=700), row("Blue Avenger", 1_200_000, category="Equip"),
+                               row("Topaz", 900, 0, sold=True), row("Leaf", 5, category=None), None))
+    assert {k: v for k, v in found.items() if k != "rows"} == {"open": True, "why": None, "seller": "Seller D", "title": "Made-up wares", "own": False,
+                                                               "days": 7}
+    plain = {"bundle": None, "market": None, "how": None, "why": None, "percent": None, "sold": False}
+    assert found["rows"] == [
+        {**plain, "name": "Opal", "recorded": "1,050", "market": "1,190", "how": "listed by 3 shops", "percent": -12},
+        {**plain, "name": "Mokbi Throwing Stars", "recorded": "429", "bundle": "700 for 299,999", "why": "few"},
+        {**plain, "name": "Blue Avenger", "recorded": "1,200,000", "why": "stats"},
+        {**plain, "name": "Topaz", "recorded": "900", "market": "1,000", "how": "listed by 3 shops", "sold": True},
+        {**plain, "name": "Leaf", "recorded": "5", "why": "several"},
+        None]
+    json.dumps(found)  # it is sent as JSON
+
+
+@pytest.mark.parametrize("days", [7, 3])
+def test_the_page_s_percent_is_the_game_s(days):
+    """Criterion 14: the listings of 5 days ago count at 7 days and not at 3."""
+    game = game_with(prices_of=(("Opal", 1000),))
+    market(game, "Garnet", 1000, NOW - 5 * DAY)
+    found = page(game, shop_of(row("Opal", 880), row("Garnet", 1100)), settings={"lookback_days": days})
+    percents = [r["percent"] for r in found["rows"]]
+    assert percents == ([-12, 10] if days == 7 else [-12, None]) and found["days"] == days
+    assert [t for t in told(game.drawn) if t.endswith("%")] == [f"{p:+d}%" for p in percents if p is not None]
+
+
+@pytest.mark.parametrize("settings", [{}, {"show_deals": False, "show_values": False, "show_own_prices": False}])
+def test_no_setting_takes_the_shop_off_the_page(settings):
+    game = game_with()
+    found = page(game, shop_of(row("Opal", 880)), settings=settings)
+    assert (found["rows"][0]["recorded"], found["rows"][0]["market"], found["rows"][0]["percent"]) == ("880", "1,000", -12)
+
+
+def test_the_player_s_own_shop_is_on_the_page_and_marked():
+    """Criterion 15."""
+    game = game_with()
+    found = page(game, shop_of(row("Opal", 880), seller=ME), player=ME)
+    assert found["own"] is True and found["rows"][0]["percent"] == -12 and labels(game.drawn) == []
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_a_covered_row_keeps_what_the_page_said_of_it(own):
+    seller = ME if own else "Seller D"
+    game = game_with()
+    rows = [row("Opal", 900 + n) for n in range(6)]
+    before = page(game, shop_of(*rows, seller=seller), 0.5, player=ME)
+    assert page(game, shop_of(*rows[:2], None, *rows[3:], seller=seller), 0.5, player=ME) == before
+    moved = page(game, shop_of(*rows[:2], None, *rows[3:5], row("Opal", 1), seller=seller), 0.5, player=ME)
+    assert moved["rows"][2] is None
+
+
+def test_the_page_forgets_the_shop_two_seconds_after_it_is_out_of_sight():
+    """Criterion 16."""
+    none = {"open": False, "why": "none in sight", "seller": None, "title": None, "own": False, "days": 7, "rows": []}
+    game = game_with()
+    assert game.analyzer.data()["shop"] == none  # before the first drawing
+    shown = page(game, shop_of(row("Opal", 880)), 1)
+    assert shown["open"] and page(game, None, 1) == shown
+    assert page(game, None) == none
+    page(game, shop_of(row("Opal", 880)), 0.5)
+    assert page(game, shop_of(row("Opal", 880)), 0.5, pictures=False) == none  # no picture of the game arrives
+    assert page(game, None, 0.1, pictures=False) == none
+
+
+def test_the_page_says_that_the_seller_is_not_read():
+    """Criterion 16: while the visit lasts, the covered seller is the visit's."""
+    game = game_with()
+    unread = {"open": False, "why": "seller not read", "seller": None, "title": None, "own": False, "days": 7, "rows": []}
+    assert page(game, shop_of(row("Opal", 880), seller=None)) == unread
+    shown = page(game, shop_of(row("Opal", 880)), 1)
+    assert page(game, shop_of(row("Opal", 880), seller=None), 1) == shown
+    assert page(game, shop_of(row("Opal", 880), seller=None)) == unread
+
+
+def test_a_market_value_is_worked_out_once_for_a_shop_that_stays_open(monkeypatch):
+    """Criterion 18, on the page and on the game together."""
+    asked, real = [], prices.usual
+    monkeypatch.setattr(prices, "usual", lambda store, name, *given, **named: asked.append(name) or real(store, name, *given, **named))
+    game = game_with()
+    for _ in range(100):
+        page(game, shop_of(row("Opal", 880), row("Garnet", 5), row("Opal", 990)))
+    assert sorted(asked) == ["Garnet", "Opal"]
+
+
+def test_the_listings_and_the_search_are_as_before():
+    game = game_with()
+    game.analyzer.clicked("search Opal")
+    page(game, shop_of(row("Opal", 880)))
+    found = game.analyzer.data()
+    assert set(found) == {"stream", "search", "shop"} and found["stream"] == prices.stream(game.store)
+    assert found["search"] == prices.search(game.store, "Opal", game.now)
+
+
+def test_the_look_back_s_description_says_what_the_page_uses():
+    declared = yaml.safe_load((Path(main.__file__).parent / "plugin.yaml").read_text(encoding="utf-8"))["settings"]["lookback_days"]
+    assert declared["description"] == ("Days of prices used to work out an item's market value beside a shop's rows, on the game and in \"This shop\" on "
+                                       "the web page (the page's search always uses 7).")
