@@ -48,3 +48,7 @@ What remains possible in theory: a wrong label that makes a letter too narrow wh
 ## V and y
 
 They have one text. With a made "Very Slow" line, V and y are learned and "Very Fast" reads. So one picture of such a weapon is enough for all five speeds; the task asks for it first.
+
+## Checks
+
+On Windows at 42fc94d1, with main 66e29935 merged in: `tools/test.py` exit 0: 10512 passed, 480 skipped, 2 warnings in 572.91s; timing 139 passed, 5 skipped in 48.81s. `check-rules leafpeek/` exit 0; `tcw validate` 0 errors.
