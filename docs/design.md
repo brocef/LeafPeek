@@ -323,7 +323,8 @@ class StopRequests(ABC):    # every way the system asks this program to stop
   stoppable (a plugin) is also started with no console window. `end_all` ends the job. A program leaves the job only by starting a child with `CREATE_BREAKAWAY_FROM_JOB`, and that child
   survives the job's end only with a console of its own or none (`DETACHED_PROCESS` or `CREATE_NO_WINDOW`): with the flag alone
   it shares the plugin's hidden console, whose host is in the job, and ends with it if the job ends within about 20 ms of its
-  start (the breakaway item, measured with `tools/measure_breakaway.py`; docs/plugins.md tells plugin authors).
+  start (the breakaway item, measured with `tools/measure_breakaway.py`). docs/plugins.md tells plugin authors to use `CREATE_NO_WINDOW`: a program
+  with no console makes each console program it starts ask Windows for a new one, which can take many seconds.
 - A **console control event** (Windows) is Ctrl+C or Ctrl+Break, sent to every program sharing a console, or to one process
   group in it. A stoppable child is started in a new process group and `ask_to_stop` sends it Ctrl+Break; `StopRequests` is
   Ctrl+C and Ctrl+Break. Only LeafPeek's own programs are ever sent one; a test sends one only through `Child.ask_to_stop`, to a

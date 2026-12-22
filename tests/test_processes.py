@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import subprocess
 import sys
 import textwrap
 import time
+from pathlib import Path
 
 import pytest
 
@@ -22,12 +24,17 @@ import waiting
 
 POSIX_ONLY = pytest.mark.skipif(os.name == "nt", reason="tests the POSIX process group; Windows has job objects")
 WINDOWS_ONLY = pytest.mark.skipif(os.name != "nt", reason="tests the Windows job object's kill on close")
+# The real Python, for programs started without a console. A virtual environment's python.exe on Windows only starts the real one,
+# which then needs a console of its own: Windows 11 asks Windows Terminal for it, which can take many seconds on a busy computer.
+REAL_PYTHON = getattr(sys, "_base_executable", None) or sys.executable
+# How docs/plugins.md tells a plugin on Windows to start a program that is to outlive it: the example's own line.
+GUIDE_LEAVES = re.search(r'leave = (\{"creationflags": .*\})', (Path(__file__).parents[1] / "docs" / "plugins.md").read_text(encoding="utf-8"))[1]
 
 
-def program(folder, name, text):
+def program(folder, name, text, python=sys.executable):
     path = folder / f"{name}.py"
     path.write_text(textwrap.dedent(text), encoding="utf-8")
-    return [sys.executable, str(path)]
+    return [python, str(path)]
 
 
 def read_number(path, seconds=15.0):
@@ -185,7 +192,7 @@ def test_a_program_that_leaves_the_group_on_purpose_is_not_ended(tmp_path):
 def test_a_program_a_plugin_starts_as_the_guide_says_keeps_off_the_plugin_s_messages(tmp_path):
     """docs/plugins.md: a program a plugin starts gets no input, and its output and errors on the plugin's standard error. Here
     it prints a line and reads its input; the stand-in plugin's message pipe gets nothing, and the plugin reads its own message.
-    On Windows it also leaves the group with DETACHED_PROCESS, where a program given only some streams gets the plugin's own
+    On Windows it also leaves the group with the guide's flags, where a program given only some streams gets the plugin's own
     for the rest."""
     read, child_read = tmp_path / "plugin read.txt", tmp_path / "program read.txt"
     talks = f"import sys\nprint('printed by the program', flush=True)\nopen(r'{child_read}', 'w').write(repr(sys.stdin.readline()))"
@@ -193,7 +200,7 @@ def test_a_program_a_plugin_starts_as_the_guide_says_keeps_off_the_plugin_s_mess
         import os, subprocess, sys
         sys.stdout = sys.stderr  # as leafpeek/plugin.py does
         if os.name == "nt":
-            leave = {{"creationflags": subprocess.CREATE_BREAKAWAY_FROM_JOB | subprocess.DETACHED_PROCESS}}
+            leave = {GUIDE_LEAVES}
         else:
             leave = {{"start_new_session": True}}
         started = subprocess.Popen([sys.executable, "-c", {talks!r}], stdin=subprocess.DEVNULL, stdout=sys.stderr,
@@ -216,6 +223,20 @@ def test_a_program_a_plugin_starts_as_the_guide_says_keeps_off_the_plugin_s_mess
         plugin.wait(5)
 
 
+@WINDOWS_ONLY
+def test_a_program_started_as_the_plugins_guide_says_has_a_console_to_share():
+    """Without a console, each console program it starts needs a new one, and a virtual environment's python.exe always starts one:
+    the real Python. On Windows 11 that can take many seconds, and it left hidden consoles behind (the item on DETACHED_PROCESS)."""
+    leave = eval(GUIDE_LEAVES, {"subprocess": subprocess})
+    asks = "import ctypes, sys; sys.exit(0 if ctypes.windll.kernel32.GetConsoleCP() else 3)"  # 0: no console
+    asked = subprocess.Popen([REAL_PYTHON, "-c", asks], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **leave)
+    assert asked.wait(15) == 0
+
+
+def test_the_test_plugin_that_leaves_its_group_does_it_as_the_plugins_guide_says():
+    assert GUIDE_LEAVES in (Path(__file__).parent / "plugins" / "escapes" / "main.py").read_text(encoding="utf-8")
+
+
 BREAKAWAY_ROUNDS = 5  # with the breakaway flag alone, the first round failed in every run when this test was made (the breakaway item)
 
 
@@ -223,10 +244,12 @@ BREAKAWAY_ROUNDS = 5  # with the breakaway flag alone, the first round failed in
 @pytest.mark.parametrize("flag", ["DETACHED_PROCESS", "CREATE_NO_WINDOW"])
 def test_a_program_started_as_the_plugins_guide_says_outlives_a_group_that_ends_at_once(tmp_path, flag):
     """docs/plugins.md tells a plugin on Windows to start a program meant to outlive it with CREATE_BREAKAWAY_FROM_JOB and
-    DETACHED_PROCESS or CREATE_NO_WINDOW. With the breakaway flag alone, the program shares the plugin's hidden console, and
+    CREATE_NO_WINDOW; DETACHED_PROCESS lets it outlive the plugin too, and is tried with the real Python (REAL_PYTHON says why).
+    With the breakaway flag alone, the program shares the plugin's hidden console, and
     ends with it when the group ends while the program is still starting. Here the group ends as soon as the stand-in plugin
     has started the program. The program writes its number, then waits until it is asked, so it is seen running after the
     group's end; it ends by itself after 60 seconds, so that it is never left behind."""
+    python = REAL_PYTHON if flag == "DETACHED_PROCESS" else sys.executable
     for round_ in range(BREAKAWAY_ROUNDS):
         folder = tmp_path / f"round-{round_}"
         folder.mkdir()
@@ -235,7 +258,7 @@ def test_a_program_started_as_the_plugins_guide_says_outlives_a_group_that_ends_
         plugin = platform.processes().start(program(folder, "plugin", f"""
             import subprocess, sys, threading
             flags = subprocess.CREATE_BREAKAWAY_FROM_JOB | subprocess.{flag}
-            subprocess.Popen([sys.executable, "-c", {waits!r}], creationflags=flags, stdin=subprocess.DEVNULL,
+            subprocess.Popen([{python!r}, "-c", {waits!r}], creationflags=flags, stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             print("started", flush=True)
             threading.Event().wait()  # until its group is ended
@@ -391,7 +414,7 @@ def _outlives_round(tmp_path):
     command = program(tmp_path, "opener", f"""
         import subprocess, sys, threading
         from leafpeek import platform
-        editor = platform.processes().start([sys.executable, "-c", {waits!r}], detached=True)
+        editor = platform.processes().start([{REAL_PYTHON!r}, "-c", {waits!r}], detached=True)
         plain = subprocess.Popen([sys.executable, "-c", {waits!r}])  # in the parent's group, as any program it starts
         open(r"{numbers}", "w", encoding="utf-8").write(f"{{editor.pid}} {{plain.pid}}")
         threading.Event().wait()
@@ -420,7 +443,7 @@ def _outlives_round(tmp_path):
 
 
 def test_leafpeek_never_ends_or_asks_to_stop_a_detached_program(tmp_path):
-    child = platform.processes().start(program(tmp_path, "short", "import sys; sys.exit(5)"), detached=True,
+    child = platform.processes().start(program(tmp_path, "short", "import sys; sys.exit(5)", REAL_PYTHON), detached=True,
                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     for asked in (child.end_all, child.ask_to_stop):
         with pytest.raises(ValueError, match="does not end a program it started for the player"):
@@ -448,7 +471,7 @@ def test_a_command_as_one_string_is_refused_on_posix():
 
 @WINDOWS_ONLY
 def test_on_windows_a_command_as_one_string_is_given_to_the_program_as_written(tmp_path):
-    child = platform.processes().start(f'"{sys.executable}" -c "import sys; print(sys.argv[1:]); sys.exit(7)" /select,"a b"',
+    child = platform.processes().start(f'"{REAL_PYTHON}" -c "import sys; print(sys.argv[1:]); sys.exit(7)" /select,"a b"',
                                        stdout=subprocess.PIPE, detached=True)
     assert child.wait(15) == 7
     assert child.stdout.read().decode().strip() == "['/select,a b']"  # quotes read by the program itself, not added again
