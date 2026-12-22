@@ -3,11 +3,23 @@
 from __future__ import annotations
 
 import json
+import logging
+import platform
+import re
 import time
+from pathlib import Path
 
+import cv2
+import numpy as np
 import pytest
 
+import leafpeek
+import waiting
+from leafpeek.engine.inputs import PushInput
+from leafpeek.host import logs
 from leafpeek.host.hide import Hide
+from leafpeek.host.host import Host
+from system_help import unwritable
 
 UNIX = Hide([("/data/accounts/17", "<folder>"), ("/data/accounts/17/home", "~"), ("/srv/my plugins", "<plugins>"), ("/srv/o'neil", "<plugins 2>"),
              ("/opt/v/lib/python3.14/site-packages/leafpeek", "leafpeek"), ("/opt/v/lib/python3.14/site-packages", "<python>"),
@@ -139,3 +151,122 @@ def test_the_time_stays_in_proportion_to_the_text(piece):
     short = min(seconds(100_000) for _ in range(3))
     long = min(seconds(200_000) for _ in range(3))
     assert long < 2 and long < max(3.5 * short, 0.05)
+
+
+# A host that hides, and one that does not.
+
+TIME = r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} [+-]\d{4}"
+TELLS = """
+import sys
+from leafpeek.plugin import Plugin, Row
+plugin, problems = Plugin(), []
+plugin.on("problem")(lambda event: problems.append(event.data["text"]))
+plugin.data(lambda: {"problems": problems})
+print("mine: " + __file__ + " and '/opt/other/x'", file=sys.stderr, flush=True)
+plugin.draw(lambda state: [Row("here")])
+plugin.run()
+"""
+
+
+def make_plugin(folder, name, program="", title=None, command="[python, main.py]", more=""):
+    place = folder / name
+    place.mkdir(parents=True)
+    (place / "plugin.yaml").write_text(f"title: {json.dumps(title or name)}\ncommand: {command}\n{more}", encoding="utf-8")
+    (place / "main.py").write_text(program, encoding="utf-8")
+    return place
+
+
+def core_log(host):
+    return (host.logs / "core.log").read_text(encoding="utf-8")
+
+
+def test_the_first_line_of_a_hiding_host_s_log_says_nothing_of_the_computer_and_standard_error_has_all(tmp_path, capfd):
+    """C15 in part."""
+    host = Host(PushInput(), tmp_path / "player", [tmp_path / "more"], hide_computer=True)
+    host.start()
+    host.stop()
+    found = core_log(host).splitlines()
+    assert re.fullmatch(rf"{TIME} INFO host\.host: LeafPeek {re.escape(leafpeek.__version__)} started", found[0])
+    assert not any("settings in" in line for line in found) and str(tmp_path) not in core_log(host)
+    told = capfd.readouterr().err
+    assert logs.started_line() in told and platform.python_version() in told
+    assert f"settings in {tmp_path / 'player' / 'settings'}, data in {tmp_path / 'player'}" in told
+    assert f"<folder> is {tmp_path / 'player'}" in told and f"<plugins> is {tmp_path / 'more'}" in told
+
+
+def test_a_host_that_does_not_hide_writes_the_two_lines_it_writes_today(tmp_path, capfd):
+    """C19: `leafpeek run`, `browser-app` and `overlay`."""
+    host = Host(PushInput(), tmp_path / "player")
+    host.start()
+    logging.getLogger("leafpeek").warning("in '/opt/other/x' and %s", tmp_path)
+    host.stop()
+    found = core_log(host).splitlines()
+    assert found[0].endswith(logs.started_line()) and found[1].endswith(Host.where(tmp_path / "player" / "settings", tmp_path / "player"))
+    assert any(line.endswith(f"in '/opt/other/x' and {logs._home_as_tilde(str(tmp_path))}") for line in found)
+    assert "started, with" not in capfd.readouterr().err
+
+
+def test_the_engine_s_errors_are_cleaned_for_the_player_and_whole_for_the_operator(tmp_path, capfd):
+    """C17: in the log's traceback, the view's notice, and the event that a plugin such as the Debugger draws. A plugin's own lines keep their words."""
+    make_plugin(tmp_path / "more", "tells", TELLS, more="events: [problem]\n")
+    frames = PushInput()
+    host = Host(frames, tmp_path / "player", [tmp_path / "more"], hide_computer=True)
+    raised = [lambda: cv2.cvtColor(np.empty((0, 0, 3), np.uint8), cv2.COLOR_BGR2GRAY), lambda: open("/srv/a b/c.bin")]
+
+    def process(seen):
+        raised[0]()
+
+    host.engine.process = process
+    host.start()
+    try:
+        def problems():
+            return next(p["data"] for p in host.view()["plugins"] if p["name"] == "tells") or {"problems": []}
+
+        frames.submit(np.zeros((20, 20, 3), np.uint8))
+        waiting.until(lambda: len(problems()["problems"]) == 1 and "color" in host.view()["notice"], 20, "the plugin did not get the first problem; a view has no event")
+        first = host.view()["notice"]
+        raised.pop(0)
+        frames.submit(np.zeros((20, 20, 3), np.uint8))
+        waiting.until(lambda: len(problems()["problems"]) == 2 and "c.bin" in host.view()["notice"], 20, "the plugin did not get the second problem; a view has no event")
+        second, told = host.view()["notice"], problems()["problems"]
+    finally:
+        host.stop()
+    assert "OpenCV …/color" in first and cv2.__version__ not in first and "'…/c.bin'" in second
+    assert told == [first, second]
+    log = core_log(host)
+    assert 'File "leafpeek/engine/loop.py"' in log and "'…/c.bin'" in log and "/srv/a b" not in log and "OpenCV(" not in log and str(tmp_path) not in log
+    everything = capfd.readouterr().err
+    assert "/srv/a b/c.bin" in everything and f"OpenCV({cv2.__version__}" in everything and str(Path(leafpeek.__file__).parent / "engine" / "loop.py") in everything
+    own = (host.logs / "plugins" / "tells.log").read_text(encoding="utf-8")
+    assert re.search(r"\| mine: <plugins>[\\/]tells[\\/]main\.py and '/opt/other/x'", own)
+
+
+def test_a_cleaned_traceback_is_never_what_standard_error_prints(tmp_path):
+    """Python keeps a traceback's text in the record, for the next handler: whichever comes first, each writes its own."""
+    try:
+        open("/srv/a b/c.bin")
+    except OSError as error:
+        record = logging.LogRecord("leafpeek", logging.ERROR, __file__, 1, "failed", None, (type(error), error, error.__traceback__))
+    cleaned, whole = logs.Lines(hide=Hide([])), logging.Formatter()
+    assert "/srv/a b" not in cleaned.format(record) and "/srv/a b/c.bin" in whole.format(record) and "/srv/a b" not in cleaned.format(record)
+
+
+def test_a_path_across_the_end_of_a_long_line_is_shortened_before_the_cut():
+    """C18: no half of a path is left."""
+    text = "x" * (logs.LONGEST - 12) + " '/opt/operator name/bin/prog'"
+    line = logs.Lines(hide=Hide([])).format(logging.LogRecord("leafpeek", logging.INFO, __file__, 1, text, None, None))
+    assert "/opt" not in line and "operator" not in line
+
+
+def test_a_settings_file_s_error_is_cleaned_in_the_view(tmp_path):
+    settings = tmp_path / "player" / "settings"
+    settings.mkdir(parents=True)
+    with unwritable(settings):
+        host = Host(PushInput(), tmp_path / "player", hide_computer=True)
+        host.start()
+        try:
+            notice = host.view()["notice"]
+        finally:
+            host.stop()
+    assert "could not be saved" in notice and str(tmp_path) not in notice and str(tmp_path.resolve()) not in notice
+    assert "<folder>" in notice

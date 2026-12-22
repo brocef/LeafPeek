@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import leafpeek
+from leafpeek.host.hide import Hide
 from leafpeek.host.settings import core_setting
 
 log = logging.getLogger("leafpeek")
@@ -58,8 +59,11 @@ def stamp(created: float) -> str:
     return f"{when:%Y-%m-%d %H:%M:%S}.{when.microsecond // 1000:03d} {when:%z}"
 
 
-def started_line(what: str = "LeafPeek") -> str:
-    """The first line of a run: LeafPeek's version, Python's, and the operating system's, as `system_details()` describes it."""
+def started_line(what: str = "LeafPeek", short: bool = False) -> str:
+    """The first line of a run: LeafPeek's version, Python's, and the operating system's, as `system_details()` describes it. `short`,
+    for a player who is not at this computer: LeafPeek's version only."""
+    if short:
+        return f"{what} {leafpeek.__version__} started"
     from leafpeek import platform as platforms  # LeafPeek's, not Python's module of the same name
 
     python = ".".join(map(str, sys.version_info[:3]))
@@ -68,19 +72,25 @@ def started_line(what: str = "LeafPeek") -> str:
 
 class Lines(logging.Formatter):
     """`2026-12-08 14:03:12.345 -0500 WARNING engine.loop: what happened`, then any traceback on the lines after it. The part is the
-    file under `leafpeek/` that wrote the line. With `plain` (a plugin's log), only the time and the text."""
+    file under `leafpeek/` that wrote the line. With `plain` (a plugin's log), only the time and the text. With `hide`,
+    what a player may not see of this computer is left out; the record itself stays as it was, for standard error."""
 
-    def __init__(self, plain: bool = False) -> None:
+    def __init__(self, plain: bool = False, hide: Hide | None = None) -> None:
         super().__init__()
-        self.plain = plain
+        self.plain, self.hide = plain, hide
 
     def format(self, record: logging.LogRecord) -> str:
-        text = " ".join(record.getMessage().splitlines())
+        text = record.getMessage()
+        if self.hide is not None:  # before the cut, so that no half of a path is left
+            text = self.hide(text, theirs=getattr(record, "theirs", False))
+        text = " ".join(text.splitlines())
         if len(text) > LONGEST:
             text = text[:LONGEST] + " … (cut)"
         if not self.plain:
             text = f"{record.levelname} {self._part(record)}: {text}"
         text = f"{stamp(record.created)} {text}"
+        if self.hide is not None:
+            return text + self._hidden_trace(record)
         if record.exc_info and not record.exc_text:
             record.exc_text = self.formatException(record.exc_info)
         if record.exc_text:
@@ -89,15 +99,23 @@ class Lines(logging.Formatter):
             text += "\n" + self.formatStack(record.stack_info)
         return _home_as_tilde(text)
 
+    def _hidden_trace(self, record: logging.LogRecord) -> str:
+        """The traceback, cleaned. It is never kept in the record: Python's formatters reuse what is there, and standard error's must be whole."""
+        trace = record.exc_text or (self.formatException(record.exc_info) if record.exc_info else "")
+        stack = self.formatStack(record.stack_info) if record.stack_info else ""
+        return "".join("\n" + self.hide(part) for part in (trace, stack) if part)
+
     @staticmethod
     def _part(record: logging.LogRecord) -> str:
         path = Path(record.pathname)
         return ".".join(path.relative_to(PACKAGE).with_suffix("").parts) if path.is_relative_to(PACKAGE) else record.module
 
 
-def line(text: str) -> logging.LogRecord:
-    """A line for a plugin's log, which writes it after the time as it is."""
-    return logging.LogRecord("leafpeek.plugin", logging.INFO, __file__, 0, text, None, None)
+def line(text: str, theirs: bool = False) -> logging.LogRecord:
+    """A line for a plugin's log, which writes it after the time as it is. `theirs`: the plugin wrote it, not LeafPeek."""
+    record = logging.LogRecord("leafpeek.plugin", logging.INFO, __file__, 0, text, None, None)
+    record.theirs = theirs
+    return record
 
 
 class LogFile(logging.handlers.RotatingFileHandler):
@@ -108,10 +126,10 @@ class LogFile(logging.handlers.RotatingFileHandler):
     once, on standard error and in the core's log, and the lines are dropped; opening is tried again at most once a minute.
     Once closed it writes nothing more and never opens its file again, so a thread that outlives what it was writing for cannot."""
 
-    def __init__(self, path: Path, file_kb: int, files_kept: int, plain: bool = False, group: Path | None = None) -> None:
-        """`group` is the logs folder it is in: a failure is said once for all the logs of one folder."""
+    def __init__(self, path: Path, file_kb: int, files_kept: int, plain: bool = False, group: Path | None = None, hide: Hide | None = None) -> None:
+        """`group` is the logs folder it is in: a failure is said once for all the logs of one folder. `hide` cleans each line (Lines)."""
         super().__init__(path, maxBytes=file_kb * 1024, backupCount=files_kept, encoding="utf-8", errors="replace", delay=True)
-        self.setFormatter(Lines(plain))
+        self.setFormatter(Lines(plain, hide))
         self.path = Path(path)
         self.group = group or self.path.parent
         self.clock: Callable[[], float] = time.monotonic

@@ -22,6 +22,7 @@ import leafpeek
 from leafpeek import platform
 from leafpeek.engine.state import Event
 from leafpeek.host import logs
+from leafpeek.host.hide import Hide
 from leafpeek.host.logs import LogFile
 from leafpeek.host.logs import sizes as logs_of  # `logs` is also the name of Plugins' folder of logs
 from leafpeek.host.settings import ADDED, excerpt
@@ -475,7 +476,7 @@ class _Process:
                 text = chunk.decode("utf-8", errors="replace").rstrip("\r\n")
                 with self._quiet_lock:
                     if not self._quiet and self._log is not None:
-                        self._log.handle(logs.line(f"| {text}"))
+                        self._log.handle(logs.line(f"| {text}", theirs=True))
         except (OSError, ValueError):
             pass
         finally:
@@ -540,11 +541,12 @@ class Running:
     when the plugin is turned off, at every crash, also when no program ever ran, and when LeafPeek stops (design section 7.6)."""
 
     def __init__(self, manifest: Manifest, data_folder: Path, subscribe: Callable[[Iterable[str]], Subscription],
-                 settings: Callable[[], Mapping[str, Any]] = dict, log_file: logs.LogFile | None = None, collector: Any = None) -> None:
-        """`settings` gives its current settings, with `started` and `shown`. `log_file` is its log, shared by every run, so that
+                 settings: Callable[[], Mapping[str, Any]] = dict, log_file: logs.LogFile | None = None, collector: Any = None,
+                 hide: Hide | None = None) -> None:
+        """`hide` cleans the text of a `problem` event, which a plugin may show to a player who is not at this computer. `settings` gives its current settings, with `started` and `shown`. `log_file` is its log, shared by every run, so that
         what each run writes and LeafPeek's own lines go through one lock. `collector` (leafpeek.host.collecting.TaskCollector) does
         what a plugin allowed to collect asks; every other plugin's requests are dropped."""
-        self._collector = collector
+        self._collector, self._hide = collector, hide
         self._refused = False  # the core's log has said that this plugin may not collect
         self._settings = settings
         self._log = log_file
@@ -717,7 +719,10 @@ class Running:
             if event.kind == "subscription_closed":
                 self.crashed(now, "is too slow for its events", "was too slow for its events")
                 return
-            self._process.send({"type": "event", "event": {k: plain(getattr(event, k)) for k in ("kind", "stint", "time", "sequence", "data")}})
+            message = {k: plain(getattr(event, k)) for k in ("kind", "stint", "time", "sequence", "data")}
+            if self._hide is not None and event.kind == "problem":
+                message["data"]["text"] = self._hide(message["data"]["text"])  # an error of the engine, with paths of this computer
+            self._process.send({"type": "event", "event": message})
         self._process.stepped(now)
         self._process.send_state(state)
 
@@ -766,13 +771,13 @@ class Running:
 class Plugins:
     def __init__(self, manifests: Iterable[Manifest], data_folder: Path, subscribe: Callable[[Iterable[str]], Any],
                  settings: Callable[[str], Mapping[str, Any]] = lambda name: {}, *, logs: Path | None = None,
-                 sizes: tuple[int, int] | None = None, collector: Any = None) -> None:
-        """`collector` does what a plugin allowed to collect asks (Running). `subscribe` is the engine's. `settings` gives a plugin's current settings, by its name. `logs` is the folder of the plugins'
+                 sizes: tuple[int, int] | None = None, collector: Any = None, hide: Hide | None = None) -> None:
+        """`hide` cleans the logs and the `problem` events (Running). `collector` does what a plugin allowed to collect asks (Running). `subscribe` is the engine's. `settings` gives a plugin's current settings, by its name. `logs` is the folder of the plugins'
         logs, `<name>.log` each, of `sizes` (`log_file_kb` and `log_files_kept`); without it, what they write is read and dropped."""
         kb, kept = sizes or logs_of({})
         self.all = [Running(m, data_folder / m.name, subscribe, lambda name=m.name: settings(name),
-                            LogFile(logs / f"{m.name}.log", kb, kept, plain=True, group=logs.parent) if logs is not None else None,
-                            collector) for m in manifests]
+                            LogFile(logs / f"{m.name}.log", kb, kept, plain=True, group=logs.parent, hide=hide) if logs is not None else None,
+                            collector, hide) for m in manifests]
         self._closed = False
 
     def step(self, now: float, state: Mapping[str, Any]) -> None:
