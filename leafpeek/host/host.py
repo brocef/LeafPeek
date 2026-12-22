@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import logging
+import os
 import queue
 import sys
 import threading
@@ -118,6 +119,8 @@ class Host:
         self._checking, self._begin_lock = checking, threading.Lock()
         self._by_name = {p.manifest.name: p for p in self._plugins.all}
         self._events = self.engine.subscribe(("problem", "capture_resumed", "game_window_found", "game_window_lost"))
+        self._unread: dict[str, str] = {}  # why each plugin's page could not be found or read, as the log last said it
+        self._unread_lock = threading.Lock()  # the views and a request for a page come from different threads
         self._notice, self._scale = "", 1
         self._seen: tuple[Any, int] | None = None  # the game's picture's size and scale, as the log last said them
         self._messages: queue.SimpleQueue[Any] = queue.SimpleQueue()
@@ -131,7 +134,8 @@ class Host:
         that folder gave no plugin."""
         if any(m.folder.parent == development for m in manifests):
             return [dataclasses.replace(m, collects=True) if collecting and m.folder.parent == development else m for m in manifests]
-        own = sorted(p for p in development.iterdir() if (p / "plugin.yaml").exists()) if development.is_dir() else []
+        # `os.path.exists` is False on every Python for a folder that cannot be opened, where 3.13's `Path.exists` raises; `find` said why.
+        own = sorted(p for p in development.iterdir() if os.path.exists(p / "plugin.yaml")) if development.is_dir() else []
         first = {m.name: m for m in manifests}
         for path in own:
             if path.name in first:
@@ -287,7 +291,7 @@ class Host:
         values = self._values[name]
         return {"name": name, "title": plugin.manifest.title, "short_title": plugin.manifest.short_title, "on": plugin.on,
                 "problem": self.for_player(plugin.shown_problem), "started": values["started"], "shown": values["shown"], "settings": dict(values),
-                "own_page": self.page(name) != PANEL, **plugin.drawing.to_json()}
+                "own_page": self._has_own_page(name), **plugin.drawing.to_json()}
 
     def _declarations(self) -> dict[str, list[dict[str, Any]]]:
         """Every setting this host takes from a display, for the core and each plugin in the order of the view's plugins, so that a
@@ -357,9 +361,39 @@ class Host:
         return isinstance(plugin, str) and plugin in self._by_name
 
     def page(self, plugin: str) -> Path:
-        """The HTML file that shows a plugin: its own, or the one for every plugin."""
+        """The HTML file that shows a plugin: its own, or the one for every plugin. When it cannot find out whether the plugin has its own
+        (its `web` folder cannot be opened, say), the operator is told and the `OSError` is raised, for the caller to answer."""
         own = self._by_name[plugin].manifest.folder / "web" / "index.html"
-        return own if own.exists() else PANEL
+        try:
+            own.stat()  # not `exists`: for such a folder Python 3.13's raises, and 3.14's says False and hides why
+        except (FileNotFoundError, NotADirectoryError):
+            return PANEL
+        except OSError as error:
+            self.page_unread(plugin, error)
+            raise
+        return own
+
+    def _has_own_page(self, plugin: str) -> bool:
+        """For the view: False also when it cannot be found out, so that one plugin's folder does not stop the views."""
+        try:
+            return self.page(plugin) != PANEL
+        except OSError:
+            return False
+
+    def page_unread(self, plugin: str, error: Exception, page: Path | None = None) -> None:
+        """Tells the operator why a plugin's page could not be found or read: once until the reason changes, since every view and every
+        display asks again. `page` is the file, once it was found. From any thread."""
+        why = f"{type(error).__name__}: {error}"
+        with self._unread_lock:
+            if self._unread.get(plugin) == why:
+                return
+            self._unread[plugin] = why
+        log.warning("the page of the plugin %s%s cannot be read: %s", plugin, "" if page is None else f", {page},", why)
+
+    def page_read(self, plugin: str) -> None:
+        """The page was read, so the next failure is told again. Finding it is not enough: a page can be found and still not be readable."""
+        with self._unread_lock:
+            self._unread.pop(plugin, None)
 
     def _run(self) -> None:
         while not self._stopped.is_set():

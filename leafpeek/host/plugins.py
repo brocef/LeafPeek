@@ -120,16 +120,20 @@ def _words(value: Any) -> bool:
 
 
 def find(folders: Iterable[Path]) -> list[Manifest]:
-    """The plugins in these folders. One with a wrong plugin.yaml is left out, and the log says why."""
+    """The plugins in these folders. One with a wrong plugin.yaml, or one that cannot be read, is left out, and the log says why. A
+    folder without a plugin.yaml is no plugin. That is learned by reading it: asking first raises on Python 3.13 when the folder
+    cannot be opened, and on 3.14 hides it."""
     found: dict[str, Manifest] = {}
-    for path in (p for folder in folders if folder.is_dir() for p in sorted(folder.iterdir()) if (p / "plugin.yaml").exists()):
-        if path.name == CORE:
-            log.error("the plugin in %s is not started: `%s` names the core's settings", path, CORE)
-            continue
+    for path in (p for folder in folders if folder.is_dir() for p in sorted(folder.iterdir())):
         try:
             manifest = Manifest.read(path)
+        except (FileNotFoundError, NotADirectoryError):
+            continue
         except Exception as error:
             log.error("the plugin in %s cannot be used: %s: %s", path, type(error).__name__, error)
+            continue
+        if path.name == CORE:
+            log.error("the plugin in %s is not started: `%s` names the core's settings", path, CORE)
             continue
         for kind in sorted(set(manifest.events) & RENAMED.keys()):
             log.warning("the plugin in %s asks for %s, which is now called %s", path, kind, RENAMED[kind])

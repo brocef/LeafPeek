@@ -18,6 +18,7 @@ import pytest
 import waiting
 from test_host_process import Running, buttons, end, start
 from test_status_bar import frame_with
+from unopenable import close_folder
 
 import leafpeek
 from leafpeek.engine.inputs import PushInput
@@ -188,6 +189,45 @@ def test_whatever_goes_wrong_with_a_page_is_answered_and_told_to_the_operator_on
         assert not caplog.records  # a wrong name is not the operator's concern
     finally:
         talking.host._plugins.close()
+
+
+@pytest.fixture
+def own(tmp_path):
+    """A host in a process with the plugin `own`, which has a page of its own; gives it and the page."""
+    page = tmp_path / "more" / "own" / "web" / "index.html"
+    page.parent.mkdir(parents=True)
+    page.write_text("<p>here", encoding="utf-8")
+    (tmp_path / "more" / "own" / "plugin.yaml").write_text("title: Own\ncommand: [python, main.py]\n", encoding="utf-8")
+    talking = Talking(tmp_path, plugins=[tmp_path / "more"], hide_computer=True)
+    yield talking, page
+    talking.host._plugins.close()
+
+
+def _own_page(talking):
+    return next(p["own_page"] for p in talking.host.view()["plugins"] if p["name"] == "own")
+
+
+@pytest.mark.parametrize("first", ["the view", "the page"])
+def test_a_web_folder_that_cannot_be_opened_is_told_once_by_the_views_and_the_page_together(own, monkeypatch, caplog, first):
+    talking, page = own
+    close_folder(monkeypatch, page.parent)
+    if first == "the view":
+        assert _own_page(talking) is False
+    for _ in range(3):
+        (_, answer), = talking.say(b"G", {"plugin": "own", "id": 1})
+        assert answer["problem"].startswith("there is no such page: ") and "html" not in answer
+        assert _own_page(talking) is False
+    (told,) = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert "PermissionError: " in told and str(page) in told
+
+
+def test_views_between_do_not_make_a_page_that_is_found_but_not_read_be_told_again(own, caplog):
+    talking, page = own
+    page.write_bytes(b"\xff")
+    for _ in range(3):
+        assert "problem" in talking.say(b"G", {"plugin": "own", "id": 1})[0][1]
+        assert _own_page(talking) is True
+    assert len([r for r in caplog.records if r.levelname == "WARNING"]) == 1
 
 
 LARGEST = 64 * 1024 * 1024 - 2000  # bytes of content in the largest message, less a little: the answer to a `G` says the name back
