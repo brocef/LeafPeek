@@ -25,8 +25,20 @@ at 2560 × 1440, five pictures of each kind, load 9 to 11:
 ## Goals
 
 1. An NPC shop that stays open is read in at most 110 ms in the browser on this Mac, so that a computer 3.5 times slower reads two a second.
-2. The other kinds take at least a quarter less.
+2. Over real sequences in the browser on this Mac, at the 95th percentile (the time that 95 of 100 pictures stay under):
+   - a picture with a player shop takes at most half the old time;
+   - a picture with a description takes at least 40% less;
+   - the inventory and the status bar alone take at least a quarter less, as was planned for all kinds.
 3. Every value, reason, area and event stays as it is.
+
+**Why goal 2 was raised for two kinds** (2026-12-22, by the team lead). With the browser's processor slowed 4 times on Windows, two pictures a second need each picture under 500 ms. The old code took:
+
+| Screen | Median | 95th percentile |
+|---|---|---|
+| Player shop | 631 ms | 1,086 ms |
+| Description | 751 ms | 829 ms |
+
+A quarter less would leave both too slow. If the raised goal cannot be reached with exact answers, the work stops where a further step gains under 2 ms, and the round says by how much it is missed.
 
 ## Non-goals
 
@@ -45,7 +57,9 @@ kept with *all the bytes* it was given, and it is asked again only for other byt
 - **One place for the check:** `leafpeek/engine/kept.py`, with the mark `@kept(most=...)`. A new reader or step without the mark is never skipped, so it is right without thinking of it.
 - **A marked step cannot cheat.** While it runs, `_frame()` raises an error, so it cannot take anything of the picture that is not in its key. Arrays it gives back are read-only.
 - **The engine owns the memory** and hands it to `analyse(..., kept=...)`. Without one, nothing is kept: tests, tools and `analyse` alone work as today. A restart begins empty, and two engines share nothing.
-- **Bounded.** Each step keeps its latest `most` answers; all together at most about 10 MB for one engine.
+- **Bounded in bytes.** All steps together, the hand's search among them, hold at most 10 MB (10,000,000 bytes) for one engine, keys and answers counted together. Before an answer
+  is added that would pass the limit, those asked for longest ago leave. A step also keeps no more than its latest `most` answers, so that one step cannot fill the memory. A page in
+  Edge was seen to grow from 273 to 327 MB in 7 minutes, so whatever keeps answers needs a firm limit with a test.
 
 | What needed care | How it is settled |
 |---|---|
@@ -73,7 +87,7 @@ gain messages (cheap), descriptions (their see-through ground changes; their tex
 2. The same for whole recordings in their order: every kept picture of `sweatbottom-shop`, `auto-session-20261204-105026`, `gameplay-2026-12-03` and the 400 player shop pictures.
 3. The same with one memory across jumps, each picture twice, reversed and shuffled order, and changes of a single pixel in rows, slots and their frames.
 4. A test shows that a marked step which asks for the picture fails, that no memory is used without an engine, that two engines share none, and that the bound holds.
-5. Times old and new, in pairs side by side with the load, by kind of screen, desktop and browser. Goals 1 and 2 are met, or the round says by how much not.
+5. Times old and new, in pairs side by side with the load, by kind of screen, desktop and browser, over real sequences. The memory's size is measured too. Goals 1 and 2 are met, or the round says by how much not.
 6. The tests of every module touched, their timing tests, `check-rules` and `tcw validate` pass. Each change that gains under 2 ms in the browser on every kind of screen is left out.
 
 ## Risks
