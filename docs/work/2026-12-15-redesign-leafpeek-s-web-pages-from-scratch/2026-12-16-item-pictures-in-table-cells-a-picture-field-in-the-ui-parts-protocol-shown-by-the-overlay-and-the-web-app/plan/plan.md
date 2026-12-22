@@ -1,131 +1,137 @@
-# Plan: item icons beside names in tables
+# Plan: item icons, fetched when first shown
 
-Build on `main` after `part-tone` is merged (spec, "Other work it meets"). The tests pass after each step. Steps 1 to 5 are the web
-page and can be merged alone; 6 to 8 are the overlay; 7 is the one for the owner's review.
+**Order.** Steps 1 to 5 and 8 touch nothing that `part-tone` changes, so they can be built now. Steps 6, 7, 9 and 10 wait until it is merged: it changes
+`Table.tsx`, `styles.css`, the built app and `overlay_layout.py`. Steps 1 to 7 are the web page and are merged together, since the setting means nothing before
+step 6. Steps 8 to 10 are the overlay.
 
-## Before step 1: the owner's yes
+**Where the code comes from.** Branch `item-pictures` holds steps 1 to 3 of the earlier plan. Take files with `git show item-pictures:<path>`; never merge or
+cherry-pick commit fdc5ef1d, which holds `item-icons.zip`.
 
-Step 1 commits Nexon's artwork for good. Do not commit `item-icons.zip` before the owner has said yes to shipping it.
+| From `item-pictures` | |
+|---|---|
+| Stays | `item` in `host/ui_parts.py` and the kit, with their tests and shared cases; the term `item-icon` |
+| Changes | `tables/icons.py` (only `find`, from the small table); `leafpeek tables icons` (writes that table); the page's address; the documents |
+| Goes | `item-icons.zip`, `Pack`, `webp`, everything that writes WebP, `tables/*.zip` in `pyproject.toml` |
 
-## 1. The packed file and its command
+`web-controls` also changes `web_page.py`, `run.py`, `browser_app.py`, `settings.yaml` and `Settings.tsx`. Whichever is merged second builds the app again.
 
-- **New** `leafpeek/tools/item_icons.py`: copies the repository's folder with Git (shallow, partial, only `data/current/images/items`)
-  into a temporary folder, or reads `--from`; checks each picture; clears the colour of fully see-through pixels; writes lossless WebP
-  with `cv2`; packs with `zipfile` (stored, fixed dates, sorted by name), beside its place first and then moved in.
-- **Change** `leafpeek/tools/tables.py`: the action `icons`; the module's text and `ABOUT` say that the CC BY credit is not for icons.
-- **New** `leafpeek/tables/icons.py`: `find(item: int | str) -> int | None` (the spec's table "Which picture"; a name through
-  `items.all_named`, since `items.named` gives nothing for a name in two categories), `webp(item_id) -> bytes | None`, `pixels(item_id)` (decoded, kept with a bounded cache). It opens the
-  file on first use.
-- **New** `leafpeek/tables/item-icons.zip`, from one run of the command.
-- **Change** `pyproject.toml`: `tables/*.zip` in the package's data (not a dependency).
-- **New** `tests/test_item_icons.py`, with small generated pictures for the command and the real file for coverage.
+## 1. Tests cannot reach the internet
 
-Done when criteria 1 and 2 pass, and a wheel built from the tree holds the zip.
+- **Change** `tests/conftest.py`: `_audit` refuses `socket.getaddrinfo` and `socket.connect` for any address but this computer's own (UDP `connect` allowed);
+  `pytest_configure` sets `https_proxy` and `HTTPS_PROXY` to `http://127.0.0.1:9` for programs the tests start.
+- **Change** `tests/test_conftest.py`.
 
-## 2. The host's check, the view and the kit
+Done when criterion 14 passes. First, since every later step relies on it.
 
-- **Change** `leafpeek/host/ui_parts.py`: `item` in `VALUE_FIELDS`; the checks in `check_value`, which is told whether it checks a
-  table's cell; `check_panel` replaces each `item` by `icons.find`'s ID or leaves it out, in new objects, so what the plugin sent is not
-  changed; `read_value` gives `item` only for a whole number from 1.
-- **Change** `leafpeek/ui_parts.py`: `Cell(item=…)`. A `Cell` is made before it is known where it goes, so the kit's `Cell` allows it and
-  `Stat` and `Pairs` refuse it.
-- **Change** `tests/ui_parts/valid.json`, `refused.json`, `display.json`: new cases only. `display.json` gets only the case in which `item` is
-  left out: the web library's reader must pass every case there, and it learns `item` in step 4. Until then the case in which it is
-  given is in `tests/test_ui_parts_display.py`.
-- **Change** `tests/test_ui_parts_host.py`, `tests/test_ui_parts_display.py`, `tests/test_ui_parts_kit.py`.
+## 2. Shared names
 
-Done when criteria 3, 4 and the Python half of 5 pass.
+- **New** `leafpeek/tables/icons.py`: `find(item: int | str) -> int | None`.
+- **New** `leafpeek/tools/item_icons.py`: clones the repository without file contents (`--depth 1 --filter=blob:none --no-checkout`), reads `git ls-tree`, compares
+  hashes, writes the table beside its place and moves it in. `--from FOLDER` reads a copy already there.
+- **Change** `leafpeek/tools/tables.py` (the action `icons`; its text on fetching), `leafpeek/own_tree.py`, `tests/test_own_tree.py`.
+- **New** `leafpeek/tables/shared-icons.json`, from one run; `tests/test_item_icons.py`.
 
-## 3. The page's address for icons
+`pyproject.toml` already ships `tables/*.json`. Done when criterion 4 passes and the table has 56 names (for the repository of 2026-12-17).
 
-- **Change** `leafpeek/host/web_page.py`: `/item-icons/<digits>.webp`, matched on the path as sent; `Cache-Control: max-age=86400`.
-- **Change** `tests/test_web_page.py`.
+## 3. The host's check, the view's `item` and the kit
 
-Done when criteria 7 and 10 (its page half) pass.
+- **Change** `leafpeek/host/ui_parts.py`, `leafpeek/ui_parts.py`: as on `item-pictures`.
+- **Change** `tests/ui_parts/valid.json`, `refused.json`, `display.json`, `tests/test_ui_parts_host.py`, `test_ui_parts_display.py`, `test_ui_parts_kit.py`. The case of a given
+  `item` stays in `test_ui_parts_display.py` until step 6, since the web reader must pass every case in `display.json`.
 
-## 4. The web library
+Done when criteria 2 and 3 and the Python half of 17 pass.
 
-- **Change** `web/library/src/read/types.ts`, `read/values.ts`: `item`, only when there.
-- **New** `web/library/src/parts/ItemIcon.tsx`: the 36-pixel place and, with an ID, the `img` (`alt=""`, `loading="lazy"`).
-- **Change** `parts/Table.tsx` (which columns have an item), `parts/Value.tsx` (the place before the mark, the row's mark too), `styles.css` (sharp pixels,
-  middle alignment only in cells with the place).
-- **Change** `pages/Settings.tsx`: the credit at the foot of LeafPeek's own settings.
-- **Change** `tests/ui_parts/display.json`: the case of a given `item`, moved here from `tests/test_ui_parts_display.py`.
-- **Change** `web/library/test/read.test.ts` (it reads the shared cases), `test/parts/table.test.tsx`, `test/pages/` for the credit.
+## 4. Fetching and keeping
+
+- **New** `leafpeek/host/item_icons.py`, `ItemIcons(folder, …)`: `want(ids)`, `versions(ids)`, `png(id, version)`, `pixels(id)`, `turn(on)`, `close()`. The first three look
+  only in memory. The queue and the pauses use one `Condition`. The clock and the address can be given, for tests.
+- **New** `tests/test_item_icons_fetching.py`, with a server on this computer whose answers the test holds back with events.
+
+Done when criteria 7 to 12 pass. The riskiest step, and still connected to nothing.
+
+## 5. The host, the page's server and the two commands
+
+- **Change** `leafpeek/host/host.py`: the argument `icons`; `icons` in the view, from the IDs each drawing holds (gathered once, when it is checked); the message
+  `icons`; the setting left out without `ItemIcons`, and followed when it changes; `close` in `stop`, without waiting for a download.
+- **Change** `leafpeek/host/plugins.py`: a `Drawing` holds the IDs of its items.
+- **Change** `leafpeek/host/settings.yaml`: `item_icons`.
+- **Change** `leafpeek/host/web_page.py`: `/item-icons/<ID>-<hash>.png`.
+- **Change** `leafpeek/tools/run.py`, `leafpeek/tools/browser_app.py`: make `ItemIcons` on `<data folder>/item-icons`.
+- **Change** `tests/test_host.py`, `test_host_settings.py`, `test_web_page.py`, `test_host_process.py`, `test_run.py`.
+
+Done when criteria 6, 16 and 18, and the Python halves of 5 and 13, pass.
+
+## 6. The web library (after `part-tone`)
+
+- **Change** `web/library/src/read/types.ts`, `values.ts`, `view.ts`: `item` and `icons`.
+- **New** `web/library/src/parts/icons.tsx`: the context with the view's `icons`, which gathers the missing IDs of one drawing into one message, sends each once, and
+  again after the connection was lost.
+- **New** `web/library/src/parts/ItemIcon.tsx`: the place, and the `img` once there is a hash.
+- **Change** `parts/Table.tsx`, `parts/Value.tsx`, `pages/App.tsx` (gives the context), `pages/Settings.tsx` (the credit), `styles.css`, `index.ts`.
+- **Change** `tests/ui_parts/display.json` (the case moved here), `web/library/test/read.test.ts`, `test/view.test.ts`, `test/parts/table.test.tsx`, and the Settings page's test
+  in `test/pages/`.
 - Run `npm test`, then `npm run build:app`, and commit `leafpeek/host/web/app/`.
 
-Done when criterion 6 and the web half of 5 pass, and `tests/test_built_app.py` passes.
+Done when criterion 15 and the web halves of 5, 13 and 17 pass, and `tests/test_built_app.py` passes.
 
-## 5. The test plugin
+## 7. The test plugin
 
-- **New** `tests/plugins/item_table/main.py`, `plugin.yaml`: the rows of the owner's picture, "Leaf" and "Not read" among them, one row
-  that can be clicked.
+- **New** `tests/plugins/item_table/main.py`, `plugin.yaml`: known items, "Leaf", "Not read", a row that can be clicked, and a second table.
 
-Done when the host's test view of it holds the expected IDs, and the page in the Claude browser matches the owner's picture.
+Done when the page in the Claude browser, served by a `leafpeek run` whose icons come from a server on this computer, shows them with no row moving.
 
-**The web page can be merged here.**
+**The web page can be merged here,** with its documents.
 
-## 6. The shape and the layout, not yet drawn
+## 8. The shape and the canvases (can be built now; the canvases are for the owner's review)
 
-- **Change** `leafpeek/overlay.py`: `Picture(x, y, width, height, pixels: bytes, across, down, opacity)`, in `Shape`.
-- **Change** `leafpeek/plugin.py`: a plugin that yields a `Picture` gets the error an unknown shape gets.
-- **Change** `leafpeek/host/overlay_layout.py`: a piece with an icon in `value_pieces`, before the cell's and the row's mark; the place in every cell of a column that has one,
-  counted in `_piece_width` and `_column_widths`; the row's height; `dimmed`. A clickable row's button text gets no extra space.
-- **Change** `tests/test_overlay_layout.py`, `tests/test_overlay.py`.
+1. **Change** `leafpeek/overlay.py` (`Picture`), `leafpeek/plugin.py` (a plugin that yields one gets the error of an unknown shape), `tests/test_overlay.py`.
+2. A commit of its own: `leafpeek/platform/mac/overlay.py`, `tests/test_mac_overlay.py`.
+3. A commit of its own: `leafpeek/platform/win/drawing.py`, `tests/test_win_drawing.py`.
 
-Windows' canvas passes over a shape it does not know (`_drawn`), but the Mac's `_draw` would raise. So this step sends `Picture` shapes
-and keeps their place only when a constant, `DRAWS_PICTURES`, is true. It is false here, and the tests set it.
+Nothing makes a `Picture` yet. Done when criteria 20 and 21 pass and `leafpeek check-rules leafpeek/` exits 0. Name both commits at the top of the report.
 
-Done when criterion 8 passes and today's tests are unchanged.
+## 9. The overlay's layout (after `part-tone` and step 8)
 
-## 7. The canvases (for the owner's review)
+- **Change** `leafpeek/host/overlay_layout.py`: the place in every cell of a column with an item, counted in the widths and the row's height; the icon before the marks.
+- **Change** `leafpeek/host/screen.py`: gives the layout the view's `icons` and the pixels, and sends the missing IDs of the rows laid out, each once.
+- **Change** `leafpeek/tools/run.py` (gives `Screen` the pixels), `leafpeek/devtools/canvas_sample.py` (a generated `Picture`), `tests/test_overlay_layout.py`.
 
-Two commits, touching only `leafpeek/platform/` and tests:
+Done when criterion 19 passes and today's tests are unchanged.
 
-- **Mac:** `leafpeek/platform/mac/overlay.py`: `_picture` and its call in `_draw`; the made image is kept for the same pixels.
-  `tests/test_mac_overlay.py`, through `sample_picture`.
-- **Windows:** `leafpeek/platform/win/drawing.py`: `_picture` (made to size with `cv2.resize`, already a dependency; premultiplied),
-  its call in `_drawn`, its rectangle in `bounds`. `tests/test_win_drawing.py`.
+## 10. Look at it
 
-Done when criterion 9 passes and `leafpeek check-rules leafpeek/` exits 0. Name both commits at the top of the report.
-
-## 8. Turn it on
-
-- **Change** `leafpeek/host/overlay_layout.py`: remove `DRAWS_PICTURES`; `leafpeek/devtools/canvas_sample.py`: a `Picture` on the sheet
-  (a generated one).
-
-Done when the test plugin's card, drawn in memory on the Mac, matches the owner's picture.
+The test plugin's card, drawn in memory on the Mac with generated pictures, beside the owner's picture of 2026-12-22.
 
 ## Documentation Sync
 
-- `docs/plugins.md` [Public-Plugin-API]: `item` in the table of values, the table "Which picture", and a line on older versions.
-- `docs/displays.md` [Public-Display-API]: `item` in the view, its reading, and `/item-icons/<ID>.webp`.
-- `docs/design.md` [Design-Decision]: section 11 (icons shipped, why, the owner's decision of 2026-12-22), 12.5 and 12.8.
-- `docs/game-data.md` [Game-Tables]: the packed file, the command, the credit, and "pictures" out of what is left out.
-- `README.md` [Public-API], [Public-CLI-API]: the credit; `leafpeek tables icons`.
-- `CONTRIBUTING.md` [Development-Workflow], `AGENTS.md` [Agent-Rules]: `tables icons` among the commands that rewrite LeafPeek's files.
-- `docs/look.md`: the icon's two sizes and that they are not in `look.json`, since only tables use them.
-- `docs/release-notes/upcoming/2026-12-16-item-pictures-….md` [User-Visible]: "New" and "For plugin authors".
-- The three capabilities, and the new term `item-icon`.
-- Not fired: `docs/items.md` (learned pictures do not change), `docs/recordings.md`, `docs/compatibility.md` (what LeafPeek reads and
-  where it runs do not change), `examples/`.
+- `docs/design.md` [Design-Decision]: sections 2 and 11 word for word as in the spec; 12.5 (the message, `icons`, `ItemIcons`, the setting); section 18's note on the licence.
+- `README.md` [Public-API], [Public-CLI-API]: "What LeafPeek contacts", the credit, `leafpeek tables icons`, where icons are kept.
+- `docs/displays.md` [Public-Display-API]: `item`, `icons`, the message, the address, and what a server must do.
+- `docs/plugins.md` [Public-Plugin-API]: `item`, and which icon shows.
+- `docs/game-data.md` [Game-Tables]: `shared-icons.json`, its command, the address icons come from, the credit, and line 140.
+- `CONTRIBUTING.md` [Development-Workflow]: `tables icons` among the commands that rewrite LeafPeek's files; tests cannot reach the internet.
+- `AGENTS.md` [Agent-Rules]: the same two lines. The orchestrator or the owner writes them, not the builder.
+- `docs/look.md`: the icon's two sizes, which are not in `look.json`.
+- `docs/release-notes/upcoming/2026-12-16-item-pictures-….md` [User-Visible]: "New", with what OSMS can see, and "For plugin authors".
+- The capabilities and the term in `capabilities.yaml`.
+- `examples/web_page.py`: unchanged. Its `Host` has no icons, and it must still run.
+- Not fired: `docs/items.md`, `docs/recordings.md`, `docs/compatibility.md`.
 
 ## Verification
 
-- The page in the Claude browser and the overlay's sample picture, looked at beside the owner's picture (steps 5 and 8).
+- `git log origin/main..HEAD -- leafpeek/tables/item-icons.zip` prints nothing (criterion 1), checked before each push.
+- A search of the repository for texts that credit OSMS for icons, or put them under CC BY (criterion 22).
+- One real download by `leafpeek run`, at QA and not before.
 - The Windows look on a real screen: the Windows session, before QA.
-- The size of the packed file, and the largest icon's width and height, written in the implementation round.
 
 ## Which step meets which criterion
 
-| Criterion | Step |
-|---|---|
-| 1, 2 | 1 |
-| 3, 4 | 2 |
-| 5 | 2, 4 |
-| 6 | 4 |
-| 7 | 3 |
-| 8 | 6, 8 |
-| 9, 12 | 7 |
-| 10 | 3, 6 |
-| 11 | 1, 4, Documentation Sync |
+| Criterion | Step | Criterion | Step |
+|---|---|---|---|
+| 1 | Verification | 14 | 1 |
+| 2, 3 | 3 | 15 | 6 |
+| 4 | 2 | 16, 18 | 5 |
+| 5, 13 | 5, 6 | 17 | 3, 6 |
+| 6 | 5 | 19 | 9 |
+| 7 to 12 | 4 | 20, 21 | 8 |
+| | | 22 | Documentation Sync |

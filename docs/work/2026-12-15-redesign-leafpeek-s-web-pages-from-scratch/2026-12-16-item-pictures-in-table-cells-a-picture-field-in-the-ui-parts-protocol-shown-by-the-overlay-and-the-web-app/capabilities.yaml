@@ -1,8 +1,9 @@
-new: []
+new:
+  - leafpeek.capabilities/host/item-icons
 changed:
   - leafpeek.capabilities/apps/displays
   - leafpeek.capabilities/apps/overlay
-  - leafpeek.capabilities/game-data/items
+  - leafpeek.capabilities/tools/plugins-web-page
 removed: []
 taxonomy:
   new:

@@ -1,248 +1,309 @@
-# Item icons beside names in tables
+# Item icons beside names in tables, fetched when first shown
 
-The owner decided on 2026-12-22 that tables show an item's name with OSMS Data Explorer's icon beside it, on the web page and on
-the overlay. This replaces the request's "`leafpeek/tables/item-pictures`, CC BY 4.0" (comments of 2026-12-22). The icons are the
-game's artwork, © Nexon; nothing may say that they are under CC BY.
+Tables show an item's name with its icon beside it, on the web page and on the overlay. LeafPeek downloads an icon from OSMS Data
+Explorer when it is first shown and keeps it (the owner's decision of 2026-12-22, after OSMS's maker allowed it; comments of that day).
 
-An **item icon** here is OSMS's picture of an item. An **item picture** (`docs/items.md`) is a slot cut from a recording, used to
-recognise items. This item does not touch those.
+- This replaces the earlier plan, which shipped all icons in one packed file. That file never goes to `main`.
+- The sibling item `2026-12-22-fetch-item-icons-from-osms-when-first-needed-…` **is done here**. It needs no work of its own.
+
+An **item icon** is OSMS's picture of an item. An **item picture** (`docs/items.md`) is a slot cut from a recording, used to recognise
+items. This item does not touch those.
 
 ## Capability changes
 
-- `apps/displays` and `apps/overlay`: a table shows an item's icon beside its name.
-- `game-data/items`: a program can get any item's icon, with no network.
+- New: `host/item-icons`: a player sees icons, fetched when first shown and kept, and can turn them off.
+- Changed: `apps/displays` (the view and the message), `apps/overlay` and `tools/plugins-web-page` (tables show icons).
 - New term: `item-icon`.
 
 ## Problem
 
-A table cell holds text, a number, a price, a time, a button or a small chart (`leafpeek/host/ui_parts.py:57`). There is no way to
-say "this is an item", so no display can put a picture beside it. The Market Analyzer's page as UI parts (the item after this one)
-shows item tables and needs it.
+- A table cell cannot say "this is an item" (`leafpeek/host/ui_parts.py`, `VALUE_FIELDS`), so no display can put a picture beside it. The
+  Market Analyzer's page as UI parts, the item after this one, needs it.
+- LeafPeek may not fetch the icons today: design section 2 says that it "contacts no internet service on its own", and section 11 that it
+  "never fetches anything while running".
 
-## What was measured (2026-12-22)
-
-**The source**
-- OSMS's published `items.json` and `cash_shop.json` give each record an `icon_url`:
-  `https://osmsdataexplorer.com/data/current/images/items/<ID in 8 digits>.png`.
-- Its `robots.txt` forbids no path and sets no content signal. Its API page asks for "a credit to @ohmi, with a link" where the
-  data is used. No request was refused.
-- The site is published from a public GitHub repository, `ohmi69/osms_datamine_dashboard`. Its licence file (MIT for the code) and
-  the data's licence (CC BY 4.0) both say that the game's images are © Nexon and not covered.
-
-**Coverage and size**, from the repository's file listing (exact, no icon fetched for it):
+**Measured, 2026-12-22**
 
 | | |
 |---|---|
-| our items (`items.json`) | 5,386 |
-| of them with an icon under their own ID | 5,386 (all) |
-| size as served | 6,570,336 bytes (6.6 MB) |
-| different pictures among them | 4,912 (6,007,221 bytes) |
+| Items in `items.json`, and those with an icon at OSMS | 5,386, all |
+| Largest icon | 46 pixels wide, 48 high; the largest file as served, 3,646 bytes |
+| All icons written again as PNG | 5.6 MB; 22 MB on a disk that gives each file 4 KB |
+| Names with several IDs | 115; for 56 of them (132 IDs) every ID has the same picture |
+| A missing icon | OSMS answers 404 |
 
-**A sample of 50 icons**, spread over the categories, fetched one a second:
-- all are 8-bit PNG with transparency, 23 to 37 pixels wide and 22 to 35 high; 47 have half-transparent pixels;
-- all 50 are byte for byte the files in the repository's listing;
-- as lossless WebP every visible pixel stays the same, at about 37% of the size. **All 4,912 pictures come to about 2.2 MB**
-  (estimated from the sample). Measured when built: 2,282,134 bytes of pictures, and 2,881,732 with the packed file's own lists. The
-  largest icon is 46 pixels wide and 48 high.
-
-**Shared names.** 115 names belong to several IDs. For 56 of them, all the IDs have the same picture (both Red Potions, and all 14
-names marked `one_item`). For 59 they differ (Leaf, Red Headband).
-
-**Who draws tables today.** No plugin that ships with LeafPeek sends a `table` part. The Market Analyzer's tables are in its own
-`web/index.html`, which the next item deletes.
+**OSMS's ETag** (the mark a server gives a file's version) is the publication's time and the file's size: `"6b242248-3d7"` is
+2026-12-17 17:56:24 and 983 bytes. So it probably changes with every publication, not only with the icon.
 
 ## Goals
 
 1. A plugin names an item on a table cell, and both displays show its icon beside the text.
-2. Every item in LeafPeek's table that OSMS has an icon for has one, offline, from the first start.
-3. A wrong picture is never shown.
-4. The credit is true wherever it is given.
+2. Only icons that a display shows are downloaded, each from one fixed address, by one part of LeafPeek.
+3. Reading, drawing and answering never wait for a download, and nothing on a page moves when an icon arrives.
+4. A wrong picture is never shown.
+5. A player can turn it off, and is told what OSMS can see.
 
 ## Non-goals
 
-- Icons outside tables (pairs, stats, rows, shapes on the game). The field can be allowed there later without breaking a plugin.
-- Pictures of monsters, maps or anything else, and pictures a plugin brings itself.
-- The Market Analyzer's old `web/index.html`: it is about to be deleted.
-- Naming inventory items by their icon (last section).
+- Icons outside tables, and pictures of monsters, maps or anything else.
+- Pictures or addresses that a plugin brings itself.
+- The Market Analyzer's old `web/index.html`, which is about to be deleted.
+- Icons on a LeafPeek server (below: what its own items must do).
+- Naming inventory items by their icon (`2026-12-06-name-every-inventory-item-by-its-picture-…`). With no icons shipped, that item has to
+  find its own way to get them.
 
 ## Design
 
-### Where the icons are kept
-
-**They ship with LeafPeek, in one file that a developer's command writes.** The two ways compared:
-
-| | Shipped (chosen) | Fetched by each player's LeafPeek |
-|---|---|---|
-| Repository and package | 2.9 MB more, 2.3 MB of it once Git has compressed it (the repository's pack is 17.9 MB, the package's files 3.8 MB) | nothing |
-| Offline | works | no icon until fetched |
-| A server with many users | reads its own file | the server, or every browser, asks OSMS |
-| Load on OSMS | one download by a developer after a game patch | every player, for every item seen |
-| What an outside site learns | nothing | which items a player looks at, and when |
-| LeafPeek's rules | fits | against design section 2 ("contacts no internet service on its own") and section 11 ("never fetches anything while running", and no table that grows as things are seen) |
-
-**One packed file, not 4,912 small ones:** small files take a disk block each (about 20 MB on disk) and slow an install. In a trial
-with the sample, a packed file grew in Git by about what was added, not by its whole size again.
-
-`leafpeek/tables/item-icons.zip` holds, uncompressed: one lossless WebP file for each different picture, and `icons.json` with an
-`about` block (source, repository commit, date, credit) and each item ID's picture.
-
-### The command
-
-`leafpeek tables icons` copies the one folder `data/current/images/items` from the public repository with Git (a shallow, partial
-copy), so OSMS's site is not asked at all. `--from FOLDER` reads a folder already there.
-
-- It keeps only the icons of items in `items.json`, and prints the IDs added, removed and changed and the items with no icon.
-- It refuses the whole run, leaving the old file, on a picture it cannot read or one over 128 pixels on a side.
-- It is separate from `tables update`, which stays as it is. Items newer than the pack show no icon until it is run.
-
 ### The protocol
 
-One new optional field on a value: **`item`**, the game's ID (a whole number from 1) or the item's exact name.
+A value in a table's cell gets one optional field, **`item`**: the game's ID (a whole number from 1) or the item's exact name. In the kit:
+`Cell("Red Potion", item="Red Potion")`.
 
-```json
-{"text": "Red Potion", "item": "Red Potion"}
-{"text": "Leaf", "item": 4000011}
-```
-
-In the kit: `Cell("Red Potion", item="Red Potion")`.
-
-- **The host turns it into an ID.** The view holds `"item": 2000000`, or no `item` at all where there is no picture to show. A
-  display therefore needs no table of names.
-- **The host's check** refuses an `item` that is not a whole number from 1 or a text, one outside a table's cell, and one on a value
-  with neither `text` nor `button`. A name counts among the drawing's letters.
-- **An item LeafPeek does not know is not an error.** The text shows without a picture, since the game may be newer than the table.
-- **No file and no address.** An address in the field is only a name that no item has. A plugin cannot make LeafPeek load anything.
-- **Both readers** give `item` only when it is there (as they do for `wrap`) and is a whole number from 1 beside a text or a button, so
-  every present shared case stays as it is.
-
-**Older versions.** An older display drops the field and shows the text. An older LeafPeek refuses the drawing, as it does for every
-new field; a plugin that must run there looks at `plugin.leafpeek_version` (docs/plugins.md says so already).
-
-### Which picture
+- **The host turns it into an ID,** or leaves it out when no picture is certain. A display needs no table of names.
+- **Refused:** an `item` that is neither a whole number from 1 nor a text, one outside a table's cell, and one beside neither a `text` nor
+  a `button`.
+- **An item LeafPeek does not know is no error.** The text shows alone.
+- **No file and no address.** A plugin can only name an item.
 
 | What the plugin sends | What shows |
 |---|---|
-| an ID with an icon | that icon |
+| an ID in `items.json` | that icon |
 | a name of one item | its icon |
-| a name of several IDs that all have the same picture | that picture (under the lowest ID): it is right whichever is meant |
-| a name of several IDs whose pictures differ | the name alone |
-| an ID or name not in the table, or an item with no icon | the name alone |
-| a cell not read (no `item`) | its text alone |
+| a name of several IDs that all have the same picture (both Red Potions) | that picture, under the lowest ID |
+| a name of several IDs whose pictures differ (Leaf), or an unknown ID or name | the name alone |
 
-A shortened name ("Horny Mushroo...") is not completed. A plugin that knows the item sends its ID.
+**The view gets one new key, `icons`:** `{"2000000": "3f9a01bc"}`, for each item in the view whose icon is ready, with the first 8 hex digits
+of the sha256 of the picture. It is `null` when icons are off or this host has none.
+
+**One new display message:** `{"type": "icons", "ids": [2000000, …]}`, 1 to 500 IDs: "I show these and have no icon for them." A host
+without icons takes it and does nothing.
+
+### Shared names
+
+No rule in LeafPeek's tables tells the 56 names: the mark `one_item` covers only 14 of them, and of 97 names whose IDs share a
+sub-category only 48 have one picture. So LeafPeek ships a **small generated table**, `leafpeek/tables/shared-icons.json` (under 5 KB): each
+such name with its IDs.
+
+- `leafpeek tables icons`, run by a developer after `tables update`, makes it. It copies only the file list of OSMS's public
+  repository with Git, and compares the files' hashes. **No picture is downloaded.** (Tried on the copy of 2026-12-22: the hashes give
+  the same 56 names as comparing the pictures.)
+- A name is used only when the table lists every ID that `items.json` has for it. An older table can therefore hide an icon, never show
+  a wrong one.
+
+### Who fetches
+
+**One new object in the host's process, `ItemIcons` (`leafpeek/host/item_icons.py`).** `leafpeek run` and `leafpeek browser-app` make one and
+give it to their `Host`. No plugin, page, overlay or canvas fetches.
+
+1. A display draws a table and finds an `item` whose ID is not in the view's `icons`. It sends the `icons` message once for that ID.
+2. The host passes the IDs to `ItemIcons`, which puts those in `items.json` in a queue and returns at once.
+3. A thread of its own first looks in the folder, then downloads. At most 2 downloads run at once. The threads start with the first ID asked for.
+4. When the icon is ready, the next view names it, and the display draws it.
+
+- **Only what is shown:** the page sends the IDs of rows it draws, the overlay those of rows it lays out. A page of a table that nobody opens
+  is not fetched.
+- **Nothing waits:** a view and the page's request for an icon only look in memory, never on the disk or the network.
+- **A request for an icon never starts a download.** Only the message does, and `/send` already refuses other web sites. Otherwise any site open
+  in the player's browser could make LeafPeek ask OSMS.
+- **Why the page does not wait in its request:** a browser opens only a few connections to one address, so waiting pictures could hold up
+  the view itself.
+
+### What may be fetched
+
+| | |
+|---|---|
+| Address | `https://osmsdataexplorer.com/data/current/images/items/<ID in 8 digits>.png`, a constant with only the ID put in |
+| ID | one in `items.json` |
+| Redirect | never followed; counts as a failure |
+| Time | 5 seconds without an answer, 10 seconds for a whole picture |
+| Size | 64 KB; 128 pixels on a side, read from the file's head before it is unpacked |
+| Sent | `User-Agent: LeafPeek` and `Accept: image/png`; no cookie, no version, nothing of the player |
+
+- **What arrives is a stranger's file.** It must be a whole PNG with correct check sums, 8 bits a channel, in colour. Only the blocks that
+  hold the picture are given to OpenCV; text, colour profiles and animation are dropped before. Then its pixels are written as a new PNG, and
+  only that is kept or given out.
+- **The download uses Python's standard library** (`urllib`), with certificates checked and the system's proxy used if one is set. Pictures are read and
+  written with OpenCV, which LeafPeek already needs. No new package.
+
+### Keeping
+
+- **Where:** `item-icons/<ID>.png` in the data folder, the same folder for `run` and `browser-app`.
+- **Two LeafPeeks at once:** each writes a file of its own name beside the place and moves it in with `os.replace`. If Windows refuses because the
+  other has it open, the icon is used from memory. Both may download the same icon; that is harmless.
+- **A kept file is checked like a downloaded one.** One that fails is fetched again.
+- **A changed icon:** a copy older than 30 days is shown as it is, and downloaded again in the background once it is shown. Not by ETag:
+  it would mostly say "changed", and an icon is about 1 KB. A new picture has a new hash, so the page asks for a new address.
+- **How big:** at most one file for each item in `items.json`: about 6 MB, or 22 MB on the disk. Nothing has to be deleted.
+- A folder that cannot be written is said once in the log; icons then stay in memory until LeafPeek ends.
+
+**When it does not work**
+
+| What happened | What LeafPeek does |
+|---|---|
+| no network, time over, a redirect, any status but 200 and 404 | pauses all downloads: 1 minute, doubling to 1 hour; the ID goes to the end of the queue |
+| a picture that fails the check | the same pause, and this ID is not asked for again until LeafPeek starts again |
+| 404 | this ID is not asked for again until LeafPeek starts again; no pause |
+
+A success ends the doubling. The pause is a wait for its end or for LeafPeek stopping, whichever is first. The log gets one line when
+downloads begin to fail and one when they work again.
+
+### Off and offline
+
+- **The setting is `item_icons`, a core setting, on at first,** in `leafpeek/host/settings.yaml`. So it is on the page's Settings and in `settings/core.yaml`,
+  like the others. No command-line option: nothing is fetched before a table with items is shown, so a player can turn it off first.
+- **Its description** (200 letters, the most allowed): "Whether tables show item icons. Each is downloaded from osmsdataexplorer.com when first
+  shown; that site then sees your internet address and which icons were asked for. Off: names alone, no downloads."
+- **Off:** `icons` is `null`, tables look as without items, and the queue is emptied. Kept files stay. It applies at once.
+- **Offline:** kept icons show; for the others the place beside the name stays empty.
+- A host without `ItemIcons` (`leafpeek host-process`, a program's own `Host`) does not have the setting.
+
+**In tests nothing is fetched.** Today nothing refuses it: the guard in `tests/conftest.py` (`_audit`) covers only files. It gets two more events,
+`socket.getaddrinfo` and `socket.connect`, and refuses any address but this computer's own. (A UDP socket's `connect`, as in
+`quiet_server.network_address`, sends nothing and stays allowed.) For programs that tests start, `https_proxy` is set to a closed port on this
+computer; tried, `urllib` then fails at once.
 
 ### How it looks
-
-The picture for the owner (scratch, made-up rows) compares sizes on both displays.
 
 | | Web page | Overlay |
 |---|---|---|
 | The icon's square place | 36 pixels | 20 interface pixels at 100% text size, growing with it |
-| The icon in it | its own size, sharp pixels | made smaller to fit, smoothly |
+| The icon in it | its own size, sharp pixels, centred | made smaller to fit, centred |
 | A row's height | 47 instead of 29 | 20 instead of 16 (a row that can be clicked is 20 already) |
-| A card with 6 rows | | 204 high instead of 168 |
 
-- **Wide or tall icons** keep their shape, centred; one larger than the place is made smaller to fit. None is made larger than its
-  own size (times the interface scale on the overlay).
-- **Own size on the overlay** would make that card 300 high, over the game; so it is 20 there.
-- **A column with an icon keeps the place in every row**, so names line up beside a missing icon or a "Not read". A column with none
-  looks as today.
-- **Nothing jumps:** the place has its size before the picture arrives, and stays empty if it does not.
-- **A screen reader says the name once:** the picture has an empty description.
-- A cell's hint, tone, mark, sorting and click are unchanged. A mark, the cell's or the row's, stands between the icon
-  and the name, so icons line up too.
+- **Nothing jumps:** while `icons` is not `null`, a column with an item keeps the place in every row, so an icon only fills an empty place.
+- A column without items looks as today.
+- A mark, the cell's or the row's, stands between the icon and the name.
+- A screen reader says the name once: the picture has an empty description.
 
 ### The web page
 
-`web_page.py` answers `/item-icons/<ID>.webp` from the packed file, by digits only, and 404 for anything else. The page's own rule
-(`img-src 'self'`, `web_page.py:21`) already allows it and nothing outside. The library asks for that address on the page's own
-site; a server that shows the library answers the same address with the same function.
+- `web_page.py` answers `/item-icons/<ID>-<hash>.png` from memory when the hash is the kept picture's, and 404 for anything else. The browser may
+  keep it for good, since a changed picture has another address. The page's own rule (`img-src 'self'`, `web_page.py:21`) already allows it.
+- **Another web site cannot learn which icons are kept:** a request marked by the browser as from another site (`Sec-Fetch-Site`) gets 404, and
+  every answer carries `Cross-Origin-Resource-Policy: same-origin`.
+- When the page loses LeafPeek and finds it again, it sends the IDs it still lacks once more.
 
 ### The overlay, and the change in `leafpeek/platform/`
 
-The overlay can draw boxes, lines, text, rounded surfaces and dots, not pictures (`platform/mac/overlay.py:161`,
-`platform/win/drawing.py:523`). **So one change there is needed, on each system:**
+The overlay draws boxes, lines, text and surfaces, not pictures (`platform/mac/overlay.py:161`, `platform/win/drawing.py:523`). One change on each system
+is needed, **in commits of their own, for the owner's review:**
 
-- a new shape, `Picture`, in `leafpeek/overlay.py` (outside the platform layer): a place, a size, the pixels, an opacity;
-- **Mac:** a function in `overlay.py` that draws those pixels, and one line to call it (about 25 lines);
-- **Windows:** a function in `drawing.py` that lays them on the bitmap, and its rectangle in `bounds` (about 35 lines). That file is
-  NumPy only. No Windows function is added, and `_own_windows.py` does not change.
+- a new shape, `Picture`, in `leafpeek/overlay.py` (outside the platform layer): a place, a size, the pixels, an opacity. A plugin cannot send one.
+- Mac: a function that draws those pixels (about 25 lines). Windows: one that lays them on the bitmap, and its rectangle in `bounds` (about 35).
+- Neither fetches, reads the game, makes a window or adds a package.
 
-Neither reads the game, makes a window or adds a package. They go in a commit of their own for the owner's review.
+**The web page goes first.** Until these commits are merged, the overlay shows names alone and asks for no icon.
 
-**The web page can go first alone.** Until the overlay's commits are merged it shows the name without a picture, like an older
-display.
+### A LeafPeek server with many users
 
-A plugin cannot send a `Picture`: it stays LeafPeek's own shape.
+- A player's `leafpeek host-process` opens no port and may have no network (the server's spec, criterion 21). It has no `ItemIcons`: it
+  sends each cell's `item`, `icons` is `null`, and names show alone. Nothing breaks before the server does its part.
+- **What the server's parts must do** to show icons: keep one `ItemIcons` for all players in one part that has a network (the class needs no
+  `Host`); take the `icons` message from players' pages itself; put `icons` into the views it passes on; answer
+  `/item-icons/…` for signed-in players; and count that message in its limits. OSMS then sees only the server's address. This belongs to
+  the server's part 4 or a part of its own, not here.
+
+### The rules it changes
+
+**`docs/design.md` section 2.** The sentence "The framework never chooses a destination itself and contacts no internet service on its own." ends
+instead with "…on its own, with one exception, item icons (below)." After "Sending pictures and results elsewhere", a new paragraph:
+
+> **The one exception: item icons** (decided by the owner, 2026-12-22; OSMS Data Explorer's maker allowed it). When a display shows one of the
+> game's items in a table, LeafPeek may download that item's icon from
+> `https://osmsdataexplorer.com/data/current/images/items/<the item's ID in 8 digits>.png` and keep it, and may download it again after 30 days.
+> Only LeafPeek's host does this, never a plugin, a page or the overlay; only for an ID in LeafPeek's own item table; and only while the
+> setting `item_icons` is on, as it is at first. The request holds the ID and nothing else about the player or the game: no picture, no
+> value, no name, no cookie. OSMS can see the internet address that asks and which icons it asks for. What arrives is checked as a
+> picture and written again before it is kept or shown. None of this touches the game, its files or its network traffic. Any other
+> address, or any other use of this one, needs a new decision by the owner.
+
+**Section 11.** "The framework never fetches anything while running." becomes "The framework fetches nothing while running but item icons
+(section 2)." And a new entry in its list:
+
+> **Item icons** are not a table and do not ship with LeafPeek (decided 2026-12-22). They are the game's artwork, © Nexon, fetched when
+> first shown. The rule against tables that grow as things are seen holds: no name, reading or price depends on an icon, and an item
+> without one shows its name. `leafpeek/tables/shared-icons.json` ships, and says only which shared names have one picture.
+
+**`README.md`,** a new section, "What LeafPeek contacts":
+
+> LeafPeek itself contacts one web site while it runs: osmsdataexplorer.com, for the icons of items that its tables show. It downloads an icon when it is first
+> shown, keeps it, and may renew it after 30 days. That site can see your internet address and which icons were asked for. LeafPeek sends it
+> nothing else: no picture of your game, no character name, nothing it has read. To stop this, turn off `item_icons` under Settings; tables then
+> show names alone. The `leafpeek tables` commands, for developers, also download files.
+
+`docs/game-data.md`'s "LeafPeek never fetches anything while it reads the game" and the same words in `leafpeek/tools/tables.py` change with it.
 
 ### The credit
 
-One wording: **"Item icons: the game's artwork, © Nexon, taken from OSMS Data Explorer (https://osmsdataexplorer.com) by @ohmi."**
-It stands in the README's Credits, `docs/game-data.md`, the packed file's `about` block, and at the foot of the web page's own
-Settings page. The present CC BY credit stays for the data (names, categories, stats) and says that it does not cover icons.
-
-### Other work it meets
-
-| Branch | Where both change | What to do |
-|---|---|---|
-| `part-tone` | `overlay_layout.py` (`_table`, `_column_widths`), `Table.tsx`, `docs/plugins.md`, the built app | the real clash: merge it before this is built |
-| `web-controls` | `Settings.tsx` (its last lines), `styles.css`, the built app | small; build the app again |
-| `minimap-height` | `overlay_layout.py`, in other functions; `docs/design.md` | none expected |
-| `row-values` | `built-from.json`, `docs/design.md`, one line of `docs/plugins.md` | none in code |
+**"Item icons: the game's artwork, © Nexon."** It stands in the README's Credits, `docs/game-data.md`, and at the foot of LeafPeek's own Settings
+on the page. OSMS and its maker are not credited for the icons, as the maker asks. `docs/game-data.md` says, as a fact, which address they come from.
+OSMS keeps its CC BY 4.0 credit for the data, which says that it does not cover the icons.
 
 ## Acceptance criteria
 
-1. `item-icons.zip` has a picture for every ID in `items.json` but those the command lists as without one (none on 2026-12-22). A
-   test fails for any ID in neither place. The file is under 3 MB.
-2. Run on a folder with an unreadable file, or a picture 129 pixels wide, the command exits 1, names it, and leaves the old file
-   byte for byte as it was. Run twice on one folder, it writes the same bytes.
-3. The host's view for a cell's `item`: `2000000` gives `2000000`; `"Red Potion"` the lowest ID of that name; `4000011` gives `4000011`;
-   `"Leaf"`, `"No such item"`, `999999999` and `"https://example.com/a.png"` give no `item`, and none is refused.
-4. The host refuses, naming the cell: `item` of `true`, `1.5`, `0`, `[]` or `null`; `item` in a stat, in pairs; `item` beside only a
-   price. `tests/ui_parts/refused.json` holds these.
-5. Both readers give what the new cases in `tests/ui_parts/display.json` say, and no case there before is changed.
-6. On the web, an item cell has one `img` with an empty `alt` and the address `/item-icons/<ID>.webp`; the cell's accessible name is
-   its text, once. In a column with an item, every cell has the 36-pixel place; in a table without one, the drawn page is the same as
-   before.
-7. `/item-icons/2000000.webp` answers 200 with `image/webp`. An unknown ID, `/item-icons/../look.json`, `/item-icons/2000000` and
-   `/item-icons/%32000000.webp` answer 404. A request with another site's `Host` answers 403.
-8. On the overlay, a row with an icon is 20 interface pixels high at 100% text size; names in the column start at the same x; the
-   card is never wider than its widest. A table without items gives exactly the shapes it gave before.
-9. Each canvas draws a `Picture` inside its rectangle and nowhere else; a pixel drawn at its own size has the icon's colour within 2
-   of 255; at opacity 0.4 it is fainter; a see-through pixel leaves the ground as it was. (The Mac part runs on a Mac, the Windows
-   part on any computer.)
-10. With every network call made to fail, a table with icons is served and laid out.
-11. No text in the repository says that the icons are under CC BY. The credit above is in all four places.
-12. The platform change is in commits that touch only `leafpeek/platform/` and tests, and every test passes at the commit before them.
+Tests use a small server on this computer in place of OSMS, never OSMS itself.
+
+1. **No picture in history:** `git log origin/main..item-icons -- leafpeek/tables/item-icons.zip` prints nothing, and no commit of the branch
+   adds an OSMS icon.
+2. **IDs:** the view gives `2000000` for `2000000`, the lowest ID for `"Red Potion"`, and no `item` for `"Leaf"`, `"No such item"`, `999999999` and
+   `"https://example.com/a.png"`; none is refused.
+3. **Refusals** name the cell: `item` of `true`, `1.5`, `0`, `[]` or `null`; `item` in a stat or in pairs; `item` beside only a price.
+4. **Shared names:** a name in `shared-icons.json` to which `items.json` has since added an ID gives no `item`. `leafpeek tables icons`, run on a test's
+   repository, lists exactly the names whose files are the same, and copies no picture's content.
+5. **Only what is shown:** with a view of two tables of which the page draws one, only that one's IDs reach the test server. A `GET` of any
+   `/item-icons/` address causes no request to it.
+6. **Nothing waits:** while the test server holds every answer back, `/view`, `/send` and `/item-icons/…` answer, the host's step runs, and
+   `Host.stop` returns; the test lets the server go only afterwards.
+7. **The address:** the constant begins with `https://osmsdataexplorer.com/`. An ID not in `items.json` causes no request. A redirect, to any host, causes
+   no second request.
+8. **Bad files are neither kept nor given out:** text, a cut-short PNG, one wrong byte, 129 pixels wide, 16 bits a channel, 64 KB and one byte
+   more, and an answer that goes on past the time limit.
+9. **A good file** is kept with the same visible pixels and with none of the original's text blocks.
+10. **At most 2** requests are open at once, with 20 IDs asked for.
+11. **No hammering,** with a clock the test moves: after a failure no request comes for 1 minute, then one, then none for 2 minutes, and never
+    more than 1 hour. After a 404 that ID is never asked for again, and others are. 50 failures give one log line.
+12. **Keeping:** a second start shows a kept icon with no request. A copy 31 days old is given at once and requested once. A damaged one is
+    requested again. Two `ItemIcons` on one folder, writing the same ID at once, leave one whole file.
+13. **Off:** `icons` is `null`, a waiting queue causes no request, and the page's table is the same as without `item`. On again, icons come without a restart.
+14. **Tests cannot reach the internet:** a test that connects to an address outside this computer fails, and so does looking one up; a program
+    that a test starts cannot download over https.
+15. **The page:** an item cell has a 36-pixel place before and after its icon arrives, and the row's height is the same. The `img` has an empty
+    `alt`, and the address with the hash. After the connection is lost and found, missing IDs are sent again; otherwise each is sent once.
+16. **The page's address:** the right hash gives 200 and `image/png`; a wrong hash, an unknown ID, `/item-icons/../look.json` and
+    `/item-icons/%32000000-….png` give 404; so does a request with `Sec-Fetch-Site: cross-site`. Another site's `Host` gives 403.
+17. **Both readers** give what the new cases in `tests/ui_parts/display.json` say, and no older case changes.
+18. **`leafpeek host-process`** with a table of items gives `icons: null`, has no setting `item_icons`, and takes the `icons` message without an error.
+19. **The overlay:** a row with an item is 20 interface pixels high at 100% text size, before and after its icon arrives; names in the column
+    start at the same x; a table without items gives exactly the shapes it gave before.
+20. **Each canvas** draws a `Picture` inside its rectangle and nowhere else, its colour within 2 of 255 at its own size; a see-through pixel leaves the
+    ground as it was.
+21. **The platform change** is in commits that touch only `leafpeek/platform/` and tests, and every test passes at the commit before them.
+22. **Words:** the design, the README and the setting say what is written above. No text credits OSMS or its maker for the icons, or puts them under CC BY.
 
 ## Risks
 
-- **Nexon's artwork in the repository.** Once pushed, about 4,900 of the game's pictures stay in its history even if removed later.
-  The owner knows whose they are; the plan asks for a yes to shipping them before they are committed.
-- **The repository's layout is not a promise.** If the folder moves, the command fails and the shipped file stays in use.
-- **OSMS's pictures lag a game patch.** A new item has no icon until the command is run.
-- **Not checked:** the size of every icon (only the 50 of the sample), copying the icon folder itself with Git (the same copy without
-  it was tried: 1 second, 4.6 MB), and the look on a real Windows screen.
-
-## The older item about naming inventory items by their icon
-
-`2026-12-06-name-every-inventory-item-by-its-picture-…` gets most of its raw material: every item's icon, offline, with visible pixels
-exactly as OSMS has them, so its 98% match can be tried for all items without fetching. It does not get what it lacks: where an icon
-lies in a slot, and what a stack count covers. It should also know that 5,386 items have only 4,912 different pictures, so a picture
-alone cannot name every item. That item stays as it is.
+- **The first look at a long table is slow:** 50 icons take some seconds, 2 at a time (not measured). Names show at once.
+- **OSMS moves its icons or stops:** kept ones stay, new items show names alone. A new address needs a new version of LeafPeek.
+- **An icon changed by a game patch** can be up to 30 days old.
+- **Python without certificates:** python.org's Python for the Mac needs its "Install Certificates" step, or every download fails.
+  Names then show alone, and the log says why.
+- **A server that sends its answer's head one letter at a time** can hold a download thread past the 10 seconds. Only icons wait for it.
+- **Not checked:** the look on a real Windows screen, and what OSMS's site does under many LeafPeeks.
 
 ## QA plan
 
-For the player, on a Mac and on Windows. Needed: LeafPeek from this branch, and the test plugin `tests/plugins/item_table` copied into the
-data folder's `plugins`. No account and no game action; the overlay needs the game open.
+For the player, on a Mac and on Windows. Needed: LeafPeek from this branch, and the test plugin `tests/plugins/item_table` copied into the LeafPeek
+folder's `plugins`. No account. The overlay needs the game open.
 
-1. **Web page.** Open the test plugin's page. Expected: icons beside the names, sharp, names in one line; "Leaf" and "Not read" have an
-   empty place; sorting by a column keeps each icon with its name.
-2. **Overlay.** Look at the test plugin's card. Expected: the same rows with small icons, readable names, and a card that does not hide
-   much more of the game than before.
-3. **Text size.** Set it to the largest and the smallest. Expected: icons grow and shrink with the names.
-4. **No network.** Disconnect and open the page again. Expected: the icons are still there.
-5. **Credit.** Open Settings on the page. Expected: the line about the game's artwork, © Nexon.
+1. **First look.** Open the test plugin's page. Expected: names at once, then icons one after another, sharp, with no row moving. "Leaf" and "Not
+   read" keep an empty place. Sorting keeps each icon with its name.
+2. **Kept.** Disconnect from the internet, start LeafPeek again and open the page. Expected: the icons are there at once.
+3. **Offline from the start.** Still disconnected, move the folder `item-icons` elsewhere and start again. Expected: names alone, no error message.
+   Connect again. Expected: the icons come by themselves after some minutes, or at once after a restart.
+4. **Off.** Turn off "Item icons" under Settings. Expected: names alone at once, with no empty place. Turn it on: the icons are back.
+5. **What is said.** Read the setting's text, the foot of Settings and the README's "What LeafPeek contacts". Expected: clear what is
+   downloaded, from where, and what that site sees; the credit is to Nexon.
+6. **Overlay** (after its own merge). Expected: the same rows with small icons and readable names, growing and shrinking with the text size.
 
-Not tested here: the Market Analyzer, which gets its icons with its new page. What must not have changed: every other plugin's card
-and page.
+Not tested here: the Market Analyzer, which gets icons with its new page, and a LeafPeek server. What must not have changed: every other
+plugin's card and page.
