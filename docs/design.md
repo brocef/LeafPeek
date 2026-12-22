@@ -1796,6 +1796,12 @@ from artwork alone, so it never depends on the font set.
   The second run (2026-12-19, 169 exact captures of player shops) added `B C G S T l m o p s w` and the touching pair `ve`:
   16 of 51 different descriptions read with their names (8 before). Outfit, Shield and the sword Types still fit several ways
   (work item 2026-12-19-windows-learn-the-missing-words-after-type-and-attack-speed-so-that-more-equipment-descriptions-read-in-full).
+  The third run (2026-12-22, 1,888 kept pictures and 188 samples kept in play) added `- A E O P W b d f h i n u x`: once names with a "(+N)"
+  read, more items named their own Type. Every Type reads now, and 53 of 67 different pieces read in full (23 before).
+  "Very Fast" still fitted several ways: it also fits "Fast", with an F as wide as "Very F". Since then a way that contradicts a line
+  already taken does not count, which taught `F` (59 of 67). It counts as a contradiction only where the taken line has no other letter
+  still unknown, and shows the letter narrower: a wrongly labelled line, whose letter swallowed its neighbour, so never rules out the
+  right way. The rule holds for the names' letters too, and changed none of them. V and y wait for a "Very Slow" weapon.
 
 The installed game also ships a font of its own (Noto Sans KR Medium, embedded in its interface data) and maps a
 font called Moris9 to Galmuri9 on Mac. Milestone 0 found Arial for names, chat, EXP lines and most other text. The full minimap's title

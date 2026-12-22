@@ -1,5 +1,5 @@
 {
- "about": "The 19 Windows equipment descriptions of the bold12 item's survey (2026-12-15), each cut from a frame of LeafPeek's own lossless captures, at the interface's size (x, y and the frame's size in its pixels), keeping only the descriptions reader's exact colours (DOT, WHITE, ORANGE, CREAM, CAN, CANNOT, NOT_NEEDED, NOT_MET, MORE, LESS) and black elsewhere, since the box is see-through. No crop has a line naming who made or first owned the item, nor any player's name: `painted` is empty for each. Paste a crop at x, y into a black frame of that size and read it with the descriptions extension and the windows font set. `expected` was read by eye from the crop; a stat's `added` is what the line shows in brackets. 20.png to 28.png (2026-12-19) are cut the same way from exact captures of player shops, whose frames stay in the data folder.",
+ "about": "The 19 Windows equipment descriptions of the bold12 item's survey (2026-12-15), each cut from a frame of LeafPeek's own lossless captures, at the interface's size (x, y and the frame's size in its pixels), keeping only the descriptions reader's exact colours (DOT, WHITE, ORANGE, CREAM, CAN, CANNOT, NOT_NEEDED, NOT_MET, MORE, LESS) and black elsewhere, since the box is see-through. No crop has a line naming who made or first owned the item, nor any player's name: `painted` is empty for each. Paste a crop at x, y into a black frame of that size and read it with the descriptions extension and the windows font set. `expected` was read by eye from the crop; a stat's `added` is what the line shows in brackets. 20.png to 28.png (2026-12-19) are cut the same way from exact captures of player shops, whose frames stay in the data folder. 29.png to 34.png (2026-12-22) are cut the same way from the same captures.",
  "crops": [
   {
    "file": "01.png",
@@ -15,7 +15,7 @@
     "attack_speed": null,
     "requirements": [
      35,
-     80,
+     60,
      25,
      0,
      0,
@@ -1136,6 +1136,242 @@
       "Weapon Def.",
       40,
       -1
+     ]
+    ],
+    "enhancements": 7
+   }
+  },
+  {
+   "file": "29.png",
+   "source": "player-shops-20261219/20261219-123313-000414-own.png",
+   "x": 575,
+   "y": 391,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Ascetic Path (+1)",
+   "painted": [],
+   "expected": {
+    "type": "Polearm",
+    "attack_speed": "Slow",
+    "requirements": [
+     45,
+     95,
+     45,
+     0,
+     0,
+     0
+    ],
+    "jobs": [
+     "warrior"
+    ],
+    "stats": [
+     [
+      "Weapon Attack",
+      77,
+      7
+     ]
+    ],
+    "enhancements": 0
+   }
+  },
+  {
+   "file": "30.png",
+   "source": "player-shops-20261219/20261219-123313-000415-own.png",
+   "x": 534,
+   "y": 338,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Pan Lid",
+   "painted": [],
+   "expected": {
+    "type": "Shield",
+    "attack_speed": null,
+    "requirements": [
+     10,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "jobs": [
+     "beginner",
+     "warrior",
+     "magician",
+     "bowman",
+     "thief"
+    ],
+    "stats": [
+     [
+      "Weapon Def.",
+      47,
+      3
+     ]
+    ],
+    "enhancements": 7
+   }
+  },
+  {
+   "file": "31.png",
+   "source": "player-shops-20261219/20261219-123439-000586-own.png",
+   "x": 532,
+   "y": 486,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Blade of Harmony",
+   "painted": [],
+   "expected": {
+    "type": "Two-handed Sword",
+    "attack_speed": "Average",
+    "requirements": [
+     45,
+     95,
+     45,
+     0,
+     0,
+     0
+    ],
+    "jobs": [
+     "warrior"
+    ],
+    "stats": [
+     [
+      "Weapon Attack",
+      67,
+      -1
+     ]
+    ],
+    "enhancements": 7
+   }
+  },
+  {
+   "file": "32.png",
+   "source": "player-shops-20261219/20261219-123716-000898-own.png",
+   "x": 558,
+   "y": 414,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Cat's Eye (+4)",
+   "painted": [],
+   "expected": {
+    "type": "Earrings",
+    "attack_speed": null,
+    "requirements": [
+     35,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "jobs": [
+     "beginner",
+     "warrior",
+     "magician",
+     "bowman",
+     "thief"
+    ],
+    "stats": [
+     [
+      "STR",
+      8,
+      8
+     ],
+     [
+      "MaxMP",
+      5,
+      0
+     ],
+     [
+      "Magic Def.",
+      30,
+      0
+     ],
+     [
+      "Critical Damage",
+      2,
+      0
+     ]
+    ],
+    "enhancements": 0
+   }
+  },
+  {
+   "file": "33.png",
+   "source": "player-shops-20261219/20261219-123720-000906-own.png",
+   "x": 536,
+   "y": 482,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Maroon Jangoon Shoes (+3)",
+   "painted": [],
+   "expected": {
+    "type": "Shoes",
+    "attack_speed": null,
+    "requirements": [
+     40,
+     70,
+     30,
+     0,
+     0,
+     0
+    ],
+    "jobs": [
+     "warrior"
+    ],
+    "stats": [
+     [
+      "DEX",
+      4,
+      0
+     ],
+     [
+      "Weapon Def.",
+      33,
+      0
+     ],
+     [
+      "Evasion",
+      4,
+      0
+     ],
+     [
+      "Speed",
+      8,
+      8
+     ]
+    ],
+    "enhancements": 0
+   }
+  },
+  {
+   "file": "34.png",
+   "source": "player-shops-20261219/20261219-123904-001115-own.png",
+   "x": 560,
+   "y": 351,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Steel Slain",
+   "painted": [],
+   "expected": {
+    "type": "Claw",
+    "attack_speed": "Fast",
+    "requirements": [
+     50,
+     0,
+     50,
+     0,
+     105,
+     0
+    ],
+    "jobs": [
+     "thief"
+    ],
+    "stats": [
+     [
+      "Weapon Attack",
+      34,
+      0
      ]
     ],
     "enhancements": 7
