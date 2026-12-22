@@ -72,6 +72,7 @@
   color: inherit; font: inherit; font-weight: var(--type-title-weight); cursor: pointer; }
 .lp-chevron { color: var(--lichen); }
 .lp-section-body { display: grid; gap: var(--s4); }
+.lp-section-body[hidden] { display: none; }
 
 /* Chips and the input. */
 .lp-chips { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; }
