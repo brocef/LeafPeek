@@ -513,7 +513,8 @@ An engine does not care where its frames come from. Its **frame input** is one o
 - **a frame stream** (**planned, not built**, milestone 4): frames sent by a capture agent on another computer, or from the
   host computer into a container or virtual machine;
 - **frames pushed by an embedding application**: `PushInput`, whose `submit(picture, again=False)` takes a PNG or an array of
-  pixels, for example in a web application that receives pictures from the player's browser through its screen sharing;
+  pixels, for example in a web application that receives pictures from the player's browser through its screen sharing. It returns the
+  pixels it took, so that the same picture can be handed over again without unpacking it twice;
 - **replay** of a recording (section 14.2).
 
 Each input says, when it can, which computer its pictures come from (`pictures_from`, `mac` or `windows`): local capture
@@ -1060,7 +1061,8 @@ would not stop a template defect that gives the same wrong value every time.)
   does, but it neither confirms a held change (or a different name, 7.4) nor counts among the undecided: it is the misread
   itself once more. A picture counts as sent again only when the page marks it so and it is the very PNG the reader handed on
   last, and `PushInput` hands the mark on only when the engine took the picture it repeats: a repeat that replaced or
-  overtook a new picture the engine never read is new to it. Two real pictures that happen to be alike,
+  overtook a new picture the engine never read is new to it. `leafpeek host-process` repeats a picture (`R`) only when the last one sent
+  was taken: after a refused one, an older picture is not what the sender means, and would count as a new look. Two real pictures that happen to be alike,
   pixel for pixel, still confirm each other: a game that truly stands still can draw the same picture twice.
 - **Values in one group are accepted or held together.** If any value in a group makes an unusual change, the
   whole group's change is held as one, and accepted or thrown away as one. A group never ends up half-updated.
@@ -2145,6 +2147,11 @@ it runs:
 - keep **each plugin's log** separately (built: the core's log is `logs/core.log` in the host's folder and each plugin's is
   `logs/plugins/<name>.log`, every line with its time, each kept to `log_file_kb` with `log_files_kept` older parts, and none
   keeps other players' names or chat; docs/plugins.md, "Logs");
+- **check first** (`Host(checking=True)`, `leafpeek host-process --checking`): the pictures are read and every plugin is held off until
+  `begin()`, or the message `S`. All are then subscribed to events before the first program starts, so none misses one;
+- **hide the computer from a player who is not at it** (`Host(hide_computer=True)`, always in `leafpeek host-process`): one object
+  (`leafpeek/host/hide.py`) cleans every line of the logs, the view's texts and the problems told to plugins. Folders LeafPeek knows are
+  written by name; other paths in LeafPeek's own lines keep their last part, which is a second net and no promise. Only the start of a long text is read, since no other thread runs meanwhile. Standard error stays whole;
 - show **each plugin's settings**, built from the settings the plugin declares in its manifest: the web page does, and the
   overlay's settings window opens the file. Changing them in that window is **planned, not built** (work item
   `2026-12-15-the-new-settings-window-switches-per-plugin-and-on-off-and-number-settings-changed-in-the-window`);
@@ -2364,7 +2371,8 @@ Settings opens the **settings window**, a `Dialog` shape: a rectangle with its o
 
 - `leafpeek run`: the host (section 12.5).
 - `leafpeek overlay`: shows on top of the game what a host somewhere else sends.
-- `leafpeek host-process`: one player's host, driven through standard input and output (`docs/displays.md`).
+- `leafpeek host-process`: one player's host, driven through standard input and output, with `--checking` for reading before any plugin
+  runs (`docs/displays.md`).
 - `leafpeek browser-share`, `browser-app` and `browser-check`: share the game from a browser on this computer, run LeafPeek and
   its plugins on that, and check what is read from it.
 - `leafpeek doctor`: checks the permission, finds the window, prints its drawing size and the font set, takes one frame and says
@@ -3163,3 +3171,9 @@ Windows letters would need new pictures of every title. Letting a soft edge be e
 **The covered seller's name item (2026-12-22)**: reading a covered seller's name when only one name fits the part in view was specified and tried in a script. A review found
 covers that made it give another name, 31 of 1,500 made ones, and the safe form of the rule gains about 2 shops in 100. A wrong seller stays in the records and invents a shop, so
 the orchestrator chose to leave such names unread, and to close a gap the same review found in the limits for a browser's pictures (section 6).
+
+**The host process for a server (2026-12-22)**: a review of the spec found three ways past the cleaning of a player's logs: an apostrophe before a quoted path, a path already
+written with `~`, and the answer to a page request. A path's start is now found wherever it stands, without pairing quotes (section 12.5). A repeated picture after a refused one
+is refused too, instead of repeating an older one (section 7.2). A time zone that Python cannot use stops the start, since such a process would write no logs.
+The review of the code found that a long name in a page request held up the whole process while it was cleaned, so only the start of a text is read, and that a folder got
+through after a written-out line break or a colour code (section 12.5).

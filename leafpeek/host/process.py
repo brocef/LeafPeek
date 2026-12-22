@@ -1,7 +1,8 @@
 """`leafpeek host-process`: one player's host, driven through standard input and output (docs/displays.md).
 
-Every message, both ways, is 4 bytes with the length of the rest (big-endian), 1 byte for its kind, then its content. In: `P` a PNG picture, `M` a display message
-as JSON, `G` a request for a plugin's page. Out: `V` the view as JSON, `G` a page, `E` a problem. It opens no port.
+Every message, both ways, is 4 bytes with the length of the rest (big-endian), 1 byte for its kind, then its content. In: `P` a PNG picture, `R` the last picture again, `M` a display message
+as JSON (or one with an `ask` number, to be answered), `S` Start, which ends the checking (`--checking`), `G` a request for a plugin's page. Out: `V` the view as JSON, `G` a page, `D` the
+answer to a message with an `ask`, `E` a problem and the kind it is about. It opens no port.
 
 It stops, giving its plugins their time to save, when its input closes or when asked to stop (SIGINT or SIGTERM on POSIX; Ctrl+C
 or Ctrl+Break on Windows, where a program started in a console process group of its own is sent Ctrl+Break), and by itself
@@ -25,6 +26,8 @@ import time
 from pathlib import Path
 from typing import Any, BinaryIO
 
+import numpy as np
+
 from leafpeek import look, platform
 from leafpeek.engine.inputs import PushInput
 from leafpeek.host import early, logs
@@ -37,12 +40,26 @@ KEEP_ALIVE = 2.0  # seconds after which the view is written again even if unchan
 STEP = 0.2  # seconds the main thread waits at a time, between which Python runs stop handlers
 HANDLING_WAIT = 5.0  # seconds the host waits, when stopping, for the message being handled
 CLOSE_WAIT = 1.0  # seconds to wait for a write in progress before the output is closed
+LARGEST_ASK = 2 ** 53 - 1  # the largest whole number that JavaScript holds exactly
+LONGEST_REASON = 1000  # letters of a refusal, which may quote what was sent
 
 log = logging.getLogger(__name__)
 
 
 class Broken(Exception):
     """What came in can no longer be trusted, so the process ends."""
+
+
+class Refused(Exception):
+    """A message that is itself wrong. `ask` is its number, when it had a valid one."""
+
+    def __init__(self, text: str, ask: int | None = None) -> None:
+        super().__init__(text)
+        self.ask = ask
+
+
+class _Unreadable(Exception):
+    """A plugin's page that cannot be found or read."""
 
 
 def read_message(source: BinaryIO) -> tuple[bytes, bytes] | None:
@@ -112,6 +129,20 @@ def parse(content: bytes) -> Any:
         raise ValueError("the JSON is nested too deeply") from None
 
 
+def asked(found: Any, keys: set[str]) -> int:
+    """The `ask` number of a JSON message that is to be answered and has exactly these keys. Refused for any other."""
+    ask = found.get("ask") if isinstance(found, dict) else None
+    if type(ask) is not int or not 0 <= ask <= LARGEST_ASK:  # not true, which Python counts as 1, and not 5.0
+        raise Refused(f"its `ask` must be a whole number from 0 to {LARGEST_ASK}")
+    if set(found) != keys:
+        raise Refused(f"it must have exactly these keys: {', '.join(sorted(keys))}", ask)
+    return ask
+
+
+def _cut(text: str) -> str:
+    return text if len(text) <= LONGEST_REASON else text[:LONGEST_REASON] + " … (cut)"
+
+
 LOOK_LINK = '<link rel="stylesheet" href="/look.css">'  # panel.html's, which a program elsewhere cannot fetch
 
 
@@ -135,6 +166,8 @@ class Process:
         self._handling = threading.Lock()  # held while a message is handled
         self._ended = threading.Event()  # the main thread stops waiting: the input closed or broke, nobody reads, or asked to stop
         self._stopping = threading.Event()  # nothing more is handled; errors met after this are dropped
+        self._last: np.ndarray | None = None  # the pixels of the last `P`, if it was taken: what `R` repeats
+        self._unread: dict[str, str] = {}  # why each plugin's page could not be read, as the log last said it
         self.reader_gone = False
         self.signalled = False
         self.code = 0  # 2 when what came in is broken or an answer could not be written
@@ -161,29 +194,94 @@ class Process:
 
     def handle(self, kind: bytes, content: bytes) -> None:
         if kind == b"P":
+            self._last = None  # when this one is refused, an older picture is not the one its sender would mean by "again"
             try:
-                self.frames.submit(content)
+                self._last = self.frames.submit(content)
             except ValueError as error:
-                self.write(b"E", {"problem": str(error)})
+                self._refuse(kind, error)
+        elif kind == b"R":
+            if content or self._last is None:
+                self._refuse(kind, Refused("it must be empty" if content else "there is no picture to repeat: none was sent, or the last one was refused"))
+            else:
+                self.frames.submit(self._last, again=True)
         elif kind == b"M":
             try:
-                self.host.send(parse(content))
-            except ValueError as error:  # JSON that cannot be read is a ValueError too
-                self.write(b"E", {"problem": str(error)})
-        elif kind == b"G":
-            asked: Any = None
+                self._display_message(parse(content))
+            except (Refused, ValueError) as error:  # JSON that cannot be read is a ValueError too
+                self._refuse(kind, error)
+        elif kind == b"S":
             try:
-                asked = parse(content)
-                answer = {"id": asked.get("id"), "plugin": asked["plugin"], "html": standalone(self.host.page(asked["plugin"]))}
-            except (ValueError, KeyError, TypeError, AttributeError, OSError) as error:  # not JSON, not an object, no such plugin, or its page unreadable
-                known = asked if isinstance(asked, dict) else {}
-                answer = {"id": known.get("id"), "plugin": known.get("plugin"), "problem": f"there is no such page: {error}"}
+                self._start(parse(content))
+            except (Refused, ValueError) as error:
+                self._refuse(kind, error)
+        elif kind == b"G":
+            wanted: Any = None
+            try:
+                wanted = parse(content)
+                found = {"html": self._page(wanted["plugin"])}
+            except _Unreadable as error:  # often a file's error, which names the file
+                found = {"problem": self.host.for_player(f"there is no such page: {error}")}
+            except (ValueError, KeyError, TypeError) as error:  # not JSON, not an object, or no such plugin: only what was sent, of any length
+                found = {"problem": _cut(f"there is no such page: {error}")}
+            known = wanted if isinstance(wanted, dict) else {}
+            answer = {"id": known.get("id"), "plugin": known.get("plugin")} | found
             try:
                 self.write(b"G", answer)
             except (ValueError, RecursionError):  # an id or a name that cannot be written back out
                 self.write(b"G", {"id": None, "plugin": None, "problem": "the id or the plugin's name cannot be sent back"})
         else:
             raise Broken(f"a message of the unknown kind {kind!r}")
+
+    def _page(self, plugin: Any) -> str:
+        """The plugin's page. Whatever goes wrong while it is found or read may not end the process. It is a warning, for the operator, once
+        until it changes: a display may ask again and again. A name that no plugin has is a KeyError, and no warning."""
+        if not self.host.knows(plugin):
+            raise KeyError(plugin)
+        where = ""
+        try:
+            page = self.host.page(plugin)
+            where = f", {page},"
+            html = standalone(page)
+        except Exception as error:
+            why = f"{type(error).__name__}: {error}"
+            if self._unread.get(plugin) != why:
+                self._unread[plugin] = why
+                log.warning("the page of the plugin %s%s cannot be read: %s", plugin, where, why)
+            raise _Unreadable(str(error)) from error
+        self._unread.pop(plugin, None)
+        return html
+
+    def _display_message(self, found: Any) -> None:
+        """What somebody did at a display. One with a `type` is the message itself, as ever, and only a refusal is answered. One without that has
+        an `ask` or a `message` asks for an answer, and gets one whether the host takes its message or not."""
+        if not isinstance(found, dict) or "type" in found or not {"ask", "message"} & found.keys():
+            self.host.send(found)
+            return
+        ask = asked(found, {"ask", "message"})
+        try:
+            self.host.send(found["message"])
+        except ValueError as error:
+            self._answer(ask, str(error))
+        else:
+            self._answer(ask)
+
+    def _start(self, found: Any) -> None:
+        """Ends the checking. The answer says that this was taken, in order; the plugins then start on the host's own thread."""
+        ask = asked(found, {"ask"})
+        try:
+            self.host.begin()
+        except ValueError as error:
+            raise Refused(str(error), ask) from None
+        self._answer(ask)
+
+    def _answer(self, ask: int, reason: str | None = None) -> None:
+        """`D`: the message with this `ask` was taken, or refused for a reason."""
+        self.write(b"D", {"ask": ask, "taken": True} if reason is None else {"ask": ask, "taken": False, "reason": _cut(reason)})
+
+    def _refuse(self, kind: bytes, error: Exception) -> None:
+        """`E`: a message of this kind was wrong, or not taken, and nothing changed."""
+        ask = getattr(error, "ask", None)
+        self.write(b"E", {"problem": _cut(str(error)), "about": kind.decode()} | ({} if ask is None else {"ask": ask}))
 
     def views(self) -> None:
         """Writes the view whenever it changes, and at least every KEEP_ALIVE seconds, until the process ends. A write that fails
@@ -254,6 +352,7 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("folder", help="where this player's plugins, learned items and logs are kept")
     parser.add_argument("--plugins", action="append", default=[], help="a folder with more plugins (may be given more than once)")
     parser.add_argument("--browser", action="store_true", help="the pictures come through a browser's screen sharing, whose colours are near but not exact")
+    parser.add_argument("--checking", action="store_true", help="read the pictures and start no plugin until the message `S` comes")
     for name, flag, what in (("log_file_kb", "--log-file-kb", "kilobytes a log may grow to before a new file is begun"),
                              ("log_files_kept", "--log-files-kept", "older parts kept for each log")):
         setting = core_setting(name)
@@ -273,19 +372,36 @@ def _within(setting: Any) -> Any:
     return check
 
 
+def _time_zone_problem() -> str:
+    """Why the local time cannot be told, or nothing. Asked for now and each of the next 12 months, since a time zone (`TZ`) can be wrong in
+    summer only. Python refuses one a day or more from UTC, and then no line of a log could be written."""
+    now = time.time()
+    try:
+        for month in range(13):
+            logs.stamp(now + month * 30.5 * 86400)
+    except (ValueError, OverflowError, OSError) as error:
+        return f"the time zone cannot be used ({error}); set TZ to a name such as Asia/Tokyo"
+    return ""
+
+
 def _run(args: argparse.Namespace) -> int:
+    if problem := _time_zone_problem():  # before anything is made in the player's folder
+        print(f"host-process: {problem}", file=sys.stderr, flush=True)
+        return 2
     # Standard output carries only messages: whatever else is printed, here or by a program started from here, goes to standard error.
     # Unbuffered and not closed by Python's shutdown, so that closing it can never wait behind a write stuck on a full pipe.
     descriptor = os.dup(sys.stdout.fileno())
     out = os.fdopen(descriptor, "wb", buffering=0, closefd=False)
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
     sys.stdout = sys.stderr
-    # Warnings and errors on standard error, for the operator; the player's lines from information up are in FOLDER/logs/core.log.
+    # Warnings and errors on standard error, whole, for the operator; the player's lines from information up are in FOLDER/logs/core.log, which
+    # says nothing of this computer (leafpeek.host.hide).
     logging.basicConfig(level=logging.WARNING, handlers=[logs.ToStandardError()])
     early.hold(echo=False)  # kept for the core's log; the logging set up above already prints each line on standard error
     logs.catch_uncaught()
     frames = PushInput()
-    host = Host(frames, Path(args.folder), args.plugins, args.browser, log_file_kb=args.log_file_kb, log_files_kept=args.log_files_kept)
+    host = Host(frames, Path(args.folder), args.plugins, args.browser, log_file_kb=args.log_file_kb, log_files_kept=args.log_files_kept,
+                checking=args.checking, hide_computer=True)
     process = Process(host, frames, out)
     stops = platform.stop_requests()
     stops.handle(process.stop_asked)  # like closing the input: plugins get their time to save
