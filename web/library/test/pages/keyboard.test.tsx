@@ -1,6 +1,6 @@
 // The keyboard (C21): Tab reaches every control of a page drawn from every part type in document order; the focus ring is
 // styles.css's rule with look.css's sizes; and every toned value, row, chip and state has a mark or a word beside its colour.
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -9,7 +9,7 @@ import { App } from "../../src/pages/App.js";
 import { realLook, REPOSITORY } from "../helpers.js";
 import everyPart from "./every-part.json" with { type: "json" };
 import { FakeConnection } from "./fake-connection.js";
-import { pluginEntry, view } from "./views.js";
+import { controls, pluginEntry, settingsView, view } from "./views.js";
 
 const FOCUSABLE = "a[href], button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex='-1'])";
 
@@ -41,6 +41,26 @@ describe("the keyboard", () => {
     expect(names(".lp-section-title button")).toEqual(["▸More"]);
     expect(names("input")).toHaveLength(1);
     expect(names(".lp-row-button")).toEqual(["Reset"]);
+  });
+
+  it("reaches every control of Controls in document order, with the question before shutting down open", async () => {
+    render(<App connection={new FakeConnection({ ...settingsView(), controls: controls() })} look={realLook()} route={{ page: "controls" }}
+      go={() => undefined} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Shut down LeafPeek" }));
+    (document.activeElement as HTMLElement).blur();
+    const expected = [...document.querySelectorAll(FOCUSABLE)];
+    const reached: Element[] = [];
+    for (let n = 0; n < expected.length; n++) {
+      await user.tab();
+      reached.push(document.activeElement as Element);
+    }
+    expect(new Set(reached)).toEqual(new Set(expected));
+    const start = reached.indexOf(expected[0]); // Tab goes on from where the focus was
+    expect([...reached.slice(start), ...reached.slice(0, start)]).toEqual(expected);
+    expect(expected.filter((e) => e.closest(".lp-main")).map((e) => e.getAttribute("aria-label") ?? (e.textContent || e.tagName))).toEqual([
+      "INPUT", "Capture", "View screenshots", "Report an issue", "Open LeafPeek's log", "Shut down", "Keep it running",
+    ]);
   });
 
   it("draws the focus ring from styles.css with look.css's sizes", () => {

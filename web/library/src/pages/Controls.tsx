@@ -1,10 +1,11 @@
 "use client";
 // Controls: what LeafPeek itself does when asked (docs/displays.md, "LeafPeek's own controls"), and where to report an issue. A card is
 // there only for what the program offers this page; on another computer that is only the report.
-import type { ViewControls } from "../read/view.js";
+import type { ReadView, ViewControls } from "../read/view.js";
 import { AskButton, openMessage } from "./Ask.js";
+import { Capture } from "./Capture.js";
 import type { Sender } from "./send.js";
-import { ShutDown } from "./ShutDown.js";
+import { ShutDown, unsavedSettings } from "./ShutDown.js";
 
 function Report({ controls, send }: { controls: ViewControls; send: Sender | null }) {
   return (
@@ -22,10 +23,9 @@ function Report({ controls, send }: { controls: ViewControls; send: Sender | nul
   );
 }
 
-export function Controls({ controls, unsaved, send, shuttingDown }: {
+export function Controls({ controls, view, send, shuttingDown }: {
   controls: ViewControls;
-  /** The settings that could not be saved, as `unsavedSettings` names them. */
-  unsaved: string[];
+  view: ReadView;
   send: Sender | null;
   /** Called once this page's own Shut down was taken. */
   shuttingDown(): void;
@@ -35,8 +35,9 @@ export function Controls({ controls, unsaved, send, shuttingDown }: {
       <header className="lp-page-head"><h1>Controls</h1></header>
       {!controls.here && <p className="lp-card-text">LeafPeek runs on another computer. Its files and Shut down are there.</p>}
       <div className="lp-grid">
+        {controls.can.includes("capture") && <Capture controls={controls} view={view} send={send} />}
         <Report controls={controls} send={send} />
-        {controls.can.includes("shut_down") && <ShutDown controls={controls} unsaved={unsaved} send={send} taken={shuttingDown} />}
+        {controls.can.includes("shut_down") && <ShutDown controls={controls} unsaved={unsavedSettings(view)} send={send} taken={shuttingDown} />}
       </div>
     </>
   );

@@ -336,3 +336,123 @@ describe("what the page says about LeafPeek ending", () => {
     expect(line()).toBe("Reading · 4 a second");
   });
 });
+
+describe("Capture", () => {
+  const FOLDER = "~/LeafPeekData/recordings";
+  const field = () => screen.getByLabelText("Seconds to wait first") as HTMLInputElement;
+  const status = () => card("Capture")?.querySelector("[role=status].lp-capture-told") as HTMLElement;
+  const seen = (capture: unknown, core: Record<string, unknown> = {}) => ({ ...settingsView(core), controls: controls({ capture }) });
+  const captured = (delay: number) => ({ type: "control", do: "capture", delay });
+  const saved = (value: number) => ({ type: "setting", owner: "core", name: "capture_delay", value });
+
+  async function type(text: string) {
+    const user = userEvent.setup();
+    await user.clear(field());
+    await user.type(field(), text);
+  }
+
+  it("sends the setting's wait, and says how to capture what shows under the mouse", async () => {
+    const { connection } = shell(new FakeConnection(seen(null, { capture_delay: 7 })));
+    expect(field().value).toBe("7");
+    expect(card("Capture")?.textContent).toContain(
+      "Set a wait, go back to the game, and put the mouse on what the picture should show, such as an item's description.");
+    await press("Capture");
+    expect(connection.sent).toEqual([captured(7)]);
+  });
+
+  it("sends a wait typed just before the click, and saves it as the setting", async () => {
+    const { connection } = page();
+    await type("5");
+    await press("Capture");
+    expect(connection.sent).toEqual([saved(5), captured(5)]);
+    await press("Capture");
+    expect(connection.sent).toHaveLength(3); // the setting is not sent again
+  });
+
+  it("saves the wait with Enter, capturing nothing", async () => {
+    const { connection } = page();
+    await type("5{Enter}");
+    expect(connection.sent).toEqual([saved(5)]);
+  });
+
+  for (const wrong of ["31", "-1", "1.5", "five"]) {
+    it(`sends nothing for ${wrong}, and says what fits`, async () => {
+      const { connection } = page();
+      await type(wrong);
+      await press("Capture");
+      expect(connection.sent).toEqual([]);
+      expect(screen.getByText("Must be a whole number from 0 to 30")).toBeTruthy();
+      expect(field().getAttribute("aria-invalid")).toBe("true");
+      await type("3");
+      expect(screen.queryByText("Must be a whole number from 0 to 30")).toBeNull();
+    });
+  }
+
+  it("follows the setting when it changes elsewhere, but not over what is being typed", async () => {
+    const { connection } = page();
+    connection.set(seen(null, { capture_delay: 9 }));
+    expect(field().value).toBe("9");
+    await type("4");
+    connection.set(seen(null, { capture_delay: 12 }));
+    expect(field().value).toBe("4");
+  });
+
+  it("counts down with the program, not read out each second, and can be cancelled with the same button", async () => {
+    const { connection } = page();
+    await press("Capture");
+    const pressed = document.activeElement;
+    connection.set(seen({ state: "counting", left: 5 }));
+    expect(screen.getByText("Capture in 5").closest("[role=status]")).toBeNull();
+    connection.set(seen({ state: "counting", left: 4 }));
+    expect(screen.getByText("Capture in 4")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Capture" })).toBeNull();
+    expect(document.activeElement).toBe(pressed);
+    expect(button("Cancel capture")).toBe(pressed);
+    connection.sent.length = 0;
+    await press("Cancel capture");
+    expect(connection.sent).toEqual([{ type: "control", do: "cancel_capture" }]);
+    connection.set(seen(null));
+    expect(button("Capture")).toBeTruthy();
+    expect(screen.queryByText(/Capture in/)).toBeNull();
+  });
+
+  it("says what was saved and where, and why nothing was", () => {
+    const { connection } = page();
+    connection.set(seen({ state: "saving", text: "saving capture-x" }));
+    expect(status().textContent).toBe("saving capture-x");
+    connection.set(seen({ state: "saved", text: "saved capture-x" }));
+    expect(status().textContent).toBe(`saved capture-x in ${FOLDER}`);
+    connection.set(seen({ state: "failed", text: "there is no picture of the game to save" }));
+    expect(status().textContent).toBe("✕there is no picture of the game to save");
+    expect(status().querySelector(".lp-tone-bad")).toBeTruthy();
+  });
+
+  it("says why it was refused", async () => {
+    const { connection } = page();
+    connection.answer = () => ({ taken: false, reason: "A capture is already under way." });
+    await press("Capture");
+    expect(screen.getByText("A capture is already under way.").getAttribute("role")).toBe("status");
+  });
+
+  it("opens the captures' folder", async () => {
+    const { connection } = page();
+    await press("View screenshots");
+    expect(connection.sent).toEqual([{ type: "control", do: "open", what: "screenshots", owner: "core" }]);
+  });
+
+  it("is disabled, and counts nothing down, while the connection is lost or LeafPeek is stopping", () => {
+    const { connection } = shell(new FakeConnection(seen({ state: "counting", left: 4 })));
+    connection.set(connection.snapshot.view, "reconnecting", 1);
+    expect(screen.queryByText(/Capture in/)).toBeNull();
+    expect(button("Capture").disabled && button("View screenshots").disabled && field().disabled).toBe(true);
+    connection.set({ ...settingsView(), controls: controls({ stopping: true }) });
+    expect(button("Capture").disabled && field().disabled).toBe(true);
+  });
+
+  it("is not there where the program keeps no pictures, as with browser-app", () => {
+    page({ can: ["configure", "logs", "shut_down"], captures_in: null });
+    expect(card("Capture")).toBeNull();
+    expect(screen.queryByRole("button", { name: "View screenshots" })).toBeNull();
+    expect(card("Shut down")).toBeTruthy();
+  });
+});

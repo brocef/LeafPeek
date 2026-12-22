@@ -21,7 +21,7 @@ capture_delay:
   minimum: 0
   maximum: 30
   local: true
-  description: Seconds the overlay's Capture button waits, so that the mouse can be put on something first.
+  description: Seconds Capture waits, so that the mouse can be put on something first.
 font_set:
   type: text
   default: auto
