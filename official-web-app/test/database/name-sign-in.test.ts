@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { serverDatabase, type Database } from "../database.ts";
 import { startDev, type Dev } from "../dev.ts";
 import { MadeUpDiscord, newPlayer } from "../discord.ts";
+import { startPostgres, type Postgres } from "../postgres.ts";
 import { Program } from "../program.ts";
 import { Server } from "../server.ts";
 import { askAt, ask, cookieOf, startSession } from "../session.ts";
@@ -20,11 +21,13 @@ const FORM = { "content-type": "application/x-www-form-urlencoded" };
 const RULE = "A name is 1 to 20 of the letters a to z, digits, - and _.";
 const LOCAL = "Only for local use, on your own computer.";
 
+let postgres: Postgres; // of its own, for its log
 let database: Database;
 let discord: MadeUpDiscord;
 let dev: Dev;
 beforeAll(async () => {
-  database = await serverDatabase();
+  postgres = await startPostgres();
+  database = await serverDatabase(postgres.address("postgres"));
   discord = await MadeUpDiscord.open();
   dev = await startDev({
     LEAFPEEK_SECRET: GOOD.LEAFPEEK_SECRET, LEAFPEEK_DATABASE: database.address, LEAFPEEK_NAME_SIGN_IN: "yes", ...discord.variables,
@@ -36,6 +39,7 @@ afterAll(async () => {
   await dev?.program.stop();
   await discord?.[Symbol.asyncDispose]();
   await database?.[Symbol.asyncDispose]();
+  await postgres?.stop();
 });
 
 const visitor = () => new Visitor(dev.home, dev.home);
@@ -259,6 +263,8 @@ it("no name is in the output of any program", async () => {
   expect(written).toContain("/sign-in/name"); // Next.js writes a line for each request in development
   // "first" and the like are ordinary words; these are not.
   for (const name of ["alexa", "only-by-name", "rebound", "unheard", "namesake", "mallory", "MARKER"]) expect(written).not.toContain(name);
+  // A developer's Postgres writes the row beside each error, so there must be none.
+  expect(postgres.program.output).not.toMatch(/ERROR/);
 });
 
 it("`next dev` by hand does not start with the setting, whatever stands in the place of the run", async () => {
