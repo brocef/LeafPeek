@@ -1,0 +1,3 @@
+# What Next.js writes. Packages (node_modules/) and settings (.env) are ignored by the repository's own .gitignore.
+.next/
+next-env.d.ts

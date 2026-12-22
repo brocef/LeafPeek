@@ -1,5 +1,5 @@
 // What the parts need of the look in script, not in CSS: each tone's mark. Read leniently from look.json (the local app fetches
-// it from the Python host; the server passes the library's copy), so a look that cannot be read gives no marks, never an error.
+// it from the Python host; another web app can pass the library's copy), so a look that cannot be read gives no marks, never an error.
 import { TONES, type Tone } from "../read/types.js";
 
 export interface ToneLook {

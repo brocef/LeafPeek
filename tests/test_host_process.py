@@ -1,4 +1,4 @@
-"""`leafpeek host-process`: one player's host behind standard input and output, as the LeafPeek server runs it."""
+"""`leafpeek host-process`: one player's host behind standard input and output, as a server of a developer's own runs it."""
 
 from __future__ import annotations
 

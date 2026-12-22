@@ -1,6 +1,10 @@
 /* LeafPeek's web library: the layout of the UI parts. It names no colour and no size of the look, only var(--…) names that
    look.css defines (python -m leafpeek.look.build writes look.css from leafpeek/look/look.json). A page imports both. */
 
+/* Scroll bars in the look's colours, with the page's own ground showing behind the thumb. What is inside inherits them; a site that the
+   library is used in keeps its own. (Chrome and Edge 121, Firefox 64 and Safari 26.2 on; an older browser draws its usual ones.) */
+.lp-app, .lp-parts, .lp-table, .lp-row { scrollbar-color: var(--moss) transparent; }
+
 /* Values and tones. A tone colours its text; a chip is filled with the tone's chip colour, and for good and bad by its
    strength. The mark beside the colour means colour is never the only signal. */
 .lp-value { display: inline-flex; flex-direction: column; gap: var(--s1); }
@@ -132,14 +136,24 @@
 .lp-chart { display: grid; gap: var(--s3); margin: 0; }
 .lp-chart-title { font-weight: var(--type-label-weight); color: var(--lichen); }
 .lp-chart-ranges { display: flex; gap: var(--s2); }
-.lp-chart-plot { width: 100%; height: auto; overflow: visible; }
+/* The plot, and the names of its lines beside it: a column as wide as its longest name, and never more than half the chart, where a
+   longer name ends in "…". Chart.tsx gives each name its height. */
+.lp-chart-area { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(50%); }
+.lp-chart-names { display: grid; align-content: start; min-width: 0; overflow: hidden; font-size: var(--type-small-size);
+  line-height: var(--type-small-line); }
+.lp-chart-name { grid-area: 1 / 1; display: flex; min-width: 0; white-space: pre; }
+.lp-chart-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lp-chart-plot { display: block; }
+.lp-chart-plot, .lp-chart-plot svg { overflow: visible; }
 .lp-chart-plot:focus { outline: none; }
-.lp-chart-plot:focus-visible { outline: var(--focus-width) solid var(--lantern); outline-offset: var(--focus-offset); }
-.lp-chart-series polyline { stroke: currentColor; stroke-width: var(--outline-2); }
+/* The focus ring goes round the names too, so that it crosses no mark at the plot's edge. */
+.lp-chart-area:has(> .lp-chart-plot:focus-visible) { outline: var(--focus-width) solid var(--lantern); outline-offset: var(--focus-offset); }
+.lp-chart-series polyline { stroke: currentColor; stroke-width: var(--outline-2); vector-effect: non-scaling-stroke; }
 .lp-chart-series circle, .lp-chart-series text { fill: currentColor; }
+.lp-chart-series text { font-size: var(--type-title-size); }
 .lp-chart-band { fill: var(--band); }
 .lp-chart-reference line { stroke: currentColor; stroke-width: var(--outline-1); stroke-dasharray: 4 3; }
-.lp-chart-reference text { fill: currentColor; font-size: var(--type-caption-size); }
+.lp-chart-reference .lp-chart-leader { stroke-dasharray: none; opacity: var(--dimmed); }
 .lp-chart-focus { fill: none; stroke: var(--vellum); stroke-width: var(--outline-2); }
 .lp-chart-readout { min-height: var(--type-small-line); color: var(--lichen); font-size: var(--type-small-size); }
 .lp-chart-legend { display: flex; flex-wrap: wrap; gap: var(--s5); margin: 0; padding: 0; list-style: none; font-size: var(--type-small-size); }
