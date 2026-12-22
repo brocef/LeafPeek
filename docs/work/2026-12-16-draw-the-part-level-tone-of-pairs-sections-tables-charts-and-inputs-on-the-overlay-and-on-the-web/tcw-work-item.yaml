@@ -1,5 +1,5 @@
 tcw-version: 4.4.1
 title: Draw the part-level tone of pairs, sections, tables, charts and inputs, on
   the overlay and on the web
-stage: implement
+stage: qa
 priority: medium
