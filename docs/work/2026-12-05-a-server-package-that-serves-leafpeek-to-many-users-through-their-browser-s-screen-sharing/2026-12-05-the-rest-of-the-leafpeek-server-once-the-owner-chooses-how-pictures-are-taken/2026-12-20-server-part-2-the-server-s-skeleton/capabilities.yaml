@@ -1,0 +1,11 @@
+# Declared by the spec of 2026-12-22. Sharing, self-hosting and the operator term come with later parts of the parent.
+new:
+  - leafpeek.capabilities/server/sign-in
+changed: []
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/leafpeek-server
+    - leafpeek.taxonomy/account
+  changed: []
+  removed: []
