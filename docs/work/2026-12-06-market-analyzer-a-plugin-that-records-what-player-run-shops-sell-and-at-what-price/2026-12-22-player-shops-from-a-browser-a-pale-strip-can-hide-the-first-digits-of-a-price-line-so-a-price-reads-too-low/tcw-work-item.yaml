@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Player shops: from a browser, a pale strip can hide the first digits of a
   bundle''s size, so the price of one item reads too high'
-stage: implement
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
