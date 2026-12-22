@@ -192,7 +192,7 @@ use is today's `find._last` (unchanged).
    today's code.
 5. **Timing tests** (`-m timing`), each the best of 5 runs, with generous limits that only a large slowdown fails: `_spread` on a
    2560 × 1440 picture under 5 ms (about 1.2 today, 0.4 new), and the description panel's `locate` on a made 1280 × 720
-   browser picture under 25 ms (about 7 today, 4.5 new).
+   browser picture under 25 ms (about 7.3 today, 5.4 new; changed in the implement round, which measured it).
 6. **Timings in the implement round**, one job at a time on a quiet Mac, giving median and range:
    - each changed function, today's copy and the new one alternating in one process, at least 5 rounds, on the kept pictures;
    - `analyse` on the 80 pictures, alternating, at least 5 rounds: the branch at least 3 ms a picture faster in the median, and

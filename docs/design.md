@@ -734,6 +734,14 @@ The tolerant search lists the places its first colour fits with OpenCV's `findNo
 with the status bar not found, a 3840 × 2160 browser picture's inventory and shop searches take 19 and 16 ms instead of 34 and 32
 (work item `2026-12-03-tell-a-covered-status-bar-from-an-unsupported-display-setting-and-search-large-frames-faster`, which
 also says why looking first where a window was, or searching a reduced picture first, were not taken).
+Since then, while more than 8,000 places are left after its first colour, the next one is also tested over the whole picture, and
+the places left are scored together in whole numbers, a sample of every 3rd row and 4th column first: a place whose sample alone
+reaches the limit cannot be near. The exact search compares its first two pixels with OpenCV, the description's dots are listed
+with `findNonZero`, and `_spread`, which tells where a browser's doubled blocks start, is worked in whole numbers. Each gives exactly
+the answer it gave before, on any computer, and nothing is kept from one picture to the next: on the owner's 2560 × 1440 browser
+pictures reading takes 36.6 ms instead of 42.4 (work item
+`2026-12-21-find-the-panels-faster-in-browser-pictures-look-near-where-each-was-last-and-search-for-the-description`, which measured
+again why looking first where each panel was last would not keep the answers, and why the description's search cannot use it).
 Putting near colours onto the game's (`leafpeek.engine.colours.snapped`) gives the same copy colour by colour on 8-bit values
 from 256 pixels, and keeps the way before on smaller areas, where it is quicker. An open shop's window of 376 × 461 with its 12
 colours takes 12 ms instead of 62, and a browser frame with a shop open about 99 ms instead of 147 at 2560 × 1440. Most of the

@@ -438,7 +438,7 @@ def test_the_spread_is_measured_quickly():
 
 @pytest.mark.timing
 def test_the_description_panel_is_looked_for_quickly():
-    """About 7 ms before this work and 4.5 after it, on a picture of 1280 x 720 on the Mac where it was measured; 25 ms only
+    """About 7.3 ms before this work and 5.4 after it, on a picture of 1280 x 720 on the Mac where it was measured; 25 ms only
     fails on a large slowdown."""
     pixels = sent(scene(50, [("inventory", (500, 300))], (300, 200), size=(720, 1280)), STARTS[1])
     panel = d.DescriptionPanel()
