@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import io
+import itertools
 import json
 import logging
 import os
@@ -21,6 +22,7 @@ from test_status_bar import frame_with
 from unopenable import close_folder
 
 import leafpeek
+from leafpeek.builtin.status_bar import StatusBar
 from leafpeek.engine.inputs import PushInput
 from leafpeek.host import process
 from leafpeek.host.process import Broken, Process, message, read_message
@@ -371,6 +373,76 @@ def test_a_gain_message_in_a_picture_said_again_is_told_once(tmp_path):
     for _ in range(5):
         read.say(b"R")
     assert [(event.kind, event.data["amount"]) for event in read.events.poll()] == [("exp_received", 18)]
+    read.talking.host._plugins.close()
+
+
+# The letters change (`PushInput.pictures_from`, which `B` sets) while the same picture is said again.
+
+def bandit(font_set):
+    """A game picture whose job, Bandit, is in the letters of this font set: the Mac's, as recorded, or Windows', pasted in from there."""
+    pixels = frame_with("level-41").pixels.copy()
+    if font_set == "windows":
+        place, area = StatusBar().locate(pixels), StatusBar.areas["job"]
+        job = cv2.imread(str(Path(__file__).parent / "fixtures" / "windows" / "job-bandit.png"))
+        pixels[place.y + area.y:, place.x + area.x:][:job.shape[0], :job.shape[1]] = job
+    return pixels
+
+
+def clocked(read):
+    """Every picture arrives a second after the one before it, without waiting for it."""
+    times = itertools.count(100.0)
+    read.talking.frames._clock = lambda: next(times)
+
+
+def test_letters_that_change_there_and_back_tell_no_message_twice(tmp_path):
+    from test_browser_share import gain_picture
+    read = Read(tmp_path, browser=True)
+    clocked(read)
+    read.talking.frames.pictures_from = "windows"
+    read.say(b"P", png(np.repeat(np.repeat(frame_with("level-41").pixels, 2, 0), 2, 1)))
+    read.say(b"P", gain_picture())
+    for computer in (None, "windows", "mac", "windows"):
+        read.talking.frames.pictures_from = computer
+        for _ in range(4):
+            read.say(b"R")
+    assert [event.data["amount"] for event in read.events.poll()] == [18]
+    read.talking.host._plugins.close()
+
+
+def test_a_picture_said_again_keeps_the_letters_it_was_first_read_with(tmp_path):
+    read = Read(tmp_path)
+    read.say(b"P", png(bandit("windows")))
+    read.talking.frames.pictures_from = "windows"
+    read.say(b"R")
+    assert "job" not in read.engine.state.snapshot()  # as when it was first read
+    read.say(b"P", png(bandit("windows")))
+    assert read.engine.state.snapshot()["job"].value == "Bandit"
+    read.talking.frames.pictures_from = "mac"
+    last = read.say(b"R")
+    assert read.engine.state.snapshot()["job"].read_at == last.time  # still current
+    read.talking.host._plugins.close()
+
+
+def test_letters_that_change_confirm_no_held_level(tmp_path):
+    read = Read(tmp_path)
+    read.say(b"P", png(frame_with("level-40").pixels))
+    read.say(b"P", png(frame_with("level-41").pixels))
+    for computer in ("windows", None, "mac"):
+        read.talking.frames.pictures_from = computer
+        read.say(b"R")
+        assert read.engine.state.snapshot()["level"].value == 40
+    read.talking.host._plugins.close()
+
+
+def test_a_picture_the_engine_never_read_is_read_with_the_new_letters_when_said_again(tmp_path):
+    """The engine was too slow for the picture: its repeat is the first look at it."""
+    read = Read(tmp_path)
+    read.say(b"P", png(frame_with("level-41").pixels))
+    assert read.talking.say(b"P", png(bandit("windows"))) == []
+    read.talking.frames._waiting.get_nowait()
+    read.talking.frames.pictures_from = "windows"
+    assert read.say(b"R").again is False
+    assert read.engine.state.snapshot()["job"].value == "Bandit"
     read.talking.host._plugins.close()
 
 
