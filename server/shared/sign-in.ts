@@ -174,34 +174,7 @@ function whyNoToken(logged: unknown): Problem {
   return error === "invalid_client" ? "setup" : error === "invalid_grant" ? "refused" : "discord";
 }
 
-/** Ends a sign-in, with the query Discord sent the browser back with. */
-export async function finishSignIn(query: URLSearchParams, cookie: string | null): Promise<Step> {
-  const attempt: Attempt = { late: false, knowsPlayer: false };
-  const limit = new Promise<undefined>((resolve) => {
-    attempt.timer = setTimeout(() => { attempt.late = true; resolve(undefined); }, LIMIT);
-  });
-  const sent = new URLSearchParams();
-  for (const name of ["state", "code", "error"]) if (query.has(name)) sent.set(name, query.get(name)!);
-
-  let problem: Problem;
-  let cookies: string[] = [];
-  try {
-    const answer = await Promise.race([limit, attempts.run(attempt, () => ask(`callback/discord?${sent}`, { headers: cookie ? { cookie } : {} }))]);
-    if (answer) {
-      cookies = answer.headers.getSetCookie();
-      const to = answer.headers.get("location");
-      if (to === "/") return { to, cookies };
-      const code = URL.parse(to ?? "", "https://any.example")?.searchParams.get("error") ?? "";
-      problem = code === "invalid_code" ? whyNoToken(attempt.logged) : Object.hasOwn(CODES, code) ? CODES[code]! : "failed";
-    } else {
-      problem = "discord";
-    }
-  } catch (error) {
-    log("a sign-in broke off", { error });
-    problem = attempt.knowsPlayer ? "database" : "discord";
-  } finally {
-    clearTimeout(attempt.timer);
-  }
+function refused(problem: Problem, cookies: string[] = []): Step {
   log("a sign-in was refused", { reason: problem });
   if (problem === "setup") {
     log("Discord refused this server's id or secret (invalid_client). Copy DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET again from " +
@@ -210,18 +183,81 @@ export async function finishSignIn(query: URLSearchParams, cookie: string | null
   return failed(problem, cookies);
 }
 
-/** Who a session belongs to: a player, nobody, or unknown because the database is away. */
+/** The attempts being ended now, by their `state`. The library looks an attempt up and deletes it in two steps, so the same
+ * callback sent twice at the same moment would else be taken twice. */
+const underWay = new Set<string>();
+
+/** Ends a sign-in, with the query Discord sent the browser back with. */
+export async function finishSignIn(query: URLSearchParams, cookie: string | null): Promise<Step> {
+  const state = query.get("state") ?? "";
+  if (underWay.has(state)) return refused("expired");
+  underWay.add(state);
+  const sent = new URLSearchParams();
+  for (const name of ["state", "code", "error"]) if (query.has(name)) sent.set(name, query.get(name)!);
+
+  const attempt: Attempt = { late: false, knowsPlayer: false };
+  const limit = new Promise<"late">((resolve) => {
+    attempt.timer = setTimeout(() => { attempt.late = true; resolve("late"); }, LIMIT);
+  });
+  const work = attempts.run(attempt, () => ask(`callback/discord?${sent}`, { headers: cookie ? { cookie } : {} }));
+  try {
+    const answer = await Promise.race([limit, work.finally(() => underWay.delete(state))]);
+    if (answer === "late") return refused("discord");
+    const cookies = answer.headers.getSetCookie();
+    const to = answer.headers.get("location") ?? "";
+    if (to === "/") return { to, cookies };
+    const code = URL.parse(to, "https://any.example")?.searchParams.get("error") ?? "";
+    return refused(code === "invalid_code" ? whyNoToken(attempt.logged) : Object.hasOwn(CODES, code) ? CODES[code]! : "failed", cookies);
+  } catch (error) {
+    log("a sign-in broke off", { error });
+    return refused(attempt.knowsPlayer ? "database" : "discord");
+  } finally {
+    clearTimeout(attempt.timer);
+  }
+}
+
 export type Player = { session: string; account: string; name: string };
 
-/** Reads the session of a request's cookies, and changes nothing. It never throws: Next.js would print what a page throws. */
-export async function currentPlayer(cookie: string | null): Promise<Player | "nobody" | "away"> {
-  if (!cookie) return "nobody";
+/** Who a session belongs to: a player, nobody, or unknown because the database is away. */
+type Found = { player: Player | "nobody" | "away"; cookies: string[] };
+
+/** Reads the session of a request's cookies. It never throws: Next.js would print what a page throws. */
+async function readSession(cookie: string | null, renew: boolean): Promise<Found> {
+  if (!cookie) return { player: "nobody", cookies: [] };
   try {
-    const found = await library().api.getSession({ headers: new Headers({ cookie }), query: { disableRefresh: true } });
-    if (!found || found.user.deletingSince) return "nobody";
-    return { session: found.session.id, account: found.user.id, name: found.user.name };
+    const { headers, response } = await library().api.getSession({ headers: new Headers({ cookie }), query: { disableRefresh: !renew }, returnHeaders: true });
+    const cookies = headers.getSetCookie();
+    if (!response) return { player: "nobody", cookies };
+    const { session, user } = response;
+    if (user.deletingSince) return { player: "nobody", cookies: [] };
+    return { player: { session: session.id, account: user.id, name: user.name }, cookies };
   } catch (error) {
     log("a session could not be read", { error });
-    return "away";
+    return { player: "away", cookies: [] };
   }
+}
+
+/** Who is signed in. This changes nothing: a page cannot send the cookie that a renewal needs, so only renewSession renews. */
+export const currentPlayer = async (cookie: string | null) => (await readSession(cookie, false)).player;
+
+/** Renews the session if a day has passed since the last time; the cookies then hold it for 7 more days. */
+export const renewSession = (cookie: string | null) => readSession(cookie, true);
+
+const stillSignedIn: Step = { to: "/?problem=still_signed_in", cookies: [] };
+
+/** Ends the session of these cookies, or all that its account has at this moment. */
+export async function signOut(cookie: string | null, everywhere: boolean): Promise<Step> {
+  const player = await currentPlayer(cookie);
+  try {
+    if (player === "away") return stillSignedIn;
+    if (player !== "nobody") {
+      await nextDatabase().query(`delete from sign_in_sessions where ${everywhere ? "account_id" : "id"} = $1`, [everywhere ? player.account : player.session]);
+    }
+  } catch (error) {
+    log("a session could not be ended", { error });
+    return stillSignedIn;
+  }
+  // The library's own sign-out removes the cookies also when it could not delete the session, so it comes after our deletion.
+  const { headers } = await library().api.signOut({ headers: new Headers({ cookie: cookie ?? "" }), returnHeaders: true });
+  return { to: "/sign-in", cookies: headers.getSetCookie() };
 }

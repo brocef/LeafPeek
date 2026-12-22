@@ -50,7 +50,7 @@ server/
   instrumentation.ts       # Next.js runs it at its start: the checks of section 3
   app/                     # Next.js: the pages and routes of section 5
   session/                 # the session program: main.ts, sockets.ts
-  shared/                  # settings.ts, start.ts, database.ts, sign-in.ts, origin.ts, log.ts: used by both programs
+  shared/                  # settings.ts, start.ts, database.ts, sign-in.ts, origin.ts, problems.ts, log.ts: used by both programs
   database/                # migrate.ts and migrations/0001-accounts.sql
   container/               # start.ts, what the container runs; health.ts, what its health check runs
   scripts/                 # build.mjs, `next build` with its telemetry off; dev.ts (section 11)
@@ -166,6 +166,8 @@ library's documents describe the prefix and not this use of `useSecureCookies` [
 - The origin check is set on by name. By default the library turns it off when `NODE_ENV` is `test`.
 - **Its limit on requests is off by name**, and so is its reading of addresses (section 9).
 - Telemetry is off by name (it is off by default [10]).
+- Its own check of the tables is off (`validateSchema: false`). It runs at the first request and keeps a bad answer until the next start, so a table
+  that is out of reach at that moment would stop every sign-in for good (seen in the test). Our migration number does this work.
 - Errors are thrown to our route (`onAPIError.throw`), for the reason in section 7.
 
 **Against an attacker:**
@@ -173,7 +175,7 @@ library's documents describe the prefix and not this use of `useSecureCookies` [
 | Attack | What stops it |
 |---|---|
 | Another site starts a sign-in or a sign-out | every `POST` needs an `Origin` equal to `LEAFPEEK_ADDRESS`, character for character; missing or `null` is refused with 403 |
-| Signing a player in to the attacker's account | the callback's `state` must match a signed cookie of the same browser, and works once (tried: a replay and a missing cookie are both refused) |
+| Signing a player in to the attacker's account | the callback's `state` must match a signed cookie of the same browser, and works once (tried: a replay and a missing cookie are both refused). The library looks it up and deletes it in two steps, so eight at the same moment all passed; our function ends one attempt only once at a time |
 | Sending the player to another site afterwards | the return address is always `/`; nothing in a request can change it |
 | Text planted on the sign-in page through its address | the page knows the fixed list of codes in section 5 and shows its own sentence for any other |
 | Planting a cookie from a neighbouring subdomain | the `__Host-` names |
@@ -262,6 +264,8 @@ callback. One moment decides, in the hook before a new session:
 | Signing out failed | "You are still signed in, because the server cannot reach its database. Try again in a minute." |
 | Anything else | "Sign-in did not work. Try again." |
 
+The 5 minutes are the life of the `state` cookie in the browser. The attempt's row is good for 10, which the library fixes.
+
 The library gives the same code for a refused code and a refused secret. They differ only in what it hands to our log function: Discord's word
 `invalid_client` or `invalid_grant` (tried; the real Discord answered a made-up application with status 400 and `invalid_client`). `finishSignIn`
 takes that word for its own request only. If a later version stops handing it over, the player sees the last sentence and criterion 8 fails.
@@ -271,6 +275,8 @@ takes that word for its own request only. If a later version stops handing it ov
 - Every question to Postgres has a limit of 5 seconds, so no page hangs. The session program's questions have 1 second.
 - **Postgres has the same limit** (`statement_timeout`). With only the program's own, Postgres goes on with a question that nobody waits for: 8 blocked
   questions were all still there after 8 time-outs, and none with both limits (tried). The migration step has neither, since a migration may be slow.
+- **A connection whose question got no answer is given up.** The library gives it back to the pool as if it was well, and every later question on it
+  would wait behind the first one, also when Postgres answers again on new connections (seen in the test).
 - `/` and `/sign-in` are drawn with the sentence of the table and a "Try again" link, and with status 200: a Next.js page cannot choose 503.
   Neither shows a name, and nobody is sent to `/sign-in`, since the player may well be signed in.
 - The `POST` routes send the player back to the page they came from, with the sentence. `/session/renew` and `/health` answer 503.
@@ -323,7 +329,8 @@ Two places leak by default, and both are closed (tried):
 - **The library's router prints database errors whole.** Postgres puts the failing row in its error's `detail`, and that row holds the sign-in's
   `state`. With `onAPIError.throw`, our routes catch the error and log only its name and code. Pages read the session through one function that does
   the same, because Next.js too prints what a page throws.
-- **The library's log lines** quote addresses that a client sent. Its `logger` is ours, and writes only the fixed first text.
+- **The library's log lines** quote addresses that a client sent. Its `logger` is ours, and writes only the first text, up to a colon or a line's end,
+  and an error's name and code.
 
 Postgres is started with `log_error_verbosity=terse` and `log_min_error_statement=panic`, so its own log holds no rows and no statements. Caddy
 writes no access log unless asked to.

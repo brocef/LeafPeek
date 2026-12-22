@@ -1,10 +1,11 @@
 // Signing in (the spec's sections 4 and 5), against `next start` and a made-up Discord.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { serverDatabase, type Database } from "../database.ts";
-import { brokenOff, html, json, MadeUpDiscord, newPlayer, nothing } from "../discord.ts";
-import { runNext, type Program } from "../program.ts";
+import { brokenOff, html, json, newPlayer, nothing, type MadeUpDiscord } from "../discord.ts";
+import type { Program } from "../program.ts";
+import { Server } from "../server.ts";
 import { GOOD, holdsASecret } from "../settings.ts";
-import { Visitor } from "../visitor.ts";
+import type { Visitor } from "../visitor.ts";
 
 const CANCELLED = "You did not finish at Discord, so you are not signed in.";
 const EXPIRED = "This sign-in took too long or was used already. Press the button to begin again.";
@@ -20,27 +21,24 @@ const TOKEN = "/api/oauth2/token";
 const ME = "/api/users/@me";
 
 let database: Database;
+let server: Server;
 let discord: MadeUpDiscord;
 let next: Program;
-let address: string;
 let visitor: Visitor;
 
 beforeAll(async () => {
   database = await serverDatabase();
-  discord = await MadeUpDiscord.open();
-  next = runNext({ ...GOOD, LEAFPEEK_DATABASE: database.address, ...discord.variables });
-  await next.line(/Next\.js has started/);
-  [address] = await next.line(/http:\/\/127\.0\.0\.1:\d+/) as [string];
+  server = await Server.start(database.address);
+  ({ discord, next } = server);
 });
 afterAll(async () => {
-  await next?.stop();
-  await discord?.[Symbol.asyncDispose]();
+  await server?.[Symbol.asyncDispose]();
   await database?.[Symbol.asyncDispose]();
 });
 beforeEach(() => {
   discord.token = discord.me = undefined;
   discord.player = newPlayer();
-  visitor = new Visitor(address);
+  visitor = server.visitor();
 });
 
 const count = async (table: string) => Number((await database.ask(`select count(*) from ${table}`))[0].count);
@@ -110,7 +108,7 @@ describe("a sign-in", () => {
     await visitor.signIn(discord);
     const accounts = await count("accounts");
     discord.player = { ...discord.player, global_name: "Another made-up name" };
-    const second = new Visitor(address);
+    const second = server.visitor();
     await second.signIn(discord);
     expect((await second.go("/")).text).toContain("Signed in as Another made-up name");
     expect(await count("accounts")).toBe(accounts);
@@ -118,7 +116,7 @@ describe("a sign-in", () => {
   });
 
   it("is limited by nothing yet: twenty at once all lead to Discord", async () => {
-    await Promise.all(Array.from({ length: 20 }, () => new Visitor(address).start()));
+    await Promise.all(Array.from({ length: 20 }, () => server.visitor().start()));
   });
 });
 
@@ -197,6 +195,14 @@ describe("a sign-in that fails makes no session and says why", () => {
     await expectFailure(await visitor.go(back), EXPIRED, await count("sign_in_sessions"));
   });
 
+  it("the attempt is used eight times at the same moment: one works", async () => {
+    const sessions = await count("sign_in_sessions");
+    const back = discord.agree(await visitor.start());
+    const answers = await Promise.all(Array.from({ length: 8 }, () => visitor.go(back)));
+    expect(answers.map(({ to }) => to).sort()).toEqual(["/", ...Array(7).fill("/sign-in?problem=expired")]);
+    expect(await count("sign_in_sessions")).toBe(sessions + 1);
+  });
+
   it("the attempt has no state, or one that was never given out", async () => {
     const sessions = await count("sign_in_sessions");
     await visitor.start();
@@ -207,7 +213,7 @@ describe("a sign-in that fails makes no session and says why", () => {
 
   it("the attempt began in another browser", async () => {
     const sessions = await count("sign_in_sessions");
-    const back = discord.agree(await new Visitor(address).start());
+    const back = discord.agree(await server.visitor().start());
     const requests = discord.asked.length;
     await expectFailure(await visitor.go(back), EXPIRED, sessions); // with no cookie
     await visitor.start();
@@ -270,13 +276,10 @@ it.each(["list-sessions", "get-session", "sign-in/social", "sign-up/email", "upd
   });
 
 it("Next.js's picture service is not there", async () => {
-  expect((await fetch(`${address}/_next/image?url=%2Fx.png&w=64&q=75`)).status).toBe(404);
+  expect((await fetch(`${server.address}/_next/image?url=%2Fx.png&w=64&q=75`)).status).toBe(404);
 });
 
 it("the output holds no cookie, code, state, token, id or name, and nobody outside was asked", () => {
-  const secrets = [...discord.secrets, ...Visitor.secrets];
-  expect(secrets.length).toBeGreaterThan(50);
-  expect(secrets.filter((secret) => next.output.includes(secret))).toEqual([]);
-  expect(next.output).not.toMatch(/MARKER|outside address|^\s+at /m);
-  expect(holdsASecret(next.output)).toBe(false);
+  expect(discord.secrets.size).toBeGreaterThan(50);
+  expect(server.leaks()).toEqual([]);
 });
