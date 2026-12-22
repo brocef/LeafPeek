@@ -1,0 +1,227 @@
+// Signing in with Discord, and sessions. The only file that names the sign-in library (Better Auth): everything else asks the
+// functions here, and no address of the library's own is served (the spec's section 4).
+import { AsyncLocalStorage } from "node:async_hooks";
+import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
+import type pg from "pg";
+import { nextDatabase } from "./database.ts";
+import { log } from "./log.ts";
+import type { Problem } from "./problems.ts";
+import { readSettings, type Settings } from "./settings.ts";
+
+/** What Discord does for a player who allowed this application before: "none" skips its page, "consent" asks each time. */
+const PROMPT = "none";
+/** Discord's word for a player who pressed Cancel. */
+const CANCELLED = "access_denied";
+
+const DAY = 24 * 60 * 60; // in seconds, as the library counts
+const LIMIT = 15_000; // milliseconds for a whole callback: the library's own questions to Discord have no limit
+
+/** Where to send the browser next, with the cookies to set. */
+export type Step = { to: string; cookies: string[] };
+
+/** What we learn while the library works on one callback. */
+type Attempt = {
+  timer?: NodeJS.Timeout;
+  late: boolean; // the limit has passed, and the page has said that Discord is not answering
+  knowsPlayer: boolean; // Discord has said who the player is: only the database is asked from here on
+  logged?: unknown; // what the library last gave to our log function
+};
+const attempts = new AsyncLocalStorage<Attempt>();
+
+function make({ address, secret, discordId, discordSecret }: Settings, database: pg.Pool) {
+  const times = { createdAt: "created_at", updatedAt: "updated_at" };
+  return betterAuth({
+    baseURL: address,
+    secret,
+    database,
+    telemetry: { enabled: false },
+    rateLimit: { enabled: false },
+    // Else the library's router prints a database error whole, with the row in it.
+    onAPIError: { throw: true, errorURL: "/sign-in" },
+    logger: {
+      log: (_level, message, error) => {
+        const attempt = attempts.getStore();
+        if (attempt) attempt.logged = error;
+        // The text goes on, after a colon, with what a client sent. What comes with it may hold a row.
+        log(`the sign-in library: ${message.split(/[:\n]/)[0]}`, error === undefined ? {} : { error });
+      },
+    },
+    socialProviders: {
+      discord: {
+        clientId: discordId,
+        clientSecret: discordSecret,
+        disableDefaultScope: true, // it would ask for the e-mail address
+        scope: ["identify"],
+        prompt: PROMPT,
+        overrideUserInfoOnSignIn: true,
+        mapProfileToUser: ({ id }) => {
+          if (!/^\d{17,20}$/.test(id)) throw new Error("this is no player of Discord's");
+          const attempt = attempts.getStore();
+          if (attempt) attempt.knowsPlayer = true;
+          return { email: `${id}@discord.invalid`, emailVerified: false };
+        },
+      },
+    },
+    user: {
+      modelName: "accounts",
+      fields: { emailVerified: "email_verified", image: "picture", ...times },
+      additionalFields: { deletingSince: { type: "date", required: false, input: false, fieldName: "deleting_since" } },
+    },
+    account: {
+      modelName: "discord_identities",
+      fields: {
+        userId: "account_id", providerId: "provider", accountId: "discord_id", accessToken: "access_token", refreshToken: "refresh_token",
+        idToken: "id_token", accessTokenExpiresAt: "access_token_expires_at", refreshTokenExpiresAt: "refresh_token_expires_at", ...times,
+      },
+      updateAccountOnSignIn: false, // it would store the new tokens
+      accountLinking: { enabled: false, disableImplicitLinking: true },
+    },
+    session: {
+      modelName: "sign_in_sessions",
+      fields: { userId: "account_id", expiresAt: "expires_at", ipAddress: "ip_address", userAgent: "user_agent", ...times },
+      expiresIn: 7 * DAY,
+      updateAge: DAY,
+      cookieCache: { enabled: false },
+    },
+    verification: { modelName: "sign_in_attempts", fields: { expiresAt: "expires_at", ...times } },
+    advanced: {
+      // Browsers take a cookie named __Host-… only from this host, over https, for the whole site. The library would put
+      // __Secure- in front of that name, which undoes it; all that useSecureCookies decides is whether it does.
+      useSecureCookies: false,
+      defaultCookieAttributes: { secure: true },
+      cookiePrefix: "__Host-leafpeek",
+      disableOriginCheck: false,
+      disableCSRFCheck: false,
+      ipAddress: { disableIpTracking: true },
+      database: {
+        generateId: "uuid",
+        // Our migration number says that the tables are right. The library would keep a bad answer until the next start.
+        validateSchema: false,
+      },
+    },
+    databaseHooks: {
+      account: {
+        create: {
+          before: async (identity) => ({
+            data: { ...identity, accessToken: null, refreshToken: null, idToken: null, accessTokenExpiresAt: null, refreshTokenExpiresAt: null, scope: null },
+          }),
+        },
+      },
+      session: {
+        create: {
+          before: async (session) => {
+            // The one moment that decides whether a sign-in took too long: from here on only the database is asked.
+            const attempt = attempts.getStore();
+            clearTimeout(attempt?.timer);
+            if (attempt?.late) {
+              log("a sign-in was refused as too late");
+              throw new APIError("FORBIDDEN", { code: "too_late" });
+            }
+            const { rowCount } = await database.query("select from accounts where id = $1 and deleting_since is not null", [session.userId]);
+            if (rowCount) throw new APIError("FORBIDDEN", { code: "account_deleting" });
+            return { data: { ...session, ipAddress: null, userAgent: null } };
+          },
+        },
+      },
+    },
+  });
+}
+
+let made: ReturnType<typeof make> | undefined;
+
+/** The library with our settings, made on first use: `next build` loads every route and has no settings. */
+const library = () => made ??= make(readSettings(process.env), nextDatabase());
+
+/** Asks one of the library's routes. We write the whole request; nothing of the browser's is in it but what is given here. */
+async function ask(path: string, { headers, ...rest }: { method?: string; headers: Record<string, string>; body?: string }): Promise<Response> {
+  const { address } = readSettings(process.env);
+  return library().handler(new Request(`${address}/api/auth/${path}`, { ...rest, headers: { origin: address, ...headers } }));
+}
+
+const failed = (problem: Problem, cookies: string[] = []): Step => ({ to: `/sign-in?problem=${problem}`, cookies });
+
+/** Begins a sign-in: the address at Discord to send the browser to, and the cookie that ties the attempt to this browser. */
+export async function startSignIn(): Promise<Step> {
+  try {
+    const answer = await ask("sign-in/social", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ provider: "discord", callbackURL: "/" }),
+    });
+    if (answer.ok) return { to: (await answer.json()).url, cookies: answer.headers.getSetCookie() };
+  } catch (error) {
+    log("a sign-in could not begin", { error });
+  }
+  return failed("database");
+}
+
+/** The library's codes and Discord's, as ours. Anything else is "failed". */
+const CODES: Record<string, Problem> = {
+  [CANCELLED]: "cancelled",
+  state_mismatch: "expired",
+  state_not_found: "expired",
+  unable_to_get_user_info: "discord",
+  account_deleting: "deleting",
+  internal_server_error: "database",
+  unable_to_create_user: "database",
+};
+
+/** Why Discord gave no token for a code. The library has one word for all of it; only what it logged tells them apart. */
+function whyNoToken(logged: unknown): Problem {
+  if (!logged) return "failed";
+  const { error } = logged as { error?: unknown };
+  return error === "invalid_client" ? "setup" : error === "invalid_grant" ? "refused" : "discord";
+}
+
+/** Ends a sign-in, with the query Discord sent the browser back with. */
+export async function finishSignIn(query: URLSearchParams, cookie: string | null): Promise<Step> {
+  const attempt: Attempt = { late: false, knowsPlayer: false };
+  const limit = new Promise<undefined>((resolve) => {
+    attempt.timer = setTimeout(() => { attempt.late = true; resolve(undefined); }, LIMIT);
+  });
+  const sent = new URLSearchParams();
+  for (const name of ["state", "code", "error"]) if (query.has(name)) sent.set(name, query.get(name)!);
+
+  let problem: Problem;
+  let cookies: string[] = [];
+  try {
+    const answer = await Promise.race([limit, attempts.run(attempt, () => ask(`callback/discord?${sent}`, { headers: cookie ? { cookie } : {} }))]);
+    if (answer) {
+      cookies = answer.headers.getSetCookie();
+      const to = answer.headers.get("location");
+      if (to === "/") return { to, cookies };
+      const code = URL.parse(to ?? "", "https://any.example")?.searchParams.get("error") ?? "";
+      problem = code === "invalid_code" ? whyNoToken(attempt.logged) : Object.hasOwn(CODES, code) ? CODES[code]! : "failed";
+    } else {
+      problem = "discord";
+    }
+  } catch (error) {
+    log("a sign-in broke off", { error });
+    problem = attempt.knowsPlayer ? "database" : "discord";
+  } finally {
+    clearTimeout(attempt.timer);
+  }
+  log("a sign-in was refused", { reason: problem });
+  if (problem === "setup") {
+    log("Discord refused this server's id or secret (invalid_client). Copy DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET again from " +
+      "Discord's developer portal into server/.env, and start the server again.");
+  }
+  return failed(problem, cookies);
+}
+
+/** Who a session belongs to: a player, nobody, or unknown because the database is away. */
+export type Player = { session: string; account: string; name: string };
+
+/** Reads the session of a request's cookies, and changes nothing. It never throws: Next.js would print what a page throws. */
+export async function currentPlayer(cookie: string | null): Promise<Player | "nobody" | "away"> {
+  if (!cookie) return "nobody";
+  try {
+    const found = await library().api.getSession({ headers: new Headers({ cookie }), query: { disableRefresh: true } });
+    if (!found || found.user.deletingSince) return "nobody";
+    return { session: found.session.id, account: found.user.id, name: found.user.name };
+  } catch (error) {
+    log("a session could not be read", { error });
+    return "away";
+  }
+}

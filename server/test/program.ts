@@ -28,7 +28,9 @@ export class Program {
     for (;;) {
       const found = this.output.match(pattern);
       if (found) return found;
-      const more = Promise.race([once(this.#child.stdout!, "data"), once(this.#child.stderr!, "data")]).then(() => false);
+      const heard = new AbortController(); // takes away the listener of the stream that said nothing
+      const more = Promise.race([this.#child.stdout!, this.#child.stderr!].map((stream) => once(stream, "data", { signal: heard.signal })))
+        .then(() => false, () => false).finally(() => heard.abort());
       if (await Promise.race([more, over]) && !pattern.test(this.output)) throw new Error(`the program ended without ${pattern}:\n${this.output}`);
     }
   }

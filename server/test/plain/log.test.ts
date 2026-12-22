@@ -16,6 +16,11 @@ it("writes one line with the time, what happened and the facts", () => {
   expect(written("migration applied", { migration: 1 })).toMatch(/^\d{4}-\d\d-\d\dT[\d:.]+Z migration applied migration=1\n$/);
 });
 
+it("writes why a sign-in was refused, when it is one of our own words", () => {
+  expect(written("a sign-in was refused", { reason: "expired" })).toMatch(/ a sign-in was refused reason=expired\n$/);
+  expect(written("a sign-in was refused", { reason: "MARKER MARKER" as "expired" })).not.toContain("MARKER");
+});
+
 it("writes an error's name and code, and nothing else of it", () => {
   const error = Object.assign(new TypeError("MARKER in the message", { cause: new Error("MARKER in the cause") }), {
     code: "23505", detail: "Key (value)=(MARKER) already exists.", where: "MARKER", query: "MARKER", stack: "MARKER",
