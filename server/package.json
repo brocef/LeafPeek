@@ -10,6 +10,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "vitest run --project plain",
+    "test:server": "npm run build && vitest run --project database",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

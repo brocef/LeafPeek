@@ -213,7 +213,9 @@ it (source [5]). The signed `state` cookie and the client secret remain. An atta
   drawing `/` renews the row, `/session/renew` finds nothing to do and sends no cookie, and the browser drops its cookie after 7 days in spite of daily
   use (tried, both ways).
 - **90 days at the latest**, however often it is renewed. The library has no such setting. A trigger in Postgres, a rule run at each change of a
-  row, holds `expires_at` to at most 90 days after `created_at`, and keeps `created_at` as it was. No version of the library can go round it.
+  row, holds `expires_at` to at most 90 days after `created_at`, keeps `created_at` as it was, and
+  takes none in the future. No version of the library can go round it. It counts 2160 hours: `interval '90 days'` is an hour more or less where the clocks
+  changed in between (seen in the test).
 - Tried: a session renewed on day 88 got 2 days and not 7. When it ends, the look closes its WebSockets, and the page goes to `/sign-in`.
 
 **Signing out.**
@@ -338,14 +340,16 @@ writes no access log unless asked to.
 | `migrations` | the number and time of each file applied |
 
 - Columns the library writes but we do not want (Discord's tokens, scope, a password, an address, a browser's name) exist and carry a check that they
-  are empty. If a later version of the library went round our hook, sign-in would fail rather than store them.
+  are empty. If a later version of the library went round our hook, sign-in would fail rather than store them. `email` has a
+  check too: it must end in `@discord.invalid`.
 - Ids are UUIDs made by the database, which the library expects on Postgres (tried). They hold only lower-case letters, digits and dashes, so they
   are safe as folder names on every system.
 - Sessions and Discord identities go when their account's row goes (`on delete cascade`, tried).
 
 **Migrations.** `migrate.ts` takes a session-level advisory lock, then applies every file not yet in `migrations`, with their rows, **in one transaction
 for all of them**. So a failed update leaves the database exactly as the older version knows it, also when the first of two files worked (tried).
-Postgres frees the lock if the program dies [12]. Two started at once apply each file once (tried). Files are never edited once merged.
+Postgres frees the lock if the program dies [12]. Two started at once apply each file once (tried). On a database that is ahead of its files the step changes nothing and ends
+as the programs do (below). Files are never edited once merged.
 
 **Each program checks the number at its start.** If the database is behind or ahead, it says "The database is at 0, this program expects 1." and ends
 with code 2.
