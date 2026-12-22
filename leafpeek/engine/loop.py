@@ -221,11 +221,12 @@ class Engine:
         elif self.state.reading.state == "no_picture":  # not at a brief failure, which leaves `reading` as it was too
             self.state.picture_time = None
         if self._keep:
-            self._keep_picture(seen, used, readings_seen, readings)
+            self._keep_picture(seen, used, readings_seen, readings, areas)
         self._subscriptions.publish(events)
         return events
 
-    def _keep_picture(self, seen: Observation, used: str, readings_seen: Mapping[str, Any], readings: Mapping[str, Any]) -> None:
+    def _keep_picture(self, seen: Observation, used: str, readings_seen: Mapping[str, Any], readings: Mapping[str, Any],
+                      areas: Mapping[str, ReadArea]) -> None:
         """Keeps this picture with what was read from it, or drops the kept one when the window is gone or it is too old."""
         with self._kept_lock:
             if self._stopped.is_set():  # an analysis that ends after `stop` keeps nothing
@@ -234,7 +235,7 @@ class Engine:
                 self._kept = KeptPicture(seen.time, seen.window, seen.pixels, used, self._frames.pictures_from,
                                          MappingProxyType(dict(readings_seen)),
                                          MappingProxyType({n: r for n, r in readings.items() if readings_seen.get(n) != r}),
-                                         self.state._areas, self.state._values)
+                                         MappingProxyType(areas), self.state._values)
                 self._picture_time = seen.time
             elif seen.reason in GONE:
                 self._kept = self._picture_time = None

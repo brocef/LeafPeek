@@ -7,12 +7,13 @@ import numpy as np
 import pytest
 
 from leafpeek.engine.inputs import MOST_WAITING
+from leafpeek.engine.learning import OFTEN
 from leafpeek.extend import AreaSpec, Extension
 from leafpeek.host.plugins import areas_for_plugins, plain
 from leafpeek.plugin import Area, State, Value
-from parts_pictures import DESCRIPTION_AT, INVENTORY_AT, PANELS, WITH_A_DESCRIPTION, WITH_A_PLAYER_SHOP, only, scene
+from parts_pictures import DESCRIPTION_AT, INVENTORY_AT, PANELS, WITH_A_DESCRIPTION, WITH_A_PLAYER_SHOP, only, paste, scene
 from parts_sender import Reads
-from test_learning import made, taught
+from test_learning import inventory_with, made, taught
 from test_market_analyzer import Game
 from test_parts_reading import Corner, Told, each_panel, names_of, scene_with
 from test_player_shop_browser import row
@@ -207,17 +208,41 @@ def test_an_open_inventory_that_is_not_named_does_not_stop_the_reading(tmp_path)
     assert "inventory" not in given[0] and "player_shop" in given[0] and not reads.engine._naming_failed
 
 
-def test_nothing_is_learned_from_an_inventory_while_descriptions_are_not_looked_for(tmp_path):
-    """A description over an item could be there unseen, and the item's picture be learned with it."""
-    learned = Reads(learn=tmp_path / "wholes"), Reads(learn=tmp_path / "parts")
-    picture = scene((*BASE, "inventory"))
-    for reads, way in zip(learned, ("whole", "part")):
-        reads.show(picture, "P")
-        given = []
-        complete = reads.engine._learner.complete
-        reads.engine._learner.complete = lambda pixels, readings, areas: given.append(readings["descriptions"].reason) or complete(pixels, readings, areas)
-        reads.show(picture, way)
-        assert given == ["not_open" if way == "whole" else "not_looked_for"]
+def with_an_unknown_item(shown=(*BASE, "inventory"), **what):
+    """The inventory holds an item that no table knows, in plain view."""
+    pixels = scene(shown, **what)
+    paste(pixels, inventory_with(made(1))[50:326, 100:284], INVENTORY_AT)
+    return pixels
+
+
+def test_an_item_s_picture_is_learned_only_while_descriptions_are_looked_for_everywhere(tmp_path):
+    """A description over an item could be there unseen, and the item's picture be learned with it. That is so when descriptions were not
+    looked for at all, and also when they were looked for only in the place of one that has closed."""
+    def learned(name, first, then, way, but=()):
+        reads = Reads(learn=tmp_path / name)
+        reads.show(first, "P")
+        places = {panel: place for panel, place in reads.named().items() if panel not in but} | {"inventory": INVENTORY_PLACE}
+        for _ in range(OFTEN):
+            reads.show(then, way, places)
+        assert reads.value("inventory")[1:] == (reads.now, True)
+        return len(list(reads.engine._learner.seen.pictures()))
+
+    INVENTORY_PLACE = (INVENTORY_AT[0] - 8, INVENTORY_AT[1] - 8, 200, 292)
+    without, described = scene(BASE), scene(WITH_A_DESCRIPTION)
+    assert learned("whole", without, with_an_unknown_item(), "whole") == 1
+    assert learned("not looked for", without, with_an_unknown_item(), "part") == 0
+    assert learned("closed", described, with_an_unknown_item(), "part") == 0
+
+
+def test_a_kept_picture_has_only_the_areas_that_were_looked_at_in_it():
+    """A report saves them beside the picture, which is black where a panel was not looked for."""
+    reads = Reads(keep_last_picture=True)
+    reads.show(scene(WITH_A_PLAYER_SHOP), "P")
+    assert "inventory" in reads.engine._kept_picture().areas
+    reads.show(scene(WITH_A_PLAYER_SHOP), "part", {name: place for name, place in reads.named().items() if name != "inventory"})
+    kept = reads.engine._kept_picture()
+    assert "inventory" in reads.engine.state.areas() and "inventory" not in kept.areas and "player_shop" in kept.areas
+    assert kept.readings["inventory"].reason == "not_looked_for"
 
 
 # --- Pictures sent again, dropped, or alike

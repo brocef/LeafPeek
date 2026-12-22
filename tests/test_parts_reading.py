@@ -7,13 +7,15 @@ import numpy as np
 import pytest
 
 from chrome_like import SENDERS, STARTS, moved
+from leafpeek.builtin.gain_messages import GainMessages
 from leafpeek.engine import analysis
 from leafpeek.engine.analysis import analyse, interface
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading
 from leafpeek.frames.parts import Parts
-from parts_pictures import (INVENTORY_AT, PANELS, READERS, SHOP_AT, SIZE, WITH_A_DESCRIPTION, WITH_A_PLAYER_SHOP, WITH_AN_NPC_SHOP, only,
+from parts_pictures import (INVENTORY_AT, MESSAGES, PANELS, READERS, SHOP_AT, SIZE, WITH_A_DESCRIPTION, WITH_A_PLAYER_SHOP, WITH_AN_NPC_SHOP, only,
                             places_of, rebuilt, scene)
+from test_gain_messages import write as write_message
 from test_status_bar import doubled_over_a_map
 
 SCENES = {"player shop": WITH_A_PLAYER_SHOP, "npc shop": WITH_AN_NPC_SHOP, "description": WITH_A_DESCRIPTION}
@@ -122,7 +124,7 @@ def test_a_named_panel_that_closed_is_lost(panel, wiped):
         assert not lost and readings["gain_lines"].value == (None,) * 6
         return
     readings, areas, unseen, lost = read(given, parts)
-    assert lost == gone
+    assert lost == gone and all(readings[one].reason == "not_in_its_place" for name in gone for one in names_of(name))
     for name in gone:
         assert not names_of(name) & unseen and all(readings[one].value is None for one in names_of(name))
         assert not {reader.name for reader in READERS if reader.panel == name} & areas.keys()
@@ -168,6 +170,57 @@ def test_a_panel_partly_off_the_picture_reads_as_in_a_whole(given):
     assert readings["inventory" if "inventory" in shown else "player_shop"].reason == "off_screen"
     found, its, unseen, lost = read(*part_of(pixels))
     assert its == areas and not lost and all(found[name] == readings[name] for name in found if name not in unseen)
+
+
+# --- The gain messages, whose place is told by the right edge of the game's picture
+
+LINES = GainMessages.areas["lines"]
+
+
+def messages_at(edge, messages=MESSAGES, ground=5):
+    """A picture without a minimap whose game ends at this column: with black bars at both sides when that is not the picture's own
+    end. The ground behind the messages, and all the way down to the picture's end, is dark."""
+    pixels = scene(("status_bar",))
+    left, top = edge + LINES.x - 1070, SIZE[1] - 24 + LINES.y
+    pixels[top - 20:, left - 20:] = ground
+    for slot, text in enumerate(messages):
+        part = pixels[top:top + LINES.height, left:left + LINES.width]
+        part[:] = write_message(part, slot, text)
+    pixels[:, edge:], pixels[:, :SIZE[0] - edge] = 0, 0
+    return pixels
+
+
+@pytest.mark.parametrize("edge", [1280, 1216, 1120], ids=["no bars", "a 16:10 picture", "a 4:3 picture"])
+def test_gain_messages_over_dark_ground_are_found_in_a_part(edge):
+    """Columns that were not sent are black too, and were taken for a black bar beside the game's picture."""
+    whole = messages_at(edge)
+    left = read(whole)[1]["gain_lines"].x
+    assert left == edge + LINES.x - 1070 and read(whole)[0]["gain_lines"].value[0].amount == 11
+    _, parts = part_of(whole)
+    for messages in (MESSAGES, ()):
+        pixels = messages_at(edge, messages)
+        readings, areas, _, lost = read(only(pixels, parts.places.values()), parts)
+        assert not lost and areas["gain_lines"].x == left
+        assert [line and line.amount for line in readings["gain_lines"].value] == ([11, 1380] if messages else [None] * 2) + [None] * 4
+
+
+def test_gain_messages_that_no_right_edge_puts_in_their_place_are_lost():
+    pixels = messages_at(1280)
+    _, parts = part_of(pixels)
+    left, top, width, height = parts.places["gain_messages"]
+    for by in (-30, 30):  # no resolution of the game ends there
+        places = dict(parts.places) | {"gain_messages": (left + by, top, width, height)}
+        readings, areas, _, lost = read(only(pixels, places.values()), Parts(None, False, places))
+        assert lost == {"gain_messages"} and "gain_lines" not in areas and readings["gain_lines"].value is None
+
+
+def test_gain_messages_that_two_right_edges_put_in_their_place_are_lost():
+    """Never guessed: a place wide enough for two says nothing."""
+    pixels = messages_at(1280)
+    _, parts = part_of(pixels)
+    left, top, width, height = parts.places["gain_messages"]
+    places = dict(parts.places) | {"gain_messages": (left - 64, top, width + 64, height)}  # that of a 16:10 picture too
+    assert read(only(pixels, places.values()), Parts(None, False, places))[3] == {"gain_messages"}
 
 
 # --- Extensions

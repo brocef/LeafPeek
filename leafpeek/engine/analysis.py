@@ -224,8 +224,11 @@ def _analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[st
     if parts is not None and parts.places is not None:
         for name in panels.keys() & parts.places.keys():
             specs = [panels[name].areas[r.area] for e in extensions for r in e.readers if r.panel == name and r.area in panels[name].areas]
-            if isinstance(places[name], PanelPlace) and not _in_its_place(places[name], specs, parts.places[name], pixels):
-                places[name] = Reading.none("moved")
+            if isinstance(places[name], PanelPlace):
+                inside = [place for place in panels[name]._in_a_part(pixels, places[name]) if _in_its_place(place, specs, parts.places[name], pixels)]
+                places[name] = inside[0] if len(inside) == 1 else Reading.none("moved")
+            else:  # its own reason, such as `not_open`, would speak of the whole picture
+                places[name] = Reading.none("not_in_its_place")
             if not isinstance(places[name], PanelPlace):
                 lost.add(name)
     readings: dict[str, Reading] = {}
