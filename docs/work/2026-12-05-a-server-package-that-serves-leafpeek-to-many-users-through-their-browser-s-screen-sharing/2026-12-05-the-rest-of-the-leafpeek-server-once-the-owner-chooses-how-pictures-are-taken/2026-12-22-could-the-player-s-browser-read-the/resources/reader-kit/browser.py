@@ -56,7 +56,10 @@ class Browser:
     def _read(self):
         whole = b""
         while True:
-            first, second = self._in.read(2)
+            head = self._in.read(2)
+            if len(head) < 2:
+                raise ConnectionError("the browser is gone")
+            first, second = head
             n = second & 127
             n = struct.unpack(">H", self._in.read(2))[0] if n == 126 else struct.unpack(">Q", self._in.read(8))[0] if n == 127 else n
             part, kind = self._in.read(n), first & 15

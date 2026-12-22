@@ -1,5 +1,5 @@
 """Measures LeafPeek's own reader inside a browser on this computer: README.md beside this file."""
-import argparse, collections, hashlib, http.server, io, json, os, platform, statistics, sys, tarfile, tempfile, threading, urllib.request, zipfile
+import argparse, collections, hashlib, http.server, io, json, os, platform, queue, statistics, sys, tarfile, tempfile, threading, urllib.request, zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -48,7 +48,20 @@ def packed(repository):
     return out.getvalue()
 
 
-def serve(files, pictures):
+WORDS = {"nothing found", "description", "player shop", "NPC shop", "inventory", "status bar only", "running", "time was up", "the player ended it", "the sharing ended", "the page was closed",
+         "the reader failed", "nothing was shared"}
+
+
+def numbers_only(found, inside=True):
+    """What the play page sends, if it is numbers and this kit's own words. Anything else, such as something read from the game, is refused whole."""
+    if isinstance(found, dict):
+        return all(isinstance(k, str) and len(k) < 40 and numbers_only(v) for k, v in found.items())
+    if isinstance(found, list):
+        return all(map(numbers_only, found))
+    return found is None or isinstance(found, (int, float)) or found in WORDS
+
+
+def serve(files, pictures, told=None):
     class Answer(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -64,6 +77,19 @@ def serve(files, pictures):
                 self.send_header(name, value)
             self.end_headers()
             self.wfile.write(body)
+
+        def do_POST(self):
+            body = self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 1_000_000))
+            try:
+                found = json.loads(body)
+                good = told is not None and self.path == "/numbers" and isinstance(found, dict) and set(found.get("by kind of screen", {})) <= WORDS and numbers_only(found)
+            except ValueError:
+                good = False
+            if good:
+                told.put(found)
+            self.send_response(204 if good else 400)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
 
         def log_message(self, *_):
             pass
@@ -128,15 +154,42 @@ def live(browser, address, args, count):
     return out
 
 
+def play(browser, address, told):
+    """The player's own trial. The page runs alone: it is not attached to the debugging protocol, which could keep its tab awake, and nothing here touches a window. What it told last counts,
+    so a browser that is closed early still gives a result."""
+    browser.send("Target.createTarget", {"url": address + "/play"})
+    first, used, found = None, {}, {"end": "nothing was told"}
+    while found["end"] in ("nothing was told", "running"):
+        try:
+            found = told.get(timeout=10)
+        except queue.Empty:
+            pass
+        try:
+            now = browser.processor_seconds()
+        except (OSError, ValueError, RuntimeError):  # it is closed; its last words may still be waiting
+            while not told.empty():
+                found = told.get()
+            break
+        if found["end"] != "nothing was told":
+            first = first or (now, found["seconds"])
+            seconds = found["seconds"] - first[1]
+            if seconds > 0:
+                used = {k: (now[k] - first[0].get(k, 0)) / seconds for k in now}
+    shares = sorted(((share, k[0]) for k, share in used.items() if share >= .01), reverse=True)
+    return found | {"share of one core, by process": [[kind, round(share, 2)] for share, kind in shares]}
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("pictures", type=Path, help="a folder with PNG pictures of the game from a browser's sharing; folders in it count too")
+    p.add_argument("pictures", type=Path, nargs="?", help="a folder with PNG pictures of the game from a browser's sharing; folders in it count too")
     p.add_argument("--letters", choices=("windows", "mac"), default="windows", help="the computer the pictures were shared from")
     p.add_argument("--most", type=int, default=150, help="pictures to read at most, spread over the folder (default 150)")
     p.add_argument("--visible", type=int, default=30, help="seconds in front, and behind the other window (default 30)")
     p.add_argument("--hidden", type=int, default=420, help="seconds behind another tab (default 420: some limits begin after 5 minutes)")
     p.add_argument("--browser", type=Path, help="the browser's program (default: Edge, else Chrome, where Windows has them)")
     p.add_argument("--share", action="store_true", help="follow a window that the person at the computer chooses; without it, a canvas drawn by the page. Not on a Mac")
+    p.add_argument("--play", type=float, metavar="MINUTES", help="the player's trial and nothing else: a page that shows what is read while they play; with --share the game, else the folder's pictures")
+    p.add_argument("--out", type=Path, help="the file for the result (default: printed)")
     p.add_argument("--headless", action="store_true", help="without windows; not with --share")
     p.add_argument("--downloads", type=Path, default=Path(tempfile.gettempdir()) / f"reader-kit-pyodide-{VERSION}")
     p.add_argument("--repository", type=Path, default=next(q for q in HERE.parents if (q / "pyproject.toml").exists()))
@@ -147,19 +200,48 @@ def main():
     import pages
     import reading
     from browser import Browser, found
-    pictures = sorted(args.pictures.rglob("*.png"))
-    pictures = pictures[::-(-len(pictures) // args.most)] if pictures else []
+    every = sorted(args.pictures.rglob("*.png")) if args.pictures else []
+    own = [f for f in every if f.name.endswith("-own.png")]  # LeafPeek's own exact captures, which some folders hold beside the browser's
+    pictures = [f for f in every if f not in own]
+    most = 12 if args.play else args.most
+    pictures = pictures[::-(-len(pictures) // most)] if pictures else []
+    if own:
+        print(f"{len(own)} pictures ending in -own.png are LeafPeek's own captures and are left out", file=sys.stderr)
     program = args.browser or found()
-    if not pictures or not program:
-        raise SystemExit("there is no PNG in that folder" if program else "no browser was found; name one with --browser")
+    if not program:
+        raise SystemExit("no browser was found; name one with --browser")
+    if not pictures and not (args.play and args.share):
+        raise SystemExit("name a folder with PNG pictures from a browser's sharing")
     files = pyodide(args.downloads) | {"/leafpeek.zip": packed(args.repository), "/reader": pages.READER.encode(), "/game": pages.GAME.replace("COUNT", str(min(len(pictures), 12))).encode(), "/front": pages.FRONT.encode()}
     files |= {"/" + name: (HERE / name).read_bytes() for name in ("worker.js", "reading.py")}
-    server = serve(files, pictures)
+    if args.play:
+        settings = json.dumps({"minutes": args.play, "letters": args.letters, "share": args.share, "count": len(pictures)})
+        files["/play"] = (HERE / "play.html").read_text(encoding="utf-8").replace("SETTINGS", settings, 1).encode()
+    told = queue.Queue()
+    server = serve(files, pictures, told)
     address = f"http://127.0.0.1:{server.server_port}"
-    result = {"system": platform.platform(), "processor": platform.processor(), "processors": os.cpu_count(), "minutes": {"visible": args.visible / 60, "hidden": args.hidden / 60}, "pictures": len(pictures), "desktop": {}, "browser": {}}
+    result = {"system": platform.platform(), "processor": platform.processor(), "processors": os.cpu_count(), "pictures": len(pictures)}
 
     def say(text):
         print(text, file=sys.stderr, flush=True)
+
+    def write():
+        text = json.dumps(result, indent=1) + "\n"
+        print(text, end="") if args.out is None else args.out.write_text(text, encoding="utf-8")
+
+    if args.play:
+        browser = Browser(program, args.headless)
+        try:
+            result["browser"] = browser.send("Browser.getVersion")["product"]
+            say("follow the page in the browser: press its button and choose the game's window" if args.share else "the page shows what it reads from the folder's pictures")
+            result["play"] = {"source": "a shared window" if args.share else "a canvas"} | play(browser, address, told)
+        finally:
+            browser.close()
+            server.shutdown()
+            write()
+            say("the result is written")
+        return
+    result |= {"minutes": {"visible": args.visible / 60, "hidden": args.hidden / 60}, "desktop": {}, "browser": {}}
 
     def desktop():
         reading.cv2.setNumThreads(1)
@@ -189,7 +271,7 @@ def main():
     finally:
         browser.close()
         server.shutdown()
-        print(json.dumps(result, indent=1))
+        write()
 
 
 if __name__ == "__main__":

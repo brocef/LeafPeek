@@ -1,0 +1,55 @@
+<!doctype html><meta charset="utf-8"><title>reader kit: play</title>
+<style>
+  body { font: 22px/1.35 system-ui, sans-serif; margin: 28px; background: #fff; color: #111; max-width: 1100px; }
+  h1 { font-size: 30px; margin: 0 0 12px; } button { font-size: 26px; padding: 12px 22px; } canvas { display: none; }
+  .row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px 28px; margin: 18px 0; } .row div { border-top: 3px solid #111; padding-top: 6px; }
+  b { display: block; font-size: 46px; line-height: 1.1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; } small { font-size: 18px; color: #444; }
+</style>
+<h1 id="say">Starting LeafPeek's reader…</h1><p><button id="go" hidden></button> <button id="end" hidden>End now and write the result</button></p>
+<div id="live" hidden>
+  <div class="row"><div><small>Level</small><b id="level"></b></div><div><small>HP</small><b id="hp"></b></div><div><small>MP</small><b id="mp"></b></div><div><small>EXP</small><b id="exp"></b></div></div>
+  <div class="row"><div><small>Pictures a second, last 10 s</small><b id="pace"></b></div><div><small>Reading time, median</small><b id="median"></b></div><div><small>Reading time, slowest</small><b id="slowest"></b></div><div><small>Longest gap</small><b id="gap"></b></div></div>
+  <div class="row"><div style="grid-column: span 2"><small>The screen now</small><b id="kind"></b></div><div><small>Pictures read</small><b id="count"></b></div><div><small>Time left</small><b id="left"></b></div></div>
+  <p><small>The values are shown here only. The result holds numbers about speed, and none of them.</small></p>
+</div>
+<script>
+const o = SETTINGS, $ = (id) => document.getElementById(id), say = (t) => ($("say").textContent = t);
+const w = new Worker("/worker.js", { type: "module" }), answers = []; let began = 0, over = false, track, last = 0, lastPost = 0;
+const ask = (m, move = []) => new Promise((yes, no) => { answers.push([yes, no]); w.postMessage(m, move); });
+w.onerror = (e) => finish("the reader failed", e.message); w.onmessage = ({ data: m }) => { if (m.seen) return seen(m.seen); if (m.failed) return finish("the reader failed", m.failed); const [yes, no] = answers.shift(); m.error ? no(new Error(m.error)) : yes(m); };
+
+// Numbers only from here on: `rows` never gets a value.
+const rows = []; let size = null, memory = 0, frames = 0, longestWait = 0, hiddenFor = 0, hiddenSince = 0;
+addEventListener("visibilitychange", () => { const now = performance.now(); if (document.hidden) hiddenSince = now; else if (hiddenSince) { hiddenFor += now - hiddenSince; hiddenSince = 0; } });
+const at = (v, q) => { const s = [...v].sort((a, b) => a - b); return s.length ? Math.round(s[Math.min(s.length - 1, Math.floor(q * s.length))]) : null; };
+const about = (r) => ({ pictures: r.length, "median ms": at(r.map((x) => x.read), .5), "p95 ms": at(r.map((x) => x.read), .95), "slowest ms": at(r.map((x) => x.read), 1),
+  "with fetching, median ms": at(r.map((x) => x.all), .5), "median gap ms": at(r.map((x) => x.gap), .5), "p95 gap ms": at(r.map((x) => x.gap), .95), "longest gap ms": at(r.map((x) => x.gap), 1) });
+const by = (key, of = rows) => Object.fromEntries([...new Set(of.map(key))].map((k) => [k, about(of.filter((x) => key(x) === k))]));
+const numbers = (end) => { const now = performance.now(), s = (now - began) / 1000; return { end, seconds: Math.round(s), "a second": +(rows.length / s).toFixed(2), all: about(rows), "by kind of screen": by((x) => x.kind),
+  "in front or hidden": by((x) => (x.hidden ? "hidden" : "in front")), "each minute": Object.values(by((x) => "m" + Math.floor((x.at - began) / 60000))), "hidden seconds": Math.round((hiddenFor + (hiddenSince ? now - hiddenSince : 0)) / 1000),
+  "status bar read in": rows.filter((x) => x.given).length, width: size?.[0] ?? null, height: size?.[1] ?? null, "frames that came": frames, "longest wait for a frame ms": Math.round(longestWait), "python memory MB": memory }; };
+const post = (end) => fetch("/numbers", { method: "POST", body: JSON.stringify(numbers(end)), keepalive: true }).catch(() => 0);
+
+const text = (v) => (v === null || v === undefined ? "not read" : typeof v === "number" ? v.toLocaleString("en-US") : String(v));
+function seen(m) { if (over) return; const now = performance.now(), v = m.shown; rows.push({ at: now, read: m.read, all: m.all, gap: m.gap, kind: m.kind, hidden: document.hidden, given: v.level !== null && v.hp !== null });
+  size = m.size; memory = m.heap; frames = m.frames; longestWait = Math.max(longestWait, m.wait);
+  $("level").textContent = text(v.level); $("hp").textContent = `${text(v.hp)} / ${text(v.hp_max)}`; $("mp").textContent = `${text(v.mp)} / ${text(v.mp_max)}`; $("exp").textContent = v.exp === null ? "not read" : `${text(v.exp)}${v.exp_percent === null ? "" : ` (${v.exp_percent}%)`}`;
+  if (now - last > 450) { last = now; const recent = rows.filter((x) => x.at > now - 10000), a = about(rows); $("pace").textContent = (recent.length / Math.min(10, Math.max(1, (now - began) / 1000))).toFixed(1); $("median").textContent = a["median ms"] + " ms"; $("slowest").textContent = a["slowest ms"] + " ms";
+    $("gap").textContent = (a["longest gap ms"] / 1000).toFixed(1) + " s"; $("kind").textContent = m.kind; $("count").textContent = rows.length; }
+  if (now - lastPost > 10000) { lastPost = now; post("running"); } clock(); }
+function clock() { if (over || !began) return; const left = o.minutes * 60 - (performance.now() - began) / 1000; $("left").textContent = `${Math.max(0, Math.floor(left / 60))}:${String(Math.max(0, Math.floor(left % 60))).padStart(2, "0")}`; if (left <= 0) finish("time was up"); }
+async function finish(end, why) { if (over) return; over = true; await post(end); w.terminate(); track?.stop(); $("end").hidden = true; $("go").hidden = true; say(why ? `Ended: ${end}. ${why}` : `Finished: ${end}. The result is written.`); }
+addEventListener("pagehide", () => { if (!over && began) navigator.sendBeacon("/numbers", JSON.stringify(numbers("the page was closed"))); });
+
+async function follow(stream) { track = stream.getVideoTracks()[0]; track.contentHint = "detail"; track.addEventListener("ended", () => finish("the sharing ended")); const readable = new MediaStreamTrackProcessor({ track, maxBufferSize: 1 }).readable;
+  await ask({ ask: "play", readable, computer: o.letters }, [readable]); began = lastPost = performance.now(); if (document.hidden) hiddenSince = began; $("live").hidden = $("end").hidden = false; say(o.share ? "Reading. You can go back to the game now." : "Reading a canvas of kept pictures."); setInterval(clock, 1000); }
+async function canvas() { const c = document.body.appendChild(document.createElement("canvas")), x = c.getContext("2d"), images = []; for (let i = 0; i < o.count; i++) { const one = new Image(); one.src = "/picture/" + i; await one.decode(); images.push(one); }
+  let n = 0; const draw = () => { const i = images[Math.floor(n / 20) % images.length]; if (c.width !== i.width || c.height !== i.height) { c.width = i.width; c.height = i.height; } x.drawImage(i, 0, 0); x.fillStyle = `hsl(${(n++ * 7) % 360} 80% 50%)`; x.fillRect(20, 300, 8, 8); };
+  draw(); const time = new Worker(URL.createObjectURL(new Blob(["setInterval(() => postMessage(0), 100)"]))); time.onmessage = draw; return c.captureStream(); }
+$("end").onclick = () => finish("the player ended it");
+ask({ ask: "start" }).then(async () => { if (!o.share) return follow(await canvas());
+  say("Ready. Press the button, choose the game's window, and press Share. You are asked once."); $("go").textContent = "Choose the game's window"; $("go").hidden = false;
+  $("go").addEventListener("click", async () => { $("go").hidden = true; try { const controller = new CaptureController(); controller.setFocusBehavior("no-focus-change"); // the browser would otherwise bring the chosen window to the front
+  await follow(await navigator.mediaDevices.getDisplayMedia({ controller, video: { displaySurface: "window", frameRate: 10 }, audio: false })); } catch (e) { finish("nothing was shared", e.name); } }, { once: true });
+}).catch((e) => finish("the reader failed", e.message));
+</script>

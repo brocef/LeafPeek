@@ -22,7 +22,8 @@ const canvas = async (computer, count) => {
 const share = (computer, count) => new Promise((done) => {
   const button = document.body.appendChild(document.createElement("button")); button.textContent = "Choose the window to share"; button.style.font = "24px sans-serif";
   button.addEventListener("click", async () => { button.remove();
-    try { done(await follow(await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: "window", frameRate: 10 }, audio: false }), computer, count)); }
+    const controller = new CaptureController(); controller.setFocusBehavior("no-focus-change"); // the browser would otherwise bring the chosen window to the front
+    try { done(await follow(await navigator.mediaDevices.getDisplayMedia({ controller, video: { displaySurface: "window", frameRate: 10 }, audio: false }), computer, count)); }
     catch (e) { done({ error: `nothing was shared: ${e.name}` }); } }, { once: true });
 });
 </script>"""

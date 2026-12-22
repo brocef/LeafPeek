@@ -2,7 +2,22 @@
 
 Throw-away code for the work item this folder belongs to. It answers, for one computer: does the reader read the same in a browser as on the desktop, how fast, and does it go on in a hidden tab?
 
-## Run it on Windows
+## The player's own trial: `--play`
+
+```
+.venv\Scripts\python "<this folder>\run.py" --play 15 --share --out play.json
+```
+
+- **The page opens and says when it is ready.** Press its button, choose the game's window in the browser's question, and press Share. You are asked once. Then go back to the game and play for 15 minutes.
+- **It shows, large:** level, HP, MP and EXP as read, pictures a second, the median and slowest reading time, the longest gap, and the kind of screen now.
+- **Nothing takes the front, moves a window or presses anything** after the browser has opened. The browser is told not to bring the chosen window to the front either.
+- **It ends** after the time, by the page's button, when the sharing stops, or when the page is closed. The result is written each time, and the kit then closes its browser.
+- **The result holds numbers only:** times and gaps by kind of screen, for each minute, and in front or hidden; seconds hidden; the processor's share. Never a value, name, chat or item: the kit refuses anything but numbers and its own words.
+- **Good to try in it:** an NPC shop, a player shop, the inventory, and some minutes with the browser wholly behind the game or behind another tab.
+- **Without the game first:** give a folder of pictures and leave out `--share`; the page then reads those from a canvas: `run.py C:\path\to\pictures --play 1`.
+- While it runs, the page is not attached to the browser's debugging protocol, since that alone can keep a tab awake in Edge.
+
+## All measurements on Windows
 
 From the repository, with LeafPeek's own Python (`.venv`, as CONTRIBUTING.md says):
 
@@ -14,10 +29,12 @@ From the repository, with LeafPeek's own Python (`.venv`, as CONTRIBUTING.md say
   nothing is shared, the rest of the result is still written.
 - **Which window:** the game, or the one named "reader kit: made game", which the kit opens for this.
 - **The folder** holds PNG pictures of the game from a browser's sharing; folders in it count too. At most 150 are read (`--most`).
+- Files ending in `-own.png` are LeafPeek's own exact captures, and are left out.
 - `--letters mac` when they were shared from a Mac.
 - **It takes about 10 minutes.** Leave the browser's windows alone after sharing, plug a laptop in, and close other heavy programs.
 - **Try it first in 3 minutes, without sharing:** leave out `--share` and add `--hidden 60 --most 40`.
 - Edge is used, else Chrome, where Windows usually has them. `--browser` names another program.
+- `--out <file>` writes the result there instead of printing it. Better in Windows PowerShell, whose `>` may write another kind of text file.
 - If the path is too long for Windows, copy this folder to a short one and add `--repository <the repository>`.
 
 **Without `--share`** the page draws the pictures on a canvas and follows that. No permission is asked for. This is the only way on a Mac: there `--share` is refused, since the system would ask again and again about
@@ -35,6 +52,7 @@ What it follows sets the pace, and each picture is fetched. What is then read is
 ## What it leaves alone
 
 - It sees only the window that the person shares, and keeps and reads nothing of it: only its size is written down.
+- It is no copy of a slower computer. The debugging protocol's slowdown reaches pages only, not workers, as was measured on the Windows PC.
 - The browser gets a new profile, which is removed at the end, and can reach this computer only.
 - Nothing is installed and nothing is sent. The pages are served on `127.0.0.1`.
 - `result.json` holds counts, times, versions and the processor's name: no value, no player's name and no picture.
@@ -63,4 +81,4 @@ The three packages' checksums are those in the lock file inside the npm package.
 
 ## Tried so far
 
-On a Mac with Chromium 159, `--headless`, with the canvas. **Untried, and first tried on the Windows PC:** the sharing itself, the phase behind the other window, a browser with windows, Edge, and Windows.
+On a Mac with Chromium 159, `--headless`, with the canvas; `--play` in the same way, with each way to end but the player's own "Stop sharing", which was only imitated. **Untried, and first tried on the Windows PC:** the sharing itself, the phase behind the other window, a browser with windows, Edge, and Windows.

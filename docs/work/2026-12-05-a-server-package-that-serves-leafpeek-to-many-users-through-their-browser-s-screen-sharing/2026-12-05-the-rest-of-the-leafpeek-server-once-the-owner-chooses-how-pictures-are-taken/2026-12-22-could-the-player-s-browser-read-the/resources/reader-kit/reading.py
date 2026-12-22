@@ -52,11 +52,19 @@ class Session:
         self.engine.process(seen)
         return (time.perf_counter() - start) * 1e3
 
-    def picture(self, png):
-        ms = self.read(unpacked(png))
+    def play(self, pixels):
+        """For the page of `--play`: the time, the kind of screen, and the status bar's values, which only that page shows."""
+        ms, found = self.read(pixels), _last["readings"]
+        shown = {n: found[n].value if n in found else None for n in ("level", "hp", "hp_max", "mp", "mp_max", "exp", "exp_percent")}
+        return {"read": ms, "kind": self.kind(), "shown": {n: None if v is None else float(v) if isinstance(v, float) else int(v) if isinstance(v, int) else str(v) for n, v in shown.items()}}
+
+    def kind(self):
         open_ = {self.engine._panel_of[name] for name in _last["areas"]}
-        kind = ("nothing found" if "status_bar" not in open_ else "description" if "descriptions" in open_ else "player shop" if "player_shop" in open_
+        return ("nothing found" if "status_bar" not in open_ else "description" if "descriptions" in open_ else "player shop" if "player_shop" in open_
                 else "NPC shop" if "shop" in open_ else "inventory" if "inventory" in open_ else "status bar only")
+
+    def picture(self, png):
+        ms, kind = self.read(unpacked(png)), self.kind()
         values = {n: [r.value is not None, str(r.reason), checksum(r.value)] for n, r in _last["readings"].items()}
         return {"ms": ms, "kind": kind, "values": values}
 
