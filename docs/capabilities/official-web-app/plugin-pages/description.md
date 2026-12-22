@@ -1,0 +1,1 @@
+As a player who has signed in to the official LeafPeek web app, I am in the same web interface that `leafpeek run` shows: the side bar, the Overview, a page for each plugin, and Settings. Each page has an address of its own, which I can reload, go back to and keep as a bookmark. While no game is shared, every page says so, and says what it shows once one is.

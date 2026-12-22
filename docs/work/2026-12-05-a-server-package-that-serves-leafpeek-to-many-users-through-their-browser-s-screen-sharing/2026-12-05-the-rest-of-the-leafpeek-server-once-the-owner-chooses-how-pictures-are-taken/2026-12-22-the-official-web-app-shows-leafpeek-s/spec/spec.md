@@ -76,7 +76,8 @@ All of that is untrue. **Why a state and not a property of `App`:** only the con
 8. No answer to a page holds the session's id, its token or the account's id.
 9. The sentences of `shared/problems.ts`, and that for a wrong name, stand in the look, each announced as an alert.
 10. At 700 pixels no page scrolls sideways; the sign-in page not at 360 either. Every page can be used with the keyboard alone.
-11. The headers, the check of `Origin` and `app/only-ours.ts` are unchanged, and their tests pass. No package is added.
+11. The headers and the check of `Origin` are unchanged, and their tests pass. No package is added.
+    Changed while building: `app/only-ours.ts` refuses two more requests that would fill the log, a name in the address that is no text and a made-up `next-router-state-tree`.
 12. No file of the library names the app, accounts or signing in.
 
 ## Risks

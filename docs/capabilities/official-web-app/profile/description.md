@@ -1,0 +1,1 @@
+As a player who has signed in to the official LeafPeek web app, I see my name at the foot of the side bar. It leads to my profile, which says my name and how I signed in, and where I can sign out in this browser or everywhere at once.

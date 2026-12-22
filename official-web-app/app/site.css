@@ -18,8 +18,8 @@ body { margin: 0; background: var(--loam); color: var(--vellum); font: var(--typ
 .lp-foot .site-player { display: block; overflow: hidden; margin: 0 calc(var(--s3) * -1); padding: var(--s1) var(--s3); border-radius: var(--leaf-btn); color: var(--vellum);
   font-size: var(--type-body-size); font-weight: var(--type-label-weight); text-overflow: ellipsis; white-space: nowrap; }
 .lp-foot .site-player:hover, .lp-foot .site-player[aria-current] { background: var(--understory); }
-.lp-foot .site-player[aria-current] { box-shadow: inset var(--s1) 0 0 var(--lantern); }
+.lp-foot .site-player[aria-current] { text-decoration: none; box-shadow: inset var(--s1) 0 0 var(--lantern); }
 
 .site-profile { max-width: calc(var(--s8) * 16); }
 .site-profile dd { overflow-wrap: anywhere; }
-.site-profile form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s5); }
+.site-profile form { display: grid; gap: var(--s3); justify-items: start; }
