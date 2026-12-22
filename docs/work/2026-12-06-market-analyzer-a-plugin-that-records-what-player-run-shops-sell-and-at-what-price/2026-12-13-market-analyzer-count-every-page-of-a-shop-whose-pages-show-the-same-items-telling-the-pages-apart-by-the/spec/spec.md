@@ -1,13 +1,10 @@
 # Spec: count every page of a shop whose pages show the same items
 
-**Revised on 2026-12-21.** The owner's recording of such a shop was read that day. The rule written on 2026-12-19 would still have counted
-it too low (12 rows of 24), because its pages repeat every two rows. This version replaces that rule. It was tried on made-up visits;
-no product code has changed.
+**Revised on 2026-12-21**, three times that day: for the owner's recording of such a shop, for the review's six decisions, and for the
+decision after the second trial (comment of 2026-12-22, 02:57 UTC).
 
-The spec was then reviewed. The six decisions of that review are worked in here, and the rule was tried again with pairs of visits.
-
-**Not to be built as it stands.** The corrected rule still records sales that never happened more often than today's code. See
-"Pairs of visits", which ends with the decision that is needed.
+**That last decision:** sales are worked out from today's counts, exactly as today. The count by pages is kept apart and used only for
+how many rows a shop lists.
 
 ## Capability changes
 
@@ -55,15 +52,18 @@ seller can change a list while a visitor has it open.
 
 ## Goals
 
-1. The recorded shop counts 24 rows.
+1. The recorded shop is said to list 24 rows.
 2. Rows on different pages are added up when the visit proves that the pages share no row.
-3. In every other case the count is today's.
+3. In every other case the number is today's.
+4. The sales, the prices, the old price of a changed listing, and what is stored of them are exactly today's, always.
 
 ## Non-goals
 
 - A shop whose pages give no such proof, such as one item on every place.
 - The player's own shop. It is cut into parts while open and stays as it is.
 - Visits saved before the change.
+- More sales found. The count by pages would find a few more, but it also invented some ("Why sales do not use it").
+- Showing the number of equal rows beside each listing on the page. The page's tables have never shown it.
 
 ## Design
 
@@ -90,7 +90,6 @@ The thumb places read are never forgotten during a visit, not even when the page
   changed, therefore leaves the count as today.
 - They are 0, 186 and even steps between, each within one pixel.
 - There are at most 18 steps. With more, one row of the list can be under two pixels, and uneven steps would look even.
-- Every page but the last has six rows.
 
 The thumb's place is taken to follow the first row shown in proportion. Even steps are then **the same number of rows each**.
 
@@ -124,11 +123,50 @@ If a thumb place that showed a row sold later shows it in stock, this seller res
 All held pages are added up. For each item, price and bundle, the pages' rows are taken only if they are **more** than today's count;
 otherwise today's rows stay. An item is never a mix of the two, so a row that sold during the visit is not added to its own older reading.
 
-The result is worked out anew for every picture and is never added to, so an old sum cannot stay behind.
+The result is worked out anew from today's count and the pages each time the visit is written. It is never added to, and today's count
+(`Visit.rows`) is not touched.
+
+### Where it is stored
+
+Today's number of equal rows is `listings.rows`, beside `count`, which is the number of bundles in one stack. It stays as it is.
+
+What the pages add goes into **a table of its own**, `more_rows`: the visit, the listing it belongs to (all that a row shows), and `more`,
+how many more such rows the pages show than `listings.rows`.
+
+- A listing for which the pages prove nothing has no entry.
+- `more` is below zero for an older reading of a row that the pages show otherwise by now. Its listing stays, since sales need it, but
+  it no longer adds to how many rows the shop lists.
+
+**Why not a column of `listings`**, as the decision had it: every LeafPeek until now writes its listings without naming the columns.
+With one column more, it still opens the database, but every write then fails ("table listings has 11 columns but 10 values were
+supplied"; tried with main's code). Going back to an older version, or from this branch to main, would stop the Market Analyzer. A table
+that it does not know does not disturb it.
+
+### Older and newer databases
+
+- **An older database** gains the empty table when it is opened. No row of its own changes, and each shop's number stays today's.
+- **Opened for reading only** (`Store.read_only`, for `leafpeek price`): nothing is added. Where the table is missing, `more` is read as 0.
+- **An older LeafPeek** opens a newer database, reads today's numbers, and writes its visits as always. It never deletes a visit, so an
+  entry in `more_rows` always belongs to the visit it was written for.
+
+### Which number each reader uses
+
+| What | Where | Number | Why |
+|---|---|---|---|
+| Sales, and the old price of a changed listing (`was`) | `Store.previous`, `visits.compare` | today's | The decision |
+| The stock compared for sales | `visits._stock`, `_stacks`, `_newly_sold` | today's | Part of the same comparison |
+| Market price beside a row, usual price, clean price | `prices.usual`, `prices.low` | neither | Each shop counts once, with its lowest price |
+| Average, lowest and highest listed; history; the page's tables | `prices.item`, `prices.stream` | neither | One entry for each listing, however many equal rows it has |
+| Last own price | `Store.own_listings` | neither | Prices only |
+| **"Listed" on the page, for an item** | `prices.item` | **by pages** | It says how many rows were listed |
+| **"listings kept" on the panel** | `Store.counts` | **by pages** | The same, for all items |
+
+So no price changes. "Stock" in the page's tables is one stack's bundles and their size, and stays. There is nothing named `last_rows` in
+the plugin; `Visit.last`, the rows of the newest picture, is not touched.
 
 ## What was tried
 
-Made-up visits, 200,000 in the table below, with one process and fixed seeds: lists of 7 to 60 rows (some up to 260), mostly repeating every 1 to 6
+Made-up visits, 200,000 in the first table, with one process and fixed seeds: lists of 7 to 60 rows (some up to 260), mostly repeating every 1 to 6
 rows; paths down, up, both, and back and forth; covered rows, unread thumbs, pages seen in one picture only, and a thumb ahead of its
 rows. "Too high" means more of an item than the list ever held, where today's count is not. Each cell is: too high / exact / too low.
 
@@ -141,10 +179,12 @@ rows. "Too high" means more of an item than the list ever held, where today's co
 | *Against the recordings:* last page filled up with rows shown before (20,000) | 0 / 1,587 / 18,413 | 3 / 1,648 / 18,349 | **1,156** / 2,050 / 16,794 |
 | *Not known to happen:* list moves by rows, thumb by whole pages (20,000) | 0 / 1,647 / 18,353 | 0 / 1,653 / 18,347 | 72 / 1,829 / 18,099 |
 
+These figures are of the rule with the condition that is now left out; leaving it out changed none of them in the trial below.
+
 The first three groups hold lists moved by whole pages and lists moved by 1 to 5 rows. The shops were chosen to be hard, so the shares
 say nothing about real shops.
 
-### Pairs of visits
+### Why sales do not use it
 
 Two visits to one shop were put through `compare`, which records the sales. Some visits saw only some pages, some stacks held several
 items, and some shops were closed and opened again. "Invented" means more of an item recorded as sold than was sold.
@@ -162,34 +202,33 @@ items, and some shops were closed and opened again. "Invented" means more of an 
 
 This is not chance: among the pairs without a sale in the first row, 102 were wrong only with this rule and 1 only with today's code.
 
-**Items sold that were found and missed**, both ways of moving together:
-
-| Pairs | Truly sold | Today: found / missed | This rule: found / missed |
-|---|---|---|---|
-| Sales between the visits | 176,653 | 52,473 / 124,180 | 53,265 / 123,388 |
-| Sales during the visits | 125,585 | 11,283 / 114,302 | 11,658 / 113,927 |
-| Sales during and between, reopened | 397,956 | 70,108 / 327,848 | 71,662 / 326,294 |
-
 **The cause is a visit that jumps over pages**, as when the thumb is dragged from the top to the bottom. Places 0 and 186 alone then
 look like a list of two pages, and no thumb place was read between them. One visit adds up its pages, the other does not, and a row that
-only one of them saw looks sold.
+only one of them saw looks sold: 371 of 20,000 such pairs without a sale, where today's code invents 165.
 
-| No sale, 20,000 pairs each | Whole pages: today | this rule | By 3 rows: today | this rule |
-|---|---|---|---|---|
-| Every page passed | 12 | 12 | 6 | 6 |
-| Only the first pages seen in some | 44 | 44 | 23 | 23 |
-| Pages jumped over | 165 | **371** | 105 | **298** |
+For the listings this does no harm: the pages seen really are different parts, so the number is too low at worst.
 
-The two conditions of the review do remove its own example (places 0, 93 and 186 with `aBCDEF`, `AGHIJK` and `a`).
+**Not taken:** comparing the pages only when both visits held the same places. It found up to 3% more of the items sold, but rests the
+sales on the new rule for a small gain.
 
-**A decision is needed before building.** Two other ways to compare were tried on the pairs of the last table, and on the same three
-kinds of visit with sales:
+### Which conditions the listings still need
 
-- **Sales are worked out from today's counts, and only the listings use the pages.** Sales are then exactly as today. Recommended.
-- **The pages are compared only when both visits held the same places**, and today's counts otherwise. Without a sale, it invented as
-  many as today. With sales, it invented one more pair in 20,000 in one of the six runs. It found up to 3% more of the items sold.
+The conditions were chosen while sales depended on them, so each was left out alone, and only the listings judged: 191,992 made-up visits,
+of which 63,992 jumped over pages, missed some, or were closed and opened again. "Too high" is the number of visits with too many rows of an item.
 
-Both need the store to keep today's count of a visit beside the listings, which `compare` reads for the previous visit.
+| Left out | Too high (whole rule: 18) | Exact (whole rule: 18,760) | Kept? |
+|---|---|---|---|
+| Every place read is held | 23 | 19,170 | yes |
+| Pages dropped at another item | 69 | 18,857 | yes |
+| Pages dropped at a new place | 26 | 19,017 | yes |
+| Pages dropped at reopening | 54 | 20,121 | yes |
+| Even steps | 359 | 18,757 | yes |
+| At most 18 steps | 18 | 18,760 | yes: one more too high in the larger trial, in the next table |
+| **Every page but the last has six rows** | **18** | **18,760** | **no: it changed nothing** |
+| Two pairs, not one | 153 | 21,654 | yes |
+| Sold rows not used once a restock was seen | 29 | 18,848 | yes |
+| Sold rows as evidence at all | 14 | 17,456 | yes: without it the recorded shop stays at 12 |
+| Every pair by its items alone (the first way of proof) | 14 | 15,950 | yes: without it no list of two pages is ever counted |
 
 ### Simpler forms that were rejected
 
@@ -199,13 +238,14 @@ Both need the store to keep today's count of a visit beside the listings, which 
 | Sold rows are no evidence | The recorded shop stays at 12 |
 | The places need not be even | Too high in 83 of 44,000 visits moved by single rows, with nothing changed or only sales |
 | A restocked row that was seen is ignored | Too high in 22 restocked visits instead of 5 |
-| A place read but not held is ignored | More invented sales: 270 instead of 257 of the first 20,000 pairs, 169 instead of 151 when reopened |
-| The places read are forgotten with the pages | No gain, and slightly more invented sales when a shop is reopened |
+| A place read but not held is ignored | Too high in 39 changed lists instead of 33 |
+| The places read are forgotten with the pages | No gain, and one more thing to do |
 | No limit of 18 steps | One more visit too high. The limit rests on the calculation above, not on the trial |
 
 ## Acceptance criteria
 
-Unless said otherwise, each page is shown in two pictures. "As today" means the same rows as before the change.
+Unless said otherwise, each page is shown in two pictures. A number of rows is what the shop is said to list; "as today" means that nothing
+is written beside today's rows.
 
 1. The recorded shop, in the recorded order (0, 62, 124, 186, 124, 62, 0, 62): 24 rows. They are A 2 sold; B 9 in stock and 2 sold;
    C 8 in stock and 3 sold.
@@ -227,32 +267,37 @@ Unless said otherwise, each page is shown in two pictures. "As today" means the 
 15. The player's own shop: the same records and sales as today.
 16. Made-up visits with fixed seeds, moved by 1 to 6 rows, with nothing changed or rows sold: never more of an item than the list held,
     unless today's count is also higher.
-17. The review's example through `compare`: places 0, 93 and 186 hold `aBCDEF`, `AGHIJK` and `a`; the first visit sees page 1 in one
-    picture only, the second page 2. No sale.
+17. The review's example, in two visits through the store: places 0, 93 and 186 hold `aBCDEF`, `AGHIJK` and `a`; the first visit sees page 1
+    in one picture only, the second page 2. No sale.
 18. A shop closed and opened again within a minute: the pages from before are not used.
 19. Through `Analyzer.step`: a picture sent again takes no page.
-20. Pairs of made-up visits, some jumping over pages: no more invented sales than with today's code. **Not met by this rule.**
-21. On Windows, `tools/investigate/shop_pages.py` on `shop-identical-pages-1` prints 24 rows counted.
+20. **The same sales as before the change, in every trial.** Pairs of made-up visits, some jumping over pages or reopened, with and without
+    sales, go through the whole code into a database. The visits, the listings with today's rows, their old prices, and the sales are the same as
+    without the change, in every pair.
+21. An older database is opened, for writing and for reading only: its rows are unchanged, and it says today's numbers.
+22. A database with an entry in `more_rows` is written by the code of before the change: it opens, writes, and reads today's numbers.
+23. The page's "Listed" and the panel's "listings kept" agree with the recorded shop: A 2, B 11 and C 11, and 24 in all. Every price is as without the pages.
+24. On Windows, `tools/investigate/shop_pages.py` on `shop-identical-pages-1` prints 24 rows listed.
 
 ## Risks
 
 - **The last page.** That a list's last page is not filled up with rows already shown rests on one recording of 14 rows. If it is wrong
   for some way of scrolling, most changed counts would be wrong: of the 820 counts this rule changed in 10,000 such visits without
   sales, 576 were too high (70%), by up to five or so rows. The recorded shop would have 20 or 22 rows, not 24.
-  **The item is not merged until `tasks/shop-scrolling.yaml` has a result and it is read**, since wrong counts enter the prices from the
-  merge on. It settles this for the wheel and the arrows.
+  **The item is not merged until `tasks/shop-scrolling.yaml` has a result and it is read.** A wrong number would only be shown, since
+  prices and sales do not use it, but it would stay in the database. It settles this for the wheel and the arrows.
 - **The even steps.** The recorded shop cannot be counted without this belief, as its last two pages are the same.
 - **A seller who changes the list during a visit.** This is rare in the trial but can be far off: 45 and 70 rows too high in single
   visits to long lists, after a restock. Two pairs are asked for so that one restocked row is usually not enough.
 - **Still too low:** a shop scrolled only upward, a page passed in under half a second, and shops that give no proof.
-- **Invented sales** from visits that jump over pages: see "Pairs of visits". Open until that decision is made.
-- **A missed sale.** When one visit counts all pages and the next sees only some, `compare` (`visits.py:393`) finds fewer rows and
-  records no sale, where today it might have.
+- **Two numbers for one listing.** Someone who adds a reader of the listings has to choose. `Store.listings` gives both, as `rows` and
+  `listed`, and its description says which is for what.
 
 ## QA plan (for the orchestrator to post as a comment)
 
-- **Product change:** a shop that lists the same items on several pages. Open it, stay a second on each page from top to bottom, and
-  close it. The listings on the Market Analyzer's page show each row as often as the shop has it. Scroll back up as well: the same number.
+- **Product change:** how many rows of an item a shop lists, where its pages repeat. Search an item on the Market Analyzer's page that you
+  have not seen in a shop during the last 7 days, or note its "Listed" number. Open a shop that lists it on several pages, stay a second on each page from
+  top to bottom, and close it. "Listed" has gone up by as many rows as the shop has of the item. Scroll back up as well: no more than that.
 - **Needed:** LeafPeek with the game open, and another player's shop whose pages repeat, with different items on a page or some sold rows
   near its top.
 - **Not tested:** a shop that changes while it is open, and one item on every place.
