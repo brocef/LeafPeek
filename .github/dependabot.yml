@@ -1,0 +1,42 @@
+# GitHub looks for new versions once a week and proposes them as pull requests. A proposal is a notice: a person reviews every change
+# of packages before it is merged. For the web app, official-web-app/docs/development.md says how.
+version: 2
+updates:
+  # The packages that the official web app runs on, all in one pull request.
+  - package-ecosystem: npm
+    directory: /official-web-app
+    schedule:
+      interval: weekly
+    allow:
+      - dependency-name: better-auth
+      - dependency-name: next
+      - dependency-name: pg
+      - dependency-name: ws
+    groups:
+      web-app:
+        patterns: ["*"]
+
+  # Its images. A new major version of Node or Postgres needs work by hand.
+  - package-ecosystem: docker
+    directory: /official-web-app
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: docker-compose
+    directory: /official-web-app
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+
+  # The library's web code: the npm workspace at the repository's root.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      library:
+        patterns: ["*"]
