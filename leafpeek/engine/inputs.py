@@ -180,10 +180,11 @@ class PushInput(FrameInput):
     def now(self) -> float:
         return self._clock()
 
-    def submit(self, picture: bytes | np.ndarray, again: bool = False) -> None:
+    def submit(self, picture: bytes | np.ndarray, again: bool = False) -> np.ndarray:
         """A PNG, or an array of blue-green-red pixels. From any thread. When the engine is too slow, the oldest are dropped.
         `again`: it is the picture handed over last, sent again because the game's window did not change. It keeps the values
-        current but is no second reading of them (`Observation.again`)."""
+        current but is no second reading of them (`Observation.again`). Returns the pixels it took, read-only, also when a newer
+        picture overtook this one: handed over again with `again`, they need no second unpacking. ValueError for a picture it refuses."""
         with self._lock:
             self._arrived += 1
             number, now = self._arrived, self._clock()  # unpacking takes longer for some than for others
@@ -194,7 +195,7 @@ class PushInput(FrameInput):
         pixels.flags.writeable = False
         with self._lock:
             if number < self._taken:
-                return  # a newer one was faster; an old one after it would look like a change back
+                return pixels  # a newer one was faster; an old one after it would look like a change back
             self._taken = number
             if self._waiting.full():
                 try:
@@ -202,6 +203,7 @@ class PushInput(FrameInput):
                 except queue.Empty:  # the engine took it just now
                     pass
             self._waiting.put_nowait((now, pixels, shown))  # nobody else adds any
+        return pixels
 
     def next(self, stopped: Stopped) -> Observation | None:
         while not stopped.wait(0.0):

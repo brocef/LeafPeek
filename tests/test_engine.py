@@ -453,3 +453,30 @@ def test_a_picture_sent_again_that_overtakes_its_first_copy_is_new():
         frames._shown = frames._arrived
     frames.submit(np.full((20, 30, 3), 2, np.uint8), again=True)
     assert not frames.next(stopped).again
+
+
+def test_submit_returns_the_pixels_it_took_so_that_they_can_be_handed_over_again():
+    """Server part 1, section 4: `leafpeek host-process` repeats a picture (`R`) without unpacking it a second time."""
+    import cv2
+    frames, stopped = leafpeek.PushInput(), threading.Event()
+    png = cv2.imencode(".png", _shade(7))[1].tobytes()
+    taken = frames.submit(png)
+    seen = frames.next(stopped)
+    assert np.array_equal(taken, seen.pixels) and not seen.again and not taken.flags.writeable
+    frames.submit(taken, again=True)
+    repeated = frames.next(stopped)
+    assert repeated.again and np.array_equal(repeated.pixels, taken)
+    own = _shade(8)
+    copy = frames.submit(own)
+    own[:] = 0  # the sender's array stays the sender's
+    assert int(copy[0, 0, 0]) == 8
+    with pytest.raises(ValueError):
+        frames.submit(b"GIF89a")
+
+
+def test_submit_returns_the_pixels_also_when_a_newer_picture_overtook_it():
+    frames = leafpeek.PushInput()
+    with frames._lock:  # a newer one was unpacked first
+        frames._taken = 5
+    assert int(frames.submit(_shade(3))[0, 0, 0]) == 3
+    assert frames._waiting.empty()
