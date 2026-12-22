@@ -1577,5 +1577,11 @@
    1032023
   ],
   "from": "samples/bold12/186 (Faded Maple Leaf Earrings) Type"
+ },
+ "215.png": {
+  "text": "Very Fast",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/8 (no item kept) Attack Speed"
  }
 }
