@@ -1,7 +1,7 @@
 """`leafpeek host-process`: one player's host, driven through standard input and output (docs/displays.md).
 
 Every message, both ways, is 4 bytes with the length of the rest (big-endian), 1 byte for its kind, then its content. In: `P` a PNG picture, `R` the last picture again, `M` a display message
-as JSON (or one with an `ask` number, to be answered), `G` a request for a plugin's page. Out: `V` the view as JSON, `G` a page, `D` the
+as JSON (or one with an `ask` number, to be answered), `S` Start, which ends the checking (`--checking`), `G` a request for a plugin's page. Out: `V` the view as JSON, `G` a page, `D` the
 answer to a message with an `ask`, `E` a problem and the kind it is about. It opens no port.
 
 It stops, giving its plugins their time to save, when its input closes or when asked to stop (SIGINT or SIGTERM on POSIX; Ctrl+C
@@ -204,13 +204,18 @@ class Process:
                 self._display_message(parse(content))
             except (Refused, ValueError) as error:  # JSON that cannot be read is a ValueError too
                 self._refuse(kind, error)
-        elif kind == b"G":
-            asked: Any = None
+        elif kind == b"S":
             try:
-                asked = parse(content)
-                answer = {"id": asked.get("id"), "plugin": asked["plugin"], "html": standalone(self.host.page(asked["plugin"]))}
+                self._start(parse(content))
+            except (Refused, ValueError) as error:
+                self._refuse(kind, error)
+        elif kind == b"G":
+            wanted: Any = None
+            try:
+                wanted = parse(content)
+                answer = {"id": wanted.get("id"), "plugin": wanted["plugin"], "html": standalone(self.host.page(wanted["plugin"]))}
             except (ValueError, KeyError, TypeError, AttributeError, OSError) as error:  # not JSON, not an object, no such plugin, or its page unreadable
-                known = asked if isinstance(asked, dict) else {}
+                known = wanted if isinstance(wanted, dict) else {}
                 answer = {"id": known.get("id"), "plugin": known.get("plugin"), "problem": f"there is no such page: {error}"}
             try:
                 self.write(b"G", answer)
@@ -232,6 +237,15 @@ class Process:
             self._answer(ask, str(error))
         else:
             self._answer(ask)
+
+    def _start(self, found: Any) -> None:
+        """Ends the checking. The answer says that this was taken, in order; the plugins then start on the host's own thread."""
+        ask = asked(found, {"ask"})
+        try:
+            self.host.begin()
+        except ValueError as error:
+            raise Refused(str(error), ask) from None
+        self._answer(ask)
 
     def _answer(self, ask: int, reason: str | None = None) -> None:
         """`D`: the message with this `ask` was taken, or refused for a reason."""
@@ -311,6 +325,7 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("folder", help="where this player's plugins, learned items and logs are kept")
     parser.add_argument("--plugins", action="append", default=[], help="a folder with more plugins (may be given more than once)")
     parser.add_argument("--browser", action="store_true", help="the pictures come through a browser's screen sharing, whose colours are near but not exact")
+    parser.add_argument("--checking", action="store_true", help="read the pictures and start no plugin until the message `S` comes")
     for name, flag, what in (("log_file_kb", "--log-file-kb", "kilobytes a log may grow to before a new file is begun"),
                              ("log_files_kept", "--log-files-kept", "older parts kept for each log")):
         setting = core_setting(name)
@@ -342,7 +357,8 @@ def _run(args: argparse.Namespace) -> int:
     early.hold(echo=False)  # kept for the core's log; the logging set up above already prints each line on standard error
     logs.catch_uncaught()
     frames = PushInput()
-    host = Host(frames, Path(args.folder), args.plugins, args.browser, log_file_kb=args.log_file_kb, log_files_kept=args.log_files_kept)
+    host = Host(frames, Path(args.folder), args.plugins, args.browser, log_file_kb=args.log_file_kb, log_files_kept=args.log_files_kept,
+                checking=args.checking)
     process = Process(host, frames, out)
     stops = platform.stop_requests()
     stops.handle(process.stop_asked)  # like closing the input: plugins get their time to save

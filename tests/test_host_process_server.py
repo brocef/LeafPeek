@@ -212,3 +212,129 @@ def test_a_gain_message_in_a_picture_said_again_is_told_once(tmp_path):
         read.say(b"R")
     assert [(event.kind, event.data["amount"]) for event in read.events.poll()] == [("exp_received", 18)]
     read.talking.host._plugins.close()
+
+
+# Checking, and Start (`S`), with a real process.
+
+OWN = ("debugger", "market_analyzer", "progression_tracker")
+RECORDS = """
+from leafpeek.plugin import Button, Plugin, Row
+plugin, seen, levels = Plugin(), [], []
+for kind in ("level_up", "stint_started", "game_window_found"):
+    plugin.on(kind)(lambda event: seen.append(event.kind))
+plugin.data(lambda: {"seen": seen, "level": levels[0] if levels else None})
+@plugin.draw
+def draw(state):
+    if not levels:
+        levels.append(state.values["level"].value if "level" in state.values else None)
+    return [Row("here", Button("Press", lambda: seen.append("pressed")))]
+plugin.run()
+"""
+
+
+def checking(folder, *more, plugins=("counter",)):
+    """`host-process --checking`, with some of the tests' plugins and one that keeps what it was told; LeafPeek's own are off, so that few programs start."""
+    import shutil
+    for name in plugins:
+        shutil.copytree(PLUGINS / name, folder / "more" / name)
+    (folder / "more" / "records").mkdir(parents=True)
+    (folder / "more" / "records" / "plugin.yaml").write_text("title: records\ncommand: [python, main.py]\nevents: [level_up, stint_started, game_window_found]\n", encoding="utf-8")
+    (folder / "more" / "records" / "main.py").write_text(RECORDS, encoding="utf-8")
+    settings = folder / "player" / "settings" / "plugins"
+    settings.mkdir(parents=True)
+    for own in OWN:
+        (settings / f"{own}.yaml").write_text("started: false\n", encoding="utf-8")
+    return Running(folder, more=["--plugins", str(folder / "more"), *more])
+
+
+def on(view):
+    return {plugin["name"] for plugin in view["plugins"] if plugin["on"]}
+
+
+def drawing(view, name):
+    return next(plugin for plugin in view["plugins"] if plugin["name"] == name)
+
+
+def level(view):
+    return view["values"].get("level", {}).get("value")
+
+
+def test_checking_reads_pictures_and_runs_no_plugin_until_start(tmp_path):
+    """C9, C10 and C11."""
+    running = checking(tmp_path, "--checking")
+    try:
+        running.send(b"P", png(frame_with("level-41").pixels))
+        assert on(running.wait_for(b"V", lambda view: level(view) == 41)) == set()
+        running.send(b"M", {"ask": 1, "message": {"type": "turn", "plugin": "counter", "on": True}})
+        assert running.wait_for(b"D") == {"ask": 1, "taken": True}
+        running.send(b"M", {"ask": 2, "message": {"type": "turn", "plugin": "counter", "on": False}})
+        running.send(b"M", {"ask": 3, "message": {"type": "setting", "owner": "core", "name": "text_size", "value": 1.5}})
+        view = running.wait_for(b"V", lambda view: view["settings"]["text_size"] == 1.5 and not drawing(view, "counter")["started"])
+        assert on(view) == set() and drawing(view, "records")["started"] is True and drawing(view, "records")["panel"] == []
+        player = tmp_path / "player"
+        assert "text_size: 1.5" in (player / "settings" / "core.yaml").read_text(encoding="utf-8")
+        assert not (player / "plugin-data").exists() and not (player / "logs" / "plugins").exists()
+        assert not any(" the plugin " in line and "started" in line for line in (player / "logs" / "core.log").read_text(encoding="utf-8").splitlines())
+
+        running.send(b"S", {"ask": 4})
+        assert running.wait_for(b"D", lambda answer: answer["ask"] == 4) == {"ask": 4, "taken": True}
+        view = running.wait_for(b"V", lambda view: (drawing(view, "records")["data"] or {}).get("level") == 41)
+        assert on(view) == {"records"} and drawing(view, "records")["data"]["seen"] == []  # its first state has the level; no event from before
+        running.send(b"M", {"type": "click", "plugin": "records", "id": "Press"})  # once it has drawn: a click before that is lost, as ever
+        running.wait_for(b"V", lambda view: drawing(view, "records")["data"]["seen"] == ["pressed"])
+        running.program.stdin.close()
+        assert running.program.wait(10) == 0
+    finally:
+        end(running.program)
+
+
+def test_start_is_taken_once_and_only_while_checking(tmp_path):
+    """C12 and C14."""
+    running = checking(tmp_path, "--checking", plugins=())
+    try:
+        def problem(content):
+            running.send(b"S", content)
+            found = running.wait_for(b"E")
+            assert found["about"] == "S"
+            return found.get("ask")
+
+        assert problem({"ask": 5, "more": 1}) == 5
+        assert problem({}) is None and problem(b"{") is None and problem(b"") is None and problem([1]) is None and problem({"ask": "5"}) is None
+        running.send(b"M", {"ask": 6, "message": {"type": "start"}})
+        assert running.wait_for(b"D")["taken"] is False
+        assert on(running.wait_for(b"V")) == set()
+        running.send(b"S", {"ask": 7})
+        assert running.wait_for(b"D") == {"ask": 7, "taken": True}
+        running.wait_for(b"V", lambda view: on(view) == {"records"})
+        assert problem({"ask": 8}) == 8
+        assert on(running.wait_for(b"V")) == {"records"}
+    finally:
+        end(running.program)
+
+
+def test_start_without_checking_is_refused_and_the_plugins_run_as_ever(tmp_path):
+    """C12."""
+    running = checking(tmp_path, plugins=())
+    try:
+        assert on(running.wait_for(b"V")) == {"records"}
+        running.send(b"S", {"ask": 1})
+        assert running.wait_for(b"E").items() >= {"about": "S", "ask": 1}.items()
+        assert on(running.wait_for(b"V")) == {"records"}
+    finally:
+        end(running.program)
+
+
+def test_input_that_closes_right_after_start_leaves_no_plugin_running(tmp_path):
+    """C13: each plugin that was started was also ended, as the core's log says."""
+    running = checking(tmp_path, "--checking")
+    try:
+        running.wait_for(b"V")
+        running.send(b"S", {"ask": 1})
+        running.program.stdin.close()
+        assert running.program.wait(15) == 0
+        log = (tmp_path / "player" / "logs" / "core.log").read_text(encoding="utf-8")
+        for name in ("counter", "records"):
+            assert log.count(f"the plugin {name} started") == log.count(f"the plugin {name} ended") + log.count(f"the plugin {name} was ended")
+        assert "Traceback" not in log
+    finally:
+        end(running.program)
