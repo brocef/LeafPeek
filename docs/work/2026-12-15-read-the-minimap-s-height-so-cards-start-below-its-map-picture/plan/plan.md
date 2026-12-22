@@ -12,7 +12,8 @@ Files: `tests/fixtures/minimap-frame/*.png` (new), `tests/test_minimap_bottom.py
 
 - Cut from the data folder, reading only. Each piece runs from 30 interface pixels left of the WORLD button to 42 right of it, and
   from the picture's top to 3 rows below the minimap. It holds the button, the frame and a strip of the map picture. Look at each
-  piece before it is committed: no name and no chat.
+  piece before it is committed: no name and no chat. (Changed while building: in the two own captures of the Free Market the map
+  picture is painted grey, since a part of another player's character and of an empty balloon showed there.)
 - `perion-dungeon-entrance.png`: `gains-bright-2`, first picture.
 - `free-market-1.png`: `capture-20261207-102238`. `free-market-1-compact.png`: `capture-20261207-102237`. Both at double size: keep
   every other pixel.
@@ -85,6 +86,8 @@ Files: `leafpeek/host/overlay_layout.py`, `tests/test_overlay_layout.py`.
   dragged card over the map picture and one over the first 66 rows [12].
 - Code: `KeepOut` gets a field `dims_dragged`, True unless given. `every` in `Layout.place` leaves out those with False.
   `keep_out` takes the rectangle as a last argument, None unless given, and adds it with `dims_dragged=False`.
+- Added while building: for the dock and the notices, the rectangle ends at the minimap's right edge as it is now. The width held
+  for 60 seconds would otherwise push the dock away from a narrower minimap, against the spec's non-goal on the dock's place.
 
 Done when: `tests/test_overlay_layout.py` passes, its older tests unchanged [13].
 
@@ -96,7 +99,7 @@ Files: `leafpeek/host/screen.py` (`_areas` only), `tests/test_overlay_layout.py`
   the map change of 1.1 seconds [10]; a view without the key, with `None`, and with a text in its place puts it at 142 [13].
 - Code: `_areas` reads `minimap_bottom` through `layout._number` and passes the rectangle on.
 
-Done when: `tests/test_overlay_layout.py`, `tests/test_overlay_app.py` and `tests/test_host.py` pass.
+Done when: `tests/test_overlay_layout.py`, `tests/test_overlay.py` and `tests/test_host.py` pass.
 
 ## Step 7: documents and records
 
@@ -112,7 +115,9 @@ Files, each under its own trigger:
 - Capabilities `apps/overlay` (its text and its "Gaps") and `reading/more-panels`; taxonomy `overlay/keep-out-area`.
 - `leafpeek/host/overlay_layout.py`: the comment beside `COLUMN_TOP`, which says "assumed".
 
-Not needed: `README.md` (no command or exported name changes), `examples/web_page.py` (it does not use the minimap's edges),
+- `README.md` (added while building): a row for `minimap_bottom` in its table of values, which lists `minimap_edge`.
+
+Not needed: `examples/web_page.py` (it does not use the minimap's edges),
 `docs/recordings.md` (nothing changes in how tasks work). The two task files came with this plan.
 
 Done when: `tcw validate` and `P -m leafpeek check-rules leafpeek/` pass.

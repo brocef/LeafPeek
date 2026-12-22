@@ -4,8 +4,10 @@ Status: Partial
 Gaps: 'With a host on another computer, the developer brings the connection. On Windows,
   wheel turns over the settings window are not taken by it: Windows sends them to
   the window with the keyboard focus, which is the game''s. The overlay is not shown
-  over a game in exclusive full screen. Only what LeafPeek reads is kept clear: the
-  chat box, the minimap''s map picture and game windows it does not read are not.
+  over a game in exclusive full screen. Only what LeafPeek reads and the minimap''s
+  map picture are kept clear: the chat box and game windows it does not read are not.
+  From a browser at normal size, and on Windows until a picture shows it, where the
+  minimap ends below is not known to be read; the cards then start at a fixed height.
   At 150% text size beside an open inventory (and, at 1366 x 768, a player shop),
   the built-in plugins'' cards do not all fit open: the Debugger''s card stays folded
   to its title at each window size tested (1366 x 768, 1280 x 720, 1024 x 768), and

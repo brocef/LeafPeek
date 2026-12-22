@@ -41,7 +41,7 @@ host.stop()                                      # plugins have 2 seconds to sav
 
 ## The view and the messages
 
-`view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `notices`, `notice`,
+`view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `minimap_bottom`, `notices`, `notice`,
 `settings` (the core's settings and their values, such as `text_size`), `reading`, `values`, `declarations`, `unsaved`, and `plugins`. Each of
 these has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`,
 its `started` and `shown` settings, `settings`, `own_page`, and what the plugin sent: `shapes`, `panel` and `data`
@@ -83,6 +83,9 @@ its `started` and `shown` settings, `settings`, `own_page`, and what the plugin 
   messages, the status bar's texts, the minimap and the rest. The overlay keeps its own drawing clear of them.
 - `minimap_right` is the minimap's real right edge, from its WORLD button, or `null` when the minimap is not found. The
   `minimap` area is wider than the minimap itself, so a display that keeps clear of the minimap uses this edge.
+- `minimap_bottom` is where the open minimap ends below, its map's picture included, or `null` when the minimap is not found or its
+  lower edge was never certain. The `minimap` area ends below the title, so a display that draws under the minimap uses this edge.
+  While something covers the frame's right border, the last certain edge stays. A minimized minimap ends just below its bar.
 - `notices` are `[{"text", "tone"}]`: the core's problem as a `warning`, and each report from the settings as `warning` or `info`.
   `notice` is the same texts joined, kept for older displays; a display that finds no `notices` shows `notice` as one warning.
  A display that draws on the game leaves out the shapes and

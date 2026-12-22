@@ -371,6 +371,7 @@ picture arrives). Read `picture_time` first and `snapshot()` after it; in the ot
 | `character_name_folded` | The name with every capital I written as l; read even where `character_name` is not. It is what tells characters apart. Not announced. |
 | `map` | From the minimap: the map's game ID, name and street. |
 | `minimap_edge` | From the minimap: its real right edge, from the WORLD button, so that the overlay sits beside it. Not announced. |
+| `minimap_bottom` | From the minimap: the first row below it, its map's picture included, from its frame, so that the overlay's cards start below it. None when it is not certain. Not announced. |
 | `shop` | An open NPC shop's visible rows (a covered row is None), your own rows and your mesos. |
 | `player_shop` | An open player shop's title, seller and visible rows. |
 | `inventory` | The open inventory's tab, mesos and visible slots. A filled slot without a name says in `covered` whether the mouse covers it (`None`: not certain). |

@@ -78,6 +78,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Equipment stats in descriptions | Supported | | [item descriptions][cap-descriptions] |
 | EXP, meso and item messages | Supported | | [gain messages][cap-gains] |
 | Map name from the minimap | Supported | | [minimap][cap-minimap] |
+| Where the minimap ends below | Supported | The full, the compact and the minimized form: every one of the 1,329 minimaps found in the recordings, at both UI sizes. Not given while something covers the frame's right border or corner. | [minimap][cap-minimap], [test_minimap_bottom.py][t-minimap-bottom] |
 
 ### Learning items, the overlay and plugins
 
@@ -141,6 +142,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Equipment stats in descriptions | Supported | Only descriptions whose stat letters are learned: 19 of the 51 different ones seen in player shops on 2026-12-19 (hats, gloves, capes, and some tops, bottoms and spears). Not yet: outfits, shields, shoes and most weapons, and a piece whose "(+N)" is 8 or more. The stats and remaining slots alone (`equipment_numbers`) need neither the name nor the words: they read in 27 of the 28 descriptions kept in the repository. Not yet: a bow's, whose "Knockback Chance" has a "%". | [item descriptions][cap-descriptions], [Windows stat letters][w-type-words] |
 | EXP, meso and item messages | Supported | Shown in one recording: every EXP and meso message and 20 of 22 item messages are read. | [gain messages][cap-gains] |
 | Map name from the minimap | Supported | Only titles whose letters are learned. | [minimap][cap-minimap] |
+| Where the minimap ends below | Untested | The frame is the game's own drawing, so it should be the same as on a Mac; no picture of a whole minimap from Windows was seen yet ([task][task-minimap-bottom]). Without the edge the overlay's cards start where they always did. | [minimap][cap-minimap] |
 
 ### Learning items, the overlay and plugins
 
@@ -201,6 +203,7 @@ more). **1× interface**: the interface at its normal size.
 | Equipment stats in descriptions | Not supported | Untested | As the names above. | [item descriptions][cap-descriptions], [test_descriptions_browser.py][t-descriptions-browser] |
 | EXP, meso and item messages | Untested | Untested | | [gain messages][cap-gains] |
 | Map name from the minimap | Not supported | Supported | Measured on 34 pictures from Chrome 158 with 6 maps, in both forms that show a name; two of them start a row off the browser's blocks of colour. Each read right. A start a column off rests on simulated pictures; there 3 of 371 long titles, all ending in "Shop", are not read. | [minimap][cap-minimap], [map name from a browser][b-map], [test_minimap_browser.py][t-minimap-browser] |
+| Where the minimap ends below | Not supported | Supported | Measured on 34 pictures from Chrome 158, full and minimized. The small form without a name was not seen from a Mac's browser. | [minimap][cap-minimap], [test_minimap_bottom.py][t-minimap-bottom] |
 
 Read from Chrome on Windows, with the windows letters. Only what has been measured there is listed; every other reader is
 Untested from Chrome on Windows.
@@ -210,6 +213,7 @@ Untested from Chrome on Windows.
 | EXP, meso and item messages | Untested | Supported | Measured on 240 pictures from Chrome 159 at 2560 × 1440. Read: most EXP and meso lines, but none in which a digit could be another one (an 8 that looks like a 3); an item line only when its count up to 999 is clear and only one known item fits it, and none was read wrongly. The share sends about two pictures a second, and a message stays readable there for about a second; at one a second some came and went between two pictures ([picture rate][b-rate]). | [gain messages][cap-gains], [from a browser][b-gains] |
 | Player shops | Not supported | Supported | Measured on 495 pictures from Chrome 159 at 2560 × 1440, all lined up with the browser's blocks of colour; a start a row or a column off rests on simulated pictures. Read (measured again on 2026-12-22): 1,701 of 2,493 rows, 490 titles and 479 sellers; no wrong reading was found. Nearly all the rows left unread were under the pointer or a description. All 16 sellers left unread had something over the name, mostly what the seller's own character holds or wears; such a name is not read, in LeafPeek's own capture either. A pale cover of nearly the row's own colour cannot be seen: over the beginning of a name or a price it leaves the row unread, but it can still make a 3 of an 8, or hide a name's last word so that another item is read; this was seen only in made pictures. The scroll bar's place was read in 303 of them, and a list too short to scroll was known in 115 more. None of them shows an Auto HP or Auto MP Potion Skill; that such rows read while for sale rests on simulated pictures ([test_shop_in_stock_rows.py][t-in-stock]). | [player shops][cap-player-shops], [test_player_shop_browser.py][t-shop-browser], [from a browser][b-player-shops] |
 | Map name from the minimap | Not supported | Untested | Read in recorded titles sent as Chrome on Windows sends them. The 495 real pictures all show the small minimap without a name: there it is known that no name is shown, and where the minimap ends ([task][task-minimap]). Only titles whose letters are learned, as in LeafPeek's own capture. | [minimap][cap-minimap], [map name from a browser][b-map], [test_minimap_browser.py][t-minimap-browser] |
+| Where the minimap ends below | Not supported | Supported | Measured on 127 pictures from Chrome 159, all of the small minimap without a name; the full and the minimized one were not seen there. | [minimap][cap-minimap], [test_minimap_bottom.py][t-minimap-bottom] |
 | Item names in descriptions | Not supported | Supported | Measured on 338 descriptions in pictures from Chrome 159 at 2560 × 1440. 310 names read, none wrongly. An improved item's "(+N)" is read for 1, 2, 3, 4, 6 and 7, as in LeafPeek's own capture: 66 of the 83 such names. Not read: 15 with "(+5)" or "(+10)", 10 with a "-" or a "q", which the windows letters lacked then, and 3 partly under the pointer. A name on two lines is not read. Since 2026-12-21 the 5 and the "-" are learned too, so "(+1)" to "(+7)" read; these pictures were not measured again. | [item descriptions][cap-descriptions], [from a browser][b-descriptions], [the "(+N)" on Windows][w-plus-n], [the "(+5)"][w-plus-5], [the "-"][w-hyphen], [test_descriptions_browser.py][t-descriptions-browser] |
 | Equipment stats in descriptions | Not supported | Supported | In the same pictures the stats, remaining enhancements, requirements and jobs of 200 of about 205 pieces read, none wrongly. For 22 of them the name does not read: then `equipment_numbers` gives the stats and enhancements, and `descriptions` gives nothing. 116 lack the word after Type or Attack Speed. A stat with a "%" does not read. | [item descriptions][cap-descriptions], [from a browser][b-descriptions], [test_descriptions_browser.py][t-descriptions-browser] |
 
@@ -262,10 +266,12 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [t-in-stock]: ../tests/test_shop_in_stock_rows.py
 [t-descriptions-browser]: ../tests/test_descriptions_browser.py
 [t-minimap-browser]: ../tests/test_minimap_browser.py
+[t-minimap-bottom]: ../tests/test_minimap_bottom.py
 [t-inventory]: ../tests/test_inventory.py
 [t-cooldown]: ../tests/test_browser_cooldown.py
 [task-cooldown]: ../tasks/cooldown-browser.yaml
 [task-minimap]: ../tasks/minimap-browser-windows.yaml
+[task-minimap-bottom]: ../tasks/minimap-lower-edge-windows.yaml
 [t-replay]: ../tests/test_replay.py
 [t-process-server]: ../tests/test_host_process_server.py
 [t-sizes]: ../tests/test_sizes_recording.py

@@ -18,3 +18,6 @@ Gaps: The party size is not read. The compact minimap shows no name.
   The Swamp of Despair titles do not read.
   The minimized bar reads on Windows with the names overlay (checked on three Free
   Market titles, among them <3> and <20>).
+  Where the minimap ends below is measured on a Mac, in LeafPeek's own capture and from
+  Chrome at double size, and from Chrome on Windows for the compact minimap only; no
+  picture of a whole minimap from LeafPeek's own capture on Windows was seen yet.
