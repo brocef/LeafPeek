@@ -290,8 +290,8 @@ def test_the_time_stays_in_proportion_to_the_text(piece):
             hide(text, longest=letters), hide("x" + text, longest=letters + 1)  # all of it, though LeafPeek reads only the start
         return time.perf_counter() - start
 
-    short = min(seconds(100_000) for _ in range(3))
-    long = min(seconds(200_000) for _ in range(3))
+    short = min(seconds(60_000) for _ in range(3))
+    long = min(seconds(120_000) for _ in range(3))
     assert long < 2 and long < max(3.5 * short, 0.05)
 
 

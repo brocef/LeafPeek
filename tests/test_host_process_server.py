@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import os
 import threading
+import time
 from pathlib import Path
 
 import cv2
@@ -158,6 +160,53 @@ def test_the_operator_learns_why_a_page_cannot_be_read(tmp_path, caplog, wrong, 
         assert len(warnings()) == 2
     finally:
         talking.host._plugins.close()
+
+
+LARGEST = 64 * 1024 * 1024 - 2000  # bytes of content in the largest message, less a little: the answer to a `G` says the name back
+
+
+def filled(start, end):
+    """The largest message there can be, of the sign that takes the longest to clean."""
+    return (start + "/" * (LARGEST - len(start) - len(end)) + end).encode()
+
+
+LARGE = {"G": lambda: filled('{"id": 1, "plugin": "', '"}'), "G that is no JSON": lambda: filled('{"plugin": "', ""), "M": lambda: filled('{"type": "click", "id": "x", "plugin": "', '"}'),
+         "M asked": lambda: filled('{"ask": 1, "message": {"type": "click", "id": "x", "plugin": "', '"}}'), "S": lambda: filled('{"ask": 1, "', '": 1}'),
+         "P": lambda: filled("", ""), "R": lambda: filled("", "")}
+
+
+@pytest.mark.timing
+@pytest.mark.parametrize("kind", [*LARGE, "an error in the logs", "a text of the view"])
+def test_the_largest_message_of_each_kind_does_not_hold_up_the_views(tmp_path, kind):
+    """Review round 1, point 1: no other thread runs while a text is cleaned. A name of 10 MB held every view up for 26 seconds."""
+    talking, stop, gaps = Talking(tmp_path, hide_computer=True), threading.Event(), []
+    log = talking.host._open_log()
+
+    def views():
+        last = time.monotonic()
+        while not stop.is_set():
+            talking.host.view()
+            now = time.monotonic()
+            gaps.append(now - last)
+            last = now
+
+    content = LARGE[kind]() if kind in LARGE else "/" * LARGEST
+    viewer = threading.Thread(target=views, daemon=True)
+    viewer.start()
+    try:
+        if kind in LARGE:
+            assert talking.say(kind[0].encode(), content)[0][0] in "GDE"
+        elif kind == "an error in the logs":
+            log.handle(logging.LogRecord("leafpeek", logging.ERROR, __file__, 1, "%s", (content,), (ValueError, ValueError(content), None)))
+        else:
+            talking.host._notice = content
+            assert talking.host.view()["notice"].endswith(" … (cut)")
+    finally:
+        stop.set()
+        waiting.held(viewer, 60, "the views ended")
+        log.close()
+        talking.host._plugins.close()
+    assert max(gaps) < 2
 
 
 def test_an_unknown_kind_still_ends_the_process(talking):
