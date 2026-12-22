@@ -3337,7 +3337,9 @@ folders with a `&` in their name: a copy now decides itself where a folder ends,
 **Pictures sent as differences (2026-12-22)**: the first plan for sending less sent the open panels' areas as pictures of their own, with a whole one every 5 seconds. The owner
 chose to send differences from the start, which need about a third of that. Two reviews of the spec changed the rest: one message for each picture, so that nothing joins two moments;
 a checksum of the picture each one builds on, since a count could not tell two first pictures apart; and a place for an open description too, so that a verdict drawn for it goes
-when it closes (sections 5.5, 6.3 and 7.3).
+when it closes (sections 5.5, 6.3 and 7.3). The review of the code found that a picture sent
+again could confirm its own misread value, and that a player who changed the interface's size could lose the saving until the process ended: each picture now has a
+number, and such a change asks for one full-size picture (section 5.5).
 
 **Item icons fetched when first shown (2026-12-22)**: the first plan shipped all icons in one packed file, since fetching them would have broken
 section 2's "contacts no internet service on its own". OSMS Data Explorer's maker then allowed the fetching, and the owner decided for it: section 2 has
