@@ -157,7 +157,7 @@ def test_the_label_sits_in_the_chat_box_level_with_its_row_on_a_white_backing():
     game = game_with_opal()
     game.area = Area(100, 50, 1024, 800, "", 2)
     raw = {**row("Opal", 900), "place": [5, 196, 199, 36]}
-    drawn = labels(game.show(shop([raw], "Seller D")))
+    drawn = labels(game.show(shop([raw], "Seller D"), settings={"show_values": False}))
     assert drawn == [Text(578, 466, "-10%", "#008a00", 20, background="#ffffff")]
 
 
@@ -166,11 +166,14 @@ def test_a_label_that_would_leave_the_window_s_area_is_not_drawn_or_counted():
     rows = placed(row("Opal", 2500), row("Opal", 1000))  # +150% and 0%
     left, size = 100 + (5 + 199 + 35), 10
     game = game_with_opal()
-    game.area = Area(100, 50, left + 5 * 0.6 * size - 1 - 100, 400, "", 1)  # one pixel short of +150%'s right edge
+    edge = left + main.wide("+150%", True) * size - 100
+    game.area = Area(100, 50, edge + 0.01, 400, "", 1)
+    assert [d.text for d in labels(game.show(shop(rows, "Seller D")))] == ["+150%", "0%"]
+    game.area = Area(100, 50, edge - 1, 400, "", 1)  # one pixel short of +150%'s right edge
     drawn = game.show(shop(rows, "Seller D"))
     assert [d.text for d in labels(drawn)] == ["0%"]
     assert panel(drawn)[-1] == "Seller D's shop: 0 good deals, 0 bad deals on screen"
-    game.area = Area(100, 50, 300, 50 + 196 + 18 - 0.6 * size + 1.2 * size - 1 - 50, "", 1)  # one pixel short of the lower row's bottom
+    game.area = Area(100, 50, 300, 196 + 18 - 0.6 * size + main.TALL * size - 1, "", 1)  # one pixel short of the lower row's bottom
     drawn = game.show(shop(rows, "Seller D"))
     assert [d.text for d in labels(drawn)] == ["+150%"]
     assert panel(drawn)[-1] == "Seller D's shop: 0 good deals, 1 bad deal on screen"
@@ -283,9 +286,9 @@ def test_the_declared_settings_load_and_their_defaults_are_the_plugin_s():
     block = yaml.safe_load((Path(main.__file__).parent / "plugin.yaml").read_text(encoding="utf-8"))["settings"]
     found, problems = declared.declarations(block, "market_analyzer")
     assert problems == []
-    assert [s.name for s in found] == ["show_deals", "show_own_prices", "good_deal_percent", "bad_deal_percent", "lookback_days"]
+    assert [s.name for s in found] == ["show_deals", "show_values", "show_own_prices", "good_deal_percent", "bad_deal_percent", "lookback_days"]
     assert {s.name: s.default for s in found} == DEFAULTS
-    assert [(s.minimum, s.maximum) for s in found] == [(None, None), (None, None), (-100, 0), (0, 1000), (1, 30)]
+    assert [(s.minimum, s.maximum) for s in found] == [(None, None)] * 3 + [(-100, 0), (0, 1000), (1, 30)]
 
 
 # Whose shop it is, and the row under the mouse (plan step 5)
@@ -560,7 +563,7 @@ def test_labels_kept_by_the_new_rule_do_not_change_the_sales():
 
 # What is drawn on the game and in the panel stays as it was before the page of UI parts (that item's criterion 2)
 
-BEFORE = Path(__file__).with_name("data") / "market-drawings.json"  # made by `python tests/test_market_deals.py` at commit 3ade973a, before the page
+BEFORE = Path(__file__).with_name("data") / "market-drawings.json"  # made by this file run on main's code at commit d706da87, before the page
 
 
 def drawings():
@@ -596,6 +599,8 @@ def drawings():
     tell("its seller covered", shop(rows, None), player="Hero A")
     tell("deals off", shop(rows, "Seller D"), {"show_deals": False}, player="Hero A")
     tell("deals and own prices off", shop(rows, "Seller D"), {"show_deals": False, "show_own_prices": False}, player="Hero A")
+    tell("values off", shop(rows, "Seller D"), {"show_values": False}, player="Hero A")
+    tell("nothing beside the rows", shop(rows, "Seller D"), {"show_deals": False, "show_values": False, "show_own_prices": False}, player="Hero A")
     tell("other thresholds and look-back", shop(rows, "Seller D"), {"good_deal_percent": -40, "bad_deal_percent": 60, "lookback_days": 3}, player="Hero A")
     tell("thresholds in the wrong order", shop(rows, "Seller D"), {"good_deal_percent": 0, "bad_deal_percent": 0}, player="Hero A")
     tell("the shop closed", None, seconds=100)
@@ -614,7 +619,7 @@ def test_the_game_s_drawings_and_the_panel_are_as_before_the_page_of_ui_parts():
     assert list(now) == list(before)
     for what in before:
         assert now[what] == before[what], what
-    assert len([w for w in before if before[w]["shapes"]]) == 6 and any("costs" in json.dumps(before[w]["panel"]) for w in before)
+    assert len([w for w in before if before[w]["shapes"]]) == 8 and any("costs" in json.dumps(before[w]["panel"]) for w in before)
 
 
 if __name__ == "__main__":

@@ -2112,10 +2112,28 @@ with nothing new stored: the price for one item in the newest record that lists 
 are sold (`prices.own_last`). Any of the player's characters counts, it has no age limit, and a visit that is not marked never counts. Two prices
 at once are both given, the lowest and the highest; a price changed below the list's first six rows looks the same until the shop is
 recorded again, since nothing stored says which is newer. The web page always shows it, or why there is none. On the game it stands beside other
-players' rows after the percent, which never gives way to it, in the look's colour for the player's own, with its age; the setting
+players' rows on a line below the percent (after it, where two lines do not fit), which never gives way to it, in the look's colour for the player's own, with its age; the setting
 `show_own_prices` turns it off. What may be equipment by the item table gets none, since a shop row does not show stats, and on the game
 neither does a name of different items. The prices are not kept apart by server, as no server is read yet. Work item
 2026-12-19-market-analyzer-remember-the-last-price-the-player-listed-an-item-for-and-show-it-on-the-web-page-and-on-the.
+
+**Each row's recorded value and market value** (decided 2026-12-21). Beside a row of another player's shop stand the percent, then the price
+recorded and the market value, both for one item; the own last price is on a second line. One line for all was not taken: at text size 1 it does
+not fit the 273 interface pixels right of the scroll bar, and three prices in a row are easy to mix up. Two lines are used while they fit the
+row's 36 pixels, up to text size 1.32. Above that there is one line, on which each text takes its longest words that fit; the percent never gives way.
+
+- **The recorded price** is shown as soon as it is read. It can be one that is never stored: in the own shop until two pictures agree, and in
+  another player's shop when a row comes into view while the seller's name is covered and the shop then closes.
+- **Not known:** the row says `market ?`. Equipment always does, with its recorded price and no percent, since a row does not show its stats.
+- **Prices** are in full below 100,000, like the price in the row, and in three figures from there (`prices.brief`), as UI parts write them.
+- **Widths** are counted from the letters (`main.wide`), since a plugin cannot measure: 0.73 of the text size a letter plus 1.1 for a percent, 0.62
+  plus 1.0 for words. The older count was too narrow, so the own price covered the end of the percent. A test on the Mac holds the count to its font.
+- **An open description** and the verdict below it are kept free of the values and the own price. Of an item that is no equipment only the name
+  is read, so its box is taken at the largest recorded (`main._boxes`).
+- **The web page** shows the shop open now, from the same market values, for the player's own shop too, whose percent has no colour. The shop goes 2 seconds
+  after it is out of sight. It is not in the plugin's panel, which is drawn on the game too and would repeat what stands beside the rows.
+
+Work item `2026-12-21-market-analyzer-shows-each-shop-row-s-recorded-value-and-market-value-beside-its-deal-percent-on-its-web`.
 
 **The Development plugin** (decided 2026-12-10) is for LeafPeek's developers, not players. `leafpeek run` finds it only when started
 with `LEAFPEEK_DEVELOPMENT=1` (read once, at start; another value is warned about in the core's log) and only in a copy of the

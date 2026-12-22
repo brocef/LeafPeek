@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 from chrome_like import STARTS, through_browser
 from conftest import owner_data_folder
+from owner_pictures import readable
 from test_descriptions_browser import ground, piece, put
 
 from leafpeek import extend
@@ -361,8 +362,7 @@ def test_the_owner_s_browser_pictures_read_the_same():
         pytest.skip("needs the owner's pictures from a browser (browser-check in the data folder)")
     names = sorted(path.relative_to(SHARES).as_posix() for path in SHARES.glob("*/*.png"))[::10]
     assert len(names) >= 50
-    for name in names:
-        pixels = cv2.imread(str(SHARES / name))
+    for name, pixels in readable(SHARES, names):
         with as_before():
             before = analyse(pixels, BUILT_IN_EXTENSIONS, browser=True, font_set="windows")
         assert repr(analyse(pixels, BUILT_IN_EXTENSIONS, browser=True, font_set="windows")) == repr(before), name
