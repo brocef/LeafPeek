@@ -40,7 +40,7 @@ WAYS = list(product(SENDERS, STARTS))
 TITLE, SELLER = "Made wares 4 Sale", "Quarmby7"
 COIN = Path(__file__).parent / "fixtures" / "player-shop-coin.png"  # the coin in its box, from capture-20261208-123000
 NPC_COIN = COIN.with_name("npc-shop-coin.png")  # an NPC shop's, from auto-session-20261204-105026
-ROW_PEN = 4  # the column where the game begins a row's two lines
+ROW_PEN = player_shop.ROW_PEN  # the column where the game begins a row's two lines
 TOP = (player_shop.NAME_TOP, player_shop.PRICE_BELOW, player_shop.TEXT_X, player_shop.TEXT_WIDTH)
 
 
@@ -292,6 +292,58 @@ def test_what_is_nearly_the_background_is_seen_over_a_name(system, start):
         pixels[y - 2:y + 13, x + after:x + ROW_PEN + 120] = behind + other
         found = read(pixels, system, start)
         assert found.rows[0] is None and found.rows[1].name == "Blue Moon Pants", other
+
+
+def hidden_start(pixels, n, start_of_line, price=False, shade=0):
+    """A strip of the row's own colour, or `shade` lighter in each channel, over this beginning of the name or the price line of row `n`."""
+    x = AT[0] + player_shop.TEXT_X + ROW_PEN
+    y = AT[1] + player_shop.NAME_TOP + 40 * n + (player_shop.PRICE_BELOW if price else 0)
+    pixels[y - 2:y + 13, x - 6:x + font().advance(start_of_line)] = np.array(player_shop.FOR_SALE[1]) + shade
+
+
+SHADES = pytest.mark.parametrize("shade", [-2, 0, 2], ids=["darker", "the same", "lighter"])
+
+
+@starts
+@systems
+@SHADES
+def test_a_price_line_whose_first_digit_is_hidden_is_not_read(system, start, shade):
+    """The strip cannot be seen, and what is left is a whole price line: "90 for 49 mesos" of "690 for 49 mesos"."""
+    pixels = drawn(row("Moon Rock", 49, 2, 690), row("Icicle", 386, 3, 11), row("Leaf", 5))
+    hidden_start(pixels, 0, "6", True, shade)
+    hidden_start(pixels, 1, "1", True, shade)
+    assert [short(r) for r in read(pixels, system, start).rows] == [None, None, ("Leaf", 1, 1, 5, False)]
+
+
+@starts
+@systems
+@SHADES
+def test_a_name_whose_first_word_is_hidden_is_not_read(system, start, shade):
+    """What is left is another item's whole name: "Elixir", "Spear"."""
+    pixels = drawn(row("Mana Elixir", 49, 2), row("Forked Spear", 386, 3), row("Leaf", 5))
+    hidden_start(pixels, 0, "Mana ", shade=shade)
+    hidden_start(pixels, 1, "Forked ", shade=shade)
+    assert [short(r) for r in read(pixels, system, start).rows] == [None, None, ("Leaf", 1, 1, 5, False)]
+
+
+@pytest.mark.parametrize("line", ["name", "price"])
+def test_a_line_whose_beginning_is_hidden_is_not_read_in_the_game_s_own_pictures(line):
+    """There only a strip of exactly the row's colour cannot be seen."""
+    pixels = drawn(row("Mana Elixir", 49, 2, 690), row("Leaf", 5))
+    assert short(read(pixels).rows[0]) == ("Mana Elixir", 2, 690, 49, False)
+    hidden_start(pixels, 0, "Mana " if line == "name" else "6", line == "price")
+    assert [short(r) for r in read(pixels).rows] == [None, ("Leaf", 1, 1, 5, False)]
+
+
+@pytest.mark.parametrize("line", ["name", "price"])
+def test_a_line_whose_beginning_is_hidden_is_not_read_beside_a_cover_that_is_seen(line):
+    """The part before a cover is checked in a place of its own (`_complete`). The cover alone leaves the row read."""
+    pixels = drawn(row("Mana Elixir", 49, 2, 690), row("Leaf", 5))
+    x, y = AT[0] + player_shop.TEXT_X, AT[1] + player_shop.NAME_TOP + (player_shop.PRICE_BELOW if line == "price" else 0)
+    pixels[y - 2:y + 13, x + 120:x + player_shop.TEXT_WIDTH] = (110, 62, 60)
+    assert short(read(pixels).rows[0]) == ("Mana Elixir", 2, 690, 49, False)
+    hidden_start(pixels, 0, "Mana " if line == "name" else "6", line == "price")
+    assert [short(r) for r in read(pixels).rows] == [None, ("Leaf", 1, 1, 5, False)]
 
 
 PLAIN_SELLERS = ("Marbozz", "Grimoak", "Tobble9", "Wilterna", "Sunnyvale", "Oakenleaf", "Pondhopper", "Quillfern", "Hollybell88")

@@ -366,7 +366,7 @@ def shop_frame(rows, name="Blue Axe", colour=d.WHITE, row=1, box=(260, 70), size
         line = pixels[top:top + ps.LINE, wx + ps.TEXT_X:wx + ps.TEXT_X + ps.TEXT_WIDTH]
         line[:] = ps.FOR_SALE[1]
         if text:
-            ink = font().draw(text, ps.TEXT_WIDTH, start=4)  # where the game begins it
+            ink = font().draw(text, ps.TEXT_WIDTH, start=ps.ROW_PEN)
             line[ink] = ps.FOR_SALE[0]
     x, y = wx + 150 + 9, wy + ps.NAME_TOP + row * ps.PITCH + down + 38  # the dot, from the point under the mouse
     pixels[y - 12:y - 12 + box[1], x - 7:x - 7 + box[0]] = TINT

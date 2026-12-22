@@ -69,7 +69,7 @@ def players(*rows, sold=False):
     left, first = player_shop.ROW_PLACE[:2]
     for n, name in enumerate(rows):
         draw_row(pixels, x + left, y + first + 40 * n, x + player_shop.TEXT_X, player_shop.TEXT_WIDTH, name, ("1 for 4,999 mesos", 0, 17),
-                 ink, behind, count=None if sold else "1", start=4)  # where the game begins them
+                 ink, behind, count=None if sold else "1", start=player_shop.ROW_PEN)
     for n in range(len(rows), 6):
         pixels[y + first + 40 * n:y + first + 40 * n + 35, x + 40:x + 203] = player_shop.FOR_SALE[1]
     return pixels
