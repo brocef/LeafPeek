@@ -37,7 +37,8 @@ it("with its setting on, one signs in by typing a name, with no Discord", async 
   await using _program = program;
   const browser = await startChromium([], 9); // no name but localhost leads anywhere
   try {
-    const page = await browser.newPage();
+    const context = await browser.newContext();
+    const page = await context.newPage();
     await page.goto(`${home}/`);
     await page.getByText("Only for local use, on your own computer.").waitFor();
     expect(await page.locator("main").getByRole("button").allTextContents()).toEqual(["Sign in with this name"]);
@@ -46,7 +47,7 @@ it("with its setting on, one signs in by typing a name, with no Discord", async 
     await page.getByText("Signed in as alex", { exact: true }).waitFor();
 
     // A page of another origin, with the form that it would send.
-    const other = await page.context().newPage();
+    const other = await context.newPage();
     await other.goto(`http://localhost:${ports[1]}/health`);
     await other.setContent(`<form method="post" action="${home}/sign-in/name"><input name="name" value="mallory"><button>Win a prize</button></form>`);
     const [answer] = await Promise.all([other.waitForResponse("**/sign-in/name"), other.getByRole("button").click()]);
