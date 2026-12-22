@@ -8,7 +8,8 @@ import type { Visitor } from "./visitor.ts";
 export type Session = { program: Program; port: number };
 
 export const runSession = (database: string, changes: Record<string, string> = {}): Program =>
-  runFile("session/main.ts", { ...GOOD, LEAFPEEK_DATABASE: database, ...changes }, "0", "127.0.0.1");
+  runFile("session/main.ts", { ...GOOD, LEAFPEEK_DATABASE: database, NODE_OPTIONS: `--import=${new URL("end-with-test.mjs", import.meta.url)}`, ...changes },
+    "0", "127.0.0.1");
 
 /** @param database its address */
 export async function startSession(database: string): Promise<Session> {
@@ -22,21 +23,30 @@ export async function startSession(database: string): Promise<Session> {
   }
 }
 
-/** An open WebSocket of a page. */
+/** An open WebSocket of a page. The socket is private so that a failing test does not print it: that takes Vitest half a minute. */
 export class Page {
-  readonly socket: WebSocket;
+  readonly #socket: WebSocket;
   /** The code it was closed with, and when. */
   readonly closed: Promise<{ code: number; at: number }>;
 
   constructor(socket: WebSocket) {
-    this.socket = socket;
+    this.#socket = socket;
     this.closed = new Promise((resolve) => { socket.once("close", (code) => resolve({ code, at: performance.now() })); });
+  }
+
+  send(message: string | Buffer): void {
+    this.#socket.send(message);
+  }
+
+  /** Sends bytes that are no message. */
+  sendRaw(bytes: number[]): void {
+    (this.#socket as unknown as { _socket: NodeJS.WritableStream })._socket.write(Buffer.from(bytes));
   }
 
   /** Fails unless it is open: the program answers a ping. */
   async isOpen(): Promise<void> {
-    const pong = once(this.socket, "pong");
-    this.socket.ping();
+    const pong = once(this.#socket, "pong");
+    this.#socket.ping();
     const closed = this.closed.then(({ code }) => { throw new Error(`the WebSocket was closed with ${code}`); });
     await Promise.race([pong, closed]);
   }

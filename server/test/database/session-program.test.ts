@@ -2,7 +2,7 @@
 // at Next.js, as players do.
 import { connect } from "node:net";
 import { once } from "node:events";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { NUMBER } from "../../shared/database.ts";
 import { emptyDatabase, serverDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
@@ -145,16 +145,16 @@ describe("an opening", () => {
 describe("a WebSocket", () => {
   it.each([["text", "hello"], ["bytes", Buffer.from([1, 2])], ["nothing", ""]])("that sends a message, %s, is closed with 1008, and no other", async (_, message) => {
     const [one, other] = [await open(session.port, visitor), await open(session.port, visitor)];
-    one.socket.send(message);
+    one.send(message);
     expect((await one.closed).code).toBe(1008);
     await other.isOpen();
   });
 
   it("that sends more than 1 KB, or what is no message at all, is closed, and no other", async () => {
     const [long, broken, other] = [await open(session.port, visitor), await open(session.port, visitor), await open(session.port, visitor)];
-    long.socket.send("x".repeat(1025));
+    long.send("x".repeat(1025));
     expect((await long.closed).code).toBe(1009);
-    (broken.socket as unknown as { _socket: NodeJS.WritableStream })._socket.write(Buffer.from([0xff, 0xff, 0xff, 0xff]));
+    broken.sendRaw([0xff, 0xff, 0xff, 0xff]);
     expect((await broken.closed).code).toBe(1002);
     await other.isOpen();
   });
@@ -175,6 +175,13 @@ it("closes every WebSocket with 1001 when it is stopped, and ends with code 0", 
   } finally {
     await own.program.stop();
   }
+});
+
+it("ends by itself in a test whose process is gone, so that no run leaves one behind", async () => {
+  const own = await startSession(database.address);
+  onTestFinished(() => own.program.stop());
+  await own.program.endInput();
+  expect(await own.program.ended).toBe(1);
 });
 
 it("says why it refused, and nothing of a player", async () => {
