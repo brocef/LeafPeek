@@ -63,7 +63,7 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
   } else if (route.page === "settings") {
     page = <Settings owner={route.owner} view={view} send={send} />;
   } else if (route.page === "controls" && view.controls !== null) {
-    page = <Controls controls={view.controls} />;
+    page = <Controls controls={view.controls} send={send} />;
   } else {
     page = <Overview plugins={view.plugins} areas={view.areas} values={view.values} send={send} />;
   }

@@ -176,6 +176,9 @@
 .lp-card-title a:hover { text-decoration: underline; }
 .lp-card-off { display: flex; align-items: center; gap: var(--s6); }
 .lp-off { color: var(--lichen); }
+.lp-card-text { margin: 0; color: var(--lichen); }
+.lp-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); }
+.lp-app a.lp-button { color: var(--vellum); text-decoration: none; }
 .lp-read { display: grid; margin: 0; padding: 0; list-style: none; }
 .lp-read-line { display: grid; grid-template-columns: var(--s6) 1fr auto; gap: var(--s4); align-items: baseline; padding: var(--s3) 0;
   border-bottom: var(--border) solid var(--line-soft); }

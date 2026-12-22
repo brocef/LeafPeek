@@ -101,3 +101,45 @@ describe("a place that could not be opened", () => {
     expect(banner.querySelector("b")).toBeNull();
   });
 });
+
+const card = (name: string) => screen.queryByRole("region", { name });
+
+describe("the report", () => {
+  it("is a link to the issues page in a new tab that is told nothing of this one", () => {
+    page();
+    const link = screen.getByRole("link", { name: "Report an issue" });
+    expect(link.getAttribute("href")).toBe("https://github.com/brocef/LeafPeek/issues");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(card("Report an issue")?.textContent).toContain("LeafPeek 0.1.0");
+    expect(card("Report an issue")?.textContent).toContain("A capture shows other players' names and chat. Do not attach a whole one.");
+  });
+
+  it("is no link for an address that is not https", () => {
+    page({ report: "javascript:alert(1)" });
+    expect(screen.queryByRole("link", { name: "Report an issue" })).toBeNull();
+  });
+
+  it("opens LeafPeek's log beside it, where logs can be opened", async () => {
+    const { connection } = page();
+    await press("Open LeafPeek's log");
+    expect(connection.sent).toEqual([{ type: "control", do: "open", what: "logs", owner: "core" }]);
+    connection.set({ ...settingsView(), controls: controls({ can: ["shut_down"] }) });
+    expect(screen.queryByRole("button", { name: "Open LeafPeek's log" })).toBeNull();
+  });
+});
+
+describe("the page on another computer", () => {
+  it("offers only the report, and says where the rest is", () => {
+    shell(new FakeConnection(view({ controls: controlsElsewhere() })));
+    expect(screen.getAllByRole("region").map((region) => region.getAttribute("aria-label"))).toEqual(["Report an issue"]);
+    expect(screen.queryAllByRole("button")).toEqual([]);
+    expect(screen.getByRole("link", { name: "Report an issue" })).toBeTruthy();
+    expect(screen.getByText("LeafPeek runs on another computer. Its files and Shut down are there.")).toBeTruthy();
+  });
+
+  it("does not say so here", () => {
+    page();
+    expect(screen.queryByText(/LeafPeek runs on another computer/)).toBeNull();
+  });
+});
