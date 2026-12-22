@@ -117,7 +117,7 @@ The result is worked out anew for every picture and is never added to, so an old
 
 ## What was tried
 
-Made-up visits, 200,000 in all, with one process and fixed seeds: lists of 7 to 60 rows (some up to 260), mostly repeating every 1 to 6
+Made-up visits, 200,000 in the table below, with one process and fixed seeds: lists of 7 to 60 rows (some up to 260), mostly repeating every 1 to 6
 rows; paths down, up, both, and back and forth; covered rows, unread thumbs, pages seen in one picture only, and a thumb ahead of its
 rows. "Too high" means more of an item than the list ever held, where today's count is not. Each cell is: too high / exact / too low.
 
