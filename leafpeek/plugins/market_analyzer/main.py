@@ -41,8 +41,9 @@ from leafpeek import look
 from leafpeek.builtin import player_shop
 from leafpeek.builtin.descriptions import hovered_points
 from leafpeek.helpers import covered
-from leafpeek.plugin import Area, Plugin, Row, State, Text
+from leafpeek.plugin import Area, Part, Plugin, Row, State, Text
 from leafpeek.plugins.market_analyzer import prices, verdict
+from leafpeek.plugins.market_analyzer.page import KEPT, Page
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
 from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Visit, Visits, compare, own, row_of, rows_of
@@ -60,7 +61,6 @@ OWN_TEXT, OWN_BACKING = look.colour("canopy").hex, look.colour("lantern").hex  #
 CHAT = 35  # interface pixels from a row's right edge to the chat box beside the list's scroll bar
 LETTER, LINE = 0.6, 1.2  # a monospaced font's letter width and line height, for its size (a little more than the Mac's needs)
 BLACK, LINE_GREY = "#000000", "#606060"  # the verdict's lines on the white backing; grey for a line with no figure
-KEPT = 60.0  # seconds a worked-out price is kept, even with no write to the store
 BOX_WIDTH, BELOW = 224, 2  # an equipment description's width, and the gap between it and the verdict's first line (interface pixels)
 
 
@@ -111,6 +111,7 @@ def _shop_visits(count: int) -> str:
 class Analyzer:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self.clock, self.store, self.visits = clock, None, Visits()
+        self.page: Page | None = None  # the web page, once the store is open
         self._waiting: list[tuple[Visit, bool]] = []  # visits still to write, oldest first, each with whether it has ended
         self._refused: tuple[float, str] | None = None  # when the database last refused a write, and why, until it takes one
         self._lost: list[Visit] = []  # visits dropped for an error of their own, and not written since
@@ -130,7 +131,7 @@ class Analyzer:
 
     def open(self, store: Store, notice: str = "") -> None:
         """`notice` says what happened to the database, if anything did (`Store.opened`); it is shown on the panel."""
-        self.store, self.notice = store, notice
+        self.store, self.notice, self.page = store, notice, Page(store, self.clock)
         if notice:
             print(notice)  # to the plugin's log
 
@@ -239,6 +240,21 @@ class Analyzer:
             print(f"good_deal_percent ({good}) must be below bad_deal_percent ({bad}); using -10 and 10")  # to the plugin's log
         return DEFAULTS["good_deal_percent"], DEFAULTS["bad_deal_percent"], True
 
+    def problems(self, wrong: bool) -> list[str]:
+        """What the player should know is wrong, for the panel and the page. `wrong`: the thresholds are in the wrong order."""
+        found = [self.notice] if self.notice else []
+        if self._refused is not None:
+            found.append(f"{_shop_visits(len(self._waiting))} not saved yet ({self._refused[1]}); trying again every {WRITE_EVERY:g} seconds")
+        return found + ["good_deal_percent must be below bad_deal_percent; using -10 and 10"] * wrong
+
+    def web_panel(self, settings: Mapping[str, Any]) -> list[Part]:
+        """The parts of the web page (page.py). `settings` as for `rows`, which has been asked just before and has taken in the picture."""
+        if self.page is None:
+            return []
+        given = {**DEFAULTS, **settings}
+        good, bad, wrong = self._thresholds(given["good_deal_percent"], given["bad_deal_percent"])
+        return self.page.parts(self.problems(wrong), good, bad)
+
     def rows(self, state: State, settings: Mapping[str, Any]) -> Iterator[Row | Text]:
         """The panel's rows and the labels beside another player's shop. `settings` are the plugin's (`plugin.settings`); a
         name missing from them takes its default."""
@@ -249,12 +265,8 @@ class Analyzer:
         self.step(state)
         visits, listings = self.store.counts()
         yield Row(f"Market Analyzer: {visits} shop visits, {listings} listings kept")
-        if self.notice:
-            yield Row(self.notice, colour=RED)
-        if self._refused is not None:
-            yield Row(f"{_shop_visits(len(self._waiting))} not saved yet ({self._refused[1]}); trying again every {WRITE_EVERY:g} seconds", colour=RED)
-        if wrong:
-            yield Row("good_deal_percent must be below bad_deal_percent; using -10 and 10", colour=RED)
+        for problem in self.problems(wrong):
+            yield Row(problem, colour=RED)
         shop = state.values.get("player_shop")
         area = state.areas.get("player_shop")
         self._memory, memory = None, self._memory  # kept again below only where labels are drawn
@@ -430,6 +442,7 @@ plugin, analyzer = Plugin(), Analyzer()
 plugin.on_start(lambda: analyzer.open(*Store.opened(plugin.data_folder / "scans.sqlite3")))
 plugin.on_end(analyzer.close)
 plugin.draw(lambda state: list(analyzer.rows(state, plugin.settings)))  # read at each drawing, so a change applies at the next
+plugin.web_panel(lambda state: analyzer.web_panel(plugin.settings))
 plugin.data(analyzer.data)
 plugin.on_click(analyzer.clicked)
 
