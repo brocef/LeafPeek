@@ -99,6 +99,7 @@ class Engine:
         panels_by_name(self._extensions)  # refuses two panels with one name now, not at the first picture
         self._game = GameState(self._extensions)
         self._helpers = Running(self._game, helpers)
+        self._letters = ""  # the font set the last picture was read with
         self._learner: Learner | None = None
         self._learning_failed = False
         if learn is not None:
@@ -175,16 +176,17 @@ class Engine:
         return function
 
     def font_set(self) -> str:
-        """The font set the pictures are read with now (design section 9)."""
+        """The font set a new picture is read with now (design section 9)."""
         return choose_set(self._font_set, self._frames.pictures_from)
 
     def process(self, seen: Observation, font_set: str | None = None) -> list[Event]:
         """The events of one observation, after passing them on. `start()` does this for every observation. `font_set` says which
         letters to read it with, for a program that follows pictures from another input (`leafpeek events`); by default the
-        engine's own (`font_set()`)."""
+        engine's own (`font_set()`). A picture sent again keeps the letters it was read with, also when the computer the pictures come from
+        was named since: a line of text that went unread and is read again would look like a new message, and be counted twice."""
         areas: dict[str, ReadArea] = {}
         new: list[dict] = []
-        used = font_set or self.font_set()
+        used = font_set or (seen.again and self._letters) or self.font_set()
         readings_seen: dict[str, Any] = {}
         readings: dict[str, Any] = {}
         if seen.pixels is None:
@@ -192,6 +194,7 @@ class Engine:
                 self._samples.no_picture()
             events = self._game.no_picture(seen.time, seen.reason)
         else:
+            self._letters = used
             readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, used)
             readings, new = self._learn(lambda learner: learner.complete(seen.pixels, readings_seen, areas)) or (readings_seen, [])
             readings = self._name(seen.pixels, readings, areas, used)

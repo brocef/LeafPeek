@@ -195,9 +195,16 @@ def test_a_windows_folder_is_found_in_an_address():
     assert WINDOWS("f=" + quote("C:\\Users\\Jane Doe\\LP\\x", safe=""), theirs=True) == "f=<folder>%5Cx"
 
 
-@pytest.mark.parametrize("beside", ["/Users/op{y}/secret/x", "/Users/op+1/secret/x", "/Users/op(1)/secret/x", "/Users/op%20b/secret/x", "/Users/op@home/secret/x"])
+@pytest.mark.parametrize("beside", ["/Users/op{y}/secret/x", "/Users/op+1/secret/x", "/Users/op(1)/secret/x", "/Users/op@home/secret/x"])
 def test_a_folder_beside_a_known_one_is_not_taken_for_it(beside):
     assert AT_HOME(f"'{beside}'") == "'…/x'"
+
+
+def test_a_code_after_a_known_folder_ends_it_and_the_rest_is_shortened_in_leafpeek_s_own_lines():
+    """`op%20b` can be the folder `op b`, or `op` and a word. The known folder is hidden either way, and what follows still tells no more than its last part."""
+    assert AT_HOME("'/Users/op%20b/secret/x'") == "'~…/x'"
+    for code in ("%20", "%2520", "%252520"):
+        assert UNIX(f"/data/accounts/17{code}b/secret/x, no") == "<folder>…/x, no"
 
 
 def test_a_home_folder_seen_only_in_the_others_is_hidden_too():
@@ -220,13 +227,100 @@ def test_a_line_that_was_cut_ends_without_half_a_folder():
     assert "/data" not in logs.Lines(plain=True, hide=UNIX).format(record)
 
 
+# A known folder in a code (a web address, JSON): looked for in a decoded copy of the text.
+
+@pytest.mark.parametrize("text, wanted", [
+    ("https://a.b/c?folder=%2Fdata%2Faccounts%2F17&v=1", "https://a.b/c?folder=<folder>&v=1"),
+    ("https://a.b/c?folder=/data/accounts/17&v=1", "https://a.b/c?folder=<folder>&v=1"),
+    ("https://a.b/c?q=%22%2Fdata%2Faccounts%2F17%2Fx%22", "https://a.b/c?q=%22<folder>%2Fx%22"),
+    ("u=file%3A%2F%2F%2Fdata%2Faccounts%2F17", "u=file%3A<folder>"),
+    ("e=in+%2Fdata%2Faccounts%2F17+now#top", "e=in+<folder>+now#top"),
+    ("e=%2Fdata%2Faccounts%2F17#top", "e=<folder>#top"),
+    ("e=in%20%2Fdata%2Faccounts%2F17%20now", "e=in%20<folder>%20now"),
+    ("u=%252Fdata%252Faccounts%252F17%252Fx", "u=<folder>%252Fx"),
+    ("u=%2522%25252Fdata%25252Faccounts%25252F17", "u=%2522<folder>"),
+    ("u=%ZZ%FF%2Fdata%2Faccounts%2F17%2F%ZZ%", "u=%ZZ%FF<folder>%2F%ZZ%"),
+    ("u=%22%2Fsrv%2Fmy%20plugins%2Fp%22 %22%2Fsrv%2Fmy+plugins", "u=%22<plugins>%2Fp%22 %22<plugins>"),
+    (r"\u300c/data/accounts/17/x\u300d", r"\u300c<folder>/x\u300d"),
+    (r"\ufffd/data/accounts/17", r"\ufffd<folder>"),
+    (r"\\u300c/data/accounts/17", r"\\u300c<folder>"),
+    (r"\u002fdata\u002faccounts\u002f17", "<folder>"),
+    (r"q=%5Cu300c%2Fdata%2Faccounts%2F17", "q=%5Cu300c<folder>"),
+    ("/data/accounts/17/a %22%2Fdata%2Faccounts%2F17%2Fb /srv/my plugins/c", "<folder>/a %22<folder>%2Fb <plugins>/c"),
+    # Plain slashes, and a code right after the folder: Python's `quote` leaves the slashes as they are.
+    ("https://a.b/?q=%22/data/accounts/17%22", "https://a.b/?q=%22<folder>%22"),
+    ("/data/accounts/17%20now", "<folder>%20now"),
+    ("in%20/data/accounts/17.%20Now", "in%20<folder>.%20Now"),
+    ("/data/accounts/17%2520now", "<folder>%2520now"),
+    ("q=%22/data/accounts/17%22&v=1", "q=%22<folder>%22&v=1"),
+    ("q=%22/data/accounts/17&v%5B%5D=1", "q=%22<folder>&v%5B%5D=1"),
+    (r"\u300c/data/accounts/17%20b", r"\u300c<folder>%20b"),
+])
+def test_a_known_folder_is_found_in_a_code(text, wanted):
+    assert UNIX(text, theirs=True) == wanted == UNIX(text)
+
+
+def test_a_known_folder_is_found_after_a_sign_written_as_bytes():
+    text = repr("「/data/accounts/17/x".encode())
+    assert UNIX(text, theirs=True) == r"b'\xe3\x80\x8c<folder>/x'"
+    assert "accounts" not in UNIX(text)  # step 2 takes the bytes for a Windows path
+
+
+@pytest.mark.parametrize("name", ["/srv/日本語 🎮 \"x\"/José", "/srv/it's [1]/x{y}"])
+@pytest.mark.parametrize("written", [lambda text: quote(f'"{text}/a"', safe=""), lambda text: quote(json.dumps({"p": text}), safe=""), lambda text: urlencode({"q": f"“{text}”", "v": 1}),
+                                     lambda text: quote(quote(f'"{text}/a"', safe=""), safe=""), lambda text: json.dumps(f"「{text}/a」"), lambda text: json.dumps(quote(f'"{text}/a"'))])
+def test_a_folder_with_odd_letters_is_found_in_a_code(name, written):
+    found = Hide([(name, "<plugins>")])(f"at {written(name)} now", theirs=True)
+    assert "<plugins>" in found and not re.search("srv|Jos|E6|u65e5|日|it.{1,9}s", found), found
+
+
+@pytest.mark.parametrize("written", [lambda text: quote(f'"{text}"', safe=""), lambda text: quote(json.dumps(text), safe=""), lambda text: json.dumps(f"「{text}"), lambda text: "「".encode("unicode_escape").decode() + text])
+def test_a_windows_folder_is_found_in_a_code(written):
+    for folder, name in (("C:\\Users\\Jane Doe\\LP", "<folder>"), ("\\\\srv\\share\\pl", "<plugins>")):
+        found = WINDOWS(f"at {written(folder)} now", theirs=True)
+        assert name in found and not re.search("Jane|srv", found), found
+
+
+@pytest.mark.parametrize("text", ["100% of 5%/6% and %2F%2f", "https://a.b/%22c%2Fd?e=%7B%22f%22%3A1%7D&g=1", "%2Fdata%2Faccounts%2F170%2Fx", "%22%2Fdata%2Faccounts%2F17.old", "%22%2Fdata%2Faccounts%2F17%26co",
+                                  "%22%2Fdata%2Faccounts", "x%2Fdata%2Faccounts%2F17", "/data/accounts/17%30", "%22/data/accounts/17%2Eold%22", "%22/data/accounts/17%26co", "%22/data/accounts/17+1%22",
+                                  r"\u65e5/data/accounts/17", r"/srv/caf\xe9/data/accounts/17", r"\n/data/accounts/17+1/x",
+                                  r"\u300cab\ufffd \x41 \ud83c", "%", "%2", "%25", "%2525252525", "\\", "\\u12"])
+def test_a_text_in_a_code_without_a_known_folder_stays(text):
+    assert UNIX(text, theirs=True) == text
+
+
+@pytest.mark.parametrize("part", ["apps", "bob", "etc", "files", "new", "raw", "tools", "v2", "0ld", "0"])
+@pytest.mark.parametrize("written", [json.dumps, ascii, lambda text: json.dumps(json.dumps(text)), lambda text: quote(json.dumps(text), safe="")], ids=["JSON", "ascii", "JSON twice", "JSON in an address"])
+def test_a_windows_folder_whose_parts_begin_like_a_code_is_found_after_a_sign_in_code(written, part):
+    """`\\\\apps` in JSON is a slash and `apps`, and not the code `\\a`."""
+    for folder in (f"D:\\{part}\\{part}", f"\\\\srv\\{part}"):
+        text = written(f"「{folder}\\x")
+        found = Hide([(folder, "<folder>")])(text, theirs=True)
+        assert "<folder>" in found and part not in found.replace("<folder>", "").replace("u300c", ""), (text, found)
+
+
+@pytest.mark.parametrize("sign", "&+#;=")
+def test_a_folder_with_a_sign_that_divides_an_address_is_found_in_one(sign):
+    hide = Hide([(f"/srv/a{sign}b", "<folder>")])
+    assert hide(f"%22/srv/a{sign}b/z%22", theirs=True) == "%22<folder>/z%22"
+    assert hide(f"u=%2Fsrv%2Fa{sign}b%2Fz", theirs=True) == "u=<folder>%2Fz"
+
+
+def test_no_half_of_a_folder_is_left_where_two_ways_of_reading_overlap():
+    """The text itself shows the home folder; only the copy shows that the path goes on into the player's."""
+    assert AT_HOME(r"/Users/op\u002flp-secret\u002f17/x", theirs=True) == "<folder>/x"
+    assert AT_HOME("/Users/op%252Flp-secret%252F17/x", theirs=True) == "<folder>/x"
+
+
 # No text of any length is cleaned whole (review round 1, point 1). Below, folders stand at every place where a text can be cut.
 
 LONG_NAMES = Hide([("/srv/ops/日本語 🎮 \"x\"/17", "<folder>"), ("/srv/ops/plugs", "<plugins>")])
 
 
 @pytest.mark.parametrize("kind", ["theirs", "theirs, cut", "a message", "a traceback", "a text of the view"])
-@pytest.mark.parametrize("written", [str, ascii, lambda text: repr(repr(text.encode())), lambda text: quote(text, safe="")], ids=["plain", "ascii", "bytes twice", "address"])
+@pytest.mark.parametrize("written", [str, ascii, lambda text: repr(repr(text.encode())), lambda text: quote(text, safe=""), lambda text: quote(quote(quote(text, safe=""), safe=""), safe=""),
+                                     lambda text: quote(json.dumps(text)[1:-1], safe=""), lambda text: quote(quote(repr(repr(text.encode())), safe=""), safe="")],
+                         ids=["plain", "ascii", "bytes twice", "address", "address, three times", "JSON in an address", "bytes twice in an address, twice"])
 def test_a_long_text_is_cut_with_no_half_of_a_known_folder_left(kind, written):
     folder = written("/srv/ops/日本語 🎮 \"x\"/17/x")
     for sign in (" ", "\\n"):
@@ -245,7 +339,7 @@ def test_a_long_text_is_cut_with_no_half_of_a_known_folder_left(kind, written):
                 found = logs.Lines(hide=LONG_NAMES).format(record)
             else:
                 found = LONG_NAMES(text)
-            assert not re.search("srv|ops|%E6|日|xe6|u65e5", found), (before, found[-300:])
+            assert not re.search("srv|ops|%E6|%25E6|25E6|日|xe6|u65e5", found), (before, found[-300:])
             assert "<folder>" in found and found.endswith(" … (cut)") and len(found) < 45_000
 
 
@@ -302,7 +396,10 @@ def test_the_legend_says_which_folder_each_name_stands_for():
 
 HOSTILE = ["/", "\\", "/a", "'/", "'/a ", "\"/a'", "'/a", "C:", "C:\\", "/ ", "~", "~a", "~/", "<python>/", "<python>/python3", "/opt/v/", "a/", "'", "https://", "http:", "<folder>", "%2F", "/a\n", "(/a", "/data/accounts/",
            "/private", "OpenCV(5", "python3", "'x", "-I/", "\\\\?\\", "/a,", "“/a ",
-           "\\n", "\\n/", "'\\n", "'\\nab c", "\\\\n", "\\x1b[", "\x1b[1;", "..", "../", "%0A", "\\xe2", "config-3.", "\\n/data/accounts/17/x "]
+           "\\n", "\\n/", "'\\n", "'\\nab c", "\\\\n", "\\x1b[", "\x1b[1;", "..", "../", "%0A", "\\xe2", "config-3.", "\\n/data/accounts/17/x ",
+           "%", "%25", "%2525", "%22", "%2", "%FF", "%E3%80", "%E3%80%8C/", "%22%2Fdata%2Faccounts%2F17%2Fx", "%252F", "%5Cu300c%2F", "%5C", "\\u300c", "\\u300c/", "\\u30", "\\xe3\\x80", "\\x", "&", "&a", "/data/accounts/17&a",
+           "%22%2Fdata%2Faccounts%2F", "\\u002f", "\\\\u002fdata", "+%2F",
+           "/data/accounts/17%20", "%22/data/accounts/17&", "<folder>%20", "~%20", "~%20b", "\\u300cD:\\\\", "%22&\\u300c/data/accounts/17%20"]
 
 
 @pytest.mark.timing
@@ -409,6 +506,48 @@ def test_the_engine_s_errors_are_cleaned_for_the_player_and_whole_for_the_operat
     assert "/srv/a b/c.bin" in everything and f"OpenCV({cv2.__version__}" in everything and str(Path(leafpeek.__file__).parent / "engine" / "loop.py") in everything
     own = (host.logs / "plugins" / "tells.log").read_text(encoding="utf-8")
     assert re.search(r"\| mine: <plugins>[\\/]tells[\\/]main\.py and '/opt/other/x'", own)
+
+
+FAILS_TO_DRAW = """
+from leafpeek.plugin import Plugin
+plugin = Plugin()
+plugin.draw(lambda state: open(__file__ + ".missing"))
+plugin.run()
+"""
+DRAWS_PATHS = """
+from leafpeek.plugin import Button, Chips, Choice, Plugin, Row, Table
+plugin = Plugin()
+plugin.draw(lambda state: [Row(__file__, Button("one", print, id=__file__)), Table([__file__], [[__file__]]),
+                           Chips([Choice(__file__ + "2", "two")], chosen=__file__ + "2")])
+plugin.run()
+"""
+
+
+@pytest.mark.parametrize("hides", [True, False])
+def test_a_plugin_s_panel_names_no_known_folder_when_its_drawing_fails_or_shows_one(tmp_path, hides):
+    """Ids stay as they are, since a click sends them back. On the player's own computer an error stays whole, for the plugin's author."""
+    for name, program in (("fails", FAILS_TO_DRAW), ("draws", DRAWS_PATHS)):
+        make_plugin(tmp_path / "more", name, program)
+    frames = PushInput()
+    host = Host(frames, tmp_path / "player", [tmp_path / "more"], hide_computer=hides)
+    host.start()
+    try:
+        def panels():
+            return {p["name"]: p["panel"] for p in host.view()["plugins"] if p["name"] in ("fails", "draws")}
+
+        frames.submit(np.zeros((20, 20, 3), np.uint8))
+        waiting.until(lambda: all(panels().values()), 20, "the plugins did not draw; a view has no event")
+        found = panels()
+    finally:
+        host.stop()
+    file = str(tmp_path / "more" / "draws" / "main.py")
+    shown = file.replace(str(tmp_path / "more"), "<plugins>") if hides else file
+    row, table, chips = found["draws"]
+    assert row["pieces"][0]["text"] == shown == table["columns"][0] == table["rows"][0]["cells"][0]
+    assert row["pieces"][1]["id"] == file and chips["chosen"] == file + "2" == chips["choices"][0]["id"]
+    error = found["fails"][0]["pieces"][0]["text"]
+    assert error.startswith("FileNotFoundError: ") and "main.py.missing" in error
+    assert (str(tmp_path) not in error and "<plugins>" in error) if hides else repr(str(tmp_path / "more" / "fails" / "main.py.missing")) in error
 
 
 def test_a_cleaned_traceback_is_never_what_standard_error_prints(tmp_path):

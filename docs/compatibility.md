@@ -227,7 +227,7 @@ Untested from Chrome on Windows.
 
 | Source | Mark | Note | Evidence |
 |---|---|---|---|
-| Pictures pushed by a program (`Host`, `leafpeek host-process`), on a Mac or Windows | Supported | PNG of the game's window at full size. On Linux untested (see Linux). | [displays.md][displays], [pushed frames][cap-push], [tests pass on Windows][w-tests] |
+| Pictures pushed by a program (`Host`, `leafpeek host-process`), on a Mac or Windows | Supported | PNG of the game's window at full size. Read with Windows letters when the program says the pictures come from Windows (`pictures_from`, or the message `B` of `host-process`), otherwise with the Mac's, unless `font_set` says otherwise. On Linux untested (see Linux). | [displays.md][displays], [pushed frames][cap-push], [test_host_process_server.py][t-process-server], [tests pass on Windows][w-tests] |
 | Replay of a recording | Supported | | [test_replay.py][t-replay] |
 | A capture agent sending frames from another computer | Not supported | Not built yet. | [capture agent][cap-agent], [Windows capture agent][w-agent] |
 
@@ -267,6 +267,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [task-cooldown]: ../tasks/cooldown-browser.yaml
 [task-minimap]: ../tasks/minimap-browser-windows.yaml
 [t-replay]: ../tests/test_replay.py
+[t-process-server]: ../tests/test_host_process_server.py
 [t-sizes]: ../tests/test_sizes_recording.py
 [t-bar-rec]: ../tests/test_status_bar_recordings.py
 [t-bar]: ../tests/test_status_bar.py
