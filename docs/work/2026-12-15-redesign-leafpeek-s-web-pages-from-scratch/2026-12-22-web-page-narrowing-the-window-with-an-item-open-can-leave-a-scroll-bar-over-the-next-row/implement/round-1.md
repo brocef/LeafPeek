@@ -5,7 +5,7 @@ Branch `chart-names`, worktree `.claude/worktrees/chart-names`. **Nothing was ch
 ## What was learned
 
 - **It happens** in 3 to 8 of the same 60 changes of width, differently each time, on a page from a real host. A page with fixed data, never
-  updated, did not show it in any of about 360 changes.
+  updated, did not show it in any of more than 500 changes.
 - **What is wrong** is only the open row's cell: it is 1,216 pixels high where its parts need 1,246. The parts have their right heights,
   scroll bars included.
 - **It puts itself right.** In all 6 cases looked at again 1.5 seconds later, while the host went on sending views, the height was right.
