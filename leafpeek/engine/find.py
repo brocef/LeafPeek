@@ -9,6 +9,16 @@ import numpy as np
 _last: tuple[np.ndarray, np.ndarray] | None = None
 ROUGH = 40  # `Finder.near`: how far each of the few first pixels may be off, in every channel; then the whole picture decides
 MOST = 2000  # `Finder.near`: places left after those pixels, beyond which the picture is taken to have nothing to find
+# `Finder.near`: places left after the first pixel, beyond which the next one is also tested over the whole picture with OpenCV
+# before the places are listed. One more test over a 1280 x 720 picture costs about 0.3 ms; testing a pixel place by place costs
+# about as much at a few thousand places. The minimap's button leaves about 28,000 places in a browser's picture, the shops' coins
+# about 4,800 (work item 2026-12-21-find-the-panels-faster-in-browser-pictures-look-near-where-each-was-last-and-search-for-the-description).
+MANY = 8000
+# `Finder.near`: the rows and columns apart of the pixels summed first, for every place at once. A place whose sum over them alone
+# already reaches the limit cannot be near, as the other pixels only add to it. On the inventory's title it leaves about 10 places
+# of 300 to sum in full.
+SAMPLE = (3, 4)
+CHUNK = 256  # places whose pixels are copied at once, to sum them: about 2 MB for the inventory's title
 
 
 def _packed(pixels: np.ndarray) -> np.ndarray:
@@ -24,9 +34,9 @@ def _packed(pixels: np.ndarray) -> np.ndarray:
 
 
 def _listed(mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """The rows and columns where a mask of 0 and 255 is not 0, as `np.nonzero` gives them: row by row, left to right. OpenCV's
-    listing is several times faster on a large mask (the large-frames item), but gives (x, y) points, None for an empty mask, and
-    another integer type."""
+    """The rows and columns where a mask (of 0 and 255, or a boolean one seen as bytes) is not 0, as `np.nonzero` gives them: row by
+    row, left to right. OpenCV's listing is several times faster on a large mask (the large-frames item), but gives (x, y) points,
+    None for an empty mask, and another integer type."""
     points = cv2.findNonZero(np.ascontiguousarray(mask))
     if points is None:
         return np.zeros(0, np.intp), np.zeros(0, np.intp)
@@ -58,10 +68,13 @@ class Finder:
         if rows <= 0 or columns <= 0:
             return []
         packed = _packed(pixels)
-        possible = np.ones((rows, columns), bool)
+        # The first two pixels over the whole picture with OpenCV, on the packed pixels read as signed numbers: the same bits are
+        # equal either way. Listed row by row, left to right, as NumPy lists them.
+        signed, possible = packed.view(np.int32), None
         for y, x in self._points[:2]:
-            possible &= packed[y:y + rows, x:x + columns] == self._picture[y, x]
-        tops, lefts = np.divmod(np.flatnonzero(possible), columns)
+            fits = cv2.compare(signed[y:y + rows, x:x + columns], int(self._picture[y, x].view(np.int32)), cv2.CMP_EQ)
+            possible = fits if possible is None else cv2.bitwise_and(possible, fits)
+        tops, lefts = _listed(possible)
         for y, x in self._points[2:]:
             fits = packed[tops + y, lefts + x] == self._picture[y, x]
             tops, lefts = tops[fits], lefts[fits]
@@ -79,18 +92,41 @@ class Finder:
         pixels = np.ascontiguousarray(pixels)
         possible = None
         # One pixel rules out nearly every place, unless it is grey, black or white, as much of the game is; then a second one too.
-        for y, x in self._points[:1 if len(set(self._bgr[self._points[0]].tolist())) > 1 else 2]:
+        # While many places are left, the next pixel is tested over the whole picture too (`MANY`). Every pixel is tested at every
+        # place listed below all the same, so the places left are the same whatever the order of the tests.
+        first = 1 if len(set(self._bgr[self._points[0]].tolist())) > 1 else 2
+        for n, (y, x) in enumerate(self._points):
+            if n >= first and cv2.countNonZero(possible) <= MANY:
+                break
             colour = self._bgr[y, x].astype(int)
             fits = cv2.inRange(pixels[y:y + rows, x:x + columns], np.clip(colour - rough, 0, 255), np.clip(colour + rough, 0, 255))
-            possible = fits if possible is None else possible & fits
+            possible = fits if possible is None else cv2.bitwise_and(possible, fits)
         tops, lefts = _listed(possible)
         for y, x in self._points:
             fits = (np.abs(pixels[tops + y, lefts + x].astype(np.int16) - self._bgr[y, x]) <= rough).all(axis=-1)
             tops, lefts = tops[fits], lefts[fits]
         if len(tops) > MOST:  # a picture full of its colours: nothing in it can be told apart
             return []
-        only = self._only[..., None]
-        scores = [float((((pixels[y:y + height, x:x + width].astype(np.int32) - self._bgr) ** 2) * only).sum()) / (self._only.sum() * 3)
-                  for y, x in zip(tops, lefts)]
+        # Each place's score is its sum of squared differences, a whole number, over the number of values that count. A sample of
+        # the pixels first (`SAMPLE`): its sum is at most the whole sum, so a place whose sample already scores at or over the limit
+        # would score so in full too. Whole numbers are exact in any order, so the sums, and the scores, are those of one place at a time.
+        count = self._only.sum() * 3
+        windows = np.lib.stride_tricks.sliding_window_view(pixels, (height, width), axis=(0, 1))  # each place: colour, row, column
+        template, only = self._bgr.astype(np.int32), self._only[..., None]
+        step = np.s_[::SAMPLE[0], ::SAMPLE[1]]
+        kept = _sums(windows[:, :, :, step[0], step[1]], template[step], only[step], tops, lefts) / count < limit
+        tops, lefts = tops[kept], lefts[kept]
+        scores = [float(total) / count for total in _sums(windows, template, only, tops, lefts).tolist()]
         near = [(score, int(x), int(y)) for score, y, x in zip(scores, tops, lefts) if score < limit]
         return [min(near)[1:]] if near else []
+
+
+def _sums(windows: np.ndarray, template: np.ndarray, only: np.ndarray, tops: np.ndarray, lefts: np.ndarray) -> np.ndarray:
+    """Each place's sum of squared differences from the template (rows, columns, colour, as 32-bit whole numbers), over the pixels
+    that count (`only`, with a last axis of 1). `windows` is the picture's window at each place, as `sliding_window_view` gives it."""
+    sums = np.zeros(len(tops), np.int64)
+    for start in range(0, len(tops), CHUNK):
+        places = np.s_[start:start + CHUNK]
+        patches = windows[tops[places], lefts[places]].transpose(0, 2, 3, 1).astype(np.int32)
+        sums[places] = (((patches - template) ** 2) * only).sum(axis=(1, 2, 3), dtype=np.int64)
+    return sums
