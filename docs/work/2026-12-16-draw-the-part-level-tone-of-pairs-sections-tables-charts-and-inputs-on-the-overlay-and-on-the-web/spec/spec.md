@@ -12,6 +12,14 @@
   The five other tones are small, and `docs/plugins.md` already promises them. They are not urgent.
 - **The picture** of every part and tone was made with trial code, outside the repository; the path is in the report on this stage.
 
+## Since this was written
+
+- 2026-12-22: the owner decided to build the five whole parts, with the words "info" and "remembered".
+- The three lost tones (a stat, a progress bar, a table row on the overlay) are on main, by an item of their own. "Problem" describes
+  the code before that, and criteria 2 to 4 are met there.
+- Main now also keeps a wide table inside its card, so the remark in brackets in criterion 9 no longer holds: a toned table's columns
+  are narrowed like any other's.
+
 ## Capability changes
 
 | Capability | Change |
@@ -128,7 +136,8 @@ They follow what the web page does today:
 Every sign and heading is text, in pieces the layout already places. The trial drew all of it without touching `leafpeek/platform/`.
 
 A sign takes no line of its own. There is one exception: a toned table with neither a title nor any text in its column titles gets a
-line for the sign.
+line for the sign. (Found while building: a toned table without a title gets one too when it has so many columns that the sign beside
+them would push the last out of the card, such as twelve columns and "remembered".)
 
 ### What a screen reader says on the web
 

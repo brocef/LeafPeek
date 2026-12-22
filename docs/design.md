@@ -2002,7 +2002,9 @@ panel is also drawn on the game, where they would repeat the game's own text and
 
 **UI parts in the protocol** (decided 2026-12-15, the overlay redesign's part 3). The `draw` message's `panel` holds UI
 parts and its shapes are `outline`, `label` and `line`, each naming a tone, not a colour (`docs/plugins.md`, "UI parts",
-has every field). The host converts the forms from before (rows without a type, `box`, `text`, coloured `line`) so the view
+has every field). A tone on a whole part (pairs, a section, a table, a chart, an input) is shown once, on its heading or first label,
+by the tone's mark, or by a small word for `info` and `remembered`, which have none, and in its colour (decided 2026-12-22). A tone
+named inside the part wins over the part's own. The host converts the forms from before (rows without a type, `box`, `text`, coloured `line`) so the view
 holds only the new ones, turning LeafPeek's own colours into tones and keeping any other; converted rows and labels carry
 `mark: "none"`, so an old plugin looks as before apart from colour. Inside a drawing the host is strict: it refuses a
 drawing it cannot check whole, keeps the last good one, and puts the reason in the plugin's `problem` by place and with

@@ -6,6 +6,9 @@ three lost tones) and can be merged alone.
 - Python tests: `/Users/brian/Projects/LeafPeek/.venv/bin/pytest <file>` from the worktree.
 - Web tests: `npm test` at the root. In a worktree this needs Node's packages there first (CONTRIBUTING.md, "Node, for web work").
 
+Since this was written: steps 1 and 2 are on main (merges 46a4b839 and e9bdffc2), so building began at step 3. `in_part_tone` and
+`_cells` are there already, and `_column_widths`, new on main, now takes each column title as pieces, so that it counts the sign.
+
 ## Step 1: the overlay draws a stat's and a progress bar's tone
 
 Files: `tests/test_overlay_layout.py`, `leafpeek/host/overlay_layout.py`.
