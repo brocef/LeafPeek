@@ -275,7 +275,8 @@ def test_the_legend_says_which_folder_each_name_stands_for():
 
 
 HOSTILE = ["/", "\\", "/a", "'/", "'/a ", "\"/a'", "'/a", "C:", "C:\\", "/ ", "~", "~a", "~/", "<python>/", "<python>/python3", "/opt/v/", "a/", "'", "https://", "http:", "<folder>", "%2F", "/a\n", "(/a", "/data/accounts/",
-           "/private", "OpenCV(5", "python3", "'x", "-I/", "\\\\?\\", "/a,", "“/a "]
+           "/private", "OpenCV(5", "python3", "'x", "-I/", "\\\\?\\", "/a,", "“/a ",
+           "\\n", "\\n/", "'\\n", "'\\nab c", "\\\\n", "\\x1b[", "\x1b[1;", "..", "../", "%0A", "\\xe2", "config-3.", "\\n/data/accounts/17/x "]
 
 
 @pytest.mark.timing
@@ -286,7 +287,7 @@ def test_the_time_stays_in_proportion_to_the_text(piece):
         text = (piece * (letters // len(piece) + 1))[:letters]
         start = time.perf_counter()
         for hide in (UNIX, WINDOWS):
-            hide(text), hide("x" + text)
+            hide(text, longest=letters), hide("x" + text, longest=letters + 1)  # all of it, though LeafPeek reads only the start
         return time.perf_counter() - start
 
     short = min(seconds(100_000) for _ in range(3))

@@ -118,6 +118,48 @@ def test_the_messages_of_today_get_today_s_answers(talking):
     assert talking.say(b"G", {"plugin": "nobody", "id": 8}) == [("G", {"id": 8, "plugin": "nobody", "problem": "there is no such page: 'nobody'"})]
 
 
+def test_a_page_of_a_plugin_that_does_not_exist_is_refused_in_a_few_words_without_cleaning(tmp_path, monkeypatch):
+    """Review round 1, point 1: the name is the player's, of any length."""
+    talking = Talking(tmp_path, hide_computer=True)
+    try:
+        cleaned = []
+        monkeypatch.setattr(talking.host, "for_player", lambda text: cleaned.append(text) or text)
+        for name in ("/a" * 1_000_000, ["/a"] * 100_000, {"/a": 1}, None):
+            (kind, answer), = talking.say(b"G", {"plugin": name, "id": 1})
+            assert kind == "G" and answer["id"] == 1 and answer["problem"].startswith("there is no such page: ") and len(answer["problem"]) <= 1010
+        (_, answer), = talking.say(b"G", b'{"id": 1, "plugin": ' + b"9" * 400 + b"e999}")
+        assert len(answer["problem"]) <= 1010 and not cleaned
+    finally:
+        talking.host._plugins.close()
+
+
+@pytest.mark.parametrize("wrong, named", [("a folder", "Error: "), ("not text", "UnicodeDecodeError: ")])
+def test_the_operator_learns_why_a_page_cannot_be_read(tmp_path, caplog, wrong, named):
+    """Review round 1, point 4: the whole error, once for each reason and not for each time a page asks."""
+    page = tmp_path / "more" / "own" / "web" / "index.html"
+    page.parent.mkdir(parents=True)
+    (tmp_path / "more" / "own" / "plugin.yaml").write_text("title: Own\ncommand: [python, main.py]\n", encoding="utf-8")
+    page.mkdir() if wrong == "a folder" else page.write_bytes(b"\xff\xfe")
+    talking = Talking(tmp_path, plugins=[tmp_path / "more"], hide_computer=True)
+    try:
+        def warnings():
+            return [record.getMessage() for record in caplog.records if "own" in record.getMessage() and record.levelname == "WARNING"]
+
+        for _ in range(3):
+            (_, answer), = talking.say(b"G", {"plugin": "own", "id": 1})
+            assert answer["problem"].startswith("there is no such page: ") and str(tmp_path) not in answer["problem"]
+        (told,) = warnings()
+        assert named in told and str(page) in told
+        page.rmdir() if wrong == "a folder" else page.unlink()
+        page.write_text("<p>here", encoding="utf-8")
+        assert talking.say(b"G", {"plugin": "own", "id": 1})[0][1]["html"] == "<p>here"
+        page.write_bytes(b"\xff")
+        talking.say(b"G", {"plugin": "own", "id": 1})
+        assert len(warnings()) == 2
+    finally:
+        talking.host._plugins.close()
+
+
 def test_an_unknown_kind_still_ends_the_process(talking):
     """C8."""
     for kind in (b"X", b"D", b"E", b"V", b"r"):
@@ -325,18 +367,23 @@ def test_start_without_checking_is_refused_and_the_plugins_run_as_ever(tmp_path)
         end(running.program)
 
 
-def test_input_that_closes_right_after_start_leaves_no_plugin_running(tmp_path):
-    """C13: each plugin that was started was also ended, as the core's log says."""
+@pytest.mark.parametrize("once_started", [False, True], ids=["at once", "once one has started"])
+def test_input_that_closes_right_after_start_leaves_no_plugin_running(tmp_path, once_started):
+    """C13: each plugin that was started was also ended, as the core's log says. Closed at once, perhaps none was started."""
     running = checking(tmp_path, "--checking")
     try:
         running.wait_for(b"V")
         running.send(b"S", {"ask": 1})
+        if once_started:
+            running.wait_for(b"V", lambda view: drawing(view, "records")["panel"])
         running.program.stdin.close()
         assert running.program.wait(15) == 0
         log = (tmp_path / "player" / "logs" / "core.log").read_text(encoding="utf-8")
         for name in ("counter", "records"):
             assert log.count(f"the plugin {name} started") == log.count(f"the plugin {name} ended") + log.count(f"the plugin {name} was ended")
         assert "Traceback" not in log
+        if once_started:
+            assert "the plugin records started" in log
     finally:
         end(running.program)
 

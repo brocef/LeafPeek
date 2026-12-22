@@ -58,6 +58,10 @@ class Refused(Exception):
         self.ask = ask
 
 
+class _Unreadable(Exception):
+    """A plugin's page that cannot be read."""
+
+
 def read_message(source: BinaryIO) -> tuple[bytes, bytes] | None:
     """The next message's kind and content, or None when the input has closed."""
     head = source.read(4)
@@ -163,6 +167,7 @@ class Process:
         self._ended = threading.Event()  # the main thread stops waiting: the input closed or broke, nobody reads, or asked to stop
         self._stopping = threading.Event()  # nothing more is handled; errors met after this are dropped
         self._last: np.ndarray | None = None  # the pixels of the last `P`, if it was taken: what `R` repeats
+        self._unread: dict[str, str] = {}  # why each plugin's page could not be read, as the log last said it
         self.reader_gone = False
         self.signalled = False
         self.code = 0  # 2 when what came in is broken or an answer could not be written
@@ -213,16 +218,32 @@ class Process:
             wanted: Any = None
             try:
                 wanted = parse(content)
-                answer = {"id": wanted.get("id"), "plugin": wanted["plugin"], "html": standalone(self.host.page(wanted["plugin"]))}
-            except (ValueError, KeyError, TypeError, AttributeError, OSError) as error:  # not JSON, not an object, no such plugin, or its page unreadable
-                known = wanted if isinstance(wanted, dict) else {}
-                answer = {"id": known.get("id"), "plugin": known.get("plugin"), "problem": self.host.for_player(f"there is no such page: {error}")}
+                found = {"html": self._page(wanted["plugin"], self.host.page(wanted["plugin"]))}
+            except _Unreadable as error:  # a file's error, which names the file
+                found = {"problem": self.host.for_player(f"there is no such page: {error}")}
+            except (ValueError, KeyError, TypeError, AttributeError) as error:  # not JSON, not an object, or no such plugin: only what was sent, of any length
+                found = {"problem": _cut(f"there is no such page: {error}")}
+            known = wanted if isinstance(wanted, dict) else {}
+            answer = {"id": known.get("id"), "plugin": known.get("plugin")} | found
             try:
                 self.write(b"G", answer)
             except (ValueError, RecursionError):  # an id or a name that cannot be written back out
                 self.write(b"G", {"id": None, "plugin": None, "problem": "the id or the plugin's name cannot be sent back"})
         else:
             raise Broken(f"a message of the unknown kind {kind!r}")
+
+    def _page(self, plugin: str, page: Path) -> str:
+        """The plugin's page. Why it cannot be read is a warning, for the operator, once until it changes: a display may ask again and again."""
+        try:
+            html = standalone(page)
+        except (OSError, UnicodeError) as error:
+            why = f"{type(error).__name__}: {error}"
+            if self._unread.get(plugin) != why:
+                self._unread[plugin] = why
+                log.warning("the page of the plugin %s, %s, cannot be read: %s", plugin, page, why)
+            raise _Unreadable(str(error)) from error
+        self._unread.pop(plugin, None)
+        return html
 
     def _display_message(self, found: Any) -> None:
         """What somebody did at a display. One with a `type` is the message itself, as ever, and only a refusal is answered. One without that has
