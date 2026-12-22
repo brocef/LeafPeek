@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from statistics import mean, median
 from typing import Any
 
+from leafpeek.host.ui_parts import short_price
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.tables import equipment, items, straight
 
@@ -120,6 +121,12 @@ def money(n: float) -> str:
     if n >= 100:
         return f"{math.floor(n + 0.5):,}"
     return f"{n:.2f}".rstrip("0").rstrip(".") if n >= 0.01 else "<0.01"
+
+
+def brief(n: float) -> str:
+    """A price for one item beside a row on the game: as `money` below 100,000, so that it looks the same as the price in the row, and
+    from there in three figures (744K, 1.05M), as UI parts write prices."""
+    return money(n) if math.floor(n + 0.5) < 100_000 else short_price(n)
 
 
 def own_price(last: OwnLast) -> str:
