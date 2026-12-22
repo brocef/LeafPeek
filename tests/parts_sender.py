@@ -1,0 +1,73 @@
+"""A small sender of pictures in parts, as the kit in a player's browser will be (work item 2026-12-20-server-part-6a-sending-less-the-python,
+the spec's sections 2 and 12), for the tests of `leafpeek.frames.parts` and of the engine."""
+
+from __future__ import annotations
+
+import json
+import struct
+import zlib
+from collections.abc import Mapping
+
+import cv2
+import numpy as np
+
+SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def chunk(kind: bytes, data: bytes, wrong: int = 0) -> bytes:
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) ^ wrong)
+
+
+def header(width: int, height: int, depth: int = 8, colour: int = 2, interlaced: int = 0) -> bytes:
+    return chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, depth, colour, 0, 0, interlaced))
+
+
+def png_of(pixels: np.ndarray, alpha: bool = False) -> bytes:
+    """As Chrome writes one with `alpha`: four channels, every pixel opaque."""
+    if alpha:
+        pixels = np.dstack([pixels, np.full(pixels.shape[:2], 255, np.uint8)])
+    return cv2.imencode(".png", pixels)[1].tobytes()
+
+
+def message(head: Mapping | bytes, png: bytes, strip: bytes = b"") -> bytes:
+    """The content of an `H`."""
+    head = head if isinstance(head, bytes) else json.dumps(head).encode()
+    return struct.pack(">I", len(head)) + head + png + strip
+
+
+def halve(full: np.ndarray, start: tuple[int, int] | None, exact: bool = False) -> np.ndarray:
+    """The picture with its interface at normal size, as the spec's section 12 words it for the kit."""
+    if start is None:
+        return full
+    down, across = start
+    height, width = (full.shape[0] - down) // 2 * 2, (full.shape[1] - across) // 2 * 2
+    part = full[down:down + height, across:across + width].astype(np.uint16)
+    a, b, c, d = part[::2, ::2], part[::2, 1::2], part[1::2, ::2], part[1::2, 1::2]
+    return (a if exact else (a + b + c + d + 2) >> 2).astype(np.uint8)
+
+
+class Sender:
+    """Holds what it last sent, and makes the next message from the next picture (at its interface's size)."""
+
+    def __init__(self, held: np.ndarray | None = None, start: tuple[int, int] | None = None, exact: bool = False, alpha: bool = False) -> None:
+        self.held, self.start, self.exact, self.alpha = held, start, exact, alpha
+
+    def head(self, on: int | None, places: int | None = None, strip: int = 0) -> dict:
+        return {"on": on, "start": None if self.start is None else list(self.start), "exact": self.exact, "places": places, "strip": strip}
+
+    def first(self, pixels: np.ndarray) -> bytes:
+        """A first whole: it builds on nothing."""
+        self.held = pixels
+        return message(self.head(None), png_of(pixels, self.alpha))
+
+    def next(self, pixels: np.ndarray, places: Mapping | None = None, number: int = 1) -> bytes:
+        """A whole, or with `places` a part: the difference, zero outside them, and what is held changes only there."""
+        on = zlib.crc32(self.held.tobytes())
+        difference = pixels - self.held  # modulo 256
+        if places is not None:
+            inside = np.zeros(pixels.shape[:2], bool)
+            for left, top, width, height in places.values():
+                inside[top:top + height, left:left + width] = True
+            difference[~inside] = 0
+        self.held = self.held + difference
+        return message(self.head(on, None if places is None else number), png_of(difference, self.alpha))

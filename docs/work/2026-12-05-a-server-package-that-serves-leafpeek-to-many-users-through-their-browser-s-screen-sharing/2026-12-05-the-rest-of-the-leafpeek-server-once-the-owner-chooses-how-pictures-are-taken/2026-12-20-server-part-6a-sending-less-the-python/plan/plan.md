@@ -22,8 +22,8 @@ Round 2 is what to ask for, the host process, the strip and the documents.
 
 3. **Check, hold, lay and rebuild.** `leafpeek/frames/parts.py` (new), `tests/test_parts.py` (new).
    - Tests first: C1 and C2 as tables of cases against functions, the refusals by checksum alone first (two first wholes and two `P`s of which one is lost); rebuilding and halving back for 3 sizes and 4 starts; differences that add up to the true picture; black outside the places; a refusal empties what is held.
-   - `Head.read(content)`; `checksum(pixels)`, one call of `zlib.crc32`; `pixels_of(png, width, height)`, which walks at most 10,000 chunks, unpacks `IDAT` with `zlib.decompressobj` and a limit, sees that the stream ended (`eof`, no `unused_data`), gives OpenCV the three needed chunks, and refuses when it answers `None`; `Held` with `full(pixels)` and `take(head, png, places)`, giving the engine's pixels and `Parts`,
-     or raising `Refused` with a sentence.
+   - `Head.read(content)`; `checksum(pixels)`, one call of `zlib.crc32`; `pixels_of(png, width, height)`, which walks at most 10,000 chunks, unpacks `IDAT` with `zlib.decompressobj` and a limit, sees that the stream ended (`eof`, no `unused_data`), gives OpenCV the three needed chunks, and refuses when it answers `None`; `Held` with `full(pixels)`, `empty()` (for a refused `P` or head) and
+     `take(head, png, places, scale)`, giving the engine's pixels and `Parts`, or raising `Refused` with a sentence. `scale` is `W`'s, so that check 2 of the spec's section 3 stands with the others.
    - `Parts` is imported by `analysis.py` from here, so that `leafpeek/frames` needs nothing of the engine. Step 1 puts it in this file from the start.
 
 4. **Parts through the input and the engine.** `leafpeek/engine/inputs.py`, `leafpeek/engine/loop.py`, `tests/test_parts_engine.py` and `tests/parts_sender.py` (new).

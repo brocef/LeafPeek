@@ -162,12 +162,15 @@ Content: 4 bytes (big-endian) with the head's length, the head as JSON, one PNG,
 
 A refused message gets one `E` with `about: "H"`, and the process goes on. The checks, in order, the first four before anything is unpacked:
 
-1. The head: at most 1,000 bytes and within the content, valid JSON (`parse`), exactly the five keys, whole numbers where numbers stand (`true` and `5.0` are refused).
+1. The head: at most 1,000 bytes and within the content, valid JSON, exactly the five keys, whole numbers where numbers stand (`true` and `5.0` are refused).
 2. No `P` was taken yet, or `scale` (section 9) is `null` for the last `P`'s size.
 3. `on`, `start`, `exact`, `places` or `strip` is not as the table says. This catches one that follows a lost or refused one.
 4. Each PNG: its signature, the size it must have, 8 bits, three or four channels, not interlaced, at most as many bytes as its raw pixels and 64 KB, and at most 10,000 chunks, the last of them `IEND` with nothing after it.
 5. Its pixel data (`IDAT`) is unpacked with a limit. It must give exactly the bytes its size needs, and its compressed stream must end there, with nothing after it. Only `IHDR`, `IDAT` and `IEND`, as they came, are then given to the decoder.
 6. The decoder gives no picture, as for a wrong filter byte or a wrong chunk checksum.
+
+The head is not read with the host process's `parse`: that module imports the engine, which imports this one. `parse` guards against nesting, which 1,000 bytes cannot make deep enough to matter
+(tested on a thread with a stack of 512 KB), and against `NaN`, which is no whole number.
 
 **After any refusal the process holds nothing**: `R` and every `H` but a first whole get `E` until a `P` or a first whole is taken, and `W` wishes one (section 9). There is no harmless refusal, since the kit counts
 what it sent as taken. A message is taken whole or not at all.
