@@ -12,7 +12,7 @@
      to `in_plain_view` too, which a test in `tests/test_inventory.py` refused. Leave the branch for the game's own pictures alone.
    - Correct the comment on `BESIDE_HAND`: the icon's neighbours are blue, not yellow.
    - Done when the whole test file passes.
-3. **The real pictures.** Read all 545 before and after, and compare every value, count and plain-view answer (criterion 4). Not a test in the
+3. **The real pictures.** Read all 545 before and after, and compare every value, count and plain-view answer (criterion 5). Not a test in the
    repository, since the pictures are the owner's.
 4. **Processed Cloth and White Dye:** counts 1 to 999, before and after. Report only.
 5. **Wider tests:** the files that use `slots`, with at most two workers. No test is loosened.

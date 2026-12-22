@@ -71,9 +71,16 @@ All three read the icons. The hand was put over counts on the two icons, at 269,
 
 **Rule 3 is chosen.** It gives up no refusal there, nor in the same sweep over 221 other item pictures (14,717 refused before and after).
 
+**The same sweep again, wider** (after review round 1): every place at which the hand reaches the count's rows, at every start, with
+the code itself. 1,643,264 places; the old rule refused 89,744.
+
+- Rule 3 refused all of them. Rule 2 lost 3,819.
+- At none of them did an area of hand-coloured pixels hold both the hand's and the icon's.
+
 **Why it is safe.**
 
-- In every recorded form the hand's colours touch only black, white and each other, so no area of the hand touches the picture's blue.
+- In every recorded form the hand's colours touch only black, white and each other, so its areas should stay apart from the picture's. The wider
+  sweep above found no place where they join. This is measured for the recorded forms, not certain for every cover.
 - Where 20 or more of the hand's own pixels fall in the place, at least 11 remain after the rule, over these icons and over harder
   made-up pictures of their colours (166,752 places). The icons alone leave at most 6. The limit of 8 lies between.
 - It can only change a refusal that `hand_hides` makes by itself. The search for the hand still refuses first.
@@ -90,9 +97,12 @@ the hand's colour without an outline, on an item with such a blue, was taken for
 2. For every form, wherever 20 or more of its own pixels fall in the place, over the icon and over a harder picture: when the colours
    alone say "hand", `hand_hides` still does beside a count.
 3. "11" and "15" on the icon are never read short under any form of the hand.
-4. Every value, count and plain-view answer in the 545 real browser pictures is the same before and after.
-5. The branch for the game's own pictures is unchanged in the code, and its tests pass.
-6. `check-rules` exits 0 and `tcw validate` passes. Nothing under `leafpeek/platform/` or in the dependencies changes.
+4. With the hand over the whole icon and its count "11" before the picture is made as Chrome sends it, and the reader not told where the
+   hand is: wherever the old rule refused beside a digit read, the count is still refused, and no area of the hand's pixels joins the
+   icon's. Added after review round 1. Its test fails with the exception switched off, with rule 2, and when the rule never refuses.
+5. Every value, count and plain-view answer in the 545 real browser pictures is the same before and after.
+6. The branch for the game's own pictures is unchanged in the code, and its tests pass.
+7. `check-rules` exits 0 and `tcw validate` passes. Nothing under `leafpeek/platform/` or in the dependencies changes.
 
 ## Risks
 

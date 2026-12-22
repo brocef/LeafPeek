@@ -226,3 +226,82 @@ def test_a_browser_s_count_on_such_a_picture_is_never_read_short_under_the_hand(
                 wrong.append((form, y, x, got))
     assert not wrong, wrong[:10]
     assert read > 0  # it is not refusing everything
+
+
+def hand_coloured(area):
+    """Which pixels are near one of the hand's colours."""
+    near = snapped(area, [tuple(c) for c in slots.HAND.tolist()], slots.NEAR_HAND)
+    return (near[:, :, None] == slots.HAND).all(-1).any(-1)
+
+
+def places_by_the_count(form):
+    """Every fifth place of this form at which 10 or more pixels of its own colours fall beside the first or the second digit."""
+    colours, shown = hand(form)
+    own = ((colours[:, :, None] == slots.HAND).all(-1).any(-1) & shown)[..., None]
+    found = []
+    for top in range(-31, slots.SIZE):
+        for left in range(-31, slots.SIZE):
+            there = pasted(np.zeros((slots.SIZE, slots.SIZE, 1), bool), own, own[..., 0], top, left)[slots.DIGITS_TOP - 1:slots.DIGITS_TOP + 10]
+            if max(there[:, 5:5 + slots.PLACE].sum(), there[:, 10:10 + slots.PLACE].sum()) >= 10:
+                found.append((form, top, left))
+    return found[::5]
+
+
+def areas_join(area, pen, without_hand, place):
+    """Whether, in this area beside the digits read (from column `pen` on), hand-coloured pixels joined side to side hold both pixels
+    of the hand and of the picture under it."""
+    form, top, left = place
+    rows = slice(slots.DIGITS_TOP - 1, slots.DIGITS_TOP + 10)
+    colours, shown = hand(form)
+    nothing = np.zeros((slots.SIZE, slots.SIZE, 1), bool)
+    own = ((colours[:, :, None] == slots.HAND).all(-1).any(-1) & shown)[..., None]
+    of_hand, covered = (pasted(nothing, what, shown, top, left)[rows, pen:pen + slots.PLACE, 0] for what in (own, shown[..., None]))
+    like, picture = (hand_coloured(pixels) for pixels in (area, without_hand[rows, pen:pen + slots.PLACE]))
+    areas = cv2.connectedComponents(like.astype(np.uint8), connectivity=4)[1]
+    return bool(np.intersect1d(areas[like & of_hand], areas[like & picture & ~covered]).size)
+
+
+@starts
+@systems
+def test_a_browser_s_hand_over_the_whole_icon_is_refused_wherever_its_colours_alone_say_so(system, start, monkeypatch):
+    """The hand over the icon and its count "11" before the picture is made as Chrome sends it, read by the colour checks alone: the
+    reader is not told where the hand is. Wherever enough of the hand's colours are beside the digits read, the count is not read;
+    and no area of the hand's own pixels joins one of the icon's. The icon's "1" with no hand reads (but for the start that is off
+    both ways from Windows, where it may not)."""
+    canvas = np.full((slots.SIZE + 2 * EDGE, slots.SIZE + 2 * EDGE, 3), player_shop.FOR_SALE[1], np.uint8)
+    inside = np.s_[EDGE:EDGE + slots.SIZE, EDGE:EDGE + slots.SIZE]
+    canvas[inside] = icon()
+    with extend._reading_as(True, "windows"):
+        alone = slots.count(through_browser(canvas, *start, system=system)[inside])
+    assert alone == 1 or (alone is None and (system, start) == ("windows", (1, 1)))
+    write_count(canvas[inside], "11")
+
+    asked = []
+    hides = slots.hand_hides
+
+    def noted(area, beside_count=False):
+        asked.append((area.copy(), hides(area, beside_count)))
+        return asked[-1][1]
+
+    monkeypatch.setattr(slots, "hand_hides", noted)
+    places = [place for form in sorted(HAND_FORMS) for place in places_by_the_count(form)]
+    sheet = np.concatenate([pasted(canvas, *hand(form), EDGE + y, EDGE + x) for form, y, x in places])
+    beside = slice(slots.DIGITS_TOP - 1, slots.DIGITS_TOP + 10)
+    refused, joined, lost = 0, 0, []
+    with extend._reading_as(True, "windows"):
+        seen = through_browser(sheet, *start, system=system)
+        for n, place in enumerate(places):
+            asked.clear()
+            slot = seen[n * len(canvas):(n + 1) * len(canvas)][inside]
+            got = slots.count(slot)
+            (area, hidden), = asked
+            # The place asked about is after the first digit or the second; before them no digit was read, and so no count.
+            pen = next((pen for pen in (5, 10) if np.array_equal(slot[beside, pen:pen + slots.PLACE], area)), None)
+            if pen is not None and enough_of_the_hand(area):
+                refused += 1
+                joined += areas_join(area, pen, canvas[inside], place)
+                if got is not None or not hidden:
+                    lost.append((*place, got))
+    assert not joined, joined
+    assert not lost, (len(lost), lost[:10])
+    assert refused > 25, (refused, len(places))

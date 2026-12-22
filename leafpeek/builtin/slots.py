@@ -69,8 +69,9 @@ NEAR_HAND = 12
 # The same icons in a browser's pictures, where a neighbour's colour is only near: 20 to 25 pixels of the place after their "1" are
 # near the hand's colours. No colour of the hand, nor what the blur makes of it, has more than 58 more blue than red, while the
 # icons' blues beside their light cyan have up to 131 (at least 115 in a lined-up picture). So an area of hand-coloured pixels that
-# touches a pixel with more than TOO_BLUE is the item's own; a hand's are kept from the picture by its black outline. When fewer than
-# HAND_LEFT others remain, no hand is there: the icons leave 6 at most, and the hand 11 or more wherever HIDES of its pixels fall in the
+# touches a pixel with more than TOO_BLUE is taken for the item's own. That is measured, not certain: with the recorded forms put over
+# these icons, no area held pixels of both, as the hand's black outline lies between. When fewer than HAND_LEFT others remain, the
+# colours are not taken for a hand: the icons leave 6 at most, and the hand 11 or more wherever HIDES of its pixels fall in the
 # place, over these icons and over harder pictures of their colours. Otherwise every pixel counts, as for any other item. Only
 # the place beside a count is judged so (`beside_count`): over a whole slot (`in_plain_view`), a patch of the hand's colours with no
 # outline, on an item with such a blue, would pass for the item's own (tests/test_inventory.py). In a picture from Windows that
@@ -200,7 +201,7 @@ def hand_hides(area: np.ndarray, beside_count: bool = False) -> bool:
     unread, never wrong. Where the real hand decides a count on the Mac's recordings it has 21 or more. In the game's own pictures only
     pixels with `BESIDE_HAND`'s colours on their four sides count (`_hand_like`); in a browser's, whose blur mixes the hand's outline into
     its creams, every pixel near its colours does. `beside_count`: the area is the place after a count's last digit; there, in a browser's
-    picture, pixels that are nearly all an item's own light cyan are not the hand (`_beside_blue`)."""
+    picture, pixels of which nearly all are in areas beside a strong blue are not taken for the hand (`_beside_blue`)."""
     if from_browser():
         if hand_pixels(area) < HIDES:
             return False
