@@ -31,9 +31,6 @@ await orStop(async () => {
     throw error;
   });
   await migrate(database);
-  // Next.js reads the files too, and again at each change of them. What the environment has, also as empty, it leaves alone; so a
-  // change counts for both programs at the next start, and not for one of them at once.
-  for (const name of ["LEAFPEEK_NAME_SIGN_IN", "DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET"]) process.env[name] ??= "";
 });
 
 const next = createRequire(import.meta.url).resolve("next/dist/bin/next");

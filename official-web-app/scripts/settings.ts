@@ -27,13 +27,18 @@ export function makeLocalFiles(environments: readonly (typeof ENVIRONMENTS)[numb
   }
 }
 
+/** The settings that may be missing where one runs `npm run dev`. */
+const MAY_BE_MISSING = ["LEAFPEEK_NAME_SIGN_IN", "DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET"];
+
 /** Adds to the environment what the files of development hold, this computer's own before the tracked one. An empty value counts as
- * none, wherever it stands. A setting that is empty in all places is added as empty: Next.js reads the same files by itself, by rules
- * of its own, and leaves alone what the environment has. */
+ * none, wherever it stands. A setting that is empty or missing in all places is added as empty: Next.js reads the same files by itself,
+ * by rules of its own and again at each change, and leaves alone what the environment has. So a change counts at the next start, for
+ * both programs, and not at once for one of them. */
 export function readFiles(folder: string, environment: Record<string, string | undefined>): void {
   const files = [".env.development.local", ".env.development"].map((name) => join(folder, name)).filter((path) => existsSync(path))
     .map((path) => parseEnv(readFileSync(path, "utf8")));
   for (const file of files) for (const [name, value] of Object.entries(file)) environment[name] ||= value;
+  for (const name of MAY_BE_MISSING) environment[name] ??= "";
 }
 
 /** Fails when a file is there that the app read before 2026-12-22, or one that only Next.js would read. */

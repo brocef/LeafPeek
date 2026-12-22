@@ -90,7 +90,7 @@ Decided by the owner on 2026-12-22.
 **How Compose gets two files.** `compose.yaml` holds nothing but the app's file, `compose.app.yaml`, and the names of both settings files (`include` with `env_file`).
 
 - So the README's commands need no option, and none can be forgotten: a missing file, or an empty secret, ends the start with its name.
-- `--env-file` twice would stand in each of some 20 commands. `COMPOSE_ENV_FILES` would have to be set again in each new terminal.
+- `--env-file` twice would stand in every command. `COMPOSE_ENV_FILES` would have to be set again in each new terminal.
 - A service's own `env_file` reaches only the container, and not what Compose fills in: the proxy's domain, the network, the database's address.
 
 ## The database

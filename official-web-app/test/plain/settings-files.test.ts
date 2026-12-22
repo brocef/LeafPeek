@@ -1,13 +1,14 @@
 // The settings files: which are tracked by Git and hold no secret, which are this computer's own, and how `npm run dev` reads them.
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ENVIRONMENTS, makeLocalFiles, readFiles } from "../../scripts/settings.ts";
-import { runFile } from "../program.ts";
+import { Program, runFile } from "../program.ts";
 import { GOOD } from "../settings.ts";
 
 const REPOSITORY = fileURLToPath(new URL("../../../", import.meta.url));
@@ -91,7 +92,8 @@ describe("`npm run dev` takes a setting", () => {
   };
   const read = (environment: Record<string, string | undefined> = {}) => {
     readFiles(folder, environment);
-    return environment;
+    const { LEAFPEEK_NAME_SIGN_IN: _, DISCORD_CLIENT_ID: __, DISCORD_CLIENT_SECRET: ___, ...rest } = environment;
+    return rest;
   };
 
   it("from the environment, else from the computer's own file, else from the tracked one", () => {
@@ -109,6 +111,28 @@ describe("`npm run dev` takes a setting", () => {
     writeFileSync(join(folder, ".env.production"), "A=production\n");
     expect(read()).toEqual({});
   });
+});
+
+it("Next.js, which reads the files by itself and again at each change, changes nothing of what `npm run dev` has read", async () => {
+  const [own, shared] = [join(folder, ".env.development.local"), join(folder, ".env.development")];
+  writeFileSync(own, "LEAFPEEK_SECRET=a$HOME\nLEAFPEEK_DATABASE=\nDISCORD_CLIENT_ID=\n");
+  writeFileSync(shared, "LEAFPEEK_DATABASE=shared\nLEAFPEEK_SECRET=shared\n");
+  writeFileSync(join(folder, "look.mjs"), `
+    import { appendFileSync } from "node:fs";
+    import next from ${JSON.stringify(createRequire(import.meta.url).resolve("@next/env"))};
+    import { readFiles } from ${JSON.stringify(new URL("../../scripts/settings.ts", import.meta.url).href)};
+    const ours = () => JSON.stringify(Object.entries(process.env).filter(([name, value]) => /^(LEAFPEEK|DISCORD)_/.test(name) && value !== "").sort());
+    readFiles(${JSON.stringify(folder)}, process.env);
+    console.log(ours());
+    next.loadEnvConfig(${JSON.stringify(folder)}, true);
+    console.log(ours());
+    appendFileSync(${JSON.stringify(own)}, "LEAFPEEK_NAME_SIGN_IN=yes\\nDISCORD_CLIENT_SECRET=new\\nDISCORD_CLIENT_ID=new\\nLEAFPEEK_DATABASE=new\\n");
+    next.loadEnvConfig(${JSON.stringify(folder)}, true, console, true);
+    console.log(ours());`);
+  await using program = new Program(process.execPath, [join(folder, "look.mjs")]);
+  expect(await program.ended, program.output).toBe(0);
+  const expected = JSON.stringify([["LEAFPEEK_DATABASE", "shared"], ["LEAFPEEK_SECRET", "a$HOME"]]);
+  expect(program.output.split("\n").filter((line) => line.startsWith("["))).toEqual([expected, expected, expected]);
 });
 
 describe("`npm run dev` ends and says what to do", () => {
