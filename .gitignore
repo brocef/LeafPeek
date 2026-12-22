@@ -38,5 +38,5 @@ recordings/
 
 # Node: the web workspace's packages, and what Next.js writes when the check builds (web/library's dist/ is ignored above)
 node_modules/
-server/.next/
-server/next-env.d.ts
+web/next-check/.next/
+web/next-check/next-env.d.ts

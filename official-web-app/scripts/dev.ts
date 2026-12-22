@@ -1,7 +1,7 @@
-// For a developer: `npm run dev -w @leafpeek/server` brings a local Postgres to this version's number, and starts both programs, Next.js
+// For a developer: `npm run dev` brings a local Postgres to this version's number, and starts both programs, Next.js
 // at http://localhost:3000 and the session program at port 3001. Two other ports may be given as arguments.
 //
-// Settings come from the environment, and those that are not there from server/.env, which Git ignores.
+// Settings come from the environment, and those that are not there from .env in this folder, which Git ignores.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";

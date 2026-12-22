@@ -1,21 +1,22 @@
 {
-  "name": "@leafpeek/server",
+  "name": "@leafpeek/official-web-app",
   "version": "0.0.0",
   "private": true,
-  "description": "The LeafPeek server that people run for other players: Next.js pages, a session program, sign-in with Discord, Postgres (docs/design.md, 12.5).",
+  "description": "The official LeafPeek web app: LeafPeek's own site, no part of the library (README.md).",
   "type": "module",
   "engines": {
     "node": ">=24.12 <25"
   },
   "scripts": {
+    "library": "cd .. && npm run build && cd official-web-app && npm ci --ignore-scripts",
     "build": "node scripts/build.mjs",
     "dev": "node scripts/dev.ts",
-    "test": "vitest run --project plain",
-    "test:server": "npm run build && vitest run --project database && vitest run --project browser",
+    "test": "vitest run --project plain && npm run typecheck",
+    "test:full": "npm run build && vitest run --project database && vitest run --project browser",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@leafpeek/web": "*",
+    "@leafpeek/web": "file:../web/library",
     "better-auth": "1.7.31",
     "next": "16.5.3",
     "pg": "8.23.1",

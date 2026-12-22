@@ -1,9 +1,9 @@
-// The workspace's root is the repository's root, one folder up. Naming it keeps a build in a Git worktree from taking the main
-// checkout's lock file as its root.
-import { dirname, resolve } from "node:path";
+// This folder is the app's root. Naming it keeps Next.js from taking the repository's root, one folder up, for the library's
+// lock file there.
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const root = dirname(fileURLToPath(import.meta.url));
 
 // Without https://discord.com in form-action, Chrome blocks the redirect after the sign-in form. With no-referrer, the form's
 // Origin would read "null" and sign-in would be refused.

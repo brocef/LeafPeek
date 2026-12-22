@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { PROBLEMS, sentenceFor } from "../../shared/problems.ts";
 import { currentPlayer } from "../../shared/sign-in.ts";
 
-const panel = [{ type: "row", pieces: [{ text: "Sign in to this LeafPeek server with your Discord account." }] }];
+const panel = [{ type: "row", pieces: [{ text: "Sign in to LeafPeek with your Discord account." }] }];
 
 export default async function SignIn({ searchParams }: { searchParams: Promise<{ problem?: string | string[] }> }) {
   const player = await currentPlayer((await headers()).get("cookie"));

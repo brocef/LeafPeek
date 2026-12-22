@@ -198,7 +198,7 @@ function refused(problem: Problem, cookies: string[] = []): Step {
   log("a sign-in was refused", { reason: problem });
   if (problem === "setup") {
     log("Discord refused this server's id or secret (invalid_client). Copy DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET again from " +
-      "Discord's developer portal into server/.env, and start the server again.");
+      "Discord's developer portal into official-web-app/.env, and start the server again.");
   }
   return failed(problem, cookies);
 }

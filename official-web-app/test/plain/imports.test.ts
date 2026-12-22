@@ -1,18 +1,18 @@
 // Who may import what, read from the sources themselves (the spec's criterion 2).
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-const SERVER = fileURLToPath(new URL("../../", import.meta.url));
+const APP = fileURLToPath(new URL("../../", import.meta.url));
 const LEFT_OUT = new Set(["node_modules", ".next", "test"]);
 const SOURCE = /\.(ts|tsx|mts|js|mjs)$/;
 
-function sources(folder = SERVER): string[] {
+function sources(folder = APP): string[] {
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
     const path = join(folder, entry.name);
     if (entry.isDirectory()) return LEFT_OUT.has(entry.name) ? [] : sources(path);
-    return SOURCE.test(entry.name) ? [relative(SERVER, path).split(sep).join("/")] : [];
+    return SOURCE.test(entry.name) ? [relative(APP, path).split(sep).join("/")] : [];
   });
 }
 
@@ -21,9 +21,9 @@ function imports(text: string, name: string): boolean {
   return new RegExp(`(from|import|require)\\s*\\(?\\s*["'\`]${name}(/[^"'\`]*)?["'\`]`).test(text);
 }
 
-const importers = (name: string) => sources().filter((path) => imports(readFileSync(join(SERVER, path), "utf8"), name));
+const importers = (name: string) => sources().filter((path) => imports(readFileSync(join(APP, path), "utf8"), name));
 
-it("reads the server's sources", () => {
+it("reads the app's sources", () => {
   expect(sources()).toContain("app/layout.tsx");
   expect(sources()).toContain("next.config.mjs");
 });
@@ -41,4 +41,15 @@ it("imports the sign-in library in one file only", () => {
 
 it("keeps Next.js out of the session program", () => {
   expect(importers("next").filter((path) => path.startsWith("session/"))).toEqual([]);
+});
+
+/** The parts of a text that name a file by its way from this one: "../x" and "./x", in an import or in `new URL`. */
+const ways = (text: string) => [...text.matchAll(/["'`](\.\.?\/[^"'`]*)["'`]/g)].map(([, way]) => way!);
+
+it("takes the library only as the package @leafpeek/web, and no other file of the repository", () => {
+  const outside = sources().flatMap((path) => ways(readFileSync(join(APP, path), "utf8"))
+    .filter((way) => relative(APP, resolve(APP, dirname(path), way)).startsWith("..")).map((way) => `${path}: ${way}`));
+  expect(outside).toEqual([]);
+  expect(relative(APP, resolve(APP, "app", "../../web/library/src/index.ts")).startsWith("..")).toBe(true);
+  expect(ways('import { a } from "../../web/library/src/index.ts"')).toEqual(["../../web/library/src/index.ts"]);
 });
