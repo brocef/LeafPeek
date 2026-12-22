@@ -18,7 +18,7 @@ Round 2 is what to ask for, the host process, the strip and the documents.
 
 2. **Values that were not looked for stay.** `leafpeek/engine/state.py`, `tests/test_parts_state.py` (new).
    - Tests first: with `unseen` names (panels that were not named), value, `read_at` and `visible` stay, and nothing held is confirmed or dropped; a name that was looked for and read as none is not visible, as today.
-   - `GameState.observe(…, unseen=frozenset())`: `_visible` is what was read, with the unseen names that were visible before.
+   - `GameState.observe(…, unseen=frozenset())`: `_visible` is what was read, with the unseen names that were visible before. A group with an unseen name is not judged.
 
 3. **Check, hold, lay and rebuild.** `leafpeek/frames/parts.py` (new), `tests/test_parts.py` (new).
    - Tests first: C1 and C2 as tables of cases against functions, the refusals by checksum alone first (two first wholes and two `P`s of which one is lost); rebuilding and halving back for 3 sizes and 4 starts; differences that add up to the true picture; black outside the places; a refusal empties what is held.

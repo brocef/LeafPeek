@@ -5,11 +5,18 @@ from __future__ import annotations
 
 import json
 import struct
+import threading
 import zlib
 from collections.abc import Mapping
 
 import cv2
 import numpy as np
+
+from leafpeek.engine.inputs import PushInput
+from leafpeek.engine.loop import Engine
+from leafpeek.frames.parts import Head, Held
+from leafpeek.helpers import BUILT_IN
+from parts_pictures import places_of
 
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -71,3 +78,66 @@ class Sender:
             difference[~inside] = 0
         self.held = self.held + difference
         return message(self.head(on, None if places is None else number), png_of(difference, self.alpha))
+
+
+class Reads:
+    """An engine that is shown pictures half a second apart, each handed over as a `P`, a whole or a part, as the host process will do it.
+    A part's places are those of the panels the engine found so far. Nothing runs in the background."""
+
+    def __init__(self, browser: bool = False, **engine) -> None:
+        self.now = 100.0
+        self.frames = PushInput(clock=lambda: self.now)
+        self.engine = Engine(self.frames, helpers=BUILT_IN, browser=browser, **engine)
+        self.held, self.sender, self.stopped = Held(), Sender(), threading.Event()
+        self.events, self.new = [], []  # all, and those of the last picture
+        self.sent = None  # the pixels last handed over, with how they were made
+        self.size = (0, 0)  # of the pictures
+
+    def hand_over(self, full: np.ndarray, way: str, places: Mapping | None = None) -> None:
+        """Hands a picture over; `places` for a part are those of `named` when none are given."""
+        if way == "P":
+            taken = self.frames.submit(full)
+            self.held.full(taken)
+            self.sender.held, self.sender.start, self.sender.exact = taken, None, False
+            self.sent, self.size = (taken, None), (full.shape[1], full.shape[0])
+            return
+        area = self.engine.state.areas().get("level_badge")
+        if area is not None:
+            self.sender.start, self.sender.exact = (area.down, area.across) if area.scale == 2 else None, area.exact
+        small = halve(full, self.sender.start, self.sender.exact)
+        if way == "part" and places is None:
+            places = self.named()
+        first = self.sender.held.shape != small.shape  # after a `P` of a doubled interface
+        assert way == "whole" or not first
+        content = self.sender.first(small) if first else self.sender.next(small, places if way == "part" else None)
+        head, png, _ = Head.read(content)
+        pixels, made = self.held.take(head, png, places if way == "part" else None, 1 if self.sender.start is None else 2)
+        self.sent = self.frames.submit(pixels, parts=made), made
+
+    def named(self) -> dict[str, tuple[int, int, int, int]]:
+        """The places of the panels now known."""
+        areas, scale = self.engine.state.areas(), 1 if self.sender.start is None else 2
+        down, across = self.sender.start or (0, 0)
+        return places_of(areas, ((self.size[0] - across) // scale, (self.size[1] - down) // scale))
+
+    def read(self):
+        """The engine reads the next picture that waits; its observation."""
+        seen = self.frames.next(self.stopped)
+        self.new = self.engine.process(seen)
+        self.events += self.new
+        return seen
+
+    def show(self, full: np.ndarray, way: str, places: Mapping | None = None):
+        self.now += 0.5
+        self.hand_over(full, way, places)
+        return self.read()
+
+    def again(self):
+        """The picture last handed over, once more, as for the message `R`."""
+        self.now += 0.5
+        self.frames.submit(self.sent[0], again=True, parts=self.sent[1])
+        return self.read()
+
+    def value(self, name: str):
+        found = self.engine.state.snapshot().get(name)
+        return found and (found.value, found.read_at, found.visible)

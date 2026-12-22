@@ -194,6 +194,10 @@ Black, and not old pixels, so that nothing after this point can read an old one:
 
 The kept areas are added to `state.areas()` only. The areas of this picture, which `Engine._name` and the learner use, hold no kept one: there `inventory` in the areas means that this picture has a reading of it (`loop.py:273`).
 
+`analyse` still gives a reading for every value; one that was not looked for is `None` with the reason `not_looked_for`. The learner takes a missing reading of descriptions to mean that no
+description can cover an item, and would learn a covered picture. So new item pictures are learned from wholes only, or from parts that name an open description. This matters only without `--browser`.
+A group of values of which one was not looked for is not judged: its others would else be worked out, and that one told as read now.
+
 **What was drawn for a panel goes when the panel goes.** A verdict of the Market Analyzer stands on `visible` (`leafpeek/plugins/market_analyzer/main.py:313`). A description that closes, or moves out of its place, stops being visible in the first part that names that place: the next picture, or a later one when
 `W` reaches the kit late. Until then it was not looked for, and stays visible.
 

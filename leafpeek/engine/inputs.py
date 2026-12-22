@@ -15,6 +15,7 @@ import cv2
 import numpy as np
 
 from leafpeek.frames import data, recording, replay
+from leafpeek.frames.parts import Parts
 from leafpeek.platform import Platform, here
 from leafpeek.platform.base import CaptureReason, GameWindow, Rect, Size
 
@@ -53,6 +54,7 @@ class Observation:
     pixels: np.ndarray | None
     reason: CaptureReason | None
     again: bool = False  # the same picture as the last one, sent again by its sender: no new look at the game (design 7.2)
+    parts: Parts | None = None  # how the picture was made, when it was sent as differences (design 5.5); None for one sent as it is
 
 
 class Stopped(Protocol):
@@ -197,7 +199,7 @@ class PushInput(FrameInput):
         if pictures_from is not None:
             self.pictures_from = pictures_from
         self._clock = clock
-        self._waiting: queue.Queue[tuple[float, np.ndarray, int]] = queue.Queue(most_waiting)
+        self._waiting: queue.Queue[tuple[float, np.ndarray, int, Parts | None]] = queue.Queue(most_waiting)
         # Which picture each one shows: its own number, or for one sent again the number of the picture it repeats. A picture
         # sent again is no new look only when the engine took that very picture (`next`); one that replaced or overtook it
         # before the engine read it is new to the engine.
@@ -221,11 +223,12 @@ class PushInput(FrameInput):
     def now(self) -> float:
         return self._clock()
 
-    def submit(self, picture: bytes | np.ndarray, again: bool = False) -> np.ndarray:
+    def submit(self, picture: bytes | np.ndarray, again: bool = False, parts: Parts | None = None) -> np.ndarray:
         """A PNG, or an array of blue-green-red pixels. From any thread. When the engine is too slow, the oldest are dropped.
         `again`: it is the picture handed over last, sent again because the game's window did not change. It keeps the values
         current but is no second reading of them (`Observation.again`). Returns the pixels it took, read-only, also when a newer
-        picture overtook this one: handed over again with `again`, they need no second unpacking. ValueError for a picture it refuses."""
+        picture overtook this one: handed over again with `again`, they need no second unpacking. `parts`: how the
+        picture was made, when it was sent as differences (`leafpeek.frames.parts.Held`). ValueError for a picture it refuses."""
         with self._lock:
             self._arrived += 1
             number, now = self._arrived, self._clock()  # unpacking takes longer for some than for others
@@ -243,13 +246,13 @@ class PushInput(FrameInput):
                     self._waiting.get_nowait()
                 except queue.Empty:  # the engine took it just now
                     pass
-            self._waiting.put_nowait((now, pixels, shown))  # nobody else adds any
+            self._waiting.put_nowait((now, pixels, shown, parts))  # nobody else adds any
         return pixels
 
     def next(self, stopped: Stopped) -> Observation | None:
         while not stopped.wait(0.0):
             try:
-                at, pixels, shown = self._waiting.get(timeout=0.1)
+                at, pixels, shown, parts = self._waiting.get(timeout=0.1)
             except queue.Empty:
                 now = self._clock()
                 self._last = now if self._last is None else self._last
@@ -262,7 +265,7 @@ class PushInput(FrameInput):
             if self._window is None or (self._window.drawing.width, self._window.drawing.height) != (width, height):
                 self._window = GameWindow(0, "", "", Rect(0, 0, width, height), Size(width, height))
             again, self._read = shown == self._read, shown
-            return Observation(at, self._window, pixels, None, again)
+            return Observation(at, self._window, pixels, None, again, parts)
         return None
 
 

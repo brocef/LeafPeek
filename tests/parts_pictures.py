@@ -17,7 +17,7 @@ from test_inventory import window as inventory_window
 from test_minimap import bar as minimap_bar
 from test_player_shop_browser import drawn, row
 from test_shop_row_covered import AT, npc
-from test_status_bar import frame_with
+from test_status_bar import exp_on_the_bar, frame_with
 
 SIZE = (1280, 720)  # of the made pictures, with the interface at its normal size
 SHOP_AT, INVENTORY_AT, DESCRIPTION_AT = (400, 60), (1000, 60), (20, 200)
@@ -39,13 +39,13 @@ def paste(pixels: np.ndarray, piece: np.ndarray, at: tuple[int, int]) -> None:
     part[:] = piece[top:top + part.shape[0], left:left + part.shape[1]]
 
 
-def scene(shown: Iterable[str], bar: str = "level-41", rows=ROWS, counts=None, messages=MESSAGES, name: str = "Iron Ore", shop_at=SHOP_AT,
+def scene(shown: Iterable[str], bar: str = "level-41", exp: str | None = None, rows=ROWS, counts=None, messages=MESSAGES, name: str = "Iron Ore", shop_at=SHOP_AT,
           inventory_at=INVENTORY_AT, description_at=DESCRIPTION_AT, size=SIZE) -> np.ndarray:
-    """A picture in which these panels are open."""
+    """A picture in which these panels are open. `exp` is the bar's EXP text, at level 41, in place of that of `bar`."""
     shown = set(shown)
     pixels = np.full((size[1], size[0], 3), 90, np.uint8)
     if "status_bar" in shown:
-        pixels = frame_with(bar, *size).pixels.copy()
+        pixels = frame_with(bar, *size).pixels.copy() if exp is None else exp_on_the_bar(exp, "crossover", *size)
     if "minimap" in shown:
         paste(pixels, minimap_bar("Victoria Road", "Kerning City")[:24, :330], (0, 0))
     if "inventory" in shown:

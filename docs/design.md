@@ -514,7 +514,8 @@ An engine does not care where its frames come from. Its **frame input** is one o
   host computer into a container or virtual machine;
 - **frames pushed by an embedding application**: `PushInput`, whose `submit(picture, again=False)` takes a PNG or an array of
   pixels, for example in a web application that receives pictures from the player's browser through its screen sharing. It returns the
-  pixels it took, so that the same picture can be handed over again without unpacking it twice;
+  pixels it took, so that the same picture can be handed over again without unpacking it twice. `parts` says how a picture was made that
+  was sent as differences ("Sending less", below);
 - **replay** of a recording (section 14.2).
 
 Each input says, when it can, which computer its pictures come from (`pictures_from`, `mac` or `windows`): local capture
@@ -549,7 +550,26 @@ engine, so a slow engine reads the newest.
 any picture file but a PNG, such as a JPEG, rather than reading it badly. A browser's screen sharing must therefore take
 still pictures and encode them losslessly, not send its video stream.
 
-**Sending less** (**planned, not built**, milestone 4). A whole 1920 × 1080 lossless frame is a few hundred kilobytes, so 4 frames per second is a
+**Sending less, from a browser** (the engine's half is built; nothing sends such pictures yet: the host process, the page and the server
+follow, parent item `2026-12-05-the-rest-of-the-leafpeek-server-once-the-owner-chooses-how-pictures-are-taken`). A whole picture of
+2560 × 1440 is about 5 MB, too much for a home's upload twice a second. So after one full-size picture only **differences** are to be sent:
+new less old, modulo 256, of the picture with the interface at its normal size (halved when it is drawn at double size). A difference
+is filled everywhere (a **whole**) or only in the places of the panels that are open (a **part**).
+
+`leafpeek/frames/parts.py` takes them:
+
+- **It holds one picture**, to which each difference is added. Each message names the picture it builds on by its checksum, so one that
+  was lost, repeated or late makes the next one refused. After any refusal nothing is held until a full-size picture or a whole that
+  builds on nothing (a **first whole**) comes.
+- **What comes in is a stranger's.** The head, the PNG's size, its length and its chunks are checked before anything is unpacked, and no more
+  is unpacked than that size needs. Only the PNG's header, pixel data and end reach the decoder.
+- **The engine gets a full-size picture**, each pixel of a halved one repeated 2 × 2, so that places, sizes and areas are as ever. For a part it
+  is black outside the places: nothing after this point can read an old pixel.
+- **`Parts(start, exact, places)` goes with it**, through `PushInput.submit(..., parts=...)` and `Observation.parts`: where the 2 × 2 blocks
+  begin, whether every other pixel was taken, and the place of each named panel. The engine then does not search for the start, and looks only
+  for the named panels (6.3). What it did not look for stays as it was (7.3).
+
+**Sending less, from a capture agent** (**planned, not built**, milestone 4). A whole 1920 × 1080 lossless frame is a few hundred kilobytes, so 4 frames per second is a
 few megabytes per second: fine on one computer or a home network, heavy for a hosted service. So an engine can
 ask its capture agent to send **only certain areas** (the panels it has found plus a margin, as positioned
 crops), with **a whole frame at regular intervals** (every 5 seconds by default) and whenever the engine asks.
@@ -779,6 +799,11 @@ class PanelDefinition(ABC):
 On every pass the engine gives every panel definition, built-in or from an extension, the whole picture with the interface at
 its normal size. Nothing is remembered from the picture before. When `locate` answers with a reason, such as `not_open` for a
 closed panel, the panel's readers do not run, and their values are `None` with that reason.
+
+**In a picture sent in parts** (5.5) only the panels it names are looked for. The values of the others are `None` with the reason
+`not_looked_for`. A named panel that is found, but whose areas do not lie wholly inside its place, has moved: it is not read, and the reason is
+`moved`. What of an area lies off the picture does not count. Such a panel, and one that is not found, is **lost**: its values are no longer
+visible and its areas are gone, until a whole picture shows it again.
 
 Finding a panel does not prove its contents are visible: an inventory window can cover the EXP numbers
 while the "LV." badge stays in view. So **each reader also checks its own area** before reading, using the
@@ -1187,6 +1212,11 @@ whatever rules each value or group supplies.
 saying the area is not currently visible. A program can tell "EXP is 12,345, read 0.4 s ago" from "EXP was 12,345
 when the inventory covered the bar 3 minutes ago". During an identity check (section 7.4) nothing read is accepted, so every value is shown
 as not visible until the check ends, even where its area can be seen.
+
+**Values that were not looked for** (decided 2026-12-22). In a picture sent in parts (5.5) a panel that is not named was not looked for. Its
+values keep their time and whether they are visible, and nothing held for a second reading is confirmed or dropped. A group with such a
+value is not judged. `state.areas()` keeps the panel's areas, while the areas of the picture itself, which naming and learning items use, do
+not have them. New item pictures are learned only from pictures in which descriptions were looked for, since one could cover the item.
 
 The game state keeps **whole values only**. A value made of a list, such as a shop's rows, is read again whole in every picture: a
 picture in which the mouse covers one row is a new value in which that row is None, accepted at once, so the covered row is gone from
@@ -2598,7 +2628,7 @@ LeafPeek/
     builtin/               # the built-in extensions: status bar, minimap, inventory, shops, descriptions, gain messages
       templates/
     helpers/               # level-ups, EXP progress, deaths, gains, rates, covered parts of a list
-    frames/                # recordings: writing, replay, cutting, keeping, labels, guides; the data folder (data.py)
+    frames/                # recordings: writing, replay, cutting, keeping, labels, guides; the data folder (data.py); pictures sent as differences (parts.py)
     tools/                 # the command-line tools (section 13), one file each
     tables/                # the fixed game tables: items.json, maps.json and equipment.json (one generation), meowdb.json, pictures
     host/                  # leafpeek run: host.py, plugins.py, settings, logs, the overlay's layout, collecting.py (collection tasks)
@@ -3189,3 +3219,8 @@ through after a written-out line break or a colour code (section 12.5).
 that JSON wrote in code, and that a plugin's panel was not cleaned. Decoded copies of the text are now searched too, instead of adding patterns, and the panel's texts are
 cleaned as the plugin's log is (section 12.5). The review of that change found folders with a code right after them, Windows folders whose names begin like a code (`\\new`), and
 folders with a `&` in their name: a copy now decides itself where a folder ends, codes of one letter stay as they are, and an address is also read undivided.
+
+**Pictures sent as differences (2026-12-22)**: the first plan for sending less sent the open panels' areas as pictures of their own, with a whole one every 5 seconds. The owner
+chose to send differences from the start, which need about a third of that. Two reviews of the spec changed the rest: one message for each picture, so that nothing joins two moments;
+a checksum of the picture each one builds on, since a count could not tell two first pictures apart; and a place for an open description too, so that a verdict drawn for it goes
+when it closes (sections 5.5, 6.3 and 7.3).

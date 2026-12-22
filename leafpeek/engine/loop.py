@@ -185,6 +185,7 @@ class Engine:
         engine's own (`font_set()`). A picture sent again keeps the letters it was read with, also when the computer the pictures come from
         was named since: a line of text that went unread and is read again would look like a new message, and be counted twice."""
         areas: dict[str, ReadArea] = {}
+        shown: Mapping[str, ReadArea] = areas  # for the displays; the rest of this uses only the areas of this picture
         new: list[dict] = []
         used = font_set or (seen.again and self._letters) or self.font_set()
         readings_seen: dict[str, Any] = {}
@@ -195,18 +196,22 @@ class Engine:
             events = self._game.no_picture(seen.time, seen.reason)
         else:
             self._letters = used
-            readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, used)
+            unseen: set[str] = set()
+            readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, used, seen.parts, unseen)
             readings, new = self._learn(lambda learner: learner.complete(seen.pixels, readings_seen, areas)) or (readings_seen, [])
             readings = self._name(seen.pixels, readings, areas, used)
             self._keep_sample(seen.pixels, readings_seen, areas, used)
-            events = self._game.observe(seen.time, seen.window, readings, again=seen.again)
+            events = self._game.observe(seen.time, seen.window, readings, again=seen.again, unseen=frozenset(unseen))
+            if seen.parts is not None and seen.parts.places is not None:  # a panel that was not looked for is still where it was
+                unnamed = {reader.name for extension in self._extensions for reader in extension.readers if reader.panel not in seen.parts.places}
+                shown = {name: area for name, area in self.state._areas.items() if name in unnamed} | areas
         events += self._explain(seen)
         with extend._reading_as(self._browser, used):  # a helper can ask for the letters of the picture too
             events += self._helpers.run(seen.time, events)
         new += self._learn(lambda learner: learner.gained(events)) or []
         self._learn(lambda learner: learner.seen.save())
         events += [self._game.make("new_item", seen.time, False, item) for item in new]
-        self.state._values, self.state._areas = self._game.snapshot(), MappingProxyType(areas)
+        self.state._values, self.state._areas = self._game.snapshot(), MappingProxyType(shown)
         self.state.reading = self._reading_after(seen)
         if seen.pixels is not None:
             self.state.picture = (seen.pixels.shape[1], seen.pixels.shape[0])
