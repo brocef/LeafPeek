@@ -203,7 +203,8 @@ class PushInput(FrameInput):
         # Which picture each one shows: its own number, or for one sent again the number of the picture it repeats. A picture
         # sent again is no new look only when the engine took that very picture (`next`); one that replaced or overtook it
         # before the engine read it is new to the engine.
-        self._shown = 0  # what the last picture handed over shows
+        self._shown = 0  # what the last picture that was unpacked shows; one that was refused changes nothing
+        self._unpacking: dict[int, int] = {}  # by its number, what each newer one shows that is still being unpacked; the newest is the last
         self._read = 0  # what the last picture the engine took shows
         self._lock = threading.Lock()
         self._arrived = self._taken = 0  # the numbers of the last picture that arrived, and of the last one that was unpacked in time
@@ -225,22 +226,30 @@ class PushInput(FrameInput):
 
     def submit(self, picture: bytes | np.ndarray, again: bool = False, parts: Parts | None = None) -> np.ndarray:
         """A PNG, or an array of blue-green-red pixels. From any thread. When the engine is too slow, the oldest are dropped.
-        `again`: it is the picture handed over last, sent again because the game's window did not change. It keeps the values
+        `again`: it is the picture handed over last (one that was refused does not count), sent again because the game's window did not change. It keeps the values
         current but is no second reading of them (`Observation.again`). Returns the pixels it took, read-only, also when a newer
         picture overtook this one: handed over again with `again`, they need no second unpacking. `parts`: how the
         picture was made, when it was sent as differences (`leafpeek.frames.parts.Held`). ValueError for a picture it refuses."""
         with self._lock:
             self._arrived += 1
             number, now = self._arrived, self._clock()  # unpacking takes longer for some than for others
-            shown = self._shown = self._shown if again and self._shown else number
-        pixels = picture.copy() if isinstance(picture, np.ndarray) else decode_png(picture)
-        if pixels is None or pixels.dtype != np.uint8 or pixels.ndim != 3 or pixels.shape[2] != 3 or not 0 < pixels.size <= 3 * LARGEST:
-            raise ValueError("this is not a picture that can be read")
+            last = next(reversed(self._unpacking.values()), self._shown)
+            shown = self._unpacking[number] = last if again and last else number
+        try:
+            pixels = picture.copy() if isinstance(picture, np.ndarray) else decode_png(picture)
+            if pixels is None or pixels.dtype != np.uint8 or pixels.ndim != 3 or pixels.shape[2] != 3 or not 0 < pixels.size <= 3 * LARGEST:
+                raise ValueError("this is not a picture that can be read")
+        except BaseException:
+            with self._lock:
+                self._unpacking.pop(number, None)
+            raise
         pixels.flags.writeable = False
         with self._lock:
+            self._unpacking.pop(number, None)
             if number < self._taken:
                 return pixels  # a newer one was faster; an old one after it would look like a change back
-            self._taken = number
+            self._taken, self._shown = number, shown
+            self._unpacking = {one: what for one, what in self._unpacking.items() if one > number}  # a repeat no longer means an older one
             if self._waiting.full():
                 try:
                     self._waiting.get_nowait()

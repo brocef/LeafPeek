@@ -513,6 +513,38 @@ def test_each_window_size_has_its_own_change():
     assert asked.asking.resized(asked.now)
 
 
+def test_a_changed_interface_ends_the_wait_for_a_status_bar_that_was_away():
+    """A halved picture of an interface at normal size shows no status bar, so it is often away before the strip comes. The full-size picture that
+    is then taken and still waits for the engine must not be followed by wishes that belong to the old size."""
+    asked = Asked()
+    asked.picture(OPEN)
+    asked.at(5)
+    asked.whole(LOADING)
+    asked.picture(LOADING)
+    assert asked.asking._away and asked.asking._tries == 1 and asked.asking._due == 15
+    asked.at(8)
+    assert asked.asking.resized(asked.now)
+    assert asked.asking._tries == 0  # nothing that is asked for shows this one: the next status bar sets it to 0 too
+    asked.look()
+    assert asked.wish["for"] == "P"
+    asked.asking.taken("P", SIZE)
+    for now in (9, 14, 20):  # a `whole` would be wished at once, and a `P` at 15
+        asked.at(now)
+        assert asked.wish is None, now
+
+
+def test_a_changed_interface_forgets_a_whole_that_was_still_to_be_wished():
+    """Only the field shows it: the full-size picture that is wished instead would end this wish too, when it is taken."""
+    asked = Asked()
+    asked.picture(OPEN)
+    for now in (1, 1.5):  # the second loss comes too soon after the first one's wish
+        asked.at(now)
+        asked.whole(OPEN)
+        asked.part(OPEN, lost=[next(iter(asked.asking.named(asked.said["number"])))])
+    assert asked.asking._want_whole
+    assert asked.asking.resized(asked.now) and not asked.asking._want_whole
+
+
 def test_before_any_picture_no_interface_can_have_changed():
     assert not Asking().resized(0.0)
 

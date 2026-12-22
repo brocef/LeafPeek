@@ -435,13 +435,16 @@ def test_a_misread_value_is_not_confirmed_by_its_own_picture(way, drawn):
 
 
 @pytest.mark.parametrize("way", ["P", "first"])
-@pytest.mark.parametrize("lost", ["on the way", "refused"])
+@pytest.mark.parametrize("lost", ["on the way", "refused", "refused as a P"])
 def test_a_picture_that_never_arrived_is_new_when_it_is_sent_again(lost, way):
     """The engine never saw it, so it is a second look at the value that waits."""
     reads = held_back()
-    content = reads.sender.next(MISREAD)
-    if lost == "refused":
-        problem(reads.say(b"H", content[:-20]))
+    if lost == "refused as a P":
+        assert [kind for kind, _ in reads.say(b"P", reads.sender.full(MISREAD)[:-20])] == ["E"]
+    else:
+        content = reads.sender.next(MISREAD)
+        if lost == "refused":
+            problem(reads.say(b"H", content[:-20]))
     assert not repeat(reads, MISREAD, way).again and reads.value("exp_percent")[0] == 95.53
 
 
@@ -450,6 +453,15 @@ def test_a_picture_that_was_seen_stays_the_same_one_though_sending_it_again_fail
     reads = held_back()
     problem(reads.say(b"H", reads.sender.next(MISREAD, again=True)[:-20]))
     assert [kind for kind, _ in reads.say(b"P", reads.sender.full(MISREAD, again=True)[:-20])] == ["E"]
+    assert repeat(reads, MISREAD, way).again and reads.value("exp_percent")[0] == 75.53
+
+
+@pytest.mark.parametrize("way", ["P", "first"])
+def test_a_picture_that_was_seen_stays_the_same_one_though_a_newer_one_was_refused(way):
+    """The sender goes back to its last picture, under its number, after a `P` whose head is right and whose PNG is damaged."""
+    reads = held_back()
+    assert [kind for kind, _ in reads.say(b"P", full_size(png_of(GOOD)[:-20], reads.sender.picture + 1))] == ["E"]
+    reads.look()
     assert repeat(reads, MISREAD, way).again and reads.value("exp_percent")[0] == 75.53
 
 

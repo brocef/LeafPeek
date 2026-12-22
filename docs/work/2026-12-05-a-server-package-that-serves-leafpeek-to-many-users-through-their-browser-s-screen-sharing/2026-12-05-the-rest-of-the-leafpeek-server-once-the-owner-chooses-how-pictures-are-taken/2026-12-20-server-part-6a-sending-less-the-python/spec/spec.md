@@ -433,6 +433,8 @@ Each is a Python test with generated pictures unless it says otherwise.
 - **A description's neighbour outside its place** (the worn item's box, to the left) is not seen in a part. When another description takes the exact place of the last one, it can be taken for the hovered one until the next whole. Not seen in 226 pictures.
 - **A start that goes back and forth** costs 12.6 megabits each time. It was not seen within a share.
 - **A known limit: a panel that an extension adds** and that is found by artwork outside its readers' areas is lost in every part and found in every whole. Its values change between visible and not, it is read in wholes only, and it wishes a `whole` every 2 seconds.
+- **Three quick changes of the interface's size end the saving**, known and accepted: to normal, back to double before the wished `P` is sent, and to normal again before a strip agreed.
+  The second strip at normal size then counts as a disagreement (section 8), and only full-size pictures are taken until the process ends. The values stay right.
 - **A hostile page** can only make its own player's readings wrong or late, and cannot make the process hold more than section 11 says. It can keep the process busy for seconds with one picture (section 3).
 
 ## QA plan

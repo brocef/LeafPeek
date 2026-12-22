@@ -221,6 +221,21 @@ def test_a_strip_that_cannot_be_read_is_refused_before_the_picture_and_says_noth
     assert reads.asked["scale"] == 2 and reads.asked["wish"]["for"] == "first" and not caplog.records
 
 
+@pytest.mark.parametrize("wrong", ["cannot be read", "other pixels", "normal size"])
+def test_a_picture_whose_strip_was_refused_is_new_when_it_is_sent_again(wrong, reads):
+    """The engine never saw it, so its number says nothing yet."""
+    if wrong == "normal size":
+        reads.picture = NORMAL
+    strip = strip_of(reads.picture).copy()
+    if wrong == "other pixels":
+        strip[-2, 700] ^= 255
+    said = problem(send(reads, b"GIF89a" if wrong == "cannot be read" else png_of(strip)))
+    assert wrong.replace("cannot be read", "cannot be used") in said and reads.frames._waiting.empty()
+    reads.look()
+    assert not reads.show(reads.picture, "P", again=True).again
+    assert reads.show(reads.picture, "P", again=True).again  # now it was seen
+
+
 # --- The player changes the interface's size in a window that keeps its own
 
 NORMAL = scene(WITH_A_PLAYER_SHOP, size=(2560, 1440))
@@ -290,6 +305,7 @@ def test_a_strip_that_decides_nothing_in_between_does_not(reads):
     reads.show(reads.picture, "P")
     doubled_one, reads.picture = reads.picture, doubled(scene(("minimap",)))
     assert send(reads, png_of(strip_of(reads.picture))) == []
+    reads.read()
     reads.picture = doubled_one
     resized(reads)
     reads.show(reads.picture, "P")

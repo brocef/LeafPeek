@@ -333,8 +333,8 @@ at double size (`scale` 2), each is one 2 × 2 block of the full-size picture; e
 number, one misread value would confirm itself. The process compares the number with that of the last picture it *took*. So you need not
 know whether a picture arrived: when it was lost, its number is new to the process, and it counts as new.
 
-**An `R` for another picture than the last one taken is refused**, and a first whole is wished. That picture was lost, and repeating the one
-before it would show old values as current.
+**An `R` for another picture than the last one taken is refused**, and a first whole is wished, or a `P` while `scale` is `null`. That picture was lost, and
+repeating the one before it would show old values as current.
 
 #### What the process asks for: `W`
 
@@ -348,14 +348,15 @@ before it would show old values as current.
 |---|---|
 | `number` | 1 for the first a process writes, then 1 more each time |
 | `full` | the last `P`'s width and height, or `null` before the first |
-| `scale` | 2: halve the picture. 1: send it unhalved. `null`: send only `P` |
+| `scale` | 2: halve the picture. 1: send it unhalved. `null`: send each new picture as a `P`, and no `H`; an `R` is still allowed |
 | `bar` | with `scale` 2, the `[top, left]` of the status bar in the halved picture; else `null` |
 | `places` | a list of `[left, top, width, height]` in interface pixels: what a part must hold |
 | `wish` | `null`, or `{"number": n, "for": "P"}` (or `"first"`, or `"whole"`): wanted now, once for each new `number` |
 | `every`, `at_most`, `under` | when a whole goes (below): 2 and 5 seconds, and 0.4 of the pixels |
 | `strip_every` | how many seconds lie at least between two check strips (below): 30 |
 
-- **Follow the newest `W` whose `full` is your picture's size.** Send only `P` while there is none, or its `scale` is `null`.
+- **Follow the newest `W` whose `full` is your picture's size.** While there is none, or its `scale` is `null`, send each new picture as a `P`, and no `H`. `R` may
+  repeat the last `P` then too.
 - **A wish that is not met gets a new number every 10 seconds.** Meet each number once. When there is no new picture, send your last one again, under
   its old number. A new number for the same wish that comes while you are still sending what meets it counts as met too.
 - **Make each picture from one `W`.** A part's places and its `places` number must come from the same one. When `places` is empty, a part holds nothing: send
@@ -431,8 +432,8 @@ With `scale` 2, for each picture. All divisions are rounded down.
 
 - **The player set the interface to normal size**, in a window that kept its own. The pixels fit, and only the size is another. The next `P` tells
   the new size, and `scale` is 1.
-- **You halved otherwise than the process does:** other pixels, another `start` or another `exact`. Then `scale` stays `null` until the process ends, and only `P`
-  is taken. So it is too when a `P` shows a doubled interface and the next strip that shows one at all shows a normal one, twice in a row.
+- **You halved otherwise than the process does:** other pixels, another `start` or another `exact`. Then `scale` stays `null` until the process ends, and no `H`
+  is taken, only `P` and `R`. So it is too when a `P` shows a doubled interface and the next strip that shows one at all shows a normal one, twice in a row.
 
 #### When something is lost or refused
 
