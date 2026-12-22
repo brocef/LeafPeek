@@ -215,14 +215,11 @@ is needed, **in commits of their own, for the owner's review:**
 **`docs/design.md` section 2.** The sentence "The framework never chooses a destination itself and contacts no internet service on its own." ends
 instead with "…on its own, with one exception, item icons (below)." After "Sending pictures and results elsewhere", a new paragraph:
 
-> **The one exception: item icons** (decided by the owner, 2026-12-22; OSMS Data Explorer's maker allowed it). When a display shows one of the
-> game's items in a table, LeafPeek may download that item's icon from
-> `https://osmsdataexplorer.com/data/current/images/items/<the item's ID in 8 digits>.png` and keep it, and may download it again after 30 days.
-> Only LeafPeek's host does this, never a plugin, a page or the overlay; only for an ID in LeafPeek's own item table; and only while the
-> setting `item_icons` is on, as it is at first. The request holds the ID and nothing else about the player or the game: no picture, no
-> value, no name, no cookie. OSMS can see the internet address that asks and which icons it asks for. What arrives is checked as a
-> picture and written again before it is kept or shown. None of this touches the game, its files or its network traffic. Any other
-> address, or any other use of this one, needs a new decision by the owner.
+> **The one exception: item icons** (decided by the owner, 2026-12-22; OSMS Data Explorer's maker allowed it). While the setting `item_icons`
+> is on, as it is at first, LeafPeek's host may download the icon of an item that a table shows, keep it, and renew it after 30 days. It asks only
+> `https://osmsdataexplorer.com/data/current/images/items/<the item's ID in 8 digits>.png`, only for IDs in LeafPeek's own item table, and sends
+> nothing about the player or the game. That site can see the internet address that asks and which icons it asks for. What arrives is checked and
+> written again before use. Any other address or use needs a new decision by the owner.
 
 **Section 11.** "The framework never fetches anything while running." becomes "The framework fetches nothing while running but item icons
 (section 2)." And a new entry in its list:

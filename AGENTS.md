@@ -51,7 +51,7 @@ Run `tcw validate` before committing.
 - In a Git worktree the same command tests that worktree's code: the root `conftest.py` puts the tree first on the import path
   and in `PYTHONPATH`, and stops the run (exit code 4) if `leafpeek` still comes from elsewhere (CONTRIBUTING.md, "Running
   the tests").
-- In a Git worktree, run the commands that rewrite LeafPeek's own files (`tables update`, `build-templates`, `minimap-font`,
+- In a Git worktree, run the commands that rewrite LeafPeek's own files (`tables update`, `tables icons`, `build-templates`, `minimap-font`,
   `description-font`, and the look's build) from the worktree's top folder with the main tree's Python:
   `<main tree>/.venv/bin/python -m leafpeek <command>`, or `-m leafpeek.look.build`. The main tree's `leafpeek` program refuses
   them there. `tools/learn_pictures.py` and `tools/cut_pointer_hand.py` need `PYTHONPATH=<worktree>` before the main tree's
@@ -69,6 +69,8 @@ Run `tcw validate` before committing.
   itself writes, through Python or `cv2.imwrite`: not programs a test starts, not other C code, not SQLite's `ATTACH`, not
   writes through a folder handle (`os.open` with `dir_fd`), and not changes through a file already open (`fchmod`, `fchown`,
   `futimes`).
+- Tests cannot reach the internet: `tests/conftest.py` fails a test that connects to another computer or looks up its name, and https
+  from programs that tests start goes to a closed port. Use a small server on `127.0.0.1`.
 - Run `.venv/bin/leafpeek check-rules leafpeek/` before committing; it must exit 0.
 - After changing anything under `web/`, run `npm test` at the repository's root (Node 24, as `.nvmrc` says), and `npm run
   check:next` when the library's exports or its packages change. Never commit `node_modules/` (CONTRIBUTING.md, "Node, for
