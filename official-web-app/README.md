@@ -133,5 +133,23 @@ echo "STOPPED: nothing after the failed line was run. Check the file's name in t
 
 ## Without Docker, for developers
 
-[docs/development.md](docs/development.md) says how to run the app from its sources with `npm run dev`, and how to test it. [docs/design.md](docs/design.md)
-says how it is built, and why.
+You need git, Node 24.12 or a later 24, Postgres 17 or newer, and Chrome.
+
+1. In LeafPeek's folder, install the library's own packages, and then the app's, which hold a copy of the library:
+
+   ```sh
+   npm ci --ignore-scripts
+   cd official-web-app
+   npm run library
+   ```
+2. Make an empty database, once: `createdb leafpeek`.
+3. Add the redirect `http://localhost:3000/api/auth/callback/discord` to your application at Discord.
+4. Fill in `.env` as above. The domain and the database's password are not used here.
+5. Run `npm run dev`, and open `http://localhost:3000` in Chrome.
+
+If a setting is missing or wrong, the app does not start, and says which one and what to do.
+
+## More
+
+- [docs/design.md](docs/design.md): how the app is built, and why.
+- [docs/development.md](docs/development.md): its commands and tests, and how it takes the library.

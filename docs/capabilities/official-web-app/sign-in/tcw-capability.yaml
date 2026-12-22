@@ -4,7 +4,7 @@ Status: Partial
 Subject:
 - leafpeek.taxonomy/official-web-app
 - leafpeek.taxonomy/account
-Gaps: Signed-in players can do nothing in the app yet. It runs from the repository
-  only (npm run dev); its container comes later. A whole sign-in was tried with a
-  made-up Discord, not yet with the real one. Nothing limits how often somebody asks,
-  so the app must not be open to the internet.
+Gaps: 'Signed-in players can do nothing in the app yet. A whole sign-in was tried
+  with a made-up Discord, not yet with the real one. Nothing limits how often somebody
+  asks, so the app must not be open to the internet: for now it is run on one''s own
+  computer. Its container was tried on a Mac only.'

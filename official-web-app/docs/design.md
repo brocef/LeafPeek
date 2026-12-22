@@ -42,9 +42,30 @@ Decided by the owner on 2026-12-22.
 - The files are numbered 1, 2, 3 and so on with no gap, which a test checks: a number left out and merged later would never be applied. A file is
   never edited once it is merged.
 
+## The container
+
+- **Three containers, started by Compose:** the proxy (Caddy), the server (both programs, from one image), and the database (Postgres).
+- **Only the proxy's ports 80 and 443 are open to the outside.** It holds the certificate, and gives `/ws` to the session program and the rest to Next.js.
+- **Two networks.** The proxy and the server share one, the server and the database the other, which has no way out. The proxy cannot reach the database.
+- **The proxy has a fixed address**, 172.31.250.2, so that the app will know whose word about a player's address to take. No part reads it yet.
+- **Caddy writes no player's address and nothing Discord sent into its log.** By itself it would, for each request that fails.
+- **`container/start.ts`** brings the database to this version's number and then runs both programs. When one ends, it stops the other and the container
+  starts again. A program that has not stopped after 7 seconds is ended by force: Next.js would wait up to 18 for a sign-in that waits for Discord.
+- **All containers stop within 10 seconds.** So the proxy and the server stop side by side, and `compose.yaml` names the time each one has.
+- **The image** holds the built app and the packages it runs on: no test, no setting, no secret. The programs run as a user of their own, `leafpeek-app`, and
+  another user in the container cannot read their settings.
+
+## New versions
+
+- **The app never asks for one by itself.** That would tell GitHub of everybody who hosts it. A person who hosts it hears from GitHub, by e-mail or feed.
+- **An update makes a backup first**, and all migrations of an update are one step: all of them or none.
+- **Going back** puts the backup in the place of the database in one step, and signs everybody out: else a sign-in that was ended after the backup would be good
+  again. A backup that is not whole is refused.
+- **We hear of new versions from GitHub's Dependabot**, once a week; see [development.md](development.md).
+
 ## Not yet
 
-The container and its proxy, a limit on requests (so the app must not be open to the internet), and sharing the game.
+A limit on requests (so the app must not be open to the internet), and sharing the game.
 
 ## What reviews changed
 
@@ -54,3 +75,5 @@ The container and its proxy, a limit on requests (so the app must not be open to
   own account. The app now picks its cookies out itself.
 - An attacker's reading found that Next.js writes a stranger's words into the log, which the app now prevents.
 - The review of the code found that a migration merged late would be skipped without a word; hence the test of the files' numbers.
+- **The container (2026-12-22).** The tests of going back found that a backup cut off after its rows was put back without its keys and rules, and called good.
+  The block now looks for the line that ends every whole backup.

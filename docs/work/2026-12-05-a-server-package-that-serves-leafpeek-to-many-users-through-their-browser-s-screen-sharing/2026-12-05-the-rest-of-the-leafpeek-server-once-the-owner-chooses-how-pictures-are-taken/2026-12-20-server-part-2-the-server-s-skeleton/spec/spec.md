@@ -360,7 +360,8 @@ Two places leak by default, and both are closed (tried):
   and an error's name and code.
 
 Postgres is started with `log_error_verbosity=terse` and `log_min_error_statement=panic`, so its own log holds no rows and no statements. Caddy
-writes no access log unless asked to.
+writes no access log unless asked to. It does log each request that fails, with the client's address and the whole query, `code` and `state` among it; the
+Caddyfile takes that part out (tried with the server stopped).
 
 ### 8. The database
 
@@ -412,7 +413,8 @@ Playwright would be in the image, because Next.js names it as an optional compan
 that only the image service uses. Tried: 52 packages and 251 MB instead of 127 and 449, and `next start` served the pages.
 
 **`container/start.ts`** checks the settings, runs the migrations, then starts both programs. When either ends, or the container is asked to stop, it
-stops the other and ends with the first one's code, and Compose starts the container again. Part 3 puts the launcher in front of it.
+stops the other and ends with the first one's code, and Compose starts the container again. Asked to stop, it ends with 0. A program that has not stopped
+after 7 seconds is ended by force, since Next.js took 18 with a sign-in that waited for Discord. Part 3 puts the launcher in front of it.
 
 **The health check** runs `container/health.ts`, which asks `/health` of both programs and ends with 0 only when both are well.
 
@@ -424,7 +426,13 @@ stops the other and ends with the first one's code, and Compose starts the conta
   (tried).
 - **The proxy and the server must share only that one network.** When they shared two, the proxy's requests came from the other network's address,
   and the fixed one was never seen (tried). A comment in the file says so, and a criterion checks it.
+- **Addresses that Docker gives out come from the upper half** of `front`. Else the server could get the proxy's when it starts first.
+- **The proxy does not wait for the server** (`depends_on`). Docker would then also stop them one after the other, and a waiting sign-in would hold up both:
+  more than 10 seconds.
+- **`compose.yaml` names the time to stop**, 10 seconds for the proxy and the server and 30 for the database. Without it Docker 29.8.1 ended them by
+  force after 3 (seen in the test).
 - The volumes are the database, and Caddy's data, which holds the certificate's key.
+- Docker keeps at most 50 MB of log for each container.
 
 **Headers.** Caddy ignores the `X-Forwarded-*` headers a client sends and writes its own [13] (tried). It passes `Forwarded` and `X-Real-IP` on
 unchanged, so the Caddyfile removes both. Ports 3000 and 3001 are published nowhere. Caddy also sends `Strict-Transport-Security` for a year, except
@@ -506,6 +514,8 @@ echo "STOPPED: nothing after the failed line was run. Check the file's name in t
 
 - It serves both cases: an update that stopped, and one that worked and is not wanted. What was stored after the backup is lost.
 - The database is put back in one transaction (`-1`): if the file is damaged, the data stays as it was.
+- **A backup that is cut off is refused**, by the line that ends every whole one. Before that was checked, one cut off after its rows was put back without
+  its keys and rules, and the block said DONE (seen in the test).
 - **Everybody signs in again.** Else a session that was signed out after the backup would be good again.
 - After an update that stopped, go back first and only then try again. Else the next backup would carry the new version's name.
 
@@ -528,7 +538,7 @@ So two things of GitHub's own are turned on, and nothing is built:
 
 1. **Dependabot alerts**, a switch in the repository's settings. It reads as off today.
 2. **`.github/dependabot.yml`**, which has GitHub propose new versions once a week as pull requests: `better-auth`, `next`, `pg` and `ws` together in
-   one, and the three images. The jump to a new major version of Node or Postgres is left out, since that needs work by hand.
+   one, and the three images. The library's own npm packages, at the repository's root, are an entry of their own. The jump to a new major version of Node or Postgres is left out, since that needs work by hand.
 
 - A proposal is a notice, not something to merge as it is: the usual review of dependencies applies. It changes the app's own lock file, so nothing of
   the library has to be built again.

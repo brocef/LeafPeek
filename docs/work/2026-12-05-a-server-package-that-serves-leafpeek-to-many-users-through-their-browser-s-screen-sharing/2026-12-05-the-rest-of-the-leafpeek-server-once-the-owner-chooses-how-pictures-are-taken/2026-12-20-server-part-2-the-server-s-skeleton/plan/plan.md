@@ -181,7 +181,7 @@ If round A is still too large, cut it after step 7: sign-in works, and the sessi
       and the database's password. The README keeps its first lines and the way without Docker.
     - **The log stays clean through the proxy too** (step 11): a test sends a made-up `Next-Action` header through it and finds nothing of it in
       `docker compose logs server`. The server refuses such requests itself, so the Caddyfile needs no rule.
-    - Compose sets `init: true`, `restart: unless-stopped`, health checks, `depends_on` with `service_healthy`, and Postgres's volume at `/var/lib/postgresql` (its
+    - Compose sets `init: true`, `restart: unless-stopped`, health checks, `depends_on` with `service_healthy` (the server on the database only; see the spec's section 9), and Postgres's volume at `/var/lib/postgresql` (its
       place since version 18).
     - C31's test takes the two commands out of `official-web-app/README.md` and runs them, so the text cannot drift from what works.
 
@@ -196,8 +196,8 @@ If round A is still too large, cut it after step 7: sign-in works, and the sessi
     - It signs in with the made-up Discord, and asks for the page with the same cookie after each step. The five cases of C35, in its order.
     - Fails: `official-web-app/README.md` has no such blocks. Then they are written as the spec's section 10 has them, with the ways to hear of a release.
     - It removes its containers, networks and volumes at the end, also after a failure, and touches no others: its Compose project has a name of its own.
-    - `.github/dependabot.yml`, in a commit of its own, **only if the owner agrees**: npm at `/official-web-app` for `better-auth`, `next`, `pg` and `ws` in one group, `docker` and
-      `docker-compose` at `/official-web-app`, weekly, no new major version for `node` and `postgres`. No test can show that it works; see Verification.
+    - `.github/dependabot.yml`, in a commit of its own, to which the owner agreed on 2026-12-22: npm at `/official-web-app` for `better-auth`, `next`, `pg` and `ws` in one group, `docker` and
+      `docker-compose` at `/official-web-app`, and the library's npm packages at `/` as an entry of their own, weekly, no new major version for `node` and `postgres`. No test can show that it works; see Verification.
 
 ## Documentation Sync
 
@@ -226,7 +226,7 @@ One block at the end of each round. Every entry was looked at; those not listed 
   round B (C36).
 - **By the owner, in the repository's settings:** Dependabot alerts on. A week after `.github/dependabot.yml` is on `main`, the repository's
   "Dependabot" page shows a
-  run without an error for each of its three entries.
+  run without an error for each of its four entries.
 - **By the person who builds round B:** C30 to C35 on a computer with Docker, with the result in the implement round, since `npm test` does not run them.
 - **Not checked by anyone yet:** a real domain and certificate (part 10), and which address Caddy sees on a Linux server for a player on IPv6 (part 5's plan).
 - **After each round:** in `official-web-app/`, `npm run library`, `npm test` and `npm run test:full`. At the root, `npm test`, `npm run check:next`,
