@@ -1,0 +1,11 @@
+new: []
+changed:
+  - leafpeek.capabilities/apps/displays
+  - leafpeek.capabilities/apps/overlay
+  - leafpeek.capabilities/game-data/items
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/item-icon
+  changed: []
+  removed: []

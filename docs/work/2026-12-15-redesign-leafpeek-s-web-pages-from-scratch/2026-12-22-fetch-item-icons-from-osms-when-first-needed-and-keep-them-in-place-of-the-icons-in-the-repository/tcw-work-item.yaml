@@ -1,0 +1,8 @@
+tcw-version: 4.4.2
+title: Fetch item icons from OSMS when first needed, and keep them, in place of the
+  icons in the repository
+stage: request
+priority: low
+parent: leafpeek.work/2026-12-15-redesign-leafpeek-s-web-pages-from-scratch
+blocked-by:
+- leafpeek.work/2026-12-15-redesign-leafpeek-s-web-pages-from-scratch/2026-12-16-item-pictures-in-table-cells-a-picture-field-in-the-ui-parts-protocol-shown-by-the-overlay-and-the-web-app
