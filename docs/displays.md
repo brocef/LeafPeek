@@ -30,6 +30,11 @@ host.stop()                                      # plugins have 2 seconds to sav
   (the data folder, the Capture delay, and whether recordings and debug pictures are saved) exist only with `local=True`, which
   `leafpeek run` passes on the player's own computer.
 - `host.engine` gives the values and events themselves (design section 12.2).
+- `frames.submit()` returns the pixels it took. Handed over again with `again=True`, they need no second unpacking.
+- `Host(..., checking=True)` reads the pictures and starts no plugin until `host.begin()`, which starts those whose `started` setting is on.
+  `begin()` raises `ValueError` on a host that is not checking.
+- `Host(..., hide_computer=True)` is for a player who is not at this computer: the logs and the view do not say where things are on it
+  ("What a player's logs hide", below).
 
 ## The view and the messages
 
@@ -187,6 +192,7 @@ A program that is not written in Python, such as the LeafPeek server, can run ea
 ```bash
 leafpeek host-process players/17          # --plugins FOLDER adds plugins, as Host(plugins=...) does
 leafpeek host-process --browser players/17  # the pictures come through a browser's screen sharing
+leafpeek host-process --browser --checking players/17  # and no plugin runs until the message `S`: what a server passes
 ```
 
 Each player's settings are in `players/17/settings/`, without the settings marked `local`. Each player's logs are in `players/17/logs/`:
@@ -194,7 +200,7 @@ Each player's settings are in `players/17/settings/`, without the settings marke
 never keep). Each file is kept to 1024 kilobytes, with 3 older parts beside it (`core.log.1`, …); `--log-file-kb N` (10 to 102400) and
 `--log-files-kept N` (0 to 20) change that for every player of this process. The two settings that do this on a player's own computer,
 `log_file_kb` and `log_files_kept`, are `local`, so a player cannot change them here. Warnings and errors are also written on standard
-error, for the operator.
+error, for the operator. Read standard error all the time: when its pipe is full, the threads that log stop.
 
 Pass `--browser` when the pictures come from a player's browser. A browser's colours are near the game's, never exact; with it, the
 inventory and shops are read with rules that tolerate that (`docs/design.md`, "Near copies from a browser"), and nothing is learned from
@@ -205,13 +211,67 @@ It opens no port. It talks only through its standard input and output, in messag
 | Kind | Way | Content |
 |---|---|---|
 | `P` | in | a PNG picture of the game's window at full size |
+| `R` | in | nothing: the last picture again, since the game's window did not change |
 | `M` | in | a display message as JSON, as `send()` takes it, `setting` included (one for a `local` setting is answered with `E`) |
+| `M` | in | `{"ask": n, "message": …}`: the same, to be answered with `D` |
+| `S` | in | `{"ask": n}`: Start, once, for a process started with `--checking` |
 | `G` | in | `{"plugin": …, "id": …}`: asks for a plugin's page |
 | `V` | out | the view as JSON, whenever it changes, at most 10 times a second, and at least every 2 seconds |
 | `G` | out | `{"id": …, "plugin": …, "html": …}` (`panel.html` with `look.css` inside it, for a plugin without a page of its own), or `{"id": …, "plugin": …, "problem": …}` |
-| `E` | out | `{"problem": …}`: something sent in was refused; the process goes on, unless it ends with 2 just after |
+| `D` | out | `{"ask": n, "taken": true}`, or `{"ask": n, "taken": false, "reason": …}` when the host refused the message |
+| `E` | out | `{"problem": …, "about": …, "ask": n}`: something sent in was refused. `about` is its kind (`P`, `R`, `M` or `S`), and `ask` is there only when it had a valid one. The process goes on, unless there is no `about`: then it ends with 2 just after |
 
 When its input closes, it stops (plugins have 2 seconds to save) and exits with 0; SIGTERM does the same and exits with 130. On Windows, Ctrl+Break does what SIGTERM does, when it is sent to a host started in a new process group from the same console; a program without a console closes the input instead. A message over 64 MB, or of an unknown kind, ends it with 2, and so does its output being closed. An `M` or `G` message whose JSON is nested more than 100 levels deep is refused with `E`, and the process goes on. A program that closes its input should keep reading the output until the process ends; if it stops reading, the process still ends, within a few seconds, without writing its last view. Anything else that is printed goes to standard error.
+
+### Answers
+
+`ask` is a whole number from 0 to 2^53 − 1 that you choose, to know which message an answer is for. Each asked message gets exactly one
+answer, in the order they were sent; views and problems with pictures come in between.
+
+- `D` means that the message was taken, in order, or refused, not that a plugin has acted on it.
+- A message that is itself wrong gets `E`: no valid `ask`, a key too many or too few, or JSON that cannot be read.
+- A display message with a `type` beside its `ask` is a plain one: it gets an answer only when it is refused.
+- A text that quotes what was sent is cut after 1,000 letters.
+
+### The same picture again
+
+Send `R` when a second passes in which the game's window did not change. The values stay current, and nothing is counted twice or
+confirmed by it. Without a picture or an `R` for 3 seconds, the view says that no pictures arrive.
+
+`R` repeats the last `P`. It gets `E` before the first one, and after one that was refused, until the next is taken: send a whole
+picture then. Begin each new share with a `P`, since the process cannot know that a share is new.
+
+### Checking, then Start
+
+With `--checking`, pictures are read and shown in the view, and no plugin runs, so a player can first see whether the game is read
+well. Settings can be changed, and plugins turned on and off for later; clicks are dropped.
+
+`S` starts the plugins whose `started` setting is on. They get no event from before it. Its `D` comes at once, and the plugins show as on
+soon after; a click sent before a plugin has drawn is lost. A second `S`, or one without `--checking`, gets `E`.
+
+### The player's time zone
+
+Logs and plugins use the time zone in the environment variable `TZ`, a name such as `Asia/Tokyo`. Pass only a name you know: the system
+reads `TZ` before LeafPeek does, and opens a file when it holds a path.
+
+An unknown name counts as UTC. One that Python cannot use, a day or more from UTC, stops the start with 2 and a sentence on standard
+error, and so does a wrong argument; starting it again does not help. On Windows, leave `TZ` unset: such names are not in the form that
+Microsoft documents for it.
+
+### What a player's logs hide
+
+What a player can see does not say where things are on the operator's computer: the logs, the view's `notices` and each plugin's
+`problem`, the `problem` events plugins get, and the `problem` of a `G`.
+
+- **Known folders are written by name**, in a plugin's own lines too: `<folder>` (the player's), `<plugins>`, `<plugins 2>`, … (each
+  `--plugins` folder), `leafpeek`, `<python>`, and `~` (the home folder).
+- **In LeafPeek's own lines, any other full path keeps only its last part**: `…/prog`. A path with a space in it and no quotes around it can
+  keep more, so do not rely on this for folders LeafPeek was not told of.
+- `core.log` begins with LeafPeek's version only.
+
+Standard error is not changed. It has the versions of Python and the system, both folders, what each name stands for, and every warning and
+error whole. **Not hidden:** what a plugin draws or writes itself, apart from the folders above. The plugin library shows an error in a plugin's
+`draw` in its panel, with any path in the error's text.
 
 ## Sharing the game once, for readers that come and go
 

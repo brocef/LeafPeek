@@ -234,7 +234,16 @@ The longest folder is replaced first. Each is looked for in every form it can ar
 - **with the home folder already written as `~`**, since `logs.shown` shortens a path before `Hide` sees it;
 - with either kind of slash, and with backslashes doubled (as Python quotes a Windows path in an error);
 - in capitals or not, since Macs and Windows do not tell them apart;
-- with its letters escaped as Python, JSON or a `file://` address writes them.
+- with its letters escaped as Python, JSON or an address writes them, also when the text around it was quoted more than once.
+
+Found while building, and added:
+
+- **The person's own folder that a known folder is in** (`/Users/x`, `/home/x`, `C:\Users\x`) counts as a home folder too: the launcher gives the
+  process a `HOME` of its own, while Python and LeafPeek may be in the operator's.
+- **A folder beside a known one** (`/data/17(1)`, `/data/17-old`) is not taken for it. After a space it cannot be told: `/data/17 old`.
+- **Python's version** goes from the paths in its own folders, in every line (`<python>/lib/python314.zip`).
+- **A plugin's line that was cut** at 8,000 bytes loses its last letters first: names are shorter than folders, so half a folder at its end could
+  come into the 2,000 letters the log keeps.
 
 Not used: a folder that is the whole disk (`/`, `C:\`), and `/usr` or `/usr/local` when Python is installed there, since much else is too.
 
@@ -248,7 +257,7 @@ the view's texts, and in the answer to a `G`:
   so does one that starts with `~/`.
 - **Where a path starts** is found wherever it stands: after a space, `'`, `"`, `=`, `[`, `(`, `:`, or `file://`. Quotes are never paired from the
   start of the text, since an apostrophe in a plugin's title would then pair with the quote before a path.
-- **Where it ends:** with a quote before it, at the next quote of that kind that no letter or slash follows (so `"/opt/o'neil/x"` and
+- **Where it ends:** with a quote before it, and no space between, at the next quote of that kind that no letter or slash follows (so `"/opt/o'neil/x"` and
   `'/opt/my name/x'` are whole), or at the end of the line when there is none. Without one, at a space or a closing sign.
 - A folder that holds a known folder, or a person's own folder (`/Users/x`, `/home/x`), is written `…`: its last part is a name.
 - `OpenCV(5.1.0)` becomes `OpenCV`, and `python3.14` in a path becomes `python`.

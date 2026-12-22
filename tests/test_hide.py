@@ -259,7 +259,7 @@ def test_the_engine_s_errors_are_cleaned_for_the_player_and_whole_for_the_operat
     make_plugin(tmp_path / "more", "tells", TELLS, more="events: [problem]\n")
     frames = PushInput()
     host = Host(frames, tmp_path / "player", [tmp_path / "more"], hide_computer=True)
-    raised = [lambda: cv2.cvtColor(np.empty((0, 0, 3), np.uint8), cv2.COLOR_BGR2GRAY), lambda: open("/srv/a b/c.bin")]
+    raised = [lambda: cv2.cvtColor(np.empty((0, 0, 3), np.uint8), cv2.COLOR_BGR2GRAY), lambda: open("/srv/a b/c.bin", "rb")]
 
     def process(seen):
         raised[0]()
@@ -292,7 +292,7 @@ def test_the_engine_s_errors_are_cleaned_for_the_player_and_whole_for_the_operat
 def test_a_cleaned_traceback_is_never_what_standard_error_prints(tmp_path):
     """Python keeps a traceback's text in the record, for the next handler: whichever comes first, each writes its own."""
     try:
-        open("/srv/a b/c.bin")
+        open("/srv/a b/c.bin", "rb")
     except OSError as error:
         record = logging.LogRecord("leafpeek", logging.ERROR, __file__, 1, "failed", None, (type(error), error, error.__traceback__))
     cleaned, whole = logs.Lines(hide=Hide([])), logging.Formatter()
