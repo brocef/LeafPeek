@@ -38,8 +38,8 @@ def window_of(texts, side=shop.OWN):
     window[:] = shop.PLAIN
     for row, text in enumerate(texts):
         top = shop.FIRST + row * shop.PITCH
-        window[top:top + 11, side:side + shop.WIDTH][letters.draw(text, shop.WIDTH, start=1)] = shop.INK
-        window[top + 18:top + 29, side + 15:side + shop.WIDTH][letters.draw("10 Mesos", shop.WIDTH - 15, start=1)] = shop.INK
+        window[top:top + 11, side:side + shop.WIDTH][letters.draw(text, shop.WIDTH, start=shop.ROW_PEN)] = shop.INK
+        window[top + 18:top + 29, side + 15:side + shop.WIDTH][letters.draw("10 Mesos", shop.WIDTH - 15, start=shop.ROW_PEN)] = shop.INK
     return window
 
 
@@ -87,7 +87,7 @@ def test_every_drawn_name_with_an_l_or_an_i_reads_as_itself(font_set):
     letters = glyphs.Font.load("names")
 
     def fits(text):
-        return np.flatnonzero(letters.draw(text, 600, start=1).any(axis=0))[-1] <= LAST[font_set]
+        return np.flatnonzero(letters.draw(text, 600, start=shop.ROW_PEN).any(axis=0))[-1] <= LAST[font_set]
 
     shown: dict[str | None, set[str]] = {}
     for name, found in items._index().by_name.items():

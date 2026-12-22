@@ -7,7 +7,8 @@ import numpy as np
 import pytest
 
 import fakes
-from chrome_like import LINED_UP, starts, through_browser
+from chrome_like import LINED_UP, starts, systems, through_browser
+from leafpeek import extend
 from leafpeek.builtin import shop as shop_module
 from leafpeek.builtin.gain_messages import font
 from leafpeek.builtin.shop import EXTENSION, PLAIN, SELECTED, Shop, ShopItem, digits
@@ -17,6 +18,7 @@ from leafpeek.tables import items
 
 INK = (51, 51, 51)
 STOCK, OWN = 500, 730
+LETTERS = {"mac": "crossover", "windows": "windows"}  # by the system a browser's picture comes from
 
 
 def empty_shop(width=1366, height=768):
@@ -33,7 +35,7 @@ def write(pixels, side, row, name, price, behind=PLAIN):
     pixels[y:y + 11, side:side + 157] = behind
     pixels[y + 18:y + 29, side + 15:side + 157] = behind
     for text, x, top in ((name, side, y), (f"{price:,} Mesos", side + 15, y + 18)):
-        ink = font().draw(text.replace("I", "l"), width=400, start=1)[:, :side + 157 - x]  # the row ends there
+        ink = font().draw(text.replace("I", "l"), width=400, start=shop_module.ROW_PEN)[:, :side + 157 - x]  # the row ends there
         pixels[top:top + 11, x:x + ink.shape[1]][ink] = INK
 
 
@@ -116,6 +118,62 @@ def test_a_covered_row_with_the_button_is_never_read_wrongly(width):
         pixels = rechargeable()
         pixels[325:360, x:x + width] = (255, 255, 255)
         assert read(pixels).value.own[0] in (None, item("Kumbi Throwing Stars", 1500)), x
+
+
+# A strip of the row's own colour over the beginning of a line. It cannot be seen, and what is left is a whole text: 500 Mesos of 24,500.
+
+def hidden_start(pixels, side, row, start_of_line, price, behind=PLAIN, shade=0):
+    """A strip of the row's colour, or `shade` lighter in each channel, over this beginning of the row's name or price line."""
+    x, y = side + 15 * price, 328 + 40 * row + 18 * price
+    pixels[y - 2:y + 13, x - 2:x + shop_module.ROW_PEN + font().advance(start_of_line)] = np.array(behind) + shade
+
+
+def one_side(shop, side):
+    return shop.stock if side == STOCK else shop.own
+
+
+LINES = pytest.mark.parametrize("price, start_of_line", [(False, "Mana "), (True, "24,")], ids=["name", "price"])
+
+
+@starts
+@systems
+@pytest.mark.parametrize("side", [STOCK, OWN], ids=["stock", "own"])
+@pytest.mark.parametrize("shade", [-20, -2, 0, 2])
+@LINES
+def test_a_line_whose_beginning_is_hidden_in_a_browser_is_not_read(system, start, side, shade, price, start_of_line):
+    pixels = empty_shop()
+    with extend._reading_as(True, LETTERS[system]):  # drawn with the letters it is read with
+        write(pixels, side, 0, "Mana Elixir", 24500)
+        write(pixels, side, 1, "Leaf", 11)
+        hidden_start(pixels, side, 0, start_of_line, price, shade=shade)
+    shop = analyse(through_browser(pixels, *start, system=system), [EXTENSION], browser=True, font_set=LETTERS[system])["shop"].value
+    assert one_side(shop, side) == (None, item("Leaf", 11))
+
+
+@pytest.mark.parametrize("side, behind", [(STOCK, PLAIN), (OWN, PLAIN), (OWN, SELECTED[0])], ids=["stock", "own", "own, chosen"])
+@LINES
+def test_a_line_whose_beginning_is_hidden_is_not_read_in_the_game_s_own_pictures(side, behind, price, start_of_line):
+    pixels = empty_shop()
+    write(pixels, side, 0, "Mana Elixir", 24500, behind)
+    write(pixels, side, 1, "Leaf", 11)
+    assert one_side(read(pixels).value, side) == (item("Mana Elixir", 24500), item("Leaf", 11))
+    hidden_start(pixels, side, 0, start_of_line, price, behind)
+    assert one_side(read(pixels).value, side) == (None, item("Leaf", 11))
+
+
+@pytest.mark.parametrize("behind", [PLAIN, SELECTED[0]], ids=["plain", "chosen"])
+def test_the_price_of_stars_that_can_be_recharged_is_not_read_when_its_beginning_is_hidden(behind):
+    pixels = rechargeable(price=1500, behind=behind)
+    hidden_start(pixels, OWN, 0, "1,", True, behind)
+    assert read(pixels).value.own == (None, item("Leaf", 11))
+
+
+@pytest.mark.parametrize("letters", LETTERS.values())
+def test_a_line_that_begins_at_any_other_column_is_not_read(letters):
+    """Not even as a text that begins with spaces, which can explain every third column: "   Elixir"."""
+    with extend._reading_as(False, letters):
+        found = {column: shop_module._text(font().draw("Elixir", 157, start=column).tobytes(), 157) for column in range(100)}
+    assert {column: text for column, text in found.items() if text is not None} == {shop_module.ROW_PEN: "Elixir"}
 
 
 def test_a_covered_total_is_not_read():

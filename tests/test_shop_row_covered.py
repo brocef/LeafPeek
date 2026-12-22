@@ -53,7 +53,7 @@ def npc(*rows, behind=shop.PLAIN, ink=(51, 51, 51)):
         for n, name in enumerate(rows if side == shop.STOCK else ["Leaf"]):
             last = side == shop.STOCK and n == len(rows) - 1
             draw_row(pixels, x + left, y + first + 40 * n, x + side, shop.WIDTH, name, ("50 Mesos", 15, 18),
-                     ink if last else (51, 51, 51), behind if last else shop.PLAIN, start=1)
+                     ink if last else (51, 51, 51), behind if last else shop.PLAIN, start=shop.ROW_PEN)
         for n in range(len(rows) if side == shop.STOCK else 1, 6):  # the empty rows below
             pixels[y + first + 40 * n:y + first + 40 * n + 35, x + side - 2:x + side + shop.WIDTH] = shop.PLAIN
     return pixels
