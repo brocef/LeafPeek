@@ -32,6 +32,8 @@ CREATE_NEW_PROCESS_GROUP = 0x00000200
 CREATE_NO_WINDOW = 0x08000000
 CREATE_BREAKAWAY_FROM_JOB = 0x01000000  # out of any job the starting program is in, when that job allows it
 DETACHED_PROCESS = 0x00000008  # no console: not even the starting program's, which may end with that program's job
+# Right for a window program only: what a console program starts would each need a new console, which can take many seconds. LeafPeek starts
+# only Explorer and Notepad so (`desktop.py` here; tests/test_desktop.py holds it).
 ACCESS_DENIED = 5
 
 
