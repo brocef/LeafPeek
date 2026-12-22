@@ -241,11 +241,24 @@ icon of the item. LeafPeek's own web page and overlay do not draw it yet: they s
 - `stat`: the figure's colour and mark.
 - `progress`: the mark before the label, and the colour of the label and of the filled part of the bar.
 - A table's row: the mark once, before the first cell, and the colour of every cell.
-- `pairs`, `section`, `table`, `chart` and `input`: a tone on the whole part is taken but not drawn yet. Give the tone to a value or
-  to a table's row instead.
+- `pairs`, `section`, `table`, `chart` and `input`: a **sign**, once, and the tone's colour, where the table below says.
 
-A value in a stat or a table's row that names a tone of its own keeps it. `neutral` counts as none, so such a value takes the tone
-of its stat or row.
+The sign is the tone's mark (✓ ✕ ! ?). `remembered` and `info` have no mark, so the word itself, "remembered" or "info", stands there
+in small letters.
+
+| Whole part | Where the sign is | What takes the colour |
+|---|---|---|
+| `pairs` | before the first label | every value; the labels keep their colour |
+| `section` | before the title | the title |
+| `table` with a `title` | before the title | the title |
+| `table` without one | before the first column title | every column title |
+| `chart` | before the title, or alone where there is none; on the overlay, before "Open the web page for the chart" | the title, or that line |
+| `input` (web pages only) | before the field | the field's border |
+
+- **The inner tone wins.** A value in pairs, a stat or a table's row that names a tone of its own keeps it, with its own mark.
+- **`neutral` counts as none**, so a `neutral` value takes the tone of its pairs, stat or row.
+- **A section, table or chart does not pass its tone on.** The rows, series and parts inside look as they do in one with no tone.
+- **A toned input is not marked as wrong** for a screen reader, whatever its tone: the tone's word is read as the field's description.
 
 **Parts.** Each is a JSON object with a `type`, and may have a `tone` (optional fields in brackets):
 

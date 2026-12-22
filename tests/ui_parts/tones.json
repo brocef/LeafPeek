@@ -1,0 +1,10 @@
+{"about": "What shows the tone of a whole pairs, section, table, chart or input beside its colour. `sign` is what is drawn: the tone's mark from the look, or a small word where the look gives it none. `word` is what a screen reader says on a web page. The overlay (leafpeek.host.overlay_layout.sign_of) and the web library (Sign) must both give these.",
+ "cases": [
+  {"tone": "good", "sign": "✓", "word": "good"},
+  {"tone": "bad", "sign": "✕", "word": "bad"},
+  {"tone": "warning", "sign": "!", "word": "warning"},
+  {"tone": "unknown", "sign": "?", "word": "not known"},
+  {"tone": "remembered", "sign": "remembered", "word": "remembered"},
+  {"tone": "info", "sign": "info", "word": "info"},
+  {"tone": "neutral", "sign": "", "word": ""}
+ ]}

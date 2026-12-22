@@ -2,12 +2,14 @@
 // A line chart in SVG, with no chart library: lines and dots in their tones, the band shaded, references as lines, ranges as
 // buttons (choosing one sends nothing, and the choice is kept across views), points and references beyond `clip` at the edge
 // with ▲ or ▼, a legend with each series' mark, and the nearest point's time and value on hover and on keyboard focus.
+// The chart's own tone is shown on its title, or by its sign alone where it has none.
 import { useContext, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { LookContext } from "../look/LookContext.js";
 import { clockText, numberText, priceText } from "../read/formats.js";
 import type { ReadChart } from "../read/types.js";
 import { beyondClip, clippedValue, inTimeOrder, inWindow, nearest, placePoints, scale, stepped, windowOf, type Placed } from "./chart-geometry.js";
 import { markOf, toneClasses } from "./tone.js";
+import { Heading } from "./Toned.js";
 
 const WIDTH = 600;
 const HEIGHT = 200;
@@ -52,7 +54,9 @@ export function Chart({ part }: { part: ReadChart }) {
 
   return (
     <figure className="lp-chart">
-      {part.title !== null && <figcaption className="lp-chart-title">{part.title}</figcaption>}
+      {(part.title !== null || part.tone !== "neutral") && (
+        <figcaption className="lp-chart-title"><Heading tone={part.tone}>{part.title}</Heading></figcaption>
+      )}
       {part.ranges.length > 0 && (
         <div className="lp-chart-ranges" role="group" aria-label="Range">
           {part.ranges.map((r, place) => (

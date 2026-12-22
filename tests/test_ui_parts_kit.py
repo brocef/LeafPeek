@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import io
 import json
+import runpy
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
 import leafpeek.plugin as kit
+from leafpeek.host import ui_parts
 from leafpeek.plugin import (Button, Cell, Chart, Chips, Choice, Input, Label, Line, Notice, Outline, Pairs, Plugin, Progress, Row,
                              Section, Series, Stat, Table, TableRow)
 
@@ -172,3 +175,20 @@ def test_the_draw_message_holds_parts_and_shapes_in_order():
 def test_leafpeek_version_comes_from_hello():
     assert started(lambda state: []).leafpeek_version == "9.9.9"
     assert started(lambda state: [], {"type": "hello", "protocol": 1, "data_folder": "."}).leafpeek_version is None
+
+
+def test_the_part_tones_plugin_names_each_tone_on_each_part_that_draws_one():
+    """Whole parts' tones, plan step 7: tests/plugins/part_tones, for looking at every tone. The host takes its drawing whole."""
+    plugin = runpy.run_path(str(Path(__file__).parent / "plugins" / "part_tones" / "main.py"), run_name="part_tones")
+    panel = ui_parts.check_panel([part.message() for part in plugin["parts"]()])
+    read = ui_parts.read({"panel": panel})["panel"]
+    named = set()
+    for section in read:
+        named.add(("section", section["tone"]))
+        for part in section["parts"]:
+            named.add((part["type"] if part["type"] != "table" or part["title"] else "table without a title", part["tone"]))
+            named |= {("a table's row", row["tone"]) for row in part.get("rows", [])}
+            if part["type"] == "pairs":
+                assert part["pairs"][-1]["label"] == "Own tone" and part["pairs"][-1]["value"]["tone"] == "good"
+    kinds = ("pairs", "section", "table", "table without a title", "chart", "input", "stat", "progress", "a table's row")
+    assert {(kind, tone) for kind in kinds for tone in kit.TONES} <= named
