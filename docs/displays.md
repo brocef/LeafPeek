@@ -141,7 +141,8 @@ A table's cell can have an `item`, the ID of the game's item it is about. The ho
 certain icon has no `item`, so a display needs no table of names.
 
 1. The display draws the table. Where a cell's `item` is not in the view's `icons`, it keeps a place for the icon and sends the ID in an `icons`
-   message, and again after a minute if it is still missing: a message can be lost. Never send an ID more often than that. Send only the items of rows that are drawn, and not of what is folded: each one is a download from another web site.
+   message, and again after a minute, not sooner, if it is still missing: a message can be lost. Send only the items of rows that are drawn,
+   and not of what is folded: each one is a download from another web site.
 2. The host looks in its folder, and downloads the icon if it is not there. This takes a while, or fails, and nothing waits for it.
 3. A later view has the ID in `icons`, and the display draws the icon. A changed icon has another version.
 
