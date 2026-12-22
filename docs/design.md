@@ -2156,8 +2156,9 @@ it runs:
 - **check first** (`Host(checking=True)`, `leafpeek host-process --checking`): the pictures are read and every plugin is held off until
   `begin()`, or the message `S`. All are then subscribed to events before the first program starts, so none misses one;
 - **hide the computer from a player who is not at it** (`Host(hide_computer=True)`, always in `leafpeek host-process`): one object
-  (`leafpeek/host/hide.py`) cleans every line of the logs, the view's texts and the problems told to plugins. Folders LeafPeek knows are
-  written by name; other paths in LeafPeek's own lines keep their last part, which is a second net and no promise. Only the start of a long text is read, since no other thread runs meanwhile. Standard error stays whole;
+  (`leafpeek/host/hide.py`) cleans every line of the logs, the view's notices and problems, the texts of the plugins' panels and the problems told to
+  plugins. Folders LeafPeek knows are written by name. They are looked for in the text and in copies of it with the codes of web addresses and of JSON
+  decoded, so that no pattern has to list what a code can put before a path. In a plugin's own lines and panel that is all; other paths in LeafPeek's own lines keep their last part, which is a second net and no promise. Only the start of a long text is read, since no other thread runs meanwhile. Standard error stays whole;
 - show **each plugin's settings**, built from the settings the plugin declares in its manifest: the web page does, and the
   overlay's settings window opens the file. Changing them in that window is **planned, not built** (work item
   `2026-12-15-the-new-settings-window-switches-per-plugin-and-on-off-and-number-settings-changed-in-the-window`);
@@ -3183,3 +3184,7 @@ written with `~`, and the answer to a page request. A path's start is now found 
 is refused too, instead of repeating an older one (section 7.2). A time zone that Python cannot use stops the start, since such a process would write no logs.
 The review of the code found that a long name in a page request held up the whole process while it was cleaned, so only the start of a text is read, and that a folder got
 through after a written-out line break or a colour code (section 12.5).
+
+**Known folders in codes, and in panels (2026-12-22)**: the same review found that a known folder still showed in the encoded part of a web address and after a sign
+that JSON wrote in code, and that a plugin's panel was not cleaned. Decoded copies of the text are now searched too, instead of adding patterns, and the panel's texts are
+cleaned as the plugin's log is (section 12.5).
