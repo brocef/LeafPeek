@@ -46,6 +46,9 @@ Each scale is applied in exactly one place, and only the last step rounds:
 **Items' icons** in tables are the game's pictures, not part of the look, so their size is not in `look.json`. On the web page an icon has a place of 36 by 36
 CSS pixels (`.lp-item-icon` in the web library's `styles.css`) and keeps its own size in it, with sharp pixels; a larger one is made to fit.
 
+On the overlay the place is 20 by 20 interface pixels and grows with the text size (`Sizes.icon` in `leafpeek/host/overlay_layout.py`). Most icons are made
+smaller to fit. None is drawn larger than the game draws it. The canvas makes the picture for the screen's own pixels (`Picture.at`), so it stays sharp at every scale.
+
 ## How to change the look
 
 1. Edit `leafpeek/look/look.json`.
