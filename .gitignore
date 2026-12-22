@@ -23,9 +23,12 @@ htmlcov/
 
 # Local settings and secrets
 # Settings: .env.<environment> is tracked and holds no secret; .env.<environment>.local holds this computer's own values and secrets.
+# The * at the end is for the copies that editors leave behind, such as .env.production.local.save.
 .env
-.env.local
-.env.*.local
+.env~
+.env.local*
+.env.*.local*
+.*.local.sw?
 .claude/settings.local.json
 
 # Game recordings and whole frames stay on the developer's machine (design section 14.5)
