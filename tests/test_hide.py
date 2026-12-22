@@ -220,13 +220,74 @@ def test_a_line_that_was_cut_ends_without_half_a_folder():
     assert "/data" not in logs.Lines(plain=True, hide=UNIX).format(record)
 
 
+# A known folder in a code (a web address, JSON): looked for in a decoded copy of the text.
+
+@pytest.mark.parametrize("text, wanted", [
+    ("https://a.b/c?folder=%2Fdata%2Faccounts%2F17&v=1", "https://a.b/c?folder=<folder>&v=1"),
+    ("https://a.b/c?folder=/data/accounts/17&v=1", "https://a.b/c?folder=<folder>&v=1"),
+    ("https://a.b/c?q=%22%2Fdata%2Faccounts%2F17%2Fx%22", "https://a.b/c?q=%22<folder>%2Fx%22"),
+    ("u=file%3A%2F%2F%2Fdata%2Faccounts%2F17", "u=file%3A<folder>"),
+    ("e=in+%2Fdata%2Faccounts%2F17+now#top", "e=in+<folder>+now#top"),
+    ("e=%2Fdata%2Faccounts%2F17#top", "e=<folder>#top"),
+    ("e=in%20%2Fdata%2Faccounts%2F17%20now", "e=in%20<folder>%20now"),
+    ("u=%252Fdata%252Faccounts%252F17%252Fx", "u=<folder>%252Fx"),
+    ("u=%2522%25252Fdata%25252Faccounts%25252F17", "u=%2522<folder>"),
+    ("u=%ZZ%FF%2Fdata%2Faccounts%2F17%2F%ZZ%", "u=%ZZ%FF<folder>%2F%ZZ%"),
+    ("u=%22%2Fsrv%2Fmy%20plugins%2Fp%22 %22%2Fsrv%2Fmy+plugins", "u=%22<plugins>%2Fp%22 %22<plugins>"),
+    (r"\u300c/data/accounts/17/x\u300d", r"\u300c<folder>/x\u300d"),
+    (r"\ufffd/data/accounts/17", r"\ufffd<folder>"),
+    (r"\\u300c/data/accounts/17", r"\\u300c<folder>"),
+    (r"\u002fdata\u002faccounts\u002f17", "<folder>"),
+    (r"q=%5Cu300c%2Fdata%2Faccounts%2F17", "q=%5Cu300c<folder>"),
+    ("/data/accounts/17/a %22%2Fdata%2Faccounts%2F17%2Fb /srv/my plugins/c", "<folder>/a %22<folder>%2Fb <plugins>/c"),
+])
+def test_a_known_folder_is_found_in_a_code(text, wanted):
+    assert UNIX(text, theirs=True) == wanted == UNIX(text)
+
+
+def test_a_known_folder_is_found_after_a_sign_written_as_bytes():
+    text = repr("「/data/accounts/17/x".encode())
+    assert UNIX(text, theirs=True) == r"b'\xe3\x80\x8c<folder>/x'"
+    assert "accounts" not in UNIX(text)  # step 2 takes the bytes for a Windows path
+
+
+@pytest.mark.parametrize("name", ["/srv/日本語 🎮 \"x\"/José", "/srv/it's [1]/x{y}"])
+@pytest.mark.parametrize("written", [lambda text: quote(f'"{text}/a"', safe=""), lambda text: quote(json.dumps({"p": text}), safe=""), lambda text: urlencode({"q": f"“{text}”", "v": 1}),
+                                     lambda text: quote(quote(f'"{text}/a"', safe=""), safe=""), lambda text: json.dumps(f"「{text}/a」"), lambda text: json.dumps(quote(f'"{text}/a"'))])
+def test_a_folder_with_odd_letters_is_found_in_a_code(name, written):
+    found = Hide([(name, "<plugins>")])(f"at {written(name)} now", theirs=True)
+    assert "<plugins>" in found and not re.search("srv|Jos|E6|u65e5|日|it.{1,9}s", found), found
+
+
+@pytest.mark.parametrize("written", [lambda text: quote(f'"{text}"', safe=""), lambda text: quote(json.dumps(text), safe=""), lambda text: json.dumps(f"「{text}"), lambda text: "「".encode("unicode_escape").decode() + text])
+def test_a_windows_folder_is_found_in_a_code(written):
+    for folder, name in (("C:\\Users\\Jane Doe\\LP", "<folder>"), ("\\\\srv\\share\\pl", "<plugins>")):
+        found = WINDOWS(f"at {written(folder)} now", theirs=True)
+        assert name in found and not re.search("Jane|srv", found), found
+
+
+@pytest.mark.parametrize("text", ["100% of 5%/6% and %2F%2f", "https://a.b/%22c%2Fd?e=%7B%22f%22%3A1%7D&g=1", "%2Fdata%2Faccounts%2F170%2Fx", "%22%2Fdata%2Faccounts%2F17.old", "%22%2Fdata%2Faccounts%2F17%26co",
+                                  "%22%2Fdata%2Faccounts", "x%2Fdata%2Faccounts%2F17", r"\u65e5/data/accounts/17", r"/srv/caf\xe9/data/accounts/17", r"\n/data/accounts/17+1/x", r"\u300c/data/accounts/17%20b/x",
+                                  r"\u300cab\ufffd \x41 \ud83c", "%", "%2", "%25", "%2525252525", "\\", "\\u12"])
+def test_a_text_in_a_code_without_a_known_folder_stays(text):
+    assert UNIX(text, theirs=True) == text
+
+
+def test_no_half_of_a_folder_is_left_where_two_ways_of_reading_overlap():
+    """The text itself shows the home folder; only the copy shows that the path goes on into the player's."""
+    assert AT_HOME(r"/Users/op\u002flp-secret\u002f17/x", theirs=True) == "<folder>/x"
+    assert AT_HOME("/Users/op%252Flp-secret%252F17/x", theirs=True) == "<folder>/x"
+
+
 # No text of any length is cleaned whole (review round 1, point 1). Below, folders stand at every place where a text can be cut.
 
 LONG_NAMES = Hide([("/srv/ops/日本語 🎮 \"x\"/17", "<folder>"), ("/srv/ops/plugs", "<plugins>")])
 
 
 @pytest.mark.parametrize("kind", ["theirs", "theirs, cut", "a message", "a traceback", "a text of the view"])
-@pytest.mark.parametrize("written", [str, ascii, lambda text: repr(repr(text.encode())), lambda text: quote(text, safe="")], ids=["plain", "ascii", "bytes twice", "address"])
+@pytest.mark.parametrize("written", [str, ascii, lambda text: repr(repr(text.encode())), lambda text: quote(text, safe=""), lambda text: quote(quote(quote(text, safe=""), safe=""), safe=""),
+                                     lambda text: quote(json.dumps(text)[1:-1], safe=""), lambda text: quote(quote(repr(repr(text.encode())), safe=""), safe="")],
+                         ids=["plain", "ascii", "bytes twice", "address", "address, three times", "JSON in an address", "bytes twice in an address, twice"])
 def test_a_long_text_is_cut_with_no_half_of_a_known_folder_left(kind, written):
     folder = written("/srv/ops/日本語 🎮 \"x\"/17/x")
     for sign in (" ", "\\n"):
@@ -245,7 +306,7 @@ def test_a_long_text_is_cut_with_no_half_of_a_known_folder_left(kind, written):
                 found = logs.Lines(hide=LONG_NAMES).format(record)
             else:
                 found = LONG_NAMES(text)
-            assert not re.search("srv|ops|%E6|日|xe6|u65e5", found), (before, found[-300:])
+            assert not re.search("srv|ops|%E6|%25E6|25E6|日|xe6|u65e5", found), (before, found[-300:])
             assert "<folder>" in found and found.endswith(" … (cut)") and len(found) < 45_000
 
 
@@ -302,7 +363,9 @@ def test_the_legend_says_which_folder_each_name_stands_for():
 
 HOSTILE = ["/", "\\", "/a", "'/", "'/a ", "\"/a'", "'/a", "C:", "C:\\", "/ ", "~", "~a", "~/", "<python>/", "<python>/python3", "/opt/v/", "a/", "'", "https://", "http:", "<folder>", "%2F", "/a\n", "(/a", "/data/accounts/",
            "/private", "OpenCV(5", "python3", "'x", "-I/", "\\\\?\\", "/a,", "“/a ",
-           "\\n", "\\n/", "'\\n", "'\\nab c", "\\\\n", "\\x1b[", "\x1b[1;", "..", "../", "%0A", "\\xe2", "config-3.", "\\n/data/accounts/17/x "]
+           "\\n", "\\n/", "'\\n", "'\\nab c", "\\\\n", "\\x1b[", "\x1b[1;", "..", "../", "%0A", "\\xe2", "config-3.", "\\n/data/accounts/17/x ",
+           "%", "%25", "%2525", "%22", "%2", "%FF", "%E3%80", "%E3%80%8C/", "%22%2Fdata%2Faccounts%2F17%2Fx", "%252F", "%5Cu300c%2F", "%5C", "\\u300c", "\\u300c/", "\\u30", "\\xe3\\x80", "\\x", "&", "&a", "/data/accounts/17&a",
+           "%22%2Fdata%2Faccounts%2F", "\\u002f", "\\\\u002fdata", "+%2F"]
 
 
 @pytest.mark.timing
