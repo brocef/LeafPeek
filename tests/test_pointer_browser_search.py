@@ -1,5 +1,6 @@
 """The search for the pointer's hand in a browser's pictures (`leafpeek.builtin.pointer.search`) gives the same placements as
-before its quick test, in less work (work item 2026-12-21-find-the-pointer-s-hand-faster-in-browser-pictures).
+before its quick test, in less work (work items 2026-12-21-find-the-pointer-s-hand-faster-in-browser-pictures and
+2026-12-22-read-each-picture-faster-second-round-skip-what-did-not-change-and-make-npc-shops-cheap-enough-for-a-browser).
 
 `searched_as_before` is the browser search as it was before that work, copied from `leafpeek/builtin/pointer.py` at commit
 60b6d706. Keep it as it is: it is what the search is compared with."""
@@ -219,6 +220,38 @@ def test_a_hand_exactly_at_the_outline_s_limit_is_decided_as_before(monkeypatch)
     finally:
         monkeypatch.setattr(cv2, "matchTemplate", correlate)
         pointer._inside.cache_clear()
+
+
+def test_two_forms_that_fit_equally_well_are_told_apart_by_the_tests_themselves():
+    """Where counting cannot tell what a correlation that is a little off would choose, nothing is chosen (`pointer._best`)."""
+    near = [(0.9, "open", 10, 10), (0.9 - pointer.SURE_SHARE / 2, "closed", 12, 10), (0.8, "leaning", 80, 10)]
+    assert pointer._best(near, clearly=True) is None
+    assert pointer._best(near) == [("open", 10, 10), ("leaning", 80, 10)]
+    apart = [(0.9, "open", 10, 10), (0.9, "closed", 10 + pointer.SIZE, 10)]
+    assert pointer._best(apart, clearly=True) == pointer._best(apart) == [("closed", 42, 10), ("open", 10, 10)]
+    lost = [(0.9, "open", 10, 10), (0.7, "closed", 12, 10), (0.7, "leaning", 14, 10)]  # equal, but neither would be chosen
+    assert pointer._best(lost, clearly=True) == [("open", 10, 10)]
+
+
+@pytest.mark.parametrize("which", list(WINDOWS))
+def test_the_transform_s_counts_are_the_correlations(which):
+    area = made(which, STARTS[1], places=1)[1]
+    dark = pointer._padded(pointer._near(area, pointer.BLACK, pointer.NEAR_HAND_PICTURE))
+    own = pointer._padded((area > 200).all(-1))
+    counts = pointer._outline_and_own(dark, own)
+    for name, _, _, mine, by_colour, _ in pointer._forms()[0]:
+        outline, ours = counts(name)
+        for got, mask, part in ((outline, dark, by_colour[pointer.BLACK]), (ours, own, mine.astype(np.float32))):
+            exact = np.rint(cv2.matchTemplate(mask, part, cv2.TM_CCORR))
+            assert np.abs(got - exact).max() < pointer.SURE / 10, name
+
+
+def test_a_window_with_a_hand_over_it_needs_no_correlation(monkeypatch):
+    """Counting decides it; before, each form that fitted nearly was correlated in every colour."""
+    area = sent(with_hand(inventory(), "pointing", 60, 60), STARTS[0])
+    expected = pointer.search(area)
+    monkeypatch.setattr(cv2, "matchTemplate", lambda *_: pytest.fail("a correlation was made"))
+    assert pointer.search(area) == expected == [("pointing", 60, 60)]
 
 
 # Criterion 2: a hand that moves far between pictures
