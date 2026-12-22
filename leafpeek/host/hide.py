@@ -4,7 +4,7 @@
 operator keeps things. `Hide` turns a text into what a player may see, in two steps:
 
 1. The folders it was given are written by name (`<folder>/logs/core.log`). This is the promise. They are looked for in the text, and in copies of it
-   with its codes decoded, those of web addresses and of JSON (`Hide._readings`). Not found: a folder right after a letter, or in any other code.
+   with its codes decoded, those of web addresses and of JSON (`Hide._readings`). Not found: a folder right after a letter, or in any other code; the rest is in docs/displays.md.
 2. In LeafPeek's own lines, any other absolute path keeps only its last part (`…/prog`). This is a second net: a path with a space
    and no quotes around it, or right after a letter, cannot be told from ordinary words.
 
@@ -60,7 +60,8 @@ LONG = r"(?:[\\/]{2,8}\?[\\/]{1,4}"  # Windows' own form of a long path, `\\?\C:
 
 _NEXT = re.compile(
     rf"(?:{AFTER_SIGN}(?P<sign>))?(?:(?P<kept>(?(sign)|(?<![\w+.-])){WEB}://[^\s'\"<>`|\\,;]*+|<(?:folder|python|plugins(?:\ \d+)?)>[\\/]*+)"  # an address, or a name written by step 1
-    rf"|(?P<path>(?(sign)|(?:(?<![\w.~\\/])|{OPTION}))(?:~(?!\d)\w*+(?=[\\/])|[A-Za-z]:(?=[\\/])|{NOT_A_WORD}(?=[\\/]++\S))))", re.IGNORECASE)
+    rf"|(?P<path>(?<=[>~])%(?:25){{0,2}}(?!2F|5C|25)[0-9a-f]{{2}}(?=[^\s'\"<>|~\\/]*+[\\/])"  # what is left of a path of which step 1 wrote the start by name (`~%20b/x`)
+    rf"|(?(sign)|(?:(?<![\w.~\\/])|{OPTION}))(?:~(?!\d)\w*+(?=[\\/])|[A-Za-z]:(?=[\\/])|{NOT_A_WORD}(?=[\\/]++\S))))", re.IGNORECASE)
 _CLOSING = {"'": "'", '"': '"', "`": "`", "“": "”", "‘": "’", "«": "»"}
 _OPENED = re.compile(r"(['\"`“‘«])[^\s'\"`“‘«]*\Z")
 # Not a quote inside a name, as in `o'neil/x`, nor one that Python escaped, `\'` (after `\\` it closes: a Windows folder's own last slash).
@@ -73,13 +74,13 @@ _NAMED = re.compile(r"(?:<(?:folder|python|plugins(?: \d+)?)>|\bleafpeek|~)(?:[\
 _PYTHON = re.compile(r"(python)[@-]?\d[\w.-]*+|\b(cp(?=3\d)|config(?=-3\.))-?[\d.]++-[\w.-]*+", re.IGNORECASE)
 
 # Codes that are decoded for a copy of the text: an address's, up to three times over (`%2F`, `%252F`, `%25252F`), and those that JSON and Python write.
+# Their codes of one letter (`\n`) are not decoded: `D:\\new` in JSON is a folder. AFTER_SIGN knows them before a folder.
 _IN_ADDRESS = re.compile(r"(?:%(?:25){0,2}[0-9a-f]{2})+", re.IGNORECASE)
 _IN_ADDRESS_ONE = re.compile(r"%(?:25){0,2}[0-9a-f]{2}", re.IGNORECASE)
 _HEX = "[0-9a-fA-F]"
 _IN_JSON = re.compile(rf"(?P<bytes>(?:\\{{1,8}}+x{_HEX}{{2}})+)|\\{{1,8}}+u(?P<high>[dD][89abAB]{_HEX}{{2}})\\{{1,8}}+u(?P<low>[dD][c-fC-F]{_HEX}{{2}})"
-                      rf"|\\{{1,8}}+(?:u(?P<short>{_HEX}{{4}})|U(?P<long>00(?:0{_HEX}|10){_HEX}{{4}})|0(?P<octal>[0-7]{{2}})|(?P<sign>[abefnrtv0]))")
+                      rf"|\\{{1,8}}+(?:u(?P<short>{_HEX}{{4}})|U(?P<long>00(?:0{_HEX}|10){_HEX}{{4}})|0(?P<octal>[0-7]{{2}}))")
 _IN_JSON_ONE = re.compile(rf"\\{{1,8}}+x{_HEX}{{2}}")
-_SIGNS = dict(zip("abefnrtv0", "\a\b\x1b\f\n\r\t\v\0", strict=True))
 _DIVIDE = str.maketrans("&+#;=", "     ")  # these divide an address: in a name they would be in code
 
 
@@ -103,8 +104,6 @@ def _json_letters(found: re.Match[str]) -> Iterable[tuple[str, int]]:
         return _letters(_IN_JSON_ONE.findall(found[0]), latin=True)
     if found["high"] is not None:
         letter = chr(0x10000 + ((int(found["high"], 16) - 0xD800) << 10) + int(found["low"], 16) - 0xDC00)
-    elif found["sign"] is not None:
-        letter = _SIGNS[found["sign"]]
     else:
         letter = chr(int(found["octal"], 8) if found["octal"] is not None else int(found["short"] or found["long"], 16))
     return ((letter, len(found[0])),)
@@ -270,32 +269,32 @@ class Hide:
 
     def _found(self, text: str) -> Iterator[tuple[int, int, str]]:
         """Each known folder in the text, or in a copy: where it starts, minus where it stops, and its name."""
-        for copy, places in self._readings(text):
+        for copy, places, divided in self._readings(text):
             for found in self._known.finditer(copy):
                 first, stop = found.start(), found.end()
                 start = first if found["sign"] is None else found.end("sign")
-                if places is not None:  # only what a code hid: a coded letter in the folder or right before it
-                    before = max(0, first - 1)
-                    if places[stop] - places[before] == stop - before:
-                        continue
+                if places is not None:
                     plain = places[stop] - places[start] == stop - start
                     start, stop = places[start], places[stop]
-                    if plain and _AFTER.match(text, stop) is None:  # a folder in plain letters ends as it does in the text itself
+                    if divided and plain and _AFTER.match(text, stop) is None:  # `/data/17+1`: in plain letters, the sign can be a part of the name
                         continue
                 yield start, -stop, self._names[found.lastindex - 2]
 
     @staticmethod
-    def _readings(text: str) -> Iterator[tuple[str, list[int] | None]]:
-        """The text; a copy with the codes of an address decoded; and one with those of JSON and Python decoded too. A sign before a folder is seen
-        there as what it is, so no pattern has to know its codes. With a copy, the place in the text of each of its letters."""
-        yield text, None
+    def _readings(text: str) -> Iterator[tuple[str, list[int] | None, bool]]:
+        """The text; a copy with the codes of an address decoded, and the same with the signs that divide an address as spaces; and one with the codes
+        of JSON and Python decoded too. A sign beside a folder is seen there as what it is, so no pattern has to know its codes. With a copy, the
+        place in the text of each of its letters, and whether it was divided."""
+        yield text, None, False
         inner, places = text, None
         if _IN_ADDRESS.search(text) is not None:
-            yield _decoded(text.translate(_DIVIDE), _IN_ADDRESS, _address_letters)
             inner, places = _decoded(text, _IN_ADDRESS, _address_letters)
+            yield inner, places, False
+            if (divided := text.translate(_DIVIDE)) != text:
+                yield *_decoded(divided, _IN_ADDRESS, _address_letters), True
         if _IN_JSON.search(inner) is not None:
             copy, inside = _decoded(inner, _IN_JSON, _json_letters)
-            yield copy, inside if places is None else [places[place] for place in inside]
+            yield copy, inside if places is None else [places[place] for place in inside], False
 
     def _shortened(self, text: str) -> str:
         """Step 2, in one reading from left to right."""

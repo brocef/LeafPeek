@@ -195,9 +195,16 @@ def test_a_windows_folder_is_found_in_an_address():
     assert WINDOWS("f=" + quote("C:\\Users\\Jane Doe\\LP\\x", safe=""), theirs=True) == "f=<folder>%5Cx"
 
 
-@pytest.mark.parametrize("beside", ["/Users/op{y}/secret/x", "/Users/op+1/secret/x", "/Users/op(1)/secret/x", "/Users/op%20b/secret/x", "/Users/op@home/secret/x"])
+@pytest.mark.parametrize("beside", ["/Users/op{y}/secret/x", "/Users/op+1/secret/x", "/Users/op(1)/secret/x", "/Users/op@home/secret/x"])
 def test_a_folder_beside_a_known_one_is_not_taken_for_it(beside):
     assert AT_HOME(f"'{beside}'") == "'…/x'"
+
+
+def test_a_code_after_a_known_folder_ends_it_and_the_rest_is_shortened_in_leafpeek_s_own_lines():
+    """`op%20b` can be the folder `op b`, or `op` and a word. The known folder is hidden either way, and what follows still tells no more than its last part."""
+    assert AT_HOME("'/Users/op%20b/secret/x'") == "'~…/x'"
+    for code in ("%20", "%2520", "%252520"):
+        assert UNIX(f"/data/accounts/17{code}b/secret/x, no") == "<folder>…/x, no"
 
 
 def test_a_home_folder_seen_only_in_the_others_is_hidden_too():
@@ -240,6 +247,14 @@ def test_a_line_that_was_cut_ends_without_half_a_folder():
     (r"\u002fdata\u002faccounts\u002f17", "<folder>"),
     (r"q=%5Cu300c%2Fdata%2Faccounts%2F17", "q=%5Cu300c<folder>"),
     ("/data/accounts/17/a %22%2Fdata%2Faccounts%2F17%2Fb /srv/my plugins/c", "<folder>/a %22<folder>%2Fb <plugins>/c"),
+    # Plain slashes, and a code right after the folder: Python's `quote` leaves the slashes as they are.
+    ("https://a.b/?q=%22/data/accounts/17%22", "https://a.b/?q=%22<folder>%22"),
+    ("/data/accounts/17%20now", "<folder>%20now"),
+    ("in%20/data/accounts/17.%20Now", "in%20<folder>.%20Now"),
+    ("/data/accounts/17%2520now", "<folder>%2520now"),
+    ("q=%22/data/accounts/17%22&v=1", "q=%22<folder>%22&v=1"),
+    ("q=%22/data/accounts/17&v%5B%5D=1", "q=%22<folder>&v%5B%5D=1"),
+    (r"\u300c/data/accounts/17%20b", r"\u300c<folder>%20b"),
 ])
 def test_a_known_folder_is_found_in_a_code(text, wanted):
     assert UNIX(text, theirs=True) == wanted == UNIX(text)
@@ -267,10 +282,28 @@ def test_a_windows_folder_is_found_in_a_code(written):
 
 
 @pytest.mark.parametrize("text", ["100% of 5%/6% and %2F%2f", "https://a.b/%22c%2Fd?e=%7B%22f%22%3A1%7D&g=1", "%2Fdata%2Faccounts%2F170%2Fx", "%22%2Fdata%2Faccounts%2F17.old", "%22%2Fdata%2Faccounts%2F17%26co",
-                                  "%22%2Fdata%2Faccounts", "x%2Fdata%2Faccounts%2F17", r"\u65e5/data/accounts/17", r"/srv/caf\xe9/data/accounts/17", r"\n/data/accounts/17+1/x", r"\u300c/data/accounts/17%20b/x",
+                                  "%22%2Fdata%2Faccounts", "x%2Fdata%2Faccounts%2F17", "/data/accounts/17%30", "%22/data/accounts/17%2Eold%22", "%22/data/accounts/17%26co", "%22/data/accounts/17+1%22",
+                                  r"\u65e5/data/accounts/17", r"/srv/caf\xe9/data/accounts/17", r"\n/data/accounts/17+1/x",
                                   r"\u300cab\ufffd \x41 \ud83c", "%", "%2", "%25", "%2525252525", "\\", "\\u12"])
 def test_a_text_in_a_code_without_a_known_folder_stays(text):
     assert UNIX(text, theirs=True) == text
+
+
+@pytest.mark.parametrize("part", ["apps", "bob", "etc", "files", "new", "raw", "tools", "v2", "0ld", "0"])
+@pytest.mark.parametrize("written", [json.dumps, ascii, lambda text: json.dumps(json.dumps(text)), lambda text: quote(json.dumps(text), safe="")], ids=["JSON", "ascii", "JSON twice", "JSON in an address"])
+def test_a_windows_folder_whose_parts_begin_like_a_code_is_found_after_a_sign_in_code(written, part):
+    """`\\\\apps` in JSON is a slash and `apps`, and not the code `\\a`."""
+    for folder in (f"D:\\{part}\\{part}", f"\\\\srv\\{part}"):
+        text = written(f"「{folder}\\x")
+        found = Hide([(folder, "<folder>")])(text, theirs=True)
+        assert "<folder>" in found and part not in found.replace("<folder>", "").replace("u300c", ""), (text, found)
+
+
+@pytest.mark.parametrize("sign", "&+#;=")
+def test_a_folder_with_a_sign_that_divides_an_address_is_found_in_one(sign):
+    hide = Hide([(f"/srv/a{sign}b", "<folder>")])
+    assert hide(f"%22/srv/a{sign}b/z%22", theirs=True) == "%22<folder>/z%22"
+    assert hide(f"u=%2Fsrv%2Fa{sign}b%2Fz", theirs=True) == "u=<folder>%2Fz"
 
 
 def test_no_half_of_a_folder_is_left_where_two_ways_of_reading_overlap():
@@ -365,7 +398,8 @@ HOSTILE = ["/", "\\", "/a", "'/", "'/a ", "\"/a'", "'/a", "C:", "C:\\", "/ ", "~
            "/private", "OpenCV(5", "python3", "'x", "-I/", "\\\\?\\", "/a,", "“/a ",
            "\\n", "\\n/", "'\\n", "'\\nab c", "\\\\n", "\\x1b[", "\x1b[1;", "..", "../", "%0A", "\\xe2", "config-3.", "\\n/data/accounts/17/x ",
            "%", "%25", "%2525", "%22", "%2", "%FF", "%E3%80", "%E3%80%8C/", "%22%2Fdata%2Faccounts%2F17%2Fx", "%252F", "%5Cu300c%2F", "%5C", "\\u300c", "\\u300c/", "\\u30", "\\xe3\\x80", "\\x", "&", "&a", "/data/accounts/17&a",
-           "%22%2Fdata%2Faccounts%2F", "\\u002f", "\\\\u002fdata", "+%2F"]
+           "%22%2Fdata%2Faccounts%2F", "\\u002f", "\\\\u002fdata", "+%2F",
+           "/data/accounts/17%20", "%22/data/accounts/17&", "<folder>%20", "~%20", "~%20b", "\\u300cD:\\\\", "%22&\\u300c/data/accounts/17%20"]
 
 
 @pytest.mark.timing

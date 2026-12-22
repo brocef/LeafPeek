@@ -40,21 +40,28 @@ Nothing LeafPeek writes today is known to hold such an address. A plugin that ma
 
 ## Design
 
-**One rule: also look at a decoded copy.** The same search that reads the text reads up to two copies of it:
+**One rule: also look at a decoded copy.** The same search that reads the text reads up to three copies of it:
 
 1. the text with its percent codes decoded, up to three times over (`%2F`, `%252F`, `%25252F`);
-2. that copy with the backslash codes of JSON and Python decoded too (`\u300c`, `\x1b`, `\n`).
+2. the same, with the signs that divide an address as spaces (below), if the text has any;
+3. the first copy with the backslash codes of JSON and Python decoded too (`\u300c`, `\x1b`). Codes of one letter (`\n`) stay: in JSON, `D:\\new` is
+   a folder. The pattern for plain text knows them already.
 
 Each letter of a copy knows where it stood in the text, so what is found is replaced in the text itself. Nothing else of the text changes.
 
 **Why a copy, and not more patterns.** What stands before a path can be any sign in any code. A pattern has to list them; a copy shows the sign
 itself, and the rule for plain text then says whether a path can start there. No name of a folder needs one more form.
 
-**What counts in a copy.** Only a folder with a coded letter in it or right before it. If all its own letters are plain, what follows it is read
-as it stands in the text. So everything else is decided by the text itself, as before.
+**What counts in a copy.** Everything found there. The copy decides where a folder begins and ends: in `/data/17%20now` a space ends it, and
+`/data/17%30` is the folder `170`. (Changed after review round 1: the text itself decided, and took `%20` for more of the name.)
 
-**Signs that divide an address.** In the first copy, a plain `&`, `+`, `#`, `;` or `=` is read as a space: in an encoded folder's own name it
-would be encoded. In the text itself, `&name=` after a folder ends it, so the plain form in the problem's last paragraph is found too.
+**Signs that divide an address.** In the second copy, a plain `&`, `+`, `#`, `;` or `=` is read as a space: in an encoded folder's own name it
+would be encoded. There, a folder in plain letters must also end in the text itself, so `/data/17+1` stays another folder. The first copy keeps
+these signs, for a folder that has one in its name. In the text itself, `&name=` after a folder ends it, so the plain form in the problem's last
+paragraph is found too.
+
+**What follows, in LeafPeek's own lines.** `/data/17%20b/secret/x` is now cut at the known folder. Step 2 shortens the rest, so that it shows no
+more than before: `<folder>…/x`.
 
 **Folders found twice or overlapping.** The first and longest one gives the name, and nothing of the others is left in view.
 
@@ -79,8 +86,13 @@ caught itself is the same leak. Ids stay as they are, since a click sends them b
 
 ## Risks
 
-- **Time.** Up to three searches in place of one. Texts without `%` and `\` are read once, as before. The timing tests measure the rest.
+- **Time.** Up to four searches in place of one. Texts without `%` and `\` are read once, as before. The timing tests measure the rest.
 - **More hidden than needed.** After an encoded folder, a space ends it: `%2Fdata%2F17%20old` becomes `<folder>%20old`, as `/data/17 old` does
-  today in plain text.
-- **What stays uncovered:** a folder right after a letter, coded or not (`\u65e5/data/17`), which looks like a longer path; codes more than three deep; the
-  codes under Non-goals.
+  today in plain text. With plain slashes too: `/data/17%20old`.
+- **What stays uncovered:**
+  - a folder right after a letter, coded or not (`\u65e5/data/17`), which looks like a longer path;
+  - a folder with plain slashes and `+` for a space, or `#`, right after it (`/data/17+now`), which looks like another folder;
+  - codes more than three deep, `+` for a space encoded again (`%2B`), and the codes under Non-goals;
+  - a Windows folder quoted three times or more (more than four backslashes between two parts), as before this change;
+  - in a plugin's text, a Windows folder right after a sign in code, if a part of it is itself like a code of several letters (`\\x64`, `\\017`).
+    To tell these apart would take one more copy or a pattern for each folder, for a rare text.
