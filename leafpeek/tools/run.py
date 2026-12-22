@@ -19,6 +19,7 @@ from leafpeek.host import early, logs
 from leafpeek.host.collecting import TaskCollector
 from leafpeek.host.diagnostics import Watcher
 from leafpeek.host.host import Host
+from leafpeek.host.own_controls import OwnControls
 from leafpeek.host.screen import Screen, old_values
 from leafpeek.host.targets import LocalTargets
 from leafpeek.overlay import Overlay
@@ -99,7 +100,7 @@ def _tell(notice: tuple[str, str], told: str) -> str:
 
 
 def watch(watcher: Watcher, until: Callable[[], bool]) -> None:
-    """The loop without the overlay: steps until `until`, which steps the watcher as the overlay's loop does."""
+    """The loop without the overlay: calls `until`, which does a step as in the overlay's loop, until it is true."""
     told = ""
     while not until():
         told = _tell(watcher.notice, told)
@@ -107,13 +108,17 @@ def watch(watcher: Watcher, until: Callable[[], bool]) -> None:
 
 
 def play(record: bool = False, started: Callable[[Host], object] = lambda host: None, font_set: str | None = None,
-         overlay: bool = True) -> int:
-    """Runs everything until Ctrl+C, or the overlay's button for shutting down. `started` is called with the running host, for more displays.
+         overlay: bool = True, controls: OwnControls | None = None) -> int:
+    """Runs everything until Ctrl+C, or Shut down on the overlay or on the page. `started` is called with the running host, for more displays.
     `font_set` is `--font-set`. With `overlay`, what the plugins draw is drawn on top of the game; without it, nothing is, and the
-    program's own loop steps the Watcher, which saves what is saved by itself. Returns an exit code."""
+    program's own loop steps the Watcher, which saves what is saved by itself. `controls` are LeafPeek's own controls on the page, which
+    this gives what they work on, and whose requests its loop carries out. Returns an exit code."""
     early.hold()  # what is logged before the core's log opens is kept for it
     logs.catch_uncaught()
-    host, watcher, screen = build(Clips(LocalCapture()), record, data.leafpeek_folder(), data.data_folder(), font_set)
+    clips = Clips(LocalCapture())
+    host, watcher, screen = build(clips, record, data.leafpeek_folder(), data.data_folder(), font_set)
+    if controls is not None:
+        controls.attach(host, LocalTargets(host), clips)
     try:
         if overlay:
             drawn = Overlay(lambda: screen.shapes(host.view(), [watcher.notice]))
@@ -125,19 +130,31 @@ def play(record: bool = False, started: Callable[[Host], object] = lambda host: 
     plugins = ", ".join(p["title"] for p in host.view()["plugins"])
     if overlay:
         print(f"Running with {plugins}. Ctrl+C, or Shut down in the settings window (the Settings button at the top of the game), stops it.")
+    elif controls is not None:
+        print(f"Running with {plugins}. Ctrl+C, or Shut down on the page's Controls, stops it.")
     else:
         print(f"Running with {plugins}. Ctrl+C stops it.")
     asked: list[bool] = []  # a stop request's handler takes no lock, not even an Event's (StopRequests.handle): a plain flag
     requests = platform.stop_requests()
+
+    def step() -> bool:
+        """One step of either loop; whether LeafPeek was asked to stop."""
+        watcher.step()
+        if controls is not None:
+            controls.step()
+        return bool(asked) or (controls is not None and controls.stopping)
+
     try:
         tidy(host)  # before the loop, which is what saves captures and debug pictures
         started(host)
         requests.handle(lambda: asked.append(True))  # Ctrl+C or Ctrl+Break in the console, SIGTERM, or another program asking
         if overlay:
-            drawn.run(until=lambda: watcher.step() or screen.shut_down or bool(asked))  # a step answers None
+            drawn.run(until=lambda: step() or screen.shut_down)
         else:
-            watch(watcher, until=lambda: watcher.step() or bool(asked))
+            watch(watcher, until=step)
     finally:
+        if controls is not None:
+            controls.stop()  # before the host: what the page sends from now on is refused, not lost, and its view says why
         host.stop()
         requests.ignore()  # stopping is under way, or done: another request changes nothing
     return 0
@@ -157,13 +174,14 @@ def _run(args: argparse.Namespace) -> int:
         print(ports.in_use(args.port, what, error), file=sys.stderr)
         return 1
     serving: list[bool] = []
+    controls = OwnControls("leafpeek run")
 
     def started(host: Host) -> None:
-        web_page.start(server, host)  # which says where
+        web_page.start(server, host, controls)  # which says where
         serving.append(True)
     try:
-        return play(args.record, started, args.font_set, overlay=args.overlay)
-    finally:
+        return play(args.record, started, args.font_set, overlay=args.overlay, controls=controls)
+    finally:  # after the host has stopped, so that until then the page can say that LeafPeek is shutting down
         if serving:  # shutdown waits for the server's loop, which never began if the host did not start
             server.shutdown()
         server.server_close()

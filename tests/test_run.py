@@ -485,7 +485,7 @@ def test_run_shows_the_page_and_its_buttons_work_without_the_overlay(without_ove
     without_overlay.steps = [on_the_page]
     assert run._run(_command("--port", "0")) == 0
     first, address = seen["printed"].splitlines()[:2]
-    assert "Ctrl+C" in first and "Settings" not in first and "Shut down" not in first
+    assert first.endswith("Ctrl+C, or Shut down on the page's Controls, stops it.") and "Settings" not in first
     assert address.startswith("The plugins are at http://127.0.0.1:")
     assert without_overlay.calls == ["handle", "ignore"]
 
@@ -624,3 +624,108 @@ def test_a_port_out_of_range_is_one_line_and_starts_nothing(without_overlay, mon
     lines = printed.err.strip().splitlines()
     assert len(lines) == 1 and port in lines[0] and "65535" in lines[0] and "Traceback" not in printed.err
     assert not starts and "Running with" not in printed.out
+
+
+# LeafPeek's own controls on the page (the web controls item, step 4). What opens a place is a stand-in, and the pictures are none or
+# the test's own.
+
+@pytest.fixture
+def controls(monkeypatch):
+    from leafpeek.host import own_controls
+
+    monkeypatch.setattr(own_controls.desktop, "open", lambda *_: pytest.fail("a place was opened"))
+    return own_controls.OwnControls("leafpeek run")
+
+
+SHUT_DOWN = {"type": "control", "do": "shut_down"}
+
+
+@pytest.fixture
+def ending(monkeypatch, controls):
+    """What `stopping` was each time the host was stopped."""
+    seen, real_stop = [], run.Host.stop
+    monkeypatch.setattr(run.Host, "stop", lambda self: seen.append(controls.stopping) or real_stop(self))
+    return seen
+
+
+def test_shut_down_on_the_page_ends_play(without_overlay, controls, ending):
+    """Criteria 10 and 11: no stop is asked of the system, and the host stops once, after `stopping` is set."""
+    after = []
+    without_overlay.steps = [lambda: None, lambda: controls.ask(SHUT_DOWN, True), lambda: after.append("a step after the shutdown")]
+    assert run.play(overlay=False, controls=controls) == 0
+    assert ending == [True] and after == [] and without_overlay.calls == ["handle", "ignore"]
+
+
+def test_a_stop_request_sets_stopping_before_the_host_stops(without_overlay, controls, ending):
+    """Criterion 11, Ctrl+C."""
+    assert run.play(overlay=False, controls=controls) == 0
+    assert ending == [True]
+
+
+@pytest.mark.parametrize("by", ["page", "window"])
+def test_with_the_overlay_either_shut_down_ends_play(without_overlay, monkeypatch, controls, ending, by):
+    """Criteria 10 and 11."""
+    from test_settings_window_tools import last_button, press
+
+    class Overlay:
+        def __init__(self, shapes):
+            self.shapes = shapes
+
+        measure = staticmethod(estimate)
+
+        def pointer(self):
+            return None
+
+        def run(self, until):
+            assert not until()
+            if by == "page":
+                controls.ask(SHUT_DOWN, True)
+            else:
+                press(self.shapes(), "Settings")
+                last_button(self.shapes()).press()
+                last_button(self.shapes()).press()
+            assert until()
+
+    monkeypatch.setattr(run, "Overlay", Overlay)
+    assert run.play(controls=controls) == 0
+    assert ending == [True]
+
+
+def test_a_capture_asked_on_the_page_is_taken_by_the_loop(without_overlay, monkeypatch, controls):
+    from leafpeek.frames import keeping
+
+    notes = []
+    monkeypatch.setattr(Clips, "capture", lambda self, note=None: notes.append(note))
+    seen = []
+    without_overlay.steps = [lambda: controls.ask({"type": "control", "do": "capture", "delay": 0}, True), lambda: seen.append(list(notes))]
+    assert run.play(overlay=False, controls=controls) == 0
+    assert seen == [[keeping.PAGE_CAPTURE_NOTE]]
+
+
+def test_the_command_s_page_shuts_it_down_and_answers_until_the_host_has_stopped(without_overlay, monkeypatch, capsys):
+    """Criteria 10 and 11 through the command and its real server."""
+    from leafpeek.host import own_controls
+
+    monkeypatch.setattr(own_controls.desktop, "open", lambda *_: pytest.fail("a place was opened"))
+    seen, real_stop, port = [], run.Host.stop, []
+
+    def controls():
+        return json.loads(_ask(port[0], "/view")[1])["controls"]
+
+    def stop(self):
+        seen.append(controls()["stopping"])  # the server still answers while the host stops
+        real_stop(self)
+
+    def on_the_page():
+        port.append(_port(capsys.readouterr().out))
+        own = f"http://127.0.0.1:{port[0]}"
+        before = controls()
+        assert before["here"] and before["started_with"] == "leafpeek run" and "capture" in before["can"] and not before["stopping"]
+        assert _ask(port[0], "/send", json.dumps(SHUT_DOWN).encode())[0] == 403  # with no Origin
+        assert not controls()["stopping"]
+        assert _ask(port[0], "/send", json.dumps(SHUT_DOWN).encode(), Origin=own)[0] == 204
+
+    monkeypatch.setattr(run.Host, "stop", stop)
+    without_overlay.steps = [on_the_page, lambda: pytest.fail("the loop went on")]
+    assert run._run(_command("--port", "0")) == 0
+    assert seen == [True]
