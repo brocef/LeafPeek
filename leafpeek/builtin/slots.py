@@ -49,8 +49,8 @@ HAND_BODY = 4
 # The colours the hand's pictures put beside a pixel of HAND: its outline's black, its white, and its creams and shades. In every
 # form recorded (pointer.FOLDER, tests/test_shop_in_stock_rows.py) no pixel of HAND touches any other colour, nor a see-through
 # pixel. An item's picture can have HAND's colours beside its own: the Auto HP and Auto MP Potion Skills' light cyan is HAND[0],
-# 20 pixels of it in the place after their count's "1", each beside the picture's yellows. So in the game's own pictures a pixel
-# of HAND counts as the hand only with these colours on its four sides (13 of those 20 do). Work item
+# 20 pixels of it in the place after their count's "1", some beside the picture's stronger blues. So in the game's own pictures a
+# pixel of HAND counts as the hand only with these colours on its four sides (13 of those 20 do). Work item
 # 2026-12-21-player-shops-on-windows-in-stock-rows-of-auto-hp-and-auto-mp-potion-skill-are-not-read-at-2560-1440-though.
 BESIDE_HAND = np.concatenate([HAND, HAND_SHADES, np.array([(0, 0, 0), (255, 255, 255)], np.uint8)])
 
@@ -66,6 +66,19 @@ BRIGHT, DARK = 150, 60  # a count's digits are at least 197 bright there (the da
 # A pixel this near one of HAND's colours counts as the hand. Less than the search's NEAR_HAND_PICTURE (24, `pointer`), which
 # compares a whole shape: here each pixel is judged alone, and within 24 lie a shop slot's background (FRAME) and two of FILL's rows.
 NEAR_HAND = 12
+# The same icons in a browser's pictures, where a neighbour's colour is only near: 20 to 25 pixels of the place after their "1" are
+# near the hand's colours. No colour of the hand, nor what the blur makes of it, has more than 58 more blue than red, while the
+# icons' blues beside their light cyan have up to 131 (at least 115 in a lined-up picture). So an area of hand-coloured pixels that
+# touches a pixel with more than TOO_BLUE is the item's own; a hand's are kept from the picture by its black outline. When fewer than
+# HAND_LEFT others remain, no hand is there: the icons leave 6 at most, and the hand 11 or more wherever HIDES of its pixels fall in the
+# place, over these icons and over harder pictures of their colours. Otherwise every pixel counts, as for any other item. Only
+# the place beside a count is judged so (`beside_count`): over a whole slot (`in_plain_view`), a patch of the hand's colours with no
+# outline, on an item with such a blue, would pass for the item's own (tests/test_inventory.py). In a picture from Windows that
+# begins both a row and a column off, which no share has shown, the blur can weaken the icons' blues below TOO_BLUE, and some of
+# their counts stay unread; a limit low enough for them (64) lost a place where the hand was. Measured on pictures made as Chrome
+# sends them (tests/chrome_like.py): no real one of these icons is known. Work item
+# 2026-12-21-player-shops-from-a-browser-read-a-count-whose-picture-has-the-pointer-s-lightest-cream-beside-it-as-the.
+TOO_BLUE, HAND_LEFT = 80, 8
 TINTED, PLACE, MIN_TINTED = 5, 8, 2  # FILL's rows from 5 on are clearly tinted; 2 such pixels anywhere in a digit's place (8 columns) show a digit (the Mac)
 EXACT_SHOWN = 3  # a digit beside the hand (the Mac): at least this many of its pixels show, all exactly right
 SHOWN_SHARE = 0.8  # a digit beside the hand (a browser): this share of its pixels left showing right
@@ -181,17 +194,23 @@ def hand_pixels(area: np.ndarray) -> int:
     return int((area[:, :, None] == HAND).all(-1).any(-1).sum())
 
 
-def hand_hides(area: np.ndarray) -> bool:
+def hand_hides(area: np.ndarray, beside_count: bool = False) -> bool:
     """Whether the pointer's hand may be here, hiding a digit or an item: `HIDES` or more pixels of its colours, `HAND_BODY` of them of its first
     four (`HAND[:4]`). Some item pictures have the fourth, (204, 187, 153), so a picture can pass too; that only leaves its count
     unread, never wrong. Where the real hand decides a count on the Mac's recordings it has 21 or more. In the game's own pictures only
     pixels with `BESIDE_HAND`'s colours on their four sides count (`_hand_like`); in a browser's, whose blur mixes the hand's outline into
-    its creams, every pixel near its colours does."""
+    its creams, every pixel near its colours does. `beside_count`: the area is the place after a count's last digit; there, in a browser's
+    picture, pixels that are nearly all an item's own light cyan are not the hand (`_beside_blue`)."""
     if from_browser():
         if hand_pixels(area) < HIDES:
             return False
-        area = snapped(area, [tuple(c) for c in HAND.tolist()], NEAR_HAND)
-        return int((area[:, :, None] == HAND[:4]).all(-1).any(-1).sum()) >= HAND_BODY
+        near = snapped(area, [tuple(c) for c in HAND.tolist()], NEAR_HAND)
+        if int((near[:, :, None] == HAND[:4]).all(-1).any(-1).sum()) < HAND_BODY:
+            return False
+        if not beside_count:
+            return True
+        like = (near[:, :, None] == HAND).all(-1).any(-1)
+        return int((like & ~_beside_blue(area, like)).sum()) >= HAND_LEFT
     like = _hand_like(area)
     if int(like.sum()) < HIDES:
         return False
@@ -204,6 +223,15 @@ def _hand_like(area: np.ndarray) -> np.ndarray:
     hand = (area[:, :, None] == HAND).all(-1).any(-1)
     fits = np.pad((area[:, :, None] == BESIDE_HAND).all(-1).any(-1), 1, constant_values=True)
     return hand & fits[:-2, 1:-1] & fits[2:, 1:-1] & fits[1:-1, :-2] & fits[1:-1, 2:]
+
+
+def _beside_blue(area: np.ndarray, like: np.ndarray) -> np.ndarray:
+    """In a browser's picture, which of the pixels `like` belong to an area of them, joined side to side, that touches a blue no hand
+    has: a pixel that is not dark, with more than TOO_BLUE more blue than red."""
+    blue = (area[..., 0].astype(np.int16) - area[..., 2] > TOO_BLUE) & (brightness(area) >= DARK)
+    areas = cv2.connectedComponents(like.astype(np.uint8), connectivity=4)[1]
+    beside = cv2.dilate(blue.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))).astype(bool)
+    return like & np.isin(areas, areas[like & beside])
 
 
 def in_plain_view(window: np.ndarray, x: int, y: int, frame: tuple[int, int, int], left: bool = True) -> bool:
@@ -253,7 +281,7 @@ def count(slot: np.ndarray, left: int = 0, cooldown: bool = False, hand: np.ndar
                 hidden = hand_pixels(after) > 0 or _cut_off(slot, pen) or from_browser() and _over_band(after) or \
                     hand is not None and bool(hand[DIGITS_TOP - 1:DIGITS_TOP + 10, pen:pen + PLACE].any())
             else:  # the hand found by its pictures first; the colour checks after it catch covers that are no known form
-                hidden = (hand is not None and bool(hand[DIGITS_TOP - 1:DIGITS_TOP + 10, pen:pen + PLACE].any())) or hand_hides(after) \
+                hidden = (hand is not None and bool(hand[DIGITS_TOP - 1:DIGITS_TOP + 10, pen:pen + PLACE].any())) or hand_hides(after, beside_count=True) \
                     or _partly_hidden(slot, pen)
             return int(text) if text and not hidden else None
 
