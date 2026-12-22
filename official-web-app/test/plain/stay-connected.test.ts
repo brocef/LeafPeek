@@ -1,6 +1,6 @@
 // What keeps a page's WebSocket open, and when it gives the page up (the spec's section 5, "The page's script"), with a clock that the
 // test moves and made-up answers. The browser tests show the same in a real page.
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { stayConnected } from "../../app/stay-connected.ts";
 
 /** A made-up WebSocket of a browser. */
@@ -18,7 +18,7 @@ class Socket {
 
 let renewal: () => Promise<{ status: number }>;
 const leave = vi.fn();
-const renew = vi.fn((_path: string, _options: { method: string }) => renewal());
+const renew = vi.fn((_path: string, _options: { method: string; signal: AbortSignal }) => renewal());
 const settled = () => vi.advanceTimersByTimeAsync(0);
 let stop: () => void;
 
@@ -90,6 +90,24 @@ it.each([
   await vi.advanceTimersByTimeAsync(1000);
   await expectTryAfter(2);
   expect(Socket.all).toHaveLength(1);
+  expect(leave).not.toHaveBeenCalled();
+});
+
+it("gives up a renewal that has no answer after 30 seconds, and tries again", async () => {
+  // The test's clock does not move the browser's own AbortSignal.timeout, so this one is made of a timer that it does move.
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((milliseconds) => {
+    const end = new AbortController();
+    setTimeout(() => end.abort(new DOMException("too late", "TimeoutError")), milliseconds);
+    return end.signal;
+  });
+  onTestFinished(() => timeout.mockRestore());
+  renewal = () => new Promise((_, reject) => {
+    const { signal } = renew.mock.lastCall![1];
+    signal.addEventListener("abort", () => reject(signal.reason));
+  });
+  Socket.all[0]!.onclose!({ code: 1006 });
+  await expectTryAfter(1); // this one has no answer
+  await expectTryAfter(30 + 2); // the limit, and then the wait before the next try
   expect(leave).not.toHaveBeenCalled();
 });
 

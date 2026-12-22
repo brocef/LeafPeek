@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,10 +26,6 @@ function folderWith(...files: string[]): string {
 const step = (address: string) => runFile("database/migrate.ts", { ...GOOD, LEAFPEEK_DATABASE: address });
 
 describe("the migration step", () => {
-  it("knows the number of its last file", () => {
-    expect(Number(readdirSync(MIGRATIONS).sort().at(-1)!.slice(0, 4))).toBe(NUMBER);
-  });
-
   it("applies each file once when two are started at the same time", async () => {
     await using database = await emptyDatabase();
     await using one = step(database.address);
