@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+title: 'Windows: the overlay falls behind the game, or stays above another window,
+  when something covers the game'
+stage: request
+priority: high
+parent: leafpeek.work/2026-12-01-milestone-6-windows
