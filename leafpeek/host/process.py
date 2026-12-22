@@ -3,7 +3,8 @@
 Every message, both ways, is 4 bytes with the length of the rest (big-endian), 1 byte for its kind, then its content. In: `P` a PNG picture, `R` the last picture again, `M` a display message
 as JSON (or one with an `ask` number, to be answered), `S` Start, which ends the checking (`--checking`), `G` a request for a plugin's page,
 `B` what the share page says about the player's browser. Out: `V` the view as JSON, `G` a page, `D` the
-answer to a message with an `ask`, `E` a problem and the kind it is about. It opens no port.
+answer to a message with an `ask`, `E` a problem and the kind it is about. With `--less` also, in: `H` what changed in the picture since
+the last one (leafpeek.frames.parts), and out: `W` what it asks for (leafpeek.engine.asking). It opens no port.
 
 It stops, giving its plugins their time to save, when its input closes or when asked to stop (SIGINT or SIGTERM on POSIX; Ctrl+C
 or Ctrl+Break on Windows, where a program started in a console process group of its own is sent Ctrl+Break), and by itself
@@ -30,7 +31,9 @@ from typing import Any, BinaryIO
 import numpy as np
 
 from leafpeek import look, platform
+from leafpeek.engine.asking import Asking
 from leafpeek.engine.inputs import PushInput, system_of
+from leafpeek.frames import parts
 from leafpeek.host import early, logs
 from leafpeek.host.host import PANEL, Host
 from leafpeek.host.settings import core_setting
@@ -161,13 +164,17 @@ def message(kind: bytes, content: bytes) -> bytes:
 
 
 class Process:
-    def __init__(self, host: Host, frames: PushInput, out: BinaryIO) -> None:
-        self.host, self.frames, self._out = host, frames, out
+    def __init__(self, host: Host, frames: PushInput, out: BinaryIO, asking: Asking | None = None) -> None:
+        """`asking`, the same as the host's, is for a program that sends only what changed (`--less`): it can then send `H`, and is told in `W`
+        what is needed."""
+        self.host, self.frames, self._out, self.asking = host, frames, out, asking
+        self._held = parts.Held()  # what the next `H` builds on
         self._lock = threading.Lock()  # one message is written at a time
         self._handling = threading.Lock()  # held while a message is handled
         self._ended = threading.Event()  # the main thread stops waiting: the input closed or broke, nobody reads, or asked to stop
         self._stopping = threading.Event()  # nothing more is handled; errors met after this are dropped
-        self._last: np.ndarray | None = None  # the pixels of the last `P`, if it was taken: what `R` repeats
+        # The last `P` or `H`, if it was taken: its pixels, and how an `H`'s were made. It is what `R` repeats.
+        self._last: tuple[np.ndarray, parts.Parts | None] | None = None
         self.reader_gone = False
         self.signalled = False
         self.code = 0  # 2 when what came in is broken or an answer could not be written
@@ -196,14 +203,22 @@ class Process:
         if kind == b"P":
             self._last = None  # when this one is refused, an older picture is not the one its sender would mean by "again"
             try:
-                self._last = self.frames.submit(content)
+                self._full_picture(content)
             except ValueError as error:
+                self._refuse(kind, error)
+        elif kind == b"H" and self.asking is not None:
+            self._last = None
+            try:
+                self._difference(content, self.asking)
+            except parts.Refused as error:
+                self._held.empty()  # also when it was the head that was wrong
+                self.asking.refused("H", self.frames.now())
                 self._refuse(kind, error)
         elif kind == b"R":
             if content or self._last is None:
                 self._refuse(kind, Refused("it must be empty" if content else "there is no picture to repeat: none was sent, or the last one was refused"))
             else:
-                self.frames.submit(self._last, again=True)
+                self.frames.submit(self._last[0], again=True, parts=self._last[1])
         elif kind == b"M":
             try:
                 self._display_message(parse(content))
@@ -236,6 +251,31 @@ class Process:
                 self.write(b"G", {"id": None, "plugin": None, "problem": "the id or the plugin's name cannot be sent back"})
         else:
             raise Broken(f"a message of the unknown kind {kind!r}")
+
+    def _full_picture(self, content: bytes) -> None:
+        if self.asking is None:
+            self._last = self.frames.submit(content), None
+            return
+        self._held.empty()
+        with self.asking.still():
+            try:
+                pixels = self.frames.submit(content)
+            except ValueError:
+                self.asking.refused("P", self.frames.now())
+                raise
+            self.asking.taken("P", (pixels.shape[1], pixels.shape[0]))
+        self._held.full(pixels)
+        self._last = pixels, None
+
+    def _difference(self, content: bytes, asking: Asking) -> None:
+        """What changed since the last picture: the engine gets the picture it makes."""
+        head, png, _ = parts.Head.read(content)
+        places = None if head.places is None else asking.named(head.places)
+        pixels, made = self._held.take(head, png, places, asking.scale)
+        with asking.still():
+            self.frames.submit(pixels, parts=made)
+            asking.taken("first" if head.on is None else "whole" if places is None else "part")
+        self._last = pixels, made
 
     def _page(self, plugin: Any) -> str:
         """The plugin's page. Whatever goes wrong while it is found or read may not end the process. It is a warning, for the operator, once
@@ -298,6 +338,12 @@ class Process:
         ask = getattr(error, "ask", None)
         self.write(b"E", {"problem": _cut(str(error)), "about": kind.decode()} | ({} if ask is None else {"ask": ask}))
 
+    def ask(self) -> None:
+        """Writes what is asked for (`W`), when that has changed."""
+        found = None if self.asking is None else self.asking.current(self.frames.now())
+        if found is not None:
+            self.write(b"W", found)
+
     def views(self) -> None:
         """Writes the view whenever it changes, and at least every KEEP_ALIVE seconds, until the process ends. A write that fails
         means nobody reads any more (on Windows an OSError with errno EINVAL, not a broken pipe): the process then ends without
@@ -306,14 +352,15 @@ class Process:
         while not self._ended.wait(INTERVAL):
             view = json.dumps(self.host.view(), allow_nan=False)
             now = time.monotonic()
-            if view != last or now - written >= KEEP_ALIVE:
-                try:
+            try:
+                self.ask()
+                if view != last or now - written >= KEEP_ALIVE:
                     self._write(message(b"V", view.encode()))
-                except OSError:
-                    self.reader_gone = True
-                    self._ended.set()
-                    return
-                last, written = view, now
+                    last, written = view, now
+            except OSError:
+                self.reader_gone = True
+                self._ended.set()
+                return
 
     def stop_asked(self) -> None:
         """For every way the system asks this program to stop. It runs as a signal handler, on the main thread in the middle of
@@ -345,6 +392,11 @@ class Process:
     def run(self, source: BinaryIO) -> int:
         views = threading.Thread(target=self.views, name="leafpeek views", daemon=True)
         reader = threading.Thread(target=self.read, args=(source,), name="leafpeek input", daemon=True)
+        try:
+            self.ask()  # before any picture is read
+        except OSError:  # nobody reads
+            self.reader_gone = True
+            self._ended.set()
         views.start()
         reader.start()
         try:
@@ -368,6 +420,7 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--plugins", action="append", default=[], help="a folder with more plugins (may be given more than once)")
     parser.add_argument("--browser", action="store_true", help="the pictures come through a browser's screen sharing, whose colours are near but not exact")
     parser.add_argument("--checking", action="store_true", help="read the pictures and start no plugin until the message `S` comes")
+    parser.add_argument("--less", action="store_true", help="take pictures that hold only what changed (`H`), and say what is needed (`W`)")
     for name, flag, what in (("log_file_kb", "--log-file-kb", "kilobytes a log may grow to before a new file is begun"),
                              ("log_files_kept", "--log-files-kept", "older parts kept for each log")):
         setting = core_setting(name)
@@ -414,10 +467,10 @@ def _run(args: argparse.Namespace) -> int:
     logging.basicConfig(level=logging.WARNING, handlers=[logs.ToStandardError()])
     early.hold(echo=False)  # kept for the core's log; the logging set up above already prints each line on standard error
     logs.catch_uncaught()
-    frames = PushInput()
+    frames, asking = PushInput(), Asking() if args.less else None
     host = Host(frames, Path(args.folder), args.plugins, args.browser, log_file_kb=args.log_file_kb, log_files_kept=args.log_files_kept,
-                checking=args.checking, hide_computer=True)
-    process = Process(host, frames, out)
+                checking=args.checking, hide_computer=True, asking=asking)
+    process = Process(host, frames, out, asking)
     stops = platform.stop_requests()
     stops.handle(process.stop_asked)  # like closing the input: plugins get their time to save
     host.start()
