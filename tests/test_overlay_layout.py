@@ -745,6 +745,45 @@ def test_dragged_items_stay_where_they_were_put_and_are_dimmed_over_a_keep_out()
     assert met.rect.x == 8 and met.rect.y == 142 and met.dimmed  # the description dims a card, never moves it
 
 
+def _below(bottom, scale=1, cards=None, minimap_right=172, held_right=None, **more):
+    """The cards, the dock and the notices with a minimap at the top left, `minimap_right` wide, that ends at `bottom`, both in
+    interface pixels. `held_right` is the width still held of a wider one."""
+    sizes, picture = Sizes(scale, 1), (PICTURE[0] * scale, PICTURE[1] * scale)
+    minimap = Rect(0, 0, (held_right or minimap_right) * scale, bottom * scale)
+    keep = keep_out({}, sizes, picture, {"minimap": [Rect(0, 0, 560 * scale, 66 * scale)]}, minimap_right * scale, minimap)
+    cards = [_box("a", 100 * scale, 200 * scale)] if cards is None else cards
+    given = {"dock_dragged": None, "notices": None, **more}
+    return Layout().place(picture, keep, sizes, (300 * scale, 26 * scale), given["dock_dragged"], minimap_right * scale, given["notices"],
+                          cards, None, 0)
+
+
+@pytest.mark.parametrize("scale", [1, 2])
+@pytest.mark.parametrize("bottom, top", [(20, 142), (130, 142), (142, 154), (226, 238)])
+def test_the_first_column_starts_12_below_a_minimap_that_reaches_it(bottom, top, scale):
+    placed = _below(bottom, scale).cards["a"]
+    assert (placed.rect.x, placed.rect.y) == (8 * scale, top * scale) and not placed.dimmed
+
+
+def test_a_second_column_starts_below_the_minimap_only_when_it_crosses_it():
+    cards = [_box("a", 300), _box("b", 300)]  # b does not fit below a
+    beside = _below(226, cards=cards).cards["b"].rect  # its column begins at 216
+    under = _below(226, cards=cards, minimap_right=260).cards["b"].rect
+    assert (beside.x, beside.y) == (216, 142) and (under.x, under.y) == (216, 238)
+
+
+def test_a_card_dragged_onto_the_map_s_picture_is_not_dimmed_but_one_over_the_title_is():
+    placed = _below(226, cards=[_box("picture", 100, dragged=(20, 80)), _box("title", 100, dragged=(20, 40))]).cards
+    assert placed["picture"].rect == Rect(20, 80, 200, 100) and not placed["picture"].dimmed and placed["title"].dimmed
+
+
+def test_the_dock_stays_beside_the_minimap_s_edge_now_while_a_wider_one_is_held():
+    """The cards keep clear of the wider one for a minute; the dock and the notices follow the edge at once, as they always did."""
+    placed = _below(226, held_right=400, notices=(250, 60))
+    assert placed.dock.rect.x == 182 and not placed.dock.dimmed and placed.notices.rect == Rect(182, 36, 250, 60)
+    under = _below(226, notices=(250, 60), dock_dragged=(0, 90)).notices.rect  # they follow the dragged dock, but never over the minimap
+    assert not under.meets(Rect(0, 0, 172, 226))
+
+
 def clear_of_everything(placed, keep):
     """Every card drawn at full strength meets no keep-out area that moves things, and no other item."""
     items = [placed.dock.rect, *([placed.notices.rect] if placed.notices else []), *(p.rect for p in placed.cards.values())]

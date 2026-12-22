@@ -29,11 +29,12 @@ SETTLE = 0.5  # an area moves things only once it has been in the view this long
 HOLD = 3.0
 RISE = 60.0  # the cards move up again only once no minimap has reached as far down as the held one for this long
 SAME = 2  # a rectangle that moved by this many pixels or fewer is the same area
+MINIMAP_PICTURE = "minimap_picture"  # the whole open minimap, in what is kept clear
 DESCRIPTIONS = "descriptions"  # the reader of the description under the mouse: the only area that dims rather than moves things
 
 # Places and counts, in interface pixels (u) unless said
 DOCK_Y, DOCK_FALLBACK_X, DOCK_AFTER_MINIMAP = 6, 182, 10
-COLUMN_X, COLUMN_TOP, CHAT = 8, 142, 150  # the cards' first column; the top is under the minimap (assumed); the chat box allowance
+COLUMN_X, COLUMN_TOP, CHAT = 8, 142, 150  # the cards' first column, lower under a taller minimap; the chat box allowance
 CHAT_WIDTH = 500  # the mockups' chat box reaches this far from the left: a column right of it runs down to the band
 BAND_MARGIN, BAND_UNFOUND = 24, 55  # above the status bar; the band's height from the picture's bottom when it is not found
 AREA_MARGIN = 4  # every read area is kept clear by this much on each side
@@ -228,6 +229,7 @@ class KeepOut:
     rect: Rect
     name: str
     dims: bool = False  # only dims what meets it (the description under the mouse); every other area moves things
+    dims_dragged: bool = True  # whether it dims what the player dragged onto it; the map's picture does not, since it is not read
 
 
 def band_top(view: Mapping[str, Any], sizes: Sizes, picture: tuple[float, float]) -> float:
@@ -239,9 +241,10 @@ def band_top(view: Mapping[str, Any], sizes: Sizes, picture: tuple[float, float]
 
 
 def keep_out(view: Mapping[str, Any], sizes: Sizes, picture: tuple[float, float], areas: Mapping[str, Sequence[Rect]],
-             minimap_right: float | None) -> list[KeepOut]:
+             minimap_right: float | None, minimap_picture: Rect | None = None) -> list[KeepOut]:
     """What the overlay keeps clear: the status bar's band across the whole width, and every area (as steadied), grown by 4 u,
-    the minimap's cut at its right edge."""
+    the minimap's cut at its right edge. `minimap_picture` is the whole open minimap (`MinimapPicture`), whose lower part no area
+    covers."""
     top = band_top(view, sizes, picture)
     found = [KeepOut(Rect(0, top, picture[0], max(picture[1] - top, 0)), "status_bar")]
     for name, rects in areas.items():
@@ -249,6 +252,8 @@ def keep_out(view: Mapping[str, Any], sizes: Sizes, picture: tuple[float, float]
             if name == "minimap" and minimap_right is not None and rect.x < minimap_right < rect.right:
                 rect = replace(rect, width=minimap_right - rect.x)
             found.append(KeepOut(rect.grown(sizes.margin), name, name == DESCRIPTIONS))
+    if minimap_picture is not None:
+        found.append(KeepOut(minimap_picture.grown(sizes.margin), MINIMAP_PICTURE, dims_dragged=False))
     return found
 
 
@@ -1283,7 +1288,11 @@ class Layout:
         u = sizes.u
         blocking = [k.rect for k in keep if not k.dims]
         dims_only = [k.rect for k in keep if k.dims]
-        every = [k.rect for k in keep]
+        every = [k.rect for k in keep if k.dims_dragged]
+        # The minimap's picture is held as wide as it was for up to a minute, for the cards. The dock and the notices follow the edge
+        # it has now, so for them it ends there.
+        beside = [replace(k.rect, width=max(0, min(k.rect.width, minimap_right + sizes.margin - k.rect.x)))
+                  if k.name == MINIMAP_PICTURE and minimap_right is not None else k.rect for k in keep if not k.dims]
         taken: list[Rect] = []
         band = band_of(keep, picture)
         # A card that is missing from this picture, or that the player dragged, is not placed here: when it comes back, nothing
@@ -1329,7 +1338,7 @@ class Layout:
             # 2. the dock
             first = (minimap_right + DOCK_AFTER_MINIMAP * u) if minimap_right is not None else DOCK_FALLBACK_X * u
             dock_rect = Rect(first, DOCK_Y * u, *dock)
-            while (hit := _first(dock_rect, blocking + taken)) is not None:
+            while (hit := _first(dock_rect, beside + taken)) is not None:
                 dock_rect = replace(dock_rect, x=hit.right + sizes.dock_gap)
             if dock_rect.right > picture[0]:
                 dock_rect, dock_dim = Rect(first, DOCK_Y * u, *dock), True
@@ -1340,7 +1349,7 @@ class Layout:
         notices_placed = None
         if notices is not None:
             first = Rect(dock_rect.x, dock_rect.bottom + sizes.notice_gap, *notices)
-            rect = self._free(first, blocking + taken + ([window] if window is not None else []), picture, band, sizes.gap)
+            rect = self._free(first, beside + taken + ([window] if window is not None else []), picture, band, sizes.gap)
             notices_placed = Placed(inside(first, picture), True) if rect is None else Placed(inside(rect, picture), dimmed_by(rect, False))
             taken.append(notices_placed.rect)
 
