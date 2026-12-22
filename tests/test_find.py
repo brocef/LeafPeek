@@ -64,3 +64,18 @@ def test_more_than_most_candidates_give_no_place(monkeypatch):
 
 def test_no_candidate_at_all_gives_no_place():
     assert Finder(TEMPLATE).near(np.zeros((60, 80, 3), np.uint8) + 250, 400) == []
+
+
+def test_the_near_search_makes_no_view_that_32_bit_numpy_refuses(monkeypatch):
+    # In a browser's WebAssembly, memory is counted in 32 bits: NumPy there refuses a view of 2 GB or more in name, also one that takes no
+    # memory, such as every window of a large picture at once.
+    def refusing(*args, real=np.lib.stride_tricks.sliding_window_view, **kwargs):
+        view = real(*args, **kwargs)
+        if view.size * view.itemsize >= 2 ** 31:
+            raise ValueError("array is too big")
+        return view
+    monkeypatch.setattr(np.lib.stride_tricks, "sliding_window_view", refusing)
+    template = np.random.default_rng(4).integers(0, 255, (18, 60, 3), np.uint8)
+    pixels = np.full((1440, 2560, 3), 90, np.uint8)
+    pixels[700:718, 1000:1060] = np.clip(template.astype(int) + 3, 0, 255)
+    assert Finder(template).near(pixels, 400) == [(1000, 700)]

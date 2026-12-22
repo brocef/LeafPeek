@@ -406,10 +406,10 @@ def test_near_sums_few_places_in_full(monkeypatch):
             pasted(pixels, damaged, x, y)
     places, sums = [], find._sums
 
-    def counted(windows, template, only, tops, lefts):
-        if template.shape == finder._bgr.shape:
+    def counted(pixels, template, only, tops, lefts, every=(1, 1)):
+        if every == (1, 1):
             places.append(len(tops))
-        return sums(windows, template, only, tops, lefts)
+        return sums(pixels, template, only, tops, lefts, every)
 
     monkeypatch.setattr(find, "_sums", counted)
     assert finder.near(pixels, inventory.NEAR_TITLE) == near_as_before(finder, pixels, inventory.NEAR_TITLE) == []

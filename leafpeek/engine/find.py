@@ -111,22 +111,26 @@ class Finder:
         # the pixels first (`SAMPLE`): its sum is at most the whole sum, so a place whose sample already scores at or over the limit
         # would score so in full too. Whole numbers are exact in any order, so the sums, and the scores, are those of one place at a time.
         count = self._only.sum() * 3
-        windows = np.lib.stride_tricks.sliding_window_view(pixels, (height, width), axis=(0, 1))  # each place: colour, row, column
         template, only = self._bgr.astype(np.int32), self._only[..., None]
-        step = np.s_[::SAMPLE[0], ::SAMPLE[1]]
-        kept = _sums(windows[:, :, :, step[0], step[1]], template[step], only[step], tops, lefts) / count < limit
+        kept = _sums(pixels, template, only, tops, lefts, SAMPLE) / count < limit
         tops, lefts = tops[kept], lefts[kept]
-        scores = [float(total) / count for total in _sums(windows, template, only, tops, lefts).tolist()]
+        scores = [float(total) / count for total in _sums(pixels, template, only, tops, lefts).tolist()]
         near = [(score, int(x), int(y)) for score, y, x in zip(scores, tops, lefts) if score < limit]
         return [min(near)[1:]] if near else []
 
 
-def _sums(windows: np.ndarray, template: np.ndarray, only: np.ndarray, tops: np.ndarray, lefts: np.ndarray) -> np.ndarray:
+def _sums(pixels: np.ndarray, template: np.ndarray, only: np.ndarray, tops: np.ndarray, lefts: np.ndarray,
+          every: tuple[int, int] = (1, 1)) -> np.ndarray:
     """Each place's sum of squared differences from the template (rows, columns, colour, as 32-bit whole numbers), over the pixels
-    that count (`only`, with a last axis of 1). `windows` is the picture's window at each place, as `sliding_window_view` gives it."""
+    that count (`only`, with a last axis of 1), or over those of every so many rows and columns. The places' pixels are taken by their
+    numbers, row by row, and not through a view of every window of the picture: that view takes no memory, but in name it is over 2 GB on
+    a large picture, which NumPy refuses where memory is counted in 32 bits, as in a browser's WebAssembly."""
+    step = np.s_[::every[0], ::every[1]]
+    across = pixels.shape[1]
+    within = (np.arange(template.shape[0])[:, None] * across + np.arange(template.shape[1]))[step]  # from a place's first pixel to each of its others
+    template, only, firsts, pixels = template[step], only[step], tops * across + lefts, pixels.reshape(-1, 3)
     sums = np.zeros(len(tops), np.int64)
     for start in range(0, len(tops), CHUNK):
-        places = np.s_[start:start + CHUNK]
-        patches = windows[tops[places], lefts[places]].transpose(0, 2, 3, 1).astype(np.int32)
-        sums[places] = (((patches - template) ** 2) * only).sum(axis=(1, 2, 3), dtype=np.int64)
+        patches = pixels.take(firsts[start:start + CHUNK, None, None] + within, axis=0).astype(np.int32)
+        sums[start:start + CHUNK] = (((patches - template) ** 2) * only).sum(axis=(1, 2, 3), dtype=np.int64)
     return sums
