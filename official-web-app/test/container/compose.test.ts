@@ -1,0 +1,172 @@
+// The image, Compose and the proxy (the spec's criteria 30, 31, 33 and 34); update.test.ts looks into the image.
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { nothing } from "../discord.ts";
+import { Program } from "../program.ts";
+import type { Page } from "../session.ts";
+import { App, docker, LOGS, readme, REPOSITORY, UP } from "./app.ts";
+
+let app: App;
+beforeAll(async () => { app = await App.open(); });
+afterAll(() => app?.[Symbol.asyncDispose]());
+
+describe("the README", () => {
+  it("holds the two commands as they are tested here, and its warning comes before the first of them", () => {
+    const text = readme();
+    expect(text).toMatch(new RegExp(`^\\s*${UP}$`, "m"));
+    expect(text).toMatch(new RegExp(`^\\s*${LOGS}$`, "m"));
+    const warning = text.indexOf("Do not open it to the internet yet");
+    expect(warning).toBeGreaterThan(0);
+    expect(warning).toBeLessThan(text.search(/^1\. /m));
+  });
+});
+
+describe("a wrong setting", () => {
+  it.each(["LEAFPEEK_DOMAIN", "LEAFPEEK_SECRET", "LEAFPEEK_DATABASE_PASSWORD", "DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET"])(
+    "starts no container when %s is empty, and names it", async (name) => {
+      app.writeSettings({ [name]: "" });
+      const { code, output } = await app.run(UP);
+      expect(code).not.toBe(0);
+      expect(output).toContain(name);
+      expect(app.secretsIn(output)).toEqual([]);
+      expect(await docker("ps", "--all", "--quiet", "--filter", `label=com.docker.compose.project=${app.project}`)).toBe("");
+    });
+
+  it("ends the command, and the log says what to do", async () => {
+    app.writeSettings({ DISCORD_CLIENT_ID: "letters" });
+    const { code } = await app.run(UP);
+    expect(code).not.toBe(0);
+    const { output } = await app.run(LOGS);
+    expect(output).toContain("DISCORD_CLIENT_ID must be 17 to 20 digits. Copy it from your application in Discord's developer portal.");
+    expect(app.secretsIn(output)).toEqual([]);
+  });
+
+  it.each([
+    ["too weak", () => "MARKER-of-a-weak-one", "needs a password of 64 hexadecimal digits. In Docker it comes from LEAFPEEK_DATABASE_PASSWORD."],
+    ["the other secret's", () => app.settings.LEAFPEEK_SECRET!, "has the same password as LEAFPEEK_SECRET. Use two different ones."],
+  ])("a database password that is %s is refused before a database is made with it, so that a good one works afterwards", async (_, bad, sentence) => {
+    await app.compose("down --volumes");
+    app.writeSettings({ LEAFPEEK_DATABASE_PASSWORD: bad() });
+    const { code, output } = await app.run(UP);
+    expect(code).not.toBe(0);
+    const log = (await app.run(LOGS)).output;
+    expect(log).toContain(`LEAFPEEK_DATABASE ${sentence}`);
+    expect(output + log).not.toContain("MARKER");
+    expect(app.secretsIn(output + log)).toEqual([]);
+    await app.up();
+    expect(await app.knows(await app.signedIn())).toBe(true);
+  });
+});
+
+describe("with good settings", () => {
+  beforeAll(() => app.up());
+
+  it("https://localhost leads to the sign-in page, and a player can sign in", async () => {
+    const visitor = app.visitor();
+    expect(await visitor.go("/")).toMatchObject({ status: 307, to: "/sign-in" });
+    expect((await visitor.go("/sign-in")).text).toContain("Sign in with Discord");
+    expect(await app.knows(await app.signedIn())).toBe(true);
+  });
+
+  it("a WebSocket opens through the proxy, and is refused to another site and to a stranger", async () => {
+    const visitor = await app.signedIn();
+    await (await app.ask(visitor) as Page).isOpen();
+    expect(await app.ask(visitor, "https://evil.example")).toBe(403);
+    expect(await app.ask(app.visitor())).toBe(401);
+  });
+
+  it("only the proxy's ports 80 and 443 are open to the outside", async () => {
+    const { services } = JSON.parse(await docker("compose", "--env-file", app.writeSettings(), "-f", join(REPOSITORY, "official-web-app/compose.yaml"), "config", "--format", "json"));
+    const published = Object.entries<any>(services).flatMap(([name, { ports = [] }]) => ports.map((port: any) => `${name} ${port.published}:${port.target}/${port.protocol}`));
+    expect(published.sort()).toEqual(["proxy 443:443/tcp", "proxy 80:80/tcp"]);
+    for (const service of ["server", "database"]) {
+      expect(JSON.parse(await docker("inspect", "--format", "{{json .HostConfig.PortBindings}}", await app.container(service))) ?? {}).toEqual({});
+    }
+  });
+
+  it("the proxy shares one network with the server and none with the database, whose own leads nowhere", async () => {
+    const [proxy, server, database] = await Promise.all(["proxy", "server", "database"].map(async (service) =>
+      Object.keys(JSON.parse(await docker("inspect", "--format", "{{json .NetworkSettings.Networks}}", await app.container(service))))));
+    expect(proxy!.filter((name) => server!.includes(name))).toEqual([`${app.project}_front`]);
+    expect(proxy!.filter((name) => database!.includes(name))).toEqual([]);
+    expect(database).toEqual([`${app.project}_back`]);
+    expect((await docker("network", "inspect", "--format", "{{.Internal}}", `${app.project}_back`)).trim()).toBe("true");
+  });
+
+  it("the log holds nothing of a request made to fill it, nor of a player, also when the server is away", async () => {
+    await app.signedIn();
+    const visitor = app.visitor();
+    const back = app.discord.agree(await visitor.start());
+    await app.send("https://localhost/sign-in", { method: "POST", headers: { "next-action": "MARKER".repeat(10) } });
+    await app.send("https://localhost/sign-in", { method: "POST", headers: { "content-type": "multipart/form-data; boundary=MARKER" }, body: "MARKER" });
+    await app.compose("stop server");
+    expect((await app.send(`https://localhost${back}`, { headers: { cookie: [...visitor.cookies].map((pair) => pair.join("=")).join("; "), "user-agent": "MARKER" } })).status).toBe(502);
+    await app.compose("start --wait server");
+    const output = await app.compose("logs");
+    expect(output).toContain("Next.js has started");
+    expect(output).toMatch(/proxy.*"status":502|proxy.*connect: connection refused|proxy.*no such host|proxy.*"level":"error"/); // so there was a line to look at
+    expect(output).not.toMatch(/MARKER|\?code=|remote_ip/i);
+    expect(app.secretsIn(output)).toEqual([]);
+  });
+
+  it.each(["next-server", "session/main.ts"])("when %s ends, the container ends and is started again", async (name) => {
+    const container = await app.container("server");
+    const since = String(Date.now() / 1000);
+    // The image has no `ps` or `pkill`. Next.js gives itself another name than that of its file.
+    const kill = `const fs = require("fs");
+      const found = fs.readdirSync("/proc").filter((pid) => Number(pid) && Number(pid) !== process.pid && fs.readFileSync("/proc/" + pid + "/cmdline", "utf8").includes("${name}"));
+      for (const pid of found) process.kill(pid, "SIGKILL");
+      console.log(found.length);`;
+    expect((await docker("exec", container, "env", "NODE_OPTIONS=", "node", "-e", kill)).trim()).toBe("1");
+    await using events = new Program("docker", ["events", "--since", since, "--filter", `container=${container}`, "--filter", "type=container", "--format", "{{.Action}}"]);
+    await events.line(/^die$[\s\S]*^start$/m);
+    await app.compose("up -d --wait");
+    expect(await app.container("server")).toBe(container);
+    expect((await app.send("https://localhost/health")).status).toBe(200);
+  });
+
+  it("a stop takes less than 10 seconds while a sign-in waits for Discord, and an open page is told", async () => {
+    const page = await app.ask(await app.signedIn()) as Page;
+    const visitor = app.visitor();
+    const back = app.discord.agree(await visitor.start());
+    app.discord.token = nothing;
+    try {
+      const asked = app.discord.next("/api/oauth2/token");
+      const answer = app.send(`https://localhost${back}`, { headers: { cookie: [...visitor.cookies].map((pair) => pair.join("=")).join("; ") } }).then(() => undefined, () => undefined);
+      await asked;
+      const began = performance.now();
+      await app.compose("stop");
+      const took = performance.now() - began;
+      expect((await page.closed).code).toBe(1001);
+      expect(took).toBeLessThan(10_000);
+      await answer;
+      const codes = await Promise.all(["proxy", "server", "database"].map(async (service) =>
+        `${service} ${(await docker("inspect", "--format", "{{.State.ExitCode}}", await app.container(service))).trim()}`));
+      expect(codes).toEqual(["proxy 0", "server 0", "database 0"]); // none had to be ended by Docker
+    } finally {
+      app.discord.token = undefined;
+    }
+  });
+});
+
+describe("what reaches the server through the proxy", () => {
+  const forged = { "x-forwarded-for": "9.9.9.9", "x-forwarded-host": "evil.example", "x-forwarded-proto": "http", forwarded: "for=9.9.9.9", "x-real-ip": "9.9.9.9" };
+
+  it("is Caddy's own X-Forwarded-For from its fixed address, also after everything was taken down and got other addresses", async () => {
+    const TEST_MORE = app.write("headers.json", JSON.stringify({ services: { server: { command: ["node", "/test/headers.mjs"], environment: { NODE_OPTIONS: "" } } } }));
+    for (const [network, settings] of [["172.31.250", {}], ["10.213.77", { LEAFPEEK_NETWORK: "10.213.77" }]] as const) {
+      app.writeSettings(settings);
+      await app.compose("up -d --wait", { TEST_MORE });
+      for (const path of ["/", "/ws"]) {
+        const { headers, from } = await (await app.send(`https://localhost${path}`, { headers: forged })).json() as { headers: Record<string, string>; from: string };
+        expect(from).toBe(`${network}.2`);
+        expect(headers["x-forwarded-for"]).toMatch(/^[\d.]+$/);
+        expect(headers["x-forwarded-for"]).not.toBe("9.9.9.9");
+        expect(headers).toMatchObject({ "x-forwarded-host": "localhost", "x-forwarded-proto": "https", host: "localhost" });
+        expect(headers).not.toHaveProperty("forwarded");
+        expect(headers).not.toHaveProperty("x-real-ip");
+      }
+      await app.compose("down", { TEST_MORE });
+    }
+  });
+});

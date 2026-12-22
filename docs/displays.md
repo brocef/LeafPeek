@@ -2,8 +2,8 @@
 
 LeafPeek has three parts: the **core**, which reads pictures of the game; the **plugins**; and the **displays**, which show the plugins. They exchange JSON messages. Only the overlay has to run on the computer with the game, and it is optional.
 
-`leafpeek run` puts all three on the player's computer: it shows the plugins on a web page there, and draws the overlay on the game only with `--overlay`. A server can run the core and the plugins instead, from pictures that the player's browser shares, and show the plugins on a web page. This repository will contain one, the LeafPeek server (decided
-2026-12-05; see `docs/design.md` section 1); anyone can also build their own as described here. Accounts, consent, privacy and encryption are up to whoever makes the server. The pictures show other players' names and chat.
+`leafpeek run` puts all three on the player's computer: it shows the plugins on a web page there, and draws the overlay on the game only with `--overlay`. A server can run the core and the plugins instead, from pictures that the player's browser shares, and show the plugins on a web page. Anyone can
+build such a server as described here. Accounts, consent, privacy and encryption are up to whoever makes the server. The pictures show other players' names and chat.
 
 ## The host
 
@@ -176,7 +176,7 @@ its views have `item` and `icons: null`. The server then takes the `icons` messa
 
 ## On a web page
 
-**Plugin pages are going** (the plugin-architecture item, under the LeafPeek server's item): `host.page()` and plugins'
+**Plugin pages are going** (the plugin-architecture item): `host.page()` and plugins'
 `web/index.html` will be removed, and pages will draw each plugin's panel from its UI parts. New plugins should describe
 their UI with UI parts.
 
@@ -234,12 +234,12 @@ own, `web_page.serve` and `web_page.listen` raise `OSError` for such a port.
 
 ## A host in a process of its own
 
-A program that is not written in Python, such as the LeafPeek server, can run each player's host as a process of its own:
+A program that is not written in Python, such as a web server in Node, can run each player's host as a process of its own:
 
 ```bash
 leafpeek host-process players/17          # --plugins FOLDER adds plugins, as Host(plugins=...) does
 leafpeek host-process --browser players/17  # the pictures come through a browser's screen sharing
-leafpeek host-process --browser --checking players/17  # and no plugin runs until the message `S`: what a server passes
+leafpeek host-process --browser --checking players/17  # and no plugin runs until the message `S`: for a server whose players press Start
 leafpeek host-process --browser --checking --less players/17  # and the pictures may hold only what changed
 ```
 

@@ -1,0 +1,40 @@
+# The one door to the outside: the certificate, and which program gets a request.
+{
+	# HTTP/3 would need a UDP port, which compose.yaml does not open.
+	servers {
+		protocols h1 h2
+	}
+	# How long a stop waits for requests under way: a sign-in can wait 15 seconds for Discord, and compose.yaml gives 10.
+	grace_period 5s
+	skip_install_trust
+	# There is no log of requests. When a request fails, Caddy would still write it down, with the player's address and what Discord
+	# sent back with them, so that part is left out.
+	log {
+		format filter {
+			request delete
+		}
+	}
+}
+
+{$LEAFPEEK_DOMAIN} {
+	# From here on browsers open the site only over https. Not on localhost, which other programs of the same computer use too.
+	@public not host localhost
+	header @public Strict-Transport-Security max-age=31536000
+
+	# Caddy writes X-Forwarded-For itself, and passes these two on as a stranger wrote them.
+	request_header -Forwarded
+	request_header -X-Real-IP
+
+	# Node closes a connection that was idle for 5 seconds. Caddy gives it up before, so that no request meets a closed one.
+	@session path /ws
+	reverse_proxy @session server:3001 {
+		transport http {
+			keepalive 4s
+		}
+	}
+	reverse_proxy server:3000 {
+		transport http {
+			keepalive 4s
+		}
+	}
+}

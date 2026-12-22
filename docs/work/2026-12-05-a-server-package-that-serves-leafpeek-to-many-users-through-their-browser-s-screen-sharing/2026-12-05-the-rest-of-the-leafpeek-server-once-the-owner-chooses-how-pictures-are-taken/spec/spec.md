@@ -16,16 +16,16 @@ in place (unchanged areas, acknowledgments, the launcher's rights, the parts' or
 
 New (users: players, and operators who host a server):
 
-- `server/sign-in`: as a player, I can sign in to a LeafPeek server with Discord, and sign out.
-- `server/share-screen`: as a player, I can share the game's window from my browser on the server's own page, check
+- `official-web-app/sign-in`: as a player, I can sign in to a LeafPeek server with Discord, and sign out.
+- `official-web-app/share-screen`: as a player, I can share the game's window from my browser on the server's own page, check
   what it reads, and the server reads it.
-- `server/plugin-pages`: as a player, I see my plugins' pages on the server, use their controls, change their
+- `official-web-app/plugin-pages`: as a player, I see my plugins' pages on the server, use their controls, change their
   settings and turn them on and off.
-- `server/kept-between-visits`: as a player, my plugins' data, my settings and plugin choices are still there when I
+- `official-web-app/kept-between-visits`: as a player, my plugins' data, my settings and plugin choices are still there when I
   come back, and are deleted with my account.
-- `server/kept-pictures`: as a player, I can agree to let the server keep pictures of moments it could not read, see
+- `official-web-app/kept-pictures`: as a player, I can agree to let the server keep pictures of moments it could not read, see
   them, download and delete them, and take my agreement back.
-- `server/self-host`: as an operator, I can run a LeafPeek server from this repository, with documented settings and
+- `official-web-app/self-host`: as an operator, I can run a LeafPeek server from this repository, with documented settings and
   a container.
 
 Changed:
@@ -846,8 +846,10 @@ Each is checked as written, by a test unless a person is named. The part that me
 
 **The skeleton** [part 2]
 
-8. `npm test` at the root builds and tests `server/` with the other workspaces; `web/next-check` is gone and `npm run
-   check:next` builds the server.
+8. `npm test` at the root runs the server's plain tests and its type check with the other workspaces; `npm run test:server`
+   builds the server and runs its database and browser tests, and passes before each merge that touches `server/` or its
+   packages; `web/next-check` is gone and `npm run check:next` builds the server. (Changed on 2026-12-22 by part 2's second
+   spec review: `npm test` stays quick and needs only Node.)
 9. A Playwright test signs in through a test sign-in provider that only the test configuration turns on (never in
    `.env.example`), sees the account's name, signs out, and is signed out on a second tab too.
 10. A WebSocket opening request without a sign-in, with an expired one, or with an `Origin` of another site is refused

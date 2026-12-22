@@ -1,4 +1,4 @@
-// Everything the library offers. The pages (and, later, the server) import only these names.
+// Everything the library offers. The local app imports only these names, and so does any web app built on it.
 export { panels } from "./read/panels.js";
 export type { Panel } from "./read/panels.js";
 export { ageText, clockText, exactPrice, numberText, priceRangeText, priceText, shortPrice } from "./read/formats.js";

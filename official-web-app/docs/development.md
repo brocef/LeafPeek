@@ -1,0 +1,65 @@
+# Working on the official web app
+
+Setting it up is in the [README](../README.md), "Without Docker, for developers". Run every command below in this folder, `official-web-app/`.
+
+## Commands
+
+| Command | What it does | Needs |
+|---|---|---|
+| `npm run library` | builds the library as it is now, and installs the app's packages again with a fresh copy of it | the root's packages (`npm ci --ignore-scripts` there) |
+| `npm run dev` | brings a local Postgres up to date and starts both programs, at `http://localhost:3000` and port 3001 | Postgres 17 or newer, and `.env` |
+| `npm test` | the plain tests and the type check | Node only |
+| `npm run test:full` | builds the app, then runs the database tests and the browser tests | see below |
+| `npm run test:container` | builds the image and runs the container's tests; some minutes | Docker, and `git` |
+| `npm run build` | builds the app's pages | Node only |
+
+After any change here, run `npm test` and `npm run test:full`. After a change to the container's files or images, and before a release, run
+`npm run test:container` too.
+
+**What `test:full` needs**
+
+- Postgres 17 or newer (on a Mac: `brew install postgresql@17`, with its `bin` folder on the `PATH`), or Docker running.
+- `openssl`, and Playwright's own Chromium (`npx playwright install chromium`, once).
+- Without one of them it fails and says what is missing. It starts a Postgres of its own and throws it away.
+- The browser has no window and is not your own, and no request leaves the computer: Discord is a made-up one.
+
+**On Windows** the tests that stop a program with SIGTERM cannot pass, because Windows has no such signal. The app itself runs in Linux containers there too.
+
+**What `test:container` does**
+
+- It runs the README's own commands and blocks, so those cannot drift from what works. Change the README and the test together.
+- Everything it makes in Docker has a name that begins with `leafpeek-test-`, and is removed at the end, also when the run is stopped. The images it is built
+  from and Docker's build cache stay.
+- It uses free ports. **It cannot run beside a copy of the app that is running on the same computer**, because the network's addresses are fixed: Docker then
+  says "Pool overlaps with other one on this address space". Take that copy down first, without `--volumes`.
+
+## How the app takes the library
+
+- **The app has its own `package.json` and `package-lock.json`.** It is no workspace of the root, so `npm ci` at the root installs nothing of the app.
+- **`@leafpeek/web` is `file:../web/library`, installed as a copy** (`.npmrc`, `install-links=true`), as if it came from a registry. Only what the library
+  publishes is there. A link in its place would lead to the React of the repository's root, and a page would hold two.
+- **The copy does not follow the library.** After a change under `web/library/`, or a merge that brings one, run `npm run library`.
+- `npm ci` alone copies the library as it was last built. If it was never built, the type check and the build say that `@leafpeek/web` cannot be found.
+
+## A migration that takes long
+
+Docker calls the server unhealthy after about 2.5 minutes, and the update then says STOPPED while the migration still runs. If a migration could take longer on a
+large database, raise the server's `start_period` in `compose.yaml` in the same change.
+
+## Packages
+
+Versions are written exactly for all packages that the app runs on. A new package, or a newer version, is reviewed by a person before it is merged.
+
+**The images** are named by version in `Dockerfile` (`node`, twice, and `caddy`) and `compose.yaml` (`postgres`). `test/keep-postgres.ts` names the same `postgres`.
+
+**When Dependabot opens a pull request**
+
+GitHub's Dependabot looks for new versions of what the app runs on, not of the tools for tests and builds, once a week (`.github/dependabot.yml` at the repository's root). A pull request of it is a notice, and not something
+to merge as it is.
+
+1. Read the release notes, and the project's own page of security advisories: GitHub's alerts miss some of them.
+2. Take the change into a branch, and see that the lock file brings no package that nobody has reviewed.
+3. Run `npm run library`, `npm test`, `npm run test:full` and `npm run test:container`.
+4. If the new version closes a fault that touches this app, make a release whose title begins with "Security:".
+
+A new major version of Node or Postgres is never proposed. Postgres cannot read the files of an older major version, so that needs steps of its own.

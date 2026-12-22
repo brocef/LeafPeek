@@ -43,7 +43,9 @@ def test_the_workspace_is_private_names_its_folders_and_pins_node():
     listed = _git("ls-files", "-z", "--cached", "--others", "--exclude-standard")
     assert listed.returncode == 0
     names = [name for name in listed.stdout.decode("utf-8").split("\0") if name]
-    other_locks = [name for name in names if Path(name).name in LOCK_FILES and name != "package-lock.json"]
+    # The library's folders only: a program that stands outside the workspace has a lock file of its own.
+    other_locks = [name for name in names if Path(name).name in LOCK_FILES and name != "package-lock.json" and
+                   ("/" not in name or name.startswith("web/"))]
     assert other_locks == []
     for path in IGNORED:
         assert _git("check-ignore", "-q", "--no-index", path).returncode == 0, f"{path} is not ignored by Git"

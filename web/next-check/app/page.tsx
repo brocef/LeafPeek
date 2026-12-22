@@ -1,4 +1,4 @@
-// A server page that draws the library's parts as the server's application will. It passes no send: a function cannot pass from
+// A server page that draws the library's parts as a developer's own Next.js application would. It passes no send: a function cannot pass from
 // a server page to a client component, and drawing with no send is supported (controls that send are disabled). It also draws
 // the app's shell, from a client component of its own (shell.tsx), since the shell takes a connection.
 import { LookProvider, Parts, read, readLook } from "@leafpeek/web";

@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+name: Official LeafPeek web app
+kind: Vocabulary
+relatesTo:
+- leafpeek.taxonomy/web-library
+- leafpeek.taxonomy/host-process
