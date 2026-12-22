@@ -10,7 +10,8 @@ part, whenever a row seen at the top of its list changes (`visits.Visits`).
 
 Each label is the percent between a row's price for one item and the market price (`prices.usual`, looking back
 `lookback_days`, without the shop's own listings and sales), in the white chat box beside the row. While the mouse covers
-the seller's name, the shop is the open visit's (for as long as it lasts, 2 seconds after the name was last read); while it
+the seller's name, the shop is the open visit's (for as long as it lasts, 2 seconds after the name was last read, and only while its
+rows are ones that visit saw, since another shop may have been opened: `_seller`); while it
 covers a row, the row keeps its last label as long as the list has surely not moved (`leafpeek.helpers.covered.unmoved`, the
 rule the Debugger shares). Work item:
 2026-12-08-market-analyzer-overlay-beside-each-row-of-another-player-s-shop-how-far-its-price-is-from-the-market-s.
@@ -44,7 +45,7 @@ from leafpeek.plugin import Area, Plugin, Row, State, Text
 from leafpeek.plugins.market_analyzer import prices, verdict
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
-from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Visit, Visits, compare, own, row_of
+from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Visit, Visits, compare, own, row_of, rows_of
 from leafpeek.tables import equipment
 
 GREEN = "#40ff80"
@@ -359,14 +360,17 @@ class Analyzer:
 
     def _seller(self, value: Mapping[str, Any]) -> str | None:
         """The shop's seller: the one read now, or while it is covered, the open visit's, as long as the visit lasts (2
-        seconds after the seller was last read) and the title, when read, is the visit's. `step` has brought the visit up to
-        date. None when not known."""
+        seconds after the seller was last read) and the picture shows the same shop, not another one opened meanwhile. The title,
+        when read, must be the visit's, and one of the rows read must be one the visit saw. Two shops can have the same title, but
+        of 54 shops opened one after another none showed a row of the one before. With no row read, the title must be read. `step`
+        has brought the visit up to date. None when not known."""
         if seller := value.get("seller"):
             return seller
-        visit, title = self.visits.open, value.get("title")
-        if visit is not None and (not title or title == visit.title):
-            return visit.seller
-        return None
+        visit, title, rows = self.visits.open, value.get("title"), rows_of(value)
+        if visit is None or (title and title != visit.title):
+            return None
+        same = any(row in visit.rows or row in visit.last for row in rows) if rows else bool(title)
+        return visit.seller if same else None
 
     def _label(self, row: ShopRow | None, place: Any, seller: str, days: int, good: int, bad: int, area: Area, state: State) -> tuple[Text, int] | None:
         """The label beside a row, and its percent: in the chat box, level with the row, when it fits inside the window's area."""
