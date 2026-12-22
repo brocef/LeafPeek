@@ -52,3 +52,7 @@ This is a rule of the learner, so it is not changed here. It is what `2026-12-16
 - The 495 pictures from Chrome that docs/compatibility.md counts are not on this PC, so its numbers there were not measured again.
 - `tasks/win-item-descriptions.yaml` no longer asks for a Staff, a Crossbow or an axe.
 - The q of Aquamarine is kept in the data folder for the item about Z, Y, Q, j and q: `recordings/crops/2026-12-22-letter-q/`.
+
+## Checks
+
+On Windows, based on main 5c4fedbb: `tools/test.py` exit 0 (10507 passed, 480 skipped, 2 warnings in 579.36s (0:09:39);139 passed, 5 skipped, 10986 deselected in 48.50s); `check-rules leafpeek/` exit 0; `tcw validate` 0 errors.
