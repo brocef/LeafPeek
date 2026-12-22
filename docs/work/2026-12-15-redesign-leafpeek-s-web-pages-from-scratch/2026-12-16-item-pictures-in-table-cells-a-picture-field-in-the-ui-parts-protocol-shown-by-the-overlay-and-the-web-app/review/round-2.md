@@ -5,7 +5,7 @@ judges: 5
 
 # Review round 2
 
-It judges steps 8 to 10, the icons on the overlay, at 9a7fba4e. Steps 1 to 7 were judged in round 1 and are on main.
+It judges steps 8 to 10, the icons on the overlay, at 9a7fba4e. Round 1 rejected steps 1 to 7; what it found was repaired in implement round 4, and they were merged into main afterwards.
 
 - **The owner** approved the two platform changes (e8a2c0d2 for the Mac, fa3d3d35 for Windows) and 20 pixels for an icon at 1x, on 2026-12-22.
 - **The orchestrator** read the whole change and looked at the picture of the card on both grounds, at 1x and 2x.
