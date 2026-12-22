@@ -304,7 +304,7 @@ of its `panel`, the `problem` events plugins get, and the `problem` of a `G`.
 - **Not found**, since the code is not read:
   - a folder in any other code, such as HTML's `&#x2F;` or base64, or in an address encoded more than three times;
   - one encoded with `+` for a space, and then encoded again (`%2B`);
-  - a Windows folder that was quoted three times or more;
+  - a Windows folder with a quote or an accent in its name (`o'neil`, `Zoë`) that was quoted five times or more; any other is found however often it was quoted;
   - in a plugin's text, a Windows folder right after a sign in code, if a part of it looks like such a code itself (`\u300cD:\\x64`, `\\017`).
 - **In LeafPeek's own lines, any other full path keeps only its last part**: `…/prog`. A path with a space in it and no quotes around it can
   keep more, so do not rely on this for folders LeafPeek was not told of.
