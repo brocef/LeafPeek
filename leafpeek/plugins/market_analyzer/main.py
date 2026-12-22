@@ -56,7 +56,9 @@ GOOD_FULL, BAD_FULL = "#008a00", "#d00000"  # 4.5:1 and 5.7:1 against white
 WHITE = "#ffffff"  # the labels' backing: the shop window's chat box is this white
 OWN_TEXT, OWN_BACKING = look.colour("canopy").hex, look.colour("lantern").hex  # the last own price: the look's dark text on its colour for the player's own
 CHAT = 35  # interface pixels from a row's right edge to the chat box beside the list's scroll bar
-LETTER, LINE = 0.6, 1.2  # a monospaced font's letter width and line height, for its size (a little more than the Mac's needs)
+LETTER, LINE = 0.6, 1.2  # a monospaced font's letter width and line height, for its size: for the verdict's lines
+TALL = 15 / 11  # the height of a label's box beside a row, for its size: the look's chip line (docs/look.md)
+GAP = 0.6  # between two labels beside a row, for their size
 BLACK, LINE_GREY = "#000000", "#606060"  # the verdict's lines on the white backing; grey for a line with no figure
 KEPT = 60.0  # seconds a worked-out price is kept, even with no write to the store
 BOX_WIDTH, BELOW = 224, 2  # an equipment description's width, and the gap between it and the verdict's first line (interface pixels)
@@ -85,6 +87,12 @@ def deal_colour(p: int, good: int, bad: int) -> str:
         return "#000000"
     full, t = (GOOD_FULL, 1 if good == 0 else min(1, p / good)) if p < 0 else (BAD_FULL, 1 if bad == 0 else min(1, p / bad))
     return "#" + "".join(f"{math.floor(int(full[i:i + 2], 16) * t + 0.5):02x}" for i in (1, 3, 5))
+
+
+def wide(text: str, percent: bool = False) -> float:
+    """At least the width of a label's box beside a row, for its size, counted from its letters, since a plugin cannot measure a text: a
+    letter of a percent, or of words and prices, and the box's margins. A little more than the Mac's font needs at every text size."""
+    return 0.73 * len(text) + 1.1 if percent else 0.62 * len(text) + 1.0
 
 
 def _deals(n: int, kind: str) -> str:
@@ -332,7 +340,7 @@ class Analyzer:
         p = prices.percent(row.each, market.price)
         text = f"{p:+d}%" if p else "0%"
         left, top, size = self._beside(place, area, state)
-        if not self._fits(text, left, top, size, area):
+        if not self._fits(text, left, top, size, area, percent=True):
             return None
         return Text(left, top, text, deal_colour(p, good, bad), size, background=WHITE), p
 
@@ -345,7 +353,7 @@ class Analyzer:
             return None
         left, top, size = self._beside(place, area, state)
         if label is not None:
-            left += (len(label.text) + 1) * LETTER * size
+            left += (wide(label.text, True) + GAP) * size
         for words in prices.own_words(last, self.clock(), row.per_bundle > 1):
             if self._fits(words, left, top, size, area):
                 return Text(left, top, words, OWN_TEXT, size, background=OWN_BACKING)
@@ -359,8 +367,8 @@ class Analyzer:
         return area.x + (x + width + CHAT) * area.scale, area.y + (y + height / 2) * area.scale - LETTER * size, size
 
     @staticmethod
-    def _fits(text: str, left: float, top: float, size: float, area: Area) -> bool:
-        return left + len(text) * LETTER * size <= area.x + area.width and top + LINE * size <= area.y + area.height
+    def _fits(text: str, left: float, top: float, size: float, area: Area, percent: bool = False) -> bool:
+        return left + wide(text, percent) * size <= area.x + area.width and top + TALL * size <= area.y + area.height
 
     def clicked(self, id: str) -> None:
         if id.startswith(SEARCH):

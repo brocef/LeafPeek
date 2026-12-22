@@ -192,7 +192,7 @@ def test_the_own_price_stands_after_the_percent_which_is_drawn_as_before():
     assert before == [Text(339, 218, "-10%", "#008a00", 10, background="#ffffff")]
     drawn = labels(shown(game, row("Opal", 900), row("Garnet", 80)))
     colours = {"colour": look.colour("canopy").hex, "size": 10, "background": look.colour("lantern").hex}
-    assert drawn == [before[0], Text(339 + 5 * 6, 218, "yours 1,050", **colours), Text(339, 258, "yours 77", **colours)]
+    assert drawn == [before[0], Text(339 + (main.wide("-10%", True) + main.GAP) * 10, 218, "yours 1,050", **colours), Text(339, 258, "yours 77", **colours)]
 
 
 @pytest.mark.parametrize("own_rows, days, per_bundle, expected", [
@@ -212,17 +212,18 @@ def test_the_words_on_the_game(own_rows, days, per_bundle, expected):
 def test_the_age_gives_way_first_then_the_own_price_and_never_the_percent():
     """Criterion 7: the area made one pixel narrower than each text needs."""
     game = game_with(row("Opal", 1050), days=3)
-    start = 5 + 199 + 35 + 5 * 6  # in the window, after "-10%" and a letter's space
-    for width, expected in ((19 * 6, ["-10%", "yours 1,050, 3d ago"]), (19 * 6 - 1, ["-10%", "yours 1,050"]),
-                            (11 * 6, ["-10%", "yours 1,050"]), (11 * 6 - 1, ["-10%"])):
+    start = 5 + 199 + 35 + (main.wide("-10%", True) + main.GAP) * 10  # in the window, after "-10%" and the gap
+    aged, bare = main.wide("yours 1,050, 3d ago") * 10 + 0.01, main.wide("yours 1,050") * 10 + 0.01
+    for width, expected in ((aged, ["-10%", "yours 1,050, 3d ago"]), (aged - 1, ["-10%", "yours 1,050"]),
+                            (bare, ["-10%", "yours 1,050"]), (bare - 1, ["-10%"])):
         game.area = Area(100, 50, start + width, 400, "", 1)
         assert [d.text for d in labels(shown(game, row("Opal", 900)))] == expected, width
 
 
 def test_an_own_price_that_would_leave_the_window_below_is_not_drawn():
     game = game_with(row("Opal", 1050), market=())
-    bottom = 156 + 18 - 6 + 12
-    for height, expected in ((bottom, 1), (bottom - 1, 0)):
+    bottom = 156 + 18 - 6 + main.TALL * 10
+    for height, expected in ((bottom + 0.01, 1), (bottom - 1, 0)):
         game.area = Area(100, 50, 512, height, "", 1)
         assert len(labels(shown(game, row("Opal", 900)))) == expected
 

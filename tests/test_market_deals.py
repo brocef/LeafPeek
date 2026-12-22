@@ -165,11 +165,14 @@ def test_a_label_that_would_leave_the_window_s_area_is_not_drawn_or_counted():
     rows = placed(row("Opal", 2500), row("Opal", 1000))  # +150% and 0%
     left, size = 100 + (5 + 199 + 35), 10
     game = game_with_opal()
-    game.area = Area(100, 50, left + 5 * 0.6 * size - 1 - 100, 400, "", 1)  # one pixel short of +150%'s right edge
+    edge = left + main.wide("+150%", True) * size - 100
+    game.area = Area(100, 50, edge + 0.01, 400, "", 1)
+    assert [d.text for d in labels(game.show(shop(rows, "Seller D")))] == ["+150%", "0%"]
+    game.area = Area(100, 50, edge - 1, 400, "", 1)  # one pixel short of +150%'s right edge
     drawn = game.show(shop(rows, "Seller D"))
     assert [d.text for d in labels(drawn)] == ["0%"]
     assert panel(drawn)[-1] == "Seller D's shop: 0 good deals, 0 bad deals on screen"
-    game.area = Area(100, 50, 300, 50 + 196 + 18 - 0.6 * size + 1.2 * size - 1 - 50, "", 1)  # one pixel short of the lower row's bottom
+    game.area = Area(100, 50, 300, 196 + 18 - 0.6 * size + main.TALL * size - 1, "", 1)  # one pixel short of the lower row's bottom
     drawn = game.show(shop(rows, "Seller D"))
     assert [d.text for d in labels(drawn)] == ["+150%"]
     assert panel(drawn)[-1] == "Seller D's shop: 0 good deals, 1 bad deal on screen"
