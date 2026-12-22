@@ -172,7 +172,7 @@ def test_a_nested_head_is_refused_on_a_thread_with_a_small_stack():
         thread.start()
     finally:
         threading.stack_size(before)
-    thread.join(10)
+    assert thread.join(10) is None and not thread.is_alive()
     assert len(refused) == 2
 
 
