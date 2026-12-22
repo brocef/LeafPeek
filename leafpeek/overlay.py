@@ -11,6 +11,7 @@ import re
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
+from typing import Any
 
 from leafpeek import look
 from leafpeek.platform import Platform
@@ -180,7 +181,61 @@ class Dot:
         _opacities(self.opacity)
 
 
-DRAWING = (Box, Line, Text, RoundedBox, Dot)  # the shapes a button may be drawn from, and the drawing window draws
+@dataclass(frozen=True, eq=False)  # its own ==, since NumPy compares pixels one by one
+class Picture:
+    """A small picture of LeafPeek's own (an item's icon), not for plugins, which only name an item. `pixels` are rows of blue,
+    green, red and opacity (`uint8`), not to be changed afterwards. It fills exactly `width` x `height` pixels of the game's picture.
+
+    A canvas lays what `at` gives for the size in its own screen pixels, so that the Mac and Windows show the same picture."""
+
+    x: float
+    y: float
+    width: float
+    height: float
+    pixels: Any
+    opacity: float = 1
+
+    def __post_init__(self) -> None:
+        _check("#000000", self.x, self.y)
+        _sizes(self.width, self.height)
+        _opacities(self.opacity)
+        shape = getattr(self.pixels, "shape", ())
+        if len(shape) != 3 or shape[2] != 4 or 0 in shape or str(self.pixels.dtype) != "uint8":
+            raise ValueError("a picture's pixels are rows of blue, green, red and opacity, each from 0 to 255")
+
+    def _place(self) -> tuple:
+        return self.x, self.y, self.width, self.height, self.opacity, self.pixels.shape
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, Picture):
+            return NotImplemented
+        return self._place() == other._place() and (self.pixels is other.pixels or bool((self.pixels == other.pixels).all()))
+
+    def __hash__(self) -> int:
+        return hash(self._place())
+
+    def at(self, columns: int, rows: int) -> Any:
+        """The picture as `rows` x `columns` pixels, each colour multiplied by its opacity, as both systems' windows want them.
+
+        Each new pixel is the average of the part of the picture it covers. So a pixel enlarged keeps its sharp edges, with a blend only
+        where an edge falls inside a new pixel, and none is lost when the picture is made smaller."""
+        import numpy as np  # here: a plugin's program loads this file too, and draws no pictures
+
+        def shares(old: int, new: int) -> Any:
+            """How much of each new pixel (a row) each old one (a column) fills."""
+            edges, cells = np.arange(new + 1) * (old / new), np.arange(old)
+            covered = np.minimum(edges[1:, None], cells + 1) - np.maximum(edges[:-1, None], cells)
+            return np.clip(covered, 0, None) * (new / old)
+
+        pixels = self.pixels.astype(float)
+        pixels[..., :3] *= pixels[..., 3:] / 255
+        down, across = shares(pixels.shape[0], rows), shares(pixels.shape[1], columns)
+        found = (down @ pixels.transpose(2, 0, 1) @ across.T).transpose(1, 2, 0)
+        found = np.floor(np.minimum(found, found[..., 3:]) + 0.5 + 1e-6)  # no colour above its opacity; 1e-6: a sum a hair below a half
+        return np.clip(found, 0, 255).astype(np.uint8)
+
+
+DRAWING = (Box, Line, Text, RoundedBox, Dot, Picture)  # the shapes a button may be drawn from, and the drawing window draws
 
 
 @dataclass(frozen=True)
@@ -216,7 +271,7 @@ class Button:
         object.__setattr__(self, "drawn", tuple(self.drawn))
         for shape in self.drawn:
             if not isinstance(shape, DRAWING):
-                raise TypeError(f"{shape!r} is not a Box, Line, Text, RoundedBox or Dot")
+                raise TypeError(f"{shape!r} is not a Box, Line, Text, RoundedBox, Dot or Picture")
 
     def press(self) -> None:
         self._safely(self.action)
@@ -255,7 +310,7 @@ class Dialog:
             if isinstance(shape, Dialog):
                 raise ValueError("a Dialog cannot hold another Dialog")
             if not isinstance(shape, (*DRAWING, Button)):
-                raise TypeError(f"{shape!r} is not a Box, Line, Text, RoundedBox, Dot or Button")
+                raise TypeError(f"{shape!r} is not a Box, Line, Text, RoundedBox, Dot, Picture or Button")
 
 
 @dataclass(frozen=True)
@@ -281,7 +336,7 @@ class ScrollArea:
             log.exception("a scroll area of the overlay failed")
 
 
-Shape = Box | Line | Text | Button | Dialog | RoundedBox | Dot | ScrollArea
+Shape = Box | Line | Text | Button | Dialog | RoundedBox | Dot | Picture | ScrollArea
 
 
 class Overlay:
@@ -347,7 +402,7 @@ class Overlay:
         try:
             shapes = list(self._draw())
             if wrong := [s for s in shapes if not isinstance(s, Shape)]:
-                raise TypeError(f"{wrong[0]!r} is not a Box, Line, Text, Button, Dialog, RoundedBox, Dot or ScrollArea")
+                raise TypeError(f"{wrong[0]!r} is not a Box, Line, Text, Button, Dialog, RoundedBox, Dot, Picture or ScrollArea")
             if sum(isinstance(s, Dialog) for s in shapes) > 1:
                 raise ValueError("only one Dialog can be drawn at a time")
             self._error = ""
