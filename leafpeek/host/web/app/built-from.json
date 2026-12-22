@@ -12,17 +12,17 @@
   "web/library/src/index.ts": "e64a7a54f43f7ddc8f221ae4a6f711836dac6f8d56ba10209a59d50b4ab4846f",
   "web/library/src/look/LookContext.tsx": "c5ffc0f9d3f3a96b745e3a20c14c0176c90380e1ac8aa2d45caf42ffed6b4e76",
   "web/library/src/look/look.ts": "d32e1ba6aa994f57a75f0d1b9446b8d4a36ad26d90b8a642f21dc8ceb1a43e68",
-  "web/library/src/pages/App.tsx": "0f4cca43838d70ebfa6d96544b0b72f279fa99536cb71d050f575578fc98e2eb",
+  "web/library/src/pages/App.tsx": "41799972336f2dbd75c997824974aa0988b5b4c3e68a61039829f300eefeace0",
   "web/library/src/pages/Ask.tsx": "0f283aef9ed386e29fb0bc2d7238f07fe1481c3e783f31f67c48e74703ab4483",
   "web/library/src/pages/Banner.tsx": "10e8d9b6ebb6bdef57953ac166418f362de53c53785bb9f8265512953ddfb4eb",
   "web/library/src/pages/Capture.tsx": "60fdffd45797c72f0cbaf17b87bdcf03fd65753b3e5de651214ef8ef2b48ede6",
-  "web/library/src/pages/Controls.tsx": "f2cbd92ad08d9ea0041c7905233c96d324d0d1504bafa3bb2a6df4a13ff5a1d5",
+  "web/library/src/pages/Controls.tsx": "af5e0ac3d60c736351097322832983263ab31205cbd7025115e6f521ea964770",
   "web/library/src/pages/Missing.tsx": "9526a6310a180086b8ce1ace98dca087659d1beb1334f680500ebcdfc9d74842",
   "web/library/src/pages/Overview.tsx": "1fca8e4e54a4eaa49d2860081a75f5cf380303987685b781014fd32895b4b994",
   "web/library/src/pages/OwnPage.tsx": "71867ac5d79e95be5386309649b0981c6da1bde31f729593ad8a80fb02253188",
   "web/library/src/pages/PluginPage.tsx": "2f8ec77a8ba3c3fdecbe9b767e6c6700983662100da4a9dc496cfc7790a371c0",
   "web/library/src/pages/Settings.tsx": "efa2862bbe45843d454941854d25700cf63f90346cc508d45e7d969159d42d0b",
-  "web/library/src/pages/ShutDown.tsx": "b4cc9830ef0b64f96978ab8bb6dfe884abeac3ff6c10638d505ba38cc8e76363",
+  "web/library/src/pages/ShutDown.tsx": "4e8572d15787e5384170851c1a582f47cf73be63864c026fe5dd5e19d86c4e7c",
   "web/library/src/pages/Sidebar.tsx": "fb59458790047df2fd12a04aa8c735bffbb4c1ab4feb4c8c927c61944ef75c2c",
   "web/library/src/pages/State.tsx": "21e0be7376e6bca4f6ad203deaaa50cd7d8c4d18c2f9cbe9d7d0aea784f672b1",
   "web/library/src/pages/StatusBar.tsx": "f3360ab6f3935d6305a422b7af6c7486d9ef2aaa6107229a4c5e3adeba7c2935",
@@ -63,7 +63,7 @@
   "web/library/src/read/types.ts": "76c418251b18e4249920dcba6f1a5ba62beeee8c1a5a150bc843abc712f0cf3a",
   "web/library/src/read/values.ts": "b01772aa10bfce08afde09bd9637d0b2e9464c1c027c61c2cd4ff6241346cf89",
   "web/library/src/read/view.ts": "9062a6591a469cce20ff39d763f869488f7809b071fdd35a8fc925968266df30",
-  "web/library/src/styles.css": "77159d0e5e755cd95bf33c9945391fb484072e5116950232e1c1acbad0dbf178",
+  "web/library/src/styles.css": "92fd66462774e02d1a55546c75201f1cc73685f35a7903e9d15999d82bd21096",
   "web/library/test/answers.test.ts": "7f584eb80be0b9947c1df3fab09598652973e60d1347697b16e2e6e7db1589cc",
   "web/library/test/compiled.test.ts": "45b5b70bf121a8c1e16403f0dcfa303b7dc932438c36eb852f634364b796c109",
   "web/library/test/connection.test.ts": "a4498301e9493e5dd8a94fb4504eebf4f32050caa55050b096fba02843a51bfb",
@@ -73,7 +73,7 @@
   "web/library/test/look.test.ts": "393849752e20f86809141183ecacd1ca24a8b88449b7c70e8f9258414f05e2c1",
   "web/library/test/pages/allowed.test.ts": "48e4e862daeb9828a738a2e8947901cc9ee49b30ddc5ad5df74f9b533c039461",
   "web/library/test/pages/app.test.tsx": "49f411967a2cead7129f889ffbe6045ad961a38233113801e90f6271fe3c73da",
-  "web/library/test/pages/controls.test.tsx": "619aef289bb3ce612ca9fa1f5bd57a16a26a5a7b43cb790918a1be2f1d882217",
+  "web/library/test/pages/controls.test.tsx": "9c793175c922d73fbd0fa3339622b6ef091d6af9cfd59c9d8de7061c5f2ff1ec",
   "web/library/test/pages/core-declarations.json": "2d3cb437960872b127039a55c8f6ac5522a37431e2bee308e1e2da9d2b054544",
   "web/library/test/pages/every-part.json": "4ce750e7cdfed4cb84a77c5670ce38921767a1b49b531f05069a81dd6aa1d031",
   "web/library/test/pages/fake-connection.ts": "f548d9172d7b3dd8df2dd82fd33dddef85472c6062f9471e12c1cf1e791ecd75",
@@ -117,9 +117,9 @@
   "web/local-app/vite.config.ts": "d815904651ea36889dc8f94241dd10065bf78a640d8697d6707db43f19e6958d"
  },
  "outputs": {
-  "assets/index-B1TLk96a.js": "1bb64e22bae9e4cea15f734aaa37c62e8b36292f1cc5be815679ade3e11d29b9",
-  "assets/index-BI3Xw9iR.css": "7437090e28d18e260576bae05e731be55e720b97380cd1ad58d224ed4ae4836b",
+  "assets/index-BcGxYGg0.js": "ecc061f934e796e89d1eda9d448f4ab013f5c19974e89f8335353c1dcfee1f0c",
+  "assets/index-DsV2KWP1.css": "008c793d3d7fb321ee1454e0d67b314686fa2e8150befe955e08b9a490a39f8b",
   "assets/leafpeek-icon-256-qVTl9HQL.png": "36e73beaa44e0679c03b5fb4114f3222e78ef7f8a9175eecd39cfe924ccf23e5",
-  "index.html": "97cdbf4bf835b8329d7a5ffc35835ad9f7220d8d0ccd0bf53a6dd372006eb224"
+  "index.html": "c7da508750665db92be360b3b2e9379792a183d63a61eac75fb93d64e1031d8b"
  }
 }

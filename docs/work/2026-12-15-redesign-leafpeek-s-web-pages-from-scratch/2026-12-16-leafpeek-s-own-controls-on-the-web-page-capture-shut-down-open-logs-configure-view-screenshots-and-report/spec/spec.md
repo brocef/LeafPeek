@@ -237,9 +237,11 @@ the first button. It does not time out.
 
 - **Capture, waiting**: "Capture in 4", and Capture becomes **Cancel capture**. The program counts, not the page, since browsers slow
   down pages that are out of sight.
-- **Capture, done**: "saved capture-<day>-<time> in ~/LeafPeekData/recordings", until the next capture. The overlay's own captures
-  show there too.
-- **Capture, failed**: the reason, in the `bad` tone, such as "there is no picture of the game to save".
+- **Capture, done**: "saved capture-<day>-<time> in ~/LeafPeekData/recordings", until the next capture is asked for. The overlay's own
+  captures show there too.
+- **Capture, cancelled**: nothing, and not what an earlier capture did. An overlay's capture taken during the wait or later shows.
+- **Capture, failed**: the reason, in the `bad` tone, such as "there is no picture of the game to save". An
+  unexpected error says "The picture could not be captured; LeafPeek's log says why."
 - **Opening**: nothing when it works, as the window that opens is the answer. A failure shows as a warning at the top of the page.
 - **A refusal**, or no answer: its sentence beside the button.
 - **Shut down**: first "LeafPeek is shutting down…", also while single tries fail. Then, once the connection's state is `lost` (10
@@ -323,8 +325,10 @@ moves. No test opens a real place.
 7. A failure the opener reports is in `told` as a warning for 10 seconds and then gone.
 8. `capture` with `delay` 0 captures at the next step. With 5, `left` counts from 5, and it captures once 5 seconds have passed and not
    before. A second `capture` meanwhile is refused; `cancel_capture` ends it and nothing is captured.
+   The view's `capture` is then `null`, also when an earlier capture was saved.
 9. With a real `Clips` holding one picture, `capture` goes from `saving` to `saved`, its text names the recording, and that recording is in
    the folder `captures_in` names. With no picture, the state is `failed` with "there is no picture of the game to save".
+   After an unexpected error it is `failed` too, and another capture can be asked for.
 10. `shut_down` ends `play` with and without the overlay, with exit code 0, and `Host.stop` is called once. `browser-app` ends the same way. In both, `stopping` is true
     when `Host.stop` is called, and the server still answers `/view` then.
 11. `stopping` is true in the view as soon as the 204 is sent, and also once Ctrl+C or the overlay's Shut down ends the loop.
@@ -339,7 +343,7 @@ moves. No test opens a real place.
     0 to 30". While counting it shows "Capture in N" and Cancel capture, which sends `cancel_capture`.
 15. `saved` shows the name and the folder; `failed` shows its text in the `bad` tone with its mark; a refusal shows its sentence.
 16. Shut down LeafPeek sends nothing; it opens the confirmation with focus on Keep it running. That button and Escape close it, with focus
-    back. Only Shut down sends `shut_down`. It names the command of `started_with`, and each setting in `unsaved` with its owner. No source under `web/` calls `alert`, `confirm` or `prompt`.
+    back. Only Shut down sends `shut_down`, and the focus then goes to the card's sentence that LeafPeek is shutting down. The question names the command of `started_with`, and each setting in `unsaved` with its owner. No source under `web/` calls `alert`, `confirm` or `prompt`.
 17. The sentences of "What the page shows after each" for Shut down show in order: for the page that asked, when no view ever said
     `stopping`; for another page that saw `stopping`; and neither shows once LeafPeek is back. "Was shut down" shows only when the connection is
     `lost`, not after one failed try. The command is `started_with`'s. A page that saw neither says "LeafPeek is
@@ -369,7 +373,8 @@ later work keeps them.
   it can today. It takes a program the player ran on this computer.
 - **A tunnel or proxy the player sets up** makes a far computer's connection look like this computer's. Only the player can set one up;
   `docs/design.md` says that nothing of LeafPeek's may.
-- **LeafPeek hangs while stopping.** The page goes on saying "LeafPeek is shutting down…", which is true. Ctrl+C in the console ends it.
+- **LeafPeek hangs while stopping.** The page goes on saying "LeafPeek is shutting down…", which is true. Ctrl+C in the console
+  ends it: after Ctrl+C began the stop, the next one; after Shut down on the page or the overlay, the second, as the first is only noted.
 - **The window opens behind the browser** on Windows, which may keep the browser in front. Checked in QA.
 - **The built app is committed**, so work on another web item at the same time conflicts there. It is cured by rebuilding.
 

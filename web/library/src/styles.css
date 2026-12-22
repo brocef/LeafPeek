@@ -180,6 +180,7 @@
 .lp-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); }
 .lp-capture-told { overflow-wrap: anywhere; }
 .lp-capture-told:empty { display: none; }
+.lp-ending:empty:not(:focus) { display: none; } /* hiding it would take the focus from it */
 .lp-question { display: grid; gap: var(--s4); justify-items: start; }
 .lp-app a.lp-button { color: var(--vellum); text-decoration: none; }
 .lp-read { display: grid; margin: 0; padding: 0; list-style: none; }

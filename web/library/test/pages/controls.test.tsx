@@ -181,6 +181,39 @@ describe("Shut down", () => {
     expect(question()).toBeNull();
   });
 
+  it("moves the focus to the sentence that takes the question's place, which stays there while LeafPeek ends and once it is back", async () => {
+    const { connection } = page();
+    const said = () => document.querySelector(".lp-ending") as HTMLElement;
+    const last = connection.snapshot.view;
+    expect(said().textContent).toBe("");
+    await press(FIRST);
+    await press("Shut down");
+    expect(document.activeElement).toBe(said());
+    expect(said().textContent).toBe("LeafPeek is shutting down…");
+    connection.set(last, "lost", 9);
+    expect(said().textContent).toBe("LeafPeek was shut down. Start it again with leafpeek run, and this page comes back by itself.");
+    expect(document.activeElement).toBe(said());
+    connection.set({ ...settingsView(), controls: controls() });
+    expect(said().textContent).toBe("");
+    expect(document.activeElement).toBe(said()); // Tab goes on from here, not from the top of the page
+  });
+
+  it("moves the focus there from Keep it running too, when something else has ended LeafPeek meanwhile", async () => {
+    const { connection } = page();
+    await press(FIRST);
+    connection.set({ ...settingsView(), controls: controls({ stopping: true }) });
+    expect(document.activeElement).toBe(button("Keep it running"));
+    await press("Keep it running");
+    expect(document.activeElement).toBe(document.querySelector(".lp-ending"));
+  });
+
+  it("does not take the focus on a page that did not ask", () => {
+    const { connection } = page();
+    connection.set({ ...settingsView(), controls: controls({ stopping: true }) });
+    expect(document.querySelector(".lp-ending")?.textContent).toBe("LeafPeek is shutting down…");
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("names the command LeafPeek was started with", async () => {
     page({ started_with: "leafpeek browser-app" });
     await press(FIRST);

@@ -235,7 +235,7 @@ server.shutdown()                                    # last, so that until then 
 | `can` | what is offered: `capture`, `screenshots`, `configure`, `logs`, `shut_down`; nothing elsewhere |
 | `started_with`, `version`, `report` | the command LeafPeek was started with, its version, and the issues page's address |
 | `captures_in` | the captures' folder, or null |
-| `capture` | null, `{"state": "counting", "left": 4}`, or `{"state": "saving", "text": …}`, also with `saved` or `failed`; the overlay's own captures too |
+| `capture` | null, `{"state": "counting", "left": 4}`, or `{"state": "saving", "text": …}`, also with `saved` or `failed`; the overlay's own captures too. Once a new one is asked for, an earlier one is not told again, so it is null after a cancel |
 | `told` | why a place could not be opened, as `{"text", "tone"}`, each for 10 seconds |
 | `stopping` | whether LeafPeek is ending, whoever asked |
 

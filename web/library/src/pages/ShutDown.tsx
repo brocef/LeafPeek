@@ -18,8 +18,10 @@ export function unsavedSettings(view: Pick<ReadView, "unsaved" | "plugins">): st
   });
 }
 
-export function ShutDown({ controls, unsaved, send, taken }: {
+export function ShutDown({ controls, unsaved, send, ending, taken }: {
   controls: ViewControls; unsaved: string[]; send: Sender | null;
+  /** What the page says while LeafPeek ends and once it has, or null. */
+  ending: string | null;
   /** Called once LeafPeek has said that it shuts down. */
   taken(): void;
 }) {
@@ -27,20 +29,21 @@ export function ShutDown({ controls, unsaved, send, taken }: {
   const { ask, refused } = useAsk(send);
   const first = useRef<HTMLButtonElement>(null);
   const keep = useRef<HTMLButtonElement>(null);
-  const back = useRef(false); // whether the focus goes back to the first button once the question is gone
+  const said = useRef<HTMLParagraphElement>(null);
+  const moves = useRef(false); // whether the focus was in the question, and goes elsewhere once it is gone
   const id = useId();
   useEffect(() => {
     if (asking) keep.current?.focus();
-    else if (back.current) first.current?.focus();
-    back.current = false;
-  }, [asking]);
+    else if (moves.current) (ending === null ? first : said).current?.focus(); // the first button is disabled while LeafPeek ends
+    moves.current = false;
+  }, [asking, ending]);
   const close = () => {
-    back.current = true;
+    moves.current = true;
     setAsking(false);
   };
   const shutDown = async () => {
     if (!await ask({ do: "shut_down" })) return;
-    setAsking(false);
+    close();
     taken();
   };
   const keys = (event: KeyboardEvent) => {
@@ -71,6 +74,8 @@ export function ShutDown({ controls, unsaved, send, taken }: {
           </div>
         </div>
       )}
+      {/* Always there, so that the focus it was given is not lost when LeafPeek is back and there is nothing more to say. */}
+      <p ref={said} tabIndex={-1} className="lp-card-text lp-ending">{ending}</p>
     </section>
   );
 }

@@ -2169,7 +2169,8 @@ controls"). The page can capture, open the captures, logs and settings files, an
 `leafpeek run` stops gracefully, as with Shut down on the page's Controls or in the settings window (which is there only with `--overlay`), when Ctrl+C is pressed in its console or another program asks
 it to stop: `SIGTERM` on a Mac, `CTRL_BREAK_EVENT` on Windows (`leafpeek.platform.stop_requests()`). The first request also
 puts back the system's default handling, so a second one ends it at once: a `leafpeek run` that hangs while stopping can still
-be ended from its console. Once stopped, requests are ignored. For every `leafpeek` command except `leafpeek host-process`, NumPy's
+be ended from its console. After Shut down on the page or in the settings window, no request has been made yet: the first Ctrl+C is
+only noted, and the second ends it. `leafpeek browser-app` does the same. Once stopped, requests are ignored. For every `leafpeek` command except `leafpeek host-process`, NumPy's
 OpenBLAS starts one thread unless `OPENBLAS_NUM_THREADS` is already set: on Windows that keeps about 480 MB less memory
 committed in each, and as much again in each plugin, which inherits the setting (a plugin can raise it for itself:
 docs/plugins.md, "NumPy's threads"). None of LeafPeek's commands uses NumPy's matrix arithmetic, so none loses anything; a

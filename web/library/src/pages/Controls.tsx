@@ -23,10 +23,12 @@ function Report({ controls, send }: { controls: ViewControls; send: Sender | nul
   );
 }
 
-export function Controls({ controls, view, send, shuttingDown }: {
+export function Controls({ controls, view, send, ending, shuttingDown }: {
   controls: ViewControls;
   view: ReadView;
   send: Sender | null;
+  /** What the page says while LeafPeek ends and once it has, or null. */
+  ending: string | null;
   /** Called once this page's own Shut down was taken. */
   shuttingDown(): void;
 }) {
@@ -37,7 +39,9 @@ export function Controls({ controls, view, send, shuttingDown }: {
       <div className="lp-grid">
         {controls.can.includes("capture") && <Capture controls={controls} view={view} send={send} />}
         <Report controls={controls} send={send} />
-        {controls.can.includes("shut_down") && <ShutDown controls={controls} unsaved={unsavedSettings(view)} send={send} taken={shuttingDown} />}
+        {controls.can.includes("shut_down") && (
+          <ShutDown controls={controls} unsaved={unsavedSettings(view)} send={send} ending={ending} taken={shuttingDown} />
+        )}
       </div>
     </>
   );
