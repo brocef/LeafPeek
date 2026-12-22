@@ -9,7 +9,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 import cv2
 import numpy as np
@@ -35,6 +35,15 @@ def decode_png(picture: bytes) -> np.ndarray | None:
     return cv2.imdecode(np.frombuffer(picture, np.uint8), cv2.IMREAD_COLOR)
 
 
+def system_of(browser: Any) -> str | None:
+    """The system the sharing browser runs on, "mac" or "windows", from what the page tells (`browser`: "Google Chrome 159 on Win32",
+    ending with " on " and the browser's `navigator.platform`); None for any other system, or a text that is missing or cut."""
+    if not isinstance(browser, str) or " on " not in browser:
+        return None
+    named = browser.rsplit(" on ", 1)[1]
+    return "windows" if named.startswith("Win") else "mac" if named.startswith("Mac") else None
+
+
 @dataclass(frozen=True)
 class Observation:
     """One picture of the game, or the reason there is none."""
@@ -51,7 +60,7 @@ class Stopped(Protocol):
 
 
 class FrameInput(ABC):
-    # The computer the pictures come from, "mac" or "windows", or None when this input cannot tell (pushed pictures). The
+    # The computer the pictures come from, "mac" or "windows", or None when this input cannot tell (pushed pictures, until their program says so). The
     # Development plugin shows only the collection tasks for it (docs/recordings.md, "Collection tasks"), and the engine reads
     # them with that computer's letters (design section 9).
     pictures_from: str | None = None
@@ -159,12 +168,34 @@ class Replay(FrameInput):
         return self._last
 
 
-class PushInput(FrameInput):
-    """Pictures that a program hands over, for example from a browser that shares the player's screen. They must show the game's window and be lossless."""
+def _known(computer: Any) -> str | None:
+    """The same value, when `pictures_from` may have it; ValueError otherwise."""
+    if computer not in ("mac", "windows", None):
+        raise ValueError("pictures_from must be 'mac', 'windows' or None")
+    return computer
 
-    def __init__(self, clock: Callable[[], float] = time.monotonic, most_waiting: int = MOST_WAITING) -> None:
+
+class PushInput(FrameInput):
+    """Pictures that a program hands over, for example from a browser that shares the player's screen. They must show the game's window and be lossless.
+    A class built on this one may name its computer itself (`pictures_from = "windows"`): its objects start with that name."""
+
+    _from: str | None = None  # the computer named, by the class or by the program
+
+    def __init_subclass__(cls, **others: Any) -> None:
+        """A name the class gives would replace the property, and its check with it: keep the name, and put the property back."""
+        super().__init_subclass__(**others)
+        named = cls.pictures_from
+        if not isinstance(named, property):
+            cls._from = _known(named)
+            cls.pictures_from = PushInput.pictures_from
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic, most_waiting: int = MOST_WAITING,
+                 pictures_from: str | None = None) -> None:
         """`most_waiting`: how many pictures may wait for the engine; with 1, a newer picture replaces the one that waits, so an
-        engine slower than the pictures always reads the newest."""
+        engine slower than the pictures always reads the newest. `pictures_from`: the computer they come from (see the property);
+        None leaves the one the class names, if it names one."""
+        if pictures_from is not None:
+            self.pictures_from = pictures_from
         self._clock = clock
         self._waiting: queue.Queue[tuple[float, np.ndarray, int]] = queue.Queue(most_waiting)
         # Which picture each one shows: its own number, or for one sent again the number of the picture it repeats. A picture
@@ -176,6 +207,16 @@ class PushInput(FrameInput):
         self._arrived = self._taken = 0  # the numbers of the last picture that arrived, and of the last one that was unpacked in time
         self._last: float | None = None  # when the last one arrived, or its absence was told
         self._window: GameWindow | None = None
+
+    @property
+    def pictures_from(self) -> str | None:
+        """The computer the pictures come from, "mac" or "windows", or None when the program does not know. It can be changed at any time,
+        from any thread: set it before the first picture from there is handed over. ValueError for any other value, which changes nothing."""
+        return self._from
+
+    @pictures_from.setter
+    def pictures_from(self, computer: str | None) -> None:
+        self._from = _known(computer)
 
     def now(self) -> float:
         return self._clock()

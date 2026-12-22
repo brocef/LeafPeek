@@ -12,7 +12,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import asdict, dataclass, field, fields, is_dataclass
+from dataclasses import asdict, dataclass, field, fields, is_dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +27,7 @@ from leafpeek.host.logs import LogFile
 from leafpeek.host.logs import sizes as logs_of  # `logs` is also the name of Plugins' folder of logs
 from leafpeek.host.settings import ADDED, excerpt
 from leafpeek.engine.subscriptions import RENAMED, Subscription
-from leafpeek.host.ui_parts import FARTHEST, LONGEST_BUTTON, LONGEST_ID, LONGEST_TEXT, Count, Wrong, check_panel, check_shape  # noqa: F401  (named here too)
+from leafpeek.host.ui_parts import FARTHEST, LONGEST_BUTTON, LONGEST_ID, LONGEST_TEXT, Count, Wrong, check_panel, check_shape, with_texts  # noqa: F401  (named here too)
 from leafpeek.plugin import Area
 
 log = logging.getLogger("leafpeek")
@@ -120,16 +120,20 @@ def _words(value: Any) -> bool:
 
 
 def find(folders: Iterable[Path]) -> list[Manifest]:
-    """The plugins in these folders. One with a wrong plugin.yaml is left out, and the log says why."""
+    """The plugins in these folders. One with a wrong plugin.yaml, or one that cannot be read, is left out, and the log says why. A
+    folder without a plugin.yaml is no plugin. That is learned by reading it: asking first raises on Python 3.13 when the folder
+    cannot be opened, and on 3.14 hides it."""
     found: dict[str, Manifest] = {}
-    for path in (p for folder in folders if folder.is_dir() for p in sorted(folder.iterdir()) if (p / "plugin.yaml").exists()):
-        if path.name == CORE:
-            log.error("the plugin in %s is not started: `%s` names the core's settings", path, CORE)
-            continue
+    for path in (p for folder in folders if folder.is_dir() for p in sorted(folder.iterdir())):
         try:
             manifest = Manifest.read(path)
+        except (FileNotFoundError, NotADirectoryError):
+            continue
         except Exception as error:
             log.error("the plugin in %s cannot be used: %s: %s", path, type(error).__name__, error)
+            continue
+        if path.name == CORE:
+            log.error("the plugin in %s is not started: `%s` names the core's settings", path, CORE)
             continue
         for kind in sorted(set(manifest.events) & RENAMED.keys()):
             log.warning("the plugin in %s asks for %s, which is now called %s", path, kind, RENAMED[kind])
@@ -210,14 +214,15 @@ class _Process:
 
     def __init__(self, manifest: Manifest, data_folder: Path, settings: Mapping[str, Any] | None = None, log_file: logging.Handler | None = None,
                  started: Callable[[], object] = lambda: None, tasks_folder: Path | None = None,
-                 on_collect: Callable[[dict[str, Any]], object] = lambda message: None, pictures_from: str | None = None) -> None:
+                 on_collect: Callable[[dict[str, Any]], object] = lambda message: None, pictures_from: str | None = None, hide: Hide | None = None) -> None:
         """`started` is called once the program runs, before anything it wrote is read. `tasks_folder`, given only to a plugin allowed
         to collect, is in its `hello`, and so is `pictures_from` with it when it is "mac" or "windows" (the computer the game's
         pictures come from); each `collect` it sends is passed to `on_collect`, on this run's reading thread, with no lock of the
-        run held."""
+        run held. `hide` writes the folders LeafPeek knows by name in the panel's texts, as in the plugin's log."""
         self._on_collect = on_collect
         data_folder.mkdir(parents=True, exist_ok=True)
         self._fresh_state()
+        self._hide = hide
         self._writing_since: float | None = None
         self._waiting: deque[bytes] = deque()
         self._state: bytes | None = None
@@ -253,6 +258,7 @@ class _Process:
         """What the reading and checking threads share, as a run starts. Everything below is read and written under `_changed`."""
         self._changed = threading.Condition()
         self._ending = False
+        self._hide: Hide | None = None
         self.drawing = Drawing()
         self.refused = ""  # why its last drawing was refused, until one is accepted (shown as its problem when it has no other)
         self._box: dict[str, Any] | None = None  # the newest `draw` not checked yet
@@ -433,6 +439,8 @@ class _Process:
         start, drawing, why = time.perf_counter(), None, ""
         try:
             drawing = Drawing.of(message)
+            if (hide := self._hide) is not None:  # an error that the plugin library shows there can name a file
+                drawing = replace(drawing, panel=with_texts(drawing.panel, lambda text: hide(text, theirs=True)))
         except Wrong as error:
             why = str(error)
         except Exception as error:  # a fault of the check itself: its message may quote what was sent
@@ -543,7 +551,7 @@ class Running:
     def __init__(self, manifest: Manifest, data_folder: Path, subscribe: Callable[[Iterable[str]], Subscription],
                  settings: Callable[[], Mapping[str, Any]] = dict, log_file: logs.LogFile | None = None, collector: Any = None,
                  hide: Hide | None = None, held: bool = False) -> None:
-        """While `held`, it is off and stays off, whatever its settings say, until `release`. `hide` cleans the text of a `problem` event, which a plugin may show to a player who is not at this computer. `settings` gives its current settings, with `started` and `shown`. `log_file` is its log, shared by every run, so that
+        """While `held`, it is off and stays off, whatever its settings say, until `release`. `hide` cleans the text of a `problem` event, which a plugin may show to a player who is not at this computer, and the texts of its panel. `settings` gives its current settings, with `started` and `shown`. `log_file` is its log, shared by every run, so that
         what each run writes and LeafPeek's own lines go through one lock. `collector` (leafpeek.host.collecting.TaskCollector) does
         what a plugin allowed to collect asks; every other plugin's requests are dropped."""
         self._collector, self._hide = collector, hide
@@ -721,7 +729,7 @@ class Running:
                 allowed = self.manifest.collects and self._collector is not None
                 self._process = _Process(self.manifest, self._folder, self.own_settings(), self._log, self._started,
                                          self._collector.folder if allowed else None, self._collect,
-                                         pictures_from=getattr(self._collector, "pictures_from", None) if allowed else None)
+                                         pictures_from=getattr(self._collector, "pictures_from", None) if allowed else None, hide=self._hide)
                 self._started_at = now
             except Exception as error:  # whatever is wrong with its command must not end the host
                 self.crashed(now, f"could not start: {error}")
@@ -785,7 +793,7 @@ class Plugins:
     def __init__(self, manifests: Iterable[Manifest], data_folder: Path, subscribe: Callable[[Iterable[str]], Any],
                  settings: Callable[[str], Mapping[str, Any]] = lambda name: {}, *, logs: Path | None = None,
                  sizes: tuple[int, int] | None = None, collector: Any = None, hide: Hide | None = None, held: bool = False) -> None:
-        """While `held`, no plugin runs, until `release`. `hide` cleans the logs and the `problem` events (Running). `collector` does what a plugin allowed to collect asks (Running). `subscribe` is the engine's. `settings` gives a plugin's current settings, by its name. `logs` is the folder of the plugins'
+        """While `held`, no plugin runs, until `release`. `hide` cleans the logs, the `problem` events and the panels (Running). `collector` does what a plugin allowed to collect asks (Running). `subscribe` is the engine's. `settings` gives a plugin's current settings, by its name. `logs` is the folder of the plugins'
         logs, `<name>.log` each, of `sizes` (`log_file_kb` and `log_files_kept`); without it, what they write is read and dropped."""
         kb, kept = sizes or logs_of({})
         self.all = [Running(m, data_folder / m.name, subscribe, lambda name=m.name: settings(name),

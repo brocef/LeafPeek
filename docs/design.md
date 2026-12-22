@@ -520,7 +520,9 @@ An engine does not care where its frames come from. Its **frame input** is one o
 Each input says, when it can, which computer its pictures come from (`pictures_from`, `mac` or `windows`): local capture
 says this computer, a frame stream will say what its capture agent reports, replay says the computer its recording was made on
 (its header's `platform`), a browser's sharing says the system the browser runs on, as the share page tells it with each
-picture (`browser_share.system_of`: the end of "Google Chrome 159 on Win32"), and pushed frames say it is not known.
+picture (`system_of` in `leafpeek/engine/inputs.py`: the end of "Google Chrome 159 on Win32"), and pushed frames say what their program
+told them, `PushInput(pictures_from=...)`, which can change while it runs, or that it is not known. `leafpeek host-process` is told by the
+message `B`, with the share page's own text and the same rule (decided 2026-12-22; `docs/displays.md`).
 The Development plugin uses it to show only the collection tasks for that computer (12.5; decided 2026-12-12).
 
 **The frame stream** (**planned, not built**, milestone 4) uses exactly the entries of a recording (section 14.2): frames, capture failures, and window
@@ -907,6 +909,7 @@ These ship with the framework and are added through the same extension interface
   Each new item is also told as a `new_item` event with `item`, `category` and `seen_in`; a picture without a name is recorded, but told only when its name is seen.
 - **NPC shop** (when open, anywhere in the picture): the visible rows with names, prices and counts, the chosen tabs and the player's mesos, as one value, `shop`. A row is read only when every pixel of it is ink or a known
   background colour, so a covered row is None and never a shorter text. The row selected in the shop's list is orange with white text (the player's selected row keeps dark text). White counts as text only there: every other pixel of the line must have one of the selected row's colours, the rows of pixels just above and below the line must hold no white, and both lines must be white. From a browser such a row stays unread, since none was recorded there (work item 2026-12-19-npc-shop-read-the-selected-row-on-the-shop-s-side-whose-text-is-white). A name the game shortened is given in full when the tables leave one name it can be (of the chosen tab's category on the player's side), an equipment scroll's tier told by its picture as in the player shop; otherwise the row keeps the shortened text and no ID. A row's capital I's are decided by the item table, as in the player shop, on the player's side in the chosen tab's category; a name the table has in several spellings leaves the row None, and one it lacks is kept with the word-start rule's guess. Throwing stars that can be recharged have a button and a second price in their row, which are left out. The value is not announced (`ValueDefinition.announced`), because the mouse changes it many times a second.
+  A row is read only when its name line and its price line begin at the game's column (`ROW_PEN`), as a player shop's must, for every kind of row and from any kind of picture. A cover of the row's own colour (in a browser's pictures, of a colour within 24 of it in each channel) cannot be seen, and what it left of a line passed as a whole one: "24,500 Mesos" read as "500 Mesos", and "Mana Elixir" as "Elixir", a name that learning could then have kept. Both lines of all 7,228 rows read in the real pictures begin there. A text that would begin with spaces is refused too, since spaces can explain a hidden beginning. The limit of 24 stays: a closer one loses the selected row in simulated browser pictures. Three things stay open: such a cover can still make a 3 of an 8, can hide the end of a name, and, in white, can hide digits of the mesos total, which the game writes to the right, so a hidden beginning looks like a real smaller number (2026-12-22, work item `2026-12-22-npc-shop-a-cover-of-nearly-the-row-s-colour-can-hide-the-first-digits-of-a-price-so-it-reads-too-low`).
   A row that is None says whether it is covered in the value's `covered`, as an inventory slot does (one entry for each row, `stock` before `own`; `leafpeek/builtin/shop_rows.py`, shared by both kinds of shop). An unknown colour in the text is not enough to call a row covered, since the row itself may look in a way LeafPeek does not know, as a selected row of the stock did before its white text was read. Covered therefore means that a line that could not be read has the hand over it, or a patch of unknown colours that reaches into the gap round the row, which keeps its colour round plain, selected and sold rows. In plain view means that the gap, both lines and the frame of the item's picture show nothing unknown. Of the 1,806 rows in the owner's recordings that were unread when this was built, 1,787 are covered and 19 were in plain view: the selected row with white text, read since (work item 2026-12-18-debugger-a-shop-row-says-whether-it-is-unreadable-or-covered-as-the-inventory-s-slots-will).
 - **Player shop** (`player_shop`): the shop's title, the seller's name and the visible rows. A row whose shortened name could be several items is left unread, except one kind's equipment scrolls, named by the tier their picture shows (`docs/items.md`). The names font has no capital I, so a row's name is decided by the item table, each l tried both ways, as gain messages do (`gain_messages.item_name`); the title and the seller keep the word-start rule.
   From a browser's pictures at double size the same rules read each line on a copy (`colours.restored`): a pixel near one of the line's own colours, closely in brightness (4 of 255) and less closely in colour, takes exactly that colour, and any other pixel a colour nothing has, so it counts as a cover. The coin has a limit of its own, below what the NPC shop's coin scores; a scroll's tier is the one whose picture is clearly the nearest; the scroll bar's lines may be near their colours; and the pointer's hand is looked for only beside the counts, for speed, so a row with the hand over its name alone is "not known" instead of "covered" (2026-12-19). The blue behind the seller's name has closer limits (3 in brightness, 22 in each channel), since a dark grey strip is nearly as bright as it and could turn one letter into another (2026-12-22).
@@ -1061,7 +1064,8 @@ would not stop a template defect that gives the same wrong value every time.)
   itself once more. A picture counts as sent again only when the page marks it so and it is the very PNG the reader handed on
   last, and `PushInput` hands the mark on only when the engine took the picture it repeats: a repeat that replaced or
   overtook a new picture the engine never read is new to it. `leafpeek host-process` repeats a picture (`R`) only when the last one sent
-  was taken: after a refused one, an older picture is not what the sender means, and would count as a new look. Two real pictures that happen to be alike,
+  was taken: after a refused one, an older picture is not what the sender means, and would count as a new look. A picture sent again is also read with
+  the font set it was first read with, when the computer named has changed since (`Engine.process`, section 9). Two real pictures that happen to be alike,
   pixel for pixel, still confirm each other: a game that truly stands still can draw the same picture twice.
 - **Values in one group are accepted or held together.** If any value in a group makes an unusual change, the
   whole group's change is held as one, and accepted or thrown away as one. A group never ends up half-updated.
@@ -1611,9 +1615,12 @@ from artwork alone, so it never depends on the font set.
 - **Which set reads a picture** follows the computer the pictures come from (`pictures_from`, section 5.5): a Mac's or an
   unknown computer's are read with `crossover`, Windows' with `windows`. The core's `font_set` setting (`auto`, `crossover`
   or `windows`) can force one, and `leafpeek read`, `events`, `run` and `doctor` take `--font-set`. Nothing is detected from
-  the pictures yet, so pushed pictures, and a browser's sharing from a system the share page does not name as a Mac or Windows, are
-  read with `crossover`. Detecting the set from text known
-  in advance is a later item (2026-12-12-choose-the-font-set-at-run-time-from-text-known-in-advance-for-frames-that-cannot-say-which-computer-drew).
+  the pictures, so pushed pictures whose program does not name the computer, and a browser's sharing from a system the share page does not
+  name as a Mac or Windows, are read with `crossover`. Detecting the set from text known in advance is not built: its rule is kept in the
+  spec of 2026-12-12-choose-the-font-set-at-run-time-from-text-known-in-advance-for-frames-that-cannot-say-which-computer-drew, for when a
+  player reports a game that runs elsewhere than the browser, or a browser on Linux.
+- **New letters begin with a new picture.** When the computer changes in the middle of a run, a picture sent again (7.2) keeps the set it
+  was read with. Read with another set, a gain message could go unread and then be read again, and was counted three times in a test.
 - **A set other than `crossover` is an overlay**: `builtin/templates/<set>/<name>.json` holds only the letters that differ
   (`letters`) and those the set does not have (`left_out`), merged over the shared file when it is loaded. A correction to a
   shared letter so reaches every set. A letter may be marked `predicted` when its spacing comes from a prediction rather than
@@ -1885,7 +1892,7 @@ engine.stop()
   and subscriptions all belong to an engine. A web application serving many players runs one engine per game
   window it is sent, in one process or spread over many, as it chooses.
 - **Pushing frames.** The application makes `pictures = PushInput()`, gives it to the engine as `frames`, and calls
-  `pictures.submit(picture)` with each PNG or array it received in its own way (section 5.5).
+  `pictures.submit(picture)` with each PNG or array it received in its own way (section 5.5). It can name the computer they come from.
 - **Planned, not built** (milestone 4): frame streams (`StreamInput`), plugins that connect to an embedded engine
   (`serve_plugins`), and **engine names**. One LeafPeek server can then serve several engines: a frame stream
   connects to `/engines/<name>/frames` and a plugin to `/engines/<name>/plugins`. The embedding application decides
@@ -2149,8 +2156,9 @@ it runs:
 - **check first** (`Host(checking=True)`, `leafpeek host-process --checking`): the pictures are read and every plugin is held off until
   `begin()`, or the message `S`. All are then subscribed to events before the first program starts, so none misses one;
 - **hide the computer from a player who is not at it** (`Host(hide_computer=True)`, always in `leafpeek host-process`): one object
-  (`leafpeek/host/hide.py`) cleans every line of the logs, the view's texts and the problems told to plugins. Folders LeafPeek knows are
-  written by name; other paths in LeafPeek's own lines keep their last part, which is a second net and no promise. Only the start of a long text is read, since no other thread runs meanwhile. Standard error stays whole;
+  (`leafpeek/host/hide.py`) cleans every line of the logs, the view's notices and problems, the texts of the plugins' panels and the problems told to
+  plugins. Folders LeafPeek knows are written by name. They are looked for in the text and in copies of it with the codes of web addresses and of JSON
+  decoded, so that no pattern has to list what a code can put beside a path. In a plugin's own lines and panel that is all; other paths in LeafPeek's own lines keep their last part, which is a second net and no promise. Only the start of a long text is read, since no other thread runs meanwhile. Standard error stays whole;
 - show **each plugin's settings**, built from the settings the plugin declares in its manifest: the web page does, and the
   overlay's settings window opens the file. Changing them in that window is **planned, not built** (work item
   `2026-12-15-the-new-settings-window-switches-per-plugin-and-on-off-and-number-settings-changed-in-the-window`);
@@ -2371,7 +2379,7 @@ Settings opens the **settings window**, a `Dialog` shape: a rectangle with its o
 - `leafpeek run`: the host (section 12.5).
 - `leafpeek overlay`: shows on top of the game what a host somewhere else sends.
 - `leafpeek host-process`: one player's host, driven through standard input and output, with `--checking` for reading before any plugin
-  runs (`docs/displays.md`).
+  runs, and told by a message which system the player's browser runs on (`docs/displays.md`).
 - `leafpeek browser-share`, `browser-app` and `browser-check`: share the game from a browser on this computer, run LeafPeek and
   its plugins on that, and check what is read from it.
 - `leafpeek doctor`: checks the permission, finds the window, prints its drawing size and the font set, takes one frame and says
@@ -3176,3 +3184,8 @@ written with `~`, and the answer to a page request. A path's start is now found 
 is refused too, instead of repeating an older one (section 7.2). A time zone that Python cannot use stops the start, since such a process would write no logs.
 The review of the code found that a long name in a page request held up the whole process while it was cleaned, so only the start of a text is read, and that a folder got
 through after a written-out line break or a colour code (section 12.5).
+
+**Known folders in codes, and in panels (2026-12-22)**: the same review found that a known folder still showed in the encoded part of a web address and after a sign
+that JSON wrote in code, and that a plugin's panel was not cleaned. Decoded copies of the text are now searched too, instead of adding patterns, and the panel's texts are
+cleaned as the plugin's log is (section 12.5). The review of that change found folders with a code right after them, Windows folders whose names begin like a code (`\\new`), and
+folders with a `&` in their name: a copy now decides itself where a folder ends, codes of one letter stay as they are, and an address is also read undivided.

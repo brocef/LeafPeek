@@ -26,7 +26,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from leafpeek import look, platform
-from leafpeek.engine.inputs import FrameInput, Observation, PushInput, Stopped, decode_png
+from leafpeek.engine.inputs import FrameInput, Observation, PushInput, Stopped, decode_png, system_of
 from leafpeek.host import quiet_server
 from leafpeek.host.quiet_server import own_host, own_post
 from leafpeek.tools import ports
@@ -43,15 +43,6 @@ YES_OR_NO = ("again", "worker")
 SYSTEMS = {"mac": "a Mac", "windows": "Windows", None: "a system LeafPeek does not know"}  # as `SharedInput` tells them
 REFUSED = 403  # the share's answer to a reader it does not let read: one that named it by a name it does not go by
 READER = "reader"  # the X-LeafPeek header that readers send; a web page of another site cannot send it here
-
-
-def system_of(browser: Any) -> str | None:
-    """The system the sharing browser runs on, "mac" or "windows", from what the page tells (`browser`: "Google Chrome 159 on Win32",
-    ending with " on " and the browser's `navigator.platform`); None for any other system, or a text that is missing or cut."""
-    if not isinstance(browser, str) or " on " not in browser:
-        return None
-    named = browser.rsplit(" on ", 1)[1]
-    return "windows" if named.startswith("Win") else "mac" if named.startswith("Mac") else None
 
 
 class Share:

@@ -119,7 +119,7 @@ class Handler(BaseHTTPRequestHandler):
         of its own (its panel is drawn by the app), or a page that cannot be read."""
         try:
             page = host.page(unquote(sent, errors="strict"))
-        except (KeyError, UnicodeDecodeError):
+        except (KeyError, UnicodeDecodeError, OSError):  # OSError: the host cannot find out, and has told the operator
             page = PANEL
         if page == PANEL:
             self._answer(404)

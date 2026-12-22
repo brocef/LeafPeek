@@ -195,7 +195,7 @@ more). **1× interface**: the interface at its normal size.
 |---|---|---|---|---|
 | Status bar | Supported | Supported | Name and job are read too, shown with two shares at 1× from one character. | [status bar][cap-bar], [name and job][b-namejob], [test_browser_names.py][t-browser-names] |
 | Inventory | Not supported | Supported | `browser-app` also names the items that `leafpeek run` learned on the same computer. Items on cooldown are named too, as far as simulated pictures show; none was recorded from a real browser yet ([task][task-cooldown]). Items are named also when the picture starts a row or a column off the browser's blocks of colour; one real picture a row off shows it, and a column off only simulated pictures do. | [inventory][cap-inventory], [test_browser_recordings.py][t-browser], [test_inventory.py][t-inventory], [test_browser_cooldown.py][t-cooldown], [normal size][b-normal-shops] |
-| NPC shops | Not supported | Supported | The row selected in the shop's own list, whose text is white, is left unread. | [shops][cap-shops], [normal size][b-normal-shops] |
+| NPC shops | Not supported | Supported | The row selected in the shop's own list, whose text is white, is left unread. A cover of nearly the row's own colour cannot be seen: over the beginning of a name or a price it leaves the row unread, but it can still make a 3 of an 8, or hide the end of a name; this was seen only in made pictures. | [shops][cap-shops], [normal size][b-normal-shops], [test_shop.py][t-shop] |
 | Player shops | Not supported | Untested | Read in recorded windows sent as Chrome on a Mac sends them; no real picture of one from Chrome on a Mac was seen yet. | [player shops][cap-player-shops], [test_player_shop_browser.py][t-shop-browser] |
 | Item names in descriptions | Not supported | Untested | Read in recorded descriptions sent as Chrome on a Mac sends them; no real one from Chrome on a Mac was seen yet. | [item descriptions][cap-descriptions], [test_descriptions_browser.py][t-descriptions-browser] |
 | Equipment stats in descriptions | Not supported | Untested | As the names above. | [item descriptions][cap-descriptions], [test_descriptions_browser.py][t-descriptions-browser] |
@@ -227,7 +227,7 @@ Untested from Chrome on Windows.
 
 | Source | Mark | Note | Evidence |
 |---|---|---|---|
-| Pictures pushed by a program (`Host`, `leafpeek host-process`), on a Mac or Windows | Supported | PNG of the game's window at full size. On Linux untested (see Linux). | [displays.md][displays], [pushed frames][cap-push], [tests pass on Windows][w-tests] |
+| Pictures pushed by a program (`Host`, `leafpeek host-process`), on a Mac or Windows | Supported | PNG of the game's window at full size. Read with Windows letters when the program says the pictures come from Windows (`pictures_from`, or the message `B` of `host-process`), otherwise with the Mac's, unless `font_set` says otherwise. On Linux untested (see Linux). | [displays.md][displays], [pushed frames][cap-push], [test_host_process_server.py][t-process-server], [tests pass on Windows][w-tests] |
 | Replay of a recording | Supported | | [test_replay.py][t-replay] |
 | A capture agent sending frames from another computer | Not supported | Not built yet. | [capture agent][cap-agent], [Windows capture agent][w-agent] |
 
@@ -257,6 +257,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [contract]: ../tests/platform_contract/test_contract.py
 [t-browser]: ../tests/test_browser_recordings.py
 [t-browser-names]: ../tests/test_browser_names.py
+[t-shop]: ../tests/test_shop.py
 [t-shop-browser]: ../tests/test_player_shop_browser.py
 [t-in-stock]: ../tests/test_shop_in_stock_rows.py
 [t-descriptions-browser]: ../tests/test_descriptions_browser.py
@@ -266,6 +267,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [task-cooldown]: ../tasks/cooldown-browser.yaml
 [task-minimap]: ../tasks/minimap-browser-windows.yaml
 [t-replay]: ../tests/test_replay.py
+[t-process-server]: ../tests/test_host_process_server.py
 [t-sizes]: ../tests/test_sizes_recording.py
 [t-bar-rec]: ../tests/test_status_bar_recordings.py
 [t-bar]: ../tests/test_status_bar.py

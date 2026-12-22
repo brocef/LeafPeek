@@ -1,0 +1,9 @@
+# Declared by the spec of 2026-12-22. What a player's logs and views leave out goes further; no capability is added.
+new: []
+changed:
+  - leafpeek.capabilities/host/process
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

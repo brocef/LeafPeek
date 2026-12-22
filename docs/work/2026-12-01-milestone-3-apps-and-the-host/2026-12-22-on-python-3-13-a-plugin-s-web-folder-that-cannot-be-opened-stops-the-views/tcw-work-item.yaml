@@ -1,5 +1,5 @@
 tcw-version: 4.4.2
 title: On Python 3.13, a plugin's web folder that cannot be opened stops the views
-stage: request
+stage: completed
 priority: low
 parent: leafpeek.work/2026-12-01-milestone-3-apps-and-the-host

@@ -2,6 +2,7 @@
 
 The player can move the window, so it is found by its coin. Its text is dark (white in the row selected in the stock) and not smoothed, on one colour, so any other colour in a row means that the mouse, a description or a
 dialog covers it, and the row is not read. The exception is the game's own button for recharging throwing stars (found on `auto-session-20261204-105026`).
+A cover of the row's own colour (in a browser's pictures, of nearly it) cannot be seen, so each line of a row must also begin where the game begins it (`ROW_PEN`).
 """
 
 from __future__ import annotations
@@ -31,6 +32,9 @@ ROWS, PITCH, FIRST, WIDTH = 6, 40, 131, 157  # the width to the end of the row's
 PICTURE = {STOCK: (4, 126), OWN: (234, 126)}  # the first row's slot
 INK = 51
 WHITE = (255, 255, 255)  # the text of the row selected in the stock; in the player's list, a selected row's text is dark
+# Both lines of every row begin at this column of their place, before the first letter's own empty column. Every line read in the real
+# pictures does: 7,036 rows of LeafPeek's own capture on the Mac, 192 from Chrome on a Mac, and the five rows kept from Windows (2026-12-22).
+ROW_PEN = 1
 M_GAP = 5  # the fewest empty columns between a price and the M of "Mesos"; digits are closer together
 PLAIN, SELECTED = (227, 217, 205), ((41, 153, 231), (63, 171, 245), (51, 140, 214))  # behind the text, as blue, green, red
 BUTTON = 127  # where the black edge of the button "Rech." is in a row; its shadow is 1 pixel before it
@@ -102,11 +106,12 @@ class ShopWindow(PanelDefinition):
 
 @per_set(maxsize=256)
 def _text(ink: bytes, width: int) -> str | None:
-    """The only text with this ink, every capital I as l (the font has no I), or None. The rows rarely change, so the last texts
-    are kept."""
+    """The only text with this ink that begins at `ROW_PEN`, every capital I as l (the font has no I), or None. A text that begins
+    elsewhere has lost its beginning under a cover of the row's own colour, which cannot be seen: "500 Mesos" of "24,500 Mesos". The
+    rows rarely change, so the last texts are kept."""
     pixels = np.frombuffer(ink, bool).reshape(-1, width)
-    texts = font().texts(pixels[:, int(np.argmax(pixels.any(axis=0))):], limit=2)
-    return texts[0] if len(texts) == 1 else None
+    texts = font().texts(pixels, start=ROW_PEN, limit=2)
+    return texts[0] if len(texts) == 1 and texts[0][0] != " " else None  # spaces could explain what is hidden: "   Elixir"
 
 
 def _ink(area: np.ndarray) -> np.ndarray:

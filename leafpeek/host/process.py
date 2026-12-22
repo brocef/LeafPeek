@@ -1,7 +1,8 @@
 """`leafpeek host-process`: one player's host, driven through standard input and output (docs/displays.md).
 
 Every message, both ways, is 4 bytes with the length of the rest (big-endian), 1 byte for its kind, then its content. In: `P` a PNG picture, `R` the last picture again, `M` a display message
-as JSON (or one with an `ask` number, to be answered), `S` Start, which ends the checking (`--checking`), `G` a request for a plugin's page. Out: `V` the view as JSON, `G` a page, `D` the
+as JSON (or one with an `ask` number, to be answered), `S` Start, which ends the checking (`--checking`), `G` a request for a plugin's page,
+`B` what the share page says about the player's browser. Out: `V` the view as JSON, `G` a page, `D` the
 answer to a message with an `ask`, `E` a problem and the kind it is about. It opens no port.
 
 It stops, giving its plugins their time to save, when its input closes or when asked to stop (SIGINT or SIGTERM on POSIX; Ctrl+C
@@ -29,7 +30,7 @@ from typing import Any, BinaryIO
 import numpy as np
 
 from leafpeek import look, platform
-from leafpeek.engine.inputs import PushInput
+from leafpeek.engine.inputs import PushInput, system_of
 from leafpeek.host import early, logs
 from leafpeek.host.host import PANEL, Host
 from leafpeek.host.settings import core_setting
@@ -167,7 +168,6 @@ class Process:
         self._ended = threading.Event()  # the main thread stops waiting: the input closed or broke, nobody reads, or asked to stop
         self._stopping = threading.Event()  # nothing more is handled; errors met after this are dropped
         self._last: np.ndarray | None = None  # the pixels of the last `P`, if it was taken: what `R` repeats
-        self._unread: dict[str, str] = {}  # why each plugin's page could not be read, as the log last said it
         self.reader_gone = False
         self.signalled = False
         self.code = 0  # 2 when what came in is broken or an answer could not be written
@@ -214,6 +214,11 @@ class Process:
                 self._start(parse(content))
             except (Refused, ValueError) as error:
                 self._refuse(kind, error)
+        elif kind == b"B":
+            try:
+                self._browser(parse(content))
+            except (Refused, ValueError) as error:
+                self._refuse(kind, error)
         elif kind == b"G":
             wanted: Any = None
             try:
@@ -234,21 +239,17 @@ class Process:
 
     def _page(self, plugin: Any) -> str:
         """The plugin's page. Whatever goes wrong while it is found or read may not end the process. It is a warning, for the operator, once
-        until it changes: a display may ask again and again. A name that no plugin has is a KeyError, and no warning."""
+        until it changes (`Host.page_unread`, which the views share). A name that no plugin has is a KeyError, and no warning."""
         if not self.host.knows(plugin):
             raise KeyError(plugin)
-        where = ""
+        page = None
         try:
             page = self.host.page(plugin)
-            where = f", {page},"
             html = standalone(page)
         except Exception as error:
-            why = f"{type(error).__name__}: {error}"
-            if self._unread.get(plugin) != why:
-                self._unread[plugin] = why
-                log.warning("the page of the plugin %s%s cannot be read: %s", plugin, where, why)
+            self.host.page_unread(plugin, error, page)
             raise _Unreadable(str(error)) from error
-        self._unread.pop(plugin, None)
+        self.host.page_read(plugin)
         return html
 
     def _display_message(self, found: Any) -> None:
@@ -273,6 +274,20 @@ class Process:
         except ValueError as error:
             raise Refused(str(error), ask) from None
         self._answer(ask)
+
+    def _browser(self, found: Any) -> None:
+        """What the share page says about the player's browser: the pictures come from the system it runs on (`system_of`), or from none that is
+        known. Each message replaces the last one whole, and keys that are not known are ignored. The browser's text comes from a stranger, so
+        no answer and no log quotes it."""
+        if not isinstance(found, dict):
+            raise Refused("it must be a JSON object")
+        ask = asked(found, set(found)) if "ask" in found else None  # any keys may stand beside it
+        browser = found.get("browser", "")
+        if not isinstance(browser, str):
+            raise Refused("its `browser` must be text", ask)
+        self.frames.pictures_from = system_of(browser)
+        if ask is not None:
+            self._answer(ask)
 
     def _answer(self, ask: int, reason: str | None = None) -> None:
         """`D`: the message with this `ask` was taken, or refused for a reason."""

@@ -3,7 +3,10 @@
 Advice: **do not build the detection from text now.** Build the small missing part: a program that hands pictures to LeafPeek can
 say which computer they come from. Size: **small**. The detection would be **medium**; its rule is settled below for later.
 
-This is narrower than the request, so the orchestrator must accept it before a plan. The request says a browser's share cannot
+**Accepted on 2026-12-22**, by the item's comment of that day: D1 to D3 are built, the detection is not. D2, D5 and criteria 5 and 8
+were corrected then, by that comment and by the host process as server part 1 left it.
+
+This is narrower than the request. The request says a browser's share cannot
 name the computer; since 2026-12-18 it does. Neither part needs a change under `leafpeek/platform/` or a new dependency.
 
 ## Capability changes
@@ -55,12 +58,21 @@ Detecting the letters from the pictures; the server and its page; `font_set` wit
 
 - **D1.** `PushInput` takes `pictures_from`: `"mac"`, `"windows"` or None (the default). It can be changed while it runs. Any other
   value raises `ValueError` and changes nothing.
-- **D2.** `host-process` takes a new message, kind `B`: `{"browser": "Google Chrome 159 on Win32"}`, the text the share page already
-  makes. `system_of`'s rule turns it into a system; an unknown one gives None. Other content is answered with `E` and changes nothing.
+- **D2.** `host-process` takes a new message, kind `B`, a JSON object. Every key is optional, each `B` replaces the last one whole,
+  and keys that are not known are ignored.
+  - `browser`: the text the share page makes, such as `Google Chrome 159 on Win32`. `system_of`'s rule turns it into a system.
+    Without it, or with a system LeafPeek does not know, the pictures come from no known system (None).
+  - `surface`: part A's half (`2026-12-15-the-game-s`). Until that is built it is a key like any other that is not known.
+  - `ask`: with it, the message is answered with `D`, by server part 1's rules; without it, a `B` that is taken gets no answer.
+  - It is answered with `E`, about `B`, and changes nothing, when the content is not a JSON object, when `browser` is there and is not
+    text, or when `ask` is there and is not an `ask` number.
+  - The text comes from a player's browser: it is of any length, and never shown or logged whole. No answer quotes it.
 - **D3.** `choose_set` is unchanged, so a set chosen by hand wins.
 - **D4. Several sharers:** each player has their own process, so one never decides for another.
-- **D5. The same player on another computer:** the program sends `B` before the first picture from there. A picture still waiting
-  may be read with the new letters; its texts then go unread, not wrong.
+- **D5. When the letters change:** with the next picture (`P`). The program sends `B` before the first picture from a computer.
+  - A picture still waiting may be read with the new letters; its texts then go unread, not wrong.
+  - A picture sent again (`R`) is read with the letters it was read with the first time. Read with others, a gain message in it could
+    count twice, and a name could confirm itself. So a `B` that comes late, while the game stands still, helps from the next `P` on.
 - **D6. Values from before the switch** need no repair: they are missing, not wrong. What was on screen then is lost to the records.
 - **Cost:** no extra reading.
 
@@ -96,11 +108,14 @@ message line; two pictures settle it for a job that differs.
 3. `host-process --browser`, sent `B` with `… on Win32` and then pictures of the job Bandit in Windows letters, gives `job` Bandit in
    a view. Without `B`, or with `font_set: crossover` in the player's settings, no view has `job`.
 4. The same process, sent `B` with `… on MacIntel` and then pictures in the Mac's letters, gives `job` with `age` null, unrestarted.
-5. `B` with broken JSON, a list, no `browser`, or a number as `browser` is answered with `E`; the process goes on with the same
-   letters. `… on Linux x86_64` gives no `E` and reads with `crossover`.
+5. `B` with broken JSON, a list, or a number or null as `browser`, or with a wrong `ask`, is answered with `E` about `B`, with its `ask`
+   when that is valid; the process goes on with the same letters. A `B` without `browser` is valid. `… on Linux x86_64` gives no `E`,
+   and reads with `crossover`. No answer holds the text sent.
 6. `SharedInput`'s tests pass unchanged, and one function holds the rule for the system's name.
 7. Updated: design sections 5.5 and 9, the message table in `docs/displays.md`, `docs/compatibility.md`, both capability records, a
    release note.
+8. After a `B` that changes the letters, there and back again, pictures sent again tell no gain message a second time and confirm no
+   held level or name. The next `P` is read with the new letters.
 
 ## Risks
 
