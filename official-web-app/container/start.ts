@@ -11,7 +11,7 @@ import { orStop } from "../shared/start.ts";
 const [port = "3000", sessionPort = "3001"] = process.argv.slice(2);
 
 /** Milliseconds a program has to stop. Next.js waits for every request it is answering, and a sign-in can wait 15 seconds for
- * Discord. Docker gives a container 10 seconds. */
+ * Discord. compose.yaml gives the container 10 seconds. */
 const STOP_LIMIT = 7000;
 
 await orStop(() => migrate(readSettings(process.env).database));

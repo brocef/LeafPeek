@@ -33,19 +33,21 @@ export class MadeUpDiscord {
   readonly #events = new EventEmitter();
   readonly #server = createServer((request, response) => void this.#answer(request, response));
 
-  static async open(): Promise<MadeUpDiscord> {
+  /** @param host where it listens: only on this computer, unless a container must reach it */
+  static async open(host = "127.0.0.1"): Promise<MadeUpDiscord> {
     const discord = new MadeUpDiscord();
-    discord.#server.listen(0, "127.0.0.1");
+    discord.#server.listen(0, host);
     await once(discord.#server, "listening");
     return discord;
   }
 
   /** The variables that make a program ask this Discord. */
   get variables(): Record<string, string> {
-    return {
-      NODE_OPTIONS: `--import=${new URL("discord.mjs", import.meta.url)}`,
-      LEAFPEEK_TEST_DISCORD: `http://127.0.0.1:${(this.#server.address() as AddressInfo).port}`,
-    };
+    return { NODE_OPTIONS: `--import=${new URL("discord.mjs", import.meta.url)}`, LEAFPEEK_TEST_DISCORD: `http://127.0.0.1:${this.port}` };
+  }
+
+  get port(): number {
+    return (this.#server.address() as AddressInfo).port;
   }
 
   async #answer(request: IncomingMessage, response: ServerResponse): Promise<void> {

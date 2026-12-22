@@ -492,7 +492,7 @@ echo "STOPPED: if a line above says 'The backup is', go back with the next block
 
 ```
 BACKUP=~/leafpeek-backups/2026-12-22-140812_v1.1.0.sql
-test -s "$BACKUP" &&
+grep -q "PostgreSQL database dump complete" "$BACKUP" &&
 OLD=$(basename "$BACKUP" .sql) &&
 git checkout -q "${OLD#*_}" &&
 docker compose -f official-web-app/compose.yaml build &&

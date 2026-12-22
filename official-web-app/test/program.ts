@@ -13,10 +13,10 @@ export class Program {
   readonly #child: ChildProcess;
 
   /** Runs it with only the variables given, and the few that any program needs: the others of this computer are nobody's business. */
-  constructor(command: string, args: string[], variables: Record<string, string | undefined> = {}) {
+  constructor(command: string, args: string[], variables: Record<string, string | undefined> = {}, folder = SERVER) {
     const { PATH, HOME, TMPDIR, SystemRoot } = process.env;
     const env = { PATH, HOME, TMPDIR, SystemRoot, ...variables } as unknown as NodeJS.ProcessEnv;
-    this.#child = spawn(command, args, { cwd: SERVER, env, stdio: ["pipe", "pipe", "pipe"] });
+    this.#child = spawn(command, args, { cwd: folder, env, stdio: ["pipe", "pipe", "pipe"] });
     for (const stream of [this.#child.stdout!, this.#child.stderr!]) stream.setEncoding("utf8").on("data", (text) => { this.output += text; });
     this.ended = new Promise((resolve, reject) => { this.#child.once("close", resolve).once("error", reject); });
     this.ended.catch(() => undefined); // a test that does not wait for the end is not failed by it

@@ -1,6 +1,6 @@
 // The session program as in production, and pages that open a WebSocket to it.
 import { once } from "node:events";
-import { WebSocket } from "ws";
+import { WebSocket, type ClientOptions } from "ws";
 import { runFile, type Program } from "./program.ts";
 import { GOOD } from "./settings.ts";
 import type { Visitor } from "./visitor.ts";
@@ -55,8 +55,11 @@ export class Page {
 type Opening = { cookie?: string; origin?: string | null; path?: string };
 
 /** Asks for a WebSocket: the open one, or the status of the refusal. */
-export async function ask(port: number, { cookie, origin = GOOD.LEAFPEEK_ADDRESS, path = "/ws" }: Opening): Promise<Page | number> {
-  const socket = new WebSocket(`ws://127.0.0.1:${port}${path}`, { headers: { ...(cookie && { cookie }), ...(origin !== null && { origin }) } });
+export const ask = (port: number, { cookie, origin = GOOD.LEAFPEEK_ADDRESS, path = "/ws" }: Opening): Promise<Page | number> =>
+  askAt(`ws://127.0.0.1:${port}${path}`, { headers: { ...(cookie && { cookie }), ...(origin !== null && { origin }) } });
+
+export async function askAt(address: string, options: ClientOptions): Promise<Page | number> {
+  const socket = new WebSocket(address, options);
   const page = new Page(socket);
   return new Promise((resolve, reject) => {
     socket.once("open", () => resolve(page));

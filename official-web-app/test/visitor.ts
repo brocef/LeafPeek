@@ -34,15 +34,20 @@ export class Visitor {
   static readonly secrets = new Set<string>();
   readonly cookies = new Map<string, string>();
   readonly #address: string;
+  readonly #origin: string;
+  readonly #send: typeof fetch;
 
-  /** @param address where Next.js listens; the server's public address is another */
-  constructor(address: string) {
+  /** @param address where Next.js listens; the server's public address, `origin`, is another
+   * @param send sends the requests; fetch, unless they need another way */
+  constructor(address: string, origin: string = GOOD.LEAFPEEK_ADDRESS, send: typeof fetch = fetch) {
     this.#address = address;
+    this.#origin = origin;
+    this.#send = send;
   }
 
-  async go(path: string, { method = "GET", origin = method === "GET" ? null : GOOD.LEAFPEEK_ADDRESS, headers = {}, body }: Request = {}): Promise<Answer> {
+  async go(path: string, { method = "GET", origin = method === "GET" ? null : this.#origin, headers = {}, body }: Request = {}): Promise<Answer> {
     const cookie = [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; ");
-    const response = await fetch(this.#address + path, {
+    const response = await this.#send(this.#address + path, {
       method, body, redirect: "manual",
       headers: { "user-agent": "MARKER-browser", ...(cookie && { cookie }), ...(origin !== null && { origin }), ...headers },
     });

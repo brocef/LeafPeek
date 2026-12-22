@@ -11,37 +11,127 @@ This is LeafPeek's own site: a web app that players sign in to with Discord, to 
 
 So far a player can sign in and out, and nothing more.
 
+**Do not open it to the internet yet.** It has no limit on requests: a stranger could fill its database, and make it ask Discord so often that
+Discord refuses it. Use the domain `localhost`, on your own computer.
+
 ## Run it on your own computer
 
-**Do not open it to the internet yet.** It has no limit on requests: a stranger could fill its database, and make it ask Discord so often that
-Discord refuses it.
+You need no knowledge of programming, but you will type commands into a terminal: "Terminal" on a Mac or on Linux, "Git Bash" on Windows, which
+comes with git. (It was tried on a Mac.)
 
-You need [git](https://git-scm.com/), Node 24.12 or a later 24, Postgres 17 or newer, and Chrome.
-
-1. Get the repository, install the library's own packages, and then the app's:
+1. Install [Docker Desktop](https://docs.docker.com/get-started/get-docker/) and [git](https://git-scm.com/), and start Docker Desktop.
+2. Get LeafPeek, and go into its folder. Every later command is typed there:
 
    ```sh
    git clone https://github.com/brocef/LeafPeek.git
    cd LeafPeek
-   npm ci --ignore-scripts
-   cd official-web-app
-   npm run library
+   ```
+3. Make an application of your own at Discord, which costs nothing:
+   - Open [Discord's developer portal](https://discord.com/developers/applications), press "New Application" and give it any name.
+   - Under "OAuth2", add this redirect, exactly as it stands here, and save: `https://localhost/api/auth/callback/discord`
+   - The same page shows the "Client ID" and, after "Reset Secret", the "Client Secret". You need both in step 5.
+4. Copy the example of the settings: `cp official-web-app/.env.example official-web-app/.env`
+5. Open `official-web-app/.env` in a text editor, and fill in what is empty behind the `=` signs:
+   - `LEAFPEEK_SECRET` and `LEAFPEEK_DATABASE_PASSWORD`: run `openssl rand -hex 32` twice, and use one line for each.
+   - `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`: from step 3.
+
+   Show this file to nobody.
+6. Start the app. The first time takes some minutes. The command ends when everything runs:
+
+   ```sh
+   docker compose -f official-web-app/compose.yaml up -d --build --wait
+   ```
+7. **If it says that a container is unhealthy, or ends with an error**, ask the app why. The last lines say which setting is wrong and what to do:
+
+   ```sh
+   docker compose -f official-web-app/compose.yaml logs server
    ```
 
-   The last command builds the library and installs the app's packages, with a copy of the library among them.
-2. Make an empty database, once: `createdb leafpeek`.
-3. In [Discord's developer portal](https://discord.com/developers/applications), make an application and add the redirect
-   `http://localhost:3000/api/auth/callback/discord`.
-4. Copy `.env.example` to `.env`, and fill in its three settings. Git ignores `.env`.
-5. Run `npm run dev`, and open `http://localhost:3000` in Chrome.
+   Put it right in `.env`, and do step 6 again. If the error says that a port is already in use ("port is already allocated"), another program on
+   your computer uses port 80 or 443: end that one first.
+8. Open `https://localhost/` and sign in. Your browser warns once that it does not know the certificate, because the app made it itself. On your own
+   computer you can go on: in Chrome, "Advanced" and then "Proceed to localhost".
 
-If a setting is missing or wrong, the app does not start, and says which one and what to do.
+**Afterwards**
+
+- It starts again with Docker by itself. To stop it: `docker compose -f official-web-app/compose.yaml stop`. To start it, or after a change in
+  `.env`: step 6.
+- To remove it, with the accounts it holds: `docker compose -f official-web-app/compose.yaml down --volumes`. Then nothing can bring them back.
 
 ## Host it for others
 
-Not yet. A container, and steps for the person who runs it, come later, once the app limits requests.
+**Not on the open internet before the app limits requests**; see the warning at the top. The steps are here so that you can prepare. They are those above,
+with these differences:
 
-## More
+- **A computer** that is always on, with Docker. The app is made for few players.
+- **A domain** that points to that computer, and its ports 80 and 443 open to the internet. No other port needs to be open.
+- **In step 3**, the redirect is `https://<your domain>/api/auth/callback/discord`.
+- **In step 5**, `LEAFPEEK_DOMAIN` is your domain, in small letters and nothing else.
+- **In step 8**, open `https://<your domain>/`. The app gets a real certificate by itself, from Let's Encrypt or ZeroSSL, and renews it. That can take a minute
+  the first time. If the browser still warns after that, `docker compose -f official-web-app/compose.yaml logs proxy` says what is wrong; most often the
+  domain does not point to the computer yet, or port 80 or 443 is closed.
 
-- [docs/design.md](docs/design.md): how the app is built, and why.
-- [docs/development.md](docs/development.md): its commands and tests, and how it takes the library.
+You are then the one who keeps players' Discord ids and names. Keep the computer and the backups safe, and take new versions soon.
+
+## Learn of a new version
+
+The app never asks by itself whether there is a newer one.
+
+- On [LeafPeek's GitHub page](https://github.com/brocef/LeafPeek), choose **Watch**, then **Custom**, then **Releases**. GitHub then sends you an e-mail for each
+  release.
+- Without a GitHub account, follow `https://github.com/brocef/LeafPeek/releases.atom` in any feed reader.
+- A release that fixes a security fault of this app has a title that begins with "Security:". Take it at once.
+- `git describe --tags`, in LeafPeek's folder, says which version you have now.
+
+## Take a new version
+
+In a terminal, in LeafPeek's folder, change the first line to the new version, and paste the whole block:
+
+```sh
+NEW=v1.2.0
+BACKUP=~/leafpeek-backups/$(date +%Y-%m-%d-%H%M%S)_$(git describe --tags --always).sql &&
+mkdir -p -m 700 ~/leafpeek-backups &&
+docker compose -f official-web-app/compose.yaml exec -T database pg_dump -U leafpeek leafpeek > "$BACKUP.unfinished" &&
+mv "$BACKUP.unfinished" "$BACKUP" &&
+echo "The backup is $BACKUP" &&
+git fetch --tags &&
+git checkout -q "$NEW" &&
+docker compose -f official-web-app/compose.yaml pull --ignore-buildable &&
+docker compose -f official-web-app/compose.yaml build --pull &&
+docker compose -f official-web-app/compose.yaml up -d --wait &&
+echo "DONE: the server is now $NEW" ||
+echo "STOPPED: if a line above says 'The backup is', go back with the next block. If none does, nothing was changed."
+```
+
+- The last line says how it ended. After a failure nothing more is run.
+- Players stay signed in, and open pages connect again.
+- The backups hold Discord ids and names. Keep them as safe as the app itself, and delete them after 30 days.
+- **Once a month, run the block even with no new version**, with the version you have now. It brings fixes to the systems that the app runs on.
+
+## Go back to the version before
+
+Change the first line to the file that the update named, and paste the whole block:
+
+```sh
+BACKUP=~/leafpeek-backups/2026-12-22-140812_v1.1.0.sql
+grep -q "PostgreSQL database dump complete" "$BACKUP" &&
+OLD=$(basename "$BACKUP" .sql) &&
+git checkout -q "${OLD#*_}" &&
+docker compose -f official-web-app/compose.yaml build &&
+docker compose -f official-web-app/compose.yaml stop server &&
+docker compose -f official-web-app/compose.yaml up -d --wait database &&
+docker compose -f official-web-app/compose.yaml exec -T database psql -U leafpeek -d leafpeek -q -1 -v ON_ERROR_STOP=1 -c "drop schema public cascade; create schema public" -f - -c "delete from public.sign_in_sessions" < "$BACKUP" &&
+docker compose -f official-web-app/compose.yaml up -d --wait &&
+echo "DONE: the server is ${OLD#*_} again" ||
+echo "STOPPED: nothing after the failed line was run. Check the file's name in the first line and paste the block again."
+```
+
+- It is for an update that stopped, and for one that worked and is not wanted. **What was stored after the backup is lost**, and an account that was deleted
+  after it is there again.
+- Everybody has to sign in again.
+- After an update that stopped, go back first, and only then try again.
+
+## Without Docker, for developers
+
+[docs/development.md](docs/development.md) says how to run the app from its sources with `npm run dev`, and how to test it. [docs/design.md](docs/design.md)
+says how it is built, and why.

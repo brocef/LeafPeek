@@ -10,3 +10,5 @@ const isWell = (port: string) =>
 
 const well = await Promise.all([isWell(port), isWell(sessionPort)]);
 process.exit(well.every(Boolean) ? 0 : 1);
+
+export {}; // makes this file a module, which may wait at its top level
