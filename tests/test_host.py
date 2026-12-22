@@ -876,7 +876,7 @@ def test_the_view_says_how_reading_goes(tmp_path):
     host = leafpeek.Host(PushInput(), tmp_path / "player", [], local=True)
     view = host.view()
     assert set(view) == OLD_KEYS | {"reading", "declarations", "values", "unsaved", "icons"}
-    assert {key for p in view["plugins"] for key in p} == OLD_PLUGIN_KEYS | {"settings", "own_page"}
+    assert {key for p in view["plugins"] for key in p} == OLD_PLUGIN_KEYS | {"settings", "own_page", "web_panel"}
     assert view["reading"] == {"state": "waiting", "reason": None, "per_second": None}
     assert json.dumps(host.view(), allow_nan=False) == json.dumps(host.view(), allow_nan=False)
     blank, window = np.zeros((48, 64, 3), np.uint8), GameWindow(1, "MapleStory Worlds", "MapleStory Worlds", Rect(0, 0, 64, 48), Size(64, 48))
