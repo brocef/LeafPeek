@@ -446,3 +446,14 @@ def test_the_look_back_s_description_says_what_the_page_uses():
     declared = yaml.safe_load((Path(main.__file__).parent / "plugin.yaml").read_text(encoding="utf-8"))["settings"]["lookback_days"]
     assert declared["description"] == ("Days of prices used to work out an item's market value beside a shop's rows, on the game and in \"This shop\" on "
                                        "the web page (the page's search always uses 7).")
+
+
+def test_the_page_holds_the_words_for_the_open_shop():
+    """Criterion 17, as far as the page's text shows it."""
+    html = (Path(main.__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
+    for words in ('["Item", "Recorded", "Market value", "Deal"]', "This shop: ", "too few prices yet", "depends on its stats", "several items have this name",
+                  "Not read", "SOLD", "without this shop's own prices.", "No player shop in sight. It is closed, or something covers its window.",
+                  "The seller's name is not read, so nothing is recorded."):
+        assert words in html, words
+    assert html.index('id="shop"') < html.index('id="found"')
+    assert "innerHTML" not in html and "outerHTML" not in html and "insertAdjacentHTML" not in html

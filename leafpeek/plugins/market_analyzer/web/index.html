@@ -1,6 +1,6 @@
 <!doctype html><meta charset="utf-8"><title>Market Analyzer</title>
-<!-- The Market Analyzer's page (docs/plugins.md): the newest listings, and a search for an item's usual price, history and
-     current listings. Sellers' names and shop titles are other players' words, so everything is put in with textContent.
+<!-- The Market Analyzer's page (docs/plugins.md): the shop open now, with each row's recorded value, market value and deal; a search for
+     an item's usual price, history and current listings; and the newest listings. Sellers' names and shop titles are other players' words, so everything is put in with textContent.
      The player's own shop (`own` true) is shown as "your shop", in its own colour, and so is the last price they listed an
      item for (`own_last`). -->
 <style>
@@ -22,12 +22,13 @@
   .matches button { margin: 0 4px 4px 0; } .wrap { overflow-x: auto; }
 </style>
 <div class="ask"><input id="name" placeholder="Search an item, e.g. Opal" autocomplete="off"><button id="search">Search</button></div>
+<div id="shop"></div>
 <div id="found"></div>
 <h2>Newest listings</h2><div class="wrap"><table id="stream"></table></div>
 <script>
 const SEARCH = "search ";
 const send = id => parent.postMessage({type: "click", id}, "*");
-let data = null, shownKey = null, span = 7 * 86400;
+let data = null, shownShop = null, shownRest = null, span = 7 * 86400;
 
 // Not a form: the page is in a frame sandboxed without forms, where submitting one does nothing.
 const ask = () => send(SEARCH + document.getElementById("name").value);
@@ -65,6 +66,27 @@ function drawStream() {
   table(document.getElementById("stream"), ["When", "Item", "Each", "Stock", "Seller"],
     (data.stream || []).map(r => [[ago(r.time), "dim"], [r.name], [money(r.each), "n"], r.sold ? ["SOLD", "n sold"] : [`${r.count} × ${r.per_bundle}`, "n"],
       seller(r, where(r))]));
+}
+
+const NO_SHOP = {
+  "none in sight": "No player shop in sight. It is closed, or something covers its window.",
+  "seller not read": "The seller's name is not read, so nothing is recorded.",
+};
+const NO_MARKET_VALUE = {few: "too few prices yet", stats: "depends on its stats", several: "several items have this name"};
+// The shop open in the game now. In the player's own shop the deal has no colour, since good and bad are the buyer's view.
+function drawShop() {
+  const box = document.getElementById("shop"), shop = data.shop;
+  box.replaceChildren();
+  if (!shop) return;
+  if (!shop.open) { box.append(el("p", NO_SHOP[shop.why], "dim")); return; }
+  const rows = el("table"), wrap = el("div", null, "wrap");
+  table(rows, ["Item", "Recorded", "Market value", "Deal"], shop.rows.map(r => !r ? [["Not read", "dim"]] : [
+    [r.name], [r.bundle ? `${r.recorded} each` : r.recorded, "n", r.bundle], [r.market ?? "–", "n", r.market === null ? NO_MARKET_VALUE[r.why] : r.how],
+    r.sold ? ["SOLD", "n sold"] : r.percent === null ? ["–", "n"]
+      : [`${r.percent > 0 ? "+" : ""}${r.percent}%`, "n " + (shop.own ? "" : r.percent < 0 ? "cheap" : r.percent > 0 ? "dear" : "")]]));
+  wrap.append(rows);
+  box.append(el("h2", "This shop: " + [shop.seller, shop.own ? "your shop" : "", shop.title].filter(Boolean).join(" · "), shop.own ? "own" : ""), wrap,
+    el("p", `Market value over the last ${shop.days === 1 ? "day" : `${shop.days} days`}, without this shop's own prices.`, "dim small"));
 }
 
 function chart(canvas, item) {
@@ -151,11 +173,10 @@ function drawFound() {
 addEventListener("message", event => {
   if (event.source !== parent || event.data.type !== "view") return;
   data = event.data.plugin.data || {stream: [], search: null};
-  const key = JSON.stringify(data);
-  if (key === shownKey) return;  // the view comes several times a second; draw only when it changed
-  shownKey = key;
-  drawStream();
-  drawFound();
+  // The view comes several times a second: draw only what changed, so that a changing shop does not draw the chart again
+  const {shop, ...rest} = data, shopKey = JSON.stringify(shop) ?? "", restKey = JSON.stringify(rest);
+  if (shopKey !== shownShop) { shownShop = shopKey; drawShop(); }
+  if (restKey !== shownRest) { shownRest = restKey; drawStream(); drawFound(); }
 });
 setInterval(() => data && drawStream(), 30000);  // so that "16m ago" stays true
 parent.postMessage({type: "ready"}, "*");
