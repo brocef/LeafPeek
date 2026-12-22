@@ -57,6 +57,7 @@
 .lp-stat-figure { font-size: var(--type-figure-size); line-height: var(--type-figure-line); font-weight: var(--type-figure-weight); }
 .lp-progress { display: grid; gap: var(--s2); }
 .lp-progress-head { display: flex; justify-content: space-between; gap: var(--s4); }
+.lp-progress-label .lp-mark { margin-right: var(--s2); }
 .lp-progress-text { color: var(--lichen); font-size: var(--type-small-size); }
 .lp-progress-track { height: var(--s2); border-radius: var(--s1); background: var(--bark); overflow: hidden; }
 .lp-progress-fill { height: 100%; background: currentColor; }
