@@ -25,6 +25,7 @@ from leafpeek import look
 from fakes import FakeClock, FakeGame, fake_platform
 from test_web_page import refused_before_the_body, view_made_for
 from unopenable import close_folder
+from written_paths import names
 from leafpeek.engine.inputs import Observation, PushInput
 from leafpeek.engine.loop import FAILING, StateView
 from leafpeek.engine.state import Accepted
@@ -875,7 +876,7 @@ def test_the_view_says_how_reading_goes(tmp_path):
     """Criteria 5 and 6, and 13's keys: observations go straight to the engine, so no thread and no real time is involved."""
     host = leafpeek.Host(PushInput(), tmp_path / "player", [], local=True)
     view = host.view()
-    assert set(view) == OLD_KEYS | {"reading", "declarations", "values", "unsaved"}
+    assert set(view) == OLD_KEYS | {"reading", "declarations", "values", "unsaved", "icons"}
     assert {key for p in view["plugins"] for key in p} == OLD_PLUGIN_KEYS | {"settings", "own_page"}
     assert view["reading"] == {"state": "waiting", "reason": None, "per_second": None}
     assert json.dumps(host.view(), allow_nan=False) == json.dumps(host.view(), allow_nan=False)
@@ -916,7 +917,7 @@ def _shown_without_its_page_and_told_once(host, web, caplog):
         pages = {p["name"]: p["own_page"] for p in host.view()["plugins"]}
         assert pages == {"debugger": False, "progression_tracker": False, "market_analyzer": True, "charts": False, "maps": True}
     (told,) = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
-    assert "the plugin charts" in told and "PermissionError: " in told and str(web / "index.html") in told
+    assert "the plugin charts" in told and "PermissionError: " in told and names(told, web / "index.html")
 
 
 def test_a_web_folder_that_cannot_be_opened_does_not_stop_the_views(tmp_path, monkeypatch, caplog):

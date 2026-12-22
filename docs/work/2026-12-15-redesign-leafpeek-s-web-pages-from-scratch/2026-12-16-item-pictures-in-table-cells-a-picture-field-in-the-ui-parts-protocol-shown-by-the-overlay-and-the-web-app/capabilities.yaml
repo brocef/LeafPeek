@@ -1,0 +1,12 @@
+new:
+  - leafpeek.capabilities/host/item-icons
+changed:
+  - leafpeek.capabilities/apps/displays
+  - leafpeek.capabilities/apps/overlay
+  - leafpeek.capabilities/tools/plugins-web-page
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/item-icon
+  changed: []
+  removed: []

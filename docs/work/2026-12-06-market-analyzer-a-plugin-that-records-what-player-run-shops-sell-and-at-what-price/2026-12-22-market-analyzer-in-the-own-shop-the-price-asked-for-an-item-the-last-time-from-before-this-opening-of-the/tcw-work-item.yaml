@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+title: 'Market Analyzer: in the own shop, the price asked for an item the last time,
+  from before this opening of the shop'
+stage: request
+priority: low
+parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price

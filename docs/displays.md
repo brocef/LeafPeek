@@ -42,8 +42,8 @@ host.stop()                                      # plugins have 2 seconds to sav
 ## The view and the messages
 
 `view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `notices`, `notice`,
-`settings` (the core's settings and their values, such as `text_size`), `reading`, `values`, `declarations`, `unsaved`, and `plugins`. Each of
-these has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`,
+`settings` (the core's settings and their values, such as `text_size`), `reading`, `values`, `declarations`, `unsaved`, `icons`, and `plugins`. Each
+plugin has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`,
 its `started` and `shown` settings, `settings`, `own_page`, and what the plugin sent: `shapes`, `panel` and `data`
 (docs/plugins.md).
 
@@ -75,6 +75,8 @@ its `started` and `shown` settings, `settings`, `own_page`, and what the plugin 
   `{"core": ["text_size"], "kill_counter": ["rows_shown"]}`. They are lost when LeafPeek ends. An owner without any is left out, so it is
   `{}` when every value is in its file. A name goes once a later write of that file works, or the player's own change to the file
   is taken in. `notices` says why the write failed.
+- `icons` says which items' icons are ready to show, of the items that the plugins' tables name: `{"2000000": "3f9a01bc"}`, each ID with its
+  icon's version. It is `null` when the player turned icons off, or this host has none ("Items' icons", below).
 - A plugin's `settings` holds all its current values, `started` and `shown` included; `own_page` is `true` when it brings a
   page of its own (`web/index.html`, below) and `false` when `host.page()` gives the page for any plugin, or cannot find out
   (the `web` folder cannot be opened, say; the log then says why, once until the reason changes).
@@ -105,7 +107,8 @@ or else with its own `colour`. A converted row keeps `colour` only in that case;
   read is left out;
 - a tone it does not know is `neutral`, a mark `auto`, and a strength out of range 3;
 - a row's `wrap` is given only when it is `true`, and left out otherwise. LeafPeek's web panel breaks such a row at the
-  page's width (`white-space: pre-wrap`) and draws every other row on one line.
+  page's width (`white-space: pre-wrap`) and draws every other row on one line;
+- a value's `item` is given only when it is a whole number from 1 beside a text or a button, and left out otherwise.
 
 A reader in another language passes the same cases: `tests/ui_parts/display.json` (what `read` gives for each view) and
 `tests/ui_parts/formats.json` (how numbers, prices, ages and clock times are written). Count letters as Unicode code points.
@@ -123,6 +126,7 @@ A display can send:
 | `{"type": "page", "plugin": …, "id": …, "offset": …}` | another page of a paged table was asked for: `offset` is a whole number from 0 to 2^53 − 1 |
 | `{"type": "setting", "owner": "core", "name": "text_size", "value": 1.2}` | change a setting, of the core (`core`) or of a plugin (its name), and write it to its file |
 | `{"type": "turn", "plugin": …, "on": true}` | turn a plugin on or off; also writes its `started` setting |
+| `{"type": "icons", "ids": [2000000, 2000003]}` | "I show these items and have no icon for them": 1 to 500 IDs. A host without icons takes it and does nothing |
 | `{"type": "text_size", "size": 1.2}` | for plugins that put text on the game; also writes the core's `text_size` setting |
 
 A `setting` for an unknown owner or name, with a value its declaration does not allow (`7.0` or `true` for a whole number), or for a
@@ -130,6 +134,34 @@ A `setting` for an unknown owner or name, with a value its declaration does not 
 for an unknown plugin, an `id` that is not text or is over 500 letters, a `text` over 200 letters, an `id` or `text` with half a
 letter in it (a lone UTF-16 surrogate), or an `offset` that is negative, not whole, `true`, or above 2^53 − 1. A `setting` or `turn` that turns a
 plugin on starts it even when it was turned off after crashing. `send()` raises `ValueError` for anything else too, so messages from a browser can be passed on as they are. Limit how often a browser may send them, and pictures, as for any request.
+
+### Items' icons
+
+A table's cell can have an `item`, the ID of the game's item it is about. The host has already looked it up: a cell whose plugin named an item without a
+certain icon has no `item`, so a display needs no table of names.
+
+1. The display draws the table. Where a cell's `item` is not in the view's `icons`, it keeps a place for the icon and sends the ID in an `icons`
+   message, and again after a minute, not sooner, if it is still missing: a message can be lost. Send only the items of rows that are drawn,
+   and not of what is folded: each one is a download from another web site.
+2. The host looks in its folder, and downloads the icon if it is not there. This takes a while, or fails, and nothing waits for it.
+3. A later view has the ID in `icons`, and the display draws the icon. A changed icon has another version.
+
+While `icons` is `null`, draw such a table as one without items, and send nothing. When it is `null` no longer, send again what is missing: turning icons
+off forgets what was asked for. So does a restart of LeafPeek, so send it again after a lost connection too.
+
+**The web library does this.** `App` shows the icons, and a page made from `Parts` alone does with `ItemIconsProvider` around it, given `readView(view).icons` and
+a way to send. Without one, names show alone.
+
+**On `leafpeek run`'s page** an icon is at `/item-icons/<ID>-<version>.png`, and any other address there is 404. A browser may keep it for good. Requests
+from another web site get 404, and asking for an address never starts a download.
+
+**In Python:** `Host(..., icons=ItemIcons(folder))` (`leafpeek.host.item_icons`) makes a host that has icons; the host closes it. `host.icon(id, version)`
+gives the PNG file, and `ItemIcons.pixels(id)` its pixels. An icon is at most 128 pixels on a side. The icons are the game's artwork, © Nexon: a display
+that shows them should say so.
+
+**A server for several players** can keep one `ItemIcons` for all of them, which needs no `Host`, in a part that has a network. `leafpeek host-process` has none:
+its views have `item` and `icons: null`. The server then takes the `icons` messages itself (`want`), puts `icons` into the views it passes on
+(`versions`), answers the pictures' addresses for signed-in players (`png`), and counts those messages in its limits.
 
 ## On a web page
 
@@ -304,7 +336,7 @@ of its `panel`, the `problem` events plugins get, and the `problem` of a `G`.
 - **Not found**, since the code is not read:
   - a folder in any other code, such as HTML's `&#x2F;` or base64, or in an address encoded more than three times;
   - one encoded with `+` for a space, and then encoded again (`%2B`);
-  - a Windows folder that was quoted three times or more;
+  - a Windows folder with a quote or an accent in its name (`o'neil`, `Zoë`) that was quoted five times or more; any other is found however often it was quoted;
   - in a plugin's text, a Windows folder right after a sign in code, if a part of it looks like such a code itself (`\u300cD:\\x64`, `\\017`).
 - **In LeafPeek's own lines, any other full path keeps only its last part**: `…/prog`. A path with a space in it and no quotes around it can
   keep more, so do not rely on this for folders LeafPeek was not told of.

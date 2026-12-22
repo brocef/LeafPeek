@@ -6,6 +6,9 @@
 .lp-value { display: inline-flex; flex-direction: column; gap: var(--s1); }
 .lp-value-main { display: inline-flex; align-items: baseline; gap: var(--s2); }
 .lp-mark { font-weight: 700; }
+/* The sign of a whole part's tone, before its heading: a mark, or a small word for a tone that has none. */
+.lp-sign { position: relative; }
+.lp-sign-word { font-size: var(--type-caption-size); font-weight: var(--type-caption-weight); }
 .lp-unit, .lp-note { color: var(--lichen); font-size: var(--type-small-size); }
 .lp-chip { padding: 0 var(--s3); border-radius: var(--leaf-chip); font: var(--type-chip-weight) var(--type-chip-size)/var(--type-chip-line) var(--face); }
 .lp-chip .lp-unit, .lp-chip .lp-note { color: inherit; }
@@ -54,6 +57,7 @@
 .lp-stat-figure { font-size: var(--type-figure-size); line-height: var(--type-figure-line); font-weight: var(--type-figure-weight); }
 .lp-progress { display: grid; gap: var(--s2); }
 .lp-progress-head { display: flex; justify-content: space-between; gap: var(--s4); }
+.lp-progress-label .lp-mark { margin-right: var(--s2); }
 .lp-progress-text { color: var(--lichen); font-size: var(--type-small-size); }
 .lp-progress-track { height: var(--s2); border-radius: var(--s1); background: var(--bark); overflow: hidden; }
 .lp-progress-fill { height: 100%; background: currentColor; }
@@ -68,6 +72,7 @@
   color: inherit; font: inherit; font-weight: var(--type-title-weight); cursor: pointer; }
 .lp-chevron { color: var(--lichen); }
 .lp-section-body { display: grid; gap: var(--s4); }
+.lp-section-body[hidden] { display: none; }
 
 /* Chips and the input. */
 .lp-chips { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; }
@@ -83,6 +88,14 @@
 .lp-input { display: flex; gap: var(--s3); }
 .lp-input input { flex: 1; min-width: 0; padding: var(--s2) var(--s4); border: var(--border) solid var(--bark); border-radius: var(--leaf-btn);
   background: var(--loam); color: var(--vellum); font: inherit; }
+/* A toned input: the field's border takes the tone (currentColor would be the field's own text colour). */
+.lp-input .lp-sign { align-self: center; }
+.lp-input.lp-tone-good input { border-color: var(--good); }
+.lp-input.lp-tone-bad input { border-color: var(--bad); }
+.lp-input.lp-tone-warning input { border-color: var(--warning); }
+.lp-input.lp-tone-unknown input { border-color: var(--unknown); }
+.lp-input.lp-tone-remembered input { border-color: var(--remembered); }
+.lp-input.lp-tone-info input { border-color: var(--info); }
 .lp-input input::placeholder { color: var(--moss); }
 .lp-input input:disabled { opacity: var(--dimmed); }
 
@@ -102,6 +115,13 @@
 .lp-pager { display: flex; align-items: center; gap: var(--s4); justify-content: flex-end; }
 .lp-row-mark { margin-right: var(--s2); }
 .lp-pager-text { color: var(--lichen); margin-right: auto; }
+
+/* Items' icons. The place is 36 pixels whatever is in it, so that an icon that arrives moves nothing. An icon keeps its own size, with
+   sharp pixels; the few that are larger are made to fit. The other cells of the row stand at the middle of the icon too. */
+.lp-item { display: flex; align-items: center; gap: var(--s3); }
+.lp-item-icon { display: flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; }
+.lp-item-icon img { max-width: 100%; max-height: 100%; image-rendering: pixelated; }
+.lp-table-row.lp-pictured > td { vertical-align: middle; }
 
 /* Charts. Each series takes its tone's colour through currentColor. */
 .lp-chart { display: grid; gap: var(--s3); margin: 0; }
@@ -209,6 +229,8 @@
 .lp-restart { color: var(--moss); }
 .lp-setting-control { grid-row: 1 / span 2; grid-column: 2; justify-self: end; display: flex; align-items: center; gap: var(--s4); }
 .lp-setting-status { grid-column: 1 / -1; color: var(--lichen); font-size: var(--type-small-size); }
+/* The credit under LeafPeek's own settings. */
+.lp-credit { margin: var(--s6) 0 0; color: var(--lichen); font-size: var(--type-small-size); }
 .lp-setting-status:empty { display: none; }
 .lp-field, .lp-select { height: calc(var(--s8) + var(--s2)); padding: 0 var(--s5); border: var(--border) solid var(--bark);
   border-radius: var(--leaf-btn); background: var(--loam); color: var(--vellum); font: inherit; width: calc(var(--s8) * 7); }

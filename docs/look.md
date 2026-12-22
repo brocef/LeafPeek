@@ -17,8 +17,8 @@ redesign.
 ## Tones, for plugin authors
 
 A tone is a meaning, not a colour. From a later version, a plugin names a tone (`good`, `bad` …) and LeafPeek picks the
-colour, on the overlay and on the web alike. Every tone but `info` and `neutral` also has a mark, so colour is never
-the only signal. The tone table below says what each means.
+colour, on the overlay and on the web alike. Every tone but `info`, `remembered` and `neutral` also has a mark,
+so that colour is not the only signal; a whole part in `info` or `remembered` shows that word instead. The tone table below says what each means.
 
 - **Change is not a deal.** How a price moved over time is shown `neutral`: a rising price is good for a seller and bad
   for a buyer. `good` and `bad` are for a price against the usual one.
@@ -42,6 +42,9 @@ Each scale is applied in exactly one place, and only the last step rounds:
 3. The canvas multiplies by its own scale, screen units per pixel of the game's picture. On a Mac those are points,
    and macOS applies Retina itself; nothing rounds. On Windows they are physical pixels, which already include
    Windows' display scaling; the canvas rounds there, once.
+
+**Items' icons** in tables are the game's pictures, not part of the look, so their size is not in `look.json`. On the web page an icon has a place of 36 by 36
+CSS pixels (`.lp-item-icon` in the web library's `styles.css`) and keeps its own size in it, with sharp pixels; a larger one is made to fit.
 
 ## How to change the look
 

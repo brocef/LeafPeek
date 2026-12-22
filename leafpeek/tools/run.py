@@ -19,6 +19,7 @@ from leafpeek.host import early, logs
 from leafpeek.host.collecting import TaskCollector
 from leafpeek.host.diagnostics import Watcher
 from leafpeek.host.host import Host
+from leafpeek.host.item_icons import ItemIcons
 from leafpeek.host.screen import Screen, old_values
 from leafpeek.host.targets import LocalTargets
 from leafpeek.overlay import Overlay
@@ -64,7 +65,8 @@ def build(clips: Clips, record: bool, leafpeek: Path, folder: Path, font_set: st
     plugins are in the LeafPeek folder; everything collected is in the data folder `folder`. `font_set` (`--font-set`), when
     given, is used instead of the `font_set` setting."""
     host = Host(clips, folder, [leafpeek / "plugins"], settings_folder=leafpeek / "settings", local=True,
-                first_values=old_values(leafpeek / "overlay.json"), font_set=font_set, **_development(clips, folder))
+                first_values=old_values(leafpeek / "overlay.json"), font_set=font_set,
+                icons=ItemIcons(folder / "item-icons"), **_development(clips, folder))
     clips.kept = lambda: host.core_settings.get("screenshots_kept", keeping.default("screenshots_kept"))  # asked after each capture
     return host, Watcher(host.engine, clips, record, lambda: host.core_settings), Screen(host.send, leafpeek / "overlay.json", clips.capture,
                                                                                             targets=LocalTargets(host))

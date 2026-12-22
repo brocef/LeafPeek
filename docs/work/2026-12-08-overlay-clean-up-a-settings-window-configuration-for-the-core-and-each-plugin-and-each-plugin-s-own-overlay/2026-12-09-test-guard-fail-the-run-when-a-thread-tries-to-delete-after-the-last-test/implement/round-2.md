@@ -62,7 +62,7 @@ The fix (`tests/conftest.py`):
 Restated in the spec's "Changes after review 1", item 4.
 
 Conditions: the brief asked for nothing else running. That could not be had: the owner's machine was in use. During
-runs 1 to 3 a game unrelated to LeafPeek (`hoi4`) used about 165% CPU; it had closed by run 4, and from 14:02
+runs 1 to 3 a game unrelated to LeafPeek used about 165% CPU; it had closed by run 4, and from 14:02
 MapleStory was running, with a live `leafpeek run` started at 14:03:01 by another Claude session. No other test suite
 was running at any point. HEAD was run from a detached git worktree at efff7c4 in the scratch folder, with
 `PYTHONPATH` set to it (`leafpeek.__file__` printed the worktree's `leafpeek/__init__.py`), using the repository's
@@ -70,10 +70,10 @@ was running at any point. HEAD was run from a detached git worktree at efff7c4 i
 
 | Run | Code | Time (s) | Machine |
 |-----|------|----------|---------|
-| 1 | HEAD | 559.49 | hoi4 running |
-| 2 | this change | 587.13 | hoi4 running |
-| 3 | HEAD | 542.76 | hoi4 running |
-| 4 | this change | 309.85 | hoi4 closed during the run; game and live LeafPeek started |
+| 1 | HEAD | 559.49 | another game running |
+| 2 | this change | 587.13 | another game running |
+| 3 | HEAD | 542.76 | another game running |
+| 4 | this change | 309.85 | the other game closed during the run; game and live LeafPeek started |
 | 5 | HEAD | 290.75 | game and live LeafPeek |
 | 6 | this change | 314.01 | game and live LeafPeek |
 | 7 (extra) | HEAD | 287.53 | game and live LeafPeek |
@@ -93,7 +93,7 @@ was running at any point. HEAD was run from a detached git worktree at efff7c4 i
   The largest are the teardowns of `test_plugins.py::test_a_run_turned_off_is_silenced_once_its_output_had_its_time`
   (3.01 s) and `test_plugins.py::test_a_closed_plugin_log_is_not_opened_again` (2.52 s). New tests (8.1 s) plus these
   waits (12.3 s) account for the whole 20.7 s.
-- Also seen: an earlier whole run of this change, before the timing runs and with hoi4 running, took 599.09 s (1638
+- Also seen: an earlier whole run of this change, before the timing runs and with the other game running, took 599.09 s (1638
   passed, 4 skipped).
 
 ## The owner's data folder

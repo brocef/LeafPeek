@@ -1,6 +1,6 @@
 """Keeps the commands that rewrite LeafPeek's own files to the copy of LeafPeek they are run in.
 
-`leafpeek tables update`, `build-templates`, `minimap-font`, `description-font` and `python -m leafpeek.look.build` write into
+`leafpeek tables update`, `tables icons`, `build-templates`, `minimap-font`, `description-font` and `python -m leafpeek.look.build` write into
 the folder the running program's own code is in. A Git worktree has no `.venv` of its own, and the shared one holds an editable
 install of the main tree, so the `leafpeek` program started in a worktree is the main tree's and would change the main tree's
 files. What these commands write is made by their own code, so writing one copy's output into another would leave that copy's

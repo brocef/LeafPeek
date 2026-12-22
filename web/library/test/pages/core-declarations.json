@@ -93,5 +93,14 @@
   "minimum": 1,
   "maximum": 10000,
   "restart": false
+ },
+ {
+  "name": "item_icons",
+  "type": "boolean",
+  "default": true,
+  "description": "Whether tables show item icons. Each is downloaded from osmsdataexplorer.com when first shown; that site then sees your internet address and which icons were asked for. Off: names alone, no downloads.",
+  "minimum": null,
+  "maximum": null,
+  "restart": false
  }
 ]

@@ -56,10 +56,25 @@ describe("pairs, stat, progress, notice and section", () => {
     expect(plain.querySelector(".lp-progress-head")?.textContent).toBe("To level 3125%");
   });
 
+  it("keeps the mark of toned progress apart from its label", () => {
+    withStyles();
+    const { container } = draw([{ type: "progress", label: "Potions", fraction: 0.1, tone: "warning" }]);
+    expect(getComputedStyle(container.querySelector(".lp-progress-label .lp-mark")!).marginRight).toBe("4px");
+  });
+
   it("draws a notice with its tone's mark", () => {
     const { container } = draw([{ type: "notice", tone: "warning", text: "The game is small" }]);
     expect(container.querySelector(".lp-notice")?.className).toContain("lp-tone-warning");
     expect(container.querySelector(".lp-notice")?.textContent).toBe("!The game is small");
+  });
+
+  it("shows nothing of a folded section but its title", () => {
+    withStyles();
+    draw([{ type: "section", title: "Details", folded: true, parts: [{ type: "row", pieces: [{ text: "inside" }] }] }]);
+    const body = document.querySelector(".lp-section-body")!;
+    expect(getComputedStyle(body).display).toBe("none");
+    fireEvent.click(screen.getByRole("button", { name: /Details/ }));
+    expect(getComputedStyle(body).display).toBe("grid");
   });
 
   it("opens a folded section on a click of its title, and keeps it open across a new view", () => {

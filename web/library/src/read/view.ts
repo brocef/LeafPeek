@@ -72,6 +72,8 @@ export interface ReadView {
   /** The status bar's values by the game state's names, without those not read; null when the view has none, as from an older
    * host. */
   values: Record<string, ViewValue> | null;
+  /** The version of each item's icon that is ready, by the item's ID; null when icons are off or the host has none. */
+  icons: Record<string, string> | null;
 }
 
 const WAITING: Reading = { state: "waiting", reason: null, per_second: null };
@@ -110,6 +112,16 @@ function values(value: Json): Record<string, ViewValue> | null {
     const given = n(entry.value) ?? s(entry.value);
     const age = entry.age;
     if (given !== null && (age === null || (whole(age) && age >= 0))) found[name] = { value: given, age };
+  }
+  return found;
+}
+
+/** The icons that are ready. An entry that could not be part of an icon's address is left out. */
+function icons(value: Json): Record<string, string> | null {
+  if (!isDict(value)) return null;
+  const found: Record<string, string> = {};
+  for (const [item, version] of Object.entries(value)) {
+    if (/^[1-9][0-9]{0,15}$/.test(item) && typeof version === "string" && /^[0-9a-f]{8}$/.test(version)) found[item] = version;
   }
   return found;
 }
@@ -159,5 +171,6 @@ export function readView(view: Json): ReadView {
     }),
     areas: Object.keys(dict(found.areas)),
     values: values(found.values),
+    icons: icons(found.icons),
   };
 }

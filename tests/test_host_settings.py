@@ -436,7 +436,8 @@ SEVEN = ["name", "type", "default", "description", "minimum", "maximum", "restar
 
 
 def core_names():
-    return list(yaml.safe_load(settings.CORE_FILE.read_text(encoding="utf-8")))
+    """The core's settings of a host without item icons, as these tests make it: all but `item_icons` (tests/test_item_icons_host.py)."""
+    return [name for name in yaml.safe_load(settings.CORE_FILE.read_text(encoding="utf-8")) if name != "item_icons"]
 
 
 def test_the_view_declares_the_core_s_settings_and_each_plugin_s(tmp_path):
