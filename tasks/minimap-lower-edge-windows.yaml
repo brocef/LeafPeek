@@ -1,0 +1,13 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The captures go to tasks/minimap-lower-edge-windows/ in the data folder.
+# Wanted: the whole minimap from LeafPeek's own capture on Windows. The recordings of its three states are all from a Mac.
+title: The minimap's lower edge on Windows
+work: leafpeek.work/2026-12-15-read-the-minimap-s-height-so-cards-start-below-its-map-picture
+kind: capture          # recording or capture
+platform: windows      # mac, windows or any
+amount: 3              # how many results finish the task
+instructions: |
+  Stand in Kerning City, or any map with a tall minimap. Keep windows and the pointer off the minimap.
+  1. Open the minimap fully, so that its picture and the map's name show. Press Capture.
+  2. Press the minimap's minus button once, so that only the picture is left. Press Capture.
+  3. Press minus again, so that one grey bar is left. Press Capture.
