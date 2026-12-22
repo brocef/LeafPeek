@@ -13,6 +13,7 @@ match exactly, that hand is not found, and the colour checks in `slots` remain f
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable
 from functools import cache, lru_cache
 from pathlib import Path
@@ -43,9 +44,9 @@ DARK_LIMIT = 2 * NEAR_HAND_PICTURE  # a browser's outline pixels: every channel 
 # (`_by_counting`, `_counted`). Counting at 171 placements took 0.05 ms, at 512 0.13 ms, at 1,446 0.36 ms; one
 # correlation over a player shop's counts (281 by 79 placements) 0.19 ms. With more, the tests decide the form.
 FEW_TO_COUNT = 1024
-# The side of the square pieces in which an area is transformed an area (`_outline_and_own`): 160 took the least time for a shop's
-# window, together with 144 to 288 on the Mac and 180 to 192 in a browser's WebAssembly.
-BLOCK = 160
+# The side of the square blocks in which an area is worked out (`_left_in_block`). With 96 to 160 an NPC shop's window that stays open takes
+# the least time, on the Mac and in a browser's WebAssembly; with larger ones less of it stays the same.
+BLOCK = 144
 # How far from a test's limit a placement's count must be for counting to decide it (`_by_counting`).
 SURE = 0.125
 SURE_SHARE = 1e-5  # the same for a share: a correlation's error over a form's 354 pixels or more is at most 2e-7
@@ -87,8 +88,10 @@ def _forms() -> tuple[list[tuple[str, np.ndarray, np.ndarray, np.ndarray, dict[t
 
 
 def _padded(mask: np.ndarray) -> np.ndarray:
-    """The mask, as float, with OUT pixels of nothing on every side."""
-    return np.pad(mask.astype(np.float32), OUT)
+    """The mask (true and false, or 255 and 0), as 1 and 0 in float, with OUT pixels of nothing on every side."""
+    found = np.zeros((mask.shape[0] + 2 * OUT, mask.shape[1] + 2 * OUT), np.float32)
+    found[OUT:-OUT, OUT:-OUT] = mask != 0
+    return found
 
 
 @lru_cache(maxsize=32)  # window sizes are few; a size from elsewhere must not grow it without end
@@ -104,10 +107,10 @@ def _inside(height: int, width: int) -> tuple[list[np.ndarray], list[np.ndarray]
 
 
 def _near(area: np.ndarray, colour: tuple[int, int, int], limit: int) -> np.ndarray:
-    """Where the area's colour is within `limit` of this one in each channel."""
+    """Where the area's colour is within `limit` of this one in each channel: 255 there and 0 elsewhere."""
     low = np.clip(np.array(colour, np.int16) - limit, 0, 255).astype(np.uint8)
     high = np.clip(np.array(colour, np.int16) + limit, 0, 255).astype(np.uint8)
-    return cv2.inRange(area, low, high) > 0
+    return cv2.inRange(area, low, high)
 
 
 def hand_over(area: np.ndarray) -> np.ndarray | None:
@@ -199,16 +202,16 @@ def _searched(area: np.ndarray) -> tuple[tuple[str, int, int], ...]:
     forms, own_colours = _forms()
     browser = from_browser()
     limit = NEAR_HAND_PICTURE if browser else 0
-    own = np.logical_or.reduce([_near(area, c, limit) for c in own_colours])
-    if int(own.sum()) < HAND_SEEN:
+    own = functools.reduce(cv2.bitwise_or, (_near(area, c, limit) for c in own_colours))
+    if cv2.countNonZero(own) < HAND_SEEN:
         return ()
     own_inside, every_inside, outline_inside = _inside(height, width)
     found: list[tuple[str, int, int]] = []
     shared: list[tuple[float, str, int, int]] = []  # a browser's placements, with their share
     if browser:
         near: dict[tuple[int, int, int], np.ndarray] = {}  # each colour's, made when a form with candidates needs it
-        rough = (_padded((area <= DARK_LIMIT).all(-1)), _padded((area >= 255 - limit).all(-1)), _padded(own))
-        fit = _by_counting(area, rough, near, own_inside, every_inside, outline_inside)
+        rough = _padded(_near(area, BLACK, DARK_LIMIT)), _padded(_near(area, WHITE, limit)), _padded(own)
+        fit = _by_counting(area, own, rough, near, own_inside, every_inside, outline_inside)
         if None not in fit.values() and (chosen := _best(sum(fit.values(), []), clearly=True)) is not None:
             return tuple(chosen)
     else:
@@ -287,36 +290,32 @@ def _browser_placements(area: np.ndarray, rough: tuple[np.ndarray, np.ndarray, n
 #
 # In browser pictures of shops and the inventory, test 1 leaves a few placements spread over the area (the windows' cream is near
 # the hand's colours), and the outline alone leaves some near every text. Together they leave a few tens. As both are needed at
-# every placement of every form, they are made together: the area's two masks are transformed once (Fourier), and one transform
-# back for each form gives both its counts at every placement, one as the real part and one as the imaginary. An NPC shop's
-# window needs 9 transforms for 7 forms in place of 14 correlations, each of which transforms the window and back (work item
+# every placement of every form, they are made together: two masks of the area are transformed once (Fourier), and one transform
+# back for each form gives both its counts at every placement, one as the real part and one as the imaginary: 9 transforms for 7
+# forms in place of 14 correlations, each of which transforms the area and back. It is done in blocks, whose answers are kept
+# (`leafpeek.engine.kept`): figures move in an NPC shop's window in every picture, but not in all of it (work item
 # 2026-12-22-read-each-picture-faster-second-round-skip-what-did-not-change-and-make-npc-shops-cheap-enough-for-a-browser).
 
-def _by_counting(area: np.ndarray, rough: tuple[np.ndarray, np.ndarray, np.ndarray], near: dict[tuple[int, int, int], np.ndarray],
+def _by_counting(area: np.ndarray, its_own: np.ndarray, rough: tuple[np.ndarray, np.ndarray, np.ndarray], near: dict[tuple[int, int, int], np.ndarray],
                  own_inside: list[np.ndarray], every_inside: list[np.ndarray], outline_inside: list[np.ndarray],
                  ) -> dict[str, list[tuple[float, str, int, int]] | None]:
     """What the tests (`_browser_placements`) give for each form that fits somewhere, or None for a form where counting cannot say.
     Test 1 and the outline come first, at every placement; then test 2 and all the pixels are counted at the placements left,
-    when they are few (FEW_TO_COUNT). A form that fits nowhere is left out."""
+    when they are few (FEW_TO_COUNT). A form that fits nowhere is left out. `its_own`: where the area has one of the forms' own colours."""
     fit: dict[str, list[tuple[float, str, int, int]] | None] = {}
-    counts = _outline_and_own(_near_mask(area, near, BLACK), rough[2])
-    for (name, _, _, _, by_colour, other), own_in, every_in, outline_in in zip(_forms()[0], own_inside, every_inside, outline_inside):
-        if BROWSER_FORMS_ONLY_UNCOVERED and other.any():
+    left = _left(_near(area, BLACK, NEAR_HAND_PICTURE), its_own)
+    for (name, _, _, _, by_colour, _), own_in, every_in, outline_in in zip(_forms()[0], own_inside, every_inside, outline_inside):
+        if name not in left:
             continue
-        outline, own = counts(name)
-        may = (outline >= OUTLINE_SHARE * outline_in - 0.5 - SURE) & (own >= HAND_SHARE * own_in - 0.5 - SURE) & (own >= HAND_SEEN - 0.5 - SURE)
-        left = np.count_nonzero(may)  # much quicker to ask than to list them
-        if not left:
-            continue
-        if left > FEW_TO_COUNT:
+        ys, xs, outline, own = left[name]
+        if len(ys) > FEW_TO_COUNT:
             fit[name] = None
             continue
-        ys, xs = np.divmod(np.flatnonzero(may), may.shape[1])  # quicker than np.nonzero, in the same order
-        own, outline, own_in, every_in, outline_in = (table[ys, xs] for table in (own, outline, own_in, every_in, outline_in))
+        own_in, every_in, outline_in = (table[ys, xs] for table in (own_in, every_in, outline_in))
         enough = HAND_SHARE * every_in - 0.5
         # Each test's count, less its limit
-        over = [np.rint(own) - (HAND_SHARE * own_in - 0.5), np.rint(own) - (HAND_SEEN - 0.5), np.rint(outline) - (OUTLINE_SHARE * outline_in - 0.5),
-                np.rint(own) + sum(_counted(mask, by_colour[colour], ys, xs) for mask, colour in zip(rough[:2], (BLACK, WHITE)) if colour in by_colour) - enough]
+        over = [own - (HAND_SHARE * own_in - 0.5), own - (HAND_SEEN - 0.5), outline - (OUTLINE_SHARE * outline_in - 0.5),
+                own + sum(_counted(mask, by_colour[colour], ys, xs) for mask, colour in zip(rough[:2], (BLACK, WHITE)) if colour in by_colour) - enough]
         some = over[3] >= -SURE
         if not some.any():
             continue
@@ -330,42 +329,67 @@ def _by_counting(area: np.ndarray, rough: tuple[np.ndarray, np.ndarray, np.ndarr
     return fit
 
 
+def _left(dark: np.ndarray, own: np.ndarray) -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
+    """Per form with any, the placements (rows, columns, row by row) where its outline on `dark` and its own pixels on `own` (both 255
+    and 0) may pass, and how many of each fall there. It is found block by block, since a part of a window often stays the same."""
+    height, width = dark.shape
+    dark, own = (cv2.copyMakeBorder(mask, OUT, OUT, OUT, OUT, cv2.BORDER_CONSTANT, value=0) for mask in (dark, own))
+    step, found = BLOCK - OUT, {}
+    for top in range(0, height + OUT, step):
+        for left in range(0, width + OUT, step):
+            block = np.s_[top:top + BLOCK, left:left + BLOCK]
+            for name, ys, xs, outlines, owns in _left_in_block(dark[block], own[block], height, width, top, left):
+                found.setdefault(name, []).append((ys + top, xs + left, outlines, owns))
+    joined = {}
+    for name, parts in found.items():
+        ys, xs, outlines, owns = map(np.concatenate, zip(*parts))
+        order = np.lexsort((xs, ys))
+        joined[name] = ys[order], xs[order], outlines[order], owns[order]
+    return joined
+
+
+@kept(most=96)  # three NPC shops' windows, 51 KB each
+def _left_in_block(dark: np.ndarray, own: np.ndarray, height: int, width: int, top: int, left: int) -> tuple[tuple, ...]:
+    """`_left` for the placements from (top, left) in an area of this height and width, as each form's name, rows and columns in the
+    block, and counts. The masks are those of the block's pixels, which reach OUT further than its placements."""
+    counts, found = _counts_in_block(dark, own), []
+    for (name, _, _, _, _, other), own_in, outline_in in zip(_forms()[0], *_inside(height, width)[::2]):
+        if BROWSER_FORMS_ONLY_UNCOVERED and other.any():
+            continue
+        outline, mine = counts(name)
+        block = np.s_[top:top + outline.shape[0], left:left + outline.shape[1]]
+        may = (outline >= OUTLINE_SHARE * outline_in[block] - 0.5 - SURE) & (mine >= HAND_SHARE * own_in[block] - 0.5 - SURE) \
+            & (mine >= HAND_SEEN - 0.5 - SURE)
+        if np.count_nonzero(may):  # much quicker to ask than to list them
+            ys, xs = np.divmod(np.flatnonzero(may), may.shape[1])  # quicker than np.nonzero, in the same order
+            found.append((name, ys, xs, np.rint(outline[ys, xs]), np.rint(mine[ys, xs])))
+            for table in found[-1][1:]:
+                table.flags.writeable = False
+    return tuple(found)
+
+
 @cache
 def _transformed() -> dict[str, tuple[np.ndarray, np.ndarray]]:
-    """Per form, its black outline and its own pixels, transformed at BLOCK's size and turned round, for `_outline_and_own`."""
-    def of(part: np.ndarray) -> np.ndarray:
-        square = np.zeros((BLOCK, BLOCK), np.float32)
-        square[:SIZE, :SIZE] = part
-        return np.conj(_forward(square))
-    return {name: (of(by_colour[BLACK]), of(mine)) for name, _, _, mine, by_colour, _ in _forms()[0]}
+    """Per form, its black outline and its own pixels, transformed at BLOCK's size and turned round, for `_counts_in_block`."""
+    return {name: (np.conj(_forward(by_colour[BLACK])), np.conj(_forward(mine))) for name, _, _, mine, by_colour, _ in _forms()[0]}
 
 
-def _forward(square: np.ndarray) -> np.ndarray:
+def _forward(part: np.ndarray) -> np.ndarray:
+    square = np.zeros((BLOCK, BLOCK), np.float32)
+    square[:part.shape[0], :part.shape[1]] = part != 0
     return cv2.dft(square, flags=cv2.DFT_COMPLEX_OUTPUT).view(np.complex64)[..., 0]
 
 
-def _outline_and_own(dark: np.ndarray, own: np.ndarray) -> Callable[[str], tuple[np.ndarray, np.ndarray]]:
-    """For a form's name: at every placement, how many pixels of its outline fall on `dark` and how many of its own on `own` (both
-    padded), nearly: what two correlations give. The masks are transformed once, in square pieces that overlap by a form's size."""
-    rows, columns, step = dark.shape[0] - OUT, dark.shape[1] - OUT, BLOCK - OUT
-    pieces = []
-    for top in range(0, rows, step):
-        for left in range(0, columns, step):
-            both = []
-            for mask in (dark, own):
-                part, square = mask[top:top + BLOCK, left:left + BLOCK], np.zeros((BLOCK, BLOCK), np.float32)
-                square[:part.shape[0], :part.shape[1]] = part
-                both.append(_forward(square))
-            pieces.append((top, left, both[0], 1j * both[1]))
+def _counts_in_block(dark: np.ndarray, own: np.ndarray) -> Callable[[str], tuple[np.ndarray, np.ndarray]]:
+    """For a form's name: at every placement wholly inside these two masks, how many pixels of its outline fall on `dark` and how many of
+    its own on `own`, nearly: what two correlations give."""
+    rows, columns = dark.shape[0] - OUT, dark.shape[1] - OUT
+    its_dark, its_own = _forward(dark), 1j * _forward(own)
 
     def counts(name: str) -> tuple[np.ndarray, np.ndarray]:
         outline, mine = _transformed()[name]
-        found = np.empty((rows, columns, 2), np.float32)
-        for top, left, its_dark, its_own in pieces:
-            back = cv2.dft((its_dark * outline + its_own * mine)[..., None].view(np.float32), flags=cv2.DFT_INVERSE | cv2.DFT_SCALE)
-            place = found[top:top + step, left:left + step]
-            place[:] = back[:place.shape[0], :place.shape[1]]
-        return found[..., 0], found[..., 1]
+        back = cv2.dft((its_dark * outline + its_own * mine)[..., None].view(np.float32), flags=cv2.DFT_INVERSE | cv2.DFT_SCALE)
+        return back[:rows, :columns, 0], back[:rows, :columns, 1]
 
     return counts
 

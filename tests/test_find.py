@@ -79,3 +79,15 @@ def test_the_near_search_makes_no_view_that_32_bit_numpy_refuses(monkeypatch):
     pixels = np.full((1440, 2560, 3), 90, np.uint8)
     pixels[700:718, 1000:1060] = np.clip(template.astype(int) + 3, 0, 255)
     assert Finder(template).near(pixels, 400) == [(1000, 700)]
+
+
+def test_the_exact_search_is_left_out_only_where_it_would_find_nothing(monkeypatch):
+    searched, places = [], Finder.places
+    monkeypatch.setattr(Finder, "places", lambda self, pixels: searched.append(1) or places(self, pixels))
+    finder, nearly = Finder(TEMPLATE), np.clip(TEMPLATE.astype(int) + 3, 0, 255).astype(np.uint8)
+    none, exact, twice, near = picture_with(TEMPLATE, []), picture_with(TEMPLATE, [(20, 50)]), picture_with(TEMPLATE, [(70, 50), (20, 50)]), picture_with(nearly, [(9, 8)])
+    full = np.full((120, 160, 3), 90, np.uint8)  # so many places that the near search gives up
+    for pixels in (none, exact, twice, near, exact[:4]):
+        assert finder.places_or_near(pixels, 400) == (places(finder, pixels) or finder.near(pixels, 400))
+    assert len(searched) == 3  # not where nothing is near, nor in a picture smaller than what is looked for
+    assert len(Finder(full[:4, :4]).places_or_near(full, 400)) == (120 - 3) * (160 - 3)

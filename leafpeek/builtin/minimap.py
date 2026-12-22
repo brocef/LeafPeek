@@ -95,8 +95,7 @@ SURE = 2 / 3  # the least part of a letter's ink that must be ink for certain (0
 
 def _places(pixels: np.ndarray) -> list[tuple[int, int]]:
     """Where the "WORLD" button is."""
-    found = _world().places(pixels)
-    return found or (_world().near(pixels, N_WORLD, WORLD_ROUGH) if from_browser() else [])
+    return _world().places_or_near(pixels, N_WORLD, WORLD_ROUGH) if from_browser() else _world().places(pixels)
 
 
 def _button(area: np.ndarray) -> tuple[int, int] | None:

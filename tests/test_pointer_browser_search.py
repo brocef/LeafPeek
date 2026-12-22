@@ -235,10 +235,10 @@ def test_two_forms_that_fit_equally_well_are_told_apart_by_the_tests_themselves(
 
 @pytest.mark.parametrize("which", list(WINDOWS))
 def test_the_transform_s_counts_are_the_correlations(which):
-    area = made(which, STARTS[1], places=1)[1]
+    area = made(which, STARTS[1], places=1)[1][:pointer.BLOCK - 2 * pointer.OUT, :pointer.BLOCK - 2 * pointer.OUT]
     dark = pointer._padded(pointer._near(area, pointer.BLACK, pointer.NEAR_HAND_PICTURE))
     own = pointer._padded((area > 200).all(-1))
-    counts = pointer._outline_and_own(dark, own)
+    counts = pointer._counts_in_block(dark, own)
     for name, _, _, mine, by_colour, _ in pointer._forms()[0]:
         outline, ours = counts(name)
         for got, mask, part in ((outline, dark, by_colour[pointer.BLACK]), (ours, own, mine.astype(np.float32))):

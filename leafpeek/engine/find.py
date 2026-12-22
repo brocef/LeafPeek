@@ -85,28 +85,32 @@ class Finder:
         game's but never exact; or no place. Near means a mean squared difference per value under `limit`. The same few pixels that
         `places` checks first, each allowed to be up to `rough` off in every channel (or so much in blue, green and red), rule out
         nearly every place quickly; the rest are scored in full."""
+        return self._near(pixels, limit, rough) or []
+
+    def places_or_near(self, pixels: np.ndarray, limit: float, rough: int | tuple[int, int, int] = ROUGH) -> list[tuple[int, int]]:
+        """`places`, and where it finds none, `near`. A place where the picture appears exactly is near too, with a score of 0, so the exact
+        search is left out when the near one finds nothing, as for a window that is closed."""
+        near = self._near(pixels, limit, rough)
+        return near if near == [] else self.places(pixels) or near or []
+
+    def _near(self, pixels: np.ndarray, limit: float, rough: int | tuple[int, int, int]) -> list[tuple[int, int]] | None:
+        """`near`; None when it gave up since too many places were left (`MOST`)."""
         height, width = self._bgr.shape[:2]
         rows, columns = pixels.shape[0] - height + 1, pixels.shape[1] - width + 1
         if rows <= 0 or columns <= 0:
             return []
         pixels = np.ascontiguousarray(pixels)
-        possible = None
-        # One pixel rules out nearly every place, unless it is grey, black or white, as much of the game is; then a second one too.
-        # While many places are left, the next pixel is tested over the whole picture too (`MANY`). Every pixel is tested at every
-        # place listed below all the same, so the places left are the same whatever the order of the tests.
-        first = 1 if len(set(self._bgr[self._points[0]].tolist())) > 1 else 2
-        for n, (y, x) in enumerate(self._points):
-            if n >= first and cv2.countNonZero(possible) <= MANY:
-                break
-            colour = self._bgr[y, x].astype(int)
-            fits = cv2.inRange(pixels[y:y + rows, x:x + columns], np.clip(colour - rough, 0, 255), np.clip(colour + rough, 0, 255))
-            possible = fits if possible is None else cv2.bitwise_and(possible, fits)
-        tops, lefts = _listed(possible)
+        tops, lefts = self._by_first_pixels(pixels, rows, columns, rough)
+        flat = pixels.reshape(-1, 3)
         for y, x in self._points:
-            fits = (np.abs(pixels[tops + y, lefts + x].astype(np.int16) - self._bgr[y, x]) <= rough).all(axis=-1)
+            if not len(tops):
+                return []
+            colour = self._bgr[y, x].astype(int)
+            there = flat.take((tops + y) * pixels.shape[1] + lefts + x, axis=0)[:, None]
+            fits = cv2.inRange(there, np.clip(colour - rough, 0, 255), np.clip(colour + rough, 0, 255))[:, 0] > 0
             tops, lefts = tops[fits], lefts[fits]
         if len(tops) > MOST:  # a picture full of its colours: nothing in it can be told apart
-            return []
+            return None
         # Each place's score is its sum of squared differences, a whole number, over the number of values that count. A sample of
         # the pixels first (`SAMPLE`): its sum is at most the whole sum, so a place whose sample already scores at or over the limit
         # would score so in full too. Whole numbers are exact in any order, so the sums, and the scores, are those of one place at a time.
@@ -117,6 +121,21 @@ class Finder:
         scores = [float(total) / count for total in _sums(pixels, template, only, tops, lefts).tolist()]
         near = [(score, int(x), int(y)) for score, y, x in zip(scores, tops, lefts) if score < limit]
         return [min(near)[1:]] if near else []
+
+    def _by_first_pixels(self, pixels: np.ndarray, rows: int, columns: int, rough: int | tuple[int, int, int]) -> tuple[np.ndarray, np.ndarray]:
+        """The places left after testing the first of `_points` over the whole picture."""
+        possible = None
+        # One pixel rules out nearly every place, unless it is grey, black or white, as much of the game is; then a second one too.
+        # While many places are left, the next pixel is tested over the whole picture too (`MANY`). Every pixel is tested at every
+        # place listed all the same, so the places left are the same whatever the order of the tests.
+        first = 1 if len(set(self._bgr[self._points[0]].tolist())) > 1 else 2
+        for n, (y, x) in enumerate(self._points):
+            if n >= first and cv2.countNonZero(possible) <= MANY:
+                break
+            colour = self._bgr[y, x].astype(int)
+            fits = cv2.inRange(pixels[y:y + rows, x:x + columns], np.clip(colour - rough, 0, 255), np.clip(colour + rough, 0, 255))
+            possible = fits if possible is None else cv2.bitwise_and(possible, fits)
+        return _listed(possible)
 
 
 def _sums(pixels: np.ndarray, template: np.ndarray, only: np.ndarray, tops: np.ndarray, lefts: np.ndarray,

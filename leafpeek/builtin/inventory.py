@@ -70,9 +70,7 @@ class InventoryWindow(PanelDefinition):
     areas = {"window": AreaSpec(0, 0, 174, 276)}
 
     def locate(self, pixels: np.ndarray) -> PanelPlace | Reading:
-        found = _title().places(pixels)
-        if not found and from_browser():
-            found = _title().near(pixels, NEAR_TITLE)
+        found = _title().places_or_near(pixels, NEAR_TITLE) if from_browser() else _title().places(pixels)
         return PanelPlace(*found[0]) if len(found) == 1 else Reading.none("not_open")
 
 

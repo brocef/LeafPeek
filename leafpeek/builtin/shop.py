@@ -99,9 +99,7 @@ class ShopWindow(PanelDefinition):
     areas = {"window": AreaSpec(0, 0, 461, 376)}
 
     def locate(self, pixels: np.ndarray) -> PanelPlace | Reading:
-        found = _coin().places(pixels)
-        if not found and from_browser():
-            found = _coin().near(pixels, NEAR_COIN)
+        found = _coin().places_or_near(pixels, NEAR_COIN) if from_browser() else _coin().places(pixels)
         return PanelPlace(found[0][0] - COIN[0], found[0][1] - COIN[1]) if len(found) == 1 else Reading.none("not_open")
 
 
