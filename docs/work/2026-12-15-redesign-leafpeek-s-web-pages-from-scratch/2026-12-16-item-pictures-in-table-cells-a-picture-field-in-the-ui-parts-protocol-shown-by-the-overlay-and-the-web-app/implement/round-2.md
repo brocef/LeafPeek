@@ -2,8 +2,8 @@
 
 **This round covers steps 1 to 5 of the new plan.** Round 1 was of the old plan, whose packed file is not in this branch. No display draws an icon yet.
 
-- **Left:** 6 (the web library) and 7 (the test plugin), which are merged together with these; 8 to 10 (the overlay). Steps 6, 7, 9 and 10 wait for
-  `part-tone`.
+- **Left:** 6 (the web library) and 7 (the test plugin), which are merged together with these; 8 to 10 (the overlay). Steps 6, 7, 9 and 10 waited for
+  `part-tone`, which was merged on 2026-12-22.
 - Branch `item-icons`, worktree `.claude/worktrees/item-icons`. It answers no rejection.
 
 ## What was done

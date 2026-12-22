@@ -102,7 +102,7 @@ give it to their `Host`. No plugin, page, overlay or canvas fetches.
 4. When the icon is ready, the next view names it, and the display draws it.
 
 - **Only what is shown:** the page sends the IDs of rows it draws, the overlay those of rows it lays out. A page of a table that nobody opens
-  is not fetched.
+  is not fetched, nor what is in a folded section or a row's closed detail.
 - **Nothing waits:** a view and the page's request for an icon only look in memory, never on the disk or the network.
 - **A request for an icon never starts a download.** Only the message does, and `/send` already refuses other web sites. Otherwise any site open
   in the player's browser could make LeafPeek ask OSMS.
@@ -170,12 +170,14 @@ computer; tried, `urllib` then fails at once.
 | | Web page | Overlay |
 |---|---|---|
 | The icon's square place | 36 pixels | 20 interface pixels at 100% text size, growing with it |
-| The icon in it | its own size, sharp pixels, centred | made smaller to fit, centred |
-| A row's height | 47 instead of 29 | 20 instead of 16 (a row that can be clicked is 20 already) |
+| The icon in it | its own size, sharp pixels, centred; one larger than the place is made to fit | made smaller to fit, centred |
+| A row's height | 45 instead of 29 | 20 instead of 16 (a row that can be clicked is 20 already) |
 
 - **Nothing jumps:** while `icons` is not `null`, a column with an item keeps the place in every row, so an icon only fills an empty place.
 - A column without items looks as today.
-- A mark, the cell's or the row's, stands between the icon and the name.
+- A mark, the cell's or the row's, stands between the icon and the name. The column titles are drawn as today, so the sign of a toned table without a
+  title stands before the first one, above the icons.
+- On the web page, the row's other cells stand at the middle of the icon, and the cell's hint shows over the icon too.
 - A screen reader says the name once: the picture has an empty description.
 
 ### The web page
@@ -185,6 +187,7 @@ computer; tried, `urllib` then fails at once.
 - **Another web site cannot learn which icons are kept:** a request marked by the browser as from another site or another page of this computer
   (`Sec-Fetch-Site` anything but `same-origin` and `none`) gets 404, and
   every answer carries `Cross-Origin-Resource-Policy: same-origin`.
+- The credit at the foot of Settings is there when the host has the setting `item_icons` or gives icons, and not on a host without them.
 - When the page loses LeafPeek and finds it again, it sends the IDs it still lacks once more.
 
 ### The overlay, and the change in `leafpeek/platform/`

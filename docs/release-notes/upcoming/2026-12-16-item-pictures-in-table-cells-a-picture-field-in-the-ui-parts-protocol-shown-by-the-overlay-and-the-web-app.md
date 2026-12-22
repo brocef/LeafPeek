@@ -1,8 +1,12 @@
 ## New
 
-- LeafPeek can show an item's icon beside its name in tables. It downloads an icon from osmsdataexplorer.com when it is first shown and keeps it. That site
+- LeafPeek's web page can show an item's icon beside its name in tables; the plugins that come with LeafPeek do not name their items yet. It downloads an icon from osmsdataexplorer.com when it is first shown and keeps it. That site
   can see your internet address and which icons were asked for, and nothing else. To stop this, turn off `item_icons` under Settings; tables then show
   names alone. The icons are the game's artwork, © Nexon.
+
+## Fixed
+
+- On the web page, a folded section showed its content all the same. It now shows only its title until it is opened.
 
 ## For plugin authors
 

@@ -1,7 +1,7 @@
 # Plan: item icons, fetched when first shown
 
-**Order.** Steps 1 to 5 and 8 touch nothing that `part-tone` changes, so they can be built now. Steps 6, 7, 9 and 10 wait until it is merged: it changes
-`Table.tsx`, `styles.css`, the built app and `overlay_layout.py`. Steps 1 to 7 are the web page and are merged together, since the setting means nothing before
+**Order.** Nothing waits for other work: `part-tone`, which changed `Table.tsx`, `styles.css`, the built app and `overlay_layout.py`, is merged
+(2026-12-22). Steps 1 to 7 are the web page and are merged together, since the setting means nothing before
 step 6. Steps 8 to 10 are the overlay.
 
 **Where the code comes from.** Branch `item-pictures` holds steps 1 to 3 of the earlier plan. Take files with `git show item-pictures:<path>`; never merge or
@@ -62,13 +62,13 @@ Done when criteria 7 to 12 pass. The riskiest step, and still connected to nothi
 
 Done when criteria 6, 16 and 18, and the Python halves of 5 and 13, pass.
 
-## 6. The web library (after `part-tone`)
+## 6. The web library
 
 - **Change** `web/library/src/read/types.ts`, `values.ts`, `view.ts`: `item` and `icons`.
 - **New** `web/library/src/parts/icons.tsx`: the context with the view's `icons`, which gathers the missing IDs of one drawing into one message, sends each once, and
   again after the connection was lost or `icons` was `null`.
 - **New** `web/library/src/parts/ItemIcon.tsx`: the place, and the `img` once there is a hash.
-- **Change** `parts/Table.tsx`, `parts/Value.tsx`, `pages/App.tsx` (gives the context), `pages/Settings.tsx` (the credit), `styles.css`, `index.ts`.
+- **Change** `parts/Table.tsx` (the place stands before the value, so `Value.tsx` stays), `parts/Section.tsx` (a folded section asks for nothing), `pages/App.tsx` (gives the context), `pages/Settings.tsx` (the credit), `styles.css`, `index.ts`.
 - **Change** `web/library/test/pages/core-declarations.json`: `item_icons`, so that the Settings page is tested with it. Its Python check compares it with a
   host without icons (`tests/test_web_page.py`), which must then get one.
 - **Change** `tests/ui_parts/display.json` (the case moved here), `web/library/test/read.test.ts`, `test/view.test.ts`, `test/parts/table.test.tsx`, and the Settings page's test
@@ -81,11 +81,11 @@ Done when criterion 15 and the web halves of 5, 13 and 17 pass, and `tests/test_
 
 - **New** `tests/plugins/item_table/main.py`, `plugin.yaml`: known items, "Leaf", "Not read", a row that can be clicked, and a second table.
 
-Done when the page in the Claude browser, served by a `leafpeek run` whose icons come from a server on this computer, shows them with no row moving.
+Done when the page in a browser without a window, served by a host whose icons come from a server on this computer, shows them with no row moving.
 
 **The web page can be merged here,** with its documents.
 
-## 8. The shape and the canvases (can be built now; the canvases are for the owner's review)
+## 8. The shape and the canvases (the canvases are for the owner's review)
 
 1. **Change** `leafpeek/overlay.py` (`Picture`), `leafpeek/plugin.py` (a plugin that yields one gets the error of an unknown shape), `tests/test_overlay.py`.
 2. A commit of its own: `leafpeek/platform/mac/overlay.py`, `tests/test_mac_overlay.py`.
@@ -93,7 +93,7 @@ Done when the page in the Claude browser, served by a `leafpeek run` whose icons
 
 Nothing makes a `Picture` yet. Done when criteria 20 and 21 pass and `leafpeek check-rules leafpeek/` exits 0. Name both commits at the top of the report.
 
-## 9. The overlay's layout (after `part-tone` and step 8)
+## 9. The overlay's layout (after step 8)
 
 - **Change** `leafpeek/host/overlay_layout.py`: the place in every cell of a column with an item, counted in the widths and the row's height; the icon before the marks.
 - **Change** `leafpeek/host/screen.py`: gives the layout the view's `icons` and the pixels, and sends the missing IDs of the rows laid out, each once.
@@ -114,7 +114,7 @@ The test plugin's card, drawn in memory on the Mac with generated pictures, besi
 - `docs/game-data.md` [Game-Tables]: `shared-icons.json`, its command, the address icons come from, the credit, and line 140.
 - `CONTRIBUTING.md` [Development-Workflow]: `tables icons` among the commands that rewrite LeafPeek's files; tests cannot reach the internet.
 - `AGENTS.md` [Agent-Rules]: the same two lines. The orchestrator or the owner writes them, not the builder.
-- `docs/look.md`: the icon's two sizes, which are not in `look.json`.
+- `docs/look.md`: the icon's sizes, which are not in `look.json`: the web page's with step 6, the overlay's with step 9.
 - `docs/release-notes/upcoming/2026-12-16-item-pictures-….md` [User-Visible]: "New", with what OSMS can see, and "For plugin authors".
 - The capabilities and the term in `capabilities.yaml`.
 - `examples/web_page.py`: unchanged. Its `Host` has no icons, and it must still run.

@@ -141,12 +141,15 @@ A table's cell can have an `item`, the ID of the game's item it is about. The ho
 certain icon has no `item`, so a display needs no table of names.
 
 1. The display draws the table. Where a cell's `item` is not in the view's `icons`, it keeps a place for the icon and sends the ID once, in an `icons`
-   message. Send only the items of rows that are drawn: each one is a download from another web site.
+   message. Send only the items of rows that are drawn, and not of what is folded: each one is a download from another web site.
 2. The host looks in its folder, and downloads the icon if it is not there. This takes a while, or fails, and nothing waits for it.
 3. A later view has the ID in `icons`, and the display draws the icon. A changed icon has another version.
 
 While `icons` is `null`, draw such a table as one without items, and send nothing. When it is `null` no longer, send again what is missing: turning icons
-off forgets what was asked for. So does a restart of LeafPeek.
+off forgets what was asked for. So does a restart of LeafPeek, so send it again after a lost connection too.
+
+**The web library does this.** `App` shows the icons, and a page made from `Parts` alone does with `ItemIconsProvider` around it, given `readView(view).icons` and
+a way to send. Without one, names show alone.
 
 **On `leafpeek run`'s page** an icon is at `/item-icons/<ID>-<version>.png`, and any other address there is 404. A browser may keep it for good. Requests
 from another web site get 404, and asking for an address never starts a download.

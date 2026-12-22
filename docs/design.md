@@ -2014,6 +2014,8 @@ when no picture is certain, so no display guesses or holds a table of names.
   and give it to their `Host`. `leafpeek host-process` has none, since it may have no network: names show alone there.
 - **Only what is shown:** a display sends the IDs it shows and has no icon for (the message `icons`), and the view's `icons` says which are ready.
   Asking the page's server for a picture starts no download, since any web site open in the player's browser could ask.
+- **On the web page** every row of a column with items keeps a place of 36 pixels while icons are on, so nothing moves when one arrives. The page sends each
+  missing ID once, and again after a lost connection or once icons are turned on again, since the host may have forgotten. A folded section asks for nothing.
 - **Nothing waits for it.** Views and requests look only in memory. Reading the folder and downloading have threads of their own, no lock is held
   meanwhile, and LeafPeek does not wait for them when it ends.
 - **A stranger's file** is checked before OpenCV sees it: size, check sums, form, and how much it unpacks to. Only a picture that LeafPeek has
