@@ -3,6 +3,16 @@
 #
 # A later file wins over an earlier one. So the tracked file comes last, and takes over what this computer's own file says
 # (.env.production). The environment wins over both.
+#
+# Compose also reads a plain .env by itself, which the app used before 2026-12-22, and takes it for the environment. A secret left there
+# would win over a new one without a word. So the secrets may come from .env.production.local alone: this file is read before the settings
+# files, and a secret that is known here already, even an empty one, stops every command.
+x-secrets-from-elsewhere:
+  - "${LEAFPEEK_SECRET+${NEVER_IN_DOCKER:?LEAFPEEK_SECRET is not taken from a plain .env or from the environment. Move it to official-web-app/.env.production.local, and delete official-web-app/.env or unset it}}"
+  - "${LEAFPEEK_DATABASE_PASSWORD+${NEVER_IN_DOCKER:?LEAFPEEK_DATABASE_PASSWORD is not taken from a plain .env or from the environment. Move it to official-web-app/.env.production.local, and delete official-web-app/.env or unset it}}"
+  - "${DISCORD_CLIENT_ID+${NEVER_IN_DOCKER:?DISCORD_CLIENT_ID is not taken from a plain .env or from the environment. Move it to official-web-app/.env.production.local, and delete official-web-app/.env or unset it}}"
+  - "${DISCORD_CLIENT_SECRET+${NEVER_IN_DOCKER:?DISCORD_CLIENT_SECRET is not taken from a plain .env or from the environment. Move it to official-web-app/.env.production.local, and delete official-web-app/.env or unset it}}"
+
 include:
   - path: compose.app.yaml
     env_file: [.env.production.local, .env.production]

@@ -160,12 +160,12 @@ You need git, Node 24.12 or a later 24, Postgres 17 or newer, and Chrome.
 2. Make an empty database, once: `createdb leafpeek`.
 3. Open `.env.development.local`, which step 1 made, and fill in two settings. The others can stay empty:
    - `LEAFPEEK_SECRET`: what `openssl rand -hex 32` writes.
-   - `LEAFPEEK_NAME_SIGN_IN`: `yes`.
+   - `LEAFPEEK_NAME_SIGN_IN`: `yes`. **Never forward this port or put a tunnel in front of it:** strangers could then sign in as anybody.
 4. Run `npm run dev`, and open `http://localhost:3000` in Chrome.
 5. Type any name and press "Sign in with this name". The same name is the same account each time.
 
 **Signing in with a name alone is only for this.** There is no password, so whoever reaches the app can sign in as anybody. It works only with
-`npm run dev`, which nobody but your own computer can reach. Everything else refuses to start with the setting, and says why. Docker does
+`npm run dev`, which only your own computer can reach as long as you forward no port. Everything else refuses to start with the setting, and says why. Docker does
 not read `.env.development.local`, so you can leave the setting there.
 
 **To try the sign-in with Discord as well,** make an application there as step 3 of "Run it on your own computer" says, with the redirect

@@ -219,6 +219,17 @@ describe("another web site in the same browser", () => {
     }
   });
 
+  it("through a tunnel or a proxy that says so gets the answer for an unknown page, also with the right Host and Origin", async () => {
+    const { host } = new URL(dev.home);
+    for (const header of ["x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "forwarded", "x-real-ip", "via"]) {
+      expect((await send("/sign-in", { host, [header]: "203.0.113.9" })).status, header).toBe(404);
+      await nothingMade(async () => {
+        expect(await send("/sign-in/name", { host, origin: dev.home, ...FORM, [header]: "203.0.113.9" }, "name=mallory"), header).toMatchObject({ status: 404, cookies: [] });
+      });
+      expect(await askAt(`ws://${host}/_next/hmr`, { headers: { origin: dev.home, [header]: "203.0.113.9" } }).then((opened) => typeof opened !== "number", () => false), header).toBe(false);
+    }
+  });
+
   it("can read nothing: no answer allows another site to", async () => {
     const who = await signedIn("unread");
     for (const path of ["/", "/sign-in", "/health"]) {

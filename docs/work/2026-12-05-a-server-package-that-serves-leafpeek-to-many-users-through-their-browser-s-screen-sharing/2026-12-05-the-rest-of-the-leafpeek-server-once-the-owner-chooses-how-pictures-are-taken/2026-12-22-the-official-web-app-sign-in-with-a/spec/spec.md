@@ -52,6 +52,11 @@ Else every program ends at its start with code 2 and a sentence that says why:
 
 - `dev.ts` starts both programs on `localhost`, as before.
 - With the setting on, Next.js also ends every connection that does not come from this computer, however it was started.
+- **Never forward this port or put a tunnel in front of it.** What is forwarded comes from this computer, and whoever asks without a browser writes any `Origin`.
+  So a plain forward of the port, and a proxy that writes `Host` anew, let strangers sign in as anybody.
+- Requests with a header that tunnels and proxies add (`X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `Via`) get the answer for an unknown page. A stranger cannot take such a header
+  away, so this surely refuses each proxy that adds one.
+- Nothing cheap refuses the rest. A plain forward adds nothing to see, and a text of this run in the page's form could be read by a stranger with the page.
 
 ### 5. Another web site in the same browser
 
@@ -126,14 +131,16 @@ It says: "Only for local use, on your own computer. There is no password: whoeve
 
 ## Risks
 
-- **A tunnel or a proxy on the same computer** that writes both `Host` and `Origin` anew would let strangers in. Nobody does that by mistake.
+- **A forward of the port, or a proxy that writes `Host` anew and adds no header of its own,** lets strangers in (section 4). The README, `.env.example` and the settings file say never
+  to do it.
 - **A name in a request that the browser shows** is no secret: the page itself shows it.
 - A later version of Next.js could treat file endings in another way. Criteria 1 and 7 would fail.
 
 ## Read as an attacker
 
 - **A colleague puts the setting into a real server's `.env`.** With Docker, Compose stops. Started by hand, the programs stop: nobody answers for the run, and the build is a
-  production one. With `npm run dev` on that server, it listens on localhost alone, and a proxy in front brings the site's own `Origin`, which is refused.
+  production one. With `npm run dev` on that server, it listens on localhost alone, and a proxy in front that
+  leaves `Host` as it is, or adds a header of its own, is refused. One that does neither lets strangers sign in as anybody.
 - **A stranger in the same Wi-Fi** finds no open port.
 - **A hostile page in another tab** fails at `Origin`; with DNS rebinding, at `Host`.
 
@@ -168,5 +175,11 @@ The owner decided it while this was built: settings follow the usual pattern. It
 
 18. `.env.example` stays, by a later decision of the owner the same day, as a list to read: every setting that the app's code, Compose's files or the scripts read, and no other. Those that
     programs give each other stand in a part of their own. A test fails when a setting is forgotten there.
+
+**Added after the security review**
+
+19. With the setting on, a request with a header of a tunnel or proxy gets the answer for an unknown page and makes nothing, also with the right `Host` and `Origin`.
+20. In Docker, a secret or one of Discord's two values that stands in a plain `.env` or in the environment makes no container and is named. Compose cannot tell the two apart, so these
+    four no longer come from the environment there.
 
 How it is built, and why Compose gets its files through `include`, is in `official-web-app/docs/design.md`, "Settings files".

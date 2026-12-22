@@ -87,6 +87,28 @@ describe("the settings files", () => {
     expect(await has({ LEAFPEEK_DOMAIN: "other.example" })).toEqual(["https://other.example", "10.213.77.0/29"]);
   });
 
+  it.each(["LEAFPEEK_SECRET", "LEAFPEEK_DATABASE_PASSWORD", "DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET"])("nothing starts when %s is left in a plain .env or stands in the environment", async (name) => {
+    app.writeSettings();
+    const says = `${name} is not taken from a plain .env or from the environment. Move it to official-web-app/.env.production.local`;
+    const file = join(app.folder, "official-web-app/.env");
+    try {
+      for (const value of [app.settings[name]!, ""]) {
+        writeFileSync(file, `${name}=${value}\n`);
+        const { code, output } = await app.run(UP);
+        expect(code).not.toBe(0);
+        expect(output).toContain(says);
+        expect(app.secretsIn(output)).toEqual([]);
+      }
+    } finally {
+      rmSync(file, { force: true });
+    }
+    const { good, output } = await config({ [name]: app.settings[name]! });
+    expect(good).toBe(false);
+    expect(output.includes(says)).toBe(true); // not toContain: it would print the settings
+    await noContainer();
+    expect((await config()).good).toBe(true);
+  });
+
   it("without the tracked file, or with the app's file given to Docker by itself, nothing starts", async () => {
     app.writeSettings();
     const file = join(app.folder, "official-web-app/.env.production");

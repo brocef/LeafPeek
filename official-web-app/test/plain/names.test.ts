@@ -1,6 +1,10 @@
 // Which names one may sign in with (local development only).
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { nameFrom } from "../../shared/names.ts";
+import { signInByName } from "../../shared/sign-in.ts";
+import { GOOD } from "../settings.ts";
+
+afterEach(() => { vi.unstubAllEnvs(); });
 
 it.each([
   ["alex", "alex"], ["Alex", "alex"], ["  ALEX ", "alex"], ["a", "a"], ["7", "7"], ["a-b_c-1", "a-b_c-1"], ["x".repeat(20), "x".repeat(20)],
@@ -18,4 +22,9 @@ it.each([
 
 it("no name at all is none", () => {
   expect(nameFrom(null)).toBeUndefined();
+});
+
+it("without the setting nobody signs in with a name, also if something asked for it", async () => {
+  for (const [name, value] of Object.entries({ ...GOOD, LEAFPEEK_NAME_SIGN_IN: "" })) vi.stubEnv(name, value);
+  await expect(signInByName("alex")).rejects.toThrow("nobody signs in with a name alone here");
 });

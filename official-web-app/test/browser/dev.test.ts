@@ -13,6 +13,8 @@ it("migrates the database, and starts both programs, in which a player signs in 
   const { LEAFPEEK_ADDRESS: _, ...settings } = GOOD;
   const { program, ports, home } = await startDev({ ...settings, LEAFPEEK_DATABASE: database.address, ...discord.variables });
   await using _program = program;
+  // Without its setting the route for names is not there: with the route there, the answer would be 500 or a session.
+  expect((await fetch(`${home}/sign-in/name`, { method: "POST", headers: { origin: home }, body: new URLSearchParams({ name: "mallory" }), redirect: "manual" })).status).toBe(404);
   await using front = new Front({}, discord, home); // only for Discord's page
   const browser = await startChromium(["discord.com"], await front.open());
   try {

@@ -57,7 +57,11 @@ There is no password, so it must never be on for a real site.
 - Both programs listen on `localhost`, and Next.js ends connections from elsewhere (`app/only-ours.ts`).
 - Another web site in the same browser meets the check of `Origin` at every `POST` and WebSocket, and the check of `Host` at every request. The second is against a
   site that has its own name lead to this computer.
-- It does not protect against other programs or people on the same computer, nor against a tunnel that somebody sets up and that writes both headers anew.
+- **Never forward this port or put a tunnel in front of it.** Whoever asks without a browser writes any `Origin`, and what is forwarded comes from this computer. So a plain forward of
+  the port, and a proxy that writes `Host` anew, let strangers sign in as anybody.
+- Requests with a header that tunnels and proxies add, such as `X-Forwarded-For`, are answered as an unknown page. That refuses many of them, but no plain forward
+  and no proxy that adds nothing.
+- It does not protect against other programs or people on the same computer.
 
 **The accounts**
 
@@ -80,6 +84,7 @@ Decided by the owner on 2026-12-22.
 - **`.env.example`, also tracked, lists every setting:** what it is for, how to get a value, who uses it and in which file it belongs. It is a list to read; no program
   reads it, and nobody copies it. The patterns in `settings/` are kept apart from it, so that each shows only what a person must fill in.
 - **development is `npm run dev`, production is Docker.** The environment wins over both files, and the local file over the tracked one.
+  In Docker, the two secrets and Discord's two values may come from the local file alone.
 - **An empty setting counts as missing.** It never hides a value of the tracked file.
 - **The local files are made from patterns** in `settings/`, by `npm run settings`, `npm run library` or `npm run dev`, and for Docker, where nobody needs Node, by a `cp -n` in
   the README. None of these touches a file that is there.
@@ -87,8 +92,9 @@ Decided by the owner on 2026-12-22.
   leaves alone. So both programs and the migration have the same values, and a change counts from the next start.
   A `$` in a value is refused, since Next.js would put other text in its place.
 - **No settings file gets into the image** (`Dockerfile.dockerignore`), so Next.js finds none there.
-- A plain `.env` or `.env.local` is not used. `npm run dev` stops when one is there, and says where its content belongs. **Docker cannot say so:** Compose reads a plain `.env`
-  by itself, and takes it for the environment, which wins.
+- A plain `.env` or `.env.local` is not used. `npm run dev` stops when one is there, and says where its content belongs. Compose reads a plain `.env` by
+  itself and takes it for the environment, so an old secret there would win over a new one. It cannot tell the two apart, so `compose.yaml` stops when a secret or one of Discord's
+  values comes from either.
 
 **How Compose gets two files.** `compose.yaml` holds nothing but the app's file, `compose.app.yaml`, and the names of both settings files (`include` with `env_file`).
 
