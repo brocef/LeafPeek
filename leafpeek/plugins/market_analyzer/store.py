@@ -93,6 +93,7 @@ class Store:
         """Raises Damaged when the file is not a database it can use, and any other sqlite3.Error when it cannot be opened.
         The file is closed before any error leaves."""
         self._db = sqlite3.connect(str(path), check_same_thread=False)
+        self._usual_wait: int | None = None  # milliseconds a lock is waited for otherwise, while `hurry` holds
         try:
             self._check()
             self._db.executescript(SCHEMA)
@@ -121,7 +122,6 @@ class Store:
             raise
         self.changes = 0  # counts writes, so that what is built from the store can tell when to build it again
         self._listing, self._read_only, self._marked = LISTING, False, True
-        self._usual_wait: int | None = None  # milliseconds a lock is waited for otherwise, while `hurry` holds
 
     @classmethod
     def read_only(cls, path: Path | str) -> Store:
