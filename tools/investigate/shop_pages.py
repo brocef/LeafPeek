@@ -11,7 +11,8 @@ place. The list of letters, with the item, bundle and price of each, is printed 
 - stays: two or more pictures in a row with the same thumb place and the same rows, every one read (the spec's "taking a page");
 - the moves between stays, with the thumb places and pointer places seen while the list moved;
 - the thumb places held, the steps between them, and whether they are 0, 186 and even steps between;
-- for each two neighbouring places, which scrolls of 1 to 5 rows would lead from the upper page to the lower one.
+- for each two neighbouring places, which scrolls of 1 to 5 rows would lead from the upper page to the lower one;
+- how many rows the Market Analyzer says the shop lists, in all and for each letter (the newest visit, when there are several).
 
 **It never prints a seller's name, a shop's title or any player's name**: only whether the shop is the player's own.
 """
@@ -20,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,6 +34,7 @@ from leafpeek.builtin.player_shop import ARROW, ARROWS, PITCH, ROW_PLACE, ROWS, 
 from leafpeek.engine.analysis import ReadArea, analyse
 from leafpeek.frames import data, recording
 from leafpeek.plugin import same_name
+from leafpeek.plugins.market_analyzer.visits import Visits
 
 EXTENSIONS = (status_bar.EXTENSION, player_shop.EXTENSION)
 NEAR = 1  # how far a held thumb place may be from an even step, in pixels (the spec's "within one pixel")
@@ -199,6 +202,27 @@ def even(places: Sequence[int]) -> bool:
     return all(abs(p - SCROLL_END * k / steps) <= NEAR for k, p in enumerate(places))
 
 
+def listed(seen: Sequence[Seen], letters: Letters) -> list[str]:
+    """How many rows the Market Analyzer says the shop lists. The seller is given to it as "shop"."""
+    title = "\nlisted by the Market Analyzer:"
+    if any(s.own for s in seen):
+        return [f"{title} not said, since the player's own shop is counted another way"]
+    visits, visit = Visits(), None
+    for s in seen:
+        rows = [r and {"name": r.kind[0], "per_bundle": r.kind[1], "price": r.kind[2], "count": r.count, "sold": r.sold} for r in s.rows or ()]
+        visits.see(None if s.rows is None else {"seller": "shop", "rows": rows, "scroll_position": s.thumb}, {}, s.time)
+        visit = visits.open or visit
+    if visit is None:
+        return [f"{title} no shop"]
+    found = Counter(visit.rows)
+    found.update(visit.more)
+    by_letter: dict[str, Counter] = {}
+    for row, times in found.items():
+        by_letter.setdefault(letters.of((row.name, row.per_bundle, row.price)), Counter())[row.sold] += times
+    out = [f"{title} {sum(found.values())} rows ({sum(times for row, times in found.items() if row.sold)} sold)"]
+    return out + [f"  {letter:2}: {by_letter[letter][False]} in stock, {by_letter[letter][True]} sold" for letter in letters.kinds.values() if letter in by_letter]
+
+
 def summary(seen: Sequence[Seen], letters: Letters) -> list[str]:
     out = []
     shops = [s for s in seen if s.rows is not None]
@@ -231,6 +255,7 @@ def summary(seen: Sequence[Seen], letters: Letters) -> list[str]:
     for upper, lower in zip(order, order[1:]):
         fits = shifts(rows_at[upper] or (), rows_at[lower] or ())
         out.append(f"  {upper} to {lower}: scrolls of 1 to 5 rows that fit: {' '.join(map(str, fits)) or 'none'}")
+    out += listed(seen, letters)
     out.append("\nletters:")
     for kind, letter in letters.kinds.items():
         out.append(f"  {letter:2} {kind[0]}, {kind[1]} per bundle, {kind[2]:,} mesos")

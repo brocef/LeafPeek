@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "tools" / "investigate"))
@@ -71,3 +72,23 @@ def test_the_summary_names_the_pages_and_no_player():
     assert "0 -> 93: thumbs between -;" in said
     assert "1 different page(s)" in said
     assert "0 to 93: scrolls of 1 to 5 rows that fit: none" in said
+
+
+def recorded(way=(0, 62, 124, 186, 124, 62, 0, 62), own=False):
+    """The shop recorded on 2026-12-21, in letters: a small one is a sold row, which shows no stock."""
+    at = {0: "aabcbc", 62: "BCBCBc", 124: "BCBCBC", 186: "BCBCBC"}
+    shown = [(place, tuple(row(x.upper(), count=int(x.isupper()), sold=x.islower()) for x in at[place])) for place in way for _ in range(2)]
+    return [replace(s, own=own) for s in pictures(*shown)]
+
+
+def test_it_says_how_many_rows_the_market_analyzer_lists():
+    letters = Letters()
+    said = shop_pages.summary(recorded(), letters)
+    at = said.index("\nlisted by the Market Analyzer: 24 rows (7 sold)")
+    assert said[at + 1:at + 4] == ["  A : 0 in stock, 2 sold", "  B : 9 in stock, 2 sold", "  C : 8 in stock, 3 sold"]
+    assert "\nlisted by the Market Analyzer: 12 rows (6 sold)" in shop_pages.summary(recorded((186, 124, 62, 0)), Letters())  # the proof is not seen
+
+
+def test_the_player_s_own_shop_and_no_shop_are_not_counted():
+    assert "\nlisted by the Market Analyzer: not said, since the player's own shop is counted another way" in shop_pages.summary(recorded(own=True), Letters())
+    assert "\nlisted by the Market Analyzer: no shop" in shop_pages.summary([Seen(0.0, "000001.png")], Letters())

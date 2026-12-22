@@ -8,6 +8,7 @@ from __future__ import annotations
 import random
 import sqlite3
 from collections import Counter
+from dataclasses import replace
 
 import pytest
 from test_market_analyzer import NOW, Game, Messages, folder_state
@@ -252,14 +253,16 @@ def test_a_visit_written_again_replaces_what_its_pages_said():
     assert store.counts() == (1, 12) and store._db.execute("select count(*) from more_rows").fetchone() == (0,)
 
 
-def test_rows_that_differ_only_in_their_id_or_category_keep_their_own_numbers():
+def test_rows_that_differ_in_one_thing_only_keep_their_own_numbers():
     store = Store(":memory:")
-    more = {Row("Leaf", item_id, category, 100, 1, 1, False): n for n, (item_id, category) in enumerate(((7, "Etc"), (None, "Etc"), (None, "")), 1)}
+    first = Row("Leaf", 7, "Etc", 100, 1, 5, False)
+    others = [replace(first, **{field: value}) for field, value in (("id", None), ("category", ""), ("price", 200), ("per_bundle", 2), ("count", 3), ("sold", True))]
+    more = {row: n for n, row in enumerate([first, *others]) if n} | {first: -1}  # below zero: an older reading, no longer listed
     one = Visit("Seller A", "t", None, None, None, NOW, NOW, Counter(dict.fromkeys(more, 1)))
     one.pages.more = lambda rows: more
     store.write(one, True, [], {})
-    assert {(r["id"], r["category"]): r["listed"] for r in store.listings("Leaf")} == {(7, "Etc"): 2, (None, "Etc"): 3, (None, ""): 4}
-    assert store.counts() == (1, 9)
+    found = {Row(*(r[key] for key in ("name", "id", "category", "price", "per_bundle", "count", "sold"))): r["listed"] for r in store.listings("Leaf")}
+    assert found == {row: 1 + n for row, n in more.items()} and store.counts() == (1, sum(found.values()))
 
 
 def older(path):
