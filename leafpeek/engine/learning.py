@@ -55,7 +55,9 @@ class Learner:
             return readings, new
         pixels = interface(pixels, next(iter(areas.values())))  # every area of one frame has the same scale and block start
         corner = {name: corner_of(areas[name]) for name in open_}
-        free = "descriptions" not in readings or readings["descriptions"].reason == "not_open"  # with the mouse on an item, a part of it is covered
+        # With the mouse on an item, a description covers a part of it. In a picture sent in parts the reason is never `not_open`
+        # (`analyse`), since one could be open where nothing was sent: so items' pictures are learned from whole pictures only.
+        free = "descriptions" not in readings or readings["descriptions"].reason == "not_open"
         if "descriptions" in open_:
             new += self._descriptions(pixels, corner["descriptions"], open_["descriptions"])
         if "shop" in open_:

@@ -59,13 +59,22 @@ class GainMessages(PanelDefinition):
             return Reading.none("no_status_bar")
         return PanelPlace(_right_edge(pixels) + left - x - 1070, top)
 
+    def _in_a_part(self, pixels: np.ndarray, found: PanelPlace) -> list[PanelPlace]:
+        """One for each column where the game's picture can end: in a part, a column can be black because it was not sent."""
+        (height, width), taken = pixels.shape[:2], _right_edge(pixels)
+        return [replace(found, x=found.x - taken + end) for end in (*_ends_before_bars(height, width), width)]
+
+
+def _ends_before_bars(height: int, width: int) -> list[int]:
+    """Where the game's picture can end when it is narrower than the screen. The game's resolutions are 4:3, 16:10 and 16:9."""
+    return [end for shape in (4 / 3, 16 / 10, 16 / 9) if (end := (width + round(height * shape)) // 2) < width - 8]
+
 
 def _right_edge(pixels: np.ndarray) -> int:
-    """Where the game's picture ends. In full screen, a picture narrower than the screen has black bars left and right. The game's resolutions are 4:3, 16:10 and 16:9."""
+    """Where the game's picture ends. In full screen, a picture narrower than the screen has black bars left and right."""
     height, width = pixels.shape[:2]
-    for shape in (4 / 3, 16 / 10, 16 / 9):
-        end = (width + round(height * shape)) // 2
-        if end < width - 8 and not (pixels[:, end + 4:] > 12).any() and not (pixels[:, :width - end - 4] > 12).any():
+    for end in _ends_before_bars(height, width):
+        if not (pixels[:, end + 4:] > 12).any() and not (pixels[:, :width - end - 4] > 12).any():
             return end
     return width
 

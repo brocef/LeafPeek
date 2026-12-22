@@ -1,4 +1,4 @@
-# The app's two images, which compose.yaml builds: the proxy, and the server, that is Next.js and the session program, which
+# The app's two images, which compose.app.yaml builds: the proxy, and the server, that is Next.js and the session program, which
 # container/start.ts runs. They are built from the repository's root, since the app takes the library as a copy;
 # Dockerfile.dockerignore says which files are let in.
 
@@ -26,7 +26,7 @@ RUN npm ci --ignore-scripts
 COPY official-web-app ./
 RUN npm run build && rm -rf .next/cache && mkdir /app && mv .next package.json next.config.mjs container database session shared /app/ && chmod -R u=rwX,go=rX /app
 
-# Caddy with its rules inside. If compose.yaml lent it the file instead, it would go on with the old rules after they changed. Rules
+# Caddy with its rules inside. If compose.app.yaml lent it the file instead, it would go on with the old rules after they changed. Rules
 # that Caddy refuses end the build, while the proxy of before still runs. Looking at them makes keys, which must not stay in the image.
 FROM caddy:2.11.9 AS proxy
 COPY official-web-app/Caddyfile /etc/caddy/Caddyfile

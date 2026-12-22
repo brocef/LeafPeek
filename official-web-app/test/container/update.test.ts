@@ -1,13 +1,13 @@
 // Taking a new version and going back, with the README's own blocks (the spec's criterion 35), as a person does who hosts the app:
-// in a clone of the repository with a .env of its own. The tests follow one another: each begins where the one before ended.
+// in a clone of the repository with settings of its own. The tests follow one another: each begins where the one before ended.
 import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { NUMBER } from "../../shared/database.ts";
 import { Program } from "../program.ts";
 import type { Visitor } from "../visitor.ts";
-import { App, docker, layers, readme, REPOSITORY, UP } from "./app.ts";
+import { App, copyRepository, docker, layers, readme, UP } from "./app.ts";
 
 let app: App;
 let visitor: Visitor;
@@ -22,10 +22,7 @@ const git = (folder: string, ...args: string[]) =>
  * v1.0.0. v1.1.1 and v1.1.2 change only the proxy's rules: to others, and to some that Caddy refuses. v1.2.0 has the rules of before, and
  * two more migrations, of which the second fails. */
 function makeVersions(folder: string): void {
-  mkdirSync(folder);
-  const files = execFileSync("git", ["-C", REPOSITORY, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate",
-    ".gitignore", "package.json", "package-lock.json", "web", "official-web-app"]);
-  execFileSync("tar", ["-xf", "-", "-C", folder], { input: execFileSync("tar", ["-C", REPOSITORY, "--null", "-T", "-", "-cf", "-"], { input: files, maxBuffer: 1 << 28 }) });
+  copyRepository(folder);
   const app = join(folder, "official-web-app");
   const migration = (number: number, sql: string) => writeFileSync(join(app, `database/migrations/${String(number).padStart(4, "0")}-of-a-test.sql`), sql);
   const release = (version: string, number: number) => {
@@ -76,7 +73,7 @@ beforeAll(async () => {
   app.folder = join(app.home, "LeafPeek");
   git(app.home, "clone", "--quiet", join(app.home, "origin"), app.folder);
   git(app.folder, "checkout", "--quiet", "v1.0.0");
-  writeFileSync(join(app.folder, "official-web-app/.env"), readFileSync(app.writeSettings()));
+  app.writeSettings();
   // As after a clone by somebody whose files nobody else may read, but for one that everybody may change.
   execFileSync("chmod", ["-R", "go=", app.folder]);
   chmodSync(join(app.folder, "official-web-app/shared/log.ts"), 0o666);
@@ -112,12 +109,14 @@ it("no settings go into the build at all, so that no stage and no cache of it ho
   // The image's own stages leave the settings behind, so this looks at what Docker is handed for the build.
   const folder = join(app.home, "context");
   mkdirSync(folder);
-  for (const name of ["web/.env", "official-web-app/.env.production", "official-web-app/shared/.env"]) writeFileSync(join(app.folder, name), `A=${app.settings.LEAFPEEK_SECRET}\n`);
+  for (const name of ["web/.env", "official-web-app/.env", "official-web-app/.env.local", "official-web-app/shared/.env.production.local"]) writeFileSync(join(app.folder, name), `A=${app.settings.LEAFPEEK_SECRET}\n`);
   copyFileSync(join(app.folder, "official-web-app/Dockerfile.dockerignore"), join(app.home, "All.dockerignore"));
   await docker("buildx", "build", "--quiet", "--file", app.write("All", "FROM scratch\nCOPY . /\n"), "--output", `type=local,dest=${folder}`, app.folder);
   const handed = readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
   expect(handed).toContain(join(folder, "official-web-app/compose.yaml")); // so it did look at the right folder
-  expect(handed.filter((name) => /\/\.env/.test(name) || app.secretsIn(readFileSync(name, "latin1")).length > 0)).toEqual([]);
+  for (const name of ["web/.env", "official-web-app/.env", "official-web-app/.env.local"]) rmSync(join(app.folder, name)); // Compose would read the second
+  expect(existsSync(join(app.folder, "official-web-app/.env.production.local"))).toBe(true);
+  expect(handed.filter((name) => /\/\.?env\./.test(name) || /\/\.env/.test(name) || app.secretsIn(readFileSync(name, "latin1")).length > 0)).toEqual([]);
 });
 
 it("to a version with one more migration: it ends with DONE, and the player is still signed in", async () => {

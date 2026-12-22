@@ -135,6 +135,11 @@ class PanelDefinition(ABC):
     def locate(self, pixels: np.ndarray) -> PanelPlace | Reading:
         """The panel's place, or a reading with the reason it cannot be read."""
 
+    def _in_a_part(self, pixels: np.ndarray, found: PanelPlace) -> Sequence[PanelPlace]:
+        """Where the panel can be in a picture that is black where nothing was sent (design section 6.3), when `locate` found it at `found`.
+        Not part of the extension interface: only for a built-in panel whose place `locate` tells by black parts of the picture."""
+        return [found]
+
 
 class Reader(ABC):
     name: str

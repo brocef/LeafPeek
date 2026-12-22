@@ -1,10 +1,11 @@
 // The image, Compose and the proxy (the spec's criteria 30, 31, 33 and 34); update.test.ts looks into the image.
+import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { nothing } from "../discord.ts";
 import { Program } from "../program.ts";
 import type { Page } from "../session.ts";
-import { App, docker, LOGS, readme, REPOSITORY, UP } from "./app.ts";
+import { App, docker, LOGS, readme, UP } from "./app.ts";
 
 let app: App;
 beforeAll(async () => { app = await App.open(); });
@@ -21,17 +22,131 @@ describe("the README", () => {
   });
 });
 
-describe("a wrong setting", () => {
-  it.each(["LEAFPEEK_DOMAIN", "LEAFPEEK_SECRET", "LEAFPEEK_DATABASE_PASSWORD", "DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET"])(
-    "starts no container when %s is empty, and names it", async (name) => {
-      app.writeSettings({ [name]: "" });
-      const { code, output } = await app.run(UP);
-      expect(code).not.toBe(0);
-      expect(output).toContain(name);
-      expect(app.secretsIn(output)).toEqual([]);
-      expect(await docker("ps", "--all", "--quiet", "--filter", `label=com.docker.compose.project=${app.project}`)).toBe("");
-    });
+/** What Compose makes of the settings files, without a container: its answer, and whether it is a good one. */
+async function config(variables: Record<string, string> = {}, ...more: string[]): Promise<{ good: boolean; output: string }> {
+  await using program = new Program("docker", ["compose", "-f", "official-web-app/compose.yaml", "config", ...more],
+    { DOCKER_HOST: process.env.DOCKER_HOST, DOCKER_CONFIG: process.env.DOCKER_CONFIG, ...variables }, app.folder);
+  return { good: await program.ended === 0, output: program.output };
+}
 
+const noContainer = async () => expect(await docker("ps", "--all", "--quiet", "--filter", `label=com.docker.compose.project=${app.project}`)).toBe("");
+
+// Before the tests that make containers: these look that none was made.
+describe("the settings files", () => {
+  const own = () => join(app.folder, "official-web-app/.env.production.local");
+
+  it("a start without this computer's own file makes no container, and names the file", async () => {
+    expect(existsSync(own())).toBe(false);
+    const { code, output } = await app.run(UP);
+    expect(code).not.toBe(0);
+    expect(output).toContain("official-web-app/.env.production.local");
+    await noContainer();
+  });
+
+  it("the README's command makes the file, for its owner alone, and leaves one that is there as it is", async () => {
+    const [, command] = readme().match(/^ *(\(umask .*)$/m)!;
+    await app.run(command!);
+    expect(readFileSync(own(), "utf8")).toBe(readFileSync(join(app.folder, "official-web-app/settings/env.production.local"), "utf8"));
+    expect(statSync(own()).mode & 0o777).toBe(0o600);
+    for (const text of ["LEAFPEEK_SECRET=mine\n", ""]) {
+      writeFileSync(own(), text);
+      await app.run(command!);
+      expect(readFileSync(own(), "utf8")).toBe(text);
+    }
+  });
+
+  it("nothing starts with the file as it was made: nothing is filled in", async () => {
+    writeFileSync(own(), readFileSync(join(app.folder, "official-web-app/settings/env.production.local")));
+    const { code, output } = await app.run(UP);
+    expect(code).not.toBe(0);
+    expect(output).toContain("is empty in official-web-app/.env.production.local");
+    await noContainer();
+  });
+
+  it.each(["LEAFPEEK_SECRET", "LEAFPEEK_DATABASE_PASSWORD", "DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET"])("nothing starts when %s is empty, and it is named", async (name) => {
+    app.writeSettings({ [name]: "" });
+    const { code, output } = await app.run(UP);
+    expect(code).not.toBe(0);
+    expect(output).toContain(`${name} is missing a value: it is empty in official-web-app/.env.production.local`);
+    expect(app.secretsIn(output)).toEqual([]);
+    await noContainer();
+  });
+
+  it("the tracked file gives domain and network, this computer's own wins over it, and an empty line hides nothing", async () => {
+    const has = async (variables: Record<string, string> = {}) => {
+      const { good, output } = await config(variables);
+      expect(good).toBe(true);
+      return [output.match(/LEAFPEEK_ADDRESS: (\S+)/)?.[1], output.match(/subnet: (\S+)/)?.[1]];
+    };
+    app.writeSettings();
+    expect(await has()).toEqual(["https://localhost", "172.31.250.0/29"]);
+    app.writeSettings({ LEAFPEEK_DOMAIN: "", LEAFPEEK_NETWORK: "" });
+    expect(await has()).toEqual(["https://localhost", "172.31.250.0/29"]);
+    app.writeSettings({ LEAFPEEK_DOMAIN: "play.example", LEAFPEEK_NETWORK: "10.213.77" });
+    expect(await has()).toEqual(["https://play.example", "10.213.77.0/29"]);
+    expect(await has({ LEAFPEEK_DOMAIN: "other.example" })).toEqual(["https://other.example", "10.213.77.0/29"]);
+  });
+
+  it.each(["LEAFPEEK_SECRET", "LEAFPEEK_DATABASE_PASSWORD", "DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET"])("nothing starts when %s is left in a plain .env or stands in the environment", async (name) => {
+    app.writeSettings();
+    const says = `${name} is not taken from a plain .env or from the environment. Move it to official-web-app/.env.production.local`;
+    const file = join(app.folder, "official-web-app/.env");
+    try {
+      for (const value of [app.settings[name]!, ""]) {
+        writeFileSync(file, `${name}=${value}\n`);
+        const { code, output } = await app.run(UP);
+        expect(code).not.toBe(0);
+        expect(output).toContain(says);
+        expect(app.secretsIn(output)).toEqual([]);
+      }
+    } finally {
+      rmSync(file, { force: true });
+    }
+    const { good, output } = await config({ [name]: app.settings[name]! });
+    expect(good).toBe(false);
+    expect(output.includes(says)).toBe(true); // not toContain: it would print the settings
+    await noContainer();
+    expect((await config()).good).toBe(true);
+  });
+
+  it("without the tracked file, or with the app's file given to Docker by itself, nothing starts", async () => {
+    app.writeSettings();
+    const file = join(app.folder, "official-web-app/.env.production");
+    renameSync(file, `${file}.away`);
+    expect((await config()).good).toBe(false);
+    renameSync(`${file}.away`, file);
+    expect((await config()).good).toBe(true);
+    const { code, output } = await app.run("docker compose -f official-web-app/compose.app.yaml up -d --wait");
+    expect(code).not.toBe(0);
+    expect(output).toContain("is missing");
+    await noContainer();
+  });
+});
+
+describe("signing in with a name alone", () => {
+  it.each(["yes", "no"])("starts no container when its setting is there as %s, and says to remove it", async (value) => {
+    app.writeSettings({ LEAFPEEK_NAME_SIGN_IN: value });
+    const { code, output } = await app.run(UP);
+    expect(code).not.toBe(0);
+    expect(output).toContain("LEAFPEEK_NAME_SIGN_IN works only with npm run dev, never in Docker. Remove it from official-web-app/.env.production.local");
+    expect(app.secretsIn(output)).toEqual([]);
+    await noContainer();
+  });
+
+  it("is given to no container; what .env.development.local holds, and an empty setting, change nothing", async () => {
+    app.writeSettings();
+    const plain = await config();
+    expect(plain.good).toBe(true);
+    expect(plain.output).not.toContain("NAME_SIGN_IN");
+    app.writeSettings({ LEAFPEEK_NAME_SIGN_IN: "" });
+    const file = join(app.folder, "official-web-app/.env.development.local");
+    writeFileSync(file, "LEAFPEEK_NAME_SIGN_IN=yes\nLEAFPEEK_SECRET=of-development\n");
+    expect((await config()).output === plain.output).toBe(true); // not toBe: it would print the settings
+    rmSync(file);
+  });
+});
+
+describe("a wrong setting", () => {
   it("ends the command, and the log says what to do", async () => {
     app.writeSettings({ DISCORD_CLIENT_ID: "letters" });
     const { code } = await app.run(UP);
@@ -76,7 +191,7 @@ describe("with good settings", () => {
   });
 
   it("only the proxy's ports 80 and 443 are open to the outside", async () => {
-    const { services } = JSON.parse(await docker("compose", "--env-file", app.writeSettings(), "-f", join(REPOSITORY, "official-web-app/compose.yaml"), "config", "--format", "json"));
+    const { services } = JSON.parse((await config({}, "--format", "json")).output);
     const published = Object.entries<any>(services).flatMap(([name, { ports = [] }]) => ports.map((port: any) => `${name} ${port.published}:${port.target}/${port.protocol}`));
     expect(published.sort()).toEqual(["proxy 443:443/tcp", "proxy 80:80/tcp"]);
     for (const service of ["server", "database"]) {

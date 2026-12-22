@@ -2,6 +2,7 @@
 // lock file there.
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PHASE_DEVELOPMENT_SERVER } from "next/constants.js";
 
 const root = dirname(fileURLToPath(import.meta.url));
 
@@ -14,7 +15,12 @@ const headers = [
   { key: "Cache-Control", value: "no-store" },
 ];
 
-export default {
+// The files that are a page or a route. One that ends in .dev.ts is a route only in development with this setting on, so that a build
+// never holds it: signing in with a name alone (app/sign-in/name).
+const files = (phase) => ["ts", "tsx", ...(phase === PHASE_DEVELOPMENT_SERVER && process.env.LEAFPEEK_NAME_SIGN_IN ? ["dev.ts"] : [])];
+
+export default (phase) => ({
+  pageExtensions: files(phase),
   turbopack: { root },
   outputFileTracingRoot: root,
   poweredByHeader: false,
@@ -24,4 +30,4 @@ export default {
   experimental: { agentUpgrade: false },
   // Everything but the build's own files, which hold nothing about a player.
   headers: async () => [{ source: "/((?!_next/static/).*)", headers }],
-};
+});

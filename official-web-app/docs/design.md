@@ -36,6 +36,72 @@ Decided by the owner on 2026-12-22.
 - **Of a player the app keeps** the Discord id, the name and the picture's address.
 - **A session** lasts 7 days from the last visit, and 90 days at the longest, which a rule in the database holds.
 
+## Signing in with a name alone
+
+Decided by the owner on 2026-12-22: only in local development, and off by default, so that nobody needs an application at Discord to try the app.
+There is no password, so it must never be on for a real site.
+
+**What keeps it off**
+
+- **Its setting, `LEAFPEEK_NAME_SIGN_IN=yes`, stops every program** unless `npm run dev` started it, it is not production mode, and the app's address and its
+  database are on `localhost`. It is never ignored without a word.
+- **How a program knows that `npm run dev` started it** (`shared/development.ts`): `scripts/dev.ts` answers on a port of this computer with a random text
+  of this one run, and each program asks at its start. A value kept in a settings file names a run that is over. Only a value copied from a run that is
+  going on, on the same computer, would pass.
+- **A build is always production mode:** `next build` writes that into the code. The route's file ends in `.dev.ts`, which `next.config.mjs` takes for a route only
+  in development with the setting on, so no build holds it.
+- **Compose stops** when `.env.production.local` or the environment holds the setting, and gives it to no container.
+
+**While it is on**
+
+- Both programs listen on `localhost`, and Next.js ends connections from elsewhere (`app/only-ours.ts`).
+- Another web site in the same browser meets the check of `Origin` at every `POST` and WebSocket, and the check of `Host` at every request. The second is against a
+  site that has its own name lead to this computer.
+- **Never forward this port or put a tunnel in front of it.** Whoever asks without a browser writes any `Origin`, and what is forwarded comes from this computer. So a plain forward of
+  the port, and a proxy that writes `Host` anew, let strangers sign in as anybody.
+- Requests with a header that tunnels and proxies add, such as `X-Forwarded-For`, are answered as an unknown page. That refuses many of them, but no plain forward
+  and no proxy that adds nothing.
+- It does not protect against other programs or people on the same computer.
+
+**The accounts**
+
+- A Discord account has a row in `discord_identities` and the made-up address `<id>@discord.invalid`; a name account has no such row, and
+  `name.<name>@discord.invalid`. One begins with a digit and the other with a letter, so neither is ever taken for the other.
+- With the setting off, only sessions of Discord accounts count.
+- A name is 1 to 20 of the letters a to z, digits, `-` and `_`; capitals become small letters. No other alphabet is let in, so no two names look alike.
+- The session is made by Better Auth, through a plugin of our own that has no address. Its own plugins `anonymous` and `username` do not fit: they add
+  routes, and a new account each time or a password.
+
+## Settings files
+
+Decided by the owner on 2026-12-22.
+
+| File | In Git | What it holds |
+|---|---|---|
+| `.env.development`, `.env.production` | yes | what is the same for everybody, and never a secret |
+| `.env.development.local`, `.env.production.local` | no, ignored | this computer's own values and secrets |
+
+- **`.env.example`, also tracked, lists every setting:** what it is for, how to get a value, who uses it and in which file it belongs. It is a list to read; no program
+  reads it, and nobody copies it. The patterns in `settings/` are kept apart from it, so that each shows only what a person must fill in.
+- **development is `npm run dev`, production is Docker.** The environment wins over both files, and the local file over the tracked one.
+  In Docker, the two secrets and Discord's two values may come from the local file alone.
+- **An empty setting counts as missing.** It never hides a value of the tracked file.
+- **The local files are made from patterns** in `settings/`, by `npm run settings`, `npm run library` or `npm run dev`, and for Docker, where nobody needs Node, by a `cp -n` in
+  the README. None of these touches a file that is there.
+- **Next.js reads the files too**, by rules of its own and at each change. `scripts/dev.ts` puts every setting into the environment first, also the empty ones, which Next.js then
+  leaves alone. So both programs and the migration have the same values, and a change counts from the next start.
+  A `$` in a value is refused, since Next.js would put other text in its place.
+- **No settings file gets into the image** (`Dockerfile.dockerignore`), so Next.js finds none there.
+- A plain `.env` or `.env.local` is not used. `npm run dev` stops when one is there, and says where its content belongs. Compose reads a plain `.env` by
+  itself and takes it for the environment, so an old secret there would win over a new one. It cannot tell the two apart, so `compose.yaml` stops when a secret or one of Discord's
+  values comes from either.
+
+**How Compose gets two files.** `compose.yaml` holds nothing but the app's file, `compose.app.yaml`, and the names of both settings files (`include` with `env_file`).
+
+- So the README's commands need no option, and none can be forgotten: a missing file, or an empty secret, ends the start with its name.
+- `--env-file` twice would stand in every command. `COMPOSE_ENV_FILES` would have to be set again in each new terminal.
+- A service's own `env_file` reaches only the container, and not what Compose fills in: the proxy's domain, the network, the database's address.
+
 ## The database
 
 - The files in `database/migrations/` are applied in order, all in one transaction. Both programs start only at the number they expect.
@@ -56,7 +122,7 @@ Decided by the owner on 2026-12-22.
 - **Caddy writes no player's address and nothing Discord sent into its log.** By itself it would, for each request that fails.
 - **`container/start.ts`** brings the database to this version's number and then runs both programs. When one ends, it stops the other and the container
   starts again. A program that has not stopped after 7 seconds is ended by force: Next.js would wait up to 18 for a sign-in that waits for Discord.
-- **All containers stop within 10 seconds.** So the proxy and the server stop side by side, and `compose.yaml` names the time each one has.
+- **All containers stop within 10 seconds.** So the proxy and the server stop side by side, and `compose.app.yaml` names the time each one has.
 - **The server's image** holds the built app and the packages it runs on: no test, no setting, no secret. Only root can change its files. The programs run as a user of their own, `leafpeek-app`, and
   another user in the container cannot read their settings.
 

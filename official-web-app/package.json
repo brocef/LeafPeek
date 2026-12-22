@@ -8,7 +8,8 @@
     "node": ">=24.12 <25"
   },
   "scripts": {
-    "library": "cd .. && npm run build && cd official-web-app && npm ci --ignore-scripts",
+    "library": "cd .. && npm run build && cd official-web-app && npm ci --ignore-scripts && npm run settings",
+    "settings": "node scripts/settings.ts",
     "build": "node scripts/build.mjs",
     "dev": "node scripts/dev.ts",
     "test": "vitest run --project plain && npm run typecheck",

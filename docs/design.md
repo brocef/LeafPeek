@@ -325,7 +325,8 @@ class StopRequests(ABC):    # every way the system asks this program to stop
   stoppable (a plugin) is also started with no console window. `end_all` ends the job. A program leaves the job only by starting a child with `CREATE_BREAKAWAY_FROM_JOB`, and that child
   survives the job's end only with a console of its own or none (`DETACHED_PROCESS` or `CREATE_NO_WINDOW`): with the flag alone
   it shares the plugin's hidden console, whose host is in the job, and ends with it if the job ends within about 20 ms of its
-  start (the breakaway item, measured with `tools/measure_breakaway.py`; docs/plugins.md tells plugin authors).
+  start (the breakaway item, measured with `tools/measure_breakaway.py`). docs/plugins.md tells plugin authors to use `CREATE_NO_WINDOW`: a program
+  with no console makes each console program it starts ask Windows for a new one, which can take many seconds.
 - A **console control event** (Windows) is Ctrl+C or Ctrl+Break, sent to every program sharing a console, or to one process
   group in it. A stoppable child is started in a new process group and `ask_to_stop` sends it Ctrl+Break; `StopRequests` is
   Ctrl+C and Ctrl+Break. Only LeafPeek's own programs are ever sent one; a test sends one only through `Child.ask_to_stop`, to a
@@ -334,7 +335,8 @@ class StopRequests(ABC):    # every way the system asks this program to stop
   settings window opens, and never ends: closing LeafPeek must not close an editor with unsaved changes. It is in no group
   of LeafPeek's: on POSIX a session of its own, on Windows no job, a console process group of its own and its own windows,
   out of any job LeafPeek itself is in where that job allows it, and no console (`DETACHED_PROCESS`): a console program
-  inherits its starter's, and a plugin's hidden console takes the program with it when the plugin's job ends while the program is still starting (measured by the breakaway item; a program started without one survived every time). Where it does not (the program that started LeafPeek chose
+  inherits its starter's, and a plugin's hidden console takes the program with it when the plugin's job ends while the program is still starting (measured by the breakaway item; a program started without one survived every time). That is right because
+  only window programs are started so (Explorer and Notepad; a test holds it). Where it does not (the program that started LeafPeek chose
   such a job), the program stays in that job and ends with it, if that job ends its programs; the log says so with a
   warning. Its `end_all` and `ask_to_stop` raise. `command` may be one
   string, the command line as written, only on Windows (Explorer's `/select,"<path>"`).
@@ -522,7 +524,8 @@ An engine does not care where its frames come from. Its **frame input** is one o
   host computer into a container or virtual machine;
 - **frames pushed by an embedding application**: `PushInput`, whose `submit(picture, again=False)` takes a PNG or an array of
   pixels, for example in a web application that receives pictures from the player's browser through its screen sharing. It returns the
-  pixels it took, so that the same picture can be handed over again without unpacking it twice;
+  pixels it took, so that the same picture can be handed over again without unpacking it twice. `parts` says how a picture was made that
+  was sent as differences ("Sending less", below);
 - **replay** of a recording (section 14.2).
 
 Each input says, when it can, which computer its pictures come from (`pictures_from`, `mac` or `windows`): local capture
@@ -557,7 +560,54 @@ engine, so a slow engine reads the newest.
 any picture file but a PNG, such as a JPEG, rather than reading it badly. A browser's screen sharing must therefore take
 still pictures and encode them losslessly, not send its video stream.
 
-**Sending less** (**planned, not built**, milestone 4). A whole 1920 × 1080 lossless frame is a few hundred kilobytes, so 4 frames per second is a
+**Sending less, from a browser** (the engine and `leafpeek host-process --less` are built; nothing sends such pictures yet: the page and the server
+follow, parent item `2026-12-05-the-rest-of-the-leafpeek-server-once-the-owner-chooses-how-pictures-are-taken`). A whole picture of
+2560 × 1440 is about 5 MB, too much for a home's upload twice a second. So after one full-size picture only **differences** are to be sent:
+new less old, modulo 256, of the picture with the interface at its normal size (halved when it is drawn at double size). A difference
+is filled everywhere (a **whole**) or only in the places of the panels that are open (a **part**).
+
+`leafpeek/frames/parts.py` takes them:
+
+- **It holds one picture**, to which each difference is added. Each message names the picture it builds on by its checksum, so one that
+  was lost, repeated or late makes the next one refused. After any refusal nothing is held until a full-size picture or a whole that
+  builds on nothing (a **first whole**) comes.
+- **Each picture of the game has a number**, given by its sender, in every message about it (`P`, `H` and `R`; only with `--less`). A picture that is sent again, to meet a
+  wish or after a loss, keeps its number, and the engine gets it as `again` (7.2). The process compares it with the last picture it took, so one that was lost
+  counts as new. An `R` for another picture than that is refused: the one before it would be shown as current (decided 2026-12-22).
+- **What comes in is a stranger's.** The head, the PNG's size, its length and its chunks are checked before anything is unpacked, and no more
+  is unpacked than that size needs. Only the PNG's header, pixel data and end reach the decoder, and only when their checksums and each
+  row's filter are right: the decoder writes a line in the log for each damaged picture.
+- **One picture can still take long**: pixel data padded with empty compressed blocks took 0.8 seconds at 1280 × 720 and 3.6 at 2560 × 1440.
+  How much each step unpacks does not tell it from a real picture, so whoever passes messages on must limit the time for each player.
+- **The engine gets a full-size picture**, each pixel of a halved one repeated 2 × 2, so that places, sizes and areas are as ever. For a part it
+  is black outside the places: nothing after this point can read an old pixel.
+- **`Parts(start, exact, places)` goes with it**, through `PushInput.submit(..., parts=...)` and `Observation.parts`: where the 2 × 2 blocks
+  begin, whether every other pixel was taken, and the place of each named panel. The engine then does not search for the start, and looks only
+  for the named panels (6.3). What it did not look for stays as it was (7.3).
+
+`leafpeek/engine/asking.py` works out what the sender is asked for (decided 2026-12-22):
+
+- **The process asks, the sender decides.** With `--less` the process takes differences in the message `H`, and says in `W` how large the interface is
+  drawn, the open panels' places, and what it wants now. `docs/displays.md` ("Sending less") has both messages and the sender's rules.
+- **A place** holds all of a panel's readers' areas with 8 pixels around them, and the status bar's also the picture it is found by. A panel keeps its
+  place until a part in which it was lost, or a whole without it.
+- **A whole goes every 2 seconds, or every 5 while 40% or more of the picture changed.** So a panel that opens is found within 2 or 5 seconds.
+- **A wish stands until it is met**, and gets a new number every 10 seconds. A refused message wishes a first whole, a lost panel a whole, and a status
+  bar that stays away for 5 seconds a full-size picture.
+- **The check strip**, true full-size pixels of the lowest rows, comes every 30 seconds or more. The process decides from it as from a full-size picture
+  (`decided_start`, the one copy of that decision). If the sender halved otherwise, only full-size pictures are taken from then on.
+- **The player can change the interface's size** in a window that keeps its own. When a strip has the right pixels and shows the normal size, what is known of that
+  window size is forgotten and a full-size picture is wished; sending less then goes on. When the next full-size picture shows a doubled interface and a strip then shows
+  the normal size again, the two do not go together, and only full-size pictures are taken from then on. The way back, to double size, is noticed by the status bar that stays away.
+
+**Measured** on the 545 kept pictures from Chrome (about 60 player shops, mostly standing still; work item 2026-12-20 on server part 6a, implement round 4): every
+value read from an `H` is the one the full-size picture gives. An `H` has 142 KB in the median and 568 KB at the 95th percentile, against 5.4 and 5.6 MB for the
+whole PNG at 2560 × 1440; the 400 pictures of the longest share need 3.6 megabits a second in the worst minute. (Sizes of an `H` are OpenCV's times 1.27, as measured in Chromium.) Hunting and scrolling were not in them.
+
+**Known limit:** after a loading screen that leads to another map, nothing is read until the next whole, up to about 5 seconds, since most of
+the picture changed.
+
+**Sending less, from a capture agent** (**planned, not built**, milestone 4). A whole 1920 × 1080 lossless frame is a few hundred kilobytes, so 4 frames per second is a
 few megabytes per second: fine on one computer or a home network, heavy for a hosted service. So an engine can
 ask its capture agent to send **only certain areas** (the panels it has found plus a margin, as positioned
 crops), with **a whole frame at regular intervals** (every 5 seconds by default) and whenever the engine asks.
@@ -787,6 +837,15 @@ class PanelDefinition(ABC):
 On every pass the engine gives every panel definition, built-in or from an extension, the whole picture with the interface at
 its normal size. Nothing is remembered from the picture before. When `locate` answers with a reason, such as `not_open` for a
 closed panel, the panel's readers do not run, and their values are `None` with that reason.
+
+**In a picture sent in parts** (5.5) only the panels it names are looked for. The values of the others are `None` with the reason
+`not_looked_for`. A named panel that is found, but whose areas do not lie wholly inside its place, has moved: it is not read, and the reason is
+`moved`. What of an area lies off the picture does not count. Such a panel, and one that is not found, is **lost**: its values are no longer
+visible and its areas are gone, until a whole picture shows it again. For one that is not found the reason is `not_in_its_place`, never
+`not_open`: it could be open where nothing was sent.
+
+The gain messages are placed by the right edge of the game's picture, which black bars tell, and columns that were not sent are black too. So in a
+part each right edge the game can have is tried, and the one that puts the panel in its named place counts. When none does, or more than one, the panel is lost.
 
 Finding a panel does not prove its contents are visible: an inventory window can cover the EXP numbers
 while the "LV." badge stays in view. So **each reader also checks its own area** before reading, using the
@@ -1072,7 +1131,8 @@ would not stop a template defect that gives the same wrong value every time.)
   itself once more. A picture counts as sent again only when the page marks it so and it is the very PNG the reader handed on
   last, and `PushInput` hands the mark on only when the engine took the picture it repeats: a repeat that replaced or
   overtook a new picture the engine never read is new to it. `leafpeek host-process` repeats a picture (`R`) only when the last one sent
-  was taken: after a refused one, an older picture is not what the sender means, and would count as a new look. A picture sent again is also read with
+  was taken: after a refused one, an older picture is not what the sender means, and would count as a new look. With `--less` a picture can be
+  sent again as another kind of message too, and is known by its number (5.5). A picture sent again is also read with
   the font set it was first read with, when the computer named has changed since (`Engine.process`, section 9). Two real pictures that happen to be alike,
   pixel for pixel, still confirm each other: a game that truly stands still can draw the same picture twice.
 - **Values in one group are accepted or held together.** If any value in a group makes an unusual change, the
@@ -1195,6 +1255,12 @@ whatever rules each value or group supplies.
 saying the area is not currently visible. A program can tell "EXP is 12,345, read 0.4 s ago" from "EXP was 12,345
 when the inventory covered the bar 3 minutes ago". During an identity check (section 7.4) nothing read is accepted, so every value is shown
 as not visible until the check ends, even where its area can be seen.
+
+**Values that were not looked for** (decided 2026-12-22). In a picture sent in parts (5.5) a panel that is not named was not looked for. Its
+values keep their time and whether they are visible, and nothing held for a second reading is confirmed or dropped. A group with such a
+value is not judged. `state.areas()` keeps the panel's areas, while the areas of the picture itself, which naming and learning items use, do
+not have them; nor does a kept picture (14.5). New item pictures are learned from whole pictures only: in a part, a description could cover the item
+unseen. A helper that counts looks at a value goes by its `read_at`, since `visible` stays true while nobody looks (8.3).
 
 The game state keeps **whole values only**. A value made of a list, such as a shop's rows, is read again whole in every picture: a
 picture in which the mouse covers one row is a new value in which that row is None, accepted at once, so the covered row is gone from
@@ -1454,7 +1520,7 @@ anything being announced, and returns to alive without `revived`.
 | From | To | When | Event |
 |---|---|---|---|
 | alive | possibly dead | HP shows 0 | none |
-| possibly dead | dead | an EXP fall is accepted, or HP still shows 0 after 3 more observations | `died`, once |
+| possibly dead | dead | an EXP fall is accepted, or HP still shows 0 after 3 more observations in which it was looked for (7.3) | `died`, once |
 | alive | dead | an EXP fall is accepted, and HP was out of sight at some time since the EXP last changed (a check of 2 seconds or less that finds the same character does not count, see below) | `died`, once |
 | possibly dead | alive | HP shows more than 0 | none |
 | dead | alive | HP shows more than 0 | `revived` |
@@ -2672,6 +2738,7 @@ LeafPeek/
       analysis.py          # everything that can be read from one frame, and the group checks
       state.py             # accepted values, gaps, stints and events
       inputs.py            # pictures from the running game, a recording or a program
+      asking.py            # what a program that sends only what changed is asked for
       subscriptions.py     # how programs receive events
       loop.py              # the engine
       helping.py  learning.py  samples.py  reading_status.py   # running helpers; new items; samples of letters; how reading goes
@@ -2679,7 +2746,7 @@ LeafPeek/
     builtin/               # the built-in extensions: status bar, minimap, inventory, shops, descriptions, gain messages
       templates/
     helpers/               # level-ups, EXP progress, deaths, gains, rates, covered parts of a list
-    frames/                # recordings: writing, replay, cutting, keeping, labels, guides; the data folder (data.py)
+    frames/                # recordings: writing, replay, cutting, keeping, labels, guides; the data folder (data.py); pictures sent as differences (parts.py)
     tools/                 # the command-line tools (section 13), one file each
     tables/                # the fixed game tables: items.json, maps.json and equipment.json (one generation), meowdb.json, pictures
     host/                  # leafpeek run: host.py, plugins.py, settings, logs, the overlay's layout, collecting.py (collection tasks)
@@ -3271,6 +3338,13 @@ through after a written-out line break or a colour code (section 12.5).
 that JSON wrote in code, and that a plugin's panel was not cleaned. Decoded copies of the text are now searched too, instead of adding patterns, and the panel's texts are
 cleaned as the plugin's log is (section 12.5). The review of that change found folders with a code right after them, Windows folders whose names begin like a code (`\\new`), and
 folders with a `&` in their name: a copy now decides itself where a folder ends, codes of one letter stay as they are, and an address is also read undivided.
+
+**Pictures sent as differences (2026-12-22)**: the first plan for sending less sent the open panels' areas as pictures of their own, with a whole one every 5 seconds. The owner
+chose to send differences from the start, which need about a third of that. Two reviews of the spec changed the rest: one message for each picture, so that nothing joins two moments;
+a checksum of the picture each one builds on, since a count could not tell two first pictures apart; and a place for an open description too, so that a verdict drawn for it goes
+when it closes (sections 5.5, 6.3 and 7.3). The review of the code found that a picture sent
+again could confirm its own misread value, and that a player who changed the interface's size could lose the saving until the process ended: each picture now has a
+number, and such a change asks for one full-size picture (section 5.5).
 
 **Item icons fetched when first shown (2026-12-22)**: the first plan shipped all icons in one packed file, since fetching them would have broken
 section 2's "contacts no internet service on its own". OSMS Data Explorer's maker then allowed the fetching, and the owner decided for it: section 2 has

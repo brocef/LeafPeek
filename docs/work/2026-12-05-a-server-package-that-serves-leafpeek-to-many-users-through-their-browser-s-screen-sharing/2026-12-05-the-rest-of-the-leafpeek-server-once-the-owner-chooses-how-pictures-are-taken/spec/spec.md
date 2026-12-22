@@ -535,6 +535,10 @@ The page "Share the game" of the mockup `share.html` (web redesign): choose the 
 
 ### Sending less (part 6)
 
+**Changed on 2026-12-22.** Part 6a's spec replaces the areas (`A`), their rates and waiting slots, and the layouts of `H` and `W`
+in this section and in the message table, by one message that holds only what changed. Its table "Where the parent's design
+changes" lists each point; criteria 38, 39 and 42 below are changed to fit.
+
 The epic designed this for the capture agent (`docs/design.md:549-561`). The server needs it first.
 
 - **Where the logic lives** (review S11): choosing areas, rebuilding a picture from areas, and when to ask for a whole
@@ -960,28 +964,19 @@ Each is checked as written, by a test unless a person is named. The part that me
 
 **Sending less** [part 6]
 
-38. Python tests: an area outside the full size it names, or off the block grid of a halved share, is refused with `E`;
-    each other failure the message table lists for `H` and `A` (a malformed head, a PNG of another size than it claims,
-    a halved picture not half its full size, a start other than 0 or 1, an area before any whole picture, an area of
-    another full size, an area `W` did not name, an area with a start after a `P`) is answered with `E` naming its kind
-    and the process goes on; `R` after a halved picture or an area hands it again marked `again`; a halved whole picture
-    is never taken as a window size change (the view's `picture` keeps the full size); panels outside the areas keep
-    their values; `W` asks for a whole picture at the start, after a size change, after a panel is lost and when reading
-    fails. The session service refuses a picture larger than the full size the share last named, and a test sending
-    many areas, a halved whole picture and a check strip faster than the host process reads them sees each kind and
-    each area keep its own waiting slot: no `H` or check strip is pushed out by an area.
+38. **`H` is checked, and reading recovers.** Python tests: every malformed `H`, and every one that does not build on the
+    picture the process holds (lost, repeated or late ones that changed a pixel, by the checksum in the head), gets one `E`
+    and changes no value; the next first whole is read. A wish in `W` that is not met is repeated every 10 seconds. `R`
+    after an `H` repeats the last picture marked `again`. The view's `picture` keeps the full size, and no `H` is taken for
+    a window size change. Panels that `W` did not name keep their values. Through the session service, 500 `H` arrive in
+    order and none is dropped; after one is refused there, without the page being told, reading recovers.
 39. **Halving is exact, and a difference is caught.** On generated doubled frames, including ones whose blocks start one
     row lower than the last and ones that pass `_scale`'s test, the share kit (run in Chrome by Playwright) and the
-    engine choose the same start and give the same interface pixels; the engine fed the kit's halved picture with its
-    start gives the same readings, the same `ReadArea`s (in full-size pixels) and the same `Frame.start` as when fed the
-    full-size picture; and every `interface()` caller listed under Problem gets the same pixels both ways. On the frames
-    whose start moved, the kit sends an `H` on the new start before their areas, and the host process answers no `E`
-    to any of them. A frame that passes `_scale`'s test with a block that does not repeat exactly is sent full size,
-    never halved. On a frame where the two choose differently (generated so that the least spread falls on a start
-    where the status bar is not found, or, if part 6's plan shows none can be generated, the kit made to choose another
-    start by a test option), and on a check strip in which `_doubled` finds nothing (the status bar moved out of it), the
-    host process turns `halve` off and asks for a full-size whole picture, and from then on the readings equal the
-    engine's on full-size pictures.
+    engine choose the same start and the same `exact`, and give the same interface pixels, readings, `ReadArea`s (in
+    full-size pixels) and `Frame.start` as the full-size picture. A changed start sends a first whole, and the host process
+    answers no `E`. A check strip with other pixels, or with a status bar that gives another start, another `exact` or a
+    normal size, turns halving off (`scale` `null`) and wishes a `P`, and from then on the readings equal the engine's on
+    full-size pictures. A strip without a status bar does not, as on a loading screen or above a black bar.
 40. **A slow upload**: with the share page's upload held to 5 megabits per second, a Playwright test sharing generated
     2560 × 1440 double-size pictures, padded with noise outside the interface's panels so that each is at least 4.7 MB
     as PNG, sees "first values" in the server's log at most 10 seconds after "share started" (written when the fake
@@ -994,14 +989,14 @@ Each is checked as written, by a test unless a person is named. The part that me
     received in every whole minute that begins at least 30 seconds after "share started". The same is then done at
     normal size. Both are written in `docs/server.md`. Double size passes at 5 or less in every such minute. If it does
     not, part 6 is not accepted: its report gives the numbers to the owner, who decides what comes next.
-42. **Areas that did not change.** With the share kit in Chrome (Playwright) and a host process, on generated frames in
-    which Chrome gives a new frame each time but only the inventory changes: no `A` is sent for the other areas except
-    once every 3 seconds each; the kit sends "again" whenever a second passes with nothing sent, and in 30 seconds the
-    engine never reports `stream_lost`; after `W` changes its areas, the start or `halve`, and after a new share
-    generation, every area is sent with the next frame; an area `W` gives a rate of once a second is sent at most once a
-    second; when a panel closes, its area is sent and `W` asks for a whole picture. In Python, an `H` whose `frame` is
-    older than an area's last `A` leaves that area's pixels from the `A` in the rebuilt picture, and the reading rate
-    does not count skipped areas.
+42. **Only what changed is sent.** With the share kit in Chrome (Playwright) and a host process, on generated frames:
+    each new picture from Chrome gives one `H`, also when nothing changed. It is a whole from 2 seconds after the last
+    whole, or when `W` wishes a `whole`, if under 40% of the pixels changed; from 5 seconds always; a first whole when `W`
+    wishes `first`; otherwise a part. `again` goes only when Chrome gives no picture, and in 30 seconds the engine never
+    reports `stream_lost`. After a new share generation, another size or a new host process, the kit begins with a `P`. A
+    named panel that closes, an item description too, is no longer visible after the next picture read, and `W` wishes a
+    `whole`. In Python: from parts and wholes the engine tells the same as from the whole pictures of the same moments, and
+    each `H` counts once in the reading rate.
 
 **The development share on the share kit** [part 7]
 

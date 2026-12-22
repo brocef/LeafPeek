@@ -72,7 +72,7 @@ official-web-app/
   database/                # migrate.ts and migrations/0001-accounts.sql
   container/               # start.ts, what the container runs; health.ts, what its health check runs
   scripts/                 # build.mjs, `next build` with its telemetry off; dev.ts (section 11)
-  Dockerfile  Dockerfile.dockerignore  compose.yaml  Caddyfile  .env.example
+  Dockerfile  Dockerfile.dockerignore  compose.yaml  compose.app.yaml  Caddyfile  .env.example  .env.development  .env.production  settings/
   README.md                # section 10's steps, until part 10 writes a guide in docs/
   docs/                    # design.md and development.md
   test/                    # plain/, database/, browser/, container/ (section 11)
@@ -128,7 +128,8 @@ and the next one works once the bytes pass again.
 
 ### 3. Settings and secrets
 
-Settings are environment variables. In Compose they come from `official-web-app/.env`, which Git already ignores (`.gitignore`, "Local settings and secrets").
+Settings are environment variables. In Compose they come from `official-web-app/.env.production`, which Git tracks and which holds no secret, and from
+`official-web-app/.env.production.local`, which Git ignores (the owner, 2026-12-22; `official-web-app/docs/design.md`, "Settings files").
 
 | Setting | What it is | The start stops unless |
 |---|---|---|
@@ -145,7 +146,7 @@ Settings are environment variables. In Compose they come from `official-web-app/
   LEAFPEEK_DOMAIN: use small letters and nothing but the domain." The sentence shows the corrected address, which is no secret.
 - Both programs and the migration step call the same `readSettings()`. On a problem it writes one line for each setting, with its name and what to
   do (`openssl rand -hex 32`), never a secret's value, and the program ends with code 2.
-- `.env.example` leaves every secret empty, and Compose refuses an empty one before any container starts.
+- The pattern of the local file, `settings/env.production.local`, leaves every secret empty, and Compose refuses an empty one before any container starts.
 - **Better Auth reads variables of its own**, some of which win over our settings (`BETTER_AUTH_SECRETS`) or widen them
   (`BETTER_AUTH_TRUSTED_ORIGINS`). The start stops if any variable beginning with `BETTER_AUTH_` is set.
 - Settings are read when a program starts, not when a module loads: `next build` loads every route and has no secrets (tried).
@@ -347,8 +348,8 @@ not enough: looks that never asked about this session can be good all the while.
 - **Never logged**: a cookie, a token, `state` or `code`, a secret, a Discord id or name, a client's address, a query string. An account appears by
   its random id only.
 - **A wrong Discord id or secret** gives the operator this line at each try: "Discord refused this server's id or secret (invalid_client). Copy
-  DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET again from Discord's developer portal into official-web-app/.env, and start the server again."
-- A wrong redirect address in the portal cannot be seen by the server, since Discord shows its own error page and nobody comes back. `.env.example`
+  DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET again from Discord's developer portal into official-web-app/.env.production.local, and start the server again."
+- A wrong redirect address in the portal cannot be seen by the server, since Discord shows its own error page and nobody comes back. The local file
   says so.
 
 Two places leak by default, and both are closed (tried):
@@ -459,7 +460,7 @@ could fill its database and make it ask Discord so often that Discord refuses it
 
 1. Have a computer with Docker. From part 5 on, also a domain that points to it, and ports 80 and 443 open to the internet.
 2. In Discord's developer portal, make an application. Add the redirect `https://<domain>/api/auth/callback/discord`. Copy its id and secret.
-3. Get the repository with `git clone`. Copy `official-web-app/.env.example` to `official-web-app/.env`.
+3. Get the repository with `git clone`. Copy `official-web-app/settings/env.production.local` to `official-web-app/.env.production.local`.
 4. Fill in the domain, the id and the secret, and two outputs of `openssl rand -hex 32`.
 5. Run `docker compose -f official-web-app/compose.yaml up -d --build --wait`. It returns when every service is healthy.
 6. **If it says that a container is unhealthy, or ends with an error, run `docker compose -f official-web-app/compose.yaml logs settings server`.** The last lines say
@@ -558,7 +559,7 @@ So two things of GitHub's own are turned on, and nothing is built:
 ### 11. Development and tests
 
 **For a developer**, `npm run dev` in `official-web-app/` migrates a local Postgres and starts both programs on `http://localhost:3000` and 3001. Its settings come
-from the environment, or from `official-web-app/.env`, and the database is `postgres://localhost/leafpeek` unless one is named. This
+from the environment, or from `official-web-app/.env.development.local` and `.env.development`, and the database is `postgres://localhost/leafpeek` unless one is named. This
 works in Chrome, which accepts `Secure` cookies on `http://localhost` and sends them to both ports (tried). Other browsers were not tried for
 development; in use the address is always `https`, where the names work in every current browser.
 
@@ -705,7 +706,7 @@ criterion. No test waits for a fixed time.
 
 **The container**
 
-30. [container; parent 14] With a filled `.env` and the domain `localhost`, section 10's command ends with code 0; `https://localhost/` leads to the sign-in
+30. [container; parent 14] With a filled `.env.production.local` and the domain `localhost`, section 10's command ends with code 0; `https://localhost/` leads to the sign-in
     page; `/ws` with a wrong `Origin` is refused with 403 through the proxy; the image has `NEXT_TELEMETRY_DISABLED=1`; only ports 80 and 443 are published.
 31. [container] With an empty secret, no container starts. With a Discord id of letters, the command ends with a code other than 0, and `docker compose
     logs settings server` holds the sentence for `DISCORD_CLIENT_ID`. `official-web-app/README.md` holds both commands exactly as section 10 has them, and its warning about the
@@ -713,7 +714,7 @@ criterion. No test waits for a fixed time.
 32. [container; parent 15] In the server's container, a process of the user `nobody` with an empty environment cannot read the environment of any of the
     server's processes, cannot use Postgres without the password, and ends no session by any request to ports 3000 and 3001. The session stays signed in.
 33. [container] A request with its own `X-Forwarded-For`, `Forwarded` and `X-Real-IP` reaches the server with only Caddy's `X-Forwarded-For`, from the proxy's
-    fixed address, also after `docker compose down` and `up`. The image's files and history hold none of the secrets in `.env`, and the image holds neither
+    fixed address, also after `docker compose down` and `up`. The image's files and history hold none of the secrets in `.env.production.local`, and the image holds neither
     Playwright nor `sharp`.
 34. [container] When either program is ended, the container ends and is started again. `docker compose stop` ends within 10 seconds, and open WebSockets
     get 1001.
@@ -742,9 +743,9 @@ criterion. No test waits for a fixed time.
 - **A database that is silent for about 2 seconds at a bad moment closes every WebSocket**, because two looks then miss their answer. Nobody is signed
   out, and the pages connect again by themselves. From part 4 on, a share must outlive this; the parent's 60-second grace does.
 - **Going back loses what was stored after the backup**, and signs everybody out (section 10).
-- **Changing `LEAFPEEK_SECRET` signs everyone out**, and is the right thing to do if it leaks. `.env.example` says so.
-- **A database password that is changed only in `.env`** does not change it in an existing database, and the server cannot connect.
-  `.env.example` says so.
+- **Changing `LEAFPEEK_SECRET` signs everyone out**, and is the right thing to do if it leaks. The local file says so.
+- **A database password that is changed only in `.env.production.local`** does not change it in an existing database, and the server cannot connect.
+  The local file says so.
 - **Discord down** means nobody new can sign in. Sessions go on.
 - **`npm test` no longer shows a fault that only the database or browser tests see.** `AGENTS.md` makes `npm run test:full` part of every change to
   `official-web-app/`.
@@ -784,7 +785,7 @@ For the project owner. Scenario 1 needs a Discord account and an application mad
 `https://localhost/api/auth/callback/discord`; Docker; and Chrome.
 
 1. **Sign in** (new). If you allowed this application before (the check with the link did), remove it in Discord's settings under "Authorized Apps". Fill in
-   `official-web-app/.env` with the domain `localhost`, start the server as `official-web-app/README.md` says, open `https://localhost/` and accept the
+   `official-web-app/.env.production.local`, start the server as `official-web-app/README.md` says, open `https://localhost/` and accept the
    browser's warning. Press "Sign in with Discord". Expected: Discord shows its page, which does not ask for your e-mail
    address, your servers or anything else beyond who you are. Afterwards the page says "Signed in as" and your Discord name.
    **Then press "Sign out" and "Sign in with Discord" again.** Expected: you are signed in again, and Discord does not show its page. If it does show it,
@@ -793,9 +794,9 @@ For the project owner. Scenario 1 needs a Discord account and an application mad
 3. **Sign out everywhere** (new). Sign in from Chrome and from a private window. Press "Sign out everywhere" in one. Expected: both are signed out.
 4. **Cancel at Discord** (new). Remove the application in Discord's settings under "Authorized Apps", press "Sign in with Discord", and press Cancel.
    Expected: the sign-in page says that you did not finish at Discord.
-5. **A wrong setting** (new). Change one character of `DISCORD_CLIENT_SECRET` in `.env`, start again and sign in. Expected: the page asks you to tell the
+5. **A wrong setting** (new). Change one character of `DISCORD_CLIENT_SECRET` in `.env.production.local`, start again and sign in. Expected: the page asks you to tell the
    person who runs the server, and `docker compose -f official-web-app/compose.yaml logs server` says which two settings to copy again.
-6. **A forgotten secret** (new). Empty `LEAFPEEK_SECRET` in `.env` and start again. Expected: it does not start, and says which setting is missing.
+6. **A forgotten secret** (new). Empty `LEAFPEEK_SECRET` in `.env.production.local` and start again. Expected: it does not start, and says which setting is missing.
 7. **Unchanged.** `leafpeek run` shows its page as before.
 
 Not tested by hand: refused WebSockets, forged requests, expiry, a database that is away, logs, taking a new version and going back (automated); a

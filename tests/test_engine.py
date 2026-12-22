@@ -455,6 +455,90 @@ def test_a_picture_sent_again_that_overtakes_its_first_copy_is_new():
     assert not frames.next(stopped).again
 
 
+def test_a_picture_that_was_refused_is_not_the_one_a_repeat_means():
+    """Nothing was seen of it, so the picture sent again is the last one that was taken, and the engine read that."""
+    frames, stopped = leafpeek.PushInput(), threading.Event()
+    frames.submit(_shade(1))
+    assert not frames.next(stopped).again
+    for wrong in (b"GIF89a", b"\x89PNG\r\n\x1a\n" + bytes(40), np.zeros((20, 30), np.uint8)):
+        with pytest.raises(ValueError):
+            frames.submit(wrong)
+        frames.submit(_shade(1), again=True)
+        assert frames.next(stopped).again
+
+
+class Unpacking:
+    """Pictures that other threads hand over, each named by one letter, whose unpacking ends when the test says so."""
+
+    def __init__(self, monkeypatch):
+        from leafpeek.engine import inputs
+        self.frames, self.stopped, self.going = leafpeek.PushInput(), threading.Event(), {}
+        monkeypatch.setattr(inputs, "decode_png", self._decode)
+
+    def _decode(self, name):
+        begun, end, _, result = self.going[name]
+        begun.set()
+        waiting.held(end, 10, "the test did not say how the unpacking ends")
+        return result[0]
+
+    def begin(self, name):
+        def submit():
+            try:
+                self.frames.submit(name)
+            except ValueError:
+                result.append("refused")
+        result = []
+        self.going[name] = begun, _, thread, _ = threading.Event(), threading.Event(), threading.Thread(target=submit), result
+        thread.start()
+        waiting.held(begun, 10, "the picture did not come to be unpacked")
+
+    def end(self, name, pixels):
+        """`pixels` None: it cannot be read."""
+        _, end, thread, result = self.going[name]
+        result.append(pixels)
+        end.set()
+        waiting.held(thread, 10, "the picture was not handed over")
+        assert result[1:] == (["refused"] if pixels is None else [])
+
+    def shown(self, shade, again=False):
+        """Hands one over that is unpacked at once, and what the engine reads then: whether it is a repeat."""
+        self.frames.submit(_shade(shade), again=again)
+        seen = self.frames.next(self.stopped)
+        assert int(seen.pixels[0, 0, 0]) == shade
+        return seen.again
+
+
+@pytest.mark.parametrize("pixels", [None, _shade(2)], ids=["refused", "taken late"])
+def test_a_repeat_that_overtakes_its_first_copy_is_new_however_that_one_ends(pixels, monkeypatch):
+    unpacking = Unpacking(monkeypatch)
+    assert not unpacking.shown(1)
+    unpacking.begin(b"a")
+    assert not unpacking.shown(2, again=True)
+    unpacking.end(b"a", pixels)
+    assert unpacking.frames._waiting.empty()
+    assert unpacking.shown(2, again=True) and not unpacking.shown(3)
+
+
+def test_a_repeat_means_the_newest_picture_though_an_older_one_is_still_being_unpacked(monkeypatch):
+    unpacking = Unpacking(monkeypatch)
+    unpacking.begin(b"a")
+    assert not unpacking.shown(2)
+    assert unpacking.shown(2, again=True)
+    unpacking.end(b"a", _shade(1))
+    assert unpacking.shown(2, again=True)
+
+
+@pytest.mark.parametrize("order", [(b"a", b"b"), (b"b", b"a")])
+def test_after_several_that_were_refused_at_once_a_repeat_means_the_last_one_taken(order, monkeypatch):
+    unpacking = Unpacking(monkeypatch)
+    assert not unpacking.shown(1)
+    for name in (b"a", b"b"):
+        unpacking.begin(name)
+    for name in order:
+        unpacking.end(name, None)
+    assert unpacking.shown(1, again=True)
+
+
 def test_submit_returns_the_pixels_it_took_so_that_they_can_be_handed_over_again():
     """Server part 1, section 4: `leafpeek host-process` repeats a picture (`R`) without unpacking it a second time."""
     import cv2

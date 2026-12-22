@@ -1,5 +1,13 @@
 tcw-version: 4.1.2
 name: Send only the areas an engine needs
-Status: Missing
+Status: Partial
 Subject:
 - leafpeek.taxonomy/frame-streaming
+Gaps: 'The capture agent is not built (milestone 4), and no page that LeafPeek brings
+  sends pictures this way yet: only a program that drives leafpeek host-process --less
+  can. A panel that opens or moves is read from the next whole picture on, up to 2
+  seconds later, or 5 while much of the picture changes. After a loading screen that
+  leads to another map nothing is read for up to about 5 seconds. An item description
+  is read less often than from whole pictures: in 107 of 279 pictures that showed
+  one. Measured on pictures from Chrome in which the player mostly stood still, not
+  while hunting.'
