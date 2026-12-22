@@ -204,3 +204,46 @@ def test_pictures_handed_over_are_read_with_the_letters_of_the_computer_named(se
     assert 18 not in lines()
     frames.pictures_from = "windows"
     assert (18 in lines()) == read
+
+
+# A source built on `PushInput` may name its computer in its class.
+
+def test_a_class_that_names_its_computer_is_read_with_its_letters_and_can_be_told_another():
+    from test_browser_share import gain_picture
+
+    class FromWindows(PushInput):
+        pictures_from = "windows"
+
+    frames = FromWindows()
+    engine = leafpeek.Engine(frames=frames, browser=True, font_set="auto")
+    frames.submit(gain_picture())
+    engine.process(frames.next(threading.Event()))
+    assert 18 in [line and line.amount for line in engine.state.snapshot()["gain_lines"].value]
+
+    assert FromWindows(pictures_from="mac").pictures_from == "mac"
+    with pytest.raises(ValueError, match="pictures_from"):
+        frames.pictures_from = "linux"
+    assert frames.pictures_from == "windows"
+    frames.pictures_from = None
+    assert frames.pictures_from is None
+    assert FromWindows().pictures_from == "windows" and PushInput().pictures_from is None  # each object has its own
+
+
+def test_a_computer_named_by_a_class_beside_or_above_is_kept_and_a_wrong_one_is_refused():
+    class Windows:
+        pictures_from = "windows"
+
+    class Beside(Windows, PushInput):
+        pass
+
+    class Below(Beside):
+        pass
+
+    class Own(PushInput):
+        @property
+        def pictures_from(self):
+            return "mac"
+
+    assert Beside().pictures_from == Below().pictures_from == "windows" and Own().pictures_from == "mac"
+    with pytest.raises(ValueError, match="pictures_from"):
+        type("Wrong", (PushInput,), {"pictures_from": "linux"})

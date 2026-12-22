@@ -168,14 +168,34 @@ class Replay(FrameInput):
         return self._last
 
 
+def _known(computer: Any) -> str | None:
+    """The same value, when `pictures_from` may have it; ValueError otherwise."""
+    if computer not in ("mac", "windows", None):
+        raise ValueError("pictures_from must be 'mac', 'windows' or None")
+    return computer
+
+
 class PushInput(FrameInput):
-    """Pictures that a program hands over, for example from a browser that shares the player's screen. They must show the game's window and be lossless."""
+    """Pictures that a program hands over, for example from a browser that shares the player's screen. They must show the game's window and be lossless.
+    A class built on this one may name its computer itself (`pictures_from = "windows"`): its objects start with that name."""
+
+    _from: str | None = None  # the computer named, by the class or by the program
+
+    def __init_subclass__(cls, **others: Any) -> None:
+        """A name the class gives would replace the property, and its check with it: keep the name, and put the property back."""
+        super().__init_subclass__(**others)
+        named = cls.pictures_from
+        if not isinstance(named, property):
+            cls._from = _known(named)
+            cls.pictures_from = PushInput.pictures_from
 
     def __init__(self, clock: Callable[[], float] = time.monotonic, most_waiting: int = MOST_WAITING,
                  pictures_from: str | None = None) -> None:
         """`most_waiting`: how many pictures may wait for the engine; with 1, a newer picture replaces the one that waits, so an
-        engine slower than the pictures always reads the newest. `pictures_from`: the computer they come from (see the property)."""
-        self.pictures_from = pictures_from
+        engine slower than the pictures always reads the newest. `pictures_from`: the computer they come from (see the property);
+        None leaves the one the class names, if it names one."""
+        if pictures_from is not None:
+            self.pictures_from = pictures_from
         self._clock = clock
         self._waiting: queue.Queue[tuple[float, np.ndarray, int]] = queue.Queue(most_waiting)
         # Which picture each one shows: its own number, or for one sent again the number of the picture it repeats. A picture
@@ -196,9 +216,7 @@ class PushInput(FrameInput):
 
     @pictures_from.setter
     def pictures_from(self, computer: str | None) -> None:
-        if computer not in ("mac", "windows", None):
-            raise ValueError("pictures_from must be 'mac', 'windows' or None")
-        self._from = computer
+        self._from = _known(computer)
 
     def now(self) -> float:
         return self._clock()
