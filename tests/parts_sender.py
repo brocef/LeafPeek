@@ -53,6 +53,13 @@ def halve(full: np.ndarray, start: tuple[int, int] | None, exact: bool = False) 
     return (a if exact else (a + b + c + d + 2) >> 2).astype(np.uint8)
 
 
+def strip_of(full: np.ndarray) -> np.ndarray:
+    """The check strip: the true pixels of the lowest 128 rows and the middle 1,584 columns."""
+    height, width = full.shape[:2]
+    left = max(0, (width - 1584) // 2)
+    return full[max(0, height - 128):, left:left + 1584]
+
+
 class Sender:
     """Holds what it last sent, and makes the next message from the next picture (at its interface's size)."""
 
@@ -62,12 +69,12 @@ class Sender:
     def head(self, on: int | None, places: int | None = None, strip: int = 0) -> dict:
         return {"on": on, "start": None if self.start is None else list(self.start), "exact": self.exact, "places": places, "strip": strip}
 
-    def first(self, pixels: np.ndarray) -> bytes:
+    def first(self, pixels: np.ndarray, strip: bytes = b"") -> bytes:
         """A first whole: it builds on nothing."""
         self.held = pixels
-        return message(self.head(None), png_of(pixels, self.alpha))
+        return message(self.head(None, strip=len(strip)), png_of(pixels, self.alpha), strip)
 
-    def next(self, pixels: np.ndarray, places: Mapping | None = None, number: int = 1) -> bytes:
+    def next(self, pixels: np.ndarray, places: Mapping | None = None, number: int = 1, strip: bytes = b"") -> bytes:
         """A whole, or with `places` a part: the difference, zero outside them, and what is held changes only there."""
         on = zlib.crc32(self.held.tobytes())
         difference = pixels - self.held  # modulo 256
@@ -77,7 +84,7 @@ class Sender:
                 inside[top:top + height, left:left + width] = True
             difference[~inside] = 0
         self.held = self.held + difference
-        return message(self.head(on, None if places is None else number), png_of(difference, self.alpha))
+        return message(self.head(on, None if places is None else number, len(strip)), png_of(difference, self.alpha), strip)
 
 
 class Reads:

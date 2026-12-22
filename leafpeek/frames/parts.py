@@ -154,14 +154,14 @@ class Held:
     """The picture that the next difference is added to, and the size of the game's window."""
 
     def __init__(self) -> None:
-        self._size: tuple[int, int] | None = None  # the width and height of the last full-size picture taken
+        self.size: tuple[int, int] | None = None  # the width and height of the last full-size picture taken
         self.pixels: np.ndarray | None = None  # with the interface at its normal size; None when nothing is held
         self._start: tuple[int, int] | None = None
         self._exact = False
 
     def full(self, pixels: np.ndarray) -> None:
         """Holds a full-size picture that was taken. `pixels` must not change after this."""
-        self._size = (pixels.shape[1], pixels.shape[0])
+        self.size = (pixels.shape[1], pixels.shape[0])
         self._hold(pixels, None, False)
 
     def empty(self) -> None:
@@ -178,7 +178,7 @@ class Held:
         the interface's size in the full-size pictures, 1 or 2; None when it is not known. After a refusal nothing is held."""
         old = self.pixels
         self.empty()  # until this one is taken
-        if self._size is None or scale is None:
+        if self.size is None or scale is None:
             raise Refused("there was no full-size picture yet that shows the interface's size")
         if (head.start is None) != (scale == 1):
             raise Refused("its `start` does not fit the size the interface is drawn at")
@@ -189,7 +189,7 @@ class Held:
                 raise Refused("its `start` or `exact` is not that of the picture it builds on")
         if (head.places is None) != (places is None):
             raise Refused("its `places` are not known for pictures of this size")
-        (width, height), (down, across) = self._size, head.start or (0, 0)
+        (width, height), (down, across) = self.size, head.start or (0, 0)
         difference = pixels_of(png, (width - across) // scale, (height - down) // scale)
         if head.on is None:
             new = shown = difference

@@ -170,7 +170,8 @@ A refused message gets one `E` with `about: "H"`, and the process goes on. The c
 4. Each PNG: its signature, the size it must have, no side above 1,000,000 (the decoder's limit), 8 bits, three or four channels, not interlaced, at most as many bytes as its raw pixels and 64 KB, and at most 10,000 chunks, the last of them `IEND` with nothing after it. The checksums of `IHDR`, `IDAT` and `IEND` must be right.
 5. Its pixel data (`IDAT`) is unpacked with a limit. It must give exactly the bytes its size needs, with a filter byte of 0 to 4 at the start of each row, and its compressed stream must end there, with nothing after it.
    Only `IHDR`, `IDAT` and `IEND`, as they came, are then given to the decoder.
-6. The decoder gives no picture. After the checks above none is known for which it does, and so none that makes libpng write a line in the log.
+6. The check strip, if there is one: its PNG, by points 4, 5 and 7 for its own size (section 8), before the picture's is unpacked; and last, once the picture is made, a strip that disagrees with it.
+7. The decoder gives no picture. After the checks above none is known for which it does, and so none that makes libpng write a line in the log.
 
 **Pixel data that unpacks slowly is not refused here.** A rule on how much each step gives was tried and left out: it stops only padding that lies in one stretch. Padding spread evenly between real data gives as much in each
 step as noise does. The session service must limit the time that one player's pictures take (section 12).
@@ -245,6 +246,7 @@ When it stops, the next comes at most 5 seconds after the last, and from then on
   the strip, which begin 16 rows above its badge.
 - **Agreement:** the same pixels, start and `exact`. It proves that halving, differences and order gave the true pixels in that part of that picture, and nothing about the rest.
 - **Disagreement:** other pixels, or a decision for another start, another `exact` or a normal size. The kept `scale` becomes `null` until the process ends, so only `P` is sent; `W` wishes one; the operator's log gets one warning.
+  The `H` itself is refused with an `E`, so that no picture known to be wrong is read (decided while building).
 - **Undecided:** no status bar counts in the strip. Only the pixels were compared, and nothing follows; the next strip comes at its time. So it is on a loading screen, and always with a black bar of more than 64 rows below a doubled interface, which is supported (`docs/design.md:702`).
 
 ### 9. `W`, what the process asks for
@@ -349,7 +351,7 @@ Each is a Python test with generated pictures unless it says otherwise.
 
 6. For pictures made as Chrome and as Windows Chrome send them (`tests/chrome_like.py`) at all four starts, for exact doubles over a map, with odd sides, and at normal size: the readings, every `ReadArea` field, `Frame.start` and `interface()`'s pixels from an `H` are those of the full-size picture.
 7. **The strip.**
-   - One that shows another start, another `exact`, a normal size, or other pixels than the held ones turns `scale` to `null`, wishes a `P` and logs one warning; the `P` is read as today and a later `H` gets `E`.
+   - One that shows another start, another `exact`, a normal size, or other pixels than the held ones gets an `E`, is not read, turns `scale` to `null`, wishes a `P` and logs one warning; the `P` is read as today and a later `H` gets `E`.
    - A right strip changes nothing: at every start, with an even and an odd width, and above a black bar of 0 and of 64 rows.
    - One without a status bar changes nothing either, whether the held picture has one or not: a loading screen, and a doubled interface above a black bar of 100 and of 160 rows, which goes on being read from `H`. With one other pixel in it, it is a disagreement.
 

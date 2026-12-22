@@ -12,8 +12,11 @@ from collections.abc import Mapping, Set
 from contextlib import AbstractContextManager
 from typing import Any
 
+import numpy as np
+
 from leafpeek.builtin.status_bar import LABELS, StatusBar
-from leafpeek.engine.analysis import STATUS_BAR, ReadArea, corner
+from leafpeek.engine.analysis import ABOVE, STATUS_BAR, ReadArea, corner, decided_start, interface
+from leafpeek.extend import PanelPlace
 from leafpeek.frames.parts import Parts, Place
 
 MARGIN = 8  # pixels of the interface around a panel's areas, so that one which moves a little is still read
@@ -25,6 +28,9 @@ AGAIN = 10.0  # seconds after which a wish that is not met gets a new number
 AWAY = 5.0  # seconds without a status bar before a full-size picture is wished
 WAITS = (10.0, 20.0, 40.0, 60.0)  # seconds from a full-size picture without one to the wish for the next; the last one repeats
 BADGE = "level_badge"  # the reader whose area tells where the status bar is
+
+STRIP_ROWS, STRIP_COLUMNS = 128, 1584  # the full-size pixels of a check strip: the lowest rows, and the columns in the middle
+AGREES, UNDECIDED = "agrees", "undecided"  # what `check_strip` says beside what is wrong
 
 # The wishes, weakest first. Each is met by the taking of its own kind of picture or of a stronger one.
 WISHES = ("whole", "first", "P")
@@ -59,6 +65,39 @@ def _bar(badge: ReadArea) -> tuple[int, int]:
     """The top and left of the status bar, from where its level was read."""
     left, top = corner(badge)
     return top - StatusBar.areas["level"].y, left - StatusBar.areas["level"].x
+
+
+def strip_place(size: tuple[int, int]) -> Place:
+    """Where the check strip lies in a picture of this full size."""
+    width, height = size
+    wide, high = min(width, STRIP_COLUMNS), min(height, STRIP_ROWS)
+    return (width - wide) // 2, height - high, wide, high
+
+
+def check_strip(strip: np.ndarray, held: np.ndarray, start: tuple[int, int], exact: bool, size: tuple[int, int]) -> str:
+    """Whether a sender halves as LeafPeek does: `strip` is the true part of a picture of this full size, and `held` the picture that was made
+    from what it sent, said to be halved from this start. `AGREES`, `UNDECIDED` where the strip shows no whole status bar and the pixels are the
+    same, and else what differs."""
+    left, top, wide, high = strip_place(size)
+    down, across = start
+    begin = (down - top) % 2, (across - left) % 2  # the first row and column of the strip that begin a block
+    halved = interface(strip, ReadArea(0, 0, wide, high, "", 2, *begin, exact=exact))[:(high - begin[0]) // 2, :(wide - begin[1]) // 2]
+    y, x = (top + begin[0] - down) // 2, (left + begin[1] - across) // 2
+    if not np.array_equal(halved, held[y:y + halved.shape[0], x:x + halved.shape[1]]):
+        return "other pixels"
+    full = np.zeros((size[1], size[0], 3), np.uint8)
+    full[top:top + high, left:left + wide] = strip
+    panel = StatusBar()
+    decided = decided_start(full, panel)
+    bar = decided.bar or panel.locate(decided.pixels)
+    if not isinstance(bar, PanelPlace):
+        return UNDECIDED
+    # Black pixels above the strip could lead to another decision, so all that `_spread` measures must lie in it. Beside it there are none of
+    # them: the status bar is only looked for in the middle, and the strip is wider than what is measured there.
+    scale, (first, _) = 1 if decided.start is None else 2, decided.start or (0, 0)
+    if scale * max(0, bar.y - ABOVE) + first < top:
+        return UNDECIDED
+    return AGREES if (decided.start, decided.exact) == (start, exact) else "another size of the interface, or another start of its blocks"
 
 
 class Asking:

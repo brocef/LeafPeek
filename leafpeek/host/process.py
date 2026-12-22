@@ -31,7 +31,7 @@ from typing import Any, BinaryIO
 import numpy as np
 
 from leafpeek import look, platform
-from leafpeek.engine.asking import Asking
+from leafpeek.engine.asking import AGREES, UNDECIDED, Asking, check_strip, strip_place
 from leafpeek.engine.inputs import PushInput, system_of
 from leafpeek.frames import parts
 from leafpeek.host import early, logs
@@ -269,9 +269,21 @@ class Process:
 
     def _difference(self, content: bytes, asking: Asking) -> None:
         """What changed since the last picture: the engine gets the picture it makes."""
-        head, png, _ = parts.Head.read(content)
-        places = None if head.places is None else asking.named(head.places)
-        pixels, made = self._held.take(head, png, places, asking.scale)
+        head, png, strip_png = parts.Head.read(content)
+        places, scale, size = None if head.places is None else asking.named(head.places), asking.scale, self._held.size
+        strip = None
+        if strip_png and size is not None and scale is not None:  # else the picture is refused, whatever the strip is
+            try:
+                strip = parts.pixels_of(strip_png, *strip_place(size)[2:])
+            except parts.Refused as error:
+                raise parts.Refused(f"its check strip cannot be used: {error}") from None
+        pixels, made = self._held.take(head, png, places, scale)
+        if strip is not None:
+            found = check_strip(strip, self._held.pixels, head.start, head.exact, size)
+            if found not in (AGREES, UNDECIDED):
+                asking.disagreed(self.frames.now())
+                log.warning("the check strip of a halved picture shows %s; only full-size pictures are asked for from now on", found)
+                raise parts.Refused(f"its check strip shows {found}")
         with asking.still():
             self.frames.submit(pixels, parts=made)
             asking.taken("first" if head.on is None else "whole" if places is None else "part")

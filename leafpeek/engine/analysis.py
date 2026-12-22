@@ -75,9 +75,12 @@ STATUS_BAR = "status_bar"  # the panel whose place tells the interface's size, a
 STARTS = ((0, 0), (1, 0), (0, 1), (1, 1))  # where the 2 x 2 blocks of a doubled interface can start: row, column
 
 
+ABOVE = 8  # how far above the status bar's badge `_spread` begins to measure, in pixels of the interface
+
+
 def _spread(pixels: np.ndarray, top: int, left: int, down: int, across: int) -> float:
     """How much the pixels differ inside 2 x 2 blocks that start at (down, across), around the status bar found at (top, left) in the halved picture."""
-    y, x = 2 * max(0, top - 8) + down, 2 * max(0, left) + across
+    y, x = 2 * max(0, top - ABOVE) + down, 2 * max(0, left) + across
     area = pixels[y:y + 60, x:x + 1120]
     area = area[:area.shape[0] // 2 * 2, :area.shape[1] // 2 * 2].astype(np.int16)
     if not area.size:
@@ -118,6 +121,31 @@ def _halved(pixels: np.ndarray, down: int, across: int) -> np.ndarray:
     """Each 2 x 2 block, starting at that row and column, averaged into one pixel."""
     height, width = (pixels.shape[0] - down) // 2, (pixels.shape[1] - across) // 2
     return cv2.resize(pixels[down:down + 2 * height, across:across + 2 * width], (width, height), interpolation=cv2.INTER_AREA)
+
+
+@dataclass(frozen=True)
+class Decided:
+    """The size a full-size picture shows the interface at, and the picture with it at its normal size."""
+
+    pixels: np.ndarray
+    start: tuple[int, int] | None  # the row and column where the 2 x 2 blocks of a doubled interface begin; None at normal size
+    exact: bool  # every other pixel was taken, and not each block's average (`ReadArea.exact`)
+    bar: PanelPlace | Reading | None  # where the status bar is in `pixels`, or why it is not there; None when that was not looked for
+
+
+def decided_start(pixels: np.ndarray, status_bar: PanelDefinition | None) -> Decided:
+    """Whether the interface is doubled in this full-size picture, and where its blocks begin. Without the status bar's panel only an exact
+    double is known."""
+    if _scale(pixels) == 2:
+        return Decided(np.ascontiguousarray(pixels[::2, ::2]), (0, 0), True, None)
+    normal = pixels.view()
+    normal.flags.writeable = False
+    if pixels.shape[0] < 1440 or status_bar is None:
+        return Decided(normal, None, False, None)
+    # The status bar first: when it is found only in the halved picture, the other panels are looked for there alone.
+    bar = _locate(status_bar, normal)
+    doubled = None if isinstance(bar, PanelPlace) else _doubled(pixels, status_bar)  # perhaps near copies, as a browser sends them
+    return Decided(normal, None, False, bar) if doubled is None else Decided(*doubled, False, None)
 
 
 @dataclass(frozen=True)
@@ -209,17 +237,10 @@ def _analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[st
         unnamed = set() if parts.places is None else panels.keys() - parts.places.keys()
         known = {name: Reading.none("not_looked_for") for name in unnamed}
     else:
-        whole, scale, down, across = pixels, _scale(pixels), 0, 0
-        exact = scale == 2  # the readers are given every other pixel; the near copies below average the blocks instead
-        pixels = pixels.view() if scale == 1 else np.ascontiguousarray(pixels[::scale, ::scale])
-        if scale == 1 and whole.shape[0] >= 1440 and STATUS_BAR in panels:
-            # The status bar first: when it is found only in the halved picture, the other panels are looked for there alone.
-            pixels.flags.writeable = False
-            known[STATUS_BAR] = _locate(panels[STATUS_BAR], pixels)
-            if not isinstance(known[STATUS_BAR], PanelPlace):
-                doubled = _doubled(whole, panels[STATUS_BAR])  # perhaps near copies, as a browser sends them
-                if doubled is not None:
-                    (pixels, (down, across)), scale, known = doubled, 2, {}
+        decided = decided_start(pixels, panels.get(STATUS_BAR))
+        pixels, scale, (down, across), exact = decided.pixels, 1 if decided.start is None else 2, decided.start or (0, 0), decided.exact
+        if decided.bar is not None:
+            known[STATUS_BAR] = decided.bar
     places = located(pixels, known)
     if parts is not None and parts.places is not None:
         for name in panels.keys() & parts.places.keys():
