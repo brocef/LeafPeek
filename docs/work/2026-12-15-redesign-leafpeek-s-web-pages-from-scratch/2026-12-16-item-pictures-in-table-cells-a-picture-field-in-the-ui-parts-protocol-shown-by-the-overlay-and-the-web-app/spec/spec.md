@@ -184,11 +184,12 @@ on this computer, except for this computer's own addresses; tried, `urllib` then
 | | Web page | Overlay |
 |---|---|---|
 | The icon's square place | 36 pixels | 20 interface pixels at 100% text size, growing with it |
-| The icon in it | its own size, sharp pixels, centred; one larger than the place is made to fit | made smaller to fit, centred |
+| The icon in it | its own size, sharp pixels, centred; one larger than the place is made to fit | made smaller to fit, centred; never larger than the game draws it |
 | A row's height | 45 instead of 29 | 20 instead of 16 (a row that can be clicked is 20 already) |
 
 - **Nothing jumps:** while `icons` is not `null`, a column with an item keeps the place in every row, so an icon only fills an empty place.
 - A column without items looks as today.
+- **On the overlay,** a table of so many columns that the places would push the last one out of the card shows names alone, and asks for nothing.
 - A mark, the cell's or the row's, stands between the icon and the name. The column titles are drawn as today, so the sign of a toned table without a
   title stands before the first one, above the icons.
 - On the web page, the row's other cells stand at the middle of the icon, and the cell's hint shows over the icon too.
@@ -214,6 +215,8 @@ is needed, **in commits of their own, for the owner's review:**
 - a new shape, `Picture`, in `leafpeek/overlay.py` (outside the platform layer): a place, a size, the pixels, an opacity. A plugin cannot send one.
 - Mac: a function that draws those pixels (about 25 lines). Windows: one that lays them on the bitmap, and its rectangle in `bounds` (about 35).
 - Neither fetches, reads the game, makes a window or adds a package.
+- `Picture` works out its own pixels for a size on the screen (`Picture.at`), outside the platform layer, so both systems show the same picture.
+- The overlay asks again after a minute for what is still missing, as the page does. `leafpeek overlay` gets no pixels: names show alone there.
 
 **The web page goes first.** Until these commits are merged, the overlay shows names alone and asks for no icon.
 

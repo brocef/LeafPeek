@@ -12,9 +12,10 @@ import time
 
 import AppKit
 import objc
+import Quartz
 
 from leafpeek import look
-from leafpeek.overlay import Box, Button, Dialog, Dot, Line, RoundedBox, ScrollArea, Text
+from leafpeek.overlay import Box, Button, Dialog, Dot, Line, Picture, RoundedBox, ScrollArea, Text
 from leafpeek.platform.base import Canvas, GameWindow, canvas_scale
 from leafpeek.platform.mac import windows
 
@@ -138,6 +139,23 @@ def _dot(shape: Dot, s: float, dx: float, dy: float) -> None:
         path.stroke()
 
 
+def _picture(shape: Picture, s: float, dx: float, dy: float) -> None:
+    """Lays its pixels, made for the screen's own (two to a point on Retina), on whole ones: nothing is left for AppKit to smooth."""
+    context = AppKit.NSGraphicsContext.currentContext().CGContext()
+    place = Quartz.CGContextConvertRectToDeviceSpace(context, (((shape.x + dx) * s, (shape.y + dy) * s), (shape.width * s, shape.height * s)))
+    left, top = math.floor(place.origin.x + 0.5), math.floor(place.origin.y + 0.5)
+    columns, rows = math.floor(place.origin.x + place.size.width + 0.5) - left, math.floor(place.origin.y + place.size.height + 0.5) - top
+    if columns <= 0 or rows <= 0 or shape.opacity <= 0:
+        return
+    image = AppKit.NSBitmapImageRep.alloc().initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel_(
+        None, columns, rows, 8, 4, True, False, AppKit.NSCalibratedRGBColorSpace, 4 * columns, 32)
+    image.bitmapData()[:] = shape.at(columns, rows)[..., [2, 1, 0, 3]].tobytes()
+    image = image.bitmapImageRepByRetaggingWithColorSpace_(AppKit.NSColorSpace.sRGBColorSpace())  # as `_colour`
+    image.drawInRect_fromRect_operation_fraction_respectFlipped_hints_(
+        Quartz.CGContextConvertRectToUserSpace(context, ((left, top), (columns, rows))), AppKit.NSZeroRect,
+        AppKit.NSCompositingOperationSourceOver, shape.opacity, True, {AppKit.NSImageHintInterpolation: AppKit.NSImageInterpolationNone})
+
+
 def _text(shape: Text, s: float, dx: float, dy: float) -> None:
     """Its letters in its face and weight, on its backing unless it is not `backed`. With a `line`, the backing fills the line and
     the letters' ascent and descent are centred in it."""
@@ -159,7 +177,7 @@ def _text(shape: Text, s: float, dx: float, dy: float) -> None:
 
 
 def _draw(shape, s: float, dx: float = 0.0, dy: float = 0.0) -> None:
-    """Draws a box, line, text, surface or dot, at `s` screen units per pixel of the game's picture, moved by (dx, dy) in those pixels."""
+    """Draws a box, line, text, surface, dot or picture, at `s` screen units per pixel of the game's picture, moved by (dx, dy) in those pixels."""
     if isinstance(shape, Text):
         if shape.face == "mono" and shape.weight == 500 and shape.backed and shape.line <= 0 and shape.opacity == 1:
             _today_text(shape, s, dx, dy)
@@ -171,6 +189,9 @@ def _draw(shape, s: float, dx: float = 0.0, dy: float = 0.0) -> None:
         return
     if isinstance(shape, Dot):
         _dot(shape, s, dx, dy)
+        return
+    if isinstance(shape, Picture):
+        _picture(shape, s, dx, dy)
         return
     if shape.thickness is not None or shape.dash:
         offset = _centre(shape, s)
