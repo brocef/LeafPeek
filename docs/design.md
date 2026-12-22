@@ -2054,6 +2054,25 @@ be listed twice and a sale missed, but none is counted too many: a part counts n
 before. Counting sales by the place that changed was tried and made up more sales among equal stacks. Work item
 `2026-12-19-market-analyzer-a-part-of-the-own-shop-that-holds-two-counts-of-one-row-makes-a-later-sale-too-high`.
 
+**Equal rows on different pages of another player's shop** (decided 2026-12-21). A visit gathers each row as often as the most it was seen in
+one picture, so a shop whose pages repeat was said to list too few rows: 12 of 24 in the recorded one. Its pages are now told apart by the place of
+the scroll bar's thumb, and their rows added up when the visit proves that the pages share none (`pages.Pages`):
+
+- every place where the thumb was read is a page seen alike in two pictures in a row, and the places are the bar's ends and even steps between;
+- and the rows rule out that a step was a scroll of only 1 to 5 rows. Otherwise the number is as before.
+
+**Sales and prices do not use it.** They are worked out from the rows as gathered before. In made-up pairs of visits in which nothing was sold, sales worked
+out from the pages were made up more often (257 of 20,000 pairs, against 156), since a visitor can jump over pages. Only the page's "Listed" and the
+panel's "listings kept" say the larger number.
+
+**It is stored in a table of its own**, `more_rows`, not in a column of `listings`: earlier versions of LeafPeek write a listing without naming the
+columns, so with one more they could write nothing.
+
+**What it rests on:** equal steps of the thumb are equal numbers of rows, and a list's last page is not filled up with rows already shown. Both come from two
+recorded lists moved by clicks on the bar. If the second is wrong for the wheel or the arrows, most numbers it changes would be too high, so
+it waits for a recording of those (`tasks/shop-scrolling.yaml`). Work item
+`2026-12-13-market-analyzer-count-every-page-of-a-shop-whose-pages-show-the-same-items-telling-the-pages-apart-by-the`.
+
 **The last price the player listed an item for** (decided 2026-12-19). It is worked out from the visits marked as the player's own shop,
 with nothing new stored: the price for one item in the newest record that lists it, from the rows for sale, or the sold ones when all
 are sold (`prices.own_last`). Any of the player's characters counts, it has no age limit, and a visit that is not marked never counts. Two prices
@@ -3156,3 +3175,7 @@ word or name. The orchestrator chose a value of its own, `equipment_numbers`, ov
 
 **The map name from a browser (2026-12-19)**: the full title's letters are stored as ink or not, with no shades. Learning their shades anew was not taken, since the
 Windows letters would need new pictures of every title. Letting a soft edge be either, and asking for enough certain ink, reads every title measured (section 6.5).
+
+**The shop pages item (2026-12-21)**: a review found that counting a shop's rows page by page could make up sales, and a second trial showed that it still did
+with the review's two corrections. The orchestrator chose to keep sales on the earlier count and use the pages only for how many rows a shop lists. Comparing
+the pages of two visits only when both held the same places was not taken: it found up to 3% more sales, too little to rest them on the new rule (section 12).

@@ -114,8 +114,15 @@ git switch -
 
 - `thumb places held: 0 62 124 186; steps 62 62 62; 0, 186 and even steps between: yes`
 - `listed by the Market Analyzer: 24 rows (7 sold)`
-- By letter: A 0 in stock and 2 sold; B 9 and 2; C 8 and 3.
-- Both test files pass.
+- Right below it, these three lines:
+
+  ```text
+    A : 0 in stock, 2 sold
+    B : 9 in stock, 2 sold
+    C : 8 in stock, 3 sold
+  ```
+
+- The last line of the tests is `67 passed`, with the time.
 
 **If it prints 12**, the proof was not found: send back the "stays" part of the printout, which shows the pages taken and their order.
 Any other number is a defect. The printout holds no player's name.

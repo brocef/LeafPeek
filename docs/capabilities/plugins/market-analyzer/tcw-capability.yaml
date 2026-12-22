@@ -30,7 +30,11 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   the name at different prices, or on an unread row. The page''s usual price always looks back
   7 days and counts the shop''s own sales, so it can differ from the market price beside
   a row. Two equal stacks on different
-  parts of a shop''s list count as one, and a stock drop hidden by a price change
+  parts of another player''s shop''s list count as one, unless the visit proves that the parts share no row: every place of the scroll bar''s thumb that was
+  read was seen alike in two pictures in a row, the places are its two ends and even steps between, and the rows shown rule out smaller scrolls. Then
+  the numbers of listings on the page and the panel count them all, but sales are still worked out as if they were one. That number would be too high
+  if the mouse wheel or the arrow buttons fill the list''s last page with rows already shown, which is not recorded yet; it can also be too high when the seller
+  changes the list while it is open. A stock drop hidden by a price change
   is not counted as a sale. A sale is counted only when the visit saw at least as
   many rows of the item at that price as the shop''s previous visit, and a row shown
   sold only when the previous visit saw it for sale, so some real sales are missed.

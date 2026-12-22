@@ -43,7 +43,9 @@ The reading also passes on where the thumb is: how many pixels its top is below 
 None when the bar is not read. Plugins can see any scroll the thumb shows from it, in the middle of a long list too. It maps to
 rows only for a known length. In m0-p2-dell-2-2026-12-03 a 14-row list (the owner's own shop) was moved by clicks on its track
 a page of six at a time, and its thumb stood at 0, 93 and 186 (frames 300, 305 and 304; in 305 and 304 the pointer covers
-part of the track, in 305 of the thumb too, and every line it does not cover is the empty track or the thumb, as at the ends). How the mouse wheel and
+part of the track, in 305 of the thumb too, and every line it does not cover is the empty track or the thumb, as at the ends).
+A list of 24 rows in another player's shop (shop-identical-pages-1, 2026-12-21, Windows) was moved the same way, and its thumb stood
+at 0, 62, 124 and 186. How the mouse wheel and
 the arrow buttons move the list and the thumb has not been recorded.
 
 A name the game shortens ("Overall Armor DEX Scroll:...") that could be several items leaves the row unread, except when they
