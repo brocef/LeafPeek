@@ -79,8 +79,12 @@ All held pages are dropped, and the new one kept, when:
 
 - a thumb place shows another item, price or bundle than before; or
 - a new thumb place appears although the held places already fit one list, since the list's length may have changed; or
-- the visit is continued after the window was closed, since the seller may have changed the list meanwhile. The pictures before and
-  after the closing are then not two in a row either.
+- the visit is continued after it had ended, which it does when no shop was seen for 2 seconds (`GONE`): the seller may have changed the
+  list meanwhile. The pictures before and after are then not two in a row either.
+
+**A window closed for less than 2 seconds keeps its pages**, and the pictures before and after it still count as two in a row. The plugin
+cannot tell this from a covered window: the reader finds a shop by the coin beside its mesos, so with the coin covered it says
+"no shop", as it does with the window closed. What this risks is under "Risks".
 
 The thumb places read are never forgotten during a visit, not even when the pages are dropped.
 
@@ -269,12 +273,14 @@ is written beside today's rows.
     unless today's count is also higher.
 17. The review's example, in two visits through the store: places 0, 93 and 186 hold `aBCDEF`, `AGHIJK` and `a`; the first visit sees page 1
     in one picture only, the second page 2. No sale.
-18. A shop closed and opened again within a minute: the pages from before are not used.
+18. A shop out of sight for 2 seconds or more, and seen again within a minute: the pages from before are not used. Out of sight for less: they
+    are.
 19. Through `Analyzer.step`: a picture sent again takes no page.
 20. **The same sales as before the change, in every trial.** Pairs of made-up visits, some jumping over pages or reopened, with and without
     sales, go through the whole code into a database. The visits, the listings with today's rows, their old prices, and the sales are the same as
     without the change, in every pair.
-21. An older database is opened, for writing and for reading only: its rows are unchanged, and it says today's numbers.
+21. An older database is opened, for writing and for reading only: its rows are unchanged, and it says today's numbers. One whose `more_rows` lacks a
+    column is damaged, and is treated as any other damaged database.
 22. A database with an entry in `more_rows` is written by the code of before the change: it opens, writes, and reads today's numbers.
 23. The page's "Listed" and the panel's "listings kept" agree with the recorded shop: A 2, B 11 and C 11, and 24 in all. Every price is as without the pages.
 24. On Windows, `tools/investigate/shop_pages.py` on `shop-identical-pages-1` prints 24 rows listed.
@@ -289,6 +295,11 @@ is written beside today's rows.
 - **The even steps.** The recorded shop cannot be counted without this belief, as its last two pages are the same.
 - **A seller who changes the list during a visit.** This is rare in the trial but can be far off: 45 and 70 rows too high in single
   visits to long lists, after a restock. Two pairs are asked for so that one restocked row is usually not enough.
+- **A list changed while the window was shut for less than 2 seconds.** Its pages are kept, so two lists can be taken for one. In 40,000 made-up
+  visits in which the window was shut for 1 second and one or two rows were added, removed or restocked meanwhile, 142 were too high
+  (86 moved by whole pages, by up to 5 rows; 56 moved by 1 to 5 rows, by up to 29), against 22 with the pages dropped. Dropping them at
+  every moment without the window was not taken: it would also drop them each time something covers the coin, and a seller has to make
+  the change within those 2 seconds.
 - **Still too low:** a shop scrolled only upward, a page passed in under half a second, and shops that give no proof.
 - **Two numbers for one listing.** Someone who adds a reader of the listings has to choose. `Store.listings` gives both, as `rows` and
   `listed`, and its description says which is for what.

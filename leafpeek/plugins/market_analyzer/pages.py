@@ -87,7 +87,8 @@ class Pages:
             self.held[place] = Page(rows, before[0], now)
 
     def reopened(self) -> None:
-        """The window was closed meanwhile, so the seller may have changed the list."""
+        """The visit had ended and goes on: the window was out of sight for `visits.GONE` seconds or more, so the seller may have changed
+        the list. A shorter closing is not told of, since it looks like a covered window."""
         self.held, self.last = {}, None
 
     def apart(self) -> bool:
