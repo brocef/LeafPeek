@@ -20,6 +20,8 @@ export const SAVING = "Saving…";
 export const SAVED = "Saved";
 export const NOT_SAVED = "Not saved; see the notices.";
 export const RESTART = "Applies when LeafPeek next starts.";
+/** Said where icons can be shown. */
+export const CREDIT = "Item icons: the game's artwork, © Nexon.";
 /** Milliseconds after the host took a value within which a view should hold it. */
 export const HELD_WITHIN = 5000;
 /** A plugin's settings drawn as its Run and Show on game switches, not a second time. */
@@ -198,6 +200,8 @@ function Form({ owner, declarations, values, unsaved, plugin, send }: {
 
 export function Settings({ owner = CORE, view, send }: { owner?: string; view: ReadView; send: Sender | null }) {
   const plugin = owner === CORE ? null : view.plugins.find((p) => p.name === owner) ?? null;
+  const core = Object.hasOwn(view.declarations, CORE) ? view.declarations[CORE] : [];
+  const credited = owner === CORE && (view.icons !== null || core.some((d) => d.name === "item_icons"));
   const owners = [{ name: CORE, title: "LeafPeek" }, ...view.plugins.map((p) => ({ name: p.name, title: p.title }))];
   return (
     <>
@@ -210,9 +214,12 @@ export function Settings({ owner = CORE, view, send }: { owner?: string; view: R
           ))}
         </nav>
         {owner !== CORE && plugin === null ? <Missing name={owner} /> : (
-          <Form key={owner} owner={owner} declarations={Object.hasOwn(view.declarations, owner) ? view.declarations[owner] : []}
-            values={plugin ? plugin.settings : view.settings}
-            unsaved={Object.hasOwn(view.unsaved, owner) ? view.unsaved[owner] : []} plugin={plugin} send={send} />
+          <div>
+            <Form key={owner} owner={owner} declarations={Object.hasOwn(view.declarations, owner) ? view.declarations[owner] : []}
+              values={plugin ? plugin.settings : view.settings}
+              unsaved={Object.hasOwn(view.unsaved, owner) ? view.unsaved[owner] : []} plugin={plugin} send={send} />
+            {credited && <p className="lp-credit">{CREDIT}</p>}
+          </div>
         )}
       </div>
     </>

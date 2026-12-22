@@ -28,6 +28,8 @@ export interface ReadValue {
   mark: Mark;
   chip: boolean;
   hint: string | null;
+  /** The ID of the item whose icon stands beside the text or button; only there when it is given. */
+  item?: number;
 }
 
 export type ReadPiece = { text: string } | { button: string; id: string };

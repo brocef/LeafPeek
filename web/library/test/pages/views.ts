@@ -31,7 +31,7 @@ import coreDeclarations from "./core-declarations.json" with { type: "json" };
 /** The core's settings' values as a new local host has them. */
 export const CORE_VALUES = {
   data_folder: "", text_size: 1.0, capture_delay: 0, font_set: "auto", record_moments: true, debug_pictures: true,
-  log_file_kb: 1024, log_files_kept: 3, screenshots_kept: 1000, debug_pictures_kept: 100,
+  log_file_kb: 1024, log_files_kept: 3, screenshots_kept: 1000, debug_pictures_kept: 100, item_icons: true,
 };
 
 /** tests/plugins/settings' declarations, as the view gives them (started and shown first, as the core adds them). */

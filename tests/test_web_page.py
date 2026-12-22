@@ -241,6 +241,7 @@ import waiting
 from unopenable import close_folder
 from leafpeek.host import plugins as host_plugins
 from leafpeek.host import ui_parts as host_ui_parts
+from leafpeek.host.item_icons import ItemIcons
 
 TESTS = Path(__file__).parent
 WEB_TESTS = TESTS.parent / "web" / "library" / "test" / "pages"
@@ -256,7 +257,7 @@ def _until(true, seconds=15.0):
 
 
 def _fake_host(tmp_path, monkeypatch, *names, settings=None):
-    """A local host with these test plugins, its settings files written first from `settings` ({owner: {name: value}})."""
+    """A local host with these test plugins and icons, as `leafpeek run` has, its settings files written first from `settings` ({owner: {name: value}})."""
     monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
     for name in names:
         shutil.copytree(TESTS / "plugins" / name, tmp_path / "more" / name)
@@ -264,7 +265,7 @@ def _fake_host(tmp_path, monkeypatch, *names, settings=None):
         file = tmp_path / "player" / "settings" / ("core.yaml" if owner == "core" else f"plugins/{owner}.yaml")
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(yaml.safe_dump(values), encoding="utf-8")
-    return leafpeek.Host(PushInput(), tmp_path / "player", [tmp_path / "more"], local=True)
+    return leafpeek.Host(PushInput(), tmp_path / "player", [tmp_path / "more"], local=True, icons=ItemIcons(tmp_path / "item-icons"))
 
 
 def _entry(host, name):
