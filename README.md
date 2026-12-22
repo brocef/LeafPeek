@@ -250,9 +250,13 @@ Records what player shops sell and for how much. Beside a row of another player'
 the market's, green for a good deal and red for a bad one, once it has recorded that item's price in other players' shops.
 After it stand the price it read in the row and the item's market value, both for one item: `1,050, market 1,190`, or `market ?` while it knows too few prices.
 The setting `show_values` turns these two off. On a line below stands the last price you listed that item for in your own shop, and how long ago; `show_own_prices` turns this off.
-Equipment, whose price depends on its stats, and a name that different items share, such as Leaf, get only the recorded price and `market ?`.
+Your own shop shows the percent and the two values too, with the percent in black, since cheap is good for a buyer and not for you; the last price you listed is not repeated there.
+While the game asks you for a price, the labels go so that they do not cover its window; beside items with a short name and a price below 10,000 they can stay.
+Equipment, whose price depends on its stats, and a name that different items share, such as Leaf, get only the recorded price and `market ?`. What is shown beside a row needs `--overlay`.
 
-On `leafpeek run`'s web page, "This shop" shows the same for each row of the shop open now, your own shop too, and says why a market value is missing. The page also looks up an item's usual price and your own last price. What is shown beside a row needs `--overlay`.
+On its page on `leafpeek run`'s web page, "Shop open now" shows the same for each row of the shop open in the game, your own shop too, and says why a market value is missing.
+Below that it lists every item it has recorded, with its icon, its usual price, the lowest price now and how the price went over
+the last 7 days. Click an item in any of these lists, or search for it, to see its price history, your own last price and who lists it now. Below the list are the newest listings.
 
 ### Your own
 

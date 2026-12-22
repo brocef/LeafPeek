@@ -19,11 +19,10 @@ from leafpeek.builtin import descriptions, gain_messages, player_shop, shop
 from leafpeek.builtin.gain_messages import font
 from leafpeek.engine import samples
 from leafpeek.extend import PanelPlace, Reading
-from leafpeek.plugins.market_analyzer import prices
-from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.tables import equipment, items, maps, straight
 from leafpeek.tables.seen import SeenItems
 from leafpeek.tools import description_font, minimap_font
+from test_market_analyzer import ITEMS as ITEM_LIST
 from test_market_analyzer import Game, row
 from test_minimap import bar, full, read
 from test_shop_capital_i import window_of
@@ -232,7 +231,9 @@ def test_the_items_command_finds_names_typed_with_either_apostrophe(mark, capsys
 @pytest.mark.parametrize("mark", ["'", CURLY])
 def test_the_market_analyzer_s_search_finds_names_typed_with_either_apostrophe(mark):
     """A player shop row gives the table's spelling, so that is how the scans are kept."""
-    game, table = Game(store := Store(":memory:")), STATUES[0].replace("'", CURLY)
+    game, table = Game(), STATUES[0].replace("'", CURLY)
     game.visit([row(table, 100)])
-    assert prices.search(store, STATUES[0].replace("'", mark).lower(), game.now)["item"]["name"] == table
-    assert prices.search(store, f"zelya{mark}s", game.now)["matches"] == [table]
+    game.visit([row(STATUES[1].replace("'", CURLY), 100)])
+    assert game.searched(STATUES[0].replace("'", mark).lower())[0] == table
+    _, _, tables = game.searched(f"zelya{mark}s")
+    assert {r["cells"][0]["text"] for r in tables[ITEM_LIST]["rows"]} == {table, STATUES[1].replace("'", CURLY)}

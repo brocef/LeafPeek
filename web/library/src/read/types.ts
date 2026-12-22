@@ -178,5 +178,7 @@ export type ReadShape = ReadOutline | ReadLine | ReadLabel;
 /** A plugin's part of the view, as a display draws it. */
 export interface ReadPlugin {
   panel: ReadPart[];
+  /** The parts a web page draws in place of the panel, or null when the plugin sends none (or the host is an older one). */
+  web_panel: ReadPart[] | null;
   shapes: ReadShape[];
 }

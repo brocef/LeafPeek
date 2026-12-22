@@ -2000,8 +2000,20 @@ parts of the overlay redesign (`docs/work/2026-12-15-redesign-the-overlay-drawn-
 section 6: rows, pairs, stats, tables, charts, inputs and the rest, each with a
 tone), and the web app and the overlay draw them. No plugin ships HTML, CSS or browser code. This reverses the approval of
 2026-12-08 of the Market Analyzer's own page: plugin pages (`web/index.html`, `Host.page()`) are removed by part B of that
-item, once the Market Analyzer draws with UI parts. Displays ignore keys they do not know, and draw a part of an unknown
+item. The Market Analyzer brings no page of its own any more (2026-12-22). Displays ignore keys they do not know, and draw a part of an unknown
 type as one line saying a newer LeafPeek is needed, since a display may be older or newer than its host.
+
+**A plugin can send parts for web pages alone** (`web_panel`, decided 2026-12-22, the Market Analyzer's page item). The overlay draws a plugin's
+`panel` as a small card, so a page's tables and headings could not go there. `web_panel` is a second list of parts in the same drawing, and
+a plugin's web page draws it in place of `panel`.
+
+- **One set of rules:** the host checks both in the same way, counts them together against one drawing's limits, hides known folders in the
+  texts of both and finds the icons of both.
+- **Turned down:** a "web only" mark on each part (a new field on ten parts, and rules for parts inside parts), and folded sections in the
+  panel (their titles would still fill the card, and the page would start folded).
+- **The Market Analyzer's page** (`leafpeek/plugins/market_analyzer/page.py`) is made of them. A row opens its item under itself, since the
+  grid cannot place a table beside another. Its sections always stand in the same places, "Shop open now" too while no shop is open, since a
+  page keeps typed text and open rows only while a part's place stays. In the player's own shop no deal is marked: good and bad are the buyer's view.
 
 **A table's cell can name an item** (`item`, decided 2026-12-22), so that a display can show its icon beside the text. It is an ID or a name and
 never a file or an address, so a plugin cannot make LeafPeek load anything. The host turns it into the ID whose icon shows it, or leaves it out
@@ -2121,8 +2133,23 @@ row's 36 pixels, up to text size 1.32. Above that there is one line, on which ea
   is read, so its box is taken at the largest recorded (`main._boxes`).
 - **The web page** shows the shop open now, from the same market values, for the player's own shop too, whose percent has no colour. The shop goes 2 seconds
   after it is out of sight. It is not in the plugin's panel, which is drawn on the game too and would repeat what stands beside the rows.
+- **On one line** the own last price is left out where a known market value finds no room (decided 2026-12-22): a bundle at 200% text showed the
+  percent and `yours 429 each`, and no market value.
 
 Work item `2026-12-21-market-analyzer-shows-each-shop-row-s-recorded-value-and-market-value-beside-its-deal-percent-on-its-web`.
+
+**The same in the player's own shop** (asked by the owner and decided 2026-12-22). Its rows show the percent, the recorded price and the market
+value on the game by the same rules, with these differences:
+
+- **The percent is black,** as the web page keeps it without colour: cheap is good for a buyer and not for the seller. The panel counts no deals.
+- **The own last price is never drawn there.** The open shop is itself recorded, so that price would differ from the row only until the shop is
+  written, about 10 seconds, and then vanish, or, for an item standing there at two prices, repeat the rows.
+- **The game's "To sell" dialog** lies over the chat box and about four rows while the player types a price, and covered rows are remembered. So nothing
+  is drawn there while three or more rows are covered and no description is read (`main.DIALOG_COVERS`); the pointer covers two at most. Known
+  limit: a row with a short name and a price below 10,000 can still be read under the dialog, and with two or more of them labels can lie on it.
+  Only the reader could see the dialog for certain.
+
+Work item `2026-12-22-market-analyzer-in-the-player-s-own-shop-show-each-row-s-recorded-value-and-market-value-on-the-game-too`.
 
 **The Development plugin** (decided 2026-12-10) is for LeafPeek's developers, not players. `leafpeek run` finds it only when started
 with `LEAFPEEK_DEVELOPMENT=1` (read once, at start; another value is warned about in the core's log) and only in a copy of the

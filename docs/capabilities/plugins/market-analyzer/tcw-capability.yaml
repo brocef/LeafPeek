@@ -83,7 +83,9 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   until the shop is recorded again. A visit in which my character''s name was never read does not count, and the prices are not kept apart
   by server. At large text sizes the age beside a row is left out first, then the price itself; the web page always has both.
   The market value of equipment, and of a name that different items share, is never given beside a row. At large text sizes the recorded price
-  beside a row gives way, then the market value; the web page has both. While a description is open but its name does not read, the two values can
+  beside a row gives way, then the market value; the web page has both. Beside the rows of my own shop nothing is drawn while three or more of
+  them are covered and no description is read, so that no label lies on the game''s window that asks for a price; with two or more short names at
+  prices below 10,000 under that window, labels can still lie on it. While a description is open but its name does not read, the two values can
   lie on it.'
 Subject:
 - leafpeek.taxonomy/app

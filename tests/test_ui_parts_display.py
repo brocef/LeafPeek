@@ -18,7 +18,7 @@ FORMATS = json.loads((FOLDER / "formats.json").read_text(encoding="utf-8"))
 
 @pytest.mark.parametrize("case", DISPLAY, ids=[c["name"] for c in DISPLAY])
 def test_the_reader_gives_each_display_case(case):
-    assert ui_parts.read(case["plugin"]) == case["read"]
+    assert ui_parts.read(case["plugin"]) == {"web_panel": None, **case["read"]}
 
 
 def test_the_display_cases_cover_the_number_bounds():

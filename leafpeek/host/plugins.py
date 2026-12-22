@@ -164,6 +164,7 @@ class Drawing:
 
     shapes: tuple[dict[str, Any], ...] = ()  # outline, label and line
     panel: tuple[dict[str, Any], ...] = ()  # UI parts, each with a `type`
+    web_panel: tuple[dict[str, Any], ...] | None = None  # parts a web page draws in place of the panel; None when the plugin sent none
     data: Any = None  # for programs and web pages
     items: frozenset[int] = frozenset()  # the IDs its tables name, gathered once here, so that no view has to look through it
 
@@ -180,7 +181,9 @@ class Drawing:
         count = Count()
         try:
             shapes = tuple(check_shape(entry, (f"shape {number}",), count) for number, entry in enumerate(message["shapes"], 1))
-            panel = tuple(check_panel(message["panel"], count))
+            panel, web_panel = tuple(check_panel(message["panel"], count)), None
+            if message.get("web_panel") is not None:  # counted with the panel: one drawing's limits hold both
+                web_panel = tuple(check_panel(message["web_panel"], count, "web panel"))
         except RecursionError:  # nested deeper than Python's own limit, far past what a part may be
             raise Wrong("the drawing is nested too deep") from None
         for found, most, what in ((count.shapes, MOST_DRAWN, "shapes"), (count.entries, MOST_PANEL, "panel entries"),
@@ -195,11 +198,12 @@ class Drawing:
             raise Wrong("its data cannot be sent as JSON") from None
         if len(encoded) > MOST_DATA:
             raise Wrong("too much data")
-        return cls(shapes, panel, message.get("data"), items_in(panel))
+        return cls(shapes, panel, web_panel, message.get("data"), items_in([*panel, *(web_panel or ())]))
 
     def to_json(self) -> dict[str, Any]:
         """The drawing as the view holds it: nothing in it that was not checked, and only the new forms."""
-        return {"shapes": list(self.shapes), "panel": list(self.panel), "data": self.data}
+        return {"shapes": list(self.shapes), "panel": list(self.panel),
+                "web_panel": None if self.web_panel is None else list(self.web_panel), "data": self.data}
 
 
 class _Process:
@@ -219,7 +223,7 @@ class _Process:
         """`started` is called once the program runs, before anything it wrote is read. `tasks_folder`, given only to a plugin allowed
         to collect, is in its `hello`, and so is `pictures_from` with it when it is "mac" or "windows" (the computer the game's
         pictures come from); each `collect` it sends is passed to `on_collect`, on this run's reading thread, with no lock of the
-        run held. `hide` writes the folders LeafPeek knows by name in the panel's texts, as in the plugin's log."""
+        run held. `hide` writes the folders LeafPeek knows by name in the texts of the panel and of the web panel, as in the plugin's log."""
         self._on_collect = on_collect
         data_folder.mkdir(parents=True, exist_ok=True)
         self._fresh_state()
@@ -441,7 +445,8 @@ class _Process:
         try:
             drawing = Drawing.of(message)
             if (hide := self._hide) is not None:  # an error that the plugin library shows there can name a file
-                drawing = replace(drawing, panel=with_texts(drawing.panel, lambda text: hide(text, theirs=True)))
+                cleaned = lambda parts: with_texts(parts, lambda text: hide(text, theirs=True))  # noqa: E731
+                drawing = replace(drawing, panel=cleaned(drawing.panel), web_panel=cleaned(drawing.web_panel))
         except Wrong as error:
             why = str(error)
         except Exception as error:  # a fault of the check itself: its message may quote what was sent
@@ -552,7 +557,7 @@ class Running:
     def __init__(self, manifest: Manifest, data_folder: Path, subscribe: Callable[[Iterable[str]], Subscription],
                  settings: Callable[[], Mapping[str, Any]] = dict, log_file: logs.LogFile | None = None, collector: Any = None,
                  hide: Hide | None = None, held: bool = False) -> None:
-        """While `held`, it is off and stays off, whatever its settings say, until `release`. `hide` cleans the text of a `problem` event, which a plugin may show to a player who is not at this computer, and the texts of its panel. `settings` gives its current settings, with `started` and `shown`. `log_file` is its log, shared by every run, so that
+        """While `held`, it is off and stays off, whatever its settings say, until `release`. `hide` cleans the text of a `problem` event, which a plugin may show to a player who is not at this computer, and the texts of its panel and web panel. `settings` gives its current settings, with `started` and `shown`. `log_file` is its log, shared by every run, so that
         what each run writes and LeafPeek's own lines go through one lock. `collector` (leafpeek.host.collecting.TaskCollector) does
         what a plugin allowed to collect asks; every other plugin's requests are dropped."""
         self._collector, self._hide = collector, hide

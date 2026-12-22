@@ -53,6 +53,45 @@ describe("Run and Show on game", () => {
   });
 });
 
+describe("parts for web pages alone", () => {
+  const panel = [{ type: "stat", label: "On the game", value: 1 }];
+  const searching = [{ type: "input", id: "search", button: "Search" }, { type: "section", title: "Items", parts: [{ type: "table", columns: ["Item"],
+    rows: [{ cells: ["Opal"], id: "opal", detail: [{ type: "notice", text: "Looking" }] }] }] }];
+
+  it("are drawn in place of the panel, and what is done in them is sent as from the panel", async () => {
+    const { connection } = page(panel, NAME, { web_panel: searching });
+    expect(screen.queryByText("On the game")).toBeNull();
+    fireEvent.click(screen.getByText("Opal"));
+    expect(screen.getByText("Looking")).toBeTruthy();
+    await userEvent.type(screen.getByRole("textbox"), "Topaz{Enter}");
+    expect(connection.sent.filter((m) => (m as { type: string }).type !== "icons")).toEqual([
+      { type: "click", plugin: NAME, id: "opal" }, { type: "input", plugin: NAME, id: "search", text: "Topaz" }]);
+  });
+
+  it("leave the page empty when the plugin sends an empty list of them", () => {
+    page(panel, NAME, { web_panel: [] });
+    expect(screen.queryByText("On the game")).toBeNull();
+    expect(screen.getByText("Nothing to show here.")).toBeTruthy();
+  });
+
+  it("keep an open row and the typed text over the next view", async () => {
+    const { again } = page(panel, NAME, { web_panel: searching });
+    fireEvent.click(screen.getByText("Opal"));
+    await userEvent.type(screen.getByRole("textbox"), "Top");
+    act(() => again());
+    expect(screen.getByText("Looking")).toBeTruthy();
+    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("Top");
+  });
+
+  it("change nothing for a plugin that sends none", () => {
+    for (const fields of [{}, { web_panel: null }]) {
+      const { drawn } = page(panel, NAME, fields);
+      expect(screen.getByText("On the game")).toBeTruthy();
+      drawn.unmount();
+    }
+  });
+});
+
 describe("old rows", () => {
   it("are one untitled card of monospaced rows in order, with their spaces kept, whose button sends click", () => {
     withStyles();
