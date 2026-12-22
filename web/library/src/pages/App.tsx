@@ -5,6 +5,7 @@ import { useMemo, type ReactNode } from "react";
 import type { Connection } from "../connection/connection.js";
 import type { Look } from "../look/look.js";
 import { LookProvider } from "../look/LookContext.js";
+import { ItemIconsProvider } from "../parts/icons.js";
 import { readView } from "../read/view.js";
 import { Banner } from "./Banner.js";
 import { Missing } from "./Missing.js";
@@ -70,7 +71,7 @@ export function App({ connection, look, route, go, href = hashFromRoute, foot }:
           <main className={`lp-main${usable ? "" : " lp-dimmed"}`}>
             {banner}
             {view.notices.map((notice, place) => <Banner key={place} text={notice.text} tone={notice.tone} />)}
-            {page}
+            <ItemIconsProvider versions={view.icons} send={send}>{page}</ItemIconsProvider>
           </main>
         </div>
       </NavigationContext.Provider>

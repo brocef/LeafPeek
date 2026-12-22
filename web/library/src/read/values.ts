@@ -1,5 +1,5 @@
 // One value with every field filled in (leafpeek/host/ui_parts.py, `read_value` and `_read_pieces`).
-import { b, choice, dicts, isDict, n, s, strength, time, whole, type Json } from "./basics.js";
+import { b, BIGGEST, choice, dicts, isDict, n, s, strength, time, whole, type Json } from "./basics.js";
 import { MARKS, TONES, type ReadButton, type ReadPiece, type ReadValue } from "./types.js";
 
 const FEWEST_SPARK = 2;
@@ -42,6 +42,8 @@ export function readValue(value: Json): ReadValue {
     mark: choice(value.mark, MARKS, "auto"), chip: b(value.chip),
   };
   if (Object.values(main).every((v) => v === null) && found.spark === null) found.text = "";
+  const item = value.item;
+  if (whole(item) && 1 <= item && item <= BIGGEST && (main.text !== null || button !== null)) found.item = item;
   return found;
 }
 

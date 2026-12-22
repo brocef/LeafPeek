@@ -13,7 +13,7 @@ import time
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import leafpeek.plugins
 from leafpeek.engine.glyphs import CHOICES
@@ -28,6 +28,9 @@ from leafpeek.host.hide import Hide
 from leafpeek.host import settings as declared
 from leafpeek.host.ui_parts import BIGGEST  # the largest page offset: JavaScript and Python's floats both hold it exactly
 
+if TYPE_CHECKING:
+    from leafpeek.host.item_icons import ItemIcons  # a host without icons never loads it
+
 log = logging.getLogger("leafpeek")
 STOP_WAIT = 5.0  # seconds `stop` waits for the host's own thread to finish its step
 INTERVAL = 0.1  # seconds between two messages with the state to the plugins
@@ -38,6 +41,7 @@ CORE = bridge.CORE
 TOLD = 10.0  # seconds for which the view's notice shows a problem with the settings
 ADDED = declared.ADDED  # the two settings the core gives every plugin
 _BEGIN = object()  # among the messages, where `begin` was called; no display can send it
+MOST_WANTED = 500  # items' icons a display may ask for in one message
 LONGEST_TYPED = 200  # letters a display may pass on from an `input` part
 # What the view's `values` can hold, by the game state's own names.
 STATUS_BAR_VALUES = ("level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max", "character_name", "character_name_folded", "job")
@@ -72,7 +76,7 @@ class Host:
                  settings_folder: str | Path | None = None, local: bool = False, first_values: Mapping[str, Any] | None = None,
                  log_file_kb: int | None = None, log_files_kept: int | None = None, development: Path | None = None, collector: Any = None,
                  font_set: str | None = None, learned: str | Path | None = None, hide_computer: bool = False,
-                 checking: bool = False) -> None:
+                 checking: bool = False, icons: ItemIcons | None = None) -> None:
         """Everything it writes is in `folder`, and its settings in `folder / "settings"` unless `settings_folder` says otherwise.
         `plugins` are folders with more plugins. `browser` says that the pictures come through a browser's screen sharing.
         `local` says that it runs on the player's own computer (`leafpeek run`), so that settings marked `local` exist. `first_values`
@@ -85,10 +89,12 @@ class Host:
         only read (`Engine`). A program that runs hosts for several players must never name one player's folder for another. `hide_computer` is for a player who is not at this computer
         (`leafpeek host-process`): the logs, the view's texts and the problems told to plugins do not say where things are on it, and
         `start` prints that on standard error instead (leafpeek.host.hide). `checking` reads the pictures and runs no plugin until
-        `begin`, so that a player can first see whether the game is read well."""
+        `begin`, so that a player can first see whether the game is read well. `icons` fetches the items' icons that displays show and
+        keeps them; the host closes it in `stop`. Without it, names show alone and the setting `item_icons` does not exist."""
         self.folder = Path(folder).expanduser().absolute()  # a plugin runs in a folder of its own
         self.settings_folder = Path(settings_folder).expanduser().absolute() if settings_folder is not None else self.folder / "settings"
         self.local = local
+        self._icons = icons
         more = [Path(p).expanduser().absolute() for p in plugins]
         self._hide = Hide.for_host(self.folder, more) if hide_computer else None
         manifests = bridge.find([Path(leafpeek.plugins.__file__).parent, *more,
@@ -103,6 +109,8 @@ class Host:
         kb, kept = logs.sizes(self._values[CORE])
         self.log_sizes = (kb if log_file_kb is None else log_file_kb, kept if log_files_kept is None else log_files_kept)
         self.logs = self.folder / "logs"
+        if icons is not None:
+            icons.turn(self._values[CORE]["item_icons"])
         chosen, problem = font_set_of(self._values[CORE].get("font_set", "auto"))
         problems += problem
         # The newest picture is kept only for development mode's reports, which only a collector saves; so are the samples of
@@ -146,10 +154,12 @@ class Host:
         return manifests
 
     def _open_settings(self, manifests: list[bridge.Manifest], first: Mapping[str, Any]) -> tuple[dict[str, declared.File], list[str]]:
-        """Makes or reads the core's file and each plugin's. Settings marked `local` are left out unless the host is local."""
+        """Makes or reads the core's file and each plugin's. Settings marked `local` are left out unless the host is local, and
+        `item_icons` from a host that has no icons."""
         wanted = lambda found: [s for s in found if self.local or not s.local]  # noqa: E731
         core, problems = declared.core_declarations()
-        files = {CORE: declared.File(self.settings_folder / "core.yaml", "settings/core.yaml", "LeafPeek's core", wanted(core), first)}
+        files = {CORE: declared.File(self.settings_folder / "core.yaml", "settings/core.yaml", "LeafPeek's core",
+                                     [s for s in wanted(core) if s.name != "item_icons" or self._icons is not None], first)}
         for manifest in manifests:
             own, refused = declared.declarations(manifest.settings, manifest.name)
             problems += refused
@@ -212,7 +222,10 @@ class Host:
 
     def stop(self) -> None:
         """Handles the display messages still queued, so that a setting clicked just before shutting down is kept. Then plugins have
-        2 seconds to save. Waits at most STOP_WAIT seconds for the host's own thread to finish its step."""
+        2 seconds to save. Waits at most STOP_WAIT seconds for the host's own thread to finish its step, and not at all for an icon
+        still being downloaded."""
+        if self._icons is not None:
+            self._icons.close()
         self._stopped.set()
         self._changed.set()
         if self._thread.is_alive():
@@ -250,6 +263,7 @@ class Host:
         notices = [{"text": self.for_player(self._notice), "tone": "warning"}] if self._notice else []
         notices += [{"text": self.for_player(text), "tone": "info" if level <= logging.INFO else "warning"} for text, level in told]
         reading = self.engine.state.reading  # read once: the engine replaces the whole record
+        plugins = [(p, p.drawing) for p in self._plugins.all]  # each drawing read once, so that `icons` is about the drawings given
         return {"picture": self.engine.state.picture, "scale": self._scale, "status_bar": areas["exp_text"].y if "exp_text" in areas else None,
                 "areas": {name: [area.x, area.y, area.width, area.height] for name, area in areas.items()},
                 "minimap_right": self._minimap_right(areas), "notices": notices,
@@ -258,7 +272,8 @@ class Host:
                 "reading": {"state": reading.state, "reason": reading.reason.value if reading.reason is not None else None,
                             "per_second": reading.per_second},
                 "declarations": self._declarations(),
-                "plugins": [self._plugin_view(p) for p in self._plugins.all],
+                "plugins": [self._plugin_view(p, drawing) for p, drawing in plugins],
+                "icons": self._icons.versions(frozenset().union(*(drawing.items for _, drawing in plugins))) if self._icons is not None else None,
                 "unsaved": self._unsaved()}  # after the values: a change is marked before its value is here, so none looks saved
 
     def _unsaved(self) -> dict[str, list[str]]:
@@ -285,13 +300,18 @@ class Host:
                 found[name] = {"value": accepted.value, "age": None if current else max(0, int(now - accepted.read_at))}
         return found
 
-    def _plugin_view(self, plugin: Any) -> dict[str, Any]:
+    def icon(self, item_id: int, version: str) -> bytes | None:
+        """The PNG file of an item's icon that the view's `icons` named with this version, or None. It only looks in memory: asking for
+        a file never starts a download, since any web site open in the player's browser could ask."""
+        return self._icons.png(item_id, version) if self._icons is not None else None
+
+    def _plugin_view(self, plugin: Any, drawing: bridge.Drawing) -> dict[str, Any]:
         """One plugin's entry in the view. `started`, `shown` and `settings` come from the same values, so they always agree."""
         name = plugin.manifest.name
         values = self._values[name]
         return {"name": name, "title": plugin.manifest.title, "short_title": plugin.manifest.short_title, "on": plugin.on,
                 "problem": self.for_player(plugin.shown_problem), "started": values["started"], "shown": values["shown"], "settings": dict(values),
-                "own_page": self._has_own_page(name), **plugin.drawing.to_json()}
+                "own_page": self._has_own_page(name), **drawing.to_json()}
 
     def _declarations(self) -> dict[str, list[dict[str, Any]]]:
         """Every setting this host takes from a display, for the core and each plugin in the order of the view's plugins, so that a
@@ -316,10 +336,16 @@ class Host:
     def send(self, message: Mapping[str, Any]) -> None:
         """What somebody did at a display: `click` with `plugin` and `id`, `input` with `plugin`, `id` and `text` (typed in an
         `input` part), `page` with `plugin`, `id` and `offset` (a paged table's), `turn` with `plugin` and `on`, `text_size` with
-        `size`, or `setting` with `owner`, `name` and `value`. ValueError for anything else."""
+        `size`, `setting` with `owner`, `name` and `value`, or `icons` with `ids`: 1 to 500 items it shows and has no icon for, which a
+        host without icons takes and passes over. ValueError for anything else."""
         kind = message.get("type") if isinstance(message, Mapping) else None
         if kind == "setting":
             self._check_setting(message)
+        elif kind == "icons":
+            ids = message.get("ids")
+            if not (isinstance(ids, list) and 1 <= len(ids) <= MOST_WANTED
+                    and all(isinstance(i, int) and not isinstance(i, bool) and 1 <= i <= BIGGEST for i in ids)):
+                raise ValueError(f"icons needs ids, a list of 1 to {MOST_WANTED} whole numbers from 1")
         else:
             if kind in ("click", "input", "page", "turn") and not self.knows(message.get("plugin")):
                 raise ValueError(f"there is no plugin {message.get('plugin')!r}")
@@ -445,6 +471,9 @@ class Host:
                     self._change(message["plugin"], "started", message["on"])
                 elif message["type"] == "setting":
                     self._change(message["owner"], message["name"], message["value"])
+                elif message["type"] == "icons":
+                    if self._icons is not None:
+                        self._icons.want(message["ids"])
                 else:
                     self._change(CORE, "text_size", min(max(message["size"], SIZES[0]), SIZES[1]))
             except Exception:  # nothing may end the host
@@ -470,6 +499,8 @@ class Host:
                 self._report([f"settings/core.yaml: {', '.join(later)} applies when LeafPeek next starts"], logging.INFO)
             if "data_folder" in changed:
                 self._report(self._data_folder_problem(self._files[CORE].values))
+            if "item_icons" in changed and self._icons is not None:
+                self._icons.turn(changed["item_icons"])
             return
         plugin = self._by_name[owner]
         if "started" in changed:

@@ -68,6 +68,15 @@ describe("pairs, stat, progress, notice and section", () => {
     expect(container.querySelector(".lp-notice")?.textContent).toBe("!The game is small");
   });
 
+  it("shows nothing of a folded section but its title", () => {
+    withStyles();
+    draw([{ type: "section", title: "Details", folded: true, parts: [{ type: "row", pieces: [{ text: "inside" }] }] }]);
+    const body = document.querySelector(".lp-section-body")!;
+    expect(getComputedStyle(body).display).toBe("none");
+    fireEvent.click(screen.getByRole("button", { name: /Details/ }));
+    expect(getComputedStyle(body).display).toBe("grid");
+  });
+
   it("opens a folded section on a click of its title, and keeps it open across a new view", () => {
     const view = [{ type: "section", title: "Details", folded: true, parts: [{ type: "row", pieces: [{ text: "inside" }] }] }];
     const drawn = draw(view);

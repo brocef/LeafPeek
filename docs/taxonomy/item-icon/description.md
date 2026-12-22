@@ -1,0 +1,1 @@
+OSMS Data Explorer's picture of one of the game's items, shown beside the item's name. The icons are the game's artwork, © Nexon. LeafPeek does not ship them: its host downloads one when it is first shown and keeps it (docs/game-data.md). It is not one of the pictures cut from recordings by which LeafPeek recognises items (docs/items.md).

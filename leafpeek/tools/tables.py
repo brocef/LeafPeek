@@ -1,5 +1,6 @@
-"""`leafpeek tables update`: brings the tables of the game's items, maps, and equipment and scrolls up to date from OSMS Data
-Explorer (docs/game-data.md). A developer runs it; LeafPeek never fetches anything while it reads the game (design section 11).
+"""`leafpeek tables`: `icons` lists the names whose items share one icon (leafpeek/tools/item_icons.py), and `update`, which is here,
+brings the tables of the game's items, maps, and equipment and scrolls up to date from OSMS Data Explorer (docs/game-data.md). A
+developer runs them. While it reads the game, LeafPeek fetches nothing but item icons (design sections 2 and 11).
 
 Only facts are kept: IDs, names, categories, streets and regions; and, in their own table (`equipment.json`), each piece of
 equipment's gender, standard stats and slot count, and each equipment scroll's effect, success and destroy rates. Descriptions,
@@ -325,18 +326,24 @@ def update(source: Path | None, into: Path = TABLES, items_name: str = "items.js
 
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("action", choices=["update"], help="update: fetch OSMS Data Explorer's files and rewrite the three tables")
-    parser.add_argument("--from", dest="source", type=Path, help="a folder holding OSMS's meta.json and files, instead of fetching them")
+    parser.add_argument("action", choices=["update", "icons"],
+                        help="update: fetch OSMS Data Explorer's files and rewrite the three tables; icons: list again the names whose "
+                             "items all have the same icon, from the file list of OSMS's public repository (no picture is downloaded)")
+    parser.add_argument("--from", dest="source", type=Path,
+                        help="instead of fetching: a folder holding OSMS's meta.json and files, or for icons a Git copy of the repository")
 
 
 def _run(args: argparse.Namespace) -> int:
+    from leafpeek.tools import item_icons  # here: only this command needs it
+
+    icons = args.action == "icons"
     try:
-        found = update(args.source)
+        found = item_icons.update(args.source, TABLES) if icons else update(args.source)
     except (ValueError, OSError) as error:
         print(f"not updated: {error}")
         return 1
-    print("\n".join(found) if found else "the tables were already up to date")
+    print("\n".join(found) if found else f"the {'list of shared icons was' if icons else 'tables were'} already up to date")
     return 0
 
 
-COMMAND = ("tables", "bring the tables of the game's items, maps, and equipment and scrolls up to date (docs/game-data.md)", _arguments, _run)
+COMMAND = ("tables", "bring the tables of the game's items, maps, and equipment and scrolls, or the list of shared icons, up to date (docs/game-data.md)", _arguments, _run)

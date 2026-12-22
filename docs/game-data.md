@@ -8,6 +8,7 @@ name every item and map the game shows, not only those someone happened to see (
 | `leafpeek/tables/items.json` | Every item: its ID, name, category (Equip, Use, Setup, Etc or Cash), sub-category, whether the Cash Shop sells it, and a mark where all the IDs of its name agree (below). |
 | `leafpeek/tables/maps.json` | Every map: its ID, name, street, region, and whether it is a town. |
 | `leafpeek/tables/equipment.json` | Every piece of equipment's gender, standard stats and slot count, and every equipment scroll's effect, success rate, destroy rate and the kind of equipment it is for. |
+| `leafpeek/tables/shared-icons.json` | The names that several items have and whose items all have the same icon, with their IDs. See "The items' icons" below. |
 | `leafpeek/tables/meowdb.json` | Links only: game item ID to meowdb.com's item number. See below. |
 
 `leafpeek items` shows where the tables come from and how many records they hold; `leafpeek items --find <text>` looks
@@ -47,6 +48,23 @@ date of each file are kept in each table's `about` block.
   its number.
 
 **The game's names are © Nexon.** No licence here covers them. LeafPeek is not made or endorsed by Nexon.
+
+## The items' icons
+
+**Item icons: the game's artwork, © Nexon.** No licence here covers them, and LeafPeek does not ship them.
+
+- **Where they come from:** LeafPeek's host downloads one when a table first shows its item, from
+  `https://osmsdataexplorer.com/data/current/images/items/<the item's ID in 8 digits>.png`, and keeps it in `item-icons/` in the data folder. It may
+  download it again after 30 days. The setting `item_icons` turns this off. Design section 2 has the rules.
+- **What is kept:** a new PNG file that LeafPeek writes from the picture's pixels, not the file that arrived. All icons together take about 6 MB.
+- **What depends on them:** nothing but the picture beside a name. They are not the pictures LeafPeek recognises items by, which are cut from
+  recordings (docs/items.md).
+
+**Which icon a name gets.** `leafpeek.tables.icons.find(item)` takes an ID or an exact name and gives the ID whose icon shows it, or None unless the
+picture is certain. Of the 115 names that several IDs have, 56 have one picture (both Red Potions); the others, such as Leaf, get none.
+
+- `shared-icons.json` lists those 56 with their IDs, and the commit it was made from. It holds no picture.
+- A name is used only when the list has every ID that `items.json` has for it. An old list can hide an icon but never show a wrong one.
 
 ## Names that several items share
 
@@ -137,7 +155,17 @@ half-finished run. `--from FOLDER` reads files already downloaded instead. It ne
 `meowdb.json`. Review the changes, run `.venv/bin/python tools/test.py` (its timing pass checks that the tables' lookups are quick), and
 commit the tables.
 
-LeafPeek never fetches anything while it reads the game.
+**The list of shared icons** has a command of its own, run after `tables update`:
+
+```
+.venv/bin/leafpeek tables icons
+```
+
+It copies the file list of the public repository that OSMS's site is made from (https://github.com/ohmi69/osms_datamine_dashboard) with Git, compares
+the hashes of the icons' files, rewrites `shared-icons.json`, and prints the names added, removed and changed. No picture is downloaded.
+`--from FOLDER` reads a Git copy of that repository instead.
+
+While it reads the game, LeafPeek fetches nothing but item icons ("The items' icons", above).
 
 A name that `leafpeek run` sees and the tables lack is listed by `leafpeek items` under "not in the tables". Update the
 tables first; a name that is still missing afterwards is missing from OSMS's data.
