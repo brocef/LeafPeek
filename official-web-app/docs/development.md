@@ -7,7 +7,7 @@ Setting it up is in the [README](../README.md), "Without Docker, for developers"
 | Command | What it does | Needs |
 |---|---|---|
 | `npm run library` | builds the library as it is now, and installs the app's packages again with a fresh copy of it | the root's packages (`npm ci --ignore-scripts` there) |
-| `npm run dev` | brings a local Postgres up to date and starts both programs, at `http://localhost:3000` and port 3001 | Postgres 17 or newer, and `.env` |
+| `npm run dev` | brings a local Postgres up to date and starts both programs, at `http://localhost:3000` and port 3001. With `LEAFPEEK_NAME_SIGN_IN=yes` one signs in there by typing a name | Postgres 17 or newer, and `.env` |
 | `npm test` | the plain tests and the type check | Node only |
 | `npm run test:full` | builds the app, then runs the database tests and the browser tests | see below |
 | `npm run test:container` | builds the image and runs the container's tests; some minutes | Docker, and `git` |
@@ -22,6 +22,9 @@ After any change here, run `npm test` and `npm run test:full`. After a change to
 - `openssl`, and Playwright's own Chromium (`npx playwright install chromium`, once).
 - Without one of them it fails and says what is missing. It starts a Postgres of its own and throws it away.
 - The browser has no window and is not your own, and no request leaves the computer: Discord is a made-up one.
+
+**Next.js allows one `next dev` in a folder at a time.** So only `test/database/name-sign-in.test.ts` may run it among the database tests, which run side by side,
+and no `npm run dev` of your own may run in this folder meanwhile.
 
 **On Windows** the tests that stop a program with SIGTERM cannot pass, because Windows has no such signal. The app itself runs in Linux containers there too.
 

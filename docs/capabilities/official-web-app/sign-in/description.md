@@ -1,1 +1,3 @@
 As a player, I can sign in to the official LeafPeek web app with my Discord account, which tells the app only who I am, my name and my picture. I can sign out on this browser, or everywhere at once, and every open page of what I ended goes to the sign-in page within 5 seconds. A sign-in lasts 7 days from my last visit, and 90 days at the longest. When signing in fails, the page says why in a sentence.
+
+As a developer who runs the app on my own computer with `npm run dev`, I can switch on signing in by typing any name, with no password and no Discord application. The same name is the same account each time. Nothing but `npm run dev` starts with that switched on, so it is never on for a real site.

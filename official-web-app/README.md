@@ -154,9 +154,18 @@ You need git, Node 24.12 or a later 24, Postgres 17 or newer, and Chrome.
    npm run library
    ```
 2. Make an empty database, once: `createdb leafpeek`.
-3. Add the redirect `http://localhost:3000/api/auth/callback/discord` to your application at Discord.
-4. Fill in `.env` as above. The domain and the database's password are not used here.
-5. Run `npm run dev`, and open `http://localhost:3000` in Chrome.
+3. Copy `.env.example` to `.env`, and fill in two settings. The others are not needed here:
+   - `LEAFPEEK_SECRET`: what `openssl rand -hex 32` writes.
+   - `LEAFPEEK_NAME_SIGN_IN=yes`, near the end: take away the `#` before it.
+4. Run `npm run dev`, and open `http://localhost:3000` in Chrome.
+5. Type any name and press "Sign in with this name". The same name is the same account each time.
+
+**Signing in with a name alone is only for this.** There is no password, so whoever reaches the app can sign in as anybody. It works only with
+`npm run dev`, which nobody but your own computer can reach. With the setting on, everything else refuses to start and says why, Docker too: take the
+setting out of `.env` before you use that.
+
+**To try the sign-in with Discord as well,** make an application there as step 3 of "Run it on your own computer" says, with the redirect
+`http://localhost:3000/api/auth/callback/discord`, and fill in both Discord settings. The page then shows both ways.
 
 If a setting is missing or wrong, the app does not start, and says which one and what to do.
 

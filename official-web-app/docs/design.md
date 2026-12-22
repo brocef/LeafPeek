@@ -36,6 +36,38 @@ Decided by the owner on 2026-12-22.
 - **Of a player the app keeps** the Discord id, the name and the picture's address.
 - **A session** lasts 7 days from the last visit, and 90 days at the longest, which a rule in the database holds.
 
+## Signing in with a name alone
+
+Decided by the owner on 2026-12-22: only in local development, and off by default, so that nobody needs an application at Discord to try the app.
+There is no password, so it must never be on for a real site.
+
+**What keeps it off**
+
+- **Its setting, `LEAFPEEK_NAME_SIGN_IN=yes`, stops every program** unless `npm run dev` started it, it is not production mode, and the app's address and its
+  database are on `localhost`. It is never ignored without a word.
+- **How a program knows that `npm run dev` started it** (`shared/development.ts`): `scripts/dev.ts` answers on a port of this computer with a random text
+  of this one run, and each program asks at its start. A value kept in `.env` names a run that is over. Only a value copied from a run that is
+  going on, on the same computer, would pass.
+- **A build is always production mode:** `next build` writes that into the code. The route's file ends in `.dev.ts`, which `next.config.mjs` takes for a route only
+  in development with the setting on, so no build holds it.
+- **Compose stops** when `.env` holds the setting, and gives it to no container.
+
+**While it is on**
+
+- Both programs listen on `localhost`, and Next.js ends connections from elsewhere (`app/only-ours.ts`).
+- Another web site in the same browser meets the check of `Origin` at every `POST` and WebSocket, and the check of `Host` at every request. The second is against a
+  site that has its own name lead to this computer.
+- It does not protect against other programs or people on the same computer, nor against a tunnel that somebody sets up and that writes both headers anew.
+
+**The accounts**
+
+- A Discord account has a row in `discord_identities` and the made-up address `<id>@discord.invalid`; a name account has no such row, and
+  `name.<name>@discord.invalid`. One begins with a digit and the other with a letter, so neither is ever taken for the other.
+- With the setting off, only sessions of Discord accounts count.
+- A name is 1 to 20 of the letters a to z, digits, `-` and `_`; capitals become small letters. No other alphabet is let in, so no two names look alike.
+- The session is made by Better Auth, through a plugin of our own that has no address. Its own plugins `anonymous` and `username` do not fit: they add
+  routes, and a new account each time or a password.
+
 ## The database
 
 - The files in `database/migrations/` are applied in order, all in one transaction. Both programs start only at the number they expect.
