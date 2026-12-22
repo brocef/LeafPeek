@@ -24,3 +24,12 @@ export const BROKEN: [string, Record<string, string>][] = [
 /** Whether an output holds a secret of these made-up settings. */
 export const holdsASecret = (output: string) =>
   /MARKER/i.test(output) || [GOOD.LEAFPEEK_SECRET, "fedcba9876543210", GOOD.DISCORD_CLIENT_SECRET].some((secret) => output.includes(secret));
+
+/** Made-up settings with which one signs in by a name alone. The run that LEAFPEEK_DEVELOPMENT_RUN names was never there. */
+export const BY_NAME = {
+  LEAFPEEK_ADDRESS: "http://localhost:3000",
+  LEAFPEEK_SECRET: GOOD.LEAFPEEK_SECRET,
+  LEAFPEEK_DATABASE: "postgres://localhost/leafpeek",
+  LEAFPEEK_NAME_SIGN_IN: "yes",
+  LEAFPEEK_DEVELOPMENT_RUN: `9/${"0123456789abcdef".repeat(4)}`,
+};

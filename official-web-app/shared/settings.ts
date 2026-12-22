@@ -5,9 +5,10 @@ export type Settings = {
   address: string; // equal to its own origin, so it can be compared with a browser's Origin
   secret: string;
   database: string;
-  discordId: string;
-  discordSecret: string;
+  discordId: string | undefined; // neither is needed when one can sign in with a name alone
+  discordSecret: string | undefined;
   sessionAddress: string | undefined; // only in development: where a page finds the WebSocket
+  nameSignIn: boolean; // whether one signs in by typing any name: only in local development
 };
 
 const MAKE_ONE = "Make one with: openssl rand -hex 32";
@@ -34,6 +35,26 @@ function databaseProblem(database: string, secret: string | undefined): string |
   if (url.password.toLowerCase() === secret?.toLowerCase()) return `has the same password as LEAFPEEK_SECRET. Use two different ones. ${MAKE_ONE}`;
 }
 
+export const NOT_STARTED_BY_DEV = "it was not started by `npm run dev`";
+
+export const nameSignInRefused = (reasons: string[]) =>
+  `LEAFPEEK_NAME_SIGN_IN lets anybody sign in as anybody, so it works only with \`npm run dev\`, on one's own computer. This program does not start with it: ${reasons.join("; ")}. Remove it.`;
+
+/** What keeps signing in with a name alone from being on, or nothing. Whether the run is really there is asked at the start of a
+ * program (development.ts). */
+function nameSignInProblem(environment: Record<string, string | undefined>): string | undefined {
+  if (environment.LEAFPEEK_NAME_SIGN_IN !== "yes") return "LEAFPEEK_NAME_SIGN_IN must be yes, or not be there at all. It is only for `npm run dev`.";
+  const url = URL.parse(environment.LEAFPEEK_ADDRESS ?? "");
+  const reasons = [
+    // The second is written into the code by `next build`, whatever the environment says.
+    (environment.NODE_ENV === "production" || process.env.NODE_ENV === "production") && "it runs in production mode",
+    !environment.LEAFPEEK_DEVELOPMENT_RUN && NOT_STARTED_BY_DEV,
+    !(url?.protocol === "http:" && url.hostname === "localhost") && "LEAFPEEK_ADDRESS does not begin with http://localhost",
+    URL.parse(environment.LEAFPEEK_DATABASE ?? "")?.hostname !== "localhost" && "LEAFPEEK_DATABASE is not on localhost",
+  ].filter((reason) => reason !== false);
+  if (reasons.length > 0) return nameSignInRefused(reasons);
+}
+
 /** The settings, or a StartProblem with a sentence for each setting that is wrong. No sentence holds a secret. */
 export function readSettings(environment: Record<string, string | undefined>): Settings {
   const problems: string[] = [];
@@ -49,9 +70,14 @@ export function readSettings(environment: Record<string, string | undefined>): S
   const secret = read("LEAFPEEK_SECRET", MAKE_ONE, (value) =>
     strong(value) ? undefined : `must be 64 hexadecimal digits, at least 8 of them different. ${MAKE_ONE}`);
   const database = read("LEAFPEEK_DATABASE", "Set it to the address of the Postgres database.", (value) => databaseProblem(value, secret));
-  const discordId = read("DISCORD_CLIENT_ID", fromPortal, (value) =>
+  const nameSignIn = Boolean(environment.LEAFPEEK_NAME_SIGN_IN);
+  const nameProblem = nameSignIn && nameSignInProblem(environment);
+  if (nameProblem) problems.push(nameProblem);
+  // One of them alone is a mistake, so it is still looked at.
+  const withDiscord = !nameSignIn || Boolean(environment.DISCORD_CLIENT_ID || environment.DISCORD_CLIENT_SECRET);
+  const discordId = !withDiscord ? undefined : read("DISCORD_CLIENT_ID", fromPortal, (value) =>
     /^\d{17,20}$/.test(value) ? undefined : `must be 17 to 20 digits. ${fromPortal}`);
-  const discordSecret = read("DISCORD_CLIENT_SECRET", fromPortal, (value) =>
+  const discordSecret = !withDiscord ? undefined : read("DISCORD_CLIENT_SECRET", fromPortal, (value) =>
     /^\S{20,}$/.test(value) ? undefined : `must be at least 20 characters with no space. ${fromPortal}`);
   const sessionAddress = environment.LEAFPEEK_SESSION_ADDRESS || undefined;
   if (sessionAddress && !/^ws:\/\/localhost:\d{1,5}\/ws$/.test(sessionAddress)) {
@@ -62,5 +88,5 @@ export function readSettings(environment: Record<string, string | undefined>): S
   }
 
   if (problems.length > 0) throw new StartProblem(problems.join("\n"));
-  return { address, secret, database, discordId, discordSecret, sessionAddress };
+  return { address, secret, database, discordId, discordSecret, sessionAddress, nameSignIn };
 }

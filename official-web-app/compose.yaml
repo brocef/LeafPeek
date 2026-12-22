@@ -36,7 +36,9 @@ services:
     command: ["node", "container/settings.ts"]
     network_mode: none
     environment: &settings
-      LEAFPEEK_ADDRESS: https://${LEAFPEEK_DOMAIN:?it is empty in official-web-app/.env}
+      # Signing in with a name alone is only for `npm run dev`. No container is given its setting; what stands behind the domain only
+      # stops Compose when .env holds it, so that it is not ignored without a word.
+      LEAFPEEK_ADDRESS: https://${LEAFPEEK_DOMAIN:?it is empty in official-web-app/.env}${LEAFPEEK_NAME_SIGN_IN:+${NEVER_IN_DOCKER:?LEAFPEEK_NAME_SIGN_IN works only with npm run dev, never in Docker. Remove it from official-web-app/.env}}
       LEAFPEEK_SECRET: ${LEAFPEEK_SECRET:?it is empty in official-web-app/.env}
       LEAFPEEK_DATABASE: postgres://leafpeek:${LEAFPEEK_DATABASE_PASSWORD:?it is empty in official-web-app/.env}@database/leafpeek
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:?it is empty in official-web-app/.env}

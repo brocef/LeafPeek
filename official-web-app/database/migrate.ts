@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { numberOf, wrongNumber } from "../shared/database.ts";
+import { startSettings } from "../shared/development.ts";
 import { log } from "../shared/log.ts";
-import { readSettings } from "../shared/settings.ts";
 import { orStop } from "../shared/start.ts";
 
 const FOLDER = fileURLToPath(new URL("migrations/", import.meta.url));
@@ -44,4 +44,4 @@ export async function migrate(address: string, folder = FOLDER): Promise<void> {
   }
 }
 
-if (import.meta.main) await orStop(() => migrate(readSettings(process.env).database));
+if (import.meta.main) await orStop(async () => migrate((await startSettings(process.env)).database));

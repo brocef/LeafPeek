@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { migrate } from "../database/migrate.ts";
-import { readSettings } from "../shared/settings.ts";
+import { openRun, startSettings } from "../shared/development.ts";
 import { orStop } from "../shared/start.ts";
 
 const [port = "3000", sessionPort = "3001"] = process.argv.slice(2);
@@ -19,7 +19,11 @@ process.env.LEAFPEEK_ADDRESS = `http://localhost:${port}`;
 process.env.LEAFPEEK_SESSION_ADDRESS = `ws://localhost:${sessionPort}/ws`;
 process.env.NEXT_TELEMETRY_DISABLED = "1";
 
-await orStop(() => migrate(readSettings(process.env).database));
+await orStop(async () => {
+  // Written over whatever .env holds: only this run can answer for itself.
+  process.env.LEAFPEEK_DEVELOPMENT_RUN = await openRun();
+  await migrate((await startSettings(process.env)).database);
+});
 
 const next = createRequire(import.meta.url).resolve("next/dist/bin/next");
 const programs = [[next, "dev", "-H", "localhost", "-p", port], ["--watch", "session/main.ts", sessionPort, "localhost"]]

@@ -4,8 +4,8 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { migrate } from "../database/migrate.ts";
+import { startSettings } from "../shared/development.ts";
 import { log } from "../shared/log.ts";
-import { readSettings } from "../shared/settings.ts";
 import { orStop } from "../shared/start.ts";
 
 const [port = "3000", sessionPort = "3001"] = process.argv.slice(2);
@@ -14,7 +14,7 @@ const [port = "3000", sessionPort = "3001"] = process.argv.slice(2);
  * Discord. compose.yaml gives the container 10 seconds. */
 const STOP_LIMIT = 7000;
 
-await orStop(() => migrate(readSettings(process.env).database));
+await orStop(async () => migrate((await startSettings(process.env)).database));
 
 const next = createRequire(import.meta.url).resolve("next/dist/bin/next");
 const programs = [{ name: "Next.js", args: [next, "start", "-p", port] }, { name: "the session program", args: ["session/main.ts", sessionPort] }]
