@@ -404,10 +404,19 @@ def mark_of(tone: str, mark: str) -> str:
     return look.tone(tone).mark or ""
 
 
+WORDS = {"remembered": "remembered", "info": "info"}  # what stands for a whole part's tone where the look gives it no mark
+
+
+def sign_of(tone: str) -> str:
+    """What shows the tone of a whole pairs, section, table or chart beside its colour, as `Sign` in the web library's Toned.tsx:
+    the tone's mark, or a word where it has none; nothing for neutral."""
+    return look.tone(tone).mark or WORDS.get(tone, "")
+
+
 def in_part_tone(value: Mapping[str, Any], tone: str, own_mark: bool = True) -> Mapping[str, Any]:
-    """A value inside a toned part (a stat, a table row): drawn in the part's tone when its own is neutral, as `inPartTone` in the
+    """A value inside a toned part (a stat, pairs, a table row): drawn in the part's tone when its own is neutral, as `inPartTone` in the
     web library's tone.ts. A value with a tone of its own keeps it. `own_mark=False` leaves the part's mark off the value, for a
-    part that draws its mark once itself (a table row); a mark the value names (up, down, none) stays."""
+    part that draws its mark once itself (pairs, a table row); a mark the value names (up, down, none) stays."""
     if tone == "neutral" or value.get("tone", "neutral") != "neutral":
         return value
     mark = value.get("mark", "auto")
@@ -597,6 +606,15 @@ class Cards:
                 found.extend(self._part(part, click))
         return found
 
+    def _sign(self, tone: str) -> list[Piece]:
+        """What shows a whole part's tone before its heading: its mark, or its word, smaller; nothing for neutral."""
+        sign = sign_of(tone)
+        return [Piece(sign, self.label if look.tone(tone).mark else self.caption, colour_of(tone))] if sign else []
+
+    def _heading(self, text: str, font: Font, colour: str, tone: str) -> list[Piece]:
+        """A part's heading: in its tone after the sign, or in `colour` when it has no tone."""
+        return [*self._sign(tone), Piece(text, font, colour if tone == "neutral" else colour_of(tone))]
+
     def _part(self, part: Mapping[str, Any], click: Callable[[str], Callable[[], object]]) -> list[CardLine]:
         kind = part.get("type")
         tone = part.get("tone", "neutral")
@@ -612,7 +630,7 @@ class Cards:
                 return [replace(self._line(line, font, number == 0), width=self.inner) for number, line in enumerate(self._wrapped(pieces))]
             return [self._line(pieces, font, True)]
         if kind == "pairs":
-            return [self._pair(pair, click, number == 0) for number, pair in enumerate(part.get("pairs", []))]
+            return [self._pair(pair, click, number == 0, tone) for number, pair in enumerate(part.get("pairs", []))]
         if kind == "progress":
             return [self._progress(part)]
         if kind == "notice":
@@ -620,26 +638,32 @@ class Cards:
         if kind == "table":
             return self._table(part, click)
         if kind == "section":
-            title = Piece(part.get("title", ""), self.label, VELLUM)
-            found = [self._line([title], self.label, True)]
+            found = [self._line(self._heading(part.get("title", ""), self.label, VELLUM, tone), self.label, True)]
             if not part.get("folded"):
                 inner = self.lines(part.get("parts", []), click)
                 found.extend(inner)
             return found
         if kind == "chart":
-            return [self._line([Piece("Open the web page for the chart", self.caption, LICHEN)], self.caption, True)]
+            return [self._line(self._heading("Open the web page for the chart", self.caption, LICHEN, tone), self.caption, True)]
         return []  # chips and input are not drawn on the overlay
 
-    def _pair(self, pair: Mapping[str, Any], click: Callable[[str], Callable[[], object]], starts: bool) -> CardLine:
-        label = Piece(pair.get("label", ""), self.body, LICHEN)
-        value = self.value_pieces(pair.get("value", {}), self.body, click)
+    def _pair(self, pair: Mapping[str, Any], click: Callable[[str], Callable[[], object]], starts: bool,
+              tone: str) -> CardLine:
+        """A label and its value. In toned pairs the sign is before the first label, a value with no tone of its own is in the
+        pairs' tone, and a value too wide for the card leaves room for the sign and the label's "…"."""
+        sign = self._sign(tone) if starts else []
+        label = [*sign, Piece(pair.get("label", ""), self.body, LICHEN)]
+        value = self.value_pieces(in_part_tone(pair.get("value", {}), tone, own_mark=False), self.body, click)
         buttons = sum(p.click is not None for p in value)
         height = max(self.body.line, self.sizes.hit) if buttons else self.body.line
         value_width = self._pieces_width(value)
-        line_width = self._piece_width(label) + self.sizes.column_gap + value_width
+        line_width = self._pieces_width(label) + self.sizes.column_gap + value_width
+        if tone != "neutral":
+            least = min(self._pieces_width(label), self._pieces_width([*sign, Piece("…", self.body, LICHEN)]))
+            value_width = min(value_width, self.inner - self.sizes.column_gap - least)
 
         def draw(x: float, y: float, w: float, budget: int) -> tuple[list[Shape], int]:
-            shapes, _ = self._draw_pieces([label], x, y, height, 0, max(w - value_width - self.sizes.column_gap, 0))
+            shapes, _ = self._draw_pieces(label, x, y, height, 0, max(w - value_width - self.sizes.column_gap, 0))
             more, used = self._draw_pieces(value, x + max(w - value_width, 0), y, height, budget, min(value_width, w))
             return shapes + more, used
 
@@ -745,12 +769,12 @@ class Cards:
             cells[0].insert(0, Piece(mark, self.body, colour_of(tone)))
         return cells if row.get("id") is None else [[replace(p, click=None) for p in pieces] for pieces in cells]
 
-    def _column_widths(self, titles: Sequence[str], rows: Sequence[list[list[Piece]]]) -> list[float]:
+    def _column_widths(self, titles: Sequence[list[Piece]], rows: Sequence[list[list[Piece]]]) -> list[float]:
         """Each column's width: that of its widest title or cell. Where the table would be wider than a card's widest line, the
         widest columns give up room first, and their texts are cut. A column with a button keeps the button whole until the
-        others are down to a "…"; every column keeps room for its "…", after the row's mark in the first."""
-        widths = [width(self.measure, title, self.caption) for title in titles]
-        least = [min(w, width(self.measure, "…", self.caption)) for w in widths]
+        others are down to a "…"; every column keeps room for its "…", after the table's sign or the row's mark in the first."""
+        widths = [self._pieces_width(pieces) for pieces in titles]
+        least = [min(w, self._pieces_width([*pieces[:-1], Piece("…", self.caption, LICHEN)])) for w, pieces in zip(widths, titles)]
         whole = list(least)  # `least`, with the buttons whole
         for cells in rows:
             for number, pieces in enumerate(cells):
@@ -768,15 +792,25 @@ class Cards:
     def _table(self, part: Mapping[str, Any], click: Callable[[str], Callable[[], object]]) -> list[CardLine]:
         found: list[CardLine] = []
         starts = True
+        tone = part.get("tone", "neutral")
         if part.get("title"):
-            found.append(self._line([Piece(part["title"], self.label, VELLUM)], self.label, starts))
+            found.append(self._line(self._heading(part["title"], self.label, VELLUM, tone), self.label, starts))
             starts = False
-        columns = list(part.get("columns", []))
+            tone = "neutral"  # shown: with no title, the column titles are the table's heading
+        titles = [self._heading(title, self.caption, LICHEN, tone) if number == 0 else
+                  [Piece(title, self.caption, LICHEN if tone == "neutral" else colour_of(tone))]
+                  for number, title in enumerate(part.get("columns", []))]
         rows = list(part.get("rows", []))
         shown = rows[:TABLE_ROWS]
         cells = [self._cells(row, click) for row in shown]
-        widths = self._column_widths(columns, cells)
+        widths = self._column_widths(titles, cells)
         gap = self.sizes.column_gap
+        if tone != "neutral" and sum(widths) + gap * (len(widths) - 1) > self.inner + 1e-6:
+            # so many columns that the sign beside them would push the last out of the card: it gets a line of its own
+            found.append(self._line(titles[0][:-1], self.caption, starts))
+            starts = False
+            titles[0] = titles[0][-1:]
+            widths = self._column_widths(titles, cells)
         row_width = sum(widths) + gap * max(len(widths) - 1, 0)
 
         def placed(xs_from: float) -> list[float]:
@@ -786,12 +820,10 @@ class Cards:
                 x += w + gap
             return xs
 
-        if any(columns):
-            titles = [Piece(t, self.caption, LICHEN) for t in columns]
-
+        if any(piece.text for pieces in titles for piece in pieces):
             def draw_titles(x: float, y: float, w: float, budget: int) -> tuple[list[Shape], int]:
-                return [_text(at, y, cut(self.measure, t.text, self.caption, cell_width), self.caption, LICHEN)
-                        for at, cell_width, t in zip(placed(x), widths, titles)], 0
+                return [shape for at, cell_width, pieces in zip(placed(x), widths, titles)
+                        for shape in self._draw_pieces(pieces, at, y, self.caption.line, 0, cell_width)[0]], 0
 
             found.append(CardLine(1, self.caption.line, row_width, starts, draw_titles))
             starts = False

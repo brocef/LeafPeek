@@ -56,6 +56,12 @@ describe("pairs, stat, progress, notice and section", () => {
     expect(plain.querySelector(".lp-progress-head")?.textContent).toBe("To level 3125%");
   });
 
+  it("keeps the mark of toned progress apart from its label", () => {
+    withStyles();
+    const { container } = draw([{ type: "progress", label: "Potions", fraction: 0.1, tone: "warning" }]);
+    expect(getComputedStyle(container.querySelector(".lp-progress-label .lp-mark")!).marginRight).toBe("4px");
+  });
+
   it("draws a notice with its tone's mark", () => {
     const { container } = draw([{ type: "notice", tone: "warning", text: "The game is small" }]);
     expect(container.querySelector(".lp-notice")?.className).toContain("lp-tone-warning");

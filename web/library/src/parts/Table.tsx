@@ -2,7 +2,8 @@
 // A table. An unpaged one sorts by a click on a header; a paged one (id, total, offset) is never re-sorted here and has a pager
 // that sends `page`. A row with an id sends `click`; a row with detail unfolds it under itself and folds it on a second click.
 // Open rows, the sort and the largest page seen are kept across views. A toned row draws its tone's mark once, before its first
-// cell, and each cell with no tone of its own in the row's tone.
+// cell, and each cell with no tone of its own in the row's tone. The table's own tone is shown on its title, or, where it has none,
+// on the column titles.
 import { useContext, useRef, useState, type KeyboardEvent } from "react";
 import { LookContext } from "../look/LookContext.js";
 import type { ReadTable, ReadTableRow } from "../read/types.js";
@@ -10,6 +11,7 @@ import { useSender } from "./context.js";
 import { PartList } from "./Parts.js";
 import { clickedSort, earlierOffset, hasLater, laterOffset, pageSize, pagerText, sortRows, usableSort, type Sort } from "./table-order.js";
 import { inPartTone, markOf, toneClasses } from "./tone.js";
+import { Heading } from "./Toned.js";
 import { Value } from "./Value.js";
 
 function rowKey(row: ReadTableRow, place: number): string {
@@ -41,7 +43,8 @@ export function Table({ part }: { part: ReadTable }) {
     if (row.id !== null) send?.({ type: "click", id: row.id });
   };
 
-  const header = (column: string, index: number) => {
+  const header = (title: string, index: number) => {
+    const column = <Heading tone={part.title === null ? part.tone : "neutral"} sign={index === 0}>{title}</Heading>;
     const sorted = sort !== null && sort.column === index;
     const ariaSort = sorted ? (sort.descending ? "descending" : "ascending") : undefined;
     const arrow = sorted ? (sort.descending ? " ▼" : " ▲") : "";
@@ -106,7 +109,7 @@ export function Table({ part }: { part: ReadTable }) {
 
   return (
     <div className="lp-table">
-      {part.title !== null && <div className="lp-table-title">{part.title}</div>}
+      {part.title !== null && <div className="lp-table-title"><Heading tone={part.tone}>{part.title}</Heading></div>}
       <table>
         <thead><tr>{part.columns.map(header)}</tr></thead>
         <tbody>{body}</tbody>
