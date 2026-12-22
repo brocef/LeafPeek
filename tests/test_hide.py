@@ -270,3 +270,136 @@ def test_a_settings_file_s_error_is_cleaned_in_the_view(tmp_path):
             host.stop()
     assert "could not be saved" in notice and str(tmp_path) not in notice and str(tmp_path.resolve()) not in notice
     assert "<folder>" in notice
+
+
+# The search for leaks: a real host process, made to fail in many ways (C15, C16).
+
+MARK = "operatorsecret"
+A_PATH = re.compile(r"(?<![\w.~…<>])(?:/[^\s/'\"<>:]+){2,}|(?<!\w)[A-Za-z]:[\\/]|\\\\\w")  # this test's own idea of an absolute path
+
+
+def leaks(text):
+    """What in a text tells about the computer."""
+    from leafpeek.platform import system_details
+    python = platform.python_version()
+    told = [MARK, python, ".".join(python.split(".")[:2]), cv2.__version__, system_details(), platform.release()]
+    return [word for word in told if word.casefold() in text.casefold()] + A_PATH.findall(text)
+
+
+def player_s_logs(folder):
+    return {str(path.relative_to(folder)): path.read_text(encoding="utf-8") for path in (folder / "logs").rglob("*") if path.is_file()}
+
+
+def failing_plugins(tmp_path):
+    """Two folders with plugins that fail, each in its own way, and the full path of the program that is missing."""
+    one, two = tmp_path / f"plugs-{MARK}", tmp_path / f"my {MARK} plugs"
+    missing = tmp_path / f"{MARK} tools" / "bin" / "prog"
+    make_plugin(one, "tracker", title="Jo's Tracker", command=json.dumps([str(missing)]))
+    make_plugin(one, "apostrophes", title="Jo's '/x y/", command=json.dumps([str(missing)]))
+    make_plugin(one, "core", "")
+    make_plugin(two, "crashes", "import json\njson.loads('{')\n")
+    (two / "broken").mkdir()
+    (two / "broken" / "plugin.yaml").write_text("title: [\n", encoding="utf-8")
+    make_plugin(two, "page", "import sys\nfor line in sys.stdin: pass\n")
+    (two / "page" / "web" / "index.html").mkdir(parents=True)  # a page that cannot be read
+    return one, two, missing
+
+
+def test_the_search_finds_what_a_host_that_does_not_hide_tells(tmp_path):
+    host = Host(PushInput(), tmp_path / MARK / "17")
+    host.start()
+    host.stop()
+    found = leaks("".join(player_s_logs(tmp_path / MARK / "17").values()))
+    assert MARK in found and platform.python_version() in found and any(MARK in str(path) for path in found[1:])
+
+
+def test_a_host_process_tells_its_player_nothing_of_the_computer_and_the_operator_everything(tmp_path):
+    from test_host_process import end
+    from leafpeek import platform as platforms
+    from leafpeek.host.process import message, read_message
+    import os, subprocess, sys, threading
+
+    home = tmp_path / f"home-{MARK}"
+    player = home / f"kept {MARK}" / "17"
+    one, two, missing = failing_plugins(tmp_path)
+    (player / "settings" / "plugins" / "crashes.yaml").mkdir(parents=True)  # a settings file that cannot be read
+    (player / "items").mkdir()
+    (player / "items" / "seen.json").write_text("{", encoding="utf-8")
+    errors = tmp_path / "errors.txt"
+    environment = {**os.environ, "LEAFPEEK_DATA": str(tmp_path / "data"), "HOME": str(home), "USERPROFILE": str(home)}
+    with errors.open("wb") as told:
+        program = platforms.processes().start([sys.executable, "-m", "leafpeek", "host-process", str(player), "--plugins", str(one), "--plugins", str(two)],
+                                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=told, env=environment, stoppable=True)
+    shown, page = {}, []
+
+    def read():
+        """Until every plugin that fails has said so, and the page was asked for and refused."""
+        while (one := read_message(program.stdout)) is not None:
+            content = json.loads(one[1])
+            if one[0] == b"G":
+                page.append(content)
+            elif one[0] == b"V":
+                shown.update({(plugin["name"], plugin["problem"]): None for plugin in content["plugins"] if plugin["problem"]} | {("notice", n["text"]): None for n in content["notices"]})
+            if page and {"tracker", "apostrophes", "crashes", "notice"} <= {who for who, _ in shown}:
+                return
+
+    try:
+        program.stdin.write(message(b"G", b'{"id": 1, "plugin": "page"}'))
+        program.stdin.flush()
+        reader = threading.Thread(target=read, daemon=True)
+        reader.start()
+        waiting.held(reader, 30, "the plugins failed and the page was refused")
+        program.stdin.close()
+        rest = threading.Thread(target=program.stdout.read, daemon=True)
+        rest.start()
+        assert program.wait(15) == 0
+    finally:
+        end(program)
+    texts = {f"{who} in a view": text for who, text in shown} | {"the answer to G": page[0]["problem"]} | player_s_logs(player)
+    assert {where: leaks(text) for where, text in texts.items() if leaks(text)} == {}
+    everything = "\n".join(texts.values())
+    core = texts[str(Path("logs") / "core.log")]
+    for wanted in ("Jo's Tracker could not start", "…", "prog'", "<plugins 2>", "<folder>", 'File "leafpeek/', "is damaged", "names the core's settings", "cannot be used"):
+        assert wanted in everything, wanted
+    assert re.fullmatch(rf"{TIME} INFO host\.host: LeafPeek {re.escape(leafpeek.__version__)} started", core.splitlines()[0])
+    assert "index.html" in page[0]["problem"] and page[0]["id"] == 1
+    assert "<plugins 2>" in texts[str(Path("logs") / "plugins" / "crashes.log")]  # a plugin's own traceback still names its file
+    whole = errors.read_text(encoding="utf-8")
+    for wanted in (repr(str(missing)), str(player), str(two), logs.started_line(), f"<folder> is {player}", "crashes.yaml"):
+        assert wanted in whole, wanted
+
+
+# Where LeafPeek asks about the computer (C20). A new place is a new way to tell a player: add it here with the reason why it cannot.
+
+ASKS = {
+    ("frames/recording.py", "system_details"): "the header of a recording, which a host process never makes",
+    ("host/logs.py", "system_details"): "the first line, which a host that hides prints on standard error only",
+    ("host/logs.py", "version_info"): "the same line",
+    ("tools/label.py", "getuser"): "who labels pictures, in a command of its own",
+}
+NAMES = {"system_details", "version_info", "hexversion", "implementation", "gethostname", "getfqdn", "getuser", "getlogin", "uname", "node", "python_version", "mac_ver", "win32_ver"}
+
+
+def asked_about_the_computer(source):
+    import ast
+    found = set()
+    for node in ast.walk(ast.parse(source)):
+        name = node.attr if isinstance(node, ast.Attribute) else node.name if isinstance(node, ast.alias) else None
+        if name in NAMES or name == "version" and isinstance(node.value, ast.Name) and node.value.id in ("sys", "platform"):
+            found.add(name)
+        if name == "__version__" and isinstance(node.value, ast.Name) and node.value.id != "leafpeek":
+            found.add(f"{node.value.id}.__version__")
+    return found
+
+
+def test_the_places_that_ask_about_the_computer_are_the_known_ones():
+    package = Path(leafpeek.__file__).parent
+    found = {(path.relative_to(package).as_posix(), name) for path in package.rglob("*.py") for name in asked_about_the_computer(path.read_text(encoding="utf-8"))
+             if path.relative_to(package).parts[0] != "platform"}
+    assert found == set(ASKS)
+
+
+def test_the_check_of_those_places_sees_each_way_of_asking():
+    for source in ("import sys\nsys.version", "import socket\nsocket.gethostname()", "from getpass import getuser", "import cv2\ncv2.__version__", "import sys\nsys.version_info[:2]"):
+        assert asked_about_the_computer(source), source
+    assert not asked_about_the_computer("import leafpeek\nleafpeek.__version__\nx.version")

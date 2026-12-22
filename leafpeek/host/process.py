@@ -216,7 +216,7 @@ class Process:
                 answer = {"id": wanted.get("id"), "plugin": wanted["plugin"], "html": standalone(self.host.page(wanted["plugin"]))}
             except (ValueError, KeyError, TypeError, AttributeError, OSError) as error:  # not JSON, not an object, no such plugin, or its page unreadable
                 known = wanted if isinstance(wanted, dict) else {}
-                answer = {"id": known.get("id"), "plugin": known.get("plugin"), "problem": f"there is no such page: {error}"}
+                answer = {"id": known.get("id"), "plugin": known.get("plugin"), "problem": self.host.for_player(f"there is no such page: {error}")}
             try:
                 self.write(b"G", answer)
             except (ValueError, RecursionError):  # an id or a name that cannot be written back out
@@ -352,13 +352,14 @@ def _run(args: argparse.Namespace) -> int:
     out = os.fdopen(descriptor, "wb", buffering=0, closefd=False)
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
     sys.stdout = sys.stderr
-    # Warnings and errors on standard error, for the operator; the player's lines from information up are in FOLDER/logs/core.log.
+    # Warnings and errors on standard error, whole, for the operator; the player's lines from information up are in FOLDER/logs/core.log, which
+    # says nothing of this computer (leafpeek.host.hide).
     logging.basicConfig(level=logging.WARNING, handlers=[logs.ToStandardError()])
     early.hold(echo=False)  # kept for the core's log; the logging set up above already prints each line on standard error
     logs.catch_uncaught()
     frames = PushInput()
     host = Host(frames, Path(args.folder), args.plugins, args.browser, log_file_kb=args.log_file_kb, log_files_kept=args.log_files_kept,
-                checking=args.checking)
+                checking=args.checking, hide_computer=True)
     process = Process(host, frames, out)
     stops = platform.stop_requests()
     stops.handle(process.stop_asked)  # like closing the input: plugins get their time to save
