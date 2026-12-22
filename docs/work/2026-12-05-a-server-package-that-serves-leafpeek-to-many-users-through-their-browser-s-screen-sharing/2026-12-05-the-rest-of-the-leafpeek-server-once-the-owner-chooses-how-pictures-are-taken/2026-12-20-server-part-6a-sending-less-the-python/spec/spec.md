@@ -27,7 +27,7 @@ A player sees nothing new until part 6b.
 
 ## Measurements
 
-Made on 2026-12-22 with scripts outside the repository; the pictures were only read. Rates are for two pictures a second.
+Made on 2026-12-22 with scripts outside the repository; the pictures were only read. Rates are for two pictures a second, after the first whole.
 
 **Which pictures**
 - **The share:** `player-shops-20261219-123426`, 400 pictures from Chrome 159 on Windows in 614 seconds (211 of the 399 pairs less than 0.7 seconds apart). The owner stands at player shops. No share shows an NPC shop,
@@ -58,8 +58,8 @@ about 0.6, and below 0.53 in one of ten.
 133 pictures of the share, everything outside the named places black, as the engine will get a part:
 
 - **Open:** every open panel was found, at its true place: status bar, gain messages, minimap and player shop 133 of 133 each, the inventory 54 of 54. All their readings equal the true picture's.
-- **Wiped** (its place black, grey, or other pixels of the picture): status bar, minimap and player shop gone in 399 of 399 each, the inventory in 162 of 162.
-- The **gain messages** have no artwork of their own: they are found by the status bar's badge, as today. They went with the status bar in 399 of 399, and stayed when only their lines were wiped, which reads as "no lines".
+- **Wiped** (its place black, grey, or other pixels of the picture): status bar, minimap and player shop gone in 399 of 399 each, the inventory in 162 of 162. An NPC shop is in no share: criterion 9 tests it on generated pictures.
+- The **gain messages** have no artwork of their own: they are found by the status bar's badge, as today. They went with the status bar in 399 of 399, and stayed when only their lines were wiped, as in a whole picture without messages.
 - **The status bar's place must hold its badge**, which lies left of all its readers' areas. Without it, neither the status bar nor the gain messages were found in any of 45 pictures.
 - **A wholly dark world** (made, 16 pictures): with the minimap closed, `_right_edge` takes the dark edge for a black bar and puts the gain messages elsewhere, in a whole picture too. In a part that
   place lies outside the named one, so they are not looked for rather than misread.
@@ -111,7 +111,7 @@ The times are worked out from measured sizes and steps, not from a real upload. 
 ## Non-goals
 
 - The kit and the session service (part 6b). The development share (part 7).
-- Changing any reader, `_scale`, `_spread` or `_doubled`.
+- Changing any reader, or what `_scale`, `_spread` and `_doubled` decide.
 - A `P` that hides data beside its pixels: item `2026-12-22-host-process-a-png-that-hides-much`.
 - The capture agent (milestone 4). It can use the same modules.
 
