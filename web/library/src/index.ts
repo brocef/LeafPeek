@@ -14,6 +14,8 @@ export type { Send } from "./parts/context.js";
 export { Value } from "./parts/Value.js";
 export { Parts } from "./parts/Parts.js";
 export type { PartsProps } from "./parts/Parts.js";
+export { ItemIconsProvider } from "./parts/icons.js";
+export type { ItemIconsProviderProps } from "./parts/icons.js";
 export { Row } from "./parts/Row.js";
 export { Pairs } from "./parts/Pairs.js";
 export { Stat } from "./parts/Stat.js";

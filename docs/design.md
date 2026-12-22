@@ -116,7 +116,7 @@ touched.
 **Sending pictures and results elsewhere.** Pictures of the game, and the values read from them, may travel
 between LeafPeek's own parts (capture agent, engine, plugins) over a network, but **only to addresses that the
 user or the hosting application has configured**. The framework never chooses a destination itself and contacts no internet
-service on its own. The LeafPeek server is a separate program that an operator runs on purpose: it talks to its sign-in
+service on its own, with one exception, item icons (below). The LeafPeek server is a separate program that an operator runs on purpose: it talks to its sign-in
 provider and to players' browsers, and receives only the pictures each player chooses to share. The rules about the
 game above apply to it unchanged, and its code that takes pictures in the browser is reviewed like the platform
 layer. By default everything listens only on the same computer
@@ -126,6 +126,12 @@ listen on the home network, for that run only, and let in only the home-network 
 closed before anything of it is read, and the share's page, and the pictures sent to it, are still taken from the same
 computer only. That is how "addresses that the user … has configured" holds for them (decided 2026-12-17, the home-network
 item). None of this touches the game: what LeafPeek sends is its own copies of pictures it took.
+
+**The one exception: item icons** (decided by the owner, 2026-12-22; OSMS Data Explorer's maker allowed it). While the setting `item_icons`
+is on, as it is at first, LeafPeek's host may download the icon of an item that a table shows, keep it, and renew it after 30 days. It asks only
+`https://osmsdataexplorer.com/data/current/images/items/<the item's ID in 8 digits>.png`, only for IDs in LeafPeek's own item table, and sends
+nothing about the player or the game. That site can see the internet address that asks and which icons it asks for. What arrives is checked and
+written again before use. Any other address or use needs a new decision by the owner.
 
 **Nothing in LeafPeek can reach back to the game.** The capture agent accepts only instructions about capture
 (start, stop, which areas to send, how often); it has no command that could send input to the game or read
@@ -1793,6 +1799,9 @@ that names only what one person happened to see makes LeafPeek unusable for anyo
   the IDs of its name agree in everything OSMS says of them (2026-12-19), without keeping what OSMS says.
 - `leafpeek tables update`, run by a developer, fetches OSMS's files, checks them against the sha256 OSMS publishes, and
   rewrites the tables. The client build and each file's date are recorded.
+- **Item icons** are not a table and do not ship with LeafPeek (decided 2026-12-22). They are the game's artwork, © Nexon, fetched when
+  first shown. The rule against tables that grow as things are seen holds: no name, reading or price depends on an icon, and an item
+  without one shows its name. `leafpeek/tables/shared-icons.json` ships, and says only which shared names have one picture.
 - Several IDs can share a name, in one category (two Red Potions) or across categories (Leaf, an Etc item and a cash
   hat). A reading names the item but gives no ID when the name is shared, and is never guessed (6.4). The one exception
   is a description's "(M)" or "(F)", which picks the male or female version by the ID's digit for thousands (0 male,
@@ -1845,8 +1854,8 @@ without permission. So:
 **Pictures of items** are still learned in play, since the inventory shows pictures, not names (`docs/items.md`). Every equipment scroll of one tier shares one picture; `leafpeek/tables/tier-icons` keeps the four tiers' pictures (the sold ones are computed from them), which name a player-shop or NPC-shop row whose shortened name could be one kind's scroll of any tier (the NPC shop draws the picture 2 pixels lower and 2 to the left of the fingerprint part of an inventory-style cut, its slot from 2, 2, so it cuts its slot there, `shop.TIER_CUT`; a count of 10 or more can cover its last two rows, so under one the other 14 rows tell the tier). `item_gained` events carry the full name, the game's ID (None when the name is shared) and `ids`, every ID with that name.
 
 Tables are stored in `leafpeek/tables/`, each with its source, the date taken, the game version checked
-against when it is known, and any credit required. The framework never fetches anything while running. Extensions can ship their
-own tables the same way.
+against when it is known, and any credit required. The framework fetches nothing while running but item icons
+(section 2). Extensions can ship their own tables the same way.
 
 ## 12. Developer interface
 
@@ -1993,6 +2002,26 @@ tone), and the web app and the overlay draw them. No plugin ships HTML, CSS or b
 2026-12-08 of the Market Analyzer's own page: plugin pages (`web/index.html`, `Host.page()`) are removed by part B of that
 item, once the Market Analyzer draws with UI parts. Displays ignore keys they do not know, and draw a part of an unknown
 type as one line saying a newer LeafPeek is needed, since a display may be older or newer than its host.
+
+**A table's cell can name an item** (`item`, decided 2026-12-22), so that a display can show its icon beside the text. It is an ID or a name and
+never a file or an address, so a plugin cannot make LeafPeek load anything. The host turns it into the ID whose icon shows it, or leaves it out
+when no picture is certain, so no display guesses or holds a table of names.
+
+- **Who fetches:** `ItemIcons` (`leafpeek/host/item_icons.py`), under section 2's one exception. `leafpeek run` and `leafpeek browser-app` make one
+  and give it to their `Host`. `leafpeek host-process` has none, since it may have no network: names show alone there.
+- **Only what is shown:** a display sends the IDs it shows and has no icon for (the message `icons`), and the view's `icons` says which are ready.
+  Asking the page's server for a picture starts no download, since any web site open in the player's browser could ask.
+- **On the web page** every row of a column with items keeps a place of 36 pixels while icons are on, so nothing moves when one arrives. The page sends each
+  missing ID at most once a minute, and at once after a lost connection or once icons are turned on again, since the host may have forgotten. A folded section asks for nothing.
+- **Nothing waits for it.** Views and requests look only in memory. Reading the folder and downloading have threads of their own, no lock is held
+  meanwhile, and LeafPeek does not wait for them when it ends.
+- **A stranger's file** is checked before OpenCV sees it: size, check sums, form, and how much it unpacks to. Only a picture that LeafPeek has
+  written again itself is kept (`<data folder>/item-icons`) or given out.
+- **A download ends within 10 seconds,** whatever the other side does: no wait on the connection is longer than what is left. Looking up the site's name
+  cannot be ended, so each download has a thread of its own, which is left alone then while the others go on.
+- **After a failure** every download pauses, for 1 minute, doubling to 1 hour, and then one is tried alone.
+- **The setting `item_icons`,** on at first, exists only on a host with `ItemIcons`. Off, `icons` is `null`, nothing is asked for, and kept icons are
+  not shown.
 
 **The status bar's values are the core's** (decided 2026-12-18). The view holds the level, EXP, HP, MP, name and job (`values`,
 `docs/displays.md`), each with an age unless it is current (section 7.3), and the web page's Overview shows them in a card of its
@@ -2813,7 +2842,7 @@ list; what else it named, except chat, is read by now (section 6.5).
 ## 18. Open questions
 
 1. **Licence.** MIT, like the reference project, is the suggested default. The item and map tables carry OSMS Data
-   Explorer's CC BY 4.0 credit (`docs/game-data.md`); any tables copied from meowdb.com, if NiaDB agrees, carry the
+   Explorer's CC BY 4.0 credit (`docs/game-data.md`), which does not cover the items' icons (© Nexon, not shipped); any tables copied from meowdb.com, if NiaDB agrees, carry the
    credit they ask for.
 2. **Frame rate and resource use.** Is 4 passes per second the right default? Milestones 0 and 1 measure the
    cost.
@@ -3209,3 +3238,7 @@ through after a written-out line break or a colour code (section 12.5).
 that JSON wrote in code, and that a plugin's panel was not cleaned. Decoded copies of the text are now searched too, instead of adding patterns, and the panel's texts are
 cleaned as the plugin's log is (section 12.5). The review of that change found folders with a code right after them, Windows folders whose names begin like a code (`\\new`), and
 folders with a `&` in their name: a copy now decides itself where a folder ends, codes of one letter stay as they are, and an address is also read undivided.
+
+**Item icons fetched when first shown (2026-12-22)**: the first plan shipped all icons in one packed file, since fetching them would have broken
+section 2's "contacts no internet service on its own". OSMS Data Explorer's maker then allowed the fetching, and the owner decided for it: section 2 has
+its one exception, and section 11 says what an icon is and is not. No icon is in the repository.

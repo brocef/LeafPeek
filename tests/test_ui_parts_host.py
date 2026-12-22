@@ -82,6 +82,16 @@ KIT = {
         Chart([], clip=(None, 5))],
     "chips and input": lambda: [Chips([Choice("all", "All", 1240), Choice("ore", "Ore")], chosen="ore", tone="neutral"), Chips([]),
                                 Input("search", "Search", nothing, placeholder="An item's name", value="Opal", tone="neutral"), Input("q", "Go", nothing)],
+    "items in table cells": lambda: [
+        Table(["Item", "Price"], [[cell, Cell(price=50)] for cell in (
+            Cell("by ID", item=2000000), Cell("a name whose IDs have one picture: the lowest", item="Red Potion"),
+            Cell("one of the IDs of a name", item=4000011), Cell("a name whose IDs have different pictures", item="Leaf"),
+            Cell("no item has this name", item="No such item"), Cell("no item has this ID", item=999999999),
+            Cell("an address is only a name no item has", item="https://example.com/a.png"), Cell("a path is too", item="../../look/mark.svg"),
+            Cell("a shortened name is not completed", item="Horny Mushroo..."),
+            Cell(button=Button("Blue Potion", nothing, id="blue"), item="Blue Potion", note="on a button"))]
+              + [TableRow(["Not read", ""], id="more", detail=[Table(["Item"], [[Cell("in a detail", item="Red Potion")]])], action=nothing)]),
+        Section("S", [Table(["Item"], [[Cell("in a section", item="Leaf")]]), Notice("n")])],
     "new shapes": lambda: [
         Outline(1, 2, 3, 4), Outline(1, 2, 3, 4, tone="remembered", thickness=2), Outline(1, 2, 3, 4, colour="#00ff00"), Label(1, 2, "plain"),
         Label(1, 2, "−29%", tone="good", strength=1, mark="down", style="chip", size=11, anchor="bottom-right"),
@@ -135,6 +145,14 @@ def test_the_valid_cases_cover_every_part_shape_tone_mark_value_field_and_conver
             if before["shape"] == "text":
                 assert after["shape"] == "label" and after["mark"] == "none"
     assert ("shape", "box") not in views and ("shape", "text") not in views
+
+
+def test_an_item_s_name_counts_among_the_letters_and_what_was_sent_is_not_changed():
+    message = next(c for c in VALID if c["name"] == "items in table cells")["message"]
+    before, count = json.dumps(message), ui_parts.Count()
+    ui_parts.check_panel([{"type": "table", "columns": [""], "rows": [{"cells": [{"text": "a", "item": "Red Potion"}]}]}], count)
+    bridge.Drawing.of(message)
+    assert count.letters == 1 + len("Red Potion") and json.dumps(message) == before
 
 
 # --------------------------------------------------------------------------------------------- criterion 2: refused.json

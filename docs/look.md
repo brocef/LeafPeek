@@ -43,6 +43,9 @@ Each scale is applied in exactly one place, and only the last step rounds:
    and macOS applies Retina itself; nothing rounds. On Windows they are physical pixels, which already include
    Windows' display scaling; the canvas rounds there, once.
 
+**Items' icons** in tables are the game's pictures, not part of the look, so their size is not in `look.json`. On the web page an icon has a place of 36 by 36
+CSS pixels (`.lp-item-icon` in the web library's `styles.css`) and keeps its own size in it, with sharp pixels; a larger one is made to fit.
+
 ## How to change the look
 
 1. Edit `leafpeek/look/look.json`.

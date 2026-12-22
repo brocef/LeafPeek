@@ -265,7 +265,7 @@ language. LeafPeek cannot stop a plugin from breaking the rules, so use only plu
 | Folder | Where | What it holds |
 |---|---|---|
 | The LeafPeek folder | `~/LeafPeekData` (on Windows `%USERPROFILE%\LeafPeekData`), or the `LEAFPEEK_DATA` environment variable's folder | Settings (`settings/core.yaml`, and `settings/plugins/`, explained by their comments), the overlay's places (`overlay.json`), your plugins (`plugins/`) |
-| The data folder | The LeafPeek folder, unless the `data_folder` setting names another | Recordings and captures (`recordings/`), debug pictures (`debug/`), learned items (`items/`), plugins' files (`plugin-data/`), logs (`logs/`) |
+| The data folder | The LeafPeek folder, unless the `data_folder` setting names another | Recordings and captures (`recordings/`), debug pictures (`debug/`), learned items (`items/`), items' icons (`item-icons/`), plugins' files (`plugin-data/`), logs (`logs/`) |
 
 When something goes wrong, look in the logs first ([docs/plugins.md](docs/plugins.md#logs)).
 
@@ -280,6 +280,13 @@ Unless turned off in `settings/core.yaml`, `leafpeek run` saves:
 
 Both show other players' names and chat, so do not share them ([docs/recordings.md](docs/recordings.md)). The Market Analyzer
 keeps the names and shop titles of the players whose shops you open, with no limit, in `plugin-data/`.
+
+## What LeafPeek contacts
+
+LeafPeek itself contacts one web site while it runs: osmsdataexplorer.com, for the icons of items that its tables show. It downloads an icon when it is first
+shown, keeps it, and may renew it after 30 days. That site can see your internet address and which icons were asked for. LeafPeek sends it
+nothing else: no picture of your game, no character name, nothing it has read. To stop this, turn off `item_icons` under Settings; tables then
+show names alone. The `leafpeek tables` commands, for developers, also download files.
 
 ## Commands
 
@@ -309,6 +316,7 @@ keeps the names and shop titles of the players whose shops you open, with no lim
 |---|---|
 | `leafpeek items --find TEXT` | Looks up items and maps by name. |
 | `leafpeek tables update` | Updates the item and map tables after a patch ([docs/game-data.md](docs/game-data.md)). |
+| `leafpeek tables icons` | Lists again, after a patch, which names that several items share have one icon ([docs/game-data.md](docs/game-data.md#the-items-icons)). |
 | `leafpeek price NAME --stats ...` | The average cost of making a scrolled piece of equipment from a clean one ([docs/plugins.md](docs/plugins.md)). |
 
 ### The others
@@ -437,7 +445,8 @@ Read the game's Terms of Service, and use LeafPeek at your own risk.
 
 - Item and map data: [OSMS Data Explorer](https://osmsdataexplorer.com), under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); what was kept and changed is in
-  [docs/game-data.md](docs/game-data.md#source-and-credit).
+  [docs/game-data.md](docs/game-data.md#source-and-credit). This licence does not cover the item icons.
+- Item icons: the game's artwork, © Nexon.
 - [Maple-Classic-Exp-Overlay](https://github.com/beanguri/Maple-Classic-Exp-Overlay) (MIT licensed), the source of much of
   LeafPeek's knowledge of the game's screen; no code is copied from it
   ([design, section 16](docs/design.md#16-knowledge-taken-from-the-reference-project)).

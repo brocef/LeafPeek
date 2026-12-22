@@ -5,7 +5,8 @@ Three things live here:
 - **The host's check** (`check_panel`, `check_shape`): strict. It refuses anything it does not know, by raising `Wrong`,
   whose text names the place by position and LeafPeek's own field names ("panel 2, table, row 14, cell 3: a price below
   0"), never a text or an unknown key the plugin sent, since that may be text read from the game. It converts today's
-  rows (no `type`) and today's `box`, `text` and coloured `line` into the new forms, so the view holds only those.
+  rows (no `type`) and today's `box`, `text` and coloured `line` into the new forms, so the view holds only those. It also
+  turns the item a table's cell names into the ID whose icon shows it, or leaves it out (`_with_icons`).
 - **The displays' reader** (`read`): lenient. It gives every part and shape with every field filled in, drops what it does
   not know, and never raises, whatever JSON it is given.
 - **The formats** a display shows numbers, prices and times in (`number_text`, `short_price` and the rest), in English
@@ -54,7 +55,7 @@ COLOUR_TONES = {"#ff5050": "bad", "#ffe060": "neutral", "#ffffff": "neutral", "#
 OLD_ROW, OLD_BOX, OLD_TEXT = "#ffe060", "#00ff00", "#ffffff"  # today's defaults
 
 VALUE_MAIN = ("text", "number", "price", "price_range", "time", "button")
-VALUE_FIELDS = (*VALUE_MAIN, "decimals", "approx", "time_form", "spark", "unit", "note", "tone", "strength", "mark", "chip", "hint")
+VALUE_FIELDS = (*VALUE_MAIN, "decimals", "approx", "time_form", "spark", "unit", "note", "tone", "strength", "mark", "chip", "hint", "item")
 FIELDS = {
     "row": ("pieces", "mono", "wrap", "mark", "tone"),
     "pairs": ("pairs", "tone"),
@@ -201,8 +202,9 @@ def _toned(entry: dict, place: tuple[str, ...]) -> None:
         _one_of(entry["mark"], MARKS, place, "mark", "mark")
 
 
-def check_value(value: Any, place: tuple[str, ...], count: Count | None = None) -> Any:
-    """A table cell, a pair's right side or a stat's figure: a text, or an object (docs/plugins.md, "Values")."""
+def check_value(value: Any, place: tuple[str, ...], count: Count | None = None, cell: bool = False) -> Any:
+    """A table cell, a pair's right side or a stat's figure: a text, or an object (docs/plugins.md, "Values"). Only a table's
+    `cell` may name an item."""
     if isinstance(value, str):
         return _text(value, place, "the value", count)
     _object(value, place, VALUE_FIELDS)
@@ -253,6 +255,15 @@ def check_value(value: Any, place: tuple[str, ...], count: Count | None = None) 
             count.points += len(numbers)
     if "chip" in value:
         _bool(value["chip"], place, "chip")
+    if "item" in value:
+        if not cell:
+            _fail(place, "an item outside a table's cell")
+        if "text" not in value and "button" not in value:
+            _fail(place, "an item without a text or button")
+        if isinstance(value["item"], str):
+            _text(value["item"], place, "item", count)
+        else:
+            _whole(value["item"], place, "item", 1)
     _toned(value, place)
     return value
 
@@ -387,7 +398,7 @@ def _check_table(entry: dict, place: tuple[str, ...], count: Count | None, depth
         for cell_number, cell in enumerate(cells, 1):
             if count is not None:
                 count.entries += 1
-            check_value(cell, (*here, f"cell {cell_number}"), count)
+            check_value(cell, (*here, f"cell {cell_number}"), count, cell=True)
         if "id" in row:
             _id(row["id"], here, "id", count)
         if "detail" in row:
@@ -514,8 +525,45 @@ _CHECKS = {"row": _check_row, "pairs": _check_pairs, "stat": _check_stat, "progr
 
 
 def check_panel(panel: Any, count: Count | None = None) -> list[dict]:
-    """A drawing's `panel`, checked, with today's rows converted. Raises `Wrong`."""
-    return [check_part(entry, (f"panel {number}",), count) for number, entry in enumerate(_list(panel, (), "the panel"), 1)]
+    """A drawing's `panel`, checked, with today's rows converted and items turned into the IDs of their icons. Raises `Wrong`."""
+    return [_with_icons(check_part(entry, (f"panel {number}",), count)) for number, entry in enumerate(_list(panel, (), "the panel"), 1)]
+
+
+def _with_icons(part: dict) -> dict:
+    """A checked part with each cell's `item` as the ID whose icon shows it, or without it where no icon is certain. Copies what
+    it changes: the plugin's own message stays as it was."""
+    if part.get("type") == "section":
+        return part | {"parts": [_with_icons(one) for one in part["parts"]]}
+    if part.get("type") != "table":
+        return part
+    rows = []
+    for row in part["rows"]:
+        row = row | {"cells": [_with_icon(cell) for cell in row["cells"]]}
+        if "detail" in row:
+            row["detail"] = [_with_icons(one) for one in row["detail"]]
+        rows.append(row)
+    return part | {"rows": rows}
+
+
+def items_in(panel: list[dict]) -> frozenset[int]:
+    """The IDs of the items that a panel `check_panel` gave names, in sections and rows' details too."""
+    found: set[int] = set()
+    for part in panel:
+        if part.get("type") == "section":
+            found |= items_in(part["parts"])
+        elif part.get("type") == "table":
+            for row in part["rows"]:
+                found |= {cell["item"] for cell in row["cells"] if isinstance(cell, dict) and "item" in cell} | items_in(row.get("detail", []))
+    return frozenset(found)
+
+
+def _with_icon(cell: Any) -> Any:
+    if not isinstance(cell, dict) or "item" not in cell:
+        return cell
+    from leafpeek.tables import icons  # here: a plugin's program loads this file too, and never looks an icon up
+
+    found = icons.find(cell["item"])
+    return {key: value for key, value in cell.items() if key != "item"} | ({} if found is None else {"item": found})
 
 
 def with_texts(entry: Any, change: Callable[[str], str]) -> Any:
@@ -639,7 +687,8 @@ def _dicts(value: Any) -> list[dict]:
 
 
 def read_value(value: Any) -> dict:
-    """A value with every field filled in. One it cannot read is empty text."""
+    """A value with every field filled in. One it cannot read is empty text. `item`, the ID whose icon stands beside a text or button,
+    is given only when it is there."""
     filled = {"text": None, "number": None, "decimals": 0, "price": None, "approx": False, "price_range": None, "time": None,
               "time_form": "clock", "button": None, "spark": None, "unit": None, "note": None, "tone": "neutral", "strength": 3,
               "mark": "auto", "chip": False, "hint": None}
@@ -671,6 +720,9 @@ def read_value(value: Any) -> dict:
         "mark": _choice(value.get("mark"), MARKS, "auto"), "chip": _b(value.get("chip"))}
     if all(v is None for v in main.values()) and filled["spark"] is None:
         filled["text"] = ""
+    item = value.get("item")
+    if isinstance(item, int) and not isinstance(item, bool) and 1 <= item <= BIGGEST and (main["text"] is not None or button is not None):
+        filled["item"] = item
     return filled
 
 

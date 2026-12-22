@@ -75,6 +75,37 @@ def buttons(view):
     return [piece["button"] for part in tracker(view)["panel"] if part["type"] == "row" for piece in part["pieces"] if "button" in piece]
 
 
+ITEMS = """
+from leafpeek.plugin import Cell, Plugin, Table
+
+plugin = Plugin()
+
+@plugin.draw
+def draw(state):
+    return [Table(["Item"], [[Cell("Red Potion", item="Red Potion")]])]
+
+plugin.run()
+"""
+
+
+def test_a_table_of_items_shows_names_alone_and_a_display_that_asks_for_icons_gets_no_error(tmp_path):
+    """The item-icons item's criterion 18: this program has no network, so it fetches no icon."""
+    (tmp_path / "more" / "items").mkdir(parents=True)
+    (tmp_path / "more" / "items" / "main.py").write_text(ITEMS, encoding="utf-8")
+    (tmp_path / "more" / "items" / "plugin.yaml").write_text("title: Items\ncommand: [python, main.py]\n", encoding="utf-8")
+    running = Running(tmp_path, more=("--plugins", str(tmp_path / "more")))
+    try:
+        drawn = lambda view: next(p for p in view["plugins"] if p["name"] == "items")["panel"]  # noqa: E731
+        view = running.wait_for(b"V", drawn)
+        assert drawn(view)[0]["rows"][0]["cells"][0]["item"] == 2000000 and view["icons"] is None
+        assert "item_icons" not in view["settings"] and "item_icons" not in {d["name"] for d in view["declarations"]["core"]}
+        running.send(b"M", {"type": "icons", "ids": [2000000]})
+        running.send(b"M", {"type": "click", "plugin": "nobody", "id": "x"})
+        assert "nobody" in running.wait_for(b"E")["problem"]  # the first error is about the second message
+    finally:
+        end(running.program)
+
+
 def test_pictures_in_views_out_and_a_clean_end(tmp_path):
     png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
     running = Running(tmp_path)

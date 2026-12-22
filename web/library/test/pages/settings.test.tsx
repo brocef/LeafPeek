@@ -49,6 +49,28 @@ describe("the owners", () => {
   });
 });
 
+describe("the credit for item icons", () => {
+  const CREDIT = "Item icons: the game's artwork, © Nexon.";
+  const shown = (given: Record<string, unknown>, owner?: string) => {
+    const drawn = render(<App connection={new FakeConnection(given)} look={realLook()} route={{ page: "settings", owner }} go={() => undefined} />);
+    const found = screen.queryByText(CREDIT) !== null;
+    drawn.unmount();
+    return found;
+  };
+
+  it("stands at the foot of LeafPeek's own settings, whether icons are on or off, and nowhere else", () => {
+    expect(shown(settingsView(), "settings")).toBe(false);
+    expect(shown(settingsView({ item_icons: false }))).toBe(true);
+    settings();
+    expect(form().nextElementSibling?.textContent).toBe(CREDIT);
+  });
+
+  it("is left out where there are no icons, and stands where a server gives them without the setting", () => {
+    expect(shown(view())).toBe(false);
+    expect(shown(view({ icons: {} }))).toBe(true);
+  });
+});
+
 describe("the core's form", () => {
   it("shows every declared setting with its label, description and the restart line", () => {
     settings();

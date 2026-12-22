@@ -212,10 +212,28 @@ side or a stat's figure holds. In JSON a value is a string or an object:
 | `unit`, `note` | short text after the figure; a second line under it |
 | `tone`, `strength`, `mark`, `chip` | the value's tone; `chip: true` fills it with the tone's colour |
 | `hint` | text shown on hover |
+| `item` | in a table's cell with a `text` or `button`: the game's item it is about, by its ID (a whole number from 1) or its exact name (text), to show the item's icon beside it |
 
 A value holds at most one of `text`, `number`, `price`, `price_range`, `time` and `button`, and at least one of them or a
 `spark`. Numbers and prices are written in English (United States) style, rounded half away from zero: 999,499 mesos is
 999K, 999,500 is 1.00M, 1,225,000 is 1.23M. `tests/ui_parts/formats.json` holds the cases.
+
+**An item's icon.** `{"text": "Red Potion", "item": "Red Potion"}`, or `Cell("Red Potion", item="Red Potion")` in the kit, asks for the
+icon of the item. LeafPeek's web page shows it, in a place that every row of the column keeps. The overlay does not yet: it shows the text alone.
+
+| What `item` says | Which icon |
+|---|---|
+| an ID that LeafPeek knows | that item's |
+| the name of one item | its icon |
+| a name of several IDs that all have the same picture (both Red Potions) | that picture |
+| a name of several IDs whose pictures differ (Leaf) | none: send the ID when you know it |
+| an ID or a name that LeafPeek does not know | none, and it is not an error, since the game may be newer than LeafPeek's tables |
+
+- The text always shows, with or without an icon: LeafPeek downloads an icon when it is first shown, and a player can turn icons off
+  (the README, "What LeafPeek contacts"). A shortened name ("Horny Mushroo...") is not completed.
+- `item` only names one of the game's items. It cannot make LeafPeek load a file or an address.
+- An `item` anywhere but in a table's cell, or beside neither a text nor a button, is refused. A name counts among the drawing's letters.
+- A LeafPeek from before `item` refuses a drawing that has it. For one that must run there, look at `plugin.leafpeek_version`.
 
 **A part's tone** is drawn on the overlay and on web pages alike:
 

@@ -1,6 +1,6 @@
 tcw-version: 4.4.0
-title: 'Item pictures in table cells: a picture field in the UI parts protocol, shown
-  by the overlay and the web app, with the CC BY credit'
-stage: request
+title: 'Item icons in table cells: an item field in the UI parts protocol, icons fetched
+  when first shown and kept, on the web app and the overlay'
+stage: implement
 priority: medium
 parent: leafpeek.work/2026-12-15-redesign-leafpeek-s-web-pages-from-scratch

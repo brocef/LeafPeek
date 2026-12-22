@@ -84,7 +84,8 @@ class Part:
 @dataclass(frozen=True)
 class Cell:
     """A value with more than text or a number (docs/plugins.md, "Values"). At most one of text, number, price, price_range,
-    time and button; at least one of them or spark."""
+    time and button; at least one of them or spark. `item`, the game's ID or an item's exact name, shows the item's icon beside the
+    text or button, in a table's cell only."""
 
     text: str | None = None
     number: float | None = None
@@ -103,11 +104,12 @@ class Cell:
     mark: str | None = None
     chip: bool = False
     hint: str | None = None
+    item: int | str | None = None
 
     def __post_init__(self) -> None:
         if self.button is not None and not isinstance(self.button, Button):
             raise TypeError("a Cell's button is a Button")
-        checks.check_value(self.message(), ())
+        checks.check_value(self.message(), (), cell=True)  # where it goes is not known yet: Stat and Pairs refuse an item
 
     def message(self) -> dict[str, Any]:
         found = _without_defaults(self, [f.name for f in fields(self)])

@@ -5,6 +5,8 @@ from __future__ import annotations
 import io
 import json
 import runpy
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -82,6 +84,27 @@ def test_shapes_and_line_as_before():
 def test_a_wrong_field_raises_where_it_is_made(make):
     with pytest.raises(ValueError):
         make()
+
+
+def test_a_cell_names_its_item():
+    assert Cell("Red Potion", item="Red Potion").message() == {"text": "Red Potion", "item": "Red Potion"}
+    assert Cell(button=Button("Leaf", print), item=4000011).message() == {"button": {"text": "Leaf", "id": "Leaf"}, "item": 4000011}
+    assert "item" not in Cell("Red Potion").message()
+
+
+@pytest.mark.parametrize("make", [
+    lambda: Cell("x", item=True), lambda: Cell("x", item=0), lambda: Cell("x", item=1.5), lambda: Cell(price=5, item=2000000),
+    lambda: Stat("a", Cell("x", item=2000000)), lambda: Pairs([("a", Cell("x", item="Red Potion"))])])
+def test_an_item_is_only_for_a_table_s_cell(make):
+    with pytest.raises(ValueError):
+        make()
+
+
+def test_the_kit_loads_neither_the_icons_nor_opencv():
+    """A plugin's program checks its parts with the host's check, and only the host looks icons up."""
+    code = ("import sys; from leafpeek.plugin import Cell, Table; Table(['A'], [[Cell('x', item='Leaf')]]); "
+            "print([m for m in ('cv2', 'leafpeek.tables.icons') if m in sys.modules])")
+    assert subprocess.run([sys.executable, "-c", code], capture_output=True, encoding="utf-8", timeout=60, check=True).stdout.strip() == "[]"
 
 
 def test_numbers_at_the_bound_are_kept():
@@ -169,3 +192,20 @@ def test_the_part_tones_plugin_names_each_tone_on_each_part_that_draws_one():
                 assert part["pairs"][-1]["label"] == "Own tone" and part["pairs"][-1]["value"]["tone"] == "good"
     kinds = ("pairs", "section", "table", "table without a title", "chart", "input", "stat", "progress", "a table's row")
     assert {(kind, tone) for kind in kinds for tone in kit.TONES} <= named
+
+
+def test_the_item_table_plugin_shows_each_way_an_item_can_stand_in_a_table():
+    """Item icons, plan step 7: tests/plugins/item_table, for looking at icons on the page. The host takes its drawing whole."""
+    plugin = runpy.run_path(str(Path(__file__).parent / "plugins" / "item_table" / "main.py"), run_name="item_table")
+    panel = ui_parts.check_panel([part.message() for part in plugin["parts"]()])
+    shop, toned, folded, plain = ui_parts.read({"panel": panel})["panel"]
+    cells = [row["cells"][0] for row in shop["rows"]]
+    texts = {cell["text"] or cell["button"]["text"]: cell.get("item") for cell in cells}
+    assert texts["Leaf"] is None and texts["Not read"] is None and texts["Fork on a Stick"] == 1432001 and texts["Meat"] == 2010003
+    assert any(cell["button"] and "item" in cell for cell in cells) and any(cell["chip"] and "item" in cell for cell in cells)
+    assert any(row["tone"] != "neutral" and "item" in row["cells"][0] for row in shop["rows"])
+    assert any(row["id"] and ui_parts.items_in(row["detail"]) for row in shop["rows"])
+    assert toned["title"] is None and toned["tone"] != "neutral" and ui_parts.items_in([toned])
+    assert folded["folded"] and ui_parts.items_in([folded]) - ui_parts.items_in([shop, toned])
+    assert plain["rows"] and not ui_parts.items_in([plain])
+    assert len(ui_parts.items_in(panel)) <= 10  # each is a download
