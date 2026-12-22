@@ -256,10 +256,26 @@ class Store:
     def counts(self) -> tuple[int, int]:
         return (self._db.execute("select count(*) from visits").fetchone()[0], self._db.execute("select coalesce(sum(rows), 0) from listings").fetchone()[0])
 
-    def listings(self, name: str | None = None, since: float = 0.0, newest: int | None = None) -> list[dict[str, Any]]:
-        """Listings with their visit, newest first: of one item, or of all."""
+    def listing_count(self) -> int:
+        """How many records `listings` gives in all: alike rows of one visit are one of them."""
+        return self._db.execute("select count(*) from listings").fetchone()[0]
+
+    def last_seen(self) -> float | None:
+        """When a shop was last seen, or None before the first."""
+        return self._db.execute("select max(seen) from visits").fetchone()[0]
+
+    def items(self, since: float) -> list[dict[str, Any]]:
+        """Every recorded name, the one listed most since then first: its item's ID (None when it is not known, or the records give more than one),
+        its category ("" when not known), when it was last seen, and how many rows listed it since."""
+        found = self._db.execute("""select l.name, case when min(l.item_id) = max(l.item_id) then min(l.item_id) end, max(coalesce(l.category, '')), max(v.seen),
+                                 sum(case when v.seen >= ? then l.rows else 0 end) from listings l join visits v on v.id = l.visit
+                                 group by l.name order by 5 desc, 4 desc, 1""", (since,))
+        return [dict(zip(("name", "id", "category", "seen", "listings"), row)) for row in found]
+
+    def listings(self, name: str | None = None, since: float = 0.0, newest: int | None = None, offset: int = 0) -> list[dict[str, Any]]:
+        """Listings with their visit, newest first: of one item, or of all. `newest` is how many to give, after the first `offset`."""
         query = self._listing + " where v.seen >= ?" + (" and l.name = ?" if name is not None else "") + " order by v.seen desc, l.rowid"
-        query += f" limit {int(newest)}" if newest is not None else ""
+        query += f" limit {int(newest)} offset {int(offset)}" if newest is not None else ""
         given = (since, name) if name is not None else (since,)
         keys = ("name", "id", "category", "price", "per_bundle", "count", "sold", "rows", "was", "visit", "seller", "title", "server", "channel", "map", "time", "own")
         return [{**dict(zip(keys, row)), "sold": bool(row[6]), "each": row[3] / row[4], "own": None if row[16] is None else bool(row[16])}

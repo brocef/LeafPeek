@@ -68,6 +68,20 @@ def usual(store: Store, name: str, now: float, leave_out: str | None = None, day
     return None
 
 
+def days(listings: list[dict[str, Any]], now: float) -> list[float]:
+    """The middle price of each of the last 7 days that has one, oldest first, from an item's listings of that time (`Store.listings`)."""
+    found: dict[int, list[float]] = {}
+    for row in listings:
+        if not row["sold"]:
+            found.setdefault(min(6, max(0, int((now - row["time"]) // DAY))), []).append(row["each"])
+    return [middle(found[day]) for day in sorted(found, reverse=True)]
+
+
+def lowest_now(listings: list[dict[str, Any]]) -> float | None:
+    """The lowest price for one in each shop's newest visit that had the item, or None when no shop lists it."""
+    return min((row["each"] for row in _newest_by_shop(listings)), default=None)
+
+
 def low(store: Store, name: str, now: float, leave_out: str | None = None, days: int = 7) -> Usual | None:
     """A low figure for an item whose listings mix cheap and dear ones of the same name, such as a clean piece of equipment
     beside scrolled ones (shop rows do not show stats): the lower quartile of each shop's lowest price in its newest visit
