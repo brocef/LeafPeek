@@ -20,6 +20,8 @@ from leafpeek import platform
 from leafpeek.frames import data
 from leafpeek.host.host import Host
 from leafpeek.host import quiet_server, web_page
+from leafpeek.host.own_controls import OwnControls
+from leafpeek.host.targets import LocalTargets
 from leafpeek.tools import ports
 from leafpeek.tools.browser_share import PORT, SharedInput
 
@@ -47,6 +49,12 @@ def host_for(data_folder: Path, leafpeek_folder: Path, share: str, tell: Callabl
                 learned=data_folder / "items")
 
 
+def between_steps() -> None:
+    """The pause between two steps of the loop, which looks whether it was asked to stop and does what the page asked. A stop request
+    interrupts it."""
+    time.sleep(0.5)
+
+
 def _run(args: argparse.Namespace) -> int:
     what = "browser-app cannot show the plugins' page"
     refused = ports.out_of_range(args.port, what, 8770)
@@ -66,6 +74,7 @@ def _run(args: argparse.Namespace) -> int:
         print(ports.in_use(args.port, what, error), file=sys.stderr)
         return 1
     serving = False
+    controls = OwnControls("leafpeek browser-app")
     host = stops = None  # the host is set once it has started, so that a host that never started is not stopped
     try:
         made = host_for(data.data_folder(), data.leafpeek_folder(), args.share, tell)
@@ -74,19 +83,24 @@ def _run(args: argparse.Namespace) -> int:
         stops.handle(lambda: asked.append(True))  # every way the system asks it to stop lets the plugins save, as host-process does
         made.start()
         host = made
-        web_page.start(server, host)  # which says where
+        controls.attach(host, LocalTargets(host))  # no captures: it keeps no pictures
+        web_page.start(server, host, controls)  # which says where
         serving = True
         print(f"Reading the game from leafpeek browser-share at {args.share}. Ctrl+C stops; start it again at any time.", flush=True)
-        while not asked:
-            time.sleep(0.5)
-    finally:
-        if serving:  # shutdown waits for the server's loop, which never began if the host did not start
-            server.shutdown()
-        server.server_close()
-        if host is not None:
-            host.stop()
-        if stops is not None:
-            stops.ignore()  # nothing is left to save
+        while not (asked or controls.stopping):
+            between_steps()
+            controls.step()
+    finally:  # as `leafpeek run` ends: the page is told, the host stops, and only then does the server close
+        controls.stop()
+        try:
+            if host is not None:
+                host.stop()
+        finally:
+            if serving:  # shutdown waits for the server's loop, which never began if the host did not start
+                server.shutdown()
+            server.server_close()
+            if stops is not None:
+                stops.ignore()  # nothing is left to save
     return 0
 
 

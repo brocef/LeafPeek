@@ -1185,3 +1185,101 @@ def test_the_app_reads_a_shared_windows_picture_with_windows_letters_when_left_o
         assert [(line.kind, line.amount) for line in lines if line is not None] == [("exp", 18)]
     finally:
         host.stop()
+
+
+# LeafPeek's own controls on `browser-app`'s page (the web controls item, step 5). Nothing is opened: `desktop.open` is a stand-in.
+
+class _NeverStops:
+    """A stand-in for platform.stop_requests() through which the system never asks."""
+
+    def handle(self, on_stop):
+        pass
+
+    def ignore(self):
+        pass
+
+
+@pytest.fixture
+def app_steps(monkeypatch, data_folder, capsys):
+    """`browser_app._run` with no real capture or stop request. Gives (steps, opened, ask): `steps` are called in turn between the steps
+    of its loop, `opened` holds the places it asked to open, and `ask` is a request to its real page, as that page would send it."""
+    from leafpeek.host import own_controls
+
+    steps, opened, port = [], [], []
+    monkeypatch.setattr(own_controls.desktop, "open", lambda target, report: opened.append(target))
+    monkeypatch.setattr(browser_app.platform, "stop_requests", _NeverStops)
+    monkeypatch.setattr(browser_app, "between_steps", lambda: steps.pop(0)() if steps else pytest.fail("the loop went on"))
+
+    def ask(path, message=None):
+        if not port:
+            port.append(int(re.search(r"The plugins are at http://127\.0\.0\.1:(\d+)", capsys.readouterr().out).group(1)))
+        own = f"127.0.0.1:{port[0]}"
+        connection = http.client.HTTPConnection(own, timeout=10)
+        try:
+            if message is None:
+                connection.request("GET", path)
+            else:
+                connection.request("POST", path, json.dumps(message), {"Origin": f"http://{own}"})
+            answer = connection.getresponse()
+            return answer.status, answer.read()
+        finally:
+            connection.close()
+
+    return steps, opened, ask
+
+
+def _run_the_app():
+    return browser_app._run(argparse.Namespace(port=0, share="127.0.0.1:1", network=None))
+
+
+def test_the_app_s_page_shuts_it_down_and_answers_until_the_host_has_stopped(app_steps, monkeypatch):
+    """Criterion 10 and the review's finding 2: the server used to close first, so that a page could not learn of it."""
+    steps, _, ask = app_steps
+    seen, real_stop = [], browser_app.Host.stop
+
+    def controls():
+        return json.loads(ask("/view")[1])["controls"]
+
+    def stop(self):
+        seen.append(controls()["stopping"])
+        real_stop(self)
+
+    def on_the_page():
+        before = controls()
+        assert before["can"] == ["configure", "logs", "shut_down"] and before["started_with"] == "leafpeek browser-app"
+        assert before["captures_in"] is None and not before["stopping"]
+        assert ask("/send", {"type": "control", "do": "capture", "delay": 0}) == (400, b"This LeafPeek cannot do that.")
+        assert ask("/send", {"type": "control", "do": "shut_down"})[0] == 204
+
+    monkeypatch.setattr(browser_app.Host, "stop", stop)
+    steps.append(on_the_page)
+    assert _run_the_app() == 0
+    assert seen == [True]
+
+
+def test_the_app_s_page_opens_its_own_log_and_settings(app_steps, data_folder):
+    steps, opened, ask = app_steps
+
+    def press():
+        for what in ("logs", "configure"):
+            assert ask("/send", {"type": "control", "do": "open", "what": what, "owner": "core"})[0] == 204
+
+    steps += [press, lambda: ask("/send", {"type": "control", "do": "shut_down"})]
+    assert _run_the_app() == 0
+    assert len(opened) == 2 and all((data_folder / "browser-app") in Path(target.where).parents for target in opened)
+
+
+def test_the_app_s_server_is_closed_even_when_the_host_s_stop_fails(app_steps, monkeypatch):
+    steps, _, ask = app_steps
+    real_stop = browser_app.Host.stop
+
+    def stop(self):
+        real_stop(self)
+        raise RuntimeError("a plugin could not be ended")
+
+    monkeypatch.setattr(browser_app.Host, "stop", stop)
+    steps.append(lambda: ask("/send", {"type": "control", "do": "shut_down"}))
+    with pytest.raises(RuntimeError):
+        _run_the_app()
+    with pytest.raises(OSError):
+        ask("/view")
