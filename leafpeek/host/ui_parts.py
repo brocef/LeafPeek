@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone, tzinfo
 from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
@@ -515,6 +516,17 @@ _CHECKS = {"row": _check_row, "pairs": _check_pairs, "stat": _check_stat, "progr
 def check_panel(panel: Any, count: Count | None = None) -> list[dict]:
     """A drawing's `panel`, checked, with today's rows converted. Raises `Wrong`."""
     return [check_part(entry, (f"panel {number}",), count) for number, entry in enumerate(_list(panel, (), "the panel"), 1)]
+
+
+def with_texts(entry: Any, change: Callable[[str], str]) -> Any:
+    """A copy of a checked panel, or of anything in one, with every text changed, and the ids as they are: a display sends those back."""
+    if isinstance(entry, str):
+        return change(entry)
+    if isinstance(entry, (list, tuple)):
+        return type(entry)(with_texts(one, change) for one in entry)
+    if isinstance(entry, dict):  # a tone or another of LeafPeek's own words is changed too, but holds nothing to change
+        return {key: value if key in ("id", "chosen") else with_texts(value, change) for key, value in entry.items()}
+    return entry
 
 
 def _shape_number(value: Any, place: tuple[str, ...], field: str) -> float:

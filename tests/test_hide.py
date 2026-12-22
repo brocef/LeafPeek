@@ -474,6 +474,48 @@ def test_the_engine_s_errors_are_cleaned_for_the_player_and_whole_for_the_operat
     assert re.search(r"\| mine: <plugins>[\\/]tells[\\/]main\.py and '/opt/other/x'", own)
 
 
+FAILS_TO_DRAW = """
+from leafpeek.plugin import Plugin
+plugin = Plugin()
+plugin.draw(lambda state: open(__file__ + ".missing"))
+plugin.run()
+"""
+DRAWS_PATHS = """
+from leafpeek.plugin import Button, Chips, Choice, Plugin, Row, Table
+plugin = Plugin()
+plugin.draw(lambda state: [Row(__file__, Button("one", print, id=__file__)), Table([__file__], [[__file__]]),
+                           Chips([Choice(__file__ + "2", "two")], chosen=__file__ + "2")])
+plugin.run()
+"""
+
+
+@pytest.mark.parametrize("hides", [True, False])
+def test_a_plugin_s_panel_names_no_known_folder_when_its_drawing_fails_or_shows_one(tmp_path, hides):
+    """Ids stay as they are, since a click sends them back. On the player's own computer an error stays whole, for the plugin's author."""
+    for name, program in (("fails", FAILS_TO_DRAW), ("draws", DRAWS_PATHS)):
+        make_plugin(tmp_path / "more", name, program)
+    frames = PushInput()
+    host = Host(frames, tmp_path / "player", [tmp_path / "more"], hide_computer=hides)
+    host.start()
+    try:
+        def panels():
+            return {p["name"]: p["panel"] for p in host.view()["plugins"] if p["name"] in ("fails", "draws")}
+
+        frames.submit(np.zeros((20, 20, 3), np.uint8))
+        waiting.until(lambda: all(panels().values()), 20, "the plugins did not draw; a view has no event")
+        found = panels()
+    finally:
+        host.stop()
+    file = str(tmp_path / "more" / "draws" / "main.py")
+    shown = file.replace(str(tmp_path / "more"), "<plugins>") if hides else file
+    row, table, chips = found["draws"]
+    assert row["pieces"][0]["text"] == shown == table["columns"][0] == table["rows"][0]["cells"][0]
+    assert row["pieces"][1]["id"] == file and chips["chosen"] == file + "2" == chips["choices"][0]["id"]
+    error = found["fails"][0]["pieces"][0]["text"]
+    assert error.startswith("FileNotFoundError: ") and "main.py.missing" in error
+    assert (str(tmp_path) not in error and "<plugins>" in error) if hides else repr(str(tmp_path / "more" / "fails" / "main.py.missing")) in error
+
+
 def test_a_cleaned_traceback_is_never_what_standard_error_prints(tmp_path):
     """Python keeps a traceback's text in the record, for the next handler: whichever comes first, each writes its own."""
     try:
