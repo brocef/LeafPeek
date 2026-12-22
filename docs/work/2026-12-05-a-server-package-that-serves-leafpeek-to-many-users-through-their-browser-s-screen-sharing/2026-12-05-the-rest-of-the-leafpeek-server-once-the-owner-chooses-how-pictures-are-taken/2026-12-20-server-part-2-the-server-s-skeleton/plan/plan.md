@@ -14,6 +14,20 @@ Tests wait on messages, events, a program's line or its end, never on a fixed pa
   with the right cookie names), `schema.sql` (with the 90-day trigger), `auth2.ts` and `t2.ts` (telling refusals apart), `hang.ts` (a database that goes
   silent), `front.mjs` and `pw.mjs` (Chrome over `https`). They are a help, not code to copy as it is.
 
+**A check by hand with the real Discord, before step 6** (C36). It needs no code of ours, only a Discord account and about five minutes. The question: does
+a player who has never allowed the application get Discord's page when `prompt=none` is sent?
+
+1. In Discord's developer portal, make an application, and add the redirect `http://localhost:3000/api/auth/callback/discord`.
+2. Open this address, with the application's id in it:
+   `https://discord.com/oauth2/authorize?response_type=code&client_id=<id>&scope=identify&state=check&redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fapi%2Fauth%2Fcallback%2Fdiscord&prompt=none`
+3. Write down what Discord shows. Expected: its page, asking only for who you are.
+4. Press Cancel. The browser goes to an address on `localhost` that does not open. Write down the word after `error=` in it.
+5. Open the address of step 2 again and allow it. Then open it once more. Expected: Discord's page does not come again.
+
+The browser's address then holds a `code`; it is not written down or sent to anybody. The answers go into the spec's section 5. If step 3 shows no page of
+Discord's, `prompt: "consent"` is added to the Discord provider's settings in step 6, and C5 and the spec's section 5 change with it. If step 4 shows a word
+other than `access_denied`, C8 takes that word. Steps 1 to 5 of this plan do not wait for this check.
+
 ## Which tests need what
 
 | Folder | Command | Needs | How it stays out of the way |
@@ -41,12 +55,14 @@ If round A is still too large, cut it after step 7: sign-in works, and the sessi
 ### Round A
 
 1. **The packages** (C37). No test of its own; one commit.
-   - Files: root `package.json` (the workspace `server` in place of `web/next-check`, the scripts `test:server` and `check:next`), `package-lock.json`,
-     `server/package.json`, `leafpeek/host/web/app/built-from.json` (by `npm run build:app`).
+   - Files: root `package.json` (the workspace `server`, after `web/next-check`), `package-lock.json`, `server/package.json`,
+     `leafpeek/host/web/app/built-from.json` (by `npm run build:app`).
+   - **`server/package.json` has no scripts yet**, and `web/next-check` stays until step 2. The root's `npm test` calls only the scripts a workspace has
+     (`--if-present`), and Vitest and `tsc` both fail in a folder with no tests and no `tsconfig.json`.
    - First `tests/test_web_library.py`: `WORKSPACES` ends in `server`, and `IGNORED` names `server/.next/x` and `server/next-env.d.ts`. Fails: the
      workspace is not there. `.gitignore` changes with it.
-   - `web/next-check/` goes in the same commit, because the workspace list no longer names it.
-   - Proof: the test above, `tests/test_built_app.py`, `npm ci`, and the new packages are the spec's 41 and no other. Only `built-from.json` changes in the
+   - Proof: `npm test` and `npm run check:next`, the test above, `tests/test_built_app.py`, `npm ci`, and the new packages are the spec's 41 and no
+     other. Only `built-from.json` changes in the
      built app; if a built file changes too, find out why before going on.
 
 2. **Next.js builds the library** (C1, C2). *Plain, and the build.*
@@ -55,6 +71,9 @@ If round A is still too large, cut it after step 7: sign-in works, and the sessi
    - Files: `server/tsconfig.json`, `next.config.mjs` (the workspace's root as `web/next-check` had it, the headers with `no-store`, `poweredByHeader: false`,
      `images.unoptimized`), `vitest.config.ts`, `app/layout.tsx`, `app/sign-in/page.tsx` with the library's `LookProvider` and `Parts`; the two places in
      `docs/design.md`.
+   - In the same commit: `server/package.json` gets `build`, `test` and `typecheck`, the root's `check:next` builds the server, and `web/next-check/` goes, with its
+     entries in the root's `package.json`, the lock file, `.gitignore` and `tests/test_web_library.py`. `npm run build:app` runs again, since the lock file changed.
+     The scripts `test:server` come with step 4, which has the first test for them.
    - Proof: `npm run check:next`, and `npm test` run once with a `PATH` that holds only Node, npm and Git.
 
 3. **Settings and the log** (the rules of C25, part of C28). *Plain.*
@@ -67,10 +86,12 @@ If round A is still too large, cut it after step 7: sign-in works, and the sessi
 4. **A Postgres for the tests, and the migrations** (C26 for the migration step, the 90 days of C13, part of C25 to C28). *Database.*
    - Helper: `server/test/postgres.ts` starts one Postgres from `initdb` and `postgres`, or in Docker, on a free port and in a temporary folder, with
      the log settings of the spec's section 7. With neither way it fails with the sentence that says what to install.
-   - Tests: `server/test/database/migrate.test.ts`: two steps at once; a failing second file; the checks that refuse a token, an address and a
+   - Tests: `server/test/database/migrate.test.ts`: two steps at once; two new files of which the second fails, with nothing left of the first (see it fail with one
+     transaction for each file); the checks that refuse a token, an address and a
      browser's name; `expires_at` and `created_at` set by hand past 90 days; deleting an account's row.
-   - Fails: there is nothing to run. Then `server/database/migrations/0001-accounts.sql`, `database/migrate.ts`, and `shared/database.ts` (the pool with the
-     5-second limits and a handler for its errors, and `checkNumber()`).
+   - Fails: there is nothing to run. Then `server/database/migrations/0001-accounts.sql`, `database/migrate.ts`, and `shared/database.ts` (the pool, whose
+     limit is given both as `query_timeout` and as `statement_timeout`: 5 seconds for Next.js, 1 for the session program, none for the migration step; a
+     handler for its errors; and `checkNumber()`).
 
 5. **Next.js starts, or says why not** (the rest of C25 and C26 for Next.js, `/health` of C16). *Database.*
    - Tests: `next start` with each broken setting, and on a database one behind and one ahead, ends with code 2 and never answers; `/health` answers 200, then
@@ -79,29 +100,37 @@ If round A is still too large, cut it after step 7: sign-in works, and the sessi
 
 6. **Signing in** (C4 to C8, C9, C11, C14's second half, C29). *Database.*
    - Helper: `server/test/discord.mjs` replaces `fetch` for `https://discord.com/` only, and is loaded with `NODE_OPTIONS=--import`. It gives each answer
-     of C8, and none at all.
+     of C8, and none at all. For the late answer it holds the answer until the test asks for it on a local port.
    - Tests: `server/test/database/sign-in.test.ts` drives `next start` with plain requests and `LEAFPEEK_ADDRESS=https://play.example`. **C4 comes first**: with
-     the names set the obvious way it fails with `__Secure-__Host-…`; see that failure before adding the three settings.
+     the names set the obvious way it fails with `__Secure-__Host-…`; see that failure before adding the three settings. Here C4 covers the routes of steps 5 and 6;
+     step 7 adds its own to the same list of routes, and C4 is whole then.
+   - **The late answer of C8**: the test waits for the page's sentence, lets the answer go, waits for the log's line "too late", and counts the session rows. See it
+     fail with a limit that only stops waiting: one row is made. Then the hook before a new session decides, as the spec's section 5 says.
    - Files: `server/shared/sign-in.ts`, the only file that names the library, made on first use, with `startSignIn` and `finishSignIn` (Discord's word taken
      from the log function through `AsyncLocalStorage`, Node's way to keep a value for one request; the 15-second limit); `shared/origin.ts`; `shared/problems.ts`
      (the codes and sentences); `app/sign-in/start/route.ts`, `app/api/auth/callback/discord/route.ts`, `app/page.tsx`.
    - **The riskiest step.** Its tests are written whole before its code. Read the spec's section 4 line by line against the code at the end.
 
-7. **Renewing, signing out, and a database that is away** (C10, C12, C13, C14, C15, C16, C27 for sign-in, part of C28). *Database.*
+7. **Renewing, signing out, and a database that is away** (the rest of C4, C10, C12, C13, C14, C15, C16, C27 for sign-in, part of C28). *Database.*
    - Helper: `server/test/silent.ts`, a stand-in between a program and Postgres that stops passing bytes when told.
    - Tests: `sign-out.test.ts` and `database-away.test.ts`. C15 fails at first with the library's own sign-out, which removes the cookie and answers 200: see that.
-     C16 runs once with Postgres stopped and once with it silent.
+     C16 runs once with Postgres stopped and once with it silent. Its locked table comes last: see the eight questions stay in Postgres without `statement_timeout`.
+   - **Daily use** (C13): see `/session/renew` send no cookie after `GET /` first, then give `disableRefresh: true` to every read but that one.
    - Files: `currentSession`, `renewSession`, `signOut` and `signOutEverywhere` in `shared/sign-in.ts` (rows deleted by our own question first); the routes
      `app/sign-out/route.ts`, `app/sign-out/everywhere/route.ts`, `app/session/renew/route.ts`; the sentences in `app/page.tsx` and `app/sign-in/page.tsx`.
 
 8. **The session program opens and refuses** (C17, C24, C25 and C26 for this program). *Database.*
    - Tests run `node server/session/main.ts` as a program, with `ws` as the client so that any `Origin` can be sent. Fails: nothing listens.
-   - Files: `server/session/main.ts` (settings, number, first good look, then the port, in that order) and `session/sockets.ts` (the four checks, 1008, 1001).
+   - Files: `server/session/main.ts` (settings, number, first good look, then the port, in that order) and `session/sockets.ts` (the four checks, the look at
+     the clock just before the upgrade, 1008, 1001).
 
 9. **The look** (C18 to C23, C27 for WebSockets). *Database.*
-   - Tests: `look.test.ts`. First the good cases: signed out, everywhere, expired, renewed, deleting, and C20, where the session check is an argument of
-     `sockets.ts` so the test can hold it. Then **C21** (Postgres silent, by `silent.ts`) and **C22** (the table renamed), each measuring from the deletion of the
-     row to the close. Then C23, with a client whose socket the test pauses.
+   - Tests: `look.test.ts`. First the good cases: signed out, everywhere, expired, renewed, deleting, and C20, where the session check and the look's question are
+     arguments, so the test can hold the answer of each. C20's WebSocket that opens during a look fails first, with 4401, if the look closes every session that
+     is not in the answer. C20's late check fails first by opening. Then **C21** (Postgres silent, by `silent.ts`) and **C22** (the table renamed),
+     each measuring from the deletion of the
+     row to the close, and C21's one missed answer, for which `silent.ts` swallows one answer and passes the rest. Then C23, with a client whose
+     socket the test pauses.
    - Fails: the WebSockets stay open. Write the look without its time limit first and see C21 still fail; then add the limit and the 4-second rule.
    - Files: `server/session/look.ts`, `session/sockets.ts`. The intervals are the spec's; no setting changes them.
 
@@ -129,10 +158,11 @@ If round A is still too large, cut it after step 7: sign-in works, and the sessi
       containers, networks and volumes at the end, also after a failure. It reaches the server with `curl --connect-to`, so the address and the `Origin` stay
       `https://localhost`. For C33 the extra file puts a small program that answers with the headers it got in the server's place.
     - Fails: there is no Compose file. Then `server/Dockerfile` (built from the repository's root, with only `server/`, `web/library/` and the npm files let in; the
-      install line of the spec's section 9), `Dockerfile.dockerignore`, `compose.yaml`, `Caddyfile` and `.env.example`.
+      install line of the spec's section 9), `Dockerfile.dockerignore`, `compose.yaml`, `Caddyfile`, `.env.example`
+      and `server/README.md` with the first half of the spec's section 10.
     - Compose sets `init: true`, `restart: unless-stopped`, health checks, `depends_on` with `service_healthy`, and Postgres's volume at `/var/lib/postgresql` (its
       place since version 18).
-    - C31's test takes the two commands out of `.env.example` and runs them, so the text cannot drift from what works.
+    - C31's test takes the two commands out of `server/README.md` and runs them, so the text cannot drift from what works.
 
 14. **Another user in the container** (C32). *Container.*
     - The test runs its program with `docker compose exec --user nobody server env -i node …`. `exec` hands the container's own variables to what it starts, so
@@ -140,8 +170,11 @@ If round A is still too large, cut it after step 7: sign-in works, and the sessi
     - It passes at once if step 13 is right. To see it can fail, run it once as `leafpeek-server`, which can read the environment, and say so in the round.
 
 15. **Taking a new version, and noticing one** (C35). *Container.*
-    - Test: signs in with the made-up Discord, runs the commands of `.env.example`'s update steps but the two Git ones, and asks for the page with the same cookie.
-      Fails: `.env.example` has no such steps. Then they are written, with the ways to hear of a release.
+    - The test makes a clone of the repository in a temporary folder, with a home folder of its own, and adds the versions C35 needs there as commits with tags: one
+      more migration, and two of which the second fails. It takes both blocks out of `server/README.md`, changes only their first line, and runs them with `bash`.
+    - It signs in with the made-up Discord, and asks for the page with the same cookie after each step. The five cases of C35, in its order.
+    - Fails: `server/README.md` has no such blocks. Then they are written as the spec's section 10 has them, with the ways to hear of a release.
+    - It removes its containers, networks and volumes at the end, also after a failure, and touches no others: its Compose project has a name of its own.
     - `.github/dependabot.yml`, in a commit of its own, **only if the owner agrees**: npm at `/` for `better-auth`, `next`, `pg` and `ws` in one group, `docker` and
       `docker-compose` at `/server`, weekly, no new major version for `node` and `postgres`. No test can show that it works; see Verification.
 
@@ -154,18 +187,23 @@ One block at the end of each round. Every entry was looked at; those not listed 
   networks, and how new versions are noticed.
 - `CONTRIBUTING.md` [Development-Workflow], round A: "Node, for web work" (running the server; the three test commands and what each needs). Round B: the
   container's tests, and what to do with a pull request of Dependabot.
-- `AGENTS.md` [Agent-Rules], round A: after a change under `server/`, run `npm run test:server` as well as `npm test`; only `server/shared/sign-in.ts` may import the
+- `AGENTS.md` [Agent-Rules], round A: after a change under `server/`, run `npm run test:server` as well as `npm test` (it passes before each merge
+  that touches `server/` or its packages); only `server/shared/sign-in.ts` may import the
   sign-in library; migration files are never edited once merged. Round B: `npm run test:container` after a change to the container's files.
 - `README.md`: does not fire. The server cannot do anything for a player yet; part 10 makes it the recommended way.
 - `docs/release-notes/upcoming/`: does not fire, for the same reason. Part 4's note tells of sign-in and sharing together.
 - `docs/displays.md`, `docs/compatibility.md`, `docs/plugins.md`: do not fire (no message, no way pictures arrive, no plugin interface changes).
-- Records, round A: the capability `server/sign-in` and the terms `leafpeek-server` and `account`, as `capabilities.yaml` declares, with the `tcw:capabilities-create`
+- Records, round A: the capability `server/sign-in` and the terms `leafpeek-server` and `account`, as `capabilities.yaml` declares, with the
+  `tcw:capabilities-create`
   and `tcw:taxonomy-create` skills. `tcw validate` reports 0 errors.
 
 ## Verification
 
-- **By the owner:** the table of packages and images (C37); the QA plan's scenarios, after round B (C36).
-- **By the owner, in the repository's settings:** Dependabot alerts on. A week after `.github/dependabot.yml` is on `main`, the repository's "Dependabot" page shows a
+- **By the owner:** the check by hand with the real Discord, before step 6 ("Before building"); the table of packages and images (C37); the QA plan's
+  scenarios, after
+  round B (C36).
+- **By the owner, in the repository's settings:** Dependabot alerts on. A week after `.github/dependabot.yml` is on `main`, the repository's
+  "Dependabot" page shows a
   run without an error for each of its three entries.
 - **By the person who builds round B:** C30 to C35 on a computer with Docker, with the result in the implement round, since `npm test` does not run them.
 - **Not checked by anyone yet:** a real domain and certificate (part 10), and which address Caddy sees on a Linux server for a player on IPv6 (part 5's plan).

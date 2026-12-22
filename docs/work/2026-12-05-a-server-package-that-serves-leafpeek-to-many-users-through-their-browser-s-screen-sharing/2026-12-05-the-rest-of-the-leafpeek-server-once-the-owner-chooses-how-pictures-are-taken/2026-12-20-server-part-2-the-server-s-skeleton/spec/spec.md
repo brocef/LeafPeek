@@ -1,7 +1,8 @@
 # Spec: server part 2, the server's skeleton
 
 This spec makes the parent's design exact for part 2. "The parent" is the parent item's spec (`../spec/spec.md` from this item's folder). Its
-decisions and its criteria 8 to 15 stand. Where a point of it did not work, the smallest change was taken; **Assumptions** lists each one.
+decisions and its criteria 8 to 15 stand; criterion 8 was changed on 2026-12-22 (Assumption 3). Where a point of it did not work, the smallest change
+was taken; **Assumptions** lists each one.
 
 "Tried" means run on 2026-12-22 on the owner's Mac, in a scratch folder outside the repository, with made-up settings and a made-up Discord.
 Web pages and registries were read on the same day; **Sources** gives the addresses. File lines are those of commit 4080400a.
@@ -53,6 +54,7 @@ server/
   database/                # migrate.ts and migrations/0001-accounts.sql
   container/               # start.ts, what the container runs; health.ts, what its health check runs
   Dockerfile  Dockerfile.dockerignore  compose.yaml  Caddyfile  .env.example
+  README.md                # section 10's steps, until part 10 writes docs/server.md
   test/                    # plain/, database/, browser/, container/ (section 11)
 ```
 
@@ -76,17 +78,25 @@ program looks at them. There is no port or file that a host process could reach,
 **The look.** Every 2 seconds the session program asks Postgres one question: which of my open sessions are still good? A session is good when
 its row exists, it has not expired by Postgres's clock, and its account is not being deleted. This also covers rows deleted by hand.
 
+**Each WebSocket carries one time: when its session was last known to be good.** At first that is the moment its opening check began (section 6).
+After each good look that asked about it, it is the moment that look began.
+
 The exact rule:
 
 1. A look begins 2 seconds after the last one began. It is asked even when no WebSocket is open.
-2. A look that has no answer 1 second after it began has failed, and a late answer is ignored. A look that ends in an error has failed too.
-   After a failed look the next begins a quarter of a second later, on a new connection.
-3. After a good look, every WebSocket whose session is not in the answer is closed with 4401.
-4. **When 4 seconds have passed since the last good look began, every WebSocket is closed with 1013**, and new ones are refused with 503 until
-   a look is good again.
+2. A look that has no answer 1 second after it began has failed, and a late answer is ignored. The second includes making a connection. A look that
+   ends in an error has failed too. After a failed look the next begins a quarter of a second later, on a new connection.
+3. After a good look, a WebSocket is closed with 4401 when its session **was in the question** and is not in the answer. One that opened after the
+   question was sent is left alone; the next look asks about it.
+4. **When 4 seconds have passed since a WebSocket's session was last known to be good, it is closed with 1013.** When 4 seconds have passed since the
+   last good look began, new ones are refused with 503 until a look is good again.
 5. A closed WebSocket whose browser does not confirm within 1 second is cut. Nothing is read from it or sent to it after the close.
 
-So a WebSocket lives at most 5 seconds after its session ended, whatever the database does: answers, refuses, or says nothing at all.
+So a WebSocket lives at most 5 seconds after its session ended, whatever the database does: answers, refuses, or says nothing at all. Tried as a
+simulation of 1.4 million sessions with random delays and silences: the close came at most 4.00 seconds after the end, and rule 5 adds 1.
+
+**How many missed answers close everybody: two, not one.** One missed answer can be a single dropped connection, and there is time for a second try,
+which has at least three quarters of a second. There is no time for a third: it would end after the 4 seconds, and the promise of 5 would be broken.
 
 **Why not Postgres's notices** (`LISTEN`/`NOTIFY`), which this spec used before its review. A listening connection can hang without a sign,
 so it would need a question every 2 seconds anyway. That question alone keeps the 5 seconds, with no trigger, no second way to fail and no
@@ -199,6 +209,9 @@ it (source [5]). The signed `state` cookie and the client secret remain. An atta
 
 - **7 days** from the last renewal. It is renewed at most once a day, when a page is opened. A page's own drawing cannot set a cookie, so a small
   script on `/` calls `/session/renew`.
+- **Only `/session/renew` renews.** Every other read of a session passes the library's `disableRefresh: true`; all of them go through one function. Else
+  drawing `/` renews the row, `/session/renew` finds nothing to do and sends no cookie, and the browser drops its cookie after 7 days in spite of daily
+  use (tried, both ways).
 - **90 days at the latest**, however often it is renewed. The library has no such setting. A trigger in Postgres, a rule run at each change of a
   row, holds `expires_at` to at most 90 days after `created_at`, and keeps `created_at` as it was. No version of the library can go round it.
 - Tried: a session renewed on day 88 got 2 days and not 7. When it ends, the look closes its WebSockets, and the page goes to `/sign-in`.
@@ -211,8 +224,26 @@ it (source [5]). The signed `state` cookie and the client secret remain. An atta
 - **"Sign out everywhere" ends every session the account has at that moment.** It does not stop a sign-in that is under way in another browser: that
   one ends as a new session. Whoever finishes it is signed in to that Discord account and could begin again a second later, so refusing it would
   protect nothing. The page says beside the button: "This ends every sign-in of this account that is open now."
-- After signing out, pressing "Sign in" returns with the same Discord account, mostly with no question: the library sends `prompt=none`, and
-  Discord then skips its page for a player who has allowed the application before [18]. To use another account, a player changes it at Discord first.
+- After signing out, pressing "Sign in" returns with the same Discord account, with no question: `prompt=none` makes Discord skip its page for a
+  player who has allowed the application before [18]. To use another account, a player changes it at Discord first.
+
+**Discord's page: `prompt=none` stays**, which is what the library sends by itself.
+
+- **What Discord documents** [18]: `prompt` "controls how the authorization flow handles existing authorizations". For a player who has allowed the
+  application, `none` skips the page and `consent` asks again.
+- **What it does not say**: what `none` does for a player who has never allowed it, and which word comes back when a player cancels.
+- `consent` is the only other documented value, and would ask every player at every sign-in. So `none` is kept, and a person checks it with a real Discord
+  application before the sign-in is built (plan, "Before building").
+- **If a new player does not get Discord's page**, the change is one line in `server/shared/sign-in.ts`: `prompt: "consent"` in the Discord provider's
+  settings (tried: the library then sends it). Criterion 5 names the value, so it changes with it.
+
+**A sign-in that takes too long makes no session.** The library's requests to Discord have no time limit, so ours is 15 seconds for the whole
+callback. One moment decides, in the hook before a new session:
+
+- If the limit has passed, the page has already said that Discord is not answering. The hook refuses, and no session is made, however late Discord
+  answers (tried).
+- If it has not, the hook stops the limit's timer, and the sign-in goes on to its end. After that only Postgres is asked, and each question has its own
+  limit.
 
 **What a page shows when something fails.** Our callback route turns the library's code into one of ours and drops Discord's own text.
 
@@ -234,7 +265,9 @@ takes that word for its own request only. If a later version stops handing it ov
 
 **While the database is away.**
 
-- Every question to Postgres has a limit of 5 seconds, so no page hangs.
+- Every question to Postgres has a limit of 5 seconds, so no page hangs. The session program's questions have 1 second.
+- **Postgres has the same limit** (`statement_timeout`). With only the program's own, Postgres goes on with a question that nobody waits for: 8 blocked
+  questions were all still there after 8 time-outs, and none with both limits (tried). The migration step has neither, since a migration may be slow.
 - `/` and `/sign-in` are drawn with the sentence of the table and a "Try again" link, and with status 200: a Next.js page cannot choose 503.
   Neither shows a name, and nobody is sent to `/sign-in`, since the player may well be signed in.
 - The `POST` routes send the player back to the page they came from, with the sentence. `/session/renew` and `/health` answer 503.
@@ -255,16 +288,18 @@ before any upgrade:
 1. the path is `/ws`, else 404;
 2. `Origin` equals `LEAFPEEK_ADDRESS`, else 403 (missing and `null` included);
 3. the last good look began at most 4 seconds ago, else 503;
-4. the cookie belongs to a live session of an account that is not being deleted, else 401; 503 when the database does not say.
+4. the cookie belongs to a live session of an account that is not being deleted, else 401; 503 when the database does not say **within 1 second**.
 
-A session that ends between the check and the upgrade is found by the next look, as any other.
+Just before the upgrade the program looks at the clock: when check 4 began more than 1 second ago, or check 3 no longer holds, the answer is 503. A
+session that ends between the check and the upgrade is then found by section 2's rule, whose 4 seconds begin with check 4. (Repeating check 3 alone is
+not enough: looks that never asked about this session can be good all the while. In the simulation such a WebSocket lived for over 8 seconds.)
 
 | Close code | When |
 |---|---|
 | 4401 | the session ended: signed out, expired, or the account is being deleted |
 | 1008 | the client sent a message. Part 4 defines the first ones |
 | 1001 | the server is stopping |
-| 1013 | no good look for 4 seconds (section 2) |
+| 1013 | its session was not confirmed for 4 seconds (section 2) |
 
 - A message may be at most 1 KB until part 4 sets its own size.
 - The check never renews a session, so an open WebSocket alone does not keep a player signed in.
@@ -308,8 +343,9 @@ writes no access log unless asked to.
   are safe as folder names on every system.
 - Sessions and Discord identities go when their account's row goes (`on delete cascade`, tried).
 
-**Migrations.** `migrate.ts` takes a session-level advisory lock, then applies each file not yet in `migrations`, each in a transaction with its own
-row. Postgres frees the lock if the program dies [12]. Two started at once apply each file once (tried). Files are never edited once merged.
+**Migrations.** `migrate.ts` takes a session-level advisory lock, then applies every file not yet in `migrations`, with their rows, **in one transaction
+for all of them**. So a failed update leaves the database exactly as the older version knows it, also when the first of two files worked (tried).
+Postgres frees the lock if the program dies [12]. Two started at once apply each file once (tried). Files are never edited once merged.
 
 **Each program checks the number at its start.** If the database is behind or ahead, it says "The database is at 0, this program expects 1." and ends
 with code 2.
@@ -322,6 +358,7 @@ with code 2.
   sign-in with its own sentence (tried: the hook before a new session refuses with a code, and the library hands that code on).
 - Deleting the `accounts` row removes every row about the player.
 - The check is made at each use of a session, not only at sign-in, so a sign-in at the same moment as the mark gains nothing.
+- Going back to a backup brings back an account that was deleted after it. The parent asks part 10's documents to say so.
 
 ### 9. The container, Compose and the proxy
 
@@ -357,11 +394,16 @@ players who reach a Linux server over IPv6, since the network has only IPv4 (not
 
 ### 10. For an operator: starting, and taking a new version
 
+`server/README.md` holds these steps, ready to copy, until part 10 writes `docs/server.md`. They are for a person who is not a developer.
+
+**Not on the open internet yet.** The steps begin with this warning: "Do not open this server to the internet yet. It has no limit on requests: a stranger
+could fill its database and make it ask Discord so often that Discord refuses it. Use the domain `localhost`, on your own computer." Part 5 takes it out.
+
 **From nothing to signed in**
 
-1. Have a computer with Docker, ports 80 and 443 open to the internet, and a domain that points to it.
+1. Have a computer with Docker. From part 5 on, also a domain that points to it, and ports 80 and 443 open to the internet.
 2. In Discord's developer portal, make an application. Add the redirect `https://<domain>/api/auth/callback/discord`. Copy its id and secret.
-3. Get the repository. Copy `server/.env.example` to `server/.env`.
+3. Get the repository with `git clone`. Copy `server/.env.example` to `server/.env`.
 4. Fill in the domain, the id and the secret, and two outputs of `openssl rand -hex 32`.
 5. Run `docker compose -f server/compose.yaml up -d --build --wait`. It returns when every service is healthy.
 6. **If it says that a container is unhealthy, or ends with an error, run `docker compose -f server/compose.yaml logs server`.** The last lines say
@@ -371,32 +413,68 @@ players who reach a Linux server over IPv6, since the network has only IPv4 (not
 Step 6 is needed because Compose itself says only "container … is unhealthy" (tried: it ends with code 1 after 1 second, and `logs server` shows the
 sentence, also while the container is being started again).
 
-`.env.example` holds these steps as comments until part 10 writes `docs/server.md`. To try it on one computer, the domain is `localhost`: Caddy makes
-its own certificate, and the browser warns once.
+With the domain `localhost`, Caddy makes its own certificate, and the browser warns once.
 
-**How an operator learns of a new version.** The server never asks an outside address by itself. The steps in `.env.example` say:
+**How an operator learns of a new version.** The server never asks an outside address by itself. The steps say:
 
 - On LeafPeek's GitHub page, choose **Watch**, then **Custom**, then **Releases**. GitHub then sends an e-mail for each release [9].
 - Without a GitHub account, follow `https://github.com/brocef/LeafPeek/releases.atom` in any feed reader.
 - A release that fixes a security fault of the server has a title that begins with "Security:".
 - `git describe --tags`, in the repository's folder, says which version is there now.
 
-**How an operator takes it.** In the repository's folder:
+**Taking a new version.** In a terminal on Linux or macOS, in the repository's folder, change the first line to the new version's tag and paste the whole
+block:
 
 ```
-docker compose -f server/compose.yaml exec -T database pg_dump -U leafpeek leafpeek > leafpeek-backup.sql
-git fetch --tags
-git checkout <the new version's tag>
-docker compose -f server/compose.yaml pull --ignore-buildable
-docker compose -f server/compose.yaml build --pull
-docker compose -f server/compose.yaml up -d --wait
+NEW=v1.2.0
+BACKUP=~/leafpeek-backups/$(date +%Y-%m-%d-%H%M%S)_$(git describe --tags --always).sql &&
+mkdir -p -m 700 ~/leafpeek-backups &&
+docker compose -f server/compose.yaml exec -T database pg_dump -U leafpeek leafpeek > "$BACKUP.unfinished" &&
+mv "$BACKUP.unfinished" "$BACKUP" &&
+echo "The backup is $BACKUP" &&
+git fetch --tags &&
+git checkout -q "$NEW" &&
+docker compose -f server/compose.yaml pull --ignore-buildable &&
+docker compose -f server/compose.yaml build --pull &&
+docker compose -f server/compose.yaml up -d --wait &&
+echo "DONE: the server is now $NEW" ||
+echo "STOPPED: if a line above says 'The backup is', go back with the next block. If none does, nothing was changed."
 ```
 
-- Migrations run by themselves. Players stay signed in; open pages connect again.
-- Going back to an older version needs the backup, because an older program refuses a newer database (section 8).
-- The backup holds Discord ids and names, so it is kept as carefully as the server, outside the repository.
-- **Once a month, run the last three commands even with no new version.** The images are named by version and not by fingerprint, and their makers
-  build the same version again with fixes to the system under it. The Node image named here was built again 12 days after that Node version.
+- `&&` runs a line only when the one before it worked, so nothing runs after a failure, and the last line says which of the two it was.
+- The backup is a file with a date of its own, outside the repository, and its name ends in the version it belongs to. A half-written one keeps the
+  ending `.unfinished`. No run writes over an older backup.
+- Players stay signed in; open pages connect again.
+
+**Going back.** Change the first line to the file that the update named, and paste the whole block:
+
+```
+BACKUP=~/leafpeek-backups/2026-12-22-140812_v1.1.0.sql
+test -s "$BACKUP" &&
+OLD=$(basename "$BACKUP" .sql) &&
+git checkout -q "${OLD#*_}" &&
+docker compose -f server/compose.yaml build &&
+docker compose -f server/compose.yaml stop server &&
+docker compose -f server/compose.yaml up -d --wait database &&
+docker compose -f server/compose.yaml exec -T database psql -U leafpeek -d leafpeek -q -1 -v ON_ERROR_STOP=1 -c "drop schema public cascade; create schema public" -f - -c "delete from public.sign_in_sessions" < "$BACKUP" &&
+docker compose -f server/compose.yaml up -d --wait &&
+echo "DONE: the server is ${OLD#*_} again" ||
+echo "STOPPED: nothing after the failed line was run. Check the file's name in the first line and paste the block again."
+```
+
+- It serves both cases: an update that stopped, and one that worked and is not wanted. What was stored after the backup is lost.
+- The database is put back in one transaction (`-1`): if the file is damaged, the data stays as it was.
+- **Everybody signs in again.** Else a session that was signed out after the backup would be good again.
+- After an update that stopped, go back first and only then try again. Else the next backup would carry the new version's name.
+
+Tried on 2026-12-22, with these blocks but shorter last sentences, in `bash` and `zsh`, on Postgres 18.7 in containers, with a small made-up server and
+made-up tables: an update that works; one whose second of two migrations fails; going back after each; a file that is missing; a damaged file; a backup
+that fails. Each ended as written here.
+
+- The backups hold Discord ids and names, so they are kept as carefully as the server, and deleted after 30 days, as the parent advises.
+- **Once a month, run the update block even with no new version**, with the version that is there now. The images are named by version and not by
+  fingerprint, and their makers build the same version again with fixes to the system under it. The Node image named here was built again 12 days after
+  that Node version.
 
 **How we notice a fault in what we use.** GitHub's alerts alone are not enough:
 
@@ -498,14 +576,15 @@ criterion. No test waits for a fixed time.
    `__Host-leafpeek.session_token`; every cookie in every answer of every route begins with `__Host-leafpeek.`, has `Path=/`, `HttpOnly`, `Secure` and
    `SameSite=Lax`, and has no `Domain`. In criterion 3, Chrome's own list of cookies holds the same name.
 5. [database; parent 12] The address the browser is sent to has `scope=identify` and nothing more, also when the request's body and query ask for `email`
-   or carry another return address.
+   or carry another return address. It has `prompt=none`.
 6. [database] After a sign-in, a search of every column of every table finds the Discord id, the name and the picture's address, and finds none of: the
    access token, the refresh token, the browser's name, the client's address. Writing a value in any of those columns by hand is refused.
 7. [database] A second sign-in with a new Discord name changes the name and makes no second account.
 8. [database] Each failure in section 5's table makes no session and gives its own sentence on the page. The made-up Discord answers with
    `access_denied`, `invalid_grant`, `invalid_client` (with 400 and with 401), 500, HTML in place of JSON, and nothing at all (the test sets a shorter
    limit). `state` is used twice, is missing, and comes with another browser's cookie. The page shows none of Discord's own text, and
-   `/sign-in?problem=<script>` shows only the last sentence.
+   `/sign-in?problem=<script>` shows only the last sentence. **A late answer**: the made-up Discord holds its answer until the page has said that Discord is
+   not answering, and then gives a good one. The log says that the sign-in was refused as too late, and there is no session row.
 9. [database] After `invalid_client`, the log has section 7's sentence and neither the id nor the secret.
 10. [database] `POST` to `/sign-in/start`, `/sign-out`, `/sign-out/everywhere` and `/session/renew` with another site's `Origin`, with `null` and with none is
     answered 403 and changes nothing. A `GET` of each is answered 405.
@@ -514,14 +593,16 @@ criterion. No test waits for a fixed time.
 12. [database] Every page and route answers with `Cache-Control` holding `no-store`, signed in and not, on success, redirect and failure. Every page has the
     other three headers of section 4.
 13. [database] A session made 88 days ago and renewed now expires 90 days after it was made; one made 91 days ago is signed out. Setting `expires_at` or
-    `created_at` by hand to a later time does not go past the 90 days.
+    `created_at` by hand to a later time does not go past the 90 days. **Daily use**: with a session due for renewal, `GET /` and `GET /sign-in` leave its row as
+    it was; `/session/renew` then moves `expires_at` to 7 days from now and sends the cookie again with 7 days.
 14. [database] A sign-in is started in browser B; the account signs out everywhere from browser A; B's callback then arrives. A's session and every older
     one are gone, and B's new one works.
 15. [database] With the sessions table out of reach, `/sign-out` keeps the cookie, says that the player is still signed in, and the session still works
     once the table is back.
 16. [database] With Postgres stopped, and with Postgres that takes connections and never answers: `/` and `/sign-in` show the database sentence within
     10 seconds and no name; `/session/renew` and `/health` answer 503; the output holds no stack of an error. When Postgres is back, the same cookie shows the
-    name with no restart.
+    name with no restart. With the sessions table locked, eight requests for `/` show the sentence, and then no question of theirs is left running in
+    Postgres (`pg_stat_activity`).
 
 **The WebSocket**
 
@@ -533,9 +614,12 @@ criterion. No test waits for a fixed time.
 19. [database; parent 11] When a session's `expires_at` is moved into the past, its WebSocket is closed with 4401 within 5 seconds. One whose session was
     renewed stays open.
 20. [database] A session that ends between the check and the upgrade (a test holds the request there) ends with a closed WebSocket within 5 seconds.
+    When the check's answer is held for longer than 1 second, the request gets 503, though the session is good.
+    **A WebSocket that opens while a look is waiting for its answer** (a test holds the answer) is still open after that answer and after the next look.
 21. [database] **A database that goes silent.** The session program reaches Postgres through a stand-in that the test tells to stop passing bytes, with every
     connection left open. A session's row is then deleted. Its WebSocket and every other are closed with 1013 within 5 seconds of the deletion, and a new
-    one gets 503. When the bytes pass again, a good session's WebSocket opens, with no restart.
+    one gets 503. When the bytes pass again, a good session's WebSocket opens, with no restart. **One missed answer**: the stand-in swallows the answer to one
+    look and passes everything after it; no WebSocket is closed, and the next look is good.
 22. [database] **A look that fails.** The test renames the sessions table, so that the question is answered with an error. The same as criterion 21, with
     the same times.
 23. [database] A client that never confirms a close is cut 1 second after it (the test allows half a second more).
@@ -546,8 +630,9 @@ criterion. No test waits for a fixed time.
 25. [plain for the rules, database for the programs] For each rule of section 3's table, each program and the migration step end with code 2, name the
     setting, do not print a secret's value, and answer no request. The same for a variable beginning with `BETTER_AUTH_`. `https://Play.Example`, a slash at
     the end and `:443` are each refused with the corrected address in the sentence.
-26. [database; parent 13] Two migration steps started at once on an empty database apply each file once. A file that fails leaves neither its changes nor
-    its row. Each program, started on a database one number behind and one ahead, ends with code 2 and the sentence of section 8, and never answers.
+26. [database; parent 13] Two migration steps started at once on an empty database apply each file once. When the first of two new files works and the second
+    fails, neither has left a change or a row. Each program, started on a database one number behind and one ahead, ends with code 2 and the sentence
+    of section 8, and never answers.
 27. [database] Setting `deleting_since` does what section 8 says. Deleting the account's row leaves no row that holds its id or Discord id.
 28. [database] With a sign-in, a refused one, a sign-out and a database error at each route (a table renamed by the test), the output of both programs
     holds none of: the cookie's value, the token, `state`, `code`, a secret, the Discord id, the name. Neither does the log of the Postgres the tests
@@ -559,7 +644,8 @@ criterion. No test waits for a fixed time.
 30. [container; parent 14] With a filled `.env` and the domain `localhost`, section 10's command ends with code 0; `https://localhost/` leads to the sign-in
     page; `/ws` with a wrong `Origin` is refused with 403 through the proxy; the image has `NEXT_TELEMETRY_DISABLED=1`; only ports 80 and 443 are published.
 31. [container] With an empty secret, no container starts. With a Discord id of letters, the command ends with a code other than 0, and `docker compose
-    logs server` holds the sentence for `DISCORD_CLIENT_ID`. `.env.example` holds both commands exactly as section 10 has them.
+    logs server` holds the sentence for `DISCORD_CLIENT_ID`. `server/README.md` holds both commands exactly as section 10 has them, and its warning about the
+    internet stands before the first step.
 32. [container; parent 15] In the server's container, a process of the user `nobody` with an empty environment cannot read the environment of any of the
     server's processes, cannot use Postgres without the password, and ends no session by any request to ports 3000 and 3001. The session stays signed in.
 33. [container] A request with its own `X-Forwarded-For`, `Forwarded` and `X-Real-IP` reaches the server with only Caddy's `X-Forwarded-For`, from the proxy's
@@ -567,12 +653,19 @@ criterion. No test waits for a fixed time.
     Playwright nor `sharp`.
 34. [container] When either program is ended, the container ends and is started again. `docker compose stop` ends within 10 seconds, and open WebSockets
     get 1001.
-35. [container] Section 10's commands for a new version, without the two Git ones, run on a server with a signed-in player: they end with code 0, the backup
-    file holds the account, and the player is still signed in.
+35. [container] Section 10's two blocks, taken out of `server/README.md` and changed only in their first line, are run in a clone made for the test, with
+    a home folder of its own and a player who is signed in:
+    - to a version with one more migration: the end is DONE, the backup holds the account, and the player is still signed in;
+    - to a version whose second of two new migrations fails: the end is STOPPED and the database is at its old number. Going back ends with DONE, the old
+      version answers, the account is there, and the player must sign in again;
+    - going back from the version that worked: the same, and the new version's table is gone;
+    - with the database stopped, the update ends with STOPPED, the version is unchanged, and the earlier backups are byte for byte as they were;
+    - with a damaged backup, going back ends with STOPPED and the accounts are still there.
 
 **By a person**
 
 36. The owner signs in with the real Discord (QA plan, scenario 1). No test can show that Discord's own page asks for nothing but the name and picture.
+    Before step 6 of the plan, a real Discord application has shown what a new player sees with `prompt=none`, and the answer is written in section 5.
 37. The owner agrees to the table of packages and images before the merge.
 
 ## Risks
@@ -580,10 +673,11 @@ criterion. No test waits for a fixed time.
 - **Better Auth needs steady updates**, and only its newest version is supported. Section 10 says how we notice and how an operator takes one. An operator
   who does neither runs old sign-in code; nothing in the server can prevent that. What is closed off in section 4 lowers how many faults matter.
 - **An update could store more, or open more.** Criteria 4, 6, 8, 11, 13 and 28 are written to fail then, and versions are pinned.
-- **There is no limit on requests before part 5.** Many requests cost database work, and Discord may refuse a server that asks too often. The server
-  should not be public before part 5; `.env.example` says so.
-- **A database that is away for over 4 seconds closes every WebSocket.** The pages connect again by themselves. From part 4 on, a share must outlive
-  this; the parent's 60-second grace does.
+- **There is no limit on requests before part 5.** A stranger can add rows of attempts and cause requests to Discord without end, and Discord may refuse a
+  server that asks too often. The server should not be public before part 5; the operator's steps begin by saying so (section 10).
+- **A database that is silent for about 2 seconds at a bad moment closes every WebSocket**, because two looks then miss their answer. Nobody is signed
+  out, and the pages connect again by themselves. From part 4 on, a share must outlive this; the parent's 60-second grace does.
+- **Going back loses what was stored after the backup**, and signs everybody out (section 10).
 - **Changing `LEAFPEEK_SECRET` signs everyone out**, and is the right thing to do if it leaks. `.env.example` says so.
 - **A database password that is changed only in `.env`** does not change it in an existing database, and the server cannot connect.
   `.env.example` says so.
@@ -599,15 +693,15 @@ Changes to the parent's design, each the smallest that works:
    from `server/test/`. So the real Discord settings are what is tested, and the shipped server has no switch that could be left on.
 2. **The channel is Postgres**, read every 2 seconds rather than announced by `LISTEN`/`NOTIFY`. The parent's criterion 15 is therefore checked as
    criterion 32: no password, no channel.
-3. **`npm test` does not build the server**, which the parent's criterion 8 asks for. `npm run test:server` and `npm run check:next` do (the review's
-   eighth fix).
+3. **`npm test` does not build the server.** `npm run test:server` and `npm run check:next` do (the first review's eighth fix). The parent's criterion 8
+   asked for the build, and was changed on 2026-12-22 to say this.
 4. **Python, LeafPeek and the pool are not in the image yet.** Nothing in part 2 runs them. Part 3 adds them with the launcher.
 5. **The proxy's address is fixed, but no setting names it yet.** Only part 5 reads it.
 6. **Sign out everywhere** has a button here, since the parent's criterion 11 needs it.
 7. **The picture's address is stored** as the parent says, though no page of part 2 shows it.
 
-Believed, and not tried: that Discord shows its page to a player who has never allowed the application, although the library sends `prompt=none`. Its
-documents speak only of players who have [18]. QA scenario 1 shows it.
+Not known: whether Discord shows its page to a player who has never allowed the application when `prompt=none` is sent. Its documents speak only of
+players who have [18]. The check by hand in the plan's "Before building" answers it before any sign-in code is written.
 
 ## Choices for the owner
 
@@ -625,7 +719,8 @@ To be posted as the item's `QA plan` comment.
 For the project owner. Scenario 1 needs a Discord account and an application made in Discord's developer portal with the redirect
 `https://localhost/api/auth/callback/discord`; Docker; and Chrome.
 
-1. **Sign in** (new). Fill in `server/.env` with the domain `localhost`, start the server as section 10 says, open `https://localhost/` and accept the
+1. **Sign in** (new). If you allowed this application before (the check with the link did), remove it in Discord's settings under "Authorized Apps". Fill in
+   `server/.env` with the domain `localhost`, start the server as `server/README.md` says, open `https://localhost/` and accept the
    browser's warning. Press "Sign in with Discord". Expected: Discord shows its page, which does not ask for your e-mail
    address, your servers or anything else beyond who you are. Afterwards the page says "Signed in as" and your Discord name.
 2. **Sign out** (new). Open the page in a second tab and press "Sign out" in the first. Expected: both tabs show the sign-in page within 5 seconds.
@@ -637,7 +732,8 @@ For the project owner. Scenario 1 needs a Discord account and an application mad
 6. **A forgotten secret** (new). Empty `LEAFPEEK_SECRET` in `.env` and start again. Expected: it does not start, and says which setting is missing.
 7. **Unchanged.** `leafpeek run` shows its page as before.
 
-Not tested by hand: refused WebSockets, forged requests, expiry, a database that is away, logs (automated); a real domain and certificate (part 10);
+Not tested by hand: refused WebSockets, forged requests, expiry, a database that is away, logs, taking a new version and going back (automated); a
+real domain and certificate (part 10);
 sharing, which does not exist yet; how the pages look (the server's pages item).
 
 ## Sources

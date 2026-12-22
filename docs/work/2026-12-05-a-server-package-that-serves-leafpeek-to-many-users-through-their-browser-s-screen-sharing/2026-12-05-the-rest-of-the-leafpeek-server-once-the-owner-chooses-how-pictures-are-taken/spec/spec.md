@@ -842,8 +842,10 @@ Each is checked as written, by a test unless a person is named. The part that me
 
 **The skeleton** [part 2]
 
-8. `npm test` at the root builds and tests `server/` with the other workspaces; `web/next-check` is gone and `npm run
-   check:next` builds the server.
+8. `npm test` at the root runs the server's plain tests and its type check with the other workspaces; `npm run test:server`
+   builds the server and runs its database and browser tests, and passes before each merge that touches `server/` or its
+   packages; `web/next-check` is gone and `npm run check:next` builds the server. (Changed on 2026-12-22 by part 2's second
+   spec review: `npm test` stays quick and needs only Node.)
 9. A Playwright test signs in through a test sign-in provider that only the test configuration turns on (never in
    `.env.example`), sees the account's name, signs out, and is signed out on a second tab too.
 10. A WebSocket opening request without a sign-in, with an expired one, or with an `Origin` of another site is refused
