@@ -245,14 +245,15 @@ class Analyzer:
         judged = [(row, place) for row, place, _, _ in merged]
         counts = [0, 0]
         for row, place in judged:
-            label = None
-            if deals and (found := self._label(row, place, seller, given["lookback_days"], good, bad, area, state)) is not None:
-                label, p = found
-                yield label
+            if row is None or not place or row.sold:
+                continue
+            market = self._market(row, seller, given["lookback_days"])
+            p = prices.percent(row.each, market.price) if deals and market is not None else None
+            shown, drawn = self._beside_row(place, p, self._own_words(row) if own_prices else (), good, bad, area, state)
+            yield from drawn
+            if shown:
                 counts[0] += p < 0 and p <= good
                 counts[1] += p > 0 and p >= bad
-            if own_prices and (mine := self._own_label(row, place, label, area, state)) is not None:
-                yield mine
         if not deals:
             yield Row(f"{seller}'s shop", colour=GREEN)
             return
@@ -331,44 +332,44 @@ class Analyzer:
             return visit.seller
         return None
 
-    def _label(self, row: ShopRow | None, place: Any, seller: str, days: int, good: int, bad: int, area: Area, state: State) -> tuple[Text, int] | None:
-        """The label beside a row, and its percent: in the chat box, level with the row, when it fits inside the window's area."""
-        if row is None or not place or row.sold or row.category == "Equip":  # an equip's price depends on its stats, which are not read
+    def _market(self, row: ShopRow, seller: str, days: int) -> prices.Usual | None:
+        """The market value a row is judged against. None for equipment, whose price depends on its stats, which a row does not show, and
+        for a name of different items, since it can be the other item's."""
+        if row.category == "Equip" or equipment.shared(row.name) == equipment.DIFFERENT:
             return None
-        if (market := self.usual(row.name, seller, days)) is None or equipment.shared(row.name) == equipment.DIFFERENT:
-            return None
-        p = prices.percent(row.each, market.price)
-        text = f"{p:+d}%" if p else "0%"
-        left, top, size = self._beside(place, area, state)
-        if not self._fits(text, left, top, size, area, percent=True):
-            return None
-        return Text(left, top, text, deal_colour(p, good, bad), size, background=WHITE), p
+        return self.usual(row.name, seller, days)
 
-    def _own_label(self, row: ShopRow | None, place: Any, label: Text | None, area: Area, state: State) -> Text | None:
-        """The last price the player listed the row's item for, after the row's percent (`label`) or in its place: the fullest words
-        that fit inside the window's area. None for equipment, and for a name of different items, which may not be the player's."""
-        if row is None or not place or row.sold or row.category == "Equip" or equipment.shared(row.name) == equipment.DIFFERENT:
-            return None
-        if (last := self.own_last(row.name)) is None or last.low is None:
-            return None
-        left, top, size = self._beside(place, area, state)
-        if label is not None:
-            left += (wide(label.text, True) + GAP) * size
-        for words in prices.own_words(last, self.clock(), row.per_bundle > 1):
-            if self._fits(words, left, top, size, area):
-                return Text(left, top, words, OWN_TEXT, size, background=OWN_BACKING)
-        return None
+    def _own_words(self, row: ShopRow) -> tuple[str, ...]:
+        """The last price the player listed the row's item for, the fullest words first. None for equipment, and for a name of
+        different items, which may not be the player's."""
+        if row.category == "Equip" or equipment.shared(row.name) == equipment.DIFFERENT:
+            return ()
+        last = self.own_last(row.name)
+        return () if last is None or last.low is None else prices.own_words(last, self.clock(), row.per_bundle > 1)
 
     @staticmethod
-    def _beside(place: Any, area: Area, state: State) -> tuple[float, float, float]:
-        """Where a label beside a row begins, in the chat box and level with the row: its left, its top and its letters' size."""
+    def _beside_row(place: Any, percent: int | None, own: tuple[str, ...], good: int, bad: int, area: Area, state: State) -> tuple[bool, list[Text]]:
+        """The labels beside a row, in the chat box and level with the row, and whether the percent is among them. Each other text takes
+        the fullest of its words that fits inside the window's area."""
         x, y, width, height = place
         size = 10 * area.scale * state.text_size
-        return area.x + (x + width + CHAT) * area.scale, area.y + (y + height / 2) * area.scale - LETTER * size, size
+        left, middle = area.x + (x + width + CHAT) * area.scale, area.y + (y + height / 2) * area.scale
+        drawn: list[Text] = []
 
-    @staticmethod
-    def _fits(text: str, left: float, top: float, size: float, area: Area, percent: bool = False) -> bool:
-        return left + wide(text, percent) * size <= area.x + area.width and top + TALL * size <= area.y + area.height
+        def add(words: tuple[str, ...], top: float, colour: str, backing: str, is_percent: bool = False) -> bool:
+            nonlocal left
+            for text in words:
+                right = left + wide(text, is_percent) * size
+                if right <= area.x + area.width and top + TALL * size <= area.y + area.height:
+                    drawn.append(Text(left, top, text, colour, size, background=backing))
+                    left = right + GAP * size
+                    return True
+            return False
+
+        top = middle - LETTER * size
+        shown = percent is not None and add((f"{percent:+d}%" if percent else "0%",), top, deal_colour(percent, good, bad), WHITE, True)
+        add(own, top, OWN_TEXT, OWN_BACKING)
+        return shown, drawn
 
     def clicked(self, id: str) -> None:
         if id.startswith(SEARCH):

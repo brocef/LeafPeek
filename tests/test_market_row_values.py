@@ -5,12 +5,13 @@ Every seller and title here is invented, never a real player's."""
 from __future__ import annotations
 
 import sys
+from dataclasses import replace
 
 import pytest
 
 from leafpeek.host.overlay_layout import Sizes, game_shapes
 from leafpeek.host.ui_parts import check_shape, read_shape
-from leafpeek.plugin import Area, Text, shape_message
+from leafpeek.plugin import Area, Text, Value, shape_message
 from leafpeek.plugins.market_analyzer import main, prices
 from test_market_analyzer import Game, listed, row, shop
 
@@ -105,3 +106,28 @@ def test_the_own_price_begins_right_of_the_percent_s_box():
     game = game_with(row("Opal", 1050))
     percent, own = labels(game.show(shop(placed(row("Opal", 880)), "Seller D"), settings={"show_values": False}))
     assert percent.text == "-12%" and own.x >= percent.x + main.wide("-12%", True) * 10
+
+
+def drawn_at(game, *rows, text_size=1.0, seller="Seller D", player=None, descriptions=None, **settings):
+    """What one picture of a shop with these rows draws, at a text size of the player's. `descriptions` is (area, descriptions)."""
+    state = replace(game.state(shop(placed(*rows), seller), player=player), text_size=text_size)
+    if descriptions is not None:
+        area, found = descriptions
+        state = replace(state, values={**state.values, "descriptions": Value(found, game.now, True)}, areas={**state.areas, "descriptions": area})
+    return list(game.analyzer.rows(state, settings))
+
+
+def told(drawn):
+    return [d.text for d in labels(drawn)]
+
+
+@pytest.mark.parametrize("text_size, name, expected", [
+    (1, "Opal", [("-12%", 339, 218), ("yours 1,050", 385.2, 218)]), (1, "Garnet", [("-12%", 339, 258)]), (1, "Topaz", [("yours 77", 339, 298)]),
+    (1, "Ruby", []), (2.5, "Opal", [("-12%", 339, 209)]), (2.5, "Garnet", [("-12%", 339, 249)]), (2.5, "Topaz", [("yours 77", 339, 289)]), (2.5, "Ruby", [])])
+def test_where_the_percent_and_the_own_price_stand_without_the_values(text_size, name, expected):
+    """A percent and an own price, each alone, and neither."""
+    game = game_with(row("Opal", 1050), row("Topaz", 77), prices_of=(("Opal", 1000), ("Garnet", 1000)))
+    names = ["Opal", "Garnet", "Topaz", "Ruby"]
+    drawn = labels(drawn_at(game, *(row(n, 880) for n in names), text_size=text_size, show_values=False))
+    here = [d for d in drawn if (d.y - 200) // 40 == names.index(name)]
+    assert [(d.text, d.x, d.y, d.size) for d in here] == [(text, pytest.approx(x), pytest.approx(y), 10 * text_size) for text, x, y in expected]
