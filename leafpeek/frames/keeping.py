@@ -21,9 +21,12 @@ from leafpeek.frames import recording
 
 log = logging.getLogger("leafpeek")
 BOUND = 10  # at most this many captures, or debug pictures, are deleted in one application of a limit
-# The notes of every capture the overlay's Capture button saves. Only captures with exactly these notes are counted, so changing
-# this text stops the captures saved before the change from being counted: they would then be kept for ever.
+# The notes of the captures a player asks for: with the overlay's Capture button, and with Capture on the web page. Only captures with
+# exactly one of these notes are counted, so changing a text stops the captures saved before the change from being counted: they would
+# then be kept for ever.
 CAPTURE_NOTE = "saved with the overlay's Capture button"
+PAGE_CAPTURE_NOTE = "saved with Capture on LeafPeek's web page"
+CAPTURE_NOTES = frozenset({CAPTURE_NOTE, PAGE_CAPTURE_NOTE})
 _COUNTED = re.compile(r"capture-([0-9]{8})-([0-9]{6})(?:-([2-9]|[1-9][0-9]+))?")  # rule 2: a capture's own name, numbered from 2
 _FRAME = "frames/000001.png"
 _captures_lock, _pictures_lock = threading.Lock(), threading.Lock()  # one thread at a time applies each limit, in one process
@@ -158,6 +161,11 @@ def _header(path: Path) -> tuple[dict | None, bool]:
     return entries[0], any(e.get("type") == "frame" for e in entries[1:])
 
 
+def _counted_note(header: dict) -> bool:
+    note = header.get("notes")
+    return isinstance(note, str) and note in CAPTURE_NOTES
+
+
 def _unsorted(header: dict) -> bool:
     return header.get("category") in (None, "")
 
@@ -167,7 +175,7 @@ def _passes(path: Path) -> bool:
     if not _holds_only_its_picture(path):
         return False
     header, framed = _header(path)
-    return header is not None and framed and header.get("notes") == CAPTURE_NOTE and _unsorted(header)
+    return header is not None and framed and _counted_note(header) and _unsorted(header)
 
 
 def counted_captures(folder: Path) -> list[str]:

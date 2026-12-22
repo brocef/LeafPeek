@@ -11,8 +11,11 @@ import pytest
 
 import leafpeek
 import waiting
+from conftest import make_frame
 from leafpeek.engine.inputs import PushInput
-from leafpeek.host import own_controls
+from leafpeek.frames import keeping, recording
+from leafpeek.frames.clips import Clips
+from leafpeek.host import logs, own_controls
 from leafpeek.host.own_controls import OwnControls
 from leafpeek.host.targets import ISSUES, LocalTargets
 
@@ -61,6 +64,33 @@ def opener():
 def controls(host, opener):
     made = OwnControls("leafpeek run", Clock())
     made.attach(host, LocalTargets(host), opener=opener)
+    return made
+
+
+CAPTURE = {"type": "control", "do": "capture", "delay": 0}
+CANCEL = {"type": "control", "do": "cancel_capture"}
+
+
+class FakeClips:
+    """Counts the captures asked of it. `captured` says what the last one did, as `Clips` does."""
+
+    def __init__(self):
+        self.captured, self.notes = ("", -1.0), []
+
+    def capture(self, note):
+        self.notes.append(note)
+        self.captured = ("saved capture-x", 1.0)
+
+
+@pytest.fixture
+def clips():
+    return FakeClips()
+
+
+@pytest.fixture
+def capturing(host, opener, clips):
+    made = OwnControls("leafpeek run", Clock())
+    made.attach(host, LocalTargets(host), clips, opener)
     return made
 
 
@@ -237,3 +267,162 @@ def test_the_opener_is_looked_up_when_it_is_needed(host, monkeypatch):
     made.ask(OPEN_LOG, True)
     made.step()
     assert len(stand_in.opened) == 1
+
+
+# Capture (step 2).
+
+def test_with_captures_the_view_offers_them_and_names_their_folder(capturing, host):
+    seen = capturing.view(True)
+    assert seen["can"] == ["capture", "screenshots", "configure", "logs", "shut_down"]
+    assert seen["captures_in"] == logs.shown(host.folder / "recordings") and seen["capture"] is None
+    elsewhere = capturing.view(False)
+    assert elsewhere["can"] == [] and elsewhere["captures_in"] is None and elsewhere["capture"] is None
+
+
+@pytest.mark.parametrize("delay", [-1, 31, 1.5, 5.0, True, False, "5", None, [5]], ids=repr)
+def test_a_wrong_delay_is_refused(capturing, clips, delay):
+    """Criterion 3."""
+    assert refused(capturing, {**CAPTURE, "delay": delay}) == "Not a message LeafPeek understands."
+    capturing.step()
+    assert clips.notes == [] and capturing.view(True)["capture"] is None
+
+
+@pytest.mark.parametrize("message", [{"type": "control", "do": "capture"}, {**CAPTURE, "to": "/tmp"}, {**CANCEL, "delay": 0}], ids=json.dumps)
+def test_a_capture_with_a_missing_or_an_extra_key_is_refused(capturing, clips, message):
+    assert refused(capturing, message) == "Not a message LeafPeek understands."
+    capturing.step()
+    assert clips.notes == []
+
+
+def test_another_computer_cannot_capture(capturing, clips):
+    for message in (CAPTURE, CANCEL):
+        assert refused(capturing, message, here=False) == own_controls.ELSEWHERE
+    capturing.step()
+    assert clips.notes == []
+
+
+def test_without_captures_none_is_offered(controls):
+    for message in (CAPTURE, CANCEL):
+        assert refused(controls, message) == "This LeafPeek cannot do that."
+
+
+def test_with_no_delay_it_captures_at_the_next_step_with_a_note_of_its_own(capturing, clips):
+    """Criterion 8, and the review's finding 9."""
+    capturing.ask(CAPTURE, True)
+    assert clips.notes == [] and capturing.view(True)["capture"] == {"state": "saving", "text": "saving the picture"}
+    assert refused(capturing, CAPTURE) == "A capture is already under way."
+    capturing.step()
+    capturing.step()
+    assert clips.notes == [keeping.PAGE_CAPTURE_NOTE]
+    assert capturing.view(True)["capture"] == {"state": "saved", "text": "saved capture-x"}
+
+
+def test_a_delay_is_counted_down_and_then_one_capture_is_taken(capturing, clips):
+    """Criterion 8."""
+    capturing.ask({**CAPTURE, "delay": 5}, True)
+    seen = []
+    for _ in range(5):
+        capturing.step()
+        seen.append(capturing.view(True)["capture"])
+        capturing._clock.now += 0.99
+    assert seen == [{"state": "counting", "left": left} for left in (5, 5, 4, 3, 2)] and clips.notes == []
+    assert refused(capturing, {**CAPTURE, "delay": 0}) == "A capture is already under way."
+    assert capturing.view(False)["capture"] is None
+    capturing._clock.now = 1004.99
+    capturing.step()
+    assert clips.notes == [] and capturing.view(True)["capture"] == {"state": "counting", "left": 1}
+    capturing._clock.now = 1005.0
+    capturing.step()
+    capturing.step()
+    assert len(clips.notes) == 1
+
+
+def test_a_waiting_capture_can_be_cancelled(capturing, clips):
+    """Criterion 8."""
+    assert refused(capturing, CANCEL) == "No capture is waiting."
+    capturing.ask({**CAPTURE, "delay": 5}, True)
+    capturing.ask(CANCEL, True)
+    assert capturing.view(True)["capture"] is None
+    capturing._clock.now += 60
+    capturing.step()
+    assert clips.notes == [] and refused(capturing, CANCEL) == "No capture is waiting."
+    capturing.ask(CAPTURE, True)  # another can be asked for at once
+    capturing.step()
+    assert len(clips.notes) == 1
+
+
+def test_a_capture_being_written_refuses_another(capturing, clips):
+    clips.captured = ("saving capture-x", 1.0)  # also one from the overlay's button
+    assert capturing.view(True)["capture"] == {"state": "saving", "text": "saving capture-x"}
+    assert refused(capturing, CAPTURE) == "A capture is already under way."
+
+
+def test_an_error_while_capturing_is_told_and_another_can_be_asked_for(capturing, clips, monkeypatch):
+    def fails(note):
+        raise RuntimeError("no memory")
+
+    monkeypatch.setattr(clips, "capture", fails)
+    capturing.ask(CAPTURE, True)
+    capturing.step()
+    assert capturing.view(True)["told"] == [{"text": own_controls.NOT_CAPTURED, "tone": "warning"}]
+    capturing.ask(CAPTURE, True)
+
+
+def test_no_waiting_capture_is_taken_once_leafpeek_is_ending(capturing, clips):
+    capturing.ask({**CAPTURE, "delay": 5}, True)
+    capturing.ask(SHUT_DOWN, True)
+    assert capturing.view(True)["capture"] is None
+    capturing._clock.now += 60
+    capturing.step()
+    assert clips.notes == []
+
+
+def test_the_captures_folder_is_opened(capturing, host, opener):
+    """Criterion 6, `screenshots`."""
+    capturing.ask({"type": "control", "do": "open", "what": "screenshots", "owner": "core"}, True)
+    capturing.step()
+    assert opener.opened == [LocalTargets(host).where("screenshots", "core")]
+
+
+def test_captures_are_lines_in_the_log(capturing, caplog):
+    """Criterion 12."""
+    caplog.set_level(logging.INFO, "leafpeek")
+    capturing.ask({**CAPTURE, "delay": 5}, True)
+    capturing.ask(CANCEL, True)
+    capturing.ask(CAPTURE, True)
+    assert caplog.messages == ["asked on the web page: capture in 5 seconds", "asked on the web page: cancel the capture",
+                               "asked on the web page: capture"]
+
+
+def test_a_real_capture_is_saved_where_the_page_says(tmp_path, monkeypatch):
+    """Criterion 9: with a real `Clips`, whose pictures here are made by the test and not taken from the screen."""
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "data"))
+    host = leafpeek.Host(PushInput(), tmp_path / "data", local=True)
+    source = PushInput()
+    clips = Clips(source)
+    made = OwnControls("leafpeek run", Clock())
+    made.attach(host, LocalTargets(host), clips, Opener())
+    made.ask(CAPTURE, True)
+    made.step()
+    assert made.view(True)["capture"] == {"state": "failed", "text": "there is no picture of the game to save"}
+    source.submit(make_frame().pixels)
+    clips.next(threading.Event())
+    writing, go, real = threading.Event(), threading.Event(), recording.RecordingWriter.frame
+
+    def frame(self, picture):
+        writing.set()
+        waiting.held(go, 10, "the test let the picture be written")
+        return real(self, picture)
+
+    monkeypatch.setattr(recording.RecordingWriter, "frame", frame)
+    made.ask(CAPTURE, True)
+    made.step()
+    waiting.held(writing, 10, "the capture was being written")
+    assert made.view(True)["capture"]["state"] == "saving"
+    go.set()
+    for thread in clips._capturing:
+        waiting.held(thread, 10, "the capture was written")
+    seen = made.view(True)
+    assert seen["capture"]["state"] == "saved"
+    (saved,) = keeping.counted_captures(tmp_path / "data" / "recordings")
+    assert seen["capture"]["text"] == f"saved {saved}" and seen["captures_in"] == logs.shown(tmp_path / "data" / "recordings")

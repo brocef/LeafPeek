@@ -29,6 +29,14 @@ def _tell(told: Callable[[str, str], object], status: str, text: str) -> None:
         log.exception("the answer \"%s\" (%s) could not be passed on", text, status)
 
 
+def capture_state(told: str) -> str:
+    """Whether what `Clips.captured` told means that a capture is being written ("saving"), was written ("saved") or was not
+    ("failed"); "" for no text. The one place that reads its words, for the overlay's notice and the web page."""
+    if not told:
+        return ""
+    return next((state for state in ("saving", "saved") if told.startswith(f"{state} ")), "failed")
+
+
 class Clips(FrameInput):
     """Another input, whose pictures can be saved after the fact: `save()` writes those of the last `before` seconds and of the next `after` seconds."""
 
@@ -97,9 +105,10 @@ class Clips(FrameInput):
             self._writer = threading.Thread(target=self._write, args=(path, f"saved by itself: {what}", self._queue), name="leafpeek clip")
             self._writer.start()
 
-    def capture(self) -> None:
+    def capture(self, note: str = keeping.CAPTURE_NOTE) -> None:
         """Saves the newest picture as a recording of one frame, `capture-` and the time. The name is taken at once, so that
-        clicks in the same second get names of their own; the picture is written on a thread of its own."""
+        clicks in the same second get names of their own; the picture is written on a thread of its own. `note` says where it was
+        asked for, and is one of `keeping.CAPTURE_NOTES`."""
         now = time.monotonic()
         with self._lock:
             seen = next((s for s in reversed(self._kept) if s.pixels is not None), None)
@@ -112,8 +121,8 @@ class Clips(FrameInput):
                 number += 1
                 name = f"{stem}-{number}"
             try:
-                # keeping.CAPTURE_NOTE: only captures with these notes are counted by the screenshot limit; see there before changing it.
-                writer = RecordingWriter(data.recording_path(name), notes=keeping.CAPTURE_NOTE, start=seen.time)
+                # Only captures with a note of keeping.CAPTURE_NOTES are counted by the screenshot limit; see there before changing one.
+                writer = RecordingWriter(data.recording_path(name), notes=note, start=seen.time)
             except FileExistsError as error:  # something else made it after the check; it is not ours to remove
                 self.captured = (f"{name} could not be written: {error}", now)
                 return

@@ -14,7 +14,7 @@ from leafpeek.engine.inputs import Observation
 from leafpeek.engine.loop import Engine
 from leafpeek.engine.state import Event
 from leafpeek.frames import data, debug, keeping
-from leafpeek.frames.clips import Clips
+from leafpeek.frames.clips import Clips, capture_state
 
 log = logging.getLogger("leafpeek")
 UNREAD = 5  # seconds for which the level must be unreadable; the mouse pointer can rest on it for a while
@@ -112,7 +112,7 @@ class Watcher:
         that failed is `bad`. Empty text when there is nothing to show."""
         told, at = self._clips.captured
         if told and time.monotonic() - at < CAPTURE_SHOWN:  # "saved …" or "saving …", or what went wrong (leafpeek/frames/clips.py)
-            return told, "info" if told.startswith(("saved ", "saving ")) else "bad"
+            return told, "bad" if capture_state(told) == "failed" else "info"
         if self._clips.saving:
             return f"saving {self._clips.saving}", "info"
         return (self._clips.failed, "bad") if self._clips.failed else ("", "info")

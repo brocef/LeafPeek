@@ -15,8 +15,8 @@ from fakes import FakeGame, fake_platform
 from leafpeek.engine.analysis import ReadArea, analyse
 from leafpeek.engine.inputs import LocalCapture, Observation
 from leafpeek.platform.base import CaptureReason
-from leafpeek.frames import data, debug, recording
-from leafpeek.frames.clips import Clips
+from leafpeek.frames import data, debug, keeping, recording
+from leafpeek.frames.clips import Clips, capture_state
 from leafpeek.builtin.status_bar import EXTENSION
 from leafpeek.host import logs
 from leafpeek.host.diagnostics import Failures, Moments
@@ -188,6 +188,21 @@ def test_a_capture_is_a_recording_of_the_newest_picture(clips):
     assert [e["type"] for e in entries] == ["header", "frame"] and "Capture button" in entries[0]["notes"]
     saved_pixels = cv2.imread(str(data.recording_path(name) / entries[1]["file"]))
     assert (saved_pixels == clips.latest.pixels).all() and clips.captured[0] == f"saved {name}"
+
+
+def test_a_capture_s_note_says_where_it_was_asked_for(clips):
+    """The web controls item, review finding 9."""
+    clips.run(1)
+    clips.capture()
+    clips.capture(keeping.PAGE_CAPTURE_NOTE)
+    finish(clips)
+    notes = [next(iter(recording.read_entries(data.recording_path(name))))["notes"] for name in captures()]
+    assert sorted(notes) == sorted([keeping.CAPTURE_NOTE, keeping.PAGE_CAPTURE_NOTE])
+
+
+def test_what_a_capture_told_is_saving_saved_or_failed():
+    assert [capture_state(told) for told in ("", "saving capture-1", "saved capture-1", "capture-1 could not be written: full",
+                                             "there is no picture of the game to save")] == ["", "saving", "saved", "failed", "failed"]
 
 
 def test_captures_in_one_second_have_names_of_their_own(clips, monkeypatch):

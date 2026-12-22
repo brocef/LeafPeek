@@ -535,6 +535,19 @@ def test_the_defaults_come_from_the_settings_declaration():
     assert keeping.default("screenshots_kept") == 1000 and keeping.default("debug_pictures_kept") == 100
 
 
-def test_the_capture_note_is_the_one_clips_writes():
+def test_captures_from_the_page_and_the_overlay_are_counted_together(recordings):
+    """The web controls item, review finding 9: each says where it came from, and the oldest of both go first."""
+    make_capture(recordings, name(1), notes=keeping.PAGE_CAPTURE_NOTE)
+    make_capture(recordings, name(2))
+    make_capture(recordings, name(3), notes=keeping.PAGE_CAPTURE_NOTE)
+    make_capture(recordings, name(4), notes="saved by hand")
+    assert keeping.counted_captures(recordings) == [name(1), name(2), name(3)]
+    assert keeping.captures(recordings, 2) == [name(1)]
+
+
+def test_the_capture_notes_never_change():
+    """A capture saved with an older text would no longer be counted, and so be kept for ever."""
     assert keeping.CAPTURE_NOTE == "saved with the overlay's Capture button"
+    assert keeping.PAGE_CAPTURE_NOTE == "saved with Capture on LeafPeek's web page"
+    assert keeping.CAPTURE_NOTES == {keeping.CAPTURE_NOTE, keeping.PAGE_CAPTURE_NOTE}
     assert os.path.basename(keeping.__file__) == "keeping.py"
