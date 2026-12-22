@@ -40,3 +40,5 @@ recordings/
 node_modules/
 web/next-check/.next/
 web/next-check/next-env.d.ts
+server/.next/
+server/next-env.d.ts

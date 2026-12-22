@@ -5,7 +5,8 @@
   "workspaces": [
     "web/library",
     "web/local-app",
-    "web/next-check"
+    "web/next-check",
+    "server"
   ],
   "engines": {
     "node": "24.x"

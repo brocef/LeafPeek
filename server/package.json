@@ -1,0 +1,28 @@
+{
+  "name": "@leafpeek/server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The LeafPeek server that people run for other players: Next.js pages, a session program, sign-in with Discord, Postgres (docs/design.md, 12.5).",
+  "type": "module",
+  "engines": {
+    "node": ">=24.12 <25"
+  },
+  "dependencies": {
+    "@leafpeek/web": "*",
+    "better-auth": "1.7.31",
+    "next": "16.5.3",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "ws": "8.23.4"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "^24.19.5",
+    "@types/pg": "8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/ws": "8.18.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

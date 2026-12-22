@@ -16,9 +16,10 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 WEB = REPOSITORY / "web"
 LIBRARY = WEB / "library"
 PANELS = LIBRARY / "src" / "read" / "panels.json"
-WORKSPACES = ["web/library", "web/local-app", "web/next-check"]
+WORKSPACES = ["web/library", "web/local-app", "web/next-check", "server"]
 LOCK_FILES = {"package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"}
-IGNORED = ["node_modules/x", "web/library/node_modules/x", "web/library/dist/x", "web/next-check/.next/x", "web/next-check/next-env.d.ts"]
+IGNORED = ["node_modules/x", "web/library/node_modules/x", "web/library/dist/x", "web/next-check/.next/x", "web/next-check/next-env.d.ts",
+           "server/.next/x", "server/next-env.d.ts"]
 EXPORTS = {".", "./styles.css", "./look.css", "./look.json", "./mark.svg"}
 # The panels in the order the Overview lists them (the parent spec's "What is read").
 PANEL_ORDER = ["status_bar", "minimap", "gain_messages", "inventory", "shop", "player_shop", "descriptions"]
