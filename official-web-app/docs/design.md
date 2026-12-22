@@ -77,6 +77,8 @@ Decided by the owner on 2026-12-22.
 | `.env.development`, `.env.production` | yes | what is the same for everybody, and never a secret |
 | `.env.development.local`, `.env.production.local` | no, ignored | this computer's own values and secrets |
 
+- **`.env.example`, also tracked, lists every setting:** what it is for, how to get a value, who uses it and in which file it belongs. It is a list to read; no program
+  reads it, and nobody copies it. The patterns in `settings/` are kept apart from it, so that each shows only what a person must fill in.
 - **development is `npm run dev`, production is Docker.** The environment wins over both files, and the local file over the tracked one.
 - **An empty setting counts as missing.** It never hides a value of the tracked file.
 - **The local files are made from patterns** in `settings/`, by `npm run settings`, `npm run library` or `npm run dev`, and for Docker, where nobody needs Node, by a `cp -n` in

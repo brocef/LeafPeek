@@ -166,4 +166,7 @@ The owner decided it while this was built: settings follow the usual pattern. It
 16. Docker: a missing file or an empty secret makes no container and is named; the README's commands need no option.
 17. A leftover `.env` stops `npm run dev` with a sentence that says where its content belongs.
 
+18. `.env.example` stays, by a later decision of the owner the same day, as a list to read: every setting that the app's code, Compose's files or the scripts read, and no other. Those that
+    programs give each other stand in a part of their own. A test fails when a setting is forgotten there.
+
 How it is built, and why Compose gets its files through `include`, is in `official-web-app/docs/design.md`, "Settings files".

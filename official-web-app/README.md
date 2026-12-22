@@ -176,5 +176,6 @@ are missing; it never touches one that is there.
 
 ## More
 
+- [.env.example](.env.example): every setting, what it is for and where it belongs. A list to read, and not a file to copy.
 - [docs/design.md](docs/design.md): how the app is built, and why.
 - [docs/development.md](docs/development.md): its commands and tests, and how it takes the library.

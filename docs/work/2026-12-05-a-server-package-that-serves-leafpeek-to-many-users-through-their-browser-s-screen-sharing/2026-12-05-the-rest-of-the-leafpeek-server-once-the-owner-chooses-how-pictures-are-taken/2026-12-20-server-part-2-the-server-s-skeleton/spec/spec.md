@@ -72,7 +72,7 @@ official-web-app/
   database/                # migrate.ts and migrations/0001-accounts.sql
   container/               # start.ts, what the container runs; health.ts, what its health check runs
   scripts/                 # build.mjs, `next build` with its telemetry off; dev.ts (section 11)
-  Dockerfile  Dockerfile.dockerignore  compose.yaml  compose.app.yaml  Caddyfile  .env.development  .env.production  settings/
+  Dockerfile  Dockerfile.dockerignore  compose.yaml  compose.app.yaml  Caddyfile  .env.example  .env.development  .env.production  settings/
   README.md                # section 10's steps, until part 10 writes a guide in docs/
   docs/                    # design.md and development.md
   test/                    # plain/, database/, browser/, container/ (section 11)

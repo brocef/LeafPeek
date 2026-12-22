@@ -27,7 +27,7 @@ Everything is tested by programs but the real Chrome, which the spec's QA plan c
 
 ## Added 2026-12-22: the settings files
 
-7. **The files and the command.** `.env.development`, `.env.production`, `settings/env.<environment>.local`, `scripts/settings.ts`, `scripts/dev.ts`, `package.json`; `.env.example` goes.
-   Tests: `test/plain/settings-files.test.ts` (new), `test/browser/dev.test.ts`. [13, 14, 15, 17]
+7. **The files and the command.** `.env.development`, `.env.production`, `settings/env.<environment>.local`, `scripts/settings.ts`, `scripts/dev.ts`, `package.json`; `.env.example` becomes a list to read.
+   Tests: `test/plain/settings-files.test.ts` and `test/plain/example.test.ts` (both new), `test/browser/dev.test.ts`. [13, 14, 15, 17, 18]
 8. **Docker.** `compose.yaml` takes in `compose.app.yaml` (new) with both files; `Dockerfile.dockerignore`. The container tests run in a copy of the repository. [16]
 9. **Documents:** the README, `docs/`, the sentences that name a file, the spec of part 2. Then all tests, those of the container too.

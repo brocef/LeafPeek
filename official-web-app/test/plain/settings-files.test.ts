@@ -27,6 +27,7 @@ describe("in Git", () => {
     expect(names).toEqual({
       "official-web-app/.env.development": ["LEAFPEEK_DATABASE"],
       "official-web-app/.env.production": ["LEAFPEEK_DOMAIN", "LEAFPEEK_NETWORK"],
+      "official-web-app/.env.example": expect.any(Array), // the list of all settings: example.test.ts holds it to having no secret
     });
     const { LEAFPEEK_DATABASE } = parseEnv(readFileSync(join(APP, ".env.development"), "utf8"));
     expect(new URL(LEAFPEEK_DATABASE!)).toMatchObject({ hostname: "localhost", username: "", password: "" });

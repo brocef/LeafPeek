@@ -52,6 +52,8 @@ and no `npm run dev` of your own may run in this folder meanwhile.
 
 - **A new setting** that is the same for everybody goes into the tracked file; one that a person must fill in, or a secret, goes into the pattern in `settings/`, empty.
   `test/plain/settings-files.test.ts` lists the names that the tracked files may hold, and fails for any other.
+- **Each new setting also goes into `.env.example`.** `test/plain/example.test.ts` reads the code, Compose's files and the `Caddyfile`, and fails when the list lacks a setting, names one that
+  nothing reads, or is wrong about the files it stands in.
 - No test opens a settings file of this computer. Those that run `npm run dev` give it a folder of their own.
 
 ## A migration that takes long
