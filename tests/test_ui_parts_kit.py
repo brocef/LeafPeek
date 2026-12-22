@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 import json
+import subprocess
+import sys
 
 import pytest
 
@@ -79,6 +81,27 @@ def test_shapes_and_line_as_before():
 def test_a_wrong_field_raises_where_it_is_made(make):
     with pytest.raises(ValueError):
         make()
+
+
+def test_a_cell_names_its_item():
+    assert Cell("Red Potion", item="Red Potion").message() == {"text": "Red Potion", "item": "Red Potion"}
+    assert Cell(button=Button("Leaf", print), item=4000011).message() == {"button": {"text": "Leaf", "id": "Leaf"}, "item": 4000011}
+    assert "item" not in Cell("Red Potion").message()
+
+
+@pytest.mark.parametrize("make", [
+    lambda: Cell("x", item=True), lambda: Cell("x", item=0), lambda: Cell("x", item=1.5), lambda: Cell(price=5, item=2000000),
+    lambda: Stat("a", Cell("x", item=2000000)), lambda: Pairs([("a", Cell("x", item="Red Potion"))])])
+def test_an_item_is_only_for_a_table_s_cell(make):
+    with pytest.raises(ValueError):
+        make()
+
+
+def test_the_kit_loads_neither_the_icons_nor_opencv():
+    """A plugin's program checks its parts with the host's check, and only the host looks icons up."""
+    code = ("import sys; from leafpeek.plugin import Cell, Table; Table(['A'], [[Cell('x', item='Leaf')]]); "
+            "print([m for m in ('cv2', 'leafpeek.tables.icons') if m in sys.modules])")
+    assert subprocess.run([sys.executable, "-c", code], capture_output=True, encoding="utf-8", timeout=60, check=True).stdout.strip() == "[]"
 
 
 def test_numbers_at_the_bound_are_kept():
