@@ -7,9 +7,10 @@ import contextlib
 import ctypes
 import logging
 
+import numpy as np
 import pytest
 
-from leafpeek.overlay import Box, Button, Dialog, Dot, RoundedBox, Text
+from leafpeek.overlay import Box, Button, Dialog, Dot, Picture, RoundedBox, Text
 from leafpeek.platform.base import GameWindow, Rect, Size
 from leafpeek.platform.win import _own_windows
 from leafpeek.platform.win import controls as mouse
@@ -757,6 +758,24 @@ def test_surfaces_and_dots_go_to_the_drawing_window_and_a_drawn_button_takes_its
     picture, controls = made._drawing.surface.pixels, made._controls.surface.pixels
     assert picture[20, 30, 3] == 255 and picture[100, 100, 3] > 0 and controls[20, 30, 3] == 0
     assert (controls[200:220, 200:240, 3] >= 1).all() and tuple(controls[200, 200]) == (0, 0, 0, 1)  # a clear corner still takes clicks
+
+
+def test_a_picture_goes_to_the_drawing_window_or_its_button_and_is_drawn_again_only_when_it_changed(made):
+    """The item-icons item: an icon in a table's row, and in a row that can be clicked, which is a button."""
+    first, second = np.full((4, 4, 4), 255, np.uint8), np.full((4, 4, 4), 200, np.uint8)
+
+    def show(free, held):
+        before = len(made.calls.named("UpdateLayeredWindowIndirect"))
+        made.show(GAME_WINDOW, [Picture(10, 10, 8, 8, free), Button(200, 200, 40, 20, "", lambda: None, drawn=(Picture(204, 204, 8, 8, held),))])
+        return [c[1] for c in made.calls.named("UpdateLayeredWindowIndirect")[before:]]
+
+    show(first, first)
+    picture, controls = made._drawing.surface.pixels, made._controls.surface.pixels
+    assert tuple(picture[12, 12]) == (255, 255, 255, 255) and tuple(controls[206, 206]) == (255, 255, 255, 255)
+    assert controls[12, 12, 3] == 0 and picture[206, 206, 3] == 0
+    assert show(first.copy(), first) == []  # the same picture again
+    assert show(second, first) == [made.drawing_window]
+    assert show(second, second) == [made.controls_window]
 
 
 class _Glyphs:

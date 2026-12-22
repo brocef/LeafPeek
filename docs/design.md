@@ -2082,6 +2082,9 @@ when no picture is certain, so no display guesses or holds a table of names.
   Asking the page's server for a picture starts no download, since any web site open in the player's browser could ask.
 - **On the web page** every row of a column with items keeps a place of 36 pixels while icons are on, so nothing moves when one arrives. The page sends each
   missing ID at most once a minute, and at once after a lost connection or once icons are turned on again, since the host may have forgotten. A folded section asks for nothing.
+- **On the overlay** the place is 20 interface pixels, growing with the text size, and a row with one is that high. It asks only for icons of rows it draws: not
+  for what is behind a card's "more", or in a folded or hidden card. It takes the pixels from memory. `leafpeek overlay`, whose host is on another computer,
+  has no way to get them yet and shows names alone.
 - **Nothing waits for it.** Views and requests look only in memory. Reading the folder and downloading have threads of their own, no lock is held
   meanwhile, and LeafPeek does not wait for them when it ends.
 - **A stranger's file** is checked before OpenCV sees it: size, check sums, form, and how much it unpacks to. Only a picture that LeafPeek has
@@ -2465,7 +2468,7 @@ several times a second on the program's main thread. The core's own drawing (not
 a plugin that sets one of the others on the overlay's own `Box`, `Line` or `Text` gets an error) can
 also use filled surfaces with two corner radii and a border (`RoundedBox`), dots and rings (`Dot`), thicker, dashed and
 see-through boxes and lines, and text in the system or the fixed-width face at a chosen weight, with or without a backing, centred
-in a line of a given height. A `Button` with `drawn` shapes shows those in place of its own look and still takes the mouse in
+in a line of a given height, and a small picture (`Picture`) whose pixels it is given, for items' icons. A `Button` with `drawn` shapes shows those in place of its own look and still takes the mouse in
 its whole rectangle; a `Dialog` that is not `framed` draws no background of its own. `Overlay.measure(text, size, face=,
 weight=)` gives the width the canvas draws a text at, in pixels of the game's picture, for laying text out. Sizes are in pixels of
 the game's picture, scaled once by the canvas (`base.canvas_scale`), which alone rounds (`docs/look.md`, "Units").

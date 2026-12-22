@@ -160,6 +160,9 @@ off forgets what was asked for. So does a restart of LeafPeek, so send it again 
 **The web library does this.** `App` shows the icons, and a page made from `Parts` alone does with `ItemIconsProvider` around it, given `readView(view).icons` and
 a way to send. Without one, names show alone.
 
+**The overlay of `leafpeek run` does this too,** with the pixels from its own host's memory. `leafpeek overlay`, for a host somewhere else, has only the views, which hold
+no pictures: it shows names alone and asks for nothing.
+
 **On `leafpeek run`'s page** an icon is at `/item-icons/<ID>-<version>.png`, and any other address there is 404. A browser may keep it for good. Requests
 from another web site get 404, and asking for an address never starts a download.
 

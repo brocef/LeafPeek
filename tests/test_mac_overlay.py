@@ -430,3 +430,77 @@ def test_the_pointer_is_read_on_the_screen_from_its_top_left(canvas):
     main_height = AppKit.NSScreen.screens()[0].frame().size.height
     assert found is not None and all(isinstance(v, float) for v in found)
     assert found == pytest.approx((location.x, main_height - location.y), abs=50)  # the real mouse may move between the two reads
+
+
+# LeafPeek's own pictures: items' icons (the item-icons item, criterion 20)
+
+
+def _icon(columns, rows):
+    """An uneven generated picture: every pixel another colour, some half clear and one row wholly clear."""
+    import numpy as np
+
+    across, down = np.meshgrid(np.arange(columns), np.arange(rows))
+    pixels = np.stack([across * 9 % 256, down * 11 % 256, (across + down) * 7 % 256, np.where(across % 5 == 2, 128, 255)], axis=-1).astype(np.uint8)
+    pixels[1] = 0
+    return pixels
+
+
+def _in_memory(shapes, size, scale=1.0):
+    from leafpeek.platform.mac import overlay
+
+    return overlay.sample_picture(shapes, size, scale).astype(int)
+
+
+@pytest.mark.parametrize("scale, side", [(1.0, 20), (1.25, 20), (1.5, 20), (2.0, 20), (1.0, 32), (2.0, 32)])
+def test_a_picture_fills_its_rectangle_the_right_way_up_and_nothing_else(scale, side):
+    import numpy as np
+
+    from leafpeek.overlay import Picture
+
+    icon = Picture(12, 8, side, side, _icon(32, 32))
+    drawn = _in_memory([icon], (100, 90), scale)
+    left, top, across = round(12 * scale), round(8 * scale), round(side * scale)
+    inside = drawn[top:top + across, left:left + across]
+    assert np.abs(inside - icon.at(across, across)).max() <= 2
+    outside = drawn.copy()
+    outside[top:top + across, left:left + across] = 0
+    assert not outside.any()
+
+
+@pytest.mark.parametrize("ground", ["#101820", "#f4f0e0"])
+def test_a_picture_is_laid_over_what_is_beneath_as_windows_lays_it(ground):
+    """A clear pixel leaves the ground as it was, a half-clear one mixes with it, and `opacity` makes the whole fainter."""
+    import numpy as np
+
+    from leafpeek.overlay import Picture, RoundedBox
+
+    under, icon = RoundedBox(0, 0, 60, 60, ground), _icon(32, 32)
+    before = _in_memory([under], (60, 60))
+    for opacity in (1, 0.4):
+        drawn = _in_memory([under, Picture(10, 10, 32, 32, icon, opacity)], (60, 60))[10:42, 10:42]
+        over = Picture(0, 0, 32, 32, icon).at(32, 32) * opacity
+        assert np.abs(drawn - (over + before[10:42, 10:42] * (1 - over[..., 3:] / 255))).max() <= 2
+        assert np.abs(drawn[1] - before[11, 10:42]).max() == 0
+
+
+def test_a_picture_is_drawn_in_a_button_and_on_a_screen_with_two_pixels_a_point():
+    import numpy as np
+
+    from leafpeek.overlay import Picture
+
+    icon = _icon(32, 32)
+    view = ButtonView.alloc().initWithFrame_(((0, 0), (60, 40)))
+    view.button = Button(300, 200, 60, 40, "", lambda: None, drawn=(Picture(310, 204, 16, 16, icon),))
+    bitmap = AppKit.NSBitmapImageRep.alloc().initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel_(
+        None, 120, 80, 8, 4, True, False, AppKit.NSDeviceRGBColorSpace, 0, 0)
+    bitmap.setSize_((60, 40))
+    view.cacheDisplayInRect_toBitmapImageRep_(view.bounds(), bitmap)
+    drawn = np.frombuffer(bytes(bitmap.bitmapData()), np.uint8).reshape(80, bitmap.bytesPerRow())[:, :480].reshape(80, 120, 4)
+    whole = Picture(0, 0, 32, 32, icon).at(32, 32)[..., [2, 1, 0, 3]]  # all 32 pixels, though it is 16 points wide
+    assert np.abs(drawn[8:40, 20:52].astype(int) - whole).max() <= 2
+
+
+def test_a_picture_too_small_to_see_draws_nothing():
+    from leafpeek.overlay import Picture
+
+    assert not _in_memory([Picture(5, 5, 0, 10, _icon(4, 4)), Picture(5, 5, 0.2, 10, _icon(4, 4))], (20, 20)).any()

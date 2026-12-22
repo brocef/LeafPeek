@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from leafpeek import look
-from leafpeek.overlay import Box, Button, Dialog, Dot, Line, RoundedBox, Text
+from leafpeek.overlay import Box, Button, Dialog, Dot, Line, Picture, RoundedBox, Text
 from leafpeek.platform.win import drawing
 
 SIZE = (400, 300)
@@ -614,3 +614,65 @@ def test_a_scroll_area_takes_the_mouse_across_its_rectangle_and_a_button_in_it_k
     card = RoundedBox(10, 40, 200, 150, "#203040", 1, 8, 2)
     assert (controls(card, inside)[..., 3] == alone[..., 3]).all()  # a card without a scroll area takes nothing more
     assert (picture(card, area) == picture(card)).all()  # and the drawing window draws nothing for it
+
+
+# LeafPeek's own pictures: items' icons (the item-icons item, criterion 20)
+
+
+def icon(columns=32, rows=32):
+    """An uneven generated picture: every pixel another colour, some half clear and one row wholly clear."""
+    across, down = np.meshgrid(np.arange(columns), np.arange(rows))
+    pixels = np.stack([across * 9 % 256, down * 11 % 256, (across + down) * 7 % 256, np.where(across % 5 == 2, 128, 255)], axis=-1).astype(np.uint8)
+    pixels[1] = 0
+    return pixels
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.25, 1.5, 2.0])
+@pytest.mark.parametrize("side", [20, 32])
+def test_a_picture_fills_its_rectangle_and_nothing_else(scale, side):
+    shape = Picture(12, 8, side, side, icon())
+    pixels = picture(shape, scale=scale)
+    rect = left, top, right, bottom = [round(v * scale) for v in (12, 8, 12 + side, 8 + side)]
+    assert drawing.bounds(shape, scale, measure) == tuple(rect)
+    assert (pixels[top:bottom, left:right] == shape.at(right - left, bottom - top)).all()
+    pixels[top:bottom, left:right] = 0
+    assert not pixels.any()
+
+
+@pytest.mark.parametrize("ground", ["#101820", "#f4f0e0"])
+def test_a_picture_is_laid_over_what_is_beneath_by_its_opacity(ground):
+    under = RoundedBox(0, 0, 60, 60, ground)
+    for opacity in (1, 0.4):
+        pixels = picture(under, Picture(10, 10, 32, 32, icon(), opacity))[10:42, 10:42].astype(float)
+        over = Picture(0, 0, 32, 32, icon()).at(32, 32) * opacity
+        assert np.abs(pixels - (over + np.array(bgra(ground)) * (1 - over[..., 3:] / 255))).max() <= 1
+        assert (pixels[1] == bgra(ground)).all()  # a clear row leaves the ground as it was
+    faint = picture(Picture(10, 10, 32, 32, icon(), 0.4))
+    assert premultiplied(faint) and faint[10, 10, 3] == round(0.4 * 255)
+
+
+def test_a_picture_in_a_button_is_cut_to_it_and_leaves_no_pixel_without_the_mouse():
+    pixels = controls(Button(100, 100, 40, 20, "", lambda: None, drawn=(Picture(104, 96, 32, 32, icon()),)))
+    assert nothing(pixels[99, 110]) and nothing(pixels[120, 110])
+    assert (pixels[100:120, 100:140, 3] >= 1).all()
+    assert tuple(pixels[100, 104]) == tuple(Picture(0, 0, 32, 32, icon()).at(32, 32)[4, 0])
+
+
+def test_only_the_place_of_a_picture_that_arrived_or_changed_is_drawn_again():
+    ground, first, other = RoundedBox(0, 0, 200, 100, "#203040"), icon(), icon()[::-1].copy()
+    old = [ground, Picture(10, 10, 20, 20, first)]
+    same = lambda a, b: a == b  # noqa: E731
+    assert drawing.changed(old, [ground, Picture(10, 10, 20, 20, first.copy())], 1.5, measure, same) is None
+    new = [ground, Picture(10, 10, 20, 20, other)]
+    area = drawing.changed(old, new, 1.5, measure, same)
+    assert area == (15, 15, 45, 45)
+    again = drawing.picture(new, SIZE, 1.5, measure, coverage, into=picture(*old, scale=1.5), area=area)
+    assert (again == picture(*new, scale=1.5)).all()
+    part = drawing.picture(new, SIZE, 1.5, measure, coverage, into=picture(*new, scale=1.5), area=(20, 17, 31, 40))
+    assert (part == again).all()
+
+
+def test_a_picture_too_small_to_see_draws_nothing():
+    for width in (0, 0.2):
+        shape = Picture(5, 5, width, 10, icon())
+        assert drawing.bounds(shape, 1.0, measure) is None and not picture(shape).any()
