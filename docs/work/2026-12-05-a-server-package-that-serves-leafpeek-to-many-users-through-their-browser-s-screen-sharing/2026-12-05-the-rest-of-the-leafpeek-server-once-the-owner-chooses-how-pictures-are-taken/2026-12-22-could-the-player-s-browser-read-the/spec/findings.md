@@ -92,6 +92,9 @@ Milliseconds to read one picture, **median and 95th percentile**. The Mac's load
 
 One check: with the browser held to background priority on this Mac, about 1.6 to 2 times slower, a player shop took 225 ms and an NPC shop 402. Everything was still read.
 
+**No number here comes from the debugging protocol's slowdown** (`Emulation.setCPUThrottlingRate`). It reaches pages only: in Edge on the Windows PC a worker's speed did not change, and asked directly it refused. Background priority is something else: the
+system itself then gives the whole browser slower cores.
+
 ## 3. The start
 
 | Part of the download, compressed | MB |
@@ -136,6 +139,9 @@ One check: with the browser held to background priority on this Mac, about 1.6 t
 | a canvas followed, second run | 117 ms | 316 ms |
 
 So a browser may give a hidden page less of the processor, and spare one that shares. That is my reading, not proven. A real shared window on Windows decides it: the kit for that is on the branch `browser-reader-kit`.
+
+**One more doubt:** in all these runs the page was attached to the debugging protocol. Edge names an inspected page among those it does not put to sleep. The canvas runs were slowed all the same, so it does not hide everything. The kit's play mode leaves the
+page unattached.
 
 - The page takes the pictures with `MediaStreamTrackProcessor` and hands the stream to the worker, which picks one every half second as they arrive, without a timer.
 - **Ask for 10 pictures a second and take two.** When only two were asked for, 1.5 a second were read.
@@ -290,7 +296,7 @@ Python one is gone every change to a reader would be made twice. It is worth it 
 
 ## 9. Recommendation
 
-**Way A, after one test.** Run the kit with a real share on Windows, best on an ordinary laptop, with the game in front, and look at the pace behind another tab above all. Go on if it reads at least one picture a second at the NPC
+**Way A, after one test.** Let the owner play for 15 minutes with the kit's play mode and a real share on Windows, and look at the pace of the hidden page above all. The PC at hand is a very fast one, so an ordinary laptop still has to follow. Go on if it reads at least one picture a second at the NPC
 shop and two elsewhere, and the game does not stutter. Until then parts 3, 4, 5 and 6b keep waiting.
 
 - **Way A: the browser reads.** The server keeps the site, sign-in and saved data.
