@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Player shops from a browser: read a count whose picture has the pointer''s
   lightest cream beside it, as the game''s own pictures now do'
-stage: implement
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
