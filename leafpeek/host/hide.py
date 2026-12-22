@@ -31,7 +31,10 @@ PACKAGE = Path(leafpeek.__file__).parent
 LONGEST = 2000  # letters read of a text for a view, unless its caller says otherwise
 CUT = " … (cut)"  # stands after a text of which only the start is left
 SHARED = {("usr",), ("usr", "local")}  # Python may be installed here, and so is much else: not called Python's
-SLASHES = r"(?:[\\/]{1,4}|(?:%2F|%5C){1,2})"  # between two parts: of either kind, doubled once or twice by quoting, or as in an address
+SLASHES = r"(?:[\\/]{1,4}|(?:%2F|%5C){1,2})"  # before the first part, of either kind; of more, as quoting doubles them, the last ones are enough
+# Between two parts: any number, since each time a text is quoted a Windows path's are doubled. It gives back what it took (no `++`): a name that
+# begins with a letter in code has backslashes of its own (`D:\\\xc9mile`). A letter stands before it, so the time stays in proportion to the text.
+BETWEEN = r"(?:[\\/]+|(?:%2F|%5C)+)"
 WEB = r"(?:https?|wss?)"
 # What can stand before a path. Not a letter (`HP/MP`, a longer path) or a sign that a path before it goes on, but a program's option (`-I/opt`),
 # and what only looks like a letter or such a sign (AFTER_SIGN): a line break, a tab, a space or an emoji that quoting wrote out (`\n`, `\x1b`, `\u2028`, `%0A`),
@@ -197,10 +200,10 @@ class Hide:
         self._above: set[tuple[str, ...]] = set()  # the folders that hold a known one: their last part is a name too
         for parts in sorted(known, key=lambda parts: (len(parts), sum(map(len, parts))), reverse=True):  # the longest first
             place, name = known[parts]
-            inside = SLASHES.join(map(_written, parts))
+            inside = BETWEEN.join(map(_written, parts))
             self.longest = max(self.longest, MAC_LONGEST + sum(SLASHES_LONGEST + _longest(part) for part in parts))
             if parts[0].endswith(":") and _windows(place):
-                forms = [rf"{LONG})?{parts[0][0]}(?::|%3A){SLASHES}{SLASHES.join(map(_written, parts[1:]))}"]
+                forms = [rf"{LONG})?{parts[0][0]}(?::|%3A){BETWEEN}{BETWEEN.join(map(_written, parts[1:]))}"]
             elif _windows(place):
                 forms = [rf"{LONG}UNC)?{SLASHES}{inside}"]
             else:
@@ -209,7 +212,7 @@ class Hide:
             for home in homes:
                 if len(parts) > len(home) and parts[:len(home)] == home:
                     rest = parts[len(home):]
-                    forms.append(f"~(?:{re.escape(home[-1])})?{SLASHES}{SLASHES.join(map(_written, rest))}")
+                    forms.append(f"~(?:{re.escape(home[-1])})?{BETWEEN}{BETWEEN.join(map(_written, rest))}")
                     self._above.update(("~", *(p.casefold() for p in rest[:n])) for n in range(1, len(rest)))
             patterns.append(f"({'|'.join(forms)})")
             self._names.append(name)
