@@ -195,6 +195,7 @@ class Plugin:
         self._start: list[Callable[[], object]] = []
         self._end: list[Callable[[], object]] = []
         self._draw: Callable[[State], Iterable] = lambda state: []
+        self._web_panel: Callable[[State], Iterable] | None = None
         self._data: Callable[[], Any] = lambda: None
         self._state: State | None = None
         self._actions: dict[str, dict[str, Callable | None]] = {"click": {}, "input": {}, "page": {}}
@@ -218,6 +219,13 @@ class Plugin:
 
     def draw(self, function: Callable[[State], Iterable]) -> Callable:
         self._draw = function
+        return function
+
+    def web_panel(self, function: Callable[[State], Iterable]) -> Callable:
+        """What the function returns, UI parts alone, is what web pages draw for the plugin in place of its panel; the overlay goes on
+        drawing the panel. It is asked right after the draw function, with the same state. Clicks, typing and paging work in it as in the
+        panel, and no id may be in both."""
+        self._web_panel = function
         return function
 
     def data(self, function: Callable[[], Any]) -> Callable:
@@ -247,6 +255,7 @@ class Plugin:
         for function in self._end:  # also when the host has crashed, which closes the input
             _safely(function)
         _errors.flush()
+        _web_errors.flush()
 
     def receive(self, message: Mapping[str, Any]) -> None:
         """Any message of a type it does not know is ignored, so that a newer host can send more."""
@@ -286,7 +295,7 @@ class Plugin:
 
     def drawing(self, state: State) -> dict[str, Any]:
         """The message with everything the plugin shows now."""
-        shapes, panel, actions, data = [], [], {"click": {}, "input": {}, "page": {}}, None
+        shapes, panel, items, actions, data = [], [], [], {"click": {}, "input": {}, "page": {}}, None
         try:
             data = self._data()
             items = list(self._draw(state))
@@ -300,9 +309,25 @@ class Plugin:
                     raise TypeError(f"{type(item).__name__} is neither a part of the panel nor a shape")
         except Exception as error:  # shown, since the plugin's log is easily missed
             _errors.print()
-            shapes, panel = [], [{"parts": [{"text": f"{type(error).__name__}: {error}"}], "colour": "#ff5050"}]
+            shapes, panel, items, actions = [], [_error_row(error)], [], {"click": {}, "input": {}, "page": {}}
+        web = {}
+        if self._web_panel is not None:
+            try:
+                parts = list(self._web_panel(state))
+                for part in parts:
+                    if not isinstance(part, Part):
+                        raise TypeError(f"{type(part).__name__} is not a part of the web panel")
+                both = actions_of([*items, *parts])  # an id in both panels raises here, and the panel keeps its own
+                web, actions = {"web_panel": [part.message() for part in parts]}, both
+            except Exception as error:
+                _web_errors.print()
+                web = {"web_panel": [_error_row(error)]}
         self._actions = actions
-        return {"type": "draw", "shapes": shapes, "panel": panel, "data": data}
+        return {"type": "draw", "shapes": shapes, "panel": panel, **web, "data": data}
+
+
+def _error_row(error: Exception) -> dict[str, Any]:
+    return {"parts": [{"text": f"{type(error).__name__}: {error}"}], "colour": "#ff5050"}
 
 
 class _Errors:
@@ -330,6 +355,7 @@ class _Errors:
 
 
 _errors = _Errors()
+_web_errors = _Errors()  # of its own, so that a draw function and a web panel that both fail are each printed once, not in turn at every drawing
 
 
 def _safely(function: Callable, *given: object) -> None:

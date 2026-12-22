@@ -44,7 +44,7 @@ host.stop()                                      # plugins have 2 seconds to sav
 `view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `notices`, `notice`,
 `settings` (the core's settings and their values, such as `text_size`), `reading`, `values`, `declarations`, `unsaved`, `icons`, and `plugins`. Each
 plugin has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`,
-its `started` and `shown` settings, `settings`, `own_page`, and what the plugin sent: `shapes`, `panel` and `data`
+its `started` and `shown` settings, `settings`, `own_page`, and what the plugin sent: `shapes`, `panel`, `web_panel` and `data`
 (docs/plugins.md).
 
 - `reading` says how reading goes: `{"state", "reason", "per_second"}`. `state` is `waiting` (no picture yet), `reading`
@@ -96,6 +96,13 @@ The host has checked them, and has turned the forms from before UI parts into th
 `mono: true` and `mark: "none"`, its `box` an `outline` and its `text` a `label`, each with a tone where its colour has one,
 or else with its own `colour`. A converted row keeps `colour` only in that case; a typed row never has one.
 
+**`web_panel` is parts for web pages alone**: UI parts like `panel`, checked the same way, or `null` when the plugin sends none.
+
+- A display that gives a plugin a page of its own draws `web_panel` there in place of `panel`, unless it is `null` or missing (an older host
+  has no such key). An empty list is a page with nothing on it.
+- A display with little room, such as an overlay or a card among others, draws `panel`.
+- What is clicked, typed or paged in either is sent alike: no id is in both.
+
 **Reading it.** A display must still read leniently, since a newer host may send what it does not know. In Python,
 `leafpeek.host.ui_parts.read(plugin)` does it for you, and never raises, whatever it is given:
 
@@ -108,6 +115,7 @@ or else with its own `colour`. A converted row keeps `colour` only in that case;
 - a tone it does not know is `neutral`, a mark `auto`, and a strength out of range 3;
 - a row's `wrap` is given only when it is `true`, and left out otherwise. LeafPeek's web panel breaks such a row at the
   page's width (`white-space: pre-wrap`) and draws every other row on one line;
+- `web_panel` is `null` when it is missing or not a list;
 - a value's `item` is given only when it is a whole number from 1 beside a text or a button, and left out otherwise.
 
 A reader in another language passes the same cases: `tests/ui_parts/display.json` (what `read` gives for each view) and
@@ -169,7 +177,7 @@ its views have `item` and `icons: null`. The server then takes the `icons` messa
 `web/index.html` will be removed, and pages will draw each plugin's panel from its UI parts. New plugins should describe
 their UI with UI parts.
 
-`host.page("progression_tracker")` is an HTML file that shows the plugin: its own `web/index.html` if it has one, and otherwise one that shows the panel of any plugin. It raises `OSError` when it cannot find out which. Put it in an iframe with `sandbox="allow-scripts"`, which keeps it away
+`host.page("progression_tracker")` is an HTML file that shows the plugin: its own `web/index.html` if it has one, and otherwise one that shows the panel of any plugin (its `panel`, never its `web_panel`). It raises `OSError` when it cannot find out which. Put it in an iframe with `sandbox="allow-scripts"`, which keeps it away
 from your site's cookies, and exchange these with `postMessage`:
 
 | | |
@@ -324,7 +332,7 @@ Microsoft documents for it.
 ### What a player's logs hide
 
 These do not name the folders LeafPeek knows on the operator's computer: the logs, the view's `notices`, each plugin's `problem` and the texts
-of its `panel`, the `problem` events plugins get, and the `problem` of a `G`.
+of its `panel` and `web_panel`, the `problem` events plugins get, and the `problem` of a `G`.
 
 - **Known folders are written by name**, in a plugin's own lines too: `<folder>` (the player's), `<plugins>`, `<plugins 2>`, … (each
   `--plugins` folder), `leafpeek`, `<python>`, and `~` (the home folder). They are also found inside a web address, encoded up to three times
@@ -347,7 +355,7 @@ Standard error is not changed. It has the versions of Python and the system, bot
 error whole, also why a plugin's page cannot be found or read, for a view or a `G` (once for both, until the reason changes).
 
 **Not hidden:** any other path that a plugin writes in its log or its panel. The plugin library shows an error in a plugin's `draw` in its
-panel, so a path in no known folder shows there too. A plugin's `shapes`, its `data`, the ids in its panel and its own page are not looked
+panel, and one in its `web_panel` function there, so a path in no known folder shows there too. A plugin's `shapes`, its `data`, the ids in its panel and web panel, and its own page are not looked
 through at all.
 
 ## Sharing the game once, for readers that come and go

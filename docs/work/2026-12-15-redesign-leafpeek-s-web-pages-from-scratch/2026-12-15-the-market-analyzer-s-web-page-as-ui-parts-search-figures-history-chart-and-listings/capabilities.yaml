@@ -1,0 +1,10 @@
+new: []
+changed:
+  - leafpeek.capabilities/plugins/market-analyzer
+  - leafpeek.capabilities/apps/displays
+  - leafpeek.capabilities/tools/plugins-web-page
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

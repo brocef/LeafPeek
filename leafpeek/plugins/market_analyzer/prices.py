@@ -18,7 +18,7 @@ from typing import Any
 
 from leafpeek.host.ui_parts import short_price
 from leafpeek.plugins.market_analyzer.store import Store
-from leafpeek.tables import equipment, items, straight
+from leafpeek.tables import equipment, items
 
 DAY = 86_400.0
 WEEK = 7 * DAY
@@ -27,7 +27,6 @@ ENOUGH_SHOPS = 3
 JOKE = 10  # a price below a tenth, or above ten times, the first median is left out
 MOST_POINTS = 150  # of each of listed and sold in the price history
 MOST_LISTINGS = 30
-MOST_MATCHES = 20
 
 
 @dataclass(frozen=True)
@@ -67,6 +66,20 @@ def usual(store: Store, name: str, now: float, leave_out: str | None = None, day
     if len(shops) >= ENOUGH_SHOPS:
         return Usual(middle(shops.values()), f"listed by {len(shops)} shops")
     return None
+
+
+def days(listings: list[dict[str, Any]], now: float) -> list[float]:
+    """The middle price of each of the last 7 days that has one, oldest first, from an item's listings of that time (`Store.listings`)."""
+    found: dict[int, list[float]] = {}
+    for row in listings:
+        if not row["sold"]:
+            found.setdefault(min(6, max(0, int((now - row["time"]) // DAY))), []).append(row["each"])
+    return [middle(found[day]) for day in sorted(found, reverse=True)]
+
+
+def lowest_now(listings: list[dict[str, Any]]) -> float | None:
+    """The lowest price for one in each shop's newest visit that had the item, or None when no shop lists it."""
+    return min((row["each"] for row in _newest_by_shop(listings)), default=None)
 
 
 def low(store: Store, name: str, now: float, leave_out: str | None = None, days: int = 7) -> Usual | None:
@@ -175,16 +188,8 @@ def _points(points: list[tuple[float, float]], start: float, end: float) -> list
     return [(start + (span + 0.5) * width, median(p for _, p in found)) for span, found in sorted(spans.items())]
 
 
-def _own_on_page(last: OwnLast | None) -> dict[str, Any]:
-    """The last own price as the page shows it, with `why` there is none: "not seen" or "equipment"."""
-    if last is None or last.low is None:
-        return {"price": None, "several": False, "bundle": None, "time": last and last.time, "why": "equipment" if last else "not seen"}
-    bundle = bundle_words(*last.bundle) if last.bundle else None
-    return {"price": own_price(last), "several": money(last.low) != money(last.high), "bundle": bundle, "time": last.time, "why": None}
-
-
 def item(store: Store, name: str, now: float) -> dict[str, Any]:
-    """Everything the page shows about an item, from the last 7 days, and the player's own last price, however old."""
+    """Everything the page shows about an item, from the last 7 days, but for the player's own last price (`own_last`)."""
     since = now - WEEK
     listings, sales, found = store.listings(name, since), store.sales(name, since), usual(store, name, now)
     current = sorted(_newest_by_shop(listings), key=lambda r: (r["each"], -r["time"]))
@@ -193,7 +198,6 @@ def item(store: Store, name: str, now: float) -> dict[str, Any]:
     return {
         "name": name, "id": item_id, "category": category,
         "several_items": equipment.shared(name) in (equipment.DIFFERENT, equipment.NOT_KNOWN),  # the prices can be of different items
-        "own_last": _own_on_page(own_last(store, name)),
         "summary": {"usual": found.price if found else None, "usual_how": found.how if found else "too few scans",
                     "average_listed": mean(unsold) if unsold else None,
                     "average_sold": sum(s["each"] * s["items"] for s in sales) / sum(s["items"] for s in sales) if sales else None,
@@ -205,18 +209,3 @@ def item(store: Store, name: str, now: float) -> dict[str, Any]:
         "history": {"listed": _points([(r["time"], r["each"]) for r in listings if not r["sold"]][::-1], since, now),
                     "sold": _points([(s["time"], s["each"]) for s in sales], since, now)},
     }
-
-
-def search(store: Store, asked: str, now: float) -> dict[str, Any]:
-    """The item with this name (any case, and either apostrophe), or the scanned names that contain it."""
-    asked = asked.strip()
-    wanted, names = straight(asked).lower(), store.names()
-    exact = next((n for n in names if straight(n).lower() == wanted), None)
-    if exact is not None:
-        return {"asked": asked, "item": item(store, exact, now), "matches": []}
-    return {"asked": asked, "item": None, "matches": [n for n in names if wanted in straight(n).lower()][:MOST_MATCHES] if asked else []}
-
-
-def stream(store: Store, newest: int = 30) -> list[dict[str, Any]]:
-    return [{k: row[k] for k in ("time", "name", "each", "count", "per_bundle", "sold", "seller", "title", "map", "channel", "own")}
-            for row in store.listings(newest=newest)]

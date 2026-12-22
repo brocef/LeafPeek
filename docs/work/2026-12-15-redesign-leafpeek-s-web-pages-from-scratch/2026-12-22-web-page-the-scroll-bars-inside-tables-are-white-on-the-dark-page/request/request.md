@@ -1,0 +1,1 @@
+Seen by the Windows session in Edge at 700 pixels, 2026-12-22, and in the Mac's own pictures: tables that scroll sideways have white scroll bars, though the page's own is dark. Neither the library's `styles.css` nor the look's CSS says `color-scheme` or styles a scroll bar.

@@ -1,0 +1,1 @@
+Found while the Market Analyzer's page was built, 2026-12-22. The panel gives this line in one drawing only, about a tenth of a second, so nobody can read it. The new web page shows it for as long as the mouse is on the item; the panel should too.

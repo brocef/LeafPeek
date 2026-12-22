@@ -58,7 +58,7 @@ describe("readView", () => {
     expect(view.plugins).toEqual([{
       name: "kills", title: "Kill Counter", on: true, problem: "", own_page: false, shown: true,
       settings: { started: true, shown: true, kills_counted: 10 }, entry,
-      panel: [{ type: "row", pieces: [{ text: "12" }], mono: false, mark: "auto", colour: null, tone: "neutral" }],
+      panel: [{ type: "row", pieces: [{ text: "12" }], mono: false, mark: "auto", colour: null, tone: "neutral" }], web_panel: null,
     }]);
     expect(view.reading).toEqual({ state: "reading", reason: null, per_second: 4 });
     expect(view.declarations).toEqual({
@@ -70,6 +70,14 @@ describe("readView", () => {
     expect(view.settings).toEqual({ text_size: 1 });
     expect(view.notices).toEqual([{ text: "Hello", tone: "warning" }]);
     expect(view.areas).toEqual(["hp_text", "minimap"]);
+  });
+
+  it("reads the parts for web pages alone, and gives null when there are none, as from an older host", () => {
+    const given = (fields: object) => readView({ plugins: [{ name: "a", ...fields }] }).plugins[0].web_panel;
+    expect(given({ web_panel: [{ type: "notice", text: "x" }, { type: "gauge" }] })).toEqual([
+      { type: "notice", text: "x", tone: "info" }, { type: "notice", text: "Needs a newer LeafPeek", tone: "unknown" }]);
+    expect(given({ web_panel: [] })).toEqual([]);
+    for (const none of [{}, { web_panel: null }, { web_panel: "x" }, { web_panel: { type: "notice" } }]) expect(given(none)).toBeNull();
   });
 
   it("leaves out a plugin whose name is not text, and gives a title that is not text the name", () => {
