@@ -98,6 +98,10 @@ def test_pictures_in_views_out_and_a_clean_end(tmp_path):
         assert "PNG" in running.wait_for(b"E")["problem"]
         running.send(b"M", {"type": "click", "plugin": "nobody", "id": "x"})
         assert "nobody" in running.wait_for(b"E")["problem"]
+        # LeafPeek's own controls belong to the page's server on the player's computer (the web controls item, criterion 4).
+        running.send(b"M", {"type": "control", "do": "shut_down"})
+        assert "a display cannot send" in running.wait_for(b"E")["problem"]
+        assert "controls" not in running.wait_for(b"V")
         running.send(b"P", png)  # it goes on after refusing
         running.program.stdin.close()
         started = time.monotonic()

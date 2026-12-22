@@ -12,6 +12,7 @@ from urllib.parse import unquote
 
 from leafpeek import look
 from leafpeek.host.host import PANEL, Host
+from leafpeek.host.own_controls import OwnControls
 from leafpeek.host import quiet_server
 from leafpeek.host.quiet_server import own_host, own_post
 
@@ -81,6 +82,10 @@ class Handler(BaseHTTPRequestHandler):
             return own_post(self.headers.get("Host"), self.headers.get("Origin"), self.server.server_port, also)
         return own_host(self.headers.get("Host"), self.server.server_port, also)
 
+    def _here(self) -> bool:
+        """Whether the request comes from this computer: from the connection's own address, never from a header."""
+        return self.server.names(self)[0]
+
     def do_GET(self) -> None:
         """Answers by the path exactly as sent: nothing is decoded or joined, so `..` and `%2e%2e` cannot name a file. The one
         exception is a plugin's name in `/plugins/<name>`, decoded and only looked up among the host's plugins."""
@@ -88,7 +93,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self._allowed(post=False):
             self._answer(403)
         elif self.path == "/view":
-            self._answer(200, json.dumps(host.view()).encode(), "application/json; charset=utf-8")
+            view, controls = host.view(), self.server.controls
+            if controls is not None:  # only here: `Host.view()` never has them, so no other program's page does
+                view = {**view, "controls": controls.view(self._here())}
+            self._answer(200, json.dumps(view).encode(), "application/json; charset=utf-8")
         elif self.path in LOOK:  # the shared look, for the app's marks (look.json), its styles and icon, and panel.html
             name, kind = LOOK[self.path]
             self._answer(200, look.text(name).encode("utf-8"), f"{kind}; charset=utf-8")
@@ -140,13 +148,23 @@ class Handler(BaseHTTPRequestHandler):
             self._answer(400, UNDERSTOOD.encode())
             return
         try:
-            self.server.host.send(message)
+            self._take(message)
         except ValueError as refused:  # the host's own sentence; half a letter (a lone surrogate) is written as \ud800
             self._answer(400, str(refused).encode("utf-8", "backslashreplace"))
         except (TypeError, RecursionError):  # not expected from the host; its text is Python's, so it is not sent
             self._answer(400, UNDERSTOOD.encode())
         else:
             self._answer(204)
+
+    def _take(self, message: object) -> None:
+        """Gives a `control` message to LeafPeek's own controls, where the program has them, and every other to the host."""
+        host, controls = self.server.host, self.server.controls
+        if controls is None:
+            host.send(message)
+        elif isinstance(message, dict) and message.get("type") == "control":
+            controls.ask(message, self._here())
+        else:
+            controls.pass_on(host.send, message)
 
     def _message(self) -> object:
         """The body as JSON, or `_UNREADABLE`. A length that is not plain digits (missing, below 0, or a form only `int()` takes,
@@ -170,9 +188,10 @@ def listen(port: int, peers: tuple[str, ...] = ()) -> ThreadingHTTPServer:
     return quiet_server.bound(port, Handler, peers)
 
 
-def start(server: ThreadingHTTPServer, host: Host) -> None:
-    """Starts answering for `host`, on a thread of its own, and says where the app is, and who else it is for."""
-    server.host = host
+def start(server: ThreadingHTTPServer, host: Host, controls: OwnControls | None = None) -> None:
+    """Starts answering for `host`, on a thread of its own, and says where the app is, and who else it is for. With `controls`, the
+    page can also capture, open LeafPeek's files and shut it down (docs/displays.md, "LeafPeek's own controls")."""
+    server.host, server.controls = host, controls
     Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_port
     print(f"The plugins are at http://127.0.0.1:{port}")
@@ -185,8 +204,8 @@ def start(server: ThreadingHTTPServer, host: Host) -> None:
               "pages and use them, including turning plugins on or off and changing settings.")
 
 
-def serve(host: Host, port: int = 8770) -> ThreadingHTTPServer:
+def serve(host: Host, port: int = 8770, controls: OwnControls | None = None) -> ThreadingHTTPServer:
     """`listen` and `start` at once."""
     server = listen(port)
-    start(server, host)
+    start(server, host, controls)
     return server

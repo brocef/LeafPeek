@@ -915,3 +915,164 @@ def test_start_says_who_else_the_page_is_for(tmp_path, capsys, monkeypatch, peer
     finally:
         server.shutdown()
         server.server_close()
+
+
+# LeafPeek's own controls through the real server on a port the system picks (the web controls item, criteria 1 to 5 and 11). The opener,
+# the captures and the clock are stand-ins: nothing on this computer is opened, captured or stopped.
+
+from leafpeek.host.own_controls import OwnControls
+from leafpeek.host.targets import LocalTargets
+from test_own_controls import CANCEL, CAPTURE, OPEN_LOG, SHUT_DOWN, WRONG, Clock, FakeClips, Opener
+
+CONTROLS = [CAPTURE, {**CAPTURE, "delay": 5}, CANCEL, OPEN_LOG, {**OPEN_LOG, "what": "configure", "owner": "debugger"},
+            {**OPEN_LOG, "what": "screenshots"}, SHUT_DOWN]
+ELSEWHERE = b"Only a page on the computer that runs LeafPeek can do this."
+
+
+class Controlled:
+    """The page's server with `OwnControls`, a listed computer, and what came of each message."""
+
+    def __init__(self, server, host, controls, clips, opener, sent):
+        self.server, self.port, self.host, self.controls = server, server.server_port, host, controls
+        self.clips, self.opener, self.sent = clips, opener, sent
+
+    def post(self, message, address="127.0.0.1", origin=None):
+        """The status and body of `message` sent as the page at `address` would send it."""
+        own = f"{address}:{self.port}"
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        try:
+            connection.request("POST", "/send", json.dumps(message), {"Host": own, "Origin": origin or f"http://{own}"})
+            answer = connection.getresponse()
+            return answer.status, answer.read()
+        finally:
+            connection.close()
+
+    def nothing_done(self):
+        self.controls._clock.now += 60
+        self.controls.step()
+        return self.clips.notes == [] and self.opener.opened == [] and not self.controls.stopping and self.sent == []
+
+
+@pytest.fixture
+def controlled(tmp_path, monkeypatch):
+    monkeypatch.setattr(quiet_server, "EVERYWHERE", "127.0.0.1")
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    host = leafpeek.Host(PushInput(), tmp_path / "player", local=True)
+    sent, clips, opener = [], FakeClips(), Opener()
+    monkeypatch.setattr(host, "send", sent.append)
+    controls = OwnControls("leafpeek run", Clock())
+    controls.attach(host, LocalTargets(host), clips, opener)
+    server = web_page.listen(0, (LISTED,))
+    web_page.start(server, host, controls)
+    yield Controlled(server, host, controls, clips, opener, sent)
+    server.shutdown()
+    server.server_close()
+
+
+FOREIGN = [("127.0.0.1:{port}", None), ("127.0.0.1:{port}", "null"), ("127.0.0.1:{port}", "https://evil.example"),
+           ("127.0.0.1:{port}", "http://evil.example:{port}"), ("127.0.0.1:{port}", "http://127.0.0.1:{other}"),
+           ("127.0.0.1:{port}", "https://127.0.0.1:{port}"), ("127.0.0.1:{port}", "http://localhost:{port}"),
+           ("evil.example:{port}", "http://evil.example:{port}"), ("evil.example:{port}", "http://127.0.0.1:{port}"),
+           ("0.0.0.0:{port}", "http://0.0.0.0:{port}"), ("[::1]:{port}", "http://[::1]:{port}"), ("127.0.0.1", "http://127.0.0.1")]
+
+
+@pytest.mark.parametrize("peer", ["127.0.0.1", LISTED])
+@pytest.mark.parametrize("host, origin", FOREIGN)
+def test_no_other_site_can_use_a_control(controlled, peer, host, origin):
+    """Criterion 1. Each message is sent whole, so that one acted on would show; its answer can be lost on Windows, where the server
+    closes with the body unread, so the status comes from a request without its body."""
+    as_peer(controlled.server, peer)
+    host, origin = named(host, controlled.port), named(origin, controlled.port)
+    assert refused_before_the_body(f"127.0.0.1:{controlled.port}", "/send", host, origin, 2) == 403
+    for message in CONTROLS:
+        try:
+            assert sent_post(controlled.port, "/send", host, origin, json.dumps(message).encode()) == 403
+        except ConnectionError:
+            assert os.name == "nt"
+    assert controlled.nothing_done()
+
+
+def test_a_listed_computer_can_use_no_control_but_everything_else(controlled):
+    """Criterion 2: from the right page at the right address, told from the connection alone."""
+    as_peer(controlled.server, LISTED)
+    for message in [*CONTROLS, *WRONG]:
+        assert controlled.post(message, ARRIVED_AT) == (400, ELSEWHERE)
+        assert controlled.post(message, "127.0.0.1") == (400, ELSEWHERE)  # naming this computer's own address does not help
+    assert controlled.nothing_done()
+    turn = {"type": "turn", "plugin": "debugger", "on": False}
+    assert controlled.post(turn, ARRIVED_AT)[0] == 204 and controlled.sent == [turn]
+
+
+@pytest.mark.parametrize("name", ["X-Forwarded-For", "Forwarded", "X-Real-IP", "Client-IP"])
+def test_no_header_makes_a_listed_computer_this_one(controlled, name):
+    as_peer(controlled.server, LISTED)
+    own = f"{ARRIVED_AT}:{controlled.port}"
+    connection = http.client.HTTPConnection("127.0.0.1", controlled.port, timeout=10)
+    connection.request("POST", "/send", json.dumps(SHUT_DOWN), {"Host": own, "Origin": f"http://{own}", name: "127.0.0.1"})
+    answer = connection.getresponse()
+    assert (answer.status, answer.read()) == (400, ELSEWHERE)
+    connection.close()
+    assert controlled.nothing_done()
+
+
+def test_a_wrong_control_message_is_answered_with_one_sentence_and_does_nothing(controlled):
+    """Criterion 3."""
+    for message in [*WRONG, {**CAPTURE, "delay": 31}, {**CAPTURE, "delay": True}, {**OPEN_LOG, "what": "screenshots", "owner": "debugger"}]:
+        assert controlled.post(message) == (400, web_page.UNDERSTOOD.encode())
+    assert controlled.nothing_done()
+
+
+@pytest.mark.parametrize("what", ["logs", "configure"])
+@pytest.mark.parametrize("owner", ["x", "../../../other", "..", ""])
+def test_an_owner_that_is_no_plugin_opens_nothing(controlled, tmp_path, what, owner):
+    """Criterion 3 and the review's finding 1, with the file it would have reached there."""
+    (tmp_path / "player" / "logs" / "plugins").mkdir(parents=True)
+    (tmp_path / "other.log").write_text("not LeafPeek's", encoding="utf-8")
+    assert controlled.post({**OPEN_LOG, "what": what, "owner": owner}) == (400, f"There is no plugin {owner!r}.".encode())
+    assert controlled.nothing_done()
+
+
+def test_an_owner_holding_half_a_letter_is_still_answered(controlled):
+    status, body = controlled.post({**OPEN_LOG, "owner": "\ud800"})
+    assert status == 400 and body.startswith(b"There is no plugin")
+    assert controlled.nothing_done()
+
+
+@pytest.mark.parametrize("address", ["127.0.0.1", "localhost"])
+def test_the_page_here_can_use_each_control(controlled, address):
+    assert controlled.post(OPEN_LOG, address) == (204, b"") and controlled.post(CAPTURE, address) == (204, b"")
+    assert controlled.opener.opened == [] and controlled.clips.notes == []  # done by the program's loop, not by the server
+    controlled.controls.step()
+    assert len(controlled.opener.opened) == 1 and len(controlled.clips.notes) == 1
+    assert controlled.sent == []
+
+
+def test_the_view_says_what_the_page_may_do_here_and_elsewhere(controlled, tmp_path):
+    """Criterion 5."""
+    status, body, _ = ask(controlled.port, "/view")
+    seen = json.loads(body)["controls"]
+    assert status == 200 and seen == json.loads(json.dumps(controlled.controls.view(True))) and seen["here"] is True and "capture" in seen["can"]
+    as_peer(controlled.server, LISTED)
+    seen = json.loads(ask(controlled.port, "/view", Host=f"{ARRIVED_AT}:{controlled.port}")[1])["controls"]
+    assert seen["here"] is False and seen["can"] == [] and seen["captures_in"] is None and seen["told"] == []
+    assert str(tmp_path) not in json.dumps(seen) and str(Path.home()) not in json.dumps(seen)
+
+
+def test_once_shutting_down_nothing_more_is_taken_and_the_view_says_so(controlled):
+    """Criterion 11 and the review's finding 4: a message answered 204 now would be lost."""
+    assert controlled.post(SHUT_DOWN) == (204, b"")
+    assert json.loads(ask(controlled.port, "/view")[1])["controls"]["stopping"] is True
+    for message in ({"type": "turn", "plugin": "debugger", "on": False}, {"type": "click", "plugin": "debugger", "id": "x"},
+                    {"type": "setting", "owner": "core", "name": "text_size", "value": 1.5}, CAPTURE, SHUT_DOWN):
+        assert controlled.post(message) == (400, b"LeafPeek is shutting down.")
+    assert controlled.sent == []
+
+
+def test_a_server_with_no_controls_has_none_of_this(page):
+    """Criterion 4: the hosted server, the examples and any other program that shows a host."""
+    host, port = page
+    assert "controls" not in json.loads(ask(port, "/view")[1]) and "controls" not in host.view()
+    for message in CONTROLS:
+        with pytest.raises(ValueError) as refused:
+            host.send(message)
+        assert post(port, json.dumps(message).encode())[::2] == (400, str(refused.value).encode())
