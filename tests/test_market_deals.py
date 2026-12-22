@@ -615,6 +615,8 @@ def drawings():
     game = Game(store_with(), now=1_000_000.0)
     for what in ("an item hovered", "the verdict on it"):
         tell(what, shop(avenger_rows(), "Seller X"), hovered=described(), place=box_area(1, 30), seconds=0.2)
+    for what in ("a piece whose stats are not read", "the same a picture later"):
+        tell(what, shop(avenger_rows(), "Seller X"), hovered={**described(), "equipment": None}, place=box_area(1, 30), seconds=0.2)
     return found
 
 

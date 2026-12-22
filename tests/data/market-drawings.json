@@ -1015,5 +1015,55 @@
     "colour": "#ffe060"
    }
   ]
+ },
+ "a piece whose stats are not read": {
+  "shapes": [],
+  "panel": [
+   {
+    "parts": [
+     {
+      "text": "Market Analyzer: 24 shop visits, 26 listings kept"
+     }
+    ],
+    "colour": "#ffe060"
+   },
+   {
+    "parts": [
+     {
+      "text": "Seller X's shop: 0 good deals, 0 bad deals on screen"
+     }
+    ],
+    "colour": "#40ff80"
+   },
+   {
+    "parts": [
+     {
+      "text": "Can't price Blue Avenger: its stats were not read"
+     }
+    ],
+    "colour": "#c0c0c0"
+   }
+  ]
+ },
+ "the same a picture later": {
+  "shapes": [],
+  "panel": [
+   {
+    "parts": [
+     {
+      "text": "Market Analyzer: 24 shop visits, 26 listings kept"
+     }
+    ],
+    "colour": "#ffe060"
+   },
+   {
+    "parts": [
+     {
+      "text": "Seller X's shop: 0 good deals, 0 bad deals on screen"
+     }
+    ],
+    "colour": "#40ff80"
+   }
+  ]
  }
 }

@@ -1,0 +1,109 @@
+// The Market Analyzer's page, from the drawings its Python tests write (tests/test_market_page.py, `page_drawings`): what the player
+// opened and typed stays while shops open and close and listings arrive (criterion 7 of the page's work item), and what a deal looks
+// like. Every seller, title and price is made up.
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { userEvent } from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, it } from "vitest";
+import { App } from "../../src/pages/App.js";
+import { REPOSITORY, realLook } from "../helpers.js";
+import { FakeConnection } from "./fake-connection.js";
+import { pluginEntry, view } from "./views.js";
+
+const NAME = "market_analyzer";
+const DRAWINGS = JSON.parse(readFileSync(join(REPOSITORY, "tests", "data", "market-page.json"), "utf-8")) as Record<string, unknown[]>;
+
+const viewOf = (what: string) => {
+  if (!(what in DRAWINGS)) throw new Error(`no drawing named ${what}`);
+  return view({ plugins: [pluginEntry(NAME, { title: "Market Analyzer", web_panel: DRAWINGS[what] })] });
+};
+
+function page(what: string) {
+  const connection = new FakeConnection(viewOf(what));
+  render(<App connection={connection} look={realLook()} route={{ page: "plugin", name: NAME }} go={() => undefined} />);
+  const clicks = () => connection.sent.filter((message) => message.type === "click").map((message) => message.id);
+  return { then: (next: string) => connection.set(viewOf(next)), clicks };
+}
+
+/** The page's three sections, by their place: the shop open now, the items recorded, the newest listings. */
+const SHOP = 0, ITEMS = 1;
+const section = (place: number) => [...document.querySelectorAll(".lp-grid > .lp-card > .lp-parts > .lp-part > .lp-section")][place] as HTMLElement;
+const title = (place: number) => section(place).querySelector("h3")!.textContent!.replace("▾", "").trim();
+/** The rows of a section's own table, not those of an item opened in it. */
+const rows = (place: number) => [...section(place).querySelectorAll<HTMLElement>("tr.lp-table-row")].filter((row) => row.closest("tr.lp-detail") === null);
+const names = (place: number) => rows(place).map((row) => row.querySelector(".lp-figure")!.textContent);
+const rowOf = (place: number, item: string) => rows(place).find((row) => row.querySelector(".lp-figure")!.textContent === item)!;
+/** What is open under a row, or null. */
+const under = (row: HTMLElement) => (row.nextElementSibling?.classList.contains("lp-detail") ? row.nextElementSibling as HTMLElement : null);
+const charts = (element: HTMLElement | null) => element?.querySelectorAll(".lp-chart").length;
+const field = () => screen.getByRole<HTMLInputElement>("textbox");
+
+it("shows the search, the figures, the open shop, the items and the newest listings, in this order", () => {
+  page("a shop opens");
+  expect([...document.querySelectorAll(".lp-grid > .lp-card > .lp-parts > .lp-part")].map((part) => part.className.replace("lp-part lp-part-", "")))
+    .toEqual(["input", "pairs", "section", "section", "section"]);
+  expect([0, 1, 2].map(title)).toEqual(["Larkmoor's shop · Scrolls and bits", "Items recorded", "Newest listings"]);
+  expect(document.querySelector("iframe")).toBeNull();
+});
+
+it("opens an item under its row in the open shop once the plugin has sent it, and leaves it open when another shop is recorded", () => {
+  const { then, clicks } = page("a shop opens");
+  fireEvent.click(rowOf(SHOP, "Opal"));
+  expect(clicks()).toEqual(["shop 1 Opal"]);
+  expect(under(rowOf(SHOP, "Opal"))!.textContent).toContain("Looking this item up.");
+  then("its first row is clicked");
+  expect(charts(under(rowOf(SHOP, "Opal")))).toBe(1);
+  expect(rows(SHOP).filter((row) => under(row) !== null)).toHaveLength(1);
+  then("another shop is recorded");
+  expect(charts(under(rowOf(SHOP, "Opal")))).toBe(1);
+  expect(section(SHOP).textContent).toContain("Blue Avenger: a verdict in words.");
+});
+
+it("leaves an item of the list open under its own row when a new listing moves the rows", () => {
+  const { then, clicks } = page("its first row is clicked");
+  fireEvent.click(rowOf(ITEMS, "Meat"));
+  expect(clicks()).toEqual(["item 1 Meat"]);
+  then("an item of the list is clicked");
+  expect(charts(under(rowOf(ITEMS, "Meat")))).toBe(1);
+  const before = names(ITEMS);
+  then("another shop is recorded");
+  expect(names(ITEMS)).not.toEqual(before);
+  expect(charts(under(rowOf(ITEMS, "Meat")))).toBe(1);
+  expect(rows(ITEMS).filter((row) => under(row) !== null)).toHaveLength(1);
+});
+
+it("keeps the words typed in the search and the open rows while a shop opens and closes", async () => {
+  const { then } = page("no shop");
+  await userEvent.type(field(), "Mea");
+  then("a shop opens");
+  expect(field().value).toBe("Mea");
+  fireEvent.click(rowOf(SHOP, "Opal"));
+  fireEvent.click(rowOf(ITEMS, "Meat"));
+  then("an item of the list is clicked");
+  then("the shop closes");
+  expect(field().value).toBe("Mea");
+  expect(rows(SHOP)).toEqual([]);
+  expect(section(SHOP).textContent).toContain("No player shop in sight.");
+  expect(charts(under(rowOf(ITEMS, "Meat")))).toBe(1);
+  then("an item of the list is clicked"); // the shop is opened again
+  expect(charts(under(rowOf(SHOP, "Opal")))).toBe(1);
+  expect(field().value).toBe("Mea");
+});
+
+it("marks a good deal ▼ in green and a bad one ▲ in red in another player's shop, and none in the player's own", () => {
+  const { then } = page("a shop opens");
+  const deals = () => rows(SHOP).map((row) => row.querySelectorAll(":scope > td")[1])
+    .map((cell) => [cell.textContent, /lp-tone-(good|bad)/.exec(cell.innerHTML)?.[1] ?? ""]);
+  expect(deals()).toEqual([["▼-12%", "good"], ["▲+20%", "bad"], ["SOLD", ""], ["–", ""], ["–", ""], ["–", ""]]);
+  expect(within(section(SHOP)).getByText("Not read")).toBeTruthy();
+  then("the player's own shop");
+  expect(deals().slice(0, 3)).toEqual([["-12%", ""], ["+20%", ""], ["SOLD", ""]]);
+});
+
+it("draws names and titles with HTML in them as text", () => {
+  page("the player's own shop");
+  expect(title(SHOP)).toContain("Your shop · <i>Mine</i>");
+  expect(names(SHOP)).toContain("<b>Bold</b>");
+  expect(document.querySelector(".lp-grid b, .lp-grid i")).toBeNull();
+});

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
@@ -800,3 +801,34 @@ def test_no_name_goes_to_the_log(capsys):
     page.search("Opal")
     drawn(page)
     assert capsys.readouterr() == ("", "")
+
+
+# The drawings the web library's test draws in a browser (plan step 6: web/library/test/pages/market-page.test.tsx)
+
+DRAWINGS = Path(__file__).with_name("data") / "market-page.json"  # written by `python tests/test_market_page.py`
+
+
+def page_drawings():
+    """The page's parts over a few things that happen one after another: {what happens: the parts}."""
+    page, store, _ = shown()
+    found, shop_open = {}, ((), -10, 10, open_shop(*SIX_ROWS))
+    found["no shop"] = drawn(page)
+    found["a shop opens"] = drawn(page, *shop_open)
+    actions_of(page.parts(*shop_open))["click"]["shop 1 Opal"]()
+    found["its first row is clicked"] = drawn(page, *shop_open)
+    actions_of(page.parts(*shop_open))["click"]["item 1 Meat"]()
+    found["an item of the list is clicked"] = drawn(page, *shop_open)
+    visited(store, "Seller E", NOW - 30, ("Meat", 40), ("Black Opal", 77), ("Opal", 990))
+    found["another shop is recorded"] = drawn(page, *shop_open, "Blue Avenger: a verdict in words.")
+    found["the shop closes"] = drawn(page)
+    found["the player's own shop"] = drawn(page, (), -10, 10, open_shop(*SIX_ROWS, on_sale("<b>Bold</b>", 5), own=True, title="<i>Mine</i>"))
+    return found
+
+
+def test_the_drawings_kept_for_the_browser_s_test_are_today_s():
+    assert json.loads(DRAWINGS.read_text(encoding="utf-8")) == json.loads(json.dumps(page_drawings())), "run `python tests/test_market_page.py`"
+
+
+if __name__ == "__main__":
+    DRAWINGS.write_text("{\n" + ",\n".join(f"{json.dumps(what)}: {json.dumps(parts, ensure_ascii=False)}" for what, parts in page_drawings().items()) + "\n}\n",
+                        encoding="utf-8")
