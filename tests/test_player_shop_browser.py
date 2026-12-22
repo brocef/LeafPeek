@@ -40,6 +40,7 @@ WAYS = list(product(SENDERS, STARTS))
 TITLE, SELLER = "Made wares 4 Sale", "Quarmby7"
 COIN = Path(__file__).parent / "fixtures" / "player-shop-coin.png"  # the coin in its box, from capture-20261208-123000
 NPC_COIN = COIN.with_name("npc-shop-coin.png")  # an NPC shop's, from auto-session-20261204-105026
+ROW_PEN = 4  # the column where the game begins a row's two lines
 TOP = (player_shop.NAME_TOP, player_shop.PRICE_BELOW, player_shop.TEXT_X, player_shop.TEXT_WIDTH)
 
 
@@ -73,8 +74,8 @@ def drawn(*rows, title=TITLE, seller=SELLER, thumb=0, short=False):
     for n, (name, price, count, bundle, sold, tier) in enumerate(rows):
         top, (ink, behind) = name_top + 40 * n, player_shop.SOLD if sold else player_shop.FOR_SALE
         window[top - 5:top + 30, text - 2:text + width] = behind
-        write(window, name, top, text, ink)
-        write(window, f"{bundle} for {price:,} mesos", top + below, text, ink)
+        write(window, name, top, text, ink, start=ROW_PEN)
+        write(window, f"{bundle} for {price:,} mesos", top + below, text, ink, start=ROW_PEN)
         x, y = player_shop.SLOT[0], player_shop.SLOT[1] + 40 * n
         slot = window[y:y + slots.SIZE, x:x + slots.SIZE]
         slot[slots.DIGITS_TOP - 1:slots.DIGITS_TOP + 10, :24] = slots.EMPTY
@@ -284,11 +285,11 @@ def test_nothing_over_a_shop_is_read_as_something_else(system, start):
 def test_what_is_nearly_the_background_is_seen_over_a_name(system, start):
     """A pale box over the end of a name, as near the row's background as the limits must still tell: "Blue Moon Pants" is not read as
     "Blue Moon", which is an item too."""
-    behind, after = np.array(player_shop.FOR_SALE[1]), font().advance("Blue Moon ")
+    behind, after = np.array(player_shop.FOR_SALE[1]), ROW_PEN + font().advance("Blue Moon ")
     for other in ((9, 9, 9), (-9, -9, -9), (28, -2, -6)):  # lighter, darker, and as bright but bluer
         pixels = drawn(row("Blue Moon Pants", 777, 2), row("Blue Moon Pants", 777, 2))
         x, y = AT[0] + player_shop.TEXT_X, AT[1] + player_shop.NAME_TOP
-        pixels[y - 2:y + 13, x + after:x + 120] = behind + other
+        pixels[y - 2:y + 13, x + after:x + ROW_PEN + 120] = behind + other
         found = read(pixels, system, start)
         assert found.rows[0] is None and found.rows[1].name == "Blue Moon Pants", other
 
