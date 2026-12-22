@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import sqlite3
 from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -70,6 +72,19 @@ class NeedsRecovery(Exception):
     """The database has a journal left by an interrupted write, which only a connection that may write can roll back."""
 
 
+@contextmanager
+def _numbered_once_kept(visit: Visit) -> Iterator[None]:
+    """Around a transaction that may give a visit its number: when an error leaves it, the visit has the number it had before. The
+    database takes the visit back then, and gives the same number to the next shop."""
+    number = visit.number
+    try:
+        yield
+    except BaseException:
+        visit.number = number
+        raise
+
+
+SHORT_WAIT = 1000  # milliseconds another program's lock is waited for at most, after `Store.hurry`
 HEADER = 100  # bytes: the database file's header, where bytes 18 and 19 say its journal mode (1 rollback, 2 WAL)
 
 
@@ -78,6 +93,7 @@ class Store:
         """Raises Damaged when the file is not a database it can use, and any other sqlite3.Error when it cannot be opened.
         The file is closed before any error leaves."""
         self._db = sqlite3.connect(str(path), check_same_thread=False)
+        self._usual_wait: int | None = None  # milliseconds a lock is waited for otherwise, while `hurry` holds
         try:
             self._check()
             self._db.executescript(SCHEMA)
@@ -192,12 +208,25 @@ class Store:
     def close(self) -> None:
         self._db.close()
 
+    def hurry(self) -> None:
+        """From now on another program's lock is waited for 1 second at most, not Python's usual 5. For the tries after a refusal, since
+        the plugin draws nothing meanwhile, and for the last writes, since the host gives a plugin 2 seconds to end."""
+        if self._usual_wait is None:
+            self._usual_wait = self._db.execute("pragma busy_timeout").fetchone()[0]
+            self._db.execute(f"pragma busy_timeout = {min(SHORT_WAIT, self._usual_wait)}")
+
+    def unhurry(self) -> None:
+        """A lock is waited for as long as before `hurry` again."""
+        if self._usual_wait is not None:
+            self._db.execute(f"pragma busy_timeout = {self._usual_wait}")
+            self._usual_wait = None
+
     def write(self, visit: Visit, finished: bool, sales: list[Sale], was: dict[tuple[str, float], float]) -> None:
         """Writes a visit with its listings and sales, replacing what was written of it before. A sale's time is when the
         visit began, the first sight of the shop since the visit it is compared with."""
         if self._read_only:
             raise sqlite3.OperationalError("this store was opened read-only")
-        with self._db:
+        with _numbered_once_kept(visit), self._db:
             mine = None if visit.own is None else int(visit.own)
             fields = (visit.seller, visit.server, visit.channel, visit.map, visit.title, visit.started, visit.seen, int(finished), mine)
             if visit.number is None:
