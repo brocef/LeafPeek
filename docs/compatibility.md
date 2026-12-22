@@ -264,7 +264,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [t-minimap-browser]: ../tests/test_minimap_browser.py
 [t-inventory]: ../tests/test_inventory.py
 [t-cooldown]: ../tests/test_browser_cooldown.py
-[task-cooldown]: ../tasks/cooldown-browser.yaml
+[task-cooldown]: ../tasks/shop-selected-row-browser.yaml
 [task-minimap]: ../tasks/minimap-browser-windows.yaml
 [t-replay]: ../tests/test_replay.py
 [t-process-server]: ../tests/test_host_process_server.py
