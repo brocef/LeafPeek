@@ -4,6 +4,7 @@ Every seller and title here is invented, never a real player's."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -199,12 +200,12 @@ def test_rows_with_nothing_to_show_get_no_label_and_the_others_keep_theirs():
     assert [(d.text, d.y) for d in drawn] == [("-10%", 50 + 156 + 18 - 6)]
 
 
-def test_the_player_s_own_shop_gets_no_labels():
-    """Criterion 7: a capital I in the seller's name reads as the lowercase l of the name the status bar offers."""
+def test_the_player_s_own_shop_gets_a_black_percent_and_no_count_of_deals():
+    """Criterion 7, as changed on 2026-12-22: a capital I in the seller's name reads as the lowercase l of the name the status bar offers."""
     for seller in ("Herl A", "HerI A"):
         game = game_with_opal()
         drawn = game.show(shop(placed(row("Opal", 900)), seller), player="Herl A")
-        assert not labels(drawn) and panel(drawn)[-1] == "Your shop"
+        assert [(d.text, d.colour) for d in labels(drawn)] == [("-10%", "#000000")] and panel(drawn)[-1] == "Your shop"
     game = game_with_opal()
     drawn = game.show(shop(placed(row("Opal", 900)), "Herl A"))  # no character name known
     assert [d.text for d in labels(drawn)] == ["-10%"] and panel(drawn)[-1] == "Herl A's shop: 1 good deal, 0 bad deals on screen"
@@ -462,8 +463,10 @@ def test_a_single_covered_place_keeps_no_label():
 
 def test_the_page_says_its_usual_price_is_from_the_last_7_days():
     """Criterion 16's label, so that it is not taken for the market price beside a row, which can look back otherwise."""
-    page = (Path(main.__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
-    assert '["Usual, last 7 days", money(s.usual)]' in page and '["Usual", money(s.usual)]' not in page
+    game = game_with_opal()
+    game.searched("Opal")
+    figures = game.page({"lookback_days": 3})[3]["parts"][0]
+    assert figures["title"] == "The last 7 days, prices for one" and "Usual price" in figures["columns"]
 
 
 # A name that several of the game's items have (work item
@@ -522,11 +525,13 @@ def test_the_page_s_data_says_when_the_prices_can_be_of_different_items():
 
 
 def test_the_page_says_so_under_the_usual_price():
-    """Criterion 8, as far as the page's text shows it."""
-    page = (Path(main.__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
-    usual, said = page.index("`Usual price: ${s.usual_how}."), page.index("if (item.several_items)")
-    assert usual < said < page.index('"Price history"')
-    assert "Several of the game's items have this name, and a shop's list does not say which one is sold, so these prices can be of different items." in page
+    """Criterion 8."""
+    game = Game(now=NOW)
+    market(game.store, "Leaf")
+    game.searched("Leaf")
+    figures, said, chart = game.page()[3]["parts"][:3]
+    assert "Usual price" in figures["columns"] and chart["type"] == "chart"
+    assert said["pieces"] == [{"text": "Several of the game's items have this name, and a shop does not say which one it sells, so these prices can be of different items."}]
 
 
 def test_the_market_analyzer_has_no_copy_of_the_rule(monkeypatch):
@@ -558,3 +563,82 @@ def test_labels_kept_by_the_new_rule_do_not_change_the_sales():
     with_cover = run([None, *SIX[1:]])
     without = run([row("Opal", 900, 2), *SIX[1:]])
     assert with_cover == without and with_cover["sales"]
+
+
+# What is drawn on the game and in the panel stays as it was before the page of UI parts (that item's criterion 2)
+
+BEFORE = Path(__file__).with_name("data") / "market-drawings.json"  # made by this file run on the code of commit 815bd44d, which has the own shop's labels and not the page
+
+
+def drawings():
+    """What the plugin sends over a run through each thing it can draw: {what happens: the shapes and the panel}."""
+    from leafpeek.plugin import Plugin, Value
+    from test_market_scroll_overlay import avenger_rows, box_area, described, store_with
+
+    found = {}
+    game = Game(now=NOW)
+    game.area = Area(100, 50, 500, 400, "", 1)  # wide enough for the last own price after a percent
+
+    def tell(what, value, settings=None, seconds=0.5, hovered=None, place=None, **context):
+        plugin = Plugin()
+        plugin.draw(lambda state: list(game.analyzer.rows(state, settings or {})))
+        state = game.state(value, **context)
+        if hovered is not None:
+            state.values["descriptions"], state.areas["descriptions"] = Value([hovered], game.now, True), place
+        message = plugin.drawing(state)
+        found[what] = {"shapes": message["shapes"], "panel": message["panel"]}
+        game.now += seconds
+
+    tell("nothing recorded, no shop", None)
+    for name, each in (("Opal", 1000), ("Garnet", 5.0), ("Topaz", 70)):
+        market(game.store, name, each)
+    mine = [row("Opal", 1100), row("Garnet", 6)]
+    for _ in range(3):
+        tell("the player's own shop", shop(mine, "Hero A", top=True), player="Hero A")
+    tell("the own shop closed", None, seconds=3)
+    tell("a day later", None, seconds=DAY)
+    rows = placed(row("Opal", 900), row("Opal", 1200), row("Opal", 1000, 0, sold=True), row("Garnet", 480, per_bundle=100), row("Ruby", 9),
+                  row("Work Gloves", 50_000, category="Equip"), None)
+    tell("another's shop", shop(rows, "Seller D"), player="Hero A")
+    tell("its seller covered", shop(rows, None), player="Hero A")
+    tell("deals off", shop(rows, "Seller D"), {"show_deals": False}, player="Hero A")
+    tell("deals and own prices off", shop(rows, "Seller D"), {"show_deals": False, "show_own_prices": False}, player="Hero A")
+    tell("values off", shop(rows, "Seller D"), {"show_values": False}, player="Hero A")
+    tell("nothing beside the rows", shop(rows, "Seller D"), {"show_deals": False, "show_values": False, "show_own_prices": False}, player="Hero A")
+    tell("other thresholds and look-back", shop(rows, "Seller D"), {"good_deal_percent": -40, "bad_deal_percent": 60, "lookback_days": 3}, player="Hero A")
+    tell("thresholds in the wrong order", shop(rows, "Seller D"), {"good_deal_percent": 0, "bad_deal_percent": 0}, player="Hero A")
+    tell("the shop closed", None, seconds=100)
+    tell("a seller not read", shop(rows, None))
+    tell("no shop again", None, seconds=100)
+    own_rows = placed(row("Opal", 900), row("Opal", 1200), row("Opal", 1000, 0, sold=True), row("Garnet", 480, per_bundle=100), row("Ruby", 9),
+                      row("Work Gloves", 50_000, category="Equip"))
+    in_mine = {"player": "Hero A"}
+    tell("the labels in the own shop", shop(own_rows, "Hero A"), **in_mine)
+    tell("the mouse over a row of the own shop", {**shop([None, *own_rows[1:]], "Hero A"), "covered": [True] + [None] * 5}, **in_mine)
+    tell("the game's dialog over the own shop", {**shop([None] * 4 + own_rows[4:], "Hero A"), "covered": [True] * 4 + [None] * 2}, **in_mine)
+    tell("values off in the own shop", shop(own_rows, "Hero A"), {"show_values": False}, **in_mine)
+    tell("deals off in the own shop", shop(own_rows, "Hero A"), {"show_deals": False}, **in_mine)
+    tell("nothing beside the own shop's rows", shop(own_rows, "Hero A"), {"show_deals": False, "show_values": False}, **in_mine)
+    game.analyzer.notice = "scans.sqlite3 could not be read, so a new one was begun"
+    game.analyzer._refused = (game.now, "database is locked")
+    tell("a problem with the database", None)
+    game = Game(store_with(), now=1_000_000.0)
+    for what in ("an item hovered", "the verdict on it"):
+        tell(what, shop(avenger_rows(), "Seller X"), hovered=described(), place=box_area(1, 30), seconds=0.2)
+    for what in ("a piece whose stats are not read", "the same a picture later"):
+        tell(what, shop(avenger_rows(), "Seller X"), hovered={**described(), "equipment": None}, place=box_area(1, 30), seconds=0.2)
+    for what in ("an item hovered in the own shop", "the same a picture later there"):
+        tell(what, shop(avenger_rows(), "Seller X"), hovered=described(), place=box_area(1, 30), seconds=0.2, player="Seller X")
+    return found
+
+
+def test_the_game_s_drawings_and_the_panel_are_as_before_the_page_of_ui_parts():
+    before, now = json.loads(BEFORE.read_text(encoding="utf-8")), json.loads(json.dumps(drawings()))
+    assert list(now) == list(before)
+    for what in before:
+        assert now[what] == before[what], what
+    assert len([w for w in before if before[w]["shapes"]]) == 13 and any("costs" in json.dumps(before[w]["panel"]) for w in before)
+
+
+if __name__ == "__main__":
+    BEFORE.write_text(json.dumps(drawings(), indent=1, ensure_ascii=False) + "\n", encoding="utf-8")

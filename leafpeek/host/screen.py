@@ -397,8 +397,9 @@ class Screen:
         self._picture = (float(picture[0]), float(picture[1])) if picture else NO_PICTURE
         self._places = self._saved.setdefault("x".join(map(str, picture)), {}) if picture else {}  # nothing can be moved before the first picture
         self._settings = view.get("settings") or {}  # an older host sends none
-        self._plugins = [Shown(p["name"], p["title"], p["on"], p["problem"], read(p), p.get("shown", True),
-                               p.get("short_title") if isinstance(p.get("short_title"), str) else None) for p in view["plugins"]]
+        self._plugins = [Shown(p["name"], p["title"], p["on"], p["problem"],
+                               read({**p, "web_panel": None}),  # the parts for web pages are not drawn here, so they are not read at every view
+                               p.get("shown", True), p.get("short_title") if isinstance(p.get("short_title"), str) else None) for p in view["plugins"]]
         icons = view.get("icons")  # an older host sends none
         self._versions = icons if self._pixels is not None and isinstance(icons, Mapping) else None
         if self._versions is None:

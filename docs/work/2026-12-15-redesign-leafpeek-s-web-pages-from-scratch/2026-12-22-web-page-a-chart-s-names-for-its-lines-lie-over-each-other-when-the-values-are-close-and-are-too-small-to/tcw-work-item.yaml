@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+title: 'Web page: a chart''s names for its lines lie over each other when the values
+  are close, and are too small to read in a narrow window'
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-15-redesign-leafpeek-s-web-pages-from-scratch
