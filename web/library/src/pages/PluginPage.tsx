@@ -1,7 +1,8 @@
 "use client";
-// A plugin's page: its title with Run and Show on game, its problem as a banner, its parts on the 12-column grid, and its own
-// page in a card where it has one. Every group is drawn in the plugin's one PartsContext, each part keyed by its place among
-// the top-level parts, so what a part keeps (open rows, a sort, a range, typed text) survives the next view.
+// A plugin's page: its title with Run and Show on game, its problem as a banner, its parts on the 12-column grid (its parts for
+// web pages alone where it sends them, else its panel), and its own page in a card where it has one. Every group is drawn in the
+// plugin's one PartsContext, each part keyed by its place among the top-level parts, so what a part keeps (open rows, a sort, a
+// range, typed text) survives the next view.
 import { useMemo } from "react";
 import { PartsContext } from "../parts/context.js";
 import { PartList, partKey } from "../parts/Parts.js";
@@ -38,7 +39,7 @@ function drawn(group: Group) {
 }
 
 export function PluginPage({ plugin, send }: { plugin: ViewPlugin; send: Sender | null }) {
-  const placed = groups(plugin.panel);
+  const placed = groups(plugin.web_panel ?? plugin.panel);
   const partsSend = useMemo(() => forParts(send), [send]);
   return (
     <>

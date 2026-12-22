@@ -42,6 +42,15 @@ describe("the Overview", () => {
     expect(within(card("A")).getByRole("link", { name: "A" }).getAttribute("href")).toBe("#/plugin/a");
   });
 
+  it("draws the panel, never the parts for web pages alone, which are for the plugin's own page", () => {
+    overview(new FakeConnection(view({
+      plugins: [pluginEntry("a", { title: "A", panel: [{ type: "row", pieces: [{ text: "from the panel" }] }],
+        web_panel: [{ type: "stat", label: "From the page", value: 1 }] })],
+    })));
+    expect(card("A").textContent).toContain("from the panel");
+    expect(card("A").textContent).not.toContain("From the page");
+  });
+
   it("draws the first 3 parts of a plugin with no stat and no section, and a line when it draws nothing", () => {
     const rows = ["1", "2", "3", "4"].map((text) => ({ type: "row", pieces: [{ text: `row ${text}` }] }));
     overview(new FakeConnection(view({

@@ -51,7 +51,7 @@ export function PartList({ parts, start = 0 }: { parts: ReadPart[]; start?: numb
 export interface PartsProps {
   /** The plugin whose parts these are; every message it sends names it. */
   plugin: string;
-  /** Its read parts (`read(view.plugins[plugin]).panel`). */
+  /** Its read parts: from `read(view.plugins[plugin])`, on a page of its own `web_panel ?? panel`, and elsewhere `panel`. */
   parts: ReadPart[];
   /** How to send, or null (or left out) while nothing can be sent: every control that sends is then disabled. */
   send?: Send | null;
