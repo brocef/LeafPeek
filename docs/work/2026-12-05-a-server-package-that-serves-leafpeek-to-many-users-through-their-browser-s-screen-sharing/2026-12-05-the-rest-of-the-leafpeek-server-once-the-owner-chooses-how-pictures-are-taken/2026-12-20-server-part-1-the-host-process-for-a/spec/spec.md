@@ -137,9 +137,14 @@ its first line, `logs.py:141-145`.)
 | `click`, `input`, `page` | taken and dropped, as today for a plugin that is off (`plugins.py:664-667`) |
 
 **Start.** `S` puts "start" in the same queue as the display messages (`host.py:306`), then `D` is written. So a `turn` sent before `S`
-counts, and a click sent after it finds its plugin on. `D` means "taken, and in order", as for `M`; the plugins show as on in a view soon
-after. When the host's thread reaches it, every held plugin is let go, and those whose saved `started` is on are turned on. Each is
-subscribed to events before its program starts (`plugins.py:704-705`), so it gets every event from Start on and none from before.
+counts. `D` means "taken, and in order", as for `M`; the plugins show as on in a view soon after.
+
+When the host's thread reaches it, every held plugin is let go, and those whose saved `started` is on are turned on. All of them are
+subscribed to events there, together, before the first program is started (starting one takes time, and the others would miss events
+meanwhile). So each gets every event from Start on and none from before.
+
+**A click sent right after `S` can be lost.** It is handled in the same step, before the plugin's program was started, and a click for a
+plugin with no program is dropped, as today (`plugins.py:664-667`). A page has nothing to click until the plugin has drawn.
 
 **What a plugin knows of the time before Start:** its first state holds the values as they are then, the same as for a plugin turned on in
 the middle of play today. It gets no event for them, so no EXP or sale from the check step is counted.
@@ -184,6 +189,7 @@ then the first picture with `again=True` gives an observation with `again` false
   handled the same whether or not anyone still waits.
 - **The one thing that blocks** is as today: a caller that stops reading the output blocks the writes, and closing it ends the process.
 - **`taken: true`** means the host took the message, not that a plugin acted on it.
+- **The answer to a `G`** quotes an error, which can hold the full path of the plugin's page. It is cleaned as section 6 says.
 
 ### 6. Logs
 
@@ -204,6 +210,7 @@ host process can reach, and by running one with plugins that fail.
 | `core.log`, an error from OpenCV | its version, and a path of the computer that built it: `OpenCV(5.1.0) /Users/runner/work/…` | any `log.exception` |
 | the view's notice, and the Debugger's panel | the text of the engine's error, with the same paths | `loop.py:314-317`; `host.py:350` |
 | a plugin's log, its own lines | paths in the plugin's tracebacks | `plugins.py:478` |
+| the `problem` of the answer to a `G` | the full path of a page that cannot be read | `process.py:179` |
 
 A path can hold the operator's user name (`/Users/name/…`). No line holds the computer's name or a network address: nothing in the host
 process asks for them, and it opens no port.
@@ -221,18 +228,35 @@ it (`Host(hide_computer=True)`); every other host has none and writes what it wr
 | Python's own folders and its packages' folders, and the Python program | `<python>` |
 | the home folder | `~`, as today |
 
-The longest folder is replaced first. Each is looked for as given and with its links resolved, with either kind of slash, and with doubled
-backslashes (as Python quotes a Windows path in an error). A folder that is the whole disk (`/`, `C:\`) is not used.
+The longest folder is replaced first. Each is looked for in every form it can arrive in:
 
-**It must take time in proportion to the text, whatever the text is**, since a player's words can be quoted in a line. A first try outside the
-repository, with one pattern for a whole path, was stopped after two minutes on a hostile text. A second one, which takes the text word by
-word, took at most 0.17 seconds for each of six hostile texts of 200,000 letters, and 8 microseconds for an ordinary problem text.
+- as given, and with its links resolved; on a Mac also with `/private` or `/System/Volumes/Data` before it, or without;
+- **with the home folder already written as `~`**, since `logs.shown` shortens a path before `Hide` sees it;
+- with either kind of slash, and with backslashes doubled (as Python quotes a Windows path in an error);
+- in capitals or not, since Macs and Windows do not tell them apart;
+- with its letters escaped as Python, JSON or a `file://` address writes them.
 
-*Step 2, anything else, only in LeafPeek's own lines* (all of `core.log`, and the lines in a plugin's log that start with `LeafPeek:`):
+Not used: a folder that is the whole disk (`/`, `C:\`), and `/usr` or `/usr/local` when Python is installed there, since much else is too.
 
-- a quoted absolute path keeps only its last part: `'/opt/x y/run'` becomes `'…/run'`;
-- so does an unquoted one of two parts or more; Windows drive and network paths count too;
-- `OpenCV(5.1.0)` becomes `OpenCV`.
+**It must take time in proportion to the text, whatever the text is**, since a player's words can be quoted in a line. So the text is read
+once from left to right, and every search either ends within a fixed number of letters or moves the reading on past what it searched.
+
+*Step 2, anything else, only in LeafPeek's own lines* (all of `core.log`, and the lines in a plugin's log that start with `LeafPeek:`), in
+the view's texts, and in the answer to a `G`:
+
+- An absolute path of two parts or more keeps only its last part: `/opt/x/run` becomes `…/run`. Windows drive and network paths count, and
+  so does one that starts with `~/`.
+- **Where a path starts** is found wherever it stands: after a space, `'`, `"`, `=`, `[`, `(`, `:`, or `file://`. Quotes are never paired from the
+  start of the text, since an apostrophe in a plugin's title would then pair with the quote before a path.
+- **Where it ends:** with a quote before it, at the next quote of that kind that no letter or slash follows (so `"/opt/o'neil/x"` and
+  `'/opt/my name/x'` are whole), or at the end of the line when there is none. Without one, at a space or a closing sign.
+- A folder that holds a known folder, or a person's own folder (`/Users/x`, `/home/x`), is written `…`: its last part is a name.
+- `OpenCV(5.1.0)` becomes `OpenCV`, and `python3.14` in a path becomes `python`.
+- Left alone: words with a slash in them (`HP/MP`, `3 / 4`, `settings/core.yaml`), and web addresses (`http://`, `https://`, `ws://`, `wss://`).
+
+**This is a second net, and no promise.** An unquoted path with a space in it, in no known folder, cannot be told from words: `/opt/my name/x`
+without quotes becomes `…/my name/x`. The same holds for a path right after a letter (`x/opt/name/run`), which looks like `HP/MP`.
+What is promised is step 1: the folders the operator gave, and those LeafPeek and Python are in.
 
 *Step 3.* The first line is only `LeafPeek 0.1.0 started`. The line with the two folders is left out.
 
@@ -244,6 +268,9 @@ LeafPeek's own version stays: a player needs it to report a problem.
   2,000 letters, so that no half of a path is left, and the traceback after it.
 - `Host.view()`, for the texts of `notices` and `notice`, and each plugin's `problem`.
 - `Running.step`, for the text of a `problem` event on its way to a plugin, since the Debugger draws it (`plugins.py:716-720`).
+- `Process.handle`, for the `problem` of the answer to a `G`.
+
+An `E` and a `D` are not cleaned: their texts are LeafPeek's fixed sentences and what the player sent, and never an error of the system.
 
 **A plugin's own lines** get step 1 only. The parent says they are the plugin's own; their words stay, and only folders the operator can look up
 are renamed, so a traceback still names file and line.
@@ -289,9 +316,10 @@ program was not chosen: it needs `time.tzset`, which only `leafpeek/platform/` m
 **What it cannot protect against.** The system reads `TZ` before LeafPeek's code runs, and a value that is a path makes it open that file. So the
 program that starts `host-process` must pass only a name it knows, as the parent's session service does. `docs/displays.md` says so.
 
-**On Windows** there is no `time.tzset`, and the C library reads `TZ` by rules of its own that do not know names such as `Asia/Tokyo`
-(from its documentation; not tried here). So `TZ` with such a name is not supported there: leave it unset, and the computer's own time zone is
-used. The start check runs there too.
+**On Windows** there is no `time.tzset` in Python. Microsoft's page on `_tzset` (learn.microsoft.com, C runtime library reference, looked up on
+2026-12-22) gives the form `tzn[+|-]hh[:mm[:ss]][dzn]`, for example `GST-1GDT`, always with the United States' rules for summer time, and the
+system's own time zone when `TZ` is not set. It says nothing of names such as `Asia/Tokyo`: they are not in the documented form, and what
+Windows does with one was not tried. So `TZ` with such a name is not supported there: leave it unset. The start check runs there too.
 
 ### 8. What later parts build on
 
@@ -304,6 +332,10 @@ used. The start check runs there too.
   stops the threads that log.
 - **Part 4.** After a restart, `S` may come before any picture. The first picture of each share must be a `P`: the host process cannot
   know that a share is new, and an `R` would repeat the old share's picture.
+  - After a picture that the session service refused itself (too large, too soon), it sends no `R` until a `P` was passed on: the host
+    process never saw the refused one, and would repeat an older picture than the page means.
+  - After an `E` about `P` or `R`, it asks the page for a whole picture. The parent only logs such an `E`; a game that stands still
+    would then show "no pictures" after 3 seconds, since the page goes on saying "again".
 - **Part 6a.** The process keeps "what `R` repeats" in one place, set when a picture is taken and emptied when one is refused; 6a puts the
   rebuilt picture and its areas there. Part 9's "the picture read last" can use the same.
 - **`web-controls`** (at qa, not on main) does not get in the way. Its `control` message goes to the page's server only, and its own test
@@ -316,8 +348,8 @@ For the owner or the orchestrator to correct. The first three matter most.
 
 1. **After a refused `P`, `R` gets `E`** instead of repeating an older picture (section 4). The parent's wording would let a repeat count as a
    new look.
-2. **The view and the `problem` event are cleaned too**, not only the logs (section 6). The parent speaks of logs, but the same texts, with
-   the same paths, are on the player's page.
+2. **The view, the `problem` event and the answer to a `G` are cleaned too**, not only the logs (section 6). The parent speaks of logs, but
+   the same texts, with the same paths, are on the player's page.
 3. **A plugin's own log lines have known folders renamed.** The parent says those lines are the plugin's own. Without this, each traceback of a
    plugin shows where the operator installed Python and LeafPeek.
 4. **A `TZ` that Python cannot use stops the start** (section 7). Today such a process runs without logs.
@@ -365,7 +397,8 @@ Each is a test unless it says otherwise. "The process" is a real `leafpeek host-
    `on` is false; `plugin-data/` and `logs/plugins/` do not exist; `core.log` has no line that a plugin started. The same after an asked `turn` on,
    which gets `taken: true`.
 10. While checking, a `setting` is in the view and in the player's file. A `turn` off, sent before `S`, keeps that plugin off after `S`, while the others start.
-11. `S` with an `ask` gets `D` `taken: true`, and the test plugin then shows as on and draws. It gets no event from before `S`.
+11. `S` with an `ask` gets `D` `taken: true`, and the test plugin then shows as on and draws. It gets no event from before `S`. With several
+    held plugins, all are subscribed to events before the first program is started.
 12. A second `S`, and an `S` without `--checking`, get `E` with `about` `"S"` and the `ask`; the views before and after show the same plugins
     on. While checking, an `S` with another key, without an `ask` or with content that is not JSON gets `E`, and the process is still checking: a
     correct `S` is then taken.
@@ -376,14 +409,17 @@ Each is a test unless it says otherwise. "The process" is a real `leafpeek host-
 
 15. `core.log` begins with `LeafPeek <version> started` and nothing after it, and has no line with the two folders. Standard error has Python's version, the system's details, both folders
     and what each name stands for.
-16. **The search for leaks.** The process runs with a marker in the name of the player's folder, of two `--plugins` folders (one name with a space) and of the home folder; with a plugin
-    whose command does not exist, one that fails with a traceback, one with a broken `plugin.yaml`, and a settings file that cannot be read. No file under `logs/`, no notice and no `problem` in any view holds a
+16. **The search for leaks.** The process runs with a marker in the name of the player's folder, of two `--plugins` folders (one name with a space) and of the home folder, **with the player's folder
+    inside the home folder**; with a plugin **whose title has an apostrophe** and whose command, in a folder with a marker and a space, does not exist, one that fails with a traceback, one with a
+    broken `plugin.yaml`, one whose page cannot be read, and a settings file that cannot be read. No file under `logs/`, no notice, no `problem` in any view and **no answer to a `G`** holds a
     marker, an absolute path, or the versions of Python, the system or OpenCV. Standard error holds the full paths of the missing command and of the settings file.
 17. With a host in the test whose engine raises, in turn, an OpenCV error and a `FileNotFoundError` for `/srv/a b/c.bin`: the traceback in `core.log` has paths that start at `leafpeek/`, the view's notice
     and the `problem` event a plugin gets have `…/c.bin`, and standard error has the full text.
 18. `Hide` by itself, for Mac, Linux and Windows paths (with a drive, a network path, doubled backslashes): each known folder becomes its name, longest first; `/data/17` is not found in
     `/data/170`; texts such as `HP/MP`, `3 / 4`, `https://a.b/c` and `settings/core.yaml` stay as they are; a path that crosses the 2,000th letter
-    leaves no unshortened part. Hostile texts of 200,000 letters (only slashes, only backslashes, `/a` or `'/` repeated) each take under 2 seconds (a timing test).
+    leaves no unshortened part. The review's texts are clean: `Jo's Tracker could not start: … '/opt/operator/bin/prog'`, the same with a space in the folder's name, `"/opt/o'neil/bin/prog"`,
+    `path=/opt/…`, `[/opt/…]`, `file:///opt/…`, and a known folder written with `~`. Hostile texts of 200,000 letters (only slashes, only backslashes, `/a`, `'/`, `'/a ` or `"/a'` repeated, and others) each take
+    under 2 seconds, and twice the text takes no more than about twice the time (a timing test).
 19. A host without `hide_computer` writes the same first two lines as today, and the tests in `tests/test_logs.py` on main pass unedited.
 20. The places in `leafpeek/` that ask about the computer (section 6) are exactly those on the test's list.
 

@@ -30,9 +30,11 @@ No existing test is edited. New files keep clear of `web-controls`, which adds l
 2. **`Hide` by itself** (C18). `tests/test_hide.py`, with a table of texts and what each becomes, for Mac, Linux and Windows paths, in both forms (every line; LeafPeek's own
    lines). The hostile texts are a test marked `timing`. Fails: there is no `Hide`. Then `leafpeek/host/logs.py`:
    - `Hide(folders)`, with `folders` as pairs of path and name; called with a text and `theirs=False`.
-   - Known folders are one pattern, longest first, whose parts are joined by "one or two slashes of either kind"; no part of it may repeat inside another repetition.
-   - The rest is done word by word with a function, not with one pattern for a whole path: first texts between two equal quotes, then words without spaces. A word's ending
-     `:98:` or `.` is kept.
+   - Known folders are one pattern, longest first, whose parts are joined by up to four slashes of either kind; no part of it may repeat inside another repetition. Each folder is in it in
+     every form the spec lists, the one with `~` included.
+   - The rest is one reading from left to right: a pattern finds the next place where a path starts (or a web address, or one of the names above, which are passed over), and a second one finds
+     its end. Quotes are never paired. What follows the last slash is kept as it is, so an ending such as `:98:` stays.
+   - The table holds the review's texts (C18), each seen to leak with the author's trial script.
    - `Hide.for_host(folder, plugins)` gathers the folders of the spec's table (`sys.prefix`, `sys.base_prefix`, `sys.exec_prefix`, `sys.executable`,
      `sysconfig.get_path` for `stdlib`, `platstdlib`, `purelib` and `platlib`, `PACKAGE`, the home folder), each as given and resolved.
    - `Hide.legend()`: the line that says which folder each name stands for.
@@ -49,8 +51,9 @@ No existing test is edited. New files keep clear of `web-controls`, which adds l
 4. **Held plugins and `begin()`** (C10, C11 and C14 without the process). `tests/test_host.py`: with `Host(checking=True)`, plugins are off in the view, none is subscribed, and no
    `plugin-data/` is made, also after a `turn` on and after the settings file changes; `begin()` starts those saved as on, after a `turn` queued before it; a second `begin()`, and one on a host
    that is not checking, raise `ValueError`; `send({"type": "start"})` is refused; `begin()` then `stop()` at once leaves no program running. Fails: no such argument. Then:
-   - `plugins.py`: `Running(held=True)` has `on` false and no subscription; `turn` does nothing while held; `release()` lets go and turns it on if its `started` is on.
-   - `host.py`: `begin()` checks and clears the flag, and puts an object of its own, not a message, in the queue; `_handle_messages` releases every plugin when it meets it.
+   - `plugins.py`: `Running(held=True)` has `on` false and no subscription; `turn` does nothing while held; `release()` lets go and, if its `started` is on, turns it on and subscribes it at once.
+   - `host.py`: `begin()` checks and clears the flag, and puts an object of its own, not a message, in the queue; `_handle_messages` releases every plugin when it meets it, so that all are
+     subscribed before the step that starts the first program. A test counts the subscriptions at the first start.
 
    This is the riskiest step for programs of today, so it comes alone, before any message uses it.
 
@@ -66,11 +69,13 @@ No existing test is edited. New files keep clear of `web-controls`, which adds l
    `self._last` is set from `submit` when a `P` is taken and is `None` once one is refused.
 
 7. **`--checking` and `S`** (C9 to C14 with a real process). Fails: the option is unknown. Then `process.py`: the option, `Host(checking=…)`, and `S`, which calls `host.begin()` and then writes `D`. Plugins for the
-   tests: `tests/plugins/counter` and `tests/plugins/good`, given with `--plugins`.
+   tests: `tests/plugins/counter` and `tests/plugins/good`, given with `--plugins`. A test that clicks waits for the plugin's drawing first: a click right after `S` is lost.
 
 8. **The process hides** (C15, C16, C20). `tests/test_hide.py`: the search for leaks with a real process, using `tests/plugins/broken_command`, `tests/plugins/crashes` and a plugin folder with a broken `plugin.yaml`,
-   written by the test, in folders with markers in their names. It first checks that its own search finds a marker in a log made without hiding. Then the list of places that ask about the computer, read with `ast`. Fails: the
-   log holds the paths. Then `process.py` passes `hide_computer=True`.
+   written by the test, in folders with markers in their names, the player's folder inside the home folder; one plugin has an apostrophe in its title, and one a page that cannot be read, asked for
+   with `G`. It first checks that its own search finds a marker in a log made without hiding. Then the list of places that ask about the computer, read with `ast`. Fails: the
+   log holds the paths. Then `process.py` passes `hide_computer=True` and cleans the `problem` of the answer to a `G`. Last, a search by hand for ways past it: every log call and view text a host process can
+   reach, odd titles and folder names, `~`, links, Windows forms. Whatever is found goes into C16's or C18's test, or into the spec as open.
 
 9. **`TZ`** (C21, C22; skipped on Windows). Fails for `XXX-24` (it starts, and writes no log). The Tokyo and `Nowhere/Bad` tests pass at once: they keep what works, and the implement round says so. Then
    `process.py`: the check of 13 moments, before the `Host` is made, ending with code 2.
