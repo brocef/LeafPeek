@@ -6,7 +6,7 @@ Branch `hide-forms`, worktree `.claude/worktrees/hide-forms`, from main bd6f43c7
 
 1. **Decoded copies** (`leafpeek/host/hide.py`). The search that reads the text also reads a copy with an address's codes decoded, and one with those
    of JSON and Python decoded too. What it finds is replaced at its place in the text. 50 new cases were seen failing first.
-2. **The time.** 23 new pieces in the timing test, all within its limits.
+2. **The time.** 24 new pieces in the timing test, all within its limits.
 3. **The panel** (`leafpeek/host/plugins.py`, `leafpeek/host/ui_parts.py`). The texts of a plugin's panel are cleaned once per drawing, on the thread
    that checks it, by step 1. Ids stay. The test was seen failing first in a host that hides; in one that does not, the error stays whole.
 4. **Documents:** `docs/displays.md`, `docs/plugins.md`, `docs/design.md` (section 12.5 and the review history), the release note.
