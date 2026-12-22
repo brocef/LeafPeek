@@ -240,7 +240,8 @@ A value holds at most one of `text`, `number`, `price`, `price_range`, `time` an
 999K, 999,500 is 1.00M, 1,225,000 is 1.23M. `tests/ui_parts/formats.json` holds the cases.
 
 **An item's icon.** `{"text": "Red Potion", "item": "Red Potion"}`, or `Cell("Red Potion", item="Red Potion")` in the kit, asks for the
-icon of the item. LeafPeek's web page shows it, in a place that every row of the column keeps. The overlay does not yet: it shows the text alone.
+icon of the item. LeafPeek's web page and its overlay show it, in a place that every row of the column keeps, so nothing moves when it arrives. A table of so many
+columns that the places would not fit in the overlay's card shows the text alone there.
 
 | What `item` says | Which icon |
 |---|---|
@@ -309,7 +310,9 @@ in small letters.
   shaded usual range) `{"name", "points": [[time, low, high], …]}`; a reference (a level line) `{"name", "value", [tone]}`;
   a range (a choice of time span) `{"text", "seconds"}`, with `null` seconds for all of it, counted back from `end`.
   `clip`, `{[low], [high]}`, limits the value axis, so one mistyped price does not flatten the rest. Choosing a range
-  sends nothing.
+  sends nothing. The web page writes each reference's name beside the chart, at its line's height or as near as the other names
+  allow. References of exactly one value share one name, with a figure they all end in written once: "Highest 45.82" and
+  "Lowest 45.82" become "Highest and Lowest 45.82". A name longer than half the chart ends in "…", so keep names short.
 - **Chips** send an ordinary click with the chosen id (the kit calls `Chips`' action with it). An **input**'s button, or
   Enter, sends an `input` message with the text; the overlay never draws an input, since that needs the keyboard.
 - **Nesting.** Parts hold parts only in a `section` and in a table row's `detail`, at most 3 levels deep.

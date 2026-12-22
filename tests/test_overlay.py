@@ -142,7 +142,7 @@ def test_only_one_dialog_is_drawn_at_a_time(caplog):
 def test_a_shape_of_another_kind_is_named_with_every_kind():
     overlay, canvas, _ = make(lambda: [object()])
     overlay.step(0)
-    assert "is not a Box, Line, Text, Button, Dialog, RoundedBox, Dot or ScrollArea" in canvas.shown[1][0].text
+    assert "is not a Box, Line, Text, Button, Dialog, RoundedBox, Dot, Picture or ScrollArea" in canvas.shown[1][0].text
 
 
 def test_a_button_has_an_empty_detail_unless_given_one():
@@ -330,3 +330,82 @@ def test_the_pointer_is_mapped_into_the_picture_and_none_without_a_window():
 
 def test_a_canvas_that_does_not_read_the_pointer_gives_none():
     assert Remembering().pointer() is None
+
+
+# LeafPeek's own pictures: items' icons (the item-icons item, plan step 8)
+
+
+def _pixels(*rows):
+    import numpy as np
+
+    return np.array(rows, np.uint8)
+
+
+RED, GREEN, CLEAR = (0, 0, 255, 255), (0, 255, 0, 255), (0, 0, 0, 0)  # blue, green, red and opacity
+
+
+def test_a_picture_is_checked_where_it_is_made_and_a_canvas_takes_one():
+    import numpy as np
+
+    from leafpeek.overlay import Dialog, Picture
+
+    pixels = _pixels([RED, GREEN])
+    icon = Picture(1, 2, 20, 10, pixels)
+    assert icon.opacity == 1 and Button(0, 0, 30, 30, "", print, drawn=(icon,)).drawn == (icon,)
+    assert Dialog(0, 0, 30, 30, (icon,)).contents == (icon,)
+    overlay, canvas, _ = make(lambda: [icon])
+    overlay.step(0)
+    assert canvas.shown[1] == [icon]
+    for wrong in (pixels[..., :3], pixels[0], pixels.astype(float), np.zeros((0, 2, 4), np.uint8), b"\0" * 8, None):
+        with pytest.raises((TypeError, ValueError), match="pixels"):
+            Picture(0, 0, 1, 1, wrong)
+    for given in (dict(width=-1), dict(height=-1), dict(opacity=1.1)):
+        with pytest.raises(ValueError):
+            Picture(**{"x": 0, "y": 0, "width": 1, "height": 1, "pixels": pixels, **given})
+
+
+def test_two_pictures_are_the_same_when_their_place_and_their_pixels_are():
+    """Windows' canvas compares the shapes of two drawings, and draws again only what differs."""
+    from leafpeek.overlay import Picture
+
+    pixels = _pixels([RED, GREEN])
+    icon = Picture(1, 2, 20, 10, pixels)
+    assert icon == Picture(1, 2, 20, 10, pixels) == Picture(1, 2, 20, 10, pixels.copy())
+    assert hash(icon) == hash(Picture(1, 2, 20, 10, pixels.copy()))
+    for other in (Picture(1, 3, 20, 10, pixels), Picture(1, 2, 20, 10, pixels, 0.5), Picture(1, 2, 20, 10, _pixels([RED, RED])),
+                  Picture(1, 2, 20, 10, _pixels([RED])), Box(1, 2, 20, 10)):
+        assert icon != other
+
+
+def test_a_picture_at_its_own_size_and_twice_it_keeps_every_pixel():
+    from leafpeek.overlay import Picture
+
+    pixels = _pixels([RED, GREEN], [CLEAR, (10, 20, 40, 128)])
+    icon = Picture(0, 0, 2, 2, pixels)
+    own = icon.at(2, 2)
+    assert own.dtype == pixels.dtype and own[0].tolist() == [list(RED), list(GREEN)] and own[1, 0].tolist() == [0, 0, 0, 0]
+    assert own[1, 1].tolist() == [5, 10, 20, 128]  # each colour multiplied by the opacity
+    assert (icon.at(4, 4) == own.repeat(2, 0).repeat(2, 1)).all()
+
+
+def test_a_picture_at_another_size_blends_only_where_two_of_its_pixels_meet_and_a_clear_one_darkens_nothing():
+    from leafpeek.overlay import Picture
+
+    larger = Picture(0, 0, 2, 1, _pixels([RED, GREEN])).at(3, 1)[0].tolist()
+    assert larger[0] == list(RED) and larger[2] == list(GREEN) and larger[1] == [0, 128, 128, 255]
+    smaller = Picture(0, 0, 4, 1, _pixels([RED, RED, RED, CLEAR])).at(2, 1)[0].tolist()
+    assert smaller[0] == list(RED) and smaller[1] == [0, 0, 128, 128]  # half as much of the same red: no dark edge
+    assert (Picture(0, 0, 1, 1, _pixels(*[[(255, 255, 255, 255)] * 46] * 48)).at(19, 20) == 255).all()  # and none is lost to rounding
+
+
+def test_a_plugin_cannot_send_a_picture():
+    """The item-icons item, "No file and no address": a plugin only names an item."""
+    import io
+
+    from leafpeek.overlay import Picture
+    from leafpeek.plugin import Plugin
+
+    plugin = Plugin()
+    plugin.draw(lambda state: [Picture(0, 0, 1, 1, _pixels([RED]))])
+    message = plugin.drawing(None)
+    assert message["shapes"] == [] and "Picture is neither a part of the panel nor a shape" in message["panel"][0]["parts"][0]["text"]

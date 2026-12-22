@@ -18,7 +18,7 @@ import numpy as np
 
 from leafpeek import look, platform
 from leafpeek.frames import pictures
-from leafpeek.overlay import Box, Dot, Line, RoundedBox, Text
+from leafpeek.overlay import Box, Dot, Line, Picture, RoundedBox, Text
 
 COLUMN = 560  # each ground's width, in pixels of the game's picture
 HEIGHT = 700
@@ -27,6 +27,17 @@ KOREAN, CHINESE = "메이플스토리 월드 레벨 120", "枫之谷 商店 价�
 WIDTH_STEPS = ("body", "label", "chip", "title", "mono")  # criterion 8
 WIDTH_TEXTS = ("LeafPeek", "Market Analyzer", "EXP 12,345,678 (45.67%)", "Meso 1,234,567,890", "Level 120 Hunter",
                "Snail Shell x 25", "Settings", "Shut down", "0123456789", "Price per unit: 1,250")
+
+
+def generated() -> np.ndarray:
+    """A made-up icon of 32 x 32 pixels: a ball of checks in two greens with a dark edge, on a half-clear shadow. No picture of the game."""
+    down, across = np.mgrid[0:32, 0:32]
+    ball, inner = (np.hypot(across - 15.5, down - 13.5) < radius for radius in (13, 11.5))
+    pixels = np.zeros((32, 32, 4), np.uint8)
+    pixels[np.hypot((across - 15.5) / 14, (down - 28) / 3) < 1] = (0, 0, 0, 128)
+    pixels[ball] = (20, 40, 20, 255)
+    pixels[inner] = np.where(((across + down) % 2 == 0)[..., None], (90, 200, 120, 255), (60, 150, 80, 255))[inner]
+    return pixels
 
 
 def sheet(dark: bool, left: float) -> list:
@@ -51,9 +62,11 @@ def sheet(dark: bool, left: float) -> list:
     shapes.append(RoundedBox(x, 96, 200, 30, lantern, 0.4, 10, 2))
     words(100, "a see-through surface (0.4)", indent=8)
     words(140, "Dots and rings: on, off, folded", "title")
+    words(140, "A picture", "title", indent=440)
     for i, given in enumerate((dict(fill=good), dict(ring=moss, ring_width=1.5), dict(fill=good, ring=ink, ring_width=1.5))):
         shapes.append(Dot(x + 10 + 30 * i, 176, 7, **given))
         shapes.append(Dot(x + 130 + 40 * i, 176, 14, **given))
+    shapes += [Picture(x + at, y, side, side, generated()) for at, y, side in ((280, 156, 20), (320, 150, 32), (370, 146, 48))]
     words(196, "Outlines and lines: 1, 2, dashed, thickness None", "title")
     shapes += [Box(x, 224, 100, 40, lantern, look.OUTLINES[0]), Box(x + 120, 224, 100, 40, lantern, look.OUTLINES[1]),
                Box(x + 240, 224, 100, 40, look.tone("remembered").colour.hex, None, 3), Box(x + 360, 224, 100, 40, ink)]

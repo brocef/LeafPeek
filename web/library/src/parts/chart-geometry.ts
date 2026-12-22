@@ -2,6 +2,9 @@
 // plot, points beyond `clip` placed at the edge, and the nearest, next and previous point.
 import type { ReadChart } from "../read/types.js";
 
+/** A plot's height in pixels, at any width, unless the names of its lines need more. */
+export const HEIGHT = 240;
+
 export interface Box {
   left: number;
   top: number;

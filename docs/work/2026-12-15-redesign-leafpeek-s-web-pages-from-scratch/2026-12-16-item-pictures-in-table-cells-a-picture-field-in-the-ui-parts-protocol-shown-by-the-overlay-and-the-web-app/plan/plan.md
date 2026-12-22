@@ -87,7 +87,8 @@ Done when the page in a browser without a window, served by a host whose icons c
 
 ## 8. The shape and the canvases (the canvases are for the owner's review)
 
-1. **Change** `leafpeek/overlay.py` (`Picture`), `leafpeek/plugin.py` (a plugin that yields one gets the error of an unknown shape), `tests/test_overlay.py`.
+1. **Change** `leafpeek/overlay.py` (`Picture`), `tests/test_overlay.py` (a plugin that yields one gets the error of an unknown shape, as
+   `leafpeek/plugin.py` already gives).
 2. A commit of its own: `leafpeek/platform/mac/overlay.py`, `tests/test_mac_overlay.py`.
 3. A commit of its own: `leafpeek/platform/win/drawing.py`, `tests/test_win_drawing.py`.
 
@@ -96,14 +97,16 @@ Nothing makes a `Picture` yet. Done when criteria 20 and 21 pass and `leafpeek c
 ## 9. The overlay's layout (after step 8)
 
 - **Change** `leafpeek/host/overlay_layout.py`: the place in every cell of a column with an item, counted in the widths and the row's height; the icon before the marks.
-- **Change** `leafpeek/host/screen.py`: gives the layout the view's `icons` and the pixels, and sends the missing IDs of the rows laid out, each once.
-- **Change** `leafpeek/tools/run.py` (gives `Screen` the pixels), `leafpeek/devtools/canvas_sample.py` (a generated `Picture`), `tests/test_overlay_layout.py`.
+- **Change** `leafpeek/host/screen.py`: gives the layout the view's `icons` and the pixels, and sends the missing IDs of the rows drawn, each at most once a minute.
+- **Change** `leafpeek/tools/run.py` (gives `Screen` the pixels), `leafpeek/devtools/canvas_sample.py` (a generated `Picture`).
+- **New** `tests/test_item_icons_overlay.py`; **change** `tests/test_item_icons_host.py`.
 
 Done when criterion 19 passes and today's tests are unchanged.
 
 ## 10. Look at it
 
-The test plugin's card, drawn in memory on the Mac with generated pictures, beside the owner's picture of 2026-12-22.
+The test plugin's card, drawn in memory on the Mac with real icons kept from the earlier work, at 1x and 2x, on a dark and a light ground, with icons on their way,
+there, and off.
 
 ## Documentation Sync
 

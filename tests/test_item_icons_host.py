@@ -138,6 +138,34 @@ def test_nothing_waits_while_every_download_is_held_back(started, server):
     server.gate.set()
 
 
+# ------------------------------------------------------------------------------------------------------- the overlay
+
+
+def test_the_overlay_draws_the_icons_it_asked_for_and_never_waits_for_them(started, server):
+    """Criterion 6 for the overlay, and 19 with a real host: only the rows it draws are fetched, not a row's detail, and off empties the places."""
+    from leafpeek.host.screen import Screen
+    from leafpeek.overlay import Picture
+
+    screen = Screen(started.send, pixels=started.icons.pixels)
+
+    def pictures():
+        return [s for s in screen.shapes(started.view()) if isinstance(s, Picture)]
+
+    server.gate.clear()
+    assert pictures() == []
+    server.until(lambda: server.open == 2)
+    assert pictures() == []  # drawn while every download is held back
+    server.gate.set()
+    _until(lambda: len(pictures()) == 2)
+    assert sorted(server.asked) == [RED, BLUE] and [s.pixels is started.icons.pixels(i) for s, i in zip(pictures(), (RED, BLUE))] == [True, True]
+    started.send({"type": "setting", "owner": "core", "name": "item_icons", "value": False})
+    _until(lambda: started.view()["icons"] is None)
+    assert pictures() == []
+    started.send({"type": "setting", "owner": "core", "name": "item_icons", "value": True})
+    _until(lambda: len(pictures()) == 2)
+    assert sorted(server.asked) == [RED, BLUE]
+
+
 # ------------------------------------------------------------------------------------------------------- the page's address
 
 
