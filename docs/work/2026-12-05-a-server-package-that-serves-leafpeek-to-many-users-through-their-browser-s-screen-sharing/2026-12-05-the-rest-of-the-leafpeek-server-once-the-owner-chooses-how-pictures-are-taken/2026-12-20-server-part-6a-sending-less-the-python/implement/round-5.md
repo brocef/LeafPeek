@@ -51,7 +51,7 @@ stays what you sent when it was refused, and a `P`'s largest size. All are in it
 
 - For each case above, and for the picture's own time in `Asking.seen`.
 - `test_averaging_an_exact_double_and_halving_a_normal_size_are_noticed` expected the old verdict. It now expects the new one, with the reason in its text.
-- **How they were seen failing:** the format and the code came first, so most new tests passed on their first run. Then 28 changes, each breaking one rule, were made one at a time; two put back the behaviour the review found. Five were not
+- **How they were seen failing:** the format and the code came first, so most new tests passed on their first run. Then 28 changes, each breaking one rule, were made one at a time; four of them put back what the review found. Five were not
   noticed. Two new tests and two more checks in an old one now notice them, and those five were broken again.
 
 ## The reviewer's script and random sessions
