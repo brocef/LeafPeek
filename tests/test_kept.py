@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import tracemalloc
+from dataclasses import dataclass
+
 import numpy as np
 import pytest
 
 from leafpeek import extend
 from leafpeek.engine import analysis
-from leafpeek.engine.kept import Kept, kept, remembering
+from leafpeek.engine.kept import MOST_BYTES, Kept, kept, remembering
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading
 
 worked: list[object] = []  # what the steps below were worked out for
@@ -33,6 +36,24 @@ def asks_for_the_picture(pixels):
 def fails(pixels):
     worked.append("failed")
     raise ValueError
+
+
+@kept(most=1000)
+def told(pixels):
+    worked.append("told")
+    return int(pixels[0, 0, 0])
+
+
+@dataclass(frozen=True)
+class Found:
+    table: np.ndarray
+
+
+@kept(most=1000)
+def tables(number):
+    """Each answer 40,000 bytes, inside a tuple and an object; its key is a few."""
+    worked.append(number)
+    return (Found(np.full(10_000, number, np.int32)), "text")
 
 
 @pytest.fixture(autouse=True)
@@ -99,7 +120,65 @@ def test_only_the_latest_answers_are_kept():
         assert not worked
         brightest(picture(2))
         assert len(worked) == 1
-    assert [len(answers) for answers in memory._answers.values()] == [3]
+    assert len(memory) == 3
+
+
+def numbered(number, side=100):
+    """A picture of 30,000 bytes (with side 100) that is unlike every other number's."""
+    pixels = np.zeros((side, side, 3), np.uint8)
+    pixels[0, 0] = number % 256, number // 256, 1
+    return pixels
+
+
+def test_all_steps_together_never_take_more_than_the_limit_in_bytes():
+    memory = Kept(limit=500_000)
+    with remembering(memory):
+        for number in range(60):
+            told(numbered(number)), tables(number)
+            assert 0 < memory.size <= 500_000
+    assert memory.size > 400_000  # and it is used
+
+
+def test_the_memory_s_own_count_is_not_less_than_what_it_takes():
+    memory = Kept(limit=2_000_000)
+    tracemalloc.start()
+    try:
+        before = tracemalloc.get_traced_memory()[0]
+        with remembering(memory):
+            for number in range(200):
+                told(numbered(number)), tables(number), brightest(numbered(number, side=2)), told(numbered(number, side=2))
+        worked.clear()
+        taken = tracemalloc.get_traced_memory()[0] - before
+    finally:
+        tracemalloc.stop()
+    assert 1_500_000 < taken <= memory.size <= 2_000_000
+
+
+def test_past_the_limit_the_answer_asked_for_longest_ago_goes_first_whatever_its_step():
+    memory = Kept(limit=125_000)
+    with remembering(memory):
+        told(numbered(1)), tables(1), told(numbered(2)), told(numbered(1))  # tables(1) is now the oldest
+        told(numbered(3))
+        worked.clear()
+        told(numbered(1)), told(numbered(2)), told(numbered(3))
+        assert not worked
+        tables(1)
+        assert worked == [1]
+
+
+def test_an_answer_larger_than_the_whole_limit_is_given_but_not_kept_and_puts_nothing_out():
+    memory = Kept(limit=50_000)
+    with remembering(memory):
+        told(numbered(1))
+        held = memory.size
+        assert told(numbered(7, side=200)) == 7 and memory.size == held
+        worked.clear()
+        told(numbered(1))
+        assert not worked
+
+
+def test_an_engine_s_memory_takes_at_most_ten_megabytes():
+    assert MOST_BYTES == 10_000_000 and Kept().limit == MOST_BYTES
 
 
 def test_two_memories_share_nothing():
