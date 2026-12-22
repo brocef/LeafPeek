@@ -331,17 +331,39 @@ leafpeek browser-app                          # LeafPeek and its plugins, readin
 
 The share (port 8772, `--port`) only serves its page and holds the latest picture in memory; it reads nothing, so changing
 LeafPeek never needs it restarted, and the readers can be stopped (Ctrl+C, or SIGTERM; on Windows, Ctrl+Break) and started again at any time. If the
-share itself is started again, its page keeps the game shared and goes on sending. The page sends about two pictures a second
-(`PACE_MS` in the page, the one place that sets it), from a worker, so that the pace holds while the page is behind the game;
-it never starts a picture before the last one was sent, so a slow network or computer lowers the pace on its own. A browser that
-cannot send from a worker sends from the page itself at the same pace. When the game's window does not change, the browser sends
-no new picture, so the page sends the last one again each second; the check's summary says how many of those it read. Pictures
-older than 5 seconds are never given out, and a reader that falls behind is given the newest one: `SharedInput` keeps only one
-picture waiting for the engine, so an engine slower than the share reads the newest.
+share itself is started again, its page keeps the game shared and goes on sending.
+
+**The pace.** The share answers the page's POST of a picture only once a reader has taken that picture (or a later one), and
+the page begins the next picture as soon as that answer comes. So the page makes picture n+1 while picture n crosses the network
+and is read, and the pace follows the slowest of the page, the network and the reader, up to 4 pictures a second
+(`MOST_PER_SECOND` in the page, the one place that sets it). The page's address can ask for fewer, `http://127.0.0.1:8772/?most=2`
+(a whole number from 1 to 4), for a computer that struggles. With nobody reading, the share answers after a second, so the page
+sends about one picture a second. With several readers, the first to take a picture answers the page: the fastest sets the pace.
+Measured at home (Chrome on Windows, LeafPeek on a Mac over Wi-Fi, 2026-12-21), the share sent 3.9 to 4.0 pictures a second, of
+about 7 MB each: about 29 MB a second on the home network.
+`SharedInput` asks for the next picture only once the engine has taken the one it handed on (`PushInput.wait_used`), so a slow
+engine is never sent pictures it would only drop; it keeps at most one picture waiting for the engine, the newest.
+
+The share's answer carries `X-Holds: taken`. A share from before 2026-12-21 answers at once without it; the page then begins
+pictures at most every 500 ms, as before. The page sends from a worker, so that the pace holds while the page is behind the game;
+a browser that cannot sends from the page itself, following the same answers. When the game's window does not change, the
+browser sends no new picture, so the page sends the last one again a second after the last send began; the check's summary says
+how many of those it read. Pictures older than 5 seconds are never given out.
+
+**Programs that only look.** A question `GET /latest?after=N&watch=1` is given pictures as a reader's is, but takes nothing, so
+it never sets the page's pace: `leafpeek browser-check --shared`, the share's own check that pictures arrive, and
+`tools/measure_picture_rate.py` (unless given `--take`) ask this way. In Python, `browser_share.latest(address, after,
+watch=True)`. Only a reader that reads every picture it is given, such as `SharedInput`, should take.
 
 With each picture the page tells the share how it made it, which readers get in `X-About`: `browser`, `format`, `color_space`,
 `again` (sent again unchanged), `worker` (sent from the page's worker), `visible` (the page's `visibilityState`), and in
-milliseconds `frame_gap_ms` (from the frame before), `draw_ms`, `png_ms` and `send_ms` (sending the picture before).
+milliseconds `frame_gap_ms` (from the frame before), `draw_ms`, `png_ms`, `send_ms` (sending the picture before, with the
+share's hold) and `made_ms` (from Chrome giving the frame to the start of its POST); the share adds `upload_ms` (from the POST's
+start to the end of its body). The answer to `GET /latest` also carries `X-Held-Ms` (from the picture's arrival to this answer)
+and `X-Waited-Ms` (how long this question waited for it); `latest` returns them in its `about` as `held_ms` and `waited_ms`.
+With `LEAFPEEK_DEVELOPMENT=1`, `leafpeek browser-app` prints once a minute how many pictures it took a second, and the median and
+90th percentile of each new picture's age (from Chrome giving the frame to the engine taking it) and of each of its parts. The
+share's own line every ten seconds says how many pictures readers took a second, and how many megabytes a second it gave them.
 `tools/measure_picture_rate.py` reads a running share for a while and prints its pace and these times.
 
 `browser-app` reads the pictures as a browser's (`Host(browser=True)`), draws no overlay, and uses the owner's plugins, but

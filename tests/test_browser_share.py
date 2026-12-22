@@ -50,6 +50,13 @@ def share():
     one.stop()
 
 
+@pytest.fixture(autouse=True)
+def answered_at_once(monkeypatch):
+    """A picture's POST is answered at once even when no reader takes it (`UNTAKEN` 0), as before the faster-share item, so that
+    the tests that post and then read go on as they were. The tests of that item's holding set their own `UNTAKEN`."""
+    monkeypatch.setattr(browser_share, "UNTAKEN", 0.0)
+
+
 @pytest.fixture
 def short_questions(monkeypatch):
     """A reader's question waits 0.1 s for a newer picture instead of 2 s. For tests that only wait such a question out: one asked
@@ -109,12 +116,12 @@ def readers(share, give=None, times=None):
     as the page would send one, for the first `times` questions (all of them when None)."""
     entered, came, real = [], threading.Event(), share.after
 
-    def after(number, wait):
+    def after(number, wait, take=True):
         entered.append(threading.current_thread())
         if give is not None and (times is None or len(entered) <= times):
             share.put(give, {})
         came.set()
-        return real(number, wait)
+        return real(number, wait, take)
 
     share.after = after
     return entered, came
@@ -144,21 +151,23 @@ def test_a_picture_from_the_page_is_given_to_readers(share):
     status, headers, body = latest(share)
     about = json.loads(headers["X-About"])
     assert status == 200 and body == PNG and headers["X-Number"] == "1" and headers["X-Share"] == share.id
+    assert re.fullmatch(r"\d+", about.pop("upload_ms"))  # the share's own (the faster-share item, D6)
     assert about == {"format": "NV12", "browser": "B" * 200}  # parsed, only its known fields, each cut to 200 characters
     post(share, PNG, {"again": True})
-    assert json.loads(latest(share, 1)[1]["X-About"]) == {"again": True}
+    assert json.loads(latest(share, 1)[1]["X-About"]).keys() == {"again", "upload_ms"}
     post(share, PNG, {"again": "False"})
-    assert json.loads(latest(share, 2)[1]["X-About"]) == {"again": False}
+    assert json.loads(latest(share, 2)[1]["X-About"])["again"] is False
 
 
 def test_the_page_s_timings_are_kept(share):
     """The picture rate item, D4: how the page sent a picture, for reading the pace from a reader."""
     told = {"worker": True, "visible": "hidden", "frame_gap_ms": 40, "draw_ms": 3, "png_ms": 110, "send_ms": 21, "other": 1}
     post(share, PNG, told)
-    assert json.loads(latest(share)[1]["X-About"]) == {"worker": True, "visible": "hidden", "frame_gap_ms": "40", "draw_ms": "3",
-                                                        "png_ms": "110", "send_ms": "21"}
+    about = json.loads(latest(share)[1]["X-About"])
+    about.pop("upload_ms")
+    assert about == {"worker": True, "visible": "hidden", "frame_gap_ms": "40", "draw_ms": "3", "png_ms": "110", "send_ms": "21"}
     post(share, PNG, {"worker": "true"})
-    assert json.loads(latest(share, 1)[1]["X-About"]) == {"worker": False}
+    assert json.loads(latest(share, 1)[1]["X-About"])["worker"] is False
 
 
 def test_a_reader_behind_gets_the_newest_picture(share):
@@ -169,21 +178,32 @@ def test_a_reader_behind_gets_the_newest_picture(share):
 
 
 def test_a_reader_slower_than_the_share_reads_the_newest_picture(share):
-    """The picture rate item, D5: pictures that arrive while the engine reads wait one deep, the newest replacing the older."""
+    """The picture rate item, D5, as the faster-share item, D4, changed it: one picture waits for the engine, and the reader asks
+    for the next only once the engine took it, so the newest picture at the share is what it is given then."""
     frames = SharedInput(share.address)
-    handed = threading.Semaphore(0)
-    submit = frames._frames.submit
-    frames._frames.submit = lambda pixels, **told: (submit(pixels, **told), handed.release())
+    handed, shades = threading.Semaphore(0), []
+    submit = frames._frames.submit_numbered
+
+    def handing(pixels, **told):
+        shades.append(int(pixels[0, 0, 0]))
+        number = submit(pixels, **told)
+        handed.release()
+        return number
+
+    frames._frames.submit_numbered = handing
     frames.open()
     try:
         post(share, picture(1))
         assert handed.acquire(timeout=10)
         assert int(within(frames).pixels[0, 0, 0]) == 1
-        for shade in (2, 3, 4):  # the engine is busy with picture 1 meanwhile: it asks for no picture
+        post(share, picture(2))
+        assert handed.acquire(timeout=10)
+        for shade in (3, 4):  # the engine is busy with picture 1 meanwhile: picture 2 waits for it, and nothing more is asked for
             post(share, picture(shade))
-            assert handed.acquire(timeout=10)
+        assert int(within(frames).pixels[0, 0, 0]) == 2
+        assert handed.acquire(timeout=10)
         assert int(within(frames).pixels[0, 0, 0]) == 4
-        assert frames._frames._waiting.empty()
+        assert shades == [1, 2, 4] and frames._frames._waiting.empty()
     finally:
         frames.close()
 
@@ -216,7 +236,7 @@ def test_a_reader_waits_for_a_newer_picture_and_gets_it_as_soon_as_it_arrives(sh
     post(share, picture(1))
     waits, after = [], share.after
     with monkeypatch.context() as patched:
-        patched.setattr(share, "after", lambda number, wait: waits.append(wait) or after(number, wait))
+        patched.setattr(share, "after", lambda number, wait, take=True: waits.append(wait) or after(number, wait, take))
         started = time.monotonic()
         status, headers, _ = latest(share, after=1)
         took = time.monotonic() - started
@@ -653,6 +673,94 @@ def test_a_closed_connection_is_wrapped_as_the_standard_library_has_it():
     assert type(error) is OSError and isinstance(error.__cause__, http.client.RemoteDisconnected)
 
 
+# Implement round 4 of the faster-share item: on the Windows PC, twice in five runs of the page check, a connection to the share
+# on 127.0.0.1 was not made at all, and the reader's question failed after its whole 4 s. A connection is now tried for `CONNECT_FIRST` and then once
+# more, on a new connection, for the rest of the question's limit; the long wait for a newer picture keeps its whole limit.
+
+class Connects:
+    """Stands in for the system's connect (`socket.create_connection`, which `http.client` uses). Each try is recorded with the
+    time limit it was given (`tries`). What each try does is in `ways`, the first for the first try: "stall", a connect whose
+    first packet nobody answers, which waits out the limit it was given and fails as the system would; a number, a refusal that
+    takes that many seconds, as on Windows; "real", or no entry, the system's own connect."""
+
+    def __init__(self, real):
+        self.real, self.tries, self.ways = real, [], []
+        self._never = threading.Event()  # never set: a stalled try is never made
+
+    def __call__(self, address, timeout=None, *more, **named):
+        self.tries.append(timeout)
+        way = self.ways[len(self.tries) - 1] if len(self.tries) <= len(self.ways) else "real"
+        if way == "real":
+            return self.real(address, timeout, *more, **named)
+        # The stand-in for a connect that takes this long, cut off at the limit the code under test gives.
+        if way == "stall":
+            self._never.wait(timeout)
+            raise TimeoutError("timed out")
+        self._never.wait(min(way, timeout))
+        if timeout < way:
+            raise TimeoutError("timed out")
+        raise ConnectionRefusedError(errno.ECONNREFUSED, "Connection refused")
+
+
+@pytest.fixture
+def connects(monkeypatch):
+    stand_in = Connects(socket.create_connection)
+    monkeypatch.setattr(socket, "create_connection", stand_in)
+    return stand_in
+
+
+def test_a_connection_that_is_not_made_is_tried_again_at_once(share, connects):
+    """The PC's stall: the first try is never made. The question is answered all the same, well within the 4 s a stalled try
+    took before, and its picture is taken."""
+    connects.ways.append("stall")
+    share.put(PNG, {})
+    begun = time.monotonic()
+    run, number, png, _ = browser_share.latest(share.address, 0)
+    took = time.monotonic() - begun
+    assert (run, number, png) == (share.id, 1, PNG) and share.taken == 1
+    assert len(connects.tries) == 2 and connects.tries[0] == browser_share.CONNECT_FIRST <= 0.5
+    assert took < 0.9, f"answered after {took:.2f} s"
+
+
+def test_the_wait_for_a_newer_picture_keeps_its_whole_limit(share, connects, monkeypatch):
+    """Only the connecting is short: a question that waits longer than `CONNECT_FIRST` for a picture is answered, not cut off."""
+    monkeypatch.setattr(browser_share, "WAIT", browser_share.CONNECT_FIRST + 0.3)
+    assert browser_share.latest(share.address, 0) == (share.id, 0, b"", {})
+    assert connects.tries == [browser_share.CONNECT_FIRST]
+
+
+def test_a_share_that_never_connects_fails_after_the_whole_limit_and_says_so(connects, monkeypatch):
+    """Every try stalls: there are two, together no longer than the question's limit, and the error is the timeout that `why`
+    tells as "no answer in N seconds"."""
+    monkeypatch.setattr(browser_share, "CONNECT_FIRST", 0.05)
+    connects.ways.extend(["stall", "stall"])
+    with pytest.raises(TimeoutError) as failed:
+        browser_share.latest("127.0.0.1:9", 0, timeout=0.35)
+    assert len(connects.tries) == 2 and connects.tries[0] == 0.05 and 0.25 <= connects.tries[1] <= 0.3
+    assert browser_share.why(failed.value, ELSEWHERE, browser_share.WAIT + 2) == TIMED_OUT
+
+
+def test_a_refusal_slower_than_the_first_try_is_still_told_as_a_refusal(connects, monkeypatch):
+    """On Windows a connection to a port nothing listens on can be refused only after more than a second, longer than the
+    first try. The
+    second try has the rest of the limit, so the reader still says "nothing answers on that port", not "no answer in 4 s"."""
+    monkeypatch.setattr(browser_share, "CONNECT_FIRST", 0.05)
+    connects.ways.extend([0.15, 0.15])
+    with pytest.raises(ConnectionRefusedError) as failed:
+        browser_share.latest("127.0.0.1:9", 0, timeout=1.0)
+    assert len(connects.tries) == 2
+    assert browser_share.why(failed.value, ELSEWHERE, browser_share.WAIT + 2) == REFUSED_THERE
+
+
+def test_a_refused_connection_is_told_at_once(connects):
+    """Nothing listening is told as before, through the system's own connect. On a Mac it is refused at once, so the first
+    try tells it; Windows may take longer than the first try to refuse (the test above)."""
+    with pytest.raises(ConnectionRefusedError):
+        browser_share.latest(f"127.0.0.1:{free_port()}", 0)
+    if sys.platform == "darwin":
+        assert len(connects.tries) == 1
+
+
 @pytest.mark.parametrize("make, reason", [
     (lambda: browser_share.Answered(403), "it refused this reader (403). Give --share the number address that browser-share printed, not a name."),
     (lambda: browser_share.Answered(500), "it answered 500."),
@@ -897,6 +1005,54 @@ def test_without_the_option_the_app_says_nothing_more(monkeypatch, data_folder, 
     monkeypatch.setattr(browser_app.Host, "stop", lambda self: None)
     assert browser_app._run(argparse.Namespace(port=0, share="127.0.0.1:8772", network=None)) == 0
     assert "home network" not in capsys.readouterr().out
+
+
+class _AppClock:
+    """A stand-in for `browser_app`'s `time`: its loop's half-second pauses move this clock on at once, instead of waiting. Once
+    `until` seconds have passed it asks the app to stop, through the stop handler `handle` was given (as `_StopsAtOnce` does,
+    later). `told` keeps each line the app tells, with the seconds passed when it told it."""
+
+    def __init__(self, until: float):
+        self.now, self.start, self.until = 1000.0, 1000.0, until
+        self.on_stop = None
+        self.told: list[tuple[float, str]] = []
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+        if self.now - self.start >= self.until and self.on_stop is not None:
+            self.on_stop()
+
+    def handle(self, on_stop) -> None:  # platform.stop_requests()'s handler
+        self.on_stop = on_stop
+
+    def ignore(self) -> None:
+        pass
+
+    def tell(self, line: str) -> None:
+        self.told.append((self.now - self.start, line))
+
+
+@pytest.mark.parametrize("development", [True, False])
+def test_the_app_tells_its_timing_line_once_a_minute_only_in_development_mode(monkeypatch, data_folder, capsys, development):
+    """Review round 1 of the faster-share item: with LEAFPEEK_DEVELOPMENT=1, `browser-app` tells `timing_line` each time `KEPT`
+    has passed, and never before; without it, never. The loop's time is the stand-in clock's, so no test time passes."""
+    clock = _AppClock(until=2 * browser_app.KEPT + 1)
+    if development:
+        monkeypatch.setenv("LEAFPEEK_DEVELOPMENT", "1")
+    monkeypatch.setattr(browser_app, "time", clock)
+    monkeypatch.setattr(browser_app, "tell", clock.tell)
+    monkeypatch.setattr(browser_app.platform, "stop_requests", lambda: clock)
+    monkeypatch.setattr(browser_app.Host, "start", lambda self: None)
+    monkeypatch.setattr(browser_app.Host, "stop", lambda self: None)
+    assert browser_app._run(argparse.Namespace(port=0, share="127.0.0.1:8772", network=None)) == 0
+    assert clock.now - clock.start >= 2 * browser_app.KEPT + 1  # the loop ran past two minutes of the clock
+    minute = f"In the last {browser_app.KEPT:.0f} s, LeafPeek took 0 pictures, 0.00 a second."
+    expected = [(browser_app.KEPT, minute), (2 * browser_app.KEPT, minute)] if development else []
+    assert clock.told == expected
+    assert "In the last" not in capsys.readouterr().out
 
 
 def test_the_app_tells_a_reason_in_one_write(monkeypatch):
@@ -1185,3 +1341,349 @@ def test_the_app_reads_a_shared_windows_picture_with_windows_letters_when_left_o
         assert [(line.kind, line.amount) for line in lines if line is not None] == [("exp", 18)]
     finally:
         host.stop()
+
+
+# The faster-share item: the share answers a picture's POST when a reader takes it (D1, D3, D5; criteria 1 to 6).
+
+@pytest.fixture
+def holding(monkeypatch):
+    """`UNTAKEN` long enough that only a take or a stop answers a POST within a test."""
+    monkeypatch.setattr(browser_share, "UNTAKEN", 60.0)
+
+
+class Posting:
+    """A POST of a picture from a thread of its own, as the page sends one, with an Event set once the share holds it."""
+
+    def __init__(self, share, png):
+        self.share, self.answer = share, []
+        self.waits = threading.Event()
+        real = share.held
+
+        def held(number):  # the share's own `held`, telling when the POST waits in it
+            self.number = number
+            self.waits.set()
+            return real(number)
+
+        share.held = held
+        def send():
+            try:
+                self.answer.append(ask(share, "POST", "/picture", png, Origin=f"http://{share.address}"))
+            except OSError as error:  # a share that stopped may close the connection instead
+                self.answer.append(error)
+
+        self.thread = threading.Thread(target=send)
+        self.thread.start()
+        assert self.waits.wait(10), "the POST did not reach the share"
+        share.held = real
+
+    def answered(self, seconds=10.0):
+        waiting.held(self.thread, seconds, "the POST was answered")
+        status, headers, _ = self.answer[0]
+        return status, headers
+
+    def still_held(self):
+        return self.thread.is_alive() and self.share.taken < self.number
+
+
+def test_a_picture_s_post_waits_until_a_reader_takes_it(share, holding):
+    """Criterion 1."""
+    first = Posting(share, picture(1))
+    assert first.number == 1 and first.still_held()
+    status, headers, _ = latest(share)
+    assert status == 200 and headers["X-Number"] == "1"
+    status, headers = first.answered()
+    assert status == 204 and headers["X-Holds"] == "taken" and share.taken == 1
+
+
+def test_a_later_picture_taken_answers_an_earlier_post(share, holding):
+    """Criterion 1: picture 1's POST waits; picture 2 arrives (the page's worker never does this, a page from before might);
+    a reader given picture 2 answers both."""
+    first = Posting(share, picture(1))
+    share.put(picture(2), {})
+    assert first.still_held()
+    assert latest(share)[1]["X-Number"] == "2"
+    assert first.answered()[0] == 204
+
+
+def test_a_take_chosen_before_a_picture_arrived_does_not_answer_its_post(share, holding):
+    """Criterion 2: a take of picture 1 leaves picture 2's POST held."""
+    share.put(picture(1), {})
+    assert share.after(0, 0)[0] == 1 and share.taken == 1
+    second = Posting(share, picture(2))
+    assert second.number == 2 and second.still_held()
+    assert share.after(1, 0)[0] == 2
+    assert second.answered()[0] == 204
+
+
+def test_a_take_made_before_the_post_waits_answers_it_at_once(share, holding, monkeypatch):
+    """Criterion 2: the picture is taken between its arrival and the POST's wait."""
+    real = share.put
+
+    def put(png, told):
+        number = real(png, told)
+        assert share.after(number - 1, 0)[0] == number  # a reader is given it before the POST begins to wait
+        return number
+
+    monkeypatch.setattr(share, "put", put)
+    assert post(share, picture(1)) == 204 and share.taken == 1
+
+
+def test_a_reader_given_nothing_answers_no_post(share, holding, short_questions):
+    """Criterion 2: a 204 to a reader (nothing newer than it has) sets nothing."""
+    share.put(picture(1), {})
+    second = Posting(share, picture(2))
+    assert latest(share, after=2)[0] == 204
+    assert second.still_held() and share.taken == 0
+    assert latest(share, after=1)[0] == 200
+    assert second.answered()[0] == 204
+
+
+def test_with_nobody_taking_a_post_is_answered_once_untaken_has_passed(share, monkeypatch):
+    """Criterion 3: a short `UNTAKEN` answers; a long one keeps the answer back while a watcher is given the picture."""
+    monkeypatch.setattr(browser_share, "UNTAKEN", 0.2)
+    started = time.monotonic()
+    status, headers, _ = ask(share, "POST", "/picture", picture(1), Origin=f"http://{share.address}")
+    assert status == 204 and headers["X-Holds"] == "taken" and time.monotonic() - started >= 0.2 and share.taken == 0
+    monkeypatch.setattr(browser_share, "UNTAKEN", 60.0)
+    second = Posting(share, picture(2))
+    assert ask(share, "GET", "/latest?after=1&watch=1", X_LeafPeek="reader")[0] == 200
+    assert second.still_held()
+    assert latest(share, after=1)[0] == 200
+    assert second.answered()[0] == 204
+
+
+def test_a_watcher_is_given_the_picture_and_answers_no_post(share, holding):
+    """Criterion 4: `watch=1` over HTTP, and `Share.after(..., take=False)`."""
+    first = Posting(share, picture(1))
+    status, headers, body = ask(share, "GET", "/latest?after=0&watch=1", X_LeafPeek="reader")
+    assert status == 200 and headers["X-Number"] == "1" and body == picture(1)
+    assert share.after(0, 0, take=False)[0] == 1
+    assert first.still_held() and share.taken == 0
+    assert latest(share)[0] == 200
+    assert first.answered()[0] == 204
+
+
+def test_latest_asks_as_a_watcher_when_told_to(share, holding):
+    """Criterion 4: `latest(..., watch=True)` sends watch=1; by default it takes."""
+    first = Posting(share, picture(1))
+    assert browser_share.latest(share.address, 0, watch=True)[1] == 1
+    assert first.still_held()
+    assert browser_share.latest(share.address, 0)[1] == 1
+    assert first.answered()[0] == 204
+
+
+def test_with_two_readers_the_first_given_a_picture_answers_its_post(share, holding):
+    """Criterion 5: the second reader, asking later, is given the newest picture."""
+    first = Posting(share, picture(1))
+    assert latest(share)[1]["X-Number"] == "1"
+    assert first.answered()[0] == 204
+    second = Posting(share, picture(2))
+    assert latest(share, after=0)[1]["X-Number"] == "2"  # the second reader, which never read picture 1
+    assert second.answered()[0] == 204
+
+
+def test_stopping_the_share_ends_a_held_post(holding):
+    """Criterion 6: the POST is answered or its connection closed, and its thread ends, within the test's limit."""
+    share = Share(port=0)
+    share.start()
+    try:
+        first = Posting(share, picture(1))
+    finally:
+        share.stop()
+    waiting.held(first.thread, 10, "the held POST ended once the share stopped")
+    assert first.answer and (isinstance(first.answer[0], OSError) or first.answer[0][0] == 204)
+
+
+@pytest.mark.parametrize("stale", [False, True], ids=["a short stop", "a stop longer than FRESH"])
+def test_a_question_waiting_while_the_page_shares_again_takes_the_new_sharing_s_first_picture(monkeypatch, stale):
+    """Implement round 3: the page stops sharing and shares again while a reader's question waits. The share has no state of a
+    sharing of its own (it only sees pictures arrive, numbered on), so the first picture of the new sharing must answer the
+    question at once, and its POST must be answered as taken, well before `UNTAKEN`. "A stop longer than FRESH": the last picture
+    of the old sharing has become too old to give by then."""
+    monkeypatch.setattr(browser_share, "UNTAKEN", 1.0)  # the real hold: a POST answered "untaken" would take this long
+    monkeypatch.setattr(browser_share, "WAIT", 6.0)  # the question still waits when the new sharing's first picture comes
+    clock = Clock()
+    share = Share(port=0, clock=clock)
+    share.start()
+    try:
+        old = Posting(share, picture(1))  # the old sharing's last picture, taken by the reader
+        assert browser_share.latest(share.address, 0)[1] == 1
+        assert old.answered()[0] == 204 and share.taken == 1
+        _, came = readers(share)
+        asked = []
+
+        def ask_after_1():
+            try:
+                asked.append((browser_share.latest(share.address, 1, timeout=10), time.monotonic()))
+            except OSError as error:
+                asked.append((error, time.monotonic()))
+
+        question = threading.Thread(target=ask_after_1)
+        question.start()
+        assert came.wait(10), "the reader's question did not reach the share"
+        if stale:  # the page stopped sharing for longer than FRESH
+            clock.now += browser_share.FRESH + 1
+        sent = time.monotonic()
+        first = Posting(share, picture(2))  # the new sharing's first picture
+        status, headers = first.answered()
+        posted = time.monotonic() - sent
+        waiting.held(question, 10, "the question ended")
+        found, answered = asked[0]
+        assert not isinstance(found, OSError), f"the question failed: {found!r}"
+        _, number, png, _ = found
+        assert number == 2 and png == picture(2) and share.taken == 2
+        assert status == 204 and posted < browser_share.UNTAKEN / 2 and answered - sent < browser_share.UNTAKEN / 2
+    finally:
+        share.stop()
+
+
+# The faster-share item: `SharedInput` asks for the next picture once the engine took the last one it handed on (D4; criterion 7).
+
+def _waits_for_the_engine(frames):
+    """Wraps the input's `wait_used`: an Event set each time `SharedInput` begins to wait for the engine, and the numbers waited for."""
+    entered, waits, real = threading.Event(), [], frames._frames.wait_used
+
+    def wait_used(number, seconds):
+        waits.append((number, seconds))
+        entered.set()
+        return real(number, seconds)
+
+    frames._frames.wait_used = wait_used
+    return entered, waits
+
+
+def test_the_reader_asks_again_only_once_the_engine_took_its_picture(share):
+    """Criterion 7: one question, then none while the engine has not taken the picture, then the next as soon as it has."""
+    asked, came = readers(share)
+    frames = SharedInput(share.address)
+    entered, waits = _waits_for_the_engine(frames)
+    frames.open()
+    try:
+        post(share, picture(1))
+        assert entered.wait(10), "the reader did not wait for the engine"
+        assert len(asked) == 1 and waits == [(1, browser_share.LOST)]
+        came.clear()
+        assert int(within(frames).pixels[0, 0, 0]) == 1
+        assert came.wait(10), "the reader did not ask again once the engine took its picture"
+        assert len(asked) == 2
+    finally:
+        frames.close()
+
+
+def test_closing_the_reader_ends_its_wait_for_the_engine(share):
+    """Criterion 7: `SharedInput.close` ends the wait, and with it the reader's thread, without the engine taking anything."""
+    frames = SharedInput(share.address)
+    entered, _ = _waits_for_the_engine(frames)
+    frames.open()
+    post(share, picture(1))
+    assert entered.wait(10), "the reader did not wait for the engine"
+    thread = next(t for t in threading.enumerate() if t.name == "leafpeek-shared-input")
+    frames.close()
+    waiting.held(thread, 10, "the reader's thread ended once it was closed")
+
+
+def test_stopping_the_engine_ends_the_reader_s_wait(share):
+    """Criterion 7: `Engine.stop` closes its input, which ends the wait."""
+    from leafpeek import Engine
+    frames = SharedInput(share.address)
+    entered, _ = _waits_for_the_engine(frames)
+    engine = Engine(frames=frames, extensions=[], browser=True)
+    taken = threading.Event()
+    real = frames.next
+    frames.next = lambda stopped: (taken.wait(), real(stopped))[1]  # the engine is busy until the test says
+    engine.start()
+    try:
+        post(share, picture(1))
+        assert entered.wait(10), "the reader did not wait for the engine"
+        thread = next(t for t in threading.enumerate() if t.name == "leafpeek-shared-input")
+    finally:
+        taken.set()
+        engine.stop()
+    waiting.held(thread, 10, "the reader's thread ended once the engine stopped")
+
+
+def test_a_picture_that_cannot_be_read_starts_no_wait(share, short_questions):
+    """Criterion 7: a `submit` that raised starts no wait for the engine; the reader goes on to the next picture."""
+    frames = SharedInput(share.address)
+    entered, waits = _waits_for_the_engine(frames)
+    frames.retry = 0.0
+    frames.open()
+    try:
+        post(share, picture(1)[:60] + b"broken" * 10)  # a PNG's start, and nothing that can be unpacked
+        post(share, picture(2))
+        assert int(within(frames).pixels[0, 0, 0]) == 2
+        assert entered.wait(10)
+        assert [number for number, _ in waits] == [1]  # the input numbers what it queued: picture 1 never was
+    finally:
+        frames.close()
+
+
+# The faster-share item: what each picture tells, for the delay (D6, D7; criterion 9).
+
+def test_a_picture_tells_how_it_was_made_uploaded_held_and_waited_for(share):
+    """Criterion 9: `made_ms` from the page and `upload_ms` from the share in X-About; X-Held-Ms and X-Waited-Ms on the answer."""
+    post(share, PNG, {"made_ms": 120, "upload_ms": "from the page, replaced"})
+    status, headers, _ = latest(share)
+    about = json.loads(headers["X-About"])
+    assert status == 200 and about["made_ms"] == "120" and re.fullmatch(r"\d+", about["upload_ms"])
+    assert re.fullmatch(r"\d+", headers["X-Held-Ms"]) and re.fullmatch(r"\d+", headers["X-Waited-Ms"])
+    _, number, _, told = browser_share.latest(share.address, 0)
+    assert number == 1 and isinstance(told["held_ms"], int) and isinstance(told["waited_ms"], int) and told["made_ms"] == "120"
+
+
+def test_a_question_that_waited_says_how_long(share, monkeypatch):
+    """Criterion 9: the question waits for picture 2, which is held for no time at all before it is given."""
+    monkeypatch.setattr(browser_share, "WAIT", 6.0)
+    post(share, picture(1))
+    _, came = readers(share)
+    asked, began = [], time.monotonic()
+    question = threading.Thread(target=lambda: asked.append(browser_share.latest(share.address, 1)))
+    question.start()
+    assert came.wait(10), "the reader's question did not reach the share"
+    seen = time.monotonic()  # no earlier than the question began to wait
+    sent = time.monotonic()
+    post(share, picture(2))  # the question waited at least from `seen` to `sent`, and at most from `began` to its end
+    waiting.held(question, 10, "question ended")
+    told = asked[0][3]
+    assert int((sent - seen) * 1000) - 1 <= told["waited_ms"] <= (time.monotonic() - began) * 1000 + 1 and told["held_ms"] < 1000
+
+
+def test_the_timing_line_tells_the_rate_and_each_part_of_the_age():
+    """D6: the minute line of `browser-app` in development mode, from made records."""
+    records = [{"made_ms": 100 + i, "upload_ms": 10, "held_ms": 40, "trip_ms": 150, "unpacking_ms": 30, "waiting_ms": 5 * i}
+               for i in range(10)] + [{"made_ms": None, "upload_ms": 9, "held_ms": 1, "trip_ms": 140, "unpacking_ms": 30, "waiting_ms": 0}]
+    assert browser_share.timing_line(records, 60) == (
+        "In the last 60 s, LeafPeek took 11 pictures, 0.18 a second. Age of a new picture, from Chrome giving it to the engine "
+        "taking it, in ms: median 357, 90th percentile 384; made 104.5 and 109; uploaded 10 and 10; held at the share 40 and 40; "
+        "the trip 150 and 150; unpacking 30 and 30; waiting for the engine 22.5 and 45 (median and 90th percentile).")
+    assert browser_share.timing_line([], 60) == "In the last 60 s, LeafPeek took 0 pictures, 0.00 a second."
+
+
+def test_the_share_s_ten_second_line_tells_what_readers_took():
+    """D7: pictures taken a second and megabytes given a second, the network load where it is sent."""
+    assert browser_share._ten_second_line(40, 38, 190_000_000, 10) == (
+        "40 pictures in the last 10 seconds; readers took 3.8 a second, and were given 19.0 MB a second.")
+
+
+def test_the_share_counts_what_it_gives(share):
+    """D7: pictures given to readers that take, and the bytes of every picture given."""
+    post(share, PNG)
+    latest(share)
+    ask(share, "GET", "/latest?after=0&watch=1", X_LeafPeek="reader")
+    assert (share.given, share.given_bytes) == (1, 2 * len(PNG))
+
+
+def test_the_reader_keeps_every_part_of_each_picture_s_age(share):
+    """D6: one picture read from the real share by `SharedInput`; every part told, none below 0."""
+    frames = SharedInput(share.address)
+    kept, real = threading.Event(), frames._keep
+    frames._keep = lambda record: (real(record), kept.set())
+    frames.open()
+    try:
+        post(share, picture(1), {"made_ms": 120})
+        within(frames)
+        assert kept.wait(10), "the reader kept no timing"
+        (record,) = frames.timings(60)
+        assert record["made_ms"] == 120 and all(record[name] is not None and record[name] >= 0 for name in browser_share.TIMED)
+    finally:
+        frames.close()

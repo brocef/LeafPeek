@@ -50,9 +50,12 @@ Gaps: 'Only with UI Size Ideal or an unenlarged interface, and only the messages
   example Bloody Mantis (its shortened form can also be Bloody Mantis Pants), AP and SP Reset Scroll, 2x and 3x EXP Coupon (15 min), Mushroom and Mushmom Spore, Bunny and Puppy Ears, the
   HP and MP scrolls of one kind, and the numbered and lettered Setup items; about 95 more are wider than the message area
   or end a longer name. On the 240 pictures: 45 read, none wrongly, 40 of the 44 a person reads at line brightness
-  160 or more. A name not in the table is not read there, so it is not told as item_not_in_table. The share sends about
-  two pictures a second, from a worker; a message stays readable there for about a second, and on 11 recordings with about
-  20 messages, two pictures a second told as much as four did. On the owner''s share, 2.00 a second were measured. Lines read exactly as in the last picture
+  160 or more. A name not in the table is not read there, so it is not told as item_not_in_table. The share sends as many
+  pictures a second as LeafPeek reads, up to 4, from a worker; a message stays readable there for about a second. Reading
+  only one picture in two tells less: offline, on recordings of 3 to 4 pictures a second, one in two told 846 EXP where
+  every picture told 930 (gains-2560, at about 3 a second, read as Chrome sends it) and 4,577 where every picture told 4,679
+  (gameplay-2026-12-03), and the same on gains-bright and gains-bright-2 (work item 2026-12-21, M1). On the owner''s share, 2.00 a second
+  were measured at the earlier fixed pace, and 3.9 to 4.0 at the new one. Lines read exactly as in the last picture
   are taken as the same moment and tell nothing: two different pictures in a row reading so would lose a message, which
   the kept pictures and recordings never showed. Not measured at 1x
   from a browser.'

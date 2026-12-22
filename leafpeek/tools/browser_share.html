@@ -12,13 +12,23 @@
 </style>
 <h1>Share the game with LeafPeek on this computer</h1>
 <p>Open the game first. Press the button and choose <b>the game's window</b>. Keep this page open: LeafPeek's readers can then
-  be started and stopped as often as needed without sharing again. About two pictures a second are sent, to this computer only.</p>
+  be started and stopped as often as needed without sharing again. As many pictures a second as LeafPeek reads, up to 4, are
+  sent, to this computer only.</p>
 <p><button id="share">Share the game's window</button><button id="stop" hidden>Stop sharing</button>
   <span id="status" role="status"></span></p>
 <script>
-// The pace, said only here, for both ways of sending below. PACE_MS 1000 gives the pace from before 2026-12-18.
-const PACE_MS = 500;    // at most one new picture this often
-const AGAIN_MS = 1000;  // while the game's window does not change, the last picture is sent again this often
+// The pace, said only here, for both ways of sending below (the faster-share item, D2). LeafPeek's share answers a picture once a
+// reader has taken it, or after about a second when nobody reads; the next picture is begun then, so the pace follows the slowest
+// of this page, the network and the reader, up to MOST_PER_SECOND. The page's address can ask for fewer, as ?most=2.
+const MOST_PER_SECOND = 4;
+const OLD_MS = 500;     // a share from before 2026-12-21 answers at once: then at most one new picture this often, as before
+const AGAIN_MS = 1000;  // while the game's window does not change, the last picture is sent again this long after the last send began
+const most = (() => {
+  const asked = new URLSearchParams(location.search).get("most");
+  return asked !== null && /^[0-9]+$/.test(asked) && +asked >= 1 && +asked <= MOST_PER_SECOND ? +asked : MOST_PER_SECOND;
+})();
+// How far apart two pictures are begun: `holds`, when the share's last answer said it answers once a reader took the picture.
+const apartMs = (holds, most, old) => holds ? 1000 / most : Math.max(1000 / most, old);
 
 const statusText = document.getElementById("status");
 const browserName = (() => {
@@ -32,11 +42,11 @@ let pending = null;  // without a worker: a frame asked for and not yet given (C
 
 // Sends the pictures from a worker: on the page's own thread, Chrome can wait about a second before it encodes a picture once the
 // page has been behind another window (work item 2026-12-18, the browser share's picture rate); in a worker it never did.
-// The worker reads every frame Chrome gives, keeps only the newest and closes the rest, and sends one at most every PACE_MS,
-// never starting one before the last was sent.
+// The worker reads every frame Chrome gives, keeps only the newest and closes the rest, and begins the next picture once the share
+// has answered the last, at most `most` a second, never starting one before the last was answered.
 function sendingWorker() {
-  let reader = null, origin = "", browser = "", pace = 500, again = 1000, visible = "visible";
-  let newest = null, newestGap = null, lastGiven = null, ended = false, stopping = false;
+  let reader = null, origin = "", browser = "", most = 4, old = 500, again = 1000, visible = "visible";
+  let newest = null, newestGap = null, newestAt = null, lastGiven = null, ended = false, stopping = false;
   let wake = () => {};
   const waitFor = ms => new Promise(r => { const t = setTimeout(r, Math.max(0, ms)); wake = () => { clearTimeout(t); r(); }; });
 
@@ -50,6 +60,7 @@ function sendingWorker() {
       newestGap = lastGiven === null ? null : Math.round(now - lastGiven);
       lastGiven = now;
       newest = frame;
+      newestAt = now;  // when Chrome gave it, for the picture's made_ms
       wake();
     }
   }
@@ -59,23 +70,26 @@ function sendingWorker() {
     const answer = await fetch(origin + "/picture", {method: "POST", body: last.png,
       headers: {"Content-Type": "image/png", "X-About": JSON.stringify(about)}});
     const text = answer.ok ? "" : await answer.text();
-    return {ok: answer.ok, text, ms: Math.round(performance.now() - started)};
+    return {ok: answer.ok, text, ms: Math.round(performance.now() - started), holds: answer.headers.get("X-Holds") === "taken"};
   }
 
   async function run() {
     readFrames().catch(error => { ended = true; postMessage({broken: String(error && error.message || error)}); });
-    let last = null, began = -Infinity, sentAt = -Infinity, sendMs = null, sent = 0, failed = 0;
+    // `began`: when the last picture was begun; `posted`: when its send began. `holds`: the share's last answer came once a reader
+    // took the picture; after an answer without it, or none, the next is begun no sooner than `old` after the last.
+    let last = null, began = -Infinity, posted = -Infinity, sendMs = null, sent = 0, failed = 0, holds = false;
     while (!stopping && !ended) {
       const now = performance.now();
-      const changed = newest && now - began >= pace;
-      if (!changed && !(last && now - sentAt >= again)) {
-        const left = newest ? pace - (now - began) : last ? again - (now - sentAt) : again;
+      const apart = holds ? 1000 / most : Math.max(1000 / most, old);  // as the page's apartMs: a worker shares nothing with it
+      const changed = newest && now - began >= apart;
+      if (!changed && !(last && now - posted >= again)) {
+        const left = newest ? apart - (now - began) : last ? again - (now - posted) : again;
         await waitFor(left);
         continue;
       }
       began = now;
       if (changed) {
-        const frame = newest, gap = newestGap;
+        const frame = newest, gap = newestGap, given = newestAt;
         newest = null;
         try {  // one picture that cannot be made ends nothing: it is told, and the next is tried at the pace
           const drawing = performance.now();
@@ -88,7 +102,7 @@ function sendingWorker() {
           const png = await canvas.convertToBlob({type: "image/png"});
           about.png_ms = Math.round(performance.now() - encoding);
           if (gap !== null) about.frame_gap_ms = gap;
-          last = {png, about, size: `${canvas.width} × ${canvas.height}`};
+          last = {png, about, given, size: `${canvas.width} × ${canvas.height}`};
         } catch (error) {
           failed += 1;
           postMessage({sent, failed, unmade: String(error && error.message || error)});
@@ -97,19 +111,22 @@ function sendingWorker() {
           frame.close();  // closing a closed frame does nothing
         }
       }
-      const about = {...last.about, browser, worker: true, visible, ...(sendMs === null ? {} : {send_ms: sendMs}), ...(changed ? {} : {again: true})};
+      posted = performance.now();
+      const about = {...last.about, browser, worker: true, visible, ...(sendMs === null ? {} : {send_ms: sendMs}),
+                     ...(changed ? {made_ms: Math.round(posted - last.given)} : {again: true})};
       try {
         const answer = await send(last, about);
         sendMs = answer.ms;
+        holds = answer.holds;
         sent += 1;
         postMessage({sent, failed, status: answer.ok
           ? `the last ${last.size}${changed ? "" : ", sent again because the game's window did not change"}`
           : null, refused: answer.ok ? null : answer.text});
       } catch (error) {  // the share is not answering, for example while it is started again: keep the stream, try again at the pace
         failed += 1;
+        holds = false;
         postMessage({sent, failed, unanswered: String(error.message)});
       }
-      sentAt = performance.now();
     }
     if (newest) { newest.close(); newest = null; }
     if (ended && !stopping) postMessage({ended: true});
@@ -118,7 +135,7 @@ function sendingWorker() {
   onmessage = e => {
     const m = e.data;
     if (m.readable) {
-      ({origin, browser, pace, again, visible} = m);
+      ({origin, browser, most, old, again, visible} = m);
       reader = m.readable.getReader();
       run().catch(error => postMessage({broken: String(error && error.message || error)}));
     } else if (m.visible) {
@@ -167,7 +184,7 @@ function startWorker(stream, track) {
       URL.revokeObjectURL(code);  // the worker has its code once it is made
     }
     // A worker made from a Blob has no address of its own to send to: it is given the page's.
-    started.postMessage({readable, origin: location.origin, browser: browserName, pace: PACE_MS, again: AGAIN_MS,
+    started.postMessage({readable, origin: location.origin, browser: browserName, most, old: OLD_MS, again: AGAIN_MS,
                          visible: document.visibilityState}, [readable]);
   } catch (error) {
     if (started) started.terminate();
@@ -194,13 +211,13 @@ function startWorker(stream, track) {
 }
 document.addEventListener("visibilitychange", () => { if (worker) worker.postMessage({visible: document.visibilityState}); });
 
-async function oneFrame(reader, video) {
-  // With MediaStreamTrackProcessor (Chrome, Edge) the frame itself tells its pixel format.
+async function oneFrame(reader, video, stillMs) {
+  // With MediaStreamTrackProcessor (Chrome, Edge) the frame itself tells its pixel format. "still" when Chrome gave none in `stillMs`.
   if (reader) {
     pending = pending || reader.read();
     let waited;
     try {
-      waited = await Promise.race([pending, new Promise(r => setTimeout(() => r("still"), AGAIN_MS))]);
+      waited = await Promise.race([pending, new Promise(r => setTimeout(() => r("still"), stillMs))]);
     } catch (error) {
       pending = null;  // ask the browser afresh next time
       throw error;
@@ -209,15 +226,17 @@ async function oneFrame(reader, video) {
     pending = null;
     const {value: frame, done} = waited;
     if (done) return null;
+    const given = performance.now();
     const about = {format: String(frame.format), color_space: JSON.stringify(frame.colorSpace ? frame.colorSpace.toJSON() : {})};
     const canvas = new OffscreenCanvas(frame.displayWidth, frame.displayHeight);
     canvas.getContext("2d", {colorSpace: "srgb"}).drawImage(frame, 0, 0);
     frame.close();
-    return {canvas, about};
+    return {canvas, about, given};
   }
+  const given = performance.now();  // a video gives no frame of its own: its picture is taken now
   const canvas = new OffscreenCanvas(video.videoWidth, video.videoHeight);
   canvas.getContext("2d", {colorSpace: "srgb"}).drawImage(video, 0, 0);
-  return {canvas, about: {format: "", color_space: ""}};
+  return {canvas, about: {format: "", color_space: ""}, given};
 }
 
 document.getElementById("share").onclick = async () => {
@@ -247,34 +266,42 @@ document.getElementById("share").onclick = async () => {
     video.srcObject = stream;
     await video.play();
   }
-  let last = null, sent = 0, failed = 0;  // the last picture, sent again while the game does not change
+  // The last picture, sent again while the game does not change; when the last picture was begun and its send began; and whether
+  // the share's last answer came once a reader took it, as in the worker.
+  let last = null, sent = 0, failed = 0, began = -Infinity, posted = -Infinity, holds = false;
   while (!stopped) {
-    const started = performance.now();
+    const wait = apartMs(holds, most, OLD_MS) - (performance.now() - began);
+    if (wait > 0) await new Promise(r => setTimeout(r, wait));
+    if (stopped) break;
+    began = performance.now();
     try {
-      const one = await oneFrame(reader, video);
+      const one = await oneFrame(reader, video, last ? Math.max(0, AGAIN_MS - (began - posted)) : AGAIN_MS);
       if (!one) break;  // sharing ended
       if (one !== "still") {
-        const {canvas, about} = one;
+        const {canvas, about, given} = one;
         const encoding = performance.now();
         const png = await canvas.convertToBlob({type: "image/png"});
         about.png_ms = Math.round(performance.now() - encoding);
         about.browser = browserName;
         about.worker = false;
-        last = {png, about, size: `${canvas.width} × ${canvas.height}`};
+        last = {png, about, given, size: `${canvas.width} × ${canvas.height}`};
       }
       if (last) {
-        const about = {...last.about, visible: document.visibilityState, ...(one === "still" ? {again: true} : {})};
+        posted = performance.now();
+        const about = {...last.about, visible: document.visibilityState,
+                       ...(one === "still" ? {again: true} : {made_ms: Math.round(posted - last.given)})};
         const answer = await fetch("/picture", {method: "POST", body: last.png, headers: {"Content-Type": "image/png", "X-About": JSON.stringify(about)}});
+        holds = answer.headers.get("X-Holds") === "taken";
         sent += 1;
         if (answer.ok) shown(sent, failed, `the last ${last.size}${one === "still" ? ", sent again because the game's window did not change" : ""}`);
         else statusText.textContent = `LeafPeek refused a picture: ${await answer.text()}`;
       }
     } catch (error) {  // LeafPeek's share is not answering, for example while it is started again: keep the stream and try again
       failed += 1;
+      holds = false;
       statusText.dataset.failed = failed;
       statusText.textContent = `LeafPeek's share is not answering (${error.message}); still sharing, trying again…`;
     }
-    await new Promise(r => setTimeout(r, Math.max(0, PACE_MS - (performance.now() - started))));
   }
   if (!stopped) end(stream, "The browser stopped sharing. Press the button to share again.");
 };

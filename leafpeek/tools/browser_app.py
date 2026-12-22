@@ -11,6 +11,7 @@ plugins' page too (docs/displays.md, "From another computer on the home network"
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import time
 from collections.abc import Callable
@@ -21,7 +22,7 @@ from leafpeek.frames import data
 from leafpeek.host.host import Host
 from leafpeek.host import quiet_server, web_page
 from leafpeek.tools import ports
-from leafpeek.tools.browser_share import PORT, SharedInput
+from leafpeek.tools.browser_share import KEPT, PORT, SharedInput, timing_line
 
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
@@ -38,12 +39,13 @@ def tell(line: str) -> None:
     sys.stdout.flush()
 
 
-def host_for(data_folder: Path, leafpeek_folder: Path, share: str, tell: Callable[[str], object] | None = None) -> Host:
+def host_for(data_folder: Path, leafpeek_folder: Path, share: str, tell: Callable[[str], object] | None = None,
+             frames: SharedInput | None = None) -> Host:
     """The host of `browser-app`: reading the share's pictures as a browser's, writing only in `data_folder / "browser-app"` (its
     settings too, as a server's player would), with the player's own plugins from the LeafPeek folder. The items `leafpeek run` learned on this
     computer (`data_folder / "items"`) are only read. `tell` is given why the
-    share cannot be read (`SharedInput`)."""
-    return Host(SharedInput(share, tell=tell), data_folder / "browser-app", [leafpeek_folder / "plugins"], browser=True,
+    share cannot be read (`SharedInput`); `frames`, the input itself when the caller keeps it."""
+    return Host(frames or SharedInput(share, tell=tell), data_folder / "browser-app", [leafpeek_folder / "plugins"], browser=True,
                 learned=data_folder / "items")
 
 
@@ -68,7 +70,8 @@ def _run(args: argparse.Namespace) -> int:
     serving = False
     host = stops = None  # the host is set once it has started, so that a host that never started is not stopped
     try:
-        made = host_for(data.data_folder(), data.leafpeek_folder(), args.share, tell)
+        shared = SharedInput(args.share, tell=tell)
+        made = host_for(data.data_folder(), data.leafpeek_folder(), args.share, tell, shared)
         asked = []  # a stop request's handler takes no lock (platform.base.StopRequests.handle): it only adds to this list
         stops = platform.stop_requests()
         stops.handle(lambda: asked.append(True))  # every way the system asks it to stop lets the plugins save, as host-process does
@@ -77,8 +80,13 @@ def _run(args: argparse.Namespace) -> int:
         web_page.start(server, host)  # which says where
         serving = True
         print(f"Reading the game from leafpeek browser-share at {args.share}. Ctrl+C stops; start it again at any time.", flush=True)
+        timed = time.monotonic()  # in development mode, the pace and the pictures' age once a minute (faster-share item, D6)
+        development = os.environ.get("LEAFPEEK_DEVELOPMENT") == "1"
         while not asked:
             time.sleep(0.5)
+            if development and time.monotonic() - timed >= KEPT:
+                timed = time.monotonic()
+                tell(timing_line(shared.timings(KEPT), KEPT))
     finally:
         if serving:  # shutdown waits for the server's loop, which never began if the host did not start
             server.shutdown()

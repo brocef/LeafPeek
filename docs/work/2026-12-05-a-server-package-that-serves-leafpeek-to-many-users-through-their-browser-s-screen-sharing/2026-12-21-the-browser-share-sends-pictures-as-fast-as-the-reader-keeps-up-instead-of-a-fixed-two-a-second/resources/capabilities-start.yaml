@@ -1,0 +1,5 @@
+schema: 1
+revisions:
+  leafpeek.capabilities/tools/browser-share: 35f22abb3ceef658
+  leafpeek.capabilities/helpers/gain-messages: ed72e66de0c19006
+  leafpeek.capabilities/plugins/progression-tracker: 7004dfa16f2fdfa2

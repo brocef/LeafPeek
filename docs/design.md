@@ -514,7 +514,9 @@ An engine does not care where its frames come from. Its **frame input** is one o
   host computer into a container or virtual machine;
 - **frames pushed by an embedding application**: `PushInput`, whose `submit(picture, again=False)` takes a PNG or an array of
   pixels, for example in a web application that receives pictures from the player's browser through its screen sharing. It returns the
-  pixels it took, so that the same picture can be handed over again without unpacking it twice;
+  pixels it took, so that the same picture can be handed over again without unpacking it twice. `submit_numbered` does the same and
+  returns the picture's number instead, or None when a newer one was kept first; `wait_used(number, seconds)` waits until the
+  engine has taken that picture, so a sender can fetch the next only then, and `close()` ends every such wait;
 - **replay** of a recording (section 14.2).
 
 Each input says, when it can, which computer its pictures come from (`pictures_from`, `mac` or `windows`): local capture
@@ -536,14 +538,27 @@ window's frames to one engine.
 operating system's capture permission, finds the game window and sends a frame stream. It obeys section 2: it
 accepts only instructions about capture.
 
-**A browser's pace.** The browser share's page sends a whole picture about twice a second, encoded as PNG in a worker. On the
-page's own thread Chrome can wait about a second before it encodes a picture once the page has been behind another window, which
-held the share at about one picture a second; in a worker it does not (work item 2026-12-18 on the browser share's picture rate,
-measured in a separate Chrome on made video). A message in the game stays readable from a browser's pictures for about a second,
-so two pictures a second should see most; on 11 recordings with about 20 messages, two a second told as much as four, and one a
-second missed some. Sending only the message area more often is kept for later, and
-for the internet, if two whole pictures a second prove too few or too heavy. `SharedInput` keeps one picture waiting for the
-engine, so a slow engine reads the newest.
+**A browser's pace.** The browser share's page sends whole pictures, encoded as PNG in a worker. On the page's own thread Chrome
+can wait about a second before it encodes a picture once the page has been behind another window, which held the share at about
+one picture a second; in a worker it does not (work item 2026-12-18 on the browser share's picture rate, measured in a separate
+Chrome on made video). A message in the game stays readable from a browser's pictures for about a second. That item found, on 11
+recordings with about 20 messages in all, that two pictures a second told as much as four and one a second missed some. The later
+item on the share's pace (2026-12-21, M1) measured more messages, and there two a second told less than four: read offline, one
+picture in two told 846 EXP where every picture told 930 on gains-2560 (recorded at about 3 a second, read as Chrome sends it),
+and 4,577 where every picture told 4,679 on gameplay-2026-12-03, and the same as every picture on gains-bright and gains-bright-2. So the share sends
+up to 4 a second (below, and section 19).
+
+The pace is set by the reader, not by a fixed number (work item 2026-12-21, the browser share sends pictures as fast as the reader
+keeps up). The share answers the page's POST of a picture once a reader has taken it, or after a second when nobody reads; the
+page begins the next picture on that answer, so it makes one picture ahead while the last crosses the network and is read. The
+pace is then the slowest of the page, the network and the reader, up to a ceiling of 4 a second (`MOST_PER_SECOND`), the rate
+every recording and helper was tuned at; `?most=N` on the page's address lowers it. With nobody reading the page sends about one
+picture a second. `SharedInput` asks for the next picture only once the engine has taken the one it handed on (`PushInput.wait_used`),
+so at most one picture is in each of three places: being read, with `SharedInput`, and at the page or share. Programs that only
+look ask with `watch=1` and never set the pace. Measured at home on 2026-12-21 (Chrome on Windows, read on a Mac over Wi-Fi), the
+share sent 3.9 to 4.0 pictures a second against 2.0 at `?most=2`, the age of a picture when the engine took it fell from about
+375 to 353 ms (median), and Chrome used about 0.45 of one core more; so the ceiling stays 4 (section 19). Sending only the message
+area more often is kept for later, and for the internet, where whole pictures are too large.
 
 **Frames must stay lossless.** The game's lettering is one or two pixels wide, so `PushInput.submit` raises `ValueError` for
 any picture file but a PNG, such as a JPEG, rather than reading it badly. A browser's screen sharing must therefore take
@@ -1563,7 +1578,7 @@ must fit (its ink bright and its shadow there), beginning where letters begin wi
 there with its beginning hidden. When several forms fit, the line is read as the whole name if each of them can only be that one item, by the rule that
 names a shortened name (`items.identify`): the dots of "Blue Seraph..." lie inside the "is" of "Blue Seraphis". "Bloody Mant..." can also be
 Bloody Mantis Pants, so Bloody Mantis stays unread (work item 2026-12-18 on a name's own shortened form). Such a line is marked `drawn`. `Gains` tells it at once, as every
-known name; that matters most here, as the share sends only about two pictures a second (work item 2026-12-18 on gain messages from a browser's pictures). This needs the
+known name; that matters most here, as the share sends at most 4 pictures a second, as many as LeafPeek reads (work item 2026-12-18 on gain messages from a browser's pictures; work item 2026-12-21 on the share's pace). This needs the
 Windows letters for a browser on Windows, which `font_set: auto` gives (section 9).
 
 Lines read exactly as in the last picture, with one read at least, are taken as the same moment of the game: `Gains` tells nothing
@@ -1893,6 +1908,8 @@ engine.stop()
   window it is sent, in one process or spread over many, as it chooses.
 - **Pushing frames.** The application makes `pictures = PushInput()`, gives it to the engine as `frames`, and calls
   `pictures.submit(picture)` with each PNG or array it received in its own way (section 5.5). It can name the computer they come from.
+  To send no faster than the engine reads, it hands each over with `pictures.submit_numbered(picture)` instead, and waits with
+  `pictures.wait_used(number, seconds)` on the number that returned before it fetches the next.
 - **Planned, not built** (milestone 4): frame streams (`StreamInput`), plugins that connect to an embedded engine
   (`serve_plugins`), and **engine names**. One LeafPeek server can then serve several engines: a frame stream
   connects to `/engines/<name>/frames` and a plugin to `/engines/<name>/plugins`. The embedding application decides
@@ -3174,6 +3191,30 @@ word or name. The orchestrator chose a value of its own, `equipment_numbers`, ov
 
 **The map name from a browser (2026-12-19)**: the full title's letters are stored as ink or not, with no shades. Learning their shades anew was not taken, since the
 Windows letters would need new pictures of every title. Letting a soft edge be either, and asking for enough certain ink, reads every title measured (section 6.5).
+
+**The browser share's pace (2026-12-21)**: review round 1 of the work item on sending pictures as fast as the reader keeps up.
+The share keeps a growing count of the pictures taken, set in the same locked step that gives one, and a POST waits on it, so that
+no take of an older picture answers a newer one; `SharedInput` waits on a count of the pictures the engine took, which `close`
+ends; the page counts its "again" second from the start of a send, so that a held answer does not halve it; the answer says
+`X-Holds: taken`, so that a page and a share of different ages keep today's pace; the ceiling stays 4, the rate every recording
+and helper was tuned at, and is lowered to 2 unless measurements show 4 telling more or the delay falling by 100 ms, at a cost to
+the player's computer and network the owner accepts (section 5.5). Measured on 2026-12-21 (implement round 2): both rules held.
+Offline, reading every picture told more than reading one in two on every measure that reads, and less on none that can be
+checked; at home the Mac read 3.93 to 3.98 a second, and the
+delay (age plus half the gap between pictures) fell from about 625 to 480 ms. The cost, at 4 against 2 a second: Chrome and the
+share's Python 0.45 of one core more, the whole PC 0.6 points more, the ping to the Mac 9 ms at the 90th percentile and 13 ms at
+most, and the owner saw no stutter. So the ceiling stays 4.
+
+**A reader's connection to the browser share (2026-12-21)**: implement round 4 of the same item. On the Windows PC, twice in five
+runs of the page check (some thousands of questions), a reader's connection to the share on 127.0.0.1 was never made, and the reader's question failed after its
+whole 4 s, so the page's pictures of that time went untaken. `browser_share.latest` now connects in two tries: the first within
+half a second (`CONNECT_FIRST`), then a new connection, from another port, within the rest of the 4 s; once connected, the
+wait for a picture keeps its whole limit. The 4 s bound the two tries for an address that is one IP address, as LeafPeek's
+default and documented share addresses are: `socket.create_connection` gives each address of a name its own limit and looks the
+name up outside it, so a name with several addresses, such as `localhost`, can take longer, as one try could before. Half a second is many times a connection's trip on the home network (74 ms at most
+measured). Only two tries, so that Windows, which can take more than a second to refuse a connection to a port nothing listens on,
+still says "nothing answers on that port". One connection kept open for every question (HTTP keep-alive) would avoid connecting at
+all, but changes how the share and its readers talk, and how a reader notices a share started again; it was not needed.
 
 **The covered seller's name item (2026-12-22)**: reading a covered seller's name when only one name fits the part in view was specified and tried in a script. A review found
 covers that made it give another name, 31 of 1,500 made ones, and the safe form of the rule gains about 2 shops in 100. A wrong seller stays in the records and invents a shop, so

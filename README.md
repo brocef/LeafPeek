@@ -286,7 +286,7 @@ keeps the names and shop titles of the players whose shops you open, with no lim
 
 | Command | |
 |---|---|
-| `leafpeek run` | Reads the game, starts the plugins and shows them on a web page. `--overlay` also draws on the game; `--port` picks the page's port; `--record` records everything. `--page`, once needed for the page, is still accepted and changes nothing. |
+| `leafpeek run` | Reads the game, starts the plugins and shows them on a web page. `--overlay` also draws on the game; `--port` picks the page's port; `--record` records everything; `--rate` sets the pictures read a second, 1 to 10 (default 4). `--page`, once needed for the page, is still accepted and changes nothing. |
 | `leafpeek doctor` | Checks that LeafPeek can see the game. |
 | `leafpeek browser-check` | Shows what LeafPeek reads from a browser's screen sharing ([docs/displays.md](docs/displays.md)). |
 | `leafpeek check-rules FOLDER` | Scans Python files for what the rules forbid. |

@@ -7,7 +7,13 @@ Gaps: This computer, or with --network the computers the user names on the home 
   (240 pictures, 2026-12-18). No overlay is drawn from a browser's pictures. A browser's
   pictures are read with the letters of the system the share page says the browser
   runs on (with font_set auto); a system other than a Mac or Windows is read with
-  the Mac's letters. The page sends about two pictures a second from a worker; a browser
-  that cannot sends from the page at the same pace.
+  the Mac's letters. The page sends a new picture each time a reader has taken the last
+  one, up to 4 a second (fewer with ?most=N on its address), from a worker; a browser
+  that cannot sends from the page, following the same answers. With nothing reading
+  it sends about one a second; with several readers the fastest sets the pace, and
+  programs that only look (the browser check) never do. Measured at home (Chrome on
+  Windows, read on a Mac over Wi-Fi, 2026-12-21), it sent 3.9 to 4.0 a second, about 7 MB
+  a picture, so about 29 MB a second on the home network; Chrome used about 0.45 of one
+  core more than at 2 a second.
 Subject:
 - leafpeek.taxonomy/frame-streaming

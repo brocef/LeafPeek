@@ -211,7 +211,8 @@ def _from_share(results: Results, address: str, seconds: int) -> bool:
     share, number, end = None, 0, time.monotonic() + seconds
     while time.monotonic() < end:
         try:
-            found = latest(address, number, timeout=min(4.0, max(0.5, end - time.monotonic() + 2.5)))
+            # It only looks: a check run where reading is fast must not raise the page's pace for the readers (faster-share, D3).
+            found = latest(address, number, timeout=min(4.0, max(0.5, end - time.monotonic() + 2.5)), watch=True)
         except OSError as error:
             if isinstance(error, Answered) and (share is None or error.status == REFUSED):
                 raise  # a refusal: the same address would be refused again

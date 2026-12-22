@@ -12,7 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from leafpeek import platform
-from leafpeek.engine.inputs import LocalCapture
+from leafpeek.engine.inputs import RATE, LocalCapture
 from leafpeek.frames import data, keeping
 from leafpeek.frames.clips import Clips
 from leafpeek.host import early, logs
@@ -30,6 +30,8 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--overlay", action="store_true", help="also draw on top of the game what the plugins draw, with the Settings and Hide buttons")
     parser.add_argument("--port", type=int, default=PAGE_PORT, help=f"the port of the plugins' page on this computer (default {PAGE_PORT})")
     parser.add_argument("--record", action="store_true", help="also record everything until it stops (about 300 MB a minute)")
+    parser.add_argument("--rate", type=float, default=RATE,
+                        help=f"pictures read a second, 1 to 10 (default {RATE}); for recordings at another rate (docs/recordings.md)")
     # Before the page was always shown, --page asked for it. It is still accepted, so that older commands and notes keep working,
     # and it changes nothing. It is left out of --help, where a flag that does nothing would only confuse.
     parser.add_argument("--page", action="store_true", help=argparse.SUPPRESS)
@@ -107,13 +109,13 @@ def watch(watcher: Watcher, until: Callable[[], bool]) -> None:
 
 
 def play(record: bool = False, started: Callable[[Host], object] = lambda host: None, font_set: str | None = None,
-         overlay: bool = True) -> int:
+         overlay: bool = True, rate: float = RATE) -> int:
     """Runs everything until Ctrl+C, or the overlay's button for shutting down. `started` is called with the running host, for more displays.
     `font_set` is `--font-set`. With `overlay`, what the plugins draw is drawn on top of the game; without it, nothing is, and the
-    program's own loop steps the Watcher, which saves what is saved by itself. Returns an exit code."""
+    program's own loop steps the Watcher, which saves what is saved by itself. `rate`: pictures taken a second. Returns an exit code."""
     early.hold()  # what is logged before the core's log opens is kept for it
     logs.catch_uncaught()
-    host, watcher, screen = build(Clips(LocalCapture()), record, data.leafpeek_folder(), data.data_folder(), font_set)
+    host, watcher, screen = build(Clips(LocalCapture(rate=rate)), record, data.leafpeek_folder(), data.data_folder(), font_set)
     try:
         if overlay:
             drawn = Overlay(lambda: screen.shapes(host.view(), [watcher.notice]))
@@ -146,6 +148,9 @@ def play(record: bool = False, started: Callable[[Host], object] = lambda host: 
 def _run(args: argparse.Namespace) -> int:
     from leafpeek.host import web_page  # here, so that importing leafpeek.cli stays light (tests/test_cli_openblas.py)
 
+    if not 1 <= args.rate <= 10:
+        print(f"--rate {args.rate:g}: LeafPeek reads 1 to 10 pictures a second.", file=sys.stderr)
+        return 1
     what = "LeafPeek cannot show its page"
     refused = ports.out_of_range(args.port, what, PAGE_PORT)
     if refused:  # binding such a port raises OverflowError, not OSError: said here in one line instead
@@ -162,7 +167,7 @@ def _run(args: argparse.Namespace) -> int:
         web_page.start(server, host)  # which says where
         serving.append(True)
     try:
-        return play(args.record, started, args.font_set, overlay=args.overlay)
+        return play(args.record, started, args.font_set, overlay=args.overlay, rate=args.rate)
     finally:
         if serving:  # shutdown waits for the server's loop, which never began if the host did not start
             server.shutdown()

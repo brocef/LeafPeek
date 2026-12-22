@@ -333,6 +333,16 @@ def test_without_a_picture_that_was_taken_there_is_nothing_to_say_again(talking)
     assert [(talking.frames.next(stopped).again) for _ in range(2)] == [False, True]
 
 
+def test_a_picture_that_a_newer_one_overtook_can_be_said_again(talking):
+    """`R` hands over the pixels that `PushInput.submit` returned, and it returns them also for a picture that was not kept."""
+    with talking.frames._lock:  # a newer picture, numbered after this one, was unpacked first
+        talking.frames._taken = 2
+    assert talking.say(b"P", png(shade(3))) == [] and talking.frames._waiting.empty()
+    assert talking.say(b"R") == []
+    seen = talking.frames.next(threading.Event())
+    assert np.array_equal(seen.pixels, shade(3)) and not seen.again  # the engine's first look at it
+
+
 class Read:
     """An engine fed by the process's input, one observation at a time, with everything it told."""
 

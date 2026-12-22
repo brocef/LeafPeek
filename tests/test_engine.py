@@ -403,6 +403,65 @@ def test_with_one_waiting_a_newer_picture_replaces_the_one_that_waits():
     assert frames._waiting.empty()
 
 
+def test_submit_tells_the_number_it_queued_and_next_tells_which_was_used():
+    """The faster-share item, D4: `submit_numbered` returns the number it queued, or None when it kept nothing; `used` is the number of
+    the last picture `next` took."""
+    frames = leafpeek.PushInput(most_waiting=1)
+    stopped = threading.Event()
+    assert frames.used == 0
+    assert frames.submit_numbered(_shade(1)) == 1 and frames.used == 0
+    assert frames.submit_numbered(_shade(2)) == 2  # replaces picture 1, which the engine never took
+    frames.next(stopped)
+    assert frames.used == 2
+    with pytest.raises(ValueError):  # a bad picture still raises
+        frames.submit_numbered(b"not a picture")
+
+
+def test_a_picture_unpacked_after_a_newer_one_is_not_queued_and_submit_says_so():
+    frames = leafpeek.PushInput()
+    with frames._lock:  # a newer picture, numbered after this one, was unpacked first
+        frames._taken = 2
+    assert frames.submit_numbered(_shade(1)) is None and frames._waiting.empty()
+
+
+def _waiter(frames, number, seconds=60.0):
+    result = []
+    thread = threading.Thread(target=lambda: result.append(frames.wait_used(number, seconds)))
+    thread.start()
+    return thread, result
+
+
+def test_waiting_for_a_picture_to_be_used_ends_when_the_engine_takes_it():
+    """The faster-share item, D4: no polling; `next` wakes the wait."""
+    frames = leafpeek.PushInput(most_waiting=1)
+    number = frames.submit_numbered(_shade(1))
+    assert frames.wait_used(0, 0) is True  # nothing to wait for
+    assert frames.wait_used(number, 0) is False
+    thread, result = _waiter(frames, number)
+    frames.next(threading.Event())
+    waiting.held(thread, 10, "the wait ended once the picture was taken")
+    assert result == [True]
+
+
+def test_closing_ends_the_wait_and_opening_again_waits_again():
+    frames = leafpeek.PushInput(most_waiting=1)
+    number = frames.submit_numbered(_shade(1))
+    thread, result = _waiter(frames, number)
+    frames.close()
+    waiting.held(thread, 10, "the wait ended once the input was closed")
+    assert result == [False]
+    assert frames.wait_used(number, 60.0) is False  # closed: no wait at all
+    frames.open()
+    assert frames.wait_used(number, 0.05) is False  # open again: it waits out its limit
+
+
+def test_the_wait_for_a_picture_to_be_used_ends_at_its_limit():
+    frames = leafpeek.PushInput(most_waiting=1)
+    number = frames.submit_numbered(_shade(1))
+    started = time.monotonic()
+    assert frames.wait_used(number, 0.1) is False and time.monotonic() - started >= 0.1
+
+
 def test_a_picture_marked_as_sent_again_confirms_nothing():
     """The repeated-picture item: the browser share sends its last picture again while the game stands still, marked as such.
     It is no second reading; the same pixels unmarked are one, since two real pictures of a game standing still can be alike."""

@@ -122,7 +122,7 @@ def test_shut_down_from_the_window_stops_the_host_once_and_changes_no_plugin_s_s
                 self.shapes()
 
     monkeypatch.setattr(Host, "stop", stop)
-    monkeypatch.setattr(run, "LocalCapture", PushInput)
+    monkeypatch.setattr(run, "LocalCapture", lambda rate=4: PushInput())
     monkeypatch.setattr(run, "Overlay", Overlay)
     monkeypatch.setattr(run.platform, "stop_requests", FakeStopRequests)
     assert run.play() == 0

@@ -1,0 +1,20 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/faster-share-eight/ in the data folder, named faster-share-eight-1.
+# Wanted (the faster-share item, M4): the game at 8 pictures a second, to learn whether reading more than 4 a second tells gain
+# messages, shop rows and map names twice or better. It is read again at 8, 4 and 2 a second on the Mac.
+title: Play for three minutes at 8 pictures a second
+work: leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-21-the-browser-share-sends-pictures-as-fast-as-the-reader-keeps-up-instead-of-a-fixed-two-a-second
+kind: recording        # recording or capture
+platform: any          # mac, windows or any
+amount: 1              # how many results finish the task
+seconds: 180           # the longest one recording may last; it stops by itself then
+instructions: |
+  This task needs LeafPeek started at 8 pictures a second. If it runs, stop it first (Ctrl+C), then start it again with --rate 8:
+  on the Mac, LEAFPEEK_DEVELOPMENT=1 .venv/bin/leafpeek run --overlay --rate 8
+  on Windows, in PowerShell, $env:LEAFPEEK_DEVELOPMENT = "1"; .venv\Scripts\leafpeek run --overlay --rate 8
+  1. Stand where there are monsters, and press Start Recording.
+  2. Kill monsters for about a minute, and pick up what they drop (mesos and items).
+  3. Open a shop (an NPC shop or a player's shop) and move the pointer slowly over its rows, one after another, for about 30 seconds.
+  4. Close the shop and go to another map once, through a portal.
+  5. Stay for about 5 seconds on the new map, then press Stop Recording.
+  Afterwards, start LeafPeek again without --rate, so that it reads 4 pictures a second as usual.

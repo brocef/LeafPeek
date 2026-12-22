@@ -197,13 +197,16 @@ class PushInput(FrameInput):
         if pictures_from is not None:
             self.pictures_from = pictures_from
         self._clock = clock
-        self._waiting: queue.Queue[tuple[float, np.ndarray, int]] = queue.Queue(most_waiting)
+        self._waiting: queue.Queue[tuple[float, np.ndarray, int, int]] = queue.Queue(most_waiting)
         # Which picture each one shows: its own number, or for one sent again the number of the picture it repeats. A picture
         # sent again is no new look only when the engine took that very picture (`next`); one that replaced or overtook it
         # before the engine read it is new to the engine.
         self._shown = 0  # what the last picture handed over shows
         self._read = 0  # what the last picture the engine took shows
         self._lock = threading.Lock()
+        self._used = threading.Condition(self._lock)  # told when the engine takes a picture, or the input is closed
+        self.used = 0  # the number of the last picture `next` took: a program that hands pictures over can wait for it (`wait_used`)
+        self._closed = False
         self._arrived = self._taken = 0  # the numbers of the last picture that arrived, and of the last one that was unpacked in time
         self._last: float | None = None  # when the last one arrived, or its absence was told
         self._window: GameWindow | None = None
@@ -221,11 +224,30 @@ class PushInput(FrameInput):
     def now(self) -> float:
         return self._clock()
 
+    def open(self) -> None:
+        with self._lock:
+            self._closed = False
+
+    def close(self) -> None:
+        """Ends every `wait_used`, now and until the input is opened again."""
+        with self._lock:
+            self._closed = True
+            self._used.notify_all()
+
     def submit(self, picture: bytes | np.ndarray, again: bool = False) -> np.ndarray:
         """A PNG, or an array of blue-green-red pixels. From any thread. When the engine is too slow, the oldest are dropped.
         `again`: it is the picture handed over last, sent again because the game's window did not change. It keeps the values
         current but is no second reading of them (`Observation.again`). Returns the pixels it took, read-only, also when a newer
         picture overtook this one: handed over again with `again`, they need no second unpacking. ValueError for a picture it refuses."""
+        return self._hand_over(picture, again)[0]
+
+    def submit_numbered(self, picture: bytes | np.ndarray, again: bool = False) -> int | None:
+        """Hands a picture over as `submit` does, and returns its number, which `used` reaches once the engine takes it
+        (`wait_used`), or None when it was not kept, since a newer picture overtook it. ValueError for a picture it refuses."""
+        return self._hand_over(picture, again)[1]
+
+    def _hand_over(self, picture: bytes | np.ndarray, again: bool) -> tuple[np.ndarray, int | None]:
+        """What `submit` and `submit_numbered` share: the pixels it took, and the picture's number, or None when it was not kept."""
         with self._lock:
             self._arrived += 1
             number, now = self._arrived, self._clock()  # unpacking takes longer for some than for others
@@ -236,20 +258,33 @@ class PushInput(FrameInput):
         pixels.flags.writeable = False
         with self._lock:
             if number < self._taken:
-                return pixels  # a newer one was faster; an old one after it would look like a change back
+                return pixels, None  # a newer one was faster; an old one after it would look like a change back
             self._taken = number
             if self._waiting.full():
                 try:
                     self._waiting.get_nowait()
                 except queue.Empty:  # the engine took it just now
                     pass
-            self._waiting.put_nowait((now, pixels, shown))  # nobody else adds any
-        return pixels
+            self._waiting.put_nowait((now, pixels, shown, number))  # nobody else adds any
+        return pixels, number
+
+    def wait_used(self, number: int, seconds: float) -> bool:
+        """Waits, without polling, until the engine has taken picture `number` or a later one, the input is closed, or `seconds`
+        have passed; whether it was taken. A program that hands over pictures as fast as the engine takes them, and no faster,
+        waits for this before it fetches the next (the faster-share item, D4)."""
+        end = time.monotonic() + seconds
+        with self._used:
+            while self.used < number and not self._closed:
+                left = end - time.monotonic()
+                if left <= 0:
+                    break
+                self._used.wait(left)
+            return self.used >= number
 
     def next(self, stopped: Stopped) -> Observation | None:
         while not stopped.wait(0.0):
             try:
-                at, pixels, shown = self._waiting.get(timeout=0.1)
+                at, pixels, shown, number = self._waiting.get(timeout=0.1)
             except queue.Empty:
                 now = self._clock()
                 self._last = now if self._last is None else self._last
@@ -258,6 +293,9 @@ class PushInput(FrameInput):
                     return Observation(now, None, None, CaptureReason.STREAM_LOST)
                 continue
             self._last = at
+            with self._used:
+                self.used = max(self.used, number)
+                self._used.notify_all()
             height, width = pixels.shape[:2]
             if self._window is None or (self._window.drawing.width, self._window.drawing.height) != (width, height):
                 self._window = GameWindow(0, "", "", Rect(0, 0, width, height), Size(width, height))

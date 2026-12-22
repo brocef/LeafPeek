@@ -1,7 +1,8 @@
 """How often the browser share's pictures arrive, and how the page made them (the 2026-12-18 work item on the browser share's
 picture rate).
 
-It reads `leafpeek browser-share` as any reader does, for the given number of seconds, and prints how many pictures a second
+It reads `leafpeek browser-share` for the given number of seconds, only looking unless given `--take` (the faster-share item, D3:
+a program that only looks never sets the page's pace), and prints how many pictures a second
 arrived, the gaps between them, and what the page told with each: whether it sent from its worker, whether it was in view, and
 its times (from the frame before, drawing, encoding, sending). It writes nothing, and runs at a lower priority. The pictures stay
 in memory and are dropped.
@@ -44,6 +45,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--share", default=f"127.0.0.1:{PORT}", help="the share's address")
     parser.add_argument("--seconds", type=float, default=60.0)
+    parser.add_argument("--take", action="store_true",
+                        help="take the pictures as a reader does, which sets the page's pace; by default it only looks")
     args = parser.parse_args()
     _lower_priority()
     arrivals: list[tuple[float, dict]] = []
@@ -51,7 +54,7 @@ def main() -> int:
     end = time.monotonic() + args.seconds
     while time.monotonic() < end:
         try:
-            run, arrived, _, about = latest(args.share, number)
+            run, arrived, _, about = latest(args.share, number, watch=not args.take)
         except OSError as error:
             print(why(error, args.share, WAIT + 2), file=sys.stderr)
             return 1

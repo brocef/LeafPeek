@@ -1,0 +1,10 @@
+new: []
+changed:
+  - leafpeek.capabilities/tools/browser-share
+  - leafpeek.capabilities/helpers/gain-messages
+  - leafpeek.capabilities/plugins/progression-tracker
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

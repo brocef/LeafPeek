@@ -198,7 +198,7 @@ def test_play_applies_the_limits_before_the_overlay_s_loop(leafpeek, monkeypatch
         def run(self, until):
             seen.append(_counts(leafpeek))
 
-    monkeypatch.setattr(run, "LocalCapture", PushInput)
+    monkeypatch.setattr(run, "LocalCapture", _pushed)
     monkeypatch.setattr(run, "Overlay", Overlay)
     monkeypatch.setattr(run.platform, "stop_requests", FakeStopRequests)
     assert run.play() == 0
@@ -342,7 +342,7 @@ def test_play_stops_when_the_system_asks_and_ignores_requests_once_stopping(leaf
             seen.append(("asked", until()))
 
     monkeypatch.setattr(Host, "stop", stop)
-    monkeypatch.setattr(run, "LocalCapture", PushInput)
+    monkeypatch.setattr(run, "LocalCapture", _pushed)
     monkeypatch.setattr(run, "Overlay", Overlay)
     assert run.play() == 0
     assert seen == [("loop", ["handle"]), ("asked", True), ("host stopped", ["handle"])]
@@ -369,7 +369,7 @@ def without_overlay(leafpeek, monkeypatch):
     monkeypatch.setattr(threading, "excepthook", threading.excepthook)
     requests = FakeStopRequests()
     monkeypatch.setattr(run.platform, "stop_requests", lambda: requests)
-    monkeypatch.setattr(run, "LocalCapture", PushInput)
+    monkeypatch.setattr(run, "LocalCapture", _pushed)
     monkeypatch.setattr(run, "Overlay", NoOverlay)
     requests.steps = []
 
@@ -436,6 +436,31 @@ def test_without_the_overlay_a_failed_save_is_printed_once(without_overlay, monk
 
 # The command: `--overlay`, `--port`, the hidden `--page`, and a port in use (the overlay opt-in item's step 3). Each run asks for
 # port 0, so that the system picks a free one; none uses 8770.
+
+def _pushed(rate=4):
+    """Stands in for `run.LocalCapture`: pictures handed over, at the rate `play` asks for."""
+    return PushInput()
+
+
+def test_the_rate_option_reaches_the_capture(without_overlay, monkeypatch):
+    """The faster-share item, A8: `leafpeek run --rate 8` captures 8 pictures a second, for M4's recording."""
+    rates = []
+    monkeypatch.setattr(run, "LocalCapture", lambda rate=4: rates.append(rate) or PushInput())
+    monkeypatch.setattr(run.Host, "start", lambda self: None)
+    assert run._run(_command("--rate", "8", "--port", "0")) == 0
+    assert run._run(_command("--port", "0")) == 0
+    assert rates == [8, 4]
+
+
+@pytest.mark.parametrize("rate", ["11", "0", "0.5"])
+def test_a_rate_out_of_range_is_one_line_and_starts_nothing(without_overlay, monkeypatch, capsys, rate):
+    starts = []
+    monkeypatch.setattr(run.Host, "start", lambda self: starts.append(self))
+    assert run._run(_command("--rate", rate, "--port", "0")) == 1
+    printed = capsys.readouterr()
+    lines = printed.err.strip().splitlines()
+    assert lines == [f"--rate {rate}: LeafPeek reads 1 to 10 pictures a second."] and not starts and "Running with" not in printed.out
+
 
 def _command(*words):
     from leafpeek.cli import build_parser

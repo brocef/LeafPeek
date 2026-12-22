@@ -15,10 +15,12 @@ import errno
 import http.client
 import json
 import socket
+import statistics
 import sys
 import threading
 import time
 import webbrowser
+from collections import deque
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -26,7 +28,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from leafpeek import look, platform
-from leafpeek.engine.inputs import FrameInput, Observation, PushInput, Stopped, decode_png, system_of
+from leafpeek.engine.inputs import LOST, FrameInput, Observation, PushInput, Stopped, decode_png, system_of
 from leafpeek.host import quiet_server
 from leafpeek.host.quiet_server import own_host, own_post
 from leafpeek.tools import ports
@@ -36,9 +38,14 @@ PORT = 8772
 LARGEST = 40_000_000  # bytes of one picture, as for the browser check
 WAIT = 2.0  # seconds a reader's question waits for a newer picture
 FRESH = 5.0  # seconds after which a picture is too old to give: the page has stopped sending
+UNTAKEN = 1.0  # seconds a picture's POST is held while no reader takes it, so that with nobody reading the page sends about one a second
+HOLDS = "taken"  # the X-Holds header of the answer to a POST: this share answers when a reader takes the picture (faster-share item, D1)
 # What the page may tell about a picture. "again": sent again unchanged; "worker": sent from the page's worker; "visible": the page's
-# visibilityState; the times in milliseconds: from the frame before to this one, drawing it, encoding it, and sending the last picture.
-ABOUT = ("browser", "format", "color_space", "png_ms", "again", "worker", "visible", "frame_gap_ms", "draw_ms", "send_ms")
+# visibilityState; the times in milliseconds: from the frame before to this one, drawing it, encoding it, sending the last picture
+# (with the share's hold), and from Chrome giving the frame to the start of its POST ("made_ms"). "upload_ms" is the share's own: from
+# the POST's start to the end of its body (the faster-share item, D6).
+ABOUT = ("browser", "format", "color_space", "png_ms", "again", "worker", "visible", "frame_gap_ms", "draw_ms", "send_ms", "made_ms",
+         "upload_ms")
 YES_OR_NO = ("again", "worker")
 SYSTEMS = {"mac": "a Mac", "windows": "Windows", None: "a system LeafPeek does not know"}  # as `SharedInput` tells them
 REFUSED = 403  # the share's answer to a reader it does not let read: one that named it by a name it does not go by
@@ -55,7 +62,14 @@ class Share:
         self.arrived = 0  # the number of the latest picture
         self._clock = clock
         self._changed = threading.Condition()
-        self._latest: tuple[int, float, bytes, str] | None = None  # number, when it arrived, the PNG, what the page told about it
+        # The number, when it arrived (on `clock`, and on the monotonic clock, for the hold it tells), the PNG, what the page told.
+        self._latest: tuple[int, float, bytes, str, float] | None = None
+        # The highest number given to a reader that takes (`after`), under `_changed`; it only grows. The POST of a picture is
+        # answered once it reaches that picture's number, or after `UNTAKEN`, or when the share stops (the faster-share item, D1).
+        self.taken = 0
+        self._stopping = False
+        self.given = 0  # pictures given to readers that take, for the share's line (D7)
+        self.given_bytes = 0  # bytes of every picture given, to readers and to programs that only look: the network load
         share = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -93,14 +107,19 @@ class Share:
                     except ValueError:
                         self._answer(400)
                         return
-                    found = share.after(after, WAIT)
+                    take, asked = parse_qs(where.query).get("watch") != ["1"], time.monotonic()
+                    found = share.after(after, WAIT, take=take)
                     if found is None:
                         self._answer(204)
                     else:
-                        number, png, about = found
-                        self._answer(200, png, "image/png", X_Number=str(number), X_About=about)
+                        number, png, about, arrived = found
+                        now = time.monotonic()
+                        share.gave(len(png), take)
+                        self._answer(200, png, "image/png", X_Number=str(number), X_About=about,
+                                     X_Held_Ms=str(round((now - arrived) * 1000)), X_Waited_Ms=str(round((now - asked) * 1000)))
 
             def do_POST(self) -> None:
+                begun = time.monotonic()  # the request line and headers were read just now
                 here, also = self.server.names(self)  # only this computer may send a picture, whatever Host and Origin say
                 if not here or not own_post(self.headers.get("Host"), self.headers.get("Origin"), self.server.server_port, also):
                     self._answer(403)
@@ -114,6 +133,7 @@ class Share:
                     self._answer(413)
                     return
                 body = self.rfile.read(length)
+                uploaded = round((time.monotonic() - begun) * 1000)
                 if self.path != "/picture" or not body.startswith(b"\x89PNG\r\n\x1a\n"):
                     self._answer(400, b"a PNG picture is needed")
                     return
@@ -121,8 +141,9 @@ class Share:
                     told = json.loads(self.headers.get("X-About", "{}"))
                 except (ValueError, RecursionError):
                     told = {}
-                share.put(body, told if isinstance(told, dict) else {})
-                self._answer(204)
+                told = told if isinstance(told, dict) else {}
+                share.held(share.put(body, {**told, "upload_ms": uploaded}))
+                self._answer(204, X_Holds=HOLDS)
 
         self.server = quiet_server.bound(port, Handler, peers)
         self.server.daemon_threads = True  # a reader killed while it waits must not hold the share up
@@ -133,27 +154,53 @@ class Share:
         about = json.dumps({k: told[k] is True if k in YES_OR_NO else str(told[k])[:200] for k in ABOUT if k in told})
         with self._changed:
             self.arrived += 1
-            self._latest = (self.arrived, self._clock(), png, about)
+            self._latest = (self.arrived, self._clock(), png, about, time.monotonic())
             self._changed.notify_all()
             return self.arrived
 
-    def after(self, number: int, wait: float) -> tuple[int, bytes, str] | None:
-        """The latest picture if its number is above `number` and it is fresh, waiting up to `wait` seconds for one; or None."""
+    def after(self, number: int, wait: float, take: bool = True) -> tuple[int, bytes, str, float] | None:
+        """The latest picture if its number is above `number` and it is fresh, waiting up to `wait` seconds for one: its number, the
+        PNG, what the page told, and when it arrived (`time.monotonic`); or None. With
+        `take` (a reader that reads each picture it is given), the picture given counts as taken, which answers its POST (`held`);
+        a program that only looks passes False, so that it never sets the page's pace (the faster-share item, D3)."""
         end = time.monotonic() + wait
         with self._changed:
             while True:
                 if self._latest is not None and self._latest[0] > number and self._clock() - self._latest[1] <= FRESH:
-                    found, _, png, about = self._latest
-                    return found, png, about
+                    found, _, png, about, arrived = self._latest
+                    if take and found > self.taken:
+                        self.taken = found
+                        self._changed.notify_all()
+                    return found, png, about, arrived
                 left = end - time.monotonic()
                 if left <= 0:
                     return None
                 self._changed.wait(left)
 
+    def held(self, number: int) -> None:
+        """Returns once a reader has taken picture `number` or a later one, `UNTAKEN` seconds after it was called (right after the
+        picture arrived), or when the share stops: the page makes its next picture only then (the faster-share item, D1)."""
+        end = time.monotonic() + UNTAKEN
+        with self._changed:
+            while self.taken < number and not self._stopping:
+                left = end - time.monotonic()
+                if left <= 0:
+                    return
+                self._changed.wait(left)
+
+    def gave(self, size: int, take: bool) -> None:
+        """Counts a picture of `size` bytes given to a reader, for the share's line (D7)."""
+        with self._changed:
+            self.given += take
+            self.given_bytes += size
+
     def start(self) -> None:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     def stop(self) -> None:
+        with self._changed:  # a POST held for a reader is answered now
+            self._stopping = True
+            self._changed.notify_all()
         self.server.shutdown()
         self.server.server_close()
 
@@ -203,13 +250,69 @@ def why(error: BaseException, address: str, seconds: float) -> str:
     return f"Reading the share at {address}: {reason or f'{error}.'}"
 
 
-def latest(address: str, after: int, timeout: float = WAIT + 2) -> tuple[str | None, int, bytes, dict[str, Any]] | None:
+# Seconds the first try to connect to the share may take before a second try, on a new connection, is given the rest of the
+# question's limit (the faster-share item, implement round 4). On the Windows PC, twice in five runs of the page check (some
+# thousands of questions), a connection to the share on 127.0.0.1 was never made, and its question failed after its whole
+# limit; a new connection, from another port of this computer, is made at once instead.
+# - Why half a second: a healthy connection takes one trip there and back, within a millisecond on one computer, and on the
+#   home network 9 ms at the 90th percentile and 74 ms at most (the pings of W4 and W5, while the share sent pictures). So it
+#   cuts none off, and one cut off is only tried again.
+# - Why only two tries: Windows can take more than a second to refuse a connection to a port nothing listens on
+#   (`quiet_server.served`), longer than the first try. The second try still sees that refusal, so the reader says "nothing
+#   answers on that port" (`why`), not "no answer".
+# - What the limit bounds: each try's limit is for one address. `socket.create_connection`, which `http.client` uses, looks the
+#   name up first, outside any limit, and then tries each address the name stands for, each with the whole limit of that try.
+#   So for an address that is one IP address, as LeafPeek's default (127.0.0.1:8772) and its documented `--share
+#   192.168.x.y:8772` are, the two tries together take at most the question's limit. A name with several addresses, such as
+#   `localhost` (::1 and 127.0.0.1), can take longer than that, as one try could before this change.
+CONNECT_FIRST = 0.5
+
+
+class Connection(http.client.HTTPConnection):
+    """The connection `latest` asks the share on. It connects as `http.client.HTTPConnection` does, but in two tries: the first
+    within `CONNECT_FIRST`, then, if that one was not made in time, a new one within the rest of the limit. For an address that
+    is one IP address (LeafPeek's default and documented share addresses are), the two together never take longer than the
+    limit given. A name with several addresses, such as `localhost`, can take longer, and looking a name up is outside the
+    limit: `socket.create_connection` gives each address its own limit (see `CONNECT_FIRST`), as it did for one try before.
+    Once connected, every read and write has the whole limit, as before: the share may wait `WAIT` before it answers. Any
+    other error (a refusal, a name not found) is raised at once, as before. `cut_off`: when the first try was given up
+    (`time.monotonic`), or None."""
+
+    cut_off: float | None = None
+
+    def connect(self) -> None:
+        whole = self.timeout
+        if not isinstance(whole, (int, float)) or whole <= CONNECT_FIRST:  # no limit, or too short to split: one try
+            super().connect()
+            return
+        end = time.monotonic() + whole
+        try:
+            self.timeout = CONNECT_FIRST
+            try:
+                super().connect()
+            except TimeoutError:
+                self.cut_off = time.monotonic()
+                left = end - self.cut_off
+                if left <= 0:
+                    raise
+                self.timeout = left
+                super().connect()
+        finally:
+            self.timeout = whole
+        self.sock.settimeout(whole)
+
+
+def latest(address: str, after: int, timeout: float = WAIT + 2, watch: bool = False) -> tuple[str | None, int, bytes, dict[str, Any]] | None:
     """Asks the share at `address` for a picture newer than `after`: (the share's id, the picture's number, the PNG, what the page
     told about it), or (the share's id, 0, b"", {}) when none came. Raises OSError when the share is not running, and `Answered`
-    (an OSError with the status) when it answered something else, such as `REFUSED`."""
-    connection = http.client.HTTPConnection(address, timeout=timeout)
+    (an OSError with the status) when it answered something else, such as `REFUSED`. With `watch`, the picture is not taken: a
+    program that only looks never sets the page's pace (the faster-share item, D3); only a reader that reads every picture takes.
+    Connecting is made in up to two tries (`Connection`), which together take at most `timeout` when `address` is one IP
+    address; a name with several addresses can take longer, and its lookup is outside the limit. Each read of the answer then
+    has `timeout`."""
+    connection = Connection(address, timeout=timeout)
     try:
-        connection.request("GET", f"/latest?after={after}", headers={"X-LeafPeek": READER})
+        connection.request("GET", f"/latest?after={after}{'&watch=1' if watch else ''}", headers={"X-LeafPeek": READER})
         answer = connection.getresponse()
         body = answer.read()
         if answer.status == 204:
@@ -217,11 +320,58 @@ def latest(address: str, after: int, timeout: float = WAIT + 2) -> tuple[str | N
         if answer.status != 200:
             raise Answered(answer.status)
         about = json.loads(answer.getheader("X-About") or "{}")
-        return answer.getheader("X-Share"), int(answer.getheader("X-Number") or 0), body, about if isinstance(about, dict) else {}
+        about = about if isinstance(about, dict) else {}
+        for header, name in (("X-Held-Ms", "held_ms"), ("X-Waited-Ms", "waited_ms")):  # a share from before D6 sends neither
+            if answer.getheader(header) is not None:
+                about[name] = int(answer.getheader(header))
+        return answer.getheader("X-Share"), int(answer.getheader("X-Number") or 0), body, about
     except (ValueError, http.client.HTTPException) as error:
         raise OSError(f"the share's answer could not be read: {error}") from error
     finally:
         connection.close()
+
+
+# The parts of a picture's age, in milliseconds, that `SharedInput` keeps (the faster-share item, D6): made in the page, uploaded,
+# held at the share, the question's trip less its wait, unpacking, and waiting for the engine to take it.
+TIMED = ("made_ms", "upload_ms", "held_ms", "trip_ms", "unpacking_ms", "waiting_ms")
+PARTS = ("made", "uploaded", "held at the share", "the trip", "unpacking", "waiting for the engine")
+KEPT = 60.0  # seconds of timings a `SharedInput` keeps
+
+
+def _number(value: Any) -> float | None:
+    """A time the page told, as a number, or None when it told none or something else."""
+    try:
+        found = float(value)
+    except (TypeError, ValueError):
+        return None
+    return found if found == found and found >= 0 else None  # not NaN, not below 0
+
+
+def _spread(values: list[float], *, words: bool = True) -> str:
+    ordered = sorted(values)
+    median, ninetieth = statistics.median(ordered), ordered[min(len(ordered) - 1, int(len(ordered) * 0.9))]
+    shown = [f"{v:.1f}".rstrip("0").rstrip(".") for v in (median, ninetieth)]
+    return f"median {shown[0]}, 90th percentile {shown[1]}" if words else f"{shown[0]} and {shown[1]}"
+
+
+def timing_line(records: list[dict[str, Any]], seconds: float) -> str:
+    """The line `browser-app` prints once a minute in development mode (D6): the pictures LeafPeek took a second, and the median
+    and 90th percentile of the age of each new picture and of each of its parts. A picture sent again tells no making time."""
+    line = f"In the last {seconds:.0f} s, LeafPeek took {len(records)} pictures, {len(records) / seconds:.2f} a second."
+    whole = [r for r in records if all(r.get(name) is not None for name in TIMED)]
+    if not whole:
+        return line
+    ages = _spread([sum(r[name] for name in TIMED) for r in whole])
+    parts = "; ".join(f"{part} {_spread([r[name] for r in whole], words=False)}" for name, part in zip(TIMED, PARTS))
+    return (f"{line} Age of a new picture, from Chrome giving it to the engine taking it, in ms: {ages}; {parts} "
+            f"(median and 90th percentile).")
+
+
+def _ten_second_line(arrived: int, taken: int, given_bytes: int, seconds: float) -> str:
+    """The share's own line every ten seconds (D7): pictures that arrived, those readers took a second, and the megabytes a second
+    it gave, which is the network load, measured where it is sent."""
+    return (f"{arrived} pictures in the last {seconds:.0f} seconds; readers took {taken / seconds:.1f} a second, and were given "
+            f"{given_bytes / seconds / 1_000_000:.1f} MB a second.")
 
 
 class SharedInput(FrameInput):
@@ -242,6 +392,8 @@ class SharedInput(FrameInput):
         self._closed = threading.Event()
         self._from: str | None = None
         self._told_from: tuple[str | None] | None = None  # the system last told, once one has been
+        self._timings: deque[dict[str, Any]] = deque()  # each picture the engine took in the last `KEPT` seconds, with its age's parts
+        self._timings_lock = threading.Lock()
 
     @property
     def pictures_from(self) -> str | None:
@@ -249,6 +401,7 @@ class SharedInput(FrameInput):
 
     def open(self) -> None:
         self._closed.clear()
+        self._frames.open()
         threading.Thread(target=self._follow, name="leafpeek-shared-input", daemon=True).start()
 
     def next(self, stopped: Stopped) -> Observation | None:
@@ -259,6 +412,20 @@ class SharedInput(FrameInput):
 
     def close(self) -> None:
         self._closed.set()  # the thread ends after its question; nobody waits for it
+        self._frames.close()  # and ends its wait for the engine (`wait_used`)
+
+    def timings(self, seconds: float = KEPT) -> list[dict[str, Any]]:
+        """The timings of the pictures the engine took in the last `seconds` (at most `KEPT`): each a dict of `TIMED`, None for a
+        part not told, and "at", when it was taken."""
+        since = time.monotonic() - seconds
+        with self._timings_lock:
+            return [dict(record) for record in self._timings if record["at"] >= since]
+
+    def _keep(self, record: dict[str, Any]) -> None:
+        with self._timings_lock:
+            self._timings.append(record)
+            while self._timings and self._timings[0]["at"] < record["at"] - KEPT:
+                self._timings.popleft()
 
     def _say(self, line: Callable[[], str]) -> bool:
         """Tells the line `line` makes; whether it was told. Nothing in it may end the thread."""
@@ -275,6 +442,7 @@ class SharedInput(FrameInput):
         told = None  # the reason last told, until the share answers again
         handed = None  # the PNG handed on last, to know a picture the page sends again (`again`)
         while not self._closed.is_set():
+            asked = time.monotonic()
             try:
                 found = latest(self.address, number)
             except Exception as error:  # the share is not running (yet, or any more), or answered something unexpected
@@ -304,6 +472,7 @@ class SharedInput(FrameInput):
             if not arrived:
                 continue
             number = arrived
+            answered = time.monotonic()
             try:
                 pixels = decode_png(png)  # first, so that a picture that cannot be read changes nothing
                 if pixels is None:
@@ -313,8 +482,9 @@ class SharedInput(FrameInput):
                 # Sent again, and the very picture handed on last. A picture this reader skipped may lie between, so the
                 # page's mark alone is not enough; when in doubt it counts as new. Whether the engine read the picture it
                 # repeats is for PushInput to tell.
-                self._frames.submit(pixels, again=about.get("again") is True and png == handed)
+                queued = self._frames.submit_numbered(pixels, again=about.get("again") is True and png == handed)
                 handed = png
+                unpacked = time.monotonic()
             except Exception:  # not a picture that can be read; the next one may be. The thread must never end on its own
                 self._closed.wait(self.retry)
                 continue
@@ -322,6 +492,16 @@ class SharedInput(FrameInput):
                 browser = str(about.get("browser") or "not told")
                 if self._say(lambda: f"The shared pictures come from a browser on {SYSTEMS[system]} ({browser})."):
                     self._told_from = (system,)
+            if queued is not None:
+                # The next question waits until the engine took this picture: a slower engine is sent no picture it would only
+                # drop, and the share answers the page later, so the page makes fewer (the faster-share item, D4). `LOST` is
+                # only a safety net; the input's `close` ends the wait.
+                if self._frames.wait_used(queued, LOST):
+                    waited = _number(about.get("waited_ms"))
+                    self._keep({"at": time.monotonic(), "made_ms": _number(about.get("made_ms")),
+                                "upload_ms": _number(about.get("upload_ms")), "held_ms": _number(about.get("held_ms")),
+                                "trip_ms": None if waited is None else max(0.0, (answered - asked) * 1000 - waited),
+                                "unpacking_ms": (unpacked - answered) * 1000, "waiting_ms": (time.monotonic() - unpacked) * 1000})
 
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
@@ -368,18 +548,18 @@ def _run(args: argparse.Namespace) -> int:
     if peers:
         print(_network_line(peers, share.server.server_port))
     webbrowser.open(url)
-    told, arriving, counted = 0, False, time.monotonic()
+    told, arriving, counted, given, given_bytes = 0, False, time.monotonic(), 0, 0
     try:
         while not asked:
             time.sleep(1.0)
-            now, seen = time.monotonic(), share.after(0, 0)
+            now, seen = time.monotonic(), share.after(0, 0, take=False)
             fresh = seen is not None
             if fresh != arriving:
                 print("Pictures are arriving." if fresh else "No pictures are arriving: the page was closed, or the game's window is not shared.", flush=True)
                 arriving = fresh
             if arriving and now - counted >= 10:
-                print(f"{share.arrived - told} pictures in the last {now - counted:.0f} seconds.", flush=True)
-                told, counted = share.arrived, now
+                print(_ten_second_line(share.arrived - told, share.given - given, share.given_bytes - given_bytes, now - counted), flush=True)
+                told, counted, given, given_bytes = share.arrived, now, share.given, share.given_bytes
     finally:
         share.stop()
         stops.ignore()

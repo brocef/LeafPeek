@@ -18,7 +18,7 @@ names and gain messages from a browser's pictures, from a Mac and from Windows.
 
 **The share control belongs on the server's page.** The owner, 2026-12-20: "I'm pretty sure that we had planned on
 making the window sharing part of the LeafPeek server". On 2026-12-19 the owner asked: "Why isn't the "share window"
-control in the server's web UI at `http://192.168.84.62:8770/#/`? Why is it localhost?" Today the share is a separate
+control in the server's web UI at `http://192.168.1.10:8770/#/`? Why is it localhost?" Today the share is a separate
 development program (`leafpeek browser-share`) whose page opens only on the computer that runs the game. On the
 server, the player shares on the same page where the plugins are, and that page is HTTPS, which is what browsers
 require for screen sharing.

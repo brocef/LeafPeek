@@ -166,12 +166,13 @@ def test_the_check_reads_from_a_kept_share_and_opens_no_port_of_its_own(tmp_path
     served = []
     monkeypatch.setattr(browser_check, "QuietServer", lambda *a, **k: served.append(a))
     png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
-    real = share.after
+    real, takes = share.after, []
 
-    def after(number, wait):  # the page sends a picture when the check first asks, as it would while the check runs
+    def after(number, wait, take=True):  # the page sends a picture when the check first asks, as it would while the check runs
+        takes.append(take)
         if share.arrived == 0:
             share.put(png, {"format": "NV12", "browser": "Test 1"})
-        return real(number, wait)
+        return real(number, wait, take)
 
     share.after = after
     try:
@@ -180,6 +181,7 @@ def test_the_check_reads_from_a_kept_share_and_opens_no_port_of_its_own(tmp_path
         share.stop()
     out = capsys.readouterr().out
     assert code == 0 and served == [] and "level: 41" in out and "pixel format: NV12" in out
+    assert takes and not any(takes)  # the check only watches: it never sets the share's pace (faster-share item, D3)
     assert list((tmp_path / "browser-check").glob("*/001.png"))
 
 
@@ -189,7 +191,7 @@ def short_question(monkeypatch):
     refuses the question on Windows, after about 2 s, and leaves it unanswered on the Mac; the check takes both the same way."""
     from leafpeek.tools import browser_share
     real = browser_share.latest
-    monkeypatch.setattr(browser_share, "latest", lambda address, after, timeout: real(address, after, timeout=0.3))
+    monkeypatch.setattr(browser_share, "latest", lambda address, after, timeout, watch=False: real(address, after, timeout=0.3, watch=watch))
 
 
 def test_the_check_says_when_no_share_is_running(capsys, short_question):
@@ -294,7 +296,7 @@ def answers(monkeypatch, *given):
     from leafpeek.tools import browser_share
     left = list(given)
 
-    def latest(address, after, timeout):
+    def latest(address, after, timeout, watch=False):
         assert left, "the share was asked again"
         answer = left.pop(0)
         if isinstance(answer, Exception):
