@@ -1,0 +1,5 @@
+# A test plugin that names every tone on every whole part, with made-up data, for looking at them on the web page and on the
+# overlay: copy this folder into ~/LeafPeekData/plugins/. A card on the overlay shows 14 lines; "N more" opens the rest.
+title: Part tones
+command: [python, main.py]
+on: true
