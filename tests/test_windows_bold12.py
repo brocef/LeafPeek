@@ -31,14 +31,15 @@ LINE_TEXTS = json.loads((LINES / "lines.json").read_text(encoding="utf-8"))
 BOXES = LINES / "descriptions"
 CROPS = json.loads((BOXES / "descriptions.json").read_text(encoding="utf-8"))["crops"]
 # The letters learned so far (2026-12-16: the survey's 15 pictures; 2026-12-19: player shops; "ve" touch): a run that loses one fails here
-LEARNED = set(" +0123456789BCDGHSTaeglmoprstw") | {"ve"}
-# Committed words that hold a letter with one witness so far (the h of Shoes, the b of Crossbow, the A of Average, the F of
-# Fast): they read as nothing, never as another word, until a second item or another word shows the letter too
-ONE_WITNESS = {"Shoes", "Crossbow", "Average", "Fast"}
+LEARNED = set(" +-0123456789ABCDEGHOPSTWabdefghilmnoprstuwx") | {"ve"}
+# Committed words that hold a letter with one witness so far (the F of Fast): they read as nothing, never as another word,
+# until another word shows the letter too
+ONE_WITNESS = {"Fast"}
 # The descriptions that read in full with them; every other one reads no equipment, never a wrong one
 READ_IN_FULL = {"Bone Helm", "Green Hawkeye", "Dark Pilfer", "Bronze Missel", "Silver Sylvia", "Green Napoleon", "Iron Knuckle",
                 "Nakamaki", "Silver Black Stealer", "Steel Pow", "Green Sonata", "Ivory Shouldermail", "Blue China Pants",
-                "Gold Arbion"}
+                "Gold Arbion", "Sapphire Fitted Mail", "Blue Calaf", "Black Red-Lined Shoes", "Blue Avenger", "Titan", "Fairy Wand",
+                "Ascetic Path", "Pan Lid", "Blade of Harmony", "Cat's Eye", "Maroon Jangoon Shoes"}
 SHARED_SHA256 = "35f5690953fe43cb422dbb2849b353e46bccb0395ae9b9f580bf728a49dc0cc0"  # bold12.json before this item
 ALLOWED = {d.DOT, d.WHITE, d.ORANGE, d.CREAM, d.CAN, d.CANNOT, d.NOT_NEEDED, d.NOT_MET, d.MORE, d.LESS, (0, 0, 0)}
 
@@ -367,7 +368,7 @@ def test_a_dry_run_over_a_picture_says_what_each_line_teaches_and_writes_nothing
     assert run("--letters", "bold12", "--font-set", "windows", "--dry-run", str(picture)) == 0
     assert not (templates / "windows" / "bold12.json").exists()
     out = capsys.readouterr().out
-    assert "letters: 29" in out and "(Magical Destruction Bow) Type: taken: Bow" in out
+    assert f"letters: {len(LEARNED) - 2}" in out and "(Magical Destruction Bow) Type: taken: Bow" in out
     assert "(Magical Destruction Bow) Knockback Chance: no label for Knockback Chance" in out
 
 
@@ -395,29 +396,32 @@ def step(running, time, pixels):
     running._value_samples.wait()
 
 
-def test_an_unread_description_keeps_its_labelled_value_lines_once(tmp_path):
-    # Its name made unreadable (the windows letters read it since they learned "-"): then no Type and no unchanged stat labels itself
+def test_an_unread_description_keeps_its_labelled_value_lines_once(tmp_path, windows):
+    # Its name and its Type's word made unreadable (the windows letters read both): then no Type and no unchanged stat labels itself
     shoes = frame(next(c for c in CROPS if c["shows"] == "Black Red-Lined Shoes"))
     (x, y), = d._dot().places(shoes)
     name = shoes[y - d.DOT_AT[1]:y - d.DOT_AT[1] + d.NAME_HEIGHT, x - d.DOT_AT[0] + d.NAME:x - d.DOT_AT[0] + d.WIDTH]
     end = int(np.flatnonzero(name.any(axis=(0, 2)))[-1]) + 1
     name[:, end - 8:end] = 0
-    calaf = frame(next(c for c in CROPS if c["shows"] == "Blue Calaf (F)"))
+    box = shoes[y - d.DOT_AT[1]:, x - d.DOT_AT[0]:]
+    left, top = next(line.at for line in d.value_lines(box) if line.label == "Type")
+    box[top:top + d.HEIGHT, left:left + 2] = 0
+    truncheon = frame(next(c for c in CROPS if c["shows"] == "Iron Truncheon"))  # not read in full: its speed is Fast
     running = engine(tmp_path)
     step(running, 0.0, shoes)
     assert kept(tmp_path) == []  # nothing on it labels itself
-    step(running, 0.125, calaf)
+    step(running, 0.125, truncheon)
     found = [json.loads(p.read_text(encoding="utf-8")) for p in kept(tmp_path)]
     assert [(f["label"], f["texts"], f["table"], f["item"]) for f in found] == [
-        ("Type", ["Outfit"], True, [1051023]), ("INT", ["+10"], True, [1051023]),
-        ("Weapon Def.", ["+65"], False, []), ("Magic Def.", ["+79"], False, [])]
+        ("Type", ["One-handed Blunt Weapon"], True, [1322027]), ("Attack Speed", sorted(d.SPEEDS), False, []),
+        ("Weapon Attack", ["+65"], False, [])]
     for path in kept(tmp_path):
         picture = pictures.read(str(path.with_suffix(".png")))
         assert picture.shape[0] == d.HEIGHT and {tuple(p) for p in picture.reshape(-1, 3).tolist()} == {(0, 0, 0), (255, 255, 255)}
-    step(running, 0.25, calaf)
-    assert len(kept(tmp_path)) == 4  # the same lines again keep nothing more
+    step(running, 0.25, truncheon)
+    assert len(kept(tmp_path)) == 3  # the same lines again keep nothing more
     lines_kept = df.kept_value_samples(tmp_path / "samples" / "bold12")
-    assert [line.candidates for line in lines_kept] == [("Outfit",), ("+10",), ("+65",), ("+79",)]
+    assert [line.candidates for line in lines_kept] == [("One-handed Blunt Weapon",), tuple(sorted(d.SPEEDS)), ("+65",)]
 
 
 def test_a_description_read_in_full_and_the_shared_set_keep_none(tmp_path):
@@ -447,9 +451,9 @@ def test_value_samples_in_a_folder_that_cannot_be_written_are_tried_once_and_sai
     blocked_samples_folder(tmp_path, how, request)
     started = counted_threads(monkeypatch)
     running = engine(tmp_path)
-    calaf = frame(next(c for c in CROPS if c["shows"] == "Blue Calaf (F)"))
+    truncheon = frame(next(c for c in CROPS if c["shows"] == "Iron Truncheon"))
     for i in range(4):
-        step(running, i * 0.125, calaf)
+        step(running, i * 0.125, truncheon)
     running._samples.wait()
     assert started.count(running._value_samples) == 1
     assert caplog.text.count("the stat values' letters could not be kept") == 1 and "no more are tried" in caplog.text
@@ -529,8 +533,8 @@ def test_a_sample_that_clashes_is_named_by_its_file(templates, tmp_path, capsys)
 
 
 def test_a_description_read_in_full_on_windows_gets_the_market_analyzer_s_verdict(windows):
-    """Those that read in full without a (+N) are clean, with as many slots as the table's: each gets the clean verdict. The one
-    scrolled piece among them, Gold Arbion (+2), is priced once the prices of its scrolls and of a clean one are known."""
+    """Those that read in full without a (+N) are clean, with as many slots as the table's: each gets the clean verdict. Each
+    scrolled piece among them is priced once the prices of its scrolls and of a clean one are known."""
     from leafpeek.plugins.market_analyzer import verdict
     from leafpeek.plugins.market_analyzer.prices import Usual
 
@@ -549,4 +553,4 @@ def test_a_description_read_in_full_on_windows_gets_the_market_analyzer_s_verdic
                 scrolled.append(found.name)
             else:
                 assert isinstance(judge(None), verdict.Clean), found.name
-    assert scrolled == ["Gold Arbion"]
+    assert sorted(scrolled) == ["Ascetic Path", "Blue Avenger", "Cat's Eye", "Gold Arbion", "Maroon Jangoon Shoes"]

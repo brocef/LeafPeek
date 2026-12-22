@@ -720,5 +720,862 @@
   "table": false,
   "item": [],
   "from": "player-shops-20261219/20261219-124528-001880-own at 490,482 (Eagle Crow) Weapon Attack"
+ },
+ "101.png": {
+  "text": "Polearm",
+  "table": true,
+  "item": [
+   1442013
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123313-000414-own at 578,393 (Ascetic Path) Type"
+ },
+ "102.png": {
+  "text": "Shield",
+  "table": true,
+  "item": [
+   1092002
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123313-000415-own at 537,340 (Pan Lid) Type"
+ },
+ "103.png": {
+  "text": "Outfit",
+  "table": true,
+  "item": [
+   1057089
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123341-000471-own at 586,464 (Blue Kitty Hood) Type"
+ },
+ "104.png": {
+  "text": "Outfit",
+  "table": true,
+  "item": [
+   1051014
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123413-000534-own at 554,383 (Blue Avenger) Type"
+ },
+ "105.png": {
+  "text": "Polearm",
+  "table": true,
+  "item": [
+   1442007
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123414-000535-own at 557,414 (The Nine Dragons) Type"
+ },
+ "106.png": {
+  "text": "Outfit",
+  "table": true,
+  "item": [
+   1051010
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123415-000538-own at 549,378 (Sapphire Fitted Mail) Type"
+ },
+ "107.png": {
+  "text": "Two-handed Sword",
+  "table": true,
+  "item": [
+   1402011
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123439-000586-own at 535,488 (Blade of Harmony) Type"
+ },
+ "108.png": {
+  "text": "Outfit",
+  "table": true,
+  "item": [
+   1050029
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123514-000656-own at 526,405 (Blue Calas) Type"
+ },
+ "109.png": {
+  "text": "Outfit",
+  "table": true,
+  "item": [
+   1057209
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123524-000675-own at 583,416 (Maid Dress) Type"
+ },
+ "110.png": {
+  "text": "Outfit",
+  "table": true,
+  "item": [
+   1051016
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123534-000696-own at 529,507 (Dark Avenger) Type"
+ },
+ "111.png": {
+  "text": "Outfit",
+  "table": true,
+  "item": [
+   1051015
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123536-000700-own at 519,360 (Purple Avenger) Type"
+ },
+ "112.png": {
+  "text": "Earrings",
+  "table": true,
+  "item": [
+   1032012
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123604-000756-own at 566,455 (Pansy Earrings) Type"
+ },
+ "113.png": {
+  "text": "Outfit",
+  "table": true,
+  "item": [
+   1051013
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123622-000791-own at 557,336 (Red Avenger) Type"
+ },
+ "114.png": {
+  "text": "Earrings",
+  "table": true,
+  "item": [
+   1032007
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123625-000796-own at 522,447 (Emerald Earrings) Type"
+ },
+ "115.png": {
+  "text": "Claw",
+  "table": true,
+  "item": [
+   1472017
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123630-000807-own at 532,427 (Dark Avarice) Type"
+ },
+ "116.png": {
+  "text": "Spear",
+  "table": true,
+  "item": [
+   1432006
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123715-000897-own at 583,381 (Serpent's Tongue) Type"
+ },
+ "117.png": {
+  "text": "Earrings",
+  "table": true,
+  "item": [
+   1032010
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123716-000898-own at 561,416 (Cat's Eye) Type"
+ },
+ "118.png": {
+  "text": "+30",
+  "table": true,
+  "item": [
+   1032010
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123716-000898-own at 561,416 (Cat's Eye) Magic Def."
+ },
+ "119.png": {
+  "text": "Gloves",
+  "table": true,
+  "item": [
+   1082049
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123718-000902-own at 551,382 (Gold Arbion) Type"
+ },
+ "120.png": {
+  "text": "Shoes",
+  "table": true,
+  "item": [
+   1072097
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123720-000906-own at 539,484 (Maroon Jangoon Shoes) Type"
+ },
+ "121.png": {
+  "text": "Outfit",
+  "table": true,
+  "item": [
+   1057437
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123752-000970-own at 584,435 (Man's Shirts) Type"
+ },
+ "122.png": {
+  "text": "Outfit",
+  "table": true,
+  "item": [
+   1057298
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123801-000988-own at 566,443 (Red Hip Hop) Type"
+ },
+ "123.png": {
+  "text": "Outfit",
+  "table": true,
+  "item": [
+   1057397
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123802-000990-own at 566,459 (Christmas Casual Outfit) Type"
+ },
+ "124.png": {
+  "text": "Outfit",
+  "table": true,
+  "item": [
+   1057101
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123810-001006-own at 546,425 (Pink Pop Suit) Type"
+ },
+ "125.png": {
+  "text": "Earrings",
+  "table": true,
+  "item": [
+   1032018
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123908-001122-own at 508,392 (Pink-Flowered Earrings) Type"
+ },
+ "126.png": {
+  "text": "+44",
+  "table": true,
+  "item": [
+   1032018
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123908-001122-own at 508,392 (Pink-Flowered Earrings) Magic Def."
+ },
+ "127.png": {
+  "text": "Outfit",
+  "table": true,
+  "item": [
+   1050010
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-123909-001125-own at 484,395 (Blue Sauna Robe) Type"
+ },
+ "128.png": {
+  "text": "Two-handed Sword",
+  "table": true,
+  "item": [
+   1402005
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-124216-001496-own at 814,322 (Scimitar) Type"
+ },
+ "129.png": {
+  "text": "Shield",
+  "table": true,
+  "item": [
+   1092000
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-124418-001740-own at 463,465 (Stolen Fence) Type"
+ },
+ "130.png": {
+  "text": "Two-handed Blunt Weapon",
+  "table": true,
+  "item": [
+   1422006
+  ],
+  "from": "browser-check/player-shops-20261219/20261219-124528-001879-own at 488,482 (Titan) Type"
+ },
+ "131.png": {
+  "text": "Shoes",
+  "table": true,
+  "item": [
+   1072108
+  ],
+  "from": "debug/20261221-153825-028604-descriptions at 527,357 (Black Red-Lined Shoes) Type"
+ },
+ "132.png": {
+  "text": "Outfit",
+  "table": true,
+  "item": [
+   1051004
+  ],
+  "from": "debug/20261221-154051-551771-exp_text at 562,395 (Red Sauna Robe) Type"
+ },
+ "133.png": {
+  "text": "Wand",
+  "table": true,
+  "item": [
+   1372007
+  ],
+  "from": "debug/20261221-155447-541775-descriptions at 583,344 (Cromi) Type"
+ },
+ "134.png": {
+  "text": "+56",
+  "table": false,
+  "item": [],
+  "from": "debug/20261221-155447-541775-descriptions at 583,344 (Cromi) Weapon Attack"
+ },
+ "135.png": {
+  "text": "+106",
+  "table": false,
+  "item": [],
+  "from": "debug/20261221-155447-541775-descriptions at 583,344 (Cromi) Magic Attack"
+ },
+ "136.png": {
+  "text": "Dagger",
+  "table": true,
+  "item": [
+   1332014
+  ],
+  "from": "debug/20261221-160548-072971-minimap at 540,488 (Bazlud) Type"
+ },
+ "137.png": {
+  "text": "+64",
+  "table": false,
+  "item": [],
+  "from": "debug/20261221-160548-072971-minimap at 540,488 (Bazlud) Weapon Attack"
+ },
+ "138.png": {
+  "text": "Two-handed Axe",
+  "table": true,
+  "item": [
+   1412006
+  ],
+  "from": "debug/20261221-161633-196891-minimap at 570,332 (Sabretooth) Type"
+ },
+ "139.png": {
+  "text": "Gloves",
+  "table": true,
+  "item": [
+   1087038
+  ],
+  "from": "debug/20261221-161832-057824-minimap at 573,423 (Love Gloves) Type"
+ },
+ "140.png": {
+  "text": "Cape",
+  "table": true,
+  "item": [
+   1107041
+  ],
+  "from": "debug/20261221-162238-282675-exp_text at 539,491 (Dragonfly Wings) Type"
+ },
+ "141.png": {
+  "text": "+83",
+  "table": true,
+  "item": [
+   1051014
+  ],
+  "from": "recordings/auto-new-level-digit-20261214-083324/frames/000001 at 577,334 (Blue Avenger) Weapon Def."
+ },
+ "142.png": {
+  "text": "One-handed Blunt Weapon",
+  "table": true,
+  "item": [
+   1322027
+  ],
+  "from": "recordings/report-item-20261213-184550/frames/000001 at 489,463 (Iron Truncheon) Type"
+ },
+ "143.png": {
+  "text": "Gloves",
+  "table": true,
+  "item": [
+   1082028
+  ],
+  "from": "tasks/win-fonts-descriptions/win-fonts-descriptions-2/frames/000001 at 339,322 (Bronze Missel) Type"
+ },
+ "144.png": {
+  "text": "Gloves",
+  "table": true,
+  "item": [
+   1082038
+  ],
+  "from": "tasks/win-fonts-descriptions/win-fonts-descriptions-2/frames/000001 at 577,322 (Silver Sylvia) Type"
+ },
+ "145.png": {
+  "text": "Wand",
+  "table": true,
+  "item": [
+   1372006
+  ],
+  "from": "tasks/win-fonts-descriptions/win-fonts-descriptions-3/frames/000001 at 555,347 (Fairy Wand) Type"
+ },
+ "146.png": {
+  "text": "One-handed Blunt Weapon",
+  "table": true,
+  "item": [
+   1322012,
+   1702020
+  ],
+  "from": "tasks/win-fonts-descriptions/win-fonts-descriptions-8/frames/000001 at 539,365 (Lollipop) Type"
+ },
+ "147.png": {
+  "text": "Hat",
+  "table": true,
+  "item": [
+   1007157
+  ],
+  "from": "tasks/win-fonts-descriptions/win-fonts-descriptions-9/frames/000001 at 568,449 (Dark Musician Headphones) Type"
+ },
+ "148.png": {
+  "text": "Dagger",
+  "table": true,
+  "item": [
+   1332012
+  ],
+  "from": "samples/bold12/1 (Gephart) Type"
+ },
+ "149.png": {
+  "text": "+63",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/3 (no item kept) Weapon Attack"
+ },
+ "150.png": {
+  "text": "Outfit",
+  "table": true,
+  "item": [
+   1057348
+  ],
+  "from": "samples/bold12/6 (Coastal Winter Wear) Type"
+ },
+ "151.png": {
+  "text": "Cape",
+  "table": true,
+  "item": [
+   1107016
+  ],
+  "from": "samples/bold12/13 (My Buddy Rex) Type"
+ },
+ "152.png": {
+  "text": "Claw",
+  "table": true,
+  "item": [
+   1472014
+  ],
+  "from": "samples/bold12/19 (Steel Avarice) Type"
+ },
+ "153.png": {
+  "text": "One-handed Axe",
+  "table": true,
+  "item": [
+   1312011
+  ],
+  "from": "samples/bold12/22 (Green Paint Brush) Type"
+ },
+ "154.png": {
+  "text": "+41",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/30 (no item kept) Weapon Attack"
+ },
+ "155.png": {
+  "text": "Outfit",
+  "table": true,
+  "item": [
+   1057096
+  ],
+  "from": "samples/bold12/31 (Buddy Overall Jeans (Red)) Type"
+ },
+ "156.png": {
+  "text": "+70",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/33 (no item kept) Weapon Attack"
+ },
+ "157.png": {
+  "text": "Shoes",
+  "table": true,
+  "item": [
+   1072069
+  ],
+  "from": "samples/bold12/35 (Black Magic Shoes) Type"
+ },
+ "158.png": {
+  "text": "Outfit",
+  "table": true,
+  "item": [
+   1051025
+  ],
+  "from": "samples/bold12/40 (Dark Calaf) Type"
+ },
+ "159.png": {
+  "text": "Claw",
+  "table": true,
+  "item": [
+   1472011
+  ],
+  "from": "samples/bold12/45 (Bronze Guardian) Type"
+ },
+ "160.png": {
+  "text": "+36",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/55 (no item kept) Weapon Attack"
+ },
+ "161.png": {
+  "text": "Hat",
+  "table": true,
+  "item": [
+   1007137
+  ],
+  "from": "samples/bold12/57 (Superstar Headphones) Type"
+ },
+ "162.png": {
+  "text": "Earrings",
+  "table": true,
+  "item": [
+   1037003
+  ],
+  "from": "samples/bold12/58 (Slime Earrings) Type"
+ },
+ "163.png": {
+  "text": "Cape",
+  "table": true,
+  "item": [
+   1107079
+  ],
+  "from": "samples/bold12/59 (Snowman Cape) Type"
+ },
+ "164.png": {
+  "text": "Claw",
+  "table": true,
+  "item": [
+   1472008
+  ],
+  "from": "samples/bold12/62 (Steel Guards) Type"
+ },
+ "165.png": {
+  "text": "+23",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/63 (no item kept) Weapon Attack"
+ },
+ "166.png": {
+  "text": "Outfit",
+  "table": true,
+  "item": [
+   1051023
+  ],
+  "from": "samples/bold12/64 (Blue Calaf) Type"
+ },
+ "167.png": {
+  "text": "+11",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/65 (no item kept) INT"
+ },
+ "168.png": {
+  "text": "+69",
+  "table": true,
+  "item": [
+   1372006
+  ],
+  "from": "samples/bold12/69 (Fairy Wand) Magic Attack"
+ },
+ "169.png": {
+  "text": "+72",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/71 (no item kept) Weapon Attack"
+ },
+ "170.png": {
+  "text": "+109",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/73 (no item kept) Weapon Def."
+ },
+ "171.png": {
+  "text": "Two-handed Blunt Weapon",
+  "table": true,
+  "item": [
+   1422004
+  ],
+  "from": "samples/bold12/77 (Mithril Maul) Type"
+ },
+ "172.png": {
+  "text": "One-handed Blunt Weapon",
+  "table": true,
+  "item": [
+   1322018
+  ],
+  "from": "samples/bold12/87 (Blue Flowery Tube) Type"
+ },
+ "173.png": {
+  "text": "Crossbow",
+  "table": true,
+  "item": [
+   1462005
+  ],
+  "from": "samples/bold12/89 (Heckler) Type"
+ },
+ "174.png": {
+  "text": "+61",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/90 (no item kept) Weapon Attack"
+ },
+ "175.png": {
+  "text": "Dagger",
+  "table": true,
+  "item": [
+   1332015
+  ],
+  "from": "samples/bold12/91 (Shinkita) Type"
+ },
+ "176.png": {
+  "text": "+13",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/94 (no item kept) Magic Attack"
+ },
+ "177.png": {
+  "text": "Shoes",
+  "table": true,
+  "item": [
+   1072107
+  ],
+  "from": "samples/bold12/96 (Blue Pierre Shoes) Type"
+ },
+ "178.png": {
+  "text": "+25",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/98 (no item kept) Weapon Def."
+ },
+ "179.png": {
+  "text": "+82",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/101 (no item kept) Weapon Def."
+ },
+ "180.png": {
+  "text": "+86",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/103 (no item kept) Weapon Def."
+ },
+ "181.png": {
+  "text": "+38",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/104 (no item kept) Magic Def."
+ },
+ "182.png": {
+  "text": "Two-handed Blunt Weapon",
+  "table": true,
+  "item": [
+   1422007
+  ],
+  "from": "samples/bold12/109 (Golden Mole) Type"
+ },
+ "183.png": {
+  "text": "+85",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/110 (no item kept) Weapon Attack"
+ },
+ "184.png": {
+  "text": "Dagger",
+  "table": true,
+  "item": [
+   1332013
+  ],
+  "from": "samples/bold12/111 (Korean Fan) Type"
+ },
+ "185.png": {
+  "text": "+62",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/112 (no item kept) Weapon Attack"
+ },
+ "186.png": {
+  "text": "One-handed Sword",
+  "table": true,
+  "item": [
+   1302010
+  ],
+  "from": "samples/bold12/120 (Cutlus) Type"
+ },
+ "187.png": {
+  "text": "+60",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/121 (no item kept) Weapon Attack"
+ },
+ "188.png": {
+  "text": "Outfit",
+  "table": true,
+  "item": [
+   1050025
+  ],
+  "from": "samples/bold12/122 (Blue Starlight) Type"
+ },
+ "189.png": {
+  "text": "+55",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/124 (no item kept) Weapon Def."
+ },
+ "190.png": {
+  "text": "Outfit",
+  "table": true,
+  "item": [
+   1050017
+  ],
+  "from": "samples/bold12/126 (Dark Crusader Chainmail) Type"
+ },
+ "191.png": {
+  "text": "+112",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/129 (no item kept) Weapon Def."
+ },
+ "192.png": {
+  "text": "Two-handed Axe",
+  "table": true,
+  "item": [
+   1412007
+  ],
+  "from": "samples/bold12/133 (The Rising) Type"
+ },
+ "193.png": {
+  "text": "Shield",
+  "table": true,
+  "item": [
+   1092023
+  ],
+  "from": "samples/bold12/137 (Manhole Cover) Type"
+ },
+ "194.png": {
+  "text": "Shoes",
+  "table": true,
+  "item": [
+   1072098
+  ],
+  "from": "samples/bold12/139 (Blue Jangoon Shoes) Type"
+ },
+ "195.png": {
+  "text": "Shoes",
+  "table": true,
+  "item": [
+   1077020
+  ],
+  "from": "samples/bold12/145 (Bunny Slippers) Type"
+ },
+ "196.png": {
+  "text": "Two-handed Sword",
+  "table": true,
+  "item": [
+   1402008
+  ],
+  "from": "samples/bold12/146 (Lion's Fang) Type"
+ },
+ "197.png": {
+  "text": "+73",
+  "table": true,
+  "item": [
+   1402008
+  ],
+  "from": "samples/bold12/147 (Lion's Fang) Weapon Attack"
+ },
+ "198.png": {
+  "text": "One-handed Sword",
+  "table": true,
+  "item": [
+   1302015
+  ],
+  "from": "samples/bold12/150 (Jeweled Katar) Type"
+ },
+ "199.png": {
+  "text": "+32",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/151 (no item kept) Weapon Attack"
+ },
+ "200.png": {
+  "text": "Cape",
+  "table": true,
+  "item": [
+   1107013
+  ],
+  "from": "samples/bold12/152 (Cuddle Bear) Type"
+ },
+ "201.png": {
+  "text": "Bottom",
+  "table": true,
+  "item": [
+   1067027
+  ],
+  "from": "samples/bold12/153 (White Jeans) Type"
+ },
+ "202.png": {
+  "text": "Two-handed Axe",
+  "table": true,
+  "item": [
+   1412010
+  ],
+  "from": "samples/bold12/154 (Bardiche) Type"
+ },
+ "203.png": {
+  "text": "Outfit",
+  "table": true,
+  "item": [
+   1051009
+  ],
+  "from": "samples/bold12/155 (Blood Fitted Mail) Type"
+ },
+ "204.png": {
+  "text": "Wand",
+  "table": true,
+  "item": [
+   1372004
+  ],
+  "from": "samples/bold12/159 (Mithril Wand) Type"
+ },
+ "205.png": {
+  "text": "Two-handed Axe",
+  "table": true,
+  "item": [
+   1412005
+  ],
+  "from": "samples/bold12/162 (Niam) Type"
+ },
+ "206.png": {
+  "text": "+113",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/164 (no item kept) Weapon Def."
+ },
+ "207.png": {
+  "text": "Shoes",
+  "table": true,
+  "item": [
+   1072106
+  ],
+  "from": "samples/bold12/165 (Red Pierre Shoes) Type"
+ },
+ "208.png": {
+  "text": "+59",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/168 (no item kept) Weapon Def."
+ },
+ "209.png": {
+  "text": "Claw",
+  "table": true,
+  "item": [
+   1472015
+  ],
+  "from": "samples/bold12/176 (Blood Avarice) Type"
+ },
+ "210.png": {
+  "text": "Staff",
+  "table": true,
+  "item": [
+   1382005
+  ],
+  "from": "samples/bold12/179 (Arc Staff) Type"
+ },
+ "211.png": {
+  "text": "+93",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/182 (no item kept) Magic Attack"
+ },
+ "212.png": {
+  "text": "+97",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/183 (no item kept) Magic Attack"
+ },
+ "213.png": {
+  "text": "+96",
+  "table": false,
+  "item": [],
+  "from": "samples/bold12/185 (no item kept) Magic Attack"
+ },
+ "214.png": {
+  "text": "Earrings",
+  "table": true,
+  "item": [
+   1032023
+  ],
+  "from": "samples/bold12/186 (Faded Maple Leaf Earrings) Type"
  }
 }

@@ -4,7 +4,7 @@
 # Joined on 2026-12-22 from three tasks. It also serves:
 # 2026-12-01-milestone-6-windows/2026-12-13-learn-the-small-bold-letters-bold12-of-equipment-stat-values-from-windows-pictures (equipment types and speeds)
 # 2026-12-01-milestone-6-windows/2026-12-19-windows-read-the-n-behind-an-improved-item-s-name-so-that-scrolled-pieces-get-their-name (the digits behind an improved item's name)
-# Already kept on the Windows computer: one q (Aquamarine), one Z (Zard), one two-handed axe, one (+10).
+# Already kept on the Windows computer: one q (Aquamarine), one Z (Zard), one (+10). Every equipment type is learned since 2026-12-22.
 title: Item descriptions with new letters
 work: leafpeek.work/2026-12-01-milestone-6-windows/2026-12-21-windows-descriptions-learn-the-bold-letters-z-y-q-j-and-q-which-no-two-committed-names-show-yet
 kind: capture          # recording or capture
@@ -21,5 +21,4 @@ instructions: |
   - a name with a small q or j, such as Aquamarine Ore;
   - a name with a capital Y, such as Yellow Square, and a second one;
   - a name with a capital Q, and a second one;
-  - a Staff, a Crossbow other than Eagle Crow, an axe;
   - a weapon with Attack Speed: Very Slow.
