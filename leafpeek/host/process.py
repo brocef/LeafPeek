@@ -1,7 +1,8 @@
 """`leafpeek host-process`: one player's host, driven through standard input and output (docs/displays.md).
 
 Every message, both ways, is 4 bytes with the length of the rest (big-endian), 1 byte for its kind, then its content. In: `P` a PNG picture, `M` a display message
-as JSON, `G` a request for a plugin's page. Out: `V` the view as JSON, `G` a page, `E` a problem. It opens no port.
+as JSON (or one with an `ask` number, to be answered), `G` a request for a plugin's page. Out: `V` the view as JSON, `G` a page, `D` the
+answer to a message with an `ask`, `E` a problem and the kind it is about. It opens no port.
 
 It stops, giving its plugins their time to save, when its input closes or when asked to stop (SIGINT or SIGTERM on POSIX; Ctrl+C
 or Ctrl+Break on Windows, where a program started in a console process group of its own is sent Ctrl+Break), and by itself
@@ -37,12 +38,22 @@ KEEP_ALIVE = 2.0  # seconds after which the view is written again even if unchan
 STEP = 0.2  # seconds the main thread waits at a time, between which Python runs stop handlers
 HANDLING_WAIT = 5.0  # seconds the host waits, when stopping, for the message being handled
 CLOSE_WAIT = 1.0  # seconds to wait for a write in progress before the output is closed
+LARGEST_ASK = 2 ** 53 - 1  # the largest whole number that JavaScript holds exactly
+LONGEST_REASON = 1000  # letters of a refusal, which may quote what was sent
 
 log = logging.getLogger(__name__)
 
 
 class Broken(Exception):
     """What came in can no longer be trusted, so the process ends."""
+
+
+class Refused(Exception):
+    """A message that is itself wrong. `ask` is its number, when it had a valid one."""
+
+    def __init__(self, text: str, ask: int | None = None) -> None:
+        super().__init__(text)
+        self.ask = ask
 
 
 def read_message(source: BinaryIO) -> tuple[bytes, bytes] | None:
@@ -112,6 +123,20 @@ def parse(content: bytes) -> Any:
         raise ValueError("the JSON is nested too deeply") from None
 
 
+def asked(found: Any, keys: set[str]) -> int:
+    """The `ask` number of a JSON message that is to be answered and has exactly these keys. Refused for any other."""
+    ask = found.get("ask") if isinstance(found, dict) else None
+    if type(ask) is not int or not 0 <= ask <= LARGEST_ASK:  # not true, which Python counts as 1, and not 5.0
+        raise Refused(f"its `ask` must be a whole number from 0 to {LARGEST_ASK}")
+    if set(found) != keys:
+        raise Refused(f"it must have exactly these keys: {', '.join(sorted(keys))}", ask)
+    return ask
+
+
+def _cut(text: str) -> str:
+    return text if len(text) <= LONGEST_REASON else text[:LONGEST_REASON] + " … (cut)"
+
+
 LOOK_LINK = '<link rel="stylesheet" href="/look.css">'  # panel.html's, which a program elsewhere cannot fetch
 
 
@@ -164,12 +189,12 @@ class Process:
             try:
                 self.frames.submit(content)
             except ValueError as error:
-                self.write(b"E", {"problem": str(error)})
+                self._refuse(kind, error)
         elif kind == b"M":
             try:
-                self.host.send(parse(content))
-            except ValueError as error:  # JSON that cannot be read is a ValueError too
-                self.write(b"E", {"problem": str(error)})
+                self._display_message(parse(content))
+            except (Refused, ValueError) as error:  # JSON that cannot be read is a ValueError too
+                self._refuse(kind, error)
         elif kind == b"G":
             asked: Any = None
             try:
@@ -184,6 +209,29 @@ class Process:
                 self.write(b"G", {"id": None, "plugin": None, "problem": "the id or the plugin's name cannot be sent back"})
         else:
             raise Broken(f"a message of the unknown kind {kind!r}")
+
+    def _display_message(self, found: Any) -> None:
+        """What somebody did at a display. One with a `type` is the message itself, as ever, and only a refusal is answered. One without that has
+        an `ask` or a `message` asks for an answer, and gets one whether the host takes its message or not."""
+        if not isinstance(found, dict) or "type" in found or not {"ask", "message"} & found.keys():
+            self.host.send(found)
+            return
+        ask = asked(found, {"ask", "message"})
+        try:
+            self.host.send(found["message"])
+        except ValueError as error:
+            self._answer(ask, str(error))
+        else:
+            self._answer(ask)
+
+    def _answer(self, ask: int, reason: str | None = None) -> None:
+        """`D`: the message with this `ask` was taken, or refused for a reason."""
+        self.write(b"D", {"ask": ask, "taken": True} if reason is None else {"ask": ask, "taken": False, "reason": _cut(reason)})
+
+    def _refuse(self, kind: bytes, error: Exception) -> None:
+        """`E`: a message of this kind was wrong, or not taken, and nothing changed."""
+        ask = getattr(error, "ask", None)
+        self.write(b"E", {"problem": _cut(str(error)), "about": kind.decode()} | ({} if ask is None else {"ask": ask}))
 
     def views(self) -> None:
         """Writes the view whenever it changes, and at least every KEEP_ALIVE seconds, until the process ends. A write that fails
