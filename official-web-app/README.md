@@ -30,17 +30,21 @@ comes with git. (It was tried on a Mac.)
    - Open [Discord's developer portal](https://discord.com/developers/applications), press "New Application" and give it any name.
    - Under "OAuth2", add this redirect, exactly as it stands here, and save: `https://localhost/api/auth/callback/discord`
    - The same page shows the "Client ID" and, after "Reset Secret", the "Client Secret". You need both in step 5.
-4. Copy the example of the settings: `cp official-web-app/.env.example official-web-app/.env`
-5. Open the settings. The file's name begins with a dot, so Finder and other windows may not show it; use the command for your computer:
-   - Mac: `open -e official-web-app/.env`
-   - Windows: `notepad official-web-app/.env`
-   - Linux: `nano official-web-app/.env`
+4. Make the file for your own settings. This never replaces one that is there:
+
+   ```sh
+   (umask 077; cp -n official-web-app/settings/env.production.local official-web-app/.env.production.local)
+   ```
+5. Open it. Its name begins with a dot, so Finder and other windows may not show it; use the command for your computer:
+   - Mac: `open -e official-web-app/.env.production.local`
+   - Windows: `notepad official-web-app/.env.production.local`
+   - Linux: `nano official-web-app/.env.production.local`
 
    Fill in what is empty behind the `=` signs, and save:
    - `LEAFPEEK_SECRET` and `LEAFPEEK_DATABASE_PASSWORD`: run `openssl rand -hex 32` twice, and use one line for each.
    - `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`: from step 3.
 
-   Show this file to nobody.
+   Show this file to nobody. Git ignores it. Do not write into `.env.production`, which comes with LeafPeek and is the same for everybody.
 6. Start the app. The first time takes some minutes. The command ends when everything runs:
 
    ```sh
@@ -52,17 +56,17 @@ comes with git. (It was tried on a Mac.)
    docker compose -f official-web-app/compose.yaml logs settings server
    ```
 
-   Put it right in `.env`, and do step 6 again. Two errors have another cause:
+   Put it right in `.env.production.local`, and do step 6 again. Two errors have another cause:
    - "port is already allocated" or "ports are not available": another program on your computer uses port 80 or 443. End that one, and do step 6 again.
-   - "Pool overlaps with other one on this address space": another program uses the addresses that the app wants for itself. In `.env`, change
-     `LEAFPEEK_NETWORK` to `10.213.77`, and do step 6 again. If a second copy of this app runs, stop that one instead.
+   - "Pool overlaps with other one on this address space": another program uses the addresses that the app wants for itself. In
+     `.env.production.local`, take away the `#` before `LEAFPEEK_NETWORK=10.213.77`, and do step 6 again. If a second copy of this app runs, stop that one instead.
 8. Open `https://localhost/` and sign in. Your browser warns once that it does not know the certificate, because the app made it itself. On your own
    computer you can go on: in Chrome, "Advanced" and then "Proceed to localhost".
 
 **Afterwards**
 
 - It starts again with Docker by itself. To stop it: `docker compose -f official-web-app/compose.yaml stop`. To start it, or after a change in
-  `.env`: step 6.
+  `.env.production.local`: step 6.
 - To remove it, with the accounts it holds: `docker compose -f official-web-app/compose.yaml down --volumes`. Then nothing can bring them back.
 
 ## Host it for others
@@ -73,7 +77,7 @@ with these differences:
 - **A computer** that is always on, with Docker installed the usual way: "rootless" Docker cannot open ports 80 and 443. The app is made for few players.
 - **A domain** that points to that computer, and its ports 80 and 443 open to the internet. No other port needs to be open.
 - **In step 3**, the redirect is `https://<your domain>/api/auth/callback/discord`.
-- **In step 5**, `LEAFPEEK_DOMAIN` is your domain, in small letters and nothing else.
+- **In step 5**, take away the `#` before `LEAFPEEK_DOMAIN` as well, and write your domain there, in small letters and nothing else.
 - **In step 8**, open `https://<your domain>/`. The app gets a real certificate by itself, from Let's Encrypt or ZeroSSL, and renews it. That can take a minute
   the first time. If the browser still warns after that, `docker compose -f official-web-app/compose.yaml logs proxy` says what is wrong; most often the
   domain does not point to the computer yet, or port 80 or 443 is closed.
@@ -154,20 +158,21 @@ You need git, Node 24.12 or a later 24, Postgres 17 or newer, and Chrome.
    npm run library
    ```
 2. Make an empty database, once: `createdb leafpeek`.
-3. Copy `.env.example` to `.env`, and fill in two settings. The others are not needed here:
+3. Open `.env.development.local`, which step 1 made, and fill in two settings. The others can stay empty:
    - `LEAFPEEK_SECRET`: what `openssl rand -hex 32` writes.
-   - `LEAFPEEK_NAME_SIGN_IN=yes`, near the end: take away the `#` before it.
+   - `LEAFPEEK_NAME_SIGN_IN`: `yes`.
 4. Run `npm run dev`, and open `http://localhost:3000` in Chrome.
 5. Type any name and press "Sign in with this name". The same name is the same account each time.
 
 **Signing in with a name alone is only for this.** There is no password, so whoever reaches the app can sign in as anybody. It works only with
-`npm run dev`, which nobody but your own computer can reach. With the setting on, everything else refuses to start and says why, Docker too: take the
-setting out of `.env` before you use that.
+`npm run dev`, which nobody but your own computer can reach. Everything else refuses to start with the setting, and says why. Docker does
+not read `.env.development.local`, so you can leave the setting there.
 
 **To try the sign-in with Discord as well,** make an application there as step 3 of "Run it on your own computer" says, with the redirect
 `http://localhost:3000/api/auth/callback/discord`, and fill in both Discord settings. The page then shows both ways.
 
-If a setting is missing or wrong, the app does not start, and says which one and what to do.
+If a setting is missing or wrong, the app does not start, and says which one and what to do. `npm run settings` makes the settings files again when they
+are missing; it never touches one that is there.
 
 ## More
 

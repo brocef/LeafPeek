@@ -1,6 +1,7 @@
 // The whole app in Docker, as a person who hosts it runs it: with the commands of the README, under a Compose project of the
-// test's own, on free ports, and with a made-up Discord on this computer.
-import { execFile } from "node:child_process";
+// test's own, on free ports, with a made-up Discord on this computer, and in a copy of the repository with settings files of its own: the
+// ones in the repository are the person's at this computer.
+import { execFile, execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -29,9 +30,16 @@ const COMPOSE = "docker compose -f official-web-app/compose.yaml";
 
 export const readme = (folder = REPOSITORY) => readFileSync(join(folder, "official-web-app/README.md"), "utf8");
 
-/** Settings that pass every rule, made for one test. */
+/** Copies what the image is built from, as it is now, into a new folder. What Git ignores stays behind. */
+export function copyRepository(folder: string): void {
+  mkdirSync(folder);
+  const files = execFileSync("git", ["-C", REPOSITORY, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate",
+    ".gitignore", "package.json", "package-lock.json", "web", "official-web-app"]);
+  execFileSync("tar", ["-xf", "-", "-C", folder], { input: execFileSync("tar", ["-C", REPOSITORY, "--null", "-T", "-", "-cf", "-"], { input: files, maxBuffer: 1 << 28 }) });
+}
+
+/** The secrets a person fills in, made for one test, which pass every rule. */
 export const newSettings = (): Record<string, string> => ({
-  LEAFPEEK_DOMAIN: "localhost",
   LEAFPEEK_SECRET: randomBytes(32).toString("hex"),
   LEAFPEEK_DATABASE_PASSWORD: randomBytes(32).toString("hex"),
   DISCORD_CLIENT_ID: "100000000000000000",
@@ -57,13 +65,14 @@ export class App {
   readonly discord: MadeUpDiscord;
   readonly #port: number;
   readonly #keeper: Program;
-  /** The repository's folder that the commands run in. */
-  folder = REPOSITORY;
+  /** The folder that the commands run in: a copy of the repository. */
+  folder = join(this.home, "copy");
 
   private constructor(discord: MadeUpDiscord, port: number, plainPort: number) {
     this.discord = discord;
     this.#port = port;
     this.#keeper = runFile("test/container/keep.ts", { DOCKER_HOST: process.env.DOCKER_HOST }, this.project, this.home);
+    copyRepository(this.folder);
     this.write("extra.json", JSON.stringify({
       services: {
         server: {
@@ -82,7 +91,7 @@ PATH=\${PATH#*:}
 [ "$1 $2" = "compose -f" ] || exec docker "$@"
 file=$3
 shift 3
-exec docker compose \${TEST_SETTINGS:+--env-file "$TEST_SETTINGS"} -f "$file" -f "$HOME/extra.json" -f "$HOME/ports.yaml" \${TEST_MORE:+-f "$TEST_MORE"} "$@"
+exec docker compose -f "$file" -f "$HOME/extra.json" -f "$HOME/ports.yaml" \${TEST_MORE:+-f "$TEST_MORE"} "$@"
 `);
     chmodSync(join(this.home, "bin/docker"), 0o755);
   }
@@ -99,8 +108,9 @@ exec docker compose \${TEST_SETTINGS:+--env-file "$TEST_SETTINGS"} -f "$file" -f
     return join(this.home, name);
   }
 
-  writeSettings(changes: Record<string, string> = {}): string {
-    return this.write("settings", Object.entries({ ...this.settings, ...changes }).map(([name, value]) => `${name}=${value}\n`).join(""));
+  /** Writes this computer's own settings file, as a person fills it in. */
+  writeSettings(changes: Record<string, string> = {}): void {
+    writeFileSync(join(this.folder, "official-web-app/.env.production.local"), Object.entries({ ...this.settings, ...changes }).map(([name, value]) => `${name}=${value}\n`).join(""));
   }
 
   /** Starts commands of the README with bash, in the repository's folder. */
@@ -112,8 +122,6 @@ exec docker compose \${TEST_SETTINGS:+--env-file "$TEST_SETTINGS"} -f "$file" -f
       COMPOSE_PROJECT_NAME: this.project,
       DOCKER_HOST: process.env.DOCKER_HOST,
       DOCKER_CONFIG: process.env.DOCKER_CONFIG ?? join(homedir(), ".docker"), // where Docker finds Compose
-      // With a clone, the settings are in the clone's own .env.
-      ...(this.folder === REPOSITORY && { TEST_SETTINGS: join(this.home, "settings") }),
     }, this.folder, true);
   }
 
@@ -176,7 +184,7 @@ exec docker compose \${TEST_SETTINGS:+--env-file "$TEST_SETTINGS"} -f "$file" -f
 
   /** Which kinds of secret a text holds; never the secrets themselves. */
   secretsIn(text: string): string[] {
-    const { LEAFPEEK_DOMAIN: _, DISCORD_CLIENT_ID: __, ...secret } = this.settings;
+    const { DISCORD_CLIENT_ID: _, ...secret } = this.settings;
     const kinds = { ...secret, ...Object.fromEntries([...this.discord.secrets].map((value, at) => [`of Discord, ${at}`, value])),
       ...Object.fromEntries([...Visitor.secrets].filter(Boolean).map((value, at) => [`of a cookie, ${at}`, value])) };
     return Object.entries(kinds).filter(([, value]) => text.includes(value)).map(([kind]) => kind);

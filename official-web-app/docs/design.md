@@ -46,11 +46,11 @@ There is no password, so it must never be on for a real site.
 - **Its setting, `LEAFPEEK_NAME_SIGN_IN=yes`, stops every program** unless `npm run dev` started it, it is not production mode, and the app's address and its
   database are on `localhost`. It is never ignored without a word.
 - **How a program knows that `npm run dev` started it** (`shared/development.ts`): `scripts/dev.ts` answers on a port of this computer with a random text
-  of this one run, and each program asks at its start. A value kept in `.env` names a run that is over. Only a value copied from a run that is
+  of this one run, and each program asks at its start. A value kept in a settings file names a run that is over. Only a value copied from a run that is
   going on, on the same computer, would pass.
 - **A build is always production mode:** `next build` writes that into the code. The route's file ends in `.dev.ts`, which `next.config.mjs` takes for a route only
   in development with the setting on, so no build holds it.
-- **Compose stops** when `.env` holds the setting, and gives it to no container.
+- **Compose stops** when `.env.production.local` or the environment holds the setting, and gives it to no container.
 
 **While it is on**
 
@@ -67,6 +67,31 @@ There is no password, so it must never be on for a real site.
 - A name is 1 to 20 of the letters a to z, digits, `-` and `_`; capitals become small letters. No other alphabet is let in, so no two names look alike.
 - The session is made by Better Auth, through a plugin of our own that has no address. Its own plugins `anonymous` and `username` do not fit: they add
   routes, and a new account each time or a password.
+
+## Settings files
+
+Decided by the owner on 2026-12-22.
+
+| File | In Git | What it holds |
+|---|---|---|
+| `.env.development`, `.env.production` | yes | what is the same for everybody, and never a secret |
+| `.env.development.local`, `.env.production.local` | no, ignored | this computer's own values and secrets |
+
+- **development is `npm run dev`, production is Docker.** The environment wins over both files, and the local file over the tracked one.
+- **An empty setting counts as missing.** It never hides a value of the tracked file.
+- **The local files are made from patterns** in `settings/`, by `npm run settings`, `npm run library` or `npm run dev`, and for Docker, where nobody needs Node, by a `cp -n` in
+  the README. None of these touches a file that is there.
+- **Next.js reads the files too**, by rules of its own and at each change. `scripts/dev.ts` puts every setting into the environment first, also the empty ones, which Next.js then
+  leaves alone. So both programs and the migration have the same values, and a change counts from the next start.
+- **No settings file gets into the image** (`Dockerfile.dockerignore`), so Next.js finds none there.
+- A plain `.env` or `.env.local` is not used. `npm run dev` stops when one is there, and says where its content belongs. **Docker cannot say so:** Compose reads a plain `.env`
+  by itself, and takes it for the environment, which wins.
+
+**How Compose gets two files.** `compose.yaml` holds nothing but the app's file, `compose.app.yaml`, and the names of both settings files (`include` with `env_file`).
+
+- So the README's commands need no option, and none can be forgotten: a missing file, or an empty secret, ends the start with its name.
+- `--env-file` twice would stand in each of some 20 commands. `COMPOSE_ENV_FILES` would have to be set again in each new terminal.
+- A service's own `env_file` reaches only the container, and not what Compose fills in: the proxy's domain, the network, the database's address.
 
 ## The database
 
@@ -88,7 +113,7 @@ There is no password, so it must never be on for a real site.
 - **Caddy writes no player's address and nothing Discord sent into its log.** By itself it would, for each request that fails.
 - **`container/start.ts`** brings the database to this version's number and then runs both programs. When one ends, it stops the other and the container
   starts again. A program that has not stopped after 7 seconds is ended by force: Next.js would wait up to 18 for a sign-in that waits for Discord.
-- **All containers stop within 10 seconds.** So the proxy and the server stop side by side, and `compose.yaml` names the time each one has.
+- **All containers stop within 10 seconds.** So the proxy and the server stop side by side, and `compose.app.yaml` names the time each one has.
 - **The server's image** holds the built app and the packages it runs on: no test, no setting, no secret. Only root can change its files. The programs run as a user of their own, `leafpeek-app`, and
   another user in the container cannot read their settings.
 

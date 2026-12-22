@@ -1,5 +1,5 @@
 // How a program knows that `npm run dev` started it, on which signing in with a name alone depends. No fixed value could say so, since
-// somebody might write it into a real site's .env. So scripts/dev.ts is asked while it runs: it listens on this computer and answers
+// somebody might write it into a real site's settings. So scripts/dev.ts is asked while it runs: it listens on this computer and answers
 // with a random text of this one run. It gives its programs the port and the text, in LEAFPEEK_DEVELOPMENT_RUN. A value kept from
 // before names a run that is over, and nobody answers for it.
 import { randomBytes } from "node:crypto";

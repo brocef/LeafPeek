@@ -31,9 +31,13 @@ it("migrates the database, and starts both programs, in which a player signs in 
   for (const port of ports) await expect(fetch(`http://localhost:${port}/health`)).rejects.toThrow();
 }, 60_000);
 
-it("with its setting on, one signs in by typing a name, with no Discord", async () => {
+it("with its setting on in this computer's own file, one signs in by typing a name, with no Discord", async () => {
   await using database = await emptyDatabase();
-  const { program, ports, home } = await startDev({ LEAFPEEK_SECRET: GOOD.LEAFPEEK_SECRET, LEAFPEEK_DATABASE: database.address, LEAFPEEK_NAME_SIGN_IN: "yes" });
+  const { program, ports, home } = await startDev({}, {
+    // An open WebSocket shows that both programs took the same secret and setting, and the sign-in that all took the same database.
+    ".env.development.local": `LEAFPEEK_SECRET=${GOOD.LEAFPEEK_SECRET}\nLEAFPEEK_NAME_SIGN_IN=yes\nLEAFPEEK_DATABASE=\nDISCORD_CLIENT_ID=\nDISCORD_CLIENT_SECRET=\n`,
+    ".env.development": `LEAFPEEK_DATABASE=${database.address}\nLEAFPEEK_SECRET=of-the-tracked-file\n`,
+  });
   await using _program = program;
   const browser = await startChromium([], 9); // no name but localhost leads anywhere
   try {

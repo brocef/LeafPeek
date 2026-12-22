@@ -6,9 +6,10 @@ Setting it up is in the [README](../README.md), "Without Docker, for developers"
 
 | Command | What it does | Needs |
 |---|---|---|
-| `npm run library` | builds the library as it is now, and installs the app's packages again with a fresh copy of it | the root's packages (`npm ci --ignore-scripts` there) |
-| `npm run dev` | brings a local Postgres up to date and starts both programs, at `http://localhost:3000` and port 3001. With `LEAFPEEK_NAME_SIGN_IN=yes` one signs in there by typing a name | Postgres 17 or newer, and `.env` |
-| `npm test` | the plain tests and the type check | Node only |
+| `npm run library` | builds the library as it is now, installs the app's packages again with a fresh copy of it, and makes missing settings files | the root's packages (`npm ci --ignore-scripts` there) |
+| `npm run dev` | brings a local Postgres up to date and starts both programs, at `http://localhost:3000` and port 3001. With `LEAFPEEK_NAME_SIGN_IN=yes` one signs in there by typing a name | Postgres 17 or newer, and `.env.development.local` |
+| `npm run settings` | makes `.env.development.local` and `.env.production.local` where they are missing; `npm run library` does it too | Node only |
+| `npm test` | the plain tests and the type check | Node and `git` |
 | `npm run test:full` | builds the app, then runs the database tests and the browser tests | see below |
 | `npm run test:container` | builds the image and runs the container's tests; some minutes | Docker, and `git` |
 | `npm run build` | builds the app's pages | Node only |
@@ -31,6 +32,7 @@ and no `npm run dev` of your own may run in this folder meanwhile.
 **What `test:container` does**
 
 - It runs the README's own commands and blocks, so those cannot drift from what works. Change the README and the test together.
+- It runs in a copy of the repository with settings files of its own, and never reads yours.
 - Everything it makes in Docker has a name that begins with `leafpeek-test-`, and is removed at the end, also when the run is stopped. The images it is built
   from and Docker's build cache stay.
 - It uses free ports. **It cannot run beside a copy of the app that is running on the same computer**, because the network's addresses are fixed: Docker then
@@ -44,16 +46,24 @@ and no `npm run dev` of your own may run in this folder meanwhile.
 - **The copy does not follow the library.** After a change under `web/library/`, or a merge that brings one, run `npm run library`.
 - `npm ci` alone copies the library as it was last built. If it was never built, the type check and the build say that `@leafpeek/web` cannot be found.
 
+## Settings files
+
+[design.md](design.md), "Settings files", says which there are.
+
+- **A new setting** that is the same for everybody goes into the tracked file; one that a person must fill in, or a secret, goes into the pattern in `settings/`, empty.
+  `test/plain/settings-files.test.ts` lists the names that the tracked files may hold, and fails for any other.
+- No test opens a settings file of this computer. Those that run `npm run dev` give it a folder of their own.
+
 ## A migration that takes long
 
 Docker calls the server unhealthy after about 2.5 minutes, and the update then says STOPPED while the migration still runs. If a migration could take longer on a
-large database, raise the server's `start_period` in `compose.yaml` in the same change.
+large database, raise the server's `start_period` in `compose.app.yaml` in the same change.
 
 ## Packages
 
 Versions are written exactly for all packages that the app runs on. A new package, or a newer version, is reviewed by a person before it is merged.
 
-**The images** are named by version in `Dockerfile` (`node`, twice, and `caddy`) and `compose.yaml` (`postgres`). `test/keep-postgres.ts` names the same `postgres`.
+**The images** are named by version in `Dockerfile` (`node`, twice, and `caddy`) and `compose.app.yaml` (`postgres`). `test/keep-postgres.ts` names the same `postgres`.
 
 **When Dependabot opens a pull request**
 

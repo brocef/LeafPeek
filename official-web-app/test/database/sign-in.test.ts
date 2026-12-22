@@ -280,7 +280,7 @@ it("tells the operator which settings Discord refused, and shows neither", async
   await next.line(/Discord refused this server's id or secret/);
   const written = next.output.slice(before);
   expect(written).toContain("Discord refused this server's id or secret (invalid_client). Copy DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET again from " +
-    "Discord's developer portal into official-web-app/.env, and start the server again.");
+    "Discord's developer portal into official-web-app/.env.production.local, and start the server again.");
   expect(written).not.toContain(GOOD.DISCORD_CLIENT_ID);
   expect(holdsASecret(written)).toBe(false);
 });

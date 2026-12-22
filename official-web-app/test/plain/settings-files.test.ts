@@ -1,0 +1,132 @@
+// The settings files: which are tracked by Git and hold no secret, which are this computer's own, and how `npm run dev` reads them.
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ENVIRONMENTS, makeLocalFiles, readFiles } from "../../scripts/settings.ts";
+import { runFile } from "../program.ts";
+import { GOOD } from "../settings.ts";
+
+const REPOSITORY = fileURLToPath(new URL("../../../", import.meta.url));
+const APP = join(REPOSITORY, "official-web-app");
+const git = (...args: string[]) => execFileSync("git", ["-C", REPOSITORY, ...args], { encoding: "utf8" }).split("\0").filter(Boolean);
+const tracked = () => git("ls-files", "-z").filter((path) => /(^|\/)\.env[^/]*$/.test(path));
+const template = (environment: string) => readFileSync(join(APP, `settings/env.${environment}.local`), "utf8");
+
+let folder: string;
+beforeEach(() => { folder = mkdtempSync(join(tmpdir(), "leafpeek-test-")); });
+afterEach(() => rmSync(folder, { recursive: true, force: true }));
+
+describe("in Git", () => {
+  it("are only the files without a secret: each holds these settings and no other", () => {
+    const names = Object.fromEntries(tracked().map((path) => [path, Object.keys(parseEnv(readFileSync(join(REPOSITORY, path), "utf8")))]));
+    expect(names).toEqual({
+      "official-web-app/.env.development": ["LEAFPEEK_DATABASE"],
+      "official-web-app/.env.production": ["LEAFPEEK_DOMAIN", "LEAFPEEK_NETWORK"],
+    });
+    const { LEAFPEEK_DATABASE } = parseEnv(readFileSync(join(APP, ".env.development"), "utf8"));
+    expect(new URL(LEAFPEEK_DATABASE!)).toMatchObject({ hostname: "localhost", username: "", password: "" });
+    for (const path of tracked()) expect(readFileSync(join(REPOSITORY, path), "utf8"), path).not.toMatch(/[0-9a-f]{32}/i);
+  });
+
+  it("is no file of this computer's own, and Git ignores each of them in any folder", () => {
+    expect(git("ls-files", "-z").filter((path) => /(^|\/)\.env(\..*)?\.local$|(^|\/)\.env$/.test(path))).toEqual([]);
+    const own = ["", "official-web-app/", "web/"].flatMap((place) => [".env", ".env.local", ".env.development.local", ".env.production.local", ".env.test.local"].map((name) => place + name));
+    // --no-index: also one that somebody added by force would be named here.
+    expect(git("check-ignore", "--no-index", ...own).join("").trim().split("\n")).toEqual(own);
+  });
+
+  it.each(ENVIRONMENTS)("the pattern of .env.%s.local names what a person must fill in, and every setting is empty", (environment) => {
+    const settings = parseEnv(template(environment));
+    expect(Object.keys(settings)).toEqual(expect.arrayContaining(["LEAFPEEK_SECRET", "DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET"]));
+    expect(Object.values(settings).filter(Boolean)).toEqual([]);
+  });
+});
+
+describe("making this computer's own files", () => {
+  const path = (environment: string) => join(folder, `.env.${environment}.local`);
+
+  it("makes those that are missing, which only their owner may read", () => {
+    makeLocalFiles(ENVIRONMENTS, folder);
+    for (const environment of ENVIRONMENTS) {
+      expect(readFileSync(path(environment), "utf8")).toBe(template(environment));
+      if (process.platform !== "win32") expect(statSync(path(environment)).mode & 0o777).toBe(0o600);
+    }
+  });
+
+  it("makes only the one that is asked for", () => {
+    makeLocalFiles(["development"], folder);
+    expect([existsSync(path("development")), existsSync(path("production"))]).toEqual([true, false]);
+  });
+
+  it("leaves one that is there as it is: filled, empty, closed to everybody, or a link that leads nowhere", () => {
+    writeFileSync(path("development"), "");
+    writeFileSync(path("production"), "LEAFPEEK_SECRET=mine\n", { mode: 0o644 });
+    chmodSync(path("development"), 0o000); // opening it would fail
+    const before = ENVIRONMENTS.map((environment) => statSync(path(environment)));
+    makeLocalFiles(ENVIRONMENTS, folder);
+    expect(ENVIRONMENTS.map((environment) => statSync(path(environment)))).toEqual(before);
+    expect(readFileSync(path("production"), "utf8")).toBe("LEAFPEEK_SECRET=mine\n");
+    if (process.platform === "win32") return;
+    rmSync(path("production"));
+    symlinkSync(join(folder, "nowhere"), path("production"));
+    makeLocalFiles(ENVIRONMENTS, folder);
+    expect([lstatSync(path("production")).isSymbolicLink(), existsSync(join(folder, "nowhere"))]).toEqual([true, false]);
+  });
+
+  it("is part of the first command that everybody runs", () => {
+    const { scripts } = JSON.parse(readFileSync(join(APP, "package.json"), "utf8"));
+    expect(scripts.settings).toBe("node scripts/settings.ts");
+    expect(scripts.library).toMatch(/ && npm run settings$/);
+  });
+});
+
+describe("`npm run dev` takes a setting", () => {
+  const write = (own: string, shared: string) => {
+    writeFileSync(join(folder, ".env.development.local"), own);
+    writeFileSync(join(folder, ".env.development"), shared);
+  };
+  const read = (environment: Record<string, string | undefined> = {}) => {
+    readFiles(folder, environment);
+    return environment;
+  };
+
+  it("from the environment, else from the computer's own file, else from the tracked one", () => {
+    write("A=own\nB=own\n", "A=shared\nB=shared\nC=shared\n");
+    expect(read({ A: "environment" })).toEqual({ A: "environment", B: "own", C: "shared" });
+  });
+
+  it("as missing when it is empty, wherever that is: an empty one hides nothing", () => {
+    write("A=\nB=\nC=\n", "A=shared\nB=shared\nD=\n");
+    expect(read({ A: "environment", B: "" })).toEqual({ A: "environment", B: "shared", C: "", D: "" });
+  });
+
+  it("from no file of another environment", () => {
+    writeFileSync(join(folder, ".env.production.local"), "A=production\n");
+    writeFileSync(join(folder, ".env.production"), "A=production\n");
+    expect(read()).toEqual({});
+  });
+});
+
+describe("`npm run dev` ends and says what to do", () => {
+  const dev = (settings: Record<string, string> = {}) => runFile("scripts/dev.ts", settings, "0", "0", folder);
+
+  it("when a new clone has nothing filled in: the file is there, and is named", async () => {
+    await using program = dev();
+    expect(await program.ended).toBe(2);
+    expect(program.output).toContain("LEAFPEEK_SECRET is missing. Make one with: openssl rand -hex 32");
+    expect(program.output).toContain("official-web-app/.env.development.local");
+    expect(readFileSync(join(folder, ".env.development.local"), "utf8")).toBe(template("development"));
+  });
+
+  it.each([".env", ".env.local"])("when a file of the old way is left, %s, and shows nothing of it", async (name) => {
+    writeFileSync(join(folder, name), "LEAFPEEK_SECRET=MARKER\n");
+    await using program = dev({ LEAFPEEK_SECRET: GOOD.LEAFPEEK_SECRET });
+    expect(await program.ended).toBe(2);
+    expect(program.output).toContain(`official-web-app/${name} is not used any more. Move`);
+    expect(program.output).not.toContain("MARKER");
+  });
+});

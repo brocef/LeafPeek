@@ -32,7 +32,7 @@ beforeAll(async () => {
   dev = await startDev({
     LEAFPEEK_SECRET: GOOD.LEAFPEEK_SECRET, LEAFPEEK_DATABASE: database.address, LEAFPEEK_NAME_SIGN_IN: "yes", ...discord.variables,
     DISCORD_CLIENT_ID: GOOD.DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET: GOOD.DISCORD_CLIENT_SECRET,
-    LEAFPEEK_DEVELOPMENT_RUN: BY_NAME.LEAFPEEK_DEVELOPMENT_RUN, // as from an .env that kept an old one
+    LEAFPEEK_DEVELOPMENT_RUN: BY_NAME.LEAFPEEK_DEVELOPMENT_RUN, // as from a settings file that kept an old one
   });
 }, 60_000);
 afterAll(async () => {

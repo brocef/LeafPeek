@@ -61,7 +61,7 @@ describe("a site", () => {
 
 describe("with the setting, every program ends and says why", () => {
   const real = () => ({ ...GOOD, LEAFPEEK_DATABASE: database.address, LEAFPEEK_NAME_SIGN_IN: "yes" });
-  /** All that can be written into an .env, as if the program was local. */
+  /** All that can be written into a settings file, as if the program was local. */
   const madeLocal = () => ({ ...BY_NAME, LEAFPEEK_DATABASE: database.address });
   const REFUSED = /^LEAFPEEK_NAME_SIGN_IN lets anybody sign in as anybody.*it was not started by `npm run dev`/m;
 

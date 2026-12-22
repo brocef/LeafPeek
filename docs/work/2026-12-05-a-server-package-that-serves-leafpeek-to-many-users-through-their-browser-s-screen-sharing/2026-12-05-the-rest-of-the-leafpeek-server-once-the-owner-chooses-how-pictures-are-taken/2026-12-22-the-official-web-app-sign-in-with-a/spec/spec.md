@@ -147,3 +147,23 @@ For the project owner. Needs Node, Postgres and Chrome, and no Discord account.
 3. **Unchanged.** Without the setting, the sign-in page has only the Discord button.
 
 Not tested by hand: requests from other sites and other computers, logs, one database used both ways (automated).
+
+## Added 2026-12-22: the settings files
+
+The owner decided it while this was built: settings follow the usual pattern. It holds wherever this spec says `.env`.
+
+- `.env.<environment>` is tracked and holds no secret; `.env.<environment>.local` is ignored and holds this computer's own values. `development` is `npm run dev`, `production` is Docker.
+- The setting for names belongs in `.env.development.local`. Docker does not read that file, so the QA plan's second scenario now is: write
+  `LEAFPEEK_NAME_SIGN_IN=yes` into `.env.production.local` and start with Docker. Expected: it does not start, and says to remove the setting.
+- A new clone gets the local files from `npm run library`, `npm run dev` or the README's `cp -n`, with every setting empty and readable by their owner alone. A file that is there is never opened.
+- An empty setting counts as missing, and hides no value of the tracked file or the environment.
+
+**Criteria**
+
+13. The tracked files hold only the settings that a test lists, and no secret. No local file is tracked, and Git ignores each.
+14. Making the files leaves a filled, an empty and a closed file as they are.
+15. `npm run dev`: environment, then local file, then tracked file; empty ones skipped; both programs and the migration have the same values.
+16. Docker: a missing file or an empty secret makes no container and is named; the README's commands need no option.
+17. A leftover `.env` stops `npm run dev` with a sentence that says where its content belongs.
+
+How it is built, and why Compose gets its files through `include`, is in `official-web-app/docs/design.md`, "Settings files".
