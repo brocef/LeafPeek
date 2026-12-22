@@ -1,12 +1,15 @@
 """Market Analyzer: records what player-run shops offer and sell, and at what price; shows on the game, beside each row of
-another player's shop, how far its price is from the market price, green for good deals and red for bad ones, with the price read there
+a shop, how far its price is from the market price, green for good deals and red for bad ones, with the price read there
 and the market value; and on its web page the shop open now, and each item's usual price, history and current listings.
 
 It reads `player_shop` (the player-shop reader's value; see the work item's spec for its form), `map`, `channel` and
 `server` when they are known, and `character_name_folded`, the character's name with every capital I written as a lowercase
 l. A shop whose seller is the character's name (compared the same way) is the player's own: it is kept and counted like any
-other, and shown as "your shop" in another colour. Since it stays open for long stretches, it is compared while open, part by
-part, whenever a row seen at the top of its list changes (`visits.Visits`).
+other, and shown as "your shop" in another colour. Beside its rows the percent is black, since cheap is good for a buyer and not for the
+seller, and the player's own last price is not drawn: the open shop is itself recorded, so it would only repeat the rows. Nothing is drawn
+there while the game's "To sell" dialog lies where the labels stand (`DIALOG_COVERS`; `_boxes` keeps clear of descriptions). Work item:
+2026-12-22-market-analyzer-in-the-player-s-own-shop-show-each-row-s-recorded-value-and-market-value-on-the-game-too.
+Since the own shop stays open for long stretches, it is compared while open, part by part, whenever a row seen at the top of its list changes (`visits.Visits`).
 
 The first label is the percent between a row's price for one item and the market price (`prices.usual`, looking back
 `lookback_days`, without the shop's own listings and sales), in the white chat box beside the row. While the mouse covers
@@ -69,6 +72,7 @@ LETTER, LINE = 0.6, 1.2  # a monospaced font's letter width and line height, for
 TALL = 15 / 11  # the height of a label's box beside a row, for its size: the look's chip line (docs/look.md)
 GAP = 0.6  # between two labels beside a row, for their size
 BLACK, LINE_GREY = "#000000", "#606060"  # the verdict's lines on the white backing; grey for a line with no figure
+DIALOG_COVERS = 3  # rows covered at once, with no description read, that mean the game's "To sell" dialog: it covers four, the pointer's hand two at most
 KEPT = 60.0  # seconds a worked-out price is kept, even with no write to the store
 # How far the box of an open description reaches from where its name was read, in interface pixels, measured on the recorded ones: the
 # margin above the name, and above that the line naming a piece of equipment's maker, which is not read; the box's end below the last
@@ -287,7 +291,7 @@ class Analyzer:
         return DEFAULTS["good_deal_percent"], DEFAULTS["bad_deal_percent"], True
 
     def rows(self, state: State, settings: Mapping[str, Any]) -> Iterator[Row | Text]:
-        """The panel's rows and the labels beside another player's shop. `settings` are the plugin's (`plugin.settings`); a
+        """The panel's rows and the labels beside a shop's rows. `settings` are the plugin's (`plugin.settings`); a
         name missing from them takes its default."""
         if self.store is None:
             return
@@ -328,19 +332,19 @@ class Analyzer:
         mine = own(seller, _player(state)) is True
         if state.picture_time is not None:  # None: no picture of the game arrives, and the values are the last one's
             self._page = self._page_shop(seller, shop.value.get("title"), mine, [row for row, _ in judged], days)
-        if mine:
-            yield Row("Your shop", colour=OWN)
-            return
-        deals, values, own_prices = given["show_deals"], given["show_values"], given["show_own_prices"]
+        deals, values, own_prices = given["show_deals"], given["show_values"], given["show_own_prices"] and not mine
+        found = state.values.get("descriptions")
+        if mine and not (found is not None and found.visible and found.value) and list(shop.value.get("covered") or ()).count(True) >= DIALOG_COVERS:
+            deals = values = False  # the game's dialog lies where the labels stand
         if not deals and not values and not own_prices:
-            yield Row(f"{seller}'s shop", colour=GREEN)
+            yield Row("Your shop", colour=OWN) if mine else Row(f"{seller}'s shop", colour=GREEN)
             return
         # The verdict uses a remembered row only when every field of the key was read in both pictures and is unchanged: the
         # rows alone can keep a wrong row when the scroll bar is unread (`covered`, "the weak case"), and a wrong row here names
         # a wrong asking price. It is worked out first, since the values keep clear of its lines, and drawn last.
         strict = memory is not None and None not in key and tuple(memory.key) == key
         rows = [row for row, _, _, _ in merged] if strict else [row for row, _ in picture]
-        told = list(self._verdict(state, area, seller, rows, hover, days, good, bad)) if deals else []
+        told = list(self._verdict(state, area, seller, rows, hover, days, good, bad)) if deals and not mine else []
         boxes = _boxes(state) + [(t.x, t.y, t.x + wide(t.text) * t.size, t.y + TALL * t.size) for t in told if isinstance(t, Text)]
         counts = [0, 0]
         for row, place in judged:
@@ -349,13 +353,13 @@ class Analyzer:
             market = self._market(row, seller, days)
             p = prices.percent(row.each, market.price) if deals and market is not None else None
             words = prices.value_words(row.each, market and market.price, row.per_bundle > 1) if values else ()
-            shown, drawn = self._beside_row(place, p, words, self._own_words(row) if own_prices else (), good, bad, area, state, boxes)
+            shown, drawn = self._beside_row(place, p, words, self._own_words(row) if own_prices else (), good, bad, area, state, boxes, mine)
             yield from drawn
             if shown:
                 counts[0] += p < 0 and p <= good
                 counts[1] += p > 0 and p >= bad
-        if not deals:
-            yield Row(f"{seller}'s shop", colour=GREEN)
+        if mine or not deals:
+            yield Row("Your shop", colour=OWN) if mine else Row(f"{seller}'s shop", colour=GREEN)
             return
         yield Row(f"{seller}'s shop: {_deals(counts[0], 'good')}, {_deals(counts[1], 'bad')} on screen", colour=GREEN)
         yield from told
@@ -463,11 +467,13 @@ class Analyzer:
 
     @staticmethod
     def _beside_row(place: Any, percent: int | None, values: tuple[str, ...], own: tuple[str, ...], good: int, bad: int, area: Area,
-                    state: State, boxes: list[Edges]) -> tuple[bool, list[Text]]:
+                    state: State, boxes: list[Edges], mine: bool = False) -> tuple[bool, list[Text]]:
         """The labels beside a row, in the chat box and level with the row, and whether the percent is among them. The percent and the
         two values stand on one line and the own price on a second below it, while two lines fit the row's height; otherwise all are
         on one line. `values` and `own` are the words to choose from, the fullest first: each takes the first that fits inside the
-        window's area and lies on none of `boxes` (the open descriptions and the verdict), or is left out. The percent never gives way."""
+        window's area and lies on none of `boxes` (the open descriptions and the verdict), or is left out. The percent never gives way. On one
+        line the own price is left out too where a known market value finds no room.
+        In the player's own shop (`mine`) the percent is black, since cheap is good for a buyer and not for the seller."""
         x, y, width, height = place
         size = 10 * area.scale * state.text_size
         left, middle = area.x + (x + width + CHAT) * area.scale, area.y + (y + height / 2) * area.scale
@@ -487,15 +493,17 @@ class Analyzer:
             return drawn
 
         deal = () if percent is None else (f"{percent:+d}%" if percent else "0%",)
-        market = deal, deal_colour(percent or 0, good, bad), WHITE
-        both, mine = (values, BLACK, WHITE), (own, OWN_TEXT, OWN_BACKING)
+        market = deal, BLACK if mine else deal_colour(percent or 0, good, bad), WHITE
+        both, last = (values, BLACK, WHITE), (own, OWN_TEXT, OWN_BACKING)
         drawn: list[Text] = []
         if own and (deal or values) and 2 * TALL * size <= height * area.scale + 1e-6:  # a hair more, for the rounding of the sizes
-            upper, lower = line(middle - TALL * size, market, both), line(middle, mine)
+            upper, lower = line(middle - TALL * size, market, both), line(middle, last)
             drawn = upper + lower if upper and lower else []
         if not drawn:
             # with no market value, the values say only what the row shows itself, so the own price goes before them
-            drawn = line(middle - LETTER * size, market, *((mine, both) if len(values) == 1 else (both, mine)))
+            drawn = line(middle - LETTER * size, market, *((last, both) if len(values) == 1 else (both, last)))
+            if len(values) > 1 and not any(d.text in values for d in drawn):
+                drawn = [d for d in drawn if d.text not in own]
         return bool(deal and drawn and drawn[0].text == deal[0]), drawn
 
     def clicked(self, id: str) -> None:

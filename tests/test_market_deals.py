@@ -199,12 +199,12 @@ def test_rows_with_nothing_to_show_get_no_label_and_the_others_keep_theirs():
     assert [(d.text, d.y) for d in drawn] == [("-10%", 50 + 156 + 18 - 6)]
 
 
-def test_the_player_s_own_shop_gets_no_labels():
-    """Criterion 7: a capital I in the seller's name reads as the lowercase l of the name the status bar offers."""
+def test_the_player_s_own_shop_gets_a_black_percent_and_no_count_of_deals():
+    """Criterion 7, as changed on 2026-12-22: a capital I in the seller's name reads as the lowercase l of the name the status bar offers."""
     for seller in ("Herl A", "HerI A"):
         game = game_with_opal()
         drawn = game.show(shop(placed(row("Opal", 900)), seller), player="Herl A")
-        assert not labels(drawn) and panel(drawn)[-1] == "Your shop"
+        assert [(d.text, d.colour) for d in labels(drawn)] == [("-10%", "#000000")] and panel(drawn)[-1] == "Your shop"
     game = game_with_opal()
     drawn = game.show(shop(placed(row("Opal", 900)), "Herl A"))  # no character name known
     assert [d.text for d in labels(drawn)] == ["-10%"] and panel(drawn)[-1] == "Herl A's shop: 1 good deal, 0 bad deals on screen"
