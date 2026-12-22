@@ -8,6 +8,7 @@ import platform
 import re
 import time
 from pathlib import Path
+from urllib.parse import quote, urlencode
 
 import cv2
 import numpy as np
@@ -32,6 +33,7 @@ BOTH = [  # a text, and what it becomes in every line, a plugin's own ones too
     (UNIX, "(its log is /data/accounts/17/logs/plugins/a.log)", "(its log is <folder>/logs/plugins/a.log)"),
     (UNIX, 'File "/opt/v/lib/python3.14/site-packages/leafpeek/host/host.py", line 3', 'File "leafpeek/host/host.py", line 3'),
     (UNIX, 'File "/opt/v/lib/python3.14/site-packages/cv2/x.py", line 3', 'File "<python>/cv2/x.py", line 3'),
+    (UNIX, "/opt/v/lib/python314.zip /opt/v/bin/python3.14: no", "<python>/lib/python <python>/bin/python: no"),
     (UNIX, "in /data/accounts/17.", "in <folder>."),
     (UNIX, "'/srv/my plugins/p/main.py'", "'<plugins>/p/main.py'"),
     (UNIX, "\"/srv/o'neil/p/main.py\"", '"<plugins 2>/p/main.py"'),
@@ -65,6 +67,8 @@ OWN = [  # the same in LeafPeek's own lines only; a plugin's own line stays as i
     (UNIX, "/opt/o'neil/bin/prog", "…/prog"),
     (UNIX, "'/opt/o'neil/my bin/prog'", "'…/prog'"),
     (UNIX, r"""'/opt/o\'neil "x" y/bin/prog'""", "'…/prog'"),
+    (UNIX, r"""'/opt/\'"operator/bin/prog'; no""", "'…/prog'; no"),
+    (WINDOWS, r"'D:\\operator\\x\\' and 'y'", "'…/x' and 'y'"),
     (UNIX, "at file:///opt/operator/x.py", "at file:…/x.py"),
     (UNIX, "path=/opt/operator/x.py", "path=…/x.py"),
     (UNIX, "'path=/opt/operator name/x.py'", "'path=…/x.py'"),
@@ -118,6 +122,50 @@ def test_a_folder_s_name_is_found_however_its_letters_are_written():
         assert hide(f"at {written}/a.py", theirs=True) == "at <plugins>/a.py", written
 
 
+ODD = "/srv/it's \"José\" [1]/x{y}"  # both kinds of quote, so Python escapes one of them
+
+
+@pytest.mark.parametrize("written", [repr(ODD), ascii(ODD), json.dumps(ODD), json.dumps(ODD, ensure_ascii=False), repr(ODD.encode()), repr(repr(ODD.encode())), json.dumps(repr(ODD)), Path(ODD).as_uri() if ODD == str(Path(ODD)) else ODD,
+                                     quote(ODD, safe=""), urlencode({"f": ODD}), "…" + ODD])
+def test_a_folder_with_quotes_in_its_name_is_found_in_every_form(written):
+    found = Hide([(ODD, "<plugins>")])(f"at {written} now", theirs=True)
+    assert "<plugins>" in found and "Jos" not in found
+
+
+def test_a_folder_that_looks_like_a_disk_elsewhere_is_one():
+    assert Hide([("/C:", "<folder>")])("/C:/x", theirs=True) == "<folder>/x"
+
+
+def test_a_windows_folder_is_found_in_an_address():
+    assert WINDOWS("f=" + quote("\\\\srv\\share\\pl\\x", safe=""), theirs=True) == "f=<plugins>%5Cx"
+    assert WINDOWS("f=" + quote("C:\\Users\\Jane Doe\\LP\\x", safe=""), theirs=True) == "f=<folder>%5Cx"
+
+
+@pytest.mark.parametrize("beside", ["/Users/op{y}/secret/x", "/Users/op+1/secret/x", "/Users/op(1)/secret/x", "/Users/op%20b/secret/x", "/Users/op@home/secret/x"])
+def test_a_folder_beside_a_known_one_is_not_taken_for_it(beside):
+    assert AT_HOME(f"'{beside}'") == "'…/x'"
+
+
+def test_a_home_folder_seen_only_in_the_others_is_hidden_too():
+    """The launcher gives a player's process a `HOME` of its own; Python and LeafPeek may still be in the operator's."""
+    hide = Hide([("/data/17", "<folder>"), ("/Users/op/tools/python", "<python>"), ("/data/17/home", "~")])
+    assert hide("/Users/op/other/x /Users/op/tools/python/y", theirs=True) == "~/other/x <python>/y"
+    hide = Hide([("D:\\17", "<folder>"), ("C:\\Users\\op\\tools\\python", "<python>")])
+    assert hide(r"C:\Users\op\x", theirs=True) == r"~\x"
+
+
+def test_a_quote_is_found_however_far_before_the_path_it_stands():
+    assert UNIX(f"'--{'long' * 30}=/opt/operator name/x'") == f"'--{'long' * 30}=…/x'"
+
+
+def test_a_line_that_was_cut_ends_without_half_a_folder():
+    """Of a plugin's very long line only the start is read. Known folders become shorter there, so its end can come into the log."""
+    text = "/data/accounts/17/x " * 500
+    text = text[:8000 - 8000 % 20 + 12]
+    record = logs.line(text, theirs=True, cut=True)
+    assert "/data" not in logs.Lines(plain=True, hide=UNIX).format(record)
+
+
 def test_a_folder_is_also_found_where_its_links_lead(tmp_path):
     real = tmp_path / "real"
     real.mkdir()
@@ -133,7 +181,7 @@ def test_the_legend_says_which_folder_each_name_stands_for():
     assert "<folder> is /data/accounts/17" in UNIX.legend() and "<plugins 2> is /srv/o'neil" in UNIX.legend()
 
 
-HOSTILE = ["/", "\\", "/a", "'/", "'/a ", "\"/a'", "'/a", "C:", "C:\\", "/ ", "~", "~a", "~/", "a/", "'", "https://", "http:", "<folder>", "%2F", "/a\n", "(/a", "/data/accounts/",
+HOSTILE = ["/", "\\", "/a", "'/", "'/a ", "\"/a'", "'/a", "C:", "C:\\", "/ ", "~", "~a", "~/", "<python>/", "<python>/python3", "/opt/v/", "a/", "'", "https://", "http:", "<folder>", "%2F", "/a\n", "(/a", "/data/accounts/",
            "/private", "OpenCV(5", "python3", "'x", "-I/", "\\\\?\\", "/a,", "“/a "]
 
 

@@ -82,6 +82,8 @@ class Lines(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         text = record.getMessage()
         if self.hide is not None:  # before the cut, so that no half of a path is left
+            if getattr(record, "cut", False):  # its end may be half of a folder, and names are shorter, so the end could come into view
+                text = text[:-self.hide.longest or None]
             text = self.hide(text, theirs=getattr(record, "theirs", False))
         text = " ".join(text.splitlines())
         if len(text) > LONGEST:
@@ -111,10 +113,11 @@ class Lines(logging.Formatter):
         return ".".join(path.relative_to(PACKAGE).with_suffix("").parts) if path.is_relative_to(PACKAGE) else record.module
 
 
-def line(text: str, theirs: bool = False) -> logging.LogRecord:
-    """A line for a plugin's log, which writes it after the time as it is. `theirs`: the plugin wrote it, not LeafPeek."""
+def line(text: str, theirs: bool = False, cut: bool = False) -> logging.LogRecord:
+    """A line for a plugin's log, which writes it after the time as it is. `theirs`: the plugin wrote it, not LeafPeek. `cut`: it was
+    longer, and this is its start."""
     record = logging.LogRecord("leafpeek.plugin", logging.INFO, __file__, 0, text, None, None)
-    record.theirs = theirs
+    record.theirs, record.cut = theirs, cut
     return record
 
 

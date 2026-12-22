@@ -21,29 +21,33 @@ import sysconfig
 import unicodedata
 from collections.abc import Iterable
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, quote_plus
 
 import leafpeek
 
 PACKAGE = Path(leafpeek.__file__).parent
 SHARED = {("usr",), ("usr", "local")}  # Python may be installed here, and so is much else: not called Python's
-SLASHES = r"(?:[\\/]{1,4}|%2F|%5C)"  # between two parts: of either kind, doubled once or twice by quoting, or as in an address
+SLASHES = r"(?:[\\/]{1,4}|(?:%2F|%5C){1,2})"  # between two parts: of either kind, doubled once or twice by quoting, or as in an address
 WEB = r"(?:https?|wss?)"
 # Not right after a letter (`HP/MP`, a longer path) or a sign that a path before it goes on, but after a program's option (`-I/opt`).
-BEFORE = r"(?:(?<![\w.~…])|(?<=[\s'\"=(\[,]-[A-Za-z]))"
+BEFORE = r"(?:(?<![\w.~])|(?<=[\s'\"=(\[,]-[A-Za-z]))"
 NOT_AN_ADDRESS = "".join(rf"(?<!{scheme}:)(?<!{scheme}:/)" for scheme in ("http", "https", "ws", "wss"))
 MAC = rf"(?:{SLASHES}(?:private|System{SLASHES}Volumes{SLASHES}Data))?"  # what a Mac can put before a path without changing its meaning
+# A folder ends where its last name does: `/data/17` is not found in `/data/170`, `/data/17.old`, `/data/17-old` or `/data/17(1)`.
+AFTER = r"(?=%2F|%5C|(?!\.?[-+@#$&!=^~%{(\[]*\w))"
 LONG = r"(?:[\\/]{2,8}\?[\\/]{1,4}"  # Windows' own form of a long path, `\\?\C:\…`; closed where it is used
 
 _NEXT = re.compile(
     rf"(?P<kept>(?<![\w+.-]){WEB}://[^\s'\"<>`|\\,;]*+|<(?:folder|python|plugins(?:\ \d+)?)>[\\/]*+)"  # an address, or a name written by step 1
-    rf"|(?P<path>(?:(?<![\w.~…\\/])|(?<=[\s'\"=(\[,]-[A-Za-z]))(?:~(?!\d)\w*+(?=[\\/])|[A-Za-z]:(?=[\\/])|(?=[\\/]++\S)))", re.IGNORECASE)
+    rf"|(?P<path>(?:(?<![\w.~\\/])|(?<=[\s'\"=(\[,]-[A-Za-z]))(?:~(?!\d)\w*+(?=[\\/])|[A-Za-z]:(?=[\\/])|(?=[\\/]++\S)))", re.IGNORECASE)
 _CLOSING = {"'": "'", '"': '"', "`": "`", "“": "”", "‘": "’", "«": "»"}
 _OPENED = re.compile(r"(['\"`“‘«])[^\s'\"`“‘«]*\Z")
-_CLOSED = {opening: re.compile(rf"{closing}(?![\w\\/])|\n") for opening, closing in _CLOSING.items()}  # `o'neil/x` goes on after its quote
+# Not a quote inside a name, as in `o'neil/x`, nor one that Python escaped, `\'` (after `\\` it closes: a Windows folder's own last slash).
+_CLOSED = {opening: re.compile(rf"(?<!(?<!\\)\\){closing}(?![\w\\/])|\n") for opening, closing in _CLOSING.items()}
 _BARE = re.compile(r"(?:[^\s<>|'\"`”’»,;()\[\]{}]|['\"`”’»,;()\[\]{}](?=[\w\\/]))*+")  # a path without quotes: a sign ends it unless a letter or slash follows
-LOOK_BACK = 40  # letters before a path in which its opening quote is looked for: '--config=/opt/x'
 _OPENCV = re.compile(r"OpenCV\(\d[^)\s]{0,40}\)")
+_ESCAPED = re.compile(r"(?:\\\\)*(['\"])|(?:\\\\)+")  # in a pattern: backslashes, and a quote with those before it
+_PYTHON_S = re.compile(r"(<python>[\\/]+(?:[\w.-]+[\\/]+){0,3}python)[@-]?\d[\w.-]*+", re.IGNORECASE)  # its version in its own folders, in every line
 _PYTHON = re.compile(r"(python)[@-]?\d[\w.-]*+", re.IGNORECASE)  # python3.14, Python314, cpython-314-darwin.so
 
 
@@ -53,17 +57,25 @@ def _parts(path: str) -> list[str]:
 
 
 def _windows(path: str) -> bool:
-    return path.startswith("\\\\") or path[1:2] == ":"
+    return path.startswith("\\\\") or re.match("[A-Za-z]:", path) is not None
 
 
 def _written(part: str) -> str:
     """A pattern for one part of a path in the ways it can be written: as it is, with its accents apart or together (a Mac gives
-    either), and as Python, JSON and a `file://` address escape it."""
+    either), and as Python, JSON and an address escape it. How many backslashes stand before a
+    quote or an escaped letter depends on how many times the text around it was quoted."""
     ways: dict[str, None] = {}
     for form in (part, unicodedata.normalize("NFC", part), unicodedata.normalize("NFD", part)):
-        for way in (form, repr(form)[1:-1], ascii(form)[1:-1], json.dumps(form)[1:-1], quote(form, errors="surrogatepass")):
-            ways[way] = None
-    return f"(?:{'|'.join(re.escape(way) for way in ways)})"
+        raw = form.encode("utf-8", "surrogateescape" if all(not 0xD800 <= ord(c) < 0xDC80 for c in form) else "surrogatepass")
+        for way in (form, repr(form)[1:-1], ascii(form)[1:-1], json.dumps(form)[1:-1], json.dumps(form, ensure_ascii=False)[1:-1], repr(raw)[2:-1], quote(raw), quote_plus(raw)):
+            ways[_ESCAPED.sub(lambda found: r"\\{0,7}" + found[1] if found[1] else r"\\{1,8}", re.escape(way))] = None
+    return f"(?:{'|'.join(ways)})"
+
+
+def _person(parts: tuple[str, ...]) -> tuple[str, ...] | None:
+    """The person's own folder that this one is in: `/Users/x`, `/home/x`, `C:\\Users\\x`."""
+    disk = 1 if parts[0].endswith(":") else 0
+    return parts[:disk + 2] if len(parts) >= disk + 2 and parts[disk].casefold() in ("users", "home") else None
 
 
 def _places(folder: str | Path) -> list[str]:
@@ -88,16 +100,19 @@ class Hide:
         for folder, name in folders:
             for place in _places(folder):
                 parts = tuple(_parts(place))
-                if parts and not (len(parts) == 1 and parts[0].endswith(":")) and not (name == "<python>" and parts in SHARED):
+                if parts and not (len(parts) == 1 and _windows(place)) and not (name == "<python>" and parts in SHARED):
                     known.setdefault(parts, (place, name))
+        for parts, (place, _) in list(known.items()):  # the operator's home, also when `HOME` says another
+            if (person := _person(parts)) is not None:
+                known.setdefault(person, (place, "~"))
         homes = [parts for parts, (_, name) in known.items() if name == "~"]
         patterns, self._names = [], []
         self._above: set[tuple[str, ...]] = set()  # the folders that hold a known one: their last part is a name too
         for parts in sorted(known, key=lambda parts: (len(parts), sum(map(len, parts))), reverse=True):  # the longest first
             place, name = known[parts]
             inside = SLASHES.join(map(_written, parts))
-            if place[1:2] == ":":
-                forms = [rf"{LONG})?{inside}"]
+            if parts[0].endswith(":") and _windows(place):
+                forms = [rf"{LONG})?{parts[0][0]}(?::|%3A){SLASHES}{SLASHES.join(map(_written, parts[1:]))}"]
             elif _windows(place):
                 forms = [rf"{LONG}UNC)?{SLASHES}{inside}"]
             else:
@@ -110,8 +125,8 @@ class Hide:
                     self._above.update(("~", *(p.casefold() for p in rest[:n])) for n in range(1, len(rest)))
             patterns.append(f"({'|'.join(forms)})")
             self._names.append(name)
-        # A folder ends where its last name does: `/data/17` is not found in `/data/170`, `/data/17-old` or `/data/17.old`.
-        self._known = re.compile(rf"(?=[\\/~%]|[A-Za-z]:){BEFORE}{NOT_AN_ADDRESS}(?:{'|'.join(patterns)})(?![\w-]|\.\w)", re.IGNORECASE) if patterns else None
+        self._known = re.compile(rf"(?=[\\/~%]|[A-Za-z](?::|%3A)){BEFORE}{NOT_AN_ADDRESS}(?:{'|'.join(patterns)}){AFTER}", re.IGNORECASE) if patterns else None
+        self.longest = 4 * max((len(place) for place, _ in known.values()), default=0)  # letters a known folder may take in a text, escaped
 
     @classmethod
     def for_host(cls, folder: Path, plugins: Iterable[Path] = ()) -> Hide:
@@ -133,7 +148,7 @@ class Hide:
 
     def __call__(self, text: str, theirs: bool = False) -> str:
         if self._known is not None and any(sign in text for sign in "/\\%~"):
-            text = self._known.sub(lambda found: self._names[found.lastindex - 1], text)
+            text = _PYTHON_S.sub(r"\1", self._known.sub(lambda found: self._names[found.lastindex - 1], text))
         if theirs:
             return text
         return self._shortened(_OPENCV.sub("OpenCV", text))
@@ -154,9 +169,9 @@ class Hide:
 
     @staticmethod
     def _end(text: str, start: int, after: int) -> int:
-        """Where the path that starts at `start` ends. With a quote before it (at most LOOK_BACK letters, and no space between), it ends at
-        the next one that closes it, or with the line; quotes further back say nothing, since an apostrophe is one too."""
-        opened = _OPENED.search(text[max(after, start - LOOK_BACK):start])
+        """Where the path that starts at `start` ends. With a quote before it (since `after`, where the last path ended, and with no space between:
+        '--config=/opt/x'), it ends at the next one that closes it, or with the line. A quote before a space says nothing: an apostrophe is one too."""
+        opened = _OPENED.search(text[after:start])
         if opened is None:
             return _BARE.match(text, start).end()
         closed = _CLOSED[opened[1]].search(text, start)
@@ -169,7 +184,7 @@ class Hide:
         if len(parts) < 2:
             return path
         last = parts[-1].rstrip(".,:;")
-        *before, _ = key = tuple(part.casefold() for part in (*parts[:-1], last))
-        if key in self._above or before[-1] in ("users", "home") and (len(before) == 1 or len(before) == 2 and before[0].endswith(":")):
+        key = tuple(part.casefold() for part in (*parts[:-1], last))
+        if key in self._above or _person(key) == key:
             return "…" + parts[-1][len(last):]
         return "…/" + parts[-1]

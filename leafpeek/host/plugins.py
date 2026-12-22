@@ -470,13 +470,13 @@ class _Process:
         pipe = self._program.stderr
         try:
             while chunk := pipe.readline(LINE_BYTES):
-                longer = len(chunk) == LINE_BYTES and not chunk.endswith(b"\n")
+                longer = cut = len(chunk) == LINE_BYTES and not chunk.endswith(b"\n")
                 while longer and (rest := pipe.readline(LINE_BYTES)):  # the rest of a longer line is read and dropped
                     longer = not rest.endswith(b"\n")
                 text = chunk.decode("utf-8", errors="replace").rstrip("\r\n")
                 with self._quiet_lock:
                     if not self._quiet and self._log is not None:
-                        self._log.handle(logs.line(f"| {text}", theirs=True))
+                        self._log.handle(logs.line(f"| {text}", theirs=True, cut=cut))
         except (OSError, ValueError):
             pass
         finally:
