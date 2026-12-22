@@ -23,9 +23,7 @@ First the spec and plan were corrected by the review's decisions (the comment of
 
 - The six Market Analyzer files, `test_overlay.py`, `test_built_app.py`, and the settings and price tests: 621 passed. One timing test was left out, as in every run with workers. The full suite was not run.
 - `check-rules leafpeek/`: no forbidden names. `tcw validate`: 0 errors.
-- Most new tests were seen failing first. Four checks passed at once or guard something already so:
-  - the table of step 4 and the count of step 8 were seen failing with the behaviour broken once;
-  - the rows that show no values, and the area's edges, were not broken on purpose.
+- Every new test of behaviour was seen failing: most before the code, and those that passed at once (step 4's table, step 8's count, the rows that show no values, the area's edges) with the behaviour broken once.
 
 ## What the plan or spec got wrong
 
