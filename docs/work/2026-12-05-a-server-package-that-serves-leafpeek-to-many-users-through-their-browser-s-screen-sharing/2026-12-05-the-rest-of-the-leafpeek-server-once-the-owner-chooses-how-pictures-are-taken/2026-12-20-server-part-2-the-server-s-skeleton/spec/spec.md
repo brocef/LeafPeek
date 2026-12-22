@@ -50,7 +50,7 @@ server/
   instrumentation.ts       # Next.js runs it at its start: the checks of section 3
   app/                     # Next.js: the pages and routes of section 5
   session/                 # the session program: main.ts, sockets.ts
-  shared/                  # settings.ts, database.ts, sign-in.ts, origin.ts, log.ts: used by both programs
+  shared/                  # settings.ts, start.ts, database.ts, sign-in.ts, origin.ts, log.ts: used by both programs
   database/                # migrate.ts and migrations/0001-accounts.sql
   container/               # start.ts, what the container runs; health.ts, what its health check runs
   Dockerfile  Dockerfile.dockerignore  compose.yaml  Caddyfile  .env.example
@@ -113,7 +113,7 @@ Settings are environment variables. In Compose they come from `server/.env`, whi
 |---|---|---|
 | `LEAFPEEK_ADDRESS` | the server's public address; Compose makes it from `LEAFPEEK_DOMAIN` | it is `https`, or `http` on `localhost`, and **equals its own origin** (below) |
 | `LEAFPEEK_SECRET` | signs the cookies | it is 64 hexadecimal digits, at least 8 of them different |
-| `LEAFPEEK_DATABASE` | the database's address; Compose makes it from `LEAFPEEK_DATABASE_PASSWORD` | its password passes the same rule and is not `LEAFPEEK_SECRET`; for a database on `localhost`, any password or none |
+| `LEAFPEEK_DATABASE` | the database's address; Compose makes it from `LEAFPEEK_DATABASE_PASSWORD` | its password passes the same rule and is not `LEAFPEEK_SECRET`; for a database on `localhost`, any password or none. Nothing follows the database's name: what stands after a `?` would win over the password's rule and over our limits on time (read in `pg`) |
 | `DISCORD_CLIENT_ID` | from the operator's Discord application | it is 17 to 20 digits |
 | `DISCORD_CLIENT_SECRET` | the same | it is at least 20 characters with no space |
 | `LEAFPEEK_SESSION_ADDRESS` | only for development: where the page finds the WebSocket | absent, or `ws://localhost:<port>/ws` |
