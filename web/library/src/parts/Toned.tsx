@@ -6,15 +6,18 @@ import type { Tone } from "../read/types.js";
 import { markOf, toneClasses, wordOf } from "./tone.js";
 
 /** The tone's mark, with its word for a screen reader; or the word itself, small, where the tone has no mark. Nothing for
- * neutral. `id` names the word, for a control that it describes. The space keeps the word apart from the text after it. */
+ * neutral. `id` names the word, for a control that it describes. The space after the
+ * sign keeps the word apart from the text that follows, in a button's name too. */
 export function Sign({ tone, id }: { tone: Tone; id?: string }) {
   const mark = markOf(useContext(LookContext), tone, "auto");
   if (tone === "neutral") return null;
   return (
-    <span className={`lp-sign ${toneClasses(tone)}`}>
-      {mark && <span className="lp-mark" aria-hidden="true">{mark}</span>}
-      <span id={id} className={mark ? "lp-unseen" : "lp-sign-word"}>{wordOf(tone)}</span>{" "}
-    </span>
+    <>
+      <span className={`lp-sign ${toneClasses(tone)}`}>
+        {mark && <span className="lp-mark" aria-hidden="true">{mark}</span>}
+        <span id={id} className={mark ? "lp-unseen" : "lp-sign-word"}>{wordOf(tone)}</span>
+      </span>{" "}
+    </>
   );
 }
 
