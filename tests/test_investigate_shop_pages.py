@@ -58,6 +58,13 @@ def test_held_places_fit_one_list_when_they_are_the_ends_and_even_steps():
     assert not shop_pages.even([0])
 
 
+def test_the_places_are_judged_as_the_market_analyzer_judges_them():
+    """More steps than it accepts are said not to fit, so the tool never says yes where the plugin counts as before."""
+    places = [round(186 * k / 19) for k in range(20)]
+    said = "\n".join(shop_pages.summary(pictures(*[(place, SAME) for place in places for _ in range(2)]), Letters()))
+    assert "even steps between: no" in said
+
+
 def test_rows_are_letters_by_kind_lower_case_when_sold():
     letters = Letters()
     shown = Seen(0, "x", (row("a"), row("b"), row("a", price=5), row("b", sold=True, count=0), None), 186)

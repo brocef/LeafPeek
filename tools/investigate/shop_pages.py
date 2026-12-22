@@ -10,7 +10,7 @@ place. The list of letters, with the item, bundle and price of each, is printed 
 
 - stays: two or more pictures in a row with the same thumb place and the same rows, every one read (the spec's "taking a page");
 - the moves between stays, with the thumb places and pointer places seen while the list moved;
-- the thumb places held, the steps between them, and whether they are 0, 186 and even steps between;
+- the thumb places held, the steps between them, and whether they are 0, 186 and even steps between, as the Market Analyzer judges it (`pages.even`);
 - for each two neighbouring places, which scrolls of 1 to 5 rows would lead from the upper page to the lower one;
 - how many rows the Market Analyzer says the shop lists, in all and for each letter (the newest visit, when there are several).
 
@@ -34,10 +34,10 @@ from leafpeek.builtin.player_shop import ARROW, ARROWS, PITCH, ROW_PLACE, ROWS, 
 from leafpeek.engine.analysis import ReadArea, analyse
 from leafpeek.frames import data, recording
 from leafpeek.plugin import same_name
+from leafpeek.plugins.market_analyzer.pages import even
 from leafpeek.plugins.market_analyzer.visits import Visits
 
 EXTENSIONS = (status_bar.EXTENSION, player_shop.EXTENSION)
-NEAR = 1  # how far a held thumb place may be from an even step, in pixels (the spec's "within one pixel")
 
 Kind = tuple[str, int, int]  # item, per bundle, price: what the spec compares rows by
 
@@ -192,14 +192,6 @@ def runs(said: Iterable[str], between: str = " ") -> str:
         else:
             out.append([word, 1])
     return between.join(word if n == 1 else f"{word} x{n}" for word, n in out)
-
-
-def even(places: Sequence[int]) -> bool:
-    """Whether the places are 0, SCROLL_END and even steps between them, each within NEAR pixels."""
-    if len(places) < 2 or places[0] != 0 or places[-1] != SCROLL_END:
-        return False
-    steps = len(places) - 1
-    return all(abs(p - SCROLL_END * k / steps) <= NEAR for k, p in enumerate(places))
 
 
 def listed(seen: Sequence[Seen], letters: Letters) -> list[str]:
