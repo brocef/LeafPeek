@@ -13,7 +13,7 @@ import yaml
 
 from leafpeek.host.overlay_layout import Sizes, game_shapes
 from leafpeek.host.ui_parts import check_shape, read_shape
-from leafpeek.plugin import Area, Text, Value, shape_message
+from leafpeek.plugin import Area, State, Text, Value, shape_message
 from leafpeek.plugin import Row as PanelRow
 from leafpeek.plugins.market_analyzer import main, prices
 from test_market_analyzer import Game, listed, row, shop
@@ -257,3 +257,74 @@ def test_the_setting_is_declared_after_the_deals_and_on_at_the_start():
     assert list(declared)[:2] == ["show_deals", "show_values"]
     assert declared["show_values"]["description"] == \
         "Show beside each row of another player's shop its recorded price and its market value, for one item."
+
+
+# Keeping clear of a description (criterion 11)
+
+def described(name, x, y, equipment=True, height=206):
+    """A description as the core gives it: `x` and `y` are its box's left and its name's top, in the window's interface pixels. Of an item
+    that is no equipment only the name is read."""
+    kit = {"type": "Outfit", "attack_speed": None, "requirements": [], "jobs": [], "stats": [], "enhancements": 7} if equipment else None
+    return {"name": name, "improved": 0, "gender": None, "id": None, "equipment": kit, "place": [x, y, 224 if equipment else 60, height if equipment else 14],
+            "at_edge": False}
+
+
+def beside(game, found, scale=1, rows=6, **settings):
+    """What stands beside each of six rows of Opal at 880 while these descriptions are read: the texts by row."""
+    game.area = Area(100, 50, 512 * scale, 400 * scale, "", scale)
+    drawn = labels(drawn_at(game, *(row("Opal", 880, count=n) for n in range(1, rows + 1)),
+                            descriptions=(Area(100, 50, 900 * scale, 700 * scale, "", scale), found), **settings))
+    return [[d.text for d in drawn if 0 <= (d.y - 50) / scale - 156 - 40 * n < 36] for n in range(rows)]
+
+
+ALL, COVERED = ["-12%", "880, market 1,000", "yours 1,100"], ["-12%"]
+
+
+@pytest.mark.parametrize("scale", [1, 2])
+@pytest.mark.parametrize("found, expected", [
+    ([], [ALL] * 6),
+    ([described("Blue Avenger", 100, 250, height=60)], [ALL] + [COVERED] * 3 + [ALL] * 2),  # its box: from 37 rows above the name to 6 below what is read
+    ([described("Red Potion", 100, 260, equipment=False)], [ALL] * 2 + [COVERED] * 4),  # from 13 above, and 170 below
+    ([described("Blue Avenger", 5, 260)], [ALL] * 6),  # 230 wide: it ends at 235, before the labels at 239
+    ([described("Red Potion", 5, 260, equipment=False)], [ALL] * 2 + [COVERED] * 4),  # 282 wide
+    ([described("Red Potion", 5, 600), described("Blue Avenger", 243, 250, height=60)], [ALL] + [COVERED] * 3 + [ALL] * 2),  # the worn item's beside it
+    ([{**described("Blue Avenger", 100, 260), "place": None}], [ALL] * 6)])
+def test_no_values_or_own_price_on_a_description(scale, found, expected):
+    game = game_with(row("Opal", 1100))
+    assert beside(game, found, scale) == expected
+
+
+def test_no_values_on_the_verdict_below_a_description():
+    """The verdict on a scrolled item is drawn as before, and the values beside the rows it lies over are left out."""
+    from test_market_scroll_overlay import SHOP_AREA, Hover, avenger_rows, at, box_area, described as scrolled
+
+    rows, place = avenger_rows() + [at(n, "Red Potion", 50, category="Use") for n in (3, 4, 5)], box_area(1, 30)
+    wide_shop = replace(SHOP_AREA, width=512)
+    short = scrolled(height=30)  # so that the verdict's lines lie beside rows
+
+    def drawn(description, **settings):
+        hover = Hover()
+        for _ in range(2):  # the verdict comes with the second picture
+            value = shop(rows, "Seller X")
+            state = hover_state(hover, value, wide_shop, place, description)
+            out = list(hover.analyzer.rows(state, settings))
+            hover.now += 0.2
+        return labels(out)
+
+    without = drawn(short, show_values=False)
+    verdict = [d for d in without if d.text.startswith(("Cost", "Asking", "one"))]
+    assert len(verdict) == 3
+    shown = drawn(short)
+    assert [d for d in shown if d in verdict] == verdict
+    values = [d for d in shown if "market" in d.text]
+    assert 0 < len(values) < 6
+    for v in values:
+        for line in verdict:
+            apart = v.x + main.wide(v.text) * v.size <= line.x or line.x + main.wide(line.text) * line.size <= v.x \
+                or v.y + main.TALL * v.size <= line.y or line.y + main.TALL * line.size <= v.y
+            assert apart, (v, line)
+
+
+def hover_state(hover, value, shop_area, place, description):
+    return State(hover.now, {"player_shop": Value(value, hover.now, True), "descriptions": Value([description], hover.now, True)},
+                 {"player_shop": shop_area, "descriptions": place})

@@ -36,7 +36,7 @@ from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
 from leafpeek import look
-from leafpeek.builtin import player_shop
+from leafpeek.builtin import descriptions, player_shop
 from leafpeek.builtin.descriptions import hovered_points
 from leafpeek.helpers import covered
 from leafpeek.plugin import Area, Plugin, Row, State, Text
@@ -62,6 +62,10 @@ TALL = 15 / 11  # the height of a label's box beside a row, for its size: the lo
 GAP = 0.6  # between two labels beside a row, for their size
 BLACK, LINE_GREY = "#000000", "#606060"  # the verdict's lines on the white backing; grey for a line with no figure
 KEPT = 60.0  # seconds a worked-out price is kept, even with no write to the store
+# How far the box of an open description reaches from where its name was read, in interface pixels, measured on the recorded ones: the
+# margin above the name, and above that the line naming a piece of equipment's maker, which is not read; the box's end below the last
+# line read, where the stats were; and, where only the name was, the whole box, for equipment and for another item (165 was the tallest)
+ABOVE, MAKER, FOOT, EQUIPMENT_BOX, ITEM_BOX = 13, 24, 6, 265, 170
 BOX_WIDTH, BELOW = 224, 2  # an equipment description's width, and the gap between it and the verdict's first line (interface pixels)
 
 
@@ -98,6 +102,28 @@ def wide(text: str, percent: bool = False) -> float:
 
 def _deals(n: int, kind: str) -> str:
     return f"{n} {kind} deal{'s' * (n != 1)}"
+
+
+Edges = tuple[float, float, float, float]  # a rectangle's left, top, right and bottom, in the picture's pixels
+
+
+def _boxes(state: State) -> list[Edges]:
+    """Where the boxes of the descriptions read now lie, or a little more: what is not known of one is taken at its largest."""
+    found, area = state.values.get("descriptions"), state.areas.get("descriptions")
+    if found is None or not found.visible or area is None:
+        return []
+    boxes = []
+    for one in found.value or ():
+        if not isinstance(one, Mapping) or not one.get("place"):
+            continue
+        x, y, width, height = one["place"]
+        name, stats = one.get("name") or "", one.get("equipment") is not None
+        worn = stats or prices.may_be_equipment(name)
+        right = x + (descriptions.NARROWEST if stats else max(descriptions.WIDEST, width + descriptions.GAP))
+        bottom = y + (height + FOOT if stats else EQUIPMENT_BOX if worn else ITEM_BOX)
+        boxes.append(tuple(start + at * area.scale for start, at in
+                           ((area.x, x), (area.y, y - ABOVE - MAKER * worn), (area.x, right), (area.y, bottom))))
+    return boxes
 
 
 class _Placed:
@@ -244,6 +270,13 @@ class Analyzer:
         key = (seller, first, last, scroll)
         self._memory, merged = covered.remember(memory, key, picture, state.time, _same, unknown_differs=True)
         judged = [(row, place) for row, place, _, _ in merged]
+        # The verdict uses a remembered row only when every field of the key was read in both pictures and is unchanged: the
+        # rows alone can keep a wrong row when the scroll bar is unread (`covered`, "the weak case"), and a wrong row here names
+        # a wrong asking price. It is worked out first, since the values keep clear of its lines, and drawn last.
+        strict = memory is not None and None not in key and tuple(memory.key) == key
+        rows = [row for row, _, _, _ in merged] if strict else [row for row, _ in picture]
+        told = list(self._verdict(state, area, seller, rows, hover, given["lookback_days"], good, bad)) if deals else []
+        boxes = _boxes(state) + [(t.x, t.y, t.x + wide(t.text) * t.size, t.y + TALL * t.size) for t in told if isinstance(t, Text)]
         counts = [0, 0]
         for row, place in judged:
             if row is None or not place or row.sold:
@@ -251,7 +284,7 @@ class Analyzer:
             market = self._market(row, seller, given["lookback_days"])
             p = prices.percent(row.each, market.price) if deals and market is not None else None
             words = prices.value_words(row.each, market and market.price, row.per_bundle > 1) if values else ()
-            shown, drawn = self._beside_row(place, p, words, self._own_words(row) if own_prices else (), good, bad, area, state)
+            shown, drawn = self._beside_row(place, p, words, self._own_words(row) if own_prices else (), good, bad, area, state, boxes)
             yield from drawn
             if shown:
                 counts[0] += p < 0 and p <= good
@@ -260,12 +293,7 @@ class Analyzer:
             yield Row(f"{seller}'s shop", colour=GREEN)
             return
         yield Row(f"{seller}'s shop: {_deals(counts[0], 'good')}, {_deals(counts[1], 'bad')} on screen", colour=GREEN)
-        # The verdict uses a remembered row only when every field of the key was read in both pictures and is unchanged: the
-        # rows alone can keep a wrong row when the scroll bar is unread (`covered`, "the weak case"), and a wrong row here names
-        # a wrong asking price.
-        strict = memory is not None and None not in key and tuple(memory.key) == key
-        rows = [row for row, _, _, _ in merged] if strict else [row for row, _ in picture]
-        yield from self._verdict(state, area, seller, rows, hover, given["lookback_days"], good, bad)
+        yield from told
 
     def _verdict(self, state: State, area: Area, seller: str, rows: list[ShopRow | None], hover: tuple | None, days: int, good: int,
                  bad: int) -> Iterator[Row | Text]:
@@ -351,11 +379,11 @@ class Analyzer:
 
     @staticmethod
     def _beside_row(place: Any, percent: int | None, values: tuple[str, ...], own: tuple[str, ...], good: int, bad: int, area: Area,
-                    state: State) -> tuple[bool, list[Text]]:
+                    state: State, boxes: list[Edges]) -> tuple[bool, list[Text]]:
         """The labels beside a row, in the chat box and level with the row, and whether the percent is among them. The percent and the
         two values stand on one line and the own price on a second below it, while two lines fit the row's height; otherwise all are
         on one line. `values` and `own` are the words to choose from, the fullest first: each takes the first that fits inside the
-        window's area, or is left out. The percent never gives way."""
+        window's area and lies on none of `boxes` (the open descriptions and the verdict), or is left out. The percent never gives way."""
         x, y, width, height = place
         size = 10 * area.scale * state.text_size
         left, middle = area.x + (x + width + CHAT) * area.scale, area.y + (y + height / 2) * area.scale
@@ -367,7 +395,8 @@ class Analyzer:
             for words, colour, backing in labels:
                 for text in words:
                     right = at + wide(text, words is deal) * size
-                    if right <= area.x + area.width:
+                    clear = words is deal or not any(at < box[2] and right > box[0] and top < box[3] and top + TALL * size > box[1] for box in boxes)
+                    if right <= area.x + area.width and clear:
                         drawn.append(Text(at, top, text, colour, size, background=backing))
                         at = right + GAP * size
                         break

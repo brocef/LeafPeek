@@ -98,6 +98,8 @@ Where there is no market value, the own price goes before `1,050, market ?`, whi
 
 **An open description.** The box of the item under the mouse is 230 or 282 pixels wide and usually reaches into the chat box. Values and own prices that would lie on a description's box, or on the lines of the scrolled item's verdict below it, are not drawn. The percent and the verdict stay as today.
 
+**Where that box ends** is not always read. Of an item that is no equipment only the name is, and the line naming a piece's maker, above the name, is never read. What is not read is taken at its largest, as measured on the recorded descriptions: 13 rows above the name, 24 more for the maker's line of equipment, and 170 below the name for another item (the tallest was 165).
+
 ### 2. What is shown when something is missing
 
 | Row in another player's shop | On the game | On the web page |

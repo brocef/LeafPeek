@@ -63,7 +63,7 @@ This only moves code; nothing drawn changes. It comes before the riskiest step, 
 ### 7. Keeping clear of a description
 
 - **Tests:** criterion 11: a description over two rows' labels, for equipment (230 wide) and for another item (282 wide), at scale 1 and 2; one that ends just before a label; and a description without a place. Also the verdict's lines below a description: the values beside the rows they cover are left out.
-- **Change:** `MA/main.py`. The boxes come from every entry of `descriptions` with a `place`, from its left and top, with its height and the width of its kind, grown by 4. The verdict's lines are worked out before the rows' labels, and are boxes too; what is drawn keeps its order. `_beside_row` leaves out values and own price that meet a box.
+- **Change:** `MA/main.py`. The boxes come from every entry of `descriptions` with a `place`, from its left and the name's top, with the width of its kind. The height that `place` gives is what was read: for an item that is no equipment, its name alone (14 rows). So the box is taken from 13 rows above the name (37 for equipment, whose maker's line is not read) to 6 below the last stat, or 170 below the name where only that was read (265 for equipment). These were measured on the recorded descriptions. The verdict's lines are worked out before the rows' labels, and are boxes too; what is drawn keeps its order. `_beside_row` leaves out values and own price that meet a box.
 - **Done:** criterion 11.
 
 ### 8. The open shop in the page's data
