@@ -178,10 +178,10 @@ def test_equipment_shows_its_recorded_value_and_no_percent():
 
 
 def test_rows_that_show_no_values():
-    """Criterion 7: sold rows, unread rows, and the player's own shop."""
+    """Criterion 7: sold rows and unread rows, in the player's own shop too."""
     game = game_with()
     assert told(drawn_at(game, row("Opal", 1050, sold=True), None)) == []
-    assert told(drawn_at(game, row("Opal", 1050), row("Blue Avenger", 5, category="Equip"), seller=ME, player=ME)) == []
+    assert told(drawn_at(game, row("Opal", 1050, sold=True), None, seller=ME, player=ME)) == []
 
 
 def test_a_row_under_the_mouse_keeps_its_values_while_the_list_has_not_moved():
@@ -257,7 +257,7 @@ def test_the_setting_is_declared_after_the_deals_and_on_at_the_start():
     assert {name: given["default"] for name, given in declared.items()} == main.DEFAULTS and main.DEFAULTS["show_values"] is True
     assert list(declared)[:2] == ["show_deals", "show_values"]
     assert declared["show_values"]["description"] == \
-        "Show beside each row of another player's shop its recorded price and its market value, for one item."
+        "Show beside each row of a player's shop, your own too, its recorded price and its market value, for one item."
 
 
 # Keeping clear of a description (criterion 11)
@@ -407,7 +407,7 @@ def test_the_player_s_own_shop_is_on_the_page_and_marked():
     game = game_with()
     found = page(game, shop_of(row("Opal", 880), seller=ME), player=ME)
     assert found["title"] == "Your shop · Made-up wares" and "tone" not in found
-    assert rows_of(found)[0][1] == {"text": "-12%", "chip": True} and labels(game.drawn) == []
+    assert rows_of(found)[0][1] == {"text": "-12%", "chip": True} and told(game.drawn) == ["-12%", "880, market 1,000"]
 
 
 @pytest.mark.parametrize("own", [False, True])
@@ -467,14 +467,15 @@ def test_the_look_back_s_description_says_what_the_page_uses():
 
 # What the panel says of a hovered item, on the page (the orchestrator's decision of 2026-12-22)
 
-def hovering(description, pictures=2, settings=None, **given):
-    """The panel's rows and the page while the mouse is on a piece of equipment in another's shop, after so many pictures."""
+def hovering(description, pictures=2, settings=None, player=None, **given):
+    """The panel's rows and the page while the mouse is on a piece of equipment in Seller X's shop, after so many pictures. `player` is the
+    character's name."""
     from test_market_scroll_overlay import Hover, SHOP_AREA, avenger_rows, box_area
 
     hover = Hover()
     for _ in range(pictures):
         state = hover_state(hover, shop(avenger_rows(), "Seller X", **given), SHOP_AREA, box_area(1, 30), description)
-        state = replace(state, picture_time=hover.now)
+        state = replace(state, picture_time=hover.now, values={**state.values, "character_name_folded": Value(player, hover.now, player is not None)})
         panel = [" ".join(r.parts) for r in hover.analyzer.rows(state, settings or {}) if isinstance(r, PanelRow)]
         parts = [part.message() for part in hover.analyzer.web_panel(settings or {})]
         hover.now += 0.2
@@ -508,3 +509,139 @@ def test_an_item_whose_stats_were_not_read_is_a_problem_on_the_page_as_long_as_i
         assert problems_of(parts) == [words] and (words in panel) == (pictures == 1)
     assert problems_of(hovering({**unread, "name": "Red Potion"})[2]) == [] == problems_of(hovering(scrolled())[2])
     assert problems_of(hovering(unread, settings={"show_deals": False})[2]) == []  # as on the panel
+
+
+def test_the_page_says_nothing_of_an_item_hovered_in_the_own_shop():
+    """As on the game: a verdict is a buyer's view."""
+    from test_market_scroll_overlay import described as scrolled
+
+    for description in (scrolled(), {**scrolled(), "equipment": None}):
+        _, panel, parts = hovering(description, player="Seller X")
+        assert parts[2]["title"].startswith("Your shop") and len(parts[2]["parts"][0]["rows"]) == 3
+        assert said(parts[2]) == ["Prices are for one item. Market value: the last 7 days, without this shop's own prices."]
+        assert problems_of(parts) == [] and panel[-1] == "Your shop"
+
+
+# The player's own shop, on the game (work item
+# 2026-12-22-market-analyzer-in-the-player-s-own-shop-show-each-row-s-recorded-value-and-market-value-on-the-game-too; its criteria)
+
+def in_mine(game, *rows, **given):
+    return drawn_at(game, *rows, seller=ME, player=ME, **given)
+
+
+def panel_said(drawn):
+    return [" ".join(r.parts) for r in drawn if isinstance(r, PanelRow)]
+
+
+@pytest.mark.parametrize("each, percent", [(1050, "-12%"), (1190, "0%"), (5000, "+320%"), (10, "-99%")])
+def test_the_own_shop_s_rows_show_the_values_and_a_percent_of_no_colour(each, percent):
+    """Criteria 1 and 2."""
+    game = game_with(prices_of=(("Opal", 1190),))
+    theirs = labels(drawn_at(game, row("Opal", each)))
+    game = game_with(prices_of=(("Opal", 1190),))
+    drawn = in_mine(game, row("Opal", each))
+    assert told(drawn) == [percent, f"{each:,}, market 1,190"]
+    assert labels(drawn) == [replace(d, colour="#000000") for d in theirs]
+    assert panel_said(drawn)[-1] == "Your shop"
+
+
+def test_the_own_shop_s_rows_with_no_market_value_and_a_bundle():
+    """Criterion 3."""
+    game = game_with(prices_of=(("Mokbi Throwing Stars", 435), ("Blue Avenger", 9), ("Leaf", 9)))
+    drawn = in_mine(game, row("Garnet", 1050), row("Blue Avenger", 1_200_000, category="Equip"), row("Leaf", 5, category=None),
+                    row("Mokbi Throwing Stars", 299_999, per_bundle=700))
+    assert told(drawn) == ["1,050, market ?", "1.20M, market ?", "5, market ?", "-1%", "429 each, market 435"]
+
+
+def test_the_own_shop_s_earlier_prices_make_no_market_value():
+    """Criterion 5: with them, three shops would list Garnet."""
+    game = game_with(row("Garnet", 10), days=1, prices_of=())
+    for seller in ("Seller E", "Seller F"):
+        listed(game.store, seller, "Garnet", 1000, NOW - 100)
+    assert told(in_mine(game, row("Garnet", 1050))) == ["1,050, market ?"]
+    listed(game.store, "Seller G", "Garnet", 1000, NOW - 100)
+    assert told(in_mine(game, row("Garnet", 1050))) == ["+5%", "1,050, market 1,000"]
+
+
+@pytest.mark.parametrize("last", [1050, 1100])
+@pytest.mark.parametrize("text_size", [1, 1.5, 2])
+def test_the_own_last_price_is_not_drawn_in_the_own_shop(last, text_size):
+    """Criterion 6."""
+    game = game_with(row("Opal", last), days=3)
+    assert any(t.startswith("yours") for t in told(drawn_at(game, row("Opal", 1050))))
+    assert not any(t.startswith("yours") for t in told(in_mine(game, row("Opal", 1050), text_size=text_size)))
+
+
+@pytest.mark.parametrize("deals", [True, False])
+@pytest.mark.parametrize("values", [True, False])
+def test_the_settings_turn_off_their_own_part_in_the_own_shop(deals, values):
+    """Criterion 7."""
+    drawn = in_mine(game_with(), row("Opal", 1050), show_deals=deals, show_values=values)
+    assert told(drawn) == ["+5%"] * deals + ["1,050, market 1,000"] * values
+    assert panel_said(drawn)[-1] == "Your shop"
+
+
+def test_the_own_shop_s_values_keep_clear_of_a_description():
+    """Criterion 8."""
+    found = [described("Blue Avenger", 100, 250, height=60)]
+    drawn = labels(in_mine(game_with(), *(row("Opal", 880, count=n) for n in range(1, 7)), descriptions=(Area(100, 50, 900, 700, "", 1), found)))
+    assert [sum(0 <= d.y - 206 - 40 * n < 36 for d in drawn) for n in range(6)] == [2, 1, 1, 1, 2, 2]
+
+
+def covering(rows, *hidden):
+    """The shop with these places under something: not read, and certainly covered."""
+    value = shop(placed(*(None if n in hidden else r for n, r in enumerate(rows))), "")
+    return {**value, "covered": [True if n in hidden else None for n in range(len(rows))]}
+
+
+@pytest.mark.parametrize("seller, hidden, found, expected", [
+    (ME, (0,), [], 12), (ME, (0, 1), [], 12),  # the mouse: the rows keep their labels (criterion 4)
+    (ME, (0, 1, 2), [], 0), (ME, (0, 1, 2, 3), [], 0),  # the game's dialog for the price lies where the labels stand
+    (ME, (3, 4, 5), [described("Blue Avenger", 0, 900)], 12),  # a description covers rows too, and its box is known
+    ("Seller D", (0, 1, 2, 3), [], 12)])
+def test_nothing_is_drawn_on_the_game_s_dialog_in_the_own_shop(seller, hidden, found, expected):
+    """Criterion 9: the labels come back when it closes."""
+    game = game_with()
+    rows = [row("Opal", 900 + n) for n in range(6)]
+
+    def drawn(value):
+        state = replace(game.state({**value, "seller": seller}, player=ME), text_size=1.0)
+        state = replace(state, values={**state.values, "descriptions": Value(found, game.now, True)},
+                        areas={**state.areas, "descriptions": Area(100, 50, 900, 1700, "", 1)})
+        game.now += 0.5
+        return told(list(game.analyzer.rows(state, {})))
+
+    before = drawn(covering(rows))
+    assert len(before) == 12
+    assert len(drawn(covering(rows, *hidden))) == expected
+    assert drawn(covering(rows)) == before
+
+
+def test_on_one_line_the_own_price_never_stands_without_a_known_market_value():
+    """Criterion 10: "market 435 each" is a little too wide at 200% text, and "yours 429 each" is not."""
+    bundle = row("Mokbi Throwing Stars", 299_999, per_bundle=700)
+    game = game_with(bundle, prices_of=(("Mokbi Throwing Stars", 435),))
+    assert told(drawn_at(game, bundle, text_size=2)) == ["-1%"]
+    assert told(drawn_at(game, bundle, text_size=2, show_values=False)) == ["-1%", "yours 429 each"]
+    assert told(drawn_at(game, bundle)) == ["-1%", "429 each, market 435", "yours 429 each"]
+    assert told(drawn_at(game_with(bundle, prices_of=()), bundle, text_size=2)) == ["yours 429 each"]
+
+
+def test_no_verdict_makes_room_for_itself_in_the_own_shop():
+    """Criterion 8: in another shop the values beside the verdict's lines are left out; in the own shop there is no verdict, so none are."""
+    from test_market_scroll_overlay import SHOP_AREA, Hover, avenger_rows, at, box_area, described as scrolled
+
+    rows, place = avenger_rows() + [at(n, "Red Potion", 50, category="Use") for n in (3, 4, 5)], box_area(1, 30)
+
+    def drawn(player):
+        hover = Hover()
+        for _ in range(2):  # the verdict comes with the second picture
+            state = hover_state(hover, shop(rows, "Seller X"), replace(SHOP_AREA, width=512), place, scrolled(height=30))
+            state = replace(state, values={**state.values, "character_name_folded": Value(player, hover.now, True)})
+            out = list(hover.analyzer.rows(state, {}))
+            hover.now += 0.2
+        return told(out)
+
+    theirs, own = drawn("Hero A"), drawn("Seller X")
+    assert any(t.startswith("Cost") for t in theirs) and not any(t.startswith(("Cost", "Asking", "one")) for t in own)
+    assert sum("market" in t for t in own) > sum("market" in t for t in theirs)

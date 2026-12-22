@@ -249,7 +249,7 @@ def test_rows_that_get_no_own_price():
         assert labels(shown(game, row(name, 5, category=found.category if found else None))) == [], name
     assert labels(shown(game, row("Opal", 900, sold=True))) == []
     drawn = game.show(shop(placed(row("Opal", 900)), ME), 0, player=ME)
-    assert labels(drawn) == [] and panel(drawn)[-1] == "Your shop"
+    assert not any(d.text.startswith("yours") for d in labels(drawn)) and panel(drawn)[-1] == "Your shop"
 
 
 def test_the_count_of_deals_is_the_same_with_and_without_own_prices():

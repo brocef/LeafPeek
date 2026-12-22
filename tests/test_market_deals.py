@@ -200,12 +200,12 @@ def test_rows_with_nothing_to_show_get_no_label_and_the_others_keep_theirs():
     assert [(d.text, d.y) for d in drawn] == [("-10%", 50 + 156 + 18 - 6)]
 
 
-def test_the_player_s_own_shop_gets_no_labels():
-    """Criterion 7: a capital I in the seller's name reads as the lowercase l of the name the status bar offers."""
+def test_the_player_s_own_shop_gets_a_black_percent_and_no_count_of_deals():
+    """Criterion 7, as changed on 2026-12-22: a capital I in the seller's name reads as the lowercase l of the name the status bar offers."""
     for seller in ("Herl A", "HerI A"):
         game = game_with_opal()
         drawn = game.show(shop(placed(row("Opal", 900)), seller), player="Herl A")
-        assert not labels(drawn) and panel(drawn)[-1] == "Your shop"
+        assert [(d.text, d.colour) for d in labels(drawn)] == [("-10%", "#000000")] and panel(drawn)[-1] == "Your shop"
     game = game_with_opal()
     drawn = game.show(shop(placed(row("Opal", 900)), "Herl A"))  # no character name known
     assert [d.text for d in labels(drawn)] == ["-10%"] and panel(drawn)[-1] == "Herl A's shop: 1 good deal, 0 bad deals on screen"
@@ -567,7 +567,7 @@ def test_labels_kept_by_the_new_rule_do_not_change_the_sales():
 
 # What is drawn on the game and in the panel stays as it was before the page of UI parts (that item's criterion 2)
 
-BEFORE = Path(__file__).with_name("data") / "market-drawings.json"  # made by this file run on main's code at commit d706da87, before the page
+BEFORE = Path(__file__).with_name("data") / "market-drawings.json"  # made by this file run on the code of commit 815bd44d, which has the own shop's labels and not the page
 
 
 def drawings():
@@ -609,6 +609,16 @@ def drawings():
     tell("thresholds in the wrong order", shop(rows, "Seller D"), {"good_deal_percent": 0, "bad_deal_percent": 0}, player="Hero A")
     tell("the shop closed", None, seconds=100)
     tell("a seller not read", shop(rows, None))
+    tell("no shop again", None, seconds=100)
+    own_rows = placed(row("Opal", 900), row("Opal", 1200), row("Opal", 1000, 0, sold=True), row("Garnet", 480, per_bundle=100), row("Ruby", 9),
+                      row("Work Gloves", 50_000, category="Equip"))
+    in_mine = {"player": "Hero A"}
+    tell("the labels in the own shop", shop(own_rows, "Hero A"), **in_mine)
+    tell("the mouse over a row of the own shop", {**shop([None, *own_rows[1:]], "Hero A"), "covered": [True] + [None] * 5}, **in_mine)
+    tell("the game's dialog over the own shop", {**shop([None] * 4 + own_rows[4:], "Hero A"), "covered": [True] * 4 + [None] * 2}, **in_mine)
+    tell("values off in the own shop", shop(own_rows, "Hero A"), {"show_values": False}, **in_mine)
+    tell("deals off in the own shop", shop(own_rows, "Hero A"), {"show_deals": False}, **in_mine)
+    tell("nothing beside the own shop's rows", shop(own_rows, "Hero A"), {"show_deals": False, "show_values": False}, **in_mine)
     game.analyzer.notice = "scans.sqlite3 could not be read, so a new one was begun"
     game.analyzer._refused = (game.now, "database is locked")
     tell("a problem with the database", None)
@@ -617,6 +627,8 @@ def drawings():
         tell(what, shop(avenger_rows(), "Seller X"), hovered=described(), place=box_area(1, 30), seconds=0.2)
     for what in ("a piece whose stats are not read", "the same a picture later"):
         tell(what, shop(avenger_rows(), "Seller X"), hovered={**described(), "equipment": None}, place=box_area(1, 30), seconds=0.2)
+    for what in ("an item hovered in the own shop", "the same a picture later there"):
+        tell(what, shop(avenger_rows(), "Seller X"), hovered=described(), place=box_area(1, 30), seconds=0.2, player="Seller X")
     return found
 
 
@@ -625,7 +637,7 @@ def test_the_game_s_drawings_and_the_panel_are_as_before_the_page_of_ui_parts():
     assert list(now) == list(before)
     for what in before:
         assert now[what] == before[what], what
-    assert len([w for w in before if before[w]["shapes"]]) == 8 and any("costs" in json.dumps(before[w]["panel"]) for w in before)
+    assert len([w for w in before if before[w]["shapes"]]) == 13 and any("costs" in json.dumps(before[w]["panel"]) for w in before)
 
 
 if __name__ == "__main__":
