@@ -31,6 +31,7 @@ BADGE = "level_badge"  # the reader whose area tells where the status bar is
 
 STRIP_ROWS, STRIP_COLUMNS = 128, 1584  # the full-size pixels of a check strip: the lowest rows, and the columns in the middle
 AGREES, UNDECIDED = "agrees", "undecided"  # what `check_strip` says beside what is wrong
+NORMAL_SIZE = "an interface at normal size"  # the same, when the pixels are right and the interface is not doubled
 
 # The wishes, weakest first. Each is met by the taking of its own kind of picture or of a stronger one.
 WISHES = ("whole", "first", "P")
@@ -77,7 +78,7 @@ def strip_place(size: tuple[int, int]) -> Place:
 def check_strip(strip: np.ndarray, held: np.ndarray, start: tuple[int, int], exact: bool, size: tuple[int, int]) -> str:
     """Whether a sender halves as LeafPeek does: `strip` is the true part of a picture of this full size, and `held` the picture that was made
     from what it sent, said to be halved from this start. `AGREES`, `UNDECIDED` where the strip shows no whole status bar and the pixels are the
-    same, and else what differs."""
+    same, `NORMAL_SIZE` where they are the same and the interface is not doubled (any more), and else what differs."""
     left, top, wide, high = strip_place(size)
     down, across = start
     begin = (down - top) % 2, (across - left) % 2  # the first row and column of the strip that begin a block
@@ -97,7 +98,9 @@ def check_strip(strip: np.ndarray, held: np.ndarray, start: tuple[int, int], exa
     scale, (first, _) = 1 if decided.start is None else 2, decided.start or (0, 0)
     if scale * max(0, bar.y - ABOVE) + first < top:
         return UNDECIDED
-    return AGREES if (decided.start, decided.exact) == (start, exact) else "another size of the interface, or another start of its blocks"
+    if decided.start is None:
+        return NORMAL_SIZE
+    return AGREES if (decided.start, decided.exact) == (start, exact) else "another start of the interface's blocks, or another way to halve them"
 
 
 class Asking:
@@ -106,6 +109,8 @@ class Asking:
         self._size: tuple[int, int] | None = None  # the width and height of the last full-size picture taken
         # By window size: the interface's size, and where the status bar is, as the last full-size picture that showed one said.
         self._known: OrderedDict[tuple[int, int], tuple[int, tuple[int, int]]] = OrderedDict()
+        # The window size whose interface a check strip showed at normal size though it was known as doubled, and when; None once that is settled.
+        self._resized: tuple[tuple[int, int], float] | None = None
         self._disagreed = False  # a check strip did: only full-size pictures from then on
         self._places: dict[str, Place] = {}
         self._wish: tuple[int, str, float] | None = None  # its number, what for, and since when it has this number
@@ -151,7 +156,7 @@ class Asking:
                     self._wish = None
 
     def refused(self, kind: str, now: float) -> None:
-        """A `P` or an `H` was refused, so nothing is held any more."""
+        """A message about a picture, of this kind (`P`, `H` or `R`), was refused, so nothing is held any more."""
         with self._lock:
             self._raise("P" if kind == "P" or self.scale is None else "first", now)
 
@@ -160,6 +165,25 @@ class Asking:
         with self._lock:
             self._disagreed, self._places, self._want_whole, self._away, self._due = True, {}, False, False, None
             self._raise("P", now)
+
+    def agreed(self) -> None:
+        """A check strip showed that halving gives the true pixels, from a doubled interface."""
+        with self._lock:
+            self._resized = None
+
+    def resized(self, now: float) -> bool:
+        """A check strip showed the true pixels of an interface at normal size, in a window known to have a doubled one: the player changed it.
+        What is known of this window size is forgotten, and a full-size picture wished, which tells the new one. False when that happened before
+        at this size, and since then neither a full-size picture showed the normal size nor a strip a doubled one: then the two do not go
+        together, and asking for full-size pictures would never end."""
+        with self._lock:
+            if self._size is None or self._resized is not None and self._resized[0] == self._size:
+                return False
+            self._resized = self._size, now
+            self._known.pop(self._size, None)
+            self._places, self._want_whole, self._away, self._tries, self._due = {}, False, False, 0, None
+            self._raise("P", now)
+            return True
 
     # --- What the engine says
 
@@ -172,6 +196,11 @@ class Asking:
             if self._disagreed or size != self._size:
                 return
             if parts is None and badge is not None:
+                if self._resized is not None and self._resized[0] == size:
+                    if badge.scale == 1:
+                        self._resized = None
+                    elif now < self._resized[1]:
+                        return  # it waited since before the interface was seen to be at normal size
                 self._remember(size, badge)
             scale = self.scale
             if scale is None or parts is not None and scale != (1 if parts.start is None else 2):

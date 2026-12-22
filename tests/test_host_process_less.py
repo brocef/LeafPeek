@@ -25,7 +25,7 @@ from leafpeek.host.plugins import areas_for_plugins, plain
 from leafpeek.host.process import Broken, Process, read_message
 from leafpeek.plugin import Area, State, Value
 from parts_pictures import SIZE, WITH_A_PLAYER_SHOP, only, paste, scene
-from parts_sender import Reads, Sender, halve, message, png_of
+from parts_sender import Reads, Sender, full_size, halve, message, png_of
 
 import leafpeek
 
@@ -77,11 +77,11 @@ class Through(Reads):
             self.asked = found[0][1]
         return found[0][1] if found else None
 
-    def hand_over(self, full, way, places=None):
+    def hand_over(self, full, way, places=None, again=False):
+        """`again`: the picture of the last message once more."""
         assert places is None
         if way == "P":
-            assert self.say(b"P", png_of(full)) == []
-            self.sender = Sender(full)
+            assert self.say(b"P", self.sender.full(full, again)) == []
             self.size = (full.shape[1], full.shape[0])
             return
         assert self.asked["full"] == [full.shape[1], full.shape[0]]
@@ -91,9 +91,9 @@ class Through(Reads):
         self.sender.start, self.sender.exact = start, start is not None
         assert way == "whole" or not first
         if first:
-            content = self.sender.first(small)
+            content = self.sender.first(small, again=again)
         else:
-            content = self.sender.next(small, dict(enumerate(self.asked["places"])) if way == "part" else None, self.asked["number"])
+            content = self.sender.next(small, dict(enumerate(self.asked["places"])) if way == "part" else None, self.asked["number"], again=again)
         assert self.say(b"H", content) == []
 
     def named(self):
@@ -104,9 +104,14 @@ class Through(Reads):
         self.look()
         return seen
 
+    def show(self, full, way, again=False):
+        self.now += 0.5
+        self.hand_over(full, way, again=again)
+        return self.read()
+
     def again(self):
         self.now += 0.5
-        assert self.say(b"R") == []
+        assert self.say(b"R", self.sender.repeat()) == []
         return self.read()
 
 
@@ -127,7 +132,7 @@ def problem(answers):
 
 
 def head(**changed):
-    return {"on": None, "start": None, "exact": False, "places": None, "strip": 0} | changed
+    return {"picture": 1, "on": None, "start": None, "exact": False, "places": None, "strip": 0} | changed
 
 
 def held_by(sender):
@@ -175,9 +180,9 @@ def test_a_session_of_the_program_itself(tmp_path):
         assert running.wait_for(b"W") == FIRST_ASKED
         assert seen[0][0] == b"W"  # before any view
         first, second, third = (scene(BASE, exp=exp) for exp in ("244,913[75.53%]", "245,013[75.56%]", "245,113[75.59%]"))
-        running.send(b"P", png_of(first))
+        sender = Sender()
+        running.send(b"P", sender.full(first))
         asked = running.wait_for(b"W", lambda w: w["scale"] == 1)
-        sender = Sender(first)
 
         def shows(exp):
             return lambda view: view["picture"] == list(SIZE) and view["values"].get("exp", {}).get("value") == exp
@@ -192,7 +197,7 @@ def test_a_session_of_the_program_itself(tmp_path):
         running.send(b"H", sender.first(third))
         running.wait_for(b"V", shows(245113))
         running.send(b"H", sender.next(third, dict(enumerate(asked["places"])), asked["number"]))
-        running.send(b"R", b"")
+        running.send(b"R", sender.repeat())
         running.program.stdin.close()
         assert running.program.wait(15) == 0
     finally:
@@ -222,19 +227,21 @@ def test_the_first_is_written_before_any_picture_is_read(monkeypatch):
     monkeypatch.setattr(process, "views", lambda: None)
     reads.out.seek(0)
     reads.out.truncate()
-    picture = png_of(scene(BASE))
+    picture = full_size(png_of(scene(BASE)))
     assert process.run(io.BytesIO((len(picture) + 1).to_bytes(4, "big") + b"P" + picture)) == 0
     assert reads._written() == [("W", FIRST_ASKED)] and asking.current(0.0)["full"] == list(SIZE)
 
 
-@pytest.mark.parametrize("wrong", [b"", b"GIF89a", png_of(scene(BASE))[:-40]], ids=["empty", "no PNG", "cut"])
+@pytest.mark.parametrize("wrong", [b"", full_size(b""), full_size(b"GIF89a"), full_size(png_of(scene(BASE))[:-40]), png_of(scene(BASE)), full_size(png_of(scene(BASE)), -1),
+                                   message({"picture": 1, "on": None}, png_of(scene(BASE)))],
+                         ids=["empty", "no picture", "no PNG", "cut", "no head", "a wrong number", "another head"])
 def test_a_refused_full_size_picture_wishes_another_and_empties_what_is_held(wrong):
     reads = Through()
     reads.show(scene(BASE), "P")
     assert [kind for kind, _ in reads.say(b"P", wrong)] == ["E"]
     reads.look()
     assert reads.asked["wish"] == {"number": 1, "for": "P"}
-    assert [kind for kind, _ in reads.say(b"R")] == ["E"]
+    assert [kind for kind, _ in reads.say(b"R", reads.sender.repeat())] == ["E"]
     assert "not the one held" in problem(reads.say(b"H", reads.sender.next(scene(BASE))))
 
 
@@ -349,7 +356,7 @@ def test_after_a_refusal_everything_but_a_first_whole_is_refused_and_one_is_wish
         good = reads.sender.next(picture)
         reads.say(b"H", b"")
         for _ in range(5):
-            assert problem(reads.say(b"H", good)) and [kind for kind, _ in reads.say(b"R")] == ["E"]
+            assert problem(reads.say(b"H", good)) and [kind for kind, _ in reads.say(b"R", reads.sender.repeat())] == ["E"]
             assert problem(reads.say(b"H", Sender().first(picture)[:-20]))  # a first whole that is refused as well
         assert reads.look()["wish"] == {"number": 1, "for": "first"}
         reads.now += 9.9
@@ -358,7 +365,7 @@ def test_after_a_refusal_everything_but_a_first_whole_is_refused_and_one_is_wish
         assert reads.look()["wish"] == {"number": 2, "for": "first"}
         reads.sender.held = None
         reads.show(picture, ends)
-        assert reads.asked["wish"] is None and reads.say(b"R") == []
+        assert reads.asked["wish"] is None and reads.say(b"R", reads.sender.repeat()) == []
 
 
 # --- What `R` repeats, and the picture's size (criteria 4 and 5)
@@ -383,6 +390,177 @@ def test_a_picture_sent_again_after_a_full_size_one_says_nothing_of_parts():
     reads.show(scene(BASE), "whole")
     reads.show(scene(BASE), "P")
     assert reads.again().parts is None
+
+
+# --- A picture sent again by its sender, to meet a wish or after a loss, is no second look at the game (criterion 4)
+
+GOOD, MISREAD = (scene(BASE, exp=exp) for exp in ("244,913[75.53%]", "244,913[95.53%]"))
+AGAIN = pytest.mark.parametrize("way", ["P", "whole", "part", "first", "R"])
+
+
+def held_back(drawn=lambda pixels: pixels):
+    """After this a misread EXP was read once, in the last picture, and waits for a second reading."""
+    reads = Through()
+    for way in ("P", "whole"):
+        reads.show(drawn(GOOD), way)
+    reads.show(drawn(MISREAD), "part")
+    assert reads.value("exp_percent")[0] == 75.53
+    return reads
+
+
+def repeat(reads, picture, way):
+    """The picture of the last message once more."""
+    if way == "R":
+        return reads.again()
+    if way == "first":
+        way, reads.sender.held = "whole", None
+    return reads.show(picture, way, again=True)
+
+
+@sizes
+@AGAIN
+def test_a_misread_value_is_not_confirmed_by_its_own_picture(way, drawn):
+    if way == "part" and drawn(GOOD).shape != GOOD.shape:
+        ways = ("whole", "part")  # as after a wish that was met
+    else:
+        ways = (way, way)
+    reads = held_back(drawn)
+    for each in ways:
+        seen = repeat(reads, drawn(MISREAD), each)
+        assert seen.again and reads.value("exp_percent")[0] == 75.53 and reads.new == []
+        assert reads.value("hp")[1:] == (reads.now, True)  # what is not waiting stays current
+        assert reads.engine.state.new_picture_time < reads.now
+    reads.show(drawn(MISREAD), "P")  # the game's next picture, equal to the last one: that is a second look
+    assert reads.value("exp_percent")[0] == 95.53
+
+
+@pytest.mark.parametrize("way", ["P", "first"])
+@pytest.mark.parametrize("lost", ["on the way", "refused"])
+def test_a_picture_that_never_arrived_is_new_when_it_is_sent_again(lost, way):
+    """The engine never saw it, so it is a second look at the value that waits."""
+    reads = held_back()
+    content = reads.sender.next(MISREAD)
+    if lost == "refused":
+        problem(reads.say(b"H", content[:-20]))
+    assert not repeat(reads, MISREAD, way).again and reads.value("exp_percent")[0] == 95.53
+
+
+@pytest.mark.parametrize("way", ["P", "first"])
+def test_a_picture_that_was_seen_stays_the_same_one_though_sending_it_again_failed_at_first(way):
+    reads = held_back()
+    problem(reads.say(b"H", reads.sender.next(MISREAD, again=True)[:-20]))
+    assert [kind for kind, _ in reads.say(b"P", reads.sender.full(MISREAD, again=True)[:-20])] == ["E"]
+    assert repeat(reads, MISREAD, way).again and reads.value("exp_percent")[0] == 75.53
+
+
+def test_a_picture_that_was_dropped_while_it_waited_is_new_when_it_is_sent_again():
+    reads = held_back()
+    reads.hand_over(MISREAD, "part")
+    for _ in range(MOST_WAITING):
+        reads.hand_over(MISREAD, "whole", again=True)
+    seen = [reads.read().again for _ in range(MOST_WAITING)]
+    assert seen == [False, True, True, True] and reads.value("exp_percent")[0] == 95.53
+
+
+def test_a_part_sent_again_as_a_whole_shows_the_panels_it_did_not_hold():
+    """A panel that is first looked at in the repeated picture is read; what the part already gave is not read a second time."""
+    reads, picture = held_back(), scene((*BASE, "inventory"), exp="244,913[95.53%]")
+    reads.show(GOOD, "whole")
+    reads.show(picture, "part")
+    first = reads.now
+    assert reads.value("inventory") is None and reads.value("exp_percent")[0] == 75.53
+    assert repeat(reads, picture, "whole").again
+    assert reads.value("inventory")[1:] == (reads.now, True) and reads.value("exp_percent")[0] == 75.53
+    assert reads.engine.state.new_picture_time == first  # so a plugin takes the inventory for seen when the picture was new
+    reads.show(picture, "part")
+    assert reads.value("inventory")[1:] == (reads.now, True) and reads.value("exp_percent")[0] == 95.53
+
+
+@AGAIN
+def test_after_a_picture_sent_again_an_r_repeats_that_one(way):
+    reads = held_back()
+    before = repeat(reads, MISREAD, way)
+    for _ in range(3):
+        seen = reads.again()
+        assert seen.again and seen.parts == before.parts and np.array_equal(seen.pixels, before.pixels)
+    assert reads.value("exp_percent")[0] == 75.53
+
+
+def test_an_r_for_a_picture_that_was_lost_does_not_show_the_one_before_it_as_current():
+    reads = held_back()
+    before = reads.value("hp")
+    reads.sender.next(scene(BASE, bar="level-40"))  # lost on the way
+    reads.now += 0.5
+    (kind, said), = reads.say(b"R", reads.sender.repeat())
+    assert (kind, said["about"]) == ("E", "R") and "last picture taken" in said["problem"]
+    assert reads.frames._waiting.empty() and reads.value("hp") == before
+    assert reads.look()["wish"] == {"number": 1, "for": "first"}
+    assert "not the one held" in problem(reads.say(b"H", reads.sender.next(GOOD)))
+
+
+@pytest.mark.parametrize("content", [b"", b"\0", message({}, b""), message({"picture": "1"}, b""), message({"picture": 3}, b"x")], ids=["empty", "cut", "no number", "text", "more"])
+def test_an_r_that_is_wrong_is_refused(content):
+    reads = held_back()
+    assert reads.sender.picture == 3
+    assert [(kind, said["about"]) for kind, said in reads.say(b"R", content)] == [("E", "R")]
+    assert reads.look()["wish"]["for"] == "first" and reads.frames._waiting.empty()
+    assert [kind for kind, _ in reads.say(b"R", reads.sender.repeat())] == ["E"]  # nothing is held or repeated after any refusal
+    assert "not the one held" in problem(reads.say(b"H", reads.sender.next(MISREAD)))
+
+
+@AGAIN
+def test_a_picture_sent_again_keeps_its_letters_and_its_messages_are_not_counted_again(way):
+    reads = Through(browser=True)
+    picture = scene(BASE)
+    for each in ("P", "whole", "part"):
+        reads.show(picture, each)
+    letters, lines = reads.engine._letters, reads.value("gain_lines")[0]
+    assert any(lines)
+    assert reads.say(b"B", json.dumps({"browser": "Google Chrome 159 on Win32"}).encode()) == []
+    assert reads.engine.font_set() != letters
+    for _ in range(3):
+        repeat(reads, picture, way)
+        assert reads.engine._letters == letters and reads.value("gain_lines") == (lines, reads.now, True) and reads.new == []
+    reads.show(picture, "whole")
+    assert reads.engine._letters != letters
+
+
+def test_a_sender_that_gives_every_picture_one_number_gets_its_own_values_late_and_none_wrong():
+    reads = Through()
+    reads.show(GOOD, "P")
+    for exp, value in (("244,923[75.53%]", 244923), ("244,933[75.53%]", 244933)):
+        reads.show(scene(BASE, exp=exp), "whole", again=True)
+        assert reads.value("exp") == (value, reads.now, True)
+    for _ in range(3):
+        reads.show(MISREAD, "whole", again=True)
+        assert reads.value("exp_percent")[0] == 75.53
+    for _ in range(2):
+        reads.show(MISREAD, "whole")
+    assert reads.value("exp_percent")[0] == 95.53
+
+
+def test_without_less_a_full_size_picture_has_no_head(tmp_path):
+    talking = Talking(tmp_path)
+    try:
+        for content in (full_size(png_of(GOOD)), message({"picture": 1}, b"")):
+            assert [kind for kind, _ in talking.say(b"P", content)] == ["E"]
+        assert talking.say(b"P", png_of(GOOD)) == [] and talking.say(b"R") == []
+        assert [kind for kind, _ in talking.say(b"R", message({"picture": 1}, b""))] == ["E"]
+    finally:
+        talking.host._plugins.close()
+
+
+def test_how_long_the_status_bar_is_away_counts_from_the_picture_s_own_time():
+    """Pictures wait for the engine: this one was taken at 1 second and read at 4."""
+    reads = Through()
+    reads.show(GOOD, "P")
+    reads.now += 1
+    reads.hand_over(GOOD, "whole")
+    reads.now += 3
+    reads.read()
+    reads.now += 1.6
+    reads.show(scene(("minimap",)), "whole")  # 5.1 seconds after the picture, 2.1 after it was read
+    assert reads.asked["wish"]["for"] == "P"
 
 
 # --- The engine tells the same (criteria 5 and 8 to 12): the tests of the engine by itself, with every picture sent through the process

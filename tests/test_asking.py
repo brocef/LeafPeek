@@ -468,6 +468,55 @@ def test_after_a_disagreement_only_full_size_pictures_are_asked_for_until_the_pr
         assert (asked.said["scale"], asked.said["places"], asked.wish) == (None, [], None)
 
 
+# --- A check strip that showed the interface at normal size (criterion 7)
+
+def test_a_changed_interface_forgets_that_window_size_alone_and_wishes_a_full_size_picture():
+    asked = Asked()
+    asked.picture(OPEN, SMALL)
+    asked.picture(OPEN)
+    number = asked.said["number"]
+    assert asked.asking.resized(asked.now)
+    asked.look()
+    assert (asked.said["scale"], asked.said["places"], asked.wish["for"]) == (None, [], "P") and asked.asking.named(number) is None
+    asked.picture(LOADING)
+    assert (asked.said["scale"], asked.wish) == (None, None)  # it waits for one that shows a status bar
+    asked.at(60)
+    assert asked.wish is None
+    asked.picture(LOADING, SMALL)
+    assert asked.said["scale"] == 1
+    asked.picture(OPEN)
+    assert asked.said["scale"] == 1
+
+
+def test_the_interface_may_change_again_after_a_full_size_picture_at_normal_size_of_that_window():
+    double, large = read(doubled(scene(BASE)))[1], (2 * SIZE[0], 2 * SIZE[1])
+    normal = read(scene(BASE, size=large))[1]
+    asked = Asked()
+    asked.picture(double, large)
+    for _ in range(3):
+        assert asked.asking.resized(asked.now)
+        asked.picture(normal, large)
+        asked.picture(double, large)
+        assert asked.said["scale"] == 2
+    assert asked.asking.resized(asked.now)
+    asked.picture(OPEN)  # one of another window size settles nothing
+    asked.picture(double, large)
+    assert not asked.asking.resized(asked.now)
+
+
+def test_each_window_size_has_its_own_change():
+    double, large = read(doubled(scene(BASE)))[1], (2 * SIZE[0], 2 * SIZE[1])
+    asked = Asked()
+    asked.picture(double, large)
+    assert asked.asking.resized(asked.now)
+    asked.picture(OPEN)
+    assert asked.asking.resized(asked.now)
+
+
+def test_before_any_picture_no_interface_can_have_changed():
+    assert not Asking().resized(0.0)
+
+
 # --- The engine tells it
 
 def test_an_engine_says_what_it_found_and_what_it_lost_in_each_picture():

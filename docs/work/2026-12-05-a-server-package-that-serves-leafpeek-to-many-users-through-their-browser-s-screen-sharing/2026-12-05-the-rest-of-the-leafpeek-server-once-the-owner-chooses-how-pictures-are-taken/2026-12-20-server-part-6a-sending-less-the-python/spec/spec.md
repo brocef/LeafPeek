@@ -8,7 +8,8 @@ game's interface at its normal size: the halved picture when the interface is dr
 filled everywhere (a **whole**), or zero outside the places the process named (a **part**). A whole goes every 2 seconds, or every 5 while much of the picture changes.
 It needs about 3.4 megabits a second on the owner's kept share, 3.7 in the worst minute, against a target of 5.
 
-The owner decided on 2026-12-22 to send differences from the start. This text was corrected the same day after its second review.
+The owner decided on 2026-12-22 to send differences from the start. This text was corrected the same day after its second review, and once more after the review of the code: every picture has a number
+(section 2), and a changed interface size does not end the saving (section 8).
 
 ## Capability changes
 
@@ -139,12 +140,28 @@ The times are worked out from measured sizes and steps, not from a real upload. 
 `leafpeek host-process --less`. With it the process writes `W` and takes `H`. Without it nothing changes: `H` is an unknown kind and ends the process with code 2 as today, and no `W` is
 written, so an older program never meets a kind it does not know.
 
-### 2. `H`, the one message
+### 2. The messages
 
-Content: 4 bytes (big-endian) with the head's length, the head as JSON, one PNG, and at times the check strip's PNG after it.
+**Every picture of the game has a number**, given by the kit. With `--less`, `P`, `H` and `R` all begin with a head: 4 bytes (big-endian) with its length, then JSON. In each,
+`picture` is that number, a whole number from 0 to 2⁵³ − 1.
+
+- **`P`**: the head `{"picture": n}`, then the PNG. **`R`**: that head alone. Without `--less` both stay as they are: a plain PNG, and nothing.
+- **A new picture from Chrome gets a new number**, also when its pixels are the last one's: two real pictures that are equal do confirm a value. The kit begins with the time in
+  milliseconds and counts up, so that a reloaded page does not go on with an old number.
+- **A picture sent again keeps its number**, whatever it is sent as.
+- **The process compares it with the number of the last picture it handed to the engine.** The same number: the engine gets it as `again`, which confirms nothing (design 7.2). Another: it is new.
+- **A number, and not a mark "again"**, since the kit does not know what arrived. A picture that was lost or refused was never seen, so sent again it must count as new. One that was seen, and whose
+  repeat was refused, must not. By its number the process tells both.
+- **A picture that waited and was dropped** before the engine read it is new to the engine when it is sent again (`PushInput.next`, as for `R`).
+- **A picture sent as a part and again as a whole** is `again` as a whole. A panel that the part did not hold is read and shown. A value of it that already waits for a second reading goes on waiting
+  until the next picture: later than need be by one picture, never wrong.
+- **A kit that numbers wrongly** harms its own player only. The same number for new pictures: the values are still read from the pixels sent, but one that waits is not confirmed. A new number for an old picture: a misread can confirm itself.
+
+**`H`.** Content: 4 bytes (big-endian) with the head's length, the head as JSON, one PNG, and at times the check strip's PNG after it.
 
 | Key | What | Must be |
 |---|---|---|
+| `picture` | the picture's number, as above | a whole number from 0 to 2⁵³ − 1 |
 | `on` | the checksum of the picture this one builds on; `null` for a **first whole**, which is a difference from black and so builds on nothing | `null`, or the checksum of the picture the process holds |
 | `start` | `[down, across]`, where the 2 × 2 blocks begin; `null` when the picture is not halved | `null` with `scale` 1 (section 9), else each 0 or 1. Unless `on` is `null`, that of the held picture |
 | `exact` | `true` when every other pixel was taken, since the picture passes `_scale`; `false` when blocks were averaged, or nothing was halved | `true` only with start `[0, 0]`. Unless `on` is `null`, that of the held picture |
@@ -158,13 +175,13 @@ Content: 4 bytes (big-endian) with the head's length, the head as JSON, one PNG,
 - **It does the work of a count.** A message that was lost, repeated or late leaves another picture than the one named, so the next one is refused. One that changed no pixel can be lost or repeated without harm.
 - **After a `P`** of an interface at normal size, the next `H` builds on that `P`. At double size the kit must begin with a first whole, since a held `P` has no `start`. No rule of its own is needed for either.
 - **Outside the places** a part's pixels are not looked at, so they need no check.
-- The kit sends an `H` for each new picture from Chrome, also when nothing changed, and `R` only when Chrome gives none, as today.
+- The kit sends an `H` for each new picture from Chrome, also when nothing changed, and `R` only when Chrome gives none and nothing is wished.
 
 ### 3. What is refused
 
-A refused message gets one `E` with `about: "H"`, and the process goes on. The checks, in order, the first four before anything is unpacked:
+A refused `H` gets one `E` with `about: "H"`, and the process goes on. The checks, in order, the first four before anything is unpacked:
 
-1. The head: at most 1,000 bytes and within the content, valid JSON, exactly the five keys, whole numbers where numbers stand (`true` and `5.0` are refused).
+1. The head: at most 1,000 bytes and within the content, valid JSON, exactly the six keys, whole numbers where numbers stand (`true` and `5.0` are refused).
 2. No `P` was taken yet, or `scale` (section 9) is `null` for the last `P`'s size.
 3. `on`, `start`, `exact`, `places` or `strip` is not as the table says. This catches one that follows a lost or refused one.
 4. Each PNG: its signature, the size it must have, no side above 1,000,000 (the decoder's limit), 8 bits, three or four channels, not interlaced, at most as many bytes as its raw pixels and 64 KB, and at most 10,000 chunks, the last of them `IEND` with nothing after it. The checksums of `IHDR`, `IDAT` and `IEND` must be right.
@@ -179,7 +196,10 @@ step as noise does. The session service must limit the time that one player's pi
 The head is not read with the host process's `parse`: that module imports the engine, which imports this one. `parse` guards against nesting, which 1,000 bytes cannot make deep enough to matter
 (tested on a thread with a stack of 512 KB), and against `NaN`, which is no whole number.
 
-**After any refusal the process holds nothing**: `R` and every `H` but a first whole get `E` until a `P` or a first whole is taken, and `W` wishes one (section 9). There is no harmless refusal, since the kit counts
+**A `P`** is refused for a wrong head too, and **an `R`** for a wrong head, for anything after it, and when its number is not that of the last picture taken. In that last case a picture was lost on the way, and the
+one before it would be told as read now.
+
+**After any refusal of a `P`, `H` or `R` the process holds nothing**: `R` and every `H` but a first whole get `E` until a `P` or a first whole is taken, and `W` wishes one (section 9). There is no harmless refusal, since the kit counts
 what it sent as taken. A message is taken whole or not at all.
 
 ### 4. The held picture, and what the engine gets
@@ -245,7 +265,12 @@ When it stops, the next comes at most 5 seconds after the last, and from then on
 - **The decision:** it lays the strip on a black picture of the full size and decides as the engine does on a whole picture: `_scale`, then the status bar at normal size, then `_doubled`. A status bar counts only if all the pixels that `_spread` measures around it lie in
   the strip, which begin 16 rows above its badge.
 - **Agreement:** the same pixels, start and `exact`. It proves that halving, differences and order gave the true pixels in that part of that picture, and nothing about the rest.
-- **Disagreement:** other pixels, or a decision for another start, another `exact` or a normal size. The kept `scale` becomes `null` until the process ends, so only `P` is sent; `W` wishes one; the operator's log gets one warning.
+- **Another size of the interface:** the same pixels, and a decision for normal size. The player changed it in a window that kept its size, and the kit halved as it was told. The `H` is refused; the kept `scale` of this
+  window size is forgotten (`null`), and `W` wishes a `P`, which tells the new size. The saving goes on.
+- **What stops an endless circle:** a second such strip at the same window size is a disagreement, unless in between a `P` showed the normal size or a strip agreed. So a kit whose `P`s show a doubled interface and whose
+  strips do not is asked for two `P`s in all. A `P` from before the first such strip that is read after it does not bring the old `scale` back.
+- **The way back**, from normal to double size, has no strip: the status bar is not found in unhalved pictures of a doubled interface, and a `P` is wished after 5 seconds (section 9).
+- **Disagreement:** other pixels, or a decision for another start or another `exact`. The kept `scale` becomes `null` until the process ends, so only `P` is sent; `W` wishes one; the operator's log gets one warning.
   The `H` itself is refused with an `E`, so that no picture known to be wrong is read (decided while building).
 - **Undecided:** no status bar counts in the strip. Only the pixels were compared, and nothing follows; the next strip comes at its time. So it is on a loading screen, and always with a black bar of more than 64 rows below a doubled interface, which is supported (`docs/design.md:702`).
 
@@ -257,25 +282,25 @@ JSON, written when anything in it but `number` changes, at most 10 times a secon
 |---|---|
 | `number` | 1 for the first a process writes, which it does before any picture; then 1 more each time |
 | `full` | the last `P`'s size, or `null` before the first |
-| `scale` | 2: halve. 1: send the picture unhalved. It is what the last `P` *of this size that showed a status bar* said. `null`: send only `P`, since there was none yet, or after a disagreement |
+| `scale` | 2: halve. 1: send the picture unhalved. It is what the last `P` *of this size that showed a status bar* said. `null`: send only `P`, since there was none yet, after a disagreement, or since a strip showed another size of the interface |
 | `bar` | with scale 2, `[top, left]` of the status bar in the halved picture, as `_spread` takes it, where it was last found. Else `null` |
 | `places` | a list of `[left, top, width, height]`, in the pixels of the picture that an `H` holds; empty while `scale` is `null` |
 | `wish` | `{"number": n, "for": "P" \| "first" \| "whole"}`: wanted now, once for each new `number`; `null` when nothing is wished |
 | `every`, `at_most`, `under`, `strip_every` | 2 and 5 seconds, 0.4, 30 seconds |
 
 **When a wish rises:**
-- `first`: after a refused `H`; but `P` when `scale` is `null`;
+- `first`: after a refused `H` or `R`; but `P` when `scale` is `null`;
 - `whole`: when a named panel was lost, and while no status bar is found: at most once in 2 seconds;
-- `P`: after a refused `P` and after a disagreement; and when a whole shows no status bar 5 seconds or more after the last picture that showed one, then after 10, 20, 40 and every 60 seconds more while that lasts.
+- `P`: after a refused `P`, after a disagreement and after a strip that showed another size of the interface; and when a whole shows no status bar 5 seconds or more after the last picture that showed one, then after 10, 20, 40 and every 60 seconds more while that lasts.
 
 **One rule for how long it lasts.** A wish stands until it is met: `P` by a taken `P`, `first` by a taken `P` or first whole, `whole` by any of these or a whole. Then `wish` is `null`. While it stands it gets a new number every 10 seconds, whatever was refused or lost on the way. Nothing else repeats
 it, however many messages are refused meanwhile. A stronger wish (`P`, then `first`, then `whole`) takes the place of a weaker one, never the other way.
 
-**One rule for who is told.** Nobody tells the page that a picture was lost or refused. The process finds out by the next `H`'s checksum, or by the wish that is not met, and says so in `W`.
+**One rule for who is told.** Nobody tells the page that a picture was lost or refused. The process finds out by the next `H`'s checksum, by the number of the next `R`, or by the wish that is not met, and says so in `W`.
 
 ### 10. `R`, checking, new shares
 
-- **`R`** repeats the last observation, marked `again`: the same pixels, start and places. What it repeats is kept in one place and emptied by a refusal, as part 1 built it (`process.py:170`, `206`).
+- **`R`** repeats the last observation, marked `again`, when it names that picture's number: the same pixels, start and places. What it repeats is kept in one place and emptied by a refusal, as part 1 built it (`process.py:170`, `206`).
 - **`--checking`** changes nothing here: pictures are read and `W` is written before Start as after it.
 - **A new share begins with a `P`**, as part 1 says. So does another window size.
 - **A new process** knows nothing: its first `W` has number 1, and wishes are counted from 1 again. A kit that gets a `W` whose number is not above the last one's forgets what it holds, that `W` and its wish, and begins with a `P`.
@@ -293,7 +318,8 @@ it, however many messages are refused meanwhile. A stronger wish (`P`, then `fir
 - keeps one picture, what it last sent, in interface pixels, and adds to it exactly what it sends: a part changes it only inside the places. Its checksum (section 2) is the next `on`;
 - sends a first whole when `start`, `exact` or `scale` is another than the last, and when `W` wishes `first`; a `P` for a new share, another size, or a wish for `P`;
 - follows the newest `W` whose `full` is its own picture's size, and sends only `P` while there is none or its `scale` is `null`;
-- meets each new wish once, from its last picture when Chrome gives no new one. A new number for the same wish that comes while the kit is still sending what meets it counts as met too;
+- gives each picture from Chrome a number, and sends it with every message about that picture (section 2);
+- meets each new wish once, from its last picture, under its old number, when Chrome gives no new one. A new number for the same wish that comes while the kit is still sending what meets it counts as met too;
 - starts no picture before the last was sent, and draws the difference with every pixel opaque: a canvas changes the colours of others.
 
 **How the kit halves** (only with `scale` 2, for each picture), with `width` and `height` of the full picture and all divisions rounded down
@@ -304,6 +330,7 @@ it, however many messages are refused meanwhile. A stronger wish (`P`, then `fir
 3. **`bar` is never `null` with `scale` 2**, since both come from a found status bar; it stays while a loading screen shows none. So no start has to be chosen without it.
 
 **The session service**
+- passes each picture's number on as the page gave it, also for an `R`, and makes the heads of `P` and `R` if the page does not;
 - needs no slot for each area. It passes every `H` on, in order, and drops or replaces none that it took. At most 4 wait; while they do, it stops reading that page's pictures, and the kit slows down;
 - may let a `P` replace all pictures that wait;
 - when it refuses a picture itself, need not tell the page (section 9);
@@ -337,7 +364,7 @@ Each is a Python test with generated pictures unless it says otherwise.
 
 **Messages** (the parent's 38)
 
-1. Each refusal of section 3 is caused, among them: a head of 1,001 bytes, a head length beyond the content, broken JSON, a key too many and too few, `true`, `5.0`, `-1` and 2³² as numbers; before any `P`; after a `P` without a status bar; another `start` or
+1. Each refusal of section 3 is caused, among them: a head of 1,001 bytes, a head length beyond the content, broken JSON, a key too many and too few, a wrong `picture`, `true`, `5.0`, `-1` and 2³² as numbers; before any `P`; after a `P` without a status bar; another `start` or
    `exact` with an `on`; a start of 2; `exact` with `[1, 0]`; a first whole with `places`; `places` never written, 9 numbers old, and of another size or scale; a strip in a part, and one longer than the content. Each gets one `E`, the view stays, and the next
    first whole is read. **By the checksum alone** these are refused too: an `H` sent twice that changes a pixel; one after an `H` that was left out; one that builds on a first whole *b* when the process took only first whole *a* of the same size, start and `exact`; the same with two `P`s of one size at
    normal size.
@@ -345,13 +372,19 @@ Each is a Python test with generated pictures unless it says otherwise.
    at most the needed bytes and one more unpacked. A PNG with a 7 MB text chunk is refused for its length; one with a text chunk of 50 KB and a colour profile is taken, and the decoder gets only `IHDR`, `IDAT` and `IEND`. A wrong filter byte, a wrong checksum of `IHDR`, `IDAT` or `IEND` and a side of 1,000,001 are refused before the decoder too, and randomly damaged PNGs write nothing in the log.
 3. After a refusal, `R` and every `H` but a first whole get `E`. `W` wishes `first` with one new number, however many follow and also when a first whole is refused, and with another new number each 10 seconds until a first whole or a `P` is taken; then `wish` is `null`. The same for `P` and `whole`, with the clock moved by the test.
 4. `R` after a whole and after a part gives the engine the same pixels, start and places, marked `again`; a value held for a second reading is not confirmed by five `R`.
+   - **Nor by the same picture sent again** as a `P`, a first whole, a whole or a part, at both sizes; the next picture, with equal pixels, does confirm it. Its letters stay those it was read with, and no message in it is counted again.
+   - A picture that was lost, refused or dropped before it was read counts as new when it is sent again. One that was seen does not, also when a repeat of it was refused before.
+   - A part sent again as a whole shows the panels it did not hold. `R` after a picture sent again repeats that one.
+   - An `R` with another number than the last picture taken gets `E`, changes no value and no `read_at`, and `first` is wished.
 5. After an `H` the view's `picture` is the full size, and no `game_window_found` comes.
 
 **Halving** (the parent's 39, Python)
 
 6. For pictures made as Chrome and as Windows Chrome send them (`tests/chrome_like.py`) at all four starts, for exact doubles over a map, with odd sides, and at normal size: the readings, every `ReadArea` field, `Frame.start` and `interface()`'s pixels from an `H` are those of the full-size picture.
 7. **The strip.**
-   - One that shows another start, another `exact`, a normal size, or other pixels than the held ones gets an `E`, is not read, turns `scale` to `null`, wishes a `P` and logs one warning; the `P` is read as today and a later `H` gets `E`.
+   - One that shows another start, another `exact`, or other pixels than the held ones gets an `E`, is not read, turns `scale` to `null`, wishes a `P` and logs one warning; the `P` is read as today and a later `H` gets `E`.
+   - One with the right pixels that shows a normal size gets an `E` and is not read; `scale` is `null`, a `P` is wished, nothing is logged. After a `P` at normal size `H` are taken unhalved, and back at double size, after its `P`, halved again. The second in a row at one window
+     size, with no `P` at normal size and no agreeing strip between, is a disagreement. An older `P` read after it changes nothing.
    - A right strip changes nothing: at every start, with an even and an odd width, and above a black bar of 0 and of 64 rows.
    - One without a status bar changes nothing either, whether the held picture has one or not: a loading screen, and a doubled interface above a black bar of 100 and of 160 rows, which goes on being read from `H`. With one other pixel in it, it is a disagreement.
 

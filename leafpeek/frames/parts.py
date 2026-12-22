@@ -25,6 +25,7 @@ LONGEST_SIDE = 1_000_000  # pixels; the decoder takes no more
 ROOM = 64 * 1024  # bytes a PNG may have beyond those of its raw pixels
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 FILTERS = bytes(range(5))  # how a row of a PNG can say that it was written: its first byte
+LARGEST_NUMBER = 2 ** 53 - 1  # of a picture; the largest whole number that JavaScript holds exactly
 CHANNELS = {2: 3, 6: 4}  # by a PNG's kind of colour: red, green and blue, without and with how opaque a pixel is
 
 Place = tuple[int, int, int, int]  # left, top, width and height, in pixels of the picture with the interface at its normal size
@@ -47,10 +48,34 @@ def _whole_number(value: Any, least: int, most: float = float("inf")) -> bool:
     return type(value) is int and least <= value <= most  # not true, which Python counts as 1, and not 5.0
 
 
+def _read_head(content: bytes, keys: tuple[str, ...]) -> tuple[list[Any], bytes]:
+    """What a message's head says under these keys, which must be all it has, and the rest of the message. The head is 4 bytes with its length,
+    then JSON. The first key is always `picture`: the number its sender gave the picture of the game, the same when that picture is sent again."""
+    end = 4 + int.from_bytes(content[:4], "big")
+    if not 4 < end <= min(len(content), 4 + LONGEST_HEAD):
+        raise Refused(f"its head must have 1 to {LONGEST_HEAD} bytes, within the message")
+    try:
+        found = json.loads(content[4:end])
+    except (ValueError, RecursionError):
+        raise Refused("its head is not JSON that can be read") from None
+    if not isinstance(found, dict) or found.keys() != set(keys):
+        raise Refused(f"its head must have exactly these keys: {', '.join(keys)}")
+    if not _whole_number(found["picture"], 0, LARGEST_NUMBER):
+        raise Refused(f"its `picture` must be a whole number from 0 to {LARGEST_NUMBER}")
+    return [found[key] for key in keys], content[end:]
+
+
+def numbered(content: bytes) -> tuple[int, bytes]:
+    """The number of the picture that a full-size picture's message shows, or that one without a picture means, and what follows its head."""
+    (picture,), rest = _read_head(content, ("picture",))
+    return picture, rest
+
+
 @dataclass(frozen=True)
 class Head:
-    """What a message says of its picture."""
+    """What a message with a difference says of its picture."""
 
+    picture: int  # the number its sender gave the picture of the game
     on: int | None  # the checksum of the picture it builds on; None for a first whole, which builds on nothing
     start: tuple[int, int] | None  # as in `Parts`
     exact: bool
@@ -59,17 +84,8 @@ class Head:
 
     @classmethod
     def read(cls, content: bytes) -> tuple[Head, bytes, bytes]:
-        """The head of a message, its PNG and its check strip's (empty for none). The head is 4 bytes with its length, then JSON."""
-        end = 4 + int.from_bytes(content[:4], "big")
-        if not 4 < end <= min(len(content), 4 + LONGEST_HEAD):
-            raise Refused(f"its head must have 1 to {LONGEST_HEAD} bytes, within the message")
-        try:
-            found = json.loads(content[4:end])
-        except (ValueError, RecursionError):
-            raise Refused("its head is not JSON that can be read") from None
-        if not isinstance(found, dict) or found.keys() != cls.__dataclass_fields__.keys():
-            raise Refused(f"its head must have exactly these keys: {', '.join(cls.__dataclass_fields__)}")
-        on, start, exact, places, strip = (found[key] for key in cls.__dataclass_fields__)
+        """The head of a message, its PNG and its check strip's (empty for none)."""
+        (picture, on, start, exact, places, strip), rest = _read_head(content, tuple(cls.__dataclass_fields__))
         if on is not None and not _whole_number(on, 0, 2 ** 32 - 1):
             raise Refused("its `on` must be a checksum or null")
         if start is not None and not (isinstance(start, list) and len(start) == 2 and all(_whole_number(one, 0, 1) for one in start)):
@@ -78,10 +94,10 @@ class Head:
             raise Refused("its `exact` must be true or false, and true only with the start [0, 0]")
         if places is not None and (on is None or not _whole_number(places, 1)):
             raise Refused("its `places` must be the number they were asked for with, or null, and null in a first whole")
-        if not _whole_number(strip, 0, len(content) - end) or strip and (places is not None or start is None):
+        if not _whole_number(strip, 0, len(rest)) or strip and (places is not None or start is None):
             raise Refused("its `strip` must be a number of bytes within the message, and 0 in a part and at normal size")
-        cut = len(content) - strip
-        return cls(on, None if start is None else (start[0], start[1]), exact, places, strip), content[end:cut], content[cut:]
+        cut = len(rest) - strip
+        return cls(picture, on, None if start is None else (start[0], start[1]), exact, places, strip), rest[:cut], rest[cut:]
 
 
 def checksum(pixels: np.ndarray) -> int:

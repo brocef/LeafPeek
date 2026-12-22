@@ -261,8 +261,8 @@ It opens no port. It talks only through its standard input and output, in messag
 
 | Kind | Way | Content |
 |---|---|---|
-| `P` | in | a PNG picture of the game's window at full size |
-| `R` | in | nothing: the last picture again, since the game's window did not change |
+| `P` | in | a PNG picture of the game's window at full size; with `--less`, after a head ("Sending less", below) |
+| `R` | in | nothing: the last picture again, since the game's window did not change; with `--less`, a head |
 | `M` | in | a display message as JSON, as `send()` takes it, `setting` included (one for a `local` setting is answered with `E`) |
 | `M` | in | `{"ask": n, "message": …}`: the same, to be answered with `D` |
 | `S` | in | `{"ask": n}`: Start, once, for a process started with `--checking` |
@@ -292,6 +292,9 @@ answer, in the order they were sent; views and problems with pictures come in be
 Send `R` when a second passes in which the game's window did not change. The values stay current, and nothing is counted twice or
 confirmed by it. Without a picture or an `R` for 3 seconds, the view says that no pictures arrive.
 
+With `--less` this is a little different: `R` names its picture, and a picture can be sent again as a `P` or an `H` too ("The number of a
+picture", below).
+
 `R` repeats the last `P` (with `--less`, the last `P` or `H`). It gets `E` before the first one, and after one that was refused, until the next is taken: send a whole
 picture then. Begin each new share with a `P`, since the process cannot know that a share is new.
 
@@ -311,10 +314,27 @@ that passes `--less`.
    (all of the picture) or a **part** (only the places `W` named, and zero elsewhere).
 4. The values from an `H` are those a full-size picture of the same moment gives. A panel that a part does not name keeps its last values.
 
-Pictures that go as `P` are always taken, so a sender that cannot follow this for a moment can send one.
+A new picture that goes as a `P` can always be taken, so a sender that cannot follow this for a moment can send one.
 
 **Words used here.** *Interface pixels* are the pixels of the picture with the game's interface at its normal size. When the interface is drawn
 at double size (`scale` 2), each is one 2 × 2 block of the full-size picture; else (`scale` 1) they are the picture's own.
+
+#### The number of a picture
+
+**Every `P`, `H` and `R` begins with a head:** 4 bytes with its length (big-endian), then so many bytes of JSON (at most 1,000). In each of them
+`picture` is the number you gave the picture of the game.
+
+- **`P`**: the head `{"picture": 1766430000001}`, then the PNG. **`R`**: such a head and nothing after it. The head of an `H` has more keys (below).
+- **A new picture gets a new number**, also when it looks just like the last one. Any whole number from 0 to 2^53 − 1 will do. Begin with the time in
+  milliseconds and count up, so that a page that was loaded anew does not go on with the last number of the old one.
+- **The same picture keeps its number**, however it is sent again: as a `P`, a first whole, a whole or a part, to meet a wish or after a loss.
+
+**Why it matters.** A value that looks wrong is believed only when a second picture shows it too. If the same picture came again under a new
+number, one misread value would confirm itself. The process compares the number with that of the last picture it *took*. So you need not
+know whether a picture arrived: when it was lost, its number is new to the process, and it counts as new.
+
+**An `R` for another picture than the last one taken is refused**, and a first whole is wished. That picture was lost, and repeating the one
+before it would show old values as current.
 
 #### What the process asks for: `W`
 
@@ -336,39 +356,45 @@ at double size (`scale` 2), each is one 2 × 2 block of the full-size picture; e
 | `strip_every` | how many seconds lie at least between two check strips (below): 30 |
 
 - **Follow the newest `W` whose `full` is your picture's size.** Send only `P` while there is none, or its `scale` is `null`.
-- **A wish that is not met gets a new number every 10 seconds.** Meet each number once, from your last picture when there is no new one.
+- **A wish that is not met gets a new number every 10 seconds.** Meet each number once. When there is no new picture, send your last one again, under
+  its old number. A new number for the same wish that comes while you are still sending what meets it counts as met too.
+- **Make each picture from one `W`.** A part's places and its `places` number must come from the same one. When `places` is empty, a part holds nothing: send
+  it all the same, all zero.
 - **A `W` whose number is not above the last one's comes from a new process.** Forget what you hold and the old wishes, and begin with a `P`.
 
 #### What is sent: `H`
 
-The content is 4 bytes with the length of the head (big-endian), the head as JSON (at most 1,000 bytes), one PNG, and at times a second PNG, the
-check strip. The head has exactly these keys:
+The content is the head, one PNG, and at times a second PNG, the check strip. The head has exactly these keys:
 
 | Key | What |
 |---|---|
+| `picture` | the number of the picture (above) |
 | `on` | the checksum of the picture this one builds on; `null` for a **first whole**, which is a difference from black and builds on nothing |
 | `start` | with `scale` 2, `[down, across]`, each 0 or 1: the row and column where the 2 × 2 blocks begin. With `scale` 1, `null` |
 | `exact` | `true` when each block gave its upper left pixel, `false` when it was averaged or nothing was halved |
 | `places` | for a part, the `number` of the `W` whose places it holds, one of the last 8; `null` for a whole |
-| `strip` | how many bytes at the end are the check strip's PNG, 0 for none |
+| `strip` | how many bytes at the end are the check strip's PNG, 0 for none. Always 0 in a part and with `scale` 1: such an `H` with a strip is refused |
 
 - **The difference** is, for each value of each pixel, new less old, modulo 256: 5 after 250 is 11.
-- **What you hold** is what you last sent, not what the screen showed. After a whole that is the new picture. After a part it changes only inside
+- **What you hold** is what you last sent, not what the screen showed, and also when it was lost or refused. After a whole that is the new picture. After a part it changes only inside
   the places. A `P` is held too, but at `scale` 2 begin with a first whole after it.
 - **The checksum** is the CRC-32 that PNG and zlib use, over the picture you hold *before* the new difference: row by row, each pixel as blue, green,
   red, with nothing between and without opacity. For the two pixels (blue 10, green 20, red 30) and (40, 50, 60) it is 3250498693.
 - **The PNG** has 8 bits a channel, three or four channels, and is not interlaced. Its size is the full picture's; at `scale` 2,
-  `(width − across) ÷ 2` by `(height − down) ÷ 2`, rounded down. Draw every pixel opaque: a browser's canvas changes the colours of others.
+  `(width − across) ÷ 2` by `(height − down) ÷ 2`, rounded down. It has at most 10,000 chunks and at most 64 KB (65,536 bytes) more than its raw
+  pixels (width × height × channels), and nothing after its end. The check strip's PNG has the same limits, for its own size. Draw every pixel opaque: a browser's canvas changes the colours of others.
 - **Send a first whole** when `start`, `exact` or `scale` is another than in your last `H`, and when it is wished. **Send a `P`** for a new share,
   another window size, or when it is wished.
-- **Send an `H` for each new picture**, also when nothing in it changed: that confirms the values. Use `R` only when there is no new picture.
+- **Send an `H` for each new picture**, also when nothing in it changed: that confirms the values. Use `R` only when there is no new picture
+  and no wish to meet.
+- **A `P`** has at most 16,000,000 pixels.
 
 An example, the heads of a session after its `P`: a first whole with a check strip, a part, and a whole.
 
 ```json
-{"on": null, "start": [0, 0], "exact": true, "places": null, "strip": 42603}
-{"on": 702119355, "start": [0, 0], "exact": true, "places": 2, "strip": 0}
-{"on": 2695451504, "start": [0, 0], "exact": true, "places": null, "strip": 0}
+{"picture": 1766430000002, "on": null, "start": [0, 0], "exact": true, "places": null, "strip": 42603}
+{"picture": 1766430000003, "on": 702119355, "start": [0, 0], "exact": true, "places": 2, "strip": 0}
+{"picture": 1766430000004, "on": 2695451504, "start": [0, 0], "exact": true, "places": null, "strip": 0}
 ```
 
 #### When a whole goes
@@ -378,6 +404,8 @@ The sender decides, by the share of interface pixels whose blue, green or red di
 - less than `every` seconds since the last whole, and no `whole` wished: a part;
 - after `every` seconds, or when a `whole` is wished: a whole if a smaller share than `under` changed, else a part;
 - after `at_most` seconds: a whole.
+
+A `P` and a first whole count as wholes here.
 
 A wish for `first` or `P` is met at once, whatever changed.
 
@@ -399,13 +427,18 @@ With `scale` 2, for each picture. All divisions are rounded down.
 
 **The check strip** shows the process that this was done right. It is a PNG of the true full-size pixels: the lowest 128 rows, and 1,584 columns from
 `(width − 1,584) ÷ 2`; all rows or columns when there are fewer. Send it with the first whole that follows a `P`, then with the next whole
-`strip_every` seconds or more after the last. When it does not fit, `scale` becomes `null` until the process ends, and only `P` is taken from then on.
+`strip_every` seconds or more after the last. Send none with `scale` 1. When it does not fit, the `H` is refused, `W`'s `scale` becomes `null`, and a `P` is wished:
+
+- **The player set the interface to normal size**, in a window that kept its own. The pixels fit, and only the size is another. The next `P` tells
+  the new size, and `scale` is 1.
+- **You halved otherwise than the process does:** other pixels, another `start` or another `exact`. Then `scale` stays `null` until the process ends, and only `P`
+  is taken. So it is too when a `P` shows a doubled interface and the next strip that shows one at all shows a normal one, twice in a row.
 
 #### When something is lost or refused
 
 - **Each `H` names the picture it builds on.** So after one was lost, repeated or came in the wrong order, the next is refused with an `E`. (One
   that changed no pixel can be lost or repeated without harm.)
-- **After any refused `P` or `H` the process holds nothing.** Every `H` but a first whole, and every `R`, is refused until a first whole or a `P` is
+- **After any refused `P`, `H` or `R` the process holds nothing.** Every `H` but a first whole, and every `R`, is refused until a first whole or a `P` is
   taken. `W` wishes the one it needs.
 - **Nobody has to tell the sender of an `E`**: the wish does. The view keeps its last values meanwhile.
 - **On a loading screen** no status bar is found. A `whole` is wished every 2 seconds, and a `P` after 5 seconds, then 10, 20, 40 and
@@ -415,6 +448,8 @@ With `scale` 2, for each picture. All divisions are rounded down.
 #### For the program between the sender and the process
 
 - **Pass every `H` on, in order, and drop none.** When too many wait, stop reading from the sender instead. A `P` may take the place of all that wait.
+- **Pass the number of each picture on** as the sender gave it, for an `R` too. When you refuse a picture yourself, you need not tell the sender: the next `H` or `R`
+  does not fit, and `W` wishes what is needed.
 - **Pass every `W` on, in order**, and give the newest to a page that joins later.
 - **Limit what one player can send**: the bytes of an `H` to those of the raw pixels it may hold, how many come in a second, and the time
   their pictures take. A PNG made for it can keep a process busy for seconds.

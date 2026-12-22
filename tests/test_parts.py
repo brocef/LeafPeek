@@ -13,7 +13,7 @@ import pytest
 
 from leafpeek.engine.analysis import _halved, _scale
 from leafpeek.frames import parts
-from leafpeek.frames.parts import Head, Held, Parts, Refused, checksum, pixels_of
+from leafpeek.frames.parts import Head, Held, Parts, Refused, checksum, numbered, pixels_of
 from parts_pictures import only, rebuilt
 from parts_sender import SIGNATURE, Sender, chunk, halve, header, message, png_of
 
@@ -110,7 +110,7 @@ def test_the_checksum_is_that_of_the_blue_green_red_bytes_row_by_row():
 
 # --- The head
 
-GOOD = {"on": None, "start": [0, 0], "exact": False, "places": None, "strip": 0}
+GOOD = {"picture": 1, "on": None, "start": [0, 0], "exact": False, "places": None, "strip": 0}
 
 
 def without(key):
@@ -124,6 +124,7 @@ HEADS = {
     "nested": message(b"[" * 1000, b""), "objects nested": message(b'{"a":' * 200, b""), "a number of 990 digits": message(b"9" * 990, b""),
     "a list": message(b"[]", b""), "a number": message(b"5", b""), "null": message(b"null", b""),
     **{f"no {key}": message(without(key), b"") for key in GOOD}, "a key too many": message(GOOD | {"more": 1}, b""),
+    **{f"picture is {value}": message(GOOD | {"picture": value}, b"") for value in (True, 5.0, -1, 2 ** 53, None, "5", [5])},
     **{f"on is {value}": message(GOOD | {"on": value}, b"") for value in (True, 5.0, -1, 2 ** 32, "5", [5])},
     **{f"places is {value}": message(GOOD | {"places": value}, b"") for value in (True, 5.0, -1, 0, "5", [5])},
     **{f"strip is {value}": message(GOOD | {"strip": value}, b"") for value in (True, 5.0, -1, None, "5")},
@@ -151,9 +152,21 @@ def test_a_wrong_head_is_refused(content):
 
 def test_a_right_head_is_read_and_its_strip_cut_off():
     png = png_of(noise(2))
-    assert Head.read(message(GOOD, png)) == (Head(None, (0, 0), False, None, 0), png, b"")
-    assert Head.read(message(GOOD | {"on": 2 ** 32 - 1, "start": [1, 1], "strip": 4}, png, b"1234")) == (Head(2 ** 32 - 1, (1, 1), False, None, 4), png, b"1234")
+    assert Head.read(message(GOOD, png)) == (Head(1, None, (0, 0), False, None, 0), png, b"")
+    assert Head.read(message(GOOD | {"picture": 2 ** 53 - 1, "on": 2 ** 32 - 1, "start": [1, 1], "strip": 4}, png, b"1234")) == (Head(2 ** 53 - 1, 2 ** 32 - 1, (1, 1), False, None, 4), png, b"1234")
     assert Head.read(message(json.dumps(GOOD).encode().ljust(1000), png))[0].start == (0, 0)
+
+
+@pytest.mark.parametrize("content", [b"", b"\0\0\0", png_of(noise(2)), message({}, b""), message({"picture": 1, "on": None}, b""), message(b"[1]", b""),
+                                     message(b'{"picture": 1}'.ljust(1001), b""), *(message({"picture": n}, b"") for n in (True, 5.0, -1, 2 ** 53, None, "1"))])
+def test_a_wrong_head_of_a_full_size_picture_is_refused(content):
+    with pytest.raises(Refused, match="head|picture"):
+        numbered(content)
+
+
+def test_the_number_of_a_full_size_picture_is_read_and_its_head_cut_off():
+    for number in (0, 2 ** 53 - 1):
+        assert numbered(message({"picture": number}, b"rest")) == (number, b"rest")
 
 
 def test_a_nested_head_is_refused_on_a_thread_with_a_small_stack():

@@ -36,8 +36,13 @@ def png_of(pixels: np.ndarray, alpha: bool = False) -> bytes:
     return cv2.imencode(".png", pixels)[1].tobytes()
 
 
+def full_size(png: bytes, picture: int = 1) -> bytes:
+    """The content of a `P` for a process that was started with `--less`."""
+    return message({"picture": picture}, png)
+
+
 def message(head: Mapping | bytes, png: bytes, strip: bytes = b"") -> bytes:
-    """The content of an `H`."""
+    """The content of an `H`, or of another message with a head."""
     head = head if isinstance(head, bytes) else json.dumps(head).encode()
     return struct.pack(">I", len(head)) + head + png + strip
 
@@ -61,20 +66,33 @@ def strip_of(full: np.ndarray) -> np.ndarray:
 
 
 class Sender:
-    """Holds what it last sent, and makes the next message from the next picture (at its interface's size)."""
+    """Holds what it last sent, and makes the next message from the next picture (at its interface's size). `again`: it is the picture of the last
+    message once more, so its number stays the same."""
 
     def __init__(self, held: np.ndarray | None = None, start: tuple[int, int] | None = None, exact: bool = False, alpha: bool = False) -> None:
         self.held, self.start, self.exact, self.alpha = held, start, exact, alpha
+        self.picture = 0  # the number of the picture in the last message
+
+    def full(self, pixels: np.ndarray, again: bool = False) -> bytes:
+        """A `P`."""
+        self.held, self.start, self.exact = pixels, None, False
+        self.picture += not again
+        return full_size(png_of(pixels), self.picture)
+
+    def repeat(self) -> bytes:
+        """An `R`."""
+        return message({"picture": self.picture}, b"")
 
     def head(self, on: int | None, places: int | None = None, strip: int = 0) -> dict:
-        return {"on": on, "start": None if self.start is None else list(self.start), "exact": self.exact, "places": places, "strip": strip}
+        return {"picture": self.picture, "on": on, "start": None if self.start is None else list(self.start), "exact": self.exact, "places": places, "strip": strip}
 
-    def first(self, pixels: np.ndarray, strip: bytes = b"") -> bytes:
+    def first(self, pixels: np.ndarray, strip: bytes = b"", again: bool = False) -> bytes:
         """A first whole: it builds on nothing."""
         self.held = pixels
+        self.picture += not again
         return message(self.head(None, strip=len(strip)), png_of(pixels, self.alpha), strip)
 
-    def next(self, pixels: np.ndarray, places: Mapping | None = None, number: int = 1, strip: bytes = b"") -> bytes:
+    def next(self, pixels: np.ndarray, places: Mapping | None = None, number: int = 1, strip: bytes = b"", again: bool = False) -> bytes:
         """A whole, or with `places` a part: the difference, zero outside them, and what is held changes only there."""
         on = zlib.crc32(self.held.tobytes())
         difference = pixels - self.held  # modulo 256
@@ -84,6 +102,7 @@ class Sender:
                 inside[top:top + height, left:left + width] = True
             difference[~inside] = 0
         self.held = self.held + difference
+        self.picture += not again
         return message(self.head(on, None if places is None else number, len(strip)), png_of(difference, self.alpha), strip)
 
 

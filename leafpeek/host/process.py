@@ -4,7 +4,8 @@ Every message, both ways, is 4 bytes with the length of the rest (big-endian), 1
 as JSON (or one with an `ask` number, to be answered), `S` Start, which ends the checking (`--checking`), `G` a request for a plugin's page,
 `B` what the share page says about the player's browser. Out: `V` the view as JSON, `G` a page, `D` the
 answer to a message with an `ask`, `E` a problem and the kind it is about. With `--less` also, in: `H` what changed in the picture since
-the last one (leafpeek.frames.parts), and out: `W` what it asks for (leafpeek.engine.asking). It opens no port.
+the last one (leafpeek.frames.parts), and out: `W` what it asks for (leafpeek.engine.asking); `P` and `R` then begin with a head that
+holds the number of their picture. It opens no port.
 
 It stops, giving its plugins their time to save, when its input closes or when asked to stop (SIGINT or SIGTERM on POSIX; Ctrl+C
 or Ctrl+Break on Windows, where a program started in a console process group of its own is sent Ctrl+Break), and by itself
@@ -31,7 +32,7 @@ from typing import Any, BinaryIO
 import numpy as np
 
 from leafpeek import look, platform
-from leafpeek.engine.asking import AGREES, UNDECIDED, Asking, check_strip, strip_place
+from leafpeek.engine.asking import AGREES, NORMAL_SIZE, UNDECIDED, Asking, check_strip, strip_place
 from leafpeek.engine.inputs import PushInput, system_of
 from leafpeek.frames import parts
 from leafpeek.host import early, logs
@@ -175,6 +176,7 @@ class Process:
         self._stopping = threading.Event()  # nothing more is handled; errors met after this are dropped
         # The last `P` or `H`, if it was taken: its pixels, and how an `H`'s were made. It is what `R` repeats.
         self._last: tuple[np.ndarray, parts.Parts | None] | None = None
+        self._picture: int | None = None  # with `--less`, the number of the last picture the engine was given, by its sender
         self.reader_gone = False
         self.signalled = False
         self.code = 0  # 2 when what came in is broken or an answer could not be written
@@ -204,7 +206,9 @@ class Process:
             self._last = None  # when this one is refused, an older picture is not the one its sender would mean by "again"
             try:
                 self._full_picture(content)
-            except ValueError as error:
+            except (ValueError, parts.Refused) as error:
+                if self.asking is not None:
+                    self.asking.refused("P", self.frames.now())
                 self._refuse(kind, error)
         elif kind == b"H" and self.asking is not None:
             self._last = None
@@ -213,6 +217,14 @@ class Process:
             except parts.Refused as error:
                 self._held.empty()  # also when it was the head that was wrong
                 self.asking.refused("H", self.frames.now())
+                self._refuse(kind, error)
+        elif kind == b"R" and self.asking is not None:
+            try:
+                self._again(content)
+            except parts.Refused as error:
+                self._last = None
+                self._held.empty()
+                self.asking.refused("R", self.frames.now())
                 self._refuse(kind, error)
         elif kind == b"R":
             if content or self._last is None:
@@ -257,15 +269,22 @@ class Process:
             self._last = self.frames.submit(content), None
             return
         self._held.empty()
+        number, png = parts.numbered(content)
         with self.asking.still():
-            try:
-                pixels = self.frames.submit(content)
-            except ValueError:
-                self.asking.refused("P", self.frames.now())
-                raise
+            pixels = self.frames.submit(png, again=number == self._picture)
             self.asking.taken("P", (pixels.shape[1], pixels.shape[0]))
         self._held.full(pixels)
-        self._last = pixels, None
+        self._last, self._picture = (pixels, None), number
+
+    def _again(self, content: bytes) -> None:
+        """The picture taken last, once more, for a sender that names it. One that means another picture sent it, and it was lost on the way:
+        repeating the last one would then show old values as read now."""
+        number, rest = parts.numbered(content)
+        if rest:
+            raise parts.Refused("nothing may follow its head")
+        if self._last is None or number != self._picture:
+            raise parts.Refused("it is not about the last picture taken" if self._last else "there is no picture to repeat: none was sent, or the last one was refused")
+        self.frames.submit(self._last[0], again=True, parts=self._last[1])
 
     def _difference(self, content: bytes, asking: Asking) -> None:
         """What changed since the last picture: the engine gets the picture it makes."""
@@ -280,14 +299,18 @@ class Process:
         pixels, made = self._held.take(head, png, places, scale)
         if strip is not None:
             found = check_strip(strip, self._held.pixels, head.start, head.exact, size)
-            if found not in (AGREES, UNDECIDED):
+            if found == NORMAL_SIZE and asking.resized(self.frames.now()):
+                raise parts.Refused(f"its check strip shows {found}: a full-size picture is needed")
+            if found == AGREES:
+                asking.agreed()
+            elif found != UNDECIDED:
                 asking.disagreed(self.frames.now())
                 log.warning("the check strip of a halved picture shows %s; only full-size pictures are asked for from now on", found)
                 raise parts.Refused(f"its check strip shows {found}")
         with asking.still():
-            self.frames.submit(pixels, parts=made)
+            self.frames.submit(pixels, again=head.picture == self._picture, parts=made)
             asking.taken("first" if head.on is None else "whole" if places is None else "part")
-        self._last = pixels, made
+        self._last, self._picture = (pixels, made), head.picture
 
     def _page(self, plugin: Any) -> str:
         """The plugin's page. Whatever goes wrong while it is found or read may not end the process. It is a warning, for the operator, once
