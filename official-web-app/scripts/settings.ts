@@ -38,6 +38,9 @@ export function readFiles(folder: string, environment: Record<string, string | u
   const files = [".env.development.local", ".env.development"].map((name) => join(folder, name)).filter((path) => existsSync(path))
     .map((path) => parseEnv(readFileSync(path, "utf8")));
   for (const file of files) for (const [name, value] of Object.entries(file)) environment[name] ||= value;
+  // Next.js puts other text in the place of $NAME, in every setting that a file names, also when the value comes from the environment.
+  const odd = [...new Set(files.flatMap((file) => Object.keys(file)))].filter((name) => environment[name]!.includes("$"));
+  if (odd.length > 0) throw new StartProblem(odd.map((name) => `${name} must not hold a $, which Next.js reads in a way of its own. In an address, write %24.`).join("\n"));
   for (const name of MAY_BE_MISSING) environment[name] ??= "";
 }
 

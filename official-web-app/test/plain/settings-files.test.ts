@@ -106,6 +106,13 @@ describe("`npm run dev` takes a setting", () => {
     expect(read({ A: "environment", B: "" })).toEqual({ A: "environment", B: "shared", C: "", D: "" });
   });
 
+  it("with no $ in it, wherever it comes from: Next.js would put another text in its place, and the session program would not", () => {
+    write("A=own$HOME\nB=own\n", "C=shared\n");
+    expect(() => read()).toThrow(/^A must not hold a \$/);
+    expect(() => read({ A: "environment", C: "MARKER$HOME" })).toThrow(/^C must not hold a \$(?!.*MARKER)/);
+    expect(read({ A: "environment", D: "in no file$HOME" })).toMatchObject({ A: "environment", B: "own" });
+  });
+
   it("from no file of another environment", () => {
     writeFileSync(join(folder, ".env.production.local"), "A=production\n");
     writeFileSync(join(folder, ".env.production"), "A=production\n");
@@ -115,7 +122,7 @@ describe("`npm run dev` takes a setting", () => {
 
 it("Next.js, which reads the files by itself and again at each change, changes nothing of what `npm run dev` has read", async () => {
   const [own, shared] = [join(folder, ".env.development.local"), join(folder, ".env.development")];
-  writeFileSync(own, "LEAFPEEK_SECRET=a$HOME\nLEAFPEEK_DATABASE=\nDISCORD_CLIENT_ID=\n");
+  writeFileSync(own, "LEAFPEEK_SECRET=own\nLEAFPEEK_DATABASE=\nDISCORD_CLIENT_ID=\n");
   writeFileSync(shared, "LEAFPEEK_DATABASE=shared\nLEAFPEEK_SECRET=shared\n");
   writeFileSync(join(folder, "look.mjs"), `
     import { appendFileSync } from "node:fs";
@@ -131,7 +138,7 @@ it("Next.js, which reads the files by itself and again at each change, changes n
     console.log(ours());`);
   await using program = new Program(process.execPath, [join(folder, "look.mjs")]);
   expect(await program.ended, program.output).toBe(0);
-  const expected = JSON.stringify([["LEAFPEEK_DATABASE", "shared"], ["LEAFPEEK_SECRET", "a$HOME"]]);
+  const expected = JSON.stringify([["LEAFPEEK_DATABASE", "shared"], ["LEAFPEEK_SECRET", "own"]]);
   expect(program.output.split("\n").filter((line) => line.startsWith("["))).toEqual([expected, expected, expected]);
 });
 

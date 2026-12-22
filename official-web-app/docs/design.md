@@ -83,6 +83,7 @@ Decided by the owner on 2026-12-22.
   the README. None of these touches a file that is there.
 - **Next.js reads the files too**, by rules of its own and at each change. `scripts/dev.ts` puts every setting into the environment first, also the empty ones, which Next.js then
   leaves alone. So both programs and the migration have the same values, and a change counts from the next start.
+  A `$` in a value is refused, since Next.js would put other text in its place.
 - **No settings file gets into the image** (`Dockerfile.dockerignore`), so Next.js finds none there.
 - A plain `.env` or `.env.local` is not used. `npm run dev` stops when one is there, and says where its content belongs. **Docker cannot say so:** Compose reads a plain `.env`
   by itself, and takes it for the environment, which wins.
