@@ -47,7 +47,7 @@
   "web/library/src/parts/Value.tsx": "98dde4e04c7a82779316b8a14c66931aaeaa2db684d983c7a54ae5bcd8f05b4b",
   "web/library/src/parts/chart-geometry.ts": "5dff01d4ef4fee72981263a7d227c2fe8dd3f2840f95b6688a451187295571de",
   "web/library/src/parts/context.tsx": "7472e1ee1c0911cd58892133fd0dc6d16b3c8fe4fe014456aad80b34755e3024",
-  "web/library/src/parts/icons.tsx": "823fad511f3811cf35aebb17fe8868d828c07dcf5ca4b85c67f8cc8c90bead79",
+  "web/library/src/parts/icons.tsx": "6847ca406ab85650a38f7b7060925905eec8cadc3f17e97d582a41b21db67cdc",
   "web/library/src/parts/table-order.ts": "f573e11f50dece74c7015383bd18ea3ed92ef80ca8bf4a93dda1136ee32fdff6",
   "web/library/src/parts/tone.ts": "a2177f138d9315c3db64ef4a79ef96350b572d7b05eddce7aaf007806afd8f0c",
   "web/library/src/read/basics.ts": "8cf46a824dbdca110e8164adf350d8b1acd5013b07154f2c72a64687173244e7",
@@ -87,7 +87,7 @@
   "web/library/test/parts/chart-geometry.test.ts": "4cb26d8952d46fb0f787d44f7c0f0009c463e5524a53de537f5dcf50d80f9a7b",
   "web/library/test/parts/chart.test.tsx": "3244d293569ead3464146b7830de553265a8a45727653cad56e19a6407f65676",
   "web/library/test/parts/controls.test.tsx": "16e419bb13f557ccaeba7dc9cae22f78bcea138269970f122a3e66e6590d26cd",
-  "web/library/test/parts/item-icons.test.tsx": "04cbd892493c7a2f95a3ed916f9e6d5344644f7d3a4673761611dc7817129240",
+  "web/library/test/parts/item-icons.test.tsx": "c24ae4c42f2e9725eebc1a2c26c9bbad04a297be0e62446b568df474de4ac622",
   "web/library/test/parts/parts.test.tsx": "e074f2a03484c1a16554c27b67a19c99c39894f1179deb44223484558770fe2a",
   "web/library/test/parts/row.test.tsx": "f2ea21d68b17ce54512c334dbdf6919fc2ccf0301a9d072e65a41456acb0bcb8",
   "web/library/test/parts/simple.test.tsx": "1627bd016252d57afc74b7bba19d9a1d1bfbee33fccdcecef01213aca79bea64",
@@ -117,8 +117,8 @@
  },
  "outputs": {
   "assets/index-6JDQ1J2_.css": "12deca2e2c1f094e505ac7eca2c612b863ae16892968e662c4ef90751009c545",
-  "assets/index-BLY-bY3w.js": "a6831568ba6a6e86a40459755baf1404fb020680dd1ffde607c0c043fa255c49",
+  "assets/index-gyvwa6K1.js": "29d1baa8455aeb54ada277ed0d347796126f2fa5f792203d08d4a1937c6d5a65",
   "assets/leafpeek-icon-256-qVTl9HQL.png": "36e73beaa44e0679c03b5fb4114f3222e78ef7f8a9175eecd39cfe924ccf23e5",
-  "index.html": "48981239df5a030bc8b4de7dbf85659d7dabbd47204ba1e25328c96d870a37e8"
+  "index.html": "24a3c7455dc42e40a3161ad71dbdc35c317ed149233409f4342aad46a0458ec4"
  }
 }
