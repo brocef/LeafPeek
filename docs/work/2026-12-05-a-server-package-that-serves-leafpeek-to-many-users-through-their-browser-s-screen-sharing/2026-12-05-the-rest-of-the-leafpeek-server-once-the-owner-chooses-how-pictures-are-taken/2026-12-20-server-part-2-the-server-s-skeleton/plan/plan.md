@@ -121,8 +121,8 @@ If round A is still too large, cut it after step 7: sign-in works, and the sessi
 
 8. **The session program opens and refuses** (C17, C24, C25 and C26 for this program). *Database.*
    - Tests run `node server/session/main.ts` as a program, with `ws` as the client so that any `Origin` can be sent. Fails: nothing listens.
-   - Files: `server/session/main.ts` (settings, number, first good look, then the port, in that order) and `session/sockets.ts` (the four checks, the look at
-     the clock just before the upgrade, 1008, 1001).
+   - Files: `server/session/main.ts` (settings, number, then the port) and `session/sockets.ts` (the path, the `Origin` and the session, 1008, 1001). What
+     rests on the look comes with step 9: the first good look before the port, the check that a good look was not long ago, and `/health`.
 
 9. **The look** (C18 to C23, C27 for WebSockets). *Database.*
    - Tests: `look.test.ts`. First the good cases: signed out, everywhere, expired, renewed, deleting, and C20, where the session check and the look's question are
