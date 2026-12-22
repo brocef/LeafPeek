@@ -46,7 +46,10 @@ AFTER_SIGN = (rf"(?:(?:\x1b|%1b|{_BACKSLASH}(?:x1b|u001b|033|e))(?:(?:\[|%5B)(?:
 # A word after a written-out line break or quote (`\nHP/MP`, `\"HP/MP`) is not a Windows path. Within a fixed number of letters, so that no text takes long.
 NOT_A_WORD = rf"(?!(?:\\{{1,8}}+(?:{_ESCAPES}|['\"])[^\n\\/]{{0,60}}+){{1,8}}+/)"
 NOT_AN_ADDRESS = "".join(rf"(?<!{scheme}:)(?<!{scheme}:/)" for scheme in ("http", "https", "ws", "wss"))
-MAC = rf"(?:{SLASHES}(?:private|System{SLASHES}Volumes{SLASHES}Data))?"  # what a Mac can put before a path without changing its meaning
+# What a Mac can put before a path: the first two without changing its meaning, the third in the error of a library that cannot be loaded, which names
+# each place it looked in. There a link is also followed first, to `/private/…`.
+MAC = rf"(?:{SLASHES}(?:private|System{SLASHES}Volumes{SLASHES}(?:Data|Preboot{SLASHES}Cryptexes{SLASHES}OS(?:{SLASHES}private)?)))?"
+MAC_LONGEST = 80  # letters that MAC finds at most, a little more: 38 of names, and 6 slashes of 6 letters (`%2F%2F`)
 # A folder ends where its last name does: `/data/17` is not found in `/data/170`, `/data/17.old`, `/data/17-old` or `/data/17(1)`.
 AFTER = r"(?=%2F|%5C|(?!\.?[-+@#$&!=^~%{(\[]*\w))"
 LONG = r"(?:[\\/]{2,8}\?[\\/]{1,4}"  # Windows' own form of a long path, `\\?\C:\…`; closed where it is used
@@ -138,7 +141,7 @@ class Hide:
         for parts in sorted(known, key=lambda parts: (len(parts), sum(map(len, parts))), reverse=True):  # the longest first
             place, name = known[parts]
             inside = SLASHES.join(map(_written, parts))
-            self.longest = max(self.longest, 40 + sum(12 + _longest(part) for part in parts))  # 40: what can stand before it, `/System/Volumes/Data`
+            self.longest = max(self.longest, MAC_LONGEST + sum(12 + _longest(part) for part in parts))
             if parts[0].endswith(":") and _windows(place):
                 forms = [rf"{LONG})?{parts[0][0]}(?::|%3A){SLASHES}{SLASHES.join(map(_written, parts[1:]))}"]
             elif _windows(place):

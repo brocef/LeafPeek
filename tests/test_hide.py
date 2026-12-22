@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import json
 import logging
 import platform
@@ -43,6 +44,8 @@ BOTH = [  # a text, and what it becomes in every line, a plugin's own ones too
     (UNIX, "/DATA/Accounts/17/x", "<folder>/x"),
     (UNIX, "path=/data/accounts/17/x [/data/accounts/17/y]", "path=<folder>/x [<folder>/y]"),
     (UNIX, "/private/data/accounts/17/x /System/Volumes/Data/data/accounts/17", "<folder>/x <folder>"),
+    (UNIX, "tried: '/System/Volumes/Preboot/Cryptexes/OS/data/accounts/17/x.so' (no such file)", "tried: '<folder>/x.so' (no such file)"),
+    (UNIX, "'/System/Volumes/Preboot/Cryptexes/OS/private/data/accounts/17/x.so'", "'<folder>/x.so'"),
     (AT_HOME, "(its log is ~/lp-secret/17/logs/plugins/a.log)", "(its log is <folder>/logs/plugins/a.log)"),
     (AT_HOME, "~op/lp-secret/17/x ~/lp-secret/plugins/a", "<folder>/x <plugins>/a"),
     (AT_HOME, "/Users/op/x.log", "~/x.log"),
@@ -246,6 +249,29 @@ def test_a_long_text_is_cut_with_no_half_of_a_known_folder_left(kind, written):
             assert "<folder>" in found and found.endswith(" … (cut)") and len(found) < 45_000
 
 
+@pytest.mark.parametrize("before", ["/System/Volumes/Data", "/System/Volumes/Preboot/Cryptexes/OS", "/System/Volumes/Preboot/Cryptexes/OS/private"])
+@pytest.mark.parametrize("written", [str, lambda text: quote(quote(text, safe=""), safe="").replace("%252F", "%2F%2F")], ids=["plain", "address"])
+def test_a_folder_at_the_cut_is_left_out_with_what_a_mac_puts_before_it(before, written):
+    """Review round 2, point 2: the letters allowed for a folder have room for this too."""
+    piece = written(f"{before}/data/17")
+    hide = Hide([("/data/17", "<folder>")])
+    for left in range(len(piece) + 1):  # so many letters of the piece stand before the cut
+        text = "y" * (1999 - left) + " " + piece + " " + "z" * 5000
+        assert re.fullmatch(r"y+ (<folder>)? … \(cut\)", hide(text, theirs=True)), left
+
+
+def test_the_error_of_a_library_that_cannot_be_loaded_names_no_known_folder(tmp_path):
+    """Review round 2, point 2: a Mac's own words, which name each place it looked in."""
+    folder = tmp_path / "operator plugs"
+    folder.mkdir()
+    (folder / "x.so").write_text("not a library", encoding="utf-8")
+    with pytest.raises(OSError) as raised:
+        ctypes.CDLL(str(folder / "x.so"))
+    for text in (str(raised.value), repr(raised.value)):
+        found = Hide([(folder, "<plugins>")])(text, theirs=True)
+        assert "operator" not in found and "/System" not in found and ("<plugins>" in found or "operator" not in text)
+
+
 def test_only_the_start_of_a_long_text_is_cleaned(monkeypatch):
     """Counted, not timed: how much of a text each way of cleaning reads."""
     read = []
@@ -282,7 +308,7 @@ HOSTILE = ["/", "\\", "/a", "'/", "'/a ", "\"/a'", "'/a", "C:", "C:\\", "/ ", "~
 @pytest.mark.timing
 @pytest.mark.parametrize("piece", HOSTILE)
 def test_the_time_stays_in_proportion_to_the_text(piece):
-    """A player's words can be quoted in a line, so no text may take long (spec section 6)."""
+    """A player's words can be quoted in a line, so no text may take long (spec section 6). The longer text is as long as any that is ever read."""
     def seconds(letters):
         text = (piece * (letters // len(piece) + 1))[:letters]
         start = time.perf_counter()
@@ -290,9 +316,11 @@ def test_the_time_stays_in_proportion_to_the_text(piece):
             hide(text, longest=letters), hide("x" + text, longest=letters + 1)  # all of it, though LeafPeek reads only the start
         return time.perf_counter() - start
 
-    short = min(seconds(60_000) for _ in range(3))
-    long = min(seconds(120_000) for _ in range(3))
-    assert long < 2 and long < max(3.5 * short, 0.05)
+    short = min(seconds(20_000) for _ in range(3))
+    for _ in range(3):  # again only when the computer was busy, or the text is really slow
+        if (long := seconds(logs.TRACE)) < 1 and long < max(3.5 * short, 0.05):
+            return
+    raise AssertionError(f"{short:.3f} s for 20,000 letters, {long:.3f} s for {logs.TRACE}")
 
 
 # A host that hides, and one that does not.

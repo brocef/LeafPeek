@@ -189,7 +189,7 @@ then the first picture with `again=True` gives an observation with `again` false
   handled the same whether or not anyone still waits.
 - **The one thing that blocks** is as today: a caller that stops reading the output blocks the writes, and closing it ends the process.
 - **`taken: true`** means the host took the message, not that a plugin acted on it.
-- **The answer to a `G`** whose page cannot be read quotes the file's error, which can hold its full path. It is cleaned as section 6 says, and
+- **The answer to a `G`** whose page cannot be found or read, whatever the reason, quotes the error, which can hold its full path. It is cleaned as section 6 says, and
   the operator gets a warning with the whole error, once until the error changes. A plugin that does not exist is refused with a text of at most 1,000 letters, not
   cleaned: it holds only what was sent.
 
@@ -232,7 +232,8 @@ it (`Host(hide_computer=True)`); every other host has none and writes what it wr
 
 The longest folder is replaced first. Each is looked for in every form it can arrive in:
 
-- as given, and with its links resolved; on a Mac also with `/private` or `/System/Volumes/Data` before it, or without;
+- as given, and with its links resolved; on a Mac also with `/private` or `/System/Volumes/Data` before it, or without, and with
+  `/System/Volumes/Preboot/Cryptexes/OS` or that and `/private`, which macOS names in the error of a library that it cannot load;
 - **with the home folder already written as `~`**, since `logs.shown` shortens a path before `Hide` sees it;
 - with either kind of slash, and with backslashes doubled (as Python quotes a Windows path in an error);
 - in capitals or not, since Macs and Windows do not tell them apart;
@@ -440,8 +441,8 @@ Each is a test unless it says otherwise. "The process" is a real `leafpeek host-
     `/data/170`; texts such as `HP/MP`, `3 / 4`, `https://a.b/c` and `settings/core.yaml` stay as they are; a path that crosses the 2,000th letter
     leaves no unshortened part. The review's texts are clean: `Jo's Tracker could not start: … '/opt/operator/bin/prog'`, the same with a space in the folder's name, `"/opt/o'neil/bin/prog"`,
     `path=/opt/…`, `[/opt/…]`, `file:///opt/…`, and a known folder written with `~`. So are known folders after an escaped line break, tab, carriage return or colour code, quoted once and twice, while ordinary words there stay.
-    Hostile texts of 120,000 letters, three times what is ever read (only slashes, only backslashes, `/a`, `'/`, `'/a ` or `"/a'` repeated, and others) each take
-    under 2 seconds, and twice the text takes no more than about twice the time (a timing test).
+    Hostile texts of 40,000 letters, the most that is ever read (only slashes, only backslashes, `/a`, `'/`, `'/a ` or `"/a'` repeated, and others) each take
+    under 1 second for four searches, and twice the text takes no more than about twice the time (a timing test).
     - **The largest messages.** Of each kind at 64 MB, of an error in the logs and of a text of the view, none keeps another thread's views waiting for 2 seconds (a timing test);
       and of a text of 2,000,000 letters at most 40,000 are cleaned (counted). A long text cut at any place leaves no half of a known folder.
 19. A host without `hide_computer` writes the same first two lines as today, and the tests in `tests/test_logs.py` on main pass unedited.
