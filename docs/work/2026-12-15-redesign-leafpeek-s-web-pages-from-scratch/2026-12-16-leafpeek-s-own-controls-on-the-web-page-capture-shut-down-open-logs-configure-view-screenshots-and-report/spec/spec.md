@@ -237,7 +237,7 @@ the first button. It does not time out.
 
 - **Capture, waiting**: "Capture in 4", and Capture becomes **Cancel capture**. The program counts, not the page, since browsers slow
   down pages that are out of sight.
-- **Capture, done**: "saved capture-20261221-213000 in ~/LeafPeekData/recordings", until the next capture. The overlay's own captures
+- **Capture, done**: "saved capture-<day>-<time> in ~/LeafPeekData/recordings", until the next capture. The overlay's own captures
   show there too.
 - **Capture, failed**: the reason, in the `bad` tone, such as "there is no picture of the game to save".
 - **Opening**: nothing when it works, as the window that opens is the answer. A failure shows as a warning at the top of the page.
