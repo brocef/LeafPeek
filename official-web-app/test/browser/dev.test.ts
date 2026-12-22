@@ -30,6 +30,9 @@ it("migrates the database, and starts both programs, in which a player signs in 
   }
   await program.stop();
   expect(await program.ended).toBe(0);
+  // Next.js prints every request here, but not the one with Discord's code.
+  expect(program.output).toContain("POST /sign-in/start");
+  expect([...discord.secrets].filter((secret) => program.output.includes(secret))).toEqual([]);
   for (const port of ports) await expect(fetch(`http://localhost:${port}/health`)).rejects.toThrow();
 }, 60_000);
 

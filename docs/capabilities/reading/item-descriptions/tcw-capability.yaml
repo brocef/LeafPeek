@@ -7,9 +7,9 @@ Gaps: 'Only with UI Size Ideal or an unenlarged interface. The text of items tha
   are learned are read (20 bold letters so far, from the owner''s first pictures; more
   come from samples kept in play), only names in the item
   table, and an improved item''s only when its N is 1 to 7; equipment''s stats are read only where their small bold letters
-  (bold12) are learned: 43 so far, enough for every Type and for the attack speeds Average and Slow,
-  and for 53 of the 67 different pieces in the pictures kept until 2026-12-22; a piece whose attack speed is
-  Fast, Very Fast or Very Slow is read without its stats until F, V and y are learned. Their stats and remaining enhancements alone
+  (bold12) are learned: 44 so far, enough for every Type and for the attack speeds Fast, Average and Slow,
+  and for 59 of the 67 different pieces in the pictures kept until 2026-12-22; a piece whose attack speed is
+  Very Fast or Very Slow is read without its stats until V and y are learned. Their stats and remaining enhancements alone
   need no name or word, but not a bow''s: its "%" is not learned. The requirement rows and a
   comparison''s changes read on Windows. A description whose
   dot the mouse pointer covers is not read: for equipment the reason is covered (and

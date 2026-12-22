@@ -10,10 +10,8 @@ platform: mac          # mac, windows or any
 amount: 1              # how many results finish the task
 delay: 5               # seconds counted down before the picture
 instructions: |
-  The game must be at double size (UI Size Ideal, 1440 pixels tall or more). "Check" means: run .venv/bin/leafpeek browser-check --shared --seconds 10 in a second terminal, with the mouse off the game's windows.
-  1. In a terminal, run .venv/bin/leafpeek browser-share. Share the game's window on the page it opens, and keep that page open.
-  2. Open an NPC shop and click an item in the left list, so that its row turns orange. Check.
-  3. Click one with a longer name and a higher price. Check.
-  4. Click an item in the right list. Check.
-  5. Press Capture here, and move the mouse off the shop.
-  6. Close the shop. Use an item with a cooldown, such as Return Scroll to My Home, and open the inventory: a dark band covers its slot. Check while the band covers most of it, and again when about half.
+  Share the game with the browser at double size (UI Size Ideal, 1440 pixels tall or more), and run the check below for each of these sights, with the mouse off the game's windows:
+  - an NPC shop with an item selected in the left list, then one with a longer name and higher price, then one in the right list (press Capture here too);
+  - the inventory with an item on cooldown (such as Return Scroll to My Home), its slot mostly dark, then half dark.
+  To share: run .venv/bin/leafpeek browser-share in a terminal, share the game's window on its page, and keep the page open.
+  The check, in a second terminal: .venv/bin/leafpeek browser-check --shared --seconds 10
