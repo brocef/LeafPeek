@@ -12,6 +12,7 @@ import numpy as np
 from leafpeek import extend
 from leafpeek.engine.glyphs import FONT_SETS
 from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, PanelPlace, Reader, Reading
+from leafpeek.frames.parts import Parts, Place
 
 log = logging.getLogger("leafpeek")
 _told: set[tuple[str, str]] = set()  # (reader, kind of error) already logged: a reader that fails does so on every frame
@@ -151,6 +152,17 @@ def corner(area: ReadArea) -> tuple[int, int]:
     return (area.x - area.across) // area.scale, (area.y - area.down) // area.scale
 
 
+def _in_its_place(place: PanelPlace, areas: Iterable[AreaSpec], filled: Place, pixels: np.ndarray) -> bool:
+    """Whether a panel's areas lie wholly in the part of the picture that was sent for it. What lies off the picture does not count."""
+    left, top, width, height = filled
+    for spec in areas:
+        x, y = place.x + spec.x, place.y + spec.y
+        if (max(0, x) < left or max(0, y) < top or min(pixels.shape[1], x + spec.width) > left + width
+                or min(pixels.shape[0], y + spec.height) > top + height):
+            return False
+    return True
+
+
 def panels_by_name(extensions: Iterable[Extension]) -> dict[str, PanelDefinition]:
     """Each panel by its name. Two different panels with one name are refused: the later one would take the other's place, and
     that panel's readers would read the wrong part of the picture."""
@@ -163,18 +175,23 @@ def panels_by_name(extensions: Iterable[Extension]) -> dict[str, PanelDefinition
 
 
 def analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str, ReadArea] | None = None, browser: bool = False,
-            font_set: str = "crossover") -> dict[str, Reading]:
+            font_set: str = "crossover", parts: Parts | None = None, unseen: set[str] | None = None,
+            lost: set[str] | None = None) -> dict[str, Reading]:
     """Every value the extensions produce. All of them describe this one frame. `areas` is filled with where each reader looked, when its panel was found.
     Extensions always see the interface at its normal size. The areas are at the given picture's own coordinates. `browser` says that the
     picture came through a browser's screen sharing; extensions can ask `leafpeek.extend.from_browser()` while they read it. `font_set`
-    is the letters of the text the operating system draws there (design section 9); extensions ask `leafpeek.extend.font_set()`."""
+    is the letters of the text the operating system draws there (design section 9); extensions ask `leafpeek.extend.font_set()`.
+    `parts` is how the picture was made, when it was sent in parts: the interface's size is then not searched for, and only the panels it
+    names are looked for, each in its place. `unseen` is filled with the values of the other panels, which were not looked for (their reason
+    is `not_looked_for`), and `lost` with the named panels that were not found in their places."""
     if font_set not in FONT_SETS:
         raise ValueError(f"unknown font set {font_set!r}; known: {', '.join(FONT_SETS)}")
     with extend._reading_as(browser, font_set):
-        return _analyse(pixels, extensions, areas, browser)
+        return _analyse(pixels, extensions, areas, browser, parts, set() if unseen is None else unseen, set() if lost is None else lost)
 
 
-def _analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str, ReadArea] | None, browser: bool) -> dict[str, Reading]:
+def _analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str, ReadArea] | None, browser: bool, parts: Parts | None,
+             unseen: set[str], lost: set[str]) -> dict[str, Reading]:
     extensions = list(extensions)
     panels = panels_by_name(extensions)
 
@@ -182,26 +199,48 @@ def _analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[st
         picture.flags.writeable = False
         return {name: known[name] if name in known else _locate(panel, picture) for name, panel in panels.items()}
 
-    whole, scale, down, across = pixels, _scale(pixels), 0, 0
-    exact = scale == 2  # the readers are given every other pixel; the near copies below average the blocks instead
-    pixels = pixels.view() if scale == 1 else np.ascontiguousarray(pixels[::scale, ::scale])
     known: dict[str, PanelPlace | Reading] = {}
-    if scale == 1 and whole.shape[0] >= 1440 and STATUS_BAR in panels:
-        # The status bar first: when it is found only in the halved picture, the other panels are looked for there alone.
-        pixels.flags.writeable = False
-        known[STATUS_BAR] = _locate(panels[STATUS_BAR], pixels)
-        if not isinstance(known[STATUS_BAR], PanelPlace):
-            doubled = _doubled(whole, panels[STATUS_BAR])  # perhaps near copies, as a browser sends them
-            if doubled is not None:
-                (pixels, (down, across)), scale, known = doubled, 2, {}
+    unnamed: set[str] = set()  # the panels not looked for
+    if parts is not None:
+        scale, (down, across), exact = 1 if parts.start is None else 2, parts.start or (0, 0), parts.exact
+        height, width = (pixels.shape[0] - down) // scale * scale, (pixels.shape[1] - across) // scale * scale  # whole blocks
+        pixels = pixels[down:down + height:scale, across:across + width:scale]
+        pixels = pixels.view() if scale == 1 else np.ascontiguousarray(pixels)
+        unnamed = set() if parts.places is None else panels.keys() - parts.places.keys()
+        known = {name: Reading.none("not_looked_for") for name in unnamed}
+    else:
+        whole, scale, down, across = pixels, _scale(pixels), 0, 0
+        exact = scale == 2  # the readers are given every other pixel; the near copies below average the blocks instead
+        pixels = pixels.view() if scale == 1 else np.ascontiguousarray(pixels[::scale, ::scale])
+        if scale == 1 and whole.shape[0] >= 1440 and STATUS_BAR in panels:
+            # The status bar first: when it is found only in the halved picture, the other panels are looked for there alone.
+            pixels.flags.writeable = False
+            known[STATUS_BAR] = _locate(panels[STATUS_BAR], pixels)
+            if not isinstance(known[STATUS_BAR], PanelPlace):
+                doubled = _doubled(whole, panels[STATUS_BAR])  # perhaps near copies, as a browser sends them
+                if doubled is not None:
+                    (pixels, (down, across)), scale, known = doubled, 2, {}
     places = located(pixels, known)
+    if parts is not None and parts.places is not None:
+        for name in panels.keys() & parts.places.keys():
+            specs = [panels[name].areas[r.area] for e in extensions for r in e.readers if r.panel == name and r.area in panels[name].areas]
+            if isinstance(places[name], PanelPlace) and not _in_its_place(places[name], specs, parts.places[name], pixels):
+                places[name] = Reading.none("moved")
+            if not isinstance(places[name], PanelPlace):
+                lost.add(name)
     readings: dict[str, Reading] = {}
     # What readers work out from this picture, once (`leafpeek.extend._frame`)
     shared = extend._FRAME.set(extend.Frame(pixels, start=(down, across) if scale == 2 else None))
     try:
         for extension in extensions:
             for reader in extension.readers:
-                readings.update(_read(reader, panels, places, pixels))
+                found = _read(reader, panels, places, pixels)
+                if unnamed and reader.panel in unnamed:  # a value that a named panel gives too was looked for there
+                    unseen.update(found.keys() - readings.keys())
+                    readings = found | readings
+                else:
+                    readings.update(found)
+                    unseen.difference_update(found)
     finally:
         extend._FRAME.reset(shared)
     for extension in extensions:
