@@ -111,6 +111,8 @@
 .lp-table-row.lp-clickable:hover, .lp-table-row.lp-open { background: var(--understory); }
 .lp-table-row[aria-disabled="true"] { cursor: default; opacity: var(--dimmed); }
 .lp-detail > td { background: var(--understory); padding: var(--s4) var(--s5); }
+/* What is under a row takes the table's width and never widens it: a wide table in it scrolls by itself. */
+.lp-detail > td > .lp-part { contain: inline-size; }
 .lp-empty { color: var(--lichen); padding: var(--s4); }
 .lp-pager { display: flex; align-items: center; gap: var(--s4); justify-content: flex-end; }
 .lp-row-mark { margin-right: var(--s2); }

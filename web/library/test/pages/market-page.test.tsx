@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { App } from "../../src/pages/App.js";
-import { REPOSITORY, realLook } from "../helpers.js";
+import { REPOSITORY, realLook, withStyles } from "../helpers.js";
 import { FakeConnection } from "./fake-connection.js";
 import { pluginEntry, view } from "./views.js";
 
@@ -106,4 +106,13 @@ it("draws names and titles with HTML in them as text", () => {
   expect(title(SHOP)).toContain("Your shop · <i>Mine</i>");
   expect(names(SHOP)).toContain("<b>Bold</b>");
   expect(document.querySelector(".lp-grid b, .lp-grid i")).toBeNull();
+});
+
+it("does not let an item opened under a row make the row's own table wider, so its columns stay in view", () => {
+  withStyles(); // the widths themselves need a real browser: the work item's implement round 2 has them
+  page("no shop");
+  fireEvent.click(rowOf(ITEMS, "Meat"));
+  const parts = [...under(rowOf(ITEMS, "Meat"))!.querySelectorAll(":scope > td > .lp-part")];
+  expect(parts.length).toBeGreaterThan(0);
+  expect(parts.map((part) => getComputedStyle(part).getPropertyValue("contain"))).toEqual(parts.map(() => "inline-size"));
 });
