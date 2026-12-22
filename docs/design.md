@@ -2003,6 +2003,17 @@ tone), and the web app and the overlay draw them. No plugin ships HTML, CSS or b
 item, once the Market Analyzer draws with UI parts. Displays ignore keys they do not know, and draw a part of an unknown
 type as one line saying a newer LeafPeek is needed, since a display may be older or newer than its host.
 
+**A plugin can send parts for web pages alone** (`web_panel`, decided 2026-12-22, the Market Analyzer's page item). The overlay draws a plugin's
+`panel` as a small card, so a page's tables and headings could not go there. `web_panel` is a second list of parts in the same drawing, and
+a plugin's web page draws it in place of `panel`.
+
+- **One set of rules:** the host checks both in the same way, counts them together against one drawing's limits, hides known folders in the
+  texts of both and finds the icons of both.
+- **Turned down:** a "web only" mark on each part (a new field on ten parts, and rules for parts inside parts), and folded sections in the
+  panel (their titles would still fill the card, and the page would start folded).
+- **The Market Analyzer's page** (`leafpeek/plugins/market_analyzer/page.py`) is made of them. A row opens its item under itself, since the
+  grid cannot place a table beside another.
+
 **A table's cell can name an item** (`item`, decided 2026-12-22), so that a display can show its icon beside the text. It is an ID or a name and
 never a file or an address, so a plugin cannot make LeafPeek load anything. The host turns it into the ID whose icon shows it, or leaves it out
 when no picture is certain, so no display guesses or holds a table of names.

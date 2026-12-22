@@ -249,7 +249,10 @@ Counts EXP, mesos and items in sessions you start, pause and end.
 Records what player shops sell and for how much. Beside a row of another player's shop it shows how far the price is from
 the market's, green for a good deal and red for a bad one, once it has recorded that item's price in other players' shops.
 It also shows the last price you listed that item for in your own shop, and how long ago; the setting `show_own_prices` turns this off.
-Equipment gets neither, as its price depends on its stats, and nor does a name that different items share, such as Leaf. On `leafpeek run`'s web page it looks up an item's usual price and your own last price; what is shown beside a row needs `--overlay`.
+Equipment gets neither, as its price depends on its stats, and nor does a name that different items share, such as Leaf. What is shown beside a row needs `--overlay`.
+
+Its page on `leafpeek run`'s web page lists every item it has recorded, with its icon, its usual price, the lowest price now and how the price went over
+the last 7 days. Click an item, or search for it, to see its price history, your own last price and who lists it now. Below the list are the newest listings.
 
 ### Your own
 
