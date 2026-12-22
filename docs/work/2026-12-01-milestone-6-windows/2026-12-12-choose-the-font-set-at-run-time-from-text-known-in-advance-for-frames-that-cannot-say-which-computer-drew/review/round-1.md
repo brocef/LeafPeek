@@ -9,7 +9,9 @@ judges: 1
 
 ## Checks run
 
-- Full run at 4a3a23ad, main included (`tools/test.py`): 9516 passed, 154 skipped;80 passed, 2 skipped; exit 0.
+- **Corrected on 2026-12-22, after the merge: the full run at 4a3a23ad failed.** 1 failed, 9516 passed, 154 skipped; timing 80 passed, 2 skipped; exit 1. The failure is `tests/test_clips.py::test_the_pictures_come_from_the_computer_of_the_input`.
+  This round first said that the run had passed. The orchestrator wrote that without reading the result, and accepted and merged the change with a failing test.
+  The item of 2026-12-22 on a picture source that names its own computer repairs it.
 - `leafpeek/platform/`, the dependencies and `tests/test_host_process.py`: no difference to main.
 
 ## What was looked at
