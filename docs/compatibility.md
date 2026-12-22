@@ -142,7 +142,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Equipment stats in descriptions | Supported | Only descriptions whose stat letters are learned: 19 of the 51 different ones seen in player shops on 2026-12-19 (hats, gloves, capes, and some tops, bottoms and spears). Not yet: outfits, shields, shoes and most weapons, and a piece whose "(+N)" is 8 or more. The stats and remaining slots alone (`equipment_numbers`) need neither the name nor the words: they read in 27 of the 28 descriptions kept in the repository. Not yet: a bow's, whose "Knockback Chance" has a "%". | [item descriptions][cap-descriptions], [Windows stat letters][w-type-words] |
 | EXP, meso and item messages | Supported | Shown in one recording: every EXP and meso message and 20 of 22 item messages are read. | [gain messages][cap-gains] |
 | Map name from the minimap | Supported | Only titles whose letters are learned. | [minimap][cap-minimap] |
-| Where the minimap ends below | Untested | The frame is the game's own drawing, so it should be the same as on a Mac; no picture of a whole minimap from Windows was seen yet ([task][task-minimap-bottom]). Without the edge the overlay's cards start where they always did. | [minimap][cap-minimap] |
+| Where the minimap ends below | Supported | In a sample of 633 of LeafPeek's own Windows pictures the edge was read for all 484 minimaps found, whole, without the map's name and minimized (2026-12-22): 2560 × 1440 at 2×, 1280 × 720 and 1366 × 768 at 1×. The overlay itself over the game is not tried. Without the edge its cards start where they always did. | [minimap][cap-minimap] |
 
 ### Learning items, the overlay and plugins
 
@@ -271,7 +271,6 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [t-cooldown]: ../tests/test_browser_cooldown.py
 [task-cooldown]: ../tasks/cooldown-browser.yaml
 [task-minimap]: ../tasks/minimap-browser-windows.yaml
-[task-minimap-bottom]: ../tasks/minimap-lower-edge-windows.yaml
 [t-replay]: ../tests/test_replay.py
 [t-process-server]: ../tests/test_host_process_server.py
 [t-sizes]: ../tests/test_sizes_recording.py
