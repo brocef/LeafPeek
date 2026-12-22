@@ -19,6 +19,9 @@ export default {
   outputFileTracingRoot: root,
   poweredByHeader: false,
   images: { unoptimized: true },
+  // Else `next dev` writes an AGENTS.md of its own into this folder. The repository's own holds for it too.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   // Everything but the build's own files, which hold nothing about a player.
   headers: async () => [{ source: "/((?!_next/static/).*)", headers }],
 };

@@ -1,7 +1,9 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { PROBLEMS } from "../shared/problems.ts";
+import { readSettings } from "../shared/settings.ts";
 import { currentPlayer } from "../shared/sign-in.ts";
+import { Live } from "./Live.tsx";
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ problem?: string | string[] }> }) {
   const player = await currentPlayer((await headers()).get("cookie"));
@@ -14,6 +16,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
       {problem && <p role="alert">{problem}</p>}
       {away ? <a href="/">Try again</a> : (
         <>
+          <Live address={readSettings(process.env).sessionAddress} />
           <p>{`Signed in as ${player.name}`}</p>
           <form action="/sign-out" method="post">
             <button className="lp-button">Sign out</button>

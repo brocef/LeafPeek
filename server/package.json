@@ -9,8 +9,9 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "dev": "node scripts/dev.ts",
     "test": "vitest run --project plain",
-    "test:server": "npm run build && vitest run --project database",
+    "test:server": "npm run build && vitest run --project database && vitest run --project browser",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
