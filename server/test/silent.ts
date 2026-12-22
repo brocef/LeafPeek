@@ -54,6 +54,22 @@ export class Silent {
     }
   }
 
+  /** Waits for the next bytes from Postgres. While nothing but the look asks, they are its answer. */
+  async nextAnswer(): Promise<void> {
+    const heard = new AbortController();
+    await Promise.race([...this.#pairs].map(([, postgres]) => once(postgres, "data", { signal: heard.signal }))).finally(() => heard.abort());
+  }
+
+  /** Throws away the next bytes from Postgres, and passes everything after them. Resolves once it has. */
+  async swallow(): Promise<void> {
+    const pairs = [...this.#pairs];
+    for (const [program, postgres] of pairs) postgres.unpipe(program);
+    const swallowed = this.nextAnswer();
+    for (const [, postgres] of pairs) postgres.resume();
+    await swallowed;
+    for (const [program, postgres] of pairs) postgres.pipe(program);
+  }
+
   /** As when Postgres has stopped: every connection is cut, and a new one is refused. */
   async stop(): Promise<void> {
     const closed = once(this.#server, "close");

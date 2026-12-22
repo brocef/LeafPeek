@@ -22,14 +22,19 @@ class Connection extends pg.Client {
   }) as pg.Client["query"];
 }
 
-/** Connections to the database. Every question has the limit, in milliseconds, here and in Postgres: with only ours, Postgres
- * would go on with a question that nobody waits for. */
-export function openPool(address: string, limit: number): pg.Pool {
-  const pool = new pg.Pool({ Client: Connection, connectionString: address, connectionTimeoutMillis: limit, query_timeout: limit, statement_timeout: limit });
-  // A connection that breaks while nobody uses it. Without a handler it would end the program.
-  pool.on("error", (error) => log("a connection to the database was lost", { error }));
-  return pool;
-}
+/** Every question has the limit, in milliseconds, here and in Postgres: with only ours, Postgres would go on with a question that
+ * nobody waits for. */
+const options = (address: string, limit: number) =>
+  ({ connectionString: address, connectionTimeoutMillis: limit, query_timeout: limit, statement_timeout: limit });
+
+// A connection that breaks while nobody uses it. Without a handler it would end the program.
+const lost = (error: Error) => log("a connection to the database was lost", { error });
+
+export const openPool = (address: string, limit: number): pg.Pool =>
+  new pg.Pool({ Client: Connection, ...options(address, limit) }).on("error", lost);
+
+/** One connection, not connected yet. */
+export const openConnection = (address: string, limit: number): pg.Client => new Connection(options(address, limit)).on("error", lost);
 
 let pool: pg.Pool | undefined;
 

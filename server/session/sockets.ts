@@ -1,16 +1,16 @@
-// The WebSockets of signed-in players (the spec's section 6): who may open one, and when it is closed.
+// The WebSockets of signed-in players (the spec's sections 2 and 6): who may open one, and when it is closed.
 import { createServer, STATUS_CODES, type IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
-import { setTimeout as after } from "node:timers/promises";
-import { WebSocketServer } from "ws";
+import { WebSocketServer, type WebSocket } from "ws";
 import { log } from "../shared/log.ts";
 import { isOurOrigin } from "../shared/origin.ts";
 import type { currentPlayer } from "../shared/sign-in.ts";
+import { GOOD_FOR, Look, type WhichAreGood } from "./look.ts";
 
 /** Milliseconds in which the database must say whose session a cookie is. */
 const CHECK_LIMIT = 1000;
 /** Milliseconds in which a browser must confirm that its WebSocket is closed. After them it is cut. */
-const CLOSE_LIMIT = 1000;
+const CLOSE_LIMIT = 900; // 1000 would leave nothing of the 5 seconds for a timer that is a little late
 /** For ws. A constant of its own, since the types of ws do not know `closeTimeout` yet. */
 const OPTIONS = { noServer: true, maxPayload: 1024, closeTimeout: CLOSE_LIMIT };
 
@@ -21,38 +21,79 @@ function refuse(socket: Duplex, status: number): void {
   socket.end(`HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
 }
 
+/** What we know of an open WebSocket: its session, when that was last known to be good, and what closes it 4 seconds after that. */
+type Open = { session: string; since: number; timer: NodeJS.Timeout };
+
 export class Sockets {
-  /** The program's only port: `/ws`, and nothing else. */
-  readonly server = createServer((_, response) => void response.writeHead(404).end())
-    .on("upgrade", (request, socket, head) => void this.#open(request, socket, head));
+  /** The program's only port: `/ws`, and `/health`, which says whether the last good look was not long ago. */
+  readonly server = createServer(({ url }, response) => void response.writeHead(url !== "/health" ? 404 : this.look.isFresh ? 200 : 503).end())
+    .on("upgrade", (request, socket, head) => void this.#upgrade(request, socket, head));
   readonly #sockets = new WebSocketServer(OPTIONS);
+  readonly #open = new Map<WebSocket, Open>();
   readonly #whoIs: typeof currentPlayer;
+  readonly look: Look;
 
   /** @param whoIs says whose session a request's cookies hold */
-  constructor(whoIs: typeof currentPlayer) {
+  constructor(whoIs: typeof currentPlayer, whichAreGood: WhichAreGood) {
     this.#whoIs = whoIs;
-  }
-
-  async #open(request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
-    socket.on("error", () => undefined); // the browser went away; without this the program would end
-    const status = await this.#check(request);
-    if (status !== 101) return refuse(socket, status);
-    this.#sockets.handleUpgrade(request, socket, head, (webSocket) => {
-      webSocket.on("error", () => undefined); // it sent what is no message: ws closes it by itself
-      webSocket.on("message", () => webSocket.close(1008)); // part 4 defines the first messages
+    const sessions = () => [...new Set([...this.#open.values()].map(({ session }) => session))];
+    this.look = new Look(whichAreGood, sessions, (asked, good, began) => {
+      const ended = new Set(asked.filter((session) => !good.has(session)));
+      for (const [webSocket, { session, since }] of this.#open) {
+        if (ended.has(session)) this.#close(webSocket, 4401);
+        else if (good.has(session)) this.#keep(webSocket, session, Math.max(since, began));
+        // Else its session was not in the question: it opened since then, and is left to the next look.
+      }
     });
   }
 
-  /** The four checks, in the spec's order: 101 when a WebSocket may be opened, else the status that refuses it. */
-  async #check({ url, headers }: IncomingMessage): Promise<number> {
+  /** The session was good at this moment, so its WebSocket may stay for 4 seconds from then. */
+  #keep(webSocket: WebSocket, session: string, since: number): void {
+    clearTimeout(this.#open.get(webSocket)?.timer);
+    const timer = setTimeout(() => this.#close(webSocket, 1013), since + GOOD_FOR - performance.now());
+    this.#open.set(webSocket, { session, since, timer });
+  }
+
+  #forget(webSocket: WebSocket): void {
+    clearTimeout(this.#open.get(webSocket)?.timer);
+    this.#open.delete(webSocket);
+  }
+
+  #close(webSocket: WebSocket, code: number): void {
+    this.#forget(webSocket);
+    webSocket.close(code);
+  }
+
+  async #upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
+    socket.on("error", () => undefined); // the browser went away; without this the program would end
+    const checked = await this.#check(request);
+    if (typeof checked === "number") return refuse(socket, checked);
+    this.#sockets.handleUpgrade(request, socket, head, (webSocket) => {
+      webSocket.on("error", () => undefined); // it sent what is no message: ws closes it by itself
+      webSocket.on("message", () => this.#close(webSocket, 1008)); // part 4 defines the first messages
+      webSocket.on("close", () => this.#forget(webSocket));
+      this.#keep(webSocket, checked.session, checked.began);
+    });
+  }
+
+  /** The four checks, in the spec's order: the session and when its check began, or the status of a refusal. */
+  async #check({ url, headers }: IncomingMessage): Promise<{ session: string; began: number } | number> {
     if (url?.split("?")[0] !== "/ws") return 404;
     if (!isOurOrigin(headers.origin ?? null)) return 403;
-    const player = await Promise.race([this.#whoIs(headers.cookie ?? null), after(CHECK_LIMIT, "away" as const)]);
-    return player === "away" ? 503 : player === "nobody" ? 401 : 101;
+    if (!this.look.isFresh) return 503;
+    const began = performance.now();
+    const player = await Promise.race([
+      this.#whoIs(headers.cookie ?? null),
+      new Promise<"away">((resolve) => { setTimeout(resolve, CHECK_LIMIT, "away"); }),
+    ]);
+    // The clock is asked too: when the program was busy, a late answer can come before our timer says that it is late.
+    if (player === "away" || performance.now() - began > CHECK_LIMIT || !this.look.isFresh) return 503;
+    return player === "nobody" ? 401 : { session: player.session, began };
   }
 
   /** Closes every WebSocket because the program is stopping, and opens no other. */
   async stop(): Promise<void> {
+    this.look.stop();
     this.server.close();
     this.#sockets.close();
     await Promise.all([...this.#sockets.clients].map((webSocket) => new Promise((resolve) => {

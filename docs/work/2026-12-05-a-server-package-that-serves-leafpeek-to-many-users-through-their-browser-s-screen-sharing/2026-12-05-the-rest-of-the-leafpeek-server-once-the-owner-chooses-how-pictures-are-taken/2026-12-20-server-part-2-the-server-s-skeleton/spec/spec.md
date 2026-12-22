@@ -91,10 +91,11 @@ The exact rule:
    question was sent is left alone; the next look asks about it.
 4. **When 4 seconds have passed since a WebSocket's session was last known to be good, it is closed with 1013.** When 4 seconds have passed since the
    last good look began, new ones are refused with 503 until a look is good again.
-5. A closed WebSocket whose browser does not confirm within 1 second is cut. Nothing is read from it or sent to it after the close.
+5. A closed WebSocket whose browser does not confirm within 0.9 seconds is cut. Nothing is read from it or sent to it after the close.
 
 So a WebSocket lives at most 5 seconds after its session ended, whatever the database does: answers, refuses, or says nothing at all. Tried as a
-simulation of 1.4 million sessions with random delays and silences: the close came at most 4.00 seconds after the end, and rule 5 adds 1.
+simulation of 1.4 million sessions with random delays and silences: the close came at most 4.00 seconds after the end, and rule 5 adds 0.9. (Rule 5
+said 1 second at first. The timers of the real program are a few thousandths late, so both together came to 5.003 seconds.)
 
 **How many missed answers close everybody: two, not one.** One missed answer can be a single dropped connection, and there is time for a second try,
 which has at least three quarters of a second. There is no time for a third: it would end after the 4 seconds, and the promise of 5 would be broken.
@@ -291,7 +292,7 @@ The pages use the library's look and components, so the build proves what `web/n
 
 ### 6. The WebSocket
 
-The session program answers `/health` from its last look, and 404 to every other ordinary request. An opening request is checked in this order,
+The session program answers `/health` from its last look (200, or 503 when the last good one began 4 seconds ago), and 404 to every other ordinary request. An opening request is checked in this order,
 before any upgrade:
 
 1. the path is `/ws`, else 404;
@@ -310,7 +311,10 @@ not enough: looks that never asked about this session can be good all the while.
 | 1001 | the server is stopping |
 | 1013 | its session was not confirmed for 4 seconds (section 2) |
 
-- A message may be at most 1 KB until part 4 sets its own size.
+- A message may be at most 1 KB until part 4 sets its own size. A longer one, or what is no message at all, is closed by `ws` with its own code (1009, 1002).
+- A failed look is logged once, and once more when a look is good again: with four tries a second, a line for each would fill the log.
+- When Postgres comes back only on new connections, an opening can meet an old one that stays silent. It gets 503 after its second, that connection is given
+  up, and the page's next try works.
 - The check never renews a session, so an open WebSocket alone does not keep a player signed in.
 
 ### 7. What is logged
@@ -634,7 +638,8 @@ criterion. No test waits for a fixed time.
     look and passes everything after it; no WebSocket is closed, and the next look is good.
 22. [database] **A look that fails.** The test renames the sessions table, so that the question is answered with an error. The same as criterion 21, with
     the same times.
-23. [database] A client that never confirms a close is cut 1 second after it (the test allows half a second more).
+23. [database] A client that never confirms a close is cut 0.9 seconds after it (the test allows half a second more), and is sent nothing more. Also when
+    Postgres goes silent, less than 5 seconds pass from the end of the session to the cut.
 24. [database] A client's message closes its socket with 1008, and other sockets stay open.
 
 **Settings, the database and logs**
