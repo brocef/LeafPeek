@@ -291,19 +291,32 @@ Microsoft documents for it.
 
 ### What a player's logs hide
 
-What a player can see does not say where things are on the operator's computer: the logs, the view's `notices` and each plugin's
-`problem`, the `problem` events plugins get, and the `problem` of a `G`.
+These do not name the folders LeafPeek knows on the operator's computer: the logs, the view's `notices`, each plugin's `problem` and the texts
+of its `panel`, the `problem` events plugins get, and the `problem` of a `G`.
 
 - **Known folders are written by name**, in a plugin's own lines too: `<folder>` (the player's), `<plugins>`, `<plugins 2>`, … (each
-  `--plugins` folder), `leafpeek`, `<python>`, and `~` (the home folder).
+  `--plugins` folder), `leafpeek`, `<python>`, and `~` (the home folder). They are also found inside a web address, encoded up to three times
+  (`?folder=%2Fdata%2F17`), and where JSON or Python wrote signs in code (`\u300c/data/17`).
+- **Not found**, since it looks like another folder:
+  - a folder right after a letter (`x/data/17`), which looks like a part of a longer path;
+  - one with a sign and more letters right after it, `+` for a space or `#` for a place on a page included (`/data/17+now`, `/data/17#top`). In an
+    address that encodes the slashes too (`%2Fdata%2F17+now`), it is found.
+- **Not found**, since the code is not read:
+  - a folder in any other code, such as HTML's `&#x2F;` or base64, or in an address encoded more than three times;
+  - one encoded with `+` for a space, and then encoded again (`%2B`);
+  - a Windows folder that was quoted three times or more;
+  - in a plugin's text, a Windows folder right after a sign in code, if a part of it looks like such a code itself (`\u300cD:\\x64`, `\\017`).
 - **In LeafPeek's own lines, any other full path keeps only its last part**: `…/prog`. A path with a space in it and no quotes around it can
   keep more, so do not rely on this for folders LeafPeek was not told of.
 - `core.log` begins with LeafPeek's version only, and Python's version is left out of the paths in the folders above.
 - **Of a very long text only the start is there**, ending in `… (cut)`: 2,000 letters of a line, a notice or a problem, 40,000 of a traceback.
 
 Standard error is not changed. It has the versions of Python and the system, both folders, what each name stands for, and every warning and
-error whole, also why a plugin's page cannot be found or read, for a view or a `G` (once for both, until the reason changes). **Not hidden:** what a plugin draws or writes itself, apart from the folders above. The plugin library shows an error in a plugin's
-`draw` in its panel, with any path in the error's text.
+error whole, also why a plugin's page cannot be found or read, for a view or a `G` (once for both, until the reason changes).
+
+**Not hidden:** any other path that a plugin writes in its log or its panel. The plugin library shows an error in a plugin's `draw` in its
+panel, so a path in no known folder shows there too. A plugin's `shapes`, its `data`, the ids in its panel and its own page are not looked
+through at all.
 
 ## Sharing the game once, for readers that come and go
 
