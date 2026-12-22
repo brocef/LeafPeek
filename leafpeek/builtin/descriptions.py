@@ -21,7 +21,7 @@ from leafpeek.builtin.gain_messages import font, with_capital_i
 from leafpeek.engine import colours
 from leafpeek.engine.analysis import corner, interface
 from leafpeek.engine.colours import Ink
-from leafpeek.engine.find import Finder, _packed
+from leafpeek.engine.find import Finder, _listed, _packed
 from leafpeek.engine.glyphs import Font, Glyph, columns, overlaid, per_set
 from leafpeek import extend
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
@@ -598,9 +598,10 @@ def _near_dots(pixels: np.ndarray, light: np.ndarray) -> list[tuple[int, int]]:
     brightness, and the box's own colour runs down its left margin."""
     low, high = (np.clip(np.array(DOT) + sign * N_DOT.channel, 0, 255).tolist() for sign in (-1, 1))
     may_be = cv2.inRange(pixels, tuple(low), tuple(high))
+    lights = cv2.split(light)  # each system's brightness on its own, in one pass
     for n, weights in enumerate(colours.SENDERS):
         middle = float(np.array(DOT) @ weights)
-        fits = cv2.inRange(light[..., n], middle - N_DOT.light - 1, middle + N_DOT.light + 1)
+        fits = cv2.inRange(lights[n], middle - N_DOT.light - 1, middle + N_DOT.light + 1)
         either = fits if n == 0 else cv2.bitwise_or(either, fits)
     may_be = cv2.erode(cv2.bitwise_and(may_be, either), DOT_SHAPE.astype(np.uint8), borderType=cv2.BORDER_CONSTANT, borderValue=0) > 0
     # Two places side by side are no dots: the shape of one covers 4 of the 12 pixels beside the other. So an even area, such as a sky of
@@ -608,7 +609,7 @@ def _near_dots(pixels: np.ndarray, light: np.ndarray) -> list[tuple[int, int]]:
     alone = may_be.copy()
     alone[:, 1:] &= ~may_be[:, :-1]
     alone[:, :-1] &= ~may_be[:, 1:]
-    ys, xs = (at - 2 for at in np.nonzero(alone))
+    ys, xs = (at - 2 for at in _listed(alone.view(np.uint8)))  # as NumPy lists them, several times faster on a whole picture
     # A box has a margin left of its dot, and a name that the picture cuts is not read.
     inside = (xs >= DOT_AT[0]) & (ys >= DOT_AT[1]) & (ys - DOT_AT[1] + NAME_HEIGHT <= pixels.shape[0])
     ys, xs = ys[inside], xs[inside]

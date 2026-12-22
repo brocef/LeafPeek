@@ -81,8 +81,14 @@ def _spread(pixels: np.ndarray, top: int, left: int, down: int, across: int) -> 
     area = area[:area.shape[0] // 2 * 2, :area.shape[1] // 2 * 2].astype(np.int16)
     if not area.size:
         return float("inf")
-    blocks = area.reshape(area.shape[0] // 2, 2, area.shape[1] // 2, 2, -1)
-    return float(np.abs(blocks - blocks.mean(axis=(1, 3), keepdims=True)).mean())
+    # The mean distance of each value from its block's mean, in whole numbers: with s the block's sum, |a - s/4| = |4a - s| / 4. Each
+    # distance is a whole number of quarters and the area holds at most 201,600 values, so a sum of them in floating point is exact in
+    # any order: the mean of the distances, as NumPy took it before (one division of that sum by their number), is k / 4 / n. About three
+    # times as fast (work item 2026-12-21-find-the-panels-faster-in-browser-pictures-look-near-where-each-was-last-and-search-for-the-description).
+    corners = area[0::2, 0::2], area[0::2, 1::2], area[1::2, 0::2], area[1::2, 1::2]
+    total = corners[0] + corners[1] + corners[2] + corners[3]
+    k = sum(int(np.abs(4 * one - total).sum(dtype=np.int64)) for one in corners)
+    return k / 4 / area.size
 
 
 def _doubled(pixels: np.ndarray, panel: PanelDefinition) -> tuple[np.ndarray, tuple[int, int]] | None:
