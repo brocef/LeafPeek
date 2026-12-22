@@ -4,6 +4,7 @@ Every seller and title here is invented, never a real player's."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -555,3 +556,66 @@ def test_labels_kept_by_the_new_rule_do_not_change_the_sales():
     with_cover = run([None, *SIX[1:]])
     without = run([row("Opal", 900, 2), *SIX[1:]])
     assert with_cover == without and with_cover["sales"]
+
+
+# What is drawn on the game and in the panel stays as it was before the page of UI parts (that item's criterion 2)
+
+BEFORE = Path(__file__).with_name("data") / "market-drawings.json"  # made by `python tests/test_market_deals.py` at commit 3ade973a, before the page
+
+
+def drawings():
+    """What the plugin sends over a run through each thing it can draw: {what happens: the shapes and the panel}."""
+    from leafpeek.plugin import Plugin, Value
+    from test_market_scroll_overlay import avenger_rows, box_area, described, store_with
+
+    found = {}
+    game = Game(now=NOW)
+    game.area = Area(100, 50, 500, 400, "", 1)  # wide enough for the last own price after a percent
+
+    def tell(what, value, settings=None, seconds=0.5, hovered=None, place=None, **context):
+        plugin = Plugin()
+        plugin.draw(lambda state: list(game.analyzer.rows(state, settings or {})))
+        state = game.state(value, **context)
+        if hovered is not None:
+            state.values["descriptions"], state.areas["descriptions"] = Value([hovered], game.now, True), place
+        message = plugin.drawing(state)
+        found[what] = {"shapes": message["shapes"], "panel": message["panel"]}
+        game.now += seconds
+
+    tell("nothing recorded, no shop", None)
+    for name, each in (("Opal", 1000), ("Garnet", 5.0), ("Topaz", 70)):
+        market(game.store, name, each)
+    mine = [row("Opal", 1100), row("Garnet", 6)]
+    for _ in range(3):
+        tell("the player's own shop", shop(mine, "Hero A", top=True), player="Hero A")
+    tell("the own shop closed", None, seconds=3)
+    tell("a day later", None, seconds=DAY)
+    rows = placed(row("Opal", 900), row("Opal", 1200), row("Opal", 1000, 0, sold=True), row("Garnet", 480, per_bundle=100), row("Ruby", 9),
+                  row("Work Gloves", 50_000, category="Equip"), None)
+    tell("another's shop", shop(rows, "Seller D"), player="Hero A")
+    tell("its seller covered", shop(rows, None), player="Hero A")
+    tell("deals off", shop(rows, "Seller D"), {"show_deals": False}, player="Hero A")
+    tell("deals and own prices off", shop(rows, "Seller D"), {"show_deals": False, "show_own_prices": False}, player="Hero A")
+    tell("other thresholds and look-back", shop(rows, "Seller D"), {"good_deal_percent": -40, "bad_deal_percent": 60, "lookback_days": 3}, player="Hero A")
+    tell("thresholds in the wrong order", shop(rows, "Seller D"), {"good_deal_percent": 0, "bad_deal_percent": 0}, player="Hero A")
+    tell("the shop closed", None, seconds=100)
+    tell("a seller not read", shop(rows, None))
+    game.analyzer.notice = "scans.sqlite3 could not be read, so a new one was begun"
+    game.analyzer._refused = (game.now, "database is locked")
+    tell("a problem with the database", None)
+    game = Game(store_with(), now=1_000_000.0)
+    for what in ("an item hovered", "the verdict on it"):
+        tell(what, shop(avenger_rows(), "Seller X"), hovered=described(), place=box_area(1, 30), seconds=0.2)
+    return found
+
+
+def test_the_game_s_drawings_and_the_panel_are_as_before_the_page_of_ui_parts():
+    before, now = json.loads(BEFORE.read_text(encoding="utf-8")), json.loads(json.dumps(drawings()))
+    assert list(now) == list(before)
+    for what in before:
+        assert now[what] == before[what], what
+    assert len([w for w in before if before[w]["shapes"]]) == 6 and any("costs" in json.dumps(before[w]["panel"]) for w in before)
+
+
+if __name__ == "__main__":
+    BEFORE.write_text(json.dumps(drawings(), indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
