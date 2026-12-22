@@ -520,7 +520,9 @@ An engine does not care where its frames come from. Its **frame input** is one o
 Each input says, when it can, which computer its pictures come from (`pictures_from`, `mac` or `windows`): local capture
 says this computer, a frame stream will say what its capture agent reports, replay says the computer its recording was made on
 (its header's `platform`), a browser's sharing says the system the browser runs on, as the share page tells it with each
-picture (`browser_share.system_of`: the end of "Google Chrome 159 on Win32"), and pushed frames say it is not known.
+picture (`system_of` in `leafpeek/engine/inputs.py`: the end of "Google Chrome 159 on Win32"), and pushed frames say what their program
+told them, `PushInput(pictures_from=...)`, which can change while it runs, or that it is not known. `leafpeek host-process` is told by the
+message `B`, with the share page's own text and the same rule (decided 2026-12-22; `docs/displays.md`).
 The Development plugin uses it to show only the collection tasks for that computer (12.5; decided 2026-12-12).
 
 **The frame stream** (**planned, not built**, milestone 4) uses exactly the entries of a recording (section 14.2): frames, capture failures, and window
@@ -1062,7 +1064,8 @@ would not stop a template defect that gives the same wrong value every time.)
   itself once more. A picture counts as sent again only when the page marks it so and it is the very PNG the reader handed on
   last, and `PushInput` hands the mark on only when the engine took the picture it repeats: a repeat that replaced or
   overtook a new picture the engine never read is new to it. `leafpeek host-process` repeats a picture (`R`) only when the last one sent
-  was taken: after a refused one, an older picture is not what the sender means, and would count as a new look. Two real pictures that happen to be alike,
+  was taken: after a refused one, an older picture is not what the sender means, and would count as a new look. A picture sent again is also read with
+  the font set it was first read with, when the computer named has changed since (`Engine.process`, section 9). Two real pictures that happen to be alike,
   pixel for pixel, still confirm each other: a game that truly stands still can draw the same picture twice.
 - **Values in one group are accepted or held together.** If any value in a group makes an unusual change, the
   whole group's change is held as one, and accepted or thrown away as one. A group never ends up half-updated.
@@ -1612,9 +1615,12 @@ from artwork alone, so it never depends on the font set.
 - **Which set reads a picture** follows the computer the pictures come from (`pictures_from`, section 5.5): a Mac's or an
   unknown computer's are read with `crossover`, Windows' with `windows`. The core's `font_set` setting (`auto`, `crossover`
   or `windows`) can force one, and `leafpeek read`, `events`, `run` and `doctor` take `--font-set`. Nothing is detected from
-  the pictures yet, so pushed pictures, and a browser's sharing from a system the share page does not name as a Mac or Windows, are
-  read with `crossover`. Detecting the set from text known
-  in advance is a later item (2026-12-12-choose-the-font-set-at-run-time-from-text-known-in-advance-for-frames-that-cannot-say-which-computer-drew).
+  the pictures, so pushed pictures whose program does not name the computer, and a browser's sharing from a system the share page does not
+  name as a Mac or Windows, are read with `crossover`. Detecting the set from text known in advance is not built: its rule is kept in the
+  spec of 2026-12-12-choose-the-font-set-at-run-time-from-text-known-in-advance-for-frames-that-cannot-say-which-computer-drew, for when a
+  player reports a game that runs elsewhere than the browser, or a browser on Linux.
+- **New letters begin with a new picture.** When the computer changes in the middle of a run, a picture sent again (7.2) keeps the set it
+  was read with. Read with another set, a gain message could go unread and then be read again, and was counted three times in a test.
 - **A set other than `crossover` is an overlay**: `builtin/templates/<set>/<name>.json` holds only the letters that differ
   (`letters`) and those the set does not have (`left_out`), merged over the shared file when it is loaded. A correction to a
   shared letter so reaches every set. A letter may be marked `predicted` when its spacing comes from a prediction rather than
@@ -1886,7 +1892,7 @@ engine.stop()
   and subscriptions all belong to an engine. A web application serving many players runs one engine per game
   window it is sent, in one process or spread over many, as it chooses.
 - **Pushing frames.** The application makes `pictures = PushInput()`, gives it to the engine as `frames`, and calls
-  `pictures.submit(picture)` with each PNG or array it received in its own way (section 5.5).
+  `pictures.submit(picture)` with each PNG or array it received in its own way (section 5.5). It can name the computer they come from.
 - **Planned, not built** (milestone 4): frame streams (`StreamInput`), plugins that connect to an embedded engine
   (`serve_plugins`), and **engine names**. One LeafPeek server can then serve several engines: a frame stream
   connects to `/engines/<name>/frames` and a plugin to `/engines/<name>/plugins`. The embedding application decides
@@ -2372,7 +2378,7 @@ Settings opens the **settings window**, a `Dialog` shape: a rectangle with its o
 - `leafpeek run`: the host (section 12.5).
 - `leafpeek overlay`: shows on top of the game what a host somewhere else sends.
 - `leafpeek host-process`: one player's host, driven through standard input and output, with `--checking` for reading before any plugin
-  runs (`docs/displays.md`).
+  runs, and told by a message which system the player's browser runs on (`docs/displays.md`).
 - `leafpeek browser-share`, `browser-app` and `browser-check`: share the game from a browser on this computer, run LeafPeek and
   its plugins on that, and check what is read from it.
 - `leafpeek doctor`: checks the permission, finds the window, prints its drawing size and the font set, takes one frame and says

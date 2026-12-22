@@ -442,8 +442,8 @@ def test_a_picture_the_engine_never_read_is_read_with_the_new_letters_when_said_
     assert read.talking.say(b"P", png(bandit("windows"))) == []
     read.talking.frames._waiting.get_nowait()
     read.talking.frames.pictures_from = "windows"
-    assert read.say(b"R").again is False
-    assert read.engine.state.snapshot()["job"].value == "Bandit"
+    repeat = read.say(b"R")
+    assert repeat.again is False and read.engine.state.snapshot()["job"].read_at == repeat.time
     read.talking.host._plugins.close()
 
 

@@ -31,6 +31,8 @@ host.stop()                                      # plugins have 2 seconds to sav
   `leafpeek run` passes on the player's own computer.
 - `host.engine` gives the values and events themselves (design section 12.2).
 - `frames.submit()` returns the pixels it took. Handed over again with `again=True`, they need no second unpacking.
+- `PushInput(pictures_from="windows")`, or `"mac"`, says which computer the pictures come from, so that the game's text is read with that
+  computer's letters; without it, with a Mac's. `frames.pictures_from = "mac"` changes it at any time, before the first picture from there.
 - `Host(..., checking=True)` reads the pictures and starts no plugin until `host.begin()`, which starts those whose `started` setting is on.
   `begin()` raises `ValueError` on a host that is not checking.
 - `Host(..., hide_computer=True)` is for a player who is not at this computer: the logs and the view do not say where things are on it
@@ -207,6 +209,9 @@ Pass `--browser` when the pictures come from a player's browser. A browser's col
 inventory and shops are read with rules that tolerate that (`docs/design.md`, "Near copies from a browser"), and nothing is learned from
 the pictures. Without it, only exact colours are read, as from the Mac's own capture or a capture program.
 
+`--browser` does not say which computer the browser runs on. Send the message `B` for that: without it, pictures are read with a Mac's
+letters, and a player on Windows gets no job, shops or gain messages ("Which letters the game's text has", below).
+
 It opens no port. It talks only through its standard input and output, in messages of 4 bytes with the length of the rest (big-endian), 1 byte for the kind, and the content:
 
 | Kind | Way | Content |
@@ -217,12 +222,13 @@ It opens no port. It talks only through its standard input and output, in messag
 | `M` | in | `{"ask": n, "message": …}`: the same, to be answered with `D` |
 | `S` | in | `{"ask": n}`: Start, once, for a process started with `--checking` |
 | `G` | in | `{"plugin": …, "id": …}`: asks for a plugin's page |
+| `B` | in | `{"browser": …, "ask": n}`, each key optional: what the share page says about the player's browser |
 | `V` | out | the view as JSON, whenever it changes, at most 10 times a second, and at least every 2 seconds |
 | `G` | out | `{"id": …, "plugin": …, "html": …}` (`panel.html` with `look.css` inside it, for a plugin without a page of its own), or `{"id": …, "plugin": …, "problem": …}` |
 | `D` | out | `{"ask": n, "taken": true}`, or `{"ask": n, "taken": false, "reason": …}` when the host refused the message |
-| `E` | out | `{"problem": …, "about": …, "ask": n}`: something sent in was refused. `about` is its kind (`P`, `R`, `M` or `S`), and `ask` is there only when it had a valid one. The process goes on, unless there is no `about`: then it ends with 2 just after |
+| `E` | out | `{"problem": …, "about": …, "ask": n}`: something sent in was refused. `about` is its kind (`P`, `R`, `M`, `S` or `B`), and `ask` is there only when it had a valid one. The process goes on, unless there is no `about`: then it ends with 2 just after |
 
-When its input closes, it stops (plugins have 2 seconds to save) and exits with 0; SIGTERM does the same and exits with 130. On Windows, Ctrl+Break does what SIGTERM does, when it is sent to a host started in a new process group from the same console; a program without a console closes the input instead. A message over 64 MB, or of an unknown kind, ends it with 2, and so does its output being closed. An `M` or `G` message whose JSON is nested more than 100 levels deep is refused with `E`, and the process goes on. A program that closes its input should keep reading the output until the process ends; if it stops reading, the process still ends, within a few seconds, without writing its last view. Anything else that is printed goes to standard error.
+When its input closes, it stops (plugins have 2 seconds to save) and exits with 0; SIGTERM does the same and exits with 130. On Windows, Ctrl+Break does what SIGTERM does, when it is sent to a host started in a new process group from the same console; a program without a console closes the input instead. A message over 64 MB, or of an unknown kind, ends it with 2, and so does its output being closed. An `M`, `S` or `B` message whose JSON is nested more than 100 levels deep is refused with `E`, a `G` with a `problem`, and the process goes on. A program that closes its input should keep reading the output until the process ends; if it stops reading, the process still ends, within a few seconds, without writing its last view. Anything else that is printed goes to standard error.
 
 ### Answers
 
@@ -230,7 +236,7 @@ When its input closes, it stops (plugins have 2 seconds to save) and exits with 
 answer, in the order they were sent; views and problems with pictures come in between.
 
 - `D` means that the message was taken, in order, or refused, not that a plugin has acted on it.
-- A message that is itself wrong gets `E`: no valid `ask`, a key too many or too few, or JSON that cannot be read.
+- A message that is itself wrong gets `E`: no valid `ask`, a key too many or too few, or JSON that cannot be read. (A `B` may have any keys.)
 - A display message with a `type` beside its `ask` is a plain one: it gets an answer only when it is refused.
 - A text that quotes what was sent is cut after 1,000 letters.
 
@@ -241,6 +247,29 @@ confirmed by it. Without a picture or an `R` for 3 seconds, the view says that n
 
 `R` repeats the last `P`. It gets `E` before the first one, and after one that was refused, until the next is taken: send a whole
 picture then. Begin each new share with a `P`, since the process cannot know that a share is new.
+
+### Which letters the game's text has
+
+Windows and the Mac draw some of the game's text with different letters. `B` passes on what the share page says about the browser, and the
+text is then read with the letters of the system it runs on:
+
+```json
+{"browser": "Google Chrome 159 on Win32"}
+```
+
+- `browser` is the browser's name, then ` on ` and its `navigator.platform`. Pass it on as the page sent it: it can be of any length, and
+  no answer or log quotes it.
+- **Send it before the first `P` of a share**, and again before the first `P` from another computer. The process need not start again.
+- Each `B` replaces the last one whole. Without `browser`, or with a system other than Windows or a Mac, a Mac's letters are used, as
+  when no `B` was sent. Keys that are not known are ignored.
+- A player's `font_set` setting, when it is not `auto`, wins over it.
+- With an `ask`, it is answered with `D`; without one, a `B` that is taken gets no answer. What is not a JSON object, a `browser` that is
+  not text (`null` too), or a wrong `ask` gets `E`, and nothing changes.
+- **`R` keeps the letters its picture was first read with**, so that no message is counted twice. New letters begin with the next `P`: a
+  `B` sent late, while the game's window does not change, shows its effect only when it changes.
+
+**Update the process first.** One from before this message ends with 2 when it gets a `B`, so LeafPeek must be updated before the server
+that sends it.
 
 ### Checking, then Start
 
