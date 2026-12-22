@@ -59,4 +59,4 @@ Both are changed.
 
 - `host/item-icons` stays `Partial`, now only for the overlay. `tools/plugins-web-page` says that tables show icons. `apps/overlay` waits for step 9.
 - Documents: `docs/design.md`, `docs/displays.md`, `docs/plugins.md`, `docs/look.md`, the release note. The README needed nothing new.
-- `AGENTS.md` is not changed.
+- `AGENTS.md` was changed by the orchestrator, in commit b856db1d, and not in this round.
