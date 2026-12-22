@@ -135,6 +135,9 @@ class PanelPlace:
 class PanelDefinition(ABC):
     name: str
     areas: Mapping[str, AreaSpec]
+    # Whether `locate` asks its picture for nothing but its `shape` and pieces of it (`pixels[rows, columns]`), so that it can be given one of
+    # which only those pieces are made (`leafpeek.engine.analysis._Halved`). Not part of the extension interface.
+    _asks_for_pieces = False
 
     @abstractmethod
     def locate(self, pixels: np.ndarray) -> PanelPlace | Reading:
