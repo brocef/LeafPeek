@@ -15,7 +15,7 @@ from test_market_analyzer import NOW, Game, Messages, folder_state
 
 from leafpeek.plugins.market_analyzer import prices
 from leafpeek.plugins.market_analyzer.pages import MOST_STEPS, Pages, against, even
-from leafpeek.plugins.market_analyzer.store import SCHEMA, Store
+from leafpeek.plugins.market_analyzer.store import SCHEMA, Damaged, Store
 from leafpeek.plugins.market_analyzer.visits import GONE, Row, Visit, Visits
 
 RECORDED = {0: "aabcbc", 62: "BCBCBc", 124: "BCBCBC", 186: "BCBCBC"}  # the shop recorded on 2026-12-21
@@ -317,6 +317,18 @@ def test_an_older_leafpeek_can_still_write_to_a_newer_database(tmp_path):
     store.close()
 
 
+@pytest.mark.parametrize("opened", [Store, Store.read_only])
+def test_a_table_of_more_rows_without_all_its_columns_is_a_damaged_database(tmp_path, opened):
+    """Its absence is an older database; a part of it is not, and every write or read of the listings would fail later."""
+    path = tmp_path / "scans.sqlite3"
+    older(path)
+    db = sqlite3.connect(path)
+    db.execute("create table more_rows (visit integer not null, name text not null)")
+    db.close()
+    with pytest.raises(Damaged, match="its table more_rows has no category, count, item_id, more, per_bundle, price, sold"):
+        opened(path)
+
+
 def test_the_player_s_own_shop_has_no_pages():
     mine = recorded_visit()
     mine.parted = True  # cut into parts while open, once the character's name is known
@@ -459,6 +471,28 @@ def test_a_shop_closed_and_opened_again_does_not_use_the_pages_from_before():
     again = seen((186, "ABCDEF"), (186, "ABCDEF"), visits=visits, start=10.0)
     assert again is first and as_today(again)
     assert rows_listed(seen(*[(place, "ABCDEF") for place in (93, 93, 0, 0)], visits=visits, start=11.0))[0] == 18
+
+
+def test_a_window_out_of_sight_for_less_than_a_visit_s_end_keeps_its_pages():
+    """A covered window and one closed for a moment look the same, so the pages stay for both; the spec names what that risks."""
+    visits = Visits()
+    seen(*[(place, "ABCDEF") for place in (0, 0, 93, 93)], visits=visits)
+    visits.see(None, {}, 1.5 + GONE - 0.1)
+    assert rows_listed(seen((186, "ABCDEF"), (186, "ABCDEF"), visits=visits, start=1.5 + GONE))[0] == 18
+
+
+def test_two_visits_that_took_different_pages_make_up_no_sale():
+    """Criterion 17, the first review's example: a sold A on the first and the last page, and one in stock on the middle page. The first visit
+    sees the first page in one picture only, so its pages prove nothing; the second visit so sees the middle page."""
+    at, game = {0: "aBCDEF", 93: "AGHIJK", 186: "a"}, Game(now=NOW)
+    for once in (0, 93):
+        for place in (0, 93, 186):
+            for _ in range(1 if place == once else 2):
+                game.show(shop(place, at[place]))
+        game.show(None, GONE + 1)
+        game.show(None, 100)
+    kept = tables(game.store._db, ("visits", "sales", "more_rows"))
+    assert (len(kept["visits"]), kept["sales"], kept["more_rows"]) == (2, [], [])
 
 
 def test_a_picture_sent_again_takes_no_page(monkeypatch):
