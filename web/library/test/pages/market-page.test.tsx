@@ -103,7 +103,7 @@ it("marks a good deal ▼ in green and a bad one ▲ in red in another player's 
 
 it("draws names and titles with HTML in them as text", () => {
   page("the player's own shop");
-  expect(title(SHOP)).toContain("Your shop · <i>Mine</i>");
+  expect(title(SHOP)).toBe("Your shop · <i>Mine</i>"); // and no word of a tone before it
   expect(names(SHOP)).toContain("<b>Bold</b>");
   expect(document.querySelector(".lp-grid b, .lp-grid i")).toBeNull();
 });

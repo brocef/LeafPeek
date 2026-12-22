@@ -328,11 +328,39 @@ def test_the_player_s_last_price(rows, age, cell):
     assert figures(drawn(page))["Your last price"] == cell
 
 
+def _tables(parts):
+    """Every table in some parts, those opened under a row too."""
+    for part in parts:
+        if part["type"] == "table":
+            yield part
+        yield from _tables(part.get("parts", []))
+        for one in part.get("rows", []):
+            yield from _tables(one.get("detail", []))
+
+
 def test_the_player_s_own_listing_is_marked():
     page, _, _ = shown()
     page.search("Garnet")
     seller = next(t for t in of("table", drawn(page)) if t["columns"][0] == "Seller")["rows"][0]["cells"][0]
     assert seller == {"text": "Hero A", "note": "Made-up wares", "tone": "info", "unit": "your shop"}
+
+
+@pytest.mark.parametrize("opened", ["searched", "item 1 Opal", "new ", "shop 1 Opal"])
+def test_the_player_s_own_listing_has_a_percent_without_green_or_red_wherever_the_item_is_opened(opened):
+    """Good and bad are the buyer's view; the other sellers' percents keep theirs."""
+    page, store, _ = shown()
+    visited(store, "Hero A", NOW - 60, ("Opal", 500), own=True)
+    given = (), -10, 10, open_shop(*SIX_ROWS)
+    if opened == "searched":
+        page.search("Opal")
+    else:
+        clicks = actions_of(page.parts(*given))["click"]
+        clicks[next(id for id in clicks if id.startswith(opened) and id.endswith("Opal"))]()
+    [table] = [t for t in _tables(drawn(page, *given)) if "Against usual" in t["columns"]]
+    cells = {r["cells"][0]["text"]: r["cells"][2] for r in table["rows"]}
+    own = cells.pop("Hero A")
+    assert own["text"].startswith("-") and own == {"text": own["text"], "chip": True}
+    assert {c["tone"] for c in cells.values() if c["text"] != "0%"} == {"good", "bad"}
 
 
 @pytest.mark.parametrize("percent, cell", [(None, "–"), (0, {"text": "0%", "chip": True}), (-9, {"text": "-9%", "chip": True, "tone": "good", "mark": "down", "strength": 1}),
@@ -454,7 +482,7 @@ def test_no_deal_is_green_or_red_in_the_player_s_own_shop_nor_in_an_item_opened_
     mine = open_shop(*SIX_ROWS, own=True, title="")
     given = (), -10, 10, mine
     parts = drawn(page, *given)
-    assert parts[2]["title"] == "Your shop" and parts[2]["tone"] == "info"
+    assert parts[2]["title"] == "Your shop" and "tone" not in parts[2]  # a web page writes a tone's word before the title: "info Your shop"
     assert [r["cells"][1] for r in shop_of(parts)[0]["rows"][:3]] == [{"text": "-12%", "chip": True}, {"text": "+20%", "chip": True}, {"text": "SOLD", "tone": "info", "chip": True}]
     actions_of(page.parts(*given))["click"]["shop 1 Opal"]()
     section = drawn(page, *given)[2]

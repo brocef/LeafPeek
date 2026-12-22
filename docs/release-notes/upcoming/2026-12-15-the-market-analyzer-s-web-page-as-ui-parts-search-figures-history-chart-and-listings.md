@@ -12,7 +12,7 @@
 - A search on the Market Analyzer's page shows every name that has your words, not only the first 20.
 - The newest listings go back to the first one recorded, 10 at a time.
 - How far a listing is from the usual price is marked with ▼ or ▲ as well as by colour. For equipment it has no colour, since a shop does not show a
-  piece's stats.
+  piece's stats, and for your own listing it has none either.
 - An item's current listings show the 15 cheapest, where they showed 30, and your last price no longer shows its date beside its age, or its bundle.
 - On a narrow web page, what opens under a table's row no longer makes the whole table wider.
 

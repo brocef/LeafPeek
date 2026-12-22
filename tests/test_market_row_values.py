@@ -406,7 +406,7 @@ def test_the_player_s_own_shop_is_on_the_page_and_marked():
     """Criterion 15: its percent has no colour or mark."""
     game = game_with()
     found = page(game, shop_of(row("Opal", 880), seller=ME), player=ME)
-    assert (found["title"], found["tone"]) == ("Your shop · Made-up wares", "info")
+    assert found["title"] == "Your shop · Made-up wares" and "tone" not in found
     assert rows_of(found)[0][1] == {"text": "-12%", "chip": True} and labels(game.drawn) == []
 
 

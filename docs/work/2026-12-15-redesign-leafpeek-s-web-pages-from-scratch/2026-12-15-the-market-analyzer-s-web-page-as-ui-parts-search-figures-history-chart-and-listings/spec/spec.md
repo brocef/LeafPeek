@@ -108,7 +108,7 @@ There are always these five parts, in this order. A part keeps what the player t
 | 4 | `section` "Items recorded" | the item list, or the item searched |
 | 5 | `section` "Newest listings" | what was recorded last |
 
-**Shop open now.** Title: "Larkmoor's shop · Scrolls and bits", or "Your shop · …" in the tone `info`. A `table`:
+**Shop open now.** Title: "Larkmoor's shop · Scrolls and bits", or "Your shop · …". The title has no tone, since the library would write "info" before it. A `table`:
 
 | Column | Cell |
 |---|---|
@@ -145,6 +145,7 @@ full, then a button "Show all items", then any other items with those words. Oth
    no deal is marked.";
 3. the `chart`: dots for listed, ▲ in the tone `info` for sold; `ranges` week, 3 days, 24 h; `clip` at ten times and a tenth of the middle price;
 4. a `table` of who lists it now, the 15 cheapest: seller (`note`: the shop's title), price ("down from 6.80K"), against usual, in stock, where, seen.
+   The player's own listing ("your shop") has its percent without green or red, wherever the item is opened: good and bad are the buyer's view.
 
 **Newest listings.** A paged `table`: item, price, in stock or SOLD, seller, where, seen.
 
@@ -237,7 +238,8 @@ If the owner turns `row-values` down, `_page_shop` and `_market` are taken over 
 5. With a store of 3 shops listing Opal, searching "opal" gives the item in full: the figures equal `prices.item`'s, and its listings are cheapest first. "o" gives every
    name that contains it, and "zzz" the sentence that nothing is called that.
 6. With a shop of six rows (a good deal, a bad one, a sold one, equipment, too few prices, one not read), "Shop open now" has the cells of the table in "The page, in
-   order", and in the player's own shop no deal is `good` or `bad`.
+   order", and in the player's own shop no deal is `good` or `bad`. Nor is
+   the player's own listing among an item's sellers.
 7. In the browser, a click on an item's row shows its chart under that row; another drawing with a new listing leaves it open; and text typed in the search is
    still there after a shop opens and closes.
 8. Every cell that names an item has `item`: its ID when the store has one, else its name.

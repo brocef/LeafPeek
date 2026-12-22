@@ -208,10 +208,9 @@ class Page:
 
     def shop_section(self, shop: Mapping[str, Any] | None, verdict: str | None, good: int, bad: int) -> Part:
         """The shop open now, its rows as they stand in the game. In the player's own shop no deal is marked, nor in an item opened there,
-        since good and bad are the buyer's view."""
-        shown, title, tone, rows, below, key = shop is not None and shop["open"], "Shop open now", None, [], [], _keys()
+        since good and bad are the buyer's view. Its title has no tone: a web page would write the tone's word before "Your shop"."""
+        shown, title, rows, below, key = shop is not None and shop["open"], "Shop open now", [], [], _keys()
         if shown:
-            tone = "info" if shop["own"] else None
             title = "Your shop" if shop["own"] else f"{words(shop['seller'], SELLER)}'s shop"
             title += f" · {words(shop['title'], TITLE)}" if shop["title"] else ""
             for one in shop["rows"]:
@@ -227,7 +226,7 @@ class Page:
             below = [*([verdict] if verdict else []), f"Prices are for one item. Market value: the last {days}, without this shop's own prices."]
         empty = "No row of this shop is read." if shown else NO_SHOP[shop["why"] if shop else "none in sight"]
         return Section(title, [Table(["Item", "Deal", "Recorded", "Market value"], rows, empty=empty),
-                               *(Row(words(line, VERDICT), tone="neutral", wrap=True) for line in below)], tone=tone)
+                               *(Row(words(line, VERDICT), tone="neutral", wrap=True) for line in below)])
 
     def items_section(self, good: int, bad: int) -> Part:
         """Every recorded item, or those with the words searched; the item in full when the words are its whole name, or fit no other."""
@@ -276,7 +275,7 @@ class Page:
 
     def item(self, name: str, good: int, bad: int, item_id: int | None = None, titled: bool = False, plain: bool = False) -> list[Part]:
         """One item in full: its figures, what makes them less certain, its history, and who lists it now. `titled` names the item in the figures, where no
-        row above does; `plain` marks no deal."""
+        row above does; `plain` marks no deal. The player's own listing never has one marked: good and bad are the buyer's view."""
         now = self.clock()
         found = prices.item(self.store, name, now)
         summary, equipment = found["summary"], found["category"] == "Equip"
@@ -292,7 +291,7 @@ class Page:
         if equipment:
             parts.append(Row("A shop does not show a piece's stats, so these prices mix clean and scrolled pieces, and no deal is marked.", tone="neutral", wrap=True))
         parts.append(self._chart(found, now))
-        rows = [[_seller(r), money(r["each"], note=self._was(r)), deal(r["vs_usual"], good, bad, plain=plain or equipment), _stock(r), _where(r), age(r["time"])]
+        rows = [[_seller(r), money(r["each"], note=self._was(r)), deal(r["vs_usual"], good, bad, plain=plain or equipment or bool(r["own"])), _stock(r), _where(r), age(r["time"])]
                 for r in found["listings"][:SHOPS]]
         parts.append(Table(["Seller", "Price, each", "Against usual", "In stock", "Where", "Seen"], rows, sort=1, empty="Not listed in the last 7 days.",
                            title=f"Listed now, the {SHOPS} cheapest" if len(found["listings"]) > SHOPS else "Listed now, cheapest first"))
