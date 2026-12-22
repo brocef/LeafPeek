@@ -19,7 +19,7 @@ from typing import Any
 from leafpeek import desktop
 from leafpeek.host import overlay_layout as layout
 from leafpeek.host import settings_window
-from leafpeek.host.host import MOST_DELAY, SIZES
+from leafpeek.host.host import MOST_DELAY, MOST_WANTED, SIZES
 from leafpeek.host.overlay_layout import CardBox, Cards, DockItem, Notice, Rect, Sizes
 from leafpeek.host.settings_window import Controls, SettingsWindow
 from leafpeek.host.targets import RemoteTargets, Targets
@@ -36,6 +36,7 @@ SENT_KEPT = 1.0  # seconds for which a value the overlay sent counts until the v
 WINDOW_BELOW = 4  # interface pixels between the dock and the settings window below it
 NO_PICTURE = (100_000.0, 100_000.0)  # the picture's size before the first picture: nothing is moved to fit it
 TONES = ("bad", "warning", "info")  # of a notice
+ASK_AGAIN = 60.0  # seconds after which an icon still missing is asked for again: the host forgets what was asked when icons are turned off
 
 
 def old_values(file: Path) -> dict[str, Any]:
@@ -97,19 +98,25 @@ def _notices(given: Any) -> list[tuple[str, str]]:
 class Screen:
     def __init__(self, send: Callable[[Mapping[str, Any]], object], file: Path | None = None, capture: Callable[[], object] | None = None, *,
                  targets: Targets | None = None, opener: Callable[[desktop.Target, Callable[[str], object]], object] | None = None,
-                 clock: Callable[[], float] = time.monotonic) -> None:
+                 clock: Callable[[], float] = time.monotonic, pixels: Callable[[int], Any] | None = None) -> None:
         """`send` passes messages to the host. `file` keeps where the player put things and which cards are folded. `capture`, where
         the pictures are at hand, saves the newest one; the settings window then has a button for it. The text size and the Capture
         delay are the core's settings, read from each view, and changed with `setting` messages. `targets` says what the window's
         Configure, Open logs, View screenshots and Report issue open (by default what is safe with the core elsewhere: no paths), and
         whether Shut down shuts LeafPeek down or closes only this overlay; `opener` opens them (`leafpeek.desktop.open`). `clock`
-        gives the time for the layout's waits (tests move it).
+        gives the time for the layout's waits (tests move it). `pixels` gives the pixels of an item's icon that the view's `icons` names,
+        from memory and at once (`ItemIcons.pixels`); without it, tables show names alone and no icon is asked for.
 
         Its caller sets `measure` (the canvas's: `Overlay.measure`) and `pointer` (`Overlay.pointer`) once the overlay exists."""
         self._send, self._file, self._capture = send, file, capture
         self._targets = targets if targets is not None else RemoteTargets()
         self._opener = opener if opener is not None else desktop.open
         self._clock = clock
+        self._pixels = pixels
+        self._versions: Mapping[str, str] | None = None  # the view's `icons`; None while icons are off or there are none
+        self._kept: dict[int, tuple[str, Any]] = {}  # each icon drawn so far: its version and its pixels
+        self._lacking: dict[int, None] = {}  # the items of the drawing under way that have no icon yet
+        self._wanted: dict[int, float] = {}  # those asked for, and when
         self.measure: layout.Measure = estimate
         self.pointer: Callable[[], tuple[float, float] | None] = lambda: None
         self._window = SettingsWindow()
@@ -355,6 +362,31 @@ class Screen:
         self._shown_reports = [r for r in self._shown_reports if now < r[2]]
         return self._shown_reports
 
+    # items' icons
+
+    def _icon(self, item: int) -> Any:
+        """The pixels of the icon of an item that is being drawn, or None while it is not there: then it is asked for afterwards."""
+        version = self._versions.get(str(item)) if self._versions is not None else None
+        if version is None:
+            self._lacking[item] = None
+            return None
+        kept = self._kept.get(item)
+        if kept is None or kept[0] != version:
+            pixels = self._pixels(item) if self._pixels is not None else None
+            if pixels is None:  # icons were turned off since this view
+                return None
+            kept = self._kept[item] = version, pixels
+        return kept[1]
+
+    def _ask(self, now: float) -> None:
+        """Asks the host for the icons that the last drawing lacked, each at most once in ASK_AGAIN."""
+        self._wanted = {item: at for item, at in self._wanted.items() if now - at < ASK_AGAIN}
+        ids = [item for item in self._lacking if item not in self._wanted]
+        self._lacking.clear()
+        self._wanted.update(dict.fromkeys(ids, now))
+        for at in range(0, len(ids), MOST_WANTED):
+            self._send({"type": "icons", "ids": ids[at:at + MOST_WANTED]})
+
     # the drawing
 
     def shapes(self, view: Mapping[str, Any], notices: Any = ()) -> list[Shape]:
@@ -367,6 +399,10 @@ class Screen:
         self._settings = view.get("settings") or {}  # an older host sends none
         self._plugins = [Shown(p["name"], p["title"], p["on"], p["problem"], read(p), p.get("shown", True),
                                p.get("short_title") if isinstance(p.get("short_title"), str) else None) for p in view["plugins"]]
+        icons = view.get("icons")  # an older host sends none
+        self._versions = icons if self._pixels is not None and isinstance(icons, Mapping) else None
+        if self._versions is None:
+            self._wanted.clear()  # the host forgets what was asked for when icons are turned off
         now = self._clock()
         if not self._window.open or self.hidden:
             self._window_at = None
@@ -450,7 +486,7 @@ class Screen:
         items = self._dock_items(counting)
         dock = layout.dock_size(items, sizes, self.measure)
         block = layout.notice_block(notices, sizes, self.measure)
-        cards_maker = Cards(sizes, self.measure, time.time())
+        cards_maker = Cards(sizes, self.measure, time.time(), self._icon if self._versions is not None else None)
         cards = []
         for plugin in self._plugins:
             if plugin.drawing["panel"] and plugin.shown:
@@ -478,6 +514,7 @@ class Screen:
                                                             lambda steps, most, name=card.name: self._wheel(name, steps, most)))
             budget -= used
             found += self._dimmed(shapes, where)
+        self._ask(now)
         if block is not None and placed.notices is not None:
             found += self._dimmed(layout.notice_shapes(block, sizes, self.measure, placed.notices.rect.x, placed.notices.rect.y,
                                                        self._open_settings), placed.notices)
