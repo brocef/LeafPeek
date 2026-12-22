@@ -7,14 +7,8 @@ platform: windows      # mac, windows or any
 amount: 1              # how many results finish the task
 seconds: 90            # the longest one recording may last; it stops by itself then
 instructions: |
-  Open the inventory on the Use tab, with some stacks of potions and a few empty slots showing.
-  1. Press Start Recording.
-  2. Rest the pointer still on an empty slot for about 10 seconds (it shows a pointing finger).
-  3. Rest it still on the picture of a potion stack for about 10 seconds (it shows an open hand).
-  4. Move it slowly along the row of slots.
-  5. Press and hold the mouse button on a potion stack, slide slowly over its count for a few seconds, and let go on the same stack.
-  6. Rest it on the window's plain background for about 10 seconds.
-  7. If an NPC shop is near, open it and rest the pointer on its Buy and its Leave buttons, then over a character in the world,
-     about 5 seconds each: the game sometimes draws a small mouse picture beside the hand there, which LeafPeek also knows
-     (work item 2026-12-14-find-the-pointer-s-hand-when-the-small-mouse-picture-covers-part-of-it-by-cutting-those-sightings-as-their).
-  8. Press Stop Recording.
+  Record the pointer in the inventory's Use tab, about 10 seconds each:
+  - still on an empty slot, on a potion stack, and on the window's plain background;
+  - moving slowly along a row of slots;
+  - slowly dragging a potion stack across its own count.
+  If an NPC shop is near, also 5 seconds each on its Buy and Leave buttons and on a character.

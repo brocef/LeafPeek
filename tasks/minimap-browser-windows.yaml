@@ -8,10 +8,6 @@ kind: capture          # recording or capture
 platform: windows      # mac, windows or any
 amount: 6              # how many results finish the task
 instructions: |
-  The game's interface must be at double size (UI Size Ideal, 1440 pixels tall or more).
-  1. In a terminal, run: .venv\Scripts\leafpeek browser-share. Share the game's window on the page it opens, and keep that page open.
-  2. Open the minimap fully, so that the street and the map's name show. Keep windows and the pointer off it.
-  3. In a second terminal, run: .venv\Scripts\leafpeek browser-check --shared --seconds 5
-  4. Press Capture here.
-  5. Make the minimap small with its minus button, so that it is one grey bar with the name, and do steps 3 and 4 again.
-  6. Do the same in two more maps. Good ones: Free Market <2>, Perion Street Corner, Monkey Swamp I.
+  Capture the fully open minimap, and the minimap made small to its bar with the name, in three maps (such as Free Market <2>, Perion Street Corner, Monkey Swamp I), while the game is shared with the browser at double size (UI Size Ideal, 1440 pixels tall or more).
+  1. Once: run .venv\Scripts\leafpeek browser-share in a terminal, share the game's window on its page, and keep the page open.
+  2. Before each capture: run .venv\Scripts\leafpeek browser-check --shared --seconds 5 in a second terminal.
