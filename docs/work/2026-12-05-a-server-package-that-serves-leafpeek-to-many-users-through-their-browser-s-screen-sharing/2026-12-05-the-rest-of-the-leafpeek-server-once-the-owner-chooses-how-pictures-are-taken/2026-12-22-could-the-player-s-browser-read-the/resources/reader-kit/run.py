@@ -192,8 +192,10 @@ def main():
     p.add_argument("--out", type=Path, help="the file for the result (default: printed)")
     p.add_argument("--headless", action="store_true", help="without windows; not with --share")
     p.add_argument("--downloads", type=Path, default=Path(tempfile.gettempdir()) / f"reader-kit-pyodide-{VERSION}")
-    p.add_argument("--repository", type=Path, default=next(q for q in HERE.parents if (q / "pyproject.toml").exists()))
+    p.add_argument("--repository", type=Path, default=next((q for q in HERE.parents if (q / "pyproject.toml").exists()), None))
     args = p.parse_args()
+    if args.repository is None:
+        raise SystemExit("this folder is outside the repository; name the repository with --repository")
     if args.share and (sys.platform == "darwin" or args.headless):
         raise SystemExit("--share needs a person and a browser with windows, and is not used on a Mac, where the system would ask about recording the screen")
     sys.path[:0] = [str(HERE), str(args.repository)]

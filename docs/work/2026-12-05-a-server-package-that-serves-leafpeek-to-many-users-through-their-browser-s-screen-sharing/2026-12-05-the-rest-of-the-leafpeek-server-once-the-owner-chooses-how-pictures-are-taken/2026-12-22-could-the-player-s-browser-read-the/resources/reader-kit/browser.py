@@ -84,7 +84,7 @@ class Browser:
                 return m["result"]
 
     def page(self, address, new_window=False):
-        return Page(self, self.send("Target.createTarget", {"url": address, "newWindow": new_window})["targetId"])
+        return Page(self, self.send("Target.createTarget", {"url": address, "newWindow": new_window})["targetId"], address)
 
     def processor_seconds(self):
         """Seconds of processor time used so far, by kind of process and its number."""
@@ -105,10 +105,21 @@ class Browser:
 
 
 class Page:
-    def __init__(self, browser, target):
+    def __init__(self, browser, target, address):
         self.browser, self.target = browser, target
         self.session = browser.send("Target.attachToTarget", {"targetId": target, "flatten": True})["sessionId"]
-        self.run("new Promise(r => document.readyState === 'complete' ? r() : addEventListener('load', r))")
+        # A new tab first holds an empty page that is complete already: a question must not go to that one.
+        until, pause = time.monotonic() + LIMIT, threading.Event()
+        while not self._there(address):
+            if time.monotonic() > until:
+                raise TimeoutError("the page did not open")
+            pause.wait(.05)
+
+    def _there(self, address):
+        try:
+            return self.run(f"location.href.startsWith({json.dumps(address)}) && document.readyState === 'complete'")
+        except RuntimeError:  # the empty page went away meanwhile
+            return False
 
     def send(self, method, params=None, limit=LIMIT):
         return self.browser.send(method, params, self.session, limit)
