@@ -524,9 +524,10 @@ _CHECKS = {"row": _check_row, "pairs": _check_pairs, "stat": _check_stat, "progr
            "table": _check_table, "section": _check_section, "chart": _check_chart, "chips": _check_chips, "input": _check_input}
 
 
-def check_panel(panel: Any, count: Count | None = None) -> list[dict]:
-    """A drawing's `panel`, checked, with today's rows converted and items turned into the IDs of their icons. Raises `Wrong`."""
-    return [_with_icons(check_part(entry, (f"panel {number}",), count)) for number, entry in enumerate(_list(panel, (), "the panel"), 1)]
+def check_panel(panel: Any, count: Count | None = None, called: str = "panel") -> list[dict]:
+    """A drawing's `panel`, or its `web_panel`, checked, with today's rows converted and items turned into the IDs of their icons.
+    `called` is the word its places begin with. Raises `Wrong`."""
+    return [_with_icons(check_part(entry, (f"{called} {number}",), count)) for number, entry in enumerate(_list(panel, (), f"the {called}"), 1)]
 
 
 def _with_icons(part: dict) -> dict:
@@ -903,15 +904,17 @@ def read_shape(shape: Any) -> dict | None:
     return found
 
 
-def read(plugin: Any) -> dict[str, list[dict]]:
-    """A plugin's part of the view (its `panel` and `shapes`), as a display draws it: every part and shape with every field
+def read(plugin: Any) -> dict[str, list[dict] | None]:
+    """A plugin's part of the view (its `panel`, `web_panel` and `shapes`), as a display draws it: every part and shape with every field
     filled in, keys it does not know dropped, a part it cannot read as the "Needs a newer LeafPeek" notice, a shape it cannot
-    read left out. Never raises, whatever JSON it is given."""
+    read left out. `web_panel`, the parts for web pages alone, is None when the plugin sends none (or the host is an older one): a page
+    then draws `panel`. Never raises, whatever JSON it is given."""
     if not isinstance(plugin, dict):
-        return {"panel": [], "shapes": []}
-    panel = plugin.get("panel")
+        return {"panel": [], "web_panel": None, "shapes": []}
+    panel, web_panel = plugin.get("panel"), plugin.get("web_panel")
     shapes = plugin.get("shapes")
     return {"panel": [read_part(part) for part in panel] if isinstance(panel, list) else [],
+            "web_panel": [read_part(part) for part in web_panel] if isinstance(web_panel, list) else None,
             "shapes": [s for s in (read_shape(shape) for shape in shapes) if s is not None] if isinstance(shapes, list) else []}
 
 

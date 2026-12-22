@@ -1,12 +1,15 @@
 """Market Analyzer: records what player-run shops offer and sell, and at what price; shows on the game, beside each row of
-another player's shop, how far its price is from the market price, green for good deals and red for bad ones, with the price read there
-and the market value; and on its web page the shop open now, and each item's usual price, history and current listings.
+a shop, how far its price is from the market price, green for good deals and red for bad ones, with the price read there
+and the market value; and on its web page (page.py) the shop open now, and each item's usual price, history and current listings.
 
 It reads `player_shop` (the player-shop reader's value; see the work item's spec for its form), `map`, `channel` and
 `server` when they are known, and `character_name_folded`, the character's name with every capital I written as a lowercase
 l. A shop whose seller is the character's name (compared the same way) is the player's own: it is kept and counted like any
-other, and shown as "your shop" in another colour. Since it stays open for long stretches, it is compared while open, part by
-part, whenever a row seen at the top of its list changes (`visits.Visits`).
+other, and shown as "your shop" in another colour. Beside its rows the percent is black, since cheap is good for a buyer and not for the
+seller, and the player's own last price is not drawn: the open shop is itself recorded, so it would only repeat the rows. Nothing is drawn
+there while the game's "To sell" dialog lies where the labels stand (`DIALOG_COVERS`; `_boxes` keeps clear of descriptions). Work item:
+2026-12-22-market-analyzer-in-the-player-s-own-shop-show-each-row-s-recorded-value-and-market-value-on-the-game-too.
+Since the own shop stays open for long stretches, it is compared while open, part by part, whenever a row seen at the top of its list changes (`visits.Visits`).
 
 The first label is the percent between a row's price for one item and the market price (`prices.usual`, looking back
 `lookback_days`, without the shop's own listings and sales), in the white chat box beside the row. While the mouse covers
@@ -47,8 +50,9 @@ from leafpeek import look
 from leafpeek.builtin import descriptions, player_shop
 from leafpeek.builtin.descriptions import hovered_points
 from leafpeek.helpers import covered
-from leafpeek.plugin import Area, Plugin, Row, State, Text
+from leafpeek.plugin import Area, Part, Plugin, Row, State, Text
 from leafpeek.plugins.market_analyzer import prices, verdict
+from leafpeek.plugins.market_analyzer.page import KEPT, Page
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
 from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Visit, Visits, compare, own, row_of, rows_of
@@ -58,7 +62,6 @@ GREEN = "#40ff80"
 OWN = "#60c0ff"  # the player's own shop, here and on the page
 GREY = "#c0c0c0"  # a shop whose seller is not known
 RED = "#ff5050"  # as the host shows a plugin's problems
-SEARCH = "search "
 DEFAULTS = {"show_deals": True, "show_values": True, "show_own_prices": True, "good_deal_percent": -10, "bad_deal_percent": 10,
             "lookback_days": 7}  # as plugin.yaml declares them
 GOOD_FULL, BAD_FULL = "#008a00", "#d00000"  # 4.5:1 and 5.7:1 against white
@@ -69,7 +72,7 @@ LETTER, LINE = 0.6, 1.2  # a monospaced font's letter width and line height, for
 TALL = 15 / 11  # the height of a label's box beside a row, for its size: the look's chip line (docs/look.md)
 GAP = 0.6  # between two labels beside a row, for their size
 BLACK, LINE_GREY = "#000000", "#606060"  # the verdict's lines on the white backing; grey for a line with no figure
-KEPT = 60.0  # seconds a worked-out price is kept, even with no write to the store
+DIALOG_COVERS = 3  # rows covered at once, with no description read, that mean the game's "To sell" dialog: it covers four, the pointer's hand two at most
 # How far the box of an open description reaches from where its name was read, in interface pixels, measured on the recorded ones: the
 # margin above the name, and above that the line naming a piece of equipment's maker, which is not read; the box's end below the last
 # line read, where the stats were; and, where only the name was, the whole box, for equipment and for another item (165 was the tallest)
@@ -157,12 +160,11 @@ def _shop_visits(count: int) -> str:
 class Analyzer:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self.clock, self.store, self.visits = clock, None, Visits()
+        self.page: Page | None = None  # the web page, once the store is open
         self._waiting: list[tuple[Visit, bool]] = []  # visits still to write, oldest first, each with whether it has ended
         self._refused: tuple[float, str] | None = None  # when the database last refused a write, and why, until it takes one
         self._lost: list[Visit] = []  # visits dropped for an error of their own, and not written since
         self._taken: float | None = None  # when the shop last taken in was read, which is its picture's own time
-        self.asked: str | None = None
-        self._data: tuple[tuple[int, str | None], dict[str, Any]] | None = None  # built once per write or search
         # the prices worked out, and the verdicts built on them, kept until the store's next write and for `KEPT` seconds at
         # most: (the store's write count, when they began to be kept, the usual prices, the clean prices, the verdicts, the last own prices)
         self._kept: tuple[int, float, dict, dict, dict, dict] = (-1, 0.0, {}, {}, {}, {})
@@ -172,12 +174,15 @@ class Analyzer:
         self._told: set[str] = set()  # names whose stats were not read, already said on the panel this run
         self._said: tuple[int, int] | None = None  # the wrong thresholds last written to the log
         self._memory: covered.Memory | None = None  # dropped whenever no shop with a known seller is in sight, so no other shop takes it
-        self._page = _no_shop("none in sight", DEFAULTS["lookback_days"])  # the open shop as the page shows it, from the last drawing
+        self._page = _no_shop("none in sight", DEFAULTS["lookback_days"])  # the open shop, for the page, from the last drawing
+        # what the last drawing said of the item under the mouse, for the page: the verdict in words, and that it cannot be priced
+        self._verdict_words: str | None = None
+        self._unread_stats: str | None = None
         self.notice = ""  # what happened to the database at start, shown on the panel
 
     def open(self, store: Store, notice: str = "") -> None:
         """`notice` says what happened to the database, if anything did (`Store.opened`); it is shown on the panel."""
-        self.store, self.notice = store, notice
+        self.store, self.notice, self.page = store, notice, Page(store, self.clock)
         if notice:
             print(notice)  # to the plugin's log
 
@@ -286,8 +291,24 @@ class Analyzer:
             print(f"good_deal_percent ({good}) must be below bad_deal_percent ({bad}); using -10 and 10")  # to the plugin's log
         return DEFAULTS["good_deal_percent"], DEFAULTS["bad_deal_percent"], True
 
+    def problems(self, wrong: bool) -> list[str]:
+        """What the player should know is wrong, for the panel and the page. `wrong`: the thresholds are in the wrong order."""
+        found = [self.notice] if self.notice else []
+        if self._refused is not None:
+            found.append(f"{_shop_visits(len(self._waiting))} not saved yet ({self._refused[1]}); trying again every {WRITE_EVERY:g} seconds")
+        return found + ["good_deal_percent must be below bad_deal_percent; using -10 and 10"] * wrong
+
+    def web_panel(self, settings: Mapping[str, Any]) -> list[Part]:
+        """The parts of the web page (page.py). `settings` as for `rows`, which has been asked just before and has taken in the picture."""
+        if self.page is None:
+            return []
+        given = {**DEFAULTS, **settings}
+        good, bad, wrong = self._thresholds(given["good_deal_percent"], given["bad_deal_percent"])
+        problems = self.problems(wrong) + ([self._unread_stats] if self._unread_stats else [])
+        return self.page.parts(problems, good, bad, self._page, self._verdict_words)
+
     def rows(self, state: State, settings: Mapping[str, Any]) -> Iterator[Row | Text]:
-        """The panel's rows and the labels beside another player's shop. `settings` are the plugin's (`plugin.settings`); a
+        """The panel's rows and the labels beside a shop's rows. `settings` are the plugin's (`plugin.settings`); a
         name missing from them takes its default."""
         if self.store is None:
             return
@@ -296,18 +317,15 @@ class Analyzer:
         self.step(state)
         visits, listings = self.store.counts()
         yield Row(f"Market Analyzer: {visits} shop visits, {listings} listings kept")
-        if self.notice:
-            yield Row(self.notice, colour=RED)
-        if self._refused is not None:
-            yield Row(f"{_shop_visits(len(self._waiting))} not saved yet ({self._refused[1]}); trying again every {WRITE_EVERY:g} seconds", colour=RED)
-        if wrong:
-            yield Row("good_deal_percent must be below bad_deal_percent; using -10 and 10", colour=RED)
+        for problem in self.problems(wrong):
+            yield Row(problem, colour=RED)
         shop = state.values.get("player_shop")
         area = state.areas.get("player_shop")
         days = given["lookback_days"]
         self._memory, memory = None, self._memory  # kept again below only where a shop's seller is known
         self._hover, hover = None, self._hover  # kept again below only where a description is paired
         self._page, page = _no_shop("none in sight", days), self._page  # set again below where a shop is in sight
+        self._verdict_words = self._unread_stats = None  # set again by `_verdict`
         if shop is None or not shop.visible or not isinstance(shop.value, Mapping) or area is None:
             if page["open"] and self.visits.open is not None and state.picture_time is not None:  # out of sight for less than 2 seconds
                 self._page = page
@@ -328,19 +346,19 @@ class Analyzer:
         mine = own(seller, _player(state)) is True
         if state.picture_time is not None:  # None: no picture of the game arrives, and the values are the last one's
             self._page = self._page_shop(seller, shop.value.get("title"), mine, [row for row, _ in judged], days)
-        if mine:
-            yield Row("Your shop", colour=OWN)
-            return
-        deals, values, own_prices = given["show_deals"], given["show_values"], given["show_own_prices"]
+        deals, values, own_prices = given["show_deals"], given["show_values"], given["show_own_prices"] and not mine
+        found = state.values.get("descriptions")
+        if mine and not (found is not None and found.visible and found.value) and list(shop.value.get("covered") or ()).count(True) >= DIALOG_COVERS:
+            deals = values = False  # the game's dialog lies where the labels stand
         if not deals and not values and not own_prices:
-            yield Row(f"{seller}'s shop", colour=GREEN)
+            yield Row("Your shop", colour=OWN) if mine else Row(f"{seller}'s shop", colour=GREEN)
             return
         # The verdict uses a remembered row only when every field of the key was read in both pictures and is unchanged: the
         # rows alone can keep a wrong row when the scroll bar is unread (`covered`, "the weak case"), and a wrong row here names
         # a wrong asking price. It is worked out first, since the values keep clear of its lines, and drawn last.
         strict = memory is not None and None not in key and tuple(memory.key) == key
         rows = [row for row, _, _, _ in merged] if strict else [row for row, _ in picture]
-        told = list(self._verdict(state, area, seller, rows, hover, days, good, bad)) if deals else []
+        told = list(self._verdict(state, area, seller, rows, hover, days, good, bad)) if deals and not mine else []
         boxes = _boxes(state) + [(t.x, t.y, t.x + wide(t.text) * t.size, t.y + TALL * t.size) for t in told if isinstance(t, Text)]
         counts = [0, 0]
         for row, place in judged:
@@ -349,13 +367,13 @@ class Analyzer:
             market = self._market(row, seller, days)
             p = prices.percent(row.each, market.price) if deals and market is not None else None
             words = prices.value_words(row.each, market and market.price, row.per_bundle > 1) if values else ()
-            shown, drawn = self._beside_row(place, p, words, self._own_words(row) if own_prices else (), good, bad, area, state, boxes)
+            shown, drawn = self._beside_row(place, p, words, self._own_words(row) if own_prices else (), good, bad, area, state, boxes, mine)
             yield from drawn
             if shown:
                 counts[0] += p < 0 and p <= good
                 counts[1] += p > 0 and p >= bad
-        if not deals:
-            yield Row(f"{seller}'s shop", colour=GREEN)
+        if mine or not deals:
+            yield Row("Your shop", colour=OWN) if mine else Row(f"{seller}'s shop", colour=GREEN)
             return
         yield Row(f"{seller}'s shop: {_deals(counts[0], 'good')}, {_deals(counts[1], 'bad')} on screen", colour=GREEN)
         yield from told
@@ -373,9 +391,11 @@ class Analyzer:
             return
         name, kit = hovered.get("name") or "", hovered.get("equipment")
         if kit is None:
-            if name not in self._told and equipment.of(name):
-                self._told.add(name)
-                yield Row(f"Can't price {name}: its stats were not read", colour=GREY)
+            if equipment.of(name):
+                self._unread_stats = f"Can't price {name}: its stats were not read"
+                if name not in self._told:
+                    self._told.add(name)
+                    yield Row(self._unread_stats, colour=GREY)
             return
         if hovered.get("at_edge", True):
             return
@@ -403,8 +423,9 @@ class Analyzer:
             verdicts[wanted] = verdict.judge(name, described[2], described[3], described[1], stats, described[5] or 0, paired.price,
                                              lambda n: self.usual(n, seller, days), lambda n: self.low(n, seller, days), good, bad)
         judged = verdicts[wanted]
-        if (text := verdict.sentence(name, described[1], judged)) is not None:
-            yield Row(text)
+        self._verdict_words = verdict.sentence(name, described[1], judged)
+        if self._verdict_words is not None:
+            yield Row(self._verdict_words)
         size = 10 * box_area.scale * state.text_size
         lines = verdict.lines(judged, max(1, math.floor(BOX_WIDTH / (LETTER * 10 * state.text_size))))
         left = box_area.x + place[0] * box_area.scale
@@ -431,8 +452,8 @@ class Analyzer:
         return visit.seller if same else None
 
     def _page_shop(self, seller: str, title: str | None, mine: bool, rows: list[ShopRow | None], days: int) -> dict[str, Any]:
-        """The open shop as the page shows it, with the same market values as on the game. A row that is not read is None. Prices are text,
-        for one item; `how` is what the market value rests on, and `why` why there is none: "stats", "several" items or too "few" prices."""
+        """The open shop for the page, with the same market values as on the game. A row that is not read is None; the others are the row, its
+        `market` value, and `why` there is none: it depends on its "stats", "several" items have its name, or there are too "few" prices."""
         shown: list[dict[str, Any] | None] = []
         for row in rows:
             if row is None:
@@ -440,9 +461,7 @@ class Analyzer:
                 continue
             market = self._market(row, seller, days)
             why = None if market else "stats" if row.category == "Equip" else "several" if equipment.shared(row.name) == equipment.DIFFERENT else "few"
-            shown.append({"name": row.name, "recorded": prices.money(row.each), "bundle": prices.bundle_words(row.price, row.per_bundle),
-                          "market": market and prices.money(market.price), "how": market and market.how, "why": why,
-                          "percent": None if market is None or row.sold else prices.percent(row.each, market.price), "sold": row.sold})
+            shown.append({"row": row, "market": market, "why": why})
         title = title or (self.visits.open.title if self.visits.open is not None else "")
         return {"open": True, "why": None, "seller": seller, "title": title, "own": mine, "days": days, "rows": shown}
 
@@ -463,11 +482,13 @@ class Analyzer:
 
     @staticmethod
     def _beside_row(place: Any, percent: int | None, values: tuple[str, ...], own: tuple[str, ...], good: int, bad: int, area: Area,
-                    state: State, boxes: list[Edges]) -> tuple[bool, list[Text]]:
+                    state: State, boxes: list[Edges], mine: bool = False) -> tuple[bool, list[Text]]:
         """The labels beside a row, in the chat box and level with the row, and whether the percent is among them. The percent and the
         two values stand on one line and the own price on a second below it, while two lines fit the row's height; otherwise all are
         on one line. `values` and `own` are the words to choose from, the fullest first: each takes the first that fits inside the
-        window's area and lies on none of `boxes` (the open descriptions and the verdict), or is left out. The percent never gives way."""
+        window's area and lies on none of `boxes` (the open descriptions and the verdict), or is left out. The percent never gives way. On one
+        line the own price is left out too where a known market value finds no room.
+        In the player's own shop (`mine`) the percent is black, since cheap is good for a buyer and not for the seller."""
         x, y, width, height = place
         size = 10 * area.scale * state.text_size
         left, middle = area.x + (x + width + CHAT) * area.scale, area.y + (y + height / 2) * area.scale
@@ -487,39 +508,25 @@ class Analyzer:
             return drawn
 
         deal = () if percent is None else (f"{percent:+d}%" if percent else "0%",)
-        market = deal, deal_colour(percent or 0, good, bad), WHITE
-        both, mine = (values, BLACK, WHITE), (own, OWN_TEXT, OWN_BACKING)
+        market = deal, BLACK if mine else deal_colour(percent or 0, good, bad), WHITE
+        both, last = (values, BLACK, WHITE), (own, OWN_TEXT, OWN_BACKING)
         drawn: list[Text] = []
         if own and (deal or values) and 2 * TALL * size <= height * area.scale + 1e-6:  # a hair more, for the rounding of the sizes
-            upper, lower = line(middle - TALL * size, market, both), line(middle, mine)
+            upper, lower = line(middle - TALL * size, market, both), line(middle, last)
             drawn = upper + lower if upper and lower else []
         if not drawn:
             # with no market value, the values say only what the row shows itself, so the own price goes before them
-            drawn = line(middle - LETTER * size, market, *((mine, both) if len(values) == 1 else (both, mine)))
+            drawn = line(middle - LETTER * size, market, *((last, both) if len(values) == 1 else (both, last)))
+            if len(values) > 1 and not any(d.text in values for d in drawn):
+                drawn = [d for d in drawn if d.text not in own]
         return bool(deal and drawn and drawn[0].text == deal[0]), drawn
-
-    def clicked(self, id: str) -> None:
-        if id.startswith(SEARCH):
-            self.asked = id[len(SEARCH):].strip()
-
-    def data(self) -> dict[str, Any] | None:
-        """Small, since it is sent with every drawing. The listings and the search are built again only after a write or a search; `shop` is
-        the shop open at the last drawing, as the library asks for the data before it draws."""
-        if self.store is None:
-            return None
-        key = (self.store.changes, self.asked)
-        if self._data is None or self._data[0] != key:
-            found = prices.search(self.store, self.asked, self.clock()) if self.asked is not None else None
-            self._data = (key, {"stream": prices.stream(self.store), "search": found})
-        return {**self._data[1], "shop": self._page}
 
 
 plugin, analyzer = Plugin(), Analyzer()
 plugin.on_start(lambda: analyzer.open(*Store.opened(plugin.data_folder / "scans.sqlite3")))
 plugin.on_end(analyzer.close)
 plugin.draw(lambda state: list(analyzer.rows(state, plugin.settings)))  # read at each drawing, so a change applies at the next
-plugin.data(analyzer.data)
-plugin.on_click(analyzer.clicked)
+plugin.web_panel(lambda state: analyzer.web_panel(plugin.settings))
 
 if __name__ == "__main__":
     plugin.run()

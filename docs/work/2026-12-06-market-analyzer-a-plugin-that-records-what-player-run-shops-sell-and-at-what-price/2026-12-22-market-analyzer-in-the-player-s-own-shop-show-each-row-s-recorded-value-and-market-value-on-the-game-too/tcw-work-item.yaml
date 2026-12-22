@@ -1,7 +1,7 @@
 tcw-version: 4.4.2
 title: 'Market Analyzer: in the player''s own shop, show each row''s recorded value
   and market value on the game too'
-stage: request
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
 blocked-by:

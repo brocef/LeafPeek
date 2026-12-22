@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: 'Web page: the scroll bars inside tables are white on the dark page'
+stage: request
+priority: low
+parent: leafpeek.work/2026-12-15-redesign-leafpeek-s-web-pages-from-scratch

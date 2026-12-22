@@ -11,7 +11,7 @@ game until "Fewer" closes it), and anything with no free place even so, or dragg
 |---|---|
 | Debugger | everything that is read and where, with each item outlined and described, and what was noticed last; and what was read before, in violet with its age, where the mouse covers it now; each kind of drawing can be hidden with a setting of its own (below) |
 | Progression Tracker | EXP, mesos and items in sessions that you start, pause and end, in a panel of its own and nothing else on the game; its `shown` setting (below) hides the panel, and it keeps tracking and saving the session while hidden; it counts EXP even while the level is not read, and says when EXP waits because the level is not read |
-| Market Analyzer | what player shops offer and sell, and at what price; beside each row of another player's shop, on the game, how far it is from the market price, green for good deals and red for bad ones, the price read there and the market value, and the last price you listed that item for in your own shop; a web page that shows the same for the shop open now, and to look an item up (your last price, its usual price, history and current listings). Below a hovered scrolled item's description, what it would cost on average to make from a clean one, and how far the asking price is from that (`leafpeek price` gives the same by hand) |
+| Market Analyzer | what player shops offer and sell, and at what price; beside each row of another player's shop, on the game, how far it is from the market price, green for good deals and red for bad ones, the price read there and the market value, and the last price you listed that item for in your own shop; beside the rows of your own shop the same without that last price, and with a black percent; a web page that shows the same for the shop open now, lists every recorded item with its icon, its usual price and how that went over 7 days, opens an item under its row or by a search (your last price, its usual price, history and who lists it now), and shows the newest listings. Below a hovered scrolled item's description, what it would cost on average to make from a clean one, and how far the asking price is from that (`leafpeek price` gives the same by hand) |
 
 `leafpeek price` takes the equipment's name and what its description shows as added, for example
 `leafpeek price "Blue Avenger" --stats LUK+10 DEX+3 --asking 3999999`; `leafpeek price --help` lists the rest.
@@ -181,6 +181,27 @@ its first 8 rows and "N more rows", a section its title and its parts unless fol
 chart"; it leaves `chips` and `input` to the web pages, since they need the keyboard or more room. A part type it does not know
 shows as the line "Needs a newer LeafPeek".
 
+**Parts for web pages alone.** A web page has more room than the overlay's card. A plugin that wants to show more there gives a second list
+of parts, its web panel:
+
+```python
+@plugin.web_panel                # what web pages draw in place of the panel
+def page(state):
+    return [Input("search", "Search", search), Table(["Item", "Price"], rows())]
+```
+
+- **Who draws it:** the plugin's own page on LeafPeek's web page, in place of the panel. The overlay and the Overview go on drawing the panel.
+- **When it is asked:** right after `draw`, with the same state, at every drawing. Keep what is slow to work out until something changes.
+- **What it may hold:** parts, as in the panel, and no shapes. Clicks, typing and paging work as in the panel. No id may be in both.
+- **What it counts for:** the limits below count the panel and the web panel together.
+- **Errors:** one in this function shows on the plugin's page, and the panel and the shapes are still drawn. One in `draw` shows in the panel,
+  so on the overlay and the Overview, and the page still draws the web panel.
+
+A plugin without one has its panel drawn everywhere. An older LeafPeek ignores the web panel and draws the panel.
+
+A web page keeps what the player typed, opened or sorted only while a part keeps its place in the list, so always give the same parts in the
+same order, and an empty one rather than none.
+
 **Tones** (`TONES` in the kit):
 
 | Field | Values | Default | Rule |
@@ -307,7 +328,7 @@ yield the overlay's own `Box`, `Text` and `Line` (from `leafpeek.overlay`); thei
 shape drawn without it. For a thicker line or outline, or a tone, use the kit's `Line` and `Outline` above, whose `thickness` is part
 of the protocol. The overlay draws a thickness of 1 or 2 as that many times the interface scale, and a `remembered` outline dashed.
 
-**Limits.** A drawing beyond one is refused whole (see "In another language"):
+**Limits.** They count the panel and the web panel together. A drawing beyond one is refused whole (see "In another language"):
 
 | Limit | Value | What counts |
 |---|---|---|
@@ -315,7 +336,7 @@ of the protocol. The overlay draws a thickness of 1 or 2 as that many times the 
 | panel entries | 1,500 | parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges; not rows from before UI parts |
 | shapes and rows from before UI parts | 2,000 together | shapes, and the pieces of rows without a `type` (a row with no pieces counts as one), counted as before UI parts |
 | chart points | 4,000 | each series point, each band's point and each spark number |
-| letters | 20,000 | every text and id in the drawing, shapes and panel together: a button's text and its id both count, so a `Button` with no `id` of its own, which sends its text again as its id, counts its text twice |
+| letters | 20,000 | every text and id in the drawing, shapes, panel and web panel together: a button's text and its id both count, so a `Button` with no `id` of its own, which sends its text again as its id, counts its text twice |
 | ids | 200, each at most 500 letters | everything that can be clicked, typed in or paged |
 | buttons in rows | 30 | the buttons in `row` parts: each is a window on today's overlay |
 | one text | 500 letters | every text but a button's |
@@ -408,7 +429,7 @@ why).
 ## On a web page, and for other programs
 
 A plugin does not know who shows it. Its panel also works on a web page without extra work (docs/displays.md). On
-`leafpeek run`'s page, each plugin has a page of its own: its UI parts laid out in a grid (stats as tiles, sections and
+`leafpeek run`'s page, each plugin has a page of its own: its UI parts (its web panel where it has one, else its panel) laid out in a grid (stats as tiles, sections and
 tables as cards), and its `row` parts in one card, in a font whose letters are all one width, so columns lined up with
 spaces stay lined up. Run turns it on and off, Show on game shows or hides it on the overlay, and Settings changes its
 settings, text included.
@@ -469,7 +490,7 @@ LeafPeek's core has its own, `logs/core.log`. On a server, each player's logs ar
 - **A line is at most 2,000 letters**; the rest is cut, and the line ends with `… (cut)`. Bytes that are not UTF-8 become replacement
   marks. Plugins are started with `PYTHONUTF8=1`, so a Python plugin writes UTF-8 on Windows too. The home folder is written as `~`.
 - **On a server, folders LeafPeek knows are written by name**, in your plugin's own lines too: `<folder>` for the player's, `<plugins>` for
-  the operator's plugins, `<python>` for Python's (docs/displays.md, "What a player's logs hide"). The texts of your plugin's panel are treated
+  the operator's plugins, `<python>` for Python's (docs/displays.md, "What a player's logs hide"). The texts of your plugin's panel and web panel are treated
   the same way, an error in `draw` included; ids, shapes and `data` are not. This includes an `input`'s `value`: a player who sends it
   unchanged sends your plugin `<folder>/x`, and not the path, so do not put such a path there. Other paths you write stay, so leave
   them out: the player can read them. The times are in the player's time zone when the server gives it.
@@ -533,6 +554,9 @@ The host ignores a `collect` message (a collection task's capture or recording, 
 without a `type` (`{"colour": "#ffe060", "parts": [{"text": "12 kills"}, {"button": "Reset", "id": "reset"}]}`), and the
 shapes `box` and `text` (`{"shape": "text", "x": 5, "y": 6, "text": "+8%", "colour": "#d00000", "size": 12, "right": false,
 "background": "#ffffff"}`). LeafPeek turns them into a `row`, an `outline` and a `label`.
+
+`web_panel` is optional: a list of parts like `panel`, which web pages draw in place of it ("Parts for web pages alone" above). Leave it out,
+or send `null`, for none; an empty list is a page with nothing on it. Its places are named `web panel 2` in a refusal.
 
 **The host checks the newest drawing**, and refuses one it cannot use whole: a part, shape, tone, mark or field it does not know, a
 value of the wrong kind, a number out of range, a drawing beyond a limit, a line too long to be a message (1 MB), or a line

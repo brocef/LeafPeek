@@ -42,6 +42,8 @@ export interface ViewPlugin {
   /** Its entry in the view as it came, for a plugin's own page, which reads it itself. */
   entry: Dict;
   panel: ReadPart[];
+  /** Its parts for web pages alone, which its page draws in place of `panel`; null when it sends none. */
+  web_panel: ReadPart[] | null;
 }
 
 export interface ViewNotice {
@@ -85,9 +87,10 @@ function dict(value: Json): Dict {
 function plugin(entry: Dict): ViewPlugin | null {
   const name = s(entry.name);
   if (name === null) return null;
+  const { panel, web_panel } = read(entry);
   return {
     name, title: s(entry.title) ?? name, on: b(entry.on), problem: s(entry.problem) ?? "", own_page: b(entry.own_page),
-    shown: b(entry.shown), settings: dict(entry.settings), entry, panel: read(entry).panel,
+    shown: b(entry.shown), settings: dict(entry.settings), entry, panel, web_panel,
   };
 }
 
