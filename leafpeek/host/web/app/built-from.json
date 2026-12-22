@@ -69,6 +69,7 @@
   "web/library/test/helpers.tsx": "5a219a7261a385136659b12544a61cc1d275f8628ec620a43efcc6a158d2916d",
   "web/library/test/imports.test.ts": "268fcfb41b3e54106c5654fb6b4f5bdaba86a345bc0023ea73a05cb94fa4a5c2",
   "web/library/test/look.test.ts": "393849752e20f86809141183ecacd1ca24a8b88449b7c70e8f9258414f05e2c1",
+  "web/library/test/market-shop-page.test.ts": "b7f8823a189f4d113cdf0efbbcaaa3351f652df0758b5a7885fedf46573a5af7",
   "web/library/test/pages/allowed.test.ts": "48e4e862daeb9828a738a2e8947901cc9ee49b30ddc5ad5df74f9b533c039461",
   "web/library/test/pages/app.test.tsx": "15382ef64a96ffc4abf79f31bfd373c0c8085447942c728ccf3c445025d41539",
   "web/library/test/pages/core-declarations.json": "835b2de94825294007191bc8a54da683eac0d6aad0a57ea500ebe4e253df16c9",
