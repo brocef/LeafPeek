@@ -4,8 +4,12 @@
 from __future__ import annotations
 
 from conftest import make_window
+from leafpeek.engine.helping import Running
 from leafpeek.engine.state import UNDECIDED, GameState
 from leafpeek.extend import Extension, GroupCheck, Reader, Reading, ValueDefinition
+from leafpeek.helpers import BUILT_IN
+from leafpeek.helpers.deaths import PATIENCE
+from test_state import Player
 
 
 class Gives(Reader):
@@ -101,3 +105,44 @@ def test_after_a_time_without_pictures_nothing_is_visible_by_not_being_looked_fo
     game.state.no_picture(1.0, CaptureReason.STREAM_LOST)
     game.look(unseen=("map",), coins=5)
     assert game.value("map") == ("Henesys", 0.5, False)
+
+
+# --- The helpers that come with LeafPeek
+
+class Told:
+    """The status bar's values and all helpers, given pictures that name the status bar or do not."""
+
+    def __init__(self):
+        self.player = Player()
+        self.running, self.time, self.events = Running(self.player.state, BUILT_IN), 0.0, []
+
+    def look(self, named=True, **values):
+        self.time += 0.5
+        self.player.values.update(values)
+        readings = self.player.readings() if named else {name: Reading.none("not_looked_for") for name in self.player.readings()}
+        events = self.player.state.observe(self.time, make_window(), readings, False, frozenset() if named else frozenset(readings))
+        new = self.running.run(self.time, events)
+        self.events += new
+        return [e.kind for e in new]
+
+
+def test_an_hp_of_0_counts_once_however_many_pictures_do_not_look_for_it():
+    """A death without an EXP loss is told when HP was read as 0 in more than `PATIENCE` pictures."""
+    told = Told()
+    told.look()
+    told.look(hp=0)
+    for _ in range(2 * PATIENCE):
+        assert told.look(named=False) == []
+    for _ in range(PATIENCE - 1):
+        assert told.look() == []
+    assert told.look() == ["died"]
+
+
+def test_an_hp_misread_as_0_is_no_death_after_pictures_that_do_not_look_for_it():
+    told = Told()
+    told.look()
+    told.look(hp=0)
+    for _ in range(2 * PATIENCE):
+        told.look(named=False)
+    told.look(hp=100)
+    assert told.events == []

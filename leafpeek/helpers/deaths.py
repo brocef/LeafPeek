@@ -7,7 +7,7 @@ from leafpeek.engine.state import GAP
 from leafpeek.helpers import Helper
 from leafpeek.helpers.exp import ExpProgress
 
-PATIENCE = 3  # observations with no HP for which a death waits for the EXP loss
+PATIENCE = 3  # looks at an HP of 0 for which a death waits for the EXP loss
 # Seconds. An identity check this short that finds the same character hid no death: a death and its revival take longer (HP
 # stays 0 until the death dialog is answered, then the move to town). Twice GAP on purpose (design 8.3).
 SHORT_CHECK = 2.0
@@ -51,6 +51,7 @@ class Deaths(Helper):
                 self._state = "dead"  # it died before the stint started
         hp = state.get("hp")
         seen = hp.value if hp is not None and hp.visible else None
+        new = seen is not None and hp.read_at != self._hp_seen_at  # False when this picture was not searched for the status bar (7.3)
         self._hp_unseen = self._hp_unseen or seen is None
         if seen is not None:
             # Frames that arrive far apart with nothing between: a death and its revival take more than SHORT_CHECK (8.3),
@@ -60,7 +61,7 @@ class Deaths(Helper):
             if self._hp_seen_at is not None and hp.read_at - self._hp_seen_at > SHORT_CHECK and not ended:
                 self._hp_unseen = True
             self._hp_seen_at = hp.read_at
-        self._follow_hp(seen, emit)
+        self._follow_hp(seen, new, emit)
         # A death never lowers the level: a fall that comes with a lower level, or a need that fell, takes back EXP counted for
         # a level-up that gave way (7.2). It is no death, and leaves a death that still waits for its loss waiting.
         undone = any(e.kind == "value_changed" and "level" in e.data["new"] and not e.data["first"]
@@ -73,11 +74,11 @@ class Deaths(Helper):
         if self._state == "possibly dead" and self._waited > PATIENCE:
             self._die(emit, exp_lost=None, across_gap=False)
 
-    def _follow_hp(self, hp, emit) -> None:
+    def _follow_hp(self, hp, new, emit) -> None:
         if hp == 0 and self._state == "alive":
             self._state, self._waited, self._lost = "possibly dead", 0, 0
         if hp == 0:
-            self._waited += 1
+            self._waited += new
         elif hp is not None and self._state != "alive":
             if self._announced:
                 emit("revived")
