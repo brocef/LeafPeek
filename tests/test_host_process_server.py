@@ -21,6 +21,7 @@ from test_status_bar import frame_with
 
 import leafpeek
 from leafpeek.engine.inputs import PushInput
+from leafpeek.host import process
 from leafpeek.host.process import Broken, Process, message, read_message
 
 LARGEST_ASK = 2 ** 53 - 1
@@ -158,6 +159,33 @@ def test_the_operator_learns_why_a_page_cannot_be_read(tmp_path, caplog, wrong, 
         page.write_bytes(b"\xff")
         talking.say(b"G", {"plugin": "own", "id": 1})
         assert len(warnings()) == 2
+    finally:
+        talking.host._plugins.close()
+
+
+@pytest.mark.parametrize("where", ["found", "read"])
+@pytest.mark.parametrize("raised", [PermissionError, RuntimeError, KeyError, ValueError])
+def test_whatever_goes_wrong_with_a_page_is_answered_and_told_to_the_operator_once(tmp_path, monkeypatch, caplog, where, raised):
+    """Review round 2, point 1: on Python 3.13, finding the page in a `web` folder that cannot be opened raises. That ended the process."""
+    talking, place = Talking(tmp_path, hide_computer=True), tmp_path / "player" / "web"
+
+    def fail(*_):
+        raise PermissionError(13, "Permission denied", str(place)) if raised is PermissionError else raised(f"wrong in '{place}'")
+
+    try:
+        if where == "found":
+            monkeypatch.setattr(talking.host, "page", fail)
+        else:
+            monkeypatch.setattr(process, "standalone", fail)
+        for _ in range(3):
+            (kind, answer), = talking.say(b"G", {"plugin": "debugger", "id": 1})
+            assert (kind, answer["id"], answer["plugin"]) == ("G", 1, "debugger")
+            assert answer["problem"].startswith("there is no such page: ") and "<folder>" in answer["problem"] and str(tmp_path) not in answer["problem"]
+        (told,) = [record.getMessage() for record in caplog.records if record.levelname == "WARNING"]
+        assert "debugger" in told and f"{raised.__name__}: " in told and str(place) in told
+        caplog.clear()
+        assert talking.say(b"G", {"plugin": "nobody", "id": 2}) == [("G", {"id": 2, "plugin": "nobody", "problem": "there is no such page: 'nobody'"})]
+        assert not caplog.records  # a wrong name is not the operator's concern
     finally:
         talking.host._plugins.close()
 

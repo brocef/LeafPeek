@@ -59,7 +59,7 @@ class Refused(Exception):
 
 
 class _Unreadable(Exception):
-    """A plugin's page that cannot be read."""
+    """A plugin's page that cannot be found or read."""
 
 
 def read_message(source: BinaryIO) -> tuple[bytes, bytes] | None:
@@ -218,10 +218,10 @@ class Process:
             wanted: Any = None
             try:
                 wanted = parse(content)
-                found = {"html": self._page(wanted["plugin"], self.host.page(wanted["plugin"]))}
-            except _Unreadable as error:  # a file's error, which names the file
+                found = {"html": self._page(wanted["plugin"])}
+            except _Unreadable as error:  # often a file's error, which names the file
                 found = {"problem": self.host.for_player(f"there is no such page: {error}")}
-            except (ValueError, KeyError, TypeError, AttributeError) as error:  # not JSON, not an object, or no such plugin: only what was sent, of any length
+            except (ValueError, KeyError, TypeError) as error:  # not JSON, not an object, or no such plugin: only what was sent, of any length
                 found = {"problem": _cut(f"there is no such page: {error}")}
             known = wanted if isinstance(wanted, dict) else {}
             answer = {"id": known.get("id"), "plugin": known.get("plugin")} | found
@@ -232,15 +232,21 @@ class Process:
         else:
             raise Broken(f"a message of the unknown kind {kind!r}")
 
-    def _page(self, plugin: str, page: Path) -> str:
-        """The plugin's page. Why it cannot be read is a warning, for the operator, once until it changes: a display may ask again and again."""
+    def _page(self, plugin: Any) -> str:
+        """The plugin's page. Whatever goes wrong while it is found or read may not end the process. It is a warning, for the operator, once
+        until it changes: a display may ask again and again. A name that no plugin has is a KeyError, and no warning."""
+        if not self.host.knows(plugin):
+            raise KeyError(plugin)
+        where = ""
         try:
+            page = self.host.page(plugin)
+            where = f", {page},"
             html = standalone(page)
-        except (OSError, UnicodeError) as error:
+        except Exception as error:
             why = f"{type(error).__name__}: {error}"
             if self._unread.get(plugin) != why:
                 self._unread[plugin] = why
-                log.warning("the page of the plugin %s, %s, cannot be read: %s", plugin, page, why)
+                log.warning("the page of the plugin %s%s cannot be read: %s", plugin, where, why)
             raise _Unreadable(str(error)) from error
         self._unread.pop(plugin, None)
         return html

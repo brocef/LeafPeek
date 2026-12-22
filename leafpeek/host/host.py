@@ -317,7 +317,7 @@ class Host:
         if kind == "setting":
             self._check_setting(message)
         else:
-            if kind in ("click", "input", "page", "turn") and not (isinstance(message.get("plugin"), str) and message["plugin"] in self._by_name):
+            if kind in ("click", "input", "page", "turn") and not self.knows(message.get("plugin")):
                 raise ValueError(f"there is no plugin {message.get('plugin')!r}")
             size, offset = message.get("size") if kind == "text_size" else None, message.get("offset") if kind == "page" else None
             if not (kind in ("click", "input", "page") and _sendable(message.get("id"), bridge.LONGEST_ID)
@@ -351,6 +351,10 @@ class Host:
             raise ValueError(f"{owner}'s {name} must be {setting.allowed()}, not {message.get('value')!r}")
         if (owner, name) == (CORE, "font_set") and message["value"] not in CHOICES:  # the choices the view offers (`_declarations`)
             raise ValueError(f"{owner}'s {name} must be {FONT_SET_CHOICES}, not {message['value']!r}")
+
+    def knows(self, plugin: Any) -> bool:
+        """Whether this is the name of one of its plugins. Anything may be asked, as a display sent it."""
+        return isinstance(plugin, str) and plugin in self._by_name
 
     def page(self, plugin: str) -> Path:
         """The HTML file that shows a plugin: its own, or the one for every plugin."""

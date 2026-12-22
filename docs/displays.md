@@ -271,7 +271,7 @@ What a player can see does not say where things are on the operator's computer: 
 - **Of a very long text only the start is there**, ending in `… (cut)`: 2,000 letters of a line, a notice or a problem, 40,000 of a traceback.
 
 Standard error is not changed. It has the versions of Python and the system, both folders, what each name stands for, and every warning and
-error whole, also why a plugin's page asked for with `G` cannot be read (once until the reason changes). **Not hidden:** what a plugin draws or writes itself, apart from the folders above. The plugin library shows an error in a plugin's
+error whole, also why a plugin's page asked for with `G` cannot be found or read (once until the reason changes). **Not hidden:** what a plugin draws or writes itself, apart from the folders above. The plugin library shows an error in a plugin's
 `draw` in its panel, with any path in the error's text.
 
 ## Sharing the game once, for readers that come and go
