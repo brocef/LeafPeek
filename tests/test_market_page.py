@@ -17,6 +17,7 @@ from leafpeek.plugins.market_analyzer.page import ITEMS as ON_A_PAGE
 from leafpeek.plugins.market_analyzer.page import KEPT, NEWEST, OPENING, RETRY, SHOPS, Page
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Row, Sale, Visit
+from leafpeek.tables import items
 from test_market_analyzer import Game, row, shop
 
 DAY = prices.DAY
@@ -175,9 +176,9 @@ def shown():
 def test_the_page_s_parts_stand_in_their_order():
     page, _, _ = shown()
     parts = drawn(page)
-    assert [p["type"] for p in parts] == ["input", "pairs", "section", "section"]
+    assert [p["type"] for p in parts] == ["input", "pairs", "section", "section", "section"]
     assert parts[0] == {"type": "input", "id": "search", "button": "Search", "placeholder": "Search an item, for example Meat", "value": ""}
-    assert [p["title"] for p in parts[2:]] == ["Items recorded", "Newest listings"]
+    assert [p["title"] for p in parts[2:]] == ["Shop open now", "Items recorded", "Newest listings"]
     assert parts[1]["pairs"] == [{"label": "Last shop recorded", "value": {"time": NOW - 3600, "time_form": "age"}},
                                  {"label": "Recorded so far", "value": "4 shop visits, 8 listings"}]
 
@@ -217,7 +218,7 @@ def test_a_search_for_a_whole_name_gives_the_item_in_full():
     parts = drawn(page)
     found = prices.item(store, "Opal", NOW)
     summary, cells = found["summary"], figures(parts)
-    assert parts[0]["value"] == "opal" and parts[2]["title"] == "Opal"
+    assert parts[0]["value"] == "opal" and parts[3]["title"] == "Opal"
     assert cells["Item"] == {"text": "Opal", "item": 7, "note": "Etc"}
     assert cells["Usual price"] == {"price": summary["usual"], "note": "listed by 3 shops"} == {"price": 1000, "note": "listed by 3 shops"}
     assert (cells["Lowest now"], cells["Highest now"]) == ({"price": 900}, {"price": 1200})
@@ -233,7 +234,7 @@ def test_a_search_for_a_whole_name_gives_the_item_in_full():
          {"time": NOW - 3 * DAY, "time_form": "age"}],
         [{"text": "Seller B", "note": "Gems, cheap"}, {"price": 1200}, {"text": "+20%", "tone": "bad", "strength": 3, "mark": "up", "chip": True}, {"number": 1},
          "Ch ? · Free Market <7>", {"time": NOW - 2 * DAY, "time_form": "age"}]]
-    assert parts[2]["parts"][-1]["pieces"] == [{"button": "Show all items", "id": "all items"}]  # no other name has these words
+    assert parts[3]["parts"][-1]["pieces"] == [{"button": "Show all items", "id": "all items"}]  # no other name has these words
 
 
 def test_the_history_chart_has_listed_and_sold_and_three_lines():
@@ -251,7 +252,7 @@ def test_a_search_for_a_part_of_names_gives_every_name_that_has_it():
     page, _, _ = shown()
     page.search("O")
     parts = drawn(page)
-    assert parts[2]["title"] == "Items called “O”" and names(items_of(parts)) == ["Opal", "Stone Golem Hat", "Topaz"]
+    assert parts[3]["title"] == "Items called “O”" and names(items_of(parts)) == ["Opal", "Stone Golem Hat", "Topaz"]
     click(page, "all items")
     assert drawn(page)[0]["value"] == "" and items_of(drawn(page))["total"] == 5
 
@@ -259,18 +260,18 @@ def test_a_search_for_a_part_of_names_gives_every_name_that_has_it():
 def test_words_that_fit_one_item_only_give_it_in_full_and_the_other_names_stand_below_an_exact_one():
     page, store, _ = shown()
     page.search("golem")
-    assert drawn(page)[2]["title"] == "Stone Golem Hat"
+    assert drawn(page)[3]["title"] == "Stone Golem Hat"
     visited(store, "Seller D", NOW - 60, ("Black Opal", 77))
     page.search("Opal")
     parts = drawn(page)
-    assert parts[2]["title"] == "Opal" and names(items_of(parts)) == ["Black Opal"] and items_of(parts)["title"] == "Other items with these words"
+    assert parts[3]["title"] == "Opal" and names(items_of(parts)) == ["Black Opal"] and items_of(parts)["title"] == "Other items with these words"
 
 
 def test_a_search_takes_either_apostrophe():
     page, store, _ = shown()
     visited(store, "Seller D", NOW - 60, ("Rombot’s Memory Card", 300))
     page.search("rombot's memory card")
-    assert drawn(page)[2]["title"] == "Rombot’s Memory Card"
+    assert drawn(page)[3]["title"] == "Rombot’s Memory Card"
 
 
 def test_a_search_that_finds_nothing_says_so():
@@ -393,8 +394,106 @@ def test_with_nothing_recorded_each_table_says_what_will_come():
     page = Page(Store(":memory:"), Clock())
     parts = drawn(page)
     assert parts[1]["pairs"] == [{"label": "Last shop recorded", "value": "none yet"}, {"label": "Recorded so far", "value": "0 shop visits, 0 listings"}]
-    assert [t["empty"] for t in of("table", parts)] == ["Nothing recorded yet. LeafPeek records every player shop you open in the game.",
+    assert [t["empty"] for t in of("table", parts)] == ["No player shop in sight. Open one in the game, and its rows show here with their market value.",
+                                                        "Nothing recorded yet. LeafPeek records every player shop you open in the game.",
                                                         "The rows of every shop you open come here, newest first."]
+
+
+# The shop open now (plan step 5). tests/test_market_row_values.py shows it shops through the plugin
+
+def on_sale(name, price, market=None, why=None, **more):
+    """A row of the open shop, as the plugin gives it to the page. `market` is its market value, and `why` why it has none."""
+    given = {"id": None, "category": "Etc", "per_bundle": 1, "count": 1, "sold": False, **more}
+    return {"row": Row(name, given["id"], given["category"], price, given["per_bundle"], given["count"], given["sold"]),
+            "market": None if market is None else prices.Usual(market, "listed by 8 shops"), "why": why or (None if market else "few")}
+
+
+def open_shop(*rows, **given):
+    return {"open": True, "why": None, "seller": "Larkmoor", "title": "Scrolls and bits", "own": False, "days": 7, "rows": list(rows), **given}
+
+
+SIX_ROWS = [on_sale("Opal", 880, 1000, id=7), on_sale("Topaz", 60, 50), on_sale("Garnet", 60, 60, sold=True), on_sale("Stone Golem Hat", 5_000_000, why="stats", category="Equip", id=9),
+            on_sale("Meat", 6200, per_bundle=100), None]
+
+
+def shop_of(parts):
+    """The section "Shop open now": its table, and the words of the lines under it."""
+    section = parts[2]
+    return section["parts"][0], [p["pieces"][0]["text"] for p in section["parts"][1:]]
+
+
+def test_the_open_shop_shows_each_kind_of_row():
+    """Criterion 6."""
+    page, _, _ = shown()
+    parts = drawn(page, (), -10, 10, open_shop(*SIX_ROWS))
+    table, lines = shop_of(parts)
+    assert parts[2]["title"] == "Larkmoor's shop · Scrolls and bits" and "tone" not in parts[2]
+    assert table["columns"] == ["Item", "Deal", "Recorded", "Market value"]
+    assert [r["cells"] for r in table["rows"]] == [
+        [{"text": "Opal", "item": 7}, {"text": "-12%", "tone": "good", "strength": 3, "mark": "down", "chip": True}, {"price": 880},
+         {"price": 1000, "note": "listed by 8 shops"}],
+        [{"text": "Topaz", "item": "Topaz"}, {"text": "+20%", "tone": "bad", "strength": 3, "mark": "up", "chip": True}, {"price": 60}, {"price": 50, "note": "listed by 8 shops"}],
+        [{"text": "Garnet", "item": "Garnet"}, {"text": "SOLD", "tone": "info", "chip": True}, {"price": 60}, {"price": 60, "note": "listed by 8 shops"}],
+        [{"text": "Stone Golem Hat", "item": 9}, "–", {"price": 5_000_000}, {"text": "–", "note": "depends on its stats"}],
+        [{"text": "Meat", "item": "Meat"}, "–", {"price": 62, "note": "100 for 6,200"}, {"text": "–", "note": "too few prices yet"}],
+        ["Not read", "–", "–", "–"]]
+    assert table["rows"][5] == {"cells": ["Not read", "–", "–", "–"], "tone": "unknown"}  # nothing to open
+    assert lines == ["Prices are for one item. Market value: the last 7 days, without this shop's own prices."]
+
+
+def test_a_name_of_several_items_has_no_market_value_in_the_open_shop():
+    page, _, _ = shown()
+    table, lines = shop_of(drawn(page, (), -10, 10, open_shop(on_sale("Leaf", 5, why="several", category=""), days=1)))
+    assert table["rows"][0]["cells"][1:] == ["–", {"price": 5}, {"text": "–", "note": "several items have this name"}]
+    assert lines == ["Prices are for one item. Market value: the last day, without this shop's own prices."]
+
+
+def test_no_deal_is_green_or_red_in_the_player_s_own_shop_nor_in_an_item_opened_there():
+    page, store, _ = shown()
+    mine = open_shop(*SIX_ROWS, own=True, title="")
+    given = (), -10, 10, mine
+    parts = drawn(page, *given)
+    assert parts[2]["title"] == "Your shop" and parts[2]["tone"] == "info"
+    assert [r["cells"][1] for r in shop_of(parts)[0]["rows"][:3]] == [{"text": "-12%", "chip": True}, {"text": "+20%", "chip": True}, {"text": "SOLD", "tone": "info", "chip": True}]
+    actions_of(page.parts(*given))["click"]["shop 1 Opal"]()
+    section = drawn(page, *given)[2]
+    assert len(of("chart", section["parts"][0]["rows"][0]["detail"])) == 1
+    assert '"good"' not in json.dumps(section) and '"bad"' not in json.dumps(section)
+    assert '"good"' in json.dumps(drawn(page, (), -10, 10, open_shop(*SIX_ROWS))[2]["parts"][0]["rows"][0]["detail"])
+
+
+@pytest.mark.parametrize("why, words", [("none in sight", "No player shop in sight. Open one in the game, and its rows show here with their market value."),
+                                        ("seller not read", "The seller's name is not read, so nothing is recorded.")])
+def test_without_a_shop_the_section_and_its_table_hold_their_place(why, words):
+    page, _, _ = shown()
+    opened = drawn(page, (), -10, 10, open_shop(*SIX_ROWS))
+    closed = drawn(page, (), -10, 10, open_shop(open=False, why=why, seller=None, title=None))
+    assert closed[2] == {"type": "section", "title": "Shop open now", "parts": [{"type": "table", "columns": ["Item", "Deal", "Recorded", "Market value"], "rows": [], "empty": words}]}
+    assert [p["type"] for p in closed] == [p["type"] for p in opened] and opened[2]["parts"][0]["type"] == "table"
+
+
+def test_an_open_shop_with_no_row_read_says_so():
+    page, _, _ = shown()
+    assert shop_of(drawn(page, (), -10, 10, open_shop()))[0]["empty"] == "No row of this shop is read."
+
+
+def test_an_item_opened_in_the_shop_is_there_again_when_the_shop_is():
+    page, _, _ = shown()
+    shop_open = (), -10, 10, open_shop(*SIX_ROWS)
+    rows = lambda: shop_of(drawn(page, *shop_open))[0]["rows"]  # noqa: E731
+    assert rows()[0]["id"] == "shop 1 Opal" and rows()[0]["detail"][0]["pieces"] == [{"text": OPENING}]
+    actions_of(page.parts(*shop_open))["click"]["shop 1 Opal"]()
+    assert "Average sold" in rows()[0]["detail"][0]["columns"]
+    page.search("a")
+    assert shop_of(drawn(page))[0]["rows"] == []  # the shop is closed
+    assert "Average sold" in rows()[0]["detail"][0]["columns"] and drawn(page)[0]["value"] == "a"
+
+
+def test_the_verdict_on_the_hovered_item_stands_under_the_shop_s_table():
+    page, _, _ = shown()
+    lines = shop_of(drawn(page, (), -10, 10, open_shop(*SIX_ROWS), "Making it costs more."))[1]
+    assert lines[0] == "Making it costs more." and len(lines) == 2
+    assert len(shop_of(drawn(page, (), -10, 10, open_shop(*SIX_ROWS)))[1]) == 1
 
 
 # An item opened under its row (criterion 7's part that needs no browser)
@@ -474,19 +573,25 @@ def longest_store():
 
 
 def test_the_longest_texts_everywhere_are_a_drawing_the_host_takes():
-    """Criterion 9, without the open shop, which plan step 5 adds: some room is left for it."""
+    """Criterion 9, with a shop of six rows open and a verdict on the item hovered. At the most, a tenth of the letters are left."""
     store, called = longest_store()
     page, most = Page(store, Clock()), checks.Count()
+    rows = [on_sale(name, 2**52 + n, 2**52 - n, per_bundle=7, sold=n == 5) for n, name in enumerate(called[:6])]
+    given = ("x" * 900,) * 3, -10, 10, open_shop(*rows, seller="W" * 300, title="W" * 600), "y" * 900
     # every name (a list with two items open), one name by its first letters that others have too, and one whole name
     for asked in ("", "\U0001F600" * 90, called[0]):
         page.search(asked)
-        for id in [k for k in actions_of(page.parts())["click"] if k.startswith(("item ", "new "))][:3]:
-            click(page, id)
-        count, parts = checks.Count(), json.loads(json.dumps([p.message() for p in page.parts(("x" * 900,) * 3)]))
+        for id in [k for k in actions_of(page.parts(*given))["click"] if k.startswith(("shop ", "item ", "new "))][:3]:
+            actions_of(page.parts(*given))["click"][id]()
+        count, parts = checks.Count(), json.loads(json.dumps([p.message() for p in page.parts(*given)]))
         checks.check_panel(parts, count, "web panel")
         assert len(json.dumps(parts)) < 200_000 and json.dumps(parts).count("\"chart\"") == (3 if asked == called[0] else 2), asked[-5:]
         most = checks.Count(*(max(a, b) for a, b in zip(vars(most).values(), vars(count).values())))
-    assert 10_000 < most.letters < 16_000 and most.entries < 700 and most.points < 1_500 and most.ids < 60, most
+    assert 16_000 < most.letters < 18_000 and most.entries < 700 and most.points < 1_500 and most.ids < 60, most
+
+
+def test_no_item_s_name_is_cut_since_its_icon_is_asked_for_by_it():
+    assert max(len(item.name) for item in items.table()) <= paging.NAME
 
 
 @pytest.mark.parametrize("statement", [
@@ -507,7 +612,7 @@ def test_a_wrong_field_in_the_store_refuses_no_drawing(statement, capsys):
                 if id.startswith(("item 1 Opal", "new ")):
                     click(page, id)
             parts = drawn(page)
-            assert [p["type"] for p in parts][:1] == ["input"] and len(parts) == 4
+            assert [p["type"] for p in parts][:1] == ["input"] and len(parts) == 5
 
 
 @pytest.mark.parametrize("statement, seen", [
@@ -543,14 +648,14 @@ def test_words_the_player_types_can_be_anything():
     page, _, _ = shown()
     for typed in ("\ud800", "x" * 200, "\U0001F600" * 200, "%", "'", "\x00", "   "):
         page.search(typed)
-        assert len(drawn(page)) == 4
+        assert len(drawn(page)) == 5
     page.search("Two-handed Blunt Weapon Attack Scroll: Greater")
     assert drawn(page)[0]["value"] == "Two-handed Blunt Weapon Attack Scroll: Greater"  # whole, so that Search asks for it again
 
 
 # Sections apart (criterion 10)
 
-@pytest.mark.parametrize("section, builds", [(1, "status"), (2, "items_section"), (3, "newest_section")])
+@pytest.mark.parametrize("section, builds", [(1, "status"), (2, "shop_section"), (3, "items_section"), (4, "newest_section")])
 def test_a_section_that_fails_leaves_the_others_and_is_logged_once_without_the_store_s_words(section, builds, monkeypatch, capsys):
     page, store, clock = shown()
     page.parts()
@@ -630,6 +735,18 @@ def test_each_change_builds_the_page_again(change):
     assert counted.asked > once
 
 
+def test_the_open_shop_is_built_again_when_it_changes_and_the_lists_are_not(monkeypatch):
+    _, store, clock = shown()
+    page, built = Page(store, clock), []
+    for name in ("shop_section", "items_section", "newest_section"):
+        monkeypatch.setattr(Page, name, lambda *given, real=getattr(Page, name), name=name: built.append(name) or real(*given))
+    page.parts()
+    page.parts((), -10, 10, open_shop(*SIX_ROWS))
+    page.parts((), -10, 10, open_shop(*SIX_ROWS))  # the plugin makes it anew for each drawing
+    page.parts((), -10, 10, open_shop(*SIX_ROWS), "A verdict.")
+    assert built == ["shop_section", "items_section", "newest_section", "shop_section", "shop_section"]
+
+
 def test_a_problem_alone_reads_no_listings_again():
     _, store, clock = shown()
     counted = Counted(store)
@@ -652,7 +769,7 @@ def test_the_plugin_sends_the_page_beside_its_panel(monkeypatch):
     Drawing.of(json.loads(json.dumps(message)))
     problems = [p["value"]["text"] for p in message["web_panel"][1]["pairs"][2:]]
     assert problems == [r["parts"][0]["text"] for r in message["panel"][1:]] and len(problems) == 3
-    assert [p["type"] for p in message["web_panel"]] == ["input", "pairs", "section", "section"]
+    assert [p["type"] for p in message["web_panel"]] == ["input", "pairs", "section", "section", "section"]
 
 
 def test_a_search_a_click_and_a_page_reach_the_page_through_the_plugin(monkeypatch):
@@ -667,7 +784,7 @@ def test_a_search_a_click_and_a_page_reach_the_page_through_the_plugin(monkeypat
     sent = lambda: json.loads(main.plugin._out.getvalue().splitlines()[-1])["web_panel"]  # noqa: E731
     main.plugin.receive({"type": "page", "id": "none", "offset": 0})  # any message: the plugin draws, and knows what can be typed and clicked
     main.plugin.receive({"type": "input", "id": "search", "text": "Opal"})
-    assert sent()[2]["title"] == "Opal"
+    assert sent()[3]["title"] == "Opal"
     main.plugin.receive({"type": "click", "id": "all items"})
     main.plugin.receive({"type": "click", "id": "item 1 Opal"})
     assert items_of(sent())["rows"][0]["detail"][0]["type"] == "table"

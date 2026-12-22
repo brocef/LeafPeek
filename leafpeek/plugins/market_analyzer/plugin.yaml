@@ -8,4 +8,4 @@ settings:
   show_own_prices: {type: boolean, default: true, description: "Show beside each row of another player's shop the last price you listed that item for in your own shop, and how long ago. Not for equipment."}
   good_deal_percent: {type: integer, default: -10, minimum: -100, maximum: 0, description: "A price this far below the market price, or further, is a good deal, shown in full green."}
   bad_deal_percent: {type: integer, default: 10, minimum: 0, maximum: 1000, description: "A price this far above the market price, or further, is a bad deal, shown in full red."}
-  lookback_days: {type: integer, default: 7, minimum: 1, maximum: 30, description: "Days of prices used to work out an item's market value beside a shop's rows, on the game and in \"This shop\" on the web page (the page's search always uses 7)."}
+  lookback_days: {type: integer, default: 7, minimum: 1, maximum: 30, description: "Days of prices used to work out an item's market value beside a shop's rows, on the game and in \"Shop open now\" on the web page (the rest of the page always uses 7)."}

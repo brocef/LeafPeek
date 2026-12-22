@@ -463,8 +463,10 @@ def test_a_single_covered_place_keeps_no_label():
 
 def test_the_page_says_its_usual_price_is_from_the_last_7_days():
     """Criterion 16's label, so that it is not taken for the market price beside a row, which can look back otherwise."""
-    page = (Path(main.__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
-    assert '["Usual, last 7 days", money(s.usual)]' in page and '["Usual", money(s.usual)]' not in page
+    game = game_with_opal()
+    game.searched("Opal")
+    figures = game.page({"lookback_days": 3})[3]["parts"][0]
+    assert figures["title"] == "The last 7 days, prices for one" and "Usual price" in figures["columns"]
 
 
 # A name that several of the game's items have (work item
@@ -523,11 +525,13 @@ def test_the_page_s_data_says_when_the_prices_can_be_of_different_items():
 
 
 def test_the_page_says_so_under_the_usual_price():
-    """Criterion 8, as far as the page's text shows it."""
-    page = (Path(main.__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
-    usual, said = page.index("`Usual price: ${s.usual_how}."), page.index("if (item.several_items)")
-    assert usual < said < page.index('"Price history"')
-    assert "Several of the game's items have this name, and a shop's list does not say which one is sold, so these prices can be of different items." in page
+    """Criterion 8."""
+    game = Game(now=NOW)
+    market(game.store, "Leaf")
+    game.searched("Leaf")
+    figures, said, chart = game.page()[3]["parts"][:3]
+    assert "Usual price" in figures["columns"] and chart["type"] == "chart"
+    assert said["pieces"] == [{"text": "Several of the game's items have this name, and a shop does not say which one it sells, so these prices can be of different items."}]
 
 
 def test_the_market_analyzer_has_no_copy_of_the_rule(monkeypatch):

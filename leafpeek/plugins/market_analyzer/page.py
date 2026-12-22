@@ -1,5 +1,5 @@
 """The Market Analyzer's web page, made of UI parts (`plugin.web_panel`; docs/plugins.md, "Parts for web pages alone"): a search, how much
-is recorded, every recorded item, and the newest listings. Work item:
+is recorded, the shop open now, every recorded item, and the newest listings. Work item:
 2026-12-15-the-market-analyzer-s-web-page-as-ui-parts-search-figures-history-chart-and-listings.
 
 A row that names an item opens that item in full under itself: its figures, its history as a chart, and who lists it now. The web page can
@@ -7,7 +7,7 @@ only unfold a row that has something under it when it is clicked, so every such 
 the plugin and the next drawing has the item in that place.
 
 The parts always stand in the same order and none is left out, since a web page keeps what the player typed, opened or sorted only while a
-part's place stays the same.
+part's place stays the same. So "Shop open now" has its table also while no shop is open.
 
 The host refuses a whole drawing for one wrong field, so nothing from the game or the store is passed on unchecked: texts are cut (`words`),
 numbers and times that cannot be shown are "–" (`money`, `figure`, `age`), and each section, and each item in full, is built apart: one that
@@ -16,7 +16,7 @@ raises leaves a line in its place."""
 from __future__ import annotations
 
 import traceback
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from statistics import median
 from typing import Any
 
@@ -32,10 +32,15 @@ RETRY = 5.0  # seconds after which a section that could not be drawn is tried ag
 ITEMS, NEWEST, SHOPS = 15, 10, 15  # rows of a page of items, of a page of the newest listings, and of an item's listings
 OPENED = 2  # rows that hold their item in full: the ones clicked last
 KINDS = ("Equip", "Use", "Etc", "Setup", "Cash")  # the items' categories, in the order of the game's inventory
-NAME, SELLER, TITLE, MAP, ASKED, PROBLEM = 80, 20, 50, 40, 40, 300  # letters shown of each text
+NAME, SELLER, TITLE, MAP, ASKED, PROBLEM = 60, 20, 50, 40, 40, 300  # letters shown of each text; the longest name of the item table has 54
+VERDICT = 500  # letters shown of the verdict on a hovered item, as many as a text can have
 TYPED = 100  # letters kept of what was searched, so that the longest item's name stays whole in the field
 OPENING = "Looking this item up. If this line stays, fold the row and open it again."
 NONE = "–"
+SOLD = Cell("SOLD", tone="info", chip=True)
+NO_MARKET_VALUE = {"few": "too few prices yet", "stats": "depends on its stats", "several": "several items have this name"}
+NO_SHOP = {"none in sight": "No player shop in sight. Open one in the game, and its rows show here with their market value.",
+           "seller not read": "The seller's name is not read, so nothing is recorded."}
 ALL = "kind all"
 
 
@@ -100,7 +105,7 @@ def _where(row: dict[str, Any]) -> str:
 
 
 def _stock(row: dict[str, Any], sold: bool = False) -> Cell:
-    return Cell("SOLD", tone="info", chip=True) if sold else figure(row["count"], f"× {row['per_bundle']:,}" if row["per_bundle"] > 1 else None)
+    return SOLD if sold else figure(row["count"], f"× {row['per_bundle']:,}" if row["per_bundle"] > 1 else None)
 
 
 def _short(n: float) -> str:
@@ -154,12 +159,15 @@ class Page:
 
     # What is drawn
 
-    def parts(self, problems: Iterable[str] = (), good: int = -10, bad: int = 10) -> list[Part]:
-        """The page. `problems` are the ones the panel says, `good` and `bad` the thresholds of a deal in percent. Each section is built again only
-        after a write to the store, something the player did, a change of what it is given, or `KEPT` seconds."""
+    def parts(self, problems: Iterable[str] = (), good: int = -10, bad: int = 10, shop: Mapping[str, Any] | None = None,
+              verdict: str | None = None) -> list[Part]:
+        """The page. `problems` are the ones the panel says, `good` and `bad` the thresholds of a deal in percent, `shop` the shop open now
+        (`Analyzer._page_shop`), and `verdict` what the panel says of the item under the mouse. Each section is built again only after a write
+        to the store, something the player did, a change of what it is given, or `KEPT` seconds."""
         problems, now = tuple(problems), (self.store.changes, self._done, good, bad)
         return [Input("search", "Search", self.search, placeholder="Search an item, for example Meat", value=self.asked),
                 self._section("Recorded so far", (self.store.changes, problems), lambda: self.status(problems)),
+                self._section("Shop open now", (now, shop, verdict), lambda: self.shop_section(shop, verdict, good, bad)),
                 self._section("Items recorded", now, lambda: self.items_section(good, bad)),
                 self._section("Newest listings", now, lambda: self.newest_section(good, bad))]
 
@@ -190,13 +198,36 @@ class Page:
         return Pairs([("Last shop recorded", "none yet" if last is None else age(last)), ("Recorded so far", f"{visits:,} shop visits, {listings:,} listings"),
                       *(("Problem", Cell(words(problem, PROBLEM), tone="bad")) for problem in problems)])
 
-    def _row(self, key: str, name: str, cells: list[Any], good: int, bad: int) -> TableRow:
-        """A row that opens its item under it."""
+    def _row(self, key: str, name: str, cells: list[Any], good: int, bad: int, plain: bool = False) -> TableRow:
+        """A row that opens its item under it. `plain` marks no deal in it."""
         detail = [Row(OPENING, tone="neutral")]
         if key in self.opened:
-            drawn, found = self._apart("An item in full", lambda: self.item(name, good, bad), name)
+            drawn, found = self._apart("An item in full", lambda: self.item(name, good, bad, plain=plain), name)
             detail = found if drawn else [found]
         return TableRow(cells, id=key, detail=detail, action=lambda: self.unfold(key))
+
+    def shop_section(self, shop: Mapping[str, Any] | None, verdict: str | None, good: int, bad: int) -> Part:
+        """The shop open now, its rows as they stand in the game. In the player's own shop no deal is marked, nor in an item opened there,
+        since good and bad are the buyer's view."""
+        shown, title, tone, rows, below, key = shop is not None and shop["open"], "Shop open now", None, [], [], _keys()
+        if shown:
+            tone = "info" if shop["own"] else None
+            title = "Your shop" if shop["own"] else f"{words(shop['seller'], SELLER)}'s shop"
+            title += f" · {words(shop['title'], TITLE)}" if shop["title"] else ""
+            for one in shop["rows"]:
+                if one is None:
+                    rows.append(TableRow(["Not read", NONE, NONE, NONE], tone="unknown"))
+                    continue
+                row, market = one["row"], one["market"]
+                value = money(market.price, note=words(market.how)) if market else Cell(NONE, note=NO_MARKET_VALUE[one["why"]])
+                cells = [named(row.name, row.id), SOLD if row.sold else deal(percent(row.each, market and market.price), good, bad, plain=shop["own"]),
+                         money(row.each, note=prices.bundle_words(row.price, row.per_bundle)), value]
+                rows.append(self._row(key("shop", row.name), row.name, cells, good, bad, plain=shop["own"]))
+            days = "day" if shop["days"] == 1 else f"{shop['days']} days"
+            below = [*([verdict] if verdict else []), f"Prices are for one item. Market value: the last {days}, without this shop's own prices."]
+        empty = "No row of this shop is read." if shown else NO_SHOP[shop["why"] if shop else "none in sight"]
+        return Section(title, [Table(["Item", "Deal", "Recorded", "Market value"], rows, empty=empty),
+                               *(Row(words(line, VERDICT), tone="neutral", wrap=True) for line in below)], tone=tone)
 
     def items_section(self, good: int, bad: int) -> Part:
         """Every recorded item, or those with the words searched; the item in full when the words are its whole name, or fit no other."""
@@ -243,9 +274,9 @@ class Page:
         return [money(usual.price if usual else None, about=item["category"] == "Equip"),
                 money(prices.lowest_now(listings)), line, figure(item["listings"]), figure(sum(s["items"] for s in self.store.sales(name, now - prices.WEEK))), age(item["seen"])]
 
-    def item(self, name: str, good: int, bad: int, item_id: int | None = None, titled: bool = False) -> list[Part]:
+    def item(self, name: str, good: int, bad: int, item_id: int | None = None, titled: bool = False, plain: bool = False) -> list[Part]:
         """One item in full: its figures, what makes them less certain, its history, and who lists it now. `titled` names the item in the figures, where no
-        row above does."""
+        row above does; `plain` marks no deal."""
         now = self.clock()
         found = prices.item(self.store, name, now)
         summary, equipment = found["summary"], found["category"] == "Equip"
@@ -254,14 +285,14 @@ class Page:
                  "Average sold": money(summary["average_sold"]), "Listed": figure(summary["listings"]), "Sold": figure(summary["sold"])}
         if titled:
             cells = {"Item": named(name, item_id or found["id"], _note(found["category"], NAME)), **cells}
-        parts: list[Part] = [Table(list(cells), [list(cells.values())])]
+        parts: list[Part] = [Table(list(cells), [list(cells.values())], title="The last 7 days, prices for one")]
         if found["several_items"]:
             parts.append(Row("Several of the game's items have this name, and a shop does not say which one it sells, so these prices can be of different items.",
                              tone="warning", wrap=True))
         if equipment:
             parts.append(Row("A shop does not show a piece's stats, so these prices mix clean and scrolled pieces, and no deal is marked.", tone="neutral", wrap=True))
         parts.append(self._chart(found, now))
-        rows = [[_seller(r), money(r["each"], note=self._was(r)), deal(r["vs_usual"], good, bad, plain=equipment), _stock(r), _where(r), age(r["time"])]
+        rows = [[_seller(r), money(r["each"], note=self._was(r)), deal(r["vs_usual"], good, bad, plain=plain or equipment), _stock(r), _where(r), age(r["time"])]
                 for r in found["listings"][:SHOPS]]
         parts.append(Table(["Seller", "Price, each", "Against usual", "In stock", "Where", "Seen"], rows, sort=1, empty="Not listed in the last 7 days.",
                            title=f"Listed now, the {SHOPS} cheapest" if len(found["listings"]) > SHOPS else "Listed now, cheapest first"))
@@ -303,8 +334,7 @@ class Page:
         first = min(self.newest, max(0, (total - 1) // NEWEST * NEWEST))
         rows, key = [], _keys()
         for r in self.store.listings(newest=NEWEST, offset=first):
-            bundle = f"{r['per_bundle']:,} for {r['price']:,}" if r["per_bundle"] > 1 else None
-            rows.append(self._row(key(f"new {r['visit']}", r["name"]), r["name"], [named(r["name"], r["id"]), money(r["each"], note=bundle), _stock(r, r["sold"]), _seller(r),
+            rows.append(self._row(key(f"new {r['visit']}", r["name"]), r["name"], [named(r["name"], r["id"]), money(r["each"], note=prices.bundle_words(r["price"], r["per_bundle"])), _stock(r, r["sold"]), _seller(r),
                                                                                    _where(r), age(r["time"])], good, bad))
         return Section("Newest listings", [Table(["Item", "Price, each", "In stock", "Seller", "Where", "Seen"], rows, id="newest", total=total, offset=first,
                                                  page=self.newest_page, empty="The rows of every shop you open come here, newest first.")])

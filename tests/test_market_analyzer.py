@@ -70,6 +70,18 @@ class Game:
     def store(self):
         return self.analyzer.store
 
+    def page(self, settings=None):
+        """The parts of the web page as they are sent: the search, the figures of the whole, the open shop, the items and the newest listings."""
+        return [part.message() for part in self.analyzer.web_panel(settings or {})]
+
+    def searched(self, name):
+        """A search on the page: (the title of what it found, {column: cell} of the item in full or None, the page's tables under their first two columns)."""
+        self.analyzer.page.search(name)
+        section = self.page()[3]
+        tables = {tuple(part["columns"][:2]): part for part in section["parts"] if part["type"] == "table"}
+        full = next((t for t in tables.values() if "Average sold" in t["columns"]), None)
+        return section["title"], full and dict(zip(full["columns"], full["rows"][0]["cells"])), tables
+
 
 def test_a_visit_seen_while_scrolling_is_one_visit_with_each_row_once():
     game = Game()
@@ -122,6 +134,9 @@ def test_a_shop_kept_open_for_a_minute_is_one_visit_record():
     assert game.store.counts() == (1, 1) and game.store.changes == 6  # rewritten every 10 seconds
     game.visit([row("Opal", 800, 5)])
     assert game.store.counts() == (1, 1)
+
+
+SELLERS, ITEMS = ("Seller", "Price, each"), ("Item", "Usual price")  # the page's tables of who lists an item now, and of the items
 
 
 def listed(store, seller, name, each, when, count=1):
@@ -220,20 +235,20 @@ def test_a_search_gives_the_item_matches_or_nothing():
     for seller in ("Seller A", "Seller B", "Seller C"):
         listed(game.store, seller, "Opal", 800, NOW - 100, count=4)
     listed(game.store, "Seller A", "Blue Potion", 200, NOW - 100)
-    analyzer = game.analyzer
-    assert analyzer.data()["search"] is None
-    analyzer.clicked("search opal")
-    found = analyzer.data()["search"]["item"]
-    assert found["name"] == "Opal" and found["summary"]["usual"] == 800 and found["summary"]["listings"] == 3
-    assert [l["seller"] for l in found["listings"]] == ["Seller A", "Seller B", "Seller C"] and found["listings"][0]["vs_usual"] == 0
-    assert len(found["history"]["listed"]) == 3
-    analyzer.clicked("search o")
-    assert analyzer.data()["search"]["matches"] == ["Blue Potion", "Opal"]
-    analyzer.clicked("search Nothing Like It")
-    assert analyzer.data()["search"] == {"asked": "Nothing Like It", "item": None, "matches": []}
+    assert game.page()[3]["title"] == "Items recorded"
+    title, found, tables = game.searched("opal")
+    assert title == "Opal" and found["Usual price"]["price"] == 800 and found["Listed"] == {"number": 3}
+    assert [r["cells"][0]["text"] for r in tables[SELLERS]["rows"]] == ["Seller A", "Seller B", "Seller C"]
+    assert tables[SELLERS]["rows"][0]["cells"][2]["text"] == "0%"
+    (chart,) = [part for part in game.page()[3]["parts"] if part["type"] == "chart"]
+    assert len(chart["series"][0]["points"]) == 3
+    title, found, tables = game.searched("o")
+    assert found is None and {r["cells"][0]["text"] for r in tables[ITEMS]["rows"]} == {"Blue Potion", "Opal"}
+    title, found, tables = game.searched("Nothing Like It")
+    assert found is None and tables[ITEMS]["rows"] == [] and tables[ITEMS]["empty"] == "Nothing recorded is called “Nothing Like It”."
 
 
-def test_the_data_stays_small_and_is_built_only_when_something_changed(monkeypatch):
+def test_the_page_stays_small_and_is_built_only_when_something_changed(monkeypatch):
     game = Game(now=NOW)
     store = game.store
     with store._db:
@@ -241,14 +256,16 @@ def test_the_data_stays_small_and_is_built_only_when_something_changed(monkeypat
         store._db.executemany("insert into listings values (?, 'Opal', null, 'Etc', ?, 1, 1, 0, 1, null)", [(n, 700 + n % 300) for n in range(1, 20_001)])
         store._db.executemany("insert into listings values (1, ?, null, 'Etc', 5, 1, 1, 0, 1, null)", [(f"Made-up item {n}",) for n in range(5_000)])
     store.changes += 1
-    game.analyzer.clicked("search Opal")
-    data = game.analyzer.data()
-    assert len(json.dumps(data, ensure_ascii=False).encode()) < 100_000
-    assert len(data["search"]["item"]["history"]["listed"]) <= prices.MOST_POINTS
+    game.analyzer.page.search("Opal")
+    parts = game.page()
+    assert len(json.dumps(parts, ensure_ascii=False).encode()) < 100_000
+    (chart,) = [part for part in parts[3]["parts"] if part["type"] == "chart"]
+    assert 0 < len(chart["series"][0]["points"]) <= prices.MOST_POINTS
     built = []
-    monkeypatch.setattr(prices, "search", lambda *a: built.append(1))
+    for name in ("item", "usual", "days"):
+        monkeypatch.setattr(prices, name, lambda *a: built.append(1))
     for _ in range(5):
-        game.analyzer.data()
+        assert game.page() == parts
     assert built == []
 
 
@@ -475,17 +492,17 @@ def test_two_programs_upgrading_one_older_database_at_once_both_open_it(tmp_path
     assert [r[1] for r in sqlite3.connect(path).execute("pragma table_info(visits)")].count("own") == 1
 
 
-def test_the_page_s_data_says_which_listings_are_the_player_s_own():
+def test_the_page_says_which_listings_are_the_player_s_own():
     game = Game(now=NOW)
     for seller in ("Seller A", "Seller B"):
         listed(game.store, seller, "Opal", 800, NOW - 100)
     for _ in range(3):  # the player's own shop gathers a row once two pictures in a row show it, written each 10 seconds
         game.show(shop([row("Opal", 900)], "Hero A"), 5.0, player="Hero A")
-    game.analyzer.clicked("search Opal")
-    data = game.analyzer.data()
-    expected = {("Seller A", None), ("Seller B", None), ("Hero A", True)}  # the first two written with no character's name known
-    assert {(r["seller"], r["own"]) for r in data["stream"]} == expected
-    assert {(r["seller"], r["own"]) for r in data["search"]["item"]["listings"]} == expected
+    *_, tables = game.searched("Opal")
+    expected = {("Seller A", None), ("Seller B", None), ("Hero A", "your shop")}  # the first two written with no character's name known
+    (newest,) = game.page()[4]["parts"]
+    assert {(r["cells"][3]["text"], r["cells"][3].get("unit")) for r in newest["rows"]} == expected
+    assert {(r["cells"][0]["text"], r["cells"][0].get("unit")) for r in tables[SELLERS]["rows"]} == expected
 
 
 def test_the_player_s_own_listings_and_sales_still_count_in_prices():
@@ -829,7 +846,7 @@ class Messages:
         self.game, self.out, self.picture_times = Game(), io.StringIO(), picture_times
         self.plugin = main.plugin
         monkeypatch.setattr(main, "analyzer", self.game.analyzer)
-        for name, value in (("_out", self.out), ("_state", None), ("_data", self.game.analyzer.data), ("_clicked", self.game.analyzer.clicked),
+        for name, value in (("_out", self.out), ("_state", None),
                             ("_actions", {"click": {}, "input": {}, "page": {}})):
             monkeypatch.setattr(self.plugin, name, value)
 
@@ -987,10 +1004,11 @@ def test_a_shop_gone_ends_its_visit_also_when_no_new_picture_arrives(monkeypatch
 def test_the_panel_changes_at_once_after_a_click(monkeypatch):
     host = Messages(monkeypatch)
     host.picture([row("Opal", 800, 5)])
-    host.send({"type": "click", "id": "search Opal"})
-    before, after = host.drawn()
-    assert before["data"]["search"] is None and after["data"]["search"]["asked"] == "Opal"
-    assert after["panel"] == before["panel"] and after["panel"]
+    host.send({"type": "click", "id": "kind all"})
+    host.send({"type": "input", "id": "search", "text": "Opal"})
+    before, clicked, after = host.drawn()
+    assert before["web_panel"][0]["value"] == "" and after["web_panel"][0]["value"] == "Opal"
+    assert after["panel"] == clicked["panel"] == before["panel"] and after["panel"] and after["data"] is None
 
 
 def damaged(path, how):

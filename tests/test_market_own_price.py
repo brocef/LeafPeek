@@ -268,7 +268,7 @@ def test_each_of_the_two_settings_turns_off_its_own_label():
                                        (False, True, ["yours 1,050"], ""), (False, False, [], "")):
         drawn = shown(game, row("Opal", 900), settings={"show_deals": deals, "show_own_prices": own})
         assert [d.text for d in labels(drawn)] == expected and panel(drawn)[-1] == "Seller D's shop" + said
-        assert prices.item(game.store, "Opal", NOW)["own_last"]["price"] == "1,050"
+        assert on_page(game)["price"] == 1050
 
 
 def test_the_setting_is_on_at_the_start():
@@ -300,27 +300,27 @@ def test_each_name_is_asked_once_between_writes(monkeypatch):
 # The page (criteria 4, 10 and 11)
 
 def on_page(game, name="Opal"):
-    return prices.item(game.store, name, NOW)["own_last"]
+    """The cell "Your last price" of the item in full."""
+    return game.searched(name)[1]["Your last price"]
 
 
-def test_the_page_s_data_for_one_price_a_bundle_several_and_none():
+def test_the_page_s_cell_for_one_price_a_bundle_several_and_none():
     """Criterion 10, and 4 with a listing 60 days old."""
     game = game_with(row("Opal", 1050), days=60, market=())
-    seen = prices.own_last(game.store, "Opal").time
-    assert NOW - 61 * DAY < seen < NOW - 60 * DAY
-    assert on_page(game) == {"price": "1,050", "several": False, "bundle": None, "time": seen, "why": None}
+    assert on_page(game) == {"price": 1050, "tone": "info", "note": "60 d ago"}
     game = game_with(row("Opal", 299_999, per_bundle=700), market=())
-    assert (on_page(game)["price"], on_page(game)["bundle"]) == ("429", "700 for 299,999")
+    assert on_page(game)["price"] == pytest.approx(428.57, abs=0.01)  # for one of the bundle
     game = game_with(row("Opal", 900), row("Opal", 1200), market=())
-    assert (on_page(game)["price"], on_page(game)["several"], on_page(game)["bundle"]) == ("900-1,200", True, None)
-    assert on_page(game_with(row("Garnet", 5))) == {"price": None, "several": False, "bundle": None, "time": None, "why": "not seen"}
+    assert on_page(game)["price_range"] == [900, 1200]
+    assert on_page(game_with(row("Garnet", 5))) == {"text": "–", "note": "not seen in your shop"}
     game = game_with(row("Blue Moon", 7, category="Equip"), market=())
-    assert (on_page(game, "Blue Moon")["price"], on_page(game, "Blue Moon")["why"]) == (None, "equipment")
+    assert on_page(game, "Blue Moon") == {"text": "–", "note": "not for equipment"}
 
 
 def test_a_name_of_different_items_that_is_no_equipment_keeps_its_price_and_the_sentence():
     game = game_with(row("Snowman", 7, category=None), market=())
-    assert on_page(game, "Snowman")["price"] == "7" and prices.item(game.store, "Snowman", NOW)["several_items"]
+    assert on_page(game, "Snowman")["price"] == 7
+    assert prices.item(game.store, "Snowman", NOW)["several_items"] and "Several of the game's items" in str(game.page()[3])
 
 
 def test_no_price_for_any_name_that_may_be_equipment():
@@ -336,14 +336,6 @@ def test_no_price_for_any_name_that_may_be_equipment():
         for name in names:
             found = prices.own_last(store, name)
             assert found is not None and found.low is None and found.high is None and found.bundle is None, (name, category)
-
-
-def test_the_page_holds_the_words_for_each_case():
-    """Criterion 10, as far as the page's text shows it."""
-    page = (Path(main.__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
-    for words in ("Your last price", "Listed at more than one price", "Not seen in your own shop yet. LeafPeek knows your shop once it has read your character's name.",
-                  "No price for equipment yet: a shop's list does not show its stats, so a clean and a scrolled one look the same."):
-        assert words in page
 
 
 # An older database (criterion 12)
@@ -381,7 +373,9 @@ def test_an_older_database_claims_nothing_and_keeps_what_it_holds(tmp_path):
     store.close()
     assert path.read_bytes() == bytes_before and [p.name for p in tmp_path.iterdir()] == ["scans.sqlite3"]
     store = Store(path)
-    assert prices.own_last(store, "Opal") is None and prices.item(store, "Opal", NOW)["own_last"]["why"] == "not seen"
+    assert prices.own_last(store, "Opal") is None 
+    game = Game(store, now=NOW)
+    assert on_page(game) == {"text": "–", "note": "not seen in your shop"}
     store.close()
     after = _whole(path)
     assert after.pop("visits") == (before["visits"][0] + ["own"], [v + (None,) for v in before.pop("visits")[1]]) and after == before

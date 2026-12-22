@@ -294,9 +294,6 @@ class Store:
         query = "select s.each, s.items, s.time, v.seller from sales s join visits v on v.id = s.visit where s.name = ? and s.time >= ? order by s.time"
         return [dict(zip(("each", "items", "time", "seller"), row)) for row in self._db.execute(query, (name, since))]
 
-    def names(self) -> list[str]:
-        return [n for (n,) in self._db.execute("select distinct name from listings order by name")]
-
     def identity(self, name: str) -> tuple[int | None, str]:
         found = self._db.execute("select item_id, category from listings where name = ? limit 1", (name,)).fetchone()
         return found if found else (None, "")
