@@ -41,12 +41,15 @@ def even(places: Iterable[int]) -> bool:
     return 1 <= steps <= MOST_STEPS and places[-1] == SCROLL_END and all(abs(place - SCROLL_END * k / steps) <= NEAR for k, place in enumerate(places))
 
 
-def against(upper: Page, lower: Page, rows: int, sold: bool) -> bool:
+def against(upper: Page, lower: Page, rows: int, prices: bool, sold: bool) -> bool:
     """Whether two neighbouring pages show that the lower one is not the upper one scrolled by so many `rows`, for a row that both would
-    then show: they show another item, price or bundle there; the lower page has no row there; or, where `sold` rows are evidence, one
-    showed it sold and the other in stock at a later time. A sale explains the opposite order."""
+    then show: they show another item or bundle there; the lower page has no row there; where `prices` are evidence, they show another
+    price; or, where `sold` rows are, one showed it sold and the other in stock at a later time. A sale explains the opposite order."""
     for k, above in enumerate(upper.rows[rows:]):
-        if k >= len(lower.rows) or kind_of(above) != kind_of(below := lower.rows[k]):
+        if k >= len(lower.rows):
+            return True
+        below = lower.rows[k]
+        if (above.name, above.per_bundle) != (below.name, below.per_bundle) or prices and above.price != below.price:
             return True
         if sold and above.sold != below.sold:
             gone, there = (upper, lower) if above.sold else (lower, upper)
@@ -94,13 +97,14 @@ class Pages:
     def apart(self) -> bool:
         """Whether the visit proves that its pages share no row. Every place read must be held, and the places must fit one list, so
         that all steps are the same number of rows. Then a step of 1 to 5 rows must be ruled out: by every pair of neighbours through
-        their items alone, or by two pairs, sold rows too. One pair is not enough there, since one restocked row can mislead it."""
+        their items alone, or by two pairs, prices and sold rows too. One pair is not enough there, since a price changed or a row
+        restocked between two pages can mislead it."""
         if self.read != set(self.held) or not even(self.held):
             return False
         pairs = list(pairwise(page for _, page in sorted(self.held.items())))
         scrolls = range(1, ROWS)
-        return (all(against(*pair, rows, False) for pair in pairs for rows in scrolls)
-                or all(sum(against(*pair, rows, not self.restocked) for pair in pairs) >= 2 for rows in scrolls))
+        return (all(against(*pair, rows, False, False) for pair in pairs for rows in scrolls)
+                or all(sum(against(*pair, rows, True, not self.restocked) for pair in pairs) >= 2 for rows in scrolls))
 
     def more(self, gathered: Counter) -> dict[Row, int]:
         """How many more of each row the list has than `gathered` holds, where the pages prove it: for each item, price and bundle of

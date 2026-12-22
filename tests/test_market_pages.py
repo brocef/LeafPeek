@@ -1,7 +1,8 @@
 """The pages of another player's shop: rows on different parts of its list are added up when the visit proves that they are different
 parts (work item 2026-12-13-market-analyzer-count-every-page-of-a-shop-whose-pages-show-the-same-items-telling-the-pages-apart-by-the).
 
-A page is written as letters, one for each kind of row; a small letter is a sold row and "?" a row that is not read. Every shop here is made up."""
+A page is written as letters, one for each kind of row; a small letter is a sold row, "Á" is A at another price, and "?" a row that is not read.
+Every shop here is made up."""
 
 from __future__ import annotations
 
@@ -23,7 +24,9 @@ WAY = (0, 62, 124, 186, 124, 62, 0, 62)  # how its visitor went through it
 
 
 def kind(letter):
-    return None if letter == "?" else Row(f"Item {letter.upper()}", None, "Etc", 100, 1, int(letter.isupper()), letter.islower())
+    if letter == "?":
+        return None
+    return Row(f"Item {letter.upper().replace('Á', 'A')}", None, "Etc", 110 if letter in "Áá" else 100, 1, int(letter.isupper()), letter.islower())
 
 
 def look(letters):
@@ -124,11 +127,11 @@ def visit(way, at, times=2):
     return taken(*[(place, at[place]) for place in way for _ in range(times)])
 
 
-def spoken_against(upper, lower, lower_first=False, sold=True):
+def spoken_against(upper, lower, lower_first=False, prices=True, sold=True):
     """The scrolls of 1 to 5 rows that two pages speak against, the lower one seen after the upper one or before it."""
     order = [(186, lower), (0, upper)] if lower_first else [(0, upper), (186, lower)]
     pages = taken(*[picture for picture in order for _ in range(2)])
-    return [rows for rows in range(1, 6) if against(pages.held[0], pages.held[186], rows, sold)]
+    return [rows for rows in range(1, 6) if against(pages.held[0], pages.held[186], rows, prices, sold)]
 
 
 def test_rows_that_differ_or_are_missing_speak_against_a_scroll():
@@ -146,9 +149,22 @@ def test_a_row_seen_sold_and_later_in_stock_is_not_one_row_but_one_seen_in_stock
     assert spoken_against("AAAAAa", "AAAAAA", sold=False) == []
 
 
+def test_another_price_speaks_against_a_scroll_only_where_prices_are_evidence():
+    assert spoken_against("AAAAAA", "ÁÁÁÁÁÁ") == [1, 2, 3, 4, 5]
+    assert spoken_against("AAAAAA", "ÁÁÁÁÁÁ", prices=False) == []
+    assert spoken_against("AAAAAA", "ÁÁÁ", prices=False) == [1, 2]  # rows that are missing still do
+
+
+def test_another_bundle_is_another_item():
+    """The bundle is part of what is listed: unlike the price it is full evidence."""
+    pages = visit((0, 186), dict.fromkeys((0, 186), "AAAAAA"))
+    lower = replace(pages.held[186], rows=tuple(replace(row, per_bundle=10) for row in pages.held[186].rows))
+    assert all(against(pages.held[0], lower, rows, False, False) for rows in range(1, 6))
+
+
 def test_what_the_recorded_pages_speak_against():
     pages = visit(WAY, RECORDED).held
-    said = [[rows for rows in range(1, 6) if against(pages[a], pages[b], rows, True)] for a, b in ((0, 62), (62, 124), (124, 186))]
+    said = [[rows for rows in range(1, 6) if against(pages[a], pages[b], rows, True, True)] for a, b in ((0, 62), (62, 124), (124, 186))]
     assert said == [[1, 2, 3, 4, 5], [1, 2, 3, 4, 5], [1, 3, 5]]
     assert visit(WAY, RECORDED).apart()
 
@@ -158,6 +174,17 @@ def test_a_sold_row_must_speak_in_two_pairs_and_other_items_in_every_pair():
     assert visit((0, 93, 186), {0: "AAAAAa", 93: "AAAAAa", 186: "AAAAAA"}).apart()
     assert visit((0, 186), {0: "ABCDEF", 186: "ABCDEF"}).apart()  # the only pair there is, by its items
     assert not visit((0, 186), {0: "AAAAAa", 186: "AAAAAA"}).apart()
+
+
+def test_another_price_alone_must_speak_in_two_pairs():
+    """The seller may have changed the price between two pages, and then rows that both pages show look different."""
+    assert not visit((0, 186), {0: "AAAAAA", 186: "ÁÁÁÁÁÁ"}).apart()
+    assert not visit((0, 93, 186), {0: "AAAAAA", 93: "ÁÁÁÁÁÁ", 186: "ÁÁÁÁÁÁ"}).apart()
+    twice = visit((0, 93, 186), {0: "AAAAAA", 93: "ÁÁÁÁÁÁ", 186: "AAAAAA"})
+    assert twice.apart()
+    twice.restocked = True  # says nothing of prices
+    assert twice.apart()
+    assert visit((0, 93, 186), {0: "AAAAAa", 93: "AAAAAA", 186: "ÁÁÁÁÁÁ"}).apart()  # one pair by a sold row, one by a price
 
 
 def test_pages_are_not_apart_while_a_place_that_was_read_is_not_held():
@@ -431,6 +458,11 @@ def test_a_list_moved_by_fewer_rows_than_a_page_is_counted_as_today(step):
             if sold is not None:  # restocked between two pages: one pair of pages speaks against every scroll, and one is not enough
                 again = {**{62 * k: rows[k * step:k * step + 6] for k in range(4)}, 0: kept[:6]}
                 assert as_today(paged((0, 62, 124, 186), again)), (repeat, sold)
+
+
+def test_a_price_changed_between_two_pages_that_share_rows_adds_nothing():
+    """Eleven rows of one item, moved once by 5 rows: the first page's last row got another price before it was seen as the second page's first."""
+    assert as_today(paged((0, 186), {0: "AAAAAA", 186: "ÁAAAAA"}))
 
 
 def test_one_item_on_every_place_is_counted_as_today():
