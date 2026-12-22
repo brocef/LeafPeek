@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import logging
+import os
 import re
 from pathlib import Path
 
@@ -451,6 +452,16 @@ def test_what_open_logs_shows_for_a_host_here_and_for_a_core_elsewhere(tmp_path)
     assert logs.where("core") == (None, "The logs are on the computer that runs LeafPeek's core.") == logs.where("debugger")
 
 
+@pytest.mark.parametrize("owner", ["../../../other", "..", ".", "", "a/b", "/etc/hosts", *(["a\\b", "c:x"] if os.name == "nt" else [])])
+def test_a_name_that_is_not_a_plain_one_never_names_a_file(tmp_path, owner):
+    """The web controls item, review finding 1: `../../../other` gave a real file outside the data folder."""
+    host = Host(PushInput(), tmp_path / "player")
+    (tmp_path / "player" / "logs" / "plugins").mkdir(parents=True)
+    (tmp_path / "other.log").write_text("not LeafPeek's", encoding="utf-8")
+    with pytest.raises(ValueError, match="is not the name of a plugin"):
+        logs.where(owner, host)
+
+
 def test_an_overlay_without_a_core_writes_overlay_log_in_its_data_folder(tmp_path, monkeypatch):
     from dataclasses import replace
 
@@ -475,7 +486,6 @@ def test_an_overlay_without_a_core_writes_overlay_log_in_its_data_folder(tmp_pat
 # A logs folder that cannot be written, in a program of its own (criterion 10; review round 1, finding A). In pytest, pytest's own
 # handler is on the root logger, which hides a second notice; a separate program shows what a player would see.
 
-import os  # noqa: E402
 import subprocess  # noqa: E402
 
 # The test makes the logs folder unwritable before each program starts, and puts it back after (system_help.unwritable).

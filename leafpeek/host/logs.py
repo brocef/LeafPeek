@@ -295,9 +295,13 @@ def catch_uncaught() -> None:
 
 def where(owner: str, host: Any = None) -> tuple[Path | None, str]:
     """What "Open logs" shows for the core (`owner` "core") or a plugin (its name). With a host in the same program: the log, or the
-    logs folder while the log does not exist yet, and no text. With none (the core runs somewhere else): no path, and the text to show."""
+    logs folder while the log does not exist yet, and no text. With none (the core runs somewhere else): no path, and the text to show.
+    ValueError for a name that is not a plain one: it becomes part of a path, and `../../other` would lead out of the logs folder."""
     if host is None:
         return None, ELSEWHERE
     folder = Path(host.folder) / "logs"
-    file = folder / "core.log" if owner == CORE else folder / "plugins" / f"{owner}.log"
+    plugins = folder / "plugins"
+    file = folder / "core.log" if owner == CORE else plugins / f"{owner}.log"
+    if owner != CORE and (owner in ("", ".", "..") or file.parent != plugins):
+        raise ValueError(f"{owner!r} is not the name of a plugin")
     return (file if file.exists() else folder), ""

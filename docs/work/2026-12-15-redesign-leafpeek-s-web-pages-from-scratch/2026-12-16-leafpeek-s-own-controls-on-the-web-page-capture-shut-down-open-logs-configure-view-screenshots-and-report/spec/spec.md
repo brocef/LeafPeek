@@ -142,8 +142,8 @@ make one and give it to the page's server; `Host`, `Host.view()` and `Host.send(
   message goes to `Host.send`, which refuses it as it does today.
 - **An owner is checked before anything is looked up.** `owner` must be `core` or the name of a plugin the host has, compared as
   whole text. `logs.where` joins it into a path, so `"../../../other"` would otherwise name a file outside the data folder.
-  `logs.where` also refuses, by itself, a name that is not a plain one (empty, `.`, `..`, or holding `/`, `\` or `:`), since others
-  call it.
+  `logs.where` also refuses, by itself, a name that is empty, `.` or `..`, or whose file would not be directly in the plugins' logs
+  folder, since others call it. It lists no letters: a plugin's folder on a Mac may have a colon or a backslash in its name.
 - `OwnControls` checks the message on the server's thread and only notes what was asked. The program's own loop does it at its next step:
   within about 0.1 seconds in `leafpeek run`, 0.5 in `browser-app`. So places open and captures begin on one thread, as they do now.
 - The same place asked for twice before the loop gets to it opens once.
