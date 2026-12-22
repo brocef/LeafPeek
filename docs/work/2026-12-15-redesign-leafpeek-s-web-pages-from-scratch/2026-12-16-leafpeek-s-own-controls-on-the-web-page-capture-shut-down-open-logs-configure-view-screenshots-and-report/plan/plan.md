@@ -77,7 +77,8 @@ This is the riskiest step, as it changes how the program ends. It comes alone.
 - **Code:** `play(..., controls=None)` attaches them after `build` (which keeps its three results) and before the host starts. Both loops
   step them after the watcher and end on `stopping`. The `finally` sets `stopping` before `host.stop()`. `_run` makes
   `OwnControls("leafpeek run")` and gives it to `play` and `web_page.start`. The line printed without the overlay becomes "Ctrl+C, or Shut
-  down on the page's Controls, stops it."; its test changes with it. With no `controls` given, the old line stays.
+  down on the page's Controls, stops it."; a new test checks it. With no
+  `controls` given, the old line stays, and so does its test.
 - **Done when:** `tests/test_run.py`, `tests/test_settings_window_tools.py` and `tests/test_port_in_use.py` pass.
 
 ### 5. `leafpeek browser-app` uses them
