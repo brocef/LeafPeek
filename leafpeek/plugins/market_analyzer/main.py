@@ -230,7 +230,7 @@ class Analyzer:
         if own(seller, _player(state)):
             yield Row("Your shop", colour=OWN)
             return
-        deals, own_prices = given["show_deals"], given["show_own_prices"]
+        deals, values, own_prices = given["show_deals"], given.get("show_values", True), given["show_own_prices"]
         if not deals and not own_prices:
             yield Row(f"{seller}'s shop", colour=GREEN)
             return
@@ -249,7 +249,8 @@ class Analyzer:
                 continue
             market = self._market(row, seller, given["lookback_days"])
             p = prices.percent(row.each, market.price) if deals and market is not None else None
-            shown, drawn = self._beside_row(place, p, self._own_words(row) if own_prices else (), good, bad, area, state)
+            words = prices.value_words(row.each, market and market.price, row.per_bundle > 1) if values else ()
+            shown, drawn = self._beside_row(place, p, words, self._own_words(row) if own_prices else (), good, bad, area, state)
             yield from drawn
             if shown:
                 counts[0] += p < 0 and p <= good
@@ -348,28 +349,40 @@ class Analyzer:
         return () if last is None or last.low is None else prices.own_words(last, self.clock(), row.per_bundle > 1)
 
     @staticmethod
-    def _beside_row(place: Any, percent: int | None, own: tuple[str, ...], good: int, bad: int, area: Area, state: State) -> tuple[bool, list[Text]]:
-        """The labels beside a row, in the chat box and level with the row, and whether the percent is among them. Each other text takes
-        the fullest of its words that fits inside the window's area."""
+    def _beside_row(place: Any, percent: int | None, values: tuple[str, ...], own: tuple[str, ...], good: int, bad: int, area: Area,
+                    state: State) -> tuple[bool, list[Text]]:
+        """The labels beside a row, in the chat box and level with the row, and whether the percent is among them. The percent and the
+        two values stand on one line and the own price on a second below it, while two lines fit the row's height; otherwise all are
+        on one line. `values` and `own` are the words to choose from, the fullest first: each takes the first that fits inside the
+        window's area, or is left out. The percent never gives way."""
         x, y, width, height = place
         size = 10 * area.scale * state.text_size
         left, middle = area.x + (x + width + CHAT) * area.scale, area.y + (y + height / 2) * area.scale
+
+        def line(top: float, *labels: tuple[tuple[str, ...], str, str]) -> list[Text]:
+            drawn, at = [], left
+            if top + TALL * size > area.y + area.height:
+                return drawn
+            for words, colour, backing in labels:
+                for text in words:
+                    right = at + wide(text, words is deal) * size
+                    if right <= area.x + area.width:
+                        drawn.append(Text(at, top, text, colour, size, background=backing))
+                        at = right + GAP * size
+                        break
+            return drawn
+
+        deal = () if percent is None else (f"{percent:+d}%" if percent else "0%",)
+        market = deal, deal_colour(percent or 0, good, bad), WHITE
+        both, mine = (values, BLACK, WHITE), (own, OWN_TEXT, OWN_BACKING)
         drawn: list[Text] = []
-
-        def add(words: tuple[str, ...], top: float, colour: str, backing: str, is_percent: bool = False) -> bool:
-            nonlocal left
-            for text in words:
-                right = left + wide(text, is_percent) * size
-                if right <= area.x + area.width and top + TALL * size <= area.y + area.height:
-                    drawn.append(Text(left, top, text, colour, size, background=backing))
-                    left = right + GAP * size
-                    return True
-            return False
-
-        top = middle - LETTER * size
-        shown = percent is not None and add((f"{percent:+d}%" if percent else "0%",), top, deal_colour(percent, good, bad), WHITE, True)
-        add(own, top, OWN_TEXT, OWN_BACKING)
-        return shown, drawn
+        if own and (deal or values) and 2 * TALL * size <= height * area.scale + 1e-6:  # a hair more, for the rounding of the sizes
+            upper, lower = line(middle - TALL * size, market, both), line(middle, mine)
+            drawn = upper + lower if upper and lower else []
+        if not drawn:
+            # with no market value, the values say only what the row shows itself, so the own price goes before them
+            drawn = line(middle - LETTER * size, market, *((mine, both) if len(values) == 1 else (both, mine)))
+        return bool(deal and drawn and drawn[0].text == deal[0]), drawn
 
     def clicked(self, id: str) -> None:
         if id.startswith(SEARCH):

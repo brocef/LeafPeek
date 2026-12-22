@@ -12,6 +12,7 @@ import pytest
 from leafpeek.host.overlay_layout import Sizes, game_shapes
 from leafpeek.host.ui_parts import check_shape, read_shape
 from leafpeek.plugin import Area, Text, Value, shape_message
+from leafpeek.plugin import Row as PanelRow
 from leafpeek.plugins.market_analyzer import main, prices
 from test_market_analyzer import Game, listed, row, shop
 
@@ -104,8 +105,8 @@ def game_with(*own_rows, days=0, prices_of=(("Opal", 1000),)):
 
 def test_the_own_price_begins_right_of_the_percent_s_box():
     game = game_with(row("Opal", 1050))
-    percent, own = labels(game.show(shop(placed(row("Opal", 880)), "Seller D"), settings={"show_values": False}))
-    assert percent.text == "-12%" and own.x >= percent.x + main.wide("-12%", True) * 10
+    percent, own = labels(drawn_at(game, row("Opal", 880), text_size=1.4, show_values=False))  # one line
+    assert percent.text == "-12%" and percent.y == own.y and own.x >= percent.x + main.wide("-12%", True) * 14
 
 
 def drawn_at(game, *rows, text_size=1.0, seller="Seller D", player=None, descriptions=None, **settings):
@@ -122,7 +123,7 @@ def told(drawn):
 
 
 @pytest.mark.parametrize("text_size, name, expected", [
-    (1, "Opal", [("-12%", 339, 218), ("yours 1,050", 385.2, 218)]), (1, "Garnet", [("-12%", 339, 258)]), (1, "Topaz", [("yours 77", 339, 298)]),
+    (1, "Opal", [("-12%", 339, 224 - 150 / 11), ("yours 1,050", 339, 224)]), (1, "Garnet", [("-12%", 339, 258)]), (1, "Topaz", [("yours 77", 339, 298)]),
     (1, "Ruby", []), (2.5, "Opal", [("-12%", 339, 209)]), (2.5, "Garnet", [("-12%", 339, 249)]), (2.5, "Topaz", [("yours 77", 339, 289)]), (2.5, "Ruby", [])])
 def test_where_the_percent_and_the_own_price_stand_without_the_values(text_size, name, expected):
     """A percent and an own price, each alone, and neither."""
@@ -131,3 +132,105 @@ def test_where_the_percent_and_the_own_price_stand_without_the_values(text_size,
     drawn = labels(drawn_at(game, *(row(n, 880) for n in names), text_size=text_size, show_values=False))
     here = [d for d in drawn if (d.y - 200) // 40 == names.index(name)]
     assert [(d.text, d.x, d.y, d.size) for d in here] == [(text, pytest.approx(x), pytest.approx(y), 10 * text_size) for text, x, y in expected]
+
+
+BLACK_ON_WHITE = {"colour": "#000000", "background": "#ffffff"}
+TWO_LINES = (50 + 156 + 18 - 150 / 11, 50 + 156 + 18)  # the tops of the first row's two lines at text size 1
+FIRST = 339  # where the first label of a row begins
+
+
+def test_the_two_values_stand_after_the_percent():
+    """Criterion 1."""
+    game = game_with(prices_of=(("Opal", 1190),))
+    drawn = labels(drawn_at(game, row("Opal", 1050)))
+    assert drawn[0] == Text(FIRST, 218, "-12%", "#008a00", 10, background="#ffffff")
+    assert drawn[1:] == [Text(FIRST + (main.wide("-12%", True) + main.GAP) * 10, 218, "1,050, market 1,190", size=10, **BLACK_ON_WHITE)]
+
+
+def test_the_own_price_stands_on_a_line_of_its_own_below():
+    """Criterion 3."""
+    game = game_with(row("Opal", 1100), days=3, prices_of=(("Opal", 1190),))
+    percent, values, own = drawn = labels(drawn_at(game, row("Opal", 1050)))
+    assert told(drawn) == ["-12%", "1,050, market 1,190", "yours 1,100, 3d ago"]
+    assert (percent.y, values.y, own.y) == tuple(pytest.approx(top) for top in (TWO_LINES[0], TWO_LINES[0], TWO_LINES[1]))
+    assert percent.x == own.x == FIRST and (percent.colour, percent.size) == ("#008a00", 10)
+    assert percent.y >= 206 and own.y + main.TALL * 10 <= 206 + 36  # within the row
+    assert percent.x + main.wide(percent.text, True) * 10 < values.x and percent.y + main.TALL * 10 <= own.y + 1e-9
+
+
+def test_without_a_market_value_the_row_says_so_and_is_no_deal():
+    """Criteria 4 and 5, and a name that different items share."""
+    game = game_with()
+    drawn = drawn_at(game, row("Garnet", 1050), row("Mokbi Throwing Stars", 299_999, per_bundle=700), row("Leaf", 5, category=None))
+    assert [(d.text, d.x) for d in labels(drawn)] == [("1,050, market ?", FIRST), ("429 each, market ?", FIRST), ("5, market ?", FIRST)]
+    assert "Seller D's shop: 0 good deals, 0 bad deals on screen" in [" ".join(r.parts) for r in drawn if isinstance(r, PanelRow)]
+
+
+def test_equipment_shows_its_recorded_value_and_no_percent():
+    """Criterion 4: also when other shops list equipment of the same name, whose stats a row does not show."""
+    game = game_with(row("Blue Avenger", 9, category="Equip"), prices_of=(("Blue Avenger", 1_000_000),))
+    drawn = drawn_at(game, row("Blue Avenger", 1_200_000, category="Equip"))
+    assert labels(drawn) == [Text(FIRST, 218, "1.20M, market ?", size=10, **BLACK_ON_WHITE)]
+    assert "Seller D's shop: 0 good deals, 0 bad deals on screen" in [" ".join(r.parts) for r in drawn if isinstance(r, PanelRow)]
+
+
+def test_rows_that_show_no_values():
+    """Criterion 7: sold rows, unread rows, and the player's own shop."""
+    game = game_with()
+    assert told(drawn_at(game, row("Opal", 1050, sold=True), None)) == []
+    assert told(drawn_at(game, row("Opal", 1050), row("Blue Avenger", 5, category="Equip"), seller=ME, player=ME)) == []
+
+
+def test_a_row_under_the_mouse_keeps_its_values_while_the_list_has_not_moved():
+    """Criterion 7."""
+    game = game_with()
+    rows = [row("Opal", 900 + n) for n in range(5)] + [row("Blue Avenger", 7, category="Equip")]
+    before = labels(drawn_at(game, *rows))
+    game.now += 0.5
+    assert len(before) == 11 and labels(drawn_at(game, None, *rows[1:5], None)) == before
+    game.now += 0.5
+    assert len(labels(drawn_at(game, None, *rows[1:4], row("Opal", 1), None))) == 8  # another row changed, so the list may have moved
+
+
+@pytest.mark.parametrize("text_size, expected, tops", [
+    (1.32, ["-13%", "1.05M, market 1.20M", "yours 1,100,000, 3d ago"], 2),
+    (1.33, ["-13%", "1.05M, market 1.20M"], 1),
+    (2, ["-13%", "market 1.20M"], 1),
+    (2.5, ["-13%"], 1)])
+def test_what_is_left_when_the_text_is_large(text_size, expected, tops):
+    """Criterion 8: two lines while they fit the row, then one, on which each text takes the longest words that fit."""
+    game = game_with(row("Opal", 1_100_000), days=3, prices_of=(("Opal", 1_200_000),))
+    drawn = labels(drawn_at(game, row("Opal", 1_050_000), text_size=text_size))
+    assert told(drawn) == expected and len({d.y for d in drawn}) == tops
+
+
+def test_two_lines_at_the_game_s_double_size():
+    game = game_with(row("Opal", 1100), prices_of=(("Opal", 1190),))
+    game.area = Area(100, 50, 1024, 800, "", 2)
+    for text_size, tops in ((1.32, 2), (1.33, 1)):
+        drawn = labels(drawn_at(game, row("Opal", 1050), text_size=text_size))
+        assert told(drawn)[:2] == ["-12%", "1,050, market 1,190"] and len({d.y for d in drawn}) == tops
+
+
+def test_on_one_line_the_own_price_comes_before_a_market_value_that_is_not_known():
+    """Criterion 8."""
+    game = game_with(row("Garnet", 1100))
+    assert told(drawn_at(game, row("Garnet", 1050), text_size=1.4)) == ["yours 1,100", "1,050, market ?"]
+    assert told(drawn_at(game, row("Garnet", 1050), text_size=2)) == ["yours 1,100"]
+    assert told(drawn_at(game, row("Garnet", 1050))) == ["1,050, market ?", "yours 1,100"]  # two lines: the row's values above
+
+
+@pytest.mark.parametrize("text_size", [0.6, 1, 1.32, 1.5, 2, 2.5])
+def test_nothing_is_drawn_past_the_area_s_edges(text_size):
+    """Criterion 9, over every width and height the window's area can be cut to."""
+    game = game_with(row("Opal", 1_100_000), days=3, prices_of=(("Opal", 1_200_000),))
+    seen = set()
+    for width, height in [(w, 400) for w in range(230, 513, 6)] + [(512, h) for h in range(150, 220, 2)]:
+        game.area = Area(100, 50, width, height, "", 1)
+        drawn = labels(drawn_at(game, row("Opal", 1_050_000), text_size=text_size))
+        seen.add(len(drawn))
+        for d in drawn:
+            assert d.x + main.wide(d.text, d.text.endswith("%")) * d.size <= 100 + width + 1e-9 and d.y + main.TALL * d.size <= 50 + height + 1e-9
+        alone = labels(drawn_at(game, row("Opal", 1_050_000), text_size=text_size, show_values=False, show_own_prices=False))
+        assert told(drawn)[:1] == told(alone)  # criterion 2: the percent never gives way
+    assert 0 in seen and max(seen) > 0

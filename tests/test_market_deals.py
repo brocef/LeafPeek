@@ -156,7 +156,7 @@ def test_the_label_sits_in_the_chat_box_level_with_its_row_on_a_white_backing():
     game = game_with_opal()
     game.area = Area(100, 50, 1024, 800, "", 2)
     raw = {**row("Opal", 900), "place": [5, 196, 199, 36]}
-    drawn = labels(game.show(shop([raw], "Seller D")))
+    drawn = labels(game.show(shop([raw], "Seller D"), settings={"show_values": False}))
     assert drawn == [Text(578, 466, "-10%", "#008a00", 20, background="#ffffff")]
 
 

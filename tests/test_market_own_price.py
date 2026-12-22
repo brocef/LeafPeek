@@ -5,6 +5,7 @@ Every seller and title here is invented, never a real player's."""
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -181,18 +182,19 @@ def game_with(*own_rows, days=0, market=("Opal",)):
     return game
 
 
-def shown(game, *rows, **given):
-    return game.show(shop(placed(*rows), "Seller D"), 0, **given)
+def shown(game, *rows, settings=None, **given):
+    """Without the recorded and the market value, which tests/test_market_row_values.py checks."""
+    return game.show(shop(placed(*rows), "Seller D"), 0, settings={"show_values": False, **(settings or {})}, **given)
 
 
-def test_the_own_price_stands_after_the_percent_which_is_drawn_as_before():
-    """Criterion 5, and the colours of criterion 6."""
+def test_the_own_price_stands_below_the_percent_or_in_its_place():
+    """Criterion 5, and the colours of criterion 6. On a line of its own since the item that shows each row's recorded value."""
     game = game_with(row("Opal", 1050), row("Garnet", 77))
     before = labels(shown(game, row("Opal", 900), row("Garnet", 80), settings={"show_own_prices": False}))
     assert before == [Text(339, 218, "-10%", "#008a00", 10, background="#ffffff")]
     drawn = labels(shown(game, row("Opal", 900), row("Garnet", 80)))
     colours = {"colour": look.colour("canopy").hex, "size": 10, "background": look.colour("lantern").hex}
-    assert drawn == [before[0], Text(339 + (main.wide("-10%", True) + main.GAP) * 10, 218, "yours 1,050", **colours), Text(339, 258, "yours 77", **colours)]
+    assert drawn == [replace(before[0], y=224 - main.TALL * 10), Text(339, 224, "yours 1,050", **colours), Text(339, 258, "yours 77", **colours)]
 
 
 @pytest.mark.parametrize("own_rows, days, per_bundle, expected", [
@@ -212,7 +214,7 @@ def test_the_words_on_the_game(own_rows, days, per_bundle, expected):
 def test_the_age_gives_way_first_then_the_own_price_and_never_the_percent():
     """Criterion 7: the area made one pixel narrower than each text needs."""
     game = game_with(row("Opal", 1050), days=3)
-    start = 5 + 199 + 35 + (main.wide("-10%", True) + main.GAP) * 10  # in the window, after "-10%" and the gap
+    start = 5 + 199 + 35  # in the window, below "-10%"
     aged, bare = main.wide("yours 1,050, 3d ago") * 10 + 0.01, main.wide("yours 1,050") * 10 + 0.01
     for width, expected in ((aged, ["-10%", "yours 1,050, 3d ago"]), (aged - 1, ["-10%", "yours 1,050"]),
                             (bare, ["-10%", "yours 1,050"]), (bare - 1, ["-10%"])):
