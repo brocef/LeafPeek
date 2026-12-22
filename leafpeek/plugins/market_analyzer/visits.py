@@ -26,6 +26,7 @@ from typing import Any
 
 from leafpeek.builtin.player_shop import ROWS
 from leafpeek.plugin import same_name
+from leafpeek.plugins.market_analyzer.pages import kind_of
 
 GONE = 2.0  # seconds without the shop window that end a visit
 WRITE_EVERY = 10.0  # seconds between rewrites of an open visit
@@ -116,10 +117,6 @@ def _shows(row: Row) -> tuple:
     return row.name, row.price, row.per_bundle, row.count, row.sold
 
 
-def _kind(row: Row) -> tuple:
-    return row.name, row.price, row.per_bundle
-
-
 def rows_moved_up(before: Picture, now: Picture, several: Container[tuple] = ()) -> bool:
     """Whether rows taken out of the list, with the rows below them moved up, explain every place that shows something else than
     before. A place not read, then or now, rules nothing out. A change is explained only by a row known to have been below, or, in
@@ -129,7 +126,7 @@ def rows_moved_up(before: Picture, now: Picture, several: Container[tuple] = ())
         if new is None:
             return True
         if at >= first and at + gone >= len(before):  # what came here was below the view
-            return old is None or _shows(old) == _shows(new) or _kind(old) in several
+            return old is None or _shows(old) == _shows(new) or kind_of(old) in several
         was = old if at < first else before[at + gone]
         return was is None and (old is None or _shows(old) == _shows(new)) or was is not None and _shows(was) == _shows(new)
 
@@ -233,10 +230,10 @@ class Visit:
         meanwhile was another's."""
         free = list(self.stacks)
         self.order.update(dict.fromkeys(rows))
-        for kind, times in Counter(_kind(row) for row in rows.elements()).items():
+        for kind, times in Counter(kind_of(row) for row in rows.elements()).items():
             self.together[kind] = max(self.together[kind], times)
         for row in sorted(rows.elements(), key=_left, reverse=True):
-            same = [s for s in free if _kind(s.first) == _kind(row)]
+            same = [s for s in free if kind_of(s.first) == kind_of(row)]
             found = min((s for s in same if _left(row) <= _left(s.newest)), key=lambda s: _left(s.newest), default=None)
             if found is None:
                 found = min((s for s in same if _left(row) <= _left(s.first)), key=lambda s: _left(s.newest), default=None)
@@ -259,7 +256,7 @@ class Visit:
 
     def kinds(self) -> Counter:
         """How many rows the part holds of each item, price and bundle."""
-        return Counter(_kind(stack.first) for stack in self.stacks)
+        return Counter(kind_of(stack.first) for stack in self.stacks)
 
 
 class Visits:
