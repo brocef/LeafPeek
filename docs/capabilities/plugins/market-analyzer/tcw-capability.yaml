@@ -71,9 +71,13 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   the shop''s seller and the character''s name in the status bar are read the same,
   with a capital I and a lowercase l taken as one letter (they look alike), so another
   character whose name differs from the player''s only by those letters would be marked
-  as the player''s own. A shop whose seller''s name the reader cannot read (a character
-  the names font lacks, or covered) is not recorded; none was seen in 1,404 recorded
-  frames of shop windows, and the reader''s log counts the names it could not match.
+  as the player''s own. A shop whose seller''s name the reader cannot read is not recorded, prices and
+  all, since sales are worked out by comparing one seller''s visits. Mostly something covers the
+  name: the bag, weapon or sparkle of the seller''s own character, which stands above it, for as long as
+  the shop is open. That left out 4 of the 64 shops, about 1 in 16, in the browser pictures of one evening
+  (2026-12-19); none was seen in 1,404 earlier recorded frames, which show 11 sellers. It is the same in the game''s own
+  pictures. A character the names font lacks leaves a name unread too. The reader''s log counts the
+  names it could not match, but not the covered ones.
   The last price I listed an item for is not given for equipment, whose stats a shop row does not show, nor for the five names that may be
   equipment or another item (such as Leaf). A price changed below the first six rows of my shop''s list is shown together with the old one
   until the shop is recorded again. A visit in which my character''s name was never read does not count, and the prices are not kept apart
