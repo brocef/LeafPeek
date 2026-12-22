@@ -77,6 +77,9 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   The last price I listed an item for is not given for equipment, whose stats a shop row does not show, nor for the five names that may be
   equipment or another item (such as Leaf). A price changed below the first six rows of my shop''s list is shown together with the old one
   until the shop is recorded again. A visit in which my character''s name was never read does not count, and the prices are not kept apart
-  by server. At large text sizes the age beside a row is left out first, then the price itself; the web page always has both.'
+  by server. At large text sizes the age beside a row is left out first, then the price itself; the web page always has both.
+  The market value of equipment, and of a name that different items share, is never given beside a row. At large text sizes the recorded price
+  beside a row gives way, then the market value; the web page has both. While a description is open but its name does not read, the two values can
+  lie on it.'
 Subject:
 - leafpeek.taxonomy/app

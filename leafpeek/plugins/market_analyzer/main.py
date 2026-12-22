@@ -1,6 +1,6 @@
 """Market Analyzer: records what player-run shops offer and sell, and at what price; shows on the game, beside each row of
-another player's shop, how far its price is from the market price, green for good deals and red for bad ones; and on its web
-page each item's usual price, history and current listings.
+another player's shop, how far its price is from the market price, green for good deals and red for bad ones, with the price recorded
+and the market value; and on its web page the shop open now, and each item's usual price, history and current listings.
 
 It reads `player_shop` (the player-shop reader's value; see the work item's spec for its form), `map`, `channel` and
 `server` when they are known, and `character_name_folded`, the character's name with every capital I written as a lowercase
@@ -8,19 +8,25 @@ l. A shop whose seller is the character's name (compared the same way) is the pl
 other, and shown as "your shop" in another colour. Since it stays open for long stretches, it is compared while open, part by
 part, whenever a row seen at the top of its list changes (`visits.Visits`).
 
-Each label is the percent between a row's price for one item and the market price (`prices.usual`, looking back
+The first label is the percent between a row's price for one item and the market price (`prices.usual`, looking back
 `lookback_days`, without the shop's own listings and sales), in the white chat box beside the row. While the mouse covers
 the seller's name, the shop is the open visit's (for as long as it lasts, 2 seconds after the name was last read); while it
 covers a row, the row keeps its last label as long as the list has surely not moved (`leafpeek.helpers.covered.unmoved`, the
 rule the Debugger shares). Work item:
 2026-12-08-market-analyzer-overlay-beside-each-row-of-another-player-s-shop-how-far-its-price-is-from-the-market-s.
 
-After the percent, or in its place where there is none, stands the last price the player listed that item for in their own shop
-(`prices.own_last`), with its age, on the look's colour for the player's own. Work item:
+After the percent stand the row's recorded value and its market value, for one item (`prices.value_words`), with "market ?" where it is not
+known. They keep clear of an open description and of the verdict. The page gets the same figures for the shop open now (`_page_shop`), the
+player's own too. Work item:
+2026-12-21-market-analyzer-shows-each-shop-row-s-recorded-value-and-market-value-beside-its-deal-percent-on-its-web.
+
+On a second line, or on the same one where the text is too large for two, stands the last price the player listed that item for in their
+own shop (`prices.own_last`), with its age, on the look's colour for the player's own. Work item:
 2026-12-19-market-analyzer-remember-the-last-price-the-player-listed-an-item-for-and-show-it-on-the-web-page-and-on-the.
 
-Equipment rows get no label, since a piece of equipment's price depends on its stats. Nor does a row whose name the tables show to
-be of different items (`equipment.shared`: Leaf is an Etc item and a hat), since the market price can be the other item's. While the mouse is on a scrolled piece
+Equipment rows get no percent, market value or own price, since a piece of equipment's price depends on its stats. Nor does a row whose
+name the tables show to be of different items (`equipment.shared`: Leaf is an Etc item and a hat), since the market price can be the other
+item's. Both show their recorded value. While the mouse is on a scrolled piece
 of equipment in another player's shop and its description is read (`descriptions`), the description is paired with the row
 under the mouse (`verdict.pair`, checking both points the mouse can be on) and a verdict is drawn below the description: what
 it would cost on average to buy a clean one and scroll it to the same stats (`scrolling`, `verdict`), the clean price used,
