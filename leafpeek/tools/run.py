@@ -64,12 +64,13 @@ def build(clips: Clips, record: bool, leafpeek: Path, folder: Path, font_set: st
     """The host, the watcher of what is saved by itself, and what the overlay shows. The settings, `overlay.json` and the player's own
     plugins are in the LeafPeek folder; everything collected is in the data folder `folder`. `font_set` (`--font-set`), when
     given, is used instead of the `font_set` setting."""
+    icons = ItemIcons(folder / "item-icons")
     host = Host(clips, folder, [leafpeek / "plugins"], settings_folder=leafpeek / "settings", local=True,
                 first_values=old_values(leafpeek / "overlay.json"), font_set=font_set,
-                icons=ItemIcons(folder / "item-icons"), **_development(clips, folder))
+                icons=icons, **_development(clips, folder))
     clips.kept = lambda: host.core_settings.get("screenshots_kept", keeping.default("screenshots_kept"))  # asked after each capture
     return host, Watcher(host.engine, clips, record, lambda: host.core_settings), Screen(host.send, leafpeek / "overlay.json", clips.capture,
-                                                                                            targets=LocalTargets(host))
+                                                                                            targets=LocalTargets(host), pixels=icons.pixels)
 
 
 def tidy(host: Host) -> None:

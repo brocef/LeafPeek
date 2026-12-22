@@ -28,7 +28,7 @@ from typing import Any
 import numpy as np
 
 from leafpeek import look
-from leafpeek.overlay import Box, Button, Dialog, Dot, Line, RoundedBox, ScrollArea, Text
+from leafpeek.overlay import Box, Button, Dialog, Dot, Line, Picture, RoundedBox, ScrollArea, Text
 
 Font = tuple[str, int]  # a GDI face name and weight
 Measure = Callable[[str, Font, int], tuple[int, int]]
@@ -345,8 +345,8 @@ def _masked(width: int, height: int, radii: tuple[float, float, float, float], i
     return mask
 
 
-def _rounded_rect(shape: RoundedBox, scale: float) -> Clip | None:
-    """The pixels a surface covers: from `round(x × scale)` up to, not including, `round((x + width) × scale)`, and the same down."""
+def _rounded_rect(shape: RoundedBox | Picture, scale: float) -> Clip | None:
+    """The pixels a surface or a picture covers: from `round(x × scale)` up to, not including, `round((x + width) × scale)`, and the same down."""
     left, top = round(shape.x * scale), round(shape.y * scale)
     right, bottom = round((shape.x + shape.width) * scale), round((shape.y + shape.height) * scale)
     return (left, top, right, bottom) if right > left and bottom > top else None
@@ -424,6 +424,19 @@ def _dot(target: np.ndarray, shape: Dot, scale: float, clip: Clip) -> None:
     if shape.ring is not None and shape.ring_width > 0:
         inside = np.clip(radius - min(shape.ring_width * scale, radius) - distance + 0.5, 0.0, 1.0)
         _blend(target, left, top, np.maximum(disc - inside, 0.0), shape.ring, shape.opacity, clip)
+
+
+def _icon(target: np.ndarray, shape: Picture, scale: float, clip: Clip) -> None:
+    """Lays its pixels, made for its size on the screen, over the target. Each term is rounded on its own, as in `_blend`."""
+    rect = _rounded_rect(shape, scale)
+    area = _within(clip, *rect) if rect is not None else None
+    if area is None:
+        return
+    left, top, right, bottom = rect
+    x0, y0, x1, y1 = area
+    over = shape.at(right - left, bottom - top)[y0 - top:y1 - top, x0 - left:x1 - left] * np.float32(shape.opacity)
+    region = target[y0:y1, x0:x1]
+    region[...] = np.clip(np.rint(region * (1 - over[..., 3:] / 255)) + np.rint(over), 0, 255).astype(np.uint8)
 
 
 def _letters(target: np.ndarray, words: str, font: Font, size: int, left: int, top: int, colour: str, coverage: Coverage,
@@ -531,6 +544,8 @@ def _drawn(target: np.ndarray, shape: Any, scale: float, measure: Measure, cover
         _rounded(target, shape, scale, clip)
     elif isinstance(shape, Dot):
         _dot(target, shape, scale, clip)
+    elif isinstance(shape, Picture):
+        _icon(target, shape, scale, clip)
 
 
 def _empty(size: tuple[int, int], into: np.ndarray | None = None, area: Clip | None = None) -> tuple[np.ndarray, Clip]:
@@ -558,7 +573,7 @@ def bounds(shape: Any, scale: float, measure: Measure) -> Clip | None:
         return _grown((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1), shape, scale)
     if isinstance(shape, Text):
         return _text_bounds(shape, scale, measure)
-    if isinstance(shape, RoundedBox):
+    if isinstance(shape, (RoundedBox, Picture)):
         return _rounded_rect(shape, scale)
     if isinstance(shape, Dot):
         return _dot_rect(shape, scale)
@@ -611,7 +626,7 @@ def painted(buttons: Sequence[Button]) -> list[Button]:
 
 def picture(shapes: Iterable[Any], size: tuple[int, int], scale: float, measure: Measure, coverage: Coverage,
             into: np.ndarray | None = None, area: Clip | None = None) -> np.ndarray:
-    """The drawing window's picture, `size` (width, height) in screen pixels: its boxes, lines, texts, surfaces and dots in order. Buttons and
+    """The drawing window's picture, `size` (width, height) in screen pixels: its boxes, lines, texts, surfaces, dots and pictures in order. Buttons and
     the dialog are the controls window's (`controls`). Given `into`, the last picture, it is drawn again there inside `area`
     only, and the rest is kept: the same pixels as drawing it whole, when nothing changed outside `area` (`changed`)."""
     target, clip = _empty(size, into, area)

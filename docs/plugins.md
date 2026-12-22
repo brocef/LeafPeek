@@ -240,7 +240,8 @@ A value holds at most one of `text`, `number`, `price`, `price_range`, `time` an
 999K, 999,500 is 1.00M, 1,225,000 is 1.23M. `tests/ui_parts/formats.json` holds the cases.
 
 **An item's icon.** `{"text": "Red Potion", "item": "Red Potion"}`, or `Cell("Red Potion", item="Red Potion")` in the kit, asks for the
-icon of the item. LeafPeek's web page shows it, in a place that every row of the column keeps. The overlay does not yet: it shows the text alone.
+icon of the item. LeafPeek's web page and its overlay show it, in a place that every row of the column keeps, so nothing moves when it arrives. A table of so many
+columns that the places would not fit in the overlay's card shows the text alone there.
 
 | What `item` says | Which icon |
 |---|---|

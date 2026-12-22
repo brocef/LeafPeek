@@ -18,7 +18,7 @@ from typing import Any
 
 from leafpeek import look
 from leafpeek.host.ui_parts import age_text, clock_text, number_text, price_range_text, price_text
-from leafpeek.overlay import Box, Button, Dot, Line, RoundedBox, ScrollArea, Shape, Text
+from leafpeek.overlay import Box, Button, Dot, Line, Picture, RoundedBox, ScrollArea, Shape, Text
 
 Measure = Callable[..., float]  # measure(text, size, *, face, weight): a width in pixels of the picture
 
@@ -85,6 +85,7 @@ class Sizes:
         self.card_side = 10 * t * u
         self.bar = max(24 * t * u, self.hit)  # a card's title bar
         self.body_top, self.body_bottom, self.part_gap = 8 * t * u, 10 * t * u, 8 * t * u
+        self.icon = 20 * t * u  # the square place of an item's icon in a table (docs/look.md)
         self.column_gap = 12 * t * u  # between a table's columns and a row's pieces
         self.notice_most = 400 * t * u
         self.notice_v, self.notice_h = 5 * t * u, 10 * t * u
@@ -459,10 +460,13 @@ class Piece:
 
 
 class Cards:
-    """Turns a plugin's parts into card lines. `click(id)` gives what a plugin's button with that id does."""
+    """Turns a plugin's parts into card lines. `click(id)` gives what a plugin's button with that id does.
 
-    def __init__(self, sizes: Sizes, measure: Measure, wall: float) -> None:
-        self.sizes, self.measure, self.wall = sizes, measure, wall
+    `icon(item)` gives the pixels of an item's icon, or None while it is not there. It is asked while a table's row is drawn, so only
+    about items that show. Without it icons are off, and a table with items is drawn as one without."""
+
+    def __init__(self, sizes: Sizes, measure: Measure, wall: float, icon: Callable[[int], Any] | None = None) -> None:
+        self.sizes, self.measure, self.wall, self.icon = sizes, measure, wall, icon
         self.body, self.mono, self.caption = sizes.font("body"), sizes.font("mono"), sizes.font("caption")
         self.label, self.small, self.figure, self.chip = sizes.font("label"), sizes.font("small"), sizes.font("figure"), sizes.font("chip")
         self.inner = sizes.card_most - 2 * sizes.card_side  # the widest a line may be
@@ -769,25 +773,38 @@ class Cards:
             cells[0].insert(0, Piece(mark, self.body, colour_of(tone)))
         return cells if row.get("id") is None else [[replace(p, click=None) for p in pieces] for pieces in cells]
 
-    def _column_widths(self, titles: Sequence[list[Piece]], rows: Sequence[list[list[Piece]]]) -> list[float]:
+    def _column_widths(self, titles: Sequence[list[Piece]], rows: Sequence[list[list[Piece]]], places: Mapping[int, float]) -> list[float]:
         """Each column's width: that of its widest title or cell. Where the table would be wider than a card's widest line, the
         widest columns give up room first, and their texts are cut. A column with a button keeps the button whole until the
-        others are down to a "…"; every column keeps room for its "…", after the table's sign or the row's mark in the first."""
+        others are down to a "…"; every column keeps room for its "…", after the table's sign or the row's mark in the first.
+        `places` is the room each column with items keeps for an icon before every cell, which is never given up."""
         widths = [self._pieces_width(pieces) for pieces in titles]
         least = [min(w, self._pieces_width([*pieces[:-1], Piece("…", self.caption, LICHEN)])) for w, pieces in zip(widths, titles)]
         whole = list(least)  # `least`, with the buttons whole
         for cells in rows:
             for number, pieces in enumerate(cells):
-                button = pieces[-1].click is not None
-                w = self._pieces_width(pieces)
+                button, place = pieces[-1].click is not None, places.get(number, 0.0)
+                w = place + self._pieces_width(pieces)
                 if button:
                     w += max(self.sizes.hit - self._piece_width(pieces[-1]), 0)
-                cut_down = min(w, self._pieces_width([*pieces[:-1], Piece("…", pieces[-1].font, VELLUM)]))
+                cut_down = min(w, place + self._pieces_width([*pieces[:-1], Piece("…", pieces[-1].font, VELLUM)]))
                 widths[number] = max(widths[number], w)
                 least[number] = max(least[number], cut_down)
                 whole[number] = max(whole[number], w if button else cut_down)
         room = self.inner - self.sizes.column_gap * (len(widths) - 1)
         return _narrowed(widths, _narrowed(whole, least, room), room)
+
+    def _icon(self, item: int, x: float, y: float, height: float) -> list[Shape]:
+        """An item's icon in the middle of its place, whose left edge is at x in a row at y; nothing while it is not there."""
+        pixels = self.icon(item) if self.icon is not None else None
+        if pixels is None:
+            return []
+        rows, columns = pixels.shape[:2]
+        side = self.sizes.icon
+        larger = min(side / max(rows, columns), self.sizes.u)  # than its own pixels; never beyond the size the game shows it at
+        w, h = max(1, round(columns * larger)), max(1, round(rows * larger))
+        # on whole pixels of the picture, so that it is not blurred by lying between them
+        return [Picture(math.floor(x + (side - w) / 2 + 0.5), math.floor(y + (height - h) / 2 + 0.5), w, h, pixels)]
 
     def _table(self, part: Mapping[str, Any], click: Callable[[str], Callable[[], object]]) -> list[CardLine]:
         found: list[CardLine] = []
@@ -803,14 +820,20 @@ class Cards:
         rows = list(part.get("rows", []))
         shown = rows[:TABLE_ROWS]
         cells = [self._cells(row, click) for row in shown]
-        widths = self._column_widths(titles, cells)
         gap = self.sizes.column_gap
+        # every given row counts, not only those shown, so that names stay where they are when the rows change places
+        pictured = {number for row in rows for number, cell in enumerate(row.get("cells", [])) if "item" in cell} if self.icon is not None else set()
+        places = dict.fromkeys(pictured, self.sizes.icon + gap / 2)
+        widths = self._column_widths(titles, cells, places)
+        if places and sum(widths) + gap * (len(widths) - 1) > self.inner + 1e-6:
+            places = {}  # so many columns that the icons' places would push the last out of the card: names alone
+            widths = self._column_widths(titles, cells, places)
         if tone != "neutral" and sum(widths) + gap * (len(widths) - 1) > self.inner + 1e-6:
             # so many columns that the sign beside them would push the last out of the card: it gets a line of its own
             found.append(self._line(titles[0][:-1], self.caption, starts))
             starts = False
             titles[0] = titles[0][-1:]
-            widths = self._column_widths(titles, cells)
+            widths = self._column_widths(titles, cells, places)
         row_width = sum(widths) + gap * max(len(widths) - 1, 0)
 
         def placed(xs_from: float) -> list[float]:
@@ -832,14 +855,19 @@ class Cards:
             starts = False
         for row, pieces_of in zip(shown, cells):
             row_id = row.get("id")
-            height = max(self.body.line, self.sizes.hit) if row_id is not None else self.body.line
+            height = max(self.body.line, self.sizes.hit if row_id is not None else 0, self.sizes.icon if places else 0)
+            items = [cell.get("item") for cell in row.get("cells", [])]
             inner = sum(p.click is not None for pieces in pieces_of for p in pieces)
 
-            def draw_row(x: float, y: float, w: float, budget: int, pieces_of=pieces_of, row_id=row_id, height=height) -> tuple[list[Shape], int]:
+            def draw_row(x: float, y: float, w: float, budget: int, pieces_of=pieces_of, row_id=row_id, height=height,
+                         items=items) -> tuple[list[Shape], int]:
                 drawn: list[Shape] = []
                 used = 0
-                for at, cell_width, pieces in zip(placed(x), widths, pieces_of):
-                    more, u = self._draw_pieces(pieces, at, y, height, budget - used, cell_width, cell=True)
+                for number, (at, cell_width, pieces) in enumerate(zip(placed(x), widths, pieces_of)):
+                    place = places.get(number, 0.0)
+                    if place and items[number] is not None:
+                        drawn += self._icon(items[number], at, y, height)
+                    more, u = self._draw_pieces(pieces, at + place, y, height, budget - used, cell_width - place, cell=True)
                     drawn += more
                     used += u
                 if row_id is not None and budget > 0:  # a clickable row is one button drawn from its cells
@@ -1768,7 +1796,7 @@ def dimmed(shapes: Iterable[Shape], opacity: float = look.DIMMED) -> list[Shape]
             found.append(replace(shape, drawn=tuple(dimmed(shape.drawn, opacity))))
         elif isinstance(shape, RoundedBox):
             found.append(replace(shape, opacity=shape.opacity * opacity, border_opacity=shape.border_opacity * opacity))
-        elif isinstance(shape, (Box, Line, Text, Dot)):
+        elif isinstance(shape, (Box, Line, Text, Dot, Picture)):
             found.append(replace(shape, opacity=shape.opacity * opacity))
         else:
             found.append(shape)
