@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: A picture source built on PushInput that names its own computer loses the name
+stage: completed
+priority: high
+parent: leafpeek.work/2026-12-01-milestone-6-windows

@@ -20,7 +20,14 @@ Gaps: 'Only the six visible rows: the scroll bar tells whether the list''s first
   There a row right beside the pointer''s hand is left unread more often, a row with
   the hand over its name alone is not said to be covered but not known, and a cover
   of nearly the background''s brightness and colour, not only of exactly its colour,
-  cannot be seen.
+  cannot be seen. The blue behind the seller''s name has closer limits, so that a dark grey strip
+  is seen as a cover and does not turn one letter into another (measured on made pictures: none got
+  through where the picture is lined up, 3 of about 31,700 in all; a cover near that blue still can).
+  A seller''s name with anything over it is not read, from any kind of picture, and is not worked out from
+  the letters in view, since that could give another player''s name. The seller''s own character stands
+  above the name, and what it holds or wears can hang over it in every picture of the shop: so it was
+  in 4 of the 64 shops, about 1 in 16, in the pictures of one evening (2026-12-19). The mouse pointer
+  over the name hides it only while it is there.
   The window is found by its coin alone, which no other window captured shows, but
   not every window in the game has been checked. A capital I looks like a lowercase
   l, so in the title and seller words are taken to begin with a capital; a row''s
@@ -52,7 +59,11 @@ Gaps: 'Only the six visible rows: the scroll bar tells whether the list''s first
   measured in a Windows picture. Of the signs outside the Mac''s letters, Windows reads
   ~ $ ] ^ and }; a title with another one, such as [ or ?, is left unread. A cover over a row''s end whose left part is exactly
   the row''s background colour cannot be seen; it could leave a name shorter than the
-  item''s, which is still read only when an item has that name. A cover is taken to
+  item''s, which is still read only when an item has that name: with its last word hidden, "Blue Moon Pants"
+  reads as "Blue Moon". 487 of the table''s 5,250 names could give another item so (measured 2026-12-22). A cover of
+  the row''s own colour, or in a browser''s pictures of nearly it, over the beginning of a row''s name or price leaves the
+  row unread, as both must begin where the game puts them. Over the left side of an 8 in a price such a cover can still make a 3 of it
+  (1 of 345,600 made strips did). A cover is taken to
   have at most one column of its own in the ink''s colour left of its other colours
   (the pointer''s hand and an item''s description, as measured). Ink right against
   a cover is first taken as that column and, only when the line then cannot be read,
@@ -65,4 +76,4 @@ Gaps: 'Only the six visible rows: the scroll bar tells whether the list''s first
   on the Mac (its finger moves, so in seven forms, and two of them also with the small
   mouse picture the game draws over the hand''s lower right); another form, or the hand
   with something else drawn over it (the mouse picture over another form included), is
-  caught only by the colours of the hand beside the count, and could leave a count read short. In the game''s own pictures the check for whether the hand hides a digit or an item counts those colours only where black, white or the hand''s own colours are on every side, as everywhere in the recorded forms (the checks under a cooldown''s band and for a digit beside the hand still count them all), so an item''s picture that shares the hand''s lightest cream beside its count (Auto HP Potion Skill) is not taken for the hand.'
+  caught only by the colours of the hand beside the count, and could leave a count read short. In the game''s own pictures the check for whether the hand hides a digit or an item counts those colours only where black, white or the hand''s own colours are on every side, as everywhere in the recorded forms (the checks under a cooldown''s band and for a digit beside the hand still count them all), so an item''s picture that shares the hand''s lightest cream beside its count (Auto HP Potion Skill) is not taken for the hand. In a browser''s pictures every colour near the hand''s counts, except beside a count where nearly all of them are an item''s own light cyan beside a blue that no hand has, as on that item; this was tried on simulated browser pictures only, as no real one of such an item was seen yet.'

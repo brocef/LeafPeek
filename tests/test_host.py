@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+import os
 import runpy
 import threading
 import time
@@ -23,6 +24,7 @@ import leafpeek
 from leafpeek import look
 from fakes import FakeClock, FakeGame, fake_platform
 from test_web_page import refused_before_the_body, view_made_for
+from unopenable import close_folder
 from leafpeek.engine.inputs import Observation, PushInput
 from leafpeek.engine.loop import FAILING, StateView
 from leafpeek.engine.state import Accepted
@@ -678,6 +680,16 @@ def test_a_development_folder_without_a_plugin_says_so_in_the_log(tmp_path, monk
     assert "development mode is on, but this copy of LeafPeek has no Development plugin" in [r.getMessage() for r in caplog.records]
 
 
+def test_a_development_plugin_that_cannot_be_opened_does_not_stop_the_start(tmp_path, monkeypatch, caplog):
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    folder = _development(tmp_path)
+    close_folder(monkeypatch, folder / "collector")
+    host = leafpeek.Host(PushInput(), tmp_path / "data", development=folder, collector=_Collector(tmp_path / "tasks"))
+    assert "debugger" in host._by_name and "collector" not in host._by_name
+    (told,) = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+    assert str(folder / "collector") in told and "PermissionError: " in told
+
+
 def test_a_plugin_of_the_same_name_found_first_is_named_in_the_log(tmp_path, monkeypatch, caplog):
     import shutil
 
@@ -890,6 +902,40 @@ def test_the_view_says_which_plugins_have_a_page_of_their_own(tmp_path):
     assert pages == {"debugger": False, "progression_tracker": False, "market_analyzer": True, "charts": True, "plain": False}
 
 
+def _with_two_pages(folder):
+    """A host with two plugins that have a page of their own, `charts` and `maps`; gives it and the `web` folder of `charts`."""
+    for name in ("charts", "maps"):
+        (folder / f"more/{name}/web").mkdir(parents=True)
+        (folder / f"more/{name}/plugin.yaml").write_text(f"title: {name}\ncommand: [python, main.py]", encoding="utf-8")
+        (folder / f"more/{name}/web/index.html").write_text("hello", encoding="utf-8")
+    return leafpeek.Host(PushInput(), folder / "player", [folder / "more"]), folder / "more/charts/web"
+
+
+def _shown_without_its_page_and_told_once(host, web, caplog):
+    for _ in range(3):
+        pages = {p["name"]: p["own_page"] for p in host.view()["plugins"]}
+        assert pages == {"debugger": False, "progression_tracker": False, "market_analyzer": True, "charts": False, "maps": True}
+    (told,) = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert "the plugin charts" in told and "PermissionError: " in told and str(web / "index.html") in told
+
+
+def test_a_web_folder_that_cannot_be_opened_does_not_stop_the_views(tmp_path, monkeypatch, caplog):
+    """The question raises on Python 3.13. The plugin is shown as one without a page of its own, and the log says why, once."""
+    host, web = _with_two_pages(tmp_path)
+    close_folder(monkeypatch, web)
+    _shown_without_its_page_and_told_once(host, web, caplog)
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs a folder that its permissions close to this user")
+def test_a_web_folder_without_permissions_is_told_by_every_python(tmp_path, caplog):
+    host, web = _with_two_pages(tmp_path)
+    web.chmod(0)
+    try:
+        _shown_without_its_page_and_told_once(host, web, caplog)
+    finally:
+        web.chmod(0o700)
+
+
 # The status bar's values in the view (`values`): each with its age, or None when it was accepted from the newest picture.
 
 WINDOW = GameWindow(1, "MapleStory Worlds", "MapleStory Worlds", Rect(0, 0, 64, 48), Size(64, 48))
@@ -1093,3 +1139,128 @@ def test_every_value_has_an_age_at_once_when_no_picture_can_arrive(pictures, rea
     pictures.picture(0.0)
     assert ages(pictures.none(3.2, reason)) == dict.fromkeys(SHOWN, 3)
     assert ages(pictures.picture(4.0)) == dict.fromkeys(SHOWN)
+
+
+# Checking mode (server part 1, section 3): the pictures are read, and no plugin runs until `begin()`.
+
+PLUGINS = Path(__file__).parent / "plugins"
+
+
+def _with_counters(folder, *names):
+    """A folder with copies of the plugin `counter`, by these names."""
+    import shutil
+    for name in names:
+        shutil.copytree(PLUGINS / "counter", folder / name)
+    return folder
+
+
+def _checking(tmp_path, *names, **more):
+    """A host that is checking, not started: each test takes its steps itself. Its own plugins are off, so that few programs start."""
+    settings = tmp_path / "player" / "settings" / "plugins"
+    settings.mkdir(parents=True)
+    for own in ("debugger", "market_analyzer", "progression_tracker"):
+        (settings / f"{own}.yaml").write_text("started: false\n", encoding="utf-8")
+    return leafpeek.Host(PushInput(), tmp_path / "player", [_with_counters(tmp_path / "more", *names)], **{"checking": True, **more})
+
+
+def _on(host):
+    return {p["name"] for p in host.view()["plugins"] if p["on"]}
+
+
+def _programs(host):
+    return [p.manifest.name for p in host._plugins.all if p._process is not None]
+
+
+def test_while_checking_no_plugin_runs_whatever_is_sent_or_changed_in_its_file(tmp_path):
+    host = _checking(tmp_path, "one", "two")
+    try:
+        assert _on(host) == set() and all(p._events is None for p in host._plugins.all)
+        assert next(p for p in host.view()["plugins"] if p["name"] == "one")["started"] is True  # as saved
+        host.send({"type": "turn", "plugin": "one", "on": False})
+        host.send({"type": "click", "plugin": "two", "id": "Count"})
+        host._step(1.0)
+        host.send({"type": "turn", "plugin": "one", "on": True})
+        host.send({"type": "setting", "owner": "debugger", "name": "started", "value": True})
+        host._step(2.0)
+        file = host.settings_file("progression_tracker")
+        file.write_text(file.read_text(encoding="utf-8").replace("started: false", "started: true"), encoding="utf-8")
+        for now in (4.0, 6.0, 8.0):  # a change in a file is taken in once it is the same at two looks
+            host._step(now)
+        started = {p["name"]: p["started"] for p in host.view()["plugins"]}
+        assert started["one"] and started["debugger"] and started["progression_tracker"]
+        assert _on(host) == set() and _programs(host) == [] and all(p._events is None for p in host._plugins.all)
+        assert not (tmp_path / "player" / "plugin-data").exists() and not (tmp_path / "player" / "logs" / "plugins").exists()
+    finally:
+        host._plugins.close()
+
+
+def test_begin_starts_those_saved_as_started_after_what_was_sent_before_it(tmp_path):
+    host = _checking(tmp_path, "one", "two")
+    try:
+        host.send({"type": "turn", "plugin": "one", "on": False})
+        host.begin()
+        assert _on(host) == set()  # begun on the host's own thread, in order
+        host._step(1.0)
+        assert _on(host) == {"two"} == set(_programs(host))
+        host.send({"type": "turn", "plugin": "one", "on": True})  # from now on a plugin is turned on as ever
+        host._step(2.0)
+        assert _on(host) == {"one", "two"} == set(_programs(host))
+        with pytest.raises(ValueError, match="checking"):
+            host.begin()
+    finally:
+        host._plugins.close()
+
+
+def test_all_plugins_are_subscribed_before_the_first_program_starts(tmp_path, monkeypatch):
+    """Starting a program takes time; the others would miss the events of that time (the review's finding 7)."""
+    from leafpeek.host import plugins as bridge
+    host = _checking(tmp_path, "one", "two", "three")
+    subscribed = []
+    real = bridge._Process
+
+    def starting(*args, **more):
+        subscribed.append(sum(p._events is not None for p in host._plugins.all))
+        return real(*args, **more)
+
+    monkeypatch.setattr(bridge, "_Process", starting)
+    try:
+        host.begin()
+        host._step(1.0)
+        assert subscribed == [3, 3, 3]
+    finally:
+        host._plugins.close()
+
+
+def test_a_plugin_that_cannot_be_let_go_does_not_hold_the_others(tmp_path, monkeypatch, caplog):
+    host = _checking(tmp_path, "one", "two")
+    monkeypatch.setattr(host._by_name["one"], "release", lambda: 1 / 0)
+    try:
+        host.begin()
+        host._step(1.0)
+        assert _on(host) == {"two"} and "one" in caplog.text
+    finally:
+        host._plugins.close()
+
+
+def test_only_a_checking_host_can_begin_and_no_display_can_ask_for_it(tmp_path):
+    host = leafpeek.Host(PushInput(), tmp_path / "a")
+    try:
+        with pytest.raises(ValueError, match="checking"):
+            host.begin()
+        assert "debugger" in _on(host)
+    finally:
+        host._plugins.close()
+    checking = _checking(tmp_path / "b", "one")
+    for message in ({"type": "start"}, {"type": "begin"}, {"type": None}):
+        with pytest.raises(ValueError):
+            checking.send(message)
+    checking._step(1.0)
+    assert _on(checking) == set()
+
+
+def test_begin_and_stop_at_once_leave_no_program_running(tmp_path):
+    host = _checking(tmp_path, "one", "two")
+    host.start()
+    host.begin()
+    host.stop()
+    assert all(p._process is None or not p._process.running for p in host._plugins.all)

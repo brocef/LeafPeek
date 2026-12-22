@@ -1,1 +1,1 @@
-One player's host run as a process of its own and driven only through its standard input and output: pictures and display messages in, views, plugin pages and problems out (leafpeek host-process).
+One player's host run as a process of its own and driven only through its standard input and output: pictures (or word that the last one is still the same), display messages, what the share page says about the browser, and Start in; views, answers, plugin pages and problems out (leafpeek host-process).

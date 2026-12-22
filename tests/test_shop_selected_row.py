@@ -11,6 +11,7 @@ import pytest
 import fakes
 from chrome_like import each_way
 from leafpeek.builtin import shop, slots
+from leafpeek.builtin.gain_messages import font
 from leafpeek.engine.analysis import analyse
 from leafpeek.frames import data
 from leafpeek.tables import items
@@ -30,7 +31,7 @@ def rewrite(pixels, side, line, text, ink, behind):
     """Another text in a line of a side's first row: 0 is the name, 1 the price."""
     x, y = AT[0] + side + 15 * line, AT[1] + shop.FIRST + 18 * line
     pixels[y:y + 11, x:AT[0] + side + shop.WIDTH] = behind
-    write(pixels, text, x, y, ink)
+    write(pixels, text, x + shop.ROW_PEN, y, ink)
 
 
 @pytest.mark.parametrize("name", ["Lemon", "Apple", "All Cure Potion", "Iron Ore", "Return Scroll to Sleepywood", "Qwerty Blade"])
@@ -84,6 +85,17 @@ def test_white_text_on_the_player_s_side_is_not_read():
 def test_a_row_with_one_white_and_one_dark_line_is_not_read(dark):
     pixels = selected("Lemon")
     rewrite(pixels, shop.STOCK, dark, ("Lemon", "50 Mesos")[dark], (51, 51, 51), ORANGE)
+    assert read(pixels).stock == (None,)
+
+
+@pytest.mark.parametrize("line, start_of_line", [(0, "Mana "), (1, "24,")], ids=["name", "price"])
+def test_a_selected_row_is_not_read_when_the_beginning_of_a_line_is_hidden(line, start_of_line):
+    """By a strip of exactly the row's colour, which cannot be seen. What is left is a whole text: "Elixir", "500 Mesos"."""
+    pixels = selected("Mana Elixir")
+    rewrite(pixels, shop.STOCK, 1, "24,500 Mesos", WHITE, ORANGE)
+    assert [(row.name, row.price) for row in read(pixels).stock] == [("Mana Elixir", 24500)]
+    x, y = AT[0] + shop.STOCK + 15 * line, AT[1] + shop.FIRST + 18 * line
+    pixels[y - 1:y + 12, x:x + shop.ROW_PEN + font().advance(start_of_line)] = ORANGE
     assert read(pixels).stock == (None,)
 
 

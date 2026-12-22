@@ -238,6 +238,7 @@ from pathlib import Path
 import yaml
 
 import waiting
+from unopenable import close_folder
 from leafpeek.host import plugins as host_plugins
 from leafpeek.host import ui_parts as host_ui_parts
 
@@ -666,6 +667,14 @@ def test_an_own_page_that_cannot_be_read_is_404(app, tmp_path, monkeypatch):
     monkeypatch.setattr(host, "page", lambda name: tmp_path / "gone" / "index.html")
     assert ask(port, "/plugins/own%20page")[0] == 404
     monkeypatch.setattr(host, "page", lambda name: tmp_path)  # a folder, which cannot be read as a file
+    assert ask(port, "/plugins/own%20page")[0] == 404
+
+
+def test_a_web_folder_that_cannot_be_opened_leaves_the_view_answered_and_the_page_404(app, tmp_path, monkeypatch):
+    host, port = app
+    close_folder(monkeypatch, tmp_path / "more" / "own page" / "web")
+    status, body = ask(port, "/view")[:2]
+    assert status == 200 and {p["name"]: p["own_page"] for p in json.loads(body)["plugins"]}["own page"] is False
     assert ask(port, "/plugins/own%20page")[0] == 404
 
 

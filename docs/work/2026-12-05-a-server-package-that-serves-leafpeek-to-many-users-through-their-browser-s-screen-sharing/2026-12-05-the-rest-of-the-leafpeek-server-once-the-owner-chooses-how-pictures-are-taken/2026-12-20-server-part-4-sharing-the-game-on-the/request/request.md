@@ -32,3 +32,8 @@ That is the item `2026-12-21-the-browser-share-sends-pictures-as-fast-as-the-rea
 (under the server epic). It contradicts the parent spec's decision 2 ("Two pictures a second, not four") and its "Pictures"
 paragraph (the share kit's worker keeps the 500 ms pace), and may meet its limit of 10 pictures a second from a client. This
 part's spec takes the scheme that item settles, instead of the fixed pace. The parent spec is left as written until then.
+
+## Added 2026-12-22, from the item on the browser's system
+
+- The session service sends `B` with what the share page says about the browser **before a share's first `P`**. A `B` that comes later takes effect at the next `P`, not at an `R`.
+- LeafPeek is updated before the server: an older `host-process` ends with code 2 at a kind it does not know.

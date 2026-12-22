@@ -28,14 +28,15 @@ def write(pixels, text, x, y, colour):
     pixels[y:y + 11, x:x + ink.shape[1]][ink] = colour
 
 
-def draw_row(pixels, left, top, text, width, name, price, ink, behind, count=None):
-    """A row whose place begins at (left, top), in the picture: its body, the gap round it, its item's picture and its two lines."""
+def draw_row(pixels, left, top, text, width, name, price, ink, behind, start, count=None):
+    """A row whose place begins at (left, top), in the picture: its body, the gap round it, its item's picture and its two lines, which
+    begin at column `start` of its text's area."""
     pixels[top - 2:top + 38, left:text + width + 6] = GAP
     pixels[top:top + 35, text - 2:text + width] = behind
     pixels[top + 1:top + 35, left + 1:left + 35] = slots.EMPTY  # in a shop, the picture's frame has the colour of an empty slot too
     pixels[top + 6:top + 22, left + 12:left + 28] = np.random.default_rng(1).integers(0, 200, (16, 16, 3), np.uint8)
-    write(pixels, name, text, top + 5, ink)
-    write(pixels, price[0], text + price[1], top + 5 + price[2], ink)
+    write(pixels, name, text + start, top + 5, ink)
+    write(pixels, price[0], text + start + price[1], top + 5 + price[2], ink)
     if count:
         write_count(pixels[top + 3:top + 3 + slots.SIZE, left:left + slots.SIZE], count)
 
@@ -52,7 +53,7 @@ def npc(*rows, behind=shop.PLAIN, ink=(51, 51, 51)):
         for n, name in enumerate(rows if side == shop.STOCK else ["Leaf"]):
             last = side == shop.STOCK and n == len(rows) - 1
             draw_row(pixels, x + left, y + first + 40 * n, x + side, shop.WIDTH, name, ("50 Mesos", 15, 18),
-                     ink if last else (51, 51, 51), behind if last else shop.PLAIN)
+                     ink if last else (51, 51, 51), behind if last else shop.PLAIN, start=shop.ROW_PEN)
         for n in range(len(rows) if side == shop.STOCK else 1, 6):  # the empty rows below
             pixels[y + first + 40 * n:y + first + 40 * n + 35, x + side - 2:x + side + shop.WIDTH] = shop.PLAIN
     return pixels
@@ -68,7 +69,7 @@ def players(*rows, sold=False):
     left, first = player_shop.ROW_PLACE[:2]
     for n, name in enumerate(rows):
         draw_row(pixels, x + left, y + first + 40 * n, x + player_shop.TEXT_X, player_shop.TEXT_WIDTH, name, ("1 for 4,999 mesos", 0, 17),
-                 ink, behind, count=None if sold else "1")
+                 ink, behind, count=None if sold else "1", start=player_shop.ROW_PEN)
     for n in range(len(rows), 6):
         pixels[y + first + 40 * n:y + first + 40 * n + 35, x + 40:x + 203] = player_shop.FOR_SALE[1]
     return pixels

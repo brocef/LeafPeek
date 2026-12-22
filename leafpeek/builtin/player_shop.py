@@ -19,7 +19,9 @@ the seller's name (white, centred, on a blue that darkens down the line) are rea
 background, or ink at the end of their box (and, for the centred name, its start; for the title, anywhere in its last
 `TITLE_END` columns, as its white goes on past the part read), leaves them unread (None). A cover of exactly the background's
 colour cannot be seen that way, so each must also begin where the game puts it: the title's first letter at `TITLE_PEN`, the
-seller's name centred as the game centres it (see `SELLER`). A seller's name with a space is not read either: a cover of the
+seller's name centred as the game centres it (see `SELLER`), and a row's two lines at `ROW_PEN`, whether or not something covers
+them further on: "690 for 49 mesos" with its first digit hidden is a whole line too, "90 for 49 mesos". Nothing shows that the
+end of a row's name is hidden. A seller's name with a space is not read either: a cover of the
 box's blue over the middle of a name is read as spaces. Sellers refused only by these two checks, and sellers whose ink matches
 no single text in the names font, are counted in the log, apart. A capital I looks like a lowercase l; a seller's name where
 `with_capital_i` cannot choose (a capital followed only by l's, such as "Vl") is kept as the font reads it, with l. A row's
@@ -100,6 +102,10 @@ TITLE_END = 8
 # 20), its first letter keeping one empty column on its left, so that letter's space begins at line column 2. A title that
 # begins anywhere else has had its beginning covered, perhaps by something white, which cannot be told from the title's white.
 TITLE_PEN = 2
+# The same column for a row's name line and price line. All 1,881 names and 1,856 price lines read in 495 of Chrome's pictures from Windows,
+# and all 8,327 and 8,314 in the Mac's recordings, begin there, for sale and sold alike. A line that begins elsewhere has had its beginning
+# covered by something of the row's own colour (in a browser's pictures, of nearly that colour), which cannot be seen, and is not read.
+ROW_PEN = 4
 SELLER = (137, 13, 85)  # its top, left and width: white text, centred, on dark blue (the box inside its white edge)
 # The game centres the seller's name by its advance in the font (each letter's empty columns on the left, its ink and its empty
 # columns on the right, summed): the first letter's space begins at (85 - advance) // 2. All five sellers seen fit exactly
@@ -109,6 +115,10 @@ SELLER = (137, 13, 85)  # its top, left and width: white text, centred, on dark 
 # allowed, as nothing shows whether a character name can hold them. A name where `with_capital_i` cannot choose between I and l
 # is read with l, as the font reads it: the Market Analyzer compares sellers exactly, and the same pixels always give the same
 # reading, so the shop is recorded under one name.
+# Anything else in the box leaves the seller unread, and with it the shop unrecorded. The seller's own character stands above the box, and what
+# it holds or wears (a bag, a weapon, a sparkle) can hang down over the name in every picture of the shop: 4 of 64 shops on 2026-12-19. Such
+# a name is not worked out from the part in view, since one wrong pixel can make it another player's (work item 2026-12-21-player-shops-
+# some-sellers-names-are-never-read-from-a-browser-s-pictures-so-those-shops-are-not-recorded).
 # The seller box's blue darkens down the line, one colour a row, with some pixels one step off it (as blue, green, red)
 SELLER_BLUE = ((86, 57, 35), (85, 56, 34), (84, 55, 33), (83, 55, 32), (82, 54, 31), (81, 53, 30), (80, 51, 28), (79, 50, 27),
                (77, 49, 26), (77, 48, 25), (76, 47, 24))
@@ -128,8 +138,14 @@ FOR_SALE, SOLD = ((0, 0, 0), (227, 217, 205)), ((187, 187, 187), (248, 245, 242)
 # much like it, has 300.8 or more, so the NPC shop's own limit (`shop.NEAR_COIN`, 400) would take that shop for a player's.
 NEAR_COIN = 220
 NEAR_LIGHT = 4  # how far a text's ink and background may be from their brightness. With 1.5 to 8 as many rows are read; with 20, 7% fewer
-NEAR_INK, NEAR_GROUND, NEAR_SOLD_INK = 24, 12, 12  # and from their colour, in each channel; the seller's two colours are far apart
-NEAR_SELLER, NEAR_SELLER_LIGHT = 40, 6
+NEAR_INK, NEAR_GROUND, NEAR_SOLD_INK = 24, 12, 12  # and from their colour, in each channel
+# The seller's white, and the blue behind it, which has closer limits: a dark grey strip is as bright as that blue and only 29 to 32 off in
+# colour, less once a browser has mixed it with the blue beside it. Hiding part of a letter, it made "Tobbie9" of "Tobble9" when the limits
+# were 6 and 40. Sellers in plain view are at most 1.5 and 12 off in the 479 real pictures, and 2.2 and 21 in the made ones, where a start
+# that is off mixes more. Of 31,700 made grey strips over a letter, 3 still gave another name instead of 116: none where the picture is
+# lined up, as every real one was. Closer limits would leave true names unread at the other starts.
+NEAR_SELLER, NEAR_SELLER_LIGHT = 20, 6
+NEAR_SELLER_BLUE, NEAR_SELLER_BLUE_LIGHT = 22, 3
 NEAR_BAR, NEAR_BAR_LIGHT = 24, 6  # the scroll bar's lines and thumb
 # Its arrows: at most 45 and 6.3 off at a start that is a column off; the arrow of the other colour is at least 112 and 64 off.
 NEAR_ARROW, NEAR_ARROW_LIGHT = 60, 10
@@ -297,7 +313,10 @@ def _restored_lines(window: np.ndarray) -> np.ndarray:
     line(*TITLE, [((0, 0, 0), NEAR_INK), ((255, 255, 255), NEAR_GROUND)])
     top, left, width = SELLER
     if window.shape[0] >= top + LINE:  # else the screen's edge cuts it off, and it is not read (`_seller`)
-        line(top, left, width, [((255, 255, 255), NEAR_SELLER), (np.array(SELLER_BLUE)[:, None], NEAR_SELLER)], NEAR_SELLER_LIGHT)
+        line(top, left, width, [((255, 255, 255), NEAR_SELLER)], NEAR_SELLER_LIGHT)
+        part = np.s_[top:top + LINE, left:left + width]
+        blue = colours.restored(window[part], [(np.array(SELLER_BLUE)[:, None], NEAR_SELLER_BLUE)], NEAR_SELLER_BLUE_LIGHT)
+        copy[part] = np.where((blue == colours.NO_COLOUR).all(axis=-1, keepdims=True), copy[part], blue)
     return copy
 
 
@@ -380,7 +399,8 @@ def _row_line(area: np.ndarray, ink_colour: tuple[int, int, int], background: tu
     """A row's name line (or, with `price`, its price line): as `_line` when nothing covers it, "" included. With a cover (a
     pixel of neither colour), the text before the cover when that text shows it is complete: a whole price; a name ending in
     "..."; or a name followed by more than `TEXT_GAP` empty columns. Otherwise None, never "": a covered empty row is not the
-    end of the list. A name's capital I's are put back by the table of items (`_decided`)."""
+    end of the list. Covered or not, a line whose text does not begin at `ROW_PEN` is None. A name's capital I's are put back by
+    the table of items (`_decided`)."""
     found = _row_text(area, ink_colour, background, price)
     return found if not found else _decided(found, price)
 
@@ -399,7 +419,7 @@ def _row_text(area: np.ndarray, ink_colour: tuple[int, int, int], background: tu
     ink, plain = (area == ink_colour).all(axis=-1), (area == background).all(axis=-1)
     other = ~(ink | plain)
     if not other.any():
-        return _only(ink, plain, as_read=True)
+        return _only(ink, plain, start=ROW_PEN, as_read=True)
     edge = int(np.argmax(other.any(axis=0)))  # the cover's first column
     if edge == 0 or not ink[:, edge - 1].any():
         return _complete(ink, edge, price)
@@ -418,13 +438,13 @@ def _row_text(area: np.ndarray, ink_colour: tuple[int, int, int], background: tu
 
 def _complete(ink: np.ndarray, edge: int, price: bool) -> str | None:
     """The text of the ink before column `edge`, as the font reads it (every capital I as l), when it shows that it is complete:
-    a whole price; a name ending in "..."; or a name followed by more than `TEXT_GAP` empty columns before `edge`. Otherwise
-    None, never "" (no ink there)."""
+    a whole price; a name ending in "..."; or a name followed by more than `TEXT_GAP` empty columns before `edge`; and when it
+    begins at `ROW_PEN`. Otherwise None, never "" (no ink there)."""
     before = ink[:, :edge]
     if not before.any():
         return None
     found = _text(before)
-    if found is None:
+    if found is None or found[1] != ROW_PEN:
         return None
     text = found[0]
     if price:

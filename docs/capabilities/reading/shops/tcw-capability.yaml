@@ -6,12 +6,15 @@ Gaps: Only with UI Size Ideal or an unenlarged interface, only the visible rows,
   a lowercase l, so the item table decides a row's name; a name the table lacks is shown
   with its words taken to begin with a capital, which can be wrong. From a browser's screen
   sharing only at double size. From a browser the row selected in the shop's own list,
-  whose text is white, is left unread. A count partly under the mouse pointer is left unread.
+  whose text is white, is left unread. A cover of the row's own colour, or in a browser's pictures of nearly it, cannot be seen. Over
+  the beginning of a row's name or price it leaves the row unread, as both must begin where the game puts them. Over the left side
+  of an 8 in a price it can still make a 3 of it, and over the end of a name it can leave another item's name ("Blue Moon" of "Blue Moon Pants").
+  A white cover over the beginning or the end of the mesos total can still make the total read too low. All of this was seen only in made pictures. A count partly under the mouse pointer is left unread.
   The pointer's hand is known in the forms recorded on the Mac (its finger moves, so in seven
   forms, and two of them also with the small mouse picture the game draws over the hand's
   lower right); another form, or the hand with something else drawn over it (the mouse
   picture over another form included), is caught only by the colours of the hand beside
-  the count, and could leave a count read short. In the game's own pictures the check for whether the hand hides a digit or an item counts those colours only where black, white or the hand's own colours are on every side, as everywhere in the recorded forms (the checks under a cooldown's band and for a digit beside the hand still count them all), so an item's picture that shares the hand's lightest cream beside its count (Auto HP Potion Skill) is not taken for the hand. On Windows
+  the count, and could leave a count read short. In the game's own pictures the check for whether the hand hides a digit or an item counts those colours only where black, white or the hand's own colours are on every side, as everywhere in the recorded forms (the checks under a cooldown's band and for a digit beside the hand still count them all), so an item's picture that shares the hand's lightest cream beside its count (Auto HP Potion Skill) is not taken for the hand. In a browser's pictures every colour near the hand's counts, except beside a count where nearly all of them are an item's own light cyan beside a blue that no hand has, as on that item; this was tried on simulated browser pictures only, as no real one of such an item was seen yet. On Windows
   (the windows font set) the names, prices, counts and mesos total are read with the
   letters measured there (checked on two tabs of one weapon shop). A shortened Lesser or Chaos
   equipment scroll that could be several tiers is named only if the game draws its picture where

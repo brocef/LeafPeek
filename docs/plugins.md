@@ -422,6 +422,9 @@ LeafPeek's core has its own, `logs/core.log`. On a server, each player's logs ar
   it writes later than 1 second after it ended).
 - **A line is at most 2,000 letters**; the rest is cut, and the line ends with `… (cut)`. Bytes that are not UTF-8 become replacement
   marks. Plugins are started with `PYTHONUTF8=1`, so a Python plugin writes UTF-8 on Windows too. The home folder is written as `~`.
+- **On a server, folders LeafPeek knows are written by name**, in your plugin's own lines too: `<folder>` for the player's, `<plugins>` for
+  the operator's plugins, `<python>` for Python's (docs/displays.md, "What a player's logs hide"). Other paths you write stay, so leave them
+  out: the player can read them. The times are in the player's time zone when the server gives it.
 - **A log is kept to a size**: when it would grow past `log_file_kb` kilobytes (1024 unless the core's settings say otherwise), it becomes
   `<name>.log.1`, the older ones move up one, the oldest beyond `log_files_kept` (3) is deleted, and a new file is begun. A plugin that
   writes very much pushes its own older lines out, but cannot fill the disk, and never waits on its standard error: LeafPeek reads it
