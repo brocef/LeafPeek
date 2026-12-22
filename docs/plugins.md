@@ -176,7 +176,7 @@ plugin.run()
 
 What a plugin's panel and drawings may hold. The Python kit (`leafpeek.plugin`) makes each of them, and checks its fields
 when it is made, so a mistake raises where it is made; a plugin in another language sends the JSON described here (see
-"In another language"). The overlay draws every part in the plugin's card, each with its tone's colour and mark: a table shows
+"In another language"). The overlay draws every part in the plugin's card: a table shows
 its first 8 rows and "N more rows", a section its title and its parts unless folded, and a chart the line "Open the web page for the
 chart"; it leaves `chips` and `input` to the web pages, since they need the keyboard or more room. A part type it does not know
 shows as the line "Needs a newer LeafPeek".
@@ -216,6 +216,18 @@ side or a stat's figure holds. In JSON a value is a string or an object:
 A value holds at most one of `text`, `number`, `price`, `price_range`, `time` and `button`, and at least one of them or a
 `spark`. Numbers and prices are written in English (United States) style, rounded half away from zero: 999,499 mesos is
 999K, 999,500 is 1.00M, 1,225,000 is 1.23M. `tests/ui_parts/formats.json` holds the cases.
+
+**A part's tone** is drawn on the overlay and on web pages alike:
+
+- `row`, `notice`: the text's or stripe's colour, and the mark.
+- `stat`: the figure's colour and mark.
+- `progress`: the mark before the label, and the colour of the label and of the filled part of the bar.
+- A table's row: the mark once, before the first cell, and the colour of every cell.
+- `pairs`, `section`, `table`, `chart` and `input`: a tone on the whole part is taken but not drawn yet. Give the tone to a value or
+  to a table's row instead.
+
+A value in a stat or a table's row that names a tone of its own keeps it. `neutral` counts as none, so such a value takes the tone
+of its stat or row.
 
 **Parts.** Each is a JSON object with a `type`, and may have a `tone` (optional fields in brackets):
 

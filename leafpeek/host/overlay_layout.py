@@ -404,6 +404,16 @@ def mark_of(tone: str, mark: str) -> str:
     return look.tone(tone).mark or ""
 
 
+def in_part_tone(value: Mapping[str, Any], tone: str, own_mark: bool = True) -> Mapping[str, Any]:
+    """A value inside a toned part (a stat, a table row): drawn in the part's tone when its own is neutral, as `inPartTone` in the
+    web library's tone.ts. A value with a tone of its own keeps it. `own_mark=False` leaves the part's mark off the value, for a
+    part that draws its mark once itself (a table row); a mark the value names (up, down, none) stays."""
+    if tone == "neutral" or value.get("tone", "neutral") != "neutral":
+        return value
+    mark = value.get("mark", "auto")
+    return {**value, "tone": tone, "mark": "none" if not own_mark and mark == "auto" else mark}
+
+
 def colour_of(tone: str, colour: str | None = None) -> str:
     return colour or look.tone(tone).colour.hex
 
@@ -631,20 +641,27 @@ class Cards:
         return CardLine(1, height, line_width, starts, draw, buttons)
 
     def _stats(self, stats: Sequence[Mapping[str, Any]]) -> CardLine:
-        """One or two stats side by side: label (caption, Lichen), figure (figure step) and unit (caption, Moss)."""
+        """One or two stats side by side: label (caption, Lichen), figure (figure step) and unit (caption, Moss).
+        A figure is in its stat's tone unless it has its own. Where the stat's tone adds a mark, the line asks for room for its
+        wider stat twice, since each gets half, and a unit with no room left is cut."""
         columns = []
+        marked = False  # whether a mark is there only for its stat's tone
         for stat in stats:
-            value = stat.get("value", {})
-            tone = tone_of(value.get("tone", stat.get("tone", "neutral")), value.get("strength", 3))
+            given = stat.get("value", {})
+            value = in_part_tone(given, stat.get("tone", "neutral"))
+            tone = tone_of(value.get("tone", "neutral"), value.get("strength", 3))
             mark = mark_of(tone, value.get("mark", "auto"))
             figure = value_text({**value, "unit": None}, self.wall)
             figure = f"{mark} {figure}" if mark else figure
             unit = value.get("unit") or ""
             w = max(width(self.measure, stat.get("label", ""), self.caption),
                     width(self.measure, figure, self.figure) + (self.sizes.column_gap / 2 + width(self.measure, unit, self.caption) if unit else 0))
+            marked = marked or bool(mark) and value is not given and given.get("mark", "auto") == "auto"
             columns.append((stat.get("label", ""), figure, unit, colour_of(tone), w))
         height = self.caption.line + self.figure.line
-        line_width = sum(c[4] for c in columns) + self.sizes.column_gap * (len(columns) - 1)
+        widths = [c[4] for c in columns]
+        needed = len(widths) * max(widths) if marked else sum(widths)
+        line_width = needed + self.sizes.column_gap * (len(columns) - 1)
 
         def draw(x: float, y: float, w: float, budget: int) -> tuple[list[Shape], int]:
             shapes: list[Shape] = []
@@ -656,6 +673,10 @@ class Cards:
                 shapes.append(_text(left, y + self.caption.line, shown, self.figure, colour))
                 if unit:
                     after = left + width(self.measure, shown, self.figure) + self.sizes.column_gap / 2
+                    if marked:
+                        unit = cut(self.measure, unit, self.caption, max(left + each - after, 0))
+                        if after + width(self.measure, unit, self.caption) > left + each + 1e-6:  # not even the "…" fits
+                            continue
                     shapes.append(Text(after, y + self.caption.line, unit, MOSS, self.caption.size, face=self.caption.face,
                                        weight=self.caption.weight, backed=False, line=self.figure.line))
             return shapes, 0
@@ -663,20 +684,25 @@ class Cards:
         return CardLine(2, height, line_width, True, draw)
 
     def _progress(self, part: Mapping[str, Any]) -> CardLine:
+        """A label and a bar: the label, after the tone's mark, and the filled part in the part's tone."""
         label, text, fraction = part.get("label", ""), part.get("text") or "", part.get("fraction")
+        tone = part.get("tone", "neutral")
+        mark = mark_of(tone, "auto")
+        label = f"{mark} {label}" if mark else label
+        label_colour, filled = (VELLUM, LANTERN) if tone == "neutral" else (colour_of(tone), colour_of(tone))
         height = self.caption.line + self.sizes.track + 2 * self.sizes.u
         line_width = width(self.measure, label, self.caption) + self.sizes.column_gap + width(self.measure, text, self.caption)
 
         def draw(x: float, y: float, w: float, budget: int) -> tuple[list[Shape], int]:
             text_width = width(self.measure, text, self.caption)
             shapes: list[Shape] = [_text(x, y, cut(self.measure, label, self.caption, max(w - text_width - self.sizes.column_gap, 0)),
-                                         self.caption, VELLUM)]
+                                         self.caption, label_colour)]
             if text:
                 shapes.append(_text(x + w - text_width, y, text, self.caption, LICHEN))
             top = y + self.caption.line + self.sizes.u
             shapes.append(RoundedBox(x, top, w, self.sizes.track, fill=BARK, large=self.sizes.track / 2, small=self.sizes.track / 2))
             if fraction is not None and fraction > 0:
-                shapes.append(RoundedBox(x, top, w * fraction, self.sizes.track, fill=LANTERN, large=self.sizes.track / 2,
+                shapes.append(RoundedBox(x, top, w * fraction, self.sizes.track, fill=filled, large=self.sizes.track / 2,
                                          small=self.sizes.track / 2))
             return shapes, 0
 
@@ -704,6 +730,41 @@ class Cards:
 
         return CardLine(len(lines), height, line_width, True, draw)
 
+    def _cells(self, row: Mapping[str, Any], click: Callable[[str], Callable[[], object]]) -> tuple[list[list[Piece]], bool]:
+        """A table row's cells, each in the row's tone unless it has its own, with the row's mark as a piece before the first; and
+        whether there is such a mark."""
+        tone = row.get("tone", "neutral")
+        cells = [self.value_pieces(in_part_tone(cell, tone, own_mark=False), self.body, click) for cell in row.get("cells", [])]
+        mark = mark_of(tone, "auto")
+        if not mark or not cells:
+            return cells, False
+        cells[0].insert(0, Piece(mark, self.body, colour_of(tone)))
+        return cells, True
+
+    def _column_widths(self, titles: Sequence[str], rows: Sequence[tuple[list[list[Piece]], bool]]) -> list[float]:
+        """Each column's width: its widest text, the rows' marks included. Where the marks make the table wider than a card's
+        widest line, the widest columns give up what the marks added past it, and their texts are cut."""
+        with_marks = [width(self.measure, title, self.caption) for title in titles]
+        without = list(with_marks)
+        for cells, marked in rows:
+            for number, pieces in enumerate(cells[:len(titles)]):
+                plain = [replace(p, click=None) for p in pieces]
+                with_marks[number] = max(with_marks[number], self._pieces_width(plain))
+                without[number] = max(without[number], self._pieces_width(plain[1:] if marked and number == 0 else plain))
+        gaps = self.sizes.column_gap * max(len(titles) - 1, 0)
+        over = min(sum(with_marks) + gaps - self.inner, sum(with_marks) - sum(without))
+        if over <= 0:
+            return with_marks
+        # the first column keeps room for a mark and a "…"
+        mark = max(self._pieces_width([cells[0][0], Piece("…", self.body, VELLUM)]) for cells, marked in rows if marked)
+        least = [min(with_marks[0], mark), *[0.0] * (len(titles) - 1)]
+        low, high = 0.0, max(with_marks)  # the width that no column may pass: the largest that takes off `over`
+        for _ in range(40):
+            most = (low + high) / 2
+            taken = sum(w - max(min(w, most), floor) for w, floor in zip(with_marks, least))
+            low, high = (low, most) if taken < over else (most, high)
+        return [max(min(w, low), floor) for w, floor in zip(with_marks, least)]
+
     def _table(self, part: Mapping[str, Any], click: Callable[[str], Callable[[], object]]) -> list[CardLine]:
         found: list[CardLine] = []
         starts = True
@@ -713,11 +774,9 @@ class Cards:
         columns = list(part.get("columns", []))
         rows = list(part.get("rows", []))
         shown = rows[:TABLE_ROWS]
-        cells = [[self.value_pieces(cell, self.body, click) for cell in row.get("cells", [])] for row in shown]
-        widths = [width(self.measure, title, self.caption) for title in columns]
-        for row in cells:
-            for number, pieces in enumerate(row[:len(widths)]):
-                widths[number] = max(widths[number], self._pieces_width([replace(p, click=None) for p in pieces]))
+        toned = [self._cells(row, click) for row in shown]
+        cells = [row_cells for row_cells, _ in toned]
+        widths = self._column_widths(columns, toned)
         gap = self.sizes.column_gap
         row_width = sum(widths) + gap * max(len(widths) - 1, 0)
 
@@ -732,8 +791,8 @@ class Cards:
             titles = [Piece(t, self.caption, LICHEN) for t in columns]
 
             def draw_titles(x: float, y: float, w: float, budget: int) -> tuple[list[Shape], int]:
-                return [_text(at, y, cut(self.measure, t.text, self.caption, max(x + w - at, 0)), self.caption, LICHEN)
-                        for at, t in zip(placed(x), titles)], 0
+                return [_text(at, y, cut(self.measure, t.text, self.caption, max(min(cell_width, x + w - at), 0)), self.caption, LICHEN)
+                        for at, cell_width, t in zip(placed(x), widths, titles)], 0
 
             found.append(CardLine(1, self.caption.line, row_width, starts, draw_titles))
             starts = False
