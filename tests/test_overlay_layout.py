@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import random
 import re
 import sys
 import xml.etree.ElementTree as ElementTree
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -310,6 +312,15 @@ def test_a_stat_a_progress_bar_and_a_table_row_with_no_tone_are_drawn_as_before_
         [("Steel Ore", vellum, 0, 0), ("✓ 1.30K", good, 76.8, 0)]]
     assert [(line.units, round(line.height, 3), round(line.width, 3)) for line in made.lines] == \
         [(2, 36, 116.4), (1, 20, 72), (1, 14, 127.2), (1, 16, 127.2), (1, 20, 127.2)]
+
+
+SIGNS = {case["tone"]: case["sign"]
+         for case in json.loads((Path(__file__).parent / "ui_parts" / "tones.json").read_text(encoding="utf-8"))["cases"]}
+
+
+def test_a_whole_part_s_sign_is_that_of_the_shared_cases():
+    """Whole parts' tones, criterion 1; the web library's tones.test.tsx reads the same file."""
+    assert {tone: layout.sign_of(tone) for tone in look.TONES} == SIGNS
 
 
 def test_a_long_card_shows_fourteen_lines_and_n_more_which_unfolds():

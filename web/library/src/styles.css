@@ -6,6 +6,9 @@
 .lp-value { display: inline-flex; flex-direction: column; gap: var(--s1); }
 .lp-value-main { display: inline-flex; align-items: baseline; gap: var(--s2); }
 .lp-mark { font-weight: 700; }
+/* The sign of a whole part's tone, before its heading: a mark, or a small word for a tone that has none. */
+.lp-sign { position: relative; }
+.lp-sign-word { font-size: var(--type-caption-size); font-weight: var(--type-caption-weight); }
 .lp-unit, .lp-note { color: var(--lichen); font-size: var(--type-small-size); }
 .lp-chip { padding: 0 var(--s3); border-radius: var(--leaf-chip); font: var(--type-chip-weight) var(--type-chip-size)/var(--type-chip-line) var(--face); }
 .lp-chip .lp-unit, .lp-chip .lp-note { color: inherit; }

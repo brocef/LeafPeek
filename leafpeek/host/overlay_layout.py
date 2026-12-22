@@ -404,10 +404,19 @@ def mark_of(tone: str, mark: str) -> str:
     return look.tone(tone).mark or ""
 
 
+WORDS = {"remembered": "remembered", "info": "info"}  # what stands for a whole part's tone where the look gives it no mark
+
+
+def sign_of(tone: str) -> str:
+    """What shows the tone of a whole pairs, section, table or chart beside its colour, as `Sign` in the web library's Toned.tsx:
+    the tone's mark, or a word where it has none; nothing for neutral."""
+    return look.tone(tone).mark or WORDS.get(tone, "")
+
+
 def in_part_tone(value: Mapping[str, Any], tone: str, own_mark: bool = True) -> Mapping[str, Any]:
-    """A value inside a toned part (a stat, a table row): drawn in the part's tone when its own is neutral, as `inPartTone` in the
+    """A value inside a toned part (a stat, pairs, a table row): drawn in the part's tone when its own is neutral, as `inPartTone` in the
     web library's tone.ts. A value with a tone of its own keeps it. `own_mark=False` leaves the part's mark off the value, for a
-    part that draws its mark once itself (a table row); a mark the value names (up, down, none) stays."""
+    part that draws its mark once itself (pairs, a table row); a mark the value names (up, down, none) stays."""
     if tone == "neutral" or value.get("tone", "neutral") != "neutral":
         return value
     mark = value.get("mark", "auto")
