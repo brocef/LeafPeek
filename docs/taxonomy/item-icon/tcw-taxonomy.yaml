@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+name: item-icon
+kind: Vocabulary
+relatesTo:
+- leafpeek.taxonomy/fixed-game-table

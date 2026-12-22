@@ -180,6 +180,7 @@ def test_a_script_goes_on_with_its_own_copys_code(name, whole_copy):
 COMMANDS = [
     ["tables", "update"],
     ["tables", "update", "--from", "empty"],
+    ["tables", "icons"],
     ["build-templates", "x:1"],
     ["build-templates", "--levels-only", "x:1"],
     ["minimap-font", "--title", "x", "y", "z"],

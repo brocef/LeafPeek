@@ -120,7 +120,7 @@ naming both folders and exit code 4, rather than test the wrong code.
 
 ### Commands that rewrite LeafPeek's own files
 
-`leafpeek tables update`, `build-templates`, `minimap-font`, `description-font` and `python -m leafpeek.look.build` write into
+`leafpeek tables update`, `tables icons`, `build-templates`, `minimap-font`, `description-font` and `python -m leafpeek.look.build` write into
 the copy of LeafPeek whose code is running. In a Git worktree, run the worktree's own code: from the worktree's top folder,
 give the main tree's Python by its path.
 
