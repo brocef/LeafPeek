@@ -33,6 +33,7 @@ create index if not exists more_rows_by_visit on more_rows(visit);
 # because every LeafPeek before it writes its listings without naming the columns: with one column more, it could not write any.
 # Columns added after the first databases were made, with their type: added to an older database when it is opened
 ADDED = {"visits": {"own": "integer"}}  # 1 the player's own shop, 0 another's, null not known
+LATER = {"more_rows"}  # tables added after the first databases were made: an older database lacks them whole
 LISTING = """select l.name, l.item_id, l.category, l.price, l.per_bundle, l.count, l.sold, l.rows, l.was, v.id, v.seller, v.title,
     v.server, v.channel, v.map, v.seen, v.own, {more} from listings l join visits v on v.id = l.visit{pages}"""
 MORE = {"more": "coalesce(m.more, 0)", "pages": """ left join more_rows m on m.visit = l.visit and m.name = l.name and m.item_id is l.item_id
@@ -59,7 +60,7 @@ def _required() -> dict[str, set[str]]:
     db = sqlite3.connect(":memory:")
     try:
         db.executescript(SCHEMA)
-        return {table: _present(db, table) - set(ADDED.get(table, {})) for table in ("visits", "listings", "sales")}
+        return {table: _present(db, table) - set(ADDED.get(table, {})) for table in ("visits", "listings", "sales", "more_rows")}
     finally:
         db.close()
 
@@ -143,6 +144,8 @@ class Store:
         try:
             tables = {name for (name,) in store._db.execute("select name from sqlite_master where type = 'table'")}
             for table, columns in REQUIRED.items():
+                if table in LATER and table not in tables:
+                    continue
                 if table not in tables or (missing := columns - _present(store._db, table)):
                     raise Damaged(f"its table {table} is missing" if table not in tables else f"its table {table} has no {', '.join(sorted(missing))}")
             store._paged = "more_rows" in tables
