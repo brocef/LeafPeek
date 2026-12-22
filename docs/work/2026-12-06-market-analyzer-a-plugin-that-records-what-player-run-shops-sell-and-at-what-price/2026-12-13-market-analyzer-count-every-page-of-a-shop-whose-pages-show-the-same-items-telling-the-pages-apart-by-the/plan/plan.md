@@ -52,7 +52,8 @@ Done when the new tests and `tests/test_market_analyzer.py` pass.
   - `Store.listings` gives `rows` and `listed`; `counts` and the page's "Listed" follow `listed`; `previous` and every price do not;
   - a visit written again replaces its entries.
 - **Code**, `leafpeek/plugins/market_analyzer/store.py`: the table `more_rows` and its index in `SCHEMA`; `write`, `counts`, `listings` and `read_only`.
-  `prices.py`: one word, `r["listed"]` for `r["rows"]` in the page's "Listed".
+  `visits.py`: `Visit` gains `pages: Pages`, after the present fields, since tests make a `Visit` by position, and the property `more`: nothing
+  for a visit cut into parts, else `pages.more(rows)`. `prices.py`: one word, `r["listed"]` for `r["rows"]` in the page's "Listed".
 
 ## 6. Using it in a visit
 
@@ -62,8 +63,6 @@ Done when the new tests and `tests/test_market_analyzer.py` pass.
 - Criterion 17 through the store. Criterion 18: a shop closed (`None` for longer than `GONE`) and seen again within `JOIN`. Criterion 19 through
   `Analyzer.step`, with `sent_again` of `tests/test_market_analyzer.py`. Criterion 15: the recorded pages shown as the own shop.
 - **Code**, `leafpeek/plugins/market_analyzer/visits.py`:
-  - `Visit` gains `pages: Pages`, after the present fields, since tests make a `Visit` by position, and the property `more`: nothing for a visit
-    cut into parts, else `pages.more(rows)`.
   - In the branch for shops that are not `parted`: `pages.take(now, value.get("scroll_position"), picture)` after `add`. Nothing else in it changes.
   - A visit continued within `JOIN` seconds calls `pages.reopened()`.
 

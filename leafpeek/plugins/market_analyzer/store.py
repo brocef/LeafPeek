@@ -20,14 +20,24 @@ create table if not exists listings (visit integer not null references visits(id
     rows integer not null, was real);
 create table if not exists sales (visit integer not null references visits(id), name text not null, item_id integer,
     category text, each real not null, items integer not null, time real not null);
+create table if not exists more_rows (visit integer not null references visits(id), name text not null, item_id integer,
+    category text, price integer not null, per_bundle integer not null, count integer not null, sold integer not null,
+    more integer not null);
 create index if not exists listings_by_name on listings(name);
 create index if not exists sales_by_name on sales(name);
 create index if not exists visits_by_shop on visits(seller, server, finished);
+create index if not exists more_rows_by_visit on more_rows(visit);
 """
+# `listings.rows` is how many equal rows a visit gathered (`Visit.rows`), which sales are worked out from; `more_rows.more` is how many more
+# of them the shop lists, where the visit's pages prove it (`pages.Pages.more`; below zero for an older reading of a row). It is a table of its own
+# because every LeafPeek before it writes its listings without naming the columns: with one column more, it could not write any.
 # Columns added after the first databases were made, with their type: added to an older database when it is opened
 ADDED = {"visits": {"own": "integer"}}  # 1 the player's own shop, 0 another's, null not known
 LISTING = """select l.name, l.item_id, l.category, l.price, l.per_bundle, l.count, l.sold, l.rows, l.was, v.id, v.seller, v.title,
-    v.server, v.channel, v.map, v.seen, v.own from listings l join visits v on v.id = l.visit"""
+    v.server, v.channel, v.map, v.seen, v.own, {more} from listings l join visits v on v.id = l.visit{pages}"""
+MORE = {"more": "coalesce(m.more, 0)", "pages": """ left join more_rows m on m.visit = l.visit and m.name = l.name and m.item_id is l.item_id
+    and m.category is l.category and m.price = l.price and m.per_bundle = l.per_bundle and m.count = l.count and m.sold = l.sold"""}
+NO_MORE = {"more": "0", "pages": ""}  # for a database without the table, opened for reading only
 
 
 COMPANIONS = ("-journal", "-wal", "-shm")  # files SQLite keeps beside a database, which belong with it
@@ -105,7 +115,7 @@ class Store:
             self._db.close()  # Store.opened then uses memory, and nothing else would close it
             raise
         self.changes = 0  # counts writes, so that what is built from the store can tell when to build it again
-        self._listing, self._read_only, self._marked = LISTING, False, True
+        self._listing, self._read_only, self._marked, self._paged = LISTING.format(**MORE), False, True, True
 
     @classmethod
     def read_only(cls, path: Path | str) -> Store:
@@ -115,7 +125,7 @@ class Store:
         and -shm files. Raises FileNotFoundError when there is no database (no file, or an empty one), Damaged when it is
         not one the Market Analyzer can read (too short, or a table or column its queries read is missing), NotRollbackMode,
         and NeedsRecovery when a journal left by a crash would have to be rolled back. A column added after the first
-        databases were made (`ADDED`) is read as null where it is missing; nothing is added."""
+        databases were made (`ADDED`) is read as null where it is missing, and `more_rows` as empty; nothing is added."""
         path = Path(path)
         if not path.is_file():
             raise FileNotFoundError(f"no database at {path}")
@@ -135,7 +145,8 @@ class Store:
             for table, columns in REQUIRED.items():
                 if table not in tables or (missing := columns - _present(store._db, table)):
                     raise Damaged(f"its table {table} is missing" if table not in tables else f"its table {table} has no {', '.join(sorted(missing))}")
-            listing = LISTING
+            store._paged = "more_rows" in tables
+            listing = LISTING.format(**(MORE if store._paged else NO_MORE))
             for table, added in ADDED.items():
                 for name in set(added) - _present(store._db, table):
                     listing = listing.replace(f"{table[0]}.{name}", f"null as {name}")
@@ -208,15 +219,19 @@ class Store:
                                  (*fields, visit.number))
                 self._db.execute("delete from listings where visit = ?", (visit.number,))
                 self._db.execute("delete from sales where visit = ?", (visit.number,))
+                self._db.execute("delete from more_rows where visit = ?", (visit.number,))
             self._db.executemany("insert into listings values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                  [(visit.number, r.name, r.id, r.category, r.price, r.per_bundle, r.count, int(r.sold), n, was.get((r.name, r.each)))
                                   for r, n in visit.rows.items()])
             self._db.executemany("insert into sales values (?, ?, ?, ?, ?, ?, ?)",
                                  [(visit.number, s.name, s.id, s.category, s.each, s.items, visit.started) for s in sales])
+            self._db.executemany("insert into more_rows (visit, name, item_id, category, price, per_bundle, count, sold, more) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                 [(visit.number, r.name, r.id, r.category, r.price, r.per_bundle, r.count, int(r.sold), n) for r, n in visit.more.items()])
         self.changes += 1
 
     def previous(self, visit: Visit) -> Counter | None:
-        """The rows of the same shop's newest finished visit before this one, or None when there is none."""
+        """The rows of the same shop's newest finished visit before this one, as they were gathered and not as its
+        pages count them, or None when there is none."""
         found = self._db.execute("select id from visits where seller = ? and server is ? and finished = 1 and id is not ? order by seen desc limit 1",
                                  (visit.seller, visit.server, visit.number)).fetchone()
         if found is None:
@@ -225,15 +240,18 @@ class Store:
         return Counter({Row(n, i, c, p, b, k, bool(s)): times for n, i, c, p, b, k, s, times in rows})
 
     def counts(self) -> tuple[int, int]:
-        return (self._db.execute("select count(*) from visits").fetchone()[0], self._db.execute("select coalesce(sum(rows), 0) from listings").fetchone()[0])
+        """How many visits there are, and how many rows they list."""
+        visits, rows = (self._db.execute(f"select {what}").fetchone()[0] for what in ("count(*) from visits", "coalesce(sum(rows), 0) from listings"))
+        return visits, rows + (self._db.execute("select coalesce(sum(more), 0) from more_rows").fetchone()[0] if self._paged else 0)
 
     def listings(self, name: str | None = None, since: float = 0.0, newest: int | None = None) -> list[dict[str, Any]]:
-        """Listings with their visit, newest first: of one item, or of all."""
+        """Listings with their visit, newest first: of one item, or of all. `listed` is how many such rows the shop lists; `rows` is how many
+        were gathered, which only sales are worked out from."""
         query = self._listing + " where v.seen >= ?" + (" and l.name = ?" if name is not None else "") + " order by v.seen desc, l.rowid"
         query += f" limit {int(newest)}" if newest is not None else ""
         given = (since, name) if name is not None else (since,)
         keys = ("name", "id", "category", "price", "per_bundle", "count", "sold", "rows", "was", "visit", "seller", "title", "server", "channel", "map", "time", "own")
-        return [{**dict(zip(keys, row)), "sold": bool(row[6]), "each": row[3] / row[4], "own": None if row[16] is None else bool(row[16])}
+        return [{**dict(zip(keys, row)), "listed": row[7] + row[17], "sold": bool(row[6]), "each": row[3] / row[4], "own": None if row[16] is None else bool(row[16])}
                 for row in self._db.execute(query, given)]
 
     def own_listings(self, name: str) -> tuple[float, list[tuple[int, int, bool, str]]] | None:

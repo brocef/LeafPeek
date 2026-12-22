@@ -177,7 +177,7 @@ def item(store: Store, name: str, now: float) -> dict[str, Any]:
                     "average_listed": mean(unsold) if unsold else None,
                     "average_sold": sum(s["each"] * s["items"] for s in sales) / sum(s["items"] for s in sales) if sales else None,
                     "lowest_listed": min((r["each"] for r in current), default=None), "highest_listed": max((r["each"] for r in current), default=None),
-                    "listings": sum(r["rows"] for r in listings), "sold": sum(s["items"] for s in sales)},
+                    "listings": sum(r["listed"] for r in listings), "sold": sum(s["items"] for s in sales)},
         "listings": [{"time": r["time"], "seller": r["seller"], "title": r["title"], "map": r["map"], "channel": r["channel"], "count": r["count"],
                       "per_bundle": r["per_bundle"], "each": r["each"], "was": r["was"], "own": r["own"],
                       "vs_usual": round((r["each"] / found.price - 1) * 100) if found else None} for r in current[:MOST_LISTINGS]],

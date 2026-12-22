@@ -5,12 +5,16 @@ A page is written as letters, one for each kind of row; a small letter is a sold
 
 from __future__ import annotations
 
+import sqlite3
 from collections import Counter
 
 import pytest
+from test_market_analyzer import NOW, folder_state
 
+from leafpeek.plugins.market_analyzer import prices
 from leafpeek.plugins.market_analyzer.pages import MOST_STEPS, Pages, against, even
-from leafpeek.plugins.market_analyzer.visits import Row
+from leafpeek.plugins.market_analyzer.store import SCHEMA, Store
+from leafpeek.plugins.market_analyzer.visits import Row, Visit
 
 RECORDED = {0: "aabcbc", 62: "BCBCBc", 124: "BCBCBC", 186: "BCBCBC"}  # the shop recorded on 2026-12-21
 WAY = (0, 62, 124, 186, 124, 62, 0, 62)  # how its visitor went through it
@@ -193,3 +197,123 @@ def test_an_older_reading_of_a_row_no_longer_counts():
 def test_pages_that_prove_nothing_say_nothing():
     assert visit((0, 186), {0: "AAAAAA", 186: "AAAAAA"}).more(gathered(("A", 6))) == {}
     assert Pages().more(gathered(("A", 6))) == {}
+
+
+# What the store keeps
+
+TODAY = (("a", 2), ("b", 2), ("c", 2), ("B", 3), ("C", 3))  # what `Visit.rows` holds of the recorded shop
+TABLES = ("visits", "listings", "sales")
+
+
+def recorded_visit(seller="Seller A", when=NOW - 100, pages=True):
+    found = Visit(seller, "t", None, None, None, when, when, gathered(*TODAY))
+    if pages:
+        found.pages = visit(WAY, RECORDED)
+    return found
+
+
+def tables(db, names=TABLES):
+    return {name: db.execute(f"select * from {name} order by rowid").fetchall() for name in names}
+
+
+def test_the_store_keeps_how_many_rows_the_pages_show_beside_today_s_number():
+    store, plain = Store(":memory:"), Store(":memory:")
+    store.write(recorded_visit(), True, [], {})
+    plain.write(recorded_visit(pages=False), True, [], {})
+    assert tables(store._db) == tables(plain._db)  # nothing that sales and prices use is any different
+    found = {(r["name"][-1], r["sold"]): (r["rows"], r["listed"]) for r in store.listings()}
+    assert found == {("A", True): (2, 2), ("B", True): (2, 2), ("C", True): (2, 3), ("B", False): (3, 9), ("C", False): (3, 8)}
+    assert store.counts() == (1, 24) and plain.counts() == (1, 12)
+    later = recorded_visit(when=NOW)
+    assert store.previous(later) == plain.previous(later) == gathered(*TODAY)
+
+
+def test_only_how_many_were_listed_changes_on_the_page():
+    store, plain = Store(":memory:"), Store(":memory:")
+    for seller in ("Seller A", "Seller B", "Seller C"):
+        store.write(recorded_visit(seller), True, [], {})
+        plain.write(recorded_visit(seller, pages=False), True, [], {})
+    for letter, listed, today in (("A", 6, 6), ("B", 33, 15), ("C", 33, 15)):
+        with_pages, without = prices.item(store, f"Item {letter}", NOW), prices.item(plain, f"Item {letter}", NOW)
+        assert (with_pages["summary"].pop("listings"), without["summary"].pop("listings")) == (listed, today)
+        assert with_pages == without
+        assert prices.low(store, f"Item {letter}", NOW) == prices.low(plain, f"Item {letter}", NOW)
+    assert prices.stream(store) == prices.stream(plain)
+
+
+def test_a_visit_written_again_replaces_what_its_pages_said():
+    store, one = Store(":memory:"), recorded_visit()
+    store.write(one, False, [], {})
+    store.write(one, False, [], {})
+    assert store.counts() == (1, 24)
+    one.pages = Pages()  # a change of the list dropped them
+    store.write(one, True, [], {})
+    assert store.counts() == (1, 12) and store._db.execute("select count(*) from more_rows").fetchone() == (0,)
+
+
+def test_rows_that_differ_only_in_their_id_or_category_keep_their_own_numbers():
+    store = Store(":memory:")
+    known, unknown = Row("Leaf", 7, "Etc", 100, 1, 1, False), Row("Leaf", None, "", 100, 1, 1, False)
+    one = Visit("Seller A", "t", None, None, None, NOW, NOW, Counter({known: 1, unknown: 1}))
+    one.pages = Pages()
+    one.pages.more = lambda rows: {known: 2, unknown: 1}
+    store.write(one, True, [], {})
+    assert {r["id"]: r["listed"] for r in store.listings("Leaf")} == {7: 3, None: 2} and store.counts() == (1, 5)
+
+
+def older(path):
+    """A database as LeafPeek made it before the pages were counted, with the recorded shop as it was written then."""
+    db = sqlite3.connect(path)
+    db.executescript(SCHEMA)
+    db.executescript("drop table more_rows")
+    db.close()
+    write_as_before(path, 1)
+
+
+def write_as_before(path, number):
+    """Writes the recorded shop as every LeafPeek until then does: the values of a listing without its columns' names."""
+    db = sqlite3.connect(path)
+    with db:
+        db.execute("insert into visits (id, seller, title, started, seen, finished) values (?, 'Seller A', 't', ?, ?, 1)", (number, NOW - 200, NOW - 200))
+        db.executemany("insert into listings values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                       [(number, r.name, r.id, r.category, r.price, r.per_bundle, r.count, int(r.sold), n, None) for r, n in gathered(*TODAY).items()])
+    db.close()
+
+
+def test_an_older_database_keeps_its_rows_and_its_numbers(tmp_path):
+    path = tmp_path / "scans.sqlite3"
+    older(path)
+    with sqlite3.connect(path) as db:
+        before = tables(db)
+    db.close()
+    disk = folder_state(tmp_path)
+    reader = Store.read_only(path)
+    assert [(r["rows"], r["listed"]) for r in reader.listings()] == [(n, n) for _, n in TODAY] and reader.counts() == (1, 12)
+    reader.close()
+    assert folder_state(tmp_path) == disk
+    store = Store(path)
+    assert tables(store._db) == before and store.counts() == (1, 12)
+    store.write(recorded_visit(), True, [], {})
+    assert store.counts() == (2, 36)
+    store.close()
+    reader = Store.read_only(path)
+    assert reader.counts() == (2, 36) and [r["listed"] for r in reader.listings()][:5] == [2, 2, 3, 9, 8]
+    reader.close()
+
+
+def test_an_older_leafpeek_can_still_write_to_a_newer_database(tmp_path):
+    """One more column in `listings` would stop it: it gives the values without the columns' names, so there must be as many."""
+    path = tmp_path / "scans.sqlite3"
+    store = Store(path)
+    store.write(recorded_visit(), True, [], {})
+    store.close()
+    write_as_before(path, 2)
+    store = Store(path)
+    assert store.counts() == (2, 36)
+    store.close()
+
+
+def test_the_player_s_own_shop_has_no_pages():
+    mine = recorded_visit()
+    mine.parted = True  # cut into parts while open, once the character's name is known
+    assert recorded_visit().more and mine.more == {}

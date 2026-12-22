@@ -26,7 +26,7 @@ from typing import Any
 
 from leafpeek.builtin.player_shop import ROWS
 from leafpeek.plugin import same_name
-from leafpeek.plugins.market_analyzer.pages import kind_of
+from leafpeek.plugins.market_analyzer.pages import Pages, kind_of
 
 GONE = 2.0  # seconds without the shop window that end a visit
 WRITE_EVERY = 10.0  # seconds between rewrites of an open visit
@@ -212,6 +212,12 @@ class Visit:
     together: Counter = field(default_factory=Counter)  # the most rows of an item, price and bundle that one picture showed
     parted: bool = False  # whether it is cut into parts while open, from the first picture that said so
     compared: bool = True  # False for a part begun by a change otherwise, which records no sales against the part before
+    pages: Pages = field(default_factory=Pages)  # the parts of the list seen; not of a visit cut into parts
+
+    @property
+    def more(self) -> dict[Row, int]:
+        """How many more of each row the shop lists than `rows` holds, where the pages prove it. Sales are never worked out from it."""
+        return {} if self.parted else self.pages.more(self.rows)
 
     @property
     def own(self) -> bool | None:
