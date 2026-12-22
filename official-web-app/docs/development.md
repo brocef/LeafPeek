@@ -23,6 +23,8 @@ After any change here, run `npm test` and `npm run test:full`. After a change to
 - Without one of them it fails and says what is missing. It starts a Postgres of its own and throws it away.
 - The browser has no window and is not your own, and no request leaves the computer: Discord is a made-up one.
 
+**On Windows** the tests that stop a program with SIGTERM cannot pass, because Windows has no such signal. The app itself runs in Linux containers there too.
+
 **What `test:container` does**
 
 - It runs the README's own commands and blocks, so those cannot drift from what works. Change the README and the test together.

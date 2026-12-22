@@ -1,7 +1,7 @@
 // Taking a new version and going back, with the README's own blocks (the spec's criterion 35), as a person does who hosts the app:
 // in a clone of the repository with a .env of its own. The tests follow one another: each begins where the one before ended.
 import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { NUMBER } from "../../shared/database.ts";
@@ -121,8 +121,10 @@ it("no settings go into the build at all, so that no stage and no cache of it ho
 });
 
 it("to a version with one more migration: it ends with DONE, and the player is still signed in", async () => {
+  mkdirSync(join(app.home, "leafpeek-backups"), { mode: 0o755 }); // there already, and open to everybody
   const { output } = await paste("NEW", "v1.1.0");
   expect(last(output)).toBe("DONE: the server is now v1.1.0");
+  expect(statSync(join(app.home, "leafpeek-backups")).mode & 0o777).toBe(0o700);
   [first] = backups() as [string];
   expect(first).toMatch(/^\d{4}-\d\d-\d\d-\d{6}_v1\.0\.0\.sql$/);
   expect(readFileSync(join(app.home, "leafpeek-backups", first), "utf8").includes(app.discord.player.id)).toBe(true);

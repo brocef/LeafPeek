@@ -485,7 +485,7 @@ block:
 NEW=v1.2.0
 ! git show-ref -q --verify "refs/heads/$NEW" &&
 BACKUP=~/leafpeek-backups/$(date +%Y-%m-%d-%H%M%S)_$(git describe --tags --always).sql &&
-mkdir -p -m 700 ~/leafpeek-backups &&
+mkdir -p ~/leafpeek-backups && chmod 700 ~/leafpeek-backups &&
 docker compose -f official-web-app/compose.yaml exec -T database pg_dump -U leafpeek leafpeek > "$BACKUP.unfinished" &&
 mv "$BACKUP.unfinished" "$BACKUP" &&
 echo "The backup is $BACKUP" &&

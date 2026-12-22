@@ -53,7 +53,7 @@ comes with git. (It was tried on a Mac.)
    ```
 
    Put it right in `.env`, and do step 6 again. Two errors have another cause:
-   - "port is already allocated": another program on your computer uses port 80 or 443. End that one, and do step 6 again.
+   - "port is already allocated" or "ports are not available": another program on your computer uses port 80 or 443. End that one, and do step 6 again.
    - "Pool overlaps with other one on this address space": another program uses the addresses that the app wants for itself. In `.env`, change
      `LEAFPEEK_NETWORK` to `10.213.77`, and do step 6 again. If a second copy of this app runs, stop that one instead.
 8. Open `https://localhost/` and sign in. Your browser warns once that it does not know the certificate, because the app made it itself. On your own
@@ -98,7 +98,7 @@ In a terminal, in LeafPeek's folder, change the first line to the new version, a
 NEW=v1.2.0
 ! git show-ref -q --verify "refs/heads/$NEW" &&
 BACKUP=~/leafpeek-backups/$(date +%Y-%m-%d-%H%M%S)_$(git describe --tags --always).sql &&
-mkdir -p -m 700 ~/leafpeek-backups &&
+mkdir -p ~/leafpeek-backups && chmod 700 ~/leafpeek-backups &&
 docker compose -f official-web-app/compose.yaml exec -T database pg_dump -U leafpeek leafpeek > "$BACKUP.unfinished" &&
 mv "$BACKUP.unfinished" "$BACKUP" &&
 echo "The backup is $BACKUP" &&
