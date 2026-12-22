@@ -293,6 +293,38 @@ def test_what_is_nearly_the_background_is_seen_over_a_name(system, start):
         assert found.rows[0] is None and found.rows[1].name == "Blue Moon Pants", other
 
 
+PLAIN_SELLERS = ("Marbozz", "Grimoak", "Tobble9", "Wilterna", "Sunnyvale", "Oakenleaf", "Pondhopper", "Quillfern", "Hollybell88")
+
+
+def boxed(seller):
+    """A shop whose seller's box has the white edge the game draws, whose colour a browser mixes into the box's."""
+    pixels = drawn(row("Leaf", 5), seller=seller)
+    top, left, width = AT[1] + player_shop.SELLER[0], AT[0] + player_shop.SELLER[1], player_shop.SELLER[2]
+    line = pixels[top:top + player_shop.LINE, left:left + width].copy()
+    pixels[top - 4:top + 13, left - 1:left + width + 1] = 255
+    pixels[top - 3:top, left:left + width], pixels[top + 11, left:left + width] = player_shop.SELLER_BLUE[0], player_shop.SELLER_BLUE[-1]
+    pixels[top:top + player_shop.LINE, left:left + width] = line
+    return pixels
+
+
+@starts
+@systems
+def test_every_seller_in_plain_view_is_read(system, start):
+    assert [read(boxed(name), system, start, n).seller for n, name in enumerate(PLAIN_SELLERS)] == list(PLAIN_SELLERS)
+
+
+@starts
+@systems
+@pytest.mark.parametrize("seller, column", [("Tobble9", 46), ("Sunnyvale", 56)])
+@pytest.mark.parametrize("shade", [50, 52])
+def test_a_dark_strip_does_not_make_another_name_of_a_seller(system, start, seller, column, shade):
+    """A strip one pixel high, as dark as the box's blue but grey, over the upper part of an l leaves the shape of an i: "Tobbie9", "Sunnyvaie"."""
+    pixels = boxed(seller)
+    top, left = AT[1] + player_shop.SELLER[0], AT[0] + player_shop.SELLER[1]
+    pixels[top + 1, left + column:left + column + 10] = shade
+    assert read(pixels).seller is None and read(pixels, system, start).seller is None
+
+
 def test_a_misread_picture_that_the_share_sends_again_never_enters_the_market_analyzer(share, letters, monkeypatch):
     """Criterion 9, by the way a share goes: pictures at double size posted to it, read by an engine, and passed to the plugin as the host
     does. In the player's own shop, a price shown wrong in one picture, which the page then sends twice more, must end no visit and be kept nowhere."""
