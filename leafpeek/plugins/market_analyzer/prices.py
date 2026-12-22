@@ -129,6 +129,15 @@ def brief(n: float) -> str:
     return money(n) if math.floor(n + 0.5) < 100_000 else short_price(n)
 
 
+def value_words(each: float, market: float | None, bundled: bool) -> tuple[str, ...]:
+    """What to say of a row's recorded value and its market value (None when not known) on the game, the fullest first: both, then the
+    market value alone, since the row itself shows its price. `bundled` says that both are for one item of a row that sells several."""
+    recorded = f"{brief(each)}{' each' * bundled}"
+    if market is None:
+        return (f"{recorded}, market ?",)
+    return f"{recorded}, market {brief(market)}", f"market {brief(market)}{' each' * bundled}"
+
+
 def own_price(last: OwnLast) -> str:
     """The last own price in figures: "1,050", or the lowest and the highest, "900-1,200"."""
     low, high = money(last.low), money(last.high)
