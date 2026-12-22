@@ -74,7 +74,8 @@ The plugin goes on after the error: `Plugin.drawing` catches it and shows it on 
 - They are written in order, because a visit's sales come from the same shop's visit before it.
 - After a refusal (`sqlite3.OperationalError`), nothing is tried for 10 seconds (`WRITE_EVERY`). Each try can take 5 seconds, and the host
   ends a plugin that reads nothing for 10.
-- When the plugin ends, everything waiting is tried once more, up to the first refusal. The log says how many visits were not kept.
+- When the plugin ends, everything waiting is tried once more, up to the first refusal. The log says how many visits were not kept. The host
+  gives a plugin 2 seconds to end (`PATIENCE`, `host/plugins.py:63`), so a lock is then waited for 1 second instead of 5.
 
 **On the panel.** While visits wait, a red row says how many, and why. The error itself still shows for one drawing and goes to the log.
 

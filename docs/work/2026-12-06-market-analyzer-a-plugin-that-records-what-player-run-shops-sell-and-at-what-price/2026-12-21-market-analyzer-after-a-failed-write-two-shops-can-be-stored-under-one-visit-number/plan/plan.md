@@ -4,9 +4,9 @@
    spec's criteria 1 to 9. The locked database is a real file with a second connection, with SQLite's wait set to nothing so that the tests
    are quick. Done when they fail for the reasons the spec gives; those that name what must stay may pass.
 2. **`leafpeek/plugins/market_analyzer/store.py`**: `write` runs inside a small context manager that puts the visit's number back when an
-   error leaves it. One line of `write` changes. Done when criteria 1 to 4 pass.
+   error leaves it. One line of `write` changes. A new method, `hurry`, shortens the wait for a lock before the plugin's last writes. Done when criteria 1 to 4 pass.
 3. **`leafpeek/plugins/market_analyzer/main.py`**: the list of waiting visits, the 10 seconds after a refusal, the panel's row, and the last
-   try in `close`. Done when criteria 5 to 9 pass.
+   try in `close`, after `Store.hurry`. Done when criteria 5 to 9 pass.
 4. Try merging with `identical-pages` and `row-values` using `git merge-tree`, which changes no branch. Done when neither has a new conflict.
 
 ## Documentation Sync
