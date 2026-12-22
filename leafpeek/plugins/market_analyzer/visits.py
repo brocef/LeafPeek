@@ -15,7 +15,11 @@ are covered; what a row taken out explains as well is never counted as a sale (`
 A row of the own shop is known through its counts (`Stack`): its stock is believed only to fall, so a count no higher than the row's
 newest one is the same row, sold from, and a part lists the row once, at the count it had first. Where the belief is wrong, because
 the player added to a stack of an open shop, the row is listed once too often and a sale may be missed; none is counted too many,
-since a part counts no sale of an item of which it holds more rows than any one picture showed (`Rows.unsure`)."""
+since a part counts no sale of an item of which it holds more rows than any one picture showed (`Rows.unsure`).
+
+The rows of another player's shop are counted as often as the most they were seen in one picture (`Visit.rows`), so equal rows on different
+parts of its list count once, and sales are worked out from that. Beside it, the visit's pages say how many more rows the shop lists, where
+they prove it (`Visit.more`, `pages`)."""
 
 from __future__ import annotations
 
@@ -303,6 +307,7 @@ class Visits:
                 self.open = self.ended.pop((seller, server), None)
                 if self.open is not None:
                     self.open.written = float("-inf")  # written again at once, as open
+                    self.open.pages.reopened()
                 else:
                     self.open = Visit(seller, value.get("title") or "", server, context.get("channel"), context.get("map"), now, now)
             visit = self.open
@@ -315,6 +320,7 @@ class Visits:
             if not self.parted(visit):
                 rows = read
                 visit.add(rows)
+                visit.pages.take(now, value.get("scroll_position"), picture)
                 visit.match(twice)
             else:
                 visit.parted = True  # from now on only rows read alike in two pictures in a row are kept, those gathered before too

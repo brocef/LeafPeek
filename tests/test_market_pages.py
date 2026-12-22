@@ -5,16 +5,17 @@ A page is written as letters, one for each kind of row; a small letter is a sold
 
 from __future__ import annotations
 
+import random
 import sqlite3
 from collections import Counter
 
 import pytest
-from test_market_analyzer import NOW, folder_state
+from test_market_analyzer import NOW, Game, Messages, folder_state
 
 from leafpeek.plugins.market_analyzer import prices
 from leafpeek.plugins.market_analyzer.pages import MOST_STEPS, Pages, against, even
 from leafpeek.plugins.market_analyzer.store import SCHEMA, Store
-from leafpeek.plugins.market_analyzer.visits import Row, Visit
+from leafpeek.plugins.market_analyzer.visits import GONE, Row, Visit, Visits
 
 RECORDED = {0: "aabcbc", 62: "BCBCBc", 124: "BCBCBC", 186: "BCBCBC"}  # the shop recorded on 2026-12-21
 WAY = (0, 62, 124, 186, 124, 62, 0, 62)  # how its visitor went through it
@@ -253,12 +254,12 @@ def test_a_visit_written_again_replaces_what_its_pages_said():
 
 def test_rows_that_differ_only_in_their_id_or_category_keep_their_own_numbers():
     store = Store(":memory:")
-    known, unknown = Row("Leaf", 7, "Etc", 100, 1, 1, False), Row("Leaf", None, "", 100, 1, 1, False)
-    one = Visit("Seller A", "t", None, None, None, NOW, NOW, Counter({known: 1, unknown: 1}))
-    one.pages = Pages()
-    one.pages.more = lambda rows: {known: 2, unknown: 1}
+    more = {Row("Leaf", item_id, category, 100, 1, 1, False): n for n, (item_id, category) in enumerate(((7, "Etc"), (None, "Etc"), (None, "")), 1)}
+    one = Visit("Seller A", "t", None, None, None, NOW, NOW, Counter(dict.fromkeys(more, 1)))
+    one.pages.more = lambda rows: more
     store.write(one, True, [], {})
-    assert {r["id"]: r["listed"] for r in store.listings("Leaf")} == {7: 3, None: 2} and store.counts() == (1, 5)
+    assert {(r["id"], r["category"]): r["listed"] for r in store.listings("Leaf")} == {(7, "Etc"): 2, (None, "Etc"): 3, (None, ""): 4}
+    assert store.counts() == (1, 9)
 
 
 def older(path):
@@ -317,3 +318,234 @@ def test_the_player_s_own_shop_has_no_pages():
     mine = recorded_visit()
     mine.parted = True  # cut into parts while open, once the character's name is known
     assert recorded_visit().more and mine.more == {}
+
+
+# A visit, picture by picture
+
+
+def raw(letter, count=None):
+    """A row as the player-shop reader gives it."""
+    found = kind(letter)
+    return found and {"name": found.name, "id": None, "category": "Etc", "count": found.count if count is None else count, "per_bundle": 1,
+                      "price": found.price, "sold": found.sold}
+
+
+def shop(place, rows, seller="Seller A"):
+    """A `player_shop` value. `rows` are letters, or rows as `raw` gives them."""
+    return {"title": "Made-up wares", "seller": seller, "rows": [raw(r) if isinstance(r, str) else r for r in rows], "scroll_position": place}
+
+
+def seen(*pictures, visits=None, start=0.0, context={}):
+    """The open visit after these pictures, half a second apart, each (thumb's place, letters)."""
+    visits = visits or Visits()
+    for n, (place, rows) in enumerate(pictures):
+        visits.see(shop(place, rows), context, start + n / 2)
+    return visits.open
+
+
+def paged(way, at, times=2):
+    return seen(*[(place, at[place]) for place in way for _ in range(times)])
+
+
+def rows_listed(one):
+    """How many rows the shop is said to list, and of those how many of each letter; a small letter is a sold row."""
+    found = Counter(one.rows)
+    found.update(one.more)
+    return sum(found.values()), {r.name[-1].lower() if r.sold else r.name[-1]: n for r, n in found.items() if n}
+
+
+def as_today(one):
+    return one.more == {}
+
+
+THREE = {0: "ABCDEF", 93: "ABCDEF", 186: "ABCDEF"}
+
+
+def test_the_recorded_shop_lists_24_rows():
+    assert rows_listed(paged(WAY, RECORDED)) == (24, {"a": 2, "B": 9, "b": 2, "C": 8, "c": 3})
+    assert rows_listed(paged((0, 62, 124, 186), RECORDED))[0] == 24
+    assert paged(WAY, RECORDED).rows == gathered(*TODAY)  # what sales are worked out from is not touched
+
+
+def test_the_recorded_shop_without_its_proof_is_counted_as_today():
+    up = paged((186, 124, 62, 0), RECORDED)  # the sold rows are seen last, which a sale would explain
+    assert as_today(up) and sum(up.rows.values()) == 12
+    in_stock = paged(WAY, {**RECORDED, 0: "AABCBC"})
+    assert as_today(in_stock)
+    back = paged(WAY + (0,), RECORDED).pages
+    assert back.apart()
+    restocked = [(place, RECORDED[place]) for place in WAY + (0,) for _ in range(2)] + [(0, "aaBcbc")] * 2
+    assert as_today(seen(*restocked))
+
+
+def test_the_same_page_shown_three_times_lists_every_row_three_times():
+    assert rows_listed(paged((0, 93, 186), THREE)) == (18, dict.fromkeys("ABCDEF", 3))
+    assert rows_listed(paged((0, 93, 186, 93, 0), THREE)) == (18, dict.fromkeys("ABCDEF", 3))
+    down = [(place, "ABCDEF") for place in (0, 0, 93, 93, 186, 186)]
+    assert rows_listed(seen(*down[:2], (None, "ABCDEF"), (None, "ABCDEF"), *down[4:]))[0] == 12  # its thumb unread: two parts are still proved
+    assert as_today(seen(*down[:3], *down[4:]))  # its thumb read, but in one picture only
+
+
+def test_rows_sold_while_the_shop_is_open_are_still_the_same_rows():
+    sold_once = [(0, "aBCDEF")] * 2
+    after = seen(*[(place, "ABCDEF") for place in (0, 0, 93, 93, 186, 186, 93, 93, 0, 0)], *sold_once)
+    assert rows_listed(after) == (18, {"A": 2, "a": 1, **dict.fromkeys("BCDEF", 3)})
+    all_three = seen(*[(place, rows) for rows in ("ABCDEF", "aBCDEF") for place in (0, 93, 186) for _ in range(2)])
+    assert rows_listed(all_three) == (18, {"a": 3, **dict.fromkeys("BCDEF", 3)})
+
+
+def test_a_last_page_with_few_rows_adds_only_those():
+    assert rows_listed(paged((0, 93, 186), {0: "ABCDEF", 93: "ABCDEF", 186: "AB"})) == (14, {"A": 3, "B": 3, **dict.fromkeys("CDEF", 2)})
+
+
+def test_a_thumb_ahead_of_its_rows_adds_nothing():
+    at = {0: "ABCDEF", 93: "GHIJKA", 186: "BLMNOP"}
+    assert rows_listed(paged((0, 93, 186), at))[0] == 18
+    assert as_today(seen((0, at[0]), (0, at[0]), (93, at[0]), (186, at[186]), (186, at[186])))
+
+
+@pytest.mark.parametrize("step", [1, 2, 3, 4, 5])
+def test_a_list_moved_by_fewer_rows_than_a_page_is_counted_as_today(step):
+    """Its pages share rows. It repeats, so that no page alone shows that; the thumb's steps are as even as for whole pages."""
+    for repeat in range(1, 7):
+        rows = ("ABCDEF"[:repeat] * 24)[:6 + 3 * step]
+        for sold in (None, 0, step, 5):
+            kept = "".join(r.lower() if n == sold else r for n, r in enumerate(rows))
+            at = {62 * k: kept[k * step:k * step + 6] for k in range(4)}
+            assert as_today(paged((0, 62, 124, 186), at)), (repeat, sold)
+            if sold is not None:  # restocked between two pages: one pair of pages speaks against every scroll, and one is not enough
+                again = {**{62 * k: rows[k * step:k * step + 6] for k in range(4)}, 0: kept[:6]}
+                assert as_today(paged((0, 62, 124, 186), again)), (repeat, sold)
+
+
+def test_one_item_on_every_place_is_counted_as_today():
+    assert as_today(paged((0, 93, 186), dict.fromkeys((0, 93, 186), "AAAAAA")))
+
+
+def test_a_list_not_seen_whole_is_counted_as_today():
+    assert as_today(paged((0, 93), THREE)) and as_today(paged((0, 62, 186), {0: "ABCDEF", 62: "ABCDEF", 186: "ABCDEF"}))
+
+
+def test_a_page_added_while_the_shop_is_open_ends_the_counting_by_pages():
+    before = [(place, "ABCDEF") for place in (0, 0, 93, 93, 186, 186)]
+    after = [(place, "ABCDEF") for place in (124, 124, 62, 62, 0, 0, 62, 62, 124, 124, 186, 186)]
+    assert not as_today(seen(*before)) and as_today(seen(*before, *after))
+
+
+def test_the_player_s_own_shop_is_recorded_as_before():
+    def parts(places):
+        visits, out = Visits(parted=lambda _: True), []
+        for n, (place, rows) in enumerate((place, RECORDED[place]) for place in WAY for _ in range(3)):
+            value = {**shop(place if places else None, rows), "first_row_visible": place == 0}
+            out += [(v.started, v.seen, ended, dict(v.rows), v.more) for v, ended in visits.see(value, {}, n / 2)]
+        return out + [(dict(visits.open.rows), visits.open.more)]
+    assert parts(True) == parts(False)
+
+
+def test_a_shop_whose_character_s_name_is_read_late_loses_its_pages_when_it_proves_the_player_s_own():
+    visits = Visits()
+    assert not as_today(seen(*[(place, "ABCDEF") for place in (0, 0, 93, 93, 186, 186)], visits=visits))
+    assert as_today(seen((186, "ABCDEF"), visits=visits, start=3.0, context={"character": "Seller A"}))
+
+
+def test_a_shop_closed_and_opened_again_does_not_use_the_pages_from_before():
+    visits = Visits()
+    first = seen(*[(place, "ABCDEF") for place in (0, 0, 93, 93)], visits=visits)
+    visits.see(None, {}, 2.0 + GONE)
+    assert visits.open is None
+    again = seen((186, "ABCDEF"), (186, "ABCDEF"), visits=visits, start=10.0)
+    assert again is first and as_today(again)
+    assert rows_listed(seen(*[(place, "ABCDEF") for place in (93, 93, 0, 0)], visits=visits, start=11.0))[0] == 18
+
+
+def test_a_picture_sent_again_takes_no_page(monkeypatch):
+    host = Messages(monkeypatch)
+    first = host.game.now
+    for _ in range(3):
+        message = host.message(None, new_picture_time=first)
+        message["values"]["player_shop"] = {"value": shop(0, "ABCDEF"), "read_at": host.game.now, "visible": True}
+        host.send(message, 1.0)
+    assert host.game.analyzer.visits.open.pages.read == {0} and host.game.analyzer.visits.open.pages.held == {}
+
+
+# Made-up visits
+
+
+def made_up_list(rng, step):
+    """Rows of [letter, stock], 0 for a sold one, that repeat every 1 to 6 rows; moved by fewer rows than a page, it ends with a full one."""
+    length, repeat = rng.randint(7, 40), rng.randint(1, 6)
+    if step < 6:
+        length = 6 + step * max(1, (length - 6) // step)
+    stocks = rng.choice([[1], [1, 1, 2, 5, 20]])
+    rows = [["ABCDEF"[n % repeat], 0 if rng.random() < 0.15 else rng.choice(stocks)] for n in range(length)]
+    for row in rows[:6]:  # a few others on the first page, as in the recorded shop
+        if rng.random() < 0.3:
+            row[0] = rng.choice("ABCDEFG")
+    return rows
+
+
+def look_through(rng, rows, step, sales):
+    """The pictures of one look through a shop, each (thumb's place, rows): down, up or both, some pages alone or jumped over, some rows and
+    places not read, and some rows sold meanwhile."""
+    last = (len(rows) + 5) // 6 - 1 if step == 6 else (len(rows) - 6) // step
+    down = list(range(last + 1))
+    way = rng.choice([down, down, down + down[-2::-1], down[::-1], down[:rng.randint(1, last + 1)], [0, last],
+                      [page for page in down if page in (0, last) or rng.random() < 0.6]])
+    pictures = []
+    for page in way:
+        for _ in range(rng.choice([1, 2, 3, 5])):
+            live = [row for row in rows if row[1]]
+            if live and rng.random() < sales:
+                row = rng.choice(live)
+                row[1] -= rng.randint(1, row[1])
+            shown = [None if rng.random() < 0.02 else raw(letter if stock else letter.lower(), stock) for letter, stock in rows[page * step:page * step + 6]]
+            pictures.append((None if rng.random() < 0.05 else round(186 * page / last), shown))
+    return pictures
+
+
+def test_made_up_visits_never_list_more_of_an_item_than_there_was():
+    rng, counted = random.Random(1), 0
+    for n in range(2000):
+        step = rng.choice([6, 6, 1, 2, 3, 4, 5])
+        rows = made_up_list(rng, step)
+        there = Counter(letter for letter, _ in rows)
+        one = seen(*look_through(rng, rows, step, rng.choice([0, 0.05])))
+        today, listed = Counter(), Counter()
+        for row, times in one.rows.items():
+            today[row.name[-1]] += times
+            listed[row.name[-1]] += times + one.more.get(row, 0)
+        assert all(listed[x] <= max(there[x], today[x]) for x in listed), (n, step, rows)
+        counted += bool(one.more)
+    assert counted > 50  # or nothing was tried
+
+
+def test_sales_and_all_they_rest_on_are_the_same_with_the_pages_as_without():
+    """Criterion 20: two visits to each made-up shop, through the analyzer and its store. Without the thumb's places no page is taken, which
+    is how every shop was recorded before the pages were counted."""
+    counted = sales = 0
+    for n in range(400):
+        rng = random.Random(n)
+        step = rng.choice([6, 6, 6, 1, 2, 3])
+        rows, during, between = made_up_list(rng, step), rng.choice([0, 0.05]), rng.randint(0, 4)
+        pictures = look_through(rng, rows, step, during)
+        if rng.random() < 0.3:  # closed and opened again within a minute
+            pictures += [None] + look_through(rng, rows, step, during)
+        for _ in range(between):
+            live = [row for row in rows if row[1]]
+            if live:
+                live[0][1] = 0
+        pictures += [None, None] + look_through(rng, rows, step, during) + [None]
+        stores = []
+        for places in (True, False):
+            game = Game(now=NOW)
+            for k, picture in enumerate(pictures):
+                if picture is None:
+                    game.show(None, GONE + 1)
+                    game.show(None, 100 if pictures[k - 1] is None else 1)
+                else:
+                    game.show(shop(picture[0] if places else None, picture[1]))
+            stores.append(game.store)
+        assert tables(stores[0]._db) == tables(stores[1]._db), n
+        counted += stores[0].counts() != stores[1].counts()
+        sales += stores[0]._db.execute("select count(*) from sales").fetchone()[0]
+    assert counted > 50 and sales > 100  # or nothing was tried
