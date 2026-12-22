@@ -59,7 +59,7 @@ The plugin goes on after the error: `Plugin.drawing` catches it and shows it on 
 ## Non-goals
 
 - Changing or repairing stored data.
-- The 5 seconds SQLite waits for a locked database, during which the plugin draws nothing.
+- The 5 seconds SQLite waits for a locked database at the first refusal, during which the plugin draws nothing.
 - Keeping waiting visits when the plugin itself ends while the database still refuses them.
 - An error that is not the database's refusal, such as a number too large to store. That visit is dropped, as today, so that it does not
   hold up every later one.
@@ -72,10 +72,15 @@ The plugin goes on after the error: `Plugin.drawing` catches it and shows it on 
 
 - A visit leaves the list once it is written. A visit already in the list and handed over again takes its new place at the end.
 - They are written in order, because a visit's sales come from the same shop's visit before it.
-- After a refusal (`sqlite3.OperationalError`), nothing is tried for 10 seconds (`WRITE_EVERY`). Each try can take 5 seconds, and the host
-  ends a plugin that reads nothing for 10.
-- When the plugin ends, everything waiting is tried once more, up to the first refusal. The log says how many visits were not kept. The host
-  gives a plugin 2 seconds to end (`PATIENCE`, `host/plugins.py:63`), so a lock is then waited for 1 second instead of 5.
+- After a refusal (`sqlite3.OperationalError`), nothing is tried for 10 seconds (`WRITE_EVERY`).
+- What waits is tried again at the next drawing after that, whatever the picture shows: also while the same picture stands still, or a
+  browser sends its last one again.
+- Each try after a refusal waits for a lock 1 second at most (`Store.hurry`), since the plugin draws nothing meanwhile. Python's usual 5
+  seconds hold again once a try has written what waited.
+- An error that is not a refusal drops that visit only. The rest are written first, then the error is raised, so that it is shown.
+- When the plugin ends, everything waiting is tried once more, up to the first refusal. The log says how many visits were not kept: those
+  still waiting, and those dropped during the run. The host gives a plugin 2 seconds to end (`PATIENCE`, `host/plugins.py:63`), so a lock
+  is then waited for 1 second at most too.
 
 **On the panel.** While visits wait, a red row says how many, and why. The error itself still shows for one drawing and goes to the log.
 
@@ -98,15 +103,20 @@ Both databases in the owner's data folder were read, without changing them: 130 
 4. A visit that had a number keeps it through a failed write, and its earlier rows stay. Written again, it and another shop each have their own.
 5. A shop that ended while the database was locked is stored once the database is free, as finished, without opening the shop again.
 6. Such a shop's next visit counts only the sales since it, not those already recorded.
-7. After a refusal no write is tried for 10 seconds, and the panel has a red row with how many visits wait. The row goes once they are kept.
+7. After a refusal no write is tried for 10 seconds, and the panel has a red row with how many visits wait. The row goes once they are kept,
+   also while the picture stands still.
 8. When the plugin ends, waiting visits are written. If the database still refuses, its file is closed and the log says how many were not kept.
-9. An error that is not a refusal holds up no later visit.
+9. An error that is not a refusal holds up no later visit, and loses none when the plugin ends. The log counts the visit it dropped.
+10. After a refusal each try waits for a lock 1 second at most, and 5 seconds again once what waited is written.
+11. A visit rejoined while it waits stays one visit, and the parts of the own shop are kept in order with their sales, as with no lock.
 
 ## Risks
 
 - **Two waiting branches change the same files.** `identical-pages` changes `write`, and `row-values` changes `main.py`. The change to
   `write` is therefore one line, and both merges are tried.
-- **Memory.** The list grows while a database refuses for hours. A visit is small.
+- **Stops of the drawing.** While the database stays locked and visits wait, the drawing stops for about 1 second every 10, also with no
+  shop open. Before this item it did not stop then, because the visit was lost.
+- **Memory.** The list has no limit and grows while a database refuses for hours, by one small entry a visit. This is accepted.
 
 ## QA plan
 
