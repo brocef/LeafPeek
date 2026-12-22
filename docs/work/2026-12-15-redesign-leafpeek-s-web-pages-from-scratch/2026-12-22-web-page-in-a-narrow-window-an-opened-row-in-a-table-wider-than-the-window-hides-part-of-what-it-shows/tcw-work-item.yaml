@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+title: 'Web page: in a narrow window, an opened row in a table wider than the window
+  hides part of what it shows'
+stage: request
+priority: low
+parent: leafpeek.work/2026-12-15-redesign-leafpeek-s-web-pages-from-scratch
