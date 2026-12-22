@@ -1,6 +1,6 @@
 new: []
 changed:
-  - plugins/market-analyzer
+  - leafpeek.capabilities/plugins/market-analyzer
 removed: []
 taxonomy:
   new: []
