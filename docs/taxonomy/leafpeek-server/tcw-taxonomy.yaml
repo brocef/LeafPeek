@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+name: LeafPeek server
+kind: Vocabulary
+relatesTo:
+- leafpeek.taxonomy/web-library
+- leafpeek.taxonomy/host-process

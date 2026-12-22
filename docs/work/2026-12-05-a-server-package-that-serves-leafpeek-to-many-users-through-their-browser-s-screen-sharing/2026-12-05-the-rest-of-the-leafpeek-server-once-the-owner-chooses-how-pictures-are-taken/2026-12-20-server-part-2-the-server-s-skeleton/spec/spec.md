@@ -46,7 +46,7 @@ New terms: `leafpeek-server` and `account`. The term `operator` and the capabili
 
 ```
 server/
-  package.json  tsconfig.json  next.config.mjs  vitest.config.ts  playwright.config.ts
+  package.json  tsconfig.json  next.config.mjs  vitest.config.ts
   instrumentation.ts       # Next.js runs it at its start: the checks of section 3
   app/                     # Next.js: the pages and routes of section 5
   session/                 # the session program: main.ts, sockets.ts
@@ -182,6 +182,7 @@ library's documents describe the prefix and not this use of `useSecureCookies` [
 | Planting a cookie from a neighbouring subdomain | the `__Host-` names, **and our own reading of the `Cookie` header**. The library strips the byte `A0` from a name and a browser does not, so a planted `<A0>__Host-leafpeek.session_token` signed a visitor in to the attacker's account (tried, Chromium 159). One function gives the library only the cookies whose name begins with `__Host-leafpeek.` after ordinary spaces, and none whose name comes twice. The session program reads its cookie through the same function |
 | Reading the cookie from a script | `HttpOnly` |
 | A forged or stolen token | the cookie is signed with `LEAFPEEK_SECRET`; a token read from a copy of the database is useless without it |
+| Filling the log, partly with words of one's own, or holding connections for ever | Next.js wrote up to 1.9 KB for each request that names a "server action" (in the header `Next-Action` or in a `multipart/form-data` form), for `TRACE`, and for an address that is none; and it never answered nor ended a request for a WebSocket at an unknown address. `server/app/only-ours.ts` comes before Next.js: such requests get 404 and no line, and such connections are ended (tried) |
 | A forged `Host` or `X-Forwarded-Host` | the server builds addresses only from `LEAFPEEK_ADDRESS` (tried) |
 | Showing the site inside another | `frame-ancestors 'none'` |
 
@@ -231,17 +232,20 @@ it (source [5]). The signed `state` cookie and the client secret remain. An atta
   one ends as a new session. Whoever finishes it is signed in to that Discord account and could begin again a second later, so refusing it would
   protect nothing. The page says beside the button: "This ends every sign-in of this account that is open now."
 - After signing out, pressing "Sign in" returns with the same Discord account, with no question: `prompt=none` makes Discord skip its page for a
-  player who has allowed the application before [18]. To use another account, a player changes it at Discord first.
+  player who has allowed the application before [18] (documented, not yet seen: see below). To use another account, a player changes it at Discord first.
 
 **Discord's page: `prompt=none` stays**, which is what the library sends by itself.
 
 - **What Discord documents** [18]: `prompt` "controls how the authorization flow handles existing authorizations". For a player who has allowed the
   application, `none` skips the page and `consent` asks again.
 - **What it does not say**: what `none` does for a player who has never allowed it, and which word comes back when a player cancels.
-- `consent` is the only other documented value, and would ask every player at every sign-in. So `none` is kept, and a person checks it with a real Discord
-  application before the sign-in is built (plan, "Before building").
-- **If a new player does not get Discord's page**, the change is one line in `server/shared/sign-in.ts`: `prompt: "consent"` in the Discord provider's
-  settings (tried: the library then sends it). Criterion 5 names the value, so it changes with it.
+- **What the real Discord did** (the owner, 2026-12-22, with a link and no server of ours): the first time it showed its page, which asked only for the
+  username, avatar and banner. Cancel came back with `error=access_denied`, and with `error_description`, `state` and `iss`. So `none` stays, and so does
+  the word for Cancel.
+- **Not proven: that Discord skips its page the next time.** It asked again the second time, probably because nobody had exchanged the code of the first. The
+  QA plan's first scenario checks it with the real server.
+- `consent` is the only other documented value, and would ask every player at every sign-in. It is one line in `server/shared/sign-in.ts`, and criterion 5
+  names the value.
 
 **A sign-in that takes too long makes no session.** The library's requests to Discord have no time limit, so ours is 15 seconds for the whole
 callback. One moment decides, in the hook before a new session:
@@ -283,7 +287,7 @@ takes that word for its own request only. If a later version stops handing it ov
 - The `POST` routes send the player back to the page they came from, with the sentence. `/session/renew` and `/health` answer 503.
 - A page that is already open stays as it is. Its WebSocket is closed with 1013, and it connects again when it can.
 
-**The page's script** opens the WebSocket. On code 4401 it goes to `/sign-in`, so a second tab is signed out too. On any other end it tries again,
+**The page's script** renews the session and opens the WebSocket. On code 4401 it goes to `/sign-in`, so a second tab is signed out too. On any other end it tries again,
 after 1 second, then 2, and so on up to 30. A refused opening gives a page no reason, so before each new try it asks `/session/renew`, and goes to
 `/sign-in` on 401.
 
@@ -511,7 +515,8 @@ So two things of GitHub's own are turned on, and nothing is built:
 
 ### 11. Development and tests
 
-**For a developer**, `npm run dev -w @leafpeek/server` migrates a local Postgres and starts both programs on `http://localhost:3000` and 3001. This
+**For a developer**, `npm run dev -w @leafpeek/server` migrates a local Postgres and starts both programs on `http://localhost:3000` and 3001. Its settings come
+from the environment, or from `server/.env`, and the database is `postgres://localhost/leafpeek` unless one is named. This
 works in Chrome, which accepts `Secure` cookies on `http://localhost` and sends them to both ports (tried). Other browsers were not tried for
 development; in use the address is always `https`, where the names work in every current browser.
 
@@ -520,13 +525,15 @@ development; in use the address is always `https`, where the names work in every
 | Command | Runs | Needs | When |
 |---|---|---|---|
 | `npm test` (root) | the server's plain tests and its type check, with the other workspaces | Node only | always |
-| `npm run test:server` (root) | the server's build, then the database and browser tests | Postgres 17 or newer (or Docker), Chrome, `openssl` | after a change under `server/`, or to its packages |
+| `npm run test:server` (root) | the server's build, then the database and browser tests | Postgres 17 or newer (or Docker), Playwright's own Chromium, `openssl` | after a change under `server/`, or to its packages |
 | `npm run test:container -w @leafpeek/server` | the image, Compose and the proxy | Docker | after a change to the container's files or images, and before a release |
 
 - `test:server` starts one Postgres for the whole run, and each test file gets a database of its own, so files run side by side. With neither
   Postgres nor Docker it fails and says what to install: a skipped security test would look like a passed one.
 - **The browser tests run at an `https` address.** A small stand-in for Caddy, made of Node's own `https`, sits in front of both programs with a
-  certificate made for the run. Tried: Chrome signs in through it.
+  certificate made for the run. The browser is Playwright's own Chromium, without a window, and never the person's Chrome. In it `play.example`, a
+  neighbouring host and `discord.com` lead to that stand-in, which plays the made-up Discord's page too, and every other name leads nowhere.
+- They run in Vitest, as the database tests do, and share their helpers. `@playwright/test` only drives the browser.
 
 ## New packages and images, for the owner's review
 
@@ -540,7 +547,7 @@ packages that come with it, on any system. Nothing is merged before the owner ag
 | `ws` | 8.23.4 | MIT | the server's side of a WebSocket, which Node lacks | 0 | none |
 | `next` | 16.5.3 | MIT | serves the pages; already here as 16.5.2, only for the check | 65, all here already; 44 are for one system each | none |
 | `react`, `react-dom` | 19.3.1 | MIT | draw the pages; already here | 1 (`scheduler`), here already | none |
-| `@playwright/test` (tests only) | 1.66.1 | Apache-2.0 | tests in a real browser; it uses the Chrome already installed | 2 (Apache-2.0), new | none |
+| `@playwright/test` (tests only) | 1.66.1 | Apache-2.0 | tests in a real browser, which `npx playwright install chromium` fetches once; it is in no package | 2 (Apache-2.0), new | none |
 | `@types/pg` (tests only) | 8.23.1 | MIT | lets the type check see `pg` | nothing new | none |
 | `@types/ws` (tests only) | 8.18.2 | MIT | lets the type check see `ws` | nothing new | none |
 | image `node` | 24.24.0-trixie-slim | MIT (Node); Debian's own | runs both programs | 135 Debian packages, and npm with its parts | does not apply |
@@ -579,18 +586,18 @@ criterion. No test waits for a fixed time.
 **The workspace**
 
 1. [plain; parent 8] `npm test` at the root runs the server's plain tests and type check with the other workspaces, and passes on a computer where neither
-   Postgres nor Docker nor Chrome can be found. `web/next-check` is gone, no file outside `docs/work/` names it, and `npm run check:next` builds the
+   Postgres nor Docker nor a browser can be found. `web/next-check` is gone, no file outside `docs/work/` names it, and `npm run check:next` builds the
    server. `tests/test_web_library.py` and `tests/test_built_app.py` pass.
 2. [plain] Only `server/shared/sign-in.ts` imports `better-auth`, and nothing in `server/session/` imports `next` (a test reads the sources).
 
 **Signing in and out**
 
-3. [browser; parent 9] In Chrome, at an `https` address: the button leads to Discord's address; after the made-up Discord's answer the page shows the
-   name; a second tab shows it too; "Sign out" in the first takes the second to `/sign-in` within 5 seconds without a reload. Chrome can reach no address
-   but `localhost` during the test.
+3. [browser; parent 9] In Chromium, at an `https` address: the button leads to Discord's address; after the made-up Discord's answer the page shows the
+   name; a second tab shows it too; "Sign out" in the first takes the second to `/sign-in` within 5 seconds without a reload. The browser can reach no address
+   but the test's own during the test.
 4. [database] With `LEAFPEEK_ADDRESS=https://play.example`, the start sets exactly one cookie, `__Host-leafpeek.state`, and the callback sets
    `__Host-leafpeek.session_token`; every cookie in every answer of every route begins with `__Host-leafpeek.`, has `Path=/`, `HttpOnly`, `Secure` and
-   `SameSite=Lax`, and has no `Domain`. In criterion 3, Chrome's own list of cookies holds the same name.
+   `SameSite=Lax`, and has no `Domain`. In criterion 3, the browser's own list of cookies holds the same name.
 5. [database; parent 12] The address the browser is sent to has `scope=identify` and nothing more, also when the request's body and query ask for `email`
    or carry another return address. It has `prompt=none`.
 6. [database] After a sign-in, a search of every column of every table finds the Discord id, the name and the picture's address, and finds none of: the
@@ -682,7 +689,7 @@ criterion. No test waits for a fixed time.
 **By a person**
 
 36. The owner signs in with the real Discord (QA plan, scenario 1). No test can show that Discord's own page asks for nothing but the name and picture.
-    Before step 6 of the plan, a real Discord application has shown what a new player sees with `prompt=none`, and the answer is written in section 5.
+    A real Discord application has shown what a new player sees with `prompt=none` (2026-12-22, section 5). What a player sees the second time is left to scenario 1.
 37. The owner agrees to the table of packages and images before the merge.
 
 ## Risks
@@ -717,8 +724,8 @@ Changes to the parent's design, each the smallest that works:
 6. **Sign out everywhere** has a button here, since the parent's criterion 11 needs it.
 7. **The picture's address is stored** as the parent says, though no page of part 2 shows it.
 
-Not known: whether Discord shows its page to a player who has never allowed the application when `prompt=none` is sent. Its documents speak only of
-players who have [18]. The check by hand in the plan's "Before building" answers it before any sign-in code is written.
+Not known: whether Discord skips its page for a player who has allowed the application before (section 5). The QA plan's first scenario checks it. If it does
+not, signing in still works, with one more press at each sign-in.
 
 ## Choices for the owner
 
@@ -740,6 +747,8 @@ For the project owner. Scenario 1 needs a Discord account and an application mad
    `server/.env` with the domain `localhost`, start the server as `server/README.md` says, open `https://localhost/` and accept the
    browser's warning. Press "Sign in with Discord". Expected: Discord shows its page, which does not ask for your e-mail
    address, your servers or anything else beyond who you are. Afterwards the page says "Signed in as" and your Discord name.
+   **Then press "Sign out" and "Sign in with Discord" again.** Expected: you are signed in again, and Discord does not show its page. If it does show it,
+   say so: signing in still works, but the server's documents then need a correction.
 2. **Sign out** (new). Open the page in a second tab and press "Sign out" in the first. Expected: both tabs show the sign-in page within 5 seconds.
 3. **Sign out everywhere** (new). Sign in from Chrome and from a private window. Press "Sign out everywhere" in one. Expected: both are signed out.
 4. **Cancel at Discord** (new). Remove the application in Discord's settings under "Authorized Apps", press "Sign in with Discord", and press Cancel.

@@ -24,9 +24,11 @@ a player who has never allowed the application get Discord's page when `prompt=n
 4. Press Cancel. The browser goes to an address on `localhost` that does not open. Write down the word after `error=` in it.
 5. Open the address of step 2 again and allow it. Then open it once more. Expected: Discord's page does not come again.
 
-The browser's address then holds a `code`; it is not written down or sent to anybody. The answers go into the spec's section 5. If step 3 shows no page of
-Discord's, `prompt: "consent"` is added to the Discord provider's settings in step 6, and C5 and the spec's section 5 change with it. If step 4 shows a word
-other than `access_denied`, C8 takes that word. Steps 1 to 5 of this plan do not wait for this check.
+The browser's address then holds a `code`; it is not written down or sent to anybody.
+
+**Made by the owner on 2026-12-22.** Step 3: Discord showed its page, asking only for the username, avatar and banner. Step 4: `access_denied`, with
+`error_description`, `state` and `iss` beside it. So `prompt=none` and the word for Cancel stand. Step 5: Discord asked again, probably because the code of the
+first time was never exchanged. That is not proven, so the QA plan's first scenario signs in twice.
 
 ## Which tests need what
 
@@ -34,10 +36,10 @@ other than `access_denied`, C8 takes that word. Steps 1 to 5 of this plan do not
 |---|---|---|---|
 | `server/test/plain/` | `npm test` | Node | no database, browser, build or network; the whole folder is meant to take under 5 seconds |
 | `server/test/database/` | `npm run test:server` | Postgres 17+ or Docker | one Postgres for the run, one database for each file, files side by side |
-| `server/test/browser/` | `npm run test:server` | also Chrome and `openssl` | runs after the database tests; a few tests, since each starts a browser |
+| `server/test/browser/` | `npm run test:server` | also Playwright's own Chromium and `openssl` | runs after the database tests; a few tests, since each starts a browser |
 | `server/test/container/` | `npm run test:container -w @leafpeek/server` | Docker | only for round B and later changes to the image |
 
-`server/package.json` has `test` (Vitest's project `plain`), `typecheck`, `test:server` (build, then Vitest's project `database`, then Playwright) and
+`server/package.json` has `test` (Vitest's project `plain`), `typecheck`, `test:server` (build, then Vitest's projects `database` and `browser`) and
 `test:container`. The root's `test:server` builds the library and calls the server's. The root's `test` already runs every workspace's `test` and
 `typecheck`, so it needs no change.
 
@@ -137,18 +139,20 @@ If round A is still too large, cut it after step 7: sign-in works, and the sessi
 10. **The page's own WebSocket, the browser, and development** (C3, the browser's part of C4). *Browser.*
     - Helper: `server/test/browser/front.ts`, the `https` stand-in for Caddy, with a certificate that `openssl` makes for the run; `/ws` goes to the session
       program.
-    - `server/playwright.config.ts` uses the installed Chrome without a window, with `--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost`. The test takes
-      the answer of `/sign-in/start` itself and shows a page with a link back to the callback: Playwright does not catch a redirect to `https://discord.com`.
-    - Tests: `sign-in.browser.ts` (C3), and a page whose session ended while the session program was stopped goes to `/sign-in` once it is back. Fails: the second
-      tab stays. Then `server/app/Live.tsx` and `server/scripts/dev.ts`.
+    - The tests are Vitest's project `browser`, so that they share the database tests' helpers; there is no `playwright.config.ts`. The browser is Playwright's
+      own Chromium without a window. Its host rules lead `play.example`, a neighbouring host and `discord.com` to the stand-in, and all else nowhere, so
+      the redirect to Discord, its page and the way back are real ones.
+    - Tests: `pages.test.ts` (C3; Cancel; the Back button; renewing; a neighbouring host; and, with the session program stopped, a page whose session ended goes to
+      `/sign-in` and another connects again), `dev.test.ts`, and `plain/stay-connected.test.ts` for the times between tries. Fails: the second tab stays. Then
+      `server/app/Live.tsx`, `server/app/stay-connected.ts` and `server/scripts/dev.ts`.
 
 11. **An attacker's reading, and the logs** (C28 whole). *Database, and by hand.*
     - C28's test goes through every route and both programs. See it fail once, by letting the log function write the library's second argument.
     - By hand, with what was tried written in the implement round: every route with every method; each header the server reads, forged; cookies doubled, cut and
       swapped between two accounts; two sign-ins at once in one browser; a sign-in at the moment `deleting_since` is set. What is found becomes a test first.
-    - **A made-up `Next-Action` header** (the security review's finding 4) makes Next.js print 75 characters of a stranger's choice and about 1.8 KB of its own
-      stack into the log, at each request; `TRACE` on a route prints a stack too. Look for a way to stop it inside the server (no page of ours uses such an action).
-      What is left is dropped at the proxy, in step 13.
+    - **A made-up `Next-Action` header** (the security review's finding 4) made Next.js print 75 characters of a stranger's choice and about 1.8 KB of its own
+      stack at each request. So did a `multipart/form-data` form at any page, which dropping the header at the proxy would not have stopped, and `TRACE`.
+      `server/app/only-ours.ts` now keeps such requests from Next.js.
 
 ### Round B
 
@@ -163,7 +167,8 @@ If round A is still too large, cut it after step 7: sign-in works, and the sessi
     - Fails: there is no Compose file. Then `server/Dockerfile` (built from the repository's root, with only `server/`, `web/library/` and the npm files let in; the
       install line of the spec's section 9), `Dockerfile.dockerignore`, `compose.yaml`, `Caddyfile`, `.env.example`
       and `server/README.md` with the first half of the spec's section 10.
-    - **The Caddyfile drops the `Next-Action` header** (step 11). A test sends one through the proxy and finds nothing of it in `docker compose logs server`.
+    - **The log stays clean through the proxy too** (step 11): a test sends a made-up `Next-Action` header through it and finds nothing of it in
+      `docker compose logs server`. The server refuses such requests itself, so the Caddyfile needs no rule.
     - Compose sets `init: true`, `restart: unless-stopped`, health checks, `depends_on` with `service_healthy`, and Postgres's volume at `/var/lib/postgresql` (its
       place since version 18).
     - C31's test takes the two commands out of `server/README.md` and runs them, so the text cannot drift from what works.

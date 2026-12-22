@@ -2199,6 +2199,18 @@ the player signs in on a LeafPeek server, shares the game's window there, and ru
 overlay is paired with that sign-in (a code shown on the overlay and confirmed on the website), draws every plugin's
 shapes and cards, and sends clicks and settings back; it takes no pictures (part C of the plugin-architecture item).
 
+**The LeafPeek server** (decided 2026-12-22, the server's part 2; in `server/`). So far players can sign in and out, and nothing more.
+
+- **Two programs.** Next.js serves the pages and the sign-in. The session program holds the WebSockets of signed-in players, and opens one only for the
+  server's own address and a live session.
+- **Postgres is the only channel between them.** Next.js changes the rows, and the session program asks every 2 seconds which of its sessions are still
+  good. A WebSocket is closed within 5 seconds of its session's end, also when the database fails or goes silent.
+- **Sign-in is with Discord, through Better Auth,** which only `server/shared/sign-in.ts` names. None of the library's own addresses is served. Of a player the
+  server keeps the Discord id, the name and the picture's address.
+- **A session** lasts 7 days from the last visit, and 90 days at the longest, which a rule in the database holds.
+- **What Next.js handles badly never reaches it** (`server/app/only-ours.ts`): requests that would fill the log or keep a connection for ever.
+- **Not yet:** the container and its proxy, a limit on requests (so the server must not be open to the internet), and sharing the game.
+
 **The web library and the workspace** (decided 2026-12-16, web redesign part 1). The web code is an npm workspace rooted at
 the repository's root (`package.json`, one committed `package-lock.json`, Node 24 as `.nvmrc` says), so the server's
 application can later sit beside `web/` as a sibling. Its library, `@leafpeek/web` in `web/library/`, holds everything both the
@@ -3190,3 +3202,8 @@ through after a written-out line break or a colour code (section 12.5).
 that JSON wrote in code, and that a plugin's panel was not cleaned. Decoded copies of the text are now searched too, instead of adding patterns, and the panel's texts are
 cleaned as the plugin's log is (section 12.5). The review of that change found folders with a code right after them, Windows folders whose names begin like a code (`\\new`), and
 folders with a `&` in their name: a copy now decides itself where a folder ends, codes of one letter stay as they are, and an address is also read undivided.
+
+**The LeafPeek server's skeleton (2026-12-22)**: a review asked for sign-in code of our own in place of Better Auth; the owner chose Better Auth. Another found that a
+connection listening for Postgres's notices can hang without a sign, so the session program asks every 2 seconds instead. A security review found that the
+library reads a cookie's name more loosely than a browser does, so a neighbouring host could sign a visitor in to its own account; the server now picks its
+cookies out itself. An attacker's reading found that Next.js writes a stranger's words into the log, which the server now prevents (section 12.5).
