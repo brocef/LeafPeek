@@ -22,7 +22,7 @@ it("migrates the database, and starts both programs, in which a player signs in 
     await page.goto(`${home}/`);
     await page.getByRole("button", { name: "Sign in with Discord" }).click();
     await connected(page, `ws://localhost:${ports[1]}/ws`, () => page.getByRole("link", { name: "Authorize" }).click());
-    await page.getByText(`Signed in as ${discord.player.global_name}`).waitFor();
+    await page.getByRole("link", { name: discord.player.global_name, exact: true }).waitFor();
     await database.ask("delete from sign_in_sessions");
     await page.waitForURL(`${home}/sign-in`);
   } finally {
@@ -53,7 +53,8 @@ it("with its setting on in this computer's own file, one signs in by typing a na
     expect(await page.locator("main").getByRole("button").allTextContents()).toEqual(["Sign in with this name"]);
     await page.getByLabel("Name").fill("Alex");
     await connected(page, `ws://localhost:${ports[1]}/ws`, () => page.getByRole("button", { name: "Sign in with this name" }).click());
-    await page.getByText("Signed in as alex", { exact: true }).waitFor();
+    await page.getByRole("link", { name: "alex", exact: true }).click();
+    await page.getByText("A name, for local use", { exact: true }).waitFor();
 
     // A page of another origin, with the form that it would send.
     const other = await context.newPage();

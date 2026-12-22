@@ -16,7 +16,7 @@ import { gunzipSync } from "node:zlib";
 import { MadeUpDiscord, newPlayer } from "../discord.ts";
 import { Program, runFile } from "../program.ts";
 import { askAt, cookieOf, type Page } from "../session.ts";
-import { Visitor } from "../visitor.ts";
+import { nameOn, Visitor } from "../visitor.ts";
 
 export const REPOSITORY = fileURLToPath(new URL("../../../", import.meta.url));
 export const ORIGIN = "https://localhost";
@@ -172,7 +172,7 @@ exec docker compose -f "$file" -f "$HOME/extra.json" -f "$HOME/ports.yaml" \${TE
   }
 
   /** Whether the page greets this visitor by name. */
-  readonly knows = async (visitor: Visitor) => (await visitor.go("/")).text.includes("Signed in as");
+  readonly knows = async (visitor: Visitor) => nameOn(await visitor.go("/")) !== undefined;
 
   /** Asks for a WebSocket through the proxy. */
   readonly ask = (visitor: Visitor, origin = ORIGIN): Promise<Page | number> =>

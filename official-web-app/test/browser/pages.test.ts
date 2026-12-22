@@ -45,7 +45,16 @@ afterEach(() => context.close());
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 const says = (page: Page, sentence: string) => page.getByText(sentence, { exact: true }).waitFor();
-const isSignedIn = (page: Page) => says(page, `Signed in as ${server.discord.player.global_name}`);
+const nameOf = (page: Page, name = server.discord.player.global_name) => page.getByRole("navigation").getByRole("link", { name, exact: true });
+const isSignedIn = (page: Page) => nameOf(page).waitFor();
+const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true }).waitFor();
+
+/** Goes to the profile with the player's name, and presses one of its buttons. */
+async function leave(page: Page, name: "Sign out" | "Sign out everywhere"): Promise<void> {
+  await nameOf(page).click();
+  await heading(page, "Profile");
+  await button(page, name);
+}
 
 /** Signs in with the button, and allows it at the made-up Discord. */
 async function signIn(page: Page): Promise<void> {
@@ -72,6 +81,8 @@ it("a player signs in, sees the name in a second tab too, and signing out in the
   await connected(second, SOCKET, () => second.goto(HOME));
   await isSignedIn(second);
 
+  await nameOf(first).click();
+  await heading(first, "Profile");
   const began = performance.now();
   const taken = second.waitForURL(SIGN_IN).then(() => performance.now() - began);
   await button(first, "Sign out");
@@ -84,7 +95,7 @@ it("after a sign-out the browser's Back button does not bring the name back", as
   const page = await context.newPage();
   await signIn(page);
   await ourCookies();
-  await button(page, "Sign out");
+  await leave(page, "Sign out");
   await page.waitForURL(SIGN_IN);
   await page.goBack();
   await page.waitForURL(SIGN_IN);
@@ -101,7 +112,7 @@ it("signing out everywhere takes along the page of another browser", async () =>
     await button(there, "Sign in with Discord");
     await there.getByRole("link", { name: "Authorize" }).click();
     await isSignedIn(there);
-    await button(there, "Sign out everywhere");
+    await leave(there, "Sign out everywhere");
     await here.waitForURL(SIGN_IN, { timeout: 5000 });
   } finally {
     await other.close();
@@ -147,7 +158,7 @@ it("a page connects again when the session program is back, and leaves when its 
     });
     await leaves.waitForURL(SIGN_IN);
     expect(stays.url()).toBe(HOME);
-    await says(stays, `Signed in as ${name}`);
+    await nameOf(stays, name).waitFor();
   } finally {
     await leaves.context().close();
   }
@@ -184,6 +195,102 @@ it("a neighbouring host can neither sign a player in to its own account nor use 
   expect((await answer.request().allHeaders()).cookie).toContain(SESSION);
   await page.reload();
   await isSignedIn(page);
+});
+
+/** The library's pages and ours: each address, and its heading. */
+const PAGES = [["/", "Overview"], ["/settings", "Settings"], ["/settings/core", "Settings"], ["/plugins/no%20such%20plugin", "Plugins"], ["/profile", "Profile"]] as const;
+
+it("a player goes from page to page by click, reload and Back, and stays connected on the way", async () => {
+  const page = await context.newPage();
+  const wrong: string[] = [];
+  page.on("console", (message) => { if (["error", "warning"].includes(message.type())) wrong.push(message.text()); }).on("pageerror", (error) => wrong.push(String(error)));
+  await signIn(page);
+  await page.evaluate(() => { document.documentElement.dataset.same = "yes"; }); // gone when the browser loads a page anew
+  const isAt = async (path: string, name: string) => {
+    await heading(page, name);
+    expect(new URL(page.url()).pathname).toBe(path);
+    await isSignedIn(page);
+  };
+  await page.getByRole("navigation").getByText("No game is shared", { exact: true }).waitFor();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await isAt("/settings", "Settings");
+  expect(await page.locator('[aria-current="page"]').allTextContents()).toEqual(["Settings"]);
+  await nameOf(page).click();
+  await isAt("/profile", "Profile");
+  expect(await page.locator('[aria-current="page"]').allTextContents()).toEqual([server.discord.player.global_name]);
+  await says(page, "Discord");
+  await page.goBack();
+  await isAt("/settings", "Settings");
+  await page.goBack();
+  await isAt("/", "Overview");
+  await page.goForward();
+  await isAt("/settings", "Settings");
+  expect(await page.evaluate(() => document.documentElement.dataset.same)).toBe("yes");
+  for (const [path, name] of PAGES) {
+    await page.goto(`https://play.example${path}`);
+    await isAt(path, name);
+    await page.reload();
+    await isAt(path, name);
+  }
+  expect(wrong).toEqual([]);
+});
+
+it.each(PAGES)("%s goes to the sign-in page when its session ends", async (path) => {
+  const page = await context.newPage();
+  await signIn(page);
+  await ourCookies();
+  await connected(page, SOCKET, () => page.goto(`https://play.example${path}`));
+  await database.ask("delete from sign_in_sessions where account_id = (select id from accounts where name = $1)", [server.discord.player.global_name]);
+  await page.waitForURL(SIGN_IN, { timeout: 5000 });
+});
+
+it("every page can be used with the keyboard alone", async () => {
+  const page = await context.newPage();
+  /** Presses Tab until this has the focus, which must then be seen. */
+  const tabTo = async (name: string) => {
+    for (let press = 0; press < 12; press += 1) {
+      await page.keyboard.press("Tab");
+      const [text, outline] = await page.evaluate(() => [document.activeElement!.textContent, getComputedStyle(document.activeElement!).outlineStyle]);
+      if (text === name) return expect(outline).toBe("solid");
+    }
+    throw new Error(`Tab does not lead to ${name}`);
+  };
+  await page.goto(SIGN_IN);
+  await tabTo("Sign in with Discord");
+  await page.keyboard.press("Enter");
+  await page.getByRole("link", { name: "Authorize" }).click();
+  await isSignedIn(page);
+  await ourCookies();
+  await tabTo("Settings");
+  await page.keyboard.press("Enter");
+  await heading(page, "Settings");
+  await tabTo(server.discord.player.global_name);
+  await page.keyboard.press("Enter");
+  await heading(page, "Profile");
+  await tabTo("Sign out");
+  await page.keyboard.press("Enter");
+  await page.waitForURL(SIGN_IN);
+});
+
+it("no page scrolls sideways in a narrow window, also with the longest name", async () => {
+  server.discord.player = { ...newPlayer(), global_name: "W".repeat(32) };
+  const page = await context.newPage();
+  const fits = async (width: number) => {
+    await page.setViewportSize({ width, height: 700 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${page.url()} at ${width}`).toBe(0);
+  };
+  for (const problem of ["", "?problem=setup"]) {
+    await page.goto(SIGN_IN + problem);
+    await fits(360);
+  }
+  await signIn(page);
+  await ourCookies();
+  for (const [path] of PAGES) {
+    await page.goto(`https://play.example${path}`);
+    await fits(700);
+  }
+  await page.goto("https://play.example/nowhere");
+  await fits(360);
 });
 
 it("the browser reaches no address but the test's own", async () => {

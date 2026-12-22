@@ -6,11 +6,25 @@
 import { subscribe } from "node:diagnostics_channel";
 import type { IncomingMessage, Server } from "node:http";
 import type { Socket } from "node:net";
+// A file of Next.js's own that it offers to nobody; its version is written exactly in package.json, and the tests would see it change.
+import { parseAndValidateFlightRouterState } from "next/dist/server/app-render/parse-and-validate-flight-router-state.js";
 import { readSettings } from "../shared/settings.ts";
+
+/** Whether Next.js can read the path and the header in which a page of ours says what it shows already. Next.js throws an error where it
+ * cannot: for `%` signs that stand for no text, before a page with a name in its address, and for any other header. */
+function isReadable(path: string, shown: string | string[] | undefined): boolean {
+  try {
+    decodeURIComponent(path);
+    parseAndValidateFlightRouterState(shown);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** Whether Next.js would take the request for one of its "server actions", which this server has none of, or cannot read it. */
 const isOdd = ({ method, url, headers }: IncomingMessage) =>
-  method === "TRACE" || !url?.startsWith("/") || "next-action" in headers || /multipart\/form-data/i.test(headers["content-type"] ?? "");
+  method === "TRACE" || !url?.startsWith("/") || !isReadable(url.split("?")[0]!, headers["next-router-state-tree"]) || "next-action" in headers || /multipart\/form-data/i.test(headers["content-type"] ?? "");
 
 /** With LEAFPEEK_NAME_SIGN_IN, anybody who reaches the app can sign in as anybody. So only this computer may, and only by the app's own
  * address: another site can have its own name lead to this computer (DNS rebinding), and its pages could then read ours. */

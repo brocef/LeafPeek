@@ -1,0 +1,25 @@
+/* What this site adds to the library's styles: its window, the pages outside the interface, and the player's name. It names no colour and no
+   size of its own, only the look's (docs/look.md of LeafPeek). */
+html { scrollbar-color: var(--moss) var(--loam); }
+body { margin: 0; background: var(--loam); color: var(--vellum); font: var(--type-body-weight) var(--type-body-size)/var(--type-body-line) var(--face); }
+
+.site-gate { display: grid; place-content: center; grid-template-columns: minmax(0, calc(var(--s8) * 13)); min-height: 100vh; box-sizing: border-box; padding: var(--s6); }
+.site-gate > .lp-card { gap: var(--s6); padding: var(--s8); }
+.site-gate .lp-brand { padding: 0; }
+.site-gate h1 { margin: 0; font-size: var(--type-title-size); line-height: var(--type-title-line); font-weight: var(--type-title-weight); }
+.site-gate a { color: var(--lantern); text-underline-offset: var(--s1); }
+.site-gate :focus-visible { outline: var(--focus-width) solid var(--lantern); outline-offset: var(--focus-offset); }
+.site-gate form { display: grid; gap: var(--s5); justify-items: start; }
+.site-gate form + form { padding-top: var(--s6); border-top: var(--border) solid var(--bark); }
+.site-gate label { display: grid; gap: var(--s3); width: 100%; font-weight: var(--type-label-weight); }
+.site-gate .lp-field { box-sizing: border-box; width: 100%; }
+.site-again { margin: 0; }
+
+.lp-foot .site-player { display: block; overflow: hidden; margin: 0 calc(var(--s3) * -1); padding: var(--s1) var(--s3); border-radius: var(--leaf-btn); color: var(--vellum);
+  font-size: var(--type-body-size); font-weight: var(--type-label-weight); text-overflow: ellipsis; white-space: nowrap; }
+.lp-foot .site-player:hover, .lp-foot .site-player[aria-current] { background: var(--understory); }
+.lp-foot .site-player[aria-current] { box-shadow: inset var(--s1) 0 0 var(--lantern); }
+
+.site-profile { max-width: calc(var(--s8) * 16); }
+.site-profile dd { overflow-wrap: anywhere; }
+.site-profile form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s5); }

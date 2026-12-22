@@ -279,7 +279,8 @@ export async function finishSignIn(query: URLSearchParams, cookie: string | null
   }
 }
 
-export type Player = { session: string; account: string; name: string };
+/** `by`: how one signs in to this account, with Discord or with a name alone. */
+export type Player = { session: string; account: string; name: string; by: "discord" | "name" };
 
 /** Who a session belongs to: a player, nobody, or unknown because the database is away. */
 type Found = { player: Player | "nobody" | "away"; cookies: string[] };
@@ -295,8 +296,9 @@ async function readSession(cookie: string | null, renew: boolean): Promise<Found
     const { session, user } = response;
     if (user.deletingSince) return { player: "nobody", cookies: [] };
     // The database may hold name accounts from a time when the setting was on. Their sessions count only while it is.
-    if (!isPlayers(user.email) && !readSettings(process.env).nameSignIn) return { player: "nobody", cookies: [] };
-    return { player: { session: session.id, account: user.id, name: user.name }, cookies };
+    const by = isPlayers(user.email) ? "discord" : "name";
+    if (by === "name" && !readSettings(process.env).nameSignIn) return { player: "nobody", cookies: [] };
+    return { player: { session: session.id, account: user.id, name: user.name, by }, cookies };
   } catch (error) {
     // The session was there and is gone: it was signed out while it was being renewed.
     if (error instanceof APIError && error.status === "UNAUTHORIZED") return { player: "nobody", cookies: [] };
@@ -311,7 +313,7 @@ export const currentPlayer = async (cookie: string | null) => (await readSession
 /** Renews the session if a day has passed since the last time; the cookies then hold it for 7 more days. */
 export const renewSession = (cookie: string | null) => readSession(cookie, true);
 
-const stillSignedIn: Step = { to: "/?problem=still_signed_in", cookies: [] };
+const stillSignedIn: Step = { to: "/profile?problem=still_signed_in", cookies: [] };
 
 /** Ends the session of these cookies, or all that its account has at this moment. */
 export async function signOut(cookie: string | null, everywhere: boolean): Promise<Step> {
