@@ -57,7 +57,7 @@ By hand, once, in Playwright's Chromium through Caddy: signing in, the WebSocket
 |---|---|---|
 | app | `npm run library`, `npm test` | passed; 72 tests and the type check; npm reports 0 vulnerabilities |
 | app | `npm run test:full` | passed; 280 database and 10 browser tests |
-| app | `npm run test:container` | passed; 27 tests, about 4 minutes |
+| app | `npm run test:container` | passed; 27 tests, 1 to 4 minutes |
 | root | `npm test` | passed; 520 + 6 tests |
 | root | `pytest` on `test_official_web_app_apart`, `test_web_library`, `test_built_app` | 28 passed |
 | root | `check-rules leafpeek/`, `tcw validate` | no forbidden names; 0 errors |
@@ -71,5 +71,5 @@ By hand, once, in Playwright's Chromium through Caddy: signing in, the WebSocket
 ## What is left
 
 - The owner's QA plan (C36). The plan's text in the spec holds; the item's `QA plan` comment still says `server/`.
-- `AGENTS.md` was left alone. Proposed: after a change to the container's files or images, run `npm run test:container` in `official-web-app/`.
+- `AGENTS.md` was left alone in this round; two lines about the app came in with 7de3fce5 meanwhile. Proposed beside them: after a change to the container's files or images, run `npm run test:container` in `official-web-app/`.
 - Two copies of the app cannot run on one computer, because the proxy's address is fixed. That holds for the tests too.
