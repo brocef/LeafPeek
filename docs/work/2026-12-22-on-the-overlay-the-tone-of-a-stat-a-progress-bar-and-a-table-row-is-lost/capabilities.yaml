@@ -1,0 +1,9 @@
+# The record said that the overlay draws the tone of every part; it now names the parts whose tone is drawn.
+new: []
+changed:
+  - leafpeek.capabilities/apps/connect
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []
