@@ -252,7 +252,7 @@ class Host:
         reading = self.engine.state.reading  # read once: the engine replaces the whole record
         return {"picture": self.engine.state.picture, "scale": self._scale, "status_bar": areas["exp_text"].y if "exp_text" in areas else None,
                 "areas": {name: [area.x, area.y, area.width, area.height] for name, area in areas.items()},
-                "minimap_right": self._minimap_right(areas), "notices": notices,
+                "minimap_right": self._minimap_right(areas), "minimap_bottom": self._minimap_bottom(areas), "notices": notices,
                 "notice": "   ".join(n["text"] for n in notices), "settings": dict(self._values[CORE]),
                 "values": self._status_bar_values(now),
                 "reading": {"state": reading.state, "reason": reading.reason.value if reading.reason is not None else None,
@@ -312,6 +312,14 @@ class Host:
         if area is None or edge is None or not isinstance(edge.value, (int, float)):
             return None
         return area.x + edge.value * area.scale
+
+    def _minimap_bottom(self, areas: Mapping[str, Any]) -> float | None:
+        """Where the minimap ends below, in pixels of the picture: its area's y plus the minimap reader's lower edge times the area's
+        scale. None without either. The area ends below the title, above the map's picture."""
+        area, edge = areas.get("minimap"), self.engine.state.snapshot().get("minimap_bottom")
+        if area is None or edge is None or not isinstance(edge.value, (int, float)):
+            return None
+        return area.y + edge.value * area.scale
 
     def send(self, message: Mapping[str, Any]) -> None:
         """What somebody did at a display: `click` with `plugin` and `id`, `input` with `plugin`, `id` and `text` (typed in an

@@ -865,6 +865,26 @@ def test_the_view_holds_areas_the_minimap_s_right_edge_and_notices_with_tones(tm
                                                                         "debugger": "Debugger"}
 
 
+def test_the_view_says_where_the_minimap_ends_below(tmp_path):
+    """`minimap_bottom` is the minimap area's y plus the reader's lower edge times the area's scale; none without either."""
+    from leafpeek.engine.analysis import ReadArea
+    from leafpeek.engine.state import Accepted
+
+    host = leafpeek.Host(PushInput(), tmp_path)
+    minimap = ReadArea(0, 2, 560, 66, "")
+
+    def given(areas, values):
+        host.engine.state = _State(areas, values)
+        return json.loads(json.dumps(host.view()))["minimap_bottom"]
+
+    assert given({"minimap": minimap}, {"minimap_bottom": Accepted(224, 1.0, True)}) == 226
+    assert given({"minimap": ReadArea(0, 160, 1120, 132, "", scale=2)}, {"minimap_bottom": Accepted(224, 1.0, True)}) == 160 + 224 * 2
+    assert given({"minimap": minimap}, {"minimap_bottom": Accepted(224, 1.0, False)}) == 226  # not sure now: the last one stands
+    assert given({"minimap": minimap}, {"minimap_edge": Accepted(172, 1.0, True)}) is None  # never read
+    assert given({"minimap": minimap}, {"minimap_bottom": Accepted(None, 1.0, True)}) is None
+    assert given({}, {"minimap_bottom": Accepted(224, 1.0, True)}) is None
+
+
 # The view's additions for the web app: how reading goes, and which plugins have a page of their own.
 
 OLD_KEYS = {"picture", "scale", "status_bar", "areas", "minimap_right", "notices", "notice", "settings", "plugins"}
@@ -875,7 +895,7 @@ def test_the_view_says_how_reading_goes(tmp_path):
     """Criteria 5 and 6, and 13's keys: observations go straight to the engine, so no thread and no real time is involved."""
     host = leafpeek.Host(PushInput(), tmp_path / "player", [], local=True)
     view = host.view()
-    assert set(view) == OLD_KEYS | {"reading", "declarations", "values", "unsaved"}
+    assert set(view) == OLD_KEYS | {"minimap_bottom", "reading", "declarations", "values", "unsaved"}
     assert {key for p in view["plugins"] for key in p} == OLD_PLUGIN_KEYS | {"settings", "own_page"}
     assert view["reading"] == {"state": "waiting", "reason": None, "per_second": None}
     assert json.dumps(host.view(), allow_nan=False) == json.dumps(host.view(), allow_nan=False)
