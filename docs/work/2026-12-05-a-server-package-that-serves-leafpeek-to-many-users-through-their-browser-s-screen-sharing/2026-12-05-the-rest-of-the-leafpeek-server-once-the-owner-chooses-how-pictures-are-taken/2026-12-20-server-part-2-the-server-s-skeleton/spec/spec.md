@@ -11,10 +11,28 @@ Sign-in uses Better Auth. Sign-in code of our own was considered, and the owner 
 
 ## Capability changes
 
-New: `server/sign-in`. As a player, I can sign in to a LeafPeek server with Discord, and sign out, on this browser or everywhere.
+New: `official-web-app/sign-in`. As a player, I can sign in to the official LeafPeek web app with Discord, and sign out, on this browser or everywhere.
 
-New terms: `leafpeek-server` and `account`. The term `operator` and the capability `server/self-host` come with part 10. In this spec an
-**operator** is a person who runs a LeafPeek server.
+New terms: `official-web-app` and `account`. The term `operator` and the capability `official-web-app/self-host` come with part 10. In this spec an
+**operator** is a person who hosts the app.
+
+## Apart from the library
+
+Decided by the owner on 2026-12-22, after round A was built; the words are in the parent's comments of that day. This spec was written before, so it says
+"the server" for the app, or for the app where it runs. Names, folders and commands were corrected in place.
+
+- **What it is called:** the official LeafPeek web app, in `official-web-app/`; its npm name is `@leafpeek/official-web-app`. It was "the LeafPeek server"
+  in `server/`. No text calls it a demo.
+- **It is LeafPeek's own live site,** which others may host or run on their own computer. It is no part of the library and nothing to build on, and its
+  README says so first.
+- **One direction only.** The app uses what the library offers everyone (`@leafpeek/web`, `leafpeek host-process`, the share page's code). Nothing in
+  `leafpeek/`, `web/`, `examples/`, `guides/`, `tools/` or `tests/` uses or names the app's code (`tests/test_official_web_app_apart.py`).
+- **Who works on the library meets none of it.** The app is no workspace of the root. It has its own `package.json`, lock file, commands, tests, settings
+  and documents. The root's `npm ci`, `npm test`, `npm run check:next` and the Python tests need nothing of it. `web/next-check` stays.
+- **It installs the library as a copy**, with `file:../web/library` and `install-links=true`, as from a registry. The library is built first:
+  `npm run library` in the app's folder does both.
+- **Its documents are in `official-web-app/`,** also those that parts of the parent would have put in `docs/server.md`.
+- **It is made for few players.** What pays off only for many is left out.
 
 ## Problem
 
@@ -37,7 +55,7 @@ New terms: `leafpeek-server` and `account`. The term `operator` and the capabili
 - Sharing, messages on the WebSocket, and the library's pages (part 4).
 - Any limit on requests, and reading a client's address (part 5). Section 9 says why none is here.
 - The button that deletes an account, and folders on disk (part 8). Section 8 settles what part 2 prepares for it.
-- `/privacy` and `docs/server.md` (part 10); the look of the pages (the server's pages item).
+- `/privacy` and the guide for operators in `official-web-app/docs/` (part 10); the look of the pages (the server's pages item).
 - Any change in Python code outside tests, or in `leafpeek/platform/`.
 
 ## Design
@@ -45,8 +63,8 @@ New terms: `leafpeek-server` and `account`. The term `operator` and the capabili
 ### 1. Folders
 
 ```
-server/
-  package.json  tsconfig.json  next.config.mjs  vitest.config.ts
+official-web-app/
+  package.json  package-lock.json  .npmrc  tsconfig.json  next.config.mjs  vitest.config.ts
   instrumentation.ts       # Next.js runs it at its start: the checks of section 3
   app/                     # Next.js: the pages and routes of section 5
   session/                 # the session program: main.ts, sockets.ts
@@ -55,14 +73,15 @@ server/
   container/               # start.ts, what the container runs; health.ts, what its health check runs
   scripts/                 # build.mjs, `next build` with its telemetry off; dev.ts (section 11)
   Dockerfile  Dockerfile.dockerignore  compose.yaml  Caddyfile  .env.example
-  README.md                # section 10's steps, until part 10 writes docs/server.md
+  README.md                # section 10's steps, until part 10 writes a guide in docs/
+  docs/                    # design.md and development.md
   test/                    # plain/, database/, browser/, container/ (section 11)
 ```
 
-- The workspace is `@leafpeek/server`. It takes `@leafpeek/web` from the workspace, as `web/next-check` does.
+- The package is `@leafpeek/official-web-app`. It takes `@leafpeek/web` as a copy ("Apart from the library").
 - **The session program has no build step.** Node 24 runs TypeScript files itself; that is stable since 24.12 [8]. So `engines.node` of
-  `server/package.json` is `>=24.12 <25`. Imports name the `.ts` ending, which Next.js also accepts (tried).
-- `web/next-check/` is removed, and `npm run check:next` builds the server.
+  `official-web-app/package.json` is `>=24.12 <25`. Imports name the `.ts` ending, which Next.js also accepts (tried).
+- `web/next-check/` stays: it is the library's own check that Next.js builds a page with it.
 
 ### 2. The programs, and how a sign-out reaches an open page
 
@@ -109,7 +128,7 @@ and the next one works once the bytes pass again.
 
 ### 3. Settings and secrets
 
-Settings are environment variables. In Compose they come from `server/.env`, which Git already ignores (`.gitignore`, "Local settings and secrets").
+Settings are environment variables. In Compose they come from `official-web-app/.env`, which Git already ignores (`.gitignore`, "Local settings and secrets").
 
 | Setting | What it is | The start stops unless |
 |---|---|---|
@@ -182,7 +201,7 @@ library's documents describe the prefix and not this use of `useSecureCookies` [
 | Planting a cookie from a neighbouring subdomain | the `__Host-` names, **and our own reading of the `Cookie` header**. The library strips the byte `A0` from a name and a browser does not, so a planted `<A0>__Host-leafpeek.session_token` signed a visitor in to the attacker's account (tried, Chromium 159). One function gives the library only the cookies whose name begins with `__Host-leafpeek.` after ordinary spaces, and none whose name comes twice. The session program reads its cookie through the same function |
 | Reading the cookie from a script | `HttpOnly` |
 | A forged or stolen token | the cookie is signed with `LEAFPEEK_SECRET`; a token read from a copy of the database is useless without it |
-| Filling the log, partly with words of one's own, or holding connections for ever | Next.js wrote up to 1.9 KB for each request that names a "server action" (in the header `Next-Action` or in a `multipart/form-data` form), for `TRACE`, and for an address that is none; and it never answered nor ended a request for a WebSocket at an unknown address. `server/app/only-ours.ts` comes before Next.js: such requests get 404 and no line, and such connections are ended (tried) |
+| Filling the log, partly with words of one's own, or holding connections for ever | Next.js wrote up to 1.9 KB for each request that names a "server action" (in the header `Next-Action` or in a `multipart/form-data` form), for `TRACE`, and for an address that is none; and it never answered nor ended a request for a WebSocket at an unknown address. `official-web-app/app/only-ours.ts` comes before Next.js: such requests get 404 and no line, and such connections are ended (tried) |
 | A forged `Host` or `X-Forwarded-Host` | the server builds addresses only from `LEAFPEEK_ADDRESS` (tried) |
 | Showing the site inside another | `frame-ancestors 'none'` |
 
@@ -244,7 +263,7 @@ it (source [5]). The signed `state` cookie and the client secret remain. An atta
   the word for Cancel.
 - **Not proven: that Discord skips its page the next time.** It asked again the second time, probably because nobody had exchanged the code of the first. The
   QA plan's first scenario checks it with the real server.
-- `consent` is the only other documented value, and would ask every player at every sign-in. It is one line in `server/shared/sign-in.ts`, and criterion 5
+- `consent` is the only other documented value, and would ask every player at every sign-in. It is one line in `official-web-app/shared/sign-in.ts`, and criterion 5
   names the value.
 
 **A sign-in that takes too long makes no session.** The library's requests to Discord have no time limit, so ours is 15 seconds for the whole
@@ -291,7 +310,7 @@ takes that word for its own request only. If a later version stops handing it ov
 after 1 second, then 2, and so on up to 30. A refused opening gives a page no reason, so before each new try it asks `/session/renew`, and goes to
 `/sign-in` on 401.
 
-The pages use the library's look and components, so the build proves what `web/next-check` proved. Next.js's image service is off
+The pages use the library's look and components. Next.js's image service is off
 (`images.unoptimized`) and answers 404 (tried). Several of Next.js's worst advisories this year were in it [11].
 
 ### 6. The WebSocket
@@ -328,7 +347,7 @@ not enough: looks that never asked about this session can be good all the while.
 - **Never logged**: a cookie, a token, `state` or `code`, a secret, a Discord id or name, a client's address, a query string. An account appears by
   its random id only.
 - **A wrong Discord id or secret** gives the operator this line at each try: "Discord refused this server's id or secret (invalid_client). Copy
-  DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET again from Discord's developer portal into server/.env, and start the server again."
+  DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET again from Discord's developer portal into official-web-app/.env, and start the server again."
 - A wrong redirect address in the portal cannot be seen by the server, since Discord shows its own error page and nobody comes back. `.env.example`
   says so.
 
@@ -383,9 +402,12 @@ with code 2. When the database cannot be asked at the start, the program ends wi
 ### 9. The container, Compose and the proxy
 
 **The image** is built from `node:24.24.0-trixie-slim`, in two stages: the build, then the built server with the packages it runs on. It sets
-`NEXT_TELEMETRY_DISABLED=1` and `NODE_ENV=production`, holds no secret, and runs as a user of its own, `leafpeek-server`.
+`NEXT_TELEMETRY_DISABLED=1` and `NODE_ENV=production`, holds no secret, and runs as a user of its own, `leafpeek-app`.
 
-**The packages are installed with `npm ci --ignore-scripts --omit=dev --omit=optional -w @leafpeek/server`.** Without the second `--omit`,
+**The library is built first**, in the build stage, with the root's own packages (`npm ci --ignore-scripts`, then `npm run build`). No file of that install goes
+into the image but the library's copy among the app's packages.
+
+**The app's packages are installed with `npm ci --ignore-scripts --omit=dev --omit=optional` in `official-web-app/`.** Without the second `--omit`,
 Playwright would be in the image, because Next.js names it as an optional companion. That option also leaves out `sharp`, a picture library in C
 that only the image service uses. Tried: 52 packages and 251 MB instead of 127 and 449, and `next start` served the pages.
 
@@ -414,7 +436,7 @@ players who reach a Linux server over IPv6, since the network has only IPv4 (not
 
 ### 10. For an operator: starting, and taking a new version
 
-`server/README.md` holds these steps, ready to copy, until part 10 writes `docs/server.md`. They are for a person who is not a developer.
+`official-web-app/README.md` holds these steps, ready to copy, until part 10 writes a guide in `official-web-app/docs/`. They are for a person who is not a developer.
 
 **Not on the open internet yet.** The steps begin with this warning: "Do not open this server to the internet yet. It has no limit on requests: a stranger
 could fill its database and make it ask Discord so often that Discord refuses it. Use the domain `localhost`, on your own computer." Part 5 takes it out.
@@ -423,10 +445,10 @@ could fill its database and make it ask Discord so often that Discord refuses it
 
 1. Have a computer with Docker. From part 5 on, also a domain that points to it, and ports 80 and 443 open to the internet.
 2. In Discord's developer portal, make an application. Add the redirect `https://<domain>/api/auth/callback/discord`. Copy its id and secret.
-3. Get the repository with `git clone`. Copy `server/.env.example` to `server/.env`.
+3. Get the repository with `git clone`. Copy `official-web-app/.env.example` to `official-web-app/.env`.
 4. Fill in the domain, the id and the secret, and two outputs of `openssl rand -hex 32`.
-5. Run `docker compose -f server/compose.yaml up -d --build --wait`. It returns when every service is healthy.
-6. **If it says that a container is unhealthy, or ends with an error, run `docker compose -f server/compose.yaml logs server`.** The last lines say
+5. Run `docker compose -f official-web-app/compose.yaml up -d --build --wait`. It returns when every service is healthy.
+6. **If it says that a container is unhealthy, or ends with an error, run `docker compose -f official-web-app/compose.yaml logs server`.** The last lines say
    which setting is wrong and what to do.
 7. Open `https://<domain>/` and sign in.
 
@@ -449,14 +471,14 @@ block:
 NEW=v1.2.0
 BACKUP=~/leafpeek-backups/$(date +%Y-%m-%d-%H%M%S)_$(git describe --tags --always).sql &&
 mkdir -p -m 700 ~/leafpeek-backups &&
-docker compose -f server/compose.yaml exec -T database pg_dump -U leafpeek leafpeek > "$BACKUP.unfinished" &&
+docker compose -f official-web-app/compose.yaml exec -T database pg_dump -U leafpeek leafpeek > "$BACKUP.unfinished" &&
 mv "$BACKUP.unfinished" "$BACKUP" &&
 echo "The backup is $BACKUP" &&
 git fetch --tags &&
 git checkout -q "$NEW" &&
-docker compose -f server/compose.yaml pull --ignore-buildable &&
-docker compose -f server/compose.yaml build --pull &&
-docker compose -f server/compose.yaml up -d --wait &&
+docker compose -f official-web-app/compose.yaml pull --ignore-buildable &&
+docker compose -f official-web-app/compose.yaml build --pull &&
+docker compose -f official-web-app/compose.yaml up -d --wait &&
 echo "DONE: the server is now $NEW" ||
 echo "STOPPED: if a line above says 'The backup is', go back with the next block. If none does, nothing was changed."
 ```
@@ -473,11 +495,11 @@ BACKUP=~/leafpeek-backups/2026-12-22-140812_v1.1.0.sql
 test -s "$BACKUP" &&
 OLD=$(basename "$BACKUP" .sql) &&
 git checkout -q "${OLD#*_}" &&
-docker compose -f server/compose.yaml build &&
-docker compose -f server/compose.yaml stop server &&
-docker compose -f server/compose.yaml up -d --wait database &&
-docker compose -f server/compose.yaml exec -T database psql -U leafpeek -d leafpeek -q -1 -v ON_ERROR_STOP=1 -c "drop schema public cascade; create schema public" -f - -c "delete from public.sign_in_sessions" < "$BACKUP" &&
-docker compose -f server/compose.yaml up -d --wait &&
+docker compose -f official-web-app/compose.yaml build &&
+docker compose -f official-web-app/compose.yaml stop server &&
+docker compose -f official-web-app/compose.yaml up -d --wait database &&
+docker compose -f official-web-app/compose.yaml exec -T database psql -U leafpeek -d leafpeek -q -1 -v ON_ERROR_STOP=1 -c "drop schema public cascade; create schema public" -f - -c "delete from public.sign_in_sessions" < "$BACKUP" &&
+docker compose -f official-web-app/compose.yaml up -d --wait &&
 echo "DONE: the server is ${OLD#*_} again" ||
 echo "STOPPED: nothing after the failed line was run. Check the file's name in the first line and paste the block again."
 ```
@@ -508,27 +530,27 @@ So two things of GitHub's own are turned on, and nothing is built:
 2. **`.github/dependabot.yml`**, which has GitHub propose new versions once a week as pull requests: `better-auth`, `next`, `pg` and `ws` together in
    one, and the three images. The jump to a new major version of Node or Postgres is left out, since that needs work by hand.
 
-- A proposal is a notice, not something to merge as it is: `package-lock.json` is an input of the local app's build, so
-  `tests/test_built_app.py` fails until `npm run build:app` has run. The usual review of dependencies applies.
-- Whoever takes it reads the release notes and the project's own advisories page, runs `npm run test:server` and the container's tests, and decides
+- A proposal is a notice, not something to merge as it is: the usual review of dependencies applies. It changes the app's own lock file, so nothing of
+  the library has to be built again.
+- Whoever takes it reads the release notes and the project's own advisories page, runs `npm run test:full` and the container's tests, and decides
   whether a release is due.
 
 ### 11. Development and tests
 
-**For a developer**, `npm run dev -w @leafpeek/server` migrates a local Postgres and starts both programs on `http://localhost:3000` and 3001. Its settings come
-from the environment, or from `server/.env`, and the database is `postgres://localhost/leafpeek` unless one is named. This
+**For a developer**, `npm run dev` in `official-web-app/` migrates a local Postgres and starts both programs on `http://localhost:3000` and 3001. Its settings come
+from the environment, or from `official-web-app/.env`, and the database is `postgres://localhost/leafpeek` unless one is named. This
 works in Chrome, which accepts `Secure` cookies on `http://localhost` and sends them to both ports (tried). Other browsers were not tried for
 development; in use the address is always `https`, where the names work in every current browser.
 
-**The ordinary tests stay quick.** They are split by what they need:
+**The ordinary tests stay quick.** They are split by what they need. Each command runs in `official-web-app/`:
 
 | Command | Runs | Needs | When |
 |---|---|---|---|
-| `npm test` (root) | the server's plain tests and its type check, with the other workspaces | Node only | always |
-| `npm run test:server` (root) | the server's build, then the database and browser tests | Postgres 17 or newer (or Docker), Playwright's own Chromium, `openssl` | after a change under `server/`, or to its packages |
-| `npm run test:container -w @leafpeek/server` | the image, Compose and the proxy | Docker | after a change to the container's files or images, and before a release |
+| `npm test` | the plain tests and the type check | Node only | after any change to the app |
+| `npm run test:full` | the app's build, then the database and browser tests | Postgres 17 or newer (or Docker), Playwright's own Chromium, `openssl` | after any change to the app or its packages |
+| `npm run test:container` | the image, Compose and the proxy | Docker | after a change to the container's files or images, and before a release |
 
-- `test:server` starts one Postgres for the whole run, and each test file gets a database of its own, so files run side by side. With neither
+- `test:full` starts one Postgres for the whole run, and each test file gets a database of its own, so files run side by side. With neither
   Postgres nor Docker it fails and says what to install: a skipped security test would look like a passed one.
 - **The browser tests run at an `https` address.** A small stand-in for Caddy, made of Node's own `https`, sits in front of both programs with a
   certificate made for the run. The browser is Playwright's own Chromium, without a window, and never the person's Chrome. In it `play.example`, a
@@ -573,22 +595,20 @@ and 3 images. The server's image holds 52 npm packages. The one package in the l
 **Looked at and left out**: a migration tool (our own step is about 40 lines), a log package (one function), a package that runs TypeScript (Node
 does), a package that checks settings (six rules), and Better Auth's own command-line tool.
 
-**What removing `web/next-check` loses.** It is the one place where Next.js builds the library's whole app (`App`) before part 4. The library's own test
-still draws `App` with no browser (`web/library/test/server-render.test.tsx:57`). The rest (the parts, the look, both style sheets) is built by the
-server's own pages. The loss is small and lasts until part 4.
+**`web/next-check` stays**, with the Next.js version of the library's own lock file. This spec had it removed at first.
 
 ## Acceptance criteria
 
-Each is a test unless it says otherwise. The word in brackets says which command runs it: *plain* (`npm test`), *database* or *browser* (`npm run
-test:server`), *container* (`npm run test:container`). "The programs" are both programs run as in production. A number after "parent" is the parent's
+Each is a test unless it says otherwise. The word in brackets says which command of the app runs it: *plain* (`npm test`), *database* or *browser* (`npm run
+test:full`), *container* (`npm run test:container`). "The programs" are both programs run as in production. A number after "parent" is the parent's
 criterion. No test waits for a fixed time.
 
 **The workspace**
 
-1. [plain; parent 8] `npm test` at the root runs the server's plain tests and type check with the other workspaces, and passes on a computer where neither
-   Postgres nor Docker nor a browser can be found. `web/next-check` is gone, no file outside `docs/work/` names it, and `npm run check:next` builds the
-   server. `tests/test_web_library.py` and `tests/test_built_app.py` pass.
-2. [plain] Only `server/shared/sign-in.ts` imports `better-auth`, and nothing in `server/session/` imports `next` (a test reads the sources).
+1. [plain; parent 8] `npm test` in `official-web-app/` runs the plain tests and the type check, and passes on a computer where neither Postgres nor Docker nor a
+   browser can be found. At the root, `npm ci`, `npm test` and `npm run check:next` pass and install or run nothing of the app. `tests/test_web_library.py`,
+   `tests/test_built_app.py` and `tests/test_official_web_app_apart.py` pass.
+2. [plain] Only `official-web-app/shared/sign-in.ts` imports `better-auth`, and nothing in `official-web-app/session/` imports `next` (a test reads the sources).
 
 **Signing in and out**
 
@@ -668,7 +688,7 @@ criterion. No test waits for a fixed time.
 30. [container; parent 14] With a filled `.env` and the domain `localhost`, section 10's command ends with code 0; `https://localhost/` leads to the sign-in
     page; `/ws` with a wrong `Origin` is refused with 403 through the proxy; the image has `NEXT_TELEMETRY_DISABLED=1`; only ports 80 and 443 are published.
 31. [container] With an empty secret, no container starts. With a Discord id of letters, the command ends with a code other than 0, and `docker compose
-    logs server` holds the sentence for `DISCORD_CLIENT_ID`. `server/README.md` holds both commands exactly as section 10 has them, and its warning about the
+    logs server` holds the sentence for `DISCORD_CLIENT_ID`. `official-web-app/README.md` holds both commands exactly as section 10 has them, and its warning about the
     internet stands before the first step.
 32. [container; parent 15] In the server's container, a process of the user `nobody` with an empty environment cannot read the environment of any of the
     server's processes, cannot use Postgres without the password, and ends no session by any request to ports 3000 and 3001. The session stays signed in.
@@ -677,7 +697,7 @@ criterion. No test waits for a fixed time.
     Playwright nor `sharp`.
 34. [container] When either program is ended, the container ends and is started again. `docker compose stop` ends within 10 seconds, and open WebSockets
     get 1001.
-35. [container] Section 10's two blocks, taken out of `server/README.md` and changed only in their first line, are run in a clone made for the test, with
+35. [container] Section 10's two blocks, taken out of `official-web-app/README.md` and changed only in their first line, are run in a clone made for the test, with
     a home folder of its own and a player who is signed in:
     - to a version with one more migration: the end is DONE, the backup holds the account, and the player is still signed in;
     - to a version whose second of two new migrations fails: the end is STOPPED and the database is at its old number. Going back ends with DONE, the old
@@ -706,18 +726,18 @@ criterion. No test waits for a fixed time.
 - **A database password that is changed only in `.env`** does not change it in an existing database, and the server cannot connect.
   `.env.example` says so.
 - **Discord down** means nobody new can sign in. Sessions go on.
-- **`npm test` no longer shows a fault that only the database or browser tests see.** `AGENTS.md` makes `npm run test:server` part of every change to
-  `server/`.
+- **`npm test` no longer shows a fault that only the database or browser tests see.** `AGENTS.md` makes `npm run test:full` part of every change to
+  `official-web-app/`.
 
 ## Assumptions
 
 Changes to the parent's design, each the smallest that works:
 
 1. **No test sign-in provider exists** (criterion 9 of the parent names one). The tests load a stand-in for Discord's answers into the Next.js process
-   from `server/test/`. So the real Discord settings are what is tested, and the shipped server has no switch that could be left on.
+   from `official-web-app/test/`. So the real Discord settings are what is tested, and the shipped server has no switch that could be left on.
 2. **The channel is Postgres**, read every 2 seconds rather than announced by `LISTEN`/`NOTIFY`. The parent's criterion 15 is therefore checked as
    criterion 32: no password, no channel.
-3. **`npm test` does not build the server.** `npm run test:server` and `npm run check:next` do (the first review's eighth fix). The parent's criterion 8
+3. **`npm test` does not build the app.** `npm run test:full` does (the first review's eighth fix). The parent's criterion 8
    asked for the build, and was changed on 2026-12-22 to say this.
 4. **Python, LeafPeek and the pool are not in the image yet.** Nothing in part 2 runs them. Part 3 adds them with the launcher.
 5. **The proxy's address is fixed, but no setting names it yet.** Only part 5 reads it.
@@ -744,7 +764,7 @@ For the project owner. Scenario 1 needs a Discord account and an application mad
 `https://localhost/api/auth/callback/discord`; Docker; and Chrome.
 
 1. **Sign in** (new). If you allowed this application before (the check with the link did), remove it in Discord's settings under "Authorized Apps". Fill in
-   `server/.env` with the domain `localhost`, start the server as `server/README.md` says, open `https://localhost/` and accept the
+   `official-web-app/.env` with the domain `localhost`, start the server as `official-web-app/README.md` says, open `https://localhost/` and accept the
    browser's warning. Press "Sign in with Discord". Expected: Discord shows its page, which does not ask for your e-mail
    address, your servers or anything else beyond who you are. Afterwards the page says "Signed in as" and your Discord name.
    **Then press "Sign out" and "Sign in with Discord" again.** Expected: you are signed in again, and Discord does not show its page. If it does show it,
@@ -754,7 +774,7 @@ For the project owner. Scenario 1 needs a Discord account and an application mad
 4. **Cancel at Discord** (new). Remove the application in Discord's settings under "Authorized Apps", press "Sign in with Discord", and press Cancel.
    Expected: the sign-in page says that you did not finish at Discord.
 5. **A wrong setting** (new). Change one character of `DISCORD_CLIENT_SECRET` in `.env`, start again and sign in. Expected: the page asks you to tell the
-   person who runs the server, and `docker compose -f server/compose.yaml logs server` says which two settings to copy again.
+   person who runs the server, and `docker compose -f official-web-app/compose.yaml logs server` says which two settings to copy again.
 6. **A forgotten secret** (new). Empty `LEAFPEEK_SECRET` in `.env` and start again. Expected: it does not start, and says which setting is missing.
 7. **Unchanged.** `leafpeek run` shows its page as before.
 

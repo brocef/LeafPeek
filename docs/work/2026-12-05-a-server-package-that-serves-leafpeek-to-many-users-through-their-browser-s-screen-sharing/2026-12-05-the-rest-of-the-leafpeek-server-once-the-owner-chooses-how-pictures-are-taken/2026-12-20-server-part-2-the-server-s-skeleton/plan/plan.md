@@ -5,6 +5,17 @@ reason given, and ends with the named commands passing and a commit. The root's 
 
 Tests wait on messages, events, a program's line or its end, never on a fixed pause. Time limits are only there to fail.
 
+## Apart from the library
+
+Decided by the owner on 2026-12-22, after steps 1 to 11 were built: the code is the official LeafPeek web app, in `official-web-app/`, and no part of the library.
+The rules are in the spec's section of the same name.
+
+- **Steps 1 to 11, and round A under "Documentation Sync", stand as they were built.** They say `server/`, `@leafpeek/server` and `npm run test:server`. Read
+  `official-web-app/`, `@leafpeek/official-web-app` and `npm run test:full`, which runs in that folder.
+- **The move came after step 11** (implement, round 5). It brought `web/next-check` and the root's packages back as they were on `main`, and put right what the
+  review of round A found.
+- **"Which tests need what", steps 12 to 15, round B's documents and the verification are corrected below.**
+
 ## Before building
 
 - The owner answers the spec's "Choices for the owner". The work can be built before that, but it is not merged until the owner agrees to the table of
@@ -34,14 +45,14 @@ first time was never exchanged. That is not proven, so the QA plan's first scena
 
 | Folder | Command | Needs | How it stays out of the way |
 |---|---|---|---|
-| `server/test/plain/` | `npm test` | Node | no database, browser, build or network; the whole folder is meant to take under 5 seconds |
-| `server/test/database/` | `npm run test:server` | Postgres 17+ or Docker | one Postgres for the run, one database for each file, files side by side |
-| `server/test/browser/` | `npm run test:server` | also Playwright's own Chromium and `openssl` | runs after the database tests; a few tests, since each starts a browser |
-| `server/test/container/` | `npm run test:container -w @leafpeek/server` | Docker | only for round B and later changes to the image |
+| `test/plain/` | `npm test` | Node | no database, browser, build or network; the whole folder is meant to take under 5 seconds |
+| `test/database/` | `npm run test:full` | Postgres 17+ or Docker | one Postgres for the run, one database for each file, files side by side |
+| `test/browser/` | `npm run test:full` | also Playwright's own Chromium and `openssl` | runs after the database tests; a few tests, since each starts a browser |
+| `test/container/` | `npm run test:container` | Docker | only for round B and later changes to the image |
 
-`server/package.json` has `test` (Vitest's project `plain`), `typecheck`, `test:server` (build, then Vitest's projects `database` and `browser`) and
-`test:container`. The root's `test:server` builds the library and calls the server's. The root's `test` already runs every workspace's `test` and
-`typecheck`, so it needs no change.
+The folders and commands are those of `official-web-app/`. Its `package.json` has `test` (Vitest's project `plain`, then `typecheck`), `test:full` (build, then
+Vitest's projects `database` and `browser`), `library` (builds the library and installs a fresh copy of it) and, from round B on, `test:container`. The
+root's `package.json` has none of them.
 
 ## Two rounds
 
@@ -158,47 +169,49 @@ If round A is still too large, cut it after step 7: sign-in works, and the sessi
 
 12. **What the container runs** (C34 without Docker). *Database.*
     - Tests: `start.test.ts`: either program ending ends the other; a stop reaches both; the code is the first one's. `health.test.ts`: 0 only when both are well.
-    - Fails: there are no such files. Then `server/container/start.ts` and `container/health.ts`.
+    - Fails: there are no such files. Then `official-web-app/container/start.ts` and `container/health.ts`.
 
 13. **The image and Compose** (C30, C31, C33, C34). *Container.*
-    - `server/test/container/` runs `docker compose` under a project name of its own, with an extra file that publishes other ports, and removes its
+    - `official-web-app/test/container/` runs `docker compose` under a project name of its own, with an extra file that publishes other ports, and removes its
       containers, networks and volumes at the end, also after a failure. It reaches the server with `curl --connect-to`, so the address and the `Origin` stay
       `https://localhost`. For C33 the extra file puts a small program that answers with the headers it got in the server's place.
-    - Fails: there is no Compose file. Then `server/Dockerfile` (built from the repository's root, with only `server/`, `web/library/` and the npm files let in; the
-      install line of the spec's section 9), `Dockerfile.dockerignore`, `compose.yaml`, `Caddyfile`, `.env.example`
-      and `server/README.md` with the first half of the spec's section 10.
+    - Fails: there is no Compose file. Then `official-web-app/Dockerfile` (built from the repository's root, with only `official-web-app/`, `web/` and the root's npm files let in; the
+      library is built first, and then the app's packages are installed, both as the spec's section 9 says), `Dockerfile.dockerignore`, `compose.yaml`, `Caddyfile`, `.env.example`
+      and, in `official-web-app/README.md`, the first half of the spec's section 10. `.env.example` is there already for `npm run dev`; it gains the domain
+      and the database's password. The README keeps its first lines and the way without Docker.
     - **The log stays clean through the proxy too** (step 11): a test sends a made-up `Next-Action` header through it and finds nothing of it in
       `docker compose logs server`. The server refuses such requests itself, so the Caddyfile needs no rule.
     - Compose sets `init: true`, `restart: unless-stopped`, health checks, `depends_on` with `service_healthy`, and Postgres's volume at `/var/lib/postgresql` (its
       place since version 18).
-    - C31's test takes the two commands out of `server/README.md` and runs them, so the text cannot drift from what works.
+    - C31's test takes the two commands out of `official-web-app/README.md` and runs them, so the text cannot drift from what works.
 
 14. **Another user in the container** (C32). *Container.*
     - The test runs its program with `docker compose exec --user nobody server env -i node …`. `exec` hands the container's own variables to what it starts, so
       without `env -i` the test would hold the password and prove nothing. The test checks first that its environment is empty.
-    - It passes at once if step 13 is right. To see it can fail, run it once as `leafpeek-server`, which can read the environment, and say so in the round.
+    - It passes at once if step 13 is right. To see it can fail, run it once as `leafpeek-app`, which can read the environment, and say so in the round.
 
 15. **Taking a new version, and noticing one** (C35). *Container.*
     - The test makes a clone of the repository in a temporary folder, with a home folder of its own, and adds the versions C35 needs there as commits with tags: one
-      more migration, and two of which the second fails. It takes both blocks out of `server/README.md`, changes only their first line, and runs them with `bash`.
+      more migration, and two of which the second fails. It takes both blocks out of `official-web-app/README.md`, changes only their first line, and runs them with `bash`.
     - It signs in with the made-up Discord, and asks for the page with the same cookie after each step. The five cases of C35, in its order.
-    - Fails: `server/README.md` has no such blocks. Then they are written as the spec's section 10 has them, with the ways to hear of a release.
+    - Fails: `official-web-app/README.md` has no such blocks. Then they are written as the spec's section 10 has them, with the ways to hear of a release.
     - It removes its containers, networks and volumes at the end, also after a failure, and touches no others: its Compose project has a name of its own.
-    - `.github/dependabot.yml`, in a commit of its own, **only if the owner agrees**: npm at `/` for `better-auth`, `next`, `pg` and `ws` in one group, `docker` and
-      `docker-compose` at `/server`, weekly, no new major version for `node` and `postgres`. No test can show that it works; see Verification.
+    - `.github/dependabot.yml`, in a commit of its own, **only if the owner agrees**: npm at `/official-web-app` for `better-auth`, `next`, `pg` and `ws` in one group, `docker` and
+      `docker-compose` at `/official-web-app`, weekly, no new major version for `node` and `postgres`. No test can show that it works; see Verification.
 
 ## Documentation Sync
 
 One block at the end of each round. Every entry was looked at; those not listed do not fire.
 
 - `docs/design.md` [Design-Decision], round A: section 12.5 (the server's two programs; Postgres as the channel, asked every 2 seconds; Better Auth behind one file),
-  section 15 (`server/` in the layout), and a dated line in the review history. Its two mentions of `web/next-check` go in step 2. Round B: the image, the
-  networks, and how new versions are noticed.
-- `CONTRIBUTING.md` [Development-Workflow], round A: "Node, for web work" (running the server; the three test commands and what each needs). Round B: the
-  container's tests, and what to do with a pull request of Dependabot.
+  section 15 (`server/` in the layout), and a dated line in the review history. Its two mentions of `web/next-check` go in step 2. **Round B: `official-web-app/docs/design.md`
+  instead**: the image, the networks, and how new versions are noticed. Nothing of round B goes into the library's documents.
+- `CONTRIBUTING.md` [Development-Workflow], round A: "Node, for web work" (running the server; the three test commands and what each needs). **Round B:
+  `official-web-app/docs/development.md` instead**: the container's tests, and what to do with a pull request of Dependabot.
 - `AGENTS.md` [Agent-Rules], round A: after a change under `server/`, run `npm run test:server` as well as `npm test` (it passes before each merge
   that touches `server/` or its packages); only `server/shared/sign-in.ts` may import the
-  sign-in library; migration files are never edited once merged. Round B: `npm run test:container` after a change to the container's files.
+  sign-in library; migration files are never edited once merged. Round B: `npm run test:container`, in
+  `official-web-app/`, after a change to the container's files.
 - `README.md`: does not fire. The server cannot do anything for a player yet; part 10 makes it the recommended way.
 - `docs/release-notes/upcoming/`: does not fire, for the same reason. Part 4's note tells of sign-in and sharing together.
 - `docs/displays.md`, `docs/compatibility.md`, `docs/plugins.md`: do not fire (no message, no way pictures arrive, no plugin interface changes).
@@ -216,7 +229,8 @@ One block at the end of each round. Every entry was looked at; those not listed 
   run without an error for each of its three entries.
 - **By the person who builds round B:** C30 to C35 on a computer with Docker, with the result in the implement round, since `npm test` does not run them.
 - **Not checked by anyone yet:** a real domain and certificate (part 10), and which address Caddy sees on a Linux server for a player on IPv6 (part 5's plan).
-- **After each round:** the root's `npm test`, `npm run test:server`, `npm run check:next`, `.venv/bin/pytest tests/test_web_library.py tests/test_built_app.py`,
+- **After each round:** in `official-web-app/`, `npm run library`, `npm test` and `npm run test:full`. At the root, `npm test`, `npm run check:next`,
+  `.venv/bin/pytest tests/test_web_library.py tests/test_built_app.py tests/test_official_web_app_apart.py`,
   `leafpeek check-rules leafpeek/` and `tcw validate`.
 
 ## Size
