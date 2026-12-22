@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import random
 import re
 import sys
 import xml.etree.ElementTree as ElementTree
@@ -433,10 +434,97 @@ def toned_parts_keep_their_columns(measure):
                         assert all(right <= end + 1e-6 for (_, right, _), end in zip(sorted(beside), ends)), (text_size, tone, number, beside, room)
 
 
+def table_lines(measure, sizes, columns, rows, budget=30):
+    """A table read as a plugin's is, laid out in a card of its own: the room inside the card, and each line's shapes drawn from
+    x = 0 with `budget` buttons left for each line."""
+    part = read_part({"type": "table", "columns": columns, "rows": rows})
+    made = make_card("one", "", [part], Cards(sizes, measure, 1_000_000), click)
+    room = made.width - 2 * sizes.card_side
+    return room, [line.draw(0, 0, room, budget)[0] for line in made.lines]
+
+
+def cell_button(text, id="b"):
+    return {"button": {"text": text, "id": id}}
+
+
+LONG = "a very long name that goes on and on and on and on and on and on and on for ever"
+
+
+def tables_stay_in_their_card(measure):
+    """Many made-up tables at text sizes 0.6 to 2.5: every text and button is inside the card and ends before the next one starts,
+    and no cell with something to say is left empty."""
+    values = ["", "5", "Steel Ore", LONG, "m" * 90, {"price": 1300}, {"text": "own", "tone": "good"}, {"text": "sold out", "chip": True},
+              {"text": LONG, "chip": True, "tone": "bad"}, cell_button("x"), cell_button("Reset"), cell_button("w" * 40)]
+    pick = random.Random(5)
+    for number in range(600):
+        sizes = Sizes(pick.choice((1, 2)), pick.choice((0.6, 1, 1.5, 2.5)))
+        count = pick.choice((1, 2, 3, 4, 6, 9, 12))
+        columns = [pick.choice(("", "", "Item", LONG)) for _ in range(count)]
+        table = [{"cells": [pick.choice(values) for _ in range(pick.choice((count, count, pick.randint(0, count))))],
+                  "tone": pick.choice(("neutral", *look.TONES)), **pick.choice(({}, {"id": "r"}))} for _ in range(3)]
+        room, lines = table_lines(measure, sizes, columns, table, budget=pick.choice((30, 30, 0)))
+        for shapes in lines:
+            if len(shapes) == 1 and isinstance(shapes[0], Button) and shapes[0].action() == "r":
+                shapes = shapes[0].drawn  # a clickable row
+            ends = 0.0
+            for s in shapes:
+                if isinstance(s, RoundedBox):  # a chip's: its text comes next, inside it
+                    assert ends - 1e-6 <= s.x and s.x + s.width <= room + 1e-6, (number, s, room)
+                    continue
+                if isinstance(s, Button):
+                    left, right = s.x, s.x + s.width
+                    inner, = (t for t in s.drawn if isinstance(t, Text))
+                    assert left - 1e-6 <= inner.x and \
+                        inner.x + measure(inner.text, inner.size, face=inner.face, weight=inner.weight) <= right + 1e-6, (number, s)
+                else:
+                    left, right = s.x, s.x + (measure(s.text, s.size, face=s.face, weight=s.weight) if s.text else 0)
+                assert ends - 1e-6 <= left and right <= room + 1e-6, (number, ends, s, room)
+                ends = right
+        drawn_rows = lines[-3:]
+        for row, shapes in zip(table, drawn_rows):
+            said = [c for c in row["cells"] if c != ""]
+            assert len([t for t in texts(shapes) if t]) >= len(said), (number, row)
+
+
+def test_a_table_wider_than_its_card_cuts_its_widest_columns_and_keeps_every_column_inside():
+    room, lines = table_lines(measure, Sizes(1, 1), ["Item", "Seller", "Price"], [{"cells": [LONG, LONG, "5"]}])
+    titles, (item, seller, price) = lines
+    assert room == pytest.approx(340) and [t.text for t in titles] == ["Item", "Seller", "Price"]
+    assert item.text == seller.text and item.text.endswith("…") and LONG.startswith(item.text[:-1])  # as wide as each other
+    assert price.text == "5" and [t.x for t in titles] == [item.x, seller.x, price.x]
+
+
+def test_a_table_of_twelve_wide_columns_shows_the_start_of_each():
+    _, (titles, row) = table_lines(measure, Sizes(1, 1), [LONG] * 12, [{"cells": ["words"] * 12}])
+    assert len(titles) == len(row) == 12 and all(t.text.endswith("…") for t in [*titles, *row])
+    assert row[-1].x < 340 and {t.text for t in row} == {"w…"}
+
+
+@pytest.mark.parametrize("text_size", [0.6, 1, 1.5, 2.5])
+@pytest.mark.parametrize("cells", [["Ore", cell_button("Reset")], [LONG, cell_button("Reset"), LONG], [cell_button("Reset"), cell_button("x"), LONG],
+                                   [*[LONG] * 5, cell_button("Reset")]])
+@pytest.mark.parametrize("tone", ["neutral", "bad"])
+def test_a_button_in_a_table_s_cell_is_drawn_whole_and_the_texts_beside_it_give_up_the_room(cells, tone, text_size):
+    sizes = Sizes(1, text_size)
+    _, lines = table_lines(measure, sizes, [""] * len(cells), [{"cells": cells, "tone": tone}])
+    buttons = [s for s in lines[0] if isinstance(s, Button)]
+    assert [b.text for b in buttons] == [c["button"]["text"] for c in cells if isinstance(c, dict)]
+    for button in buttons:
+        assert button.width >= max(measure(button.text, button.size, face=button.face, weight=button.weight) + sizes.chip_pad, sizes.hit) - 1e-6
+
+
+def test_a_clickable_row_s_button_is_plain_text_and_asks_for_no_more_room_than_its_text():
+    _, lines = table_lines(measure, Sizes(1, 1), ["", ""], [{"cells": [cell_button("Reset"), "5"], "id": "r"}])
+    (row,), body = lines[0], Sizes(1, 1).font("body")
+    assert row.action() == "r" and [t.text for t in row.drawn] == ["Reset", "5"]
+    assert row.drawn[1].x == pytest.approx(5 * 0.6 * body.size + Sizes(1, 1).column_gap)
+
+
 def test_buttons_are_never_narrower_than_their_text_and_at_least_20_by_20():
     """Criteria 6 and 13, with the fake measure."""
     widths_hold(measure)
     toned_parts_keep_their_columns(measure)
+    tables_stay_in_their_card(measure)
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="the Mac canvas's measure needs AppKit")
@@ -445,6 +533,7 @@ def test_the_widths_hold_with_the_mac_canvas_s_measure():
     from leafpeek.platform.mac.overlay import measure as appkit
     widths_hold(lambda text, size, *, face, weight: appkit(text, face, weight, size))
     toned_parts_keep_their_columns(lambda text, size, *, face, weight: appkit(text, face, weight, size))
+    tables_stay_in_their_card(lambda text, size, *, face, weight: appkit(text, face, weight, size))
 
 
 @pytest.fixture
@@ -461,6 +550,7 @@ def test_the_widths_hold_with_the_windows_canvas_s_real_measure(real_windows_can
     """Criterion 6 with real GDI's widths (the twin of the Mac's test above)."""
     widths_hold(lambda text, size, *, face, weight: real_windows_canvas.measure(text, size, face, weight, 1.0))
     toned_parts_keep_their_columns(lambda text, size, *, face, weight: real_windows_canvas.measure(text, size, face, weight, 1.0))
+    tables_stay_in_their_card(lambda text, size, *, face, weight: real_windows_canvas.measure(text, size, face, weight, 1.0))
 
 
 def test_the_widths_hold_with_the_windows_canvas_s_measure_on_fake_gdi(made):
@@ -468,6 +558,7 @@ def test_the_widths_hold_with_the_windows_canvas_s_measure_on_fake_gdi(made):
     owner's Windows check)."""
     widths_hold(lambda text, size, *, face, weight: made.measure(text, size, face, weight, 1.0))
     toned_parts_keep_their_columns(lambda text, size, *, face, weight: made.measure(text, size, face, weight, 1.0))
+    tables_stay_in_their_card(lambda text, size, *, face, weight: made.measure(text, size, face, weight, 1.0))
 
 
 def test_a_card_is_one_surface():

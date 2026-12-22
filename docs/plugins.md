@@ -246,6 +246,9 @@ of its stat or row.
 
 - **Table rows** have one value per column. A row with an `id` sends a click with it; its `detail` is parts shown under it
   when clicked (on the web; the overlay shows no details).
+- **A table too wide for its card** on the overlay keeps every column inside it. The widest columns give up room first, and a text
+  that is cut ends in "…". A button in a cell stays whole while a column without one can still give up room. With 12 columns
+  of words little more than a letter of each fits, so give the overlay few columns.
 - **Paged tables.** The plugin pages a long table, so that only the rows shown travel: a paged table has an `id`, `total` (rows
   in all) and `offset` (where the rows sent start), with `offset` plus the rows sent at most `total`. A display shows a pager
   ("51–100 of 1,240"), and asking for another page sends the plugin a `page` message with the wanted offset; the plugin

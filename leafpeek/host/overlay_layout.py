@@ -468,8 +468,9 @@ class Cards:
         return sum(self._piece_width(p) for p in pieces) + self.sizes.column_gap / 2 * max(len(pieces) - 1, 0)
 
     def _draw_pieces(self, pieces: Sequence[Piece], x: float, y: float, height: float, budget: int,
-                     most: float | None = None) -> tuple[list[Shape], int]:
-        """Left to right from x; past `most`, the last text is cut."""
+                     most: float | None = None, cell: bool = False) -> tuple[list[Shape], int]:
+        """Left to right from x; past `most`, the last text is cut. In a table's cell a button is never wider than `most`, even
+        where that is narrower than the least size to click: the next column's button would lie under it."""
         shapes: list[Shape] = []
         used = 0
         right = x + most if most is not None else None
@@ -480,6 +481,8 @@ class Cards:
                 piece, w = replace(piece, text=text), max(right - x, 0)
             if piece.click is not None and used < budget:
                 bw, bh = max(w, self.sizes.hit), max(height, self.sizes.hit)
+                if cell and right is not None:
+                    bw = min(bw, right - x)
                 shapes.append(leaf_button(self.sizes, self.measure, x, y + (height - bh) / 2, bw, bh, piece.text, piece.click, piece.font))
                 used += 1
                 w = bw
@@ -487,6 +490,8 @@ class Cards:
                 shapes.extend(chip_shapes(self.sizes, self.measure, x, y, w, height, piece))
             else:
                 pad = self.sizes.chip_pad / 2 if piece.click is not None else 0  # a button past the 30: its text where it was
+                if cell:  # a column narrower than a button's sides
+                    pad = min(pad, max(w - width(self.measure, piece.text, piece.font), 0) / 2)
                 shapes.append(Text(x + pad, y, piece.text, piece.colour, piece.font.size, face=piece.font.face, weight=piece.font.weight,
                                    backed=False, line=height))
             x += w + self.sizes.column_gap / 2
@@ -730,40 +735,35 @@ class Cards:
 
         return CardLine(len(lines), height, line_width, True, draw)
 
-    def _cells(self, row: Mapping[str, Any], click: Callable[[str], Callable[[], object]]) -> tuple[list[list[Piece]], bool]:
-        """A table row's cells, each in the row's tone unless it has its own, with the row's mark as a piece before the first; and
-        whether there is such a mark."""
+    def _cells(self, row: Mapping[str, Any], click: Callable[[str], Callable[[], object]]) -> list[list[Piece]]:
+        """A table row's cells, each in the row's tone unless it has its own, with the row's mark as a piece before the first. A
+        row with an id is one button, so a button in its cells is plain text."""
         tone = row.get("tone", "neutral")
         cells = [self.value_pieces(in_part_tone(cell, tone, own_mark=False), self.body, click) for cell in row.get("cells", [])]
         mark = mark_of(tone, "auto")
-        if not mark or not cells:
-            return cells, False
-        cells[0].insert(0, Piece(mark, self.body, colour_of(tone)))
-        return cells, True
+        if mark and cells:
+            cells[0].insert(0, Piece(mark, self.body, colour_of(tone)))
+        return cells if row.get("id") is None else [[replace(p, click=None) for p in pieces] for pieces in cells]
 
-    def _column_widths(self, titles: Sequence[str], rows: Sequence[tuple[list[list[Piece]], bool]]) -> list[float]:
-        """Each column's width: its widest text, the rows' marks included. Where the marks make the table wider than a card's
-        widest line, the widest columns give up what the marks added past it, and their texts are cut."""
-        with_marks = [width(self.measure, title, self.caption) for title in titles]
-        without = list(with_marks)
-        for cells, marked in rows:
-            for number, pieces in enumerate(cells[:len(titles)]):
-                plain = [replace(p, click=None) for p in pieces]
-                with_marks[number] = max(with_marks[number], self._pieces_width(plain))
-                without[number] = max(without[number], self._pieces_width(plain[1:] if marked and number == 0 else plain))
-        gaps = self.sizes.column_gap * max(len(titles) - 1, 0)
-        over = min(sum(with_marks) + gaps - self.inner, sum(with_marks) - sum(without))
-        if over <= 0:
-            return with_marks
-        # the first column keeps room for a mark and a "…"
-        mark = max(self._pieces_width([cells[0][0], Piece("…", self.body, VELLUM)]) for cells, marked in rows if marked)
-        least = [min(with_marks[0], mark), *[0.0] * (len(titles) - 1)]
-        low, high = 0.0, max(with_marks)  # the width that no column may pass: the largest that takes off `over`
-        for _ in range(40):
-            most = (low + high) / 2
-            taken = sum(w - max(min(w, most), floor) for w, floor in zip(with_marks, least))
-            low, high = (low, most) if taken < over else (most, high)
-        return [max(min(w, low), floor) for w, floor in zip(with_marks, least)]
+    def _column_widths(self, titles: Sequence[str], rows: Sequence[list[list[Piece]]]) -> list[float]:
+        """Each column's width: that of its widest title or cell. Where the table would be wider than a card's widest line, the
+        widest columns give up room first, and their texts are cut. A column with a button keeps the button whole until the
+        others are down to a "…"; every column keeps room for its "…", after the row's mark in the first."""
+        widths = [width(self.measure, title, self.caption) for title in titles]
+        least = [min(w, width(self.measure, "…", self.caption)) for w in widths]
+        whole = list(least)  # `least`, with the buttons whole
+        for cells in rows:
+            for number, pieces in enumerate(cells):
+                button = pieces[-1].click is not None
+                w = self._pieces_width(pieces)
+                if button:
+                    w += max(self.sizes.hit - self._piece_width(pieces[-1]), 0)
+                cut_down = min(w, self._pieces_width([*pieces[:-1], Piece("…", pieces[-1].font, VELLUM)]))
+                widths[number] = max(widths[number], w)
+                least[number] = max(least[number], cut_down)
+                whole[number] = max(whole[number], w if button else cut_down)
+        room = self.inner - self.sizes.column_gap * (len(widths) - 1)
+        return _narrowed(widths, _narrowed(whole, least, room), room)
 
     def _table(self, part: Mapping[str, Any], click: Callable[[str], Callable[[], object]]) -> list[CardLine]:
         found: list[CardLine] = []
@@ -774,9 +774,8 @@ class Cards:
         columns = list(part.get("columns", []))
         rows = list(part.get("rows", []))
         shown = rows[:TABLE_ROWS]
-        toned = [self._cells(row, click) for row in shown]
-        cells = [row_cells for row_cells, _ in toned]
-        widths = self._column_widths(columns, toned)
+        cells = [self._cells(row, click) for row in shown]
+        widths = self._column_widths(columns, cells)
         gap = self.sizes.column_gap
         row_width = sum(widths) + gap * max(len(widths) - 1, 0)
 
@@ -791,7 +790,7 @@ class Cards:
             titles = [Piece(t, self.caption, LICHEN) for t in columns]
 
             def draw_titles(x: float, y: float, w: float, budget: int) -> tuple[list[Shape], int]:
-                return [_text(at, y, cut(self.measure, t.text, self.caption, max(min(cell_width, x + w - at), 0)), self.caption, LICHEN)
+                return [_text(at, y, cut(self.measure, t.text, self.caption, cell_width), self.caption, LICHEN)
                         for at, cell_width, t in zip(placed(x), widths, titles)], 0
 
             found.append(CardLine(1, self.caption.line, row_width, starts, draw_titles))
@@ -801,21 +800,18 @@ class Cards:
             starts = False
         for row, pieces_of in zip(shown, cells):
             row_id = row.get("id")
-            plain = [[replace(p, click=None) for p in pieces] for pieces in pieces_of]
             height = max(self.body.line, self.sizes.hit) if row_id is not None else self.body.line
             inner = sum(p.click is not None for pieces in pieces_of for p in pieces)
 
-            def draw_row(x: float, y: float, w: float, budget: int, plain=plain, pieces_of=pieces_of, row_id=row_id,
-                         height=height) -> tuple[list[Shape], int]:
+            def draw_row(x: float, y: float, w: float, budget: int, pieces_of=pieces_of, row_id=row_id, height=height) -> tuple[list[Shape], int]:
                 drawn: list[Shape] = []
                 used = 0
-                for at, cell_width, cell, clickable in zip(placed(x), widths, plain, pieces_of):
-                    more, u = self._draw_pieces(clickable if row_id is None else cell, at, y, height, budget - used if row_id is None else 0,
-                                                max(min(cell_width, x + w - at), 0))
+                for at, cell_width, pieces in zip(placed(x), widths, pieces_of):
+                    more, u = self._draw_pieces(pieces, at, y, height, budget - used, cell_width, cell=True)
                     drawn += more
                     used += u
                 if row_id is not None and budget > 0:  # a clickable row is one button drawn from its cells
-                    return [Button(x, y, w, height, " ".join(p.text for cell in plain for p in cell), click(row_id), self.body.size,
+                    return [Button(x, y, w, height, " ".join(p.text for pieces in pieces_of for p in pieces), click(row_id), self.body.size,
                                    face=self.body.face, weight=self.body.weight, drawn=tuple(drawn))], 1
                 return drawn, used
 
@@ -826,6 +822,19 @@ class Cards:
         if hidden > 0:
             found.append(self._line([Piece(f"{hidden} more rows", self.caption, LICHEN)], self.caption, starts))
         return found
+
+
+def _narrowed(widths: Sequence[float], least: Sequence[float], room: float) -> list[float]:
+    """The widths, the widest made narrower until all fit in `room`: none passes one common width, but none goes below its own
+    `least` (a sum of `least` over `room` stays over it)."""
+    if sum(widths) <= room:
+        return list(widths)
+    low, high = 0.0, max(widths)  # the common width: the largest that fits
+    for _ in range(40):
+        most = (low + high) / 2
+        fits = sum(max(min(w, most), floor) for w, floor in zip(widths, least)) <= room
+        low, high = (most, high) if fits else (low, most)
+    return [max(min(w, low), floor) for w, floor in zip(widths, least)]
 
 
 def _text(x: float, y: float, text: str, font: Font, colour: str) -> Text:
