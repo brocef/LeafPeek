@@ -1,0 +1,26 @@
+"use client";
+// What each of the library's pages shows while the connection works and no game is shared: nothing is wrong, and there is nothing to draw.
+import type { ReactNode } from "react";
+import type { Route } from "./routes.js";
+
+/** Each page's heading, and what it shows once a game is shared. */
+const PAGES: Record<Route["page"], [string, string]> = {
+  overview: ["Overview", "Here you see what LeafPeek reads, and what your plugins make of it, while a game is shared."],
+  settings: ["Settings", "Here you change LeafPeek's settings and your plugins', while a game is shared."],
+  // Without the name in the address: nobody has said that there is such a plugin, and anybody can write a link.
+  plugin: ["Plugins", "Here you see a plugin's own page, while a game is shared."],
+};
+
+export function NotShared({ page, howToShare }: { page: Route["page"]; howToShare?: ReactNode }) {
+  const [heading, sentence] = PAGES[page];
+  return (
+    <>
+      <header className="lp-page-head"><h1>{heading}</h1></header>
+      <section className="lp-card" aria-label="No game is shared">
+        <h2 className="lp-card-title">No game is shared</h2>
+        <p className="lp-card-text">{sentence}</p>
+        {howToShare}
+      </section>
+    </>
+  );
+}

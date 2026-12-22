@@ -31,14 +31,16 @@ LINE_TEXTS = json.loads((LINES / "lines.json").read_text(encoding="utf-8"))
 BOXES = LINES / "descriptions"
 CROPS = json.loads((BOXES / "descriptions.json").read_text(encoding="utf-8"))["crops"]
 # The letters learned so far (2026-12-16: the survey's 15 pictures; 2026-12-19: player shops; "ve" touch): a run that loses one fails here
-LEARNED = set(" +0123456789BCDGHSTaeglmoprstw") | {"ve"}
-# Committed words that hold a letter with one witness so far (the h of Shoes, the b of Crossbow, the A of Average, the F of
-# Fast): they read as nothing, never as another word, until a second item or another word shows the letter too
-ONE_WITNESS = {"Shoes", "Crossbow", "Average", "Fast"}
+LEARNED = set(" +-0123456789ABCDEFGHOPSTWabdefghilmnoprstuwx") | {"ve"}
+# Committed words that hold a letter with one witness so far (the V and y of Very Fast): they read as nothing, never as another
+# word, until another word shows the letter too
+ONE_WITNESS = {"Very Fast"}
+FAST = next(file for file, entry in LINE_TEXTS.items() if entry["text"] == "Fast")
 # The descriptions that read in full with them; every other one reads no equipment, never a wrong one
 READ_IN_FULL = {"Bone Helm", "Green Hawkeye", "Dark Pilfer", "Bronze Missel", "Silver Sylvia", "Green Napoleon", "Iron Knuckle",
                 "Nakamaki", "Silver Black Stealer", "Steel Pow", "Green Sonata", "Ivory Shouldermail", "Blue China Pants",
-                "Gold Arbion"}
+                "Gold Arbion", "Sapphire Fitted Mail", "Blue Calaf", "Black Red-Lined Shoes", "Blue Avenger", "Titan", "Fairy Wand",
+                "Ascetic Path", "Pan Lid", "Blade of Harmony", "Cat's Eye", "Maroon Jangoon Shoes", "Steel Slain", "Iron Truncheon", "Lollipop", "Forked Dagger"}
 SHARED_SHA256 = "35f5690953fe43cb422dbb2849b353e46bccb0395ae9b9f580bf728a49dc0cc0"  # bold12.json before this item
 ALLOWED = {d.DOT, d.WHITE, d.ORANGE, d.CREAM, d.CAN, d.CANNOT, d.NOT_NEEDED, d.NOT_MET, d.MORE, d.LESS, (0, 0, 0)}
 
@@ -306,6 +308,84 @@ def test_two_inks_for_one_letter_write_nothing():
         df.learn(clashing, size=12)
 
 
+# --- a line that fits several ways, one of them against a line already taken -----------------------------------------------------
+
+SPEED = tuple(sorted(d.SPEEDS))
+
+
+def speed_lines():
+    """The committed lines with every speed labelled as in play: by all five, not by the one it shows."""
+    return [df.Line(line.ink, SPEED, line.label, line.table, line.item) if line.candidates[0] in d.SPEEDS else line
+            for line in df.committed("windows", "bold12")]
+
+
+def test_a_way_that_contradicts_a_line_already_taken_does_not_count():
+    """"Very Fast" also fits "Fast", with an F as wide as "Very F"; the line "Fast" shows the F, so that way does not count."""
+    letters, report = df.learn(speed_lines(), size=12)
+    assert all(outcome.startswith("taken: ") for _, outcome in report)
+    assert set(letters) == LEARNED  # F has its two texts now; V and y still have one
+    without, report = df.learn([line for line in speed_lines() if df.ink_of(LINES / FAST).shape != line.ink.shape], size=12)
+    assert "F" not in without and [outcome for _, outcome in report if not outcome.startswith("taken: ")] == ["several fit"]
+
+
+def test_the_order_of_the_lines_changes_nothing():
+    shown = {}
+    for line in speed_lines():  # two lines of each text, which teach the same letters sooner
+        shown.setdefault(line.candidates, []).append(line)
+    given = [line for alike in shown.values() for line in (alike if alike[0].candidates == SPEED else alike[:2])]
+    letters, report = df.learn(given, size=12)
+    assert set(letters) == LEARNED
+    for seed in range(4):
+        order = np.random.default_rng(seed).permutation(len(given))
+        again, said = df.learn([given[i] for i in order], size=12)
+        assert again == letters and said == [report[i] for i in order], seed
+
+
+BAR, STROKE = np.zeros((d.HEIGHT, 4), bool), np.zeros((d.HEIGHT, 1), bool)
+BAR[2:9] = [[True, r % 2 == 0, r % 3 == 0, True] for r in range(7)]
+STROKE[2:9] = True
+
+
+def pieces(*inks):
+    """These pieces of ink, two columns apart."""
+    gap = np.zeros((d.HEIGHT, 2), bool)
+    return np.hstack([part for ink in inks for part in (ink, gap)][:-1])
+
+
+def test_a_wrongly_labelled_line_never_makes_a_right_one_read_wrongly():
+    """Both digits here are made up: the true 8 is BAR, and the true 9 is two strokes. A line that shows "+891" but is labelled "+81" fits
+    one way, with the 9 inside its 8, and is taken. "+8992" fits its true way, and one with that 8 and a 9 of one stroke. The true way
+    contradicts the wrong line, but its 8 is the narrower one: a letter that swallowed its neighbour never rules it out."""
+    plus, one, two = SHAPES["+"], SHAPES["1"], SHAPES["2"]
+    known = {"+": plus, "1": one, "2": two}
+    wrong = df.Line(pieces(plus, BAR, STROKE, STROKE, one), ("+81",), "labelled wrongly")
+    right = df.Line(pieces(plus, BAR, STROKE, STROKE, STROKE, STROKE, two), ("+8992",), "labelled rightly")
+    for given in ([wrong, right], [right, wrong]):
+        letters, report = df.learn(given, known, size=12)
+        assert dict(report) == {"labelled wrongly": "taken: +81", "labelled rightly": "several fit"}
+        assert not {"8", "9"} & set(letters)
+
+
+def test_a_taken_line_with_a_second_unknown_letter_rules_nothing_out():
+    """Its label is not checked by the rest of its letters, so where its letters begin and end is not sure enough."""
+    (fast,) = [line for line in speed_lines() if line.ink.shape == df.ink_of(LINES / FAST).shape and line.candidates == SPEED]
+    letters, _ = df.learn(speed_lines(), size=12)
+    known = {c: np.array([[p == "#" for p in row] for row in entry["rows"]], bool) for c, entry in letters.items() if c not in " F"}
+    placed = df._settle(fast, known, size=12)
+    assert set(df._held({0: placed}, [fast], known, set())) == {"F"}
+    del known["s"]
+    assert df._held({0: placed}, [fast], known, set()) == {}
+
+
+def test_two_lines_that_each_fit_one_way_and_disagree_stay_a_named_clash():
+    given = speed_lines()
+    fast = df.ink_of(LINES / FAST).copy()
+    fast[4, 1] = not fast[4, 1]  # another F in a line that also fits one way
+    given.append(df.Line(fast, ("Fast",), "another F"))
+    with pytest.raises(df.Clash, match="the letter 'F' has 2 inks.*another F"):
+        df.learn(given, size=12)
+
+
 def test_bold14_s_learning_is_unchanged_by_the_size():
     assert df.SPACE[14] == df.DEFAULT_SPACE == 4 and df.HEIGHTS[14] == d.NAME_HEIGHT
 
@@ -367,7 +447,7 @@ def test_a_dry_run_over_a_picture_says_what_each_line_teaches_and_writes_nothing
     assert run("--letters", "bold12", "--font-set", "windows", "--dry-run", str(picture)) == 0
     assert not (templates / "windows" / "bold12.json").exists()
     out = capsys.readouterr().out
-    assert "letters: 29" in out and "(Magical Destruction Bow) Type: taken: Bow" in out
+    assert f"letters: {len(LEARNED) - 2}" in out and "(Magical Destruction Bow) Type: taken: Bow" in out
     assert "(Magical Destruction Bow) Knockback Chance: no label for Knockback Chance" in out
 
 
@@ -395,29 +475,32 @@ def step(running, time, pixels):
     running._value_samples.wait()
 
 
-def test_an_unread_description_keeps_its_labelled_value_lines_once(tmp_path):
-    # Its name made unreadable (the windows letters read it since they learned "-"): then no Type and no unchanged stat labels itself
+def test_an_unread_description_keeps_its_labelled_value_lines_once(tmp_path, windows):
+    # Its name and its Type's word made unreadable (the windows letters read both): then no Type and no unchanged stat labels itself
     shoes = frame(next(c for c in CROPS if c["shows"] == "Black Red-Lined Shoes"))
     (x, y), = d._dot().places(shoes)
     name = shoes[y - d.DOT_AT[1]:y - d.DOT_AT[1] + d.NAME_HEIGHT, x - d.DOT_AT[0] + d.NAME:x - d.DOT_AT[0] + d.WIDTH]
     end = int(np.flatnonzero(name.any(axis=(0, 2)))[-1]) + 1
     name[:, end - 8:end] = 0
-    calaf = frame(next(c for c in CROPS if c["shows"] == "Blue Calaf (F)"))
+    box = shoes[y - d.DOT_AT[1]:, x - d.DOT_AT[0]:]
+    left, top = next(line.at for line in d.value_lines(box) if line.label == "Type")
+    box[top:top + d.HEIGHT, left:left + 2] = 0
+    sai = frame(next(c for c in CROPS if c["shows"] == "Sai"))  # not read in full: its speed is Very Fast
     running = engine(tmp_path)
     step(running, 0.0, shoes)
     assert kept(tmp_path) == []  # nothing on it labels itself
-    step(running, 0.125, calaf)
+    step(running, 0.125, sai)
     found = [json.loads(p.read_text(encoding="utf-8")) for p in kept(tmp_path)]
     assert [(f["label"], f["texts"], f["table"], f["item"]) for f in found] == [
-        ("Type", ["Outfit"], True, [1051023]), ("INT", ["+10"], True, [1051023]),
-        ("Weapon Def.", ["+65"], False, []), ("Magic Def.", ["+79"], False, [])]
+        ("Type", ["Dagger"], True, [1332016]), ("Attack Speed", sorted(d.SPEEDS), False, []),
+        ("Weapon Attack", ["+66"], False, [])]
     for path in kept(tmp_path):
         picture = pictures.read(str(path.with_suffix(".png")))
         assert picture.shape[0] == d.HEIGHT and {tuple(p) for p in picture.reshape(-1, 3).tolist()} == {(0, 0, 0), (255, 255, 255)}
-    step(running, 0.25, calaf)
-    assert len(kept(tmp_path)) == 4  # the same lines again keep nothing more
+    step(running, 0.25, sai)
+    assert len(kept(tmp_path)) == 3  # the same lines again keep nothing more
     lines_kept = df.kept_value_samples(tmp_path / "samples" / "bold12")
-    assert [line.candidates for line in lines_kept] == [("Outfit",), ("+10",), ("+65",), ("+79",)]
+    assert [line.candidates for line in lines_kept] == [("Dagger",), SPEED, ("+66",)]
 
 
 def test_a_description_read_in_full_and_the_shared_set_keep_none(tmp_path):
@@ -447,9 +530,9 @@ def test_value_samples_in_a_folder_that_cannot_be_written_are_tried_once_and_sai
     blocked_samples_folder(tmp_path, how, request)
     started = counted_threads(monkeypatch)
     running = engine(tmp_path)
-    calaf = frame(next(c for c in CROPS if c["shows"] == "Blue Calaf (F)"))
+    sai = frame(next(c for c in CROPS if c["shows"] == "Sai"))
     for i in range(4):
-        step(running, i * 0.125, calaf)
+        step(running, i * 0.125, sai)
     running._samples.wait()
     assert started.count(running._value_samples) == 1
     assert caplog.text.count("the stat values' letters could not be kept") == 1 and "no more are tried" in caplog.text
@@ -529,8 +612,8 @@ def test_a_sample_that_clashes_is_named_by_its_file(templates, tmp_path, capsys)
 
 
 def test_a_description_read_in_full_on_windows_gets_the_market_analyzer_s_verdict(windows):
-    """Those that read in full without a (+N) are clean, with as many slots as the table's: each gets the clean verdict. The one
-    scrolled piece among them, Gold Arbion (+2), is priced once the prices of its scrolls and of a clean one are known."""
+    """Those that read in full without a (+N) are clean, with as many slots as the table's: each gets the clean verdict. Each
+    scrolled piece among them is priced once the prices of its scrolls and of a clean one are known."""
     from leafpeek.plugins.market_analyzer import verdict
     from leafpeek.plugins.market_analyzer.prices import Usual
 
@@ -549,4 +632,4 @@ def test_a_description_read_in_full_on_windows_gets_the_market_analyzer_s_verdic
                 scrolled.append(found.name)
             else:
                 assert isinstance(judge(None), verdict.Clean), found.name
-    assert scrolled == ["Gold Arbion"]
+    assert sorted(scrolled) == ["Ascetic Path", "Blue Avenger", "Cat's Eye", "Gold Arbion", "Maroon Jangoon Shoes"]

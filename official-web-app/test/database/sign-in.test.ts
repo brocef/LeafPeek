@@ -6,7 +6,7 @@ import { brokenOff, html, json, newPlayer, nothing, type MadeUpDiscord } from ".
 import type { Program } from "../program.ts";
 import { Server } from "../server.ts";
 import { GOOD, holdsASecret } from "../settings.ts";
-import { PLANTED, type Visitor } from "../visitor.ts";
+import { nameOn, PLANTED, type Visitor } from "../visitor.ts";
 
 const CANCELLED = "You did not finish at Discord, so you are not signed in.";
 const EXPIRED = "This sign-in took too long or was used already. Press the button to begin again.";
@@ -70,7 +70,7 @@ describe("a sign-in", () => {
     expect(await visitor.go("/")).toMatchObject({ status: 307, to: "/sign-in" });
     expect((await visitor.go("/sign-in")).html).toMatch(/<form[^>]*action="\/sign-in\/start"[^>]*>/);
     await visitor.signIn(discord);
-    expect((await visitor.go("/")).text).toContain(`Signed in as ${discord.player.global_name}`);
+    expect(nameOn(await visitor.go("/"))).toBe(discord.player.global_name);
     expect(await visitor.go("/sign-in")).toMatchObject({ status: 307, to: "/" });
     expect(await visitor.go("/sign-in/start", { method: "POST" })).toMatchObject({ status: 303, to: "/", cookies: [] });
   });
@@ -111,7 +111,7 @@ describe("a sign-in", () => {
     discord.player = { ...discord.player, global_name: "Another made-up name" };
     const second = server.visitor();
     await second.signIn(discord);
-    expect((await second.go("/")).text).toContain("Signed in as Another made-up name");
+    expect(nameOn(await second.go("/"))).toBe("Another made-up name");
     expect(await count("accounts")).toBe(accounts);
     expect(visitor.cookies.get(SESSION)).not.toBe(second.cookies.get(SESSION));
   });

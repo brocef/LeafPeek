@@ -27,6 +27,9 @@ export const PLANTED: [string, (cookie: string) => string][] = [
 ];
 
 export type Answer = { status: number; to: string | null; cookies: string[]; html: string; text: string };
+/** The name of the player that LeafPeek's interface on this page says is signed in; undefined without the interface. */
+export const nameOn = ({ text }: Answer): string | undefined => text.match(/Signed in as\n+([^\n]+)/)?.[1];
+
 type Request = { method?: string; origin?: string | null; headers?: Record<string, string>; body?: string };
 
 export class Visitor {

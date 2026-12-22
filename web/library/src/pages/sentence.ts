@@ -8,12 +8,13 @@ import type { Reading } from "../read/view.js";
 export interface Sentence {
   text: string;
   tone: Tone;
-  /** Whether it is one of the Reading sentences, which are not shown as a banner. */
-  reading: boolean;
+  /** Whether it also stands as a banner over the page: not the Reading sentences, nor that no game is shared. */
+  banner: boolean;
 }
 
 export const NOT_RUNNING = "LeafPeek is not running. Start it with leafpeek run.";
 export const CONNECTING = "Connecting to LeafPeek…";
+export const NOT_SHARED = "No game is shared";
 export const WAITING = "Waiting for the first picture of the game";
 export const NO_PICTURES = "No pictures of the game are arriving.";
 
@@ -34,11 +35,12 @@ function readingText(perSecond: number | null): string {
 }
 
 export function connectionSentence(snapshot: Snapshot, hasLook: boolean, reading: Reading): Sentence {
-  if (snapshot.state === "lost") return { text: NOT_RUNNING, tone: "bad", reading: false };
-  if (snapshot.state === "reconnecting") return { text: `Reconnecting (${snapshot.failures})…`, tone: "warning", reading: false };
-  if (snapshot.state === "connecting" || !hasLook) return { text: CONNECTING, tone: "warning", reading: false };
-  if (reading.state === "reading") return { text: readingText(reading.per_second), tone: "good", reading: true };
-  if (reading.state === "waiting") return { text: WAITING, tone: "warning", reading: false };
+  if (snapshot.state === "lost") return { text: NOT_RUNNING, tone: "bad", banner: true };
+  if (snapshot.state === "reconnecting") return { text: `Reconnecting (${snapshot.failures})…`, tone: "warning", banner: true };
+  if (snapshot.state === "connecting" || !hasLook) return { text: CONNECTING, tone: "warning", banner: true };
+  if (snapshot.state === "not_shared") return { text: NOT_SHARED, tone: "neutral", banner: false };
+  if (reading.state === "reading") return { text: readingText(reading.per_second), tone: "good", banner: false };
+  if (reading.state === "waiting") return { text: WAITING, tone: "warning", banner: true };
   const said = reading.reason !== null && Object.hasOwn(NO_PICTURE, reading.reason) ? NO_PICTURE[reading.reason] : NO_PICTURES;
-  return { text: said, tone: "warning", reading: false };
+  return { text: said, tone: "warning", banner: true };
 }

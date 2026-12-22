@@ -215,6 +215,22 @@ Send the file with the header `Content-Security-Policy: sandbox allow-scripts`. 
 
 `examples/web_page.py` is a small but complete one: it runs LeafPeek with the overlay, and shows the plugins at http://127.0.0.1:8770 too. `leafpeek run --overlay` does the same.
 
+**A web app of your own can show the same pages.** `App` of `@leafpeek/web` draws the sidebar, the Overview, Settings and each plugin's page from a
+`Connection`, which you write if `PollingConnection` does not fit. Import `@leafpeek/web/look.css` and `@leafpeek/web/styles.css` with it.
+
+- **Addresses:** `route` says which page is drawn, `go` is called when the player chooses another, and `href` writes a link's address.
+- **When a game first has to be shared,** let the connection's state be `not_shared` until one is. Every page then says that no game is shared, and nothing looks
+  wrong. `howToShare` is what you want to stand there: a button, or a sentence.
+- **For a page of your own beside the sidebar,** give `route={null}` and the page as `App`'s children. It is drawn whatever the connection does. Put the link to it into `foot`.
+  The classes `lp-page-head` (around the `h1`), `lp-card`, `lp-card-title`, `lp-card-text` and `lp-button` give it LeafPeek's look.
+- **For a page outside `App`,** `Brand` draws LeafPeek's leaf and name.
+
+```tsx
+<App connection={connection} look={look} route={route} go={go} href={href} foot={<a href="/about">About</a>} howToShare={<ShareButton />}>
+  <header className="lp-page-head"><h1>About</h1></header>
+</App>
+```
+
 LeafPeek's own page posts each message to `/send` as JSON. It answers `204` when the host takes it, and otherwise `400`
 with plain text (`text/plain; charset=utf-8`): the host's own reason when `send()` refused it ("core's capture_delay must
 be a whole number from 0 to 30, not 99"), or "Not a message LeafPeek understands." when the body is not JSON, not UTF-8,

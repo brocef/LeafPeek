@@ -24,7 +24,8 @@ export function ConnectionLine({ sentence }: { sentence: Sentence }) {
 }
 
 export function Sidebar({ plugins, route, sentence, foot }: {
-  plugins: ViewPlugin[]; route: Route; sentence: Sentence; foot?: ReactNode;
+  /** Null while no game is shared, when nobody knows them. */
+  plugins: ViewPlugin[] | null; route: Route | null; sentence: Sentence; foot?: ReactNode;
 }) {
   const entry = (to: Route, current: boolean, children: ReactNode, label?: string, title?: string) => (
     <Link to={to} className={`lp-nav${current ? " lp-nav-current" : ""}`} current={current} label={label} title={title}>{children}</Link>
@@ -33,11 +34,12 @@ export function Sidebar({ plugins, route, sentence, foot }: {
     <nav className="lp-side" aria-label="LeafPeek">
       <Brand />
       <ConnectionLine sentence={sentence} />
-      {entry({ page: "overview" }, route.page === "overview", "Overview")}
+      {entry({ page: "overview" }, route?.page === "overview", "Overview")}
       <div className="lp-nav-head">Plugins</div>
-      {plugins.map((plugin) => {
+      {plugins === null && <div className="lp-nav-none">None while no game is shared</div>}
+      {plugins?.map((plugin) => {
         const state = stateOf(plugin);
-        const current = route.page === "plugin" && route.name === plugin.name;
+        const current = route?.page === "plugin" && route.name === plugin.name;
         return (
           <span key={plugin.name} className="lp-nav-item">
             {entry({ page: "plugin", name: plugin.name }, current,
@@ -46,7 +48,7 @@ export function Sidebar({ plugins, route, sentence, foot }: {
         );
       })}
       <div className="lp-nav-head">You</div>
-      {entry({ page: "settings" }, route.page === "settings", "Settings")}
+      {entry({ page: "settings" }, route?.page === "settings", "Settings")}
       <div className="lp-foot">{foot ?? "On this computer"}</div>
     </nav>
   );

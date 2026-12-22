@@ -1,7 +1,7 @@
 // What keeps a page's WebSocket open, and when it gives the page up (the spec's section 5, "The page's script"), with a clock that the
 // test moves and made-up answers. The browser tests show the same in a real page.
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
-import { stayConnected } from "../../app/stay-connected.ts";
+import { stayConnected } from "../../app/(player)/stay-connected.ts";
 
 /** A made-up WebSocket of a browser. */
 class Socket {

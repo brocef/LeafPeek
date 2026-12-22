@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { serverDatabase, waiting, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
-import { PLANTED, type Visitor } from "../visitor.ts";
+import { nameOn, PLANTED, type Visitor } from "../visitor.ts";
 
 const SESSION = "__Host-leafpeek.session_token";
 const SIGNED_OUT = { status: 307, to: "/sign-in" };
@@ -75,7 +75,7 @@ describe("signing out", () => {
     const back = server.discord.agree(await other.start());
     await post(visitor, "/sign-out/everywhere");
     expect((await other.go(back)).to).toBe("/");
-    expect((await other.go("/")).text).toContain(`Signed in as ${server.discord.player.global_name}`);
+    expect(nameOn(await other.go("/"))).toBe(server.discord.player.global_name);
     expect(await visitor.go("/")).toMatchObject(SIGNED_OUT);
   });
 
@@ -90,8 +90,8 @@ describe("signing out", () => {
     }
   });
 
-  it("has its two buttons on the page, with what the second does", async () => {
-    const page = await visitor.go("/");
+  it("has its two buttons on the profile, with what the second does", async () => {
+    const page = await visitor.go("/profile");
     expect(page.html).toMatch(/<form[^>]*action="\/sign-out"[^>]*>/);
     expect(page.html).toMatch(/<form[^>]*action="\/sign-out\/everywhere"[^>]*>/);
     expect(page.text).toContain("This ends every sign-in of this account that is open now.");

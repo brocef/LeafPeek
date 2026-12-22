@@ -25,6 +25,8 @@ export default (phase) => ({
   outputFileTracingRoot: root,
   poweredByHeader: false,
   images: { unoptimized: true },
+  // The sign of Next.js's development tools stands at the bottom left by itself, over the player's name.
+  devIndicators: { position: "bottom-right" },
   // Else `next dev` writes an AGENTS.md of its own into this folder. The repository's own holds for it too.
   agentRules: false,
   experimental: { agentUpgrade: false },

@@ -230,7 +230,7 @@ describe("with a clock of the test's own", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     [good, looks, held, began] = [new Set(["a", "b"]), [], {}, performance.now()];
     sockets = new Sockets(async (cookie) => {
-      const player: Player | "nobody" = good.has(cookie!) ? { session: cookie!, account: "", name: "" } : "nobody";
+      const player: Player | "nobody" = good.has(cookie!) ? { session: cookie!, account: "", name: "", by: "discord" } : "nobody";
       await held.check?.promise;
       return player;
     }, async (asked) => {

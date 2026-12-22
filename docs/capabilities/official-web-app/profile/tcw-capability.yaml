@@ -1,0 +1,7 @@
+tcw-version: 4.4.2
+name: See my profile in the official LeafPeek web app
+Status: Partial
+Subject:
+- leafpeek.taxonomy/official-web-app
+- leafpeek.taxonomy/account
+Gaps: I cannot delete my account there yet, and my picture is not shown.

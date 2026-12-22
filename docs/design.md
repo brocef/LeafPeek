@@ -1796,6 +1796,12 @@ from artwork alone, so it never depends on the font set.
   The second run (2026-12-19, 169 exact captures of player shops) added `B C G S T l m o p s w` and the touching pair `ve`:
   16 of 51 different descriptions read with their names (8 before). Outfit, Shield and the sword Types still fit several ways
   (work item 2026-12-19-windows-learn-the-missing-words-after-type-and-attack-speed-so-that-more-equipment-descriptions-read-in-full).
+  The third run (2026-12-22, 1,888 kept pictures and 188 samples kept in play) added `- A E O P W b d f h i n u x`: once names with a "(+N)"
+  read, more items named their own Type. Every Type reads now, and 53 of 67 different pieces read in full (23 before).
+  "Very Fast" still fitted several ways: it also fits "Fast", with an F as wide as "Very F". Since then a way that contradicts a line
+  already taken does not count, which taught `F` (59 of 67). It counts as a contradiction only where the taken line has no other letter
+  still unknown, and shows the letter narrower: a wrongly labelled line, whose letter swallowed its neighbour, so never rules out the
+  right way. The rule holds for the names' letters too, and changed none of them. V and y wait for a "Very Slow" weapon.
 
 The installed game also ships a font of its own (Noto Sans KR Medium, embedded in its interface data) and maps a
 font called Moris9 to Galmuri9 on Mac. Milestone 0 found Arial for names, chat, EXP lines and most other text. The full minimap's title
@@ -2351,12 +2357,15 @@ the repository's root (`package.json`, one committed `package-lock.json`, Node 2
 everything in it belongs to the library. Its package `@leafpeek/web` in `web/library/` holds everything that the
 local web app shows, for any other web app to show too: one React component for each UI part, the lenient reader and the value formats in
 TypeScript (giving exactly the shared cases in `tests/ui_parts/`), and the `Connection` seam, through which a page gets the
-newest view, its state (connecting, connected, reconnecting or lost) and a way to send. `PollingConnection` asks the Python
+newest view, its state (connecting, connected, reconnecting, lost, or no game shared) and a way to send. `PollingConnection` asks the Python
 host's `/view` (200 ms after each answer, or a second while the last view's text is over 300,000 bytes) and posts to
 `/send`; another web app can write its own, over a WebSocket for example. The library is compiled by `tsc` to
 `dist/` (not committed), keeps React as a peer dependency and `"use client"` on its stateful modules, imports no style sheet
 and touches no browser global when a module loads, so both a Vite app and Next.js import it as it is. `panels.json` lists the
 seven panels and the view's `areas` keys that stand for each, checked by a Python test against the built-in readers.
+**An app in which a game first has to be shared** (decided 2026-12-22): its connection says `not_shared`, and `App` draws the whole shell with a sentence on each page. An
+empty view would have said that pictures are awaited. `App` also draws a page of the app's own, given as its children with no route, so that such an app needs no second
+sidebar. The local app uses neither ([displays.md](displays.md) says how).
 `web/next-check/`, a Next.js application of one page, proves Next.js builds a page that imports the library
 (`npm run check:next`). Playing and the Python tests need no Node. The narrowest window the pages are meant for is 700 px wide
 (decided 2026-12-18): at that width no page scrolls sideways.

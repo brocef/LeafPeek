@@ -62,6 +62,7 @@ DEFAULT_SPACE = 4  # the Mac's, taken when the pictures do not settle the space'
 SPACE = {14: DEFAULT_SPACE, 12: 3}  # the Mac's space of each size of bold letters (`descriptions._bold`)
 HEIGHTS = {14: descriptions.NAME_HEIGHT, 12: descriptions.HEIGHT}  # the rows of each size's letters
 MOST_GROUPINGS = 2  # a line is taken only with exactly one; looking further is not needed
+MOST_COMPARED = 200  # ways one text may fit a line that are compared with the lines taken; with more, the line stays unsettled
 
 
 @dataclass(frozen=True)
@@ -106,8 +107,9 @@ _groupings = letter_groups.groupings  # single letters, or with `pairs` one touc
 _settled = letter_groups.settled  # single letters; one touching pair only when no grouping of single letters fits
 
 
-def _fits(ink: np.ndarray, text: str, known: Mapping[str, np.ndarray], pairs: bool = False) -> list[list[list[Placed]]] | None:
-    """Up to `MOST_GROUPINGS` ways the text fits the line (each a grouping of every word), or None when it cannot be cut so at all.
+def _fits(ink: np.ndarray, text: str, known: Mapping[str, np.ndarray], pairs: bool = False,
+          most: int = MOST_GROUPINGS) -> list[list[list[Placed]]] | None:
+    """Up to `most` ways the text fits the line (each a grouping of every word), or None when it cannot be cut so at all.
     With `pairs`, a word that no grouping of single letters fits may have two letters that touch, as one entry."""
     split = _words(ink, text, pairs)
     if split is None:
@@ -115,7 +117,7 @@ def _fits(ink: np.ndarray, text: str, known: Mapping[str, np.ndarray], pairs: bo
     found: list[list[list[Placed]]] = []
 
     def extend(done: list[list[Placed]], inks: dict[str, np.ndarray], left: list[tuple[list[tuple[int, int]], str]]) -> None:
-        if len(found) >= MOST_GROUPINGS:
+        if len(found) >= most:
             return
         if not left:
             found.append(done)
@@ -134,6 +136,23 @@ def _settle(line: Line, known: Mapping[str, np.ndarray], pairs: bool = False, si
     """The text the line shows and how its letters lie, or why it cannot be taken (yet). With `pairs`, when no candidate fits
     with single letters, two letters of a word may touch: a line single letters fit is settled the same either way. A name
     line's (bold14) candidates are checked against the item table; a stat value's (bold12) are its labels, as given."""
+    names = _names(line, size)
+    if isinstance(names, str):
+        return names
+    fits = {name: _fits(line.ink, name, known) for name in names}
+    fitting = {name: found for name, found in fits.items() if found}
+    if not fitting and pairs:
+        fitting = {name: found for name in names if (found := _fits(line.ink, name, known, pairs=True))}
+    if not fitting:
+        return "touching letters" if all(found is None for found in fits.values()) else "none fits"
+    if len(fitting) > 1:
+        return SEVERAL
+    (name, found), = fitting.items()
+    return (name, found[0]) if len(found) == 1 else SEVERAL
+
+
+def _names(line: Line, size: int) -> list[str] | str:
+    """The texts the line can show, or why it has none."""
     if size == 12:
         names = list(dict.fromkeys(line.candidates))
         if not names:
@@ -148,19 +167,43 @@ def _settle(line: Line, known: Mapping[str, np.ndarray], pairs: bool = False, si
         # the line shows "(M)" or "(F)" after the name of equipment only one gender can wear, though the row does not
         names = list(dict.fromkeys(form + ends.get(name, "") for name in names
                                    for form in descriptions.shown_forms(name.removesuffix(ends.get(name, "")))))
-    fits = {name: _fits(line.ink, name, known) for name in names}
-    fitting = {name: found for name, found in fits.items() if found}
-    if not fitting and pairs:
-        fitting = {name: found for name in names if (found := _fits(line.ink, name, known, pairs=True))}
-    if not fitting:
-        return "touching letters" if all(found is None for found in fits.values()) else "none fits"
-    if len(fitting) > 1:
-        return "several fit"
-    (name, found), = fitting.items()
-    return (name, found[0]) if len(found) == 1 else "several fit"
+    return names
 
 
 Taken = dict[int, tuple[str, list[list[Placed]]]]
+SEVERAL = "several fit"
+
+
+def _held(taken: Taken, lines: Sequence[Line], known: Mapping[str, np.ndarray], settled_by: set[int]) -> dict[str, np.ndarray]:
+    """The letters that a taken line shows and that are not known yet, for want of a second text: only where it is the one
+    letter of the line not known, so that all the others check the line's label. Not from the lines `settled_by` these."""
+    held = {}
+    for i, (_, grouping) in taken.items():
+        new = {c: lines[i].ink[:, a:b] for word in grouping for c, a, b in word if c not in known}
+        if i not in settled_by and len(new) == 1:
+            held |= new  # two lines never show two inks for one letter here: `_agreed` has raised `Clash`
+    return held
+
+
+def _settle_by_held(line: Line, known: Mapping[str, np.ndarray], held: Mapping[str, np.ndarray],
+                    size: int) -> tuple[str, list[list[Placed]]] | None:
+    """The one way a line that fits several ways can lie, when every other way contradicts a taken line (`held`): it gives a
+    held letter a wider ink, so the letter swallowed its neighbour. None when not exactly one way is left. A way that makes
+    the letter narrower, or as wide with other ink, still counts: then the taken line may be the one that is wrong, by a wrong
+    label, and the two cannot be told apart."""
+    names = _names(line, size)
+    left: list[tuple[str, list[list[Placed]]]] = []
+    for name in names if isinstance(names, list) else ():
+        ways = _fits(line.ink, name, known, most=MOST_COMPARED) or []
+        if len(ways) == MOST_COMPARED:
+            return None
+        left += [(name, way) for way in ways
+                 if not any(c in held and b - a > held[c].shape[1] for word in way for c, a, b in word)]
+        if len(left) > 1:
+            return None
+    return left[0] if left else None
+
+
 WITH_PAIRS_DISAGREES = "touching letters (taken with two letters as one entry, it disagrees with the other lines: {})"
 
 
@@ -179,7 +222,12 @@ def learn(lines: Sequence[Line], letters: Mapping[str, np.ndarray] | None = None
     the reason it had. (A side no gap set, a group's free offset, and a space no word gap settled are chosen only for want
     of a gap; the new lines may settle them. A space's width is settled by them only when no word gap was seen before: once
     one was, every width it allows moves the sides it links, so a pair line that settles another width changes a linked
-    group and is set aside, even though it only contradicts the width chosen.)"""
+    group and is set aside, even though it only contradicts the width chosen.)
+
+    Last, a line that still fits several ways is taken when all but one of them contradict a line already taken
+    (`_settle_by_held`). What that teaches is kept under the same condition; otherwise those lines are set aside. This starts
+    only when nothing more can be taken without it, and each step looks at every line before any is taken, so the order of the
+    lines does not matter."""
     known = {c: np.asarray(ink, bool) for c, ink in (letters or {}).items()}
     taken: Taken = {}
     why: dict[int, str] = {}
@@ -190,7 +238,7 @@ def learn(lines: Sequence[Line], letters: Mapping[str, np.ndarray] | None = None
         known_more, taken_more, why_more, said_more = dict(known), dict(taken), dict(why), []
         try:
             _rounds(lines, known_more, taken_more, why_more, pairs=True, size=size)
-            more, _, _ = _written(lines, taken_more, known_more, said_more, size)
+            more, sides_more, settled_more = _written(lines, taken_more, known_more, said_more, size)
             changed = _changed(written, more, sides, space_settled)
             if changed:
                 raise Clash(f"it changes {', '.join(map(repr, changed))}")
@@ -199,7 +247,34 @@ def learn(lines: Sequence[Line], letters: Mapping[str, np.ndarray] | None = None
                 if _with_pair(taken_more[i][1]):  # a line single letters fitted, once a pair line taught a letter, keeps its reason
                     why[i] = WITH_PAIRS_DISAGREES.format(clash)
         else:
-            written, taken, why, said = more, taken_more, why_more, said_more
+            written, sides, space_settled = more, sides_more, settled_more
+            known, taken, why, said = known_more, taken_more, why_more, said_more
+    if SEVERAL in why.values():
+        known_more, taken_more, why_more, said_more = dict(known), dict(taken), dict(why), []
+        settled_by: set[int] = set()
+        try:
+            while held := _held(taken_more, lines, known_more, settled_by):
+                found = {i: way for i, reason in why_more.items()
+                         if reason == SEVERAL and (way := _settle_by_held(lines[i], known_more, held, size))}
+                if not found:
+                    break
+                taken_more |= found
+                settled_by |= set(found)
+                for i in found:
+                    del why_more[i]
+                known_more |= _agreed(lines, taken_more, known_more, size)
+                _rounds(lines, known_more, taken_more, why_more, pairs=True, size=size)
+            if settled_by:
+                more, _, _ = _written(lines, taken_more, known_more, said_more, size)
+                changed = _changed(written, more, sides, space_settled)
+                if changed:
+                    raise Clash(f"it changes {', '.join(map(repr, changed))}")
+        except Clash as clash:
+            for i in settled_by:
+                why[i] = f"{SEVERAL} (taken as the one way no other line contradicts, it disagrees with the other lines: {clash})"
+        else:
+            if settled_by:
+                written, taken, why, said = more, taken_more, why_more, said_more
     if notes is not None:
         notes += said
     report = [(line.label, f"taken: {taken[i][0]}" if i in taken else why[i]) for i, line in enumerate(lines)]
