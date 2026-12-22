@@ -61,7 +61,8 @@ No existing test is edited. New files keep clear of `web-controls`, which adds l
    - The module's docstring names the new kinds.
 
 6. **`R`** (C1 to C3). In the same test file: with the engine's input read by the test, `P` and three `R`; the three cases of `E`, and `R` taken again after a good `P`; with a real engine, the held level
-   (`frame_with("level-40")` and `"level-41"`, as in `tests/test_engine.py`) and one gain message (`gain_picture()` of `tests/test_browser_share.py`) told once. Fails: `R` ends the process. Then `process.py`:
+   (`frame_with("level-40")` and `"level-41"`, as in `tests/test_engine.py`) and one gain message (`gain_picture()` of `tests/test_browser_share.py`, read with `font_set="windows"`, after the same picture without the
+   message: a message in an engine's very first picture is never told, so the test would prove nothing) told once. Fails: `R` ends the process. Then `process.py`:
    `self._last` is set from `submit` when a `P` is taken and is `None` once one is refused.
 
 7. **`--checking` and `S`** (C9 to C14 with a real process). Fails: the option is unknown. Then `process.py`: the option, `Host(checking=…)`, and `S`, which calls `host.begin()` and then writes `D`. Plugins for the

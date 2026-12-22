@@ -344,7 +344,8 @@ Each is a test unless it says otherwise. "The process" is a real `leafpeek host-
 2. `R` before any `P`, `R` with one byte of content, and `R` after a refused `P` each get `E` with `about` `"R"` and no `ask`. After the next good `P`,
    `R` is taken again.
 3. With a real engine: a picture whose level rises by one, then five `R`: the level stays held, `hp` stays current, and `new_picture_time` is the
-   `P`'s. A picture with a gain message, then five `R`: that gain is told once.
+   `P`'s. A picture without a gain message, one with it, then five `R`: that gain is told
+   exactly once (measured to hold already with `again=True`).
 
 **Asked messages** (parent 5 and 6)
 
