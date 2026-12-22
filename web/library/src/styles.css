@@ -86,6 +86,14 @@
 .lp-input { display: flex; gap: var(--s3); }
 .lp-input input { flex: 1; min-width: 0; padding: var(--s2) var(--s4); border: var(--border) solid var(--bark); border-radius: var(--leaf-btn);
   background: var(--loam); color: var(--vellum); font: inherit; }
+/* A toned input: the field's border takes the tone (currentColor would be the field's own text colour). */
+.lp-input .lp-sign { align-self: center; }
+.lp-input.lp-tone-good input { border-color: var(--good); }
+.lp-input.lp-tone-bad input { border-color: var(--bad); }
+.lp-input.lp-tone-warning input { border-color: var(--warning); }
+.lp-input.lp-tone-unknown input { border-color: var(--unknown); }
+.lp-input.lp-tone-remembered input { border-color: var(--remembered); }
+.lp-input.lp-tone-info input { border-color: var(--info); }
 .lp-input input::placeholder { color: var(--moss); }
 .lp-input input:disabled { opacity: var(--dimmed); }
 

@@ -126,6 +126,40 @@ describe.each(TONED)("a whole part in the tone $tone", ({ tone, sign, word }) =>
   });
 });
 
+describe.each(TONED)("an input in the tone $tone", ({ tone, sign, word }) => {
+  it("shows the sign before the field, whose border has the tone's colour, and describes the field by the word", () => {
+    withStyles();
+    const { container } = draw([{ ...INPUT, tone }], { send: recorder() });
+    const field = screen.getByRole("textbox", { name: "Item name", description: word });
+    expect(getComputedStyle(field).borderTopColor).toBe(toneColour(tone));
+    expect(colourOf(field)).toBe(toneColour("vellum"));
+    expect(field.hasAttribute("aria-invalid")).toBe(false);
+    const signs = container.querySelectorAll(".lp-sign");
+    expect(signs).toHaveLength(1);
+    expect(seen(signs[0])).toBe(sign);
+    expect(colourOf(signs[0])).toBe(toneColour(tone));
+    expect(signs[0].compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("is disabled when nothing can be sent, with the sign outside the field and the button", () => {
+    const { container } = draw([{ ...INPUT, tone }]);
+    const controls = [screen.getByRole("textbox"), screen.getByRole("button", { name: "Search" })];
+    for (const control of controls) {
+      expect((control as HTMLInputElement | HTMLButtonElement).disabled).toBe(true);
+      expect(control.contains(container.querySelector(".lp-sign"))).toBe(false);
+    }
+    expect(seen(container.querySelector(".lp-sign")!)).toBe(sign);
+  });
+
+  it("sends what was typed as an input with no tone does", () => {
+    const send = recorder();
+    draw([{ ...INPUT, tone }], { send });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "opal" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(send).toHaveBeenCalledWith({ type: "input", id: "search", text: "opal", plugin: "kill_counter" });
+  });
+});
+
 describe("whole parts with no tone", () => {
   // Written down from the page as it was before whole parts' tones were drawn.
   const WRITTEN: [string, object, string][] = [
