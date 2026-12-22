@@ -6,10 +6,12 @@ from __future__ import annotations
 
 import sqlite3
 from collections import Counter
+from dataclasses import replace
 
 import pytest
 
 from leafpeek.plugin import Row as PanelRow
+from leafpeek.plugins.market_analyzer import store as storing
 from leafpeek.plugins.market_analyzer.main import RED
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import GONE, JOIN, WRITE_EVERY, Row, Visit
@@ -191,3 +193,124 @@ def test_a_visit_that_can_never_be_stored_holds_up_no_other(store):
     game.show(None, GONE + 1)
     game.show(None)
     assert ended(store) == [("Seller B", 1)]
+
+
+def test_a_visit_that_can_never_be_stored_loses_no_other_when_the_plugin_ends(store, tmp_path, capsys):
+    game = Game(store)
+    with Locked(store, "begin immediate"):  # refused before its rows are looked at
+        try_to_show(game, shop([row("Opal", 2 ** 70)], "Seller A"))
+        game.show(shop([row("Garnet", 700, 5)], "Seller B"))
+        game.show(shop([row("Topaz", 600, 5)], "Seller C"))
+    with pytest.raises(OverflowError):
+        game.analyzer.close()
+    assert "1 shop visit could not be kept" in capsys.readouterr().out
+    again = Store(tmp_path / "scans.sqlite3")
+    assert ended(again) == [("Seller B", 1), ("Seller C", 1)]
+    again.close()
+
+
+def test_the_log_counts_what_could_never_be_stored_with_what_the_database_still_refuses(store, capsys):
+    game = Game(store)
+    with Locked(store, "begin immediate"):
+        try_to_show(game, shop([row("Opal", 2 ** 70)], "Seller A"))
+        game.show(shop([row("Garnet", 700, 5)], "Seller B"))
+    with Locked(store), pytest.raises(sqlite3.OperationalError):  # one that reads: the first visit's rows are looked at, the second's commit is refused
+        game.analyzer.close()
+    assert "2 shop visits could not be kept" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("sent_again", [False, True], ids=["no new picture", "a browser sends the last picture again"])
+def test_what_waits_is_tried_again_while_the_picture_stands_still(store, sent_again):
+    game = Game(store)
+    first = replace(game.state(shop([row("Opal", 800, 5)], "Seller A")), new_picture_time=game.now)
+
+    def draw(seconds):
+        game.now += seconds
+        read = {name: replace(value, read_at=game.now) for name, value in first.values.items()} if sent_again else first.values
+        return red(game.analyzer.rows(replace(first, time=game.now, values=read), {}))
+
+    with Locked(store):
+        for seconds in (0, WRITE_EVERY):
+            with pytest.raises(sqlite3.OperationalError):
+                draw(seconds)
+        assert "1 shop visit " in draw(1)[0]
+    assert "1 shop visit " in draw(WRITE_EVERY - 1.5)[0] and ended(store) == []
+    assert draw(0.5) == [] and ended(store) == [("Seller A", 0)]
+
+
+def test_a_lock_is_waited_for_shortly_after_a_refusal_and_as_usual_once_a_write_is_taken(store, monkeypatch):
+    game, waits, write = Game(store), [], store.write
+
+    def wait():
+        return store._db.execute("pragma busy_timeout").fetchone()[0]
+
+    monkeypatch.setattr(storing, "SHORT_WAIT", 10)
+    monkeypatch.setattr(store, "write", lambda *given: (waits.append(wait()), write(*given)))
+    store._db.execute("pragma busy_timeout = 60")
+    with Locked(store):
+        try_to_show(game, shop([row("Opal", 800, 5)], "Seller A"), WRITE_EVERY)
+        try_to_show(game, None, WRITE_EVERY)
+        try_to_show(game, None, WRITE_EVERY)
+    game.show(None)
+    assert waits == [60, 10, 10, 10] and wait() == 60
+    with Locked(store):  # and the same the next time
+        try_to_show(game, shop([row("Garnet", 700, 5)], "Seller B"), WRITE_EVERY)
+        try_to_show(game, None)
+    assert waits[4:] == [60, 10]
+
+
+def test_the_wait_for_a_lock_is_python_s_own_until_a_refusal_and_then_one_second(tmp_path):
+    store = Store(tmp_path / "scans.sqlite3")
+    waits = []
+    for change in (lambda: None, store.hurry, store.hurry, store.unhurry, store.unhurry):
+        change()
+        waits += store._db.execute("pragma busy_timeout").fetchone()
+    store.close()
+    assert waits == [5000, 1000, 1000, 5000, 5000]
+
+
+def records(store):
+    """Everything but the visits' numbers, which depend on the order of the writes."""
+    return [store._db.execute(f"select {what} from {table} x join visits v on v.id = x.visit order by v.started, x.name").fetchall()
+            for table, what in (("listings", "v.seller, v.started, v.seen, v.finished, v.own, x.name, x.price, x.count, x.sold, x.rows, x.was"),
+                                ("sales", "v.seller, v.started, x.name, x.each, x.items, x.time"))]
+
+
+def with_and_without_a_lock(tmp_path, pictures, player=None):
+    """The records of the same pictures, the database free or locked meanwhile, and the red rows shown while it was locked."""
+    found, said = [], []
+    for locked in (False, True):
+        store = Store(tmp_path / f"{locked}.sqlite3")
+        store._db.execute("pragma busy_timeout = 0")
+        game = Game(store)
+        lock = Locked(store) if locked else None
+        for value in pictures:
+            try:
+                drawn = red(game.show(value, 0, player=player))
+                said += drawn if locked else []
+            except sqlite3.OperationalError:
+                assert locked
+            game.now += 1
+        if locked:
+            lock.db.close()
+        game.show(None, GONE + WRITE_EVERY, player=player)
+        game.show(None, player=player)
+        assert red(game.show(None, player=player)) == []
+        found.append(records(store))
+        store.close()
+    return *found, said
+
+
+def test_a_visit_rejoined_while_it_waits_is_one_visit(tmp_path):
+    first, again = shop([row("Opal", 800, 5)], "Seller A"), shop([row("Garnet", 700, 5)], "Seller A")
+    other = shop([row("Topaz", 600, 5)], "Seller B")
+    free, locked, said = with_and_without_a_lock(tmp_path, [first, None, None, None, other, again])
+    assert locked == free and [r[5] for r in locked[0]] == ["Garnet", "Opal", "Topaz"]
+    assert "1 shop visit " in said[0] and "2 shop visits " in said[-1]  # the visit seen again is not counted twice
+
+
+def test_the_parts_of_the_own_shop_are_kept_in_order_with_their_sales(tmp_path):
+    pictures = [shop([row("Opal", 800, count)], "Hero A", top=True, bottom=True) for count in (10, 10, 6, 6, 3, 3)]
+    free, locked, said = with_and_without_a_lock(tmp_path, pictures, player="Hero A")
+    assert locked == free and [sale[4] for sale in locked[1]] == [4, 3]
+    assert "3 shop visits " in said[-1]
