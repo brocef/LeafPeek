@@ -7,7 +7,9 @@ from __future__ import annotations
 
 from collections import Counter
 
-from leafpeek.plugins.market_analyzer.pages import Pages
+import pytest
+
+from leafpeek.plugins.market_analyzer.pages import MOST_STEPS, Pages, against, even
 from leafpeek.plugins.market_analyzer.visits import Row
 
 RECORDED = {0: "aabcbc", 62: "BCBCBc", 124: "BCBCBC", 186: "BCBCBC"}  # the shop recorded on 2026-12-21
@@ -80,3 +82,114 @@ def test_a_shop_opened_again_begins_its_pages_anew():
     assert held(pages) == {} and pages.read == {0, 186}
     assert held(taken((186, "D"), pages=pages, start=5.0)) == {}  # not the second of two in a row
     assert held(taken((186, "D"), pages=pages, start=5.5)) == {186: "D"}
+
+
+# Whether the places fit one list
+
+
+@pytest.mark.parametrize("places", [(0, 186), (0, 93, 186), (0, 62, 124, 186), (0, 92, 186), (0, 63, 123, 186)])
+def test_places_that_are_the_ends_and_even_steps_fit_one_list(places):
+    assert even(places)
+
+
+@pytest.mark.parametrize("places", [(), (0,), (186,), (0, 93), (93, 186), (0, 62, 186), (0, 91, 186), (0, 62, 93, 124, 186)])
+def test_other_places_do_not(places):
+    assert not even(places)
+
+
+def test_places_too_close_to_tell_even_steps_do_not():
+    steps = [[round(186 * k / n) for k in range(n + 1)] for n in (MOST_STEPS, MOST_STEPS + 1)]
+    assert MOST_STEPS == 18 and even(steps[0]) and not even(steps[1])
+
+
+def test_a_new_place_after_the_held_ones_fitted_drops_them():
+    """The list's length may have changed: these are not places of one list any more."""
+    pages = taken(*[(place, "ABCDEF") for place in (0, 0, 93, 93, 186, 186)])
+    assert list(pages.held) == [0, 93, 186]
+    taken((124, "ABCDEF"), (124, "ABCDEF"), pages=pages, start=9.0)
+    assert list(pages.held) == [124] and pages.read == {0, 93, 124, 186}
+
+
+# Whether the pages share rows
+
+
+def visit(way, at, times=2):
+    """The pages after a visit that stays at each place of the way for some pictures."""
+    return taken(*[(place, at[place]) for place in way for _ in range(times)])
+
+
+def spoken_against(upper, lower, lower_first=False, sold=True):
+    """The scrolls of 1 to 5 rows that two pages speak against, the lower one seen after the upper one or before it."""
+    order = [(186, lower), (0, upper)] if lower_first else [(0, upper), (186, lower)]
+    pages = taken(*[picture for picture in order for _ in range(2)])
+    return [rows for rows in range(1, 6) if against(pages.held[0], pages.held[186], rows, sold)]
+
+
+def test_rows_that_differ_or_are_missing_speak_against_a_scroll():
+    assert spoken_against("ABCDEF", "CDEFGH") == [1, 3, 4, 5]
+    assert spoken_against("ABCDEF", "GHIJKL") == [1, 2, 3, 4, 5]
+    assert spoken_against("AAAAAA", "AAAAAA") == []
+    assert spoken_against("AAAAAA", "AAA") == [1, 2]  # a scroll of 1 or 2 rows would show more than three of them again
+
+
+def test_a_row_seen_sold_and_later_in_stock_is_not_one_row_but_one_seen_in_stock_and_later_sold_may_be():
+    assert spoken_against("AAAAAa", "AAAAAA") == [1, 2, 3, 4, 5]
+    assert spoken_against("AAAAAa", "AAAAAA", lower_first=True) == []
+    assert spoken_against("AAAAAA", "aAAAAA") == []
+    assert spoken_against("AAAAAA", "aAAAAA", lower_first=True) == [1, 2, 3, 4, 5]
+    assert spoken_against("AAAAAa", "AAAAAA", sold=False) == []
+
+
+def test_what_the_recorded_pages_speak_against():
+    pages = visit(WAY, RECORDED).held
+    said = [[rows for rows in range(1, 6) if against(pages[a], pages[b], rows, True)] for a, b in ((0, 62), (62, 124), (124, 186))]
+    assert said == [[1, 2, 3, 4, 5], [1, 2, 3, 4, 5], [1, 3, 5]]
+    assert visit(WAY, RECORDED).apart()
+
+
+def test_a_sold_row_must_speak_in_two_pairs_and_other_items_in_every_pair():
+    assert not visit((0, 93, 186), {0: "AAAAAa", 93: "AAAAAA", 186: "AAAAAA"}).apart()  # one pair, by a sold row alone
+    assert visit((0, 93, 186), {0: "AAAAAa", 93: "AAAAAa", 186: "AAAAAA"}).apart()
+    assert visit((0, 186), {0: "ABCDEF", 186: "ABCDEF"}).apart()  # the only pair there is, by its items
+    assert not visit((0, 186), {0: "AAAAAa", 186: "AAAAAA"}).apart()
+
+
+def test_pages_are_not_apart_while_a_place_that_was_read_is_not_held():
+    at = {0: "ABCDEF", 93: "ABCDEF", 186: "ABCDEF"}
+    assert visit((0, 93, 186), at).apart()
+    assert not taken((0, "ABCDEF"), (0, "ABCDEF"), (93, "ABCDEF"), (186, "ABCDEF"), (186, "ABCDEF")).apart()
+
+
+def test_sold_rows_say_nothing_once_the_seller_was_seen_to_restock():
+    pages = visit(WAY, RECORDED)
+    pages.restocked = True
+    assert not pages.apart()
+
+
+# How many more rows there are
+
+
+def gathered(*letters):
+    return Counter({kind(letter): times for letter, times in letters})
+
+
+def test_the_pages_say_how_many_more_rows_there_are_than_were_gathered():
+    today = gathered(("a", 2), ("b", 2), ("c", 2), ("B", 3), ("C", 3))
+    pages = visit(WAY, RECORDED)
+    assert pages.more(today) == {kind("c"): 1, kind("B"): 6, kind("C"): 5}  # 9 and 2 sold of B, 8 and 3 sold of C
+    assert today == gathered(("a", 2), ("b", 2), ("c", 2), ("B", 3), ("C", 3))
+
+
+def test_an_item_of_which_the_pages_show_no_more_rows_is_left_as_it_was_gathered():
+    pages = visit((0, 186), {0: "ABCDEF", 186: "AGHIJK"})
+    assert pages.apart() and pages.more(gathered(("A", 1), ("a", 1), *((x, 1) for x in "BCDEFGHIJK"))) == {}
+
+
+def test_an_older_reading_of_a_row_no_longer_counts():
+    pages = visit((0, 93, 186), {0: "aBCDEF", 93: "aBCDEF", 186: "aBCDEF"})
+    assert pages.more(gathered(("A", 1), ("a", 1), *((x, 1) for x in "BCDEF"))) == {kind("A"): -1, kind("a"): 2, **{kind(x): 2 for x in "BCDEF"}}
+
+
+def test_pages_that_prove_nothing_say_nothing():
+    assert visit((0, 186), {0: "AAAAAA", 186: "AAAAAA"}).more(gathered(("A", 6))) == {}
+    assert Pages().more(gathered(("A", 6))) == {}

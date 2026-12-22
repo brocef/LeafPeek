@@ -9,13 +9,19 @@ the decision, and the work item's spec what was tried:
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import TYPE_CHECKING
+
+from leafpeek.builtin.player_shop import ROWS, SCROLL_END
 
 if TYPE_CHECKING:  # visits.py imports this file
     from leafpeek.plugins.market_analyzer.visits import Row
 
+NEAR = 1  # pixels that a place of the thumb may be from an even step
+MOST_STEPS = 18  # with more, a row of the list is under two pixels of the bar, and uneven steps would look even
 
 def kind_of(row: Row) -> tuple:
     return row.name, row.price, row.per_bundle
@@ -26,6 +32,27 @@ class Page:
     rows: tuple[Row, ...]
     since: float  # when these very rows were first seen at the place, and last
     until: float
+
+
+def even(places: Iterable[int]) -> bool:
+    """Whether the thumb's places are those of one list seen page by page: the bar's two ends and even steps between them."""
+    places = sorted(places)
+    steps = len(places) - 1
+    return 1 <= steps <= MOST_STEPS and places[-1] == SCROLL_END and all(abs(place - SCROLL_END * k / steps) <= NEAR for k, place in enumerate(places))
+
+
+def against(upper: Page, lower: Page, rows: int, sold: bool) -> bool:
+    """Whether two neighbouring pages show that the lower one is not the upper one scrolled by so many `rows`, for a row that both would
+    then show: they show another item, price or bundle there; the lower page has no row there; or, where `sold` rows are evidence, one
+    showed it sold and the other in stock at a later time. A sale explains the opposite order."""
+    for k, above in enumerate(upper.rows[rows:]):
+        if k >= len(lower.rows) or kind_of(above) != kind_of(below := lower.rows[k]):
+            return True
+        if sold and above.sold != below.sold:
+            gone, there = (upper, lower) if above.sold else (lower, upper)
+            if gone.since < there.until:
+                return True
+    return False
 
 
 @dataclass
@@ -50,6 +77,8 @@ class Pages:
         page = self.held.get(place)
         if page is not None and [kind_of(r) for r in page.rows] != [kind_of(r) for r in rows]:
             self.held, page = {}, None  # the list itself changed
+        elif page is None and even(self.held):
+            self.held = {}  # a place more than one list has: its length may have changed
         if page is not None and any(old.sold and not new.sold for old, new in zip(page.rows, rows)):
             self.restocked = True
         if page is not None and page.rows == rows:
@@ -60,3 +89,26 @@ class Pages:
     def reopened(self) -> None:
         """The window was closed meanwhile, so the seller may have changed the list."""
         self.held, self.last = {}, None
+
+    def apart(self) -> bool:
+        """Whether the visit proves that its pages share no row. Every place read must be held, and the places must fit one list, so
+        that all steps are the same number of rows. Then a step of 1 to 5 rows must be ruled out: by every pair of neighbours through
+        their items alone, or by two pairs, sold rows too. One pair is not enough there, since one restocked row can mislead it."""
+        if self.read != set(self.held) or not even(self.held):
+            return False
+        pairs = list(pairwise(page for _, page in sorted(self.held.items())))
+        scrolls = range(1, ROWS)
+        return (all(against(*pair, rows, False) for pair in pairs for rows in scrolls)
+                or all(sum(against(*pair, rows, not self.restocked) for pair in pairs) >= 2 for rows in scrolls))
+
+    def more(self, gathered: Counter) -> dict[Row, int]:
+        """How many more of each row the list has than `gathered` holds, where the pages prove it: for each item, price and bundle of
+        which they show more rows in all. Below zero for a row's older reading, which the pages no longer show."""
+        if not self.apart():
+            return {}
+        shown = Counter(row for page in self.held.values() for row in page.rows)
+        before, now = Counter(), Counter()
+        for rows, kinds in ((gathered, before), (shown, now)):
+            for row, times in rows.items():
+                kinds[kind_of(row)] += times
+        return {row: more for row in gathered | shown if now[kind_of(row)] > before[kind_of(row)] and (more := shown[row] - gathered[row])}
