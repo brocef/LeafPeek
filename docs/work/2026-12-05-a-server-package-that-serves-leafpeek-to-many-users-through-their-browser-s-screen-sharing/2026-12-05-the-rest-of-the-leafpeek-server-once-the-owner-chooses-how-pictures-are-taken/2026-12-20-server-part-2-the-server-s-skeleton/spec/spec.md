@@ -53,6 +53,7 @@ server/
   shared/                  # settings.ts, start.ts, database.ts, sign-in.ts, origin.ts, log.ts: used by both programs
   database/                # migrate.ts and migrations/0001-accounts.sql
   container/               # start.ts, what the container runs; health.ts, what its health check runs
+  scripts/                 # build.mjs, `next build` with its telemetry off; dev.ts (section 11)
   Dockerfile  Dockerfile.dockerignore  compose.yaml  Caddyfile  .env.example
   README.md                # section 10's steps, until part 10 writes docs/server.md
   test/                    # plain/, database/, browser/, container/ (section 11)
@@ -352,7 +353,7 @@ Postgres frees the lock if the program dies [12]. Two started at once apply each
 as the programs do (below). Files are never edited once merged.
 
 **Each program checks the number at its start.** If the database is behind or ahead, it says "The database is at 0, this program expects 1." and ends
-with code 2.
+with code 2. When the database cannot be asked at the start, the program ends with code 1 and logs the error's name and code.
 
 **Old attempts.** The migration step deletes attempts and sessions that expired more than a day ago. The library deletes the attempts it meets.
 

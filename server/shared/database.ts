@@ -1,6 +1,7 @@
 // Asking Postgres, from both programs.
 import pg from "pg";
 import { log } from "./log.ts";
+import { readSettings } from "./settings.ts";
 import { StartProblem } from "./start.ts";
 
 /** The last migration this version of the server knows. The database must be at exactly this one. */
@@ -14,6 +15,11 @@ export function openPool(address: string, limit: number): pg.Pool {
   pool.on("error", (error) => log("a connection to the database was lost", { error }));
   return pool;
 }
+
+let pool: pg.Pool | undefined;
+
+/** The connections of Next.js, made on first use: `next build` loads every route and has no settings. */
+export const nextDatabase = () => pool ??= openPool(readSettings(process.env).database, 5000);
 
 /** The last migration the database holds; 0 for an empty one. */
 export async function numberOf(database: pg.Pool | pg.Client): Promise<number> {
