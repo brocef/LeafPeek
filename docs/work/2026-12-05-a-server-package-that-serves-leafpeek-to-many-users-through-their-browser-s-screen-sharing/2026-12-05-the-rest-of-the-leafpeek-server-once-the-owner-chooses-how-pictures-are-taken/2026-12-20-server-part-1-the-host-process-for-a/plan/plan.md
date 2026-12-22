@@ -11,7 +11,8 @@ never on a fixed pause.
 | File | Change |
 |---|---|
 | `leafpeek/engine/inputs.py` | `PushInput.submit` returns the pixels it took |
-| `leafpeek/host/logs.py` | `Hide`; `Lines` and `LogFile` take it; `started_line` can be short; `line` says whose line it is |
+| `leafpeek/host/hide.py` (new) | `Hide`; a file of its own, so that `logs.py`, which `web-controls` changes too, changes little |
+| `leafpeek/host/logs.py` | `Lines` and `LogFile` take a `Hide`; `started_line` can be short; `line` says whose line it is |
 | `leafpeek/host/plugins.py` | a held plugin; `Hide` for plugin logs and `problem` events |
 | `leafpeek/host/host.py` | `checking`, `begin()`, `hide_computer` |
 | `leafpeek/host/process.py` | `R`, `S`, the asked `M`, `D`, `about`, `--checking`, the check of `TZ` |
@@ -28,7 +29,7 @@ No existing test is edited. New files keep clear of `web-controls`, which adds l
    `None`. Then `leafpeek/engine/inputs.py`: the return value, also when a newer picture overtook this one, and its docstring.
 
 2. **`Hide` by itself** (C18). `tests/test_hide.py`, with a table of texts and what each becomes, for Mac, Linux and Windows paths, in both forms (every line; LeafPeek's own
-   lines). The hostile texts are a test marked `timing`. Fails: there is no `Hide`. Then `leafpeek/host/logs.py`:
+   lines). The hostile texts are a test marked `timing`. Fails: there is no `Hide`. Then `leafpeek/host/hide.py`:
    - `Hide(folders)`, with `folders` as pairs of path and name; called with a text and `theirs=False`.
    - Known folders are one pattern, longest first, whose parts are joined by up to four slashes of either kind; no part of it may repeat inside another repetition. Each folder is in it in
      every form the spec lists, the one with `~` included.

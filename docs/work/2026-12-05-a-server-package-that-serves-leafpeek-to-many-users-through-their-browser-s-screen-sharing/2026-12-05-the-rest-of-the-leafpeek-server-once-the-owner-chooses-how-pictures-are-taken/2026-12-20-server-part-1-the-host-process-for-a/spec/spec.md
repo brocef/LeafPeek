@@ -215,7 +215,7 @@ host process can reach, and by running one with plugins that fail.
 A path can hold the operator's user name (`/Users/name/…`). No line holds the computer's name or a network address: nothing in the host
 process asks for them, and it opens no port.
 
-**The rule.** One object, `Hide`, in `leafpeek/host/logs.py`, turns a text into what a player may see. `leafpeek host-process` always uses
+**The rule.** One object, `Hide`, in a file of its own (`leafpeek/host/hide.py`), turns a text into what a player may see. `leafpeek host-process` always uses
 it (`Host(hide_computer=True)`); every other host has none and writes what it writes today.
 
 *Step 1, known folders, in every line.* Each known folder, where it stands as a whole folder in a path, is replaced by a name:
@@ -327,7 +327,7 @@ Windows does with one was not tried. So `TZ` with such a name is not supported t
   uses both. Two texts disagree and the font-set item must choose: the parent wants an `ask` in `B`, while part A's comment of
   2026-12-21 makes every key optional and ignores unknown ones. Either fits: a `B` with an `ask` gets a `D`, one without gets none. The host
   process must know `B` before a server sends it, since an unknown kind ends the process.
-- **Part 3 (the launcher).** `HOME` and `TMPDIR` inside the account's folder come out as `<folder>/…` with nothing to do. Code 2 before the
+- **Part 3 (the launcher).** `TMPDIR` inside the account's folder comes out as `<folder>/…`, and `HOME` there as `~`, with nothing to do. Code 2 before the
   first view means a bad argument or `TZ`: starting it again does not help. Standard error must be read all the time; a full pipe there
   stops the threads that log.
 - **Part 4.** After a restart, `S` may come before any picture. The first picture of each share must be a `P`: the host process cannot
