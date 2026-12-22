@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+title: One way for plugins to keep data, whether it lies on the computer, in the browser
+  or with an account
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-05-the-rest-of-the-leafpeek-server-once-the-owner-chooses-how-pictures-are-taken
