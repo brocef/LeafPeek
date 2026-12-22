@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: On the overlay, buttons in neighbouring table rows overlap, and a row wider
+  than its card may draw its … outside
+stage: request
+priority: low
