@@ -460,6 +460,26 @@ def test_a_sale_is_in_one_picture_whatever_waits_or_is_dropped():
     assert pairs == [(18, []), (18, []), (16, [66666]), (16, [66666])]
 
 
+def test_what_a_part_does_not_name_stays_as_it_was_last_read():
+    """Section 5: it was not looked for, which is neither read now nor gone. The part names what was asked for before the window opened."""
+    reads, picture = Through(), scene((*BASE, "inventory"))
+    reads.show(scene(BASE), "P")
+    before = reads.asked
+    reads.show(picture, "whole")
+    assert reads.asked["number"] == before["number"] + 1
+    last, area = reads.value("inventory"), reads.host.view()["areas"]["inventory"]
+    assert last[1:] == (reads.now, True)
+    for _ in range(2):
+        reads.now += 0.5
+        assert reads.say(b"H", reads.sender.next(picture, dict(enumerate(before["places"])), before["number"])) == []
+        reads.read()
+        view = reads.host.view()
+        assert reads.value("inventory") == last and view["areas"]["inventory"] == area
+        assert view["values"]["exp"]["age"] is None and reads.asked["wish"] is None
+    reads.show(picture, "part")  # and one that names it
+    assert reads.value("inventory") == (last[0], reads.now, True)
+
+
 # --- Windows that move or lie over the edge (criterion 11)
 
 def test_a_window_that_moves_out_of_its_place_waits_for_the_next_whole():
