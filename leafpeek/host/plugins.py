@@ -219,9 +219,10 @@ class _Process:
         to collect, is in its `hello`, and so is `pictures_from` with it when it is "mac" or "windows" (the computer the game's
         pictures come from); each `collect` it sends is passed to `on_collect`, on this run's reading thread, with no lock of the
         run held. `hide` writes the folders LeafPeek knows by name in the panel's texts, as in the plugin's log."""
-        self._on_collect, self._hide = on_collect, hide
+        self._on_collect = on_collect
         data_folder.mkdir(parents=True, exist_ok=True)
         self._fresh_state()
+        self._hide = hide
         self._writing_since: float | None = None
         self._waiting: deque[bytes] = deque()
         self._state: bytes | None = None
@@ -257,6 +258,7 @@ class _Process:
         """What the reading and checking threads share, as a run starts. Everything below is read and written under `_changed`."""
         self._changed = threading.Condition()
         self._ending = False
+        self._hide: Hide | None = None
         self.drawing = Drawing()
         self.refused = ""  # why its last drawing was refused, until one is accepted (shown as its problem when it has no other)
         self._box: dict[str, Any] | None = None  # the newest `draw` not checked yet
