@@ -16,6 +16,7 @@ import { hashFromRoute, type Route } from "./routes.js";
 import { senderOf } from "./send.js";
 import { Settings } from "./Settings.js";
 import { connectionSentence } from "./sentence.js";
+import { unsavedSettings } from "./ShutDown.js";
 import { Brand, ConnectionLine, Sidebar } from "./Sidebar.js";
 import { useSnapshot } from "./useSnapshot.js";
 
@@ -63,7 +64,7 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
   } else if (route.page === "settings") {
     page = <Settings owner={route.owner} view={view} send={send} />;
   } else if (route.page === "controls" && view.controls !== null) {
-    page = <Controls controls={view.controls} send={send} />;
+    page = <Controls controls={view.controls} unsaved={unsavedSettings(view)} send={send} shuttingDown={() => undefined} />;
   } else {
     page = <Overview plugins={view.plugins} areas={view.areas} values={view.values} send={send} />;
   }

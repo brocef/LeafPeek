@@ -4,6 +4,7 @@
 import type { ViewControls } from "../read/view.js";
 import { AskButton, openMessage } from "./Ask.js";
 import type { Sender } from "./send.js";
+import { ShutDown } from "./ShutDown.js";
 
 function Report({ controls, send }: { controls: ViewControls; send: Sender | null }) {
   return (
@@ -21,13 +22,21 @@ function Report({ controls, send }: { controls: ViewControls; send: Sender | nul
   );
 }
 
-export function Controls({ controls, send }: { controls: ViewControls; send: Sender | null }) {
+export function Controls({ controls, unsaved, send, shuttingDown }: {
+  controls: ViewControls;
+  /** The settings that could not be saved, as `unsavedSettings` names them. */
+  unsaved: string[];
+  send: Sender | null;
+  /** Called once this page's own Shut down was taken. */
+  shuttingDown(): void;
+}) {
   return (
     <>
       <header className="lp-page-head"><h1>Controls</h1></header>
       {!controls.here && <p className="lp-card-text">LeafPeek runs on another computer. Its files and Shut down are there.</p>}
       <div className="lp-grid">
         <Report controls={controls} send={send} />
+        {controls.can.includes("shut_down") && <ShutDown controls={controls} unsaved={unsaved} send={send} taken={shuttingDown} />}
       </div>
     </>
   );

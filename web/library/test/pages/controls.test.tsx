@@ -2,10 +2,12 @@
 // what the page says while LeafPeek shuts down and after.
 import { render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../src/pages/App.js";
 import type { Route } from "../../src/pages/routes.js";
-import { realLook } from "../helpers.js";
+import { realLook, REPOSITORY } from "../helpers.js";
 import { FakeConnection } from "./fake-connection.js";
 import { controls, controlsElsewhere, settingsView, view } from "./views.js";
 
@@ -141,5 +143,87 @@ describe("the page on another computer", () => {
   it("does not say so here", () => {
     page();
     expect(screen.queryByText(/LeafPeek runs on another computer/)).toBeNull();
+  });
+});
+
+describe("Shut down", () => {
+  const FIRST = "Shut down LeafPeek";
+  const question = () => screen.queryByRole("group", { name: "Shut LeafPeek down?" });
+
+  it("first asks, sends nothing, and puts the focus on Keep it running", async () => {
+    const { connection } = page();
+    await press(FIRST);
+    expect(question()?.textContent).toContain("You start it again with leafpeek run.");
+    expect(document.activeElement).toBe(button("Keep it running"));
+    await userEvent.setup().keyboard("{Enter}"); // pressing Enter twice keeps it running
+    expect(question()).toBeNull();
+    expect(connection.sent).toEqual([]);
+  });
+
+  for (const [way, act] of [
+    ["Keep it running", () => press("Keep it running")], ["Escape", () => userEvent.setup().keyboard("{Escape}")],
+  ] as const) {
+    it(`goes back to the first button with ${way}, sending nothing`, async () => {
+      const { connection } = page();
+      await press(FIRST);
+      await act();
+      expect(question()).toBeNull();
+      expect(document.activeElement).toBe(button(FIRST));
+      expect(connection.sent).toEqual([]);
+    });
+  }
+
+  it("is sent only by the second button", async () => {
+    const { connection } = page();
+    await press(FIRST);
+    await press("Shut down");
+    expect(connection.sent).toEqual([{ type: "control", do: "shut_down" }]);
+    expect(question()).toBeNull();
+  });
+
+  it("names the command LeafPeek was started with", async () => {
+    page({ started_with: "leafpeek browser-app" });
+    await press(FIRST);
+    expect(question()?.textContent).toContain("You start it again with leafpeek browser-app.");
+  });
+
+  it("names the settings that could not be saved, and whose they are", async () => {
+    page({}, { unsaved: { core: ["text_size"], settings: ["rows_shown", "shown"], empty: [] } });
+    await press(FIRST);
+    expect(question()?.textContent).toContain(
+      "These settings could not be saved, and are lost when LeafPeek stops: Text size (LeafPeek), Rows shown (Settings), Show on game (Settings).");
+  });
+
+  it("says nothing about settings when all are saved", async () => {
+    page({}, { unsaved: { core: [] } });
+    await press(FIRST);
+    expect(question()?.textContent).not.toContain("could not be saved");
+  });
+
+  it("says why it was refused, still asking", async () => {
+    const { connection } = page();
+    connection.answer = () => ({ taken: false, reason: "LeafPeek did not answer." });
+    await press(FIRST);
+    await press("Shut down");
+    expect(screen.getByText("LeafPeek did not answer.")).toBeTruthy();
+    expect(question()).toBeTruthy();
+  });
+
+  it("is not offered where the program does not offer it", () => {
+    page({ can: ["logs"] });
+    expect(card("Shut down")).toBeNull();
+  });
+});
+
+describe("the sources", () => {
+  it("use no browser dialog and put no text in as HTML", () => {
+    const folders = [join(REPOSITORY, "web", "library", "src"), join(REPOSITORY, "web", "local-app", "src")];
+    const files = folders.flatMap((folder) => (readdirSync(folder, { recursive: true }) as string[])
+      .filter((name) => /\.tsx?$/.test(name)).map((name) => join(folder, name)));
+    expect(files.length).toBeGreaterThan(20);
+    for (const file of files) {
+      const code = readFileSync(file, "utf-8").replace(/^\s*(\/\/|\*|\/\*).*$/gm, "");
+      expect(code, file).not.toMatch(/\b(alert|confirm|prompt)\(|dangerouslySetInnerHTML|innerHTML|insertAdjacentHTML/);
+    }
   });
 });
