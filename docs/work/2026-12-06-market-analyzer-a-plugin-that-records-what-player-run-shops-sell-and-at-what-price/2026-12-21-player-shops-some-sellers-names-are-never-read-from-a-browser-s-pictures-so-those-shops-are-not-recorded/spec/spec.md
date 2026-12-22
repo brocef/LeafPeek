@@ -88,8 +88,9 @@ picture was lined up. A strip tinted towards the box's blue can still pass, as a
 
 - **Title:** black on white, so no dark strip hides a letter. Only a strip of the title's own white did, as in the game's own pictures.
 - **Rows:** no strip turned a letter or digit into another that passed as a price or an item. A pale strip within 3 of the row's own colour can hide a price line's
-  first digits: "690 for 49 mesos" read "90 for 49 mesos". That was 0 to 11 wrong price lines in 72,000 strips for each case tried. Closer limits do not close it, since the strip is as near
-  as true pixels are. The line would have to be checked to begin where the game begins it, as the title is. That is another change, for an item of its own.
+  first digits, or a name's last word: "690 for 49 mesos" read "90 for 49 mesos", and once "Blue Moon Pants" read "Blue Moon". In five trials of 72,000 pale strips each, 4 to
+  12 lines were wrong. Closer limits do not close it, since such a strip can be as near as true pixels are. For prices, the line could be checked to begin where the
+  game begins it, as the title is. That is another change, for an item of its own.
 
 ## Why covered names are not read
 
