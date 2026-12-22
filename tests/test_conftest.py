@@ -1,6 +1,6 @@
 """The tests' own safety: every test without the `owner_data` marker gets a temporary data folder; the guards in conftest.py
-refuse any change the limit's code would make outside the tests' temporary folders, and any write in the owner's folders or in
-the home folder outside the repository; and a thread that is refused, or does not end, fails its test or the whole run."""
+refuse any change the limit's code would make outside the tests' temporary folders, any write in the owner's folders or in
+the home folder outside the repository, and any connection to another computer; and a thread that is refused, or does not end, fails its test or the whole run."""
 
 from __future__ import annotations
 
@@ -8,8 +8,11 @@ import ntpath
 import os
 import posixpath
 import shutil
+import socket
 import socketserver
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -159,6 +162,68 @@ def test_a_debug_picture_saved_on_a_thread_into_a_protected_folder_is_refused(pr
     assert any(str(protected) in refusal for refusal in conftest.REFUSED[refusals:])
 
 
+# The network. No test here could reach another computer even without the guard: 192.0.2.1 is an address set aside for documents,
+# which nobody has, and the lookups are of numbers or allow numbers only, so no name is ever asked for.
+
+ELSEWHERE = "192.0.2.1"
+
+
+def _socket_of(kind, act):
+    def run():
+        with socket.socket(socket.AF_INET, kind) as made:
+            made.settimeout(0.05)
+            act(made)
+    return run
+
+
+REACHES = {
+    "connect": _socket_of(socket.SOCK_STREAM, lambda s: s.connect((ELSEWHERE, 443))),
+    "connect_ex": _socket_of(socket.SOCK_STREAM, lambda s: s.connect_ex((ELSEWHERE, 443))),
+    "create_connection": lambda: socket.create_connection((ELSEWHERE, 443), timeout=0.05),
+    "a UDP message": _socket_of(socket.SOCK_DGRAM, lambda s: s.sendto(b"x", (ELSEWHERE, 9))),
+    "looking up an address": lambda: socket.getaddrinfo(ELSEWHERE, 443),
+    "looking up a name": lambda: socket.getaddrinfo("osmsdataexplorer.com", 443, flags=socket.AI_NUMERICHOST),
+    "gethostbyname": lambda: socket.gethostbyname(ELSEWHERE),
+}
+
+
+@pytest.mark.parametrize("reach", REACHES.values(), ids=REACHES.keys())
+def test_the_guard_refuses_to_reach_another_computer(reach):
+    before = len(conftest.REFUSED)
+    caught_by_exception = False
+    try:
+        with pytest.raises(conftest.InternetTouched):
+            try:
+                reach()
+            except Exception:  # what the code's own handlers catch; the refusal must get past them
+                caught_by_exception = True
+        assert not caught_by_exception
+        assert len(conftest.REFUSED) == before + 1
+    finally:
+        del conftest.REFUSED[before:]
+
+
+def test_the_guard_lets_tests_reach_this_computer():
+    refusals = len(conftest.REFUSED)
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        for name in ("127.0.0.1", "localhost"):
+            socket.create_connection((name, server.getsockname()[1]), timeout=10).close()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as made:
+        try:
+            made.connect((ELSEWHERE, 9))  # sends nothing: it only asks the system which of its addresses it would use
+        except OSError:  # this computer has no network
+            pass
+    assert len(conftest.REFUSED) == refusals
+
+
+def test_a_program_a_test_starts_cannot_download_over_https():
+    program = ("import urllib.request, urllib.error\n"
+               f"try: urllib.request.urlopen('https://{ELSEWHERE}/', timeout=5)\n"
+               "except urllib.error.URLError as error: print(type(error.reason).__name__)")
+    done = subprocess.run([sys.executable, "-c", program], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert done.stdout.strip() == "ConnectionRefusedError", done.stderr  # by the closed port, not by the time running out
+
+
 # The checks after each test and at the end of the session are shown in pytest runs of their own ("inner runs"), each in a
 # subprocess with a copy of conftest.py. Every folder an inner run is asked to change is made here with tempfile.mkdtemp(),
 # outside every home folder and outside the inner run's temporary folders.
@@ -217,6 +282,20 @@ def test_two():
     assert not any("test_two" in line for line in errors), result.outlines
     assert result.parseoutcomes()["passed"] == 2
     assert target.is_dir()
+
+
+def test_reaching_another_computer_fails_a_test_that_hides_it(pytester, monkeypatch):
+    result = _inner(pytester, monkeypatch, f"""
+import socket
+
+def test_hides_it():
+    try:
+        socket.getaddrinfo("{ELSEWHERE}", 443)
+    except BaseException:
+        pass
+""")
+    assert result.ret != 0 and result.parseoutcomes()["errors"] == 1, result.stdout.str()
+    assert f"socket.getaddrinfo {ELSEWHERE}" in result.stdout.str()
 
 
 def test_a_thread_still_running_after_its_test_fails_that_test(pytester, monkeypatch):

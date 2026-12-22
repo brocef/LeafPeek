@@ -1,11 +1,13 @@
-"""Shared test helpers, and what keeps the tests away from the owner's files.
+"""Shared test helpers, and what keeps the tests away from the owner's files and the internet.
 
-Two guards are in place for the whole session, whichever test or thread acts:
+Three guards are in place for the whole session, whichever test or thread acts:
 - `keeping._change`, the one function the limits delete and rename through, refuses any path outside pytest's base temporary
   folder (`_guard`);
 - any write, new folder, rename or deletion that the test process itself makes, through Python or `cv2.imwrite`, is refused in
-  the owner's LeafPeek and data folders, and anywhere in the home folder outside the repository (`pytest_configure`).
-A refusal raises `OwnerDataTouched` before anything changes. Removing or renaming a symbolic link is checked where the link is,
+  the owner's LeafPeek and data folders, and anywhere in the home folder outside the repository (`pytest_configure`);
+- any connection to an address that is not this computer's own, and any lookup of another computer's name (`_check_network`).
+  Programs the tests start are not watched, but https goes to a closed port on this computer there (`_without_internet`).
+A refusal raises `OwnerDataTouched` or `InternetTouched` before anything changes or is sent. Removing or renaming a symbolic link is checked where the link is,
 not where it points. Not checked: writes through a folder handle (os.open with dir_fd) and changes through a file already open
 (fchmod, fchown, futimes). Every thread a test starts is joined when it ends, and every thread left is joined after the last test,
 so that a refusal, or a thread that does not end, fails that test or the whole run; threads that Python's threading module did not
@@ -14,9 +16,11 @@ start cannot be joined and are passed over.
 
 from __future__ import annotations
 
+import ipaddress
 import ntpath
 import os
 import shutil
+import socket
 import socketserver
 import sys
 import tempfile
@@ -105,7 +109,11 @@ class OwnerDataTouched(BaseException):
     handlers can swallow it."""
 
 
-REFUSED: list[str] = []  # every change the guard refused in this session, for the checks after each test and at the end
+class InternetTouched(BaseException):
+    """A connection or lookup refused by the guard. Not an Exception, for the same reason."""
+
+
+REFUSED: list[str] = []  # everything the guards refused in this session, for the checks after each test and at the end
 _reported = [0]  # how many of them a test has already failed for
 
 
@@ -217,8 +225,73 @@ def _check(event: str, path, folder_handle=None, how=_THROUGH) -> None:
             _refuse(event, real)
 
 
+_LOOKUPS = {"socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr"}  # a name or an address first in their arguments
+_SENDS = {"socket.connect", "socket.sendto", "socket.sendmsg", "socket.getnameinfo"}  # an address last in their arguments
+
+
+def _own_address(host) -> bool:
+    """Whether `host` is this computer: no name at all, `localhost`, its own name, or an address of its own. An address is its own
+    when a socket can be bound to it, which asks nobody; a name is never looked up to find out."""
+    if host is None:
+        return True
+    host = os.fsdecode(host) if isinstance(host, (bytes, bytearray)) else str(host)
+    if host.lower() in ("", "localhost", socket.gethostname().lower()):
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:  # another computer's name
+        return False
+    if address.is_loopback or address.is_unspecified:
+        return True
+    if address.is_multicast or host == "255.255.255.255":  # these can be bound to on some systems, and reach others
+        return False
+    try:
+        with socket.socket(socket.AF_INET if address.version == 4 else socket.AF_INET6, socket.SOCK_DGRAM) as probe:
+            probe.bind((host, 0))
+    except OSError:
+        return False
+    return True
+
+
+def _is_address(host) -> bool:
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
+def _check_network(event: str, args: tuple) -> None:
+    """Refuses to reach another computer. A UDP socket's `connect` to an address sends nothing, so it stays allowed
+    (`quiet_server.network_address` finds this computer's own address with it)."""
+    if event in _LOOKUPS:
+        host = args[0]
+    else:
+        address = args[-1]
+        if not isinstance(address, tuple):  # none (an answer on a connection already made), or a local socket's file
+            return
+        host = address[0]
+        if event == "socket.connect" and args[0].type == socket.SOCK_DGRAM and _is_address(host):
+            return
+    if not _own_address(host):
+        REFUSED.append(f"{event} {host}")
+        raise InternetTouched(f"the tests may not reach {host} ({event}): use a small server on this computer")
+
+
+def _without_internet(environment) -> None:
+    """Sends the https requests of every program the tests start to a closed port on this computer, where they fail at once."""
+    for name in ("no_proxy", "NO_PROXY"):  # a person's own exceptions would let a request past the closed port
+        environment.pop(name, None)
+    environment["https_proxy"] = environment["HTTPS_PROXY"] = CLOSED_PORT
+
+
+CLOSED_PORT = "http://127.0.0.1:9"
+
+
 def _audit(event: str, args: tuple) -> None:
-    if event == "open":
+    if event in _LOOKUPS or event in _SENDS:
+        _check_network(event, args)
+    elif event == "open":
         path, mode, flags = args
         if (isinstance(mode, str) and any(c in mode for c in "wax+")) or (isinstance(flags, int) and flags & _WRITING):
             _check(event, path)
@@ -269,8 +342,8 @@ def _clear_old_runs(folder: str, now: float, older_than: float = OLD_RUN) -> Non
 
 @pytest.hookimpl(trylast=True)  # after pytest's own plugins, so that its base temporary folder is known
 def pytest_configure(config):
-    """Sets up the write guard, once, before any test is collected: an audit hook (Python's own report of each file opened for
-    writing, folder made, rename and deletion) and a `cv2.imwrite` that checks its path first, since it writes in C++ without
+    """Sets up the write and network guards, once, before any test is collected: an audit hook (Python's own report of each file
+    opened for writing, folder made, rename, deletion, connection and lookup) and a `cv2.imwrite` that checks its path first, since it writes in C++ without
     an audit event. Neither is ever taken down."""
     global HOME
     if _installed[0]:
@@ -299,6 +372,7 @@ def pytest_configure(config):
             OWNER.append(os.path.realpath(folder))
     HOME = home
     ALLOWED[:] = [os.path.realpath(Path(__file__).resolve().parent.parent), os.path.realpath(config._tmp_path_factory.getbasetemp())]
+    _without_internet(os.environ)
     sys.addaudithook(_audit)
     real_imwrite = cv2.imwrite
 
@@ -359,7 +433,7 @@ def _nothing_refused(_guard):
     problems = [f"the thread {t.name} was still running {TEST_THREAD_WAIT} seconds after its test ended" for t in started if t.is_alive()]
     new, _reported[0] = REFUSED[_reported[0]:], len(REFUSED)
     if new:
-        problems.append("the guard refused changes outside the tests' temporary folders: " + "; ".join(new))
+        problems.append("the guard refused changes outside the tests' temporary folders, or the network: " + "; ".join(new))
     missed, _missed[0] = MISSED[_missed[0]:], len(MISSED)
     if missed:
         problems.append("a wait reached its limit: " + "; ".join(missed))
@@ -489,7 +563,7 @@ def pytest_sessionfinish(session, exitstatus):
     if still:
         found.append(f"the threads {', '.join(still)} were still running {SESSION_THREAD_WAIT} seconds after the last test")
     if late:
-        found.append("the guard refused changes outside the tests' temporary folders after their tests ended: " + "; ".join(late))
+        found.append("the guard refused changes outside the tests' temporary folders, or the network, after their tests ended: " + "; ".join(late))
     if missed:
         found.append("a wait reached its limit after its test ended: " + "; ".join(missed))
     if _worker(session.config):

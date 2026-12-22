@@ -108,6 +108,10 @@ Tests never pause for a fixed time. They wait on what the code signals (an Event
 `tests/test_no_fixed_sleeps.py` fails on a `sleep`, a `Timer` with a number, a `wait` or `join` whose result is thrown away, or
 `assert not x.wait(<number>)`, anywhere else in `tests/`. A wait that must stay is named there, with its reason and number.
 
+Tests cannot reach the internet. `tests/conftest.py` fails a test that connects to another computer or looks up its name, and in
+programs the tests start, https goes to a closed port on this computer. A test that needs a web site makes a small server on
+`127.0.0.1`.
+
 The same command works in a Git worktree (for example one under `.claude/worktrees/`), with no other setup than giving the
 main tree's `.venv` by its path, since a worktree has none of its own: the root `conftest.py` makes the run, and every
 program its tests start, import that tree's `leafpeek`, not the copy the shared `.venv`'s editable install points at. If
