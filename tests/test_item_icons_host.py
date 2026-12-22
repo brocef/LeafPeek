@@ -134,7 +134,7 @@ def test_nothing_waits_while_every_download_is_held_back(started, server):
     _until(lambda: started.view()["settings"]["text_size"] == 1.5)  # the host's own step runs
     begun = time.monotonic()
     started.stop()
-    assert time.monotonic() - begun < STOP_WAIT and server.open == 2 and server.asked in ([RED, BLUE], [BLUE, RED])
+    assert time.monotonic() - begun < STOP_WAIT and started.icons._closed and server.open == 2 and server.asked in ([RED, BLUE], [BLUE, RED])
     server.gate.set()
 
 

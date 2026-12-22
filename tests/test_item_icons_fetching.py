@@ -85,7 +85,7 @@ def _one_byte_wrong(data: bytes) -> bytes:
 BAD = {
     "empty": b"", "text": b"<html>not a picture</html>", "only the first bytes": item_icons.SIGNATURE, "cut short": png(picture())[:-20],
     "without its last block": png(picture())[:-12], "one byte wrong": _one_byte_wrong(png(picture())), "129 wide": png(picture(across=129)),
-    "129 high": png(picture(down=129)), "no width": built(b"", across=0), "16 bits": png(picture().astype(np.uint16) * 257),
+    "a wrong check sum": png(picture())[:-1] + b"x", "4 bits": built(ROWS, depth=4), "129 high": png(picture(down=129)), "no width": built(b"", across=0), "16 bits": png(picture().astype(np.uint16) * 257),
     "no colours": png(picture()[..., 0]), "a palette": built(b"\0\0\0" * 2, colour=3, before=block(b"PLTE", b"\1\2\3")),
     "interlaced": built(ROWS, interlaced=1), "fewer rows than it says": built(ROWS[:9]), "more rows than it says": built(ROWS + ROWS),
     "something after it": png(picture()) + b"x", "an unknown needed part": built(ROWS, before=block(b"NEED", b"")),
@@ -223,6 +223,29 @@ def test_the_size_is_limited_also_when_the_server_does_not_say_it(make, server):
     icons.want([KNOWN[1]])
     settled(icons)
     assert list(icons.versions(KNOWN)) == [str(KNOWN[0])]
+
+
+@pytest.mark.parametrize("said", [True, False], ids=["the server says its size", "it does not"])
+def test_a_file_that_is_too_large_is_left_without_waiting_for_the_rest(said, make, server):
+    over = threading.Event()
+
+    def endless(request):
+        request.send_response(200)
+        if said:
+            request.send_header("Content-Length", str(item_icons.MOST + 1))
+        request.end_headers()
+        if not said:
+            request.wfile.write(b"x" * (item_icons.MOST + 1))
+        over.wait(SAFETY)
+
+    server.answers[RED] = endless
+    icons = make()
+    icons.want([RED])
+    try:
+        settled(icons)
+        assert icons._given_up == {RED}  # refused for its size: a time that ran out would leave it in the queue
+    finally:
+        over.set()
 
 
 def test_an_answer_that_goes_on_past_the_time_limit_is_given_up(make, server):

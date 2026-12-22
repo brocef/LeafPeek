@@ -1,0 +1,9 @@
+tcw-version: 4.4.2
+name: See items' icons beside their names
+Status: Partial
+Gaps: The host fetches and keeps icons, but LeafPeek's own web page and overlay do
+  not draw them yet.
+Subject:
+- leafpeek.taxonomy/item-icon
+- leafpeek.taxonomy/host
+- leafpeek.taxonomy/setting

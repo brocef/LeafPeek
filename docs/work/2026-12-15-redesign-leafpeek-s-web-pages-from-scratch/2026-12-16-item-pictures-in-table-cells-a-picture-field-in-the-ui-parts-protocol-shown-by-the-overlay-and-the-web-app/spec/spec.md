@@ -97,7 +97,8 @@ give it to their `Host`. No plugin, page, overlay or canvas fetches.
 
 1. A display draws a table and finds an `item` whose ID is not in the view's `icons`. It sends the `icons` message once for that ID.
 2. The host passes the IDs to `ItemIcons`, which puts those in `items.json` in a queue and returns at once.
-3. A thread of its own first looks in the folder, then downloads. At most 2 downloads run at once. The threads start with the first ID asked for.
+3. One thread looks in the folder, and two others download what is not there, so at most 2 downloads run at once and a kept icon never waits for the
+   network. The threads start with the first ID asked for.
 4. When the icon is ready, the next view names it, and the display draws it.
 
 - **Only what is shown:** the page sends the IDs of rows it draws, the overlay those of rows it lays out. A page of a table that nobody opens
@@ -115,11 +116,12 @@ give it to their `Host`. No plugin, page, overlay or canvas fetches.
 | Address | `https://osmsdataexplorer.com/data/current/images/items/<ID in 8 digits>.png`, a constant with only the ID put in |
 | ID | one in `items.json` |
 | Redirect | never followed; counts as a failure |
-| Time | 5 seconds without an answer, 10 seconds for a whole picture |
+| Time | 5 seconds without an answer, 10 seconds for a whole picture (looked at when a part arrives, so a silence at the end can add 5) |
 | Size | 64 KB; 128 pixels on a side, read from the file's head before it is unpacked |
 | Sent | `User-Agent: LeafPeek` and `Accept: image/png`; no cookie, no version, nothing of the player |
 
-- **What arrives is a stranger's file.** It must be a whole PNG with correct check sums, 8 bits a channel, in colour. Only the blocks that
+- **What arrives is a stranger's file.** It must be a whole PNG with correct check sums, 8 bits a channel, in full colour, without a palette and not
+  interlaced (all 6,660 icons of 2026-12-22 are so), and must unpack to exactly the size its head says. Only the blocks that
   hold the picture are given to OpenCV; text, colour profiles and animation are dropped before. Then its pixels are written as a new PNG, and
   only that is kept or given out.
 - **The download uses Python's standard library** (`urllib`), with certificates checked and the system's proxy used if one is set. Pictures are read and
@@ -131,7 +133,7 @@ give it to their `Host`. No plugin, page, overlay or canvas fetches.
 - **Two LeafPeeks at once:** each writes a file of its own name beside the place and moves it in with `os.replace`. If Windows refuses because the
   other has it open, the icon is used from memory. Both may download the same icon; that is harmless.
 - **A kept file is checked like a downloaded one.** One that fails is fetched again.
-- **A changed icon:** a copy older than 30 days is shown as it is, and downloaded again in the background once it is shown. Not by ETag:
+- **A changed icon:** a copy older than 30 days when LeafPeek first reads it from the folder is shown as it is, and downloaded again in the background. Not by ETag:
   it would mostly say "changed", and an icon is about 1 KB. A new picture has a new hash, so the page asks for a new address.
 - **How big:** at most one file for each item in `items.json`: about 6 MB, or 22 MB on the disk. Nothing has to be deleted.
 - A folder that cannot be written is said once in the log; icons then stay in memory until LeafPeek ends.
@@ -140,7 +142,7 @@ give it to their `Host`. No plugin, page, overlay or canvas fetches.
 
 | What happened | What LeafPeek does |
 |---|---|
-| no network, time over, a redirect, any status but 200 and 404 | pauses all downloads: 1 minute, doubling to 1 hour; the ID goes to the end of the queue |
+| no network, time over, a connection that ends early, a redirect, any status but 200 and 404 | pauses all downloads: 1 minute, doubling to 1 hour, and then one is tried alone; the ID goes to the end of the queue |
 | a picture that fails the check | the same pause, and this ID is not asked for again until LeafPeek starts again |
 | 404 | this ID is not asked for again until LeafPeek starts again; no pause |
 
@@ -153,12 +155,13 @@ downloads begin to fail and one when they work again.
   like the others. No command-line option: nothing is fetched before a table with items is shown, so a player can turn it off first.
 - **Its description** (200 letters, the most allowed): "Whether tables show item icons. Each is downloaded from osmsdataexplorer.com when first
   shown; that site then sees your internet address and which icons were asked for. Off: names alone, no downloads."
-- **Off:** `icons` is `null`, tables look as without items, and the queue is emptied. Kept files stay. It applies at once.
+- **Off:** `icons` is `null`, tables look as without items, the queue is emptied, and the page's addresses for icons give 404. Kept files stay. It applies
+  at once. A display asks again once `icons` is `null` no longer, since the host has forgotten what was asked for.
 - **Offline:** kept icons show; for the others the place beside the name stays empty.
 - A host without `ItemIcons` (`leafpeek host-process`, a program's own `Host`) does not have the setting.
 
-**In tests nothing is fetched.** Today nothing refuses it: the guard in `tests/conftest.py` (`_audit`) covers only files. It gets two more events,
-`socket.getaddrinfo` and `socket.connect`, and refuses any address but this computer's own. (A UDP socket's `connect`, as in
+**In tests nothing is fetched.** Today nothing refuses it: the guard in `tests/conftest.py` (`_audit`) covers only files. It gets the network's
+events (`socket.getaddrinfo`, `socket.connect`, and the few others that look up or send), and refuses any address but this computer's own. (A UDP socket's `connect`, as in
 `quiet_server.network_address`, sends nothing and stays allowed.) For programs that tests start, `https_proxy` is set to a closed port on this
 computer; tried, `urllib` then fails at once.
 
@@ -179,7 +182,8 @@ computer; tried, `urllib` then fails at once.
 
 - `web_page.py` answers `/item-icons/<ID>-<hash>.png` from memory when the hash is the kept picture's, and 404 for anything else. The browser may
   keep it for good, since a changed picture has another address. The page's own rule (`img-src 'self'`, `web_page.py:21`) already allows it.
-- **Another web site cannot learn which icons are kept:** a request marked by the browser as from another site (`Sec-Fetch-Site`) gets 404, and
+- **Another web site cannot learn which icons are kept:** a request marked by the browser as from another site or another page of this computer
+  (`Sec-Fetch-Site` anything but `same-origin` and `none`) gets 404, and
   every answer carries `Cross-Origin-Resource-Policy: same-origin`.
 - When the page loses LeafPeek and finds it again, it sends the IDs it still lacks once more.
 

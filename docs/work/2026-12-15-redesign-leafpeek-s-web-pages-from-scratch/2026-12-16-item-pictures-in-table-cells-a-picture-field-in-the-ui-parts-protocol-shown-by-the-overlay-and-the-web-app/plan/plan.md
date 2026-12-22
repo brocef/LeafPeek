@@ -45,7 +45,8 @@ Done when criteria 2 and 3 and the Python half of 17 pass.
 
 - **New** `leafpeek/host/item_icons.py`, `ItemIcons(folder, …)`: `want(ids)`, `versions(ids)`, `png(id, version)`, `pixels(id)`, `turn(on)`, `close()`. The first three look
   only in memory. The queue and the pauses use one `Condition`. The clock and the address can be given, for tests.
-- **New** `tests/test_item_icons_fetching.py`, with a server on this computer whose answers the test holds back with events.
+- **New** `tests/icon_server.py`, a server on this computer whose answers the test holds back with events, and a clock the test moves;
+  `tests/test_item_icons_fetching.py`.
 
 Done when criteria 7 to 12 pass. The riskiest step, and still connected to nothing.
 
@@ -57,7 +58,7 @@ Done when criteria 7 to 12 pass. The riskiest step, and still connected to nothi
 - **Change** `leafpeek/host/settings.yaml`: `item_icons`.
 - **Change** `leafpeek/host/web_page.py`: `/item-icons/<ID>-<hash>.png`.
 - **Change** `leafpeek/tools/run.py`, `leafpeek/tools/browser_app.py`: make `ItemIcons` on `<data folder>/item-icons`.
-- **Change** `tests/test_host.py`, `test_host_settings.py`, `test_web_page.py`, `test_host_process.py`, `test_run.py`.
+- **New** `tests/test_item_icons_host.py`; **change** `tests/test_host.py`, `test_host_settings.py`, `test_settings.py`, `test_host_process.py`.
 
 Done when criteria 6, 16 and 18, and the Python halves of 5 and 13, pass.
 
@@ -65,9 +66,11 @@ Done when criteria 6, 16 and 18, and the Python halves of 5 and 13, pass.
 
 - **Change** `web/library/src/read/types.ts`, `values.ts`, `view.ts`: `item` and `icons`.
 - **New** `web/library/src/parts/icons.tsx`: the context with the view's `icons`, which gathers the missing IDs of one drawing into one message, sends each once, and
-  again after the connection was lost.
+  again after the connection was lost or `icons` was `null`.
 - **New** `web/library/src/parts/ItemIcon.tsx`: the place, and the `img` once there is a hash.
 - **Change** `parts/Table.tsx`, `parts/Value.tsx`, `pages/App.tsx` (gives the context), `pages/Settings.tsx` (the credit), `styles.css`, `index.ts`.
+- **Change** `web/library/test/pages/core-declarations.json`: `item_icons`, so that the Settings page is tested with it. Its Python check compares it with a
+  host without icons (`tests/test_web_page.py`), which must then get one.
 - **Change** `tests/ui_parts/display.json` (the case moved here), `web/library/test/read.test.ts`, `test/view.test.ts`, `test/parts/table.test.tsx`, and the Settings page's test
   in `test/pages/`.
 - Run `npm test`, then `npm run build:app`, and commit `leafpeek/host/web/app/`.
