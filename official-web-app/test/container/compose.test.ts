@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { nothing } from "../discord.ts";
 import { Program } from "../program.ts";
 import type { Page } from "../session.ts";
-import { App, docker, LOGS, PROXY, readme, REPOSITORY, UP } from "./app.ts";
+import { App, docker, LOGS, readme, REPOSITORY, UP } from "./app.ts";
 
 let app: App;
 beforeAll(async () => { app = await App.open(); });
@@ -39,6 +39,22 @@ describe("a wrong setting", () => {
     const { output } = await app.run(LOGS);
     expect(output).toContain("DISCORD_CLIENT_ID must be 17 to 20 digits. Copy it from your application in Discord's developer portal.");
     expect(app.secretsIn(output)).toEqual([]);
+  });
+
+  it.each([
+    ["too weak", () => "MARKER-of-a-weak-one", "needs a password of 64 hexadecimal digits. In Docker it comes from LEAFPEEK_DATABASE_PASSWORD."],
+    ["the other secret's", () => app.settings.LEAFPEEK_SECRET!, "has the same password as LEAFPEEK_SECRET. Use two different ones."],
+  ])("a database password that is %s is refused before a database is made with it, so that a good one works afterwards", async (_, bad, sentence) => {
+    await app.compose("down --volumes");
+    app.writeSettings({ LEAFPEEK_DATABASE_PASSWORD: bad() });
+    const { code, output } = await app.run(UP);
+    expect(code).not.toBe(0);
+    const log = (await app.run(LOGS)).output;
+    expect(log).toContain(`LEAFPEEK_DATABASE ${sentence}`);
+    expect(output + log).not.toContain("MARKER");
+    expect(app.secretsIn(output + log)).toEqual([]);
+    await app.up();
+    expect(await app.knows(await app.signedIn())).toBe(true);
   });
 });
 
@@ -136,14 +152,14 @@ describe("with good settings", () => {
 describe("what reaches the server through the proxy", () => {
   const forged = { "x-forwarded-for": "9.9.9.9", "x-forwarded-host": "evil.example", "x-forwarded-proto": "http", forwarded: "for=9.9.9.9", "x-real-ip": "9.9.9.9" };
 
-  it("is Caddy's own X-Forwarded-For from its fixed address, also after everything was taken down", async () => {
+  it("is Caddy's own X-Forwarded-For from its fixed address, also after everything was taken down and got other addresses", async () => {
     const TEST_MORE = app.write("headers.json", JSON.stringify({ services: { server: { command: ["node", "/test/headers.mjs"], environment: { NODE_OPTIONS: "" } } } }));
-    app.writeSettings();
-    for (const round of [1, 2]) {
+    for (const [network, settings] of [["172.31.250", {}], ["10.213.77", { LEAFPEEK_NETWORK: "10.213.77" }]] as const) {
+      app.writeSettings(settings);
       await app.compose("up -d --wait", { TEST_MORE });
       for (const path of ["/", "/ws"]) {
         const { headers, from } = await (await app.send(`https://localhost${path}`, { headers: forged })).json() as { headers: Record<string, string>; from: string };
-        expect(from, `round ${round}`).toBe(PROXY);
+        expect(from).toBe(`${network}.2`);
         expect(headers["x-forwarded-for"]).toMatch(/^[\d.]+$/);
         expect(headers["x-forwarded-for"]).not.toBe("9.9.9.9");
         expect(headers).toMatchObject({ "x-forwarded-host": "localhost", "x-forwarded-proto": "https", host: "localhost" });

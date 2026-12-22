@@ -45,14 +45,19 @@ Decided by the owner on 2026-12-22.
 ## The container
 
 - **Three containers, started by Compose:** the proxy (Caddy), the server (both programs, from one image), and the database (Postgres).
+- **Before them, a fourth looks at the settings and ends** (`container/settings.ts`). Postgres keeps the password it is first started with, so a bad one must
+  be refused before the database is made.
+- **Caddy's rules are inside the proxy's image**, and Caddy looks at them during the build. So every start with `--build` brings in changed rules, and rules
+  that Caddy refuses stop an update while the site still runs.
 - **Only the proxy's ports 80 and 443 are open to the outside.** It holds the certificate, and gives `/ws` to the session program and the rest to Next.js.
 - **Two networks.** The proxy and the server share one, the server and the database the other, which has no way out. The proxy cannot reach the database.
-- **The proxy has a fixed address**, 172.31.250.2, so that the app will know whose word about a player's address to take. No part reads it yet.
+- **The proxy has a fixed address**, 172.31.250.2, so that the app will know whose word about a player's address to take. No part reads it yet. A person whose
+  computer uses these addresses for something else changes them with `LEAFPEEK_NETWORK`.
 - **Caddy writes no player's address and nothing Discord sent into its log.** By itself it would, for each request that fails.
 - **`container/start.ts`** brings the database to this version's number and then runs both programs. When one ends, it stops the other and the container
   starts again. A program that has not stopped after 7 seconds is ended by force: Next.js would wait up to 18 for a sign-in that waits for Discord.
 - **All containers stop within 10 seconds.** So the proxy and the server stop side by side, and `compose.yaml` names the time each one has.
-- **The image** holds the built app and the packages it runs on: no test, no setting, no secret. The programs run as a user of their own, `leafpeek-app`, and
+- **The server's image** holds the built app and the packages it runs on: no test, no setting, no secret. Only root can change its files. The programs run as a user of their own, `leafpeek-app`, and
   another user in the container cannot read their settings.
 
 ## New versions
@@ -60,7 +65,7 @@ Decided by the owner on 2026-12-22.
 - **The app never asks for one by itself.** That would tell GitHub of everybody who hosts it. A person who hosts it hears from GitHub, by e-mail or feed.
 - **An update makes a backup first**, and all migrations of an update are one step: all of them or none.
 - **Going back** puts the backup in the place of the database in one step, and signs everybody out: else a sign-in that was ended after the backup would be good
-  again. A backup that is not whole is refused.
+  again. A backup that is not whole is refused, and so is one of which only a part reached the database.
 - **We hear of new versions from GitHub's Dependabot**, once a week; see [development.md](development.md).
 
 ## Not yet
@@ -77,3 +82,6 @@ A limit on requests (so the app must not be open to the internet), and sharing t
 - The review of the code found that a migration merged late would be skipped without a word; hence the test of the files' numbers.
 - **The container (2026-12-22).** The tests of going back found that a backup cut off after its rows was put back without its keys and rules, and called good.
   The block now looks for the line that ends every whole backup.
+- **The review of the container (2026-12-22)** found that an update of Caddy's rules alone had no effect, that a bad first password stayed in the database, and
+  that a clone which only its owner can read gave an image that could not start. Its suspicion was right that a going back whose terminal is closed midway
+  kept half a backup.

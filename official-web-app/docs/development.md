@@ -39,15 +39,20 @@ After any change here, run `npm test` and `npm run test:full`. After a change to
 - **The copy does not follow the library.** After a change under `web/library/`, or a merge that brings one, run `npm run library`.
 - `npm ci` alone copies the library as it was last built. If it was never built, the type check and the build say that `@leafpeek/web` cannot be found.
 
+## A migration that takes long
+
+Docker calls the server unhealthy after about 2.5 minutes, and the update then says STOPPED while the migration still runs. If a migration could take longer on a
+large database, raise the server's `start_period` in `compose.yaml` in the same change.
+
 ## Packages
 
-Versions are written exactly for `better-auth`, `next`, `pg` and `ws`. A new package, or a newer version, is reviewed by a person before it is merged.
+Versions are written exactly for all packages that the app runs on. A new package, or a newer version, is reviewed by a person before it is merged.
 
-**The images** are named by version in `Dockerfile` (`node`, twice) and `compose.yaml` (`caddy`, `postgres`). `test/keep-postgres.ts` names the same `postgres`.
+**The images** are named by version in `Dockerfile` (`node`, twice, and `caddy`) and `compose.yaml` (`postgres`). `test/keep-postgres.ts` names the same `postgres`.
 
 **When Dependabot opens a pull request**
 
-GitHub's Dependabot looks for new versions once a week (`.github/dependabot.yml` at the repository's root). A pull request of it is a notice, and not something
+GitHub's Dependabot looks for new versions of what the app runs on, not of the tools for tests and builds, once a week (`.github/dependabot.yml` at the repository's root). A pull request of it is a notice, and not something
 to merge as it is.
 
 1. Read the release notes, and the project's own page of security advisories: GitHub's alerts miss some of them.

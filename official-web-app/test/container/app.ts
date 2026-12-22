@@ -19,11 +19,10 @@ import { Visitor } from "../visitor.ts";
 
 export const REPOSITORY = fileURLToPath(new URL("../../../", import.meta.url));
 export const ORIGIN = "https://localhost";
-export const PROXY = "172.31.250.2"; // its fixed address, by compose.yaml
 
 /** What a command of the README is, word for word (the spec's section 10). */
 export const UP = "docker compose -f official-web-app/compose.yaml up -d --build --wait";
-export const LOGS = "docker compose -f official-web-app/compose.yaml logs server";
+export const LOGS = "docker compose -f official-web-app/compose.yaml logs settings server";
 
 const TEST = fileURLToPath(new URL("../", import.meta.url));
 const COMPOSE = "docker compose -f official-web-app/compose.yaml";
@@ -104,9 +103,9 @@ exec docker compose \${TEST_SETTINGS:+--env-file "$TEST_SETTINGS"} -f "$file" -f
     return this.write("settings", Object.entries({ ...this.settings, ...changes }).map(([name, value]) => `${name}=${value}\n`).join(""));
   }
 
-  /** Runs commands of the README with bash, in the repository's folder. */
-  async run(commands: string, variables: Record<string, string> = {}): Promise<Result> {
-    const program = new Program("bash", ["-c", commands], {
+  /** Starts commands of the README with bash, in the repository's folder. */
+  start(commands: string, variables: Record<string, string> = {}): Program {
+    return new Program("bash", ["-c", commands], {
       ...variables,
       HOME: this.home,
       PATH: `${this.home}/bin:${process.env.PATH}`,
@@ -115,7 +114,12 @@ exec docker compose \${TEST_SETTINGS:+--env-file "$TEST_SETTINGS"} -f "$file" -f
       DOCKER_CONFIG: process.env.DOCKER_CONFIG ?? join(homedir(), ".docker"), // where Docker finds Compose
       // With a clone, the settings are in the clone's own .env.
       ...(this.folder === REPOSITORY && { TEST_SETTINGS: join(this.home, "settings") }),
-    }, this.folder);
+    }, this.folder, true);
+  }
+
+  /** Runs commands of the README to their end. */
+  async run(commands: string, variables: Record<string, string> = {}): Promise<Result> {
+    const program = this.start(commands, variables);
     return { code: await program.ended, output: program.output };
   }
 
@@ -192,7 +196,7 @@ export const docker = async (...args: string[]) => (await run("docker", args, { 
 
 /** The names of all files in all layers of an image, also those that a later layer hides, and the layers that hold a secret. */
 export async function layers(app: App, image: string): Promise<{ files: string[]; holders: string[] }> {
-  const folder = join(app.home, "image");
+  const folder = join(app.home, image);
   mkdirSync(folder);
   await docker("save", "--output", `${folder}.tar`, image);
   await using unpacked = new Program("tar", ["-xf", `${folder}.tar`, "-C", folder]);

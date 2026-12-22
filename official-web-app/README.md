@@ -31,7 +31,12 @@ comes with git. (It was tried on a Mac.)
    - Under "OAuth2", add this redirect, exactly as it stands here, and save: `https://localhost/api/auth/callback/discord`
    - The same page shows the "Client ID" and, after "Reset Secret", the "Client Secret". You need both in step 5.
 4. Copy the example of the settings: `cp official-web-app/.env.example official-web-app/.env`
-5. Open `official-web-app/.env` in a text editor, and fill in what is empty behind the `=` signs:
+5. Open the settings. The file's name begins with a dot, so Finder and other windows may not show it; use the command for your computer:
+   - Mac: `open -e official-web-app/.env`
+   - Windows: `notepad official-web-app/.env`
+   - Linux: `nano official-web-app/.env`
+
+   Fill in what is empty behind the `=` signs, and save:
    - `LEAFPEEK_SECRET` and `LEAFPEEK_DATABASE_PASSWORD`: run `openssl rand -hex 32` twice, and use one line for each.
    - `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`: from step 3.
 
@@ -44,11 +49,13 @@ comes with git. (It was tried on a Mac.)
 7. **If it says that a container is unhealthy, or ends with an error**, ask the app why. The last lines say which setting is wrong and what to do:
 
    ```sh
-   docker compose -f official-web-app/compose.yaml logs server
+   docker compose -f official-web-app/compose.yaml logs settings server
    ```
 
-   Put it right in `.env`, and do step 6 again. If the error says that a port is already in use ("port is already allocated"), another program on
-   your computer uses port 80 or 443: end that one first.
+   Put it right in `.env`, and do step 6 again. Two errors have another cause:
+   - "port is already allocated": another program on your computer uses port 80 or 443. End that one, and do step 6 again.
+   - "Pool overlaps with other one on this address space": another program uses the addresses that the app wants for itself. In `.env`, change
+     `LEAFPEEK_NETWORK` to `10.213.77`, and do step 6 again. If a second copy of this app runs, stop that one instead.
 8. Open `https://localhost/` and sign in. Your browser warns once that it does not know the certificate, because the app made it itself. On your own
    computer you can go on: in Chrome, "Advanced" and then "Proceed to localhost".
 
@@ -63,7 +70,7 @@ comes with git. (It was tried on a Mac.)
 **Not on the open internet before the app limits requests**; see the warning at the top. The steps are here so that you can prepare. They are those above,
 with these differences:
 
-- **A computer** that is always on, with Docker. The app is made for few players.
+- **A computer** that is always on, with Docker installed the usual way: "rootless" Docker cannot open ports 80 and 443. The app is made for few players.
 - **A domain** that points to that computer, and its ports 80 and 443 open to the internet. No other port needs to be open.
 - **In step 3**, the redirect is `https://<your domain>/api/auth/callback/discord`.
 - **In step 5**, `LEAFPEEK_DOMAIN` is your domain, in small letters and nothing else.
@@ -89,6 +96,7 @@ In a terminal, in LeafPeek's folder, change the first line to the new version, a
 
 ```sh
 NEW=v1.2.0
+! git show-ref -q --verify "refs/heads/$NEW" &&
 BACKUP=~/leafpeek-backups/$(date +%Y-%m-%d-%H%M%S)_$(git describe --tags --always).sql &&
 mkdir -p -m 700 ~/leafpeek-backups &&
 docker compose -f official-web-app/compose.yaml exec -T database pg_dump -U leafpeek leafpeek > "$BACKUP.unfinished" &&
@@ -103,6 +111,7 @@ echo "DONE: the server is now $NEW" ||
 echo "STOPPED: if a line above says 'The backup is', go back with the next block. If none does, nothing was changed."
 ```
 
+- The first line takes a version, such as `v1.2.0`. A branch, such as `main`, is refused: your computer's copy of it may be old.
 - The last line says how it ended. After a failure nothing more is run.
 - Players stay signed in, and open pages connect again.
 - The backups hold Discord ids and names. Keep them as safe as the app itself, and delete them after 30 days.
@@ -120,7 +129,7 @@ git checkout -q "${OLD#*_}" &&
 docker compose -f official-web-app/compose.yaml build &&
 docker compose -f official-web-app/compose.yaml stop server &&
 docker compose -f official-web-app/compose.yaml up -d --wait database &&
-docker compose -f official-web-app/compose.yaml exec -T database psql -U leafpeek -d leafpeek -q -1 -v ON_ERROR_STOP=1 -c "drop schema public cascade; create schema public" -f - -c "delete from public.sign_in_sessions" < "$BACKUP" &&
+{ cat "$BACKUP" && echo "create table public.all_arrived ();"; } | docker compose -f official-web-app/compose.yaml exec -T database psql -U leafpeek -d leafpeek -q -1 -v ON_ERROR_STOP=1 -c "drop schema public cascade; create schema public" -f - -c "drop table public.all_arrived" -c "delete from public.sign_in_sessions" &&
 docker compose -f official-web-app/compose.yaml up -d --wait &&
 echo "DONE: the server is ${OLD#*_} again" ||
 echo "STOPPED: nothing after the failed line was run. Check the file's name in the first line and paste the block again."
@@ -130,6 +139,8 @@ echo "STOPPED: nothing after the failed line was run. Check the file's name in t
   after it is there again.
 - Everybody has to sign in again.
 - After an update that stopped, go back first, and only then try again.
+- **If going back stops too**, the app may stand still, but its data are as they were. Try an older backup, or start the version that you had before you
+  pasted the block: `git checkout v1.2.0`, with that version's name, and then step 6.
 
 ## Without Docker, for developers
 

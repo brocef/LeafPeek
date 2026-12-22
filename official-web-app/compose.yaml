@@ -1,7 +1,10 @@
 # The whole app on one computer: the proxy, the app and its database. The README says how to start it; the settings are in .env.
 services:
   proxy:
-    image: caddy:2.11.9
+    build:
+      context: ..
+      dockerfile: official-web-app/Dockerfile
+      target: proxy
     init: true
     restart: unless-stopped
     # The only ports that are open to the outside.
@@ -9,12 +12,11 @@ services:
     environment:
       LEAFPEEK_DOMAIN: ${LEAFPEEK_DOMAIN:?it is empty in official-web-app/.env}
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - proxy:/data
     # It must share only this network with the server. With a second one, the server would see it under another address.
     networks:
       front:
-        ipv4_address: 172.31.250.2
+        ipv4_address: ${LEAFPEEK_NETWORK:-172.31.250}.2
     stop_grace_period: 10s # named here, since what Docker takes by itself is not 10 seconds everywhere
     # It does not wait for the server. Else Docker would stop the two one after the other, which can take more than 10 seconds.
     healthcheck:
@@ -25,18 +27,27 @@ services:
       driver: json-file
       options: { max-size: 10m, max-file: "5" }
 
-  server:
-    build:
+  # Looks at the settings and ends. The database, and with it the server, starts only when they are good.
+  settings:
+    build: &server
       context: ..
       dockerfile: official-web-app/Dockerfile
-    init: true
-    restart: unless-stopped
-    environment:
+      target: server
+    command: ["node", "container/settings.ts"]
+    network_mode: none
+    environment: &settings
       LEAFPEEK_ADDRESS: https://${LEAFPEEK_DOMAIN:?it is empty in official-web-app/.env}
       LEAFPEEK_SECRET: ${LEAFPEEK_SECRET:?it is empty in official-web-app/.env}
       LEAFPEEK_DATABASE: postgres://leafpeek:${LEAFPEEK_DATABASE_PASSWORD:?it is empty in official-web-app/.env}@database/leafpeek
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:?it is empty in official-web-app/.env}
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:?it is empty in official-web-app/.env}
+    logging: *logging
+
+  server:
+    build: *server
+    init: true
+    restart: unless-stopped
+    environment: *settings
     networks: [front, back]
     stop_grace_period: 10s # container/start.ts needs up to 7
     depends_on:
@@ -62,6 +73,10 @@ services:
       - database:/var/lib/postgresql
     networks: [back]
     stop_grace_period: 30s # so that it can write everything down
+    # It keeps the password that it is first started with, so a bad one must be found before.
+    depends_on:
+      settings:
+        condition: service_completed_successfully
     # Asked by its address: while it is first set up, it listens only on a socket of its own.
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "leafpeek"]
@@ -74,8 +89,8 @@ networks:
     ipam:
       config:
         # 8 addresses. The upper half is for whoever has no fixed one, so that nobody gets the proxy's.
-        - subnet: 172.31.250.0/29
-          ip_range: 172.31.250.4/30
+        - subnet: ${LEAFPEEK_NETWORK:-172.31.250}.0/29
+          ip_range: ${LEAFPEEK_NETWORK:-172.31.250}.4/30
   back:
     internal: true # no way out
 

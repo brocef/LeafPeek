@@ -418,11 +418,17 @@ after 7 seconds is ended by force, since Next.js took 18 with a sign-in that wai
 
 **The health check** runs `container/health.ts`, which asks `/health` of both programs and ends with 0 only when both are well.
 
-**Compose** starts three services: `proxy` (`caddy:2.11.9`), `server` and `database` (`postgres:18.7`).
+**Compose** starts three services: `proxy` (built from `caddy:2.11.9`), `server` and `database` (`postgres:18.7`). Before the database, `settings` runs once.
+
+- **`settings` runs `container/settings.ts`** from the server's image, with no network, and ends. The database starts only when it ended with 0. Postgres keeps
+  the password of its first start, so a bad one was kept although the server refused it (found by the review).
+- **The Caddyfile is inside the proxy's image**, and `caddy validate` reads it during the build. When it was lent to the container as a file, Compose saw no
+  change in it, and an update said DONE while the old rules went on (found by the review).
 
 - **Two networks.** `front` holds the proxy and the server; `back` holds the server and the database and has no way out. The proxy cannot reach the
   database (tried).
-- **The proxy's address is fixed** at 172.31.250.2 on `front` (a network of 8 addresses). It held through a restart and a full stop and start
+- **The proxy's address is fixed** at 172.31.250.2 on `front` (a network of 8 addresses). `LEAFPEEK_NETWORK` gives other first three numbers, for a
+  computer where these are taken. It held through a restart and a full stop and start
   (tried).
 - **The proxy and the server must share only that one network.** When they shared two, the proxy's requests came from the other network's address,
   and the fixed one was never seen (tried). A comment in the file says so, and a criterion checks it.
@@ -456,12 +462,12 @@ could fill its database and make it ask Discord so often that Discord refuses it
 3. Get the repository with `git clone`. Copy `official-web-app/.env.example` to `official-web-app/.env`.
 4. Fill in the domain, the id and the secret, and two outputs of `openssl rand -hex 32`.
 5. Run `docker compose -f official-web-app/compose.yaml up -d --build --wait`. It returns when every service is healthy.
-6. **If it says that a container is unhealthy, or ends with an error, run `docker compose -f official-web-app/compose.yaml logs server`.** The last lines say
+6. **If it says that a container is unhealthy, or ends with an error, run `docker compose -f official-web-app/compose.yaml logs settings server`.** The last lines say
    which setting is wrong and what to do.
 7. Open `https://<domain>/` and sign in.
 
-Step 6 is needed because Compose itself says only "container … is unhealthy" (tried: it ends with code 1 after 1 second, and `logs server` shows the
-sentence, also while the container is being started again).
+Step 6 is needed because Compose itself does not show the sentence: it says only that `settings` "didn't complete successfully", or that a container is
+unhealthy.
 
 With the domain `localhost`, Caddy makes its own certificate, and the browser warns once.
 
@@ -477,6 +483,7 @@ block:
 
 ```
 NEW=v1.2.0
+! git show-ref -q --verify "refs/heads/$NEW" &&
 BACKUP=~/leafpeek-backups/$(date +%Y-%m-%d-%H%M%S)_$(git describe --tags --always).sql &&
 mkdir -p -m 700 ~/leafpeek-backups &&
 docker compose -f official-web-app/compose.yaml exec -T database pg_dump -U leafpeek leafpeek > "$BACKUP.unfinished" &&
@@ -491,6 +498,7 @@ echo "DONE: the server is now $NEW" ||
 echo "STOPPED: if a line above says 'The backup is', go back with the next block. If none does, nothing was changed."
 ```
 
+- **A branch is refused**: after `git fetch`, the local `main` is still the old one, and the block said DONE.
 - `&&` runs a line only when the one before it worked, so nothing runs after a failure, and the last line says which of the two it was.
 - The backup is a file with a date of its own, outside the repository, and its name ends in the version it belongs to. A half-written one keeps the
   ending `.unfinished`. No run writes over an older backup.
@@ -506,7 +514,7 @@ git checkout -q "${OLD#*_}" &&
 docker compose -f official-web-app/compose.yaml build &&
 docker compose -f official-web-app/compose.yaml stop server &&
 docker compose -f official-web-app/compose.yaml up -d --wait database &&
-docker compose -f official-web-app/compose.yaml exec -T database psql -U leafpeek -d leafpeek -q -1 -v ON_ERROR_STOP=1 -c "drop schema public cascade; create schema public" -f - -c "delete from public.sign_in_sessions" < "$BACKUP" &&
+{ cat "$BACKUP" && echo "create table public.all_arrived ();"; } | docker compose -f official-web-app/compose.yaml exec -T database psql -U leafpeek -d leafpeek -q -1 -v ON_ERROR_STOP=1 -c "drop schema public cascade; create schema public" -f - -c "drop table public.all_arrived" -c "delete from public.sign_in_sessions" &&
 docker compose -f official-web-app/compose.yaml up -d --wait &&
 echo "DONE: the server is ${OLD#*_} again" ||
 echo "STOPPED: nothing after the failed line was run. Check the file's name in the first line and paste the block again."
@@ -516,6 +524,8 @@ echo "STOPPED: nothing after the failed line was run. Check the file's name in t
 - The database is put back in one transaction (`-1`): if the file is damaged, the data stays as it was.
 - **A backup that is cut off is refused**, by the line that ends every whole one. Before that was checked, one cut off after its rows was put back without
   its keys and rules, and the block said DONE (seen in the test).
+- **A backup of which only a part arrives is refused too.** When the terminal was closed midway, Postgres's `psql` took the end of the input for the end of the
+  backup, and kept the half (seen in the test). The table `all_arrived` is made by the last line that is sent, and removing it fails when that line is missing.
 - **Everybody signs in again.** Else a session that was signed out after the backup would be good again.
 - After an update that stopped, go back first and only then try again. Else the next backup would carry the new version's name.
 
@@ -537,7 +547,7 @@ that fails. Each ended as written here.
 So two things of GitHub's own are turned on, and nothing is built:
 
 1. **Dependabot alerts**, a switch in the repository's settings. It reads as off today.
-2. **`.github/dependabot.yml`**, which has GitHub propose new versions once a week as pull requests: `better-auth`, `next`, `pg` and `ws` together in
+2. **`.github/dependabot.yml`**, which has GitHub propose new versions once a week as pull requests: the packages that the app runs on together in
    one, and the three images. The library's own npm packages, at the repository's root, are an entry of their own. The jump to a new major version of Node or Postgres is left out, since that needs work by hand.
 
 - A proposal is a notice, not something to merge as it is: the usual review of dependencies applies. It changes the app's own lock file, so nothing of
@@ -698,7 +708,7 @@ criterion. No test waits for a fixed time.
 30. [container; parent 14] With a filled `.env` and the domain `localhost`, section 10's command ends with code 0; `https://localhost/` leads to the sign-in
     page; `/ws` with a wrong `Origin` is refused with 403 through the proxy; the image has `NEXT_TELEMETRY_DISABLED=1`; only ports 80 and 443 are published.
 31. [container] With an empty secret, no container starts. With a Discord id of letters, the command ends with a code other than 0, and `docker compose
-    logs server` holds the sentence for `DISCORD_CLIENT_ID`. `official-web-app/README.md` holds both commands exactly as section 10 has them, and its warning about the
+    logs settings server` holds the sentence for `DISCORD_CLIENT_ID`. `official-web-app/README.md` holds both commands exactly as section 10 has them, and its warning about the
     internet stands before the first step.
 32. [container; parent 15] In the server's container, a process of the user `nobody` with an empty environment cannot read the environment of any of the
     server's processes, cannot use Postgres without the password, and ends no session by any request to ports 3000 and 3001. The session stays signed in.
