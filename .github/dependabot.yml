@@ -2,16 +2,14 @@
 # of packages before it is merged. For the web app, official-web-app/docs/development.md says how.
 version: 2
 updates:
-  # The packages that the official web app runs on, all in one pull request.
+  # The packages that the official web app runs on, all in one pull request. `allow` also limits the pull requests that close a security
+  # fault, so it names no package: one that is added later must not be left out. The tools that only tests and builds use are left out.
   - package-ecosystem: npm
     directory: /official-web-app
     schedule:
       interval: weekly
     allow:
-      - dependency-name: better-auth
-      - dependency-name: next
-      - dependency-name: pg
-      - dependency-name: ws
+      - dependency-type: production
     groups:
       web-app:
         patterns: ["*"]
