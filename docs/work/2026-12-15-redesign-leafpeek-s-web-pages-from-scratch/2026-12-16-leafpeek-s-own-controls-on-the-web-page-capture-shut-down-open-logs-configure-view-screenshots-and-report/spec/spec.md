@@ -1,6 +1,7 @@
 # Spec: LeafPeek's own controls on the web page
 
-Written 2026-12-21, against `main` at `7c7e73b0`. Nothing under `leafpeek/platform/` and no dependency changes.
+Written 2026-12-21, against `main` at `7c7e73b0`; corrected the same day by its review (the item's comment 20261222T043008Z).
+Nothing under `leafpeek/platform/` and no dependency changes.
 
 ## In short
 
@@ -9,7 +10,7 @@ The web app gets one more page, **Controls**, with Capture, Report an issue and 
 computer at home can report an issue, and says where the rest is.
 
 One item, not two: the parts share one message, one check and one page. The plan has a point (after its step 6) where everything but
-Capture works, if it must stop early.
+Capture and View screenshots works, if it must stop early.
 
 ## Capability changes
 
@@ -108,8 +109,12 @@ After pressing Shut down LeafPeek, the card's button gives way to:
 ```
 Shut LeafPeek down? Reading and every plugin stop, on this page and on the game.
 You start it again with leafpeek run.
+These settings could not be saved, and are lost when LeafPeek stops: Text size (LeafPeek).
 [Shut down]  [Keep it running]
 ```
+
+- The command named is the one LeafPeek was started with (`started_with`): `leafpeek run` or `leafpeek browser-app`.
+- The line about settings is there only when the view's `unsaved` names some. It gives each setting's label and whose it is.
 
 The approved mockups (`../spec/mockups/`, from the parent item's folder) show none of these controls, so this place is new.
 
@@ -135,10 +140,19 @@ make one and give it to the page's server; `Host`, `Host.view()` and `Host.send(
 
 - The server gives a `control` message to `OwnControls`, with whether the connection came from this computer. Without `OwnControls`, the
   message goes to `Host.send`, which refuses it as it does today.
+- **An owner is checked before anything is looked up.** `owner` must be `core` or the name of a plugin the host has, compared as
+  whole text. `logs.where` joins it into a path, so `"../../../other"` would otherwise name a file outside the data folder.
+  `logs.where` also refuses, by itself, a name that is not a plain one (empty, `.`, `..`, or holding `/`, `\` or `:`), since others
+  call it.
 - `OwnControls` checks the message on the server's thread and only notes what was asked. The program's own loop does it at its next step:
   within about 0.1 seconds in `leafpeek run`, 0.5 in `browser-app`. So places open and captures begin on one thread, as they do now.
 - The same place asked for twice before the loop gets to it opens once.
 - Each request taken is one line in the core's log ("asked on the web page: shut down").
+- **Once `stopping` is true, every `/send` message is refused**, a click or a setting too. The check and the passing on to the host
+  are done under one lock with the setting of `stopping`, so a message answered 204 is always in the host's queue before the host
+  stops, and `Host.stop` handles what is queued.
+- **The order of ending is the same in both programs**: `stopping` is set, the host stops, and only then does the server close. So
+  the page can still ask for the view, and learn that LeafPeek is shutting down, while the plugins save.
 
 ### Answers
 
@@ -160,7 +174,7 @@ The refusals:
 | cancelling with none waiting | "No capture is waiting." |
 | an unknown owner | "There is no plugin 'x'." |
 | a wrong shape, key or number | "Not a message LeafPeek understands." |
-| anything after shutting down began | "LeafPeek is shutting down." |
+| anything after shutting down began, of any type | "LeafPeek is shutting down." |
 
 ### What the view gains
 
@@ -207,7 +221,12 @@ the code and its tests (`tests/test_web_page.py`).
   gets no picture and no file. Closing the gap means a secret in the address that `leafpeek run` prints, for the whole page and not only
   for these controls. That is left out (Assumptions, 3).
 
-**What a capture can cost.** Captures over `screenshots_kept` push out the oldest without a category. One at a time, never two at once,
+**Nothing may forward the page's connections on this computer.** A program here that passes on connections from elsewhere, such as a
+proxy that gives a home page HTTPS, makes every computer at home look like this one. `docs/design.md` says so, for whoever builds one.
+
+**What a capture can cost.** A capture from the page has a note of its own ("saved with Capture on LeafPeek's web page"), so that a
+recording says where it came from. The limit counts captures with either note, and those with the old note as before. Captures over
+`screenshots_kept` push out the oldest without a category. One at a time, never two at once,
 is the only limit; a program that wanted them gone could delete them.
 
 **The confirmation** guards against a slip, not an attack. It is part of the page, never the browser's own `confirm()`, which stops the
@@ -223,20 +242,28 @@ the first button. It does not time out.
 - **Capture, failed**: the reason, in the `bad` tone, such as "there is no picture of the game to save".
 - **Opening**: nothing when it works, as the window that opens is the answer. A failure shows as a warning at the top of the page.
 - **A refusal**, or no answer: its sentence beside the button.
-- **Shut down**: first "LeafPeek is shutting down…". Then "LeafPeek was shut down. Start it again with leafpeek run, and this page comes
-  back by itself.", in the `info` tone. Every open page that saw `stopping` says so, also after Ctrl+C. Without that, the page says
-  "LeafPeek is not running…" as now.
+- **Shut down**: first "LeafPeek is shutting down…", also while single tries fail. Then, once the connection's state is `lost` (10
+  seconds with no answer), "LeafPeek was shut down. Start it again with leafpeek run, and this page comes back by itself.", in the
+  `info` tone. Every open page that saw `stopping` says so, also after Ctrl+C. Without that, the page says "LeafPeek is not running…"
+  as now.
+- **On another computer**, the sentences say where to start it: "LeafPeek was shut down. Start it again with leafpeek browser-app on the
+  computer it runs on, and this page comes back by itself." A lost connection there says "LeafPeek does not answer. If it is not running,
+  start it with leafpeek browser-app on the computer it runs on.", since the network may be what failed.
+- **The command named** in all of these is `started_with` from the last view, or `leafpeek run` when no view said.
 
-The page that asked remembers it too, since LeafPeek can end before another view arrives. It forgets this when a view arrives after the
-connection was lost, or after 15 seconds of views that do not say `stopping`.
+The page that asked remembers it too, since LeafPeek can end before another view arrives. **A later view without `stopping` means that
+LeafPeek was started again**, and the page forgets. A view that was already on its way when the answer came is not a later one: at most
+one can be, as the page asks for one view at a time.
 
 ### Capture and reports from a page
 
 The page cannot know what the player saw: the browser may cover the game, and the mouse is not on it.
 
-- **Capture is still useful.** Both systems picture the game's window alone, not the screen (`docs/design.md` 5.3 and 5.3a), so a browser
-  over the game does not matter. What is lost is what shows only under the mouse, such as an item's description. The wait is for that,
-  and the card says so: "To capture what shows under the mouse, wait a few seconds and put the mouse on it."
+- **Capture is still useful**, with a wait. Both systems picture the game's window alone, not the screen (`docs/design.md` 5.3 and 5.3a).
+  On Windows a covered window is still seen whole (5.3a). For the Mac, what a capture shows of a window that is covered is not recorded
+  anywhere, so the card promises nothing about it.
+- **What shows only under the mouse**, such as an item's description, needs the wait. The card says: "Set a wait, go back to the game, and
+  put the mouse on what the picture should show, such as an item's description."
 - **Report an issue is still useful**, as it has never held a picture: it opens the issues page. The card asks for words, gives
   LeafPeek's version, offers the core's log, and warns: "A capture shows other players' names and chat. Do not attach a whole one."
 - **A report with a picture and what was read from it** exists for developers only (the Development plugin's Report, on its page). It is
@@ -281,6 +308,8 @@ moves. No test opens a real place.
    `turn` message is still answered 204.
 3. Each wrong shape is answered 400 with "Not a message LeafPeek understands." and does nothing: an unknown `do` or `what`; a missing or
    extra key; `delay` of -1, 31, 1.5, `true` or `"5"`; an `owner` that is not text; `screenshots` with a plugin as owner.
+   An `owner` that is not one of the host's names is answered 400 with "There is no plugin 'x'.", for `logs` and `configure`: `"x"`,
+   `"../../../other"` (with that file there), `""` and `".."`. Nothing is opened. `logs.where` raises `ValueError` for a name that is not plain.
 4. `Host.view()` has no `controls`, and `Host.send` raises `ValueError` for each message. `leafpeek host-process` answers one with `E` and
    goes on.
 5. From a listed computer, `/view`'s `controls` has `here` false and the values of the "Elsewhere" column, and its text holds neither the
@@ -295,8 +324,10 @@ moves. No test opens a real place.
    before. A second `capture` meanwhile is refused; `cancel_capture` ends it and nothing is captured.
 9. With a real `Clips` holding one picture, `capture` goes from `saving` to `saved`, its text names the recording, and that recording is in
    the folder `captures_in` names. With no picture, the state is `failed` with "there is no picture of the game to save".
-10. `shut_down` ends `play` with and without the overlay, with exit code 0, and `Host.stop` is called once. `browser-app` ends the same way.
+10. `shut_down` ends `play` with and without the overlay, with exit code 0, and `Host.stop` is called once. `browser-app` ends the same way. In both, `stopping` is true
+    when `Host.stop` is called, and the server still answers `/view` then.
 11. `stopping` is true in the view as soon as the 204 is sent, and also once Ctrl+C or the overlay's Shut down ends the loop.
+    From then on a `turn`, `click` or `setting` message is answered 400 with "LeafPeek is shutting down." and never reaches the host.
 12. Each request taken is one line in the core's log.
 
 **The page** (web tests with a fake connection)
@@ -307,9 +338,10 @@ moves. No test opens a real place.
     0 to 30". While counting it shows "Capture in N" and Cancel capture, which sends `cancel_capture`.
 15. `saved` shows the name and the folder; `failed` shows its text in the `bad` tone with its mark; a refusal shows its sentence.
 16. Shut down LeafPeek sends nothing; it opens the confirmation with focus on Keep it running. That button and Escape close it, with focus
-    back. Only Shut down sends `shut_down`. No source under `web/` calls `alert`, `confirm` or `prompt`.
+    back. Only Shut down sends `shut_down`. It names the command of `started_with`, and each setting in `unsaved` with its owner. No source under `web/` calls `alert`, `confirm` or `prompt`.
 17. The sentences of "What the page shows after each" for Shut down show in order: for the page that asked, when no view ever said
-    `stopping`; for another page that saw `stopping`; and neither shows once LeafPeek is back. A page that saw neither says "LeafPeek is
+    `stopping`; for another page that saw `stopping`; and neither shows once LeafPeek is back. "Was shut down" shows only when the connection is
+    `lost`, not after one failed try. The command is `started_with`'s. A page that saw neither says "LeafPeek is
     not running. Start it with leafpeek run."
 18. With `can` holding only `configure`, `logs` and `shut_down`, there is no Capture card. With `here` false, Controls shows the report card
     and one sentence, "LeafPeek runs on another computer. Its files and Shut down are there.", and the foot says "On another computer".
@@ -334,7 +366,8 @@ later work keeps them.
   those (`clips.py:35`, `:69`). It is so on the overlay too. The page's banner says that no pictures arrive.
 - **Another program earlier on port 8770.** A tab of its page left open has the same address as LeafPeek's, so it could send messages, as
   it can today. It takes a program the player ran on this computer.
-- **A tunnel or proxy the player sets up** makes a far computer's connection look like this computer's. Only the player can set one up.
+- **A tunnel or proxy the player sets up** makes a far computer's connection look like this computer's. Only the player can set one up;
+  `docs/design.md` says that nothing of LeafPeek's may.
 - **LeafPeek hangs while stopping.** The page goes on saying "LeafPeek is shutting down…", which is true. Ctrl+C in the console ends it.
 - **The window opens behind the browser** on Windows, which may keep the browser in front. Checked in QA.
 - **The built app is committed**, so work on another web item at the same time conflicts there. It is cured by rebuilding.
@@ -345,8 +378,9 @@ For the owner, on the Mac with the game open; steps 1 to 6 again on Windows with
 
 1. **Look.** Start `leafpeek run` and open the page. Expected: Controls stands under Settings; the page looks like the others.
 2. **Capture.** Let the browser cover part of the game and press Capture. Expected: "saved capture-…" with the folder; View screenshots
-   opens that folder in front, and the capture shows the whole game without the browser.
-3. **Capture after a wait.** Set 5, press Capture, and put the mouse on an item. Expected: the page counts down, and the capture shows the
+   opens that folder in front. Say whether the capture shows the whole game without the browser. Do it again with the browser over the
+   whole game, and with the game in full screen. Not known for the Mac: what is found is written in `docs/design.md` 5.3.
+3. **Capture after a wait.** Set 5, press Capture, go back to the game, and put the mouse on an item. Expected: the page counts down, and the capture shows the
    item's description. Do it again and press Cancel capture: nothing is saved.
 4. **Files.** Under Settings, press Open settings file and Open log for LeafPeek and for a plugin. Expected: the right file each time.
 5. **Report.** Press Report an issue. Expected: the issues page opens in a new tab.
@@ -355,5 +389,9 @@ For the owner, on the Mac with the game open; steps 1 to 6 again on Windows with
 7. **With `--overlay`**: shut down from the page. Expected: the drawings on the game go too.
 8. **From another computer** (`browser-app --network`): open Controls there. Expected: only the report, a sentence saying where the rest is,
    and "On another computer" at the foot.
+9. **`browser-app`**: shut it down from its page. Expected: the page names `leafpeek browser-app`, and the share goes on.
+
+**For the owner to decide at qa:** whether Shut down should stay possible only from LeafPeek's own computer; and whether it is right that
+from the game's PC, with LeafPeek on the Mac, only the report's link works.
 
 Not tested: the hosted server, which has none of this, and another person's account on the same computer.
