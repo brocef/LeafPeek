@@ -21,8 +21,10 @@ import numpy as np
 
 LONGEST_HEAD = 1000  # bytes
 MOST_CHUNKS = 10_000  # of a PNG; walking more takes long, and a browser writes one for every few kilobytes
+LONGEST_SIDE = 1_000_000  # pixels; the decoder takes no more
 ROOM = 64 * 1024  # bytes a PNG may have beyond those of its raw pixels
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
+FILTERS = bytes(range(5))  # how a row of a PNG can say that it was written: its first byte
 CHANNELS = {2: 3, 6: 4}  # by a PNG's kind of colour: red, green and blue, without and with how opaque a pixel is
 
 Place = tuple[int, int, int, int]  # left, top, width and height, in pixels of the picture with the interface at its normal size
@@ -88,14 +90,15 @@ def checksum(pixels: np.ndarray) -> int:
 
 
 def pixels_of(png: bytes, width: int, height: int) -> np.ndarray:
-    """The blue-green-red pixels of a PNG that must have this size. Only its header, its pixel data and its end reach the decoder."""
+    """The blue-green-red pixels of a PNG that must have this size. Only its header, its pixel data and its end reach the decoder, and only
+    when nothing in them is damaged: libpng writes a line in the program's log for each picture it finds wrong."""
     if not png.startswith(SIGNATURE):
         raise Refused("its picture is not a PNG")
     header = png[8:33]
     size, colour = (int.from_bytes(header[at:at + 4], "big") for at in (8, 12)), CHANNELS.get(header[17] if len(header) > 17 else -1)
     if header[:8] != b"\0\0\0\x0dIHDR" or len(header) < 25 or colour is None or header[16] != 8 or header[18:21] != b"\0\0\0":
         raise Refused("its PNG must have 8 bits for each of three or four channels, and not be interlaced")
-    if tuple(size) != (width, height) or not width or not height:
+    if tuple(size) != (width, height) or not width or not height or max(width, height) > LONGEST_SIDE:
         raise Refused(f"its PNG must have {width} x {height} pixels")
     if len(png) > width * height * colour + ROOM:
         raise Refused("its PNG is longer than its pixels")
@@ -114,7 +117,9 @@ def pixels_of(png: bytes, width: int, height: int) -> np.ndarray:
         raise Refused(f"its PNG has more than {MOST_CHUNKS} chunks")
     if length or after != len(png):
         raise Refused("its PNG goes on after its end")
-    _check_length(png, data, height * (1 + width * colour))
+    if any(zlib.crc32(png[one + 4:other - 4]) != int.from_bytes(png[other - 4:other], "big") for one, other in ((8, 33), *data, (at, after))):
+        raise Refused("one of its PNG's checksums is wrong")
+    _check_data(png, data, 1 + width * colour, height)
     needed = b"".join([png[:33], *(png[one:other] for one, other in data), png[at:]])
     try:
         pixels = cv2.imdecode(np.frombuffer(needed, np.uint8), cv2.IMREAD_COLOR)
@@ -125,14 +130,18 @@ def pixels_of(png: bytes, width: int, height: int) -> np.ndarray:
     return pixels
 
 
-def _check_length(png: bytes, chunks: list[tuple[int, int]], needed: int) -> None:
-    """Refuses pixel data that does not unpack to exactly these bytes, or that something follows. No more than one byte too many is unpacked."""
-    stream, unpacked, whole = zlib.decompressobj(), 0, memoryview(png)
+def _check_data(png: bytes, chunks: list[tuple[int, int]], row: int, rows: int) -> None:
+    """Refuses pixel data that does not unpack to exactly these rows of so many bytes, or that something follows, or in which a row's first
+    byte names no filter. No more than one byte too many is unpacked."""
+    stream, unpacked, needed, whole = zlib.decompressobj(), 0, row * rows, memoryview(png)
     try:
         for start, end in chunks:
             if stream.eof and end - start > 12:
                 raise Refused("its PNG has bytes after its pixel data")
-            unpacked += len(stream.decompress(whole[start + 8:end - 4], needed + 1 - unpacked))
+            found = stream.decompress(whole[start + 8:end - 4], needed + 1 - unpacked)
+            if found[-unpacked % row::row].strip(FILTERS):
+                raise Refused("its PNG has a row with a filter that does not exist")
+            unpacked += len(found)
             if unpacked > needed:
                 break
     except zlib.error:

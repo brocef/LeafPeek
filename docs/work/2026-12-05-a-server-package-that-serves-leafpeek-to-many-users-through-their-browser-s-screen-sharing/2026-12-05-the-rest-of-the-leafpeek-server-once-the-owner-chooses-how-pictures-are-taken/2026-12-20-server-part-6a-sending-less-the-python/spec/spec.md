@@ -62,8 +62,8 @@ about 0.6, and below 0.53 in one of ten.
 - **Wiped** (its place black, grey, or other pixels of the picture): status bar, minimap and player shop gone in 399 of 399 each, the inventory in 162 of 162. An NPC shop is in no share: criterion 9 tests it on generated pictures.
 - The **gain messages** have no artwork of their own: they are found by the status bar's badge, as today. They went with the status bar in 399 of 399, and stayed when only their lines were wiped, as in a whole picture without messages.
 - **The status bar's place must hold its badge**, which lies left of all its readers' areas. Without it, neither the status bar nor the gain messages were found in any of 45 pictures.
-- **A wholly dark world** (made, 16 pictures): with the minimap closed, `_right_edge` takes the dark edge for a black bar and puts the gain messages elsewhere, in a whole picture too. In a part that
-  place lies outside the named one, so they are not looked for rather than misread.
+- **A wholly dark world** (made, 16 pictures): with the minimap closed, `_right_edge` takes the dark edge for a black bar and puts the gain messages elsewhere, in a whole picture too. *Corrected after
+  review round 1:* in a part this happened whenever only the ground behind the messages was dark, since columns that were not sent are black too. Section 5 has the rule that puts it right.
 
 ### 3. Descriptions
 
@@ -100,7 +100,9 @@ The times are worked out from measured sizes and steps, not from a real upload. 
   though the whole picture reads well. In all 76 cases (bars of 0 to 64 rows, two starts, an even and an odd width) with the badge and what `_spread` measures inside the strip, the strip alone gave the whole picture's decision.
 - **Averaging a block** as `(a + b + c + d + 2) >> 2` gives `_halved`'s pixels exactly.
 - **Hidden data:** a 1 MB PNG whose pixel data unpacks to 1 GB too much held the decoder for 0.4 seconds, so leaving out the needless chunks is not enough by itself. Walking 4 million empty chunks (48 MB) took 0.5 seconds, and 10,000 took 1 ms.
-- **Damaged PNGs:** for a wrong filter byte, a wrong chunk checksum or a cut stream, OpenCV gives `None`. Bytes after the end of the pixel data it accepts.
+- **Damaged PNGs:** for a wrong filter byte, a wrong chunk checksum or a cut stream, OpenCV gives `None`, and libpng writes a line in the log. Bytes after the end of the pixel data, and a wrong
+  checksum of `IEND`, it accepts.
+- **Slow pixel data** (round 2): a stream padded with empty compressed blocks passes every check. It takes 0.8 seconds at 1280 × 720, 3.6 at 2560 × 1440 and 8.5 at 4000 × 4000 (four channels, on a loaded Mac).
 
 ## Where the parent's design changes
 
@@ -165,9 +167,13 @@ A refused message gets one `E` with `about: "H"`, and the process goes on. The c
 1. The head: at most 1,000 bytes and within the content, valid JSON, exactly the five keys, whole numbers where numbers stand (`true` and `5.0` are refused).
 2. No `P` was taken yet, or `scale` (section 9) is `null` for the last `P`'s size.
 3. `on`, `start`, `exact`, `places` or `strip` is not as the table says. This catches one that follows a lost or refused one.
-4. Each PNG: its signature, the size it must have, 8 bits, three or four channels, not interlaced, at most as many bytes as its raw pixels and 64 KB, and at most 10,000 chunks, the last of them `IEND` with nothing after it.
-5. Its pixel data (`IDAT`) is unpacked with a limit. It must give exactly the bytes its size needs, and its compressed stream must end there, with nothing after it. Only `IHDR`, `IDAT` and `IEND`, as they came, are then given to the decoder.
-6. The decoder gives no picture, as for a wrong filter byte or a wrong chunk checksum.
+4. Each PNG: its signature, the size it must have, no side above 1,000,000 (the decoder's limit), 8 bits, three or four channels, not interlaced, at most as many bytes as its raw pixels and 64 KB, and at most 10,000 chunks, the last of them `IEND` with nothing after it. The checksums of `IHDR`, `IDAT` and `IEND` must be right.
+5. Its pixel data (`IDAT`) is unpacked with a limit. It must give exactly the bytes its size needs, with a filter byte of 0 to 4 at the start of each row, and its compressed stream must end there, with nothing after it.
+   Only `IHDR`, `IDAT` and `IEND`, as they came, are then given to the decoder.
+6. The decoder gives no picture. After the checks above none is known for which it does, and so none that makes libpng write a line in the log.
+
+**Pixel data that unpacks slowly is not refused here.** A rule on how much each step gives was tried and left out: it stops only padding that lies in one stretch. Padding spread evenly between real data gives as much in each
+step as noise does. The session service must limit the time that one player's pictures take (section 12).
 
 The head is not read with the host process's `parse`: that module imports the engine, which imports this one. `parse` guards against nesting, which 1,000 bytes cannot make deep enough to matter
 (tested on a thread with a stack of 512 KB), and against `NaN`, which is no whole number.
@@ -187,15 +193,17 @@ Black, and not old pixels, so that nothing after this point can read an old one:
 ### 5. Reading a part
 
 1. **Only named panels are looked for**, in the picture that is black outside the places.
-2. **A named panel that is not found, or whose areas do not lie wholly inside its place, has closed or moved.** It is not read, its values are no longer `visible`, its areas leave `state.areas()`, and it leaves `W` until a whole shows it again. What of an area lies off the picture does not
-   count: such a panel is read as in a whole picture, where a reader gives `off_screen`.
+2. **A named panel that is not found (the reason is then `not_in_its_place`), or whose areas do not lie wholly inside its place (`moved`), has closed or moved.** It is not read, its values are no longer `visible`, its areas leave `state.areas()`, and it leaves `W` until a whole shows it again. What of an area lies off the picture does not
+   count: such a panel is read as in a whole picture, where a reader gives `off_screen`. The gain messages are placed by the right edge of the game's picture. In a part each right edge the game can have is tried, and the one that puts the
+   panel in its named place counts; when none does, or more than one, the panel is lost.
 3. **The values of panels that are not named were not looked for**: value, `read_at` and `visible` stay, nothing is judged, confirmed or lost, and their areas stay in `state.areas()`. Displays show their age, since `read_at` is older than
    the picture (`leafpeek/host/host.py:284`).
 
 The kept areas are added to `state.areas()` only. The areas of this picture, which `Engine._name` and the learner use, hold no kept one: there `inventory` in the areas means that this picture has a reading of it (`loop.py:273`).
 
 `analyse` still gives a reading for every value; one that was not looked for is `None` with the reason `not_looked_for`. The learner takes a missing reading of descriptions to mean that no
-description can cover an item, and would learn a covered picture. So new item pictures are learned from wholes only, or from parts that name an open description. This matters only without `--browser`.
+description can cover an item, and would learn a covered picture. So new item pictures are learned from whole pictures only. A part that names a description looks for one in its place alone, and another could be open elsewhere. This matters only without `--browser`.
+A kept picture has the areas of this picture only, and a helper that counts looks at a value goes by its `read_at`: `visible` stays true while nobody looks.
 A group of values of which one was not looked for is not judged: its others would else be worked out, and that one told as read now.
 
 **What was drawn for a panel goes when the panel goes.** A verdict of the Market Analyzer stands on `visible` (`leafpeek/plugins/market_analyzer/main.py:313`). A description that closes, or moves out of its place, stops being visible in the first part that names that place: the next picture, or a later one when
@@ -298,7 +306,8 @@ it, however many messages are refused meanwhile. A stronger wish (`P`, then `fir
 - may let a `P` replace all pictures that wait;
 - when it refuses a picture itself, need not tell the page (section 9);
 - passes every `W` on in order, and gives the newest to a page that joins;
-- limits the bytes of an `H` to those of the raw pixels it may hold, and how many come in a second.
+- limits the bytes of an `H` to those of the raw pixels it may hold, and how many come in a second;
+- limits the time that a player's pictures take, since one made for it can hold the process for seconds (section 3).
 
 **The parent's criteria** 38, 39 and 42 were changed to fit on 2026-12-22. 41 stays the gate.
 
@@ -331,7 +340,7 @@ Each is a Python test with generated pictures unless it says otherwise.
    first whole is read. **By the checksum alone** these are refused too: an `H` sent twice that changes a pixel; one after an `H` that was left out; one that builds on a first whole *b* when the process took only first whole *a* of the same size, start and `exact`; the same with two `P`s of one size at
    normal size.
 2. PNGs refused before the decoder is called (it is counted): another size, 16 bits, a palette, interlaced, too many bytes, 10,001 chunks, bytes after `IEND`, pixel data a byte short and a byte long, a compressed stream that does not end, and one with bytes after its end. One whose data would unpack to 100 MB too much is refused with
-   at most the needed bytes and one more unpacked. A PNG with a 7 MB text chunk is refused for its length; one with a text chunk of 50 KB and a colour profile is taken, and the decoder gets only `IHDR`, `IDAT` and `IEND`. A wrong filter byte and a wrong chunk checksum are refused after the decoder.
+   at most the needed bytes and one more unpacked. A PNG with a 7 MB text chunk is refused for its length; one with a text chunk of 50 KB and a colour profile is taken, and the decoder gets only `IHDR`, `IDAT` and `IEND`. A wrong filter byte, a wrong checksum of `IHDR`, `IDAT` or `IEND` and a side of 1,000,001 are refused before the decoder too, and randomly damaged PNGs write nothing in the log.
 3. After a refusal, `R` and every `H` but a first whole get `E`. `W` wishes `first` with one new number, however many follow and also when a first whole is refused, and with another new number each 10 seconds until a first whole or a `P` is taken; then `wish` is `null`. The same for `P` and `whole`, with the clock moved by the test.
 4. `R` after a whole and after a part gives the engine the same pixels, start and places, marked `again`; a value held for a second reading is not confirmed by five `R`.
 5. After an `H` the view's `picture` is the full size, and no `game_window_found` comes.
@@ -386,7 +395,7 @@ Each is a Python test with generated pictures unless it says otherwise.
 - **A description's neighbour outside its place** (the worn item's box, to the left) is not seen in a part. When another description takes the exact place of the last one, it can be taken for the hovered one until the next whole. Not seen in 226 pictures.
 - **A start that goes back and forth** costs 12.6 megabits each time. It was not seen within a share.
 - **A known limit: a panel that an extension adds** and that is found by artwork outside its readers' areas is lost in every part and found in every whole. Its values change between visible and not, it is read in wholes only, and it wishes a `whole` every 2 seconds.
-- **A hostile page** can only make its own player's readings wrong, and cannot make the process hold more than section 11 says.
+- **A hostile page** can only make its own player's readings wrong or late, and cannot make the process hold more than section 11 says. It can keep the process busy for seconds with one picture (section 3).
 
 ## QA plan
 

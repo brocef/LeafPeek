@@ -249,6 +249,11 @@ def made(stream=STREAM, start=None, extra=b"", after=b"", pieces=1, wrong=0):
     return SIGNATURE + (header(*SMALL) if start is None else start) + extra + data + IEND + after
 
 
+def with_filter(row, byte):
+    at = row * (1 + 3 * SMALL[0])
+    return RAW[:at] + bytes([byte]) + RAW[at + 1:]
+
+
 LONGEST = len(RAW) - SMALL[1] + 64 * 1024  # raw pixels and 64 KB
 BEFORE_THE_DECODER = {
     "nothing": b"", "another signature": b"GIF89a" + made()[6:], "the signature alone": SIGNATURE,
@@ -266,6 +271,11 @@ BEFORE_THE_DECODER = {
     "a stream without an end": made(STREAM[:-4]), "a stream cut in the middle": made(STREAM[:500]), "bytes after the stream": made(STREAM + b"x"),
     "a second stream": made(STREAM + STREAM), "a wrong checksum of the stream": made(STREAM[:-1] + bytes([STREAM[-1] ^ 1])), "not a stream": made(b"no" * 50),
     "bytes after the stream in a chunk of their own": made()[:-12] + chunk(b"IDAT", b"x") + IEND,
+    "a wrong checksum of the header": made(start=header(*SMALL)[:-1] + bytes([header(*SMALL)[-1] ^ 1])),
+    "a wrong checksum of the pixel data": made(wrong=1), "a wrong checksum of the last piece": made(pieces=3)[:-13] + b"x" + IEND,
+    "a wrong checksum of the end": made()[:-1] + b"x",
+    **{f"the filter byte {byte} in row {row}": made(zlib.compress(with_filter(row, byte)), pieces=pieces)
+       for row, byte, pieces in ((0, 5, 1), (0, 255, 7), (SMALL[1] - 1, 5, 1), (20, 9, 500))},
 }
 
 
@@ -288,11 +298,36 @@ def test_a_wrong_png_is_refused_before_it_is_decoded(png, decoded):
     nothing_is_held(held, sender)
 
 
-@pytest.mark.parametrize("png", [made(zlib.compress(b"\x09" + RAW[1:])), made(wrong=1)], ids=["a wrong filter byte", "a wrong chunk checksum"])
-def test_a_png_that_the_decoder_cannot_read_is_refused(png, decoded):
+@pytest.mark.parametrize("size", [(1_000_001, 1), (1, 1_000_001)])
+def test_a_side_longer_than_the_decoder_takes_is_refused_before_it(size, decoded):
+    """libpng's own limit. It writes a line in the program's log for each such picture."""
     with pytest.raises(Refused):
-        pixels_of(png, *SMALL)
-    assert len(decoded) == 1
+        pixels_of(made(zlib.compress(b"\0" * size[1] * (1 + 3 * size[0])), header(*size)), *size)
+    assert not decoded
+
+
+def test_every_filter_a_row_can_have_is_taken():
+    for byte in range(5):
+        assert pixels_of(made(zlib.compress(with_filter(20, byte))), *SMALL).shape == (SMALL[1], SMALL[0], 3)
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_a_damaged_png_writes_nothing_in_the_program_s_log(seed, capfd):
+    """libpng writes a line for each PNG it finds wrong, and a stranger could fill the log with them. Bytes are changed anywhere, and
+    half the time the checksums are put right again."""
+    rng = np.random.default_rng(seed)
+    for _ in range(50):
+        stream = bytearray(zlib.compress(RAW, int(rng.integers(0, 10))) if rng.random() < 0.5 else zlib.compress(with_filter(*map(int, rng.integers(0, (45, 256))))))
+        if rng.random() < 0.5:
+            stream[int(rng.integers(len(stream)))] ^= int(rng.integers(1, 256))
+        png = bytearray(made(bytes(stream), pieces=int(rng.integers(1, 5))))
+        if rng.random() < 0.5:
+            png[int(rng.integers(len(png)))] ^= int(rng.integers(1, 256))
+        try:
+            pixels_of(bytes(png), *SMALL)
+        except Refused:
+            pass
+    assert capfd.readouterr() == ("", "")
 
 
 def test_an_error_of_the_decoder_is_a_refusal(monkeypatch):

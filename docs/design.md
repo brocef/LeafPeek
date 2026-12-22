@@ -562,7 +562,10 @@ is filled everywhere (a **whole**) or only in the places of the panels that are 
   was lost, repeated or late makes the next one refused. After any refusal nothing is held until a full-size picture or a whole that
   builds on nothing (a **first whole**) comes.
 - **What comes in is a stranger's.** The head, the PNG's size, its length and its chunks are checked before anything is unpacked, and no more
-  is unpacked than that size needs. Only the PNG's header, pixel data and end reach the decoder.
+  is unpacked than that size needs. Only the PNG's header, pixel data and end reach the decoder, and only when their checksums and each
+  row's filter are right: the decoder writes a line in the log for each damaged picture.
+- **One picture can still take long**: pixel data padded with empty compressed blocks took 0.8 seconds at 1280 × 720 and 3.6 at 2560 × 1440.
+  How much each step unpacks does not tell it from a real picture, so whoever passes messages on must limit the time for each player.
 - **The engine gets a full-size picture**, each pixel of a halved one repeated 2 × 2, so that places, sizes and areas are as ever. For a part it
   is black outside the places: nothing after this point can read an old pixel.
 - **`Parts(start, exact, places)` goes with it**, through `PushInput.submit(..., parts=...)` and `Observation.parts`: where the 2 × 2 blocks
@@ -803,7 +806,11 @@ closed panel, the panel's readers do not run, and their values are `None` with t
 **In a picture sent in parts** (5.5) only the panels it names are looked for. The values of the others are `None` with the reason
 `not_looked_for`. A named panel that is found, but whose areas do not lie wholly inside its place, has moved: it is not read, and the reason is
 `moved`. What of an area lies off the picture does not count. Such a panel, and one that is not found, is **lost**: its values are no longer
-visible and its areas are gone, until a whole picture shows it again.
+visible and its areas are gone, until a whole picture shows it again. For one that is not found the reason is `not_in_its_place`, never
+`not_open`: it could be open where nothing was sent.
+
+The gain messages are placed by the right edge of the game's picture, which black bars tell, and columns that were not sent are black too. So in a
+part each right edge the game can have is tried, and the one that puts the panel in its named place counts. When none does, or more than one, the panel is lost.
 
 Finding a panel does not prove its contents are visible: an inventory window can cover the EXP numbers
 while the "LV." badge stays in view. So **each reader also checks its own area** before reading, using the
@@ -1216,7 +1223,8 @@ as not visible until the check ends, even where its area can be seen.
 **Values that were not looked for** (decided 2026-12-22). In a picture sent in parts (5.5) a panel that is not named was not looked for. Its
 values keep their time and whether they are visible, and nothing held for a second reading is confirmed or dropped. A group with such a
 value is not judged. `state.areas()` keeps the panel's areas, while the areas of the picture itself, which naming and learning items use, do
-not have them. New item pictures are learned only from pictures in which descriptions were looked for, since one could cover the item.
+not have them; nor does a kept picture (14.5). New item pictures are learned from whole pictures only: in a part, a description could cover the item
+unseen. A helper that counts looks at a value goes by its `read_at`, since `visible` stays true while nobody looks (8.3).
 
 The game state keeps **whole values only**. A value made of a list, such as a shop's rows, is read again whole in every picture: a
 picture in which the mouse covers one row is a new value in which that row is None, accepted at once, so the covered row is gone from
@@ -1476,7 +1484,7 @@ anything being announced, and returns to alive without `revived`.
 | From | To | When | Event |
 |---|---|---|---|
 | alive | possibly dead | HP shows 0 | none |
-| possibly dead | dead | an EXP fall is accepted, or HP still shows 0 after 3 more observations | `died`, once |
+| possibly dead | dead | an EXP fall is accepted, or HP still shows 0 after 3 more observations in which it was looked for (7.3) | `died`, once |
 | alive | dead | an EXP fall is accepted, and HP was out of sight at some time since the EXP last changed (a check of 2 seconds or less that finds the same character does not count, see below) | `died`, once |
 | possibly dead | alive | HP shows more than 0 | none |
 | dead | alive | HP shows more than 0 | `revived` |
