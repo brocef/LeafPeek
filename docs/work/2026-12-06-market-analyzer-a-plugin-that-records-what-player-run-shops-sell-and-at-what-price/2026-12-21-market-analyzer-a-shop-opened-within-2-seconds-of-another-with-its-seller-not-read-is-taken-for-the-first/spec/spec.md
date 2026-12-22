@@ -34,15 +34,15 @@ It needs three things together. Counted on real shops, with no name printed:
 | | 495 browser pictures, 2026-12-19 | The owner's database |
 |---|---|---|
 | Changes from one shop to another | 78 | 54 |
-| Within 2 seconds | 64 (times known only to the second) | 33 |
+| Within 2 seconds | 64 (times known only to the second) | 29, and 4 more where a visit was continued later, so the time between is not known |
 | The second shop's seller unread in its first picture | 5 (4 of them within 2 seconds) | not kept |
 | The second shop's title unread in its first picture | 4 | not known: 7 have no title in the whole visit |
-| Both shops with the same title | 0 | 2, both within 2 seconds |
+| Both shops with the same title | 0 | 2: one pair 0.9 seconds apart, the other's time not known |
 | **Shown wrongly** | **0** | not known |
 
 - An unread seller is mostly one the reader cannot read at all: in 4 of the 5 shops it stayed unread for as long as the shop was seen.
 - In all 5 the title was read and was another one, so the present rule refused.
-- If the parts are independent, the mistake comes about once in 200 changes of shop. That is an estimate from small counts.
+- If the parts are independent, the mistake comes about once in 250 changes of shop. That is an estimate from small counts.
 - The other recordings (7,028 pictures) hold no change from one player's shop to another.
 
 It is rare, but a player looking through a market changes shops that often, and the repair is a few lines. So it is made.
