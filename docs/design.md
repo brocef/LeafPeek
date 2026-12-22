@@ -2210,8 +2210,8 @@ host's `/view` (200 ms after each answer, or a second while the last view's text
 `dist/` (not committed), keeps React as a peer dependency and `"use client"` on its stateful modules, imports no style sheet
 and touches no browser global when a module loads, so both a Vite app and Next.js import it as it is. `panels.json` lists the
 seven panels and the view's `areas` keys that stand for each, checked by a Python test against the built-in readers.
-`web/next-check/`, a Next.js application of one page, proves Next.js builds a page that imports the library
-(`npm run check:next`). Playing and the Python tests need no Node. The narrowest window the pages are meant for is 700 px wide
+`npm run check:next` builds the server's own Next.js pages (`server/`), which proves that Next.js builds pages that import the
+library. Playing and the Python tests need no Node. The narrowest window the pages are meant for is 700 px wide
 (decided 2026-12-18): at that width no page scrolls sideways.
 
 ### 12.6 Writing an extension
@@ -2606,7 +2606,8 @@ LeafPeek/
     look/                  # the shared look: look.json and what is made from it (12.8)
     plugins/               # debugger, market_analyzer, progression_tracker
     devtools/              # development aids, left out of a release: the Development plugin (12.5)
-  web/                     # library/ (@leafpeek/web), local-app/, next-check/ (12.5)
+  web/                     # library/ (@leafpeek/web), local-app/ (12.5)
+  server/                  # the LeafPeek server: Next.js pages and the programs beside them (12.5)
   examples/                # small programs that embed an engine, among them exp_tracker.py
   tools/                   # measurements, and making templates and pictures
   guides/                  # collection guides for `leafpeek collect`

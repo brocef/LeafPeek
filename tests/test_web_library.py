@@ -16,10 +16,9 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 WEB = REPOSITORY / "web"
 LIBRARY = WEB / "library"
 PANELS = LIBRARY / "src" / "read" / "panels.json"
-WORKSPACES = ["web/library", "web/local-app", "web/next-check", "server"]
+WORKSPACES = ["web/library", "web/local-app", "server"]
 LOCK_FILES = {"package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"}
-IGNORED = ["node_modules/x", "web/library/node_modules/x", "web/library/dist/x", "web/next-check/.next/x", "web/next-check/next-env.d.ts",
-           "server/.next/x", "server/next-env.d.ts"]
+IGNORED = ["node_modules/x", "web/library/node_modules/x", "web/library/dist/x", "server/.next/x", "server/next-env.d.ts"]
 EXPORTS = {".", "./styles.css", "./look.css", "./look.json", "./mark.svg"}
 # The panels in the order the Overview lists them (the parent spec's "What is read").
 PANEL_ORDER = ["status_bar", "minimap", "gain_messages", "inventory", "shop", "player_shop", "descriptions"]
@@ -48,6 +47,15 @@ def test_the_workspace_is_private_names_its_folders_and_pins_node():
     assert other_locks == []
     for path in IGNORED:
         assert _git("check-ignore", "-q", "--no-index", path).returncode == 0, f"{path} is not ignored by Git"
+
+
+def test_no_file_names_the_check_that_the_server_replaced():
+    """`npm run check:next` builds the server, so the application of one page that it built before is named nowhere but in the
+    records of past work."""
+    old = "next" + "-check"
+    found = _git("grep", "-l", "--fixed-strings", old, "--", ".", ":!docs/work")
+    assert found.returncode in (0, 1)
+    assert found.stdout.decode("utf-8").splitlines() == []
 
 
 def test_the_library_keeps_react_as_a_peer():
