@@ -24,7 +24,8 @@ panel's problems, which both now take from `Analyzer.problems`.
 
 ## Tests
 
-Each new test was seen failing first. Then 27 rules were broken one at a time in the host, the kit, the web library and the page, and a test noticed each in the end. Two
+The tests of steps 1 to 3 were run and seen failing before the code; those of the page could not even be loaded before `page.py` was there, and a few were
+added after it. So 28 rules were broken one at a time in the host, the kit, the web library and the page, and a test noticed each in the end. Two
 were missed at first (a wrong price, and a wrong time, passed on), because the line in place of a failed section hid them; tests were added.
 
 Run on the finished code:
