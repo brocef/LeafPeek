@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+import threading
 
 import pytest
 import yaml
@@ -166,3 +167,40 @@ def test_doctor_says_the_font_set(monkeypatch, computer, font_set, line):
     out = io.StringIO()
     doctor.doctor(fake_platform(FakeGame()), out=out, font_set=font_set)
     assert line in out.getvalue().splitlines()
+
+
+# Pictures handed over: the program says which computer they come from (`PushInput.pictures_from`).
+
+@pytest.mark.parametrize("computer", ["mac", "windows", None])
+def test_a_program_can_say_which_computer_its_pictures_come_from(computer):
+    assert PushInput().pictures_from is None and PushInput(pictures_from=computer).pictures_from == computer
+    frames = PushInput(pictures_from="windows")
+    frames.pictures_from = computer
+    assert frames.pictures_from == computer
+
+
+@pytest.mark.parametrize("wrong", ["linux", "Windows", "", 1, True, ["mac"]])
+def test_a_computer_leafpeek_does_not_know_is_refused_and_changes_nothing(wrong):
+    with pytest.raises(ValueError, match="pictures_from"):
+        PushInput(pictures_from=wrong)
+    frames = PushInput(pictures_from="windows")
+    with pytest.raises(ValueError, match="pictures_from"):
+        frames.pictures_from = wrong
+    assert frames.pictures_from == "windows"
+
+
+@pytest.mark.parametrize("setting, read", [("auto", True), ("crossover", False)])
+def test_pictures_handed_over_are_read_with_the_letters_of_the_computer_named(setting, read):
+    from test_browser_share import gain_picture
+
+    frames, stopped = PushInput(), threading.Event()
+    engine = leafpeek.Engine(frames=frames, browser=True, font_set=setting)
+
+    def lines():
+        frames.submit(gain_picture())
+        engine.process(frames.next(stopped))
+        return [line and line.amount for line in engine.state.snapshot()["gain_lines"].value]
+
+    assert 18 not in lines()
+    frames.pictures_from = "windows"
+    assert (18 in lines()) == read
