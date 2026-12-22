@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+title: 'Player-shop reader: tell when a window of the game lies over the shop, such
+  as "To sell"'
+stage: request
+priority: low
+parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
