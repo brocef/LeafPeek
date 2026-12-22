@@ -1,1 +1,1 @@
-As a hosting application, I can have the capture agent send only panel areas plus a regular whole frame, to save bandwidth.
+As a hosting application, I can send an engine only the areas of the open panels plus a regular whole picture, to save bandwidth: as differences from the picture before, to a host process that says which areas it needs, or with a capture agent that sends them by itself.

@@ -63,7 +63,8 @@ Round 2 is what to ask for, the host process, the strip and the documents.
 - `README.md` [Public-CLI-API]: `--less` only if the "Commands" section lists the options of `host-process`; checked in round 2.
 - `README.md` and `examples/` [Public-Engine-API]: `PushInput.submit` and `Observation` get an optional argument that no example uses. One line in "Using LeafPeek from Python" only if it lists `submit`'s arguments.
 - `docs/capabilities/host/process`, `frames/areas-only` (Partial) and `docs/taxonomy/host-process`: round 2.
-- Not fired: `docs/compatibility.md` (nothing arrives this way until 6b), `docs/plugins.md`, `docs/recordings.md`, `docs/game-data.md`, `docs/items.md`, `CONTRIBUTING.md`, `AGENTS.md`, the release notes (nobody notices it yet).
+- The release notes: one entry, since `--less` is a new option of a command (corrected in round 4; the first plan said that nobody notices it yet).
+- Not fired: `docs/compatibility.md` (nothing arrives this way until 6b), `docs/plugins.md`, `docs/recordings.md`, `docs/game-data.md`, `docs/items.md`, `CONTRIBUTING.md`, `AGENTS.md`.
 
 ## Verification
 

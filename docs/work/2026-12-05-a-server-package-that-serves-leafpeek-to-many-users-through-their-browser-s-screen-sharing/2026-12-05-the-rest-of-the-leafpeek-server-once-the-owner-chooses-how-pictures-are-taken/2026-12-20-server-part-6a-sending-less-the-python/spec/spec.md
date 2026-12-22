@@ -393,6 +393,9 @@ Each is a Python test with generated pictures unless it says otherwise.
 
 - **The rate was measured in one kind of scene** from a browser. For scrolling there are only made pictures (4.6) and a Mac recording. A share of real hunting would tell; the parent's criterion 41 stays the gate.
 - **A sudden change** (another map) can go unseen outside the places for up to 5 seconds, unless a panel is lost.
+- **After a loading screen that leads to another map** nothing is read, not even the status bar, until the next whole: 0 to 4.5 seconds in made pictures, and 5.5 once after a full-size
+  picture of the loading screen. All panels were lost, and the wished `whole` waits since 40% or more changed. A sender that meets a wished `whole` at once while `places` is empty would end this; not decided
+  (found in step 8).
 - **A wrong pixel in a difference does not stay**: the next `H`'s checksum differs, and a first whole is wished. If the kit itself takes wrong pixels from Chrome, only the strip can tell, for the lowest rows.
 - **A description's neighbour outside its place** (the worn item's box, to the left) is not seen in a part. When another description takes the exact place of the last one, it can be taken for the hovered one until the next whole. Not seen in 226 pictures.
 - **A start that goes back and forth** costs 12.6 megabits each time. It was not seen within a share.

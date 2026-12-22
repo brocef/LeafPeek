@@ -20,6 +20,7 @@ from test_scroll_price_hover import frame as capture
 from test_status_bar import frame_with
 from leafpeek.engine.asking import Asking
 from leafpeek.engine.inputs import MOST_WAITING
+from leafpeek.frames.parts import Head, checksum
 from leafpeek.host.plugins import areas_for_plugins, plain
 from leafpeek.host.process import Broken, Process, read_message
 from leafpeek.plugin import Area, State, Value
@@ -522,3 +523,17 @@ def test_a_large_picture_is_taken_in_time():
         assert reads.say(b"H", content) == []
         took.append(time.perf_counter() - began)
     assert min(took) < 0.06
+
+
+# --- The guide
+
+def test_the_guide_s_examples_are_true():
+    """`docs/displays.md` ("Sending less") is all that whoever writes a sender has: its examples must be messages as they really are."""
+    guide = (Path(__file__).parents[1] / "docs" / "displays.md").read_text(encoding="utf-8").split("### Sending less\n")[1].split("\n### ")[0]
+    asked, heads = (block.split("```")[0] for block in guide.split("```json\n")[1:])
+    asked = json.loads(asked)
+    assert asked.keys() == FIRST_ASKED.keys()
+    assert {name: asked[name] for name in ("every", "at_most", "under", "strip_every")} == {name: FIRST_ASKED[name] for name in ("every", "at_most", "under", "strip_every")}
+    first, part, whole = (Head.read(message(line.encode(), b"", bytes(json.loads(line)["strip"])))[0] for line in heads.splitlines())
+    assert first.on is None and first.strip and part.places == asked["number"] and whole.on is not None and whole.places is None
+    assert str(checksum(np.array([[[10, 20, 30], [40, 50, 60]]], np.uint8))) in guide

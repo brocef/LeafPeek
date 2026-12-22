@@ -556,7 +556,7 @@ engine, so a slow engine reads the newest.
 any picture file but a PNG, such as a JPEG, rather than reading it badly. A browser's screen sharing must therefore take
 still pictures and encode them losslessly, not send its video stream.
 
-**Sending less, from a browser** (the engine's half is built; nothing sends such pictures yet: the host process, the page and the server
+**Sending less, from a browser** (the engine and `leafpeek host-process --less` are built; nothing sends such pictures yet: the page and the server
 follow, parent item `2026-12-05-the-rest-of-the-leafpeek-server-once-the-owner-chooses-how-pictures-are-taken`). A whole picture of
 2560 × 1440 is about 5 MB, too much for a home's upload twice a second. So after one full-size picture only **differences** are to be sent:
 new less old, modulo 256, of the picture with the interface at its normal size (halved when it is drawn at double size). A difference
@@ -577,6 +577,25 @@ is filled everywhere (a **whole**) or only in the places of the panels that are 
 - **`Parts(start, exact, places)` goes with it**, through `PushInput.submit(..., parts=...)` and `Observation.parts`: where the 2 × 2 blocks
   begin, whether every other pixel was taken, and the place of each named panel. The engine then does not search for the start, and looks only
   for the named panels (6.3). What it did not look for stays as it was (7.3).
+
+`leafpeek/engine/asking.py` works out what the sender is asked for (decided 2026-12-22):
+
+- **The process asks, the sender decides.** With `--less` the process takes differences in the message `H`, and says in `W` how large the interface is
+  drawn, the open panels' places, and what it wants now. `docs/displays.md` ("Sending less") has both messages and the sender's rules.
+- **A place** holds all of a panel's readers' areas with 8 pixels around them, and the status bar's also the picture it is found by. A panel keeps its
+  place until a part in which it was lost, or a whole without it.
+- **A whole goes every 2 seconds, or every 5 while 40% or more of the picture changed.** So a panel that opens is found within 2 or 5 seconds.
+- **A wish stands until it is met**, and gets a new number every 10 seconds. A refused message wishes a first whole, a lost panel a whole, and a status
+  bar that stays away for 5 seconds a full-size picture.
+- **The check strip**, true full-size pixels of the lowest rows, comes every 30 seconds or more. The process decides from it as from a full-size picture
+  (`decided_start`, the one copy of that decision). If the sender halved otherwise, only full-size pictures are taken from then on.
+
+**Measured** on the 545 kept pictures from Chrome (about 60 player shops, mostly standing still; work item 2026-12-20 on server part 6a, implement round 4): every
+value read from an `H` is the one the full-size picture gives. An `H` has 142 KB in the median and 568 KB at the 95th percentile, against 5.4 and 5.6 MB for the
+whole PNG at 2560 × 1440; the 400 pictures of the longest share need 3.6 megabits a second in the worst minute. (Sizes of an `H` are OpenCV's times 1.27, as measured in Chromium.) Hunting and scrolling were not in them.
+
+**Known limit:** after a loading screen that leads to another map, nothing is read until the next whole, up to about 5 seconds, since most of
+the picture changed.
 
 **Sending less, from a capture agent** (**planned, not built**, milestone 4). A whole 1920 × 1080 lossless frame is a few hundred kilobytes, so 4 frames per second is a
 few megabytes per second: fine on one computer or a home network, heavy for a hosted service. So an engine can
@@ -2705,6 +2724,7 @@ LeafPeek/
       analysis.py          # everything that can be read from one frame, and the group checks
       state.py             # accepted values, gaps, stints and events
       inputs.py            # pictures from the running game, a recording or a program
+      asking.py            # what a program that sends only what changed is asked for
       subscriptions.py     # how programs receive events
       loop.py              # the engine
       helping.py  learning.py  samples.py  reading_status.py   # running helpers; new items; samples of letters; how reading goes
