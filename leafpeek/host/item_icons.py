@@ -522,6 +522,7 @@ def _opener(left: Callable[[], float]) -> Any:
 
     context = ssl.create_default_context()
     context.sslsocket_class = Secure
+    context.set_alpn_protocols(["http/1.1"])  # as Python does for a context of its own
 
     class Http(urllib.request.HTTPHandler):
         def http_open(self, request: Any) -> Any:
