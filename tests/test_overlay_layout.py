@@ -186,6 +186,66 @@ def test_a_size_grows_at_once_and_shrinks_after_three_seconds():
 # ---------------------------------------------------------------------------------------------------------------- the parts
 
 
+# Where the minimap ends below (work item 2026-12-15-read-the-minimap-s-height-so-cards-start-below-its-map-picture)
+MINIMAP_AREA = Rect(0, 2, 560, 66)
+
+
+def _picture_of(held, bottom, now, right=172, area=MINIMAP_AREA, scale=1, picture=(1366, 768)):
+    """The lower edge `held` gives for a minimap that ends at `bottom`, or None."""
+    rect = held.update(area, right, bottom, Sizes(scale, 1), picture, now)
+    return None if rect is None else rect.bottom
+
+
+def test_the_minimap_s_picture_reaches_from_its_area_s_corner_to_its_two_edges():
+    held = layout.MinimapPicture()
+    assert held.update(MINIMAP_AREA, 172, 226, Sizes(1, 1), (1366, 768), 0.0) == Rect(0, 2, 172, 224)
+    for area, right, bottom in ((None, 172, 226), (MINIMAP_AREA, None, 226), (MINIMAP_AREA, 172, None)):
+        assert layout.MinimapPicture().update(area, right, bottom, Sizes(1, 1), (1366, 768), 0.0) is None
+
+
+def test_the_minimap_s_picture_grows_at_once_and_shrinks_after_sixty_seconds_without_a_taller_one():
+    held = layout.MinimapPicture()
+    assert _picture_of(held, 150, 0.0) == 150 and _picture_of(held, 226, 0.1) == 226
+    assert _picture_of(held, 150, 1.0) == 226 and _picture_of(held, 150, 60.9) == 226
+    assert _picture_of(held, 226, 60.95) == 226  # the taller one again: the 60 seconds start again
+    assert _picture_of(held, 150, 61.0) == 226 and _picture_of(held, 150, 120.9) == 226 and _picture_of(held, 150, 121.0) == 150
+
+
+def test_the_minimap_s_picture_is_held_as_wide_in_the_same_way():
+    held = layout.MinimapPicture()
+
+    def right(edge, now):
+        return held.update(MINIMAP_AREA, edge, 226, Sizes(1, 1), (1366, 768), now).right
+
+    assert [right(172, 0.0), right(300, 0.1), right(172, 1.0), right(172, 60.9), right(172, 61.0)] == [172, 300, 300, 300, 172]
+
+
+@pytest.mark.parametrize("bottom", [20, 130, None])
+def test_the_minimap_s_picture_is_dropped_three_seconds_after_it_last_reached_the_column(bottom):
+    held = layout.MinimapPicture()
+    assert _picture_of(held, 226, 0.0) == 226 and _picture_of(held, bottom, 0.1) == 226 and _picture_of(held, bottom, 2.9) == 226
+    assert _picture_of(held, bottom, 3.0) is None
+    assert _picture_of(held, 150, 3.1) == 150  # nothing is left of the 226
+
+
+def test_a_change_of_map_moves_nothing():
+    """The screen is black for about a second, and the minimap is not found."""
+    held = layout.MinimapPicture()
+    assert _picture_of(held, 226, 0.0) == 226
+    assert [_picture_of(held, None, t / 10, right=None, area=None) for t in range(1, 12)] == [226] * 11
+    assert _picture_of(held, 226, 1.2) == 226
+
+
+def test_another_picture_size_or_scale_drops_the_minimap_s_picture_at_once():
+    for change in ({"picture": (1280, 720)}, {"scale": 2}):
+        held = layout.MinimapPicture()
+        assert _picture_of(held, 452, 0.0) == 452
+        assert _picture_of(held, None, 0.1, **change) is None
+        held = layout.MinimapPicture()
+        assert _picture_of(held, 452, 0.0) == 452
+        assert _picture_of(held, 300, 0.1, **change) == 300
+
+
 def test_every_part_is_drawn_as_the_spec_s_table_says():
     """Criterion 9, part by part: marks before toned values and rows, none on converted rows; old rows in the mono face."""
     made = card([

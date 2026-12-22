@@ -27,6 +27,7 @@ SETTLE = 0.5  # an area moves things only once it has been in the view this long
 # A settled area that is gone or replaced is still kept clear this long; sizes shrink after this long; a card goes back to an
 # earlier column only this long after its last move (it moves on to a later one at once).
 HOLD = 3.0
+RISE = 60.0  # the cards move up again only once no minimap has reached as far down as the held one for this long
 SAME = 2  # a rectangle that moved by this many pixels or fewer is the same area
 DESCRIPTIONS = "descriptions"  # the reader of the description under the mouse: the only area that dims rather than moves things
 
@@ -323,26 +324,26 @@ def _close(a: Rect, b: Rect) -> bool:
 
 
 class Held:
-    """Sizes that grow at once and shrink only after they have been smaller for 3 s."""
+    """Sizes that grow at once and shrink only after they have been smaller for 3 s, or for `hold` seconds."""
 
     def __init__(self) -> None:
         self._held: dict[Any, tuple[float, float | None]] = {}  # the size held, and since when a smaller one has been asked
 
-    def see(self, key: Any, value: float, now: float) -> float:
+    def see(self, key: Any, value: float, now: float, hold: float = HOLD) -> float:
         """What `keep` would give, without keeping it."""
         held, since = self._held.get(key, (value, None))
-        if value >= held or since is not None and now - since >= HOLD:
+        if value >= held or since is not None and now - since >= hold:
             return value
         return held
 
-    def keep(self, key: Any, value: float, now: float) -> float:
+    def keep(self, key: Any, value: float, now: float, hold: float = HOLD) -> float:
         held, since = self._held.get(key, (value, None))
         if value >= held:
             self._held[key] = (value, None)
             return value
         if since is None:
             since = now
-        if now - since >= HOLD:
+        if now - since >= hold:
             self._held[key] = (value, None)
             return value
         self._held[key] = (held, since)
@@ -356,6 +357,37 @@ class Held:
         """Drop every size held for a card: under its name, or under a key that starts with it."""
         for key in [key for key in self._held if key == name or isinstance(key, tuple) and key and key[0] == name]:
             del self._held[key]
+
+
+class MinimapPicture:
+    """The open minimap, from its area's top left corner to where it ends on the right and below, held so that the cards do not move
+    at each change of map. It grows at once, and shrinks only after 60 s in which no minimap reached as far. It is dropped 3 s after a
+    minimap last reached the cards' column, and at once when the picture's size or the interface's scale changes, since the held
+    edges are pixels of the old picture."""
+
+    def __init__(self) -> None:
+        self._edges = Held()
+        self._of: tuple[tuple[float, float], float] | None = None  # the picture's size and the scale the edges are for
+        self._rect: Rect | None = None
+        self._reached = 0.0  # when a minimap last reached the column
+
+    def update(self, area: Rect | None, right: float | None, bottom: float | None, sizes: Sizes, picture: tuple[float, float],
+               now: float) -> Rect | None:
+        """What to keep clear on this picture, from the minimap's area and its two edges there, or None for nothing."""
+        if self._of != (picture, sizes.u):
+            self._of = (picture, sizes.u)
+            self._drop()
+        # One that ends higher than this leaves the column's top where it is
+        if area is not None and right is not None and bottom is not None and bottom + sizes.margin + sizes.gap > COLUMN_TOP * sizes.u:
+            self._reached = now
+            self._rect = Rect(area.x, area.y, self._edges.keep("right", right, now, RISE) - area.x,
+                              self._edges.keep("bottom", bottom, now, RISE) - area.y)
+        elif now - self._reached >= HOLD:
+            self._drop()
+        return self._rect
+
+    def _drop(self) -> None:
+        self._edges, self._rect = Held(), None
 
 
 # ------------------------------------------------------------------------------------------------------------- card content
