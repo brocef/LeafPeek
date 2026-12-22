@@ -1,6 +1,6 @@
 // The page shown, and how the local app writes it in the address's # part: #/, #/plugin/<name>, #/settings and
-// #/settings/<owner>, with names percent-encoded. The shell takes a route and never reads the address itself, so the server
-// can route its own way.
+// #/settings/<owner>, with names percent-encoded. The shell takes a route and never reads the address itself, so another
+// app can route its own way.
 
 export type Route = { page: "overview" } | { page: "plugin"; name: string } | { page: "settings"; owner?: string };
 
