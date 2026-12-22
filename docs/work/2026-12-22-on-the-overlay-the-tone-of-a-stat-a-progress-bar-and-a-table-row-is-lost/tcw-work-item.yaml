@@ -1,0 +1,4 @@
+tcw-version: 4.4.2
+title: On the overlay, the tone of a stat, a progress bar and a table row is lost
+stage: implement
+priority: medium
