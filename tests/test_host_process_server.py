@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import threading
 from pathlib import Path
 
@@ -13,7 +14,7 @@ import numpy as np
 import pytest
 
 import waiting
-from test_host_process import Running, end
+from test_host_process import Running, buttons, end, start
 from test_status_bar import frame_with
 
 import leafpeek
@@ -338,3 +339,57 @@ def test_input_that_closes_right_after_start_leaves_no_plugin_running(tmp_path):
         assert "Traceback" not in log
     finally:
         end(running.program)
+
+
+# The time zone, `TZ` (section 7). On Windows `TZ` is not read by names like these.
+
+not_on_windows = pytest.mark.skipif(os.name == "nt", reason="Windows does not document time zone names such as Asia/Tokyo in TZ")
+
+
+@not_on_windows
+@pytest.mark.parametrize("zone, offset", [("Asia/Tokyo", "+0900"), ("Nowhere/Bad", "+0000"), ("AAA-14:00", "+1400"), (None, None)])
+def test_a_player_s_times_are_in_the_time_zone_the_process_was_given(tmp_path, monkeypatch, zone, offset):
+    """C21 and C22."""
+    if zone is None:
+        monkeypatch.delenv("TZ", raising=False)
+    else:
+        monkeypatch.setenv("TZ", zone)
+    running = Running(tmp_path)
+    try:
+        picture = png(frame_with("level-41").pixels)
+
+        def ready(view):
+            running.send(b"P", picture)
+            return buttons(view) == ["Start session"]
+
+        running.send(b"P", picture)
+        running.wait_for(b"V", ready)
+        running.send(b"M", {"type": "click", "plugin": "progression_tracker", "id": "Start session"})
+        running.wait_for(b"V", lambda view: buttons(view) == ["Pause", "End"])
+        running.program.stdin.close()
+        assert running.program.wait(10) == 0
+    finally:
+        end(running.program)
+    lines = (tmp_path / "player" / "logs" / "core.log").read_text(encoding="utf-8").splitlines()
+    assert lines
+    if zone is not None:
+        assert all(line.split(" ")[2] == offset for line in lines)
+        session = json.loads((tmp_path / "player" / "plugin-data" / "progression_tracker" / "current.json").read_text(encoding="utf-8"))
+        assert session["started"].endswith(f"{offset[:3]}:{offset[3:]}")
+
+
+@not_on_windows
+@pytest.mark.parametrize("zone", ["XXX-24", "XXX+24:30", "AAA0BBB-24,M1.1.0,M12.5.0"], ids=["a day east", "a day west", "a day east in summer only"])
+def test_a_time_zone_python_cannot_use_stops_the_start(tmp_path, monkeypatch, zone):
+    """C22: such a process would run and write no log at all."""
+    monkeypatch.setenv("TZ", zone)
+    with (tmp_path / "errors").open("wb") as errors:
+        program = start(tmp_path, errors)
+        try:
+            assert program.wait(15) == 2
+            assert read_message(program.stdout) is None
+        finally:
+            end(program)
+    told = (tmp_path / "errors").read_text(encoding="utf-8").splitlines()
+    assert len(told) == 1 and "TZ" in told[0]
+    assert not (tmp_path / "player").exists()

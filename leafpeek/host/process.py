@@ -345,7 +345,22 @@ def _within(setting: Any) -> Any:
     return check
 
 
+def _time_zone_problem() -> str:
+    """Why the local time cannot be told, or nothing. Asked for now and each of the next 12 months, since a time zone (`TZ`) can be wrong in
+    summer only. Python refuses one a day or more from UTC, and then no line of a log could be written."""
+    now = time.time()
+    try:
+        for month in range(13):
+            logs.stamp(now + month * 30.5 * 86400)
+    except (ValueError, OverflowError, OSError) as error:
+        return f"the time zone cannot be used ({error}); set TZ to a name such as Asia/Tokyo"
+    return ""
+
+
 def _run(args: argparse.Namespace) -> int:
+    if problem := _time_zone_problem():  # before anything is made in the player's folder
+        print(f"host-process: {problem}", file=sys.stderr, flush=True)
+        return 2
     # Standard output carries only messages: whatever else is printed, here or by a program started from here, goes to standard error.
     # Unbuffered and not closed by Python's shutdown, so that closing it can never wait behind a write stuck on a full pipe.
     descriptor = os.dup(sys.stdout.fileno())
