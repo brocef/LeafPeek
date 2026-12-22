@@ -33,7 +33,7 @@ def write(pixels, side, row, name, price, behind=PLAIN):
     pixels[y:y + 11, side:side + 157] = behind
     pixels[y + 18:y + 29, side + 15:side + 157] = behind
     for text, x, top in ((name, side, y), (f"{price:,} Mesos", side + 15, y + 18)):
-        ink = font().draw(text.replace("I", "l"), width=400)[:, :side + 157 - x]  # the row ends there
+        ink = font().draw(text.replace("I", "l"), width=400, start=1)[:, :side + 157 - x]  # the row ends there
         pixels[top:top + 11, x:x + ink.shape[1]][ink] = INK
 
 

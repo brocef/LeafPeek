@@ -30,7 +30,7 @@ def rewrite(pixels, side, line, text, ink, behind):
     """Another text in a line of a side's first row: 0 is the name, 1 the price."""
     x, y = AT[0] + side + 15 * line, AT[1] + shop.FIRST + 18 * line
     pixels[y:y + 11, x:AT[0] + side + shop.WIDTH] = behind
-    write(pixels, text, x, y, ink)
+    write(pixels, text, x + 1, y, ink)
 
 
 @pytest.mark.parametrize("name", ["Lemon", "Apple", "All Cure Potion", "Iron Ore", "Return Scroll to Sleepywood", "Qwerty Blade"])

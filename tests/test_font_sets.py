@@ -173,7 +173,7 @@ def test_switching_the_set_reaches_every_loader(changed):
 
 def test_the_text_caches_are_kept_apart_by_set(templates):
     d = Font.load("names", "crossover").glyphs["d"]
-    ink = Font.load("names", "crossover").draw("dd", 30, start=0)
+    ink = Font.load("names", "crossover").draw("dd", 30, start=1)
     flipped = d.ink.copy()
     flipped[-1, 0] = not flipped[-1, 0]
     overlay(templates, "names", {"letters": {"d": {"rows": ["".join("#" if p else "." for p in row) for row in flipped],
