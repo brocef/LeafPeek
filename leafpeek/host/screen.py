@@ -430,8 +430,11 @@ class Screen:
         return items
 
     def _areas(self, view: Mapping[str, Any], sizes: Sizes, now: float) -> tuple[list[layout.KeepOut], float | None]:
-        areas, minimap_right = self._layout.steady.update(layout.view_areas(view), layout._number(view.get("minimap_right")), now)
-        return layout.keep_out(view, sizes, self._picture, areas, minimap_right), minimap_right
+        seen, right_now = layout.view_areas(view), layout._number(view.get("minimap_right"))
+        areas, minimap_right = self._layout.steady.update(seen, right_now, now)
+        picture = self._layout.minimap_picture.update(seen.get("minimap"), right_now, layout._number(view.get("minimap_bottom")), sizes,
+                                                      self._picture, now)
+        return layout.keep_out(view, sizes, self._picture, areas, minimap_right, picture), minimap_right
 
     def _dock_only(self, items: list[DockItem], sizes: Sizes, view: Mapping[str, Any], now: float) -> list[Shape]:
         keep, minimap_right = self._areas(view, sizes, now)

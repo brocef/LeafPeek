@@ -1849,6 +1849,49 @@ def test_the_column_hold_adds_no_move_when_the_windows_first_settle(tmp_path):
             last[name] = (rect.x, rect.y)
     assert moves == {"Debugger": [(0.5, 836)], "Long": [(0.5, 376)]}, moves
 
+def _minimap_screen(scale=1):
+    """A screen with one card, and `top(bottom, at, **more)`: the card's top at that time with the minimap ending at `bottom`."""
+    from test_host import plugin
+    screen, now = screen_for([plugin("One", [[("hello",)]])])
+    picture = (PICTURE[0] * scale, PICTURE[1] * scale)
+
+    def top(bottom, at, **more):
+        now[0] = at
+        screen.view.update({"scale": scale, "areas": {"minimap": [0, 0, 560 * scale, 66 * scale]}, "minimap_right": MINIMAP_RIGHT * scale,
+                            "minimap_bottom": bottom, **more})
+        return card_surfaces(screen.now(picture=picture))["One"].y
+
+    return screen, top
+
+
+def test_the_card_starts_below_the_minimap_down_at_once_and_up_after_a_minute():
+    _, top = _minimap_screen()
+    assert top(150, 0.0) == 162 and top(226, 0.25) == 238  # on the first picture, and at once
+    assert top(150, 1.0) == 238 and top(150, 60.75) == 238 and top(150, 61.0) == 162
+    assert _minimap_screen(scale=2)[1](452, 0.0) == 476
+
+
+def test_a_change_of_map_or_a_minimized_minimap_moves_the_card_only_after_three_seconds():
+    _, top = _minimap_screen()
+    gone = {"areas": {}, "minimap_right": None}
+    assert top(226, 0.0) == 238 and [top(None, t / 10, **gone) for t in range(1, 12)] == [238] * 11  # the screen is black meanwhile
+    assert top(226, 1.2) == 238
+    for bottom, more in ((20, {}), (None, gone)):
+        _, top = _minimap_screen()
+        assert top(226, 0.0) == 238 and top(bottom, 0.5, **more) == 238 and top(bottom, 2.9, **more) == 238
+        assert top(bottom, 3.0, **more) == 142 and top(226, 3.5) == 238
+
+
+def test_a_view_with_no_lower_edge_starts_the_cards_at_142():
+    """An older host sends no key, and a wrong one is not read."""
+    for wrong in (None, "226", True, float("nan"), [226]):
+        assert _minimap_screen()[1](wrong, 0.0) == 142
+    screen, top = _minimap_screen()
+    top(None, 0.0)
+    del screen.view["minimap_bottom"]
+    assert card_surfaces(screen.now(picture=PICTURE))["One"].y == 142
+
+
 def test_a_card_with_no_room_is_folded_and_the_player_can_still_unfold_it(tmp_path):
     """Review round 1's decision: at 150% in criterion 1's view at 1366 x 768 the Debugger's card has no free place open, so it
     is folded to its title bar, not dimmed, and its chip shows the folded dot. Clicking its title bar unfolds it anyway, for this

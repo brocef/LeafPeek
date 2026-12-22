@@ -1267,12 +1267,13 @@ class _Column:
 
 
 class Layout:
-    """Placement with its memory: the steadied areas, the held card sizes (each card's fewest-lines height among them, which
-    decides whether it fits in the room it is offered, above something in its column or before the column's end), each card's column, the title bars
-    past their column's end, and the cards folded for want of room."""
+    """Placement with its memory: the steadied areas, the open minimap as it is held, the held card sizes (each card's
+    fewest-lines height among them, which decides whether it fits in the room it is offered, above something in its column or
+    before the column's end), each card's column, the title bars past their column's end, and the cards folded for want of room."""
 
     def __init__(self) -> None:
         self.steady = Steady()
+        self.minimap_picture = MinimapPicture()
         self.widths, self.heights = Held(), Held()
         self._columns: dict[str, list[float | None]] = {}  # each card's column: [index, since, wanted elsewhere since]
         self._dimmed: dict[str, tuple[str, bool, bool]] = {}  # the cards last drawn dimmed for want of any place, by `_held_key`
