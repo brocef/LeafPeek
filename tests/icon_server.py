@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import contextlib
 import queue
+import socket
 import threading
 from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -127,6 +128,73 @@ class IconServer:
 @contextlib.contextmanager
 def icon_server() -> Iterator[IconServer]:
     server = IconServer()
+    try:
+        yield server
+    finally:
+        server.close()
+
+
+class RawServer:
+    """Takes connections at `address` and lets `talk` say on each, byte for byte, what it likes. Then it only listens until LeafPeek hangs up, and
+    `hung_up` is set. `said` and `more` are for `talk`: it has said its first part, and it may go on."""
+
+    def __init__(self, talk: Callable[[RawServer, socket.socket], socket.socket | None], scheme: str = "http") -> None:
+        self.said, self.more, self.hung_up = threading.Event(), threading.Event(), threading.Event()
+        self.closing = False
+        self.talk = talk
+        self.listening = socket.create_server(("127.0.0.1", 0))
+        self.port = self.listening.getsockname()[1]
+        self.address = f"{scheme}://127.0.0.1:{self.port}/" + "{:08d}.png"
+        self.threads = [threading.Thread(target=self._accept, name="raw server")]
+        self.threads[0].start()
+
+    def _accept(self) -> None:
+        while True:
+            connection, _ = self.listening.accept()
+            if self.closing:
+                connection.close()
+                return
+            self.threads.append(threading.Thread(target=self._serve, args=(connection,), name="raw server, one connection"))
+            self.threads[-1].start()
+
+    def _serve(self, connection: socket.socket) -> None:
+        connection.settimeout(SAFETY)
+        try:
+            connection = self.talk(self, connection) or connection
+            while connection.recv(65536):
+                pass
+            self.hung_up.set()
+        except TimeoutError:  # LeafPeek did not hang up
+            pass
+        except OSError:  # it did, with something unread
+            self.hung_up.set()
+        finally:
+            connection.close()
+
+    def close(self) -> None:
+        self.closing = True
+        self.more.set()
+        with contextlib.suppress(OSError):
+            socket.create_connection(("127.0.0.1", self.port), SAFETY).close()  # wakes `accept`
+        for thread in self.threads:
+            thread.join(SAFETY)
+        self.listening.close()
+
+
+def heard(connection: socket.socket) -> bytes:
+    """A request's head."""
+    data = b""
+    while not data.endswith(b"\r\n\r\n"):
+        part = connection.recv(65536)
+        if not part:
+            raise ConnectionError("hung up before the end of the request")
+        data += part
+    return data
+
+
+@contextlib.contextmanager
+def raw_server(talk: Callable[[RawServer, socket.socket], socket.socket | None], scheme: str = "http") -> Iterator[RawServer]:
+    server = RawServer(talk, scheme)
     try:
         yield server
     finally:

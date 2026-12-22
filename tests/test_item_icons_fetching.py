@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import socket
+import ssl
 import threading
 import zlib
 
@@ -14,7 +15,7 @@ import cv2
 import numpy as np
 import pytest
 
-from icon_server import SAFETY, HandClock, icon_server, move, picture, png, settled
+from icon_server import SAFETY, HandClock, heard, icon_server, move, picture, png, raw_server, settled
 from leafpeek.host import item_icons
 from leafpeek.host.item_icons import BadPicture, Clock, ItemIcons, decoded, written_again
 from leafpeek.tables import items
@@ -323,6 +324,279 @@ def test_whatever_a_server_sends_the_downloads_go_on(data, make, server):
     assert list(icons.versions(KNOWN)) == [str(KNOWN[1])] and all(thread.is_alive() for thread in icons._threads)
 
 
+# ------------------------------------------------------------------------------------------------------- the limit of a whole download
+
+# What the other side says first, and what it could go on saying without end.
+SLOW = {
+    "the answer's head": (b"HTTP/1.0 200 OK\r\nX: y", b"y"),
+    "header after header": (b"HTTP/1.0 200 OK\r\nX: y\r\n", b"X: y\r\n"),
+    "answers that say to wait": (b"HTTP/1.1 100 Continue\r\n\r\n", b"HTTP/1.1 100 Continue\r\n\r\n"),
+    "the picture": (b"HTTP/1.0 200 OK\r\nContent-Length: 500\r\n\r\nabc", b"d"),
+    "header after header behind the picture": (b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nx\r\n0\r\nX: y\r\n", b"X: y\r\n"),
+    "a proxy": (b"HTTP/1.1 200 Connection", b" "),
+}
+
+
+def _slowly(first: bytes, then: bytes):
+    def talk(server, connection):
+        heard(connection)
+        connection.sendall(first)
+        server.said.set()
+        assert server.more.wait(SAFETY * 3)
+        connection.sendall(then)
+    return talk
+
+
+def _ask_through(server, monkeypatch) -> str:
+    """Makes `server` the proxy, and gives an address that is asked for through it. Its name is never looked up here."""
+    monkeypatch.setenv("https_proxy", f"http://127.0.0.1:{server.port}")
+    monkeypatch.setenv("HTTPS_PROXY", f"http://127.0.0.1:{server.port}")
+    return "https://icons.invalid/{:08d}.png"
+
+
+@pytest.mark.parametrize("stage", SLOW)
+def test_a_download_ends_within_its_limit_however_slowly_the_other_side_goes_on(stage, make, monkeypatch):
+    monkeypatch.setattr(item_icons, "ANSWER", 1000.0)  # so that only the limit of the whole download can end it
+    monkeypatch.setattr(item_icons, "WHOLE", 1000.0)
+    with raw_server(_slowly(*SLOW[stage])) as slow:
+        icons = make(address=_ask_through(slow, monkeypatch) if stage == "a proxy" else slow.address)
+        icons.want([RED])
+        assert slow.said.wait(SAFETY)
+        move(icons, item_icons.WHOLE - 1)
+        assert icons._downloads == 1
+        move(icons, 1)
+        settled(icons)
+        assert list(icons._fetch) == [RED] and icons._pause == 60
+        slow.more.set()  # something more arrives, too late: LeafPeek hangs up instead of reading on
+        assert slow.hung_up.wait(SAFETY)
+
+
+@pytest.mark.parametrize("stage", [*SLOW, "the certificate exchange"])
+def test_a_silence_is_cut_off_at_the_limit_of_the_whole_download(stage, make, monkeypatch):
+    monkeypatch.setattr(item_icons, "ANSWER", 1000.0)
+    monkeypatch.setattr(item_icons, "WHOLE", 0.2)
+
+    def silent(server, connection):
+        if stage in SLOW:
+            heard(connection)
+            connection.sendall(SLOW[stage][0])
+        else:
+            connection.sendall(b"\x16\x03\x03")  # the beginning of a TLS message
+
+    with raw_server(silent, "http" if stage in SLOW else "https") as slow:
+        icons = make(address=_ask_through(slow, monkeypatch) if stage == "a proxy" else slow.address, clock=Clock())
+        icons.want([RED])
+        assert slow.hung_up.wait(SAFETY)
+        settled(icons)
+        assert list(icons._fetch) == [RED]
+
+
+def test_the_certificate_exchange_gets_only_what_is_left(make, monkeypatch):
+    monkeypatch.setattr(item_icons, "ANSWER", 1000.0)
+    monkeypatch.setattr(item_icons, "WHOLE", 1000.0)
+
+    class Slow(ssl.SSLContext):
+        def wrap_socket(self, *given, **named):
+            move(icons, item_icons.WHOLE - 0.1)  # as if a proxy had taken that long
+            return super().wrap_socket(*given, **named)
+
+    monkeypatch.setattr(ssl, "create_default_context", lambda: Slow(ssl.PROTOCOL_TLS_CLIENT))
+    with raw_server(lambda *_: None, "https") as silent:
+        icons = make(address=silent.address)
+        icons.want([RED])
+        assert silent.hung_up.wait(SAFETY)  # after the 0.1 seconds that were left
+        settled(icons)
+        assert list(icons._fetch) == [RED]
+
+
+def test_a_slow_answer_does_not_stop_the_others(make, server, monkeypatch):
+    monkeypatch.setattr(item_icons, "ANSWER", 1000.0)
+    began, over = threading.Event(), threading.Event()
+
+    def slow_head(request):
+        request.wfile.write(b"HTTP/1.0 200 OK\r\nX: y")
+        began.set()
+        over.wait(SAFETY * 3)
+
+    server.answers |= {KNOWN[0]: slow_head, KNOWN[1]: 500}
+    icons = make()
+    try:
+        icons.want([KNOWN[0]])
+        assert began.wait(SAFETY)
+        del server.answers[KNOWN[0]]  # the first one stays as slow as it is; another try is not
+        icons.want(KNOWN[1:3])
+        server.until(lambda: KNOWN[1] in server.asked)
+        with icons._changed:
+            assert icons._changed.wait_for(lambda: icons._pause, SAFETY)  # after a failure one is tried alone
+        move(icons, 60)
+        settled(icons)
+        move(icons, 120)
+        settled(icons)
+        assert str(KNOWN[2]) in icons.versions(KNOWN)
+    finally:
+        over.set()
+
+
+def _hold_lookups(monkeypatch, count: int) -> tuple[threading.Semaphore, threading.Event]:
+    """The first `count` look-ups of a name wait until the event is set. The semaphore counts those that have begun."""
+    begun, answer, real, left = threading.Semaphore(0), threading.Event(), socket.getaddrinfo, iter(range(count))
+
+    def slow(*given, **named):
+        if next(left, None) is not None:
+            begun.release()
+            assert answer.wait(SAFETY * 3)
+        return real(*given, **named)
+
+    monkeypatch.setattr(socket, "getaddrinfo", slow)
+    return begun, answer
+
+
+def test_a_name_that_is_slow_to_look_up_does_not_stop_the_others(make, server, monkeypatch):
+    begun, answer = _hold_lookups(monkeypatch, 2)
+    icons = make()
+    before = set(threading.enumerate())
+    try:
+        icons.want(KNOWN[:4])
+        assert begun.acquire(timeout=SAFETY) and begun.acquire(timeout=SAFETY)
+        move(icons, item_icons.WHOLE)
+        settled(icons)
+        assert server.asked == [] and icons._pause == 60
+        move(icons, 60)
+        settled(icons)
+        assert len(icons.versions(KNOWN)) == 4  # while both look-ups still hang
+    finally:
+        answer.set()
+    late = [thread for thread in set(threading.enumerate()) - before if thread not in icons._threads and thread.name.startswith("item icon")]
+    for thread in late:
+        thread.join(SAFETY)
+        assert not thread.is_alive()
+    assert len(server.asked) == 4  # an answer that comes too late starts no request
+
+
+def test_a_look_up_that_hangs_is_left_after_the_limit_by_the_real_clock(make, monkeypatch):
+    monkeypatch.setattr(item_icons, "WHOLE", 0.2)
+    begun, answer = _hold_lookups(monkeypatch, 1)
+    icons = make(clock=Clock())
+    try:
+        icons.want([RED])
+        assert begun.acquire(timeout=SAFETY)
+        settled(icons)
+        assert list(icons._fetch) == [RED]
+    finally:
+        answer.set()
+
+
+def test_a_picture_that_comes_after_the_limit_is_not_used(make):
+    icons = make()
+
+    def late(*_):
+        assert icons._clock.waits.get(timeout=SAFETY) == item_icons.WHOLE  # it is being waited for
+        icons._clock.time += item_icons.WHOLE
+        return png(picture())
+
+    icons._download = late
+    icons.want([RED])
+    settled(icons)
+    assert icons.versions([RED]) == {} and list(icons._fetch) == [RED]
+
+
+def test_every_address_of_a_name_is_tried_within_the_limit(make, server, monkeypatch):
+    port = int(re.search(r":(\d+)/", server.address)[1])
+    with socket.create_server(("127.0.0.1", 0)) as made:
+        nobody = made.getsockname()[1]
+    passed, waits, real = 0.0, [], socket.socket.connect
+
+    def two(*_, **__):
+        icons._clock.time += passed  # what the look-up took
+        return [(socket.AF_INET, socket.SOCK_STREAM, 0, "", ("127.0.0.1", p)) for p in (nobody, port)]
+
+    def connect(self, where):
+        waits.append(self.gettimeout() and super(socket.socket, self).gettimeout())
+        real(self, where)
+
+    monkeypatch.setattr(socket, "getaddrinfo", two)
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    for item_id, passed, expected in ((KNOWN[0], 0.0, [5.0, 5.0]), (KNOWN[1], 7.0, [3.0, 3.0]), (KNOWN[2], 10.0, [])):
+        waits.clear()
+        icons = make()
+        icons.want([item_id])
+        settled(icons)
+        assert waits == expected and len(icons.versions([item_id])) == bool(expected)
+
+
+def test_closing_ends_a_download_at_the_next_thing_that_arrives(make, monkeypatch):
+    monkeypatch.setattr(item_icons, "ANSWER", 1000.0)
+    monkeypatch.setattr(item_icons, "WHOLE", 1000.0)
+    with raw_server(_slowly(*SLOW["the answer's head"])) as slow:
+        icons = make(address=slow.address)
+        icons.want([RED])
+        assert slow.said.wait(SAFETY)
+        icons.close()
+        for thread in icons._threads:
+            thread.join(SAFETY)
+            assert not thread.is_alive()  # though the download still hangs
+        slow.more.set()
+        assert slow.hung_up.wait(SAFETY)
+
+
+@pytest.fixture
+def tls(monkeypatch):
+    """TLS without certificates, so that the tests need no key file: LeafPeek's side is made to accept it, only here. Gives the server's side."""
+    def context(side):
+        made = ssl.SSLContext(side)
+        made.maximum_version = ssl.TLSVersion.TLSv1_2
+        made.set_ciphers("ADH:AECDH:@SECLEVEL=0")
+        return made
+
+    client = context(ssl.PROTOCOL_TLS_CLIENT)
+    client.check_hostname, client.verify_mode = False, ssl.CERT_NONE
+    monkeypatch.setattr(ssl, "create_default_context", lambda: client)
+    return context(ssl.PROTOCOL_TLS_SERVER)
+
+
+@pytest.mark.parametrize("proxied", [False, True], ids=["straight", "through a proxy"])
+@pytest.mark.parametrize("whole", [True, False], ids=["whole", "slow"])
+def test_over_https_a_picture_comes_and_a_slow_one_is_given_up(whole, proxied, make, monkeypatch, tls):
+    monkeypatch.setattr(item_icons, "ANSWER", 1000.0)
+    monkeypatch.setattr(item_icons, "WHOLE", 1000.0)
+    body = png(picture())
+    answer = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(body) + body
+    requests = []
+
+    def talk(server, connection):
+        if proxied:
+            requests.append(heard(connection))
+            connection.sendall(b"HTTP/1.1 200 OK\r\n\r\n")
+        connection = tls.wrap_socket(connection, server_side=True)
+        requests.append(heard(connection))
+        connection.sendall(answer if whole else answer[:-30])
+        server.said.set()
+        if not whole:
+            assert server.more.wait(SAFETY * 3)
+            connection.sendall(answer[-30:-20])
+        return connection
+
+    with raw_server(talk, "https") as server:
+        icons = make(address=_ask_through(server, monkeypatch) if proxied else server.address)
+        icons.want([RED])
+        assert server.said.wait(SAFETY)
+        if not whole:
+            move(icons, item_icons.WHOLE)
+        settled(icons)
+        server.more.set()
+        assert server.hung_up.wait(SAFETY)
+        assert list(icons.versions([RED])) == [str(RED)] * whole
+    assert [r.split(b" ")[0] for r in requests] == [b"CONNECT", b"GET"][not proxied:] and b"User-Agent: LeafPeek\r\n" in requests[-1]
+
+
+def test_certificates_are_checked():
+    """The other tests over https replace the context, so this looks at the one that is used."""
+    import urllib.request
+
+    [handler] = [h for h in item_icons._opener(lambda: 1.0).handlers if isinstance(h, urllib.request.HTTPSHandler)]
+    assert handler._context.verify_mode is ssl.CERT_REQUIRED and handler._context.check_hostname
+
+
 # ------------------------------------------------------------------------------------------------------- how often it asks
 
 
@@ -439,6 +713,45 @@ def test_the_log_holds_nothing_the_server_sent(make, server, caplog):
     assert len(caplog.records) == 3 and "MARKER" not in caplog.text
 
 
+def test_a_proxy_s_text_does_not_reach_the_log(make, monkeypatch, caplog):
+    def refuse(server, connection):
+        heard(connection)
+        connection.sendall(b"HTTP/1.1 502 MARKER" + b"x" * 60_000 + b"\r\n\r\n")
+
+    with raw_server(refuse) as proxy, caplog.at_level(logging.DEBUG, "leafpeek"):
+        icons = make(address=_ask_through(proxy, monkeypatch))
+        icons.want([RED])
+        settled(icons)
+    [record] = caplog.records
+    assert "OSError" in record.getMessage() and len(record.getMessage()) < 200
+
+
+@pytest.mark.parametrize("error, said", [
+    (ConnectionRefusedError(61, "MARKER"), "ConnectionRefusedError"), ("MARKER", "URLError"), (TimeoutError("MARKER"), "no answer in time"),
+    (socket.gaierror(8, "MARKER"), "gaierror")])
+def test_the_log_names_the_kind_of_error_alone(error, said, make, monkeypatch, caplog):
+    import urllib.error
+
+    monkeypatch.setattr(item_icons, "_opener", lambda *_: (_ for _ in ()).throw(urllib.error.URLError(error)))
+    icons = make()
+    icons.want([RED])
+    settled(icons)
+    [record] = caplog.records
+    assert record.getMessage().endswith(": " + said)
+
+
+def test_the_log_says_why_a_certificate_is_not_accepted(make, monkeypatch, caplog):
+    import urllib.error
+
+    error = ssl.SSLCertVerificationError(1, "MARKER")
+    error.verify_message = "certificate has expired"
+    monkeypatch.setattr(item_icons, "_opener", lambda *_: (_ for _ in ()).throw(urllib.error.URLError(error)))
+    icons = make()
+    icons.want([RED])
+    settled(icons)
+    assert "certificate has expired" in caplog.text and "MARKER" not in caplog.text
+
+
 # ------------------------------------------------------------------------------------------------------- keeping
 
 
@@ -518,6 +831,20 @@ def test_a_damaged_kept_file_is_fetched_again(damage, make, server, tmp_path):
     assert server.asked == [RED] and list(icons.versions([RED])) == [str(RED)]
     if damage is not None:
         assert path.read_bytes() == icons.png(RED, icons.versions([RED])[str(RED)])
+
+
+def test_what_a_crash_left_half_written_is_removed_and_nothing_else(make, server, tmp_path):
+    folder, clock = tmp_path / "item-icons", HandClock()
+    folder.mkdir()
+    old, new = f"{RED}-0123abcd.new", f"{RED}-89abcdef.new"  # `new` may be another LeafPeek's, which is writing it now
+    others = ["notes.new", f"{RED}-0123abcd.new.txt", f"{RED}-0123abc.new"]
+    for name in (old, new, *others):
+        (folder / name).write_bytes(b"half")
+        os.utime(folder / name, (clock.day - (60 if name == new else 2 * DAY),) * 2)
+    icons = make(clock=clock)
+    icons.want([RED])
+    settled(icons)
+    assert sorted(p.name for p in folder.iterdir()) == sorted([f"{RED}.png", new, *others])
 
 
 def test_two_on_one_folder_leave_one_whole_file(make, server, tmp_path, monkeypatch):

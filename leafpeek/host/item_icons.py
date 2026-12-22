@@ -4,6 +4,7 @@ This is the only part of LeafPeek that asks a web site for something by itself w
 icon of an item in LeafPeek's own table that a display shows, and keeps the picture in a folder. The icons are the game's artwork,
 © Nexon.
 
+- **Every download ends in time,** whatever the other side does: see `_within_the_limit`.
 - **Nothing waits for it.** `want`, `versions`, `png` and `pixels` look only in memory. One thread reads the folder and two download, and
   no lock is held meanwhile, so an icon kept earlier shows without waiting for the network.
 - **What arrives is a stranger's file.** `written_again` checks it before OpenCV sees it, and only the picture it writes itself is kept
@@ -15,12 +16,13 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import re
 import secrets
 import stat
 import threading
 import time
 import zlib
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -36,11 +38,12 @@ ADDRESS = "https://osmsdataexplorer.com/data/current/images/items/{:08d}.png"  #
 HEADERS = {"User-Agent": "LeafPeek", "Accept": "image/png"}  # nothing of the player, and no version
 AT_ONCE = 2  # downloads
 ANSWER = 5.0  # seconds without anything arriving before a download is given up
-WHOLE = 10.0  # seconds a whole picture may take; looked at each time a part arrives
+WHOLE = 10.0  # seconds a whole download may take, from looking up the site's name to the last byte
 MOST = 64 * 1024  # bytes a picture file may have; the largest icon of 2026-12-22 has 3,646
 LARGEST = 128  # pixels on a side; the largest icon of 2026-12-22 is 46 x 48
 PAUSES = (60.0, 3600.0)  # seconds: after a first failure, and the longest
 RENEWED = 30 * 24 * 3600.0  # seconds after which a kept icon is downloaded again
+UNFINISHED = 3600.0  # seconds after which a half-written file is one that a crash left, not one being written
 
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 CHANNELS = {2: 3, 6: 4}  # PNG's kinds with full colour: without and with opacity
@@ -247,6 +250,7 @@ class ItemIcons:
     # -------------------------------------------------------------------------------------------------- the folder
 
     def _run_looking(self) -> None:
+        self._remove_unfinished()
         while True:
             with self._changed:
                 while not self._look:
@@ -275,6 +279,15 @@ class ItemIcons:
         del queue[item_id]
         self._busy.add(item_id)
         return item_id
+
+    def _remove_unfinished(self) -> None:
+        """Removes the files that `_keep` had not moved into place when LeafPeek crashed. A new one may be another LeafPeek's."""
+        try:
+            for path in list(self.folder.iterdir()):
+                if re.fullmatch(r"[0-9]+-[0-9a-f]{8}\.new", path.name) and self._clock.today() - path.lstat().st_mtime > UNFINISHED:
+                    path.unlink()
+        except OSError:  # no folder yet, or one that cannot be changed: they do no harm
+            pass
 
     def _path(self, item_id: int) -> Path:
         return self.folder / f"{item_id}.png"
@@ -331,7 +344,7 @@ class ItemIcons:
                 failures = self._failures
             icon, why, again = None, None, False
             try:
-                icon = _Icon.of(written_again(self._download(item_id)))
+                icon = _Icon.of(written_again(self._within_the_limit(item_id)))
             except _Missing:
                 pass
             except BadPicture as error:
@@ -375,14 +388,51 @@ class ItemIcons:
             self._downloads -= 1
             self._changed.notify_all()
 
-    def _download(self, item_id: int) -> bytes:
+    def _within_the_limit(self, item_id: int) -> bytes:
+        """What `_download` gives or raises, or `_Failed` once `WHOLE` seconds are over or LeafPeek ends.
+
+        Each download has a thread of its own. Whatever it does with a connection ends by itself at the limit, since no wait is longer than
+        what is left (`_opener`). Looking up the site's name cannot be ended: the system does it, and says when it is done. A thread that
+        hangs there is left alone. It starts no connection afterwards, and does not keep the program from ending."""
+        until = self._clock.now() + WHOLE
+        came: list[bytes | BaseException] = []
+
+        def run() -> None:
+            try:
+                got: bytes | BaseException = self._download(item_id, until)
+            except BaseException as error:  # raised again below, in the thread that waits
+                got = error
+            with self._changed:
+                came.append(got)
+                self._changed.notify_all()
+
+        threading.Thread(target=run, name="item icon, one download", daemon=True).start()
+        with self._changed:
+            while True:
+                left = self._left(until, WHOLE)  # first, so that what comes too late is not used
+                if came:
+                    break
+                self._clock.wait(self._changed, left)
+        got = came.pop()
+        if isinstance(got, BaseException):
+            raise got
+        return got
+
+    def _left(self, until: float, most: float) -> float:
+        """The seconds that a download which ends at `until` may wait now, `most` at most. `_Failed` when there are none."""
+        left = until - self._clock.now()
+        if left <= 0 or self._closed:
+            raise _Failed("the download took too long")
+        return min(left, most)
+
+    def _download(self, item_id: int, until: float) -> bytes:
         """The file at the item's address, which may be anything. Raises `_Missing`, `_Failed` or `BadPicture`."""
         import http.client
+        import ssl
         import urllib.error
 
-        began = self._clock.now()
         try:
-            with _opener().open(self._request(item_id), timeout=ANSWER) as response:
+            with _opener(lambda: self._left(until, ANSWER)).open(self._request(item_id)) as response:
                 if response.status != 200:
                     raise _Failed(f"the answer was {response.status}")
                 if response.length is not None and response.length > MOST:
@@ -392,8 +442,6 @@ class ItemIcons:
                     data += part
                     if len(data) > MOST:
                         raise BadPicture("the file is too large")
-                    self._in_time(began)
-                self._in_time(began)
                 if response.length:
                     raise _Failed("the connection ended early")
                 return data
@@ -403,15 +451,16 @@ class ItemIcons:
                 raise _Missing from None
             raise _Failed(f"the answer was {error.code}") from None
         except urllib.error.URLError as error:
-            raise _Failed("no answer in time" if isinstance(error.reason, TimeoutError) else f"{error.reason}") from None
+            why = error.reason  # its text may be a proxy's, of any length
+            if isinstance(why, TimeoutError):
+                raise _Failed("no answer in time") from None
+            if isinstance(why, ssl.SSLCertVerificationError):
+                raise _Failed(f"the site's certificate is not accepted: {why.verify_message}") from None  # OpenSSL's own words
+            raise _Failed(type(why if isinstance(why, Exception) else error).__name__) from None
         except TimeoutError:
             raise _Failed("no answer in time") from None
         except (OSError, http.client.HTTPException) as error:  # the text of the second may be the server's
             raise _Failed(type(error).__name__) from None
-
-    def _in_time(self, began: float) -> None:
-        if self._clock.now() - began > WHOLE:
-            raise _Failed("the picture took too long")
 
     def _request(self, item_id: int) -> Any:
         import urllib.request
@@ -419,10 +468,68 @@ class ItemIcons:
         return urllib.request.Request(self._address.format(item_id), headers=HEADERS)
 
 
-def _opener() -> Any:
+def _opener(left: Callable[[], float]) -> Any:
     """What asks: with certificates checked and the system's proxy used, as Python does by itself, and no redirect followed. Made for
-    each download, so that a changed proxy is seen."""
+    each download, so that a changed proxy is seen.
+
+    `left` gives the seconds that the download may wait now, or raises. It is asked before every wait for the other side: a connection to each
+    address of the name, a proxy's answer, the certificate exchange, and each part of the head and the picture. A socket's own time limit
+    begins again with every part that arrives, so it alone would let a slow server go on without end."""
+    import http.client
+    import socket
+    import ssl
     import urllib.request
+
+    class Limited:
+        def recv_into(self, *given: Any, **named: Any) -> int:
+            self.settimeout(left())  # type: ignore[attr-defined]
+            return super().recv_into(*given, **named)  # type: ignore[misc]
+
+        def sendall(self, *given: Any, **named: Any) -> None:
+            self.settimeout(left())  # type: ignore[attr-defined]
+            super().sendall(*given, **named)  # type: ignore[misc]
+
+    class Plain(Limited, socket.socket):
+        def gettimeout(self) -> float:
+            return left()  # what `ssl` gives the whole certificate exchange
+
+    class Secure(Limited, ssl.SSLSocket):
+        pass
+
+    def connected(address: tuple[str, int], *_: Any) -> Plain:
+        """As `socket.create_connection`, which would wait as long for each address of a name."""
+        failed = OSError("the name has no address")
+        for family, kind, protocol, _, where in socket.getaddrinfo(*address, 0, socket.SOCK_STREAM):
+            made = Plain(family, kind, protocol)
+            try:
+                made.settimeout(left())
+                made.connect(where)
+                return made
+            except OSError as error:
+                made.close()
+                failed = error
+            except BaseException:
+                made.close()
+                raise
+        raise failed
+
+    def limited(kind: type[http.client.HTTPConnection]) -> Callable[..., http.client.HTTPConnection]:
+        def make(*given: Any, **named: Any) -> http.client.HTTPConnection:
+            connection = kind(*given, **named)
+            connection._create_connection = connected  # type: ignore[attr-defined]  # kept by Python for its own tests to replace
+            return connection
+        return make
+
+    context = ssl.create_default_context()
+    context.sslsocket_class = Secure
+
+    class Http(urllib.request.HTTPHandler):
+        def http_open(self, request: Any) -> Any:
+            return self.do_open(limited(http.client.HTTPConnection), request)
+
+    class Https(urllib.request.HTTPSHandler):
+        def https_open(self, request: Any) -> Any:
+            return self.do_open(limited(http.client.HTTPSConnection), request, context=context)
 
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def _refuse(self, *_: Any) -> None:
@@ -430,4 +537,4 @@ def _opener() -> Any:
 
         http_error_301 = http_error_302 = http_error_303 = http_error_307 = http_error_308 = _refuse
 
-    return urllib.request.build_opener(NoRedirect)
+    return urllib.request.build_opener(NoRedirect, Http, Https(context=context))
