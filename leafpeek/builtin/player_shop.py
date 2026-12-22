@@ -19,7 +19,9 @@ the seller's name (white, centred, on a blue that darkens down the line) are rea
 background, or ink at the end of their box (and, for the centred name, its start; for the title, anywhere in its last
 `TITLE_END` columns, as its white goes on past the part read), leaves them unread (None). A cover of exactly the background's
 colour cannot be seen that way, so each must also begin where the game puts it: the title's first letter at `TITLE_PEN`, the
-seller's name centred as the game centres it (see `SELLER`). A seller's name with a space is not read either: a cover of the
+seller's name centred as the game centres it (see `SELLER`), and a row's two lines at `ROW_PEN`, whether or not something covers
+them further on: "690 for 49 mesos" with its first digit hidden is a whole line too, "90 for 49 mesos". Nothing shows that the
+end of a row's name is hidden. A seller's name with a space is not read either: a cover of the
 box's blue over the middle of a name is read as spaces. Sellers refused only by these two checks, and sellers whose ink matches
 no single text in the names font, are counted in the log, apart. A capital I looks like a lowercase l; a seller's name where
 `with_capital_i` cannot choose (a capital followed only by l's, such as "Vl") is kept as the font reads it, with l. A row's
@@ -100,6 +102,10 @@ TITLE_END = 8
 # 20), its first letter keeping one empty column on its left, so that letter's space begins at line column 2. A title that
 # begins anywhere else has had its beginning covered, perhaps by something white, which cannot be told from the title's white.
 TITLE_PEN = 2
+# The same column for a row's name line and price line. All 1,881 names and 1,856 price lines read in 495 of Chrome's pictures from Windows,
+# and all 8,327 and 8,314 in the Mac's recordings, begin there, for sale and sold alike. A line that begins elsewhere has had its beginning
+# covered by something of the row's own colour (in a browser's pictures, of nearly that colour), which cannot be seen, and is not read.
+ROW_PEN = 4
 SELLER = (137, 13, 85)  # its top, left and width: white text, centred, on dark blue (the box inside its white edge)
 # The game centres the seller's name by its advance in the font (each letter's empty columns on the left, its ink and its empty
 # columns on the right, summed): the first letter's space begins at (85 - advance) // 2. All five sellers seen fit exactly
@@ -393,7 +399,8 @@ def _row_line(area: np.ndarray, ink_colour: tuple[int, int, int], background: tu
     """A row's name line (or, with `price`, its price line): as `_line` when nothing covers it, "" included. With a cover (a
     pixel of neither colour), the text before the cover when that text shows it is complete: a whole price; a name ending in
     "..."; or a name followed by more than `TEXT_GAP` empty columns. Otherwise None, never "": a covered empty row is not the
-    end of the list. A name's capital I's are put back by the table of items (`_decided`)."""
+    end of the list. Covered or not, a line whose text does not begin at `ROW_PEN` is None. A name's capital I's are put back by
+    the table of items (`_decided`)."""
     found = _row_text(area, ink_colour, background, price)
     return found if not found else _decided(found, price)
 
@@ -412,7 +419,7 @@ def _row_text(area: np.ndarray, ink_colour: tuple[int, int, int], background: tu
     ink, plain = (area == ink_colour).all(axis=-1), (area == background).all(axis=-1)
     other = ~(ink | plain)
     if not other.any():
-        return _only(ink, plain, as_read=True)
+        return _only(ink, plain, start=ROW_PEN, as_read=True)
     edge = int(np.argmax(other.any(axis=0)))  # the cover's first column
     if edge == 0 or not ink[:, edge - 1].any():
         return _complete(ink, edge, price)
@@ -431,13 +438,13 @@ def _row_text(area: np.ndarray, ink_colour: tuple[int, int, int], background: tu
 
 def _complete(ink: np.ndarray, edge: int, price: bool) -> str | None:
     """The text of the ink before column `edge`, as the font reads it (every capital I as l), when it shows that it is complete:
-    a whole price; a name ending in "..."; or a name followed by more than `TEXT_GAP` empty columns before `edge`. Otherwise
-    None, never "" (no ink there)."""
+    a whole price; a name ending in "..."; or a name followed by more than `TEXT_GAP` empty columns before `edge`; and when it
+    begins at `ROW_PEN`. Otherwise None, never "" (no ink there)."""
     before = ink[:, :edge]
     if not before.any():
         return None
     found = _text(before)
-    if found is None:
+    if found is None or found[1] != ROW_PEN:
         return None
     text = found[0]
     if price:

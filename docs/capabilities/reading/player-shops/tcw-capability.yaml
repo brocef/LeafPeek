@@ -59,7 +59,11 @@ Gaps: 'Only the six visible rows: the scroll bar tells whether the list''s first
   measured in a Windows picture. Of the signs outside the Mac''s letters, Windows reads
   ~ $ ] ^ and }; a title with another one, such as [ or ?, is left unread. A cover over a row''s end whose left part is exactly
   the row''s background colour cannot be seen; it could leave a name shorter than the
-  item''s, which is still read only when an item has that name. A cover is taken to
+  item''s, which is still read only when an item has that name: with its last word hidden, "Blue Moon Pants"
+  reads as "Blue Moon". 487 of the table''s 5,250 names could give another item so (measured 2026-12-22). A cover of
+  the row''s own colour, or in a browser''s pictures of nearly it, over the beginning of a row''s name or price leaves the
+  row unread, as both must begin where the game puts them. Over the left side of an 8 in a price such a cover can still make a 3 of it
+  (1 of 345,600 made strips did). A cover is taken to
   have at most one column of its own in the ink''s colour left of its other colours
   (the pointer''s hand and an item''s description, as measured). Ink right against
   a cover is first taken as that column and, only when the line then cannot be read,
