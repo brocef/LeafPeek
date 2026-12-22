@@ -2069,6 +2069,8 @@ recorded and the market value, both for one item; the own last price is on a sec
 not fit the 273 interface pixels right of the scroll bar, and three prices in a row are easy to mix up. Two lines are used while they fit the
 row's 36 pixels, up to text size 1.32. Above that there is one line, on which each text takes its longest words that fit; the percent never gives way.
 
+- **The recorded price** is shown as soon as it is read. It can be one that is never stored: in the own shop until two pictures agree, and in
+  another player's shop when a row comes into view while the seller's name is covered and the shop then closes.
 - **Not known:** the row says `market ?`. Equipment always does, with its recorded price and no percent, since a row does not show its stats.
 - **Prices** are in full below 100,000, like the price in the row, and in three figures from there (`prices.brief`), as UI parts write them.
 - **Widths** are counted from the letters (`main.wide`), since a plugin cannot measure: 0.73 of the text size a letter plus 1.1 for a percent, 0.62

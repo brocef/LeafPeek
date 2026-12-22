@@ -248,7 +248,7 @@ Counts EXP, mesos and items in sessions you start, pause and end.
 
 Records what player shops sell and for how much. Beside a row of another player's shop it shows how far the price is from
 the market's, green for a good deal and red for a bad one, once it has recorded that item's price in other players' shops.
-After it stand the price it recorded and the item's market value, both for one item: `1,050, market 1,190`, or `market ?` while it knows too few prices.
+After it stand the price it read in the row and the item's market value, both for one item: `1,050, market 1,190`, or `market ?` while it knows too few prices.
 The setting `show_values` turns these two off. On a line below stands the last price you listed that item for in your own shop, and how long ago; `show_own_prices` turns this off.
 Equipment, whose price depends on its stats, and a name that different items share, such as Leaf, get only the recorded price and `market ?`.
 

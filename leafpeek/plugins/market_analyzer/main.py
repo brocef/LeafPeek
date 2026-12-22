@@ -1,5 +1,5 @@
 """Market Analyzer: records what player-run shops offer and sell, and at what price; shows on the game, beside each row of
-another player's shop, how far its price is from the market price, green for good deals and red for bad ones, with the price recorded
+another player's shop, how far its price is from the market price, green for good deals and red for bad ones, with the price read there
 and the market value; and on its web page the shop open now, and each item's usual price, history and current listings.
 
 It reads `player_shop` (the player-shop reader's value; see the work item's spec for its form), `map`, `channel` and
@@ -63,7 +63,7 @@ GOOD_FULL, BAD_FULL = "#008a00", "#d00000"  # 4.5:1 and 5.7:1 against white
 WHITE = "#ffffff"  # the labels' backing: the shop window's chat box is this white
 OWN_TEXT, OWN_BACKING = look.colour("canopy").hex, look.colour("lantern").hex  # the last own price: the look's dark text on its colour for the player's own
 CHAT = 35  # interface pixels from a row's right edge to the chat box beside the list's scroll bar
-LETTER, LINE = 0.6, 1.2  # a monospaced font's letter width and line height, for its size: for the verdict's lines
+LETTER, LINE = 0.6, 1.2  # a monospaced font's letter width and line height, for its size: for the verdict's lines, and LETTER for placing one line beside a row
 TALL = 15 / 11  # the height of a label's box beside a row, for its size: the look's chip line (docs/look.md)
 GAP = 0.6  # between two labels beside a row, for their size
 BLACK, LINE_GREY = "#000000", "#606060"  # the verdict's lines on the white backing; grey for a line with no figure

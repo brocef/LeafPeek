@@ -4,7 +4,7 @@ Line numbers are of commit fb31068f. `MA` stands for `leafpeek/plugins/market_an
 
 Words used here:
 
-- **Recorded value:** the asking price LeafPeek read from the row and adds to its database (the owner's meaning, 2026-12-21), for one item.
+- **Recorded value:** the asking price LeafPeek read from the row and adds to its database (the owner's meaning, 2026-12-21), for one item. It is shown as soon as it is read, and in a few cases never stored (see "Risks").
 - **Market value:** the price the deal percent is measured against today (`prices.usual`, `MA/prices.py:54`), for one item.
 - **Deal percent:** how far the first is from the second.
 
@@ -115,7 +115,7 @@ Where there is no market value, the own price goes before `1,050, market ?`, whi
 
 **The seller is not read:** then nothing is recorded, so no values are shown. After 2 seconds the labels go, as today (`MA/main.py:315`), and the page says why.
 
-A row that has just come into view is shown at once and written within 10 seconds, or when the shop closes (`WRITE_EVERY`, `MA/visits.py:31`).
+A row that has just come into view is shown at once. It is usually written within 10 seconds, or when the shop closes (`WRITE_EVERY`, `MA/visits.py:31`); "Risks" has the cases where it is not.
 
 ### 3. How prices are written
 
@@ -228,7 +228,9 @@ Chosen here because the owner has not said. The first three matter most.
 - **Clutter for little** while few items have a market value, and beside equipment, which never has one yet (assumptions 1 and 2).
 - **A description that is open but not read** has no known place, so values can lie on it until the mouse moves.
 - **Widths on Windows** were not measured here. An earlier item found its text 10 to 20% narrower than the Mac's, so the rule should hold.
-- **Rows read wrongly** show their wrong price as recorded, which is true: that is what the database holds.
+- **Rows read wrongly** show their wrong price as recorded. Usually the database holds that price too, but not always, since a price is shown as soon as it is read. It can be shown and never stored:
+  - in the player's own shop, until two pictures in a row read the row alike;
+  - in another player's shop, when a row comes into view while the seller's name is covered, and the shop closes before the name is read again.
 - **Not tried on the running game.**
 
 ## For the QA plan
