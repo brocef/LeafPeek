@@ -1,0 +1,7 @@
+tcw-version: 4.4.2
+name: Control LeafPeek from its web page
+Status: Supported
+Subject:
+- leafpeek.taxonomy/web-app
+- leafpeek.taxonomy/host
+- leafpeek.taxonomy/host/log

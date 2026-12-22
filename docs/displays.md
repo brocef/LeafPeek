@@ -34,7 +34,7 @@ host.stop()                                      # plugins have 2 seconds to sav
 ## The view and the messages
 
 `view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `notices`, `notice`,
-`settings` (the core's settings and their values, such as `text_size`), `reading`, `values`, `declarations`, `unsaved`, and `plugins`. Each of
+`settings` (the core's settings and their values, such as `text_size`), `reading`, `values`, `declarations`, `unsaved`, and `plugins`. LeafPeek's own page server adds `controls` ("LeafPeek's own controls", below). Each of
 these has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`,
 its `started` and `shown` settings, `settings`, `own_page`, and what the plugin sent: `shapes`, `panel` and `data`
 (docs/plugins.md).
@@ -180,6 +180,70 @@ already serves at 127.0.0.1 or, with `--network`, at the computer's home-network
 `browser-app` both use 8770 unless told otherwise, so to run both on one computer, give one of them `--port`. In a program of your
 own, `web_page.serve` and `web_page.listen` raise `OSError` for such a port.
 
+### LeafPeek's own controls
+
+The page of `leafpeek run` and `leafpeek browser-app` can also ask the program itself for things: its **Controls** page captures the
+game's picture, opens the captures and LeafPeek's log, links to the issues page and shuts LeafPeek down, and each form under Settings
+opens that owner's settings file and log.
+
+**They belong to the program, not to the host.** `Host.send()` and `leafpeek host-process` refuse these messages, and `Host.view()` has
+no `controls`. A page whose view has none shows none of this. So a server, `examples/web_page.py` and your own program have them only
+when they ask for them:
+
+```python
+from leafpeek.host import web_page
+from leafpeek.host.own_controls import OwnControls
+from leafpeek.host.targets import LocalTargets
+
+controls = OwnControls("my_program.py")              # the command the page names when it says how to start again
+controls.attach(host, LocalTargets(host))            # and your `Clips`, to offer Capture
+server = web_page.serve(host, controls=controls)
+while not controls.stopping:
+    controls.step()                                  # does what was asked, on this thread
+    time.sleep(0.1)
+controls.stop()                                      # before the host stops: nothing more is taken
+host.stop()
+server.shutdown()                                    # last, so that until then the page can say that it is shutting down
+```
+
+**The messages** go to `/send`. Each has exactly these keys, and never a path:
+
+| Message | Does |
+|---|---|
+| `{"type": "control", "do": "capture", "delay": 5}` | saves the newest picture after 0 to 30 whole seconds |
+| `{"type": "control", "do": "cancel_capture"}` | ends that wait |
+| `{"type": "control", "do": "open", "what": "logs", "owner": "core"}` | opens a place on this computer: `logs` or `configure` of `core` or a plugin, or `screenshots` of `core` |
+| `{"type": "control", "do": "shut_down"}` | shuts LeafPeek down |
+
+`204` means that it was asked, not that it is done: the program does it a moment later, and the view says what came of it. A refusal is
+`400` with its reason:
+
+| Reason | When |
+|---|---|
+| "Only a page on the computer that runs LeafPeek can do this." | the connection comes from another computer, whatever its headers say |
+| "This LeafPeek cannot do that." | the program does not offer it, as `browser-app` offers no Capture |
+| "A capture is already under way." / "No capture is waiting." | one is counted down or written / there is none to cancel |
+| "There is no plugin 'x'." | `owner` is not one of the host's |
+| "Not a message LeafPeek understands." | any other key, name or number |
+| "LeafPeek is shutting down." | every message of any type once it is ending, since the host would not handle it |
+
+**The view's `controls`**:
+
+| Key | Holds |
+|---|---|
+| `here` | whether the page is on the computer that runs LeafPeek |
+| `can` | what is offered: `capture`, `screenshots`, `configure`, `logs`, `shut_down`; nothing elsewhere |
+| `started_with`, `version`, `report` | the command LeafPeek was started with, its version, and the issues page's address |
+| `captures_in` | the captures' folder, or null |
+| `capture` | null, `{"state": "counting", "left": 4}`, or `{"state": "saving", "text": …}`, also with `saved` or `failed`; the overlay's own captures too |
+| `told` | why a place could not be opened, as `{"text", "tone"}`, each for 10 seconds |
+| `stopping` | whether LeafPeek is ending, whoever asked |
+
+A page on another computer is given no path and none of `can`, `capture` and `told`.
+
+**Never forward the page's connections on the computer that runs LeafPeek** (a proxy or a tunnel there, for example to give the page an
+HTTPS address): every computer that used it would count as this one.
+
 ## A host in a process of its own
 
 A program that is not written in Python, such as the LeafPeek server, can run each player's host as a process of its own:
@@ -291,7 +355,8 @@ address too: the share refuses a reader that names it by a name (403).
 **What they can do.** A computer named to the share can only read its pictures, as a reader does: the share's page stays
 at http://127.0.0.1:8772/ on the game's computer, and only that computer can open it or send it pictures. A computer named
 to `browser-app` gets the whole plugins' page: it can turn plugins on or off and change their settings, and it sees the
-character's name, job, level, EXP, HP and MP. There is **no password**: anyone using a named computer can do this, and so can a device that takes a named computer's address on the
+character's name, job, level, EXP, HP and MP. It cannot shut LeafPeek down or open its files: its Controls page only links to the
+issues page and says where the rest is. There is **no password**: anyone using a named computer can do this, and so can a device that takes a named computer's address on the
 network. Each command prints who it lets in.
 
 **Finding a computer's address.** On a Mac: System Settings, Wi-Fi (or Network), Details beside the connected network,

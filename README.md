@@ -212,13 +212,16 @@ With the game open:
 
 ```sh
 leafpeek doctor     # checks permission, finds the game's window, checks its interface size, takes one picture
-leafpeek run        # reads the game and starts the plugins, shown at http://127.0.0.1:8770; Ctrl+C stops it
+leafpeek run        # reads the game and starts the plugins, shown at http://127.0.0.1:8770; Ctrl+C, or Shut down there, stops it
 ```
 
 `leafpeek run` shows the plugins on a web page on this computer and prints its address; nothing is drawn on the game. The
 page has a sidebar with each plugin and whether it is on, off or has a problem; an Overview with your character's name, job,
 level, EXP, HP and MP, a card for each plugin and what LeafPeek is reading; a page for each plugin; and Settings, where the core's and each plugin's settings can be changed.
-Each plugin can be turned on and off there, and its buttons work. `--port` picks another port. LeafPeek does not start on a port that another program, or another LeafPeek, already serves; it says so in one line.
+Each plugin can be turned on and off there, and its buttons work.
+
+Its **Controls** page saves the picture of the game (**Capture**, at once or after a wait), opens the captures' folder and LeafPeek's
+log, links to the issues page, and shuts LeafPeek down. Each settings file and log can be opened under Settings. `--port` picks another port. LeafPeek does not start on a port that another program, or another LeafPeek, already serves; it says so in one line.
 
 `leafpeek run --overlay` also draws the plugins on top of the game, with **Settings** and **Hide** buttons at its top. The
 settings window starts, stops, shows and hides each plugin, saves the picture on screen (**Capture**) and shuts LeafPeek down
@@ -229,7 +232,7 @@ settings window starts, stops, shows and hides each plugin, saves the picture on
 - The game is pictured even when other windows cover it.
 - With `--overlay`, the overlay works in a window or borderless full screen, not exclusive full screen, and never takes the
   keyboard.
-- Stop LeafPeek with Ctrl+C or Ctrl+Break in its console.
+- Stop LeafPeek with Shut down on the page's Controls, or with Ctrl+C or Ctrl+Break in its console.
 - With `--overlay`, the mouse wheel does not scroll the settings window; it goes to the game.
 
 ## Plugins
@@ -286,7 +289,7 @@ keeps the names and shop titles of the players whose shops you open, with no lim
 
 | Command | |
 |---|---|
-| `leafpeek run` | Reads the game, starts the plugins and shows them on a web page. `--overlay` also draws on the game; `--port` picks the page's port; `--record` records everything. `--page`, once needed for the page, is still accepted and changes nothing. |
+| `leafpeek run` | Reads the game, starts the plugins and shows them on a web page, where it can also be shut down. `--overlay` also draws on the game; `--port` picks the page's port; `--record` records everything. `--page`, once needed for the page, is still accepted and changes nothing. |
 | `leafpeek doctor` | Checks that LeafPeek can see the game. |
 | `leafpeek browser-check` | Shows what LeafPeek reads from a browser's screen sharing ([docs/displays.md](docs/displays.md)). |
 | `leafpeek check-rules FOLDER` | Scans Python files for what the rules forbid. |

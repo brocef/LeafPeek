@@ -2147,7 +2147,26 @@ it runs:
   `2026-12-15-the-new-settings-window-switches-per-plugin-and-on-off-and-number-settings-changed-in-the-window`);
 - the same for **extensions** (section 12.6; **planned, not built**, milestone 3).
 
-`leafpeek run` stops gracefully, as with the Shut down button of its settings window (which is there only with `--overlay`), when Ctrl+C is pressed in its console or another program asks
+**LeafPeek's own controls on the page** (decided 2026-12-21; `leafpeek/host/own_controls.py`, `docs/displays.md`, "LeafPeek's own
+controls"). The page can capture, open the captures, logs and settings files, and shut LeafPeek down.
+
+- **They belong to the program, not to the host.** `leafpeek run` and `leafpeek browser-app` give them to the page's server. A host inside
+  another program, and so the hosted server, has none of them without doing anything.
+- **Only a connection from this computer may use them**, told from the address the system gives for the connection and never from a
+  header, besides the checks of `Host` and `Origin` that every message passes. Another computer at home could not start LeafPeek again,
+  and a folder would open where nobody looks.
+- **So nothing may forward the page's connections on this computer.** A program here that passes on connections from elsewhere, such as
+  a proxy that gives a home page HTTPS, would make every computer at home count as this one. Whoever builds one must first give these
+  controls another way to tell.
+- **A message never names a path**, and its owner is compared with the host's own plugins before anything is looked up.
+- **No secret in the page's address.** It would protect only against another person's account on the same computer, and the player would
+  have to open the printed address each time. Another program of the player's own can already do all of this without the page.
+- **Ending goes in one order in both programs**: from the moment it is asked every message is refused, then the host stops, and only
+  then does the page's server close. So no message is taken and lost, and every open page learns why LeafPeek ends.
+- **A capture from the page has a note of its own** ("saved with Capture on LeafPeek's web page"), and counts for `screenshots_kept` like
+  the overlay's.
+
+`leafpeek run` stops gracefully, as with Shut down on the page's Controls or in the settings window (which is there only with `--overlay`), when Ctrl+C is pressed in its console or another program asks
 it to stop: `SIGTERM` on a Mac, `CTRL_BREAK_EVENT` on Windows (`leafpeek.platform.stop_requests()`). The first request also
 puts back the system's default handling, so a second one ends it at once: a `leafpeek run` that hangs while stopping can still
 be ended from its console. Once stopped, requests are ignored. For every `leafpeek` command except `leafpeek host-process`, NumPy's
@@ -3156,3 +3175,7 @@ word or name. The orchestrator chose a value of its own, `equipment_numbers`, ov
 
 **The map name from a browser (2026-12-19)**: the full title's letters are stored as ink or not, with no shades. Learning their shades anew was not taken, since the
 Windows letters would need new pictures of every title. Letting a soft edge be either, and asking for enough certain ink, reads every title measured (section 6.5).
+
+**LeafPeek's own controls on the page, spec and plan review (2026-12-21)**: decided by the orchestrator from an independent review: a plugin's
+name from a page is checked before it is part of any path, since `../../../other` reached a file outside the data folder; both programs
+stop the host before the page's server; and every message is refused once LeafPeek is ending (section 12.5).

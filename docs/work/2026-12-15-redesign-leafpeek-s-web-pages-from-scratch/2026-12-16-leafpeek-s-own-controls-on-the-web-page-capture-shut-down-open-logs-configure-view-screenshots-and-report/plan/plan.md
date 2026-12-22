@@ -149,6 +149,8 @@ do not change.
 
 ### 9. All checks
 
+- In a worktree whose `node_modules` is links to the main tree's packages, `npm run check:next` cannot find Next.js, as Turbopack follows no
+  link out of its root. Run it in a copy of the tree with the packages copied in.
 - `tools/test.py`, `npm test`, `npm run check:next`, `leafpeek check-rules leafpeek/`, `tcw validate`.
 - `git diff main -- leafpeek/platform pyproject.toml package-lock.json` is empty (C23).
 

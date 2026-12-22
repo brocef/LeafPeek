@@ -107,8 +107,8 @@ Settings, one owner's form, first line:   [Open settings file] [Open log]
 After pressing Shut down LeafPeek, the card's button gives way to:
 
 ```
-Shut LeafPeek down? Reading and every plugin stop, on this page and on the game.
-You start it again with leafpeek run.
+Shut LeafPeek down?
+Reading and every plugin stop, and whatever LeafPeek draws on the game goes. You start it again with leafpeek run.
 These settings could not be saved, and are lost when LeafPeek stops: Text size (LeafPeek).
 [Shut down]  [Keep it running]
 ```
@@ -278,7 +278,8 @@ The link carries no details of the player, opens in a new tab, and does not tell
 - Shut down uses the ordinary button. Its confirmation says what it does in words.
 - Every control is a real button, link or field, reached by Tab in reading order, with the focus ring of the other pages.
 - The capture's state and refusals are read out by screen readers (`role="status"`). The countdown is not read out each second.
-- While the connection is lost or LeafPeek is stopping, every control but the report's link is disabled.
+- While the connection is lost or LeafPeek is stopping, every control that asks LeafPeek for something is disabled. The report's link,
+  and Keep it running, which only closes the question, are not. No countdown shows then, since nothing says that it goes on.
 - The sidebar's foot says "On another computer" when `here` is `false`; today it says "On this computer" there, which is wrong.
 
 ## Assumptions
