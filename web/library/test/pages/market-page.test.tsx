@@ -114,6 +114,5 @@ it("does not let an item opened under a row make the row's own table wider, so i
   fireEvent.click(rowOf(ITEMS, "Meat"));
   const parts = [...under(rowOf(ITEMS, "Meat"))!.querySelectorAll(":scope > td > .lp-part")];
   expect(parts.length).toBeGreaterThan(0);
-  const columns = parts.map((part) => [getComputedStyle(part).display, getComputedStyle(part).getPropertyValue("grid-template-columns")]);
-  expect(columns).toEqual(parts.map(() => ["grid", "minmax(0, 1fr)"]));
+  expect(parts.map((part) => getComputedStyle(part).getPropertyValue("contain"))).toEqual(parts.map(() => "inline-size"));
 });

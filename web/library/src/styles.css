@@ -111,9 +111,11 @@
 .lp-table-row.lp-clickable:hover, .lp-table-row.lp-open { background: var(--understory); }
 .lp-table-row[aria-disabled="true"] { cursor: default; opacity: var(--dimmed); }
 .lp-detail > td { background: var(--understory); padding: var(--s4) var(--s5); }
-/* What is under a row takes the table's width and never widens it: a wide table in it scrolls by itself. (With
- * `contain: inline-size` Chromium left the scroll bars out of the row's height after the window was made narrower.) */
-.lp-detail > td > .lp-part { display: grid; grid-template-columns: minmax(0, 1fr); }
+/* What is under a row takes the table's width and never widens it: a wide table in it scrolls by itself. When a window is made narrower
+ * with a row open, Chromium can leave such a table's scroll bar out of the row's height until the row is laid out again; hiding what
+ * overflows below keeps it from adding a second, upright bar. */
+.lp-detail > td > .lp-part { contain: inline-size; }
+.lp-detail .lp-table { overflow-y: hidden; }
 .lp-empty { color: var(--lichen); padding: var(--s4); }
 .lp-pager { display: flex; align-items: center; gap: var(--s4); justify-content: flex-end; }
 .lp-row-mark { margin-right: var(--s2); }
