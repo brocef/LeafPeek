@@ -1,7 +1,7 @@
 tcw-version: 4.3.0
 title: 'The Market Analyzer''s web page as UI parts: search, figures, history chart
   and listings'
-stage: implement
+stage: completed
 priority: medium
 effort: medium
 complexity: medium
