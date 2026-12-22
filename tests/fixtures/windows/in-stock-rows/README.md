@@ -26,3 +26,7 @@ none at thumb 124. Every row read its name and price; each in-stock row's count 
 "1" holds 20 pixels of the icon's light cyan, which is the pointer's lightest cream (`slots.hand_hides`). Since work item
 2026-12-21-player-shops-on-windows-in-stock-rows-of-auto-hp-and-auto-mp-potion-skill-are-not-read-at-2560-1440-though every row
 here reads.
+
+The same tests also pass the crops through the imitation of Chrome's pictures (`tests/chrome_like.py`), since no real picture from a
+browser shows these items yet (work item
+2026-12-21-player-shops-from-a-browser-read-a-count-whose-picture-has-the-pointer-s-lightest-cream-beside-it-as-the).
