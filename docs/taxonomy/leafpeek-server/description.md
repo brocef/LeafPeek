@@ -1,1 +1,0 @@
-The web application in server/ that a person runs for other players, who sign in to it with Discord: Next.js for the pages, a session program for the WebSockets, and Postgres (docs/design.md, 12.5). It is not the host, which serves one player.

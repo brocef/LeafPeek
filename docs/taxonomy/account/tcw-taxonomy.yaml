@@ -2,4 +2,4 @@ tcw-version: 4.4.2
 name: Account
 kind: Vocabulary
 relatesTo:
-- leafpeek.taxonomy/leafpeek-server
+- leafpeek.taxonomy/official-web-app

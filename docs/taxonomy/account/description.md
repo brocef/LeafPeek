@@ -1,1 +1,1 @@
-One player on one LeafPeek server, known by their Discord id: an id of the server's own, the player's name and the address of their picture at Discord. It has a session for each browser that is signed in.
+One player in one running copy of the official LeafPeek web app, known by their Discord id: an id of that copy's own, the player's name and the address of their picture at Discord. It has a session for each browser that is signed in.

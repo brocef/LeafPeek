@@ -1,5 +1,5 @@
 new:
-  - leafpeek.capabilities/server/sign-in
+  - leafpeek.capabilities/official-web-app/sign-in
   - leafpeek.capabilities/server/share-screen
   - leafpeek.capabilities/server/plugin-pages
   - leafpeek.capabilities/server/kept-between-visits
@@ -12,7 +12,7 @@ changed:
 removed: []
 taxonomy:
   new:
-    - leafpeek.taxonomy/leafpeek-server
+    - leafpeek.taxonomy/official-web-app
     - leafpeek.taxonomy/account
     - leafpeek.taxonomy/operator
     - leafpeek.taxonomy/host-process
