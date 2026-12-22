@@ -27,6 +27,7 @@ from leafpeek.host.settings import core_setting
 
 log = logging.getLogger("leafpeek")
 LONGEST = 2000  # letters in one line of a log; the rest is cut
+READ, TRACE = 4 * LONGEST, 20 * LONGEST  # letters read of a long message, and of a long traceback, to clean them (leafpeek.host.hide)
 RETRY = 60.0  # seconds between two tries at opening a log, or at beginning a new file, after one failed
 ELSEWHERE = "The logs are on the computer that runs LeafPeek's core."
 CORE = "core"  # the core's log, as `where` is asked for it (the same name as the core's settings)
@@ -80,13 +81,11 @@ class Lines(logging.Formatter):
         self.plain, self.hide = plain, hide
 
     def format(self, record: logging.LogRecord) -> str:
-        text = record.getMessage()
-        if self.hide is not None:  # before the cut, so that no half of a path is left
-            if getattr(record, "cut", False):  # its end may be half of a folder, and names are shorter, so the end could come into view
-                text = text[:-self.hide.longest or None]
-            text = self.hide(text, theirs=getattr(record, "theirs", False))
+        text, cut = record.getMessage(), False
+        if self.hide is not None:  # before the cut below, so that no half of a path is left
+            text, cut = self.hide.start(text, getattr(record, "theirs", False), READ, getattr(record, "cut", False))
         text = " ".join(text.splitlines())
-        if len(text) > LONGEST:
+        if cut or len(text) > LONGEST:
             text = text[:LONGEST] + " … (cut)"
         if not self.plain:
             text = f"{record.levelname} {self._part(record)}: {text}"
@@ -105,7 +104,7 @@ class Lines(logging.Formatter):
         """The traceback, cleaned. It is never kept in the record: Python's formatters reuse what is there, and standard error's must be whole."""
         trace = record.exc_text or (self.formatException(record.exc_info) if record.exc_info else "")
         stack = self.formatStack(record.stack_info) if record.stack_info else ""
-        return "".join("\n" + self.hide(part) for part in (trace, stack) if part)
+        return "".join("\n" + self.hide(part, longest=TRACE) for part in (trace, stack) if part)
 
     @staticmethod
     def _part(record: logging.LogRecord) -> str:

@@ -111,6 +111,57 @@ def test_ordinary_words_and_web_addresses_stay(text):
         assert hide(text) == text == hide(text, theirs=True)
 
 
+# What can stand right before a path though it ends in a letter or a point: a line break, tab or colour code, as itself or written out by a program that
+# quotes a text, and a way up (`..`).
+COLOURS = ["\x1b[35m", "\x1b[0m", "\x1b[m", "\x1b[1;38;2;255;255;255;48;2;100;100;100m", "\x1b[2K", "\x1b(B"]
+SIGNS = ["\n", "\t", "\r", "\r\n", "\n\n", "\0", "\x07", "\x0b", "\x85", "\xa0", "\u2028", "\u3000", "\ufeff", "\n\t", *COLOURS]
+QUOTED = {"as it is": str, "quoted": repr, "quoted twice": lambda text: repr(repr(text)), "ascii": ascii, "JSON": json.dumps, "JSON twice": lambda text: json.dumps(json.dumps(text)),
+          "bytes": lambda text: repr(text.encode()), "octal": lambda text: text.replace("\x1b", "\\033"), "shell": lambda text: text.replace("\x1b", "\\e"),
+          "in an address": lambda text: quote(text, safe="/"), "quoted in an address": lambda text: quote(repr(text), safe="")}
+
+
+@pytest.mark.parametrize("sign", SIGNS, ids=ascii)
+@pytest.mark.parametrize("way", QUOTED)
+def test_a_known_folder_is_found_after_an_escaped_line_break_or_a_colour_code(way, sign):
+    """Review round 1, point 2: `x\\n/data/17/a`, where the letter `n` stands before the path."""
+    for hide, folder in ((UNIX, "/data/accounts/17"), (UNIX, "/srv/my plugins"), (AT_HOME, "/Users/op"), (AT_HOME, "~/lp-secret/17"), (WINDOWS, "C:\\Users\\Jane Doe\\LP")):
+        text = QUOTED[way](f"x{sign}{folder}/a")
+        for found in (hide(text, theirs=True), hide(text)):
+            assert not re.search("accounts|plugins/|my.{1,3}plugins|Users|secret|Jane", found), (text, found)
+
+
+@pytest.mark.parametrize("sign", SIGNS, ids=ascii)
+@pytest.mark.parametrize("way", ["as it is", "quoted", "quoted twice", "ascii", "JSON", "JSON twice"])
+def test_another_path_is_shortened_there_and_ordinary_words_stay(way, sign):
+    found = UNIX(QUOTED[way](f"x{sign}/opt/secret/place/file"))
+    assert "secret" not in found and "place" not in found and ("…/file" in found or way == "JSON twice")  # there the end is not seen, and more is hidden
+    for word in ("HP/MP", "3 / 4", "https://a.b/c/d", "settings/core.yaml", "a/b/c/d"):
+        for before in ("", "x", "see "):
+            text = QUOTED[way](f"{before}{sign}{word}")
+            assert UNIX(text) == text == UNIX(text, theirs=True)
+
+
+@pytest.mark.parametrize("text, wanted", [("../../Users/op/x", "../..~/x"), ("a/../Users/op/lp-secret/17/x", "a/..<folder>/x"),
+                                          ("x/Users/op/y", "x/Users/op/y"), ("/srv/copy/Users/op/y", "/srv/copy/Users/op/y"), ("./Users/op/y", "./Users/op/y")])
+def test_a_known_folder_is_found_after_a_way_up_and_not_inside_a_longer_path(text, wanted):
+    assert AT_HOME(text, theirs=True) == wanted
+
+
+@pytest.mark.parametrize("text, wanted", [
+    ("dlopen(/opt/v/lib/python3.14/site-packages/numpy/_core/_m.cpython-314-darwin.so, 0x2)", "dlopen(<python>/numpy/_core/_m.cpython, 0x2)"),
+    ("/opt/v/lib/python3.14/site-packages/a/__pycache__/m.cpython-314.pyc", "<python>/a/__pycache__/m.cpython"),
+    ("/opt/v/lib/python3.14/site-packages/a/m.cpython-314-x86_64-linux-gnu.so", "<python>/a/m.cpython"),
+    ("/opt/v/lib/python3.14/site-packages/a/m.cp314-win_amd64.pyd", "<python>/a/m.cp"),
+    ("/opt/v/lib/python3.14/config-3.14-darwin/x", "<python>/lib/python/config/x"),
+    ("/srv/my plugins/p/__pycache__/main.cpython-314.pyc", "<plugins>/p/__pycache__/main.cpython"),
+    ("/data/accounts/17/python3.14/x", "<folder>/python/x"),
+])
+def test_python_s_version_and_the_system_go_from_the_names_of_files_in_known_folders(text, wanted):
+    """Review round 1, point 3: in every line, a plugin's own too."""
+    assert UNIX(text, theirs=True) == wanted == UNIX(text)
+    assert UNIX("I use python3.14 and cpython-314", theirs=True) == "I use python3.14 and cpython-314"
+
+
 def test_a_web_address_whose_computer_is_called_like_a_folder_stays():
     hide = Hide([("/data", "<folder>")])
     assert hide("https://data/x and /data/x") == "https://data/x and <folder>/x"
@@ -164,6 +215,48 @@ def test_a_line_that_was_cut_ends_without_half_a_folder():
     text = text[:8000 - 8000 % 20 + 12]
     record = logs.line(text, theirs=True, cut=True)
     assert "/data" not in logs.Lines(plain=True, hide=UNIX).format(record)
+
+
+# No text of any length is cleaned whole (review round 1, point 1). Below, folders stand at every place where a text can be cut.
+
+LONG_NAMES = Hide([("/srv/ops/日本語 🎮 \"x\"/17", "<folder>"), ("/srv/ops/plugs", "<plugins>")])
+
+
+@pytest.mark.parametrize("kind", ["theirs", "theirs, cut", "a message", "a traceback", "a text of the view"])
+@pytest.mark.parametrize("written", [str, ascii, lambda text: repr(repr(text.encode())), lambda text: quote(text, safe="")], ids=["plain", "ascii", "bytes twice", "address"])
+def test_a_long_text_is_cut_with_no_half_of_a_known_folder_left(kind, written):
+    folder = written("/srv/ops/日本語 🎮 \"x\"/17/x")
+    for sign in (" ", "\\n"):
+        piece = folder + sign
+        for before in range(0, len(piece), 1 if len(piece) < 60 else 7):
+            text = sign + "y" * before + sign + piece * (120_000 // len(piece))
+            if kind == "theirs, cut":
+                found = logs.Lines(plain=True, hide=LONG_NAMES).format(logs.line(text[:8000], theirs=True, cut=True))
+            elif kind == "theirs":
+                found = logs.Lines(plain=True, hide=LONG_NAMES).format(logs.line(text, theirs=True))
+            elif kind == "a message":
+                found = logs.Lines(hide=LONG_NAMES).format(logging.LogRecord("leafpeek", logging.INFO, "x.py", 1, text, None, None))
+            elif kind == "a traceback":
+                record = logging.LogRecord("leafpeek", logging.INFO, "x.py", 1, "", None, None)
+                record.exc_text = text
+                found = logs.Lines(hide=LONG_NAMES).format(record)
+            else:
+                found = LONG_NAMES(text)
+            assert not re.search("srv|ops|%E6|日|xe6|u65e5", found), (before, found[-300:])
+            assert "<folder>" in found and found.endswith(" … (cut)") and len(found) < 45_000
+
+
+def test_only_the_start_of_a_long_text_is_cleaned(monkeypatch):
+    """Counted, not timed: how much of a text each way of cleaning reads."""
+    read = []
+    once = Hide._shortened
+    monkeypatch.setattr(Hide, "_shortened", lambda self, text: read.append(len(text)) or once(self, text))
+    huge = "/a" * 1_000_000
+    record = logging.LogRecord("leafpeek", logging.ERROR, __file__, 1, "%s", (huge,), (ValueError, ValueError(huge), None))
+    logs.Lines(hide=UNIX).format(record)
+    UNIX(huge)
+    assert len(read) == 3 and max(read) <= 40_000
+    assert huge in logging.Formatter().format(record)  # standard error has all of it
 
 
 def test_a_folder_is_also_found_where_its_links_lead(tmp_path):
