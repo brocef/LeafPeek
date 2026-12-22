@@ -6,6 +6,8 @@ type Facts = {
   error?: unknown; // only its name and code are written
   migration?: number;
   reason?: Problem; // why a sign-in was refused
+  status?: number; // what a refused WebSocket was answered
+  port?: number; // where a program listens
 };
 
 // Postgres puts the failing row in an error's detail, and a message can quote an address, so an error's own text is never written.
@@ -17,8 +19,8 @@ function errorFacts(error: unknown): string {
 }
 
 export function log(what: string, facts: Facts = {}): void {
-  const migration = facts.migration === undefined ? "" : ` migration=${Number(facts.migration)}`;
+  const numbers = (["migration", "status", "port"] as const).map((name) => (facts[name] === undefined ? "" : ` ${name}=${Number(facts[name])}`)).join("");
   const reason = facts.reason === undefined ? "" : ` reason=${word(facts.reason)}`;
   const error = "error" in facts ? errorFacts(facts.error) : "";
-  process.stdout.write(`${new Date().toISOString()} ${what}${migration}${reason}${error}\n`);
+  process.stdout.write(`${new Date().toISOString()} ${what}${numbers}${reason}${error}\n`);
 }

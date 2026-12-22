@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import type pg from "pg";
-import { nextDatabase } from "./database.ts";
+import { ourDatabase } from "./database.ts";
 import { log } from "./log.ts";
 import type { Problem } from "./problems.ts";
 import { readSettings, type Settings } from "./settings.ts";
@@ -134,7 +134,7 @@ function make({ address, secret, discordId, discordSecret }: Settings, database:
 let made: ReturnType<typeof make> | undefined;
 
 /** The library with our settings, made on first use: `next build` loads every route and has no settings. */
-const library = () => made ??= make(readSettings(process.env), nextDatabase());
+const library = () => made ??= make(readSettings(process.env), ourDatabase());
 
 const OURS = new RegExp(`^ *(${PREFIX}\\.[\\w.-]+)=`);
 
@@ -277,7 +277,7 @@ export async function signOut(cookie: string | null, everywhere: boolean): Promi
   try {
     if (player === "away") return stillSignedIn;
     if (player !== "nobody") {
-      await nextDatabase().query(`delete from sign_in_sessions where ${everywhere ? "account_id" : "id"} = $1`, [everywhere ? player.account : player.session]);
+      await ourDatabase().query(`delete from sign_in_sessions where ${everywhere ? "account_id" : "id"} = $1`, [everywhere ? player.account : player.session]);
     }
   } catch (error) {
     log("a session could not be ended", { error });

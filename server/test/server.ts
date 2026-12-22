@@ -30,9 +30,9 @@ export class Server {
 
   visitor = () => new Visitor(this.address);
 
-  /** What the output holds and must not: a cookie, code, state, token, id or name, a setting's secret, the stack of an error. */
-  leaks(): string[] {
-    const { output } = this.next;
+  /** What an output, that of Next.js if no other is given, holds and must not: a cookie, code, state, token, id or name, a
+   * setting's secret, the stack of an error. */
+  leaks(output = this.next.output): string[] {
     const found = [...this.discord.secrets, ...Visitor.secrets].filter((secret) => output.includes(secret));
     if (holdsASecret(output)) found.push("a secret of the settings");
     return [...found, ...output.match(/.*(MARKER|outside address).*|^\s+at .*/gm) ?? []];
