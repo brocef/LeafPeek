@@ -16,6 +16,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 import leafpeek.plugins
+from leafpeek.engine.asking import Asking
 from leafpeek.engine.glyphs import CHOICES
 from leafpeek.engine.inputs import FrameInput
 from leafpeek.engine.loop import Engine
@@ -76,7 +77,7 @@ class Host:
                  settings_folder: str | Path | None = None, local: bool = False, first_values: Mapping[str, Any] | None = None,
                  log_file_kb: int | None = None, log_files_kept: int | None = None, development: Path | None = None, collector: Any = None,
                  font_set: str | None = None, learned: str | Path | None = None, hide_computer: bool = False,
-                 checking: bool = False, icons: ItemIcons | None = None) -> None:
+                 checking: bool = False, icons: ItemIcons | None = None, asking: Asking | None = None) -> None:
         """Everything it writes is in `folder`, and its settings in `folder / "settings"` unless `settings_folder` says otherwise.
         `plugins` are folders with more plugins. `browser` says that the pictures come through a browser's screen sharing.
         `local` says that it runs on the player's own computer (`leafpeek run`), so that settings marked `local` exist. `first_values`
@@ -90,7 +91,8 @@ class Host:
         (`leafpeek host-process`): the logs, the view's texts and the problems told to plugins do not say where things are on it, and
         `start` prints that on standard error instead (leafpeek.host.hide). `checking` reads the pictures and runs no plugin until
         `begin`, so that a player can first see whether the game is read well. `icons` fetches the items' icons that displays show and
-        keeps them; the host closes it in `stop`. Without it, names show alone and the setting `item_icons` does not exist."""
+        keeps them; the host closes it in `stop`. Without it, names show alone and the setting `item_icons` does not exist.
+        `asking` is the engine's (`Engine`): what a program that sends only what changed is asked for."""
         self.folder = Path(folder).expanduser().absolute()  # a plugin runs in a folder of its own
         self.settings_folder = Path(settings_folder).expanduser().absolute() if settings_folder is not None else self.folder / "settings"
         self.local = local
@@ -117,7 +119,7 @@ class Host:
         # the bold letters (`leafpeek description-font`).
         self.engine = Engine(frames=frames, helpers=BUILT_IN, learn=self.folder / "items", browser=browser,
                              font_set=chosen if font_set is None else font_set, keep_last_picture=collector is not None,
-                             keep_samples=self.folder / "samples" if collector is not None else None, learned=learned)
+                             keep_samples=self.folder / "samples" if collector is not None else None, learned=learned, asking=asking)
         read_from = getattr(collector, "read_from", None)
         if read_from is not None:
             read_from(self.engine)

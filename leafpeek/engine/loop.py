@@ -15,6 +15,7 @@ import numpy as np
 from leafpeek import extend
 from leafpeek.builtin import descriptions, gain_messages, inventory, minimap, player_shop, shop, status_bar
 from leafpeek.engine.analysis import ReadArea, analyse, panels_by_name
+from leafpeek.engine.asking import Asking
 from leafpeek.engine.glyphs import choose_set
 from leafpeek.engine.helping import Running
 from leafpeek.engine.inputs import FrameInput, LocalCapture, Observation
@@ -83,7 +84,7 @@ class Engine:
     def __init__(self, frames: FrameInput | None = None, extensions: Iterable[Extension] = (),
                  helpers: Iterable[str | type[Helper]] = (), learn: str | Path | None = None, browser: bool = False,
                  font_set: str = "auto", keep_last_picture: bool = False, keep_samples: str | Path | None = None,
-                 learned: str | Path | None = None) -> None:
+                 learned: str | Path | None = None, asking: Asking | None = None) -> None:
         """`learn` is a folder for the new items that are seen, which are then recognised. Without it, nothing is learned or written.
         `browser` says that the pictures come through a browser's screen sharing (`leafpeek.extend.from_browser`). `font_set` is the
         core's setting: `auto` reads with the letters of the computer the pictures come from, or forces `crossover` or `windows`.
@@ -91,7 +92,8 @@ class Engine:
         program. `keep_samples` is a folder for samples of the windows set's bold letters of names and stat values
         (`leafpeek.engine.samples`), kept in development mode only; without it, none are kept. `learned` is a folder of items that
         another program learned (its `learn`), used for a browser's pictures and only ever read; without it, only the pictures that
-        come with LeafPeek name items there. Never name one player's folder for another player."""
+        come with LeafPeek name items there. Never name one player's folder for another player. `asking` is told what was found in each
+        picture, for a program that is sent only what changed."""
         self._browser, self._font_set = browser, font_set
         self.state = StateView()
         self._frames = frames or LocalCapture()
@@ -124,6 +126,8 @@ class Engine:
         self._value_samples = ValueSamples(Path(keep_samples)) if keep_samples is not None else None
         self._samples_failed = False
         self._value_samples_failed = False
+        self._asking = asking
+        self._panel_of = {reader.name: reader.panel for extension in self._extensions for reader in extension.readers}
 
     def start(self) -> None:
         """Runs in the background and returns at once. Raises an error when something the input needs is missing."""
@@ -197,7 +201,8 @@ class Engine:
         else:
             self._letters = used
             unseen: set[str] = set()
-            readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, used, seen.parts, unseen)
+            lost: set[str] = set()
+            readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, used, seen.parts, unseen, lost)
             readings, new = self._learn(lambda learner: learner.complete(seen.pixels, readings_seen, areas)) or (readings_seen, [])
             readings = self._name(seen.pixels, readings, areas, used)
             self._keep_sample(seen.pixels, readings_seen, areas, used)
@@ -205,6 +210,8 @@ class Engine:
             if seen.parts is not None and seen.parts.places is not None:  # a panel that was not looked for is still where it was
                 unnamed = {reader.name for extension in self._extensions for reader in extension.readers if reader.panel not in seen.parts.places}
                 shown = {name: area for name, area in self.state._areas.items() if name in unnamed} | areas
+            if self._asking is not None:
+                self._asking.seen(seen.time, (seen.pixels.shape[1], seen.pixels.shape[0]), seen.parts, areas, self._panel_of, lost)
         events += self._explain(seen)
         with extend._reading_as(self._browser, used):  # a helper can ask for the letters of the picture too
             events += self._helpers.run(seen.time, events)
