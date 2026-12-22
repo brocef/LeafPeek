@@ -36,6 +36,7 @@ PANEL = Path(__file__).with_name("web") / "panel.html"
 CORE = bridge.CORE
 TOLD = 10.0  # seconds for which the view's notice shows a problem with the settings
 ADDED = declared.ADDED  # the two settings the core gives every plugin
+_BEGIN = object()  # among the messages, where `begin` was called; no display can send it
 LONGEST_TYPED = 200  # letters a display may pass on from an `input` part
 # What the view's `values` can hold, by the game state's own names.
 STATUS_BAR_VALUES = ("level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max", "character_name", "character_name_folded", "job")
@@ -69,7 +70,8 @@ class Host:
     def __init__(self, frames: FrameInput, folder: str | Path, plugins: Iterable[str | Path] = (), browser: bool = False, *,
                  settings_folder: str | Path | None = None, local: bool = False, first_values: Mapping[str, Any] | None = None,
                  log_file_kb: int | None = None, log_files_kept: int | None = None, development: Path | None = None, collector: Any = None,
-                 font_set: str | None = None, learned: str | Path | None = None, hide_computer: bool = False) -> None:
+                 font_set: str | None = None, learned: str | Path | None = None, hide_computer: bool = False,
+                 checking: bool = False) -> None:
         """Everything it writes is in `folder`, and its settings in `folder / "settings"` unless `settings_folder` says otherwise.
         `plugins` are folders with more plugins. `browser` says that the pictures come through a browser's screen sharing.
         `local` says that it runs on the player's own computer (`leafpeek run`), so that settings marked `local` exist. `first_values`
@@ -81,7 +83,8 @@ class Host:
         `learned` is a folder of items that the same player's `leafpeek run` learned, which name items in a browser's pictures too; it is
         only read (`Engine`). A program that runs hosts for several players must never name one player's folder for another. `hide_computer` is for a player who is not at this computer
         (`leafpeek host-process`): the logs, the view's texts and the problems told to plugins do not say where things are on it, and
-        `start` prints that on standard error instead (leafpeek.host.hide)."""
+        `start` prints that on standard error instead (leafpeek.host.hide). `checking` reads the pictures and runs no plugin until
+        `begin`, so that a player can first see whether the game is read well."""
         self.folder = Path(folder).expanduser().absolute()  # a plugin runs in a folder of its own
         self.settings_folder = Path(settings_folder).expanduser().absolute() if settings_folder is not None else self.folder / "settings"
         self.local = local
@@ -111,12 +114,13 @@ class Host:
             read_from(self.engine)
         self._collector = collector
         self._plugins = bridge.Plugins(manifests, self.folder / "plugin-data", self.engine.subscribe, lambda name: self._values[name],
-                                       logs=self.logs / "plugins", sizes=self.log_sizes, collector=collector, hide=self._hide)
+                                       logs=self.logs / "plugins", sizes=self.log_sizes, collector=collector, hide=self._hide, held=checking)
+        self._checking, self._begin_lock = checking, threading.Lock()
         self._by_name = {p.manifest.name: p for p in self._plugins.all}
         self._events = self.engine.subscribe(("problem", "capture_resumed", "game_window_found", "game_window_lost"))
         self._notice, self._scale = "", 1
         self._seen: tuple[Any, int] | None = None  # the game's picture's size and scale, as the log last said them
-        self._messages: queue.SimpleQueue[Mapping[str, Any]] = queue.SimpleQueue()
+        self._messages: queue.SimpleQueue[Any] = queue.SimpleQueue()
         self._changed, self._stopped = threading.Event(), threading.Event()
         self._thread = threading.Thread(target=self._run, name="leafpeek host", daemon=True)
         self._report(problems)
@@ -325,6 +329,16 @@ class Host:
         self._messages.put(dict(message))
         self._changed.set()
 
+    def begin(self) -> None:
+        """Ends the checking: the plugins saved as started are started, on the host's own thread, after everything sent before this. From
+        any thread. ValueError when the host is not checking, or no longer."""
+        with self._begin_lock:
+            if not self._checking:
+                raise ValueError("this host is not checking")
+            self._checking = False
+        self._messages.put(_BEGIN)
+        self._changed.set()
+
     def _check_setting(self, message: Mapping[str, Any]) -> None:
         owner, name = message.get("owner"), message.get("name")
         file = self._files.get(owner) if isinstance(owner, str) else None
@@ -381,7 +395,9 @@ class Host:
         while not self._messages.empty():
             message = self._messages.get()
             try:
-                if message["type"] == "click":
+                if message is _BEGIN:
+                    self._plugins.release()
+                elif message["type"] == "click":
                     self._by_name[message["plugin"]].click(message["id"])
                 elif message["type"] == "input":
                     self._by_name[message["plugin"]].input(message["id"], message["text"])
