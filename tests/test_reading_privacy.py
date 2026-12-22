@@ -50,6 +50,7 @@ VALUES = {
     "map": {Map: {"id": OWN, "name": OWN, "street": OWN, "region": OWN, "town": OWN},
             MapTitle: {"street": OWN, "name": OWN, "ids": OWN, "id": OWN}},
     "minimap_edge": OWN,
+    "minimap_bottom": OWN,
 }
 
 

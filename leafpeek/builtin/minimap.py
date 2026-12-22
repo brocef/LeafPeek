@@ -28,7 +28,7 @@ from leafpeek.engine.colours import Ink, brightness, in_inks
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES, columns, overlaid, per_set
 from leafpeek.engine.spacing import SPACES, Spacing, solve
-from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, from_browser
+from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, _frame, from_browser
 from leafpeek.tables import maps, straight
 
 REACH = 520  # columns left of the "WORLD" button that the area takes in: the longest title, "Street: Name", needs about 420
@@ -438,20 +438,81 @@ def read_title(area: np.ndarray, found: tuple[int, int] | None | bool = True) ->
 
 EDGE = 40  # the minimap ends this many columns right of the WORLD button's left
 
+# Where the minimap ends below (work item 2026-12-15-read-the-minimap-s-height-so-cards-start-below-its-map-picture): the open minimap's
+# frame lets nothing of the scene through. Its right border runs unbroken in two columns down to its lower right corner, which is always
+# the same 8 rows, one drawing for the full minimap and one for the compact one.
+BORDER = (38, 39)  # the border's columns, right of the button's left
+BORDER_TOP = 5  # the first row looked at, below the button's top
+BAR_BOTTOM = 15  # the minimized bar ends this many rows below the button's top
+CORNER_LEFT = 28  # the corner's first column, right of the button's left; its last is the border's
+IN_THE_CORNER = 3  # rows of the corner in which the border still runs straight
+N_FRAME = 16  # how far a browser's pixel may be off, in every channel (14 at most in the pictures measured)
+FRAME_COLOURS = {"e": (153, 119, 85), "w": (255, 255, 255), "b": (221, 204, 187), "c": (221, 221, 204), "d": (221, 204, 204),
+                 "a": (204, 187, 170), "g": (204, 204, 204), ".": (0, 0, 0)}  # "." lies outside the curve and is not compared
+CORNERS = {
+    "full": ("eeeeeeeeeeew", "bbbbbbbbbbew", "ccccccccdeew", "bbbbbbbbbeww", "aaaaaaaeeeww", "eeeeeeeewww.", "wwwwwwwwwww.", "wwwwwwwww..."),
+    "compact": ("eeeeeeeeeeew", "bbbbbbbbbbew", "ccccccccdeew", "bbbbbbbbbegw", "aaaaaaaeeeww", "eeeeeeeeggw.", "ggggggggwww.", "wwwwwwwww..."),
+}
+
+
+@cache
+def _corners() -> tuple[np.ndarray, dict[str, tuple[np.ndarray, np.ndarray]]]:
+    """The two border pixels of a row, and each corner's pixels with which of them are compared."""
+    def drawn(rows: Iterable[str]) -> np.ndarray:
+        return np.array([[FRAME_COLOURS[c] for c in row] for row in rows], np.int16)
+
+    return drawn(["ew"])[0], {name: (drawn(rows), np.array([[c != "." for c in row] for row in rows])) for name, rows in CORNERS.items()}
+
+
+def _bottom(pixels: np.ndarray, x: int, y: int, shown: str | None) -> int | None:
+    """The first row below the minimap whose button is at (x, y) in the picture, or None when it is not certain: something covers the
+    border or the corner, or the picture ends before them. It is never guessed from a part."""
+    if shown == "minimized":
+        return y + BAR_BOTTOM
+    if shown not in CORNERS or x + EDGE > pixels.shape[1]:
+        return None
+    border, corners = _corners()
+    corner, compared = corners[shown]
+    off = N_FRAME if from_browser() else 0
+    column = pixels[y + BORDER_TOP:, x + BORDER[0]:x + BORDER[1] + 1].astype(np.int16)
+    broken = (np.abs(column - border) > off).any(axis=(1, 2))
+    if not broken.any():
+        return None
+    top = y + BORDER_TOP + int(broken.argmax()) - IN_THE_CORNER
+    seen = pixels[max(0, top):top + len(corner), x + CORNER_LEFT:x + EDGE].astype(np.int16)
+    if seen.shape != corner.shape or (np.abs(seen - corner)[compared] > off).any():
+        return None
+    return top + len(corner)
+
 
 class MinimapReader(Reader):
-    """The map, and `minimap_edge`: where the minimap ends, the WORLD button's x plus 40, in pixels of the interface from the area's
-    left edge. The overlay keeps clear of the minimap up to there and puts its dock beside it. The map comes first: an area's
-    reason is taken from the first output listed that has no value."""
+    """The map, and where the minimap ends, in pixels of the interface from the area's left and top edges: `minimap_edge` on the right,
+    the WORLD button's x plus 40, and `minimap_bottom` below, from its frame (`_bottom`). The overlay keeps clear of the minimap up to
+    there, puts its dock beside it and its cards below it. The map comes first: an area's reason is taken from the first output listed
+    that has no value.
 
-    name, panel, area, produces = "minimap", "minimap", "top", ("map", "minimap_edge")
+    The frame reaches below the area, which stays as high as the title, since every display keeps clear of the areas it is given. So it
+    is looked for in the whole picture (`leafpeek.extend._frame`); without that, there is no lower edge."""
+
+    name, panel, area, produces = "minimap", "minimap", "top", ("map", "minimap_edge", "minimap_bottom")
 
     def read(self, area: np.ndarray) -> dict[str, Reading]:
         found = _button(area)
-        edge = Reading.none("not_open") if found is None else Reading.of(int(found[0]) + EDGE)
-        return {"map": read_title(area, found), "minimap_edge": edge}
+        if found is None:
+            return {"map": read_title(area, found), "minimap_edge": Reading.none("not_open"), "minimap_bottom": Reading.none("not_open")}
+        x, y = found
+        return {"map": read_title(area, found), "minimap_edge": Reading.of(int(x) + EDGE), "minimap_bottom": self._lower_edge(area, x, y)}
+
+    @staticmethod
+    def _lower_edge(area: np.ndarray, x: int, y: int) -> Reading:
+        frame = _frame()
+        at = None if frame is None else frame.place(area)
+        end = None if at is None else _bottom(frame.pixels, at[1] + x, at[0] + y, state(area, x, y))
+        # With no reason: with one, the area would count as not read although its map was, and the Debugger would draw it red.
+        return Reading() if end is None else Reading.of(int(end) - at[0])
 
 
-# The edge makes no events: plugins are not told of its changes, and only the host's view uses it.
+# The edges make no events: plugins find them in the state, but are not told when they change.
 EXTENSION = Extension("minimap", panels=[MinimapPanel()], readers=[MinimapReader()],
-                      values=[ValueDefinition("map"), ValueDefinition("minimap_edge", announced=False)])
+                      values=[ValueDefinition("map"), ValueDefinition("minimap_edge", announced=False),
+                              ValueDefinition("minimap_bottom", announced=False)])

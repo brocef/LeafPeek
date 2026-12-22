@@ -523,5 +523,5 @@ def test_the_minimap_s_edge_is_the_world_button_s_x_plus_40():
         assert found["minimap_edge"].value == x + 40 and found["map"].value is not None
     nothing = analyse(np.zeros((300, 900, 3), np.uint8), [minimap.EXTENSION])
     assert nothing["minimap_edge"].value is None and nothing["minimap_edge"].reason == "not_open" and nothing["map"].reason == "not_open"
-    assert minimap.MinimapReader.produces == ("map", "minimap_edge")  # the map first: an area's reason is the first output's
-    assert next(d for d in minimap.EXTENSION.values if d.name == "minimap_edge").announced is False
+    assert minimap.MinimapReader.produces == ("map", "minimap_edge", "minimap_bottom")  # the map first: an area's reason is the first output's
+    assert all(d.announced is False for d in minimap.EXTENSION.values if d.name != "map")
