@@ -31,6 +31,7 @@ prices it works from are kept for a minute at most, and until the store's next w
 from __future__ import annotations
 
 import math
+import sqlite3
 import time
 from collections.abc import Callable, Iterator, Mapping
 from typing import Any
@@ -43,7 +44,7 @@ from leafpeek.plugin import Area, Plugin, Row, State, Text
 from leafpeek.plugins.market_analyzer import prices, verdict
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
-from leafpeek.plugins.market_analyzer.visits import Visits, compare, own, row_of
+from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Visit, Visits, compare, own, row_of
 from leafpeek.tables import equipment
 
 GREEN = "#40ff80"
@@ -102,9 +103,15 @@ def _same(a: ShopRow, b: ShopRow) -> bool:
     return (a.name, a.price, a.per_bundle, a.count, a.sold) == (b.name, b.price, b.per_bundle, b.count, b.sold)
 
 
+def _shop_visits(count: int) -> str:
+    return f"{count} shop visit{'' if count == 1 else 's'}"
+
+
 class Analyzer:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self.clock, self.store, self.visits = clock, None, Visits()
+        self._waiting: list[tuple[Visit, bool]] = []  # visits still to write, oldest first, each with whether it has ended
+        self._refused: tuple[float, str] | None = None  # when the database last refused a write, and why, until it takes one
         self._taken: float | None = None  # when the shop last taken in was read, which is its picture's own time
         self.asked: str | None = None
         self._data: tuple[tuple[int, str | None], dict[str, Any]] | None = None  # built once per write or search
@@ -127,9 +134,33 @@ class Analyzer:
 
     def close(self) -> None:
         if self.store is not None:
-            if self.visits.open is not None:  # a shop still open is written as ended
-                self._write(self.visits.open, True)
-            self.store.close()
+            try:
+                self.store.hurry()
+                self._refused = None  # so that what waits is tried once more
+                self._write_all([(self.visits.open, True)] if self.visits.open is not None else [])  # a shop still open is written as ended
+            finally:
+                if self._waiting:
+                    print(f"{_shop_visits(len(self._waiting))} could not be kept")  # to the plugin's log
+                self.store.close()
+
+    def _write_all(self, visits: list[tuple[Visit, bool]]) -> None:
+        """Writes the visits, after those still waiting. When the database refuses one (it is locked or full, say), that one and all
+        after it wait, and none is tried for `WRITE_EVERY` seconds, since each try can take 5. They are written in order, because a
+        visit's sales are worked out from the same shop's visit before it. Any other error is the visit's own: it is dropped, or it
+        would hold up the rest for good."""
+        for visit, finished in visits:
+            self._waiting = [w for w in self._waiting if w[0] is not visit] + [(visit, finished)]
+        if self._refused is not None and abs(self.clock() - self._refused[0]) < WRITE_EVERY:
+            return
+        self._refused = None
+        while self._waiting:
+            visit, finished = self._waiting.pop(0)
+            try:
+                self._write(visit, finished)
+            except sqlite3.OperationalError as error:
+                self._waiting.insert(0, (visit, finished))
+                self._refused = (self.clock(), str(error))
+                raise  # shown on the panel for one drawing, and written to the log
 
     def _write(self, visit, finished: bool) -> None:
         sales, was = compare(self.store.previous(visit) if visit.compared else None, visit.rows)
@@ -151,8 +182,7 @@ class Analyzer:
             self._taken = shop.read_at
         context = {"server": _known(state, "server"), "channel": _known(state, "channel"), "map": _map(_known(state, "map")),
                    "character": _player(state)}
-        for visit, finished in self.visits.see(value, context, self.clock()):
-            self._write(visit, finished)
+        self._write_all(self.visits.see(value, context, self.clock()))
 
     def _caches(self) -> tuple[dict, dict, dict, dict]:
         """The kept usual prices, clean prices, verdicts and last own prices: begun again after a write to the store, or once `KEPT` seconds
@@ -207,6 +237,8 @@ class Analyzer:
         yield Row(f"Market Analyzer: {visits} shop visits, {listings} listings kept")
         if self.notice:
             yield Row(self.notice, colour=RED)
+        if self._refused is not None:
+            yield Row(f"{_shop_visits(len(self._waiting))} not saved yet ({self._refused[1]}); trying again every {WRITE_EVERY:g} seconds", colour=RED)
         if wrong:
             yield Row("good_deal_percent must be below bad_deal_percent; using -10 and 10", colour=RED)
         shop = state.values.get("player_shop")

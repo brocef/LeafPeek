@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import sqlite3
 from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -68,6 +70,18 @@ class NotRollbackMode(Exception):
 
 class NeedsRecovery(Exception):
     """The database has a journal left by an interrupted write, which only a connection that may write can roll back."""
+
+
+@contextmanager
+def _numbered_once_kept(visit: Visit) -> Iterator[None]:
+    """Around a transaction that may give a visit its number: when an error leaves it, the visit has the number it had before. The
+    database takes the visit back then, and gives the same number to the next shop."""
+    number = visit.number
+    try:
+        yield
+    except BaseException:
+        visit.number = number
+        raise
 
 
 HEADER = 100  # bytes: the database file's header, where bytes 18 and 19 say its journal mode (1 rollback, 2 WAL)
@@ -192,12 +206,17 @@ class Store:
     def close(self) -> None:
         self._db.close()
 
+    def hurry(self) -> None:
+        """For the last writes before the plugin ends: another program's lock is waited for 1 second, not Python's usual 5, since
+        the host gives a plugin 2 seconds to end."""
+        self._db.execute("pragma busy_timeout = 1000")
+
     def write(self, visit: Visit, finished: bool, sales: list[Sale], was: dict[tuple[str, float], float]) -> None:
         """Writes a visit with its listings and sales, replacing what was written of it before. A sale's time is when the
         visit began, the first sight of the shop since the visit it is compared with."""
         if self._read_only:
             raise sqlite3.OperationalError("this store was opened read-only")
-        with self._db:
+        with _numbered_once_kept(visit), self._db:
             mine = None if visit.own is None else int(visit.own)
             fields = (visit.seller, visit.server, visit.channel, visit.map, visit.title, visit.started, visit.seen, int(finished), mine)
             if visit.number is None:

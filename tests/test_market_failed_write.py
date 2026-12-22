@@ -13,7 +13,7 @@ from leafpeek.plugin import Row as PanelRow
 from leafpeek.plugins.market_analyzer.main import RED
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import GONE, JOIN, WRITE_EVERY, Row, Visit
-from tests.test_market_analyzer import Game, row, shop
+from test_market_analyzer import Game, row, shop
 
 
 @pytest.fixture
@@ -106,9 +106,11 @@ def ended(store):
     return store._db.execute("select seller, finished from visits where seller != 'Seller Z' order by id").fetchall()
 
 
-def try_to_show(game, *given, **more):
-    with pytest.raises(sqlite3.OperationalError):
-        game.show(*given, **more)
+def try_to_show(game, value, seconds=0.5, error=sqlite3.OperationalError):
+    """A picture whose drawing fails. The clock goes on all the same, or the next picture would be taken for this one."""
+    with pytest.raises(error):
+        game.show(value)
+    game.now += seconds
 
 
 def red(drawn):
@@ -143,8 +145,7 @@ def test_sales_already_recorded_are_not_counted_again_after_a_visit_s_end_was_re
     game.visit([row("Opal", 800, 10)], wait=JOIN + 1)
     game.show(shop([row("Opal", 800, 6)]), GONE + 1)  # 4 sold, written while the shop is open
     with Locked(store):
-        try_to_show(game, None, seconds=JOIN + 1)
-    game.now += JOIN + 1
+        try_to_show(game, None, JOIN + 1)
     game.visit([row("Opal", 800, 5)])
     assert [s["items"] for s in store.sales("Opal")] == [4, 1]
 
@@ -154,8 +155,7 @@ def test_after_a_refusal_nothing_is_tried_for_ten_seconds_and_the_panel_says_wha
     monkeypatch.setattr(store, "write", lambda *given: (tried.append(game.now), write(*given)))
     began = game.now
     with Locked(store):
-        try_to_show(game, shop([row("Opal", 800, 5)], "Seller A"))
-        game.now += 1
+        try_to_show(game, shop([row("Opal", 800, 5)], "Seller A"), 1)
         said = red(game.show(shop([row("Garnet", 700, 5)], "Seller B"), WRITE_EVERY - 1.5))
         assert len(said) == 1 and "2 shop visits" in said[0] and "database is locked" in said[0]
         assert red(game.show(shop([row("Garnet", 700, 5)], "Seller B"), 0.5)) and tried == [began]
@@ -186,10 +186,8 @@ def test_a_database_still_locked_when_the_plugin_ends_is_closed_and_the_log_says
 
 def test_a_visit_that_can_never_be_stored_holds_up_no_other(store):
     game = Game(store)
-    with pytest.raises(OverflowError):
-        game.show(shop([row("Opal", 2 ** 70)], "Seller A"))
-    with pytest.raises(OverflowError):  # its end, handed over with the next shop
-        game.show(shop([row("Garnet", 700, 5)], "Seller B"))
+    try_to_show(game, shop([row("Opal", 2 ** 70)], "Seller A"), error=OverflowError)
+    try_to_show(game, shop([row("Garnet", 700, 5)], "Seller B"), error=OverflowError)  # the first one's end, handed over with this shop
     game.show(None, GONE + 1)
     game.show(None)
     assert ended(store) == [("Seller B", 1)]
