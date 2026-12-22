@@ -35,6 +35,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # The types of Node stay at the major version of the Node that the project runs on (.nvmrc). Those of a later one describe functions
+    # that this Node lacks, so the type check would pass code that then fails. Raise both together, by hand.
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       library:
         patterns: ["*"]
