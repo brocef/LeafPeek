@@ -52,14 +52,19 @@ On the owner's Mac, at the largest size of a message (64 MB). "Without a view" i
 
 ## Test results
 
-@@RESULTS@@
+After `origin/main` (683b9c06) was merged in:
+
+- The files the change touches and their neighbours (9 files, `-n 2`): 860 passed.
+- Timing tests of `test_hide.py`, `test_host_process.py` and `test_host_process_server.py` (`-n 0`): 56 passed.
+- `check-rules leafpeek/`: no forbidden names. `tcw validate`: 0 errors.
+- `tests/test_host_process.py` and `tests/test_logs.py` are as on main. Nothing under `leafpeek/platform/` and no dependency changed.
 
 **Seen failing first:** the tests of points 1 to 4, by running them before the change. The timing test of the largest messages was run on round 1's code with 4 MB: 8 seconds without a view for
 `G` and for an error in the logs. The new case of criterion 13 passes on today's code; it fails when `Plugins.close` is broken so that it does not say how a run ended.
 
 **Made-up texts again** (`attack.py`, seeds 1 to 4 and 7, about 286,000 texts each): none got past. A variant with one or two line breaks, tabs, carriage returns, colour codes,
 spaces or emoji before each path, escaped once and twice, inside quotes (seeds 1 to 5): no known folder got past. One unknown path did, with seed 1: a plugin title with a quote and a
-backslash (`'\A/B`) before a path that has a quote in its name. Round 1's code gives the same, and step 2 promises nothing.
+backslash (`'\A/B`) before a path that has a quote in its name. Round 1's code lets the same part through, and step 2 promises nothing.
 
 ## What the plan or spec got wrong
 
