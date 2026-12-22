@@ -45,7 +45,7 @@ It would take one more copy or a pattern for each folder. All are in the spec, a
 
 ## Time
 
-Processor time, the slowest of 230 mixes of hostile pieces, the best of three runs each, on this Mac:
+Processor time, the slowest of 235 pieces and mixes of hostile pieces, the best of three runs each, on this Mac:
 
 | Read | Before | After |
 | --- | --- | --- |
