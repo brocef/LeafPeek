@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
 import subprocess
 import threading
 from pathlib import Path
@@ -130,6 +131,29 @@ def test_windows_opens_folders_files_and_addresses_with_startfile(monkeypatch, s
 
 def desktop_issues():
     return "https://github.com/brocef/LeafPeek/issues"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="reads Windows' own programs")
+def test_windows_is_only_given_window_programs_to_start(monkeypatch):
+    """They are started without a console (`_detached` in leafpeek/platform/win/processes.py), which is right for a window program only:
+    what a console program starts could wait many seconds for a console of its own."""
+    from leafpeek.platform.win.desktop import WinOpener
+
+    def startfile(where):
+        raise OSError("nothing is set for it")
+
+    monkeypatch.setattr(os, "startfile", startfile)
+    names = set()
+    for kind in desktop.KINDS:
+        try:
+            WinOpener().open(kind, r"C:\some\place", lambda command: names.add(command.split()[0] if isinstance(command, str) else command[0]))
+        except OSError:  # a folder or an address: Windows starts its program itself, or nobody does
+            pass
+    assert names == {"explorer", "notepad.exe"}
+    for name in names:
+        content = Path(shutil.which(name)).read_bytes()
+        header = int.from_bytes(content[0x3C:0x40], "little")
+        assert content[header:header + 4] == b"PE\0\0" and int.from_bytes(content[header + 92:header + 94], "little") == 2, name  # 2: windows; 3: console
 
 
 def test_windows_edits_with_notepad_when_nothing_is_set_for_the_file(monkeypatch, started, files):
