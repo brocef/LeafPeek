@@ -216,12 +216,23 @@ def test_the_guard_lets_tests_reach_this_computer():
     assert len(conftest.REFUSED) == refusals
 
 
-def test_a_program_a_test_starts_cannot_download_over_https():
+@pytest.mark.parametrize("scheme", ["https", "http"])
+def test_a_program_a_test_starts_cannot_download(scheme):
     program = ("import urllib.request, urllib.error\n"
-               f"try: urllib.request.urlopen('https://{ELSEWHERE}/', timeout=5)\n"
+               f"try: urllib.request.urlopen('{scheme}://{ELSEWHERE}/', timeout=5)\n"
                "except urllib.error.URLError as error: print(type(error.reason).__name__)")
     done = subprocess.run([sys.executable, "-c", program], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert done.stdout.strip() == "ConnectionRefusedError", done.stderr  # by the closed port, not by the time running out
+
+
+def test_a_program_a_test_starts_can_ask_a_server_on_this_computer():
+    from icon_server import icon_server
+
+    with icon_server() as server:
+        addresses = [server.address.format(1).replace("127.0.0.1", name) for name in ("127.0.0.1", "localhost")]
+        program = f"import urllib.request\nfor a in {addresses!r}: print(urllib.request.urlopen(a, timeout=10).status)"
+        done = subprocess.run([sys.executable, "-c", program], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert done.stdout.split() == ["200", "200"], done.stderr
 
 
 # The checks after each test and at the end of the session are shown in pytest runs of their own ("inner runs"), each in a

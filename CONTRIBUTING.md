@@ -109,7 +109,7 @@ Tests never pause for a fixed time. They wait on what the code signals (an Event
 `assert not x.wait(<number>)`, anywhere else in `tests/`. A wait that must stay is named there, with its reason and number.
 
 Tests cannot reach the internet. `tests/conftest.py` fails a test that connects to another computer or looks up its name, and in
-programs the tests start, https goes to a closed port on this computer. A test that needs a web site makes a small server on
+programs the tests start, http and https go to a closed port on this computer. A test that needs a web site makes a small server on
 `127.0.0.1`.
 
 The same command works in a Git worktree (for example one under `.claude/worktrees/`), with no other setup than giving the

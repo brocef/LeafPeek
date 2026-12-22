@@ -6,7 +6,9 @@ Three guards are in place for the whole session, whichever test or thread acts:
 - any write, new folder, rename or deletion that the test process itself makes, through Python or `cv2.imwrite`, is refused in
   the owner's LeafPeek and data folders, and anywhere in the home folder outside the repository (`pytest_configure`);
 - any connection to an address that is not this computer's own, and any lookup of another computer's name (`_check_network`).
-  Programs the tests start are not watched, but https goes to a closed port on this computer there (`_without_internet`).
+  Programs the tests start are not watched, but what they download over http and https goes to a closed port on this computer
+  (`_without_internet`). Not refused: `send` on a UDP socket after its `connect`, which Python does not report; and in those
+  programs, whatever does not read the proxy settings of the environment, such as a socket of their own or a name's lookup.
 A refusal raises `OwnerDataTouched` or `InternetTouched` before anything changes or is sent. Removing or renaming a symbolic link is checked where the link is,
 not where it points. Not checked: writes through a folder handle (os.open with dir_fd) and changes through a file already open
 (fchmod, fchown, futimes). Every thread a test starts is joined when it ends, and every thread left is joined after the last test,
@@ -279,10 +281,11 @@ def _check_network(event: str, args: tuple) -> None:
 
 
 def _without_internet(environment) -> None:
-    """Sends the https requests of every program the tests start to a closed port on this computer, where they fail at once."""
-    for name in ("no_proxy", "NO_PROXY"):  # a person's own exceptions would let a request past the closed port
-        environment.pop(name, None)
-    environment["https_proxy"] = environment["HTTPS_PROXY"] = CLOSED_PORT
+    """Sends the http and https requests of every program the tests start to a closed port on this computer, where they fail at once,
+    but for those to this computer itself. A person's own exceptions, which could let a request past, are replaced."""
+    for name in ("http_proxy", "https_proxy"):
+        environment[name] = environment[name.upper()] = CLOSED_PORT
+    environment["no_proxy"] = environment["NO_PROXY"] = "localhost,127.0.0.1,::1"
 
 
 CLOSED_PORT = "http://127.0.0.1:9"
