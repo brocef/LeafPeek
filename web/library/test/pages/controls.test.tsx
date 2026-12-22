@@ -1,6 +1,7 @@
 // LeafPeek's own controls (the web controls item): the Controls page and its place in the sidebar, the file buttons under Settings, and
 // what the page says while LeafPeek shuts down and after.
 import { render, screen, within } from "@testing-library/react";
+import { userEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../src/pages/App.js";
 import type { Route } from "../../src/pages/routes.js";
@@ -44,5 +45,59 @@ describe("the Controls page's place", () => {
     connection.set(view({ controls: controlsElsewhere() }));
     expect(screen.queryByText("On this computer")).toBeNull();
     expect(screen.getByText("On another computer")).toBeTruthy();
+  });
+});
+
+const press = async (name: string) => {
+  await userEvent.setup().click(screen.getByRole("button", { name }));
+};
+const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+
+describe("the file buttons under Settings", () => {
+  for (const owner of ["core", "settings"]) {
+    it(`start ${owner}'s form and open that owner's files`, async () => {
+      const { connection } = shell(new FakeConnection({ ...settingsView(), controls: controls() }), { page: "settings", owner });
+      const first = document.querySelector(".lp-form")?.firstElementChild as HTMLElement;
+      expect(within(first).getAllByRole("button").map((b) => b.textContent)).toEqual(["Open settings file", "Open log"]);
+      await press("Open settings file");
+      await press("Open log");
+      expect(connection.sent).toEqual([
+        { type: "control", do: "open", what: "configure", owner }, { type: "control", do: "open", what: "logs", owner },
+      ]);
+    });
+  }
+
+  it("are not there without the view's controls, nor on another computer", () => {
+    const { connection } = shell(new FakeConnection(settingsView()), { page: "settings" });
+    expect(screen.queryByRole("button", { name: /Open/ })).toBeNull();
+    connection.set({ ...settingsView(), controls: controlsElsewhere() });
+    expect(screen.queryByRole("button", { name: /Open/ })).toBeNull();
+  });
+
+  it("say why LeafPeek refused, until pressed again", async () => {
+    const connection = new FakeConnection({ ...settingsView(), controls: controls() });
+    connection.answer = () => ({ taken: false, reason: "This LeafPeek cannot do that." });
+    shell(connection, { page: "settings" });
+    await press("Open log");
+    expect(screen.getByText("This LeafPeek cannot do that.").getAttribute("role")).toBe("status");
+    connection.answer = () => ({ taken: true });
+    await press("Open log");
+    expect(screen.queryByText("This LeafPeek cannot do that.")).toBeNull();
+  });
+
+  it("are disabled while the connection is lost", () => {
+    const { connection } = shell(new FakeConnection({ ...settingsView(), controls: controls() }), { page: "settings" });
+    connection.set(connection.snapshot.view, "reconnecting", 1);
+    expect(button("Open log").disabled && button("Open settings file").disabled).toBe(true);
+  });
+});
+
+describe("a place that could not be opened", () => {
+  it("is a banner at the top of whatever page is shown, as text and never as HTML", () => {
+    const text = "~/LeafPeekData/<b>x</b> does not exist";
+    shell(new FakeConnection(view({ controls: controls({ told: [{ text, tone: "warning" }] }) })), { page: "overview" });
+    const banner = screen.getByText(text).closest(".lp-banner") as HTMLElement;
+    expect(banner.classList.contains("lp-tone-warning")).toBe(true);
+    expect(banner.querySelector("b")).toBeNull();
   });
 });

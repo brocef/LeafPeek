@@ -204,6 +204,9 @@
 .lp-setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2) var(--s7); align-items: center;
   padding: var(--s6) 0; border-bottom: var(--border) solid var(--bark); }
 .lp-setting-switches { display: flex; gap: var(--s7); }
+.lp-setting-files { display: flex; flex-wrap: wrap; gap: var(--s4); }
+.lp-refused { color: var(--lichen); font-size: var(--type-small-size); }
+.lp-refused:empty { display: none; }
 .lp-setting-label { font-weight: var(--type-label-weight); }
 .lp-setting-about { grid-column: 1; color: var(--lichen); font-size: var(--type-small-size); }
 .lp-restart { color: var(--moss); }

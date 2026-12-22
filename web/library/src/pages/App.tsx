@@ -75,6 +75,7 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
           <main className={`lp-main${usable ? "" : " lp-dimmed"}`}>
             {banner}
             {view.notices.map((notice, place) => <Banner key={place} text={notice.text} tone={notice.tone} />)}
+            {view.controls?.told.map((told, place) => <Banner key={`told ${place}`} text={told.text} tone={told.tone} />)}
             {page}
           </main>
         </div>
