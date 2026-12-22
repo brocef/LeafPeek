@@ -1,5 +1,5 @@
 // The Connection seam: everything a page knows about where views come from. The local app polls the Python host
-// (PollingConnection); the server will write its own over a WebSocket. Nothing in the library depends on which it gets.
+// (PollingConnection); a program of your own can write another, over a WebSocket say. Nothing in the library depends on which it gets.
 
 export type ConnectionState = "connecting" | "connected" | "reconnecting" | "lost";
 

@@ -1,0 +1,15 @@
+# Nothing of the repository goes into the build but what is named here.
+*
+!package.json
+!package-lock.json
+!web
+!official-web-app
+
+# Of those folders, not what was installed or built on this computer, no settings, and nothing that only tests use.
+**/node_modules
+**/dist
+**/.next
+**/next-env.d.ts
+**/.env*
+**/test
+official-web-app/docs

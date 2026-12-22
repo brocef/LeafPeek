@@ -4,7 +4,7 @@ Browsers share a window as video frames. Chrome on a Mac sends NV12: brightness 
 for each block of 2 × 2 pixels, in a reduced range (BT.709 "limited range"). The core's readers test exact colours,
 so they read nothing from Chrome's pictures (the server epic's `spec/browser-capture-findings.md`). This report
 measures, offline, how much of the status bar could be read if the readers were made to tolerate such pictures. It
-changes no reader. It is for choosing how the LeafPeek server gets its pictures (design section 18, question 13).
+changes no reader. It is for choosing how a server gets a player's pictures (design section 18, question 13).
 
 ## Method
 

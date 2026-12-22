@@ -1,0 +1,1 @@
+LeafPeek's own live site, in official-web-app/, which players sign in to with Discord. Others may host it or run it on their own computer. It is built on the library as any developer's program would be, and is no part of it (official-web-app/README.md). It is not the local web app, which `leafpeek run` shows on the player's own computer.

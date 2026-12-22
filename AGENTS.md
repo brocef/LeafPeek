@@ -75,6 +75,10 @@ Run `tcw validate` before committing.
 - After changing anything under `web/`, run `npm test` at the repository's root (Node 24, as `.nvmrc` says), and `npm run
   check:next` when the library's exports or its packages change. Never commit `node_modules/` (CONTRIBUTING.md, "Node, for
   web work").
+- The official LeafPeek web app lives only in `official-web-app/` and is no part of the library. Nothing in `leafpeek/`, `web/`,
+  `examples/`, `guides/`, `tools/` or `tests/` may use or name it (`tests/test_official_web_app_apart.py`).
+- After changing the web app, run `npm test` and `npm run test:full` in that folder; after changing `web/library/`, run `npm run library`
+  there first. Only its `shared/sign-in.ts` imports the sign-in library, and merged migration files are never edited.
 - Never edit `leafpeek/host/web/app/` by hand. After changing `web/library/`, `web/local-app/` or the root's npm files, run
   `npm run build:app` and commit what it writes; `tests/test_built_app.py` fails until then.
 - After each recording, follow `docs/recordings.md`: cut out the key moments, sort them, and delete the rest after the checks there.

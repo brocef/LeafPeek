@@ -39,15 +39,15 @@ chooses. Their design below stays as written, with the review's corrections, but
 
 New (the users are players, and operators who host a server):
 
-- `server/sign-in`: as a player, I can make an account and sign in to a LeafPeek server.
-- `server/share-screen`: as a player, I can share the game's window from my browser, and the server reads it.
-- `server/plugin-pages`: as a player, I can see my plugins' pages in the web app and use their buttons, and turn
+- `official-web-app/sign-in`: as a player, I can make an account and sign in to a LeafPeek server.
+- `official-web-app/share-screen`: as a player, I can share the game's window from my browser, and the server reads it.
+- `official-web-app/plugin-pages`: as a player, I can see my plugins' pages in the web app and use their buttons, and turn
   plugins on and off.
-- `server/kept-between-visits`: as a player, my plugins' data (such as the Progression Tracker's sessions), my
+- `official-web-app/kept-between-visits`: as a player, my plugins' data (such as the Progression Tracker's sessions), my
   plugin choices and my learned items are still there when I come back.
-- `server/kept-pictures`: as a player, I can agree to let the server keep some of my pictures, see which ones it
+- `official-web-app/kept-pictures`: as a player, I can agree to let the server keep some of my pictures, see which ones it
   kept, delete them, and take my agreement back.
-- `server/self-host`: as an operator, I can host a LeafPeek server of my own from this repository, with documented
+- `official-web-app/self-host`: as an operator, I can host a LeafPeek server of my own from this repository, with documented
   settings.
 - `host/process`: as a developer, I can run a host as a separate process that I drive through its standard input
   and output: pictures in, views out. This is what the server uses, and other programs in other languages can too.

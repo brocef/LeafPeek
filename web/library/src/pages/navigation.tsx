@@ -1,5 +1,5 @@
 "use client";
-// How a page goes to another: a link whose address the shell's caller writes (the local app's # part, or the server's own), and
+// How a page goes to another: a link whose address the shell's caller writes (the local app's # part, or another app's own way), and
 // whose click the caller handles, so the library assumes no router.
 import { createContext, useContext, type MouseEvent, type ReactNode } from "react";
 import { hashFromRoute, type Route } from "./routes.js";
