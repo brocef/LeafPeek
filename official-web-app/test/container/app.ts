@@ -3,7 +3,7 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { request } from "node:https";
 import { createServer, type AddressInfo } from "node:net";
 import { homedir, tmpdir } from "node:os";
@@ -64,7 +64,7 @@ export class App {
   private constructor(discord: MadeUpDiscord, port: number, plainPort: number) {
     this.discord = discord;
     this.#port = port;
-    this.#keeper = runFile("test/container/keep.ts", { DOCKER_HOST: process.env.DOCKER_HOST }, this.project);
+    this.#keeper = runFile("test/container/keep.ts", { DOCKER_HOST: process.env.DOCKER_HOST }, this.project, this.home);
     this.write("extra.json", JSON.stringify({
       services: {
         server: {
@@ -181,7 +181,6 @@ exec docker compose \${TEST_SETTINGS:+--env-file "$TEST_SETTINGS"} -f "$file" -f
   async [Symbol.asyncDispose](): Promise<void> {
     await this.#keeper.endInput();
     await this.discord[Symbol.asyncDispose]();
-    rmSync(this.home, { recursive: true, force: true });
     if (this.#keeper.output) throw new Error(`not all could be removed:\n${this.#keeper.output}`);
   }
 }
