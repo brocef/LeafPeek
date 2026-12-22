@@ -252,9 +252,9 @@ After it stand the price it read in the row and the item's market value, both fo
 The setting `show_values` turns these two off. On a line below stands the last price you listed that item for in your own shop, and how long ago; `show_own_prices` turns this off.
 Equipment, whose price depends on its stats, and a name that different items share, such as Leaf, get only the recorded price and `market ?`. What is shown beside a row needs `--overlay`.
 
-Its page on `leafpeek run`'s web page shows the same for each row of the shop open now, your own shop too, and says why a market value is missing.
+On its page on `leafpeek run`'s web page, "Shop open now" shows the same for each row of the shop open in the game, your own shop too, and says why a market value is missing.
 Below that it lists every item it has recorded, with its icon, its usual price, the lowest price now and how the price went over
-the last 7 days. Click an item, or search for it, to see its price history, your own last price and who lists it now. Below the list are the newest listings.
+the last 7 days. Click an item in any of these lists, or search for it, to see its price history, your own last price and who lists it now. Below the list are the newest listings.
 
 ### Your own
 

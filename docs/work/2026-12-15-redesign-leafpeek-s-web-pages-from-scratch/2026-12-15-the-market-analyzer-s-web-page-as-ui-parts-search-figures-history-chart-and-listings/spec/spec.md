@@ -43,6 +43,7 @@ spec"; it did not look at this.
 | The date beside "your last price" | No: its age stays. |
 | The bundle beside "your last price" ("700 for 299,999") | Little; the price for one stays. |
 | Green and red on an equipment listing's percent | On purpose. The game marks no deal for equipment, since a shop does not show its stats. The percent stays, neutral. |
+| The hovered item's verdict in words, and "Can't price …: its stats were not read" (the panel's lines, above the frame) | Kept: the first as a line under the open shop's table, the second beside the other problems, both while the mouse is on the item. Decided 2026-12-22, after round 1. |
 | `data`, which any program could read from the view | Only the old page is known to read it. The release note says so. |
 
 ## What the owner asked for on 2026-12-21
@@ -112,13 +113,14 @@ There are always these five parts, in this order. A part keeps what the player t
 | Column | Cell |
 |---|---|
 | Item | `text`, `item` |
-| Deal | `text` "-12%" as a `chip`: `good` with mark `down`, `bad` with mark `up`; `strength` 3 from the player's threshold on, 2 from half of it, else 1. "0%", and every percent in the player's own shop, is neutral. "SOLD" is an `info` chip. |
+| Deal | `text` "-12%" as a `chip`: `good` with mark `down`, `bad` with mark `up`; `strength` 3 from the player's threshold on, 2 from half of it, else 1. "0%", and every percent in the player's own shop, also in an item opened there, is neutral. "SOLD" is an `info` chip. |
 | Recorded | price for one; `note` "100 for 6,200" for a bundle |
 | Market value | price for one; `note`: "listed by 8 shops". Without one, "–" and why: "too few prices yet", "depends on its stats", "several items have this name" |
 
 - Deal stands second so that it is in view at 700 pixels.
 - A row that is not read says "Not read", in the tone `unknown`.
 - Under the table: "Prices are for one item. Market value: the last 7 days, without this shop's own prices." with the player's own number of days.
+- While the mouse is on a scrolled item, the verdict in words stands above that line.
 - With no shop, the table's `empty` says "No player shop in sight. Open one in the game, and its rows show here with their market value." With
   the seller unread: "The seller's name is not read, so nothing is recorded."
 
@@ -137,7 +139,7 @@ full, then a button "Show all items", then any other items with those words. Oth
 
 **One item in full** is the same wherever it shows:
 
-1. a `table` of one row: usual price, your last price (tone `info`, `note` its age or why there is none), lowest now, highest now, average listed,
+1. a `table` of one row, titled "The last 7 days, prices for one", since the open shop's market value can look back otherwise: usual price, your last price (tone `info`, `note` its age or why there is none), lowest now, highest now, average listed,
    average sold, listed, sold. When searched, its first column is the item with its icon;
 2. a line for a name of several items, or for equipment: "A shop does not show a piece's stats, so these prices mix clean and scrolled pieces, and
    no deal is marked.";
@@ -180,7 +182,7 @@ the trial page:
 
 **A drawing is never refused for one bad field.** The host refuses it whole, so:
 
-- **Texts** from the game are cut (seller 20 letters, title 50, map 40, item 80, searched words 40) and half letters are replaced.
+- **Texts** from the game are cut (seller 20 letters, title 50, map 40, item 60 (the table's longest name has 54), searched words 40) and half letters are replaced.
 - **Numbers:** a price that is not finite, is below 0 or is above 2^53 − 1 shows "–".
 - **Sections are built apart.** If one raises, its place holds a section with "This part could not be drawn", the error goes to the log once, and the rest still
   shows.

@@ -2000,7 +2000,7 @@ parts of the overlay redesign (`docs/work/2026-12-15-redesign-the-overlay-drawn-
 section 6: rows, pairs, stats, tables, charts, inputs and the rest, each with a
 tone), and the web app and the overlay draw them. No plugin ships HTML, CSS or browser code. This reverses the approval of
 2026-12-08 of the Market Analyzer's own page: plugin pages (`web/index.html`, `Host.page()`) are removed by part B of that
-item, once the Market Analyzer draws with UI parts. Displays ignore keys they do not know, and draw a part of an unknown
+item. The Market Analyzer brings no page of its own any more (2026-12-22). Displays ignore keys they do not know, and draw a part of an unknown
 type as one line saying a newer LeafPeek is needed, since a display may be older or newer than its host.
 
 **A plugin can send parts for web pages alone** (`web_panel`, decided 2026-12-22, the Market Analyzer's page item). The overlay draws a plugin's
@@ -2012,7 +2012,8 @@ a plugin's web page draws it in place of `panel`.
 - **Turned down:** a "web only" mark on each part (a new field on ten parts, and rules for parts inside parts), and folded sections in the
   panel (their titles would still fill the card, and the page would start folded).
 - **The Market Analyzer's page** (`leafpeek/plugins/market_analyzer/page.py`) is made of them. A row opens its item under itself, since the
-  grid cannot place a table beside another.
+  grid cannot place a table beside another. Its sections always stand in the same places, "Shop open now" too while no shop is open, since a
+  page keeps typed text and open rows only while a part's place stays. In the player's own shop no deal is marked: good and bad are the buyer's view.
 
 **A table's cell can name an item** (`item`, decided 2026-12-22), so that a display can show its icon beside the text. It is an ID or a name and
 never a file or an address, so a plugin cannot make LeafPeek load anything. The host turns it into the ID whose icon shows it, or leaves it out
