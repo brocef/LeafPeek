@@ -19,6 +19,7 @@ from pathlib import Path
 from leafpeek import platform
 from leafpeek.frames import data
 from leafpeek.host.host import Host
+from leafpeek.host.item_icons import ItemIcons
 from leafpeek.host import quiet_server, web_page
 from leafpeek.tools import ports
 from leafpeek.tools.browser_share import PORT, SharedInput
@@ -41,10 +42,11 @@ def tell(line: str) -> None:
 def host_for(data_folder: Path, leafpeek_folder: Path, share: str, tell: Callable[[str], object] | None = None) -> Host:
     """The host of `browser-app`: reading the share's pictures as a browser's, writing only in `data_folder / "browser-app"` (its
     settings too, as a server's player would), with the player's own plugins from the LeafPeek folder. The items `leafpeek run` learned on this
-    computer (`data_folder / "items"`) are only read. `tell` is given why the
+    computer (`data_folder / "items"`) are only read. Items' icons are kept in `data_folder / "item-icons"`, which `leafpeek run` uses too:
+    they are not the player's, and the same for everyone. `tell` is given why the
     share cannot be read (`SharedInput`)."""
     return Host(SharedInput(share, tell=tell), data_folder / "browser-app", [leafpeek_folder / "plugins"], browser=True,
-                learned=data_folder / "items")
+                learned=data_folder / "items", icons=ItemIcons(data_folder / "item-icons"))
 
 
 def _run(args: argparse.Namespace) -> int:

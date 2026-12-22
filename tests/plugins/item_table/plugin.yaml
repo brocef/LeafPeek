@@ -1,0 +1,5 @@
+# A test plugin whose tables name items, with made-up prices, for looking at the items' icons on the web page: copy this
+# folder into ~/LeafPeekData/plugins/. Its 10 icons are downloaded when they are first shown.
+title: Item table
+command: [python, main.py]
+on: true

@@ -116,7 +116,7 @@ touched.
 **Sending pictures and results elsewhere.** Pictures of the game, and the values read from them, may travel
 between LeafPeek's own parts (capture agent, engine, plugins) over a network, but **only to addresses that the
 user or the hosting application has configured**. The framework never chooses a destination itself and contacts no internet
-service on its own. The LeafPeek server is a separate program that an operator runs on purpose: it talks to its sign-in
+service on its own, with one exception, item icons (below). The LeafPeek server is a separate program that an operator runs on purpose: it talks to its sign-in
 provider and to players' browsers, and receives only the pictures each player chooses to share. The rules about the
 game above apply to it unchanged, and its code that takes pictures in the browser is reviewed like the platform
 layer. By default everything listens only on the same computer
@@ -126,6 +126,12 @@ listen on the home network, for that run only, and let in only the home-network 
 closed before anything of it is read, and the share's page, and the pictures sent to it, are still taken from the same
 computer only. That is how "addresses that the user … has configured" holds for them (decided 2026-12-17, the home-network
 item). None of this touches the game: what LeafPeek sends is its own copies of pictures it took.
+
+**The one exception: item icons** (decided by the owner, 2026-12-22; OSMS Data Explorer's maker allowed it). While the setting `item_icons`
+is on, as it is at first, LeafPeek's host may download the icon of an item that a table shows, keep it, and renew it after 30 days. It asks only
+`https://osmsdataexplorer.com/data/current/images/items/<the item's ID in 8 digits>.png`, only for IDs in LeafPeek's own item table, and sends
+nothing about the player or the game. That site can see the internet address that asks and which icons it asks for. What arrives is checked and
+written again before use. Any other address or use needs a new decision by the owner.
 
 **Nothing in LeafPeek can reach back to the game.** The capture agent accepts only instructions about capture
 (start, stop, which areas to send, how often); it has no command that could send input to the game or read
@@ -1793,6 +1799,9 @@ that names only what one person happened to see makes LeafPeek unusable for anyo
   the IDs of its name agree in everything OSMS says of them (2026-12-19), without keeping what OSMS says.
 - `leafpeek tables update`, run by a developer, fetches OSMS's files, checks them against the sha256 OSMS publishes, and
   rewrites the tables. The client build and each file's date are recorded.
+- **Item icons** are not a table and do not ship with LeafPeek (decided 2026-12-22). They are the game's artwork, © Nexon, fetched when
+  first shown. The rule against tables that grow as things are seen holds: no name, reading or price depends on an icon, and an item
+  without one shows its name. `leafpeek/tables/shared-icons.json` ships, and says only which shared names have one picture.
 - Several IDs can share a name, in one category (two Red Potions) or across categories (Leaf, an Etc item and a cash
   hat). A reading names the item but gives no ID when the name is shared, and is never guessed (6.4). The one exception
   is a description's "(M)" or "(F)", which picks the male or female version by the ID's digit for thousands (0 male,
@@ -1845,8 +1854,8 @@ without permission. So:
 **Pictures of items** are still learned in play, since the inventory shows pictures, not names (`docs/items.md`). Every equipment scroll of one tier shares one picture; `leafpeek/tables/tier-icons` keeps the four tiers' pictures (the sold ones are computed from them), which name a player-shop or NPC-shop row whose shortened name could be one kind's scroll of any tier (the NPC shop draws the picture 2 pixels lower and 2 to the left of the fingerprint part of an inventory-style cut, its slot from 2, 2, so it cuts its slot there, `shop.TIER_CUT`; a count of 10 or more can cover its last two rows, so under one the other 14 rows tell the tier). `item_gained` events carry the full name, the game's ID (None when the name is shared) and `ids`, every ID with that name.
 
 Tables are stored in `leafpeek/tables/`, each with its source, the date taken, the game version checked
-against when it is known, and any credit required. The framework never fetches anything while running. Extensions can ship their
-own tables the same way.
+against when it is known, and any credit required. The framework fetches nothing while running but item icons
+(section 2). Extensions can ship their own tables the same way.
 
 ## 12. Developer interface
 
@@ -1994,6 +2003,26 @@ tone), and the web app and the overlay draw them. No plugin ships HTML, CSS or b
 item, once the Market Analyzer draws with UI parts. Displays ignore keys they do not know, and draw a part of an unknown
 type as one line saying a newer LeafPeek is needed, since a display may be older or newer than its host.
 
+**A table's cell can name an item** (`item`, decided 2026-12-22), so that a display can show its icon beside the text. It is an ID or a name and
+never a file or an address, so a plugin cannot make LeafPeek load anything. The host turns it into the ID whose icon shows it, or leaves it out
+when no picture is certain, so no display guesses or holds a table of names.
+
+- **Who fetches:** `ItemIcons` (`leafpeek/host/item_icons.py`), under section 2's one exception. `leafpeek run` and `leafpeek browser-app` make one
+  and give it to their `Host`. `leafpeek host-process` has none, since it may have no network: names show alone there.
+- **Only what is shown:** a display sends the IDs it shows and has no icon for (the message `icons`), and the view's `icons` says which are ready.
+  Asking the page's server for a picture starts no download, since any web site open in the player's browser could ask.
+- **On the web page** every row of a column with items keeps a place of 36 pixels while icons are on, so nothing moves when one arrives. The page sends each
+  missing ID at most once a minute, and at once after a lost connection or once icons are turned on again, since the host may have forgotten. A folded section asks for nothing.
+- **Nothing waits for it.** Views and requests look only in memory. Reading the folder and downloading have threads of their own, no lock is held
+  meanwhile, and LeafPeek does not wait for them when it ends.
+- **A stranger's file** is checked before OpenCV sees it: size, check sums, form, and how much it unpacks to. Only a picture that LeafPeek has
+  written again itself is kept (`<data folder>/item-icons`) or given out.
+- **A download ends within 10 seconds,** whatever the other side does: no wait on the connection is longer than what is left. Looking up the site's name
+  cannot be ended, so each download has a thread of its own, which is left alone then while the others go on.
+- **After a failure** every download pauses, for 1 minute, doubling to 1 hour, and then one is tried alone.
+- **The setting `item_icons`,** on at first, exists only on a host with `ItemIcons`. Off, `icons` is `null`, nothing is asked for, and kept icons are
+  not shown.
+
 **The status bar's values are the core's** (decided 2026-12-18). The view holds the level, EXP, HP, MP, name and job (`values`,
 `docs/displays.md`), each with an age unless it is current (section 7.3), and the web page's Overview shows them in a card of its
 own, first. They are not in the Debugger's panel, for two reasons: a player who turns the Debugger off would lose them, and a
@@ -2002,7 +2031,9 @@ panel is also drawn on the game, where they would repeat the game's own text and
 
 **UI parts in the protocol** (decided 2026-12-15, the overlay redesign's part 3). The `draw` message's `panel` holds UI
 parts and its shapes are `outline`, `label` and `line`, each naming a tone, not a colour (`docs/plugins.md`, "UI parts",
-has every field). The host converts the forms from before (rows without a type, `box`, `text`, coloured `line`) so the view
+has every field). A tone on a whole part (pairs, a section, a table, a chart, an input) is shown once, on its heading or first label,
+by the tone's mark, or by a small word for `info` and `remembered`, which have none, and in its colour (decided 2026-12-22). A tone
+named inside the part wins over the part's own. The host converts the forms from before (rows without a type, `box`, `text`, coloured `line`) so the view
 holds only the new ones, turning LeafPeek's own colours into tones and keeping any other; converted rows and labels carry
 `mark: "none"`, so an old plugin looks as before apart from colour. Inside a drawing the host is strict: it refuses a
 drawing it cannot check whole, keeps the last good one, and puts the reason in the plugin's `problem` by place and with
@@ -2070,10 +2101,28 @@ with nothing new stored: the price for one item in the newest record that lists 
 are sold (`prices.own_last`). Any of the player's characters counts, it has no age limit, and a visit that is not marked never counts. Two prices
 at once are both given, the lowest and the highest; a price changed below the list's first six rows looks the same until the shop is
 recorded again, since nothing stored says which is newer. The web page always shows it, or why there is none. On the game it stands beside other
-players' rows after the percent, which never gives way to it, in the look's colour for the player's own, with its age; the setting
+players' rows on a line below the percent (after it, where two lines do not fit), which never gives way to it, in the look's colour for the player's own, with its age; the setting
 `show_own_prices` turns it off. What may be equipment by the item table gets none, since a shop row does not show stats, and on the game
 neither does a name of different items. The prices are not kept apart by server, as no server is read yet. Work item
 2026-12-19-market-analyzer-remember-the-last-price-the-player-listed-an-item-for-and-show-it-on-the-web-page-and-on-the.
+
+**Each row's recorded value and market value** (decided 2026-12-21). Beside a row of another player's shop stand the percent, then the price
+recorded and the market value, both for one item; the own last price is on a second line. One line for all was not taken: at text size 1 it does
+not fit the 273 interface pixels right of the scroll bar, and three prices in a row are easy to mix up. Two lines are used while they fit the
+row's 36 pixels, up to text size 1.32. Above that there is one line, on which each text takes its longest words that fit; the percent never gives way.
+
+- **The recorded price** is shown as soon as it is read. It can be one that is never stored: in the own shop until two pictures agree, and in
+  another player's shop when a row comes into view while the seller's name is covered and the shop then closes.
+- **Not known:** the row says `market ?`. Equipment always does, with its recorded price and no percent, since a row does not show its stats.
+- **Prices** are in full below 100,000, like the price in the row, and in three figures from there (`prices.brief`), as UI parts write them.
+- **Widths** are counted from the letters (`main.wide`), since a plugin cannot measure: 0.73 of the text size a letter plus 1.1 for a percent, 0.62
+  plus 1.0 for words. The older count was too narrow, so the own price covered the end of the percent. A test on the Mac holds the count to its font.
+- **An open description** and the verdict below it are kept free of the values and the own price. Of an item that is no equipment only the name
+  is read, so its box is taken at the largest recorded (`main._boxes`).
+- **The web page** shows the shop open now, from the same market values, for the player's own shop too, whose percent has no colour. The shop goes 2 seconds
+  after it is out of sight. It is not in the plugin's panel, which is drawn on the game too and would repeat what stands beside the rows.
+
+Work item `2026-12-21-market-analyzer-shows-each-shop-row-s-recorded-value-and-market-value-beside-its-deal-percent-on-its-web`.
 
 **The Development plugin** (decided 2026-12-10) is for LeafPeek's developers, not players. `leafpeek run` finds it only when started
 with `LEAFPEEK_DEVELOPMENT=1` (read once, at start; another value is warned about in the core's log) and only in a copy of the
@@ -2806,7 +2855,7 @@ list; what else it named, except chat, is read by now (section 6.5).
 ## 18. Open questions
 
 1. **Licence.** MIT, like the reference project, is the suggested default. The item and map tables carry OSMS Data
-   Explorer's CC BY 4.0 credit (`docs/game-data.md`); any tables copied from meowdb.com, if NiaDB agrees, carry the
+   Explorer's CC BY 4.0 credit (`docs/game-data.md`), which does not cover the items' icons (© Nexon, not shipped); any tables copied from meowdb.com, if NiaDB agrees, carry the
    credit they ask for.
 2. **Frame rate and resource use.** Is 4 passes per second the right default? Milestones 0 and 1 measure the
    cost.
@@ -3207,3 +3256,7 @@ folders with a `&` in their name: a copy now decides itself where a folder ends,
 connection listening for Postgres's notices can hang without a sign, so the session program asks every 2 seconds instead. A security review found that the
 library reads a cookie's name more loosely than a browser does, so a neighbouring host could sign a visitor in to its own account; the server now picks its
 cookies out itself. An attacker's reading found that Next.js writes a stranger's words into the log, which the server now prevents (section 12.5).
+
+**Item icons fetched when first shown (2026-12-22)**: the first plan shipped all icons in one packed file, since fetching them would have broken
+section 2's "contacts no internet service on its own". OSMS Data Explorer's maker then allowed the fetching, and the owner decided for it: section 2 has
+its one exception, and section 11 says what an icon is and is not. No icon is in the repository.

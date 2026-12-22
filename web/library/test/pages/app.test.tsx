@@ -1,6 +1,6 @@
 // The shell: the sidebar's plugins and their states (C12), notices and problems as banners (C22), and a view that cannot be
 // read (C25).
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { Look } from "../../src/look/look.js";
 import { App } from "../../src/pages/App.js";
@@ -81,5 +81,48 @@ describe("a view it cannot read", () => {
     shell(new FakeConnection(threePlugins()), { page: "plugin", name: "nobody" });
     expect(screen.getByText(/There is no plugin nobody\./)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Go to the Overview" }).getAttribute("href")).toBe("#/");
+  });
+});
+
+describe("items' icons", () => {
+  const shop = (icons: unknown, page: Record<string, unknown> = {}) => view({
+    icons, plugins: [pluginEntry("shop", { title: "Shop", panel: [
+      { type: "section", title: "First", parts: [{ type: "table", columns: ["Item"], rows: [{ cells: [{ text: "Red Potion", item: 2000000 }] }] }] },
+      { type: "table", columns: ["Item"], rows: [{ cells: [{ text: "Blue Potion", item: 2000003 }] }], ...page },
+    ] })],
+  });
+  const wanted = async (connection: FakeConnection) => {
+    await act(async () => {});
+    return connection.sent.filter((message) => message.type === "icons");
+  };
+
+  it("are asked for only by the page that draws their table, through the connection", async () => {
+    const connection = new FakeConnection(shop({}));
+    const { rerender, go } = shell(connection); // the Overview's card draws the first section only
+    expect(await wanted(connection)).toEqual([{ type: "icons", ids: [2000000] }]);
+    rerender(<App connection={connection} look={realLook()} route={{ page: "plugin", name: "shop" }} go={go} />);
+    expect(await wanted(connection)).toEqual([{ type: "icons", ids: [2000000] }, { type: "icons", ids: [2000003] }]);
+    connection.set(shop({ 2000000: "3f9a01bc" }));
+    expect(document.querySelector("img")?.getAttribute("src")).toBe("/item-icons/2000000-3f9a01bc.png");
+    expect((await wanted(connection)).length).toBe(2);
+  });
+
+  it("are asked for once more after the connection was lost and found", async () => {
+    const connection = new FakeConnection(shop({}));
+    shell(connection);
+    await wanted(connection);
+    connection.set(shop({}), "reconnecting", 1);
+    connection.set(shop({}), "lost", 5);
+    expect((await wanted(connection)).length).toBe(1);
+    connection.set(shop({}));
+    expect(await wanted(connection)).toEqual(Array(2).fill({ type: "icons", ids: [2000000] }));
+  });
+
+  it("are not asked for from an older host, or while they are off", async () => {
+    for (const icons of [undefined, null]) {
+      const connection = new FakeConnection(shop(icons));
+      shell(connection);
+      expect(await wanted(connection)).toEqual([]);
+    }
   });
 });

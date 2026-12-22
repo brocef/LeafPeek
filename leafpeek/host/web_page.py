@@ -1,10 +1,12 @@
 """LeafPeek's web app on this computer (docs/displays.md): used by `leafpeek run`, `leafpeek browser-app` and
 `examples/web_page.py`. It serves the app built into `web/app/` (by `npm run build:app`, committed, so playing needs no Node),
-the view at `/view`, what the app sends at `/send`, the look, and each plugin's own page."""
+the view at `/view`, what the app sends at `/send`, the look, the items' icons,
+and each plugin's own page."""
 
 from __future__ import annotations
 
 import json
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath
 from threading import Thread
@@ -25,6 +27,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
          ".svg": "image/svg+xml; charset=utf-8", ".json": "application/json; charset=utf-8", ".png": "image/png"}
 OTHER = "application/octet-stream"
 LOOK = {"/look.css": ("look.css", "text/css"), "/look.json": ("look.json", "application/json"), "/mark.svg": ("mark.svg", "image/svg+xml")}
+ICON = re.compile(r"/item-icons/([1-9][0-9]{0,15})-([0-9a-f]{8})\.png")  # the one way to write an icon's address: its ID and its version
 
 
 def _outputs() -> dict[str, str] | None:
@@ -68,8 +71,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def _answer(self, status: int, body: bytes = b"", kind: str = TEXT, **headers: str) -> None:
         self.send_response(status)
-        for name, value in {"Content-Type": kind, "Content-Length": str(len(body)), "Cache-Control": "no-store", **headers}.items():
-            self.send_header(name.replace("_", "-"), value)
+        named = {name.replace("_", "-"): value for name, value in headers.items()}
+        for name, value in {"Content-Type": kind, "Content-Length": str(len(body)), "Cache-Control": "no-store", **named}.items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
 
@@ -92,10 +96,25 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path in LOOK:  # the shared look, for the app's marks (look.json), its styles and icon, and panel.html
             name, kind = LOOK[self.path]
             self._answer(200, look.text(name).encode("utf-8"), f"{kind}; charset=utf-8")
+        elif self.path.startswith("/item-icons/"):
+            self._icon(host)
         elif self.path.startswith("/plugins/"):
             self._own_page(host, self.path.removeprefix("/plugins/"))
         else:
             self._app_file("index.html" if self.path == "/" else self.path.removeprefix("/"), self.path == "/")
+
+    def _icon(self, host: Host) -> None:
+        """An item's icon, from memory, or 404 for anything but the address of one that is here. A changed icon has another address, so a
+        browser may keep this one for good. Another web site is told nothing, or it could learn which icons are kept: a browser says
+        in `Sec-Fetch-Site` which site asks, and `same-site` is another page on this computer."""
+        found = ICON.fullmatch(self.path)
+        own = self.headers.get("Sec-Fetch-Site", "none") in ("same-origin", "none")
+        icon = host.icon(int(found[1]), found[2]) if found is not None and own else None
+        only = {"Cross_Origin_Resource_Policy": "same-origin"}
+        if icon is None:
+            self._answer(404, **only)
+        else:
+            self._answer(200, icon, "image/png", Cache_Control="private, max-age=31536000, immutable", **only)
 
     def _app_file(self, path: str, needed: bool) -> None:
         """One of the build's files, or 404 for a path the build did not list; 500 with `MISSING` when the list or the file cannot

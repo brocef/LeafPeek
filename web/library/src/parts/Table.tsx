@@ -2,18 +2,37 @@
 // A table. An unpaged one sorts by a click on a header; a paged one (id, total, offset) is never re-sorted here and has a pager
 // that sends `page`. A row with an id sends `click`; a row with detail unfolds it under itself and folds it on a second click.
 // Open rows, the sort and the largest page seen are kept across views. A toned row draws its tone's mark once, before its first
-// cell, and each cell with no tone of its own in the row's tone.
+// cell, and each cell with no tone of its own in the row's tone. The table's own tone is shown on its title, or, where it has none,
+// on the column titles. While the page has items' icons, every row of a column with an item keeps a place for one before the name
+// and its marks.
 import { useContext, useRef, useState, type KeyboardEvent } from "react";
 import { LookContext } from "../look/LookContext.js";
 import type { ReadTable, ReadTableRow } from "../read/types.js";
 import { useSender } from "./context.js";
+import { useAskFor, useItemIcons } from "./icons.js";
+import { ItemIcon } from "./ItemIcon.js";
 import { PartList } from "./Parts.js";
 import { clickedSort, earlierOffset, hasLater, laterOffset, pageSize, pagerText, sortRows, usableSort, type Sort } from "./table-order.js";
 import { inPartTone, markOf, toneClasses } from "./tone.js";
+import { Heading } from "./Toned.js";
 import { Value } from "./Value.js";
 
 function rowKey(row: ReadTableRow, place: number): string {
   return row.id !== null ? `id:${row.id}` : `place:${place}`;
+}
+
+/** The items a table's rows name, and the columns they are in. */
+function itemsOf(rows: ReadTableRow[]): { items: Set<number>; columns: Set<number> } {
+  const items = new Set<number>();
+  const columns = new Set<number>();
+  for (const { cells } of rows) {
+    cells.forEach(({ item }, column) => {
+      if (item === undefined) return;
+      items.add(item);
+      columns.add(column);
+    });
+  }
+  return { items, columns };
 }
 
 export function Table({ part }: { part: ReadTable }) {
@@ -29,6 +48,10 @@ export function Table({ part }: { part: ReadTable }) {
   const shown = paged || sort === null ? keyed
     : sortRows(part.rows, sort).map((row) => keyed.find((entry) => entry.row === row)!);
 
+  const { items, columns: withItems } = itemsOf(part.rows);
+  const pictured = useItemIcons().versions !== null && withItems.size > 0;
+  useAskFor(items);
+
   const toggle = (key: string) => setOpen((now) => {
     const next = new Set(now);
     if (next.has(key)) next.delete(key);
@@ -41,7 +64,8 @@ export function Table({ part }: { part: ReadTable }) {
     if (row.id !== null) send?.({ type: "click", id: row.id });
   };
 
-  const header = (column: string, index: number) => {
+  const header = (title: string, index: number) => {
+    const column = <Heading tone={part.title === null ? part.tone : "neutral"} sign={index === 0}>{title}</Heading>;
     const sorted = sort !== null && sort.column === index;
     const ariaSort = sorted ? (sort.descending ? "descending" : "ascending") : undefined;
     const arrow = sorted ? (sort.descending ? " ▼" : " ▲") : "";
@@ -59,7 +83,8 @@ export function Table({ part }: { part: ReadTable }) {
     const usable = unfolds || (sends && send !== null);
     const isOpen = unfolds && open.has(key);
     const mark = markOf(look, row.tone, "auto");
-    const classes = ["lp-table-row", toneClasses(row.tone), sends || unfolds ? "lp-clickable" : "", isOpen ? "lp-open" : ""];
+    const classes = ["lp-table-row", toneClasses(row.tone), sends || unfolds ? "lp-clickable" : "", isOpen ? "lp-open" : "",
+      pictured ? "lp-pictured" : ""];
     const keys = (event: KeyboardEvent) => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
@@ -70,12 +95,20 @@ export function Table({ part }: { part: ReadTable }) {
       <tr key={key} className={classes.filter(Boolean).join(" ")} tabIndex={usable ? 0 : undefined}
         aria-expanded={unfolds ? isOpen : undefined} aria-disabled={(sends || unfolds) && !usable ? true : undefined}
         onClick={usable ? () => act(row, key) : undefined} onKeyDown={usable ? keys : undefined}>
-        {row.cells.map((cell, index) => (
-          <td key={index}>
-            {index === 0 && mark && <span className="lp-mark lp-row-mark">{mark}</span>}
-            <Value value={inPartTone(cell, row.tone, false)} />
-          </td>
-        ))}
+        {row.cells.map((cell, index) => {
+          const value = (
+            <>
+              {index === 0 && mark && <span className="lp-mark lp-row-mark">{mark}</span>}
+              <Value value={inPartTone(cell, row.tone, false)} />
+            </>
+          );
+          if (!pictured || !withItems.has(index)) return <td key={index}>{value}</td>;
+          return (
+            <td key={index}>
+              <div className="lp-item" title={cell.hint ?? undefined}><ItemIcon item={cell.item} /><div>{value}</div></div>
+            </td>
+          );
+        })}
       </tr>,
     ];
     if (isOpen) {
@@ -106,7 +139,7 @@ export function Table({ part }: { part: ReadTable }) {
 
   return (
     <div className="lp-table">
-      {part.title !== null && <div className="lp-table-title">{part.title}</div>}
+      {part.title !== null && <div className="lp-table-title"><Heading tone={part.tone}>{part.title}</Heading></div>}
       <table>
         <thead><tr>{part.columns.map(header)}</tr></thead>
         <tbody>{body}</tbody>

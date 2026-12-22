@@ -11,6 +11,7 @@ const EMPTY: ReadView = {
   notices: [],
   areas: [],
   values: null,
+  icons: null,
 };
 
 describe("readView", () => {
@@ -28,6 +29,13 @@ describe("readView", () => {
   it("reads the values the host could not write, by owner, leaving out what is not a list of names", () => {
     expect(readView({ unsaved: { core: ["text_size", 3, null], kills: [], market: "rows" } }).unsaved).toEqual({ core: ["text_size"], kills: [] });
     expect(readView({ unsaved: ["core"] }).unsaved).toEqual({});
+  });
+
+  it("reads which items' icons are ready, leaving out what could not be an icon's address", () => {
+    expect(readView({ icons: {} }).icons).toEqual({});
+    expect(readView({ icons: { 2000000: "3f9a01bc", 0: "3f9a01bc", "01": "3f9a01bc", x: "3f9a01bc", 1: "3F9A01BC", 2: "../../x", 3: 5, 4: "3f9a01bc0" } }).icons)
+      .toEqual({ 2000000: "3f9a01bc" });
+    for (const icons of [null, [], "x", 4]) expect(readView({ icons }).icons).toBeNull();
   });
 
   it("reads a well-formed view", () => {

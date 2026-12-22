@@ -20,6 +20,7 @@ import waiting
 from test_host_process import Running, buttons, end, start
 from test_status_bar import frame_with
 from unopenable import close_folder
+from written_paths import names
 
 import leafpeek
 from leafpeek.builtin.status_bar import StatusBar
@@ -153,7 +154,7 @@ def test_the_operator_learns_why_a_page_cannot_be_read(tmp_path, caplog, wrong, 
 
         for _ in range(3):
             (_, answer), = talking.say(b"G", {"plugin": "own", "id": 1})
-            assert answer["problem"].startswith("there is no such page: ") and str(tmp_path) not in answer["problem"]
+            assert answer["problem"].startswith("there is no such page: ") and not names(answer["problem"], tmp_path)
         (told,) = warnings()
         assert named in told and str(page) in told
         page.rmdir() if wrong == "a folder" else page.unlink()
@@ -183,9 +184,9 @@ def test_whatever_goes_wrong_with_a_page_is_answered_and_told_to_the_operator_on
         for _ in range(3):
             (kind, answer), = talking.say(b"G", {"plugin": "debugger", "id": 1})
             assert (kind, answer["id"], answer["plugin"]) == ("G", 1, "debugger")
-            assert answer["problem"].startswith("there is no such page: ") and "<folder>" in answer["problem"] and str(tmp_path) not in answer["problem"]
+            assert answer["problem"].startswith("there is no such page: ") and "<folder>" in answer["problem"] and not names(answer["problem"], tmp_path)
         (told,) = [record.getMessage() for record in caplog.records if record.levelname == "WARNING"]
-        assert "debugger" in told and f"{raised.__name__}: " in told and str(place) in told
+        assert "debugger" in told and f"{raised.__name__}: " in told and names(told, place)
         caplog.clear()
         assert talking.say(b"G", {"plugin": "nobody", "id": 2}) == [("G", {"id": 2, "plugin": "nobody", "problem": "there is no such page: 'nobody'"})]
         assert not caplog.records  # a wrong name is not the operator's concern
@@ -220,7 +221,7 @@ def test_a_web_folder_that_cannot_be_opened_is_told_once_by_the_views_and_the_pa
         assert answer["problem"].startswith("there is no such page: ") and "html" not in answer
         assert _own_page(talking) is False
     (told,) = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
-    assert "PermissionError: " in told and str(page) in told
+    assert "PermissionError: " in told and names(told, page)
 
 
 def test_views_between_do_not_make_a_page_that_is_found_but_not_read_be_told_again(own, caplog):

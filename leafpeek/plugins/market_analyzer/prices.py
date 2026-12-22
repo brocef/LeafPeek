@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from statistics import mean, median
 from typing import Any
 
+from leafpeek.host.ui_parts import short_price
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.tables import equipment, items, straight
 
@@ -122,6 +123,26 @@ def money(n: float) -> str:
     return f"{n:.2f}".rstrip("0").rstrip(".") if n >= 0.01 else "<0.01"
 
 
+def bundle_words(price: int, size: int) -> str | None:
+    """A bundle's size and price, "700 for 299,999"; None for a single item."""
+    return f"{size:,} for {price:,}" if size > 1 else None
+
+
+def brief(n: float) -> str:
+    """A price for one item beside a row on the game: as `money` below 100,000, so that it looks the same as the price in the row, and
+    from there in three figures (744K, 1.05M), as UI parts write prices."""
+    return money(n) if math.floor(n + 0.5) < 100_000 else short_price(n)
+
+
+def value_words(each: float, market: float | None, bundled: bool) -> tuple[str, ...]:
+    """What to say of a row's recorded value and its market value (None when not known) on the game, the fullest first: both, then the
+    market value alone, since the row itself shows its price. `bundled` says that both are for one item of a row that sells several."""
+    recorded = f"{brief(each)}{' each' * bundled}"
+    if market is None:
+        return (f"{recorded}, market ?",)
+    return f"{recorded}, market {brief(market)}", f"market {brief(market)}{' each' * bundled}"
+
+
 def own_price(last: OwnLast) -> str:
     """The last own price in figures: "1,050", or the lowest and the highest, "900-1,200"."""
     low, high = money(last.low), money(last.high)
@@ -158,7 +179,7 @@ def _own_on_page(last: OwnLast | None) -> dict[str, Any]:
     """The last own price as the page shows it, with `why` there is none: "not seen" or "equipment"."""
     if last is None or last.low is None:
         return {"price": None, "several": False, "bundle": None, "time": last and last.time, "why": "equipment" if last else "not seen"}
-    bundle = f"{last.bundle[1]:,} for {last.bundle[0]:,}" if last.bundle and last.bundle[1] > 1 else None
+    bundle = bundle_words(*last.bundle) if last.bundle else None
     return {"price": own_price(last), "several": money(last.low) != money(last.high), "bundle": bundle, "time": last.time, "why": None}
 
 

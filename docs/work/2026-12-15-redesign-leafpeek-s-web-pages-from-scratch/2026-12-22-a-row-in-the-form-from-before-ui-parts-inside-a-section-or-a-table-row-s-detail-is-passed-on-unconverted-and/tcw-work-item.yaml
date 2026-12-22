@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+title: A row in the form from before UI parts, inside a section or a table row's detail,
+  is passed on unconverted and shows "Needs a newer LeafPeek"
+stage: request
+priority: low
+parent: leafpeek.work/2026-12-15-redesign-leafpeek-s-web-pages-from-scratch

@@ -11,7 +11,7 @@ game until "Fewer" closes it), and anything with no free place even so, or dragg
 |---|---|
 | Debugger | everything that is read and where, with each item outlined and described, and what was noticed last; and what was read before, in violet with its age, where the mouse covers it now; each kind of drawing can be hidden with a setting of its own (below) |
 | Progression Tracker | EXP, mesos and items in sessions that you start, pause and end, in a panel of its own and nothing else on the game; its `shown` setting (below) hides the panel, and it keeps tracking and saving the session while hidden; it counts EXP even while the level is not read, and says when EXP waits because the level is not read |
-| Market Analyzer | what player shops offer and sell, and at what price; how far each row of another player's shop is from the market price, on the game, green for good deals and red for bad ones, and the last price you listed that item for in your own shop; a web page to look an item up (your last price, its usual price, history and current listings). Below a hovered scrolled item's description, what it would cost on average to make from a clean one, and how far the asking price is from that (`leafpeek price` gives the same by hand) |
+| Market Analyzer | what player shops offer and sell, and at what price; beside each row of another player's shop, on the game, how far it is from the market price, green for good deals and red for bad ones, the price read there and the market value, and the last price you listed that item for in your own shop; a web page that shows the same for the shop open now, and to look an item up (your last price, its usual price, history and current listings). Below a hovered scrolled item's description, what it would cost on average to make from a clean one, and how far the asking price is from that (`leafpeek price` gives the same by hand) |
 
 `leafpeek price` takes the equipment's name and what its description shows as added, for example
 `leafpeek price "Blue Avenger" --stats LUK+10 DEX+3 --asking 3999999`; `leafpeek price --help` lists the rest.
@@ -212,10 +212,28 @@ side or a stat's figure holds. In JSON a value is a string or an object:
 | `unit`, `note` | short text after the figure; a second line under it |
 | `tone`, `strength`, `mark`, `chip` | the value's tone; `chip: true` fills it with the tone's colour |
 | `hint` | text shown on hover |
+| `item` | in a table's cell with a `text` or `button`: the game's item it is about, by its ID (a whole number from 1) or its exact name (text), to show the item's icon beside it |
 
 A value holds at most one of `text`, `number`, `price`, `price_range`, `time` and `button`, and at least one of them or a
 `spark`. Numbers and prices are written in English (United States) style, rounded half away from zero: 999,499 mesos is
 999K, 999,500 is 1.00M, 1,225,000 is 1.23M. `tests/ui_parts/formats.json` holds the cases.
+
+**An item's icon.** `{"text": "Red Potion", "item": "Red Potion"}`, or `Cell("Red Potion", item="Red Potion")` in the kit, asks for the
+icon of the item. LeafPeek's web page shows it, in a place that every row of the column keeps. The overlay does not yet: it shows the text alone.
+
+| What `item` says | Which icon |
+|---|---|
+| an ID that LeafPeek knows | that item's |
+| the name of one item | its icon |
+| a name of several IDs that all have the same picture (both Red Potions) | that picture |
+| a name of several IDs whose pictures differ (Leaf) | none: send the ID when you know it |
+| an ID or a name that LeafPeek does not know | none, and it is not an error, since the game may be newer than LeafPeek's tables |
+
+- The text always shows, with or without an icon: LeafPeek downloads an icon when it is first shown, and a player can turn icons off
+  (the README, "What LeafPeek contacts"). A shortened name ("Horny Mushroo...") is not completed.
+- `item` only names one of the game's items. It cannot make LeafPeek load a file or an address.
+- An `item` anywhere but in a table's cell, or beside neither a text nor a button, is refused. A name counts among the drawing's letters.
+- A LeafPeek from before `item` refuses a drawing that has it. For one that must run there, look at `plugin.leafpeek_version`.
 
 **A part's tone** is drawn on the overlay and on web pages alike:
 
@@ -223,11 +241,24 @@ A value holds at most one of `text`, `number`, `price`, `price_range`, `time` an
 - `stat`: the figure's colour and mark.
 - `progress`: the mark before the label, and the colour of the label and of the filled part of the bar.
 - A table's row: the mark once, before the first cell, and the colour of every cell.
-- `pairs`, `section`, `table`, `chart` and `input`: a tone on the whole part is taken but not drawn yet. Give the tone to a value or
-  to a table's row instead.
+- `pairs`, `section`, `table`, `chart` and `input`: a **sign**, once, and the tone's colour, where the table below says.
 
-A value in a stat or a table's row that names a tone of its own keeps it. `neutral` counts as none, so such a value takes the tone
-of its stat or row.
+The sign is the tone's mark (✓ ✕ ! ?). `remembered` and `info` have no mark, so the word itself, "remembered" or "info", stands there
+in small letters.
+
+| Whole part | Where the sign is | What takes the colour |
+|---|---|---|
+| `pairs` | before the first label | every value; the labels keep their colour |
+| `section` | before the title | the title |
+| `table` with a `title` | before the title | the title |
+| `table` without one | before the first column title | every column title |
+| `chart` | before the title, or alone where there is none; on the overlay, before "Open the web page for the chart" | the title, or that line |
+| `input` (web pages only) | before the field | the field's border |
+
+- **The inner tone wins.** A value in pairs, a stat or a table's row that names a tone of its own keeps it, with its own mark.
+- **`neutral` counts as none**, so a `neutral` value takes the tone of its pairs, stat or row.
+- **A section, table or chart does not pass its tone on.** The rows, series and parts inside look as they do in one with no tone.
+- **A toned input is not marked as wrong** for a screen reader, whatever its tone: the tone's word is read as the field's description.
 
 **Parts.** Each is a JSON object with a `type`, and may have a `tone` (optional fields in brackets):
 
