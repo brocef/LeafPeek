@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+title: 'Twelve tests fail on Windows: paths with doubled backslashes, the hiding tests,
+  and one damaged kept picture'
+stage: completed
+priority: high
+parent: leafpeek.work/2026-12-01-milestone-6-windows

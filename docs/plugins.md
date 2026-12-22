@@ -176,7 +176,7 @@ plugin.run()
 
 What a plugin's panel and drawings may hold. The Python kit (`leafpeek.plugin`) makes each of them, and checks its fields
 when it is made, so a mistake raises where it is made; a plugin in another language sends the JSON described here (see
-"In another language"). The overlay draws every part in the plugin's card, each with its tone's colour and mark: a table shows
+"In another language"). The overlay draws every part in the plugin's card: a table shows
 its first 8 rows and "N more rows", a section its title and its parts unless folded, and a chart the line "Open the web page for the
 chart"; it leaves `chips` and `input` to the web pages, since they need the keyboard or more room. A part type it does not know
 shows as the line "Needs a newer LeafPeek".
@@ -217,6 +217,31 @@ A value holds at most one of `text`, `number`, `price`, `price_range`, `time` an
 `spark`. Numbers and prices are written in English (United States) style, rounded half away from zero: 999,499 mesos is
 999K, 999,500 is 1.00M, 1,225,000 is 1.23M. `tests/ui_parts/formats.json` holds the cases.
 
+**A part's tone** is drawn on the overlay and on web pages alike:
+
+- `row`, `notice`: the text's or stripe's colour, and the mark.
+- `stat`: the figure's colour and mark.
+- `progress`: the mark before the label, and the colour of the label and of the filled part of the bar.
+- A table's row: the mark once, before the first cell, and the colour of every cell.
+- `pairs`, `section`, `table`, `chart` and `input`: a **sign**, once, and the tone's colour, where the table below says.
+
+The sign is the tone's mark (✓ ✕ ! ?). `remembered` and `info` have no mark, so the word itself, "remembered" or "info", stands there
+in small letters.
+
+| Whole part | Where the sign is | What takes the colour |
+|---|---|---|
+| `pairs` | before the first label | every value; the labels keep their colour |
+| `section` | before the title | the title |
+| `table` with a `title` | before the title | the title |
+| `table` without one | before the first column title | every column title |
+| `chart` | before the title, or alone where there is none; on the overlay, before "Open the web page for the chart" | the title, or that line |
+| `input` (web pages only) | before the field | the field's border |
+
+- **The inner tone wins.** A value in pairs, a stat or a table's row that names a tone of its own keeps it, with its own mark.
+- **`neutral` counts as none**, so a `neutral` value takes the tone of its pairs, stat or row.
+- **A section, table or chart does not pass its tone on.** The rows, series and parts inside look as they do in one with no tone.
+- **A toned input is not marked as wrong** for a screen reader, whatever its tone: the tone's word is read as the field's description.
+
 **Parts.** Each is a JSON object with a `type`, and may have a `tone` (optional fields in brackets):
 
 | `type` | Kit | Fields |
@@ -234,6 +259,9 @@ A value holds at most one of `text`, `number`, `price`, `price_range`, `time` an
 
 - **Table rows** have one value per column. A row with an `id` sends a click with it; its `detail` is parts shown under it
   when clicked (on the web; the overlay shows no details).
+- **A table too wide for its card** on the overlay keeps every column inside it. The widest columns give up room first, and a text
+  that is cut ends in "…". A button in a cell stays whole while a column without one can still give up room. With 12 columns
+  of words little more than a letter of each fits, so give the overlay few columns.
 - **Paged tables.** The plugin pages a long table, so that only the rows shown travel: a paged table has an `id`, `total` (rows
   in all) and `offset` (where the rows sent start), with `offset` plus the rows sent at most `total`. A display shows a pager
   ("51–100 of 1,240"), and asking for another page sends the plugin a `page` message with the wanted offset; the plugin
@@ -423,8 +451,10 @@ LeafPeek's core has its own, `logs/core.log`. On a server, each player's logs ar
 - **A line is at most 2,000 letters**; the rest is cut, and the line ends with `… (cut)`. Bytes that are not UTF-8 become replacement
   marks. Plugins are started with `PYTHONUTF8=1`, so a Python plugin writes UTF-8 on Windows too. The home folder is written as `~`.
 - **On a server, folders LeafPeek knows are written by name**, in your plugin's own lines too: `<folder>` for the player's, `<plugins>` for
-  the operator's plugins, `<python>` for Python's (docs/displays.md, "What a player's logs hide"). Other paths you write stay, so leave them
-  out: the player can read them. The times are in the player's time zone when the server gives it.
+  the operator's plugins, `<python>` for Python's (docs/displays.md, "What a player's logs hide"). The texts of your plugin's panel are treated
+  the same way, an error in `draw` included; ids, shapes and `data` are not. This includes an `input`'s `value`: a player who sends it
+  unchanged sends your plugin `<folder>/x`, and not the path, so do not put such a path there. Other paths you write stay, so leave
+  them out: the player can read them. The times are in the player's time zone when the server gives it.
 - **A log is kept to a size**: when it would grow past `log_file_kb` kilobytes (1024 unless the core's settings say otherwise), it becomes
   `<name>.log.1`, the older ones move up one, the oldest beyond `log_files_kept` (3) is deleted, and a new file is begun. A plugin that
   writes very much pushes its own older lines out, but cannot fill the disk, and never waits on its standard error: LeafPeek reads it

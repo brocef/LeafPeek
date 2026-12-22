@@ -404,6 +404,25 @@ def mark_of(tone: str, mark: str) -> str:
     return look.tone(tone).mark or ""
 
 
+WORDS = {"remembered": "remembered", "info": "info"}  # what stands for a whole part's tone where the look gives it no mark
+
+
+def sign_of(tone: str) -> str:
+    """What shows the tone of a whole pairs, section, table or chart beside its colour, as `Sign` in the web library's Toned.tsx:
+    the tone's mark, or a word where it has none; nothing for neutral."""
+    return look.tone(tone).mark or WORDS.get(tone, "")
+
+
+def in_part_tone(value: Mapping[str, Any], tone: str, own_mark: bool = True) -> Mapping[str, Any]:
+    """A value inside a toned part (a stat, pairs, a table row): drawn in the part's tone when its own is neutral, as `inPartTone` in the
+    web library's tone.ts. A value with a tone of its own keeps it. `own_mark=False` leaves the part's mark off the value, for a
+    part that draws its mark once itself (pairs, a table row); a mark the value names (up, down, none) stays."""
+    if tone == "neutral" or value.get("tone", "neutral") != "neutral":
+        return value
+    mark = value.get("mark", "auto")
+    return {**value, "tone": tone, "mark": "none" if not own_mark and mark == "auto" else mark}
+
+
 def colour_of(tone: str, colour: str | None = None) -> str:
     return colour or look.tone(tone).colour.hex
 
@@ -458,8 +477,9 @@ class Cards:
         return sum(self._piece_width(p) for p in pieces) + self.sizes.column_gap / 2 * max(len(pieces) - 1, 0)
 
     def _draw_pieces(self, pieces: Sequence[Piece], x: float, y: float, height: float, budget: int,
-                     most: float | None = None) -> tuple[list[Shape], int]:
-        """Left to right from x; past `most`, the last text is cut."""
+                     most: float | None = None, cell: bool = False) -> tuple[list[Shape], int]:
+        """Left to right from x; past `most`, the last text is cut. In a table's cell a button is never wider than `most`, even
+        where that is narrower than the least size to click: the next column's button would lie under it."""
         shapes: list[Shape] = []
         used = 0
         right = x + most if most is not None else None
@@ -470,6 +490,8 @@ class Cards:
                 piece, w = replace(piece, text=text), max(right - x, 0)
             if piece.click is not None and used < budget:
                 bw, bh = max(w, self.sizes.hit), max(height, self.sizes.hit)
+                if cell and right is not None:
+                    bw = min(bw, right - x)
                 shapes.append(leaf_button(self.sizes, self.measure, x, y + (height - bh) / 2, bw, bh, piece.text, piece.click, piece.font))
                 used += 1
                 w = bw
@@ -477,6 +499,8 @@ class Cards:
                 shapes.extend(chip_shapes(self.sizes, self.measure, x, y, w, height, piece))
             else:
                 pad = self.sizes.chip_pad / 2 if piece.click is not None else 0  # a button past the 30: its text where it was
+                if cell:  # a column narrower than a button's sides
+                    pad = min(pad, max(w - width(self.measure, piece.text, piece.font), 0) / 2)
                 shapes.append(Text(x + pad, y, piece.text, piece.colour, piece.font.size, face=piece.font.face, weight=piece.font.weight,
                                    backed=False, line=height))
             x += w + self.sizes.column_gap / 2
@@ -582,6 +606,15 @@ class Cards:
                 found.extend(self._part(part, click))
         return found
 
+    def _sign(self, tone: str) -> list[Piece]:
+        """What shows a whole part's tone before its heading: its mark, or its word, smaller; nothing for neutral."""
+        sign = sign_of(tone)
+        return [Piece(sign, self.label if look.tone(tone).mark else self.caption, colour_of(tone))] if sign else []
+
+    def _heading(self, text: str, font: Font, colour: str, tone: str) -> list[Piece]:
+        """A part's heading: in its tone after the sign, or in `colour` when it has no tone."""
+        return [*self._sign(tone), Piece(text, font, colour if tone == "neutral" else colour_of(tone))]
+
     def _part(self, part: Mapping[str, Any], click: Callable[[str], Callable[[], object]]) -> list[CardLine]:
         kind = part.get("type")
         tone = part.get("tone", "neutral")
@@ -597,7 +630,7 @@ class Cards:
                 return [replace(self._line(line, font, number == 0), width=self.inner) for number, line in enumerate(self._wrapped(pieces))]
             return [self._line(pieces, font, True)]
         if kind == "pairs":
-            return [self._pair(pair, click, number == 0) for number, pair in enumerate(part.get("pairs", []))]
+            return [self._pair(pair, click, number == 0, tone) for number, pair in enumerate(part.get("pairs", []))]
         if kind == "progress":
             return [self._progress(part)]
         if kind == "notice":
@@ -605,46 +638,59 @@ class Cards:
         if kind == "table":
             return self._table(part, click)
         if kind == "section":
-            title = Piece(part.get("title", ""), self.label, VELLUM)
-            found = [self._line([title], self.label, True)]
+            found = [self._line(self._heading(part.get("title", ""), self.label, VELLUM, tone), self.label, True)]
             if not part.get("folded"):
                 inner = self.lines(part.get("parts", []), click)
                 found.extend(inner)
             return found
         if kind == "chart":
-            return [self._line([Piece("Open the web page for the chart", self.caption, LICHEN)], self.caption, True)]
+            return [self._line(self._heading("Open the web page for the chart", self.caption, LICHEN, tone), self.caption, True)]
         return []  # chips and input are not drawn on the overlay
 
-    def _pair(self, pair: Mapping[str, Any], click: Callable[[str], Callable[[], object]], starts: bool) -> CardLine:
-        label = Piece(pair.get("label", ""), self.body, LICHEN)
-        value = self.value_pieces(pair.get("value", {}), self.body, click)
+    def _pair(self, pair: Mapping[str, Any], click: Callable[[str], Callable[[], object]], starts: bool,
+              tone: str) -> CardLine:
+        """A label and its value. In toned pairs the sign is before the first label, a value with no tone of its own is in the
+        pairs' tone, and a value too wide for the card leaves room for the sign and the label's "…"."""
+        sign = self._sign(tone) if starts else []
+        label = [*sign, Piece(pair.get("label", ""), self.body, LICHEN)]
+        value = self.value_pieces(in_part_tone(pair.get("value", {}), tone, own_mark=False), self.body, click)
         buttons = sum(p.click is not None for p in value)
         height = max(self.body.line, self.sizes.hit) if buttons else self.body.line
         value_width = self._pieces_width(value)
-        line_width = self._piece_width(label) + self.sizes.column_gap + value_width
+        line_width = self._pieces_width(label) + self.sizes.column_gap + value_width
+        if tone != "neutral":
+            least = min(self._pieces_width(label), self._pieces_width([*sign, Piece("…", self.body, LICHEN)]))
+            value_width = min(value_width, self.inner - self.sizes.column_gap - least)
 
         def draw(x: float, y: float, w: float, budget: int) -> tuple[list[Shape], int]:
-            shapes, _ = self._draw_pieces([label], x, y, height, 0, max(w - value_width - self.sizes.column_gap, 0))
+            shapes, _ = self._draw_pieces(label, x, y, height, 0, max(w - value_width - self.sizes.column_gap, 0))
             more, used = self._draw_pieces(value, x + max(w - value_width, 0), y, height, budget, min(value_width, w))
             return shapes + more, used
 
         return CardLine(1, height, line_width, starts, draw, buttons)
 
     def _stats(self, stats: Sequence[Mapping[str, Any]]) -> CardLine:
-        """One or two stats side by side: label (caption, Lichen), figure (figure step) and unit (caption, Moss)."""
+        """One or two stats side by side: label (caption, Lichen), figure (figure step) and unit (caption, Moss).
+        A figure is in its stat's tone unless it has its own. Where the stat's tone adds a mark, the line asks for room for its
+        wider stat twice, since each gets half, and a unit with no room left is cut."""
         columns = []
+        marked = False  # whether a mark is there only for its stat's tone
         for stat in stats:
-            value = stat.get("value", {})
-            tone = tone_of(value.get("tone", stat.get("tone", "neutral")), value.get("strength", 3))
+            given = stat.get("value", {})
+            value = in_part_tone(given, stat.get("tone", "neutral"))
+            tone = tone_of(value.get("tone", "neutral"), value.get("strength", 3))
             mark = mark_of(tone, value.get("mark", "auto"))
             figure = value_text({**value, "unit": None}, self.wall)
             figure = f"{mark} {figure}" if mark else figure
             unit = value.get("unit") or ""
             w = max(width(self.measure, stat.get("label", ""), self.caption),
                     width(self.measure, figure, self.figure) + (self.sizes.column_gap / 2 + width(self.measure, unit, self.caption) if unit else 0))
+            marked = marked or bool(mark) and value is not given and given.get("mark", "auto") == "auto"
             columns.append((stat.get("label", ""), figure, unit, colour_of(tone), w))
         height = self.caption.line + self.figure.line
-        line_width = sum(c[4] for c in columns) + self.sizes.column_gap * (len(columns) - 1)
+        widths = [c[4] for c in columns]
+        needed = len(widths) * max(widths) if marked else sum(widths)
+        line_width = needed + self.sizes.column_gap * (len(columns) - 1)
 
         def draw(x: float, y: float, w: float, budget: int) -> tuple[list[Shape], int]:
             shapes: list[Shape] = []
@@ -656,6 +702,10 @@ class Cards:
                 shapes.append(_text(left, y + self.caption.line, shown, self.figure, colour))
                 if unit:
                     after = left + width(self.measure, shown, self.figure) + self.sizes.column_gap / 2
+                    if marked:
+                        unit = cut(self.measure, unit, self.caption, max(left + each - after, 0))
+                        if after + width(self.measure, unit, self.caption) > left + each + 1e-6:  # not even the "…" fits
+                            continue
                     shapes.append(Text(after, y + self.caption.line, unit, MOSS, self.caption.size, face=self.caption.face,
                                        weight=self.caption.weight, backed=False, line=self.figure.line))
             return shapes, 0
@@ -663,20 +713,25 @@ class Cards:
         return CardLine(2, height, line_width, True, draw)
 
     def _progress(self, part: Mapping[str, Any]) -> CardLine:
+        """A label and a bar: the label, after the tone's mark, and the filled part in the part's tone."""
         label, text, fraction = part.get("label", ""), part.get("text") or "", part.get("fraction")
+        tone = part.get("tone", "neutral")
+        mark = mark_of(tone, "auto")
+        label = f"{mark} {label}" if mark else label
+        label_colour, filled = (VELLUM, LANTERN) if tone == "neutral" else (colour_of(tone), colour_of(tone))
         height = self.caption.line + self.sizes.track + 2 * self.sizes.u
         line_width = width(self.measure, label, self.caption) + self.sizes.column_gap + width(self.measure, text, self.caption)
 
         def draw(x: float, y: float, w: float, budget: int) -> tuple[list[Shape], int]:
             text_width = width(self.measure, text, self.caption)
             shapes: list[Shape] = [_text(x, y, cut(self.measure, label, self.caption, max(w - text_width - self.sizes.column_gap, 0)),
-                                         self.caption, VELLUM)]
+                                         self.caption, label_colour)]
             if text:
                 shapes.append(_text(x + w - text_width, y, text, self.caption, LICHEN))
             top = y + self.caption.line + self.sizes.u
             shapes.append(RoundedBox(x, top, w, self.sizes.track, fill=BARK, large=self.sizes.track / 2, small=self.sizes.track / 2))
             if fraction is not None and fraction > 0:
-                shapes.append(RoundedBox(x, top, w * fraction, self.sizes.track, fill=LANTERN, large=self.sizes.track / 2,
+                shapes.append(RoundedBox(x, top, w * fraction, self.sizes.track, fill=filled, large=self.sizes.track / 2,
                                          small=self.sizes.track / 2))
             return shapes, 0
 
@@ -704,21 +759,58 @@ class Cards:
 
         return CardLine(len(lines), height, line_width, True, draw)
 
+    def _cells(self, row: Mapping[str, Any], click: Callable[[str], Callable[[], object]]) -> list[list[Piece]]:
+        """A table row's cells, each in the row's tone unless it has its own, with the row's mark as a piece before the first. A
+        row with an id is one button, so a button in its cells is plain text."""
+        tone = row.get("tone", "neutral")
+        cells = [self.value_pieces(in_part_tone(cell, tone, own_mark=False), self.body, click) for cell in row.get("cells", [])]
+        mark = mark_of(tone, "auto")
+        if mark and cells:
+            cells[0].insert(0, Piece(mark, self.body, colour_of(tone)))
+        return cells if row.get("id") is None else [[replace(p, click=None) for p in pieces] for pieces in cells]
+
+    def _column_widths(self, titles: Sequence[list[Piece]], rows: Sequence[list[list[Piece]]]) -> list[float]:
+        """Each column's width: that of its widest title or cell. Where the table would be wider than a card's widest line, the
+        widest columns give up room first, and their texts are cut. A column with a button keeps the button whole until the
+        others are down to a "…"; every column keeps room for its "…", after the table's sign or the row's mark in the first."""
+        widths = [self._pieces_width(pieces) for pieces in titles]
+        least = [min(w, self._pieces_width([*pieces[:-1], Piece("…", self.caption, LICHEN)])) for w, pieces in zip(widths, titles)]
+        whole = list(least)  # `least`, with the buttons whole
+        for cells in rows:
+            for number, pieces in enumerate(cells):
+                button = pieces[-1].click is not None
+                w = self._pieces_width(pieces)
+                if button:
+                    w += max(self.sizes.hit - self._piece_width(pieces[-1]), 0)
+                cut_down = min(w, self._pieces_width([*pieces[:-1], Piece("…", pieces[-1].font, VELLUM)]))
+                widths[number] = max(widths[number], w)
+                least[number] = max(least[number], cut_down)
+                whole[number] = max(whole[number], w if button else cut_down)
+        room = self.inner - self.sizes.column_gap * (len(widths) - 1)
+        return _narrowed(widths, _narrowed(whole, least, room), room)
+
     def _table(self, part: Mapping[str, Any], click: Callable[[str], Callable[[], object]]) -> list[CardLine]:
         found: list[CardLine] = []
         starts = True
+        tone = part.get("tone", "neutral")
         if part.get("title"):
-            found.append(self._line([Piece(part["title"], self.label, VELLUM)], self.label, starts))
+            found.append(self._line(self._heading(part["title"], self.label, VELLUM, tone), self.label, starts))
             starts = False
-        columns = list(part.get("columns", []))
+            tone = "neutral"  # shown: with no title, the column titles are the table's heading
+        titles = [self._heading(title, self.caption, LICHEN, tone) if number == 0 else
+                  [Piece(title, self.caption, LICHEN if tone == "neutral" else colour_of(tone))]
+                  for number, title in enumerate(part.get("columns", []))]
         rows = list(part.get("rows", []))
         shown = rows[:TABLE_ROWS]
-        cells = [[self.value_pieces(cell, self.body, click) for cell in row.get("cells", [])] for row in shown]
-        widths = [width(self.measure, title, self.caption) for title in columns]
-        for row in cells:
-            for number, pieces in enumerate(row[:len(widths)]):
-                widths[number] = max(widths[number], self._pieces_width([replace(p, click=None) for p in pieces]))
+        cells = [self._cells(row, click) for row in shown]
+        widths = self._column_widths(titles, cells)
         gap = self.sizes.column_gap
+        if tone != "neutral" and sum(widths) + gap * (len(widths) - 1) > self.inner + 1e-6:
+            # so many columns that the sign beside them would push the last out of the card: it gets a line of its own
+            found.append(self._line(titles[0][:-1], self.caption, starts))
+            starts = False
+            titles[0] = titles[0][-1:]
+            widths = self._column_widths(titles, cells)
         row_width = sum(widths) + gap * max(len(widths) - 1, 0)
 
         def placed(xs_from: float) -> list[float]:
@@ -728,12 +820,10 @@ class Cards:
                 x += w + gap
             return xs
 
-        if any(columns):
-            titles = [Piece(t, self.caption, LICHEN) for t in columns]
-
+        if any(piece.text for pieces in titles for piece in pieces):
             def draw_titles(x: float, y: float, w: float, budget: int) -> tuple[list[Shape], int]:
-                return [_text(at, y, cut(self.measure, t.text, self.caption, max(x + w - at, 0)), self.caption, LICHEN)
-                        for at, t in zip(placed(x), titles)], 0
+                return [shape for at, cell_width, pieces in zip(placed(x), widths, titles)
+                        for shape in self._draw_pieces(pieces, at, y, self.caption.line, 0, cell_width)[0]], 0
 
             found.append(CardLine(1, self.caption.line, row_width, starts, draw_titles))
             starts = False
@@ -742,21 +832,18 @@ class Cards:
             starts = False
         for row, pieces_of in zip(shown, cells):
             row_id = row.get("id")
-            plain = [[replace(p, click=None) for p in pieces] for pieces in pieces_of]
             height = max(self.body.line, self.sizes.hit) if row_id is not None else self.body.line
             inner = sum(p.click is not None for pieces in pieces_of for p in pieces)
 
-            def draw_row(x: float, y: float, w: float, budget: int, plain=plain, pieces_of=pieces_of, row_id=row_id,
-                         height=height) -> tuple[list[Shape], int]:
+            def draw_row(x: float, y: float, w: float, budget: int, pieces_of=pieces_of, row_id=row_id, height=height) -> tuple[list[Shape], int]:
                 drawn: list[Shape] = []
                 used = 0
-                for at, cell_width, cell, clickable in zip(placed(x), widths, plain, pieces_of):
-                    more, u = self._draw_pieces(clickable if row_id is None else cell, at, y, height, budget - used if row_id is None else 0,
-                                                max(min(cell_width, x + w - at), 0))
+                for at, cell_width, pieces in zip(placed(x), widths, pieces_of):
+                    more, u = self._draw_pieces(pieces, at, y, height, budget - used, cell_width, cell=True)
                     drawn += more
                     used += u
                 if row_id is not None and budget > 0:  # a clickable row is one button drawn from its cells
-                    return [Button(x, y, w, height, " ".join(p.text for cell in plain for p in cell), click(row_id), self.body.size,
+                    return [Button(x, y, w, height, " ".join(p.text for pieces in pieces_of for p in pieces), click(row_id), self.body.size,
                                    face=self.body.face, weight=self.body.weight, drawn=tuple(drawn))], 1
                 return drawn, used
 
@@ -767,6 +854,19 @@ class Cards:
         if hidden > 0:
             found.append(self._line([Piece(f"{hidden} more rows", self.caption, LICHEN)], self.caption, starts))
         return found
+
+
+def _narrowed(widths: Sequence[float], least: Sequence[float], room: float) -> list[float]:
+    """The widths, the widest made narrower until all fit in `room`: none passes one common width, but none goes below its own
+    `least` (a sum of `least` over `room` stays over it)."""
+    if sum(widths) <= room:
+        return list(widths)
+    low, high = 0.0, max(widths)  # the common width: the largest that fits
+    for _ in range(40):
+        most = (low + high) / 2
+        fits = sum(max(min(w, most), floor) for w, floor in zip(widths, least)) <= room
+        low, high = (most, high) if fits else (low, most)
+    return [max(min(w, low), floor) for w, floor in zip(widths, least)]
 
 
 def _text(x: float, y: float, text: str, font: Font, colour: str) -> Text:

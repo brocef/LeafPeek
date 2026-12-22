@@ -2002,7 +2002,9 @@ panel is also drawn on the game, where they would repeat the game's own text and
 
 **UI parts in the protocol** (decided 2026-12-15, the overlay redesign's part 3). The `draw` message's `panel` holds UI
 parts and its shapes are `outline`, `label` and `line`, each naming a tone, not a colour (`docs/plugins.md`, "UI parts",
-has every field). The host converts the forms from before (rows without a type, `box`, `text`, coloured `line`) so the view
+has every field). A tone on a whole part (pairs, a section, a table, a chart, an input) is shown once, on its heading or first label,
+by the tone's mark, or by a small word for `info` and `remembered`, which have none, and in its colour (decided 2026-12-22). A tone
+named inside the part wins over the part's own. The host converts the forms from before (rows without a type, `box`, `text`, coloured `line`) so the view
 holds only the new ones, turning LeafPeek's own colours into tones and keeping any other; converted rows and labels carry
 `mark: "none"`, so an old plugin looks as before apart from colour. Inside a drawing the host is strict: it refuses a
 drawing it cannot check whole, keeps the last good one, and puts the reason in the plugin's `problem` by place and with
@@ -2174,8 +2176,9 @@ it runs:
 - **check first** (`Host(checking=True)`, `leafpeek host-process --checking`): the pictures are read and every plugin is held off until
   `begin()`, or the message `S`. All are then subscribed to events before the first program starts, so none misses one;
 - **hide the computer from a player who is not at it** (`Host(hide_computer=True)`, always in `leafpeek host-process`): one object
-  (`leafpeek/host/hide.py`) cleans every line of the logs, the view's texts and the problems told to plugins. Folders LeafPeek knows are
-  written by name; other paths in LeafPeek's own lines keep their last part, which is a second net and no promise. Only the start of a long text is read, since no other thread runs meanwhile. Standard error stays whole;
+  (`leafpeek/host/hide.py`) cleans every line of the logs, the view's notices and problems, the texts of the plugins' panels and the problems told to
+  plugins. Folders LeafPeek knows are written by name. They are looked for in the text and in copies of it with the codes of web addresses and of JSON
+  decoded, so that no pattern has to list what a code can put beside a path. In a plugin's own lines and panel that is all; other paths in LeafPeek's own lines keep their last part, which is a second net and no promise. Only the start of a long text is read, since no other thread runs meanwhile. Standard error stays whole;
 - show **each plugin's settings**, built from the settings the plugin declares in its manifest: the web page does, and the
   overlay's settings window opens the file. Changing them in that window is **planned, not built** (work item
   `2026-12-15-the-new-settings-window-switches-per-plugin-and-on-off-and-number-settings-changed-in-the-window`);
@@ -3201,3 +3204,8 @@ written with `~`, and the answer to a page request. A path's start is now found 
 is refused too, instead of repeating an older one (section 7.2). A time zone that Python cannot use stops the start, since such a process would write no logs.
 The review of the code found that a long name in a page request held up the whole process while it was cleaned, so only the start of a text is read, and that a folder got
 through after a written-out line break or a colour code (section 12.5).
+
+**Known folders in codes, and in panels (2026-12-22)**: the same review found that a known folder still showed in the encoded part of a web address and after a sign
+that JSON wrote in code, and that a plugin's panel was not cleaned. Decoded copies of the text are now searched too, instead of adding patterns, and the panel's texts are
+cleaned as the plugin's log is (section 12.5). The review of that change found folders with a code right after them, Windows folders whose names begin like a code (`\\new`), and
+folders with a `&` in their name: a copy now decides itself where a folder ends, codes of one letter stay as they are, and an address is also read undivided.

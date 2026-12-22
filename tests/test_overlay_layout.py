@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import json
+import random
 import re
 import sys
 import xml.etree.ElementTree as ElementTree
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -234,6 +237,172 @@ def test_a_table_shows_eight_rows_and_counts_the_rest():
     assert "42 more rows" in texts(drawn(card([many]), cap=100)[0])
 
 
+def toned_texts(part, sizes=None):
+    """Each text of a card with this one part, below its title bar, with its colour, in the order drawn."""
+    shapes = [shape for line in card([part], sizes).lines for shape in line.draw(0, 0, 340, 30)[0]]
+    return [(s.text, s.colour) for s in flat(shapes) if isinstance(s, Text)]
+
+
+TONED = [tone for tone in look.TONES if tone != "neutral"]
+
+
+@pytest.mark.parametrize("tone", TONED)
+def test_a_stat_s_figure_is_drawn_in_its_tone_with_its_mark(tone):
+    """The web page's rule (`inPartTone`): the stat's tone and mark, unless the value has a tone of its own."""
+    colour, mark = look.tone(tone).colour.hex, look.tone(tone).mark
+    stat = {"type": "stat", "label": "Kills", "value": {"number": 312, "unit": "today"}, "tone": tone}
+    assert toned_texts(stat) == [("Kills", layout.LICHEN), (f"{mark} 312" if mark else "312", colour), ("today", layout.MOSS)]
+    own = "bad" if tone != "bad" else "good"
+    assert toned_texts({**stat, "value": {"number": 312, "tone": own}})[1] == \
+        (f"{look.tone(own).mark} 312", look.tone(own).colour.hex)
+    assert toned_texts({**stat, "value": {"number": 312, "mark": "up"}})[1] == ("▲ 312", colour)  # a mark the value names stays
+    assert toned_texts({**stat, "value": {"number": 312, "mark": "none"}})[1] == ("312", colour)
+
+
+@pytest.mark.parametrize("tone", TONED)
+def test_a_progress_bar_s_mark_label_and_filled_part_are_drawn_in_its_tone(tone):
+    colour, mark = look.tone(tone).colour.hex, look.tone(tone).mark
+    part = {"type": "progress", "label": "Potions", "fraction": 0.4, "text": "40%", "tone": tone}
+    assert toned_texts(part) == [(f"{mark} Potions" if mark else "Potions", colour), ("40%", layout.LICHEN)]
+    track, filled = [s for s in card([part]).lines[0].draw(0, 0, 200, 30)[0] if isinstance(s, RoundedBox)]
+    assert track.fill == layout.BARK and (filled.fill, filled.width) == (colour, 80)
+
+
+@pytest.mark.parametrize("more", [{}, {"id": "r"}], ids=["plain", "clickable"])
+@pytest.mark.parametrize("tone", TONED)
+def test_a_table_row_s_mark_is_drawn_once_before_its_first_cell_and_its_cells_in_its_tone(tone, more):
+    """A cell with a tone of its own keeps it, and the row beside it has no tone."""
+    colour, mark = look.tone(tone).colour.hex, look.tone(tone).mark
+    own = "bad" if tone != "bad" else "good"
+    part = {"type": "table", "columns": ["", "", ""], "rows": [
+        {"cells": ["Steel Ore", {"price": 1300}, {"text": "own", "tone": own}], "tone": tone, **more},
+        {"cells": ["Opal Ore", "x", "y"], **more}]}
+    assert toned_texts(part) == [
+        *([(mark, colour)] if mark else []), ("Steel Ore", colour), ("1.30K", colour), (f"{look.tone(own).mark} own", look.tone(own).colour.hex),
+        ("Opal Ore", layout.VELLUM), ("x", layout.VELLUM), ("y", layout.VELLUM)]
+
+
+def test_a_toned_clickable_row_is_one_button_as_wide_as_the_card_s_lines_with_its_mark_inside():
+    part = {"type": "table", "columns": ["", ""], "rows": [{"cells": ["Steel Ore", "5"], "tone": "bad", "id": "r"}]}
+    shapes, used = card([part]).lines[0].draw(10, 50, 200, 30)
+    button, = shapes
+    assert used == 1 and isinstance(button, Button) and (button.x, button.y, button.width) == (10, 50, 200)
+    assert button.height >= Sizes(1, 1).hit and button.action() == "r"
+    first = button.drawn[0]
+    assert first.text == "✕" and first.x == 10 and first.y >= button.y and first.y + first.line <= button.y + button.height
+
+
+@pytest.mark.parametrize("tone", [{}, {"tone": "neutral"}], ids=["no tone", "neutral"])
+def test_a_stat_a_progress_bar_and_a_table_row_with_no_tone_are_drawn_as_before_they_had_tones(tone):
+    """The texts, colours and places written down from the overlay as it was before these three tones were drawn."""
+    parts = [{"type": "stat", "label": "Kills", "value": {"number": 312, "unit": "today"}, **tone},
+             {"type": "stat", "label": "Deaths", "value": {"number": 2, "tone": "bad"}, **tone},
+             {"type": "progress", "label": "Potions", "fraction": 0.4, "text": "40%", **tone},
+             {"type": "table", "columns": ["Item", "Price"], "rows": [
+                 {"cells": ["Opal Ore", {"price": 5200}], **tone}, {"cells": ["Steel Ore", {"price": 1300, "tone": "good"}], "id": "r", **tone}]}]
+    made = card(parts)
+    found = [[(s.text, s.colour, round(s.x, 3), round(s.y, 3)) if isinstance(s, Text) else (s.fill, round(s.x, 3), round(s.width, 3))
+              for s in flat(line.draw(0, 0, 200, 30)[0]) if isinstance(s, (Text, RoundedBox))] for line in made.lines]
+    vellum, lichen, moss, good, bad = layout.VELLUM, layout.LICHEN, layout.MOSS, look.tone("good").colour.hex, look.tone("bad").colour.hex
+    assert found == [
+        [("Kills", lichen, 0, 0), ("312", vellum, 0, 14), ("today", moss, 38.4, 14), ("Deaths", lichen, 106, 0), ("✕ 2", bad, 106, 14)],
+        [("Potions", vellum, 0, 0), ("40%", lichen, 182, 0), (layout.BARK, 0, 200), (layout.LANTERN, 0, 80)],
+        [("Item", lichen, 0, 0), ("Price", lichen, 76.8, 0)],
+        [("Opal Ore", vellum, 0, 0), ("5.20K", vellum, 76.8, 0)],
+        [("Steel Ore", vellum, 0, 0), ("✓ 1.30K", good, 76.8, 0)]]
+    assert [(line.units, round(line.height, 3), round(line.width, 3)) for line in made.lines] == \
+        [(2, 36, 116.4), (1, 20, 72), (1, 14, 127.2), (1, 16, 127.2), (1, 20, 127.2)]
+
+
+SIGNS = {case["tone"]: case["sign"]
+         for case in json.loads((Path(__file__).parent / "ui_parts" / "tones.json").read_text(encoding="utf-8"))["cases"]}
+
+
+def test_a_whole_part_s_sign_is_that_of_the_shared_cases():
+    """Whole parts' tones, criterion 1; the web library's tones.test.tsx reads the same file."""
+    assert {tone: layout.sign_of(tone) for tone in look.TONES} == SIGNS
+
+
+PAIRS = {"type": "pairs", "pairs": [{"label": "Mesos", "value": {"price": 744000}}, {"label": "Map", "value": {"text": "Henesys", "mark": "up"}},
+                                    {"label": "Level", "value": {"text": "up", "tone": "good"}}, {"label": "Deaths", "value": {"text": "2", "tone": "bad"}}]}
+INSIDE = [{"type": "row", "pieces": [{"text": "White Potion"}]}, {"type": "pairs", "pairs": [{"label": "Left", "value": "12"}]}]
+SECTION = {"type": "section", "title": "Potions", "parts": INSIDE}
+TABLE = {"type": "table", "columns": ["Item", "Price"], "rows": [{"cells": ["Opal Ore", "5"]}, {"cells": ["Steel Ore", "6"], "tone": "bad"}]}
+CHART = {"type": "chart", "title": "Prices", "series": []}
+ROWS = [("Opal Ore", layout.VELLUM), ("5", layout.VELLUM), ("✕", look.tone("bad").colour.hex), ("Steel Ore", look.tone("bad").colour.hex),
+        ("6", look.tone("bad").colour.hex)]  # the table's rows, which keep their own tones
+GOOD, BAD = look.tone("good").colour.hex, look.tone("bad").colour.hex
+WRITTEN = [
+    [("Mesos", layout.LICHEN, 0, 0), ("744K", layout.VELLUM, 171.2, 0)],
+    [("Map", layout.LICHEN, 0, 0), ("▲ Henesys", layout.VELLUM, 135.2, 0)],
+    [("Level", layout.LICHEN, 0, 0), ("✓ up", GOOD, 171.2, 0)],
+    [("Deaths", layout.LICHEN, 0, 0), ("✕ 2", BAD, 178.4, 0)],
+    [("Potions", layout.VELLUM, 0, 0)],
+    [("White Potion", layout.VELLUM, 0, 0)],
+    [("Left", layout.LICHEN, 0, 0), ("12", layout.VELLUM, 185.6, 0)],
+    [("Listed now", layout.VELLUM, 0, 0)],
+    [("Item", layout.LICHEN, 0, 0), ("Price", layout.LICHEN, 90, 0)],
+    [("Opal Ore", layout.VELLUM, 0, 0), ("5", layout.VELLUM, 90, 0)],
+    [("✕", BAD, 0, 0), ("Steel Ore", BAD, 13.2, 0), ("6", BAD, 90, 0)],
+    [("Item", layout.LICHEN, 0, 0), ("Price", layout.LICHEN, 90, 0)],
+    [("Opal Ore", layout.VELLUM, 0, 0), ("5", layout.VELLUM, 90, 0)],
+    [("✕", BAD, 0, 0), ("Steel Ore", BAD, 13.2, 0), ("6", BAD, 90, 0)],
+    [("Opal Ore", layout.VELLUM, 0, 0), ("5", layout.VELLUM, 90, 0)],
+    [("✕", BAD, 0, 0), ("Steel Ore", BAD, 13.2, 0), ("6", BAD, 90, 0)],
+    [("Open the web page for the chart", layout.LICHEN, 0, 0)]]
+# each line: how many it counts as, its height, its width, whether a part starts with it
+WRITTEN_LINES = [
+    (1, 16, 76.8, True), (1, 16, 98.4, False), (1, 16, 76.8, False), (1, 16, 76.8, False), (1, 16, 50.4, True),
+    (1, 16, 86.4, True), (1, 16, 55.2, True), (1, 16, 72, True), (1, 14, 120, False), (1, 16, 120, False),
+    (1, 16, 120, False), (1, 14, 120, True), (1, 16, 120, False), (1, 16, 120, False), (1, 16, 97.2, True),
+    (1, 16, 97.2, False), (1, 14, 186, True)]
+
+
+@pytest.mark.parametrize("tone", TONED)
+def test_toned_pairs_show_the_sign_once_and_their_values_in_the_tone(tone):
+    """Criteria 5 and 7: labels keep their colour; a value with a tone of its own keeps it, with its mark."""
+    colour = look.tone(tone).colour.hex
+    assert toned_texts({**PAIRS, "tone": tone}) == [
+        (SIGNS[tone], colour), ("Mesos", layout.LICHEN), ("744K", colour), ("Map", layout.LICHEN), ("▲ Henesys", colour),
+        ("Level", layout.LICHEN), ("✓ up", look.tone("good").colour.hex), ("Deaths", layout.LICHEN), ("✕ 2", look.tone("bad").colour.hex)]
+
+
+@pytest.mark.parametrize("tone", TONED)
+def test_a_toned_section_table_and_chart_show_the_sign_before_their_heading_and_colour_it_alone(tone):
+    """Criteria 5 and 7: what is inside is drawn as it is in a part with no tone."""
+    colour = look.tone(tone).colour.hex
+    sign, toned = (SIGNS[tone], colour), {"tone": tone}
+    assert toned_texts({**SECTION, **toned}) == [sign, ("Potions", colour), *toned_texts(SECTION)[1:]]
+    assert toned_texts({**SECTION, "folded": True, **toned}) == [sign, ("Potions", colour)]
+    assert toned_texts({**TABLE, "title": "Listed now", **toned}) == \
+        [sign, ("Listed now", colour), ("Item", layout.LICHEN), ("Price", layout.LICHEN), *ROWS]
+    assert toned_texts({**TABLE, **toned}) == [sign, ("Item", colour), ("Price", colour), *ROWS]
+    assert [found for found in toned_texts({**TABLE, "columns": ["", ""], **toned}) if found[0]] == [sign, *ROWS]  # a line for the sign
+    assert toned_texts({**CHART, **toned}) == [sign, ("Open the web page for the chart", colour)]
+
+
+def test_the_sign_of_a_table_with_too_many_columns_to_stand_beside_them_has_a_line_of_its_own():
+    """With letters this wide, twelve columns cut to "…" just fit the card, and the word before the first would push the last out."""
+    broad = lambda text, size, *, face, weight: len(text) * size  # noqa: E731
+    part = read_part({"type": "table", "columns": ["Item"] * 12, "rows": [{"cells": ["words"] * 12}], "tone": "remembered"})
+    made = make_card("one", "", [part], Cards(Sizes(1, 1), broad, 1_000_000), click)
+    sign, titles, row = [line.draw(0, 0, 340, 30)[0] for line in made.lines]
+    assert texts(sign) == ["remembered"] and len(titles) == len(row) == 12
+    assert {s.colour for s in [*sign, *titles]} == {look.tone("remembered").colour.hex}
+    assert max(s.x + broad(s.text, s.size, face=s.face, weight=s.weight) for s in [*titles, *row]) <= 340 + 1e-6
+    assert [line.starts for line in made.lines] == [True, False, False]
+
+
+@pytest.mark.parametrize("tone", [{}, {"tone": "neutral"}], ids=["no tone", "neutral"])
+def test_whole_parts_with_no_tone_are_drawn_as_before_they_had_tones(tone):
+    """Criterion 8: the texts, colours and places written down from the overlay as it was before whole parts' tones were drawn."""
+    made = card([{**part, **tone} for part in (PAIRS, SECTION, {**TABLE, "title": "Listed now"}, TABLE, {**TABLE, "columns": ["", ""]}, CHART)])
+    found = [[(s.text, s.colour, round(s.x, 3), round(s.y, 3)) for s in flat(line.draw(0, 0, 200, 30)[0]) if isinstance(s, Text)]
+             for line in made.lines]
+    assert found == WRITTEN
+    assert [(line.units, round(line.height, 3), round(line.width, 3), line.starts) for line in made.lines] == WRITTEN_LINES
+
+
 def test_a_long_card_shows_fourteen_lines_and_n_more_which_unfolds():
     """Criterion 9: a 30-line card shows 14 lines and "16 more ▾", which unfolds; "Fewer ▴" folds them back."""
     made = card(rows(30))
@@ -315,9 +484,165 @@ def widths_hold(measure):
                 assert any(t.text.endswith("…") for t in title.drawn if isinstance(t, Text))
 
 
+def toned_parts_keep_their_columns(measure):
+    """At text sizes 0.6 to 2.5: parts that just fit with no tone keep every text in its column and in the card with each tone,
+    whose mark is still drawn."""
+    for text_size in (0.6, 1, 1.5, 2.5):
+        sizes = Sizes(1, text_size)
+        cards = Cards(sizes, measure, 1_000_000)
+        inner, gap = cards.inner, sizes.column_gap
+        filling = lambda font, room: layout.break_word(measure, "m" * 300, font, room)[0]  # noqa: E731
+        count = layout.width(measure, "5", cards.body)
+        name, title = filling(cards.body, inner - gap - count), filling(cards.caption, inner - gap - count)
+        small = filling(cards.body, (inner - 11 * gap) / 12)
+        half = (inner - gap) / 2 - gap / 2 - layout.width(measure, "/h", cards.caption)
+        big = {"type": "stat", "label": "Kills", "value": {"text": filling(cards.figure, half), "unit": "/h"}}
+        even = {"type": "stat", "label": "Kills", "value": {"text": filling(cards.figure, half * 0.7), "unit": "/h"}}
+        tables = [(["", ""], [name, "5"]), (["", ""], ["5", name]), (["", title], ["5", "x"]), ([title, ""], ["x", "5"]),
+                  ([""] * 12, [small] * 12)]
+        for tone in look.TONES:
+            toned = {"tone": tone}
+            cases = [[{**even, **toned}, even], [even, {**even, **toned}], [{**big, **toned}, {**big, **toned}],
+                     [{"type": "progress", "label": "Potions and everything else that is left " * 3, "fraction": 0.4, "text": "40%", **toned}],
+                     *([{"type": "table", "columns": titles, "rows": [{"cells": cells, **toned, **more}]}]
+                       for titles, cells in tables for more in ({}, {"id": "r"}))]
+            for number, parts in enumerate(cases):
+                made = make_card("one", "One", [read_part(p) for p in check_panel(parts)], cards, click)
+                room = made.width - 2 * sizes.card_side
+                found = [s for line in made.lines for s in flat(line.draw(0, 0, room, 30)[0]) if isinstance(s, Text)]
+                assert any(s.text.startswith(look.tone(tone).mark or "") for s in found), (text_size, tone, number)
+                if number < 2:  # the card has room to grow for the mark, so nothing is cut
+                    assert [s.text for s in found].count("/h") == 2 and not any("…" in s.text for s in found), (text_size, tone, number)
+                if 4 <= number < 12:  # the long text gives way to the mark, never the short one beside it
+                    assert {s.text for s in found} & {"5", f"{look.tone(tone).mark} 5"}, (text_size, tone, number)
+                for line in made.lines:
+                    by_line = {}
+                    for s in flat(line.draw(0, 0, room, 30)[0]):
+                        if isinstance(s, Text):
+                            by_line.setdefault((s.y, s.line), []).append((s.x, s.x + measure(s.text, s.size, face=s.face, weight=s.weight), s.text))
+                    for beside in by_line.values():
+                        ends = [x for x, _, _ in sorted(beside)][1:] + [room]
+                        assert all(right <= end + 1e-6 for (_, right, _), end in zip(sorted(beside), ends)), (text_size, tone, number, beside, room)
+
+
+def toned_whole_parts_stay_in_their_card(measure):
+    """Whole parts' tones, criterion 9: at text sizes 0.6 to 2.5, with short and long titles, labels, values and column titles, every
+    text of a toned part ends before the next one and inside the card, and the sign is drawn whole."""
+    one = [{"cells": ["x", "5"]}]
+    parts = [{"type": "pairs", "pairs": [{"label": label, "value": value}]} for label in ("Map", LONG) for value in ("5", LONG, cell_button("Reset"))]
+    for title in ("Potions", LONG):
+        parts += [{"type": "section", "title": title, "parts": []}, {"type": "table", "title": title, "columns": ["A", "B"], "rows": one},
+                  {"type": "table", "columns": [title, "B"], "rows": one}, {"type": "table", "columns": ["A", title], "rows": one},
+                  {"type": "table", "columns": [title] * 12, "rows": [{"cells": ["words"] * 12, "tone": "bad"}]}]
+    parts += [{"type": "table", "columns": ["", ""], "rows": one}, {"type": "chart", "series": []}]
+    for text_size in (0.6, 1, 1.5, 2.5):
+        sizes = Sizes(1, text_size)
+        for tone in TONED:
+            for part in parts:
+                made = make_card("one", "", [read_part({**part, "tone": tone})], Cards(sizes, measure, 1_000_000), click)
+                room = made.width - 2 * sizes.card_side
+                lines = [line.draw(0, 0, room, 30)[0] for line in made.lines]
+                assert texts(lines[0])[0] == SIGNS[tone], (text_size, tone, part)
+                for shapes in lines:
+                    ends = 0.0
+                    for s in shapes:
+                        wide = s.width if isinstance(s, Button) else measure(s.text, s.size, face=s.face, weight=s.weight) if s.text else 0
+                        assert ends - 1e-6 <= s.x and s.x + wide <= room + 1e-6, (text_size, tone, part, s, ends, room)
+                        ends = s.x + wide
+
+
+def table_lines(measure, sizes, columns, rows, budget=30):
+    """A table read as a plugin's is, laid out in a card of its own: the room inside the card, and each line's shapes drawn from
+    x = 0 with `budget` buttons left for each line."""
+    part = read_part({"type": "table", "columns": columns, "rows": rows})
+    made = make_card("one", "", [part], Cards(sizes, measure, 1_000_000), click)
+    room = made.width - 2 * sizes.card_side
+    return room, [line.draw(0, 0, room, budget)[0] for line in made.lines]
+
+
+def cell_button(text, id="b"):
+    return {"button": {"text": text, "id": id}}
+
+
+LONG = "a very long name that goes on and on and on and on and on and on and on for ever"
+
+
+def tables_stay_in_their_card(measure):
+    """Many made-up tables at text sizes 0.6 to 2.5: every text and button is inside the card and ends before the next one starts,
+    and no cell with something to say is left empty."""
+    values = ["", "5", "Steel Ore", LONG, "m" * 90, {"price": 1300}, {"text": "own", "tone": "good"}, {"text": "sold out", "chip": True},
+              {"text": LONG, "chip": True, "tone": "bad"}, cell_button("x"), cell_button("Reset"), cell_button("w" * 40)]
+    pick = random.Random(5)
+    for number in range(600):
+        sizes = Sizes(pick.choice((1, 2)), pick.choice((0.6, 1, 1.5, 2.5)))
+        count = pick.choice((1, 2, 3, 4, 6, 9, 12))
+        columns = [pick.choice(("", "", "Item", LONG)) for _ in range(count)]
+        table = [{"cells": [pick.choice(values) for _ in range(pick.choice((count, count, pick.randint(0, count))))],
+                  "tone": pick.choice(("neutral", *look.TONES)), **pick.choice(({}, {"id": "r"}))} for _ in range(3)]
+        room, lines = table_lines(measure, sizes, columns, table, budget=pick.choice((30, 30, 0)))
+        for shapes in lines:
+            if len(shapes) == 1 and isinstance(shapes[0], Button) and shapes[0].action() == "r":
+                shapes = shapes[0].drawn  # a clickable row
+            ends = 0.0
+            for s in shapes:
+                if isinstance(s, RoundedBox):  # a chip's: its text comes next, inside it
+                    assert ends - 1e-6 <= s.x and s.x + s.width <= room + 1e-6, (number, s, room)
+                    continue
+                if isinstance(s, Button):
+                    left, right = s.x, s.x + s.width
+                    inner, = (t for t in s.drawn if isinstance(t, Text))
+                    assert left - 1e-6 <= inner.x and \
+                        inner.x + measure(inner.text, inner.size, face=inner.face, weight=inner.weight) <= right + 1e-6, (number, s)
+                else:
+                    left, right = s.x, s.x + (measure(s.text, s.size, face=s.face, weight=s.weight) if s.text else 0)
+                assert ends - 1e-6 <= left and right <= room + 1e-6, (number, ends, s, room)
+                ends = right
+        drawn_rows = lines[-3:]
+        for row, shapes in zip(table, drawn_rows):
+            said = [c for c in row["cells"] if c != ""]
+            assert len([t for t in texts(shapes) if t]) >= len(said), (number, row)
+
+
+def test_a_table_wider_than_its_card_cuts_its_widest_columns_and_keeps_every_column_inside():
+    room, lines = table_lines(measure, Sizes(1, 1), ["Item", "Seller", "Price"], [{"cells": [LONG, LONG, "5"]}])
+    titles, (item, seller, price) = lines
+    assert room == pytest.approx(340) and [t.text for t in titles] == ["Item", "Seller", "Price"]
+    assert item.text == seller.text and item.text.endswith("…") and LONG.startswith(item.text[:-1])  # as wide as each other
+    assert price.text == "5" and [t.x for t in titles] == [item.x, seller.x, price.x]
+
+
+def test_a_table_of_twelve_wide_columns_shows_the_start_of_each():
+    _, (titles, row) = table_lines(measure, Sizes(1, 1), [LONG] * 12, [{"cells": ["words"] * 12}])
+    assert len(titles) == len(row) == 12 and all(t.text.endswith("…") for t in [*titles, *row])
+    assert row[-1].x < 340 and {t.text for t in row} == {"w…"}
+
+
+@pytest.mark.parametrize("text_size", [0.6, 1, 1.5, 2.5])
+@pytest.mark.parametrize("cells", [["Ore", cell_button("Reset")], [LONG, cell_button("Reset"), LONG], [cell_button("Reset"), cell_button("x"), LONG],
+                                   [*[LONG] * 5, cell_button("Reset")]])
+@pytest.mark.parametrize("tone", ["neutral", "bad"])
+def test_a_button_in_a_table_s_cell_is_drawn_whole_and_the_texts_beside_it_give_up_the_room(cells, tone, text_size):
+    sizes = Sizes(1, text_size)
+    _, lines = table_lines(measure, sizes, [""] * len(cells), [{"cells": cells, "tone": tone}])
+    buttons = [s for s in lines[0] if isinstance(s, Button)]
+    assert [b.text for b in buttons] == [c["button"]["text"] for c in cells if isinstance(c, dict)]
+    for button in buttons:
+        assert button.width >= max(measure(button.text, button.size, face=button.face, weight=button.weight) + sizes.chip_pad, sizes.hit) - 1e-6
+
+
+def test_a_clickable_row_s_button_is_plain_text_and_asks_for_no_more_room_than_its_text():
+    _, lines = table_lines(measure, Sizes(1, 1), ["", ""], [{"cells": [cell_button("Reset"), "5"], "id": "r"}])
+    (row,), body = lines[0], Sizes(1, 1).font("body")
+    assert row.action() == "r" and [t.text for t in row.drawn] == ["Reset", "5"]
+    assert row.drawn[1].x == pytest.approx(5 * 0.6 * body.size + Sizes(1, 1).column_gap)
+
+
 def test_buttons_are_never_narrower_than_their_text_and_at_least_20_by_20():
     """Criteria 6 and 13, with the fake measure."""
     widths_hold(measure)
+    toned_parts_keep_their_columns(measure)
+    tables_stay_in_their_card(measure)
+    toned_whole_parts_stay_in_their_card(measure)
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="the Mac canvas's measure needs AppKit")
@@ -325,6 +650,9 @@ def test_the_widths_hold_with_the_mac_canvas_s_measure():
     """Criterion 6 with AppKit's own widths."""
     from leafpeek.platform.mac.overlay import measure as appkit
     widths_hold(lambda text, size, *, face, weight: appkit(text, face, weight, size))
+    toned_parts_keep_their_columns(lambda text, size, *, face, weight: appkit(text, face, weight, size))
+    tables_stay_in_their_card(lambda text, size, *, face, weight: appkit(text, face, weight, size))
+    toned_whole_parts_stay_in_their_card(lambda text, size, *, face, weight: appkit(text, face, weight, size))
 
 
 @pytest.fixture
@@ -340,12 +668,18 @@ def real_windows_canvas():
 def test_the_widths_hold_with_the_windows_canvas_s_real_measure(real_windows_canvas):
     """Criterion 6 with real GDI's widths (the twin of the Mac's test above)."""
     widths_hold(lambda text, size, *, face, weight: real_windows_canvas.measure(text, size, face, weight, 1.0))
+    toned_parts_keep_their_columns(lambda text, size, *, face, weight: real_windows_canvas.measure(text, size, face, weight, 1.0))
+    tables_stay_in_their_card(lambda text, size, *, face, weight: real_windows_canvas.measure(text, size, face, weight, 1.0))
+    toned_whole_parts_stay_in_their_card(lambda text, size, *, face, weight: real_windows_canvas.measure(text, size, face, weight, 1.0))
 
 
 def test_the_widths_hold_with_the_windows_canvas_s_measure_on_fake_gdi(made):
     """Criterion 6 with the Windows canvas's measure, on the fake GDI of tests/test_win_overlay_logic.py (real GDI waits for the
     owner's Windows check)."""
     widths_hold(lambda text, size, *, face, weight: made.measure(text, size, face, weight, 1.0))
+    toned_parts_keep_their_columns(lambda text, size, *, face, weight: made.measure(text, size, face, weight, 1.0))
+    tables_stay_in_their_card(lambda text, size, *, face, weight: made.measure(text, size, face, weight, 1.0))
+    toned_whole_parts_stay_in_their_card(lambda text, size, *, face, weight: made.measure(text, size, face, weight, 1.0))
 
 
 def test_a_card_is_one_surface():

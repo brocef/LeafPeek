@@ -1,15 +1,15 @@
 # Share the game from the Mac's own LeafPeek page at home, over HTTPS with a home-network certificate, instead of browser-share on the game PC
 
 Today, to read the game on the Mac, the player runs `leafpeek browser-share` on the game PC and shares the window from a page at
-`http://127.0.0.1:8772` there; the Mac's page (`browser-app`, `http://192.168.84.62:8770`) only shows what LeafPeek reads. The owner
+`http://127.0.0.1:8772` there; the Mac's page (`browser-app`, `http://192.168.1.10:8770`) only shows what LeafPeek reads. The owner
 wants the share button on the Mac's page itself: one page, opened from the game PC, that both shares the game and shows the results.
 
 Why it is not so today: Chrome offers `getDisplayMedia` (screen sharing) only to a secure page, meaning HTTPS or localhost.
-`http://192.168.84.62:8770` is neither.
+`http://192.168.1.10:8770` is neither.
 
 ## What the owner said
 
-- 2026-12-19 17:38: "I just realized something. Why isn't the "share window" control in the server's web UI at `http://192.168.84.62:8770/#/`? Why is it localhost?"
+- 2026-12-19 17:38: "I just realized something. Why isn't the "share window" control in the server's web UI at `http://192.168.1.10:8770/#/`? Why is it localhost?"
 - 2026-12-21: "Also, whatever happened to doing the screen sharing from the web server UI itself instead of a localhost address?"
 - Offered three ways by the Windows session: (1) a link on the Mac's page to 127.0.0.1:8772; (2) the Mac's page over HTTPS with a
   certificate made for the home network (a tool such as mkcert), each computer trusting it once, the share button on the Mac's

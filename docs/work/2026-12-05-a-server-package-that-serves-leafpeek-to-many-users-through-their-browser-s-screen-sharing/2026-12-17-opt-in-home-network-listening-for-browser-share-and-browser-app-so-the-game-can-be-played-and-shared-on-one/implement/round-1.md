@@ -86,13 +86,13 @@ By hand on this Mac, with real sockets, from the worktree:
 
   ```text
   Also on the home network, with no password, for 192.168.1.30 only: any program on that computer can read the game's
-  pictures. There, run: leafpeek browser-app --share 192.168.84.62:8772 --network. The share page still opens only at
+  pictures. There, run: leafpeek browser-app --share 192.168.1.10:8772 --network. The share page still opens only at
   http://127.0.0.1:8772/ on this computer.
   ```
 
   - `lsof` showed it listening on `*:8772`.
   - `curl http://127.0.0.1:8772/` answered 200, and `/latest` with the reader header answered 204.
-  - `curl` of `/latest` at this Mac's own network address (192.168.84.62, a peer that is not on the list) got no answer:
+  - `curl` of `/latest` at this Mac's own network address (192.168.1.10, a peer that is not on the list) got no answer:
     status 000, curl exit 56, a reset.
   - It was stopped with SIGINT by its process id, and the port was free afterwards.
 - **`browser-app --network 8.8.8.8`** printed one line on standard error and exited 1. So did `browser-app --network`

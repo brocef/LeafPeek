@@ -1,0 +1,9 @@
+# A plugin author sees every tone they name on a part drawn, on the overlay and on the web alike.
+new: []
+changed:
+  - leafpeek.capabilities/apps/connect
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []
