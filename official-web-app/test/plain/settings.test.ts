@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readSettings } from "../../shared/settings.ts";
 import { StartProblem } from "../../shared/start.ts";
-import { GOOD } from "../settings.ts";
+import { BY_NAME, GOOD } from "../settings.ts";
 
 /** The sentences the settings give, one for each problem; none when they are good. */
 function sentences(changes: Record<string, string | undefined>): string[] {
@@ -23,6 +23,7 @@ describe("good settings", () => {
     expect(readSettings(GOOD)).toEqual({
       address: GOOD.LEAFPEEK_ADDRESS, secret: GOOD.LEAFPEEK_SECRET, database: GOOD.LEAFPEEK_DATABASE,
       discordId: GOOD.DISCORD_CLIENT_ID, discordSecret: GOOD.DISCORD_CLIENT_SECRET, sessionAddress: undefined,
+      nameSignIn: false,
     });
   });
 
@@ -121,4 +122,56 @@ it("no sentence holds a value, but for the corrected address", () => {
     expect(all).toHaveLength(7);
     expect(all.join("\n")).not.toMatch(/marker/i);
   }
+});
+
+describe("signing in with a name alone", () => {
+  const { DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET } = GOOD;
+  const without = { DISCORD_CLIENT_ID: undefined, DISCORD_CLIENT_SECRET: undefined };
+  const byName = (changes: Record<string, string | undefined> = {}) => sentences({ ...without, ...BY_NAME, ...changes });
+
+  it("is on when it is asked for and everything is local, and needs no Discord", () => {
+    expect(readSettings(BY_NAME)).toMatchObject({ nameSignIn: true, discordId: undefined, discordSecret: undefined });
+    expect(readSettings({ ...BY_NAME, DISCORD_CLIENT_ID: "", DISCORD_CLIENT_SECRET: "" })).toMatchObject({ nameSignIn: true, discordId: undefined });
+  });
+
+  it("goes together with Discord, whose settings must then be whole and right", () => {
+    expect(readSettings({ ...BY_NAME, DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET })).toMatchObject({ nameSignIn: true, discordId: DISCORD_CLIENT_ID });
+    expect(byName({ DISCORD_CLIENT_ID })).toEqual([expect.stringContaining("DISCORD_CLIENT_SECRET is missing")]);
+    expect(byName({ DISCORD_CLIENT_SECRET })).toEqual([expect.stringContaining("DISCORD_CLIENT_ID is missing")]);
+    expect(byName({ DISCORD_CLIENT_ID: "letters", DISCORD_CLIENT_SECRET })).toEqual([expect.stringContaining("17 to 20 digits")]);
+  });
+
+  it("is off when the setting is empty or not there, and Discord is then needed", () => {
+    for (const value of [undefined, ""]) {
+      expect(readSettings({ ...GOOD, LEAFPEEK_NAME_SIGN_IN: value }).nameSignIn).toBe(false);
+      expect(byName({ LEAFPEEK_NAME_SIGN_IN: value })).toHaveLength(2);
+    }
+  });
+
+  it.each(["no", "true", "1", "YES", " yes", "MARKER"])("is refused when the setting is %s: nothing is guessed", (value) => {
+    const [sentence, ...more] = byName({ LEAFPEEK_NAME_SIGN_IN: value });
+    expect(sentence).toMatch(/^LEAFPEEK_NAME_SIGN_IN must be yes, or not be there/);
+    expect(sentence).not.toContain("MARKER");
+    expect(more).toEqual([]);
+  });
+
+  it.each([
+    ["the address is a real site's", { LEAFPEEK_ADDRESS: "https://play.example" }, "LEAFPEEK_ADDRESS does not begin with http://localhost"],
+    ["the address is https, as in Docker", { LEAFPEEK_ADDRESS: "https://localhost" }, "LEAFPEEK_ADDRESS does not begin with http://localhost"],
+    ["it is production mode", { NODE_ENV: "production" }, "production mode"],
+    ["`npm run dev` did not start it", { LEAFPEEK_DEVELOPMENT_RUN: undefined }, "it was not started by `npm run dev`"],
+    ["the database is elsewhere", { LEAFPEEK_DATABASE: GOOD.LEAFPEEK_DATABASE }, "LEAFPEEK_DATABASE is not on localhost"],
+  ])("stops the start when %s", (_, changes, why) => {
+    const [sentence, ...more] = byName(changes);
+    expect(sentence).toMatch(/^LEAFPEEK_NAME_SIGN_IN lets anybody sign in as anybody/);
+    expect(sentence).toContain(why);
+    expect(sentence).toContain("Remove it");
+    expect(more).toEqual([]);
+  });
+
+  it("stops the start of a real site, with all reasons in one sentence", () => {
+    const [sentence, ...more] = sentences({ LEAFPEEK_NAME_SIGN_IN: "yes" });
+    for (const why of ["LEAFPEEK_ADDRESS", "npm run dev", "LEAFPEEK_DATABASE"]) expect(sentence).toContain(why);
+    expect(more).toEqual([]);
+  });
 });

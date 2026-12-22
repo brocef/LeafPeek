@@ -3,18 +3,21 @@
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { checkNumber, ourDatabase } from "../shared/database.ts";
+import { startSettings } from "../shared/development.ts";
 import { log } from "../shared/log.ts";
 import { currentPlayer } from "../shared/sign-in.ts";
-import { readSettings } from "../shared/settings.ts";
-import { orStop } from "../shared/start.ts";
+import { nameSignInRefused } from "../shared/settings.ts";
+import { orStop, StartProblem } from "../shared/start.ts";
 import { askPostgres } from "./look.ts";
 import { Sockets } from "./sockets.ts";
 
 const [port = "3001", host] = process.argv.slice(2);
 
 await orStop(async () => {
+  const { database, nameSignIn } = await startSettings(process.env);
+  if (nameSignIn && host !== "localhost") throw new StartProblem(nameSignInRefused(["it was not told to listen on localhost"]));
   await checkNumber(ourDatabase(1000));
-  const sockets = new Sockets(currentPlayer, askPostgres(readSettings(process.env).database));
+  const sockets = new Sockets(currentPlayer, askPostgres(database));
   await sockets.look.start();
   sockets.server.listen(Number(port), host);
   await once(sockets.server, "listening");

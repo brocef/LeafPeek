@@ -4,11 +4,15 @@ export async function register(): Promise<void> {
   // condition keeps the imports out of that copy.
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { checkNumber, ourDatabase } = await import("./shared/database.ts");
+    const { startSettings } = await import("./shared/development.ts");
     const { log } = await import("./shared/log.ts");
     const { orStop } = await import("./shared/start.ts");
     const { takeOnlyOurs } = await import("./app/only-ours.ts");
     takeOnlyOurs();
-    await orStop(() => checkNumber(ourDatabase()));
+    await orStop(async () => {
+      await startSettings(process.env);
+      await checkNumber(ourDatabase());
+    });
     log("Next.js has started");
   }
 }

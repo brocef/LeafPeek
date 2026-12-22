@@ -1,0 +1,102 @@
+# The whole app on one computer: the proxy, the app and its database. compose.yaml takes this file in, together with the settings.
+# Given to Docker by itself, it stops at the first setting.
+services:
+  proxy:
+    build:
+      context: ..
+      dockerfile: official-web-app/Dockerfile
+      target: proxy
+    init: true
+    restart: unless-stopped
+    # The only ports that are open to the outside.
+    ports: ["80:80", "443:443"]
+    environment:
+      LEAFPEEK_DOMAIN: ${LEAFPEEK_DOMAIN:?it is missing in official-web-app/.env.production}
+    volumes:
+      - proxy:/data
+    # It must share only this network with the server. With a second one, the server would see it under another address.
+    networks:
+      front:
+        ipv4_address: ${LEAFPEEK_NETWORK:?it is missing in official-web-app/.env.production}.2
+    stop_grace_period: 10s # named here, since what Docker takes by itself is not 10 seconds everywhere
+    # It does not wait for the server. Else Docker would stop the two one after the other, which can take more than 10 seconds.
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "443"]
+      start_period: 60s
+      start_interval: 1s
+    logging: &logging
+      driver: json-file
+      options: { max-size: 10m, max-file: "5" }
+
+  # Looks at the settings and ends. The database, and with it the server, starts only when they are good.
+  settings:
+    build: &server
+      context: ..
+      dockerfile: official-web-app/Dockerfile
+      target: server
+    command: ["node", "container/settings.ts"]
+    network_mode: none
+    environment: &settings
+      # Signing in with a name alone is only for `npm run dev`. No container is given its setting; what stands behind the domain only
+      # stops Compose when a settings file or the environment holds it, so that it is not ignored without a word.
+      LEAFPEEK_ADDRESS: https://${LEAFPEEK_DOMAIN:?it is missing in official-web-app/.env.production}${LEAFPEEK_NAME_SIGN_IN:+${NEVER_IN_DOCKER:?LEAFPEEK_NAME_SIGN_IN works only with npm run dev, never in Docker. Remove it from official-web-app/.env.production.local}}
+      LEAFPEEK_SECRET: ${LEAFPEEK_SECRET:?it is empty in official-web-app/.env.production.local}
+      LEAFPEEK_DATABASE: postgres://leafpeek:${LEAFPEEK_DATABASE_PASSWORD:?it is empty in official-web-app/.env.production.local}@database/leafpeek
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:?it is empty in official-web-app/.env.production.local}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:?it is empty in official-web-app/.env.production.local}
+    logging: *logging
+
+  server:
+    build: *server
+    init: true
+    restart: unless-stopped
+    environment: *settings
+    networks: [front, back]
+    stop_grace_period: 10s # container/start.ts needs up to 7
+    depends_on:
+      database:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "container/health.ts"]
+      timeout: 10s
+      start_period: 60s
+      start_interval: 1s
+    logging: *logging
+
+  database:
+    image: postgres:18.7
+    init: true
+    restart: unless-stopped
+    # Its own log holds no rows and no statements, since they can name a player.
+    command: ["postgres", "-c", "log_error_verbosity=terse", "-c", "log_min_error_statement=panic"]
+    environment:
+      POSTGRES_USER: leafpeek
+      POSTGRES_PASSWORD: ${LEAFPEEK_DATABASE_PASSWORD:?it is empty in official-web-app/.env.production.local}
+    volumes:
+      - database:/var/lib/postgresql
+    networks: [back]
+    stop_grace_period: 30s # so that it can write everything down
+    # It keeps the password that it is first started with, so a bad one must be found before.
+    depends_on:
+      settings:
+        condition: service_completed_successfully
+    # Asked by its address: while it is first set up, it listens only on a socket of its own.
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "leafpeek"]
+      start_period: 60s
+      start_interval: 1s
+    logging: *logging
+
+networks:
+  front:
+    ipam:
+      config:
+        # 8 addresses. The upper half is for whoever has no fixed one, so that nobody gets the proxy's.
+        - subnet: ${LEAFPEEK_NETWORK:?it is missing in official-web-app/.env.production}.0/29
+          ip_range: ${LEAFPEEK_NETWORK:?it is missing in official-web-app/.env.production}.4/30
+  back:
+    internal: true # no way out
+
+volumes:
+  database:
+  proxy: # the certificate and its key

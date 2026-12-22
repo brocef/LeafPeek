@@ -1,11 +1,13 @@
-// Signing in with Discord, and sessions. The only file that names the sign-in library (Better Auth): everything else asks the
+// Signing in with Discord, or in local development with a name alone, and sessions. The only file that names the sign-in library (Better Auth): everything else asks the
 // functions here, and no address of the library's own is served (the spec's section 4).
 import { AsyncLocalStorage } from "node:async_hooks";
 import { betterAuth } from "better-auth";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthEndpoint } from "better-auth/api";
+import { setSessionCookie } from "better-auth/cookies";
 import type pg from "pg";
 import { ourDatabase } from "./database.ts";
 import { log } from "./log.ts";
+import { nameFrom } from "./names.ts";
 import type { Problem } from "./problems.ts";
 import { readSettings, type Settings } from "./settings.ts";
 
@@ -32,7 +34,28 @@ type Attempt = {
 };
 const attempts = new AsyncLocalStorage<Attempt>();
 
-function make({ address, secret, discordId, discordSecret }: Settings, database: pg.Pool) {
+/** The library needs an e-mail address for each account, and no page shows it. That of a Discord account is its id, 17 to 20 digits;
+ * that of a name account begins with a letter. So neither is ever the other's, also when a name looks like an id. */
+const emailOfPlayer = (id: string) => `${id}@discord.invalid`;
+const emailOfName = (name: string) => `name.${name}@discord.invalid`;
+const isPlayers = (email: string) => /^\d{17,20}@discord\.invalid$/.test(email);
+
+/** The library's plugin for signing in with a name alone. Its one function has no address, so no request reaches it but through ours. */
+const byName = (database: pg.Pool) => ({
+  id: "name-alone",
+  endpoints: {
+    signInByName: createAuthEndpoint.serverOnly({ method: "POST", metadata: { $Infer: { body: {} as { name: string } } } }, async (ctx) => {
+      const { name } = ctx.body;
+      // In one step, and with no error when the account is there: Postgres would write the name into its log with it.
+      await database.query("insert into accounts (name, email) values ($1, $2) on conflict (email) do nothing", [name, emailOfName(name)]);
+      const found = await ctx.context.internalAdapter.findUserByEmail(emailOfName(name));
+      if (!found) throw new APIError("INTERNAL_SERVER_ERROR"); // deleted in between
+      await setSessionCookie(ctx, { session: await ctx.context.internalAdapter.createSession(found.user.id), user: found.user });
+    }),
+  },
+});
+
+function make({ address, secret, discordId, discordSecret, nameSignIn }: Settings, database: pg.Pool) {
   const times = { createdAt: "created_at", updatedAt: "updated_at" };
   return betterAuth({
     baseURL: address,
@@ -50,7 +73,8 @@ function make({ address, secret, discordId, discordSecret }: Settings, database:
         log(`the sign-in library: ${message.split(/[:\n]/)[0]}`, error === undefined ? {} : { error });
       },
     },
-    socialProviders: {
+    plugins: nameSignIn ? [byName(database)] : [],
+    socialProviders: discordId === undefined || discordSecret === undefined ? {} : {
       discord: {
         clientId: discordId,
         clientSecret: discordSecret,
@@ -62,7 +86,7 @@ function make({ address, secret, discordId, discordSecret }: Settings, database:
           if (!/^\d{17,20}$/.test(id)) throw new Error("this is no player of Discord's");
           const attempt = attempts.getStore();
           if (attempt) attempt.knowsPlayer = true;
-          return { email: `${id}@discord.invalid`, emailVerified: false };
+          return { email: emailOfPlayer(id), emailVerified: false };
         },
       },
     },
@@ -163,6 +187,7 @@ const failed = (problem: Problem, cookies: string[] = []): Step => ({ to: `/sign
 
 /** Begins a sign-in: the address at Discord to send the browser to, and the cookie that ties the attempt to this browser. */
 export async function startSignIn(): Promise<Step> {
+  if (!readSettings(process.env).discordId) return failed("failed"); // no page has the button then
   try {
     const answer = await ask("sign-in/social", {
       method: "POST",
@@ -174,6 +199,21 @@ export async function startSignIn(): Promise<Step> {
     log("a sign-in could not begin", { error });
   }
   return failed("database");
+}
+
+/** Signs in to the account of this name, and makes it when there is none. Only in local development. */
+export async function signInByName(typed: string | null): Promise<Step> {
+  if (!readSettings(process.env).nameSignIn) throw new Error("nobody signs in with a name alone here");
+  const name = nameFrom(typed);
+  if (!name) return { to: "/sign-in?problem=name", cookies: [] };
+  try {
+    const { headers } = await library().api.signInByName({ body: { name }, returnHeaders: true });
+    return { to: "/", cookies: headers.getSetCookie() };
+  } catch (error) {
+    if (error instanceof APIError && error.body?.code === "account_deleting") return refused("deleting");
+    log("a sign-in with a name broke off", { error });
+    return failed("database");
+  }
 }
 
 /** The library's codes and Discord's, as ours. Anything else is "failed". */
@@ -198,7 +238,7 @@ function refused(problem: Problem, cookies: string[] = []): Step {
   log("a sign-in was refused", { reason: problem });
   if (problem === "setup") {
     log("Discord refused this server's id or secret (invalid_client). Copy DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET again from " +
-      "Discord's developer portal into official-web-app/.env, and start the server again.");
+      `Discord's developer portal into official-web-app/.env.${process.env.NODE_ENV === "production" ? "production" : "development"}.local, and start the server again.`);
   }
   return failed(problem, cookies);
 }
@@ -254,6 +294,8 @@ async function readSession(cookie: string | null, renew: boolean): Promise<Found
     if (!response) return { player: "nobody", cookies };
     const { session, user } = response;
     if (user.deletingSince) return { player: "nobody", cookies: [] };
+    // The database may hold name accounts from a time when the setting was on. Their sessions count only while it is.
+    if (!isPlayers(user.email) && !readSettings(process.env).nameSignIn) return { player: "nobody", cookies: [] };
     return { player: { session: session.id, account: user.id, name: user.name }, cookies };
   } catch (error) {
     // The session was there and is gone: it was signed out while it was being renewed.
