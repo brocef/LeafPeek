@@ -32,7 +32,9 @@ def follow_recording(path: Path, show: Show, out: TextIO, font_set: str = "auto"
 
 
 def follow_game(platform: Platform | None, show: Show, out: TextIO, duration: float | None = None,
-                clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep, font_set: str = "auto") -> int:
+                clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep, font_set: str = "auto",
+                rate: int | None = None) -> int:
+    """`rate`: pictures a second, or None for the usual number."""
     started, waiting = clock(), False
 
     def live(seen: Observation, letters: str) -> None:
@@ -42,7 +44,7 @@ def follow_game(platform: Platform | None, show: Show, out: TextIO, duration: fl
             print("waiting for the game window", file=out, flush=True)
         waiting = seen.window is None
 
-    return _follow(LocalCapture(platform, clock=clock), live, out, duration, clock, sleep, font_set)
+    return _follow(LocalCapture(platform, rate, clock), live, out, duration, clock, sleep, font_set)
 
 
 def _follow(source: FrameInput, show: Callable[[Observation, str], None], out: TextIO, duration: float | None,
@@ -84,3 +86,12 @@ def font_set_setting(given: str | None) -> str:
 
     value = read_values(data.leafpeek_folder() / "settings" / "core.yaml").get("font_set", "auto")
     return value if value in CHOICES else "auto"
+
+
+def rate_setting() -> int | None:
+    """The core's `pictures_per_second` setting in the LeafPeek folder, or None when the player chose none that fits."""
+    from leafpeek.host.settings import core_setting, read_values  # here, as in `font_set_setting`
+
+    name = "pictures_per_second"
+    fits, value = core_setting(name).fit(read_values(data.leafpeek_folder() / "settings" / "core.yaml").get(name))
+    return value if fits else None

@@ -1,6 +1,6 @@
 # Organizing recordings
 
-Recordings are large (about 300 MB a minute), and only parts of them are useful. After each one, cut out the key moments, give each a category, and delete the rest.
+Recordings are large (about 300 MB a minute at the usual 4 pictures a second; the setting `pictures_per_second` changes that in the same measure), and only parts of them are useful. After each one, cut out the key moments, give each a category, and delete the rest.
 
 Recordings are in `recordings/` in the data folder, never in the repository: they show other players' names and chat. What the Development plugin collects for a collection task is in `tasks/` in the data folder instead (below, "Collection tasks"), and the reports filed from its panel are in `reports/` there (below, "Reports"). The same goes for overview pictures. The data folder is `~/LeafPeekData` (or `LEAFPEEK_DATA`), unless `data_folder` in that folder's `settings/core.yaml` names another ([README, "Where LeafPeek keeps its files"](../README.md#where-leafpeek-keeps-its-files)).
 
