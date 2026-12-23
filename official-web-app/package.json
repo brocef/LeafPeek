@@ -19,6 +19,8 @@
   },
   "dependencies": {
     "@leafpeek/web": "file:../web/library",
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.121.0",
     "better-auth": "1.7.31",
     "next": "16.5.3",
     "pg": "8.23.1",
