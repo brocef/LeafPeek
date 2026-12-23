@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>The share kit, to try it on</title>
+<h1>The share kit, to try it on</h1>
+<p>For developers of LeafPeek. This page sends nothing and keeps nothing. How to open it: <code>docs/displays.md</code>, "Choosing the game's window in a page of your own".</p>
+<p>
+  <button id="choose">Choose a window</button>
+  <button id="made-up">Use a made-up picture</button>
+  <button id="stop" disabled>Stop</button>
+  <button id="size" disabled>Change the made-up picture's size</button>
+</p>
+<p id="page" role="status"></p>
+<p id="worker" role="status"></p>
+<p id="source"></p>
+<canvas id="seen" width="640" height="360"></canvas>
+<script type="module" src="share.js"></script>
+</html>

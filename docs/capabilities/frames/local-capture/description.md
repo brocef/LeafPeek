@@ -1,1 +1,1 @@
-As a developer, I can get lossless frames of the game window at its drawing size on the same Mac or Windows PC, with a reason whenever there is no frame.
+As a developer, I can get lossless frames of the game window at its drawing size on the same Mac or Windows PC, with a reason whenever there is no frame. I can say how many a second (`LocalCapture(rate=...)`); otherwise it is 4, or what the player chose in LeafPeek's settings.

@@ -155,7 +155,7 @@ def core():
 
 def test_the_core_s_declarations_read_without_problems():
     every = core()
-    assert list(every) == ["data_folder", "text_size", "capture_delay", "font_set", "record_moments", "debug_pictures", "log_file_kb", "log_files_kept",
+    assert list(every) == ["data_folder", "text_size", "capture_delay", "pictures_per_second", "font_set", "record_moments", "debug_pictures", "log_file_kb", "log_files_kept",
                            "screenshots_kept", "debug_pictures_kept", "item_icons"]
     assert every["data_folder"].restart and every["data_folder"].local and not every["text_size"].local
     assert every["font_set"].restart and not every["font_set"].local  # a host fed by a browser may need to force it most
