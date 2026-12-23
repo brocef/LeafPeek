@@ -1147,6 +1147,24 @@ def test_set_aside_moves_a_file_to_a_free_name_and_never_replaces_one(tmp_path):
     assert not path.exists()
 
 
+def test_set_aside_without_links_leaves_no_empty_file_when_the_new_one_cannot_be_closed(tmp_path, monkeypatch):
+    """As in a browser, whose Python has no `os.link`."""
+    from leafpeek import plugin as library
+    path, close = tmp_path / "a.json", os.close
+    path.write_text("one", encoding="utf-8")
+
+    def closed(number):
+        close(number)
+        raise OSError(errno.EIO, "the disk failed")
+
+    with monkeypatch.context() as patch:
+        patch.delattr(library.os, "link")
+        patch.setattr(library.os, "close", closed)
+        with pytest.raises(OSError, match="the disk failed"):
+            set_aside(path)
+    assert [p.name for p in tmp_path.iterdir()] == ["a.json"] and path.read_text(encoding="utf-8") == "one"
+
+
 def test_set_aside_moves_companions_to_the_same_new_name(tmp_path):
     path = tmp_path / "s.db"
     path.write_text("db", encoding="utf-8")

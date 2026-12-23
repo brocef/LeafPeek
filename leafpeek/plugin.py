@@ -153,9 +153,11 @@ def _move(source: Path, target: Path) -> None:
 
 def _move_without_link(source: Path, target: Path) -> None:
     """The same where Python has no `os.link`, and so no other program shares the files: an empty file takes the new name, which fails
-    when the name is taken, and the file is then renamed over it. If that fails, the empty file is removed and the error raised."""
-    os.close(os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+    when the name is taken, and the file is then renamed over it. If that fails, the empty file is removed and the error raised.
+    Not when it is stopped from outside, as by Ctrl+C: the file may have its new name by then, and must not be removed."""
+    made = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
     try:
+        os.close(made)
         os.replace(source, target)
     except OSError:
         with contextlib.suppress(OSError):  # the rename's own error is the one to know

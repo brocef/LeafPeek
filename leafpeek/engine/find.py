@@ -137,7 +137,7 @@ class Finder:
         """`places`, and where it finds none, `near`. A place where the picture appears exactly is near too, with a score of 0, so the exact
         search is left out when the near one finds nothing, as for a window that is closed."""
         near = self._near(pixels, limit, rough)
-        return near if near == [] else self.places(pixels) or near or []
+        return near if near == [] and limit > 0 else self.places(pixels) or near or []  # under a limit of 0 not even an exact place is near
 
     def _near(self, pixels: np.ndarray, limit: float, rough: int | tuple[int, int, int]) -> list[tuple[int, int]] | None:
         """`near`; None when it gave up since too many places were left (`MOST`)."""

@@ -82,6 +82,8 @@ def _bytes_of(thing: Any, counted: set[int]) -> int:
     size = sys.getsizeof(thing)
     if isinstance(thing, (bytes, str, int, float)):
         return size
+    if isinstance(thing, (memoryview, bytearray)):  # a view keeps what it looks at; an array's own bytes are in its size
+        return size + (_bytes_of(thing.obj, counted) if isinstance(thing, memoryview) else 0)
     if isinstance(thing, np.ndarray):  # a view keeps the whole array it looks at
         return size + (_bytes_of(thing.base, counted) if thing.base is not None else 0 if thing.flags.owndata else thing.nbytes)
     if isinstance(thing, (tuple, list, frozenset, set)):

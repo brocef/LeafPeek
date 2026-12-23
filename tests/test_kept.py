@@ -13,7 +13,7 @@ import leafpeek
 from leafpeek import extend
 from leafpeek.engine import analysis
 from leafpeek.engine.inputs import Observation, PushInput
-from leafpeek.engine.kept import MOST_BYTES, Kept, kept, remembering
+from leafpeek.engine.kept import MOST_BYTES, Kept, _bytes_of, kept, remembering
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading
 from leafpeek.platform.base import GameWindow, Rect, Size
 
@@ -156,6 +156,11 @@ def test_the_memory_s_own_count_is_not_less_than_what_it_takes():
     finally:
         tracemalloc.stop()
     assert 1_500_000 < taken <= memory.size <= 2_000_000
+
+
+def test_an_array_over_the_bytes_of_something_else_counts_with_them():
+    for held in (bytes(100_000), bytearray(100_000)):
+        assert _bytes_of(np.frombuffer(memoryview(held), np.uint8), set()) >= 100_000
 
 
 def test_past_the_limit_the_answer_asked_for_longest_ago_goes_first_whatever_its_step():
