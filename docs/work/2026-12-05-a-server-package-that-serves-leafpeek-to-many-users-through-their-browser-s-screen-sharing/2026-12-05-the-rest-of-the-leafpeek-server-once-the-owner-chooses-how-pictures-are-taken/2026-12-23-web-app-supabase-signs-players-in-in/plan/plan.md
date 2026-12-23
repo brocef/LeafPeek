@@ -17,50 +17,49 @@ All of it with `supabase/gotrue:v2.200.0`, the sign-in program. Its settings beg
   ```
 
 - **Settings that worked:** `API_HOST=0.0.0.0`, `API_PORT=9999`, `API_EXTERNAL_URL` (this one without `GOTRUE_`), `DB_DRIVER=postgres`, `DB_DATABASE_URL` (as `supabase_auth_admin`), `SITE_URL`, `URI_ALLOW_LIST`, `JWT_SECRET`, `JWT_EXP=3600`, `JWT_AUD=authenticated`, `JWT_DEFAULT_GROUP_NAME=authenticated`,
-  `EXTERNAL_EMAIL_ENABLED`, `EXTERNAL_DISCORD_ENABLED`, `EXTERNAL_DISCORD_CLIENT_ID`, `EXTERNAL_DISCORD_SECRET`, `EXTERNAL_DISCORD_REDIRECT_URI`. `GET /health` says when it is up.
-- **Never set `MAILER_AUTOCONFIRM`,** also not in development or tests: it is "Confirm email off", and lets a stranger into another player's account.
+  `EXTERNAL_EMAIL_ENABLED`, `EXTERNAL_DISCORD_ENABLED`, `EXTERNAL_DISCORD_CLIENT_ID`, `EXTERNAL_DISCORD_SECRET`, `EXTERNAL_DISCORD_REDIRECT_URI`, `EXTERNAL_DISCORD_EMAIL_OPTIONAL=true` (Supabase's "Allow users without an email"). `GET /health` says when it is up.
+- **Never set `MAILER_AUTOCONFIRM`,** also not in development or tests: it is "Confirm email" switched off. Nobody needs it, and it would be a hole if addresses were ever asked for.
 - **It has no first part `/auth/v1`** in its addresses, and Supabase's library writes one. At Supabase their gateway takes it away.
 - **The administrator's key** outside Supabase's cloud is a pass of our own making: HS256 with `JWT_SECRET`, the claims `role: "service_role"` and an `exp`. With it `POST /admin/users` makes an account (`email`, `password`, `email_confirm: true`).
 - **A made-up Discord** is reached when it has the name `discord.com` in the containers' network, https on port 443, and its certificate stands in a file that the program gets as `SSL_CERT_FILE`. It answers `POST /api/oauth2/token` and `GET /api/users/@me`
-  (`id`, `username`, `global_name`, `avatar`, `discriminator`, `email`, `verified`). The access token can be the code itself, and the code can hold the player, so it need keep nothing. `avatar: null` needs `discriminator: "0"`.
-- **To meet the official site's answer** for an address that is not confirmed, set `EXTERNAL_EMAIL_AUTHORIZED_ADDRESSES=owner@example.org`. Without it, and with no mail server, the program answers as in Docker. It sends no mail then.
-- **A second try within 60 seconds** gets `over_email_send_rate_limit` in Docker.
+  (`id`, `username`, `global_name`, `avatar`, `discriminator`, `email`, `verified`). The access token can be the code itself, and the code can hold the player and the scopes, so it need keep nothing. It gives `email` only when the scopes hold `email`, as Discord does. `avatar: null` needs `discriminator: "0"`.
+- **Changing `scope` in Discord's address** is nothing that the program looks at: its `state` alone ties the answer to the attempt.
 
 ## Step 1: Supabase's packages come, a commit of its own, seen by the owner before the merge
 
 - `package.json`, `package-lock.json`: `@supabase/ssr` 0.12.7 and `@supabase/supabase-js` 2.121.0, exactly. The orchestrator has allowed to install these two in the worktree (2026-12-23), with `--ignore-scripts` as the README does. Nothing uses them yet.
 
-## Step 2: the sign-in program beside Postgres (criteria 4 and 11 in part)
+## Step 2: the sign-in program beside Postgres (criterion 9 in part)
 
 - **`database/sign-in-program.sh`** (new), run by Postgres when it makes a new volume (`/docker-entrypoint-initdb.d/`): the four statements above, with the password from its environment.
 - **`compose.dev.yaml`** (new): `postgres:18.7` and the sign-in program on `127.0.0.1` at 54329 and 9999. E-mail on, for names. `SITE_URL=http://localhost:3000/sign-in/end`, `URI_ALLOW_LIST=http://localhost:*/sign-in/end` (assumption: `*` takes any port; `npm run dev` may be given one),
-  `EXTERNAL_DISCORD_REDIRECT_URI=http://localhost:9999/callback`, Discord on only when its two values are there. The password and `JWT_SECRET` stand in the file: they open nothing but this computer's own.
+  `EXTERNAL_DISCORD_REDIRECT_URI=http://localhost:9999/callback`, `EXTERNAL_DISCORD_EMAIL_OPTIONAL=true`, Discord on only when its two values are there. The password and `JWT_SECRET` stand in the file: they open nothing but this computer's own.
 - **`compose.app.yaml`:** the service `auth`, in the networks `front` (it must reach Discord) and `back`, with e-mail, phone and guests off (`EXTERNAL_EMAIL_ENABLED`, `EXTERNAL_PHONE_ENABLED`, `EXTERNAL_ANONYMOUS_USERS_ENABLED`), only errors in its log (`LOG_LEVEL=error`), and no audit rows in the database
-  (`AUDIT_LOG_DISABLE_POSTGRES=true`). These five names are from the program's source and were not tried, but for e-mail. `JWT_SECRET` is `LEAFPEEK_SECRET`; the redirect is `https://$LEAFPEEK_DOMAIN/auth/v1/callback`; the site's address and the only allowed one are `https://$LEAFPEEK_DOMAIN/sign-in/end`.
+  (`AUDIT_LOG_DISABLE_POSTGRES=true`). These five names are from the program's source and were not tried, but for e-mail. `EXTERNAL_DISCORD_EMAIL_OPTIONAL=true`. `JWT_SECRET` is `LEAFPEEK_SECRET`; the redirect is `https://$LEAFPEEK_DOMAIN/auth/v1/callback`; the site's address and the only allowed one are `https://$LEAFPEEK_DOMAIN/sign-in/end`.
   - A health check by `/health`. `server` waits for it. `auth` waits for `database`, which waits for `settings` as today.
   - `POSTGRES_USER` becomes `postgres`, the database's name stays `leafpeek`, on a new volume `postgres`. The app's `LEAFPEEK_DATABASE` follows.
   - The app gets `SUPABASE_URL=http://auth:9999` and `SUPABASE_SECRET_KEY=not-used-in-docker`, and no longer the secret and Discord's values. The service `settings` still gets all of them.
 - **`Caddyfile`:** `/auth/v1/callback`, and only that, goes to `auth:9999` without `/auth/v1`. Every other address under `/auth/` is a 404, looked at as the rules for `/reader/` do it (as sent, and decoded).
 - **`test/supabase.ts`** (new, in place of `test/one-postgres.ts`; `vitest.config.ts` names it): starts Postgres, the program and the made-up Discord once for a run, under names of its own on free ports, and removes them at the end, also when the run is killed (as `test/keep-postgres.ts` does).
-  E-mail on, `EXTERNAL_EMAIL_AUTHORIZED_ADDRESSES` as above. `test/discord.mjs` becomes the made-up Discord; `test/discord.ts` keeps `newPlayer` and `agree`, and gets players without an address and with one that is not confirmed. The certificate is made for each run.
+  E-mail on, for names. `test/discord.mjs` becomes the made-up Discord, in which every player has an address; `test/discord.ts` keeps `newPlayer` and `agree`, which puts the scopes that it was asked for into the code. The certificate is made for each run.
 - Tests that need a database of their own keep `test/database.ts`. The sign-in program has one database for the run, so tests of signing in share it and each make players of their own.
-- **Done when** `test/database/sign-in-program.test.ts` (new) signs a player in by plain requests to the program, and shows criterion 4 there.
+- **Done when** `test/database/sign-in-program.test.ts` (new) signs a player in by plain requests to the program.
 
-## Step 3: `shared/sign-in.ts` anew (criteria 2 to 10, 12)
+## Step 3: `shared/sign-in.ts` anew (criteria 2 to 8, 10)
 
 - **`shared/sign-in.ts`:** `createServerClient` for each request, with `cookieOptions` (`name: "__Host-leafpeek"`, `httpOnly`, `secure`, `sameSite: "lax"`, `path: "/"`), cookies read from the request's `Headers` and gathered for the answer. Two more lines, and no other handling of our own:
   - a header `sb-forwarded-for` with the player's address (`X-Forwarded-For`, which Vercel writes itself; one function reads it) when `SUPABASE_URL` is https;
   - a `fetch` that takes `/auth/v1` away when it is `http:`.
-- **`startSignIn`:** `signInWithOAuth({ provider: "discord", options: { redirectTo: <address>/sign-in/end, queryParams: { prompt: "none" }, skipBrowserRedirect: true } })`, then `fetch` of its address with `redirect: "manual"`. The `Location` is taken only when it begins with `https://discord.com/`; anything else is `database`.
+- **`startSignIn`:** `signInWithOAuth({ provider: "discord", options: { redirectTo: <address>/sign-in/end, queryParams: { prompt: "none" }, skipBrowserRedirect: true } })`, then `fetch` of its address with `redirect: "manual"`. The `Location` is taken only when it begins with `https://discord.com/`; anything else is `database`. In it `searchParams.set("scope", "identify")`: **this is the one line** that goes if addresses are ever wanted (the spec's second decision says what comes with it).
 - **`finishSignIn`:** the spec's table in section 3, in its order. **`signInByName`:** `createUser` through a plain `createClient(SUPABASE_URL, SUPABASE_SECRET_KEY)`, its failure ignored, then `signInWithPassword`.
 - **`currentPlayer`:** no cookie, or a refusal with 401 or 403: nobody. Every other error: away. `Player` is `account` (`user.id`), `name` and `by`: `discord` when `app_metadata.provider` says so, else `name`, which is nobody unless the setting is on.
-  The name is `user_metadata.custom_claims.global_name`, else `full_name`; for a name account `email` before the `@`. The address goes no further than this file.
+  The name is `user_metadata.custom_claims.global_name`, else `full_name`; for a name account `email` before the `@`.
 - **`signOut`:** `local` also when nobody can say who is signed in; `everywhere` says "still signed in" then, and `already_signed_out` as today.
 - **`renew(request)`** for **`proxy.ts`** (new), written as Supabase's guide has it, for every address but `/_next/`, `/health`, `/reader/` and `/sign-in/end`. `renewSession` goes.
 - **Routes:** `app/sign-in/end/route.ts` (new) in place of `app/api/auth/callback/discord/route.ts`; `app/session/renew/` goes. `app/sign-in/start`, `app/sign-in/name`, `app/sign-out/answer.ts`, `app/answer-who.ts` and `app/player.ts` pass the `Headers` on and not the cookie alone.
 - **The mark is the account's id:** `shared/mark.ts` goes; `app/(player)/page.tsx`, `app/answer-who.ts`, `test/visitor.ts` (`markOn`).
 - **`app/(player)/follow-news.ts`:** asks `/news` alone; `DAY`, `renewedAt` and `renews` go.
-- **`shared/problems.ts`:** `refused`, `setup`, `discord` and `deleting` go; `address` comes with the spec's sentence; `database` and `still_signed_in` say "the sign-in is not answering".
+- **`shared/problems.ts`:** `refused`, `setup`, `discord` and `deleting` go; `database` and `still_signed_in` say "the sign-in is not answering".
 - **`shared/settings.ts`:** `SUPABASE_URL` (https, or `http:` to `localhost` or `auth`) and `SUPABASE_SECRET_KEY` (with https it must begin with `sb_secret_`) come. `LEAFPEEK_SECRET`, `DISCORD_CLIENT_SECRET` and the check for `BETTER_AUTH_` leave the app's settings.
   `container/settings.ts` checks the two secrets and Discord's values, by the same rules, before Postgres starts. `DISCORD_CLIENT_ID` stays only for development: the page shows Discord's button unless names are on and it is empty. Names are also refused when `SUPABASE_URL` is not on `localhost`.
 - **`next.config.mjs`:** the address that `logging` leaves out is now `/sign-in/end`.
@@ -82,20 +81,19 @@ All of it with `supabase/gotrue:v2.200.0`, the sign-in program. Its settings beg
 
 - `package.json`, `package-lock.json`: without `better-auth`. Nothing uses it after step 3.
 
-## Step 6: the container (criteria 3, 4, 11, 13)
+## Step 6: the container (criteria 9, 11)
 
 - `compose.yaml` and `settings/env.production.local`: the same four values; the redirect in the comments is `https://localhost/auth/v1/callback`. `settings/env.development.local`: `http://localhost:9999/callback`, and no `LEAFPEEK_SECRET`.
-- `test/container/`: `app.ts`, `compose`, `other-user`, `update`. Here a player with an address that is not confirmed meets Docker's own answers, and one with another player's address stays out.
+- `test/container/`: `app.ts`, `compose`, `other-user`, `update`.
 - The README's block for going back uses the user `postgres`, drops the schema `auth` with `public`, and empties `auth.sessions` in place of `sign_in_sessions`.
 - `npm run test:container` passes from here on; between steps 2 and 6 it need not.
 
 ## Step 7: Documentation Sync
 
-- **`README.md` of the app:** the redirect (three places), "Without Docker, for developers" (Docker in place of Postgres), going back, and what the host keeps: Discord ids, names and e-mail addresses, also in backups.
+- **`README.md` of the app:** the redirect (three places), "Without Docker, for developers" (Docker in place of Postgres), going back, and what the host keeps: Discord ids and names, also in backups, as today.
 - **`docs/design.md`:** signing in, names, the mark, the database, the container, and a line in "What reviews changed". **`docs/development.md`:** what the tests need, the program's version and where it stands.
 - **`.env.example`:** both new settings; who uses `LEAFPEEK_SECRET` and Discord's values; the line about `BETTER_AUTH_` goes.
-- **`docs/capabilities/official-web-app/sign-in/description.md`,** by the skill `tcw:capabilities-create`: "which tells the app only who I am, my name and my picture" becomes "which tells the app who I am, my name, my picture and my e-mail address. The address must be confirmed at Discord; the app shows it nowhere and does not write to me".
-  "A sign-in lasts 7 days from my last visit, and 90 days at the longest" becomes "A sign-in lasts until I sign out".
+- **`docs/capabilities/official-web-app/sign-in/description.md`,** by the skill `tcw:capabilities-create`: "A sign-in lasts 7 days from my last visit, and 90 days at the longest" becomes "A sign-in lasts until I sign out". "Which tells the app only who I am, my name and my picture" stays true.
 - No entry of `tcw work docs` fires: the site is not public, so there is no release note.
 
 ## Verification
@@ -112,9 +110,9 @@ All of it with `supabase/gotrue:v2.200.0`, the sign-in program. Its settings beg
 
 | When | Where | Switch | Value |
 |---|---|---|---|
-| **Now** | Authentication > Sign In / Providers | **Confirm email** | **on, and never off.** Off, a stranger can get into another player's account by typing their address at Discord |
-| Now | the same, Discord | Discord enabled; Client ID; Client Secret | as they are |
-| Now | the same, Discord | Allow users without an email | off, as it comes. The page tells such a player what to do |
+| **Now** | Authentication > Sign In / Providers > Discord | **Allow users without an email** | **on.** Without it nobody can sign in |
+| Now | the same | Discord enabled; Client ID; Client Secret | as they are |
+| Now | Authentication > Sign In / Providers | Confirm email | on, as it comes. It protects accounts if addresses are ever asked for |
 | Now | the same, Email | Enable email provider | off. If "Confirm email" can then no longer be seen, look at it first |
 | Now | Authentication > Sign In / Providers | Enable Phone provider; Allow anonymous sign-ins; Allow manual linking | off |
 | Now | the same | Allow new users to sign up | **on:** otherwise no new player can come |
