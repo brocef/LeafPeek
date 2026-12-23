@@ -47,6 +47,7 @@ export type SharingState = {
   seen: Seen;
   /** Whether no status bar has been seen for 5 seconds, or no picture came. */
   blind: boolean;
+  /** Whether Start can be pressed. Not while the chooser is open: the window chosen there would then be read without a check. */
   canBegin: boolean;
   /** Why the newest picture was not read. */
   problem: string | null;
@@ -302,7 +303,7 @@ export class Sharing {
     const stage = !run ? "before" : run.began ? (read || this.#swapping ? "reading" : "ended") : !(read || this.#swapping) ? "before" : run.readyAt === null ? "loading" : "checking";
     return {
       stage, cannot: this.#cannot, choosing: this.#choosing, loading: run?.reader.current().loading ?? "python", trouble: this.#trouble,
-      seen: read?.seen ?? NOTHING_SEEN, blind, canBegin: stage === "checking" && read !== null && read.seenAt !== null && !blind,
+      seen: read?.seen ?? NOTHING_SEEN, blind, canBegin: stage === "checking" && !this.#choosing && read !== null && read.seenAt !== null && !blind,
       problem: (read && run.reader.current().look?.problem) ?? null, hasLog: this.#run !== null,
     };
   }

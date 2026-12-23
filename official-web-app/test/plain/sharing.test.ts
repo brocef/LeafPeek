@@ -306,6 +306,20 @@ describe("loading and the check", () => {
     expect(readers).toHaveLength(1);
   });
 
+  it("Start is off while the chooser for another window is open, so the window chosen there is never read without a check", async () => {
+    await check();
+    void sharing.share();
+    expect(sharing.current()).toMatchObject({ stage: "checking", choosing: true, canBegin: false });
+    sharing.begin();
+    expect(reader().begin).not.toHaveBeenCalled();
+    chooser.give(madeUpShare());
+    await settled();
+    expect(sharing.current()).toMatchObject({ stage: "checking", choosing: false, canBegin: false });
+    expect(sharing.connection.current().state).toBe("not_shared");
+    reader().looks(GAME);
+    expect(sharing.current().canBegin).toBe(true);
+  });
+
   it.each<[string, (share: Share) => void]>([["by the button", () => sharing.stop()], ["by the browser", (share) => share.stop()]])("a share that ends before Start, %s, leads back to the first card", async (_, end) => {
     end(await check());
     await settled();
