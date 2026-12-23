@@ -211,23 +211,17 @@ Nothing was found on whether a schedule gets past Vercel Authentication (assumpt
 |---|---|---|---|
 | 1 | Supabase | the rows "Now" of the sign-in's plan, at its end | as there: "Confirm email" seen on, then e-mail off; Data API off; Site URL and Redirect URLs; IP address forwarding on |
 | 2 | Supabase > Database Settings > SSL Configuration | Enforce SSL on incoming connections | on |
-| 3 | Supabase > **Connect** > Transaction pooler | the address, with its placeholder for the password | into `.env.site.local`, as `SUPABASE_POOLER` |
-| 4 | Vercel > the project > Settings > General | Project ID | into `.env.site.local`, as `VERCEL_PROJECT_ID` |
-| 5 | Vercel > the team > Settings > General | Team ID | into `.env.site.local`, as `VERCEL_ORG_ID` |
-| 6 | this computer | `npm install -g vercel@latest`, then `vercel login` | – |
-| 7 | this computer | `npm run site -- prepare` | makes the password, and prints the text for step 8 |
-| 8 | Supabase > SQL Editor | paste the text, **Run** | makes `leafpeek_app` |
-| 9 | Supabase > Project Settings > API Keys | a new secret key | goes only into step 10 |
-| 10 | Vercel > the project > Environment Variables | `SUPABASE_SECRET_KEY` | the key of step 9; type **Secret** |
-| 11 | the same | `LEAFPEEK_DATABASE` | from `.env.site.local`; type **Secret** |
-| 12 | the same | `LEAFPEEK_ADDRESS` | `https://leafpeek.app`; type **Config** |
-| 13 | the same | `SUPABASE_URL` | is there; look that it is `https://<ref>.supabase.co` |
-| 14 | Vercel > the project > Settings > General > Vercel Toolbar | Pre-Production and Production Deployments | **Off** |
-| 15 | Vercel > the project > Settings > Deployment Protection > Vercel Authentication | All Deployments | is on; look |
-| 16 | this computer | `npm run site -- deploy` | the first deployment |
-| 17 | Supabase > Authentication > Sign In / Providers | Allow new users to sign up | **off**, after the owner has signed in once |
+| 3 | this computer | `npm install -g vercel@latest`, then `vercel login` | – |
+| 4 | Vercel > the project > Settings > General > Vercel Toolbar | Pre-Production and Production Deployments | **Off** |
+| 5 | this computer | `npm run site -- prepare` | it asks for the pooler's address (Supabase > Connect > Transaction pooler) and, without showing it, for a new secret key (Supabase > Project Settings > API Keys) |
+| 6 | Supabase > SQL Editor | paste the text that step 5 printed, **Run** | makes `leafpeek_app` |
+| 7 | this computer | `npm run site -- deploy` | the first deployment |
+| 8 | https://leafpeek.app | sign in once | – |
+| 9 | Supabase > Authentication > Sign In / Providers | Allow new users to sign up | **off** |
 
-Steps 3 to 5 need the file. `npm run site -- prepare` makes it when it is missing, and says what is still empty.
+**Step 5 hands the settings to Vercel itself,** with `vercel env add`: `LEAFPEEK_DATABASE` and `SUPABASE_SECRET_KEY` as Secret, `LEAFPEEK_ADDRESS` as Config. A value goes to its standard input, so it stands in no argument and in no list of programs. The two numbers of the project and the team stand in the pattern of `.env.site.local`.
+
+**Set already, on 2026-12-23:** `SUPABASE_URL`, the domain, and Vercel Authentication on All Deployments.
 
 **Stop 2**
 
@@ -240,7 +234,7 @@ Steps 3 to 5 need the file. `npm run site -- prepare` makes it when it is missin
 | Vercel > the project > Environment Variables | `CRON_SECRET`, type **Secret** | from `.env.site.local` |
 | Vercel > the project > Firewall > Configure > + New Rule | Rate Limit, by IP address | the number that child 12 sets |
 
-**At the opening:** Vercel Authentication from "All Deployments" to "Standard Protection", which leaves only the domain open; new users on; `LEAFPEEK_SITE_CLOSED` out of `.env.site.local`, by which the command knows what a stranger may see.
+**At the opening:** Vercel Authentication from "All Deployments" to "Standard Protection", which leaves only the domain open; new users on; `LEAFPEEK_SITE_CLOSED=no` in `.env.site.local`, by which the command knows what a stranger may see. Any other word, or none, means closed.
 
 ### 12. What the free plans allow
 

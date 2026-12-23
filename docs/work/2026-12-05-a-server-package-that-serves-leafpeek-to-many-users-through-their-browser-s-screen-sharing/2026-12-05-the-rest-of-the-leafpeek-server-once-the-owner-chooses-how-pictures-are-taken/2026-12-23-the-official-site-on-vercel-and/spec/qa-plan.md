@@ -2,7 +2,7 @@ QA plan
 
 For the project owner. Nobody else can open the site before the opening.
 
-**Needed:** the steps 1 to 16 of the spec's section 11, a computer with Chrome or Edge, the owner's accounts at Vercel and Discord, and a second browser (or a private window) that is signed in nowhere.
+**Needed:** the steps 1 to 7 of the spec's section 11, a computer with Chrome or Edge, the owner's accounts at Vercel and Discord, and a second browser (or a private window) that is signed in nowhere.
 
 ## Stop 1: the site for the owner alone
 
@@ -12,7 +12,7 @@ For the project owner. Nobody else can open the site before the opening.
 4. **If sharing the game is built by then:** press "Share the game" and choose the game's window. Expected: LeafPeek loads (about 23 MB the first time) and shows level and map. The second time it loads much faster.
 5. **Sign out on the profile.** Expected: the sign-in page.
 6. **Open https://leafpeek.app in the second browser.** Expected: Vercel's own sign-in page, and nothing of LeafPeek.
-7. **Then switch off "Allow new users to sign up" at Supabase** (step 17), and sign in once more. Expected: it works, since the account exists.
+7. **Then switch off "Allow new users to sign up" at Supabase** (step 9), and sign in once more. Expected: it works, since the account exists.
 
 ## Stop 2: before players come
 

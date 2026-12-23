@@ -139,8 +139,8 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
       place.write("official-web-app/.env.site.local", "VERCEL_PROJECT_ID=prj_x\n");
       await stopsAtOnce(/LEAFPEEK_DATABASE is missing/);
     });
-    it("with a `vercel` that would hand its secret on", async () => {
-      place.plan({ version: "65.11.9" });
+    it.each(["65.11.9", "59.20.0"])("with `vercel` %s, which would hand its secret on", async (version) => {
+      place.plan({ version });
       await stopsAtOnce(/65\.12 or newer/);
     });
     it("with a `vercel` that is signed in nowhere", async () => {

@@ -72,7 +72,7 @@ Paths are in `official-web-app/`, unless they begin with `docs/` or `tools/`. It
 ## Step 6: the first deployment, with the owner (criteria 8, 9)
 
 1. The orchestrator asks the owner for the word, after the reviews and the merge into `main`.
-2. The owner goes through the table of the spec's section 11, steps 1 to 15.
+2. The owner goes through the table of the spec's section 11, steps 1 to 6.
 3. The owner runs `npm run site -- deploy`, or tells an agent to.
 4. The owner goes through the QA plan, stop 1.
 5. **What it settles is written into the implement round:** the way back from Supabase through Vercel's sign-in, `app/only-ours.ts` (a request with `next-action`, and what the log says), compression and headers of the reader's files, how long a cold start takes, whether the pooler takes our user.
