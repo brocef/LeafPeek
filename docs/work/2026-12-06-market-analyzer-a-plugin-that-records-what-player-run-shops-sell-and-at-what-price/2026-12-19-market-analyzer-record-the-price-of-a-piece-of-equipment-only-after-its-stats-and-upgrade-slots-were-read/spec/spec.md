@@ -1,319 +1,169 @@
-# Spec: record the price of a piece of equipment only after its stats and upgrade slots were read under the mouse
+# Spec: a price of equipment counts only for pieces with the same primary stats and enhancements left
 
-**Accepted on 2026-12-19, except choices A, B and C**, which wait for the owner. D to H are decided as advised. The first part, the reader (section 5), is built first; nothing of the rule is built before the owner's answer.
+`MA` stands for `leafpeek/plugins/market_analyzer`. This replaces the spec of 2026-12-19, whose reader part is built. Taken as given: a sold row's price, the marks on rows that need a hover, later visits and
+their page ("the hover item"), the values "sold" and "listed" ("the two values"), and the labels as the newest code draws them (51706609). **New title proposed:** "Market Analyzer: a price of equipment counts only for pieces with the same primary stats and enhancements left" (section 1).
 
-Words used here:
-
-- **Check:** LeafPeek read the stats and the remaining upgrade slots of a listing while the mouse was on it, and tied them to that listing for certain.
-- **Clean:** no scroll was ever used on the piece. **Not clean:** at least one upgrade slot is used, whether the scroll worked or not.
-- **Standard stats:** what the game's tables give for the item. A clean piece can differ from them a little.
+- **Check:** LeafPeek read a piece's stats and enhancements left under the mouse and tied them to one row (the hover item). A piece is known by its slot, its place in the shop's whole list (the owner).
+- **Price group:** the item, the total of each of its primary stats, and the enhancements left. **Primary stat:** one on the plugin's list. All others are secondary.
+- **Clean:** every enhancement is left. **Average:** every primary stat is the item's standard one, whatever the secondary ones are. **Uneven:** not both.
 
 ## Capability changes
-
-- Changed: `leafpeek.capabilities/plugins/market-analyzer`. A price of equipment is recorded only after a check, in every player's shop and in the player's own. The usual price of equipment comes from clean pieces only. The game
-  and the page say which listings were not checked.
-- Changed: `leafpeek.capabilities/reading/item-descriptions`. The stats and remaining slots are given also when the item's name, its Type or its Attack Speed cannot be read.
-- Changed: `leafpeek.capabilities/tools/price`. Its clean price comes from checked clean pieces where there are enough.
-- New term: `leafpeek.taxonomy/equipment-check`, the check as described above.
+- Changed: `plugins/market-analyzer` (market values by price group; the page shows the piece whose stats the player sets), `tools/price` (its clean price). Term: `price-group` new, `market-value` changed (one for each group).
 
 ## Problem
-
-A shop row shows only an item's name. A clean and a scrolled piece look the same there, and the Market Analyzer records the price of both (`visits.py:52`, `store.py:18`).
-
-**In the owner's records on this Mac** (a copy, read on 2026-12-19: 63 visits from 8 to 14 December):
-
-| | Count |
-|---|---|
-| Rows of equipment that has stats, for sale | 202, of 112 names |
-| Of the 41 of these names with several rows, those whose highest price is over twice the lowest | 20; in one, 233 times the lowest |
-| Names for sale in 3 shops or more, which a usual price needs | 10 of the 112 |
-| Rows for sale in one visit | 3 in the middle case, 16 at most |
-
-- The game shows no percent beside equipment today, and no last own price (`main.py:324`, `main.py:338`).
-- The page does show a usual price for it, from mixed pieces (`prices.py:54`). The verdict on a scrolled piece uses the lowest quarter of the mixed prices as the clean price (`prices.py:71`).
-- The plugin already ties a description to the row under the mouse, for that verdict (`main.py:255`, `verdict.py:361`). It stores nothing of it, and does it only in other players' shops and only with `show_deals` on.
+A shop row shows only a name, and pieces of one name differ in price by up to 26 times for one stat point. So equipment has no market value, and a mixed one would be wrong. What a hover read is stored, but no price uses it.
 
 ## Goals
-
-- No price of a piece that can have stats is recorded without a check. This holds in the player's own shop too.
-- A check is never tied to the wrong listing. Where that is not certain, there is no check.
-- What was read is kept with the price, as read, so that the meaning of "clean" can be changed later without a new hover.
-- The player sees which listings need a hover, and when one did not work.
-- Nothing recorded so far is changed or deleted.
+- Prices count only within a price group. In the item list equipment stands as its clean, average piece; in an item's details the player sets other stats, and the prices follow (the owner, 2026-12-22).
+- The player sees what the hover was good for: the group's value, or its few prices with their number, and beside an uneven piece what a clean, average one goes for.
 
 ## Non-goals
-
-- A usual price for pieces that are not clean. Hardly two of them are alike; the cost to make one stays the answer for them.
-- Reading descriptions from a browser's pictures. It needs an item of its own.
-- Learning more Windows letters, which is `2026-12-19-windows-learn-the-missing-words-after-type-…`. This rule does not need them.
-- The item under the mouse in the inventory, and NPC shops.
+- Working out a scrolled piece's base stat (dropped by the owner), a search for one exact piece, any use of an item's level or requirements, the readers, and `leafpeek/platform/`.
+- An estimate where a group has no price, and the inventory (`2026-12-21-…-shows-two-values-…` keeps these two, the rest of it is done here); the own last price for equipment (`2026-12-19-…-remember-the-last-price-…`).
 
 ## Design
+### 1. Every price is recorded; only checked ones count
+The item's title says that a price is *recorded* only after a hover. **Decided: every row is still recorded, and only which prices *count* changes.** The owner's later words are about what is "used in market value calculations".
+- **A row that was not checked** keeps its price in the records and on the page, marked "not checked", and counts in no value. So do all rows from before this change. Not recorded, a price would be lost for good.
 
-### The choices
+### 2. The list of primary stats
+In one place, `MA/groups.py`, by the Type a description shows. "Enhancements left" is on it for every kind, in the code and not as a word.
 
-| | Choice | Advice | Not advised |
-|---|---|---|---|
-| **A, owner** | Cosmetic pieces, which have no stats or slots | record them without a hover, as today | never record them; 43 of the 172 equipment names in the records would lose their prices |
-| **B, owner** | Clean pieces a little above or below the standard stats | they count for the usual price, and the page shows the difference | only exactly standard ones; 13 of 26 clean pieces seen would not count |
-| **C, owner** | The same listing in a later visit | hover again, also in the own shop | keep the check for some days; fewer hovers, but a swapped piece would be recorded wrongly |
-| D | A listing not hovered | keep that it was there, without its price, as the owner's words say | keep the price hidden; nothing would be lost if the rule changes, but it is a recorded price |
-| E | Shops needed for a usual price of clean pieces | 3, as for every item | 2; 29 names instead of 10 had that many, but one joke price then decides half of it |
-| F | The stats without the name or a word | a value of its own beside `descriptions` | loosen `descriptions`; its other users rely on it being whole |
-| G | Turning the words on the game off | a setting of its own, `show_checks`, on at the start | `show_deals`, which does nothing in the own shop |
-| H | Release | the reader first, then the rule and the words together | everything at once; on Windows most hovers would then fail |
-
-A and B follow the sense of the owner's words, but the owner has not said them. C is the strict reading of "require a hover".
-
-### 1. What is recorded
-
-| A listing | In the records |
+| Type | Primary stats |
 |---|---|
-| not hovered | its name, whether it is sold, and that it was not checked. No price |
-| hovered, and checked | its price as today; and the stats, the remaining slots, the (+N) where it was read, and the time |
-| hovered, but not checked | as not hovered, with a mark that it was tried |
-| not equipment, or cosmetic | as today |
-| recorded before this rule | unchanged. It counts as not checked, because it has no check |
+| Top, Bottom, Outfit, Earrings, Cape | STR, DEX, INT, LUK, Critical Rate, Critical Damage ("all armor") |
+| Gloves | all armor, Accuracy (asked) |
+| Shoes | all armor, Speed, Jump, Evasion (asked) |
+| Hat | all armor, Accuracy |
+| Shield | all armor, Weapon Def., Accuracy |
+| Wand, Staff | Magic Attack |
+| Every other weapon | Weapon Attack |
 
-- **New tables.** `checks` holds what was read; `unchecked` holds the listings without a price. `sales` gets one column for what was read of the piece sold. `listings` does not change.
-- **Why not a listing with an empty price:** the table does not allow one (`store.py:18`), and every sum over prices would have to leave it out. In a table of its own it cannot slip into a price.
-- **During a visit** the plugin holds the asked price in memory, so that a hover later in the same visit can record it. It is dropped when the visit ends.
-- **An older LeafPeek** opens the database and does not see the new tables. An older database gets them when it is opened. Opened for reading only, it is not changed and has no checks.
-- **The class is not stored.** Clean or not is worked out from what was read, each time.
+- **Not yet the owner's decision,** asked on 2026-12-22: the two words marked "asked", each one word on one line. The answer goes in before part 1a is built. Each made its item about 2.2 times as dear.
+- **A stat the piece does not show is 0, because every line was read.** The reader gives numbers only when each line down to "Remaining Enhancements" was read, with no gap; otherwise the row says
+  `could not read`, and there is no group. The standard stats and the number of enhancements come from `leafpeek.tables.equipment`, never from what was seen. Section 9 has the names without.
+- **Nothing of a group is stored,** so a changed list regroups everything already read, with no new hover. An entry for a single item could replace its kind's line; none is needed today.
 
-### 2. Which listing a hover belongs to
+### 3. Which prices count for a group
+**One check is one piece, in however many visits it is stored:** the hover item writes it again with each later visit that takes it over. All its visits are put together first, then come the look-back and the group. The rest is as for every item (the two values, section 1).
+- **Ended** in any visit of that seller: it counts nowhere. **Sold** in any visit: it counts once, as sold and never as listed, and is dated by the first visit that saw it sold.
+- **Else it is listed,** while the shop's newest visit that had the item holds it. Where the slot is known in both, the slot decides: a newer visit that did not see it, or could not read it, says nothing against the piece.
+  This comes before the group: a shop with DEX 6 at 350K on Monday, and on Tuesday with that item at other prices only, has no price for DEX 6 any more.
+- **Each row has its own check and group,** also beside an alike one; a check without a known slot counts too. Noticed sales (`Store.sales`) have no stats and are left out: a sold piece leaves a sold row anyway.
 
-A check needs all of these. If one is missing, there is no check.
+### 4. A sold piece
+- **A checked row that sells in an open shop** keeps its check, now as sold, whatever alike rows show. **Sold between two visits:** a check that the sold row takes over counts as sold for its group, with no new
+  hover (the owner, 2026-12-22). The hover item's part 2 decides which row takes one over; a sold row without a check says `hover to check`.
+- **A sold row that is hovered again is no second sale:** a check first read on a sold row is left out when an earlier visit of that shop had a sold one of that item, price, bundle **and stats**. An alike piece with other stats is another piece, and counts.
 
-1. **Two different pictures** show the same description at the same place over the same row. A description follows the mouse one picture late, so one picture can pair it with the wrong row. A picture drawn again, or sent again
-   by a browser, is not a second one (`State.looked_at`, from the branch `player-shop-browser`).
-2. **The row was read in those pictures,** not remembered from an earlier one.
-3. **No description in the picture is near its right or bottom edge,** the worn item's included. The game moves a box away from the edge, and then it no longer shows where the mouse is.
-4. **`verdict.pair` gives one row.** It tries both points the mouse can be on, with and without the line naming the item's owner, and refuses when they disagree.
-5. **The numbers fit the item in the tables:** each stat without its change is the standard one, no standard stat is missing unless it can have fallen to 0, and no more slots remain than the item has.
-   All 31 different descriptions in the owner's recording of 4 December fit this.
+### 5. How often a group reaches a value: almost never, and at first not once
+**Today every piece that needs a hover would have no price,** since the copies measured hold no stats; checks made from the hover item's first part on will count. Of 77 different pieces hovered over shops in the
+recordings, 32 were clean and average, 20 clean with another primary stat, and 25 scrolled. Of 13 names hovered more than once, 11 had no two pieces in one group. So only the clean, average group can be expected
+to fill. From that share (0.42) and the number of shops for each name, the item list would show for its clean, average pieces (a value: sold or listed; else 1 or 2 prices; else none):
 
-**How often the pairing works.** Every height of the mouse in a row (36) was tried through `verdict.pair`. No height gave another price:
-
-| The row above or below | Heights that work, without the owner's line | With it |
-|---|---|---|
-| another item, or none | 36 | 36 |
-| above: the same name at another price, sold, or not read | 8, the lowest ones | 32 |
-| below: the same name at another price, sold, or not read | 32 | 8, the highest ones |
-
-So moving the mouse within the row helps, and the panel says so. Of 175 times that a name was for sale in a visit, 13 had several prices.
-
-**Moved boxes are the real danger.** With the box moved up by 1 to 80 rows, and the same name at another price one or two rows above, 2,682 of 5,760 tries gave the wrong price. Each description already says whether it is near the
-edge (`Description.at_edge`), but the verdict asks only the first one (`main.py:272`). Rule 3 asks both. Whether the game moves both boxes together is not known yet; the task `tasks/worn-item-taller-description.yaml` asks for it.
-
-**A list that scrolls** between two pictures puts another row under the description, so the two pictures disagree and the wait begins again. Once made, a check belongs to the name and the price, not to a place, so it
-stays right when the list scrolls.
-
-**Two listings with the same name and price** (7 of the 175). Which of them was hovered does not matter for the price: a piece with these stats is offered at this price. So:
-
-- The price is recorded once for each different piece read, up to the number of such listings.
-- The rest stay not checked, and the game says `1 of 2 checked` beside both.
-- Two that read exactly alike count as two only if both were hovered at different places while the list did not move.
-
-**When the name does not read** (15 of 48 on Windows), rule 5 decides in its place: the row's item must fit the numbers. Two different names share their standard stats in 0.07% of all pairs; 616 of 1,221 names share them with none, and
-at most 10 names are alike. If the rows at both points fit and their prices differ, there is no check.
-
-### 3. How long a check holds
-
-A recorded price stays true for good: at that time, this piece was offered at that price. The question is only when a new hover is needed.
-
-| What happens | The check |
-|---|---|
-| The list is scrolled, or the mouse leaves | holds |
-| The window is closed and opened again within a minute, as one visit today (`visits.py:22`) | holds |
-| The price changes | gone; the new price needs a hover |
-| A later visit, the own shop's included | gone; the older price stays, with its date |
-| The own shop stays open and another row changes, which begins a new part of the visit (`visits.py:253`) | goes over to the new part |
-| In the own shop the listing is missing from the top of the list in one part | gone, also when it comes back |
-| A second hover reads something else on a single listing | the newer reading replaces the older |
-
-A seller can swap a clean piece for a scrolled one at the same price. In a later visit that is caught, because a hover is needed again. Within one visit it is not, but the price recorded was true when it was read.
-
-The cost for the player: a hover of two pictures, about half a second at four pictures a second, for 3 listings in the middle visit and 16 in the largest.
-
-### 4. Clean, and which prices count
-
-**A piece is clean when all its slots remain.** The table has the number for every item but 7. The (+N) is not needed: a piece with a scroll that worked has fewer slots left.
-
-**Average stats.** A clean piece differs from the standard by at most a tenth of the stat, and by at most 5. That rule is assumed, as in the scrolled-item spec (`verdict.py:85`). In the owner's recording of 4 December 31 different
-descriptions had stats and fit the tables: 26 clean, 5 not. Every clean one was within the rule:
-
-| The 26 clean pieces | |
-|---|---|
-| exactly standard | 13 |
-| above it in some stats, below in none | 10 |
-| below it in some, above in none | 2 |
-| both | 1 |
-
-| The piece | Usual price | Last own price | On the page |
+| Records | Names that need a hover, all with no price today | Every row checked | Every second row checked |
 |---|---|---|---|
-| clean, within the rule | counts | counts as "clean" | "clean", with the differences, such as "INT +1" |
-| all slots left, but further from the standard than the rule allows (none seen) | does not count | shown apart | "all slots left, unusual stats" |
-| not clean | does not count | shown apart, with its slots and stats | its stats and slots |
-| one of the 3 items whose number of slots the table lacks | does not count | shown apart | its stats and slots |
-| not checked | does not count | none | "not checked" |
+| Own capture (6.1 days) | 129 | value 1, few 65, none 63 | value 0, few 36, none 93 |
+| From a browser (1.2 days) | 185 | value 6, few 101, none 77 | value 1, few 62, none 122 |
 
-- **The usual price** is worked out as today, from clean pieces only: each shop's newest checked ones, 3 shops, or 10 sales of checked clean pieces.
-- **The clean price in the verdict and in `leafpeek price`** is that usual price. While there is none, the old figure from unchecked prices is used as long as they are within the look-back, and is called "not checked".
-- **Expect few percents.** Only 10 of 112 names were in 3 shops within the 7 days. For most checked pieces the game can say "clean" and no more.
-- **Last own price:** beside a checked clean listing stands the player's own last clean price. If the player listed the item again later and did not check it, the page says so beside the older price.
-- **Blue Moon,** a top and an earring, keeps having no figure, as today.
+- **1 or 2 prices are the usual case,** shown as what they are, never as a market value or a percent. **Hovering gives fewer checks:** of 22 recorded hovers over a row that needs one, 9 made one (the hover item).
 
-### 5. A description that reads only in part
-
-**The numbers and slots are enough.** Every stat's name and number, and the remaining slots, must read. The Type follows from the item's ID, and the Attack Speed does not matter here.
-
-- **Today one unread word drops everything** (`descriptions.py:259`), and an unread name drops the whole description (`descriptions.py:520`).
-- **Tried on 12 recorded descriptions** with every Type and speed word made unreadable: today none gives stats. With only the words left out, all 12 give the same numbers and slots as in full.
-- **On Windows** numbers and slots read in 48 of 48 descriptions (the request's count). In full, 19 of 51 read today (`docs/compatibility.md:141`), none of them with a (+N).
-
-`descriptions.py` gives a second value for each box: its stats, remaining slots, place, whether it is near the edge, and the name and (+N) where they read. `descriptions` stays as it is, because others rely on it being
-whole: the Debugger joins the name into its text, and the collecting of letters takes "unreadable" as its sign to keep a sample (`samples.py:147`, `descriptions.py:407`).
-
-The requirements and the jobs must still read. They show that nothing covers the box.
-
-**Built as `equipment_numbers`.** Each description keeps its place in the value, the item under the mouse first, also when its numbers do not read. So a worn item's numbers are never taken for those of the item under the mouse.
-**Not read on Windows: a bow's numbers.** Its "Knockback Chance: 20%" counts as a stat, and the "%" is not learned there.
-
-### 6. Pieces without stats and slots
-
-The tables tell them apart, not a missing line. `equipment.json` holds every piece that has stats, and the rest come only from the Cash Shop:
-
-| Equipment names in the tables | Number | Needs a hover |
+### 6. On the game
+| A checked piece | Words, first line | Second line, if uneven |
 |---|---|---|
-| all their IDs in `equipment.json` | 1,223 | yes |
-| one ID there, and one in the Cash Shop (Red Headband, Blue Headband, Moon Bunny Hat, Black Cat Gloves, Lollipop) | 5 | yes |
-| none there; every one is sold in the Cash Shop | 2,729 | no, if the owner agrees (A) |
+| its group has a value | `-12%` `880K, market listed 1.00M` | `clean, average one listed 15,000` |
+| 1 or 2 shops have a price | `clean, DEX 6` `350K, 2 shops list 320K-410K`; `1 shop sold 230K` | the same |
+| none | `clean, average` `60,000, market ?` | the same |
+| not checked; hovered and not read | `hover to check` `1.20M, market ?`; `could not read` `1.20M, market ?` | none |
 
-- The rule is one question: does `equipment.of(name)` give anything. It also covers Hero's Gladius, which is equipment or an Etc item and has no stored category. Leaf and three others like it are cosmetic, and stay as today.
-- In the owner's records 129 names need a hover and 43 are cosmetic. That is close to the 16 of 64 descriptions on Windows that show only a Type; that those 16 are all Cash Shop pieces was not compared.
-- **If the tables are wrong:** a hover that reads stats on a piece called cosmetic makes that listing need a check from then on, and the log says so once.
-- With A, cosmetic pieces also get a percent and a last own price on the game, like any other item. They have neither today.
+- **The mark's next step:** where the mark stood, the piece's group is named until there is a percent, so the player sees that the hover worked: `clean, average`; `clean, DEX 6` (the one primary stat that is not
+  standard); `clean, 2 stats differ`; `0 of 7 enhancements left` (scrolled); `5 enhancements left` (number not known). Stats in short: `attack`, `magic`, `crit`, `crit dmg`, `def`, `acc`, `eva`, `speed`, `jump`.
+- **The second line** is the clean, average group's value, if it has one. An unchecked row does not get it: beside unknown stats it would invite the very comparison the owner warns of.
+- **The player's own shop:** the same, with a black percent. A clean, average piece with a value has both values below its price, as every item there. An uneven one keeps the second line above, unless both
+  values of its own group are known: then these stand there, and the clean, average one is on the page. **A sold row** has the same words in its dark colours and no percent.
+- **The row under the mouse keeps its labels** (the owner), so what the hover was good for stands there as soon as the check is made. At text size 1 both lines stay with the mouse 9 or more of the row's 36
+  pixels down; higher up the description covers the second (the two values, section 5). The cost to make, right of the description, begins 36 pixels below the mouse: only rows below give way to it.
+- **When room is short,** the name gets its short form (`2 stats differ`, `0 of 7 left`, `5 left`). Then the row's own price goes, the name, "one", and the second line, which also goes wherever two lines do not
+  both fit (above text size 1.32, or under a description). The group's prices and the percent go last. Of the 273 pixels at text size 1, `clean, DEX 6` with `350K, 2 shops list 320K-410K` takes 274, so `350K` goes.
+- **Settings:** the name and the mark belong to `show_checks`, the values and the second line to `show_values`, the percent to `show_deals`. None is new. `prices.shown` and `prices.against` choose the price, for few prices too.
 
-### 7. What the player sees
+### 7. The verdict on a scrolled piece, and `leafpeek price`
+Their clean price is `prices.low` today: the lowest quarter of the mixed listings. **Now it is the clean, average group's listed value.** Without one, `prices.low` stays, over checked and unchecked listings
+together, without the rows known to be uneven (else about 1 and 6 names would have a clean price, where 10 and 31 have one today). It then says `(clean about 980k)` for `(clean 980k)`, and "from checked and unchecked listings" on the panel and in the command.
 
-On the game, in the chat box beside the row, where the percent stands for other items:
+### 8. The web page
+**The item list and the search** have one row for each name. For a piece that needs a hover every price in it is of the clean, average piece, and `clean, average` stands under the name. **The numbers count checked
+pieces,** each once however often it was seen, and their shops. Rows not checked belong to no group: they are counted apart, in the details.
 
-```
- | [o] Blue Avenger             |#|  hover to check
- | [o] Steel Shield             |#|  -12%  yours 1,050, 3d ago
- | [o] Work Gloves              |#|  not clean
- | [o] Blue Arten               |#|  could not read
- | [o] Opal                     |#|  -10%
-```
-
-| When | Words | Colours from the look | Contrast |
+| | It has a value | 1 or 2 shops | None |
 |---|---|---|---|
-| not checked | `hover to check` | `canopy` on the tone `unknown` | 6.1 to 1 |
-| some of several alike | `1 of 2 checked` | the same | 6.1 to 1 |
-| hovered, not read | `could not read` | `canopy` on the tone `warning` | 9.8 to 1 |
-| checked clean, no usual price yet | `clean` | `canopy` on `lichen`, the neutral chip | 7.6 to 1 |
-| checked clean | the percent, then the last own price | as for other items | |
-| checked, not clean | `not clean`; the verdict stays below the description | `canopy` on `lichen` | 7.6 to 1 |
+| "Sold", "Listed" | the value, `5 pieces, 3 shops` | `–`, `2 shops list 320K to 410K` or `1 shop sold 120K` | `–`, `no checked price` |
+| "Lowest now", "7 days" | from its checked pieces alone | the same | `–` |
 
-- The longest is 14 letters. At the largest text size 18 fit.
-- **In the player's own shop** the same words stand beside the rows, but no percent. Today nothing is drawn there (`main.py:219`).
-- **Sold rows** get nothing. While a description shows, no such word is drawn where it would lie on it.
-- `could not read` stays until a later hover works or the visit ends. A new hover tries again by itself.
-- **The panel** says how many pieces of equipment on screen are checked, such as "Equipment: 2 of 5 checked". When a description shows but its row is not certain, it says why: "Move the mouse up or down within the row", or
-  "The description is at the picture's edge: move the shop window up".
+**An item's details open on that piece.** Only a checked row of "Shop open now" opens on its own stats (**not yet the owner's decision,** asked on 2026-12-22; one function, `Page.opens_on`; the answer goes in
+before part 1b is built). In the details the player sets another piece in one of two tables, and everything else there follows. A button `Clean, average` goes back to that piece:
+1. **"Prices by stats", picking a piece that was seen:** a line for each group with its full name (`DEX 6, 7 enhancements left`), Sold, Listed, each a value or the few prices, when last seen, and a button `Show`. Neighbours
+   stand beside each other: the enhancements left, most first, then each primary stat; the clean, average line is always first. At most 10 lines: that one, the one shown, then those seen last.
+2. **"Or change one number":** a line for each primary stat that the average piece or a checked one has, and for the enhancements left: the average piece's number, the one shown, and two buttons that name the
+   next lower and higher number that was seen (`DEX 5`, `DEX 7`). Below each stands the price it leads to, in the list's words, or `no checked price`: of 58 such buttons in the recordings only 19 lead to a seen piece.
+   **A limit, for now:** a number never seen cannot be set. It could only say `no checked price`, and the page has no number field (the QA plan asks the owner).
 
-On the page:
+| Part of the details | Shows |
+|---|---|
+| The figures | what is set (`clean, average`, below it `DEX 5, Accuracy 5, 7 enhancements left`), and its Sold, Listed, lowest, highest, pieces and shops |
+| The line below them | which pieces count. Without a checked price: `No price of a piece with DEX 6, Accuracy 6 and 7 enhancements left was checked in the last 7 days.`, and "–" in all figures: never a mixed price |
+| The chart; "Listed now"; "Sold in the last 7 days" | only checked rows of what is set, with **all** stats that were read. The percent compares with what is set |
+| "Not checked" | the rows without a check in each shop's newest visit that had the item, for sale and sold: "12 rows that count for no price, 300K to 4.00M", and the 5 cheapest. The sentence about mixed prices goes for good |
 
-- **Newest listings** show "not checked" in place of the price.
-- **An item's view** lists checked pieces with their slots and differences, and says how many listings were seen but not checked.
-- **Prices from before** stand apart, as "Before checks: clean and scrolled mixed", and do not make the usual price.
-- **"Your last price"** gives the clean price and others apart. Where no own listing was checked: "Hold the mouse on it in your shop, so that LeafPeek can read its stats."
+- **What is set stays,** by the item's name (from "Shop open now", by the row's slot, so that alike rows are set apart): through new shops and updates, when the row is folded and opened again, and when LeafPeek
+  shortened the item. Only the button, a new search and a new start of LeafPeek go back to the piece the details open on. Two open pages share what is set, as they share the search.
+- **"Shop open now":** "Market value" is from the row's own group, or its few prices as in the list, or `hover to check`; the percent as on the game. **"Newest listings":** each row's group, or `not checked`.
+- **The page must stay within the host's limits** (1,500 entries, 20,000 letters), or it is refused whole. The host also counts the overlay and the panel, which the page cannot see: about 1,700 letters with six
+  rows in sight, each with two lines, three problems and the longest verdict. **So the page keeps to 18,000 letters and 1,450 entries.** It counts before it sends, and takes the first step that fits:
+  1. every table has at most 10 lines, "Not checked" 5; 2. the items opened earlier have 5 a table; 3. they have only the line `Fold this row and open it again.`; 4. the newest item has 5; 5. it has 3;
+  6. it has only the line `No room to show this item: search for it.` An item searched for is the newest until a row is clicked. What was shortened is part of what a section is built from, so none is sent stale.
+- **A closed row** holds `Opening…`; one that was clicked before, the line of step 3. **Measured** (names and stats, items open, rows in the shop): the longest, 3 and 24: step 5, 16,713 letters; ordinary, 2 and 12:
+  step 3, 13,537; the worst, also with the longest sellers, titles and places everywhere and every row clicked before: step 6, 15,889.
 
-### 8. From a browser's pictures
+### 9. Pieces that are special
+| The piece | What happens |
+|---|---|
+| It takes no scrolls (cosmetic; none of its records is in `equipment.json`) | **priced by its name, as any other item,** with both values and a percent: the owner, 2026-12-20, "Hover is only necessary for equips which can be scrolled". 43 and 81 names in the records |
+| One of the seven whose number of enhancements the table lacks (none is in the records) | needs a hover; its group is its totals and what is left. Never called clean: no second line, and the list says `–`, `open it for its stats`. Its details open on the piece seen last |
+| Blue Moon, a top and an earring: the only name whose records differ in build | the check's Type and numbers say which; else it has no group. List and details as in the line above, each group with its Type. A test on the tables fails when another such name comes with two records of one kind |
 
-**No equipment price is recorded from a browser until descriptions can be read there.** The same 12 descriptions, sent as Chrome on a Mac sends them (simulated), were not even found: 12 of 12 read as "not open", because the reader
-asks for exact colours.
-
-- Equipment is kept as not checked, without a price. Cosmetic pieces and all other items are recorded as usual. The database used with the browser is empty today, so no price is lost.
-- The panel and the page must not ask for a hover that cannot work. They say "Equipment prices need LeafPeek's own capture for now".
-- **What is missing:** a plugin cannot tell where the pictures come from. The sign is **part of this item's second part** (decided 2026-12-19). The item
-  `2026-12-19-market-analyzer-its-page-says-when-it-cannot-see-player-shops-…`, which asked for it too, is discarded as no longer needed once `player-shop-browser` is merged.
-- **Something better later:** an item for reading descriptions from a browser, with the method the branch `player-shop-browser` uses for rows. It is worth filing, since most players of a public server would come that way.
-
-### 9. Sales
-
-- **A checked listing that sells** is a sale at its price, with what was read of the piece. Only clean ones count for the usual price.
-- **A listing never checked that sells** gives no sale and no price. The page counts it among the listings seen and not checked, as sold.
-- It is too late to check it then: a sold listing is never paired, though the game still shows its description.
-
-Tried with the plugin's own `compare`, giving it only the checked listings of the earlier visit:
-
-| The earlier visit | Now | Sales |
-|---|---|---|
-| one, checked | sold | 1 |
-| one, not checked | sold | none |
-| two alike, one checked | one sold, not known which | none |
-| two alike, one checked | both sold | 1 |
-| two alike, both checked | one sold | 1 |
-| one checked at 100, one not checked at 900 | the one at 900 sold | none |
-
-Prices recorded before this rule are not compared either, so no sale of a mixed piece appears after the change.
-
-### 10. The order
-
-1. **The reader** (section 5). It changes no price and nothing the player sees. It is measured on the Windows captures: at least 45 of the 48 descriptions must give numbers that fit the item, and none may give a wrong number.
-2. **The rule, the words and the page together.** Old prices stay visible, apart from the usual price.
-
-**Waiting does not protect the old prices.** They leave the 7 days by themselves: on 14 December 10 names that need a hover had a usual price, on 19 December 9, and from 21 December none, unless new shops are recorded on this Mac. The
-Windows computer's own records were not seen.
-
-### Where this meets the branch `player-shop-browser`
-
-This is planned on top of it and starts after it is merged.
-
-- It changes `Analyzer.step` and, in `_verdict`, which picture is a new one. The pairing, with that rule, moves out of `_verdict` into a step of its own, which runs in every shop and with every setting. The verdict then uses its
-  result, with rule 3 added.
-- Its `Visits.still` keeps a visit open while a picture is sent again. Checks live in the visit, so they follow it.
+**Three parts,** after the hover item (both parts) and the two values. **1a:** sections 1 to 6, and 9 on the game. **1b:** section 8, and 9 on the page. **2:** section 7. 1a and 1b are built and reviewed apart but
+merged one right after the other, or the page would go on mixing the prices that the game keeps apart.
 
 ## Acceptance criteria
-
-Each is tested with invented shops and pictures run through `Analyzer`, `Visits` and `Store`.
-
-1. A piece that needs a hover and got none: after the visit no price of it is in any table, in another player's shop and in the own shop. Its name is in `unchecked`.
-2. After two different pictures that pair it, its price, stats and remaining slots are stored. After one picture, drawn or sent any number of times, they are not.
-3. For all 36 heights of the mouse, with and without the owner's line, and each neighbour in section 2's table: the price stored is the hovered row's, or none.
-4. No check when any description in the picture is near the edge, the worn item's included, nor when the row was remembered and not read.
-5. No check when one number does not fit the tables, when more slots remain than the item has, or when a standard stat that cannot fall to 0 is missing.
-6. Without the description's name a check is made when only one of the two rows fits, and none when both fit at different prices.
-7. Two alike listings: one hover stores one price and leaves one not checked, and both rows say `1 of 2 checked`.
-8. Each line of section 3's table, by whether the next picture asks for a hover.
-9. The usual price comes from clean pieces only: with 3 shops of clean ones and any number of others or unchecked ones, it is the middle of the 3. With 2 shops there is none.
-10. The last own price of equipment is the newest checked clean one. A later own listing without a check changes neither it nor its date, and the page's data says that there is one.
-11. Every name in `equipment.json` needs a hover. No other name does, unless a hover read stats on it.
-12. The words and colours of section 7's table; nothing beside sold rows; no percent in the own shop; nothing with `show_checks` off, while the rule itself still holds.
-13. The reader gives the same numbers for the 12 recorded descriptions with every Type and speed word unread, and for a made one without a name. `descriptions` and the samples kept for learning letters are the same as before.
-14. The sales of section 9's table.
-15. A database made before this: every row of its tables is the same afterwards, no price in it makes a usual price of equipment, and the page shows those prices apart. Opened for reading only, its file does not change.
-16. While the game comes from a browser, nothing asks for a hover, and no equipment price is stored.
+Invented shops, area 512 × 400 at (100, 50), scale 1, text size 1. Prices are listed ones; percents and words are the lean's of the two values. **5, 7 and 8 write their visits with the real store and read them back.** 12 and 13 are part 1b, 11 is part 2.
+1. Work Gloves, clean: Critical Rate 1 at 2,000, 2,200 and 2,400, and Critical Rate 2 at 1.1M, 1.2M and 1.3M, six shops: values 2,200 and 1,200,000. Weapon Def. off by 1 in any of them changes nothing.
+2. For each Type of section 2, another total of any primary stat, or another number of enhancements left, makes another group; another total of any other stat does not. One stat line covered: `could not read`, no group.
+3. A shop's row without a check changes no value, at any price. Its listing is stored with its price, as before. A database made before this keeps every row, and has no value for equipment until a hover.
+4. Replacing the list in the plugin (`monkeypatch`: Accuracy taken from "Gloves") regroups stored checks with no write to the database.
+5. Two shops: no value; the row says `2 shops list 320K-410K` and has no percent. The judged shop's own price is in neither. A check that ended, here or in a later part of its visit, does not count.
+6. Every line of section 6's table, in another's shop and in the own: one line at y 218, two at 210.4 and 224, all from x 339. Each form of the group's name, full where it fits and else short. With the mouse on an
+   uneven row 9 pixels down, both lines stay, and the cost to make is right of the description; 8 down, one line.
+7. A sold row's check counts as sold for its group and in no listed value. Of two alike rows one is checked: its group's words beside it, `hover to check` beside the other. Then the other, with DEX 6: each has its
+   own words and counts in its own group.
+8. A checked row that sells in its slot counts as sold at once, also beside an alike row for sale. **Over three visits:** for sale, sold, sold (also where the third did not take the check over and was hovered
+   again): one sale, dated by the second, and no listed price. An end in any of them: neither. First seen sold 8 days ago, and again today: none. For sale in a known slot of page 2: it counts after a visit that saw
+   only page 1, not after one with another price there. A sold row without a check: `hover to check`, in no value.
+9. A cosmetic hat listed by 3 shops has a percent and a value, without a hover. Old Gladius: `7 enhancements left`, and no second line. Blue Moon's two items never share a value.
+10. At text sizes 0.6 to 2.5 nothing passes the area's edges; up to 1.32 the group's prices and the second line are there. Each setting of section 6 takes only its own words away.
+11. The verdict and `leafpeek price` use 1,000,000 with 3 checked clean, average listings at it beside unchecked ones at 100,000. With 2 of them and one unchecked, today's figure, with "about" and "checked and unchecked listings". Uneven rows never change it.
+12. The page: each cell of section 8's tables, for a name with a value, 2 prices, 1 and none; an item that needs no hover is as before. `Show`, `DEX 7` and `0 left` change figures, chart and listings, and the price
+    below a button is the one it leads to. No check: "–", no mixed price. Weapon Def. 150, 151, 154: three lines in that order. 20 groups: 10 lines, the one shown among them. One piece in three visits beside two
+    unchecked rows: `1 piece, 1 shop`, and 2 rows "Not checked". Two alike checked rows of "Shop open now" open each on its own stats.
+13. What is set stays after a new shop, folding and shortening; `Clean, average`, a search and a new start undo it. The three pages measured in section 8 take the steps named there, and the host accepts them with the fullest overlay and panel. None is sent stale.
 
 ## Risks
+- **Few values, and an item list full of "–" for equipment** until pieces are checked; shields fewest, since each total of Weapon Def. is a group. The next step would be the estimate, not a looser group. The share 0.42 is from 77 pieces.
+- **A piece that no newer visit looked for** (its page was not seen again) counts as listed until the look-back ends, though it may be gone.
 
-- **A moved box** can still show no edge, if the game moves boxes in a way not seen yet. Only a listing of the same name at another price near it would then be recorded wrongly. The captures of the open task settle it.
-- **Prices not hovered are gone for good.** If the owner changes the rule later, they cannot be brought back. That is choice D.
-- **Few checks.** If hovering is too much work, equipment will have almost no prices.
-- **Pieces that read badly are missing more often.** On Windows those with a (+N) read worst. The usual price uses clean pieces only, so it is not bent by this.
-- **The assumed rule for clean stats** decides only between "clean" and "unusual stats". What was read is kept, so it can be corrected later.
-- **Assumed, not seen:** that the own shop shows descriptions in the same way; that the game hides a stat that fell to 0; and that nothing gives a piece more slots than the table says.
-
-## For the QA plan
-
-To be posted as a comment by the orchestrator.
-
-- **Another player's shop:** beside equipment stands "hover to check". Hold the mouse on one: the words change to a percent, "clean" or "not clean". On the page its price, stats and slots are listed. A piece not hovered has no price.
-- **Your own shop:** the same words, without percents. After a hover the page shows the piece's price as your last price.
-- **Two pieces of the same name at different prices:** hover one. Only that price is recorded, or none.
-- **A cosmetic piece:** its price is recorded without a hover.
-- **Near the bottom of the screen:** the panel says why a hover does not count.
-- **Needed:** LeafPeek's own capture, on the Mac and on Windows; a shop with equipment; your own shop with at least one piece.
-- **Not tested:** descriptions from a browser.
+## For the QA plan (the orchestrator posts it as a comment)
+QA plan. Needed: `leafpeek run --overlay`, players' shops with equipment, some of it sold, and your own shop. Not tested: the inventory, and an estimate for pieces nobody else lists.
+1. **Hover a piece for sale.** `hover to check` becomes, with the mouse still there, a percent, or what the piece is (`clean, average`, `clean, DEX 6`, `0 of 7 enhancements left`) with the prices of others like it. Is it clear, and not too much?
+2. **Hover a sold piece.** Its dark mark goes the same way, and its price counts as sold. An uneven piece also says what a clean, average one goes for, once 3 shops with one were checked.
+3. **On the web page,** equipment in "Items recorded" is the clean, average piece; many say `no checked price` at first. Open one: `Show` and the buttons `DEX 6` or `0 left` set another piece, and prices, history and
+   listings follow. Is it easy to set? Only numbers that were seen can be set: do you want to type any other? A checked row of "Shop open now" opens on its own stats: is that right?
