@@ -102,7 +102,7 @@ class Checks:
         self._held: list[Check] = []
         self._tried: set[tuple[Spot | None, tuple[Kind, bool]]] = set()  # hovered, and the numbers did not read or fit
         self._seen: dict[Spot, tuple[Kind, bool]] = {}  # what each slot showed last
-        self._rows: dict[Spot, tuple[Row, float]] = {}  # the whole row, and when
+        self._rows: dict[Spot, tuple[Row | None, float]] = {}  # the whole row as last read, and when; None: in sight, and never read
         self._gone: set[Check] = set()  # sold ones whose slot shows something else now: they stay as they are, for no slot
         self._page: str | None = None  # the page when the bar was last read
         self._lengths: dict[str, int] = {}  # how many rows each page had
@@ -156,7 +156,11 @@ class Checks:
         if page is not None:
             self._move(page, rows, now)
         for row, spot in zip(rows, spots):
-            if row is None or spot is None:
+            if spot is None:
+                continue
+            if row is None:
+                if self._rows.get(spot, (None,))[0] is None:
+                    self._rows[spot] = None, now
                 continue
             key = self._seen[spot] = kind(row), row.sold
             self._rows[spot] = row, now
@@ -275,12 +279,12 @@ class Checks:
         found = slot_of(check.spot, self.pages)
         return found[0] if found is not None and found[1] else None
 
-    def slots(self) -> Iterator[tuple[int, bool, Row, float, Check | None]]:
-        """Each slot of the shop that was read and whose page is known: its number, whether that is certain, what it showed last and when, and the
-        check that holds there."""
+    def slots(self) -> Iterator[tuple[int, bool, Row | None, float, Check | None]]:
+        """Each slot that was in sight and whose page is known: its number, whether that is certain, what it showed last (None: it was never read) and
+        when, and the check that holds there."""
         for spot, (row, when) in sorted(self._rows.items(), key=lambda one: (_order(one[0][0]), one[0][1])):
             if (found := slot_of(spot, self.pages)) is not None:
-                yield *found, row, when, next(iter(self._at(spot, (kind(row), row.sold))), None)
+                yield *found, row, when, next(iter(self._at(spot) if row is None else self._at(spot, (kind(row), row.sold))), None)
 
     def copy(self) -> Checks:
         """For the next part of the own shop's visit: what holds, with the time it was read. What ended stays with the part it ended in."""
