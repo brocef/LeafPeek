@@ -564,3 +564,49 @@ def test_submit_returns_the_pixels_also_when_a_newer_picture_overtook_it():
         frames._taken = 5
     assert int(frames.submit(_shade(3))[0, 0, 0]) == 3
     assert frames._waiting.empty()
+
+
+# One picture at a time, for a program that drives the engine itself (leafpeek/host/driven.py).
+
+def test_a_waiting_picture_is_polled_without_waiting(monkeypatch):
+    """`poll` gives what `next` would: the picture, nothing, or that the pictures stopped, 3 seconds after the last one."""
+    clock = [10.0]
+    frames = leafpeek.PushInput(clock=lambda: clock[0], most_waiting=1)
+    monkeypatch.setattr(threading.Condition, "wait", lambda self, timeout=None: pytest.fail("it waited"))
+    assert frames.poll() is None
+    picture = np.zeros((30, 40, 3), np.uint8)
+    frames.submit(picture)
+    frames.submit(picture + 1)  # with one place, the newer picture replaces the one that waits
+    clock[0] = 11.0
+    seen = frames.poll()
+    assert (seen.time, seen.again, seen.pixels.max()) == (10.0, False, 1) and seen.window.drawing.width == 40
+    frames.submit(picture + 1, again=True)
+    assert frames.poll().again
+    clock[0] = 13.9
+    assert frames.poll() is None
+    clock[0] = 14.0
+    lost = frames.poll()
+    assert (lost.time, lost.pixels, lost.reason) == (14.0, None, CaptureReason.STREAM_LOST)
+    assert frames.poll() is None  # told once, and again only 3 seconds later
+
+
+def test_the_engine_takes_one_picture_and_says_a_repeated_error_once(monkeypatch, caplog):
+    frames = leafpeek.PushInput()
+    engine = leafpeek.Engine(frames=frames)
+    problems = engine.subscribe(["problem"])
+    handled = []
+
+    def process(seen):
+        handled.append(seen.time)
+        if len(handled) < 3:
+            raise ValueError("a bad picture")
+
+    monkeypatch.setattr(engine, "process", process)
+    took = [engine._take(frames.poll)]
+    for _ in range(3):
+        frames.submit(np.zeros((30, 40, 3), np.uint8))
+        took.append(engine._take(frames.poll))
+    assert took == [None, False, False, True] and len(handled) == 3
+    (problem,) = problems.poll()
+    assert (problem.data["text"], problem.time) == ("ValueError: a bad picture", handled[0])
+    assert [r.getMessage() for r in caplog.records] == ["the engine could not handle a picture"]

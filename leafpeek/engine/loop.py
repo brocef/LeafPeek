@@ -115,6 +115,7 @@ class Engine:
         self._stopped = threading.Event()
         self._thread = threading.Thread(target=self._run, name="leafpeek engine", daemon=True)
         self._error = ""
+        self._last_time = 0.0  # when the newest observation was made, for the event about an error
         self._failing: float | None = None  # since when
         self._explained = False
         self._rate = PictureRate()
@@ -317,19 +318,27 @@ class Engine:
                                             "is taking pictures of it; only one can at a time.")
 
     def _run(self) -> None:
-        last = 0.0
         while not self._stopped.is_set():
-            try:
-                seen = self._frames.next(self._stopped)
-                if seen is None or self._stopped.is_set():  # stopping ends a waiting capture with a failure that means nothing
-                    return
-                last = seen.time
-                self.process(seen)
-                self._error = ""
-            except Exception as error:  # one bad picture must not end the engine
-                text = f"{type(error).__name__}: {error}"
-                if text != self._error:  # say it once, not four times a second
-                    log.exception("the engine could not handle a picture")
-                    self._subscriptions.publish(self._game.report(last, text))
-                self._error = text
+            handled = self._take(lambda: self._frames.next(self._stopped))
+            if handled is None:
+                return
+            if not handled:
                 self._stopped.wait(0.1)
+
+    def _take(self, find: Callable[[], Observation | None]) -> bool | None:
+        """Handles the observation that `find` gives. Whether it could be handled, or None when there is none or the engine has stopped."""
+        try:
+            seen = find()
+            if seen is None or self._stopped.is_set():  # stopping ends a waiting capture with a failure that means nothing
+                return None
+            self._last_time = seen.time
+            self.process(seen)
+            self._error = ""
+            return True
+        except Exception as error:  # one bad picture must not end the engine
+            text = f"{type(error).__name__}: {error}"
+            if text != self._error:  # say it once, not four times a second
+                log.exception("the engine could not handle a picture")
+                self._subscriptions.publish(self._game.report(self._last_time, text))
+            self._error = text
+            return False

@@ -260,22 +260,31 @@ class PushInput(FrameInput):
 
     def next(self, stopped: Stopped) -> Observation | None:
         while not stopped.wait(0.0):
-            try:
-                at, pixels, shown, parts = self._waiting.get(timeout=0.1)
-            except queue.Empty:
-                now = self._clock()
-                self._last = now if self._last is None else self._last
-                if now - self._last >= LOST:
-                    self._last = now
-                    return Observation(now, None, None, CaptureReason.STREAM_LOST)
-                continue
-            self._last = at
-            height, width = pixels.shape[:2]
-            if self._window is None or (self._window.drawing.width, self._window.drawing.height) != (width, height):
-                self._window = GameWindow(0, "", "", Rect(0, 0, width, height), Size(width, height))
-            again, self._read = shown == self._read, shown
-            return Observation(at, self._window, pixels, None, again, parts)
+            if (seen := self._one(0.1)) is not None:
+                return seen
         return None
+
+    def poll(self) -> Observation | None:
+        """The next observation without waiting, or None when there is none now: for a program that has no thread to wait on."""
+        return self._one(0.0)
+
+    def _one(self, wait: float) -> Observation | None:
+        """The picture that waits, or the one that comes within `wait` seconds; else, once pictures stopped, that they did; else None."""
+        try:
+            at, pixels, shown, parts = self._waiting.get(timeout=wait) if wait else self._waiting.get_nowait()
+        except queue.Empty:
+            now = self._clock()
+            self._last = now if self._last is None else self._last
+            if now - self._last >= LOST:
+                self._last = now
+                return Observation(now, None, None, CaptureReason.STREAM_LOST)
+            return None
+        self._last = at
+        height, width = pixels.shape[:2]
+        if self._window is None or (self._window.drawing.width, self._window.drawing.height) != (width, height):
+            self._window = GameWindow(0, "", "", Rect(0, 0, width, height), Size(width, height))
+        again, self._read = shown == self._read, shown
+        return Observation(at, self._window, pixels, None, again, parts)
 
 
 def observations(source: FrameInput, stopped: Stopped | None = None) -> Iterator[Observation]:
