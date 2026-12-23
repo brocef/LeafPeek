@@ -352,12 +352,20 @@ def test_beneath_a_topmost_cover_and_already_directly_above_the_game_nothing_mov
     assert placements(made) == []
 
 
-def test_a_hidden_topmost_window_first_above_the_game_is_read_as_topmost(made):
+def test_a_hidden_window_first_above_the_game_is_passed_over(made):
+    # The real game's own hidden text-input windows lie directly above it, and Windows refuses a place beneath them.
     made.system.user.chain(OTHER, COVER)
     made.system.user.records[OTHER] = {"visible": False, "style": overlay.WS_EX_TOPMOST}
+    made.system.own.refused_after.add(OTHER)
     made.show(GAME_WINDOW, [])
-    assert placements(made) == [(made.controls_window, OTHER), (made.controls_window, HWND_NOTOPMOST),
-                                (made.drawing_window, made.controls_window)]
+    assert placements(made) == [(made.controls_window, COVER), (made.drawing_window, made.controls_window)]
+
+
+def test_in_place_with_a_hidden_window_between_them_and_the_covered_game_nothing_moves(made):
+    made.system.user.chain(OTHER, made.drawing_window, made.controls_window, COVER)
+    made.system.user.records[OTHER] = {"visible": False}
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == []
 
 
 def test_a_walk_cut_short_keeps_the_placement_before_it(made):
