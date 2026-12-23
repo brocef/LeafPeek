@@ -110,7 +110,7 @@ Sold rows count by their names too, so a sale does not make it another shop.
 
 - **Visits in between count too:** a row more, or one more sold, in one of them is one more now. **It is counted again with each row read;** a check that no longer fits goes, without an end.
 - **From then on** its row's place is the check's place, and a sale seen there is the table at the top. Any other row that is sold is counted here, and ends nothing.
-- **In made-up shops** 96 of 100 sold pieces hovered before ask for no hover (68 until now), and 13 of 7,309 checks so taken over went to another piece. The records show no such sale yet (round 4).
+- **In made-up shops** 96 of 100 sold pieces hovered before ask for no hover (68 until now), and 13 of 7,309 checks so taken over went to a piece with other numbers. The records show no such sale yet (round 4).
 
 ### 5. What is stored
 
