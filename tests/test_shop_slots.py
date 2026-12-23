@@ -78,6 +78,13 @@ def test_a_shop_of_alike_rows_forgets_nothing_at_a_page_turn():
     assert found == numbers(13, 18) and slots.number == 0 and slots.pages == 3
 
 
+def test_rows_that_another_page_has_twice_do_not_say_that_the_list_changed():
+    slots, (a, b, c, d) = ShopSlots(), rows(1, 4)
+    shown(slots, [a, a, b, b, c, d], bar(0, 3))
+    shown(slots, [a, b, *rows(20, 23)][:3], bar(1, 3))
+    assert slots.number == 0
+
+
 @pytest.mark.parametrize("pages", range(2, 12))
 def test_every_number_of_pages(pages):
     slots = ShopSlots()
