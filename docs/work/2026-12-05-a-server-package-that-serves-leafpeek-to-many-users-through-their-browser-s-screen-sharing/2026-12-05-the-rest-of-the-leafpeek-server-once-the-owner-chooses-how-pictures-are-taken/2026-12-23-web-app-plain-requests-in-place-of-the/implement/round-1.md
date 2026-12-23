@@ -29,6 +29,9 @@ Measured in the test's browser: about 0.7 KB for a question and 0.5 KB for its a
 - **An hour in the background:** 10 to 12, since browsers slow the clock of a hidden page to a minute's steps. A tab that the browser froze asks nothing until the player comes back.
 - **The server's own question every 2 seconds** is gone, which was 1,800 an hour whether anybody was there or not.
 
+**What news cost the server,** counted in Postgres's log: two reads by a unique key, the session's row and then the account's; none for a browser without a cookie. Better Auth asks them one after the other.
+Nothing is kept in memory from one request to the next but the connections to the database. Each answer says `Cache-Control: no-store`, which `test/visitor.ts` checks.
+
 ## Tests
 
 - `npm run test:full`: 1, 294 and 39 passed. `npm run test:container`: 57 passed, with Docker 29.8.1. The type check, `tests/test_official_web_app_apart.py` (5), `check-rules` and `tcw validate` pass.

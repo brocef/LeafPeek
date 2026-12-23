@@ -8,7 +8,7 @@ const SECOND = 1000;
 const EVERY = 5 * 60 * SECOND; // from an answer to the next question
 const LIMIT = 10 * SECOND; // for an answer
 const LONGEST = 60 * SECOND; // between two questions while there is no answer
-/** Between two renewals. A session ends 7 days after the last one, and the server renews it once a day. */
+/** Between two questions for a renewal. Whether one is due, the server decides (shared/sign-in.ts). */
 const DAY = 24 * 60 * 60 * SECOND;
 
 type Follow = {
