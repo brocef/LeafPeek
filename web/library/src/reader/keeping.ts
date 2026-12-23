@@ -59,6 +59,8 @@ export class Keeping {
   private searchDue = 0;
   /** The time in the list of the newest save that was begun. One that failed for us can have reached the disk all the same. */
   private tried: number | null = null;
+  /** Why the last save was not made, when nothing can be kept any more. */
+  private missed: string | null = null;
   private answer: ((answer: Answer) => void) | null = null;
 
   /** @param stores is used once the lock is held
@@ -123,17 +125,19 @@ export class Keeping {
     } else if (this.clock() >= this.due) this.save();
   }
 
-  /** Saves whatever is not saved yet, for the last time: LeafPeek must have ended. Null when nothing is left to save, else why it could not be. Then it can be called again. */
+  /** Saves whatever is not saved yet, for the last time: LeafPeek must have ended. Null when nothing is left to save, also when nothing was kept before this call, as the page has said then.
+   * Else why it could not be. Then it can be called again. */
   async last(): Promise<string | null> {
+    if (!this.saves) return this.missed;
     await this.saving;
-    if (!this.saves) return null; // the page has said that nothing is kept
-    if (this.store!.lost()) {
+    if (this.store?.lost()) {
       this.search();
       await this.saving;
     }
-    if (this.saves && !this.store!.lost()) this.save();
+    if (this.store && !this.store.lost()) this.save();
     await this.saving;
-    return this.told.state === "on" || !this.saves ? null : this.told.why;
+    if (!this.saves) this.missed = this.told.why;
+    return this.told.state === "on" ? null : this.told.why;
   }
 
   close(): void {

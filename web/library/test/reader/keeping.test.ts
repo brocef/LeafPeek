@@ -353,6 +353,14 @@ describe("a store whose connection the browser has ended", () => {
     expect([state().state, other.all()]).toEqual(["on", { a: "ONE", b: "two" }]);
   });
 
+  it.each([["by itself", () => undefined], ["by a look whose search is still under way", () => { now += 1000; keeping.look(); }]])("the last save says that nothing is kept any more when that is found out only %s, also when it is asked again", async (_, look) => {
+    lose("closed");
+    look();
+    expect(await keeping.last()).toBe(TAKEN_AWAY);
+    expect(state().state).toBe("off");
+    expect(await keeping.last()).toBe(TAKEN_AWAY);
+  });
+
   it("the last save finds it too", async () => {
     lose("closed");
     find.mockRejectedValueOnce(new Error("Internal error opening backing store")).mockResolvedValue(other);
