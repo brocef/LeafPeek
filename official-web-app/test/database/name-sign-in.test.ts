@@ -261,10 +261,10 @@ it("both programs listen on this computer alone", async (test) => {
     const say = (is: boolean) => { socket.destroy(); resolve(is); };
     socket.on("connect", () => say(true)).on("error", () => say(false)).on("timeout", () => say(false));
   });
-  for (const port of dev.ports) {
+  await Promise.all(dev.ports.map(async (port) => {
     expect(await answers("localhost", port)).toBe(true);
     expect(await answers(outside, port)).toBe(false);
-  }
+  }));
 });
 
 it("no name is in the output of any program", async () => {
