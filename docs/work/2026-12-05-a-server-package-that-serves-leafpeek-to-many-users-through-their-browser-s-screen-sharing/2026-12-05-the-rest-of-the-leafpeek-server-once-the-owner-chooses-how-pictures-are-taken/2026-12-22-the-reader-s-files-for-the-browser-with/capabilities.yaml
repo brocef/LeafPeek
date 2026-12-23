@@ -1,0 +1,9 @@
+# Declared by the spec of 2026-12-23. The reader that a page runs with these files is `apps/reader-in-browser`, which belongs to the next child.
+new:
+  - leafpeek.capabilities/tools/browser-reader-files
+changed: []
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

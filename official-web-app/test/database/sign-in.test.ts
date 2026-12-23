@@ -63,7 +63,7 @@ describe("a sign-in", () => {
     const end = await visitor.go(discord.agree(start.to!));
     expect([end.status, end.to]).toEqual([303, "/"]);
     expect([...visitor.cookies.keys()]).toEqual([SESSION]);
-    expect(end.cookies.find((line) => line.startsWith(SESSION))).toContain("Max-Age=604800;");
+    expect(end.cookies.find((line) => line.startsWith(SESSION))).toContain(`Max-Age=${90 * 24 * 60 * 60};`);
   });
 
   it("leads from the button to the player's name", async () => {

@@ -1,6 +1,6 @@
 // The keyboard (C21): Tab reaches every control of a page drawn from every part type in document order; the focus ring is
 // styles.css's rule with look.css's sizes; and every toned value, row, chip and state has a mark or a word beside its colour.
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -12,6 +12,14 @@ import { FakeConnection } from "./fake-connection.js";
 import { pluginEntry, view } from "./views.js";
 
 const FOCUSABLE = "a[href], button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex='-1'])";
+
+it("leads to LeafPeek's source in a tab of its own, so that a page that reads the game stays", () => {
+  draw();
+  const link = screen.getByRole("link", { name: "LeafPeek on GitHub" });
+  expect(link.getAttribute("href")).toBe("https://github.com/brocef/LeafPeek");
+  expect(link.getAttribute("target")).toBe("_blank");
+  expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+});
 
 function draw() {
   const plugins = [pluginEntry("every_part", { title: "Every Part", panel: everyPart }), pluginEntry("off", { on: false })];

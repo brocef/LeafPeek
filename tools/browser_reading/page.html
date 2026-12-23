@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>LeafPeek: browser and desktop compared</title>
+<script type="module">
+// Fetches one picture after the other from the program that opened this page, and sends back what the worker read.
+const tell = (address, body) => fetch(address, { method: "POST", body });
+const worker = new Worker(new URLSearchParams(location.search).get("worker"), { type: "module" });
+const ask = (message, given = []) => new Promise((yes, no) => {
+  worker.onmessage = ({ data }) => (data.failed === undefined ? yes(data.told) : no(new Error(data.failed)));
+  worker.onerror = (event) => no(new Error(event.message || "the worker could not be started"));
+  worker.postMessage(message, given);
+});
+try {
+  await tell("/told", await ask({ code: await (await fetch("/reading.py")).text() }));
+  for (;;) {
+    const next = await fetch("/next");
+    if (next.status === 204) break;
+    const png = await next.arrayBuffer();
+    await tell("/told", await ask({ png, how: next.headers.get("X-How") }, [png]));
+  }
+} catch (error) {
+  await tell("/failed", String(error?.message ?? error));
+}
+</script>

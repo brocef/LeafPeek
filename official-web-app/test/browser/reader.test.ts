@@ -60,7 +60,7 @@ it("a worker loads and runs its own version's files and nothing else, and a tigh
   const pages = createServer((_, to) => to.writeHead(200, { "content-type": "text/html" }).end("<!doctype html>")).listen(0, "127.0.0.1");
   await once(pages, "listening");
   await using discord = await MadeUpDiscord.open();
-  await using front = new Front({ next: (pages.address() as AddressInfo).port }, discord);
+  await using front = new Front((pages.address() as AddressInfo).port, discord);
   front.reader = folder;
   const browser = await startChromium(NAMES, await front.open(), front.key);
   try {
@@ -76,11 +76,11 @@ it("a worker loads and runs its own version's files and nothing else, and a tigh
     front.asked.length = 0;
     const bad = [["fetch", "/"], ["fetch", "/session/renew"], ["fetch", "/reader/v2/python.data"], ["fetch", `https://${NEIGHBOUR}/`], ["import", "/reader/v2/module.mjs"],
       ["importScripts", "/reader/v2/script.js"], ["wasm", "/reader/v2/code.wasm"], ["eval", "1"],
-      ["socket", "wss://play.example/ws"], ["socket", "wss://play.example/reader/v1/ws"], ["socket", `wss://${NEIGHBOUR}/`]] as [string, string][];
+      ["socket", "wss://play.example/"], ["socket", "wss://play.example/reader/v1/ws"], ["socket", `wss://${NEIGHBOUR}/`]] as [string, string][];
     const { found, broken } = await run(page, "v1", ...bad);
     expect(new Set(Object.values(found))).toEqual(new Set(["refused"]));
     expect(Object.keys(found)).toHaveLength(bad.length);
-    for (const socket of ["wss://play.example/ws", "wss://play.example/reader/v1/ws", `wss://${NEIGHBOUR}/`]) expect(broken).toContain(`connect-src ${socket}`);
+    for (const socket of ["wss://play.example/", "wss://play.example/reader/v1/ws", `wss://${NEIGHBOUR}/`]) expect(broken).toContain(`connect-src ${socket}`);
     // An encoded slash passes the browser's policy, so it is refused by who answers.
     const encoded = ["/reader/v1/..%2f..%2fsession/renew", "/%72eader/v1/..%2f..%2fsession/renew"];
     expect((await run(page, "v1", ...encoded.map((url) => ["fetch", url] as [string, string]))).found).toEqual(Object.fromEntries(encoded.map((url) => [`fetch ${url}`, 404])));

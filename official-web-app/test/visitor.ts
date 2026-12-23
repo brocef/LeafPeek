@@ -1,6 +1,7 @@
 // A browser of a test, made of plain requests: it keeps cookies, does not follow redirects, and checks what must be true of
 // every answer of every route: the cookies' names and marks (the spec's criterion 4), and that nothing is kept (criterion 12).
 import { expect } from "vitest";
+import { readNews, type News } from "../shared/news.ts";
 import type { MadeUpDiscord } from "./discord.ts";
 import { GOOD } from "./settings.ts";
 
@@ -28,8 +29,8 @@ export const PLANTED: [string, (cookie: string) => string][] = [
 
 export type Answer = {
   status: number; to: string | null; cookies: string[]; html: string; text: string;
-  /** The mark of the account that the answer names in its header; only a renewal does. */
-  account: string | null;
+  /** The news that the answer holds in its header; undefined without any. */
+  news: News | undefined;
 };
 /** The mark of the account that this page was drawn for, which it sends along when the player signs out. */
 export const markOn = ({ html }: Answer): string | undefined => html.match(/\\"mark\\":\\"([\w-]{22})\\"/)?.[1];
@@ -46,6 +47,9 @@ function decode(value: string): string {
 }
 
 type Request = { method?: string; origin?: string | null; headers?: Record<string, string>; body?: string };
+
+/** What a browser with this visitor's cookies sends as its `Cookie`. */
+export const cookieOf = ({ cookies }: Visitor) => [...cookies].map(([name, value]) => `${name}=${value}`).join("; ");
 
 export class Visitor {
   /** The value of every cookie that any visitor got, and the token in it: none may be in a log. */
@@ -64,7 +68,7 @@ export class Visitor {
   }
 
   async go(path: string, { method = "GET", origin = method === "GET" ? null : this.#origin, headers = {}, body }: Request = {}): Promise<Answer> {
-    const cookie = [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; ");
+    const cookie = cookieOf(this);
     const response = await this.#send(this.#address + path, {
       method, body, redirect: "manual",
       headers: { "user-agent": "MARKER-browser", ...(cookie && { cookie }), ...(origin !== null && { origin }), ...headers },
@@ -79,7 +83,7 @@ export class Visitor {
     const [token] = decode(this.cookies.get("__Host-leafpeek.session_token") ?? "").split(".");
     if (token) expect(told.includes(token), `the answer of ${path} holds the session's token`).toBe(false);
     const text = html.replace(/<(script|style)[\s\S]*?<\/\1>/g, "").replace(/<[^>]*>/g, "\n").replace(/&(#x27|quot|lt|gt|amp);/g, (entity) => ENTITIES[entity]!);
-    return { status: response.status, to: response.headers.get("location"), cookies, html, text, account: response.headers.get("leafpeek-account") };
+    return { status: response.status, to: response.headers.get("location"), cookies, html, text, news: readNews(response) };
   }
 
   #keep(line: string): void {
