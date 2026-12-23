@@ -7,7 +7,7 @@ judges: 2
 
 Written on 23 December 2026, after the merge, from the reviewers' kept reports. Nobody reviewed anything anew for it. The verdict is Codex's, which read the code of round 2 and ended with DONE, the word it was asked to write when nothing blocks.
 
-**One finding of Codex has no recorded decision.** It is below.
+**One finding of Codex had no recorded decision.** It got one on 23 December; see below.
 
 ## Who reviewed
 
@@ -17,10 +17,12 @@ Written on 23 December 2026, after the merge, from the reviewers' kept reports. 
 | The local model, three parts of the code | After round 2's commits, by the time of its files | Four doubts, among them: the order of a plugin's lines in the log, and a wait without end when a plugin's end hangs. No decision on them was found |
 | Codex, reading only, 22 December, 23:26 | 30e58304 (round 2) | DONE. No fault in the desktop's way, the plugins in the host's own Python, the driven host or the tests. One finding to fix |
 
-## Codex's finding without a decision
+## Codex's one finding
 
 **An empty file can stay behind when a damaged file is moved aside** (`leafpeek/plugin.py`, `_move_without_link`). It happens when closing the new empty file fails, or when Ctrl+C comes during the rename. The next try takes another
-name, so the empty file looks like a damaged copy. `main` still has this code. It runs only where Python has no `os.link`, as in a browser.
+name, so the empty file looks like a damaged copy. It runs only where Python has no `os.link`, as in a browser.
+
+**Decided by the orchestrator on 23 December 2026:** the first half is mended, with a test, on the branch `after-reviews-1223`. The second stays: when Ctrl+C comes, the file may already have its new name, and removing it could lose it.
 
 ## Acceptance criteria
 

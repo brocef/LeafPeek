@@ -7,7 +7,7 @@ judges: 2
 
 Written on 23 December 2026, after the merge, from the reviewers' kept reports. Nobody reviewed anything anew for it. The verdict is theirs: both ended with DONE, which they were asked to write when nothing blocks.
 
-**Six findings of the second review have no recorded decision.** They are listed below.
+**Six findings of the second review had no recorded decision.** They got one on 23 December; see below.
 
 ## Who reviewed
 
@@ -17,9 +17,7 @@ Written on 23 December 2026, after the merge, from the reviewers' kept reports. 
 | Codex, reading only, 22 December, 23:26 | The branch after round 2 (c09d4af8) | DONE. Nothing blocks, six findings to fix |
 | The local model, three parts of the change | Before round 2 | One finding, on which answer leaves the memory first. No decision on it was found |
 
-## Codex's findings without a decision
-
-`main` still has the code they are about.
+## Codex's six findings
 
 1. **The 10 MB can be passed.** An array over a `memoryview` is counted without what it holds. Tried for this round: 20,000,000 bytes were counted as 1,174.
 2. **A kept answer can be changed** by a receiver that makes the array writeable again. Tried for this round: the next asker got the changed answer.
@@ -27,6 +25,15 @@ Written on 23 December 2026, after the merge, from the reviewers' kept reports. 
 4. **The key does not tell arrays of named fields apart** where only the names differ.
 5. **With a limit of 0, `places_or_near` finds no exact place.** LeafPeek's four callers give limits of 220, 400, 400 and 800.
 6. **Two threads on one memory** can count an answer twice. The first reviewer found this safe today, since each engine has its own memory and reads from one thread.
+
+**Decided by the orchestrator on 23 December 2026:**
+
+- **1 and 5 are mended,** each with a test, on the branch `after-reviews-1223`.
+- **2 stays:** only a receiver that makes the array writeable on purpose can do it, and none does.
+- **3 and 4 stay:** the constant never changes while LeafPeek runs, and no step is given such an array.
+- **6 stays,** for the first reviewer's reason: each engine has a memory of its own and reads from one thread.
+
+The local model's finding, on which answer leaves the memory first, does not hold: the one asked for longest ago goes, whatever its step, and `tests/test_kept.py` tests it.
 
 ## Acceptance criteria
 
