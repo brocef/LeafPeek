@@ -316,7 +316,8 @@ export const renewSession = (cookie: string | null) => readSession(cookie, true)
 
 const stillSignedIn: Step = { to: "/?problem=still_signed_in#/profile", cookies: [] };
 
-/** Ends the session of these cookies, or all that its account has at this moment.
+/** Ends the session of these cookies, or all that its account has at this moment. Without a session nobody can say which account was meant,
+ * so "everywhere" ends nothing then, and the sign-in page says so.
  * @param mark that of the account whose page asks. When the cookies are of another, nothing ends, and the browser gets that one's page. */
 export async function signOut(cookie: string | null, mark: string | null, everywhere: boolean): Promise<Step> {
   const player = await currentPlayer(cookie);
@@ -332,5 +333,6 @@ export async function signOut(cookie: string | null, mark: string | null, everyw
   }
   // The library's own sign-out removes the cookies also when it could not delete the session, so it comes after our deletion.
   const { headers } = await library().api.signOut({ headers: new Headers({ cookie: ourCookies(cookie) }), returnHeaders: true });
-  return { to: "/sign-in", cookies: headers.getSetCookie() };
+  const cookies = headers.getSetCookie();
+  return everywhere && player === "nobody" ? failed("already_signed_out", cookies) : { to: "/sign-in", cookies };
 }

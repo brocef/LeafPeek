@@ -53,6 +53,7 @@ the session has ended or is another account's. That page leads on to `/` when so
 - **The account is named by a mark** (`shared/mark.ts`): 22 characters of a checksum of its id, made with `LEAFPEEK_SECRET`. It gives away neither the id nor the session.
 - The page gets its mark when it is drawn. The answer to a renewal, in the header `leafpeek-account`, and the first message of the WebSocket name the mark of the cookie's account.
 - **Both sign-out forms hold the page's mark.** When the cookie is another account's, no session ends and no cookie changes, and the browser gets that account's profile.
+- **"Sign out everywhere" without a session ends nothing,** since the cookie alone says which account is meant. The sign-in page then says that other devices may still be signed in.
 - **Not promised:** while connected, a page may show the account of before for up to 24 hours more. And a late answer to its renewal or sign-out can still replace or clear a new cookie.
 - **The browser gets the player's name, how they sign in and the mark, and nothing else of the account:** what `Shell` is given is sent to it.
 

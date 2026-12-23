@@ -286,6 +286,16 @@ it.each(["Sign out", "Sign out everywhere"] as const)("%s that fails says so onc
   }
 });
 
+it("signing out everywhere on a page whose cookie is gone says that other devices may still be signed in", async () => {
+  const page = await context.newPage();
+  await signIn(page);
+  await ourCookies();
+  await context.clearCookies();
+  await leave(page, "Sign out everywhere");
+  await says(page, "You were already signed out in this browser. Your other devices may still be signed in: sign in again to sign out everywhere.");
+  await page.getByRole("button", { name: "Sign in with Discord" }).waitFor();
+});
+
 it.each([
   ["", "The server cannot reach its database. Try again in a minute."],
   ["?problem=still_signed_in", "You are still signed in, because the server cannot reach its database. Try again in a minute."],

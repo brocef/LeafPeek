@@ -9,6 +9,8 @@ export const PROBLEMS = {
   deleting: "This account is being deleted. Try again later.",
   database: "The server cannot reach its database. Try again in a minute.",
   still_signed_in: "You are still signed in, because the server cannot reach its database. Try again in a minute.",
+  // Not "are still signed in": when the button was pressed twice, the first press has signed them out.
+  already_signed_out: "You were already signed out in this browser. Your other devices may still be signed in: sign in again to sign out everywhere.",
   failed: "Sign-in did not work. Try again.",
 } as const;
 

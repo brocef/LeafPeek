@@ -7,6 +7,7 @@ import { Server } from "../server.ts";
 import { markOn, nameOn, PLANTED, type Visitor } from "../visitor.ts";
 
 const SESSION = "__Host-leafpeek.session_token";
+const ALREADY = "You were already signed out in this browser. Your other devices may still be signed in: sign in again to sign out everywhere.";
 const SIGNED_OUT = { status: 307, to: "/sign-in" };
 
 let database: Database;
@@ -80,16 +81,19 @@ describe("signing out", () => {
     expect(await visitor.go("/")).toMatchObject(SIGNED_OUT);
   });
 
-  it("twice, or with no session, leads to the sign-in page", async () => {
+  it("twice, or with no session, leads to the sign-in page, which says that everywhere reached no other device", async () => {
+    const other = await signedIn();
     const cookie = visitor.cookies.get(SESSION)!;
     const mark = markOn(await visitor.go("/"));
     await visitor.signOut("/sign-out", mark);
-    for (const path of PATHS) {
+    for (const [path, to] of [["/sign-out", "/sign-in"], ["/sign-out/everywhere", "/sign-in?problem=already_signed_out"]] as const) {
       visitor.cookies.set(SESSION, cookie);
-      expect(await visitor.signOut(path, mark)).toMatchObject({ status: 303, to: "/sign-in" });
+      expect(await visitor.signOut(path, mark)).toMatchObject({ status: 303, to });
       expect(visitor.cookies.size).toBe(0);
-      expect(await server.visitor().signOut(path, mark)).toMatchObject({ status: 303, to: "/sign-in" });
+      expect(await server.visitor().signOut(path, mark)).toMatchObject({ status: 303, to });
+      expect((await visitor.go(to)).text.includes(ALREADY)).toBe(path === "/sign-out/everywhere");
     }
+    expect((await other.go("/")).status).toBe(200);
   });
 
   describe.each(PATHS)("%s, on a page that was drawn for another account than the browser's cookie is of,", (path) => {
