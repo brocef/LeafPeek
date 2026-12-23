@@ -130,7 +130,7 @@ the server                                 pages, sign-in, settings, places, rec
 | Drawings are printed to standard output | they are handed to the host; what a plugin prints goes to its log |
 | One counter of repeated errors for the whole program (`_errors`, `_web_errors`) | one for each plugin |
 | The logs' threads, and the waits when a program ends | logs are written at once; nothing is waited for |
-| `os.link`, by which `_move` in `leafpeek/plugin.py` sets a damaged file aside (settings, learned items, plugins) | it always fails there ([Emscripten's code](https://github.com/emscripten-core/emscripten/blob/5.0.3/system/lib/libc/emscripten_syscall_stubs.c): "no hardlinks for us"). A rename after a look that the name is free; no other program can take it meanwhile |
+| `os.link`, by which `_move` in `leafpeek/plugin.py` sets a damaged file aside (settings, learned items, plugins) | it does not exist there (corrected on 2026-12-22 by child 2, which tried it). The new name is reserved with an empty file, and the damaged file is renamed over it; no other program shares the files |
 
 - **LeafPeek's three plugins run in the reader's worker** (4 ms a picture). An error in one is caught and shown, as today. An endless loop is not: if the reader is
   silent for 20 seconds while pictures come, the page offers "Start the reader again" and, since the same loop could come back, "Start it without plugins".
