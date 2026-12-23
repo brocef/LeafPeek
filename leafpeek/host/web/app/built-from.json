@@ -100,6 +100,7 @@
   "web/library/test/parts/table-order.test.ts": "0e1ab563f7eb81b48522b010005b77ba2a9fe8d938b0ec5872e9dd2ebf279644",
   "web/library/test/parts/table.test.tsx": "0974a622620f317a9031b6d746c30a5bbec86ee778102bbcd1af8ab72d2bfda8",
   "web/library/test/parts/tones.test.tsx": "e7941e51845e1b874ba54abb10e5c00ff39a8513ccbd7edd06c0c8addc69494e",
+  "web/library/test/plain-page.test.ts": "6910885b33b1c6aa61871dda2d4d66fe731bc2d290d618bdbea5ccd717b99cf6",
   "web/library/test/read.test.ts": "9c1d720ece47607fd3337a088e0ec58f34f684f3c8807fdbc8acd3fa5265df5e",
   "web/library/test/scroll-bars.test.ts": "f7d5fdb59f9b2f402d535ccd5f0977d95c7a92887096a947b9487b5189cea768",
   "web/library/test/server-render.test.tsx": "c43626aaaaa0217b030e38fea37ac49c0349441807335d39654ea9eca2f5bc99",
