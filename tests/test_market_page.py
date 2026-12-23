@@ -866,6 +866,15 @@ def test_alike_rows_of_which_one_was_read_with_another_count_show_each_check_onc
     assert noted(details(store, 1)[0]) == [("DEX 9 (+3), 7 slots left", "slot 1"), (ASKS, None)]
 
 
+def test_alike_rows_of_which_one_was_read_with_another_count_are_as_many_as_the_slots():
+    shop = Shop()
+    rows = [row("Blue Avenger", 5, category="Equip"), row("Blue Avenger", 5, category="Equip", count=2)]
+    for _ in range(2):
+        shop.look(rows)
+    shop.leave()
+    assert [one["alike"] for one in shop.store.checked_listings("Blue Avenger")] == [1, 1]
+
+
 def test_an_item_that_needs_no_hover_has_no_stats_and_no_sold_table():
     page, _, _ = shown()
     for name in ("Opal", "Stone Golem Hat"):
@@ -907,8 +916,8 @@ def test_each_sold_piece_has_one_line(days, on, expected):
 @pytest.mark.parametrize("numbers_read, lines", [(1, [(read(1), 1, 2)]), (9, [(read(9), 1, 3), (read(1), 1, 2)])])
 def test_a_sold_row_hovered_again_is_the_same_piece_only_with_the_same_stats(numbers_read, lines):
     shop = visits_of((1, "AB", True), (2, "aB"))
-    shop.come(3, "aB", stay=True, title="Other wares")  # another title: its check is not taken over
-    shop.see("aB", hover=(1,), read=numbers_read, title="Other wares")
+    shop.come(3, "aB", stay=True, title="")  # its title is not read: the check is not taken over
+    shop.see("aB", hover=(1,), read=numbers_read, title="")
     shop.leave()
     assert shop.rows_of("select count(distinct read) from checks where price = 65000") == [(2,)]
     assert sold_on(shop, 3) == lines
@@ -928,6 +937,62 @@ def test_one_sold_and_cleared_since_and_another_sold_later_are_two(sold, cleared
 def test_a_visit_that_did_not_see_the_sold_row_does_not_make_it_a_second_sale(between):
     whole = "ABCDEF|gHIJKL|MN"
     assert sold_on(visits_of((1, whole), (2, between), (3, whole)), 3) == [(ASKS, 1, 1)]
+
+
+@pytest.mark.parametrize("days, on, expected", [
+    # the last page read after a visit that had not seen it: `7?`, though the one before shows that it is the third
+    ([(1, "ABCDEF|gHIJKL|"), (2, "ABCDEF MN"), (3, "ABCDEF|gHIJKL|MN")], 3, [(ASKS, 1, 1)]),
+    ([(1, "ABCDEF|gHIJKL|"), (2, "ABCDEF MN"), (3, "ABCDEF|gHIJKL|MN", (7,))], 3, [(read(7), 1, 1)]),
+    ([(1, "ABCDEF gH"), (2, "ABCDEF M"), (3, "ABCDEF|gHIJKL|M")], 3, [(ASKS, 1, 1)]),  # it grew by a page that only the visit after shows
+])
+def test_a_page_that_was_not_seen_does_not_make_its_sold_row_a_second_sale(days, on, expected):
+    assert sold_on(visits_of(*days), on) == expected
+
+
+def test_a_piece_hovered_when_sold_that_is_another_one_is_not_counted_again_once_both_are_in_sight():
+    shop = visits_of((1, "ABCDEF|bHIJKL|", (7,)))
+    shop.come(2, "ABCDEF bN", stay=True)
+    shop.see("ABCDEF bN", (7,), read=9)
+    shop.leave()
+    shop.come(3, "ABCDEF|bHIJKL|bN")
+    assert sold_on(shop, 3) == [(read(9), 1, 2), (read(7), 1, 1)]
+
+
+@pytest.mark.parametrize("days, on, expected", [
+    ([(1, "AbB"), (4, "Abb"), (7, "Abb", (2,))], 7, [(ASKS, 1, 4), (read(2), 1, 1)]),  # its slot was sold on day 1
+    ([(1, "AbB"), (4, "Abb"), (7, "Abb", (3,))], 7, [(read(3), 1, 4), (ASKS, 1, 1)]),
+    ([(1, "AbB"), (3, "A.b"), (5, "Abb"), (7, "Abb", (2,))], 7, [(ASKS, 1, 5), (read(2), 1, 1)]),  # not read in between
+    ([(1, "AbBC"), (3, "AbbC"), (5, "bbC"), (7, "bbC", (2,))], 7, [(read(2), 1, 3), (ASKS, 1, 1)]),  # A was taken out: slot 2 had another piece before
+    ([(1, "bBb"), (3, "bbb"), (5, "bb"), (7, "bb", (2,))], 7, [(read(2), 1, 3), (ASKS, 2, 1)]),  # one of three went: nobody can say which stood there
+    ([(1, "bBb"), (3, "bbb"), (5, "bb"), (7, "bb", (1,))], 7, [(read(1), 1, 3), (ASKS, 2, 1)]),
+    ([(1, "bB"), (2, ".b", (2,))], 2, [(read(2), 1, 2), (ASKS, 1, 1)]),  # its slot was for sale on day 1, so that sale is another's
+])
+def test_a_piece_hovered_when_sold_has_the_date_of_its_slot(days, on, expected):
+    assert sold_on(visits_of(*days), on) == expected
+
+
+def test_two_pieces_of_the_same_stats_with_other_slots_left_are_two():
+    shop = visits_of((1, "AbB", (2,)), (2, "Abb", (3,)))
+    shop.store._db.execute("update checks set slots = 5, stats = (select stats from checks where visit = 1) where visit = 2 and slot = 3")
+    assert sorted((one["time"] // DAY, one["check"].slots) for one in shop.store.sold("Blue Avenger")) == [(1, 0), (2, 5)]
+
+
+@pytest.mark.parametrize("day, given, place, sold", [
+    (3, {}, None, [(ASKS, 1, 1)]), (3, {"title": "Other wares"}, None, [(ASKS, 1, 3), (ASKS, 1, 1)]), (3, {"title": ""}, None, [(ASKS, 1, 1)]),
+    (3, {}, "Free Market <2>", [(ASKS, 1, 3), (ASKS, 1, 1)]), (7.9, {}, None, [(ASKS, 1, 1)]), (9, {}, None, [(ASKS, 1, 9)])])
+def test_a_shop_set_up_anew_counts_its_sold_rows_from_nothing(day, given, place, sold):
+    """The same shop as for the checks of earlier visits: another title or map, or more than 7 days without a visit, is another one."""
+    shop = visits_of((1, "ABb"))
+    shop.place = place or shop.place
+    shop.come(day, "ABb", **given)
+    assert sold_on(shop, day) == sold
+
+
+def test_what_was_not_read_in_one_visit_does_not_join_two_shops():
+    shop = visits_of((1, "ABb"), (2, "ABb", (), {"title": ""}), (3, "ABb", (), {"title": "Other wares"}), (4, "ABb", (), {"title": ""}))
+    assert [day for _, _, day in sold_on(shop, 4)] == [2, 1]
+    shop = visits_of((1, "ABb"), (5, "ABb", (), {"title": ""}), (9, "ABb"))  # the visit between does not count for the 7 days
+    assert len(shop.store.sold("Blue Avenger")) == 2
 
 
 def test_a_visit_written_by_an_older_leafpeek_says_nothing_of_what_was_cleared():
@@ -973,8 +1038,66 @@ def test_a_sale_below_the_first_page_of_the_own_shop_is_a_line_before_a_listing_
     for _ in range(2):
         shop.see("ABCDEF gH", seller=ME)
     shop.leave()
-    assert shop.rows_of("select sum(sold) from listings") == [(0,)]
-    assert noted(details(shop.store, 1)[1]) == [(read(7), None)]
+    assert shop.rows_of("select sum(sold), sum(price = 71000) from listings") == [(0, 1)]
+    listed, sold = details(shop.store, 1)
+    assert noted(sold) == [(read(7), None)] and 71_000 not in [r["Price, each"]["price"] for r in listed]
+
+
+def test_a_sale_that_only_the_slots_tell_of_is_a_line():
+    """As above, and nobody hovered it."""
+    shop = Shop()
+    for _ in range(3):
+        shop.come(1, "ABCDEF GH", stay=True, seller=ME)
+    for _ in range(2):
+        shop.see("ABCDEF gH", seller=ME)
+    shop.leave()
+    assert shop.rows_of("select (select sum(sold) from listings), (select sum(sold) from slots), (select count(*) from checks)") == [(0, 1, 0)]
+    assert noted(details(shop.store, 1)[1]) == [(ASKS, None)]
+
+
+@pytest.mark.parametrize("before, after, hover, listed", [
+    ("AB", "Ab", (2,), [(ASKS, None)]), ("AB", "Ab", (), [(ASKS, None)]),  # A alone
+    ("ABBB", "AbBB", (2, 3), [(ASKS, None), (read(3), "slot 3"), (ASKS, None)]), ("ABB", "Abb", (), [(ASKS, None)])])
+def test_a_piece_that_sold_during_the_visit_is_not_listed_for_sale_too(before, after, hover, listed):
+    shop = Shop()
+    shop.come(1, before, hover, stay=True)
+    shop.see(after)
+    shop.leave()
+    assert shop.rows_of("select sold from listings where price = 66000 order by sold") == [(0,), (1,)]
+    assert noted(details(shop.store, 1)[0]) == listed
+
+
+def test_a_row_sold_long_ago_leaves_the_alike_ones_for_sale():
+    assert noted(details(visits_of((1, "bBB")).store, 1)[0]) == [(ASKS, "2 rows")]
+
+
+def test_the_visits_count_in_the_order_of_their_times():
+    store = Store(":memory:")
+    for day in (3, 1):  # a visit that a refused write kept back has a later number
+        visited(store, "Seller D", day * DAY, ("Blue Avenger", 5, {"sold": True}))
+    assert [one["time"] // DAY for one in store.sold("Blue Avenger")] == [1]
+
+
+def test_sold_rows_are_those_of_the_listings_or_of_the_slots_whichever_are_more():
+    shop = visits_of((1, "Abb"))
+    shop.store._db.execute("delete from slots where slot = 3")  # as of a page that nobody looked at again
+    assert sold_on(shop, 1) == [(ASKS, 2, 1)]
+    assert [one["alike"] for one in shop.store.checked_listings("Blue Avenger") if one["sold"]] == [2]
+    store = Store(":memory:")
+    visited(store, "Seller D", DAY, ("Blue Avenger", 5, {"sold": True}), ("Blue Avenger", 5, {"sold": True, "count": 2}))
+    assert [one["rows"] for one in store.sold("Blue Avenger")] == [2]
+
+
+def test_a_seller_of_one_name_on_two_servers_is_two():
+    shop = visits_of((1, "aB"), (2, "aB"))
+    assert len(shop.store.sold("Blue Avenger")) == 1
+    shop.store._db.execute("update visits set server = 'Other' where id = 2")
+    assert [(one["server"], one["rows"]) for one in shop.store.sold("Blue Avenger")] == [("Other", 1), (None, 1)]
+
+
+def test_a_sale_of_exactly_that_time_ago_counts():
+    store = visits_of((1, "aB")).store
+    assert len(store.sold("Blue Avenger", DAY)) == 1 and store.sold("Blue Avenger", DAY + 1) == []
 
 
 def test_sold_rows_alike_on_two_pages_are_counted_together():
@@ -986,22 +1109,56 @@ def test_sold_rows_alike_on_two_pages_are_counted_together():
 B = (66_000, 1)
 
 
-def hovered(when, sold, ended=False, stats="S"):
-    return {(B, stats, when): (sold, ended)}
+def hovered(when, sold, ended=False, stats="S", left=0):
+    return {(B, stats, left, when): (sold, ended)}
 
 
 def said_of(*visits):
     """The sales of these visits: (which visit, when the check was read or None, how many rows)."""
-    return [(at, piece and piece[2], rows) for at, _, piece, rows in sales([Seen(*v) for v in visits])]
+    return [(at, piece and piece[3], rows) for at, _, piece, rows in sales([Seen(*v) for v in visits])]
 
 
 @pytest.mark.parametrize("cleared, sales_seen", [
     ((8, 8, True), 2), ((8, 7, True), 1), ((0, 0, True), 1),  # read to its end; a row not read; from before slots were stored
     ((6, 6, True), 1), ((12, 12, True), 2),  # a full page: more can follow, unless no visit saw more
-    ((2, 2, False), 1), ((8, 8, False), 2)])  # a page that is only likely, in a shorter list and in one as long
+    ((2, 2, False), 1), ((8, 8, False), 1)])  # a page that is only likely (`7?`), when a certain slot past the first page has shown that there are three
 def test_what_says_that_sold_rows_were_cleared(cleared, sales_seen):
     seen = ({B: 1}, {}, 8, 8, True)
     assert len(said_of(seen, ({}, {}, *cleared), seen)) == sales_seen
+
+
+def test_a_last_page_that_is_only_likely_says_that_rows_were_cleared_while_nothing_shows_three_pages():
+    one, likely, three = ({B: 1}, {}, 8, 8, False), ({}, {}, 8, 8, False), ({}, {}, 14, 14, True)
+    assert len(said_of(one, likely, one)) == 2
+    assert len(said_of(three, one, likely, one)) == 1 == len(said_of(one, likely, one, three))  # shown by a visit before, or after
+    assert len(said_of(({B: 1}, {}, 12, 12, True), likely, one)) == 1  # its third page was not seen
+    older = {B: 1}, {}, 0, 0, True  # from before slots were stored: nobody knows how long the list was
+    assert len(said_of(older, likely, older)) == 1
+    page = {}, {}, 4, 4, True  # one page, read to its end: the three pages of before are gone
+    assert len(said_of(three, page, one, likely, one)) == 2 == len(said_of(one, likely, one, page, three))
+
+
+def test_a_check_that_no_sale_known_can_be_is_a_sale_that_no_later_visit_counts_again():
+    other = hovered(6, True, stats="other")
+    assert said_of(({B: 1}, hovered(5, True)), ({B: 1}, other), ({B: 2},)) == [(0, 5, 1), (1, 6, 1)]
+    assert said_of(({B: 1}, hovered(5, True)), ({B: 1}, other), ({B: 3},)) == [(0, 5, 1), (1, 6, 1), (2, None, 1)]
+    cleared = {}, {}, 4, 4, True
+    assert said_of(({B: 1}, hovered(5, True)), ({B: 1}, other), cleared, ({B: 1},)) == [(0, 5, 1), (1, 6, 1), (3, None, 1)]
+
+
+def test_pieces_with_another_number_of_slots_left_are_two():
+    assert said_of(({B: 1}, hovered(5, True)), ({B: 2}, hovered(6, True, left=5))) == [(0, 5, 1), (1, 6, 1)]
+    assert said_of(({B: 1}, hovered(5, True)), ({B: 2}, hovered(6, True))) == [(0, 5, 1), (1, None, 1)]
+
+
+def test_the_pieces_last_seen_for_sale_choose_their_sale_first():
+    early, late = (lambda sold: hovered(1, sold, stats="early")), (lambda sold: hovered(2, sold, stats="late"))
+    assert said_of(({}, early(False)), ({B: 1},), ({B: 1}, late(False)), ({B: 2},), ({B: 2}, early(True)), ({B: 2}, late(True))) == [(1, 1, 1), (3, 2, 1)]
+
+
+def test_a_piece_takes_the_newest_sale_that_is_not_later_than_its_first_sight_as_sold():
+    assert said_of(({B: 1},), ({B: 2},), ({B: 2}, hovered(5, True)), ({B: 3},)) == [(0, None, 1), (1, 5, 1), (3, None, 1)]
+    assert said_of(({B: 1},), ({B: 2},), ({B: 2}, hovered(5, True)), ({B: 2}, hovered(6, True, stats="other"))) == [(0, 6, 1), (1, 5, 1)]
 
 
 def test_after_a_whole_list_only_the_rows_seen_since_say_how_far_down_to_read():
@@ -1149,6 +1306,22 @@ def test_the_page_takes_fewer_lines_until_the_host_accepts_it(letters_each, line
     assert [len(t["rows"]) for t in last] == [lines[0]]  # the item opened last
     message = {"type": "draw", "shapes": [shape_message(one) for one in OVERLAY], "panel": [one.message() for one in PANEL], "web_panel": parts, "data": None}
     Drawing.of(json.loads(json.dumps(message)))
+
+
+def test_the_item_opened_last_keeps_more_lines_when_they_are_cut(monkeypatch):
+    monkeypatch.setattr(paging, "LINES", ((10, 5), (5, 2), (3, 3)))
+    page, given = full_page(monkeypatch, 24)
+    tables = [t for t in _tables(drawn(page, *given)) if t["columns"][0] in ("Seller", "Price, each")]
+    assert sorted((len(t["rows"]) for t in tables), reverse=True) == [5] * 2 + [2] * 4
+
+
+def test_a_page_that_takes_fewer_lines_reads_the_records_once(monkeypatch):
+    page, given = full_page(monkeypatch, 60)
+    real, asked = prices.item, []
+    monkeypatch.setattr(prices, "item", lambda store, name, now: asked.append(name) or real(store, name, now))
+    page.store.changes += 1
+    assert max(len(t["rows"]) for t in _tables(drawn(page, *given)) if t["columns"][0] == "Seller") == LINES[-1][0]
+    assert len(asked) == 3  # the three items that are open
 
 
 def test_a_page_that_takes_fewer_lines_is_not_built_again_with_nothing_changed(monkeypatch):

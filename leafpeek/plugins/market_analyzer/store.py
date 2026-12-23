@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections import Counter, defaultdict
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -16,7 +16,7 @@ from typing import Any
 from leafpeek.plugin import set_aside
 from leafpeek.plugins.market_analyzer.checks import Check
 from leafpeek.plugins.market_analyzer.later import Earlier, Shown, name_of
-from leafpeek.plugins.market_analyzer.sold import Piece, Seen, sales
+from leafpeek.plugins.market_analyzer.sold import Piece, Priced, Seen, sales
 from leafpeek.plugins.market_analyzer.visits import Row, Sale, Visit
 
 SCHEMA = """
@@ -104,9 +104,23 @@ def _numbered_once_kept(visit: Visit) -> Iterator[None]:
         raise
 
 
-LONGEST_GAP = 7 * 86400.0  # seconds between two visits of a shop, beyond which no check of the older one, or of any before it, is taken over
+LONGEST_GAP = 7 * 86400.0  # seconds between two visits of a seller, beyond which the shop counts as another one
 SHORT_WAIT = 1000  # milliseconds another program's lock is waited for at most, after `Store.hurry`
 HEADER = 100  # bytes: the database file's header, where bytes 18 and 19 say its journal mode (1 rollback, 2 WAL)
+
+Visited = tuple[int, str | None, str | None, float, float]  # a visit's number, its title and map as read, when it began and when it was last seen
+
+
+def same_shop(visits: Iterable[Visited], title: str | None, place: str | None, began: float) -> Iterator[Visited]:
+    """Those of a seller's visits, the newest first, that are of the same shop still as one with this title and map that began then. Another title or map
+    ends them, since the shop was set up anew then, and so does a gap of more than `LONGEST_GAP` between two neighbouring ones. What was not read says
+    nothing, and a visit whose title was not read does not count for the gap."""
+    for visit in visits:
+        _, its_title, its_place, started, seen = visit
+        if began - seen > LONGEST_GAP or (title and its_title and its_title != title) or (place and its_place and its_place != place):
+            return
+        yield visit
+        title, place, began = title or its_title, place or its_place, started if its_title else began
 
 
 class Store:
@@ -285,20 +299,12 @@ class Store:
         return Counter({Row(n, i, c, p, b, k, bool(s)): times for n, i, c, p, b, k, s, times in rows})
 
     def earlier(self, visit: Visit) -> list[Earlier]:
-        """What the finished visits of the same shop before this one saw, the newest first: that seller's with the same title, and the same map where
-        both were read, for as long as no two neighbouring ones lie more than `LONGEST_GAP` apart. One of that seller with another title or map ends
-        them, since the shop was set up anew then. One whose title was not read gives no check, and does not count for the gap."""
-        found: list[Earlier] = []
-        next_began = visit.started
+        """What the finished visits of the same shop before this one saw, the newest first (`same_shop`): none without a title. One whose title was not
+        read gives no check."""
         rows = self._db.execute("""select id, title, map, started, seen from visits where seller = ? and server is ? and finished = 1 and id is not ?
-                                order by seen desc, id desc""", (visit.seller, visit.server, visit.number))
-        for number, title, place, started, seen in rows:
-            if next_began - seen > LONGEST_GAP or (title and title != visit.title) or (place and visit.map and place != visit.map):
-                break
-            saw = self._saw(number, started)
-            found.append(saw if title else replace(saw, gives=False))
-            next_began = started if title else next_began
-        return found
+                                order by seen desc, id desc""", (visit.seller, visit.server, visit.number)) if visit.title else ()
+        return [self._saw(number, started) if title else replace(self._saw(number, started), gives=False)
+                for number, title, _, started, _ in same_shop(rows, visit.title, visit.map, visit.started)]
 
     def _saw(self, number: int, started: float) -> Earlier:
         """What one visit's own slots showed and what was hovered in it. A slot names its check by the time that was read. A check that no slot names is
@@ -359,7 +365,8 @@ class Store:
 
     def checked_listings(self, name: str, since: float = 0.0) -> list[dict[str, Any]]:
         """As `listings`, of one item, each with its `checks`: what was read of its pieces and did not end, each with its slot's number, None where that
-        is not certain. `alike` is how many such rows the visit saw, on all pages, where `rows` is the most that one picture showed."""
+        is not certain. `alike` is how many such rows the visit saw, on all pages, where `rows` is the most that one picture showed. Of rows for sale it
+        leaves out those that sold during the visit: 0 when none is left."""
         checks, alike = defaultdict(list), {}
         if self._checked:
             for visit, slot, *fields in self._db.execute(f"""select c.visit, c.slot, {CHECK} from checks c join visits v on v.id = c.visit
@@ -370,21 +377,28 @@ class Store:
                 "select s.visit, s.price, s.per_bundle, s.sold, count(*) from visits v cross join slots s on s.visit = v.id where v.seen >= ? and s.name = ? group by 1, 2, 3, 4",
                 (since, name))}
         found = self.listings(name, since)
+        listed: Counter = Counter()
+        for row in found:
+            listed[row["visit"], row["price"], row["per_bundle"], row["sold"]] += row["rows"]
         for row in found:  # alike rows that differ in their count are two listings: the first has the checks
             key = row["visit"], row["price"], row["per_bundle"], row["sold"]
             row["checks"] = checks.pop(key, [])
-            row["alike"] = max(row["rows"], alike.pop(key, 0), len(row["checks"]))
+            row["alike"] = row["rows"]
+            if key in listed:
+                others = listed.pop(key) - row["rows"]
+                gone = 0 if row["sold"] else alike.get((*key[:3], True), 0)  # a row that sold while the shop was open is listed for sale too
+                row["alike"] = max(others + row["rows"] - gone, alike.get(key, 0), len(row["checks"]) + others) - others
         return found
 
     def sold(self, name: str, since: float = 0.0) -> list[dict[str, Any]]:
         """The pieces of an item that were seen sold since then, the newest first, each once however many visits saw it (`sold.sales`): `time`, when the
         visit began that first saw it sold, that visit's shop, its price, and its `check` or None. `rows`: alike ones without a check that were seen sold
-        together are one entry."""
-        # The shops that showed one sold since then. All their visits are asked, since an older one can have seen the piece sold. In the own shop a listing can
-        # still say for sale what its check says is sold
-        shops = self._db.execute("select distinct v.seller, v.server from listings l join visits v on v.id = l.visit where l.name = ? and l.sold = 1 and v.started >= ?"
-                                 + (" union select v.seller, v.server from checks c join visits v on v.id = c.visit where c.name = ? and c.sold = 1 and v.started >= ?"
-                                    if self._checked else ""), (name, since) * (1 + self._checked)).fetchall()
+        together are one entry. A shop set up anew (`same_shop`) is another one, whose sold rows count from nothing."""
+        # The sellers that showed one sold since then. All their visits are asked, since an older one can have seen the piece sold. In the own shop a listing
+        # can still say for sale what its slot, or its check, says is sold
+        shows = ["listings one join visits v on v.id = one.visit"] + ["checks one join visits v on v.id = one.visit", "visits v cross join slots one on one.visit = v.id"] * self._checked
+        shops = self._db.execute(" union ".join(f"select v.seller, v.server from {table} where one.name = ? and one.sold = 1 and v.started >= ?" for table in shows),
+                                 (name, since) * len(shows)).fetchall()
         sellers = list({seller for seller, _ in shops})
         theirs = f"v.seller in ({', '.join('?' * len(sellers))})"
         rows: defaultdict[int, Counter] = defaultdict(Counter)  # each visit's sold rows, by price and bundle
@@ -392,33 +406,51 @@ class Store:
                 where l.name = ? and l.sold = 1 and {theirs} group by 1, 2, 3""", (name, *sellers)):
             rows[visit][price, bundle] = times
         checks: defaultdict[int, dict[Piece, tuple[bool, bool]]] = defaultdict(dict)
+        places: defaultdict[int, dict[Piece, int]] = defaultdict(dict)
         kept: dict[Piece, list] = {}
-        for visit, ended, *fields in self._db.execute(f"select v.id, c.ended, {CHECK} from checks c join visits v on v.id = c.visit where c.name = ? and {theirs}",
-                                                      (name, *sellers)) if self._checked else ():
-            _, _, price, bundle, stats, *_, read, sold = fields
-            piece = (price, bundle), stats, read
+        for visit, ended, slot, *fields in self._db.execute(f"select v.id, c.ended, c.slot, {CHECK} from checks c join visits v on v.id = c.visit where c.name = ? and {theirs}",
+                                                            (name, *sellers)) if self._checked else ():
+            _, _, price, bundle, stats, left, *_, read, sold = fields
+            piece = (price, bundle), stats, left, read
             checks[visit][piece], kept[piece] = (bool(sold), ended is not None), fields
+            if slot is not None:
+                places[visit][piece] = slot
         found = []
         for shop in shops:
-            visits = self._visits_of(*shop)
-            for visit, price, bundle, times in self._db.execute("""select v.id, s.price, s.per_bundle, count(*) from visits v cross join slots s on s.visit = v.id
-                    where v.seller = ? and v.server is ? and s.name = ? and s.sold = 1 group by 1, 2, 3""", (*shop, name)) if self._checked else ():
-                rows[visit][price, bundle] = max(times, rows[visit][price, bundle])  # a listing has the most that one page showed
-            for at, (price, bundle), piece, times in sales([Seen(rows[visit["visit"]], checks[visit["visit"]], *sight) for visit, sight in visits]):
-                shown, _ = visits[at]
-                if shown["time"] >= since:
-                    found.append({**shown, "price": price, "per_bundle": bundle, "each": price / bundle, "rows": times,
-                                  "check": None if piece is None else replace(_check(*kept[piece]), sold=True)})
+            slots: defaultdict[int, dict[int, tuple[Priced, bool]]] = defaultdict(dict)  # the item's rows of each visit whose slot is certain
+            shown: Counter = Counter()  # how many slots of a visit showed it sold, by price and bundle
+            for visit, slot, certain, price, bundle, sold in self._db.execute("""select v.id, s.slot, s.certain, s.price, s.per_bundle, s.sold from visits v
+                    cross join slots s on s.visit = v.id where v.seller = ? and v.server is ? and s.name = ?""", (*shop, name)) if self._checked else ():
+                shown[visit, (price, bundle)] += sold
+                if certain:
+                    slots[visit][slot] = (price, bundle), bool(sold)
+            for (visit, priced), times in shown.items():
+                if times:
+                    rows[visit][priced] = max(times, rows[visit][priced])  # a listing has the most that one page showed
+            for visits in self._visits_of(*shop):
+                seen = [Seen(rows[at["visit"]], checks[at["visit"]], *sight, slots[at["visit"]], places[at["visit"]]) for at, sight in visits]
+                for number, (price, bundle), piece, times in sales(seen):
+                    at, _ = visits[number]
+                    if at["time"] >= since:
+                        found.append({**at, "price": price, "per_bundle": bundle, "each": price / bundle, "rows": times,
+                                      "check": None if piece is None else replace(_check(*kept[piece]), sold=True)})
         return sorted(found, key=lambda one: -one["time"])
 
-    def _visits_of(self, seller: str, server: str | None) -> list[tuple[dict[str, Any], tuple[int, int, bool]]]:
-        """All visits of a shop, the oldest first, each with its last slot in sight, how many slots were read, and whether each one's number is certain."""
+    def _visits_of(self, seller: str, server: str | None) -> list[list[tuple[dict[str, Any], tuple[int, int, bool]]]]:
+        """All visits of a seller, the oldest first, those of each shop set up (`same_shop`) by themselves. Each has its last slot in sight, how many slots
+        were read, and whether each one's number is certain."""
         sight, slots = ("coalesce(max(s.slot), 0), count(s.name), coalesce(min(s.certain), 1)", "left join slots s on s.visit = v.id") if self._checked else ("0, 0, 1", "")
-        found = self._db.execute(f"""select v.id, v.started, v.title, v.channel, v.map, {"v.own" if self._marked else "null"}, {sight} from visits v {slots}
-                                 where v.seller = ? and v.server is ? group by v.id order by v.started, v.id""", (seller, server))
-        return [({"visit": visit, "time": began, "seller": seller, "server": server, "title": title, "channel": channel, "map": place,
-                  "own": None if own is None else bool(own)}, (last, read, bool(certain)))
-                for visit, began, title, channel, place, own, last, read, certain in found]
+        found = {row[0]: row for row in self._db.execute(f"""select v.id, v.title, v.map, v.started, v.seen, v.channel, {"v.own" if self._marked else "null"}, {sight}
+                                                         from visits v {slots} where v.seller = ? and v.server is ? group by v.id order by v.started desc, v.id desc""",
+                                                         (seller, server))}
+        left, shops = [row[:5] for row in found.values()], []
+        while left:
+            shop = list(same_shop(left, None, None, left[0][3]))
+            left = left[len(shop):]
+            shops.append([({"visit": visit, "time": began, "seller": seller, "server": server, "title": title, "channel": channel, "map": place,
+                            "own": None if own is None else bool(own)}, (last, read, bool(certain)))
+                          for visit, title, place, began, _, channel, own, last, read, certain in (found[one[0]] for one in reversed(shop))])
+        return shops
 
     def own_listings(self, name: str) -> tuple[float, list[tuple[int, int, bool, str]]] | None:
         """The rows of an item in the newest record of the player's own shop that lists it: when that record was last seen, and each
