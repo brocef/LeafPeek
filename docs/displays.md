@@ -308,9 +308,8 @@ keeps nothing. Reading the pictures is not its part. It works in Chrome, and sho
 ```ts
 import { chooseWindow, missing, type Share } from "@leafpeek/web/share";
 
-const lacking = missing();                    // ["MediaStreamTrackProcessor"], say; [] when it can share
-
-async function share(worker: Worker) {
+async function share(worker: Worker) {        // called in the press
+  if (missing().length > 0) return;           // ["MediaStreamTrackProcessor"], say: this browser cannot share
   let share: Share;
   try {
     share = await chooseWindow();
@@ -337,9 +336,12 @@ picture?.close();
 - **A window's picture holds its title bar.** The kit does not say where the game begins in it.
 - **`share.source()`** gives the kind of share (`window`, `monitor`, `browser` for a tab, or `unknown`) and the scale of the shared screen, 2 on a Retina screen, or null. Ask again when the size changed.
 - **`share.browser`** is the text that the message `B` of `leafpeek host-process` takes (below): it names the browser, and at its end the system.
-- **A share has two ends.** After `share.ended` the browser takes no more pictures, but your worker may still be reading the last one. What must not change while the game is read
-  waits for the worker's `ended`, and for the reading that was under way.
-- **If your worker fails,** the share goes on. Call `share.stop()`.
+- **Call `missing()` in a press or an effect,** not while a Next.js server renders the page: a server has none of the browser's functions, so there it names them all.
+- **Each call of `chooseWindow()` makes a share of its own.** A second press gives a second share beside the first, so switch the button off from the press until the share has ended.
+- **If the player leaves your page's view while the chooser is open,** the share still arrives. Remember that they left, and call `share.stop()` on it at once. Closing the tab ends a share by itself.
+- **The end has three parts.** After `share.ended` the browser takes no more pictures, but your worker may still be reading the last one, even after its own `ended`. What must not change while the
+  game is read waits for all three: `share.ended`, the worker's `ended`, and the end of the reading under way.
+- **If your worker fails,** the share goes on. Call `share.stop()`, also in the worker's `onerror`. A worker that has died sends no `ended`: end it with `worker.terminate()`, and take that as the reader's end.
 
 **To try it,** run `npm run build` at the repository's root, then `python3 -m http.server 8790 --bind 127.0.0.1 --directory web/library`, and open
 <http://127.0.0.1:8790/try/share.html>. "Use a made-up picture" needs no share.

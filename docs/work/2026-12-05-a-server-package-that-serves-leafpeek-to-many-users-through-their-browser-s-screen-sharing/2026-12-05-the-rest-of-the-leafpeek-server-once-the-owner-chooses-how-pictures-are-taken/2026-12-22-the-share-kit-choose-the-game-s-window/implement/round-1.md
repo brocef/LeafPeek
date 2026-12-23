@@ -2,14 +2,14 @@
 
 ## For the owner's review
 
-**Nothing is merged before you have read the kit.** This section is all you need. The branch is `share-kit`, in `.claude/worktrees/share-kit`.
+**Nothing is merged before you have read the kit.** This section is all you need, and it is up to date with round 2 (the mends after a review). The branch is `share-kit`, in `.claude/worktrees/share-kit`.
 
 **Read these,** in `web/library/src/share/`:
 
 | File | Lines | What it is |
 |---|---|---|
 | `share.ts` | 109 | on the page: opens the browser's chooser, tells when the share has ended |
-| `newest.ts` | 47 | in the worker: holds the newest picture, closes the others |
+| `newest.ts` | 50 | in the worker: holds the newest picture, closes the others |
 | `index.ts` | 4 | names what the two files offer |
 
 **What the kit asks of the browser**
@@ -28,20 +28,29 @@ The tests are in `web/library/test/share/`. `promises.test.ts` looks for names i
 | takes sound, or asks for anything but the list above | `share.test.ts`, "asks for a window, no sound, …" |
 | sends anything, or stores anything in the browser | `promises.test.ts`, "sends and keeps nothing, …" |
 | keeps a picture it has passed over, or any after the end | `newest.test.ts`, "closes those it passed over" and the tests of the end |
-| leaves a share running after a failure or an end | `share.test.ts`, "ends the share when its pictures cannot be had" and "the end of a share" |
+| leaves a share running when `chooseWindow()` fails, or after an end | `share.test.ts`, "ends the share when its pictures cannot be had", "gives no share when it had ended before it was given" and "the end of a share" |
 | leaves the taking of pictures to other code of the web library | `promises.test.ts`, "is the only code of the library that takes pictures" |
 | opens the chooser by itself, copies a picture, changes a share after it began, touches the game | **no test: only reading shows it.** `chooseWindow()` is the one place that opens the chooser. |
+
+**What the kit leaves to the page that uses it.** `docs/displays.md` says each of these; the site (child 7) has to do them.
+
+- **If the reader in the worker fails, the share goes on** until the page stops it: the browser knows nothing of the reader. The plain page does stop it.
+- **Privacy Mode may unlock only on three things together:** the share's end, the worker's end, and the end of the reading under way. If the worker has died, the page ends it itself, and that counts as the last two.
+- **A second press makes a second share,** and a share can still arrive after the player left the page's view. The page has to prevent the one and stop the other.
 
 **What only a real share answers.** Nobody has tried the kit with one; `../spec/qa-plan.md` has the steps.
 
 1. Does the chooser show windows first and offer no sound, and does the page stay in front?
 2. Does the kit say `window`, `monitor` and `browser` rightly for a window, a screen and a tab?
 3. Do the pictures follow the game's window to another size and another screen, with scale 2 on a Retina screen and 1 on another?
-4. Do "Stop sharing", closing the game and the computer's sleep each reach the page and the worker?
+4. Do "Stop sharing", closing the game and the computer's sleep each reach the page and the worker, also while a picture is being read?
 5. Is nothing shared after the chooser was closed, or after macOS refused the browser?
 6. Do pictures go on for five minutes behind the game?
 7. On Windows: how large is the picture beside the game, in a window and in full screen?
 8. Do Safari and Firefox say what they lack?
+9. After the game was minimised or the screen locked, do pictures come back, or does the share end?
+10. If another window is chosen from the browser's or macOS's own control during a share, does the kit's word for the kind of share follow?
+11. If the worker fails during a share, does the browser's sign of sharing go away?
 
 **One line for you to add to `AGENTS.md`,** if you agree. It is the agents' own instructions, so no agent changed it. Under "Working here":
 "The owner reviews each change under `web/library/src/share/` (the share kit) before it is merged (design section 2)."

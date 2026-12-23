@@ -78,11 +78,16 @@ interface Share {
 | **It has ended** | `share.ended` is settled, once, and can be asked at any later time, so no page can miss it. |
 
 - **What settles it:** `stop()`, or the browser's `ended` event: "Stop sharing", the window closed, and as an assumption (child 7) sleep. The browser does not say which. `stop()` causes no such
-  event ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/MediaStreamTrack/ended_event)), so the kit settles it itself. A share that had ended before the kit could listen counts as ended at once.
+  event ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/MediaStreamTrack/ended_event)), so the kit settles it itself.
+- **A share that ended before the kit got it** is no share: Chrome refuses to give pictures of a track that has ended ("Input track cannot be ended"), so `chooseWindow()` fails.
 - **The reader fails:** the share goes on, since the browser knows nothing of the reader. The page has to call `stop()`.
 - **A page that closes** ends its share with it.
-- **For Privacy Mode, two ends count.** `share.ended` says that the browser takes no more pictures. The reader may still be reading the last one. So what must not change during a share is
-  unlocked only when the reader has said so too (section 4, `ended`).
+- **Privacy Mode unlocks on three things together,** and on none of them alone:
+  1. `share.ended`: the browser takes no more pictures;
+  2. the worker's `ended` (section 4): no more pictures reach the reader;
+  3. the reading under way has finished. `ended` can come while a picture that was taken is still being read, and the kit cannot know when that is done: the reader says it.
+- **A worker that has died sends nothing,** so waiting for 2 and 3 would never end. The page then ends the worker itself (`terminate()`), and that is the reader's end: it stands for both. It does so on the
+  worker's `error` event, or when the reader's end has not come within a time that the page sets (child 7), since not every death is told.
 
 ### 4. In the worker: `newest.ts`
 
@@ -144,12 +149,13 @@ class NewestPicture {
 
 1. `chooseWindow()` calls `getDisplayMedia` once, before it returns, with exactly section 1's wishes; the controller has `no-focus-change` by then. Without `CaptureController` it still shares.
 2. `missing()` names each function that is not there, alone and together, and an absent `navigator.mediaDevices`. `chooseWindow()` then fails and has opened nothing.
-3. `ended` gives `page` after `stop()` and `browser` after the track's event; the first counts, and calling `stop()` twice does nothing more. It is settled for a share that had already ended when it was given,
-   and for whoever asks after the end. After any end every track is stopped.
-4. The browser's refusal comes out unchanged. When the pictures cannot be had after the choice, `chooseWindow()` fails and every track is stopped.
+3. `ended` gives `page` after `stop()` and `browser` after the track's event; the first counts, and calling `stop()` twice does nothing more. It is settled for whoever asks after the end.
+   After any end every track is stopped.
+4. The browser's refusal comes out unchanged. When the pictures cannot be had after the choice, also because the share has already ended, `chooseWindow()` fails and every track is stopped.
 5. `source()` gives the browser's three words, `unknown` for none or another, the scale or null, and another scale after it changed, with no new share.
 6. `browser` ends so that `system_of` tells Windows and Mac.
 7. `NewestPicture`: of three pictures that came, `take()` gives the third once, and the others are closed. Every picture is closed or taken, also after `stop()`, an end and an error. `ended` is called once for each kind of end.
+   Both `arrived` and `ended` are called on the object that was given, so it can be an object of a class.
 8. A test finds in the kit no import from outside its folder and none of the ways to send or keep (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`, `RTCPeerConnection`, `postMessage`, `localStorage`,
    `sessionStorage`, `indexedDB`, `caches`, `cookie`, `MediaRecorder`), and `getDisplayMedia` and `MediaStreamTrackProcessor` nowhere else under `web/`, but in the plain page's stand-in and in tests.
 9. `@leafpeek/web/share` loads in Node without a window and in the Next.js check. `npm test`, `npm run check:next`, `tests/test_web_library.py`, `tests/test_built_app.py` and `tests/test_official_web_app_apart.py` pass.
