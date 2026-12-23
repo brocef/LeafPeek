@@ -373,6 +373,15 @@ describe("the reader's files", () => {
     for (const url of NOT_THE_READERS.filter((url) => url !== "/%E0%A4%A")) expect((await app.send(`https://localhost${url}`)).headers.get("referrer-policy"), url).toBe("same-origin");
   });
 
+  it("an image that is built without one holds none, also where an image with one was built before", async () => {
+    const image = (await docker("build", "--quiet", "--target", "compressed", "--file", join(app.folder, "official-web-app/Dockerfile"), app.folder)).trim();
+    try {
+      expect(await docker("run", "--rm", image, "ls", "-A", "/app/reader")).toBe("");
+    } finally {
+      await docker("rmi", image);
+    }
+  });
+
   it("a page learns the version that the image holds", async () => {
     expect((await (await app.signedIn()).go("/")).html).toContain('\\"reader\\":\\"v1\\"');
   });
