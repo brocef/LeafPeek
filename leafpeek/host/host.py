@@ -85,14 +85,13 @@ class Host:
         return frames.usual_rate
 
     def __init__(self, frames: FrameInput, folder: str | Path, plugins: Iterable[str | Path] = (), browser: bool = False, *,
-                 settings_folder: str | Path | None = None, local: bool = False, first_values: Mapping[str, Any] | None = None,
+                 settings_folder: str | Path | None = None, local: bool = False,
                  log_file_kb: int | None = None, log_files_kept: int | None = None, development: Path | None = None, collector: Any = None,
                  font_set: str | None = None, learned: str | Path | None = None, hide_computer: bool = False,
                  checking: bool = False, icons: ItemIcons | None = None, asking: Asking | None = None) -> None:
         """Everything it writes is in `folder`, and its settings in `folder / "settings"` unless `settings_folder` says otherwise.
         `plugins` are folders with more plugins. `browser` says that the pictures come through a browser's screen sharing.
-        `local` says that it runs on the player's own computer (`leafpeek run`), so that settings marked `local` exist. `first_values`
-        are used instead of the core's defaults when its file is first made.
+        `local` says that it runs on the player's own computer (`leafpeek run`), so that settings marked `local` exist.
         `log_file_kb` and `log_files_kept`, when given, are used instead of the settings (`leafpeek host-process`'s arguments); the logs
         are in `folder / "logs"`. `development` is the folder of the Development plugin (`leafpeek run` with LEAFPEEK_DEVELOPMENT=1),
         searched last; a plugin found there may collect for collection tasks through `collector` (leafpeek.host.collecting), and no
@@ -117,7 +116,7 @@ class Host:
         self._told: list[list[Any]] = []  # each report as [text, its log level, until when a display shows it]
         self._log: logging.Handler | None = None
         self._detach: Any = None  # what takes the core's log off the `leafpeek` logger
-        self._files, problems = self._open_settings(manifests, first_values or {}, self._usual_rate(frames, browser))
+        self._files, problems = self._open_settings(manifests, self._usual_rate(frames, browser))
         self._values = {owner: MappingProxyType(dict(file.values)) for owner, file in self._files.items()}
         kb, kept = logs.sizes(self._values[CORE])
         self.log_sizes = (kb if log_file_kb is None else log_file_kb, kept if log_files_kept is None else log_files_kept)
@@ -170,8 +169,7 @@ class Host:
             log.warning("development mode is on, but this copy of LeafPeek has no Development plugin")
         return manifests
 
-    def _open_settings(self, manifests: list[bridge.Manifest], first: Mapping[str, Any],
-                       usual_rate: int | None) -> tuple[dict[str, declared.File], list[str]]:
+    def _open_settings(self, manifests: list[bridge.Manifest], usual_rate: int | None) -> tuple[dict[str, declared.File], list[str]]:
         """Makes or reads the core's file and each plugin's, and tells which of its groups are left out. Settings marked `local` are left out unless the host is local,
         `item_icons` from a host that has no icons, and `pictures_per_second` without a `usual_rate`, which is its default here. Until the
         player chooses, its file says `auto`, since the next host to use the file may have another usual rate."""
@@ -180,7 +178,7 @@ class Host:
         core = [dataclasses.replace(s, default=usual_rate, automatic=True) if s.name == RATE_SETTING else s
                 for s in core if s.name != RATE_SETTING or usual_rate is not None]
         files = {CORE: declared.File(self.settings_folder / "core.yaml", "settings/core.yaml", "LeafPeek's core",
-                                     [s for s in wanted(core) if s.name != "item_icons" or self._icons is not None], first, sleep=self._pause)}
+                                     [s for s in wanted(core) if s.name != "item_icons" or self._icons is not None], sleep=self._pause)}
         for manifest in manifests:
             own, refused = declared.declarations(manifest.settings, manifest.name)
             problems += [*refused, *manifest.group_problems]

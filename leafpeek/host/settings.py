@@ -468,19 +468,17 @@ class File:
     written: the file did not hold them after the last write, which failed. Each change is answered with the values that changed
     and the problems to report."""
 
-    def __init__(self, path: Path, label: str, title: str, settings: Iterable[Setting], first: Mapping[str, Any] | None = None,
+    def __init__(self, path: Path, label: str, title: str, settings: Iterable[Setting],
                  replace: Callable[[Path, Path], object] = os.replace, sleep: Callable[[float], object] = time.sleep) -> None:
-        """`label` names the file to the player (`settings/core.yaml`). `first` holds values to write instead of the defaults
-        when the file is made."""
+        """`label` names the file to the player (`settings/core.yaml`)."""
         self.path, self.label, self.title = Path(path), label, title
         self.settings = list(settings)
         self.by_name = {s.name: s for s in self.settings}
         self.values: dict[str, Any] = {s.name: s.default for s in self.settings}
         self.unsaved: frozenset[str] = frozenset()  # replaced whole, so that any thread may read it
         self._automatic = self._every_automatic()  # the settings whose value is this host's own, as nobody chose one
-        self._first = dict(first or {})
         self._extras: dict[Any, Any] = {}
-        self._worked_out: set[str] = set()  # settings whose value came from a display or a first value, so is shortened when written
+        self._worked_out: set[str] = set()  # settings whose value came from a display, so is shortened when written
         self._known: bytes | None = None  # what was last taken in or written; None while there is no file
         self._seen: Any = _NOTHING  # what the last look found, when that differs from `_known`
         self._broken = False  # whether the file holds what cannot be read, and must be kept as a copy before it is written
@@ -498,11 +496,6 @@ class File:
         if error:
             return [f"{self.label} cannot be read ({error}); using the defaults"]
         if data is None:
-            for name, value in self._first.items():
-                if name in self.by_name and (fitting := self.by_name[name].fit(value))[0]:
-                    self.values[name] = fitting[1]
-                    self._worked_out.add(name)
-                    self._automatic.discard(name)
             return self._save()
         self._known = data
         found, why = parse(data)

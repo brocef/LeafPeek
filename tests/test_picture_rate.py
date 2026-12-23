@@ -324,12 +324,6 @@ def test_a_value_that_does_not_fit_is_told_with_what_the_file_takes(tmp_path):
     assert file.open() == [f"settings/core.yaml: {NAME} must be a whole number from 1 to 5, or auto, not 9; using 2"]
 
 
-def test_first_values_are_a_choice_and_auto_among_them_is_none(tmp_path):
-    for number, (first, written) in enumerate(((3, 3), ("auto", "auto"))):
-        file = rate_file(tmp_path / str(number), first={NAME: first})
-        assert file.open() == [] and held(file) == written
-
-
 def test_without_a_choice_a_failed_write_leaves_the_number_saved(tmp_path):
     rate_file(tmp_path).open()
 

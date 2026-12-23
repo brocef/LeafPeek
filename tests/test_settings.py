@@ -226,10 +226,10 @@ class Clock:
         return self.now
 
 
-def plugin_file(folder, first=None, replace=os.replace):
+def plugin_file(folder, replace=os.replace):
     found, _ = settings.declarations({**GOOD, "lookback_days": {"type": "integer", "default": 7, "minimum": 1, "maximum": 30, "description": "Days."},
                                       "show_deals": {"type": "boolean", "default": True, "description": "Deals."}}, "tester")
-    return settings.File(folder / "settings/plugins/tester.yaml", "settings/plugins/tester.yaml", "Tester", settings.for_plugin(True, found), first=first,
+    return settings.File(folder / "settings/plugins/tester.yaml", "settings/plugins/tester.yaml", "Tester", settings.for_plugin(True, found),
                          replace=replace, sleep=lambda seconds: None)
 
 
@@ -241,15 +241,6 @@ def test_a_missing_file_is_written_with_the_defaults(tmp_path):
     file = plugin_file(tmp_path)
     assert file.open() == []
     assert on_disk(file) == file.values == {"started": True, "shown_rows": 7, "scale": 1.5, "enabled": True, "greeting": "", "lookback_days": 7, "show_deals": True}
-
-
-def test_first_values_are_used_only_when_the_file_is_made(tmp_path):
-    file = plugin_file(tmp_path, first={"shown_rows": 3, "scale": "big"})
-    file.open()
-    assert on_disk(file)["shown_rows"] == 3 and on_disk(file)["scale"] == 1.5
-    again = plugin_file(tmp_path, first={"shown_rows": 9})
-    again.open()
-    assert again.values["shown_rows"] == 3
 
 
 def write(file, text):
@@ -589,11 +580,11 @@ def small_file(folder, declaration):
     return settings.File(folder / "small.yaml", "small.yaml", "Small", found, sleep=lambda seconds: None)
 
 
-def ratio_file(folder, first=None):
+def ratio_file(folder):
     found, problems = settings.declarations({"ratio": {"type": "number", "default": 0.5, "minimum": 0, "maximum": 1, "description": "Ratio."},
                                              "rows": {"type": "integer", "default": 3, "minimum": 1, "maximum": 30, "description": "Rows."}}, "tester")
     assert problems == []
-    return settings.File(folder / "ratio.yaml", "ratio.yaml", "Ratio", found, first=first, sleep=lambda seconds: None)
+    return settings.File(folder / "ratio.yaml", "ratio.yaml", "Ratio", found, sleep=lambda seconds: None)
 
 
 def test_a_setting_of_another_version_is_kept_exactly(tmp_path):
@@ -650,16 +641,12 @@ def test_a_number_the_player_typed_is_written_back_exactly(tmp_path):
 
 
 def test_a_number_leafpeek_worked_out_is_written_short(tmp_path):
-    """A display's change, and a first value, are shortened in the file but kept in full in `values`."""
+    """A display's change is shortened in the file but kept in full in `values`."""
     file = ratio_file(tmp_path)
     assert file.open() == []
     file.set("ratio", 0.7934999999999999)
     assert "ratio: 0.7935\n" in file.path.read_text(encoding="utf-8")
     assert file.values["ratio"] == 0.7934999999999999
-    folder = tmp_path / "first"
-    first = ratio_file(folder, first={"ratio": 0.7934999999999999})
-    assert first.open() == []
-    assert "ratio: 0.7935\n" in first.path.read_text(encoding="utf-8")
 
 
 def test_a_number_the_player_typed_over_a_display_s_change_is_kept_exactly(tmp_path):
