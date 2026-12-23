@@ -20,7 +20,7 @@ from leafpeek.host.collecting import TaskCollector
 from leafpeek.host.diagnostics import Watcher
 from leafpeek.host.host import Host
 from leafpeek.host.item_icons import ItemIcons
-from leafpeek.host.screen import Screen, old_values
+from leafpeek.host.screen import Screen
 from leafpeek.host.targets import LocalTargets
 from leafpeek.overlay import Overlay
 from leafpeek.tools import ports
@@ -67,8 +67,7 @@ def build(clips: Clips, record: bool, leafpeek: Path, folder: Path, font_set: st
     given, is used instead of the `font_set` setting. `page` is the address of the web page, for the settings window's button."""
     icons = ItemIcons(folder / "item-icons")
     host = Host(clips, folder, [leafpeek / "plugins"], settings_folder=leafpeek / "settings", local=True,
-                first_values=old_values(leafpeek / "overlay.json"), font_set=font_set,
-                icons=icons, **_development(clips, folder))
+                font_set=font_set, icons=icons, **_development(clips, folder))
     clips.kept = lambda: host.core_settings.get("screenshots_kept", keeping.default("screenshots_kept"))  # asked after each capture
     return host, Watcher(host.engine, clips, record, lambda: host.core_settings), Screen(host.send, leafpeek / "overlay.json", clips.capture,
                                                                                             targets=LocalTargets(host, page), pixels=icons.pixels)

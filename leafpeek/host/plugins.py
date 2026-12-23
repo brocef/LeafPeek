@@ -699,7 +699,7 @@ class Running:
             process.aside(end, None, daemon=False)
 
     def own_settings(self) -> dict[str, Any]:
-        """Its declared settings, without the two the core adds."""
+        """Its declared settings, without the one the core adds."""
         return {name: value for name, value in self._settings().items() if name not in ADDED}
 
     def configure(self) -> None:

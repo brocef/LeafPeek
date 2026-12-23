@@ -12,6 +12,7 @@ import yaml
 
 import leafpeek
 from leafpeek.frames import data
+from leafpeek.host.ui_parts import read
 from leafpeek.host.plugins import Manifest, areas_for_plugins, plain
 from leafpeek.builtin.descriptions import Description, Equipment, EquipmentNumbers, Stat
 from leafpeek.builtin.gain_messages import GainLine
@@ -388,22 +389,17 @@ def _with_handles(view):
     return {p["name"] for p in view["plugins"] if has_handle(view, p["name"])}
 
 
-def test_with_everything_off_the_debugger_draws_nothing_and_keeps_running(host):
-    """Criterion 9: no shapes and an empty panel, so the overlay draws no panel or handle for it; it still gets states."""
+def test_with_every_group_hidden_the_overlay_draws_nothing_of_it_and_the_page_everything(host):
+    """No shapes and an empty panel, so the overlay has no card or chip for it, while the view that the web page gets stays as it was."""
     until(lambda: _drawn(host) and has_handle(host.view(), "debugger"))  # its panel may come a drawing later than the EXP the fixture waits for
-    pid, before = _pid(host), _with_handles(host.view())
-    assert "debugger" in before
-    for name in GROUPS:
-        host.send({"type": "setting", "owner": "debugger", "name": name, "value": False})
-    until(lambda: not (drawn := _drawn(host))["shapes"] and not drawn["panel"])
     view = host.view()
-    after = _with_handles(view)
-    # Only the debugger's handle goes. A plugin whose first panel arrives late (the market analyzer on Windows) may join `after`.
-    assert _debugger(host)["on"] and "debugger" not in after and before - {"debugger"} <= after
-    assert not [s for s in Display(view["plugins"]).now() if getattr(s, "text", None) == "244913 75.53%"]
-    host.send({"type": "setting", "owner": "debugger", "name": "read_areas", "value": True})
-    until(lambda: _exp_drawn(host))
-    assert _pid(host) == pid
+    screen = Display(view["plugins"], chosen={"groups": {"debugger": dict.fromkeys(GROUPS, False)}})
+    assert _with_handles(view) >= {"debugger"} and _handle_count(view["plugins"]) - 1 == sum(isinstance(s, Button) and s.drag is not None and bool(s.text) for s in screen.now())
+    assert not [s for s in screen.now() if getattr(s, "text", None) == "244913 75.53%"]
+    screen._own.groups["debugger"]["read_areas"] = True
+    assert [s for s in screen.now() if getattr(s, "text", None) == "244913 75.53%"]
+    page = read(next(p for p in view["plugins"] if p["name"] == "debugger"))  # as a display without choices
+    assert "stint_started" in json.dumps(page["panel"]) and any(s.get("text") == "244913 75.53%" for s in page["shapes"])
 
 
 # What the mouse covers, drawn from the Debugger's memory of earlier pictures (item 2026-12-13-debugger-overlay-keep-drawing-...).

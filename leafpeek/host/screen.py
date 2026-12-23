@@ -1,12 +1,11 @@
 """The overlay's drawing of a host's view (the new overlay layout's spec): the dock with a chip for each plugin, a card for each
 plugin's panel, the notices, the plugins' shapes on the game, and the settings window. It reads the view, keeps where the player
-put things and which cards are folded in `overlay.json`, and does what the buttons say; `leafpeek.host.overlay_layout` decides
+put things and what else they chose about the overlay in `overlay.json` (`leafpeek.host.overlay_settings`), and does what the buttons say; `leafpeek.host.overlay_layout` decides
 where everything goes and turns it into shapes. The player drags the dock by its mark, a card by its title bar, and the settings
 window by its title bar."""
 
 from __future__ import annotations
 
-import json
 import logging
 import math
 import queue
@@ -19,50 +18,39 @@ from typing import Any
 from leafpeek import desktop
 from leafpeek.host import overlay_layout as layout
 from leafpeek.host import settings_window
-from leafpeek.host.host import MOST_DELAY, MOST_WANTED, SIZES
+from leafpeek.host.host import MOST_WANTED
 from leafpeek.host.overlay_layout import CardBox, Cards, DockItem, Notice, Rect, Sizes
+from leafpeek.host.overlay_settings import MOST_DELAY, OverlaySettings
 from leafpeek.host.settings_window import Controls, SettingsWindow
 from leafpeek.host.targets import RemoteTargets, Targets
-from leafpeek.host.ui_parts import read
+from leafpeek.host.ui_parts import groups_of, read
 from leafpeek.overlay import Shape
-from leafpeek.plugin import set_aside
 
 log = logging.getLogger("leafpeek")
 SURE = 4.0  # seconds in which a second click shuts LeafPeek down
 TOOLBAR = ""  # the dock's group in overlay.json (the toolbar's before the new layout, so its saved place still applies); cards have their plugin's name
 WINDOW = "core"  # the settings window's group, which no plugin can have
 REPORT_KEPT = 10.0  # seconds for which what opening a place reported is shown
-SENT_KEPT = 1.0  # seconds for which a value the overlay sent counts until the view shows it, so that two quick clicks add up
+SAY_AGAIN = 1.0  # seconds between two messages with the text size to a host that does not know it yet
 WINDOW_BELOW = 4  # interface pixels between the dock and the settings window below it
 NO_PICTURE = (100_000.0, 100_000.0)  # the picture's size before the first picture: nothing is moved to fit it
 TONES = ("bad", "warning", "info")  # of a notice
 ASK_AGAIN = 60.0  # seconds after which an icon still missing is asked for again: the host forgets what was asked when icons are turned off
 
 
-def old_values(file: Path) -> dict[str, Any]:
-    """The text size and the Capture delay that `overlay.json` kept before they became the core's settings, where they are valid,
-    for the core's file when it is first made."""
-    try:
-        saved = json.loads(file.read_text(encoding="utf-8"))
-    except (OSError, ValueError, RecursionError):  # RecursionError: nested too deep for Python's JSON reader
-        return {}
-    found: dict[str, Any] = {}
-    if not isinstance(saved, dict):
-        return found
-    size, delay = saved.get("text_size"), saved.get("capture_delay")
-    if type(size) in (int, float) and SIZES[0] <= size <= SIZES[1]:  # not True, which Python counts as 1
-        found["text_size"] = float(size)
-    if type(delay) is int and 0 <= delay <= MOST_DELAY:
-        found["capture_delay"] = delay
-    return found
-
-
-
-
 def estimate(text: str, size: float, *, face: str, weight: int) -> float:
     """A width for a screen whose caller has not given it the canvas's measure (`Screen.measure`): only for tests and before the
     overlay exists. What is drawn is always measured by its canvas."""
     return len(text) * 0.62 * size
+
+
+@dataclass(frozen=True)
+class Group:
+    """Drawings of a plugin that the player can hide together."""
+
+    name: str
+    description: str
+    shown: bool
 
 
 @dataclass(frozen=True)
@@ -73,9 +61,10 @@ class Shown:
     title: str
     on: bool
     problem: str
-    drawing: dict[str, list[dict[str, Any]]]  # its panel and shapes as `leafpeek.host.ui_parts.read` gives them
-    shown: bool = True  # its `shown` setting: whether the overlay draws its shapes and panel
+    drawing: dict[str, list[dict[str, Any]]]  # its panel and shapes as `leafpeek.host.ui_parts.read` gives them, without the groups that are hidden
+    shown: bool = True  # whether the player wants its shapes and panel drawn here
     short_title: str | None = None  # the dock's name for it
+    groups: tuple[Group, ...] = ()  # of its drawings, in the order it declares them
 
 
 def drawn(shape: dict[str, Any], scale: float = 1, picture: tuple[float, float] | None = None, measure: layout.Measure = estimate) -> list[Shape]:
@@ -99,16 +88,15 @@ class Screen:
     def __init__(self, send: Callable[[Mapping[str, Any]], object], file: Path | None = None, capture: Callable[[], object] | None = None, *,
                  targets: Targets | None = None, opener: Callable[[desktop.Target, Callable[[str], object]], object] | None = None,
                  clock: Callable[[], float] = time.monotonic, pixels: Callable[[int], Any] | None = None) -> None:
-        """`send` passes messages to the host. `file` keeps where the player put things and which cards are folded. `capture`, where
-        the pictures are at hand, saves the newest one; the settings window then has a button for it. The text size and the Capture
-        delay are the core's settings, read from each view, and changed with `setting` messages. `targets` says what the window's
+        """`send` passes messages to the host. `file` keeps the overlay's own settings (`OverlaySettings`). `capture`, where
+        the pictures are at hand, saves the newest one; the settings window then has a button for it. `targets` says what the window's
         Configure, Open logs, View screenshots, Report issue and Open web UI open (by default what is safe with the core elsewhere: no paths), and
         whether Shut down shuts LeafPeek down or closes only this overlay; `opener` opens them (`leafpeek.desktop.open`). `clock`
         gives the time for the layout's waits (tests move it). `pixels` gives the pixels of an item's icon that the view's `icons` names,
         from memory and at once (`ItemIcons.pixels`); without it, tables show names alone and no icon is asked for.
 
         Its caller sets `measure` (the canvas's: `Overlay.measure`) and `pointer` (`Overlay.pointer`) once the overlay exists."""
-        self._send, self._file, self._capture = send, file, capture
+        self._send, self._capture = send, capture
         self._targets = targets if targets is not None else RemoteTargets()
         self._opener = opener if opener is not None else desktop.open
         self._clock = clock
@@ -130,98 +118,41 @@ class Screen:
         self.shut_down = False  # whether the player asked for it
         self._asked = -SURE  # when the button for it was clicked once
         self._picture: tuple[float, float] = NO_PICTURE
-        self._writes = True  # False when overlay.json could not be opened, or was damaged and could not be moved aside, so it must not be written over
-        self.folded: set[str] = set()  # the plugins whose cards are folded, for every size of the picture
         self._more: set[str] = set()  # the cards whose "N more" is open; not kept
         self._scroll: dict[str, int] = {}  # each scrolling card's first line shown; not kept
         self._wheel_rest: dict[str, float] = {}  # each card's wheel turned by less than a whole line so far; not kept
         self._for_room: set[str] = set()  # the cards the layout last folded for want of room
         self._unfold: set[str] = set()  # those the player unfolded anyway: drawn open, dimmed where there is no room; not kept
-        self._saved = self._read()
-        self._settings: Mapping[str, Any] = {}  # the core's, from the last view
-        self._sent: dict[str, tuple[Any, float]] = {}  # values sent that the view may not show yet, and when
+        self._own = OverlaySettings(file, lambda text: self._reports.put((text, "warning")))
+        self._said: float | None = None  # when the host was last told the text size
         self._due: float | None = None  # when a delayed capture is taken
         self._places: dict[str, tuple[float, float]] = {}  # of the groups that were dragged, in pixels of the game's interface, for this size of the picture
 
-    # overlay.json
-
-    def _read(self) -> dict[str, dict[str, tuple[float, float]]]:
-        """The places for each size of the picture, and the folded cards. Only a missing file means there are none yet. A file that
-        cannot be opened is left alone and not written this run, and a damaged one is set aside, so that the player's places are
-        never written over; either is logged and shown. A wrong `folded` costs only the folds, with one log line."""
-        if not self._file:
-            return {}
-        try:
-            data = self._file.read_bytes()
-        except FileNotFoundError:  # there is none yet
-            return {}
-        except OSError as error:  # there, but it cannot be opened (no permission, say): what it holds is not known
-            self._writes = False
-            return self._tell(f"{self._file.name} could not be opened ({error.strerror or error}); the overlay's places are not saved this run")
-        try:
-            saved = json.loads(data.decode("utf-8"))
-            places = {size: {group: (float(x), float(y)) for group, (x, y) in groups.items()} for size, groups in saved["places"].items()}
-        # damaged: not UTF-8 or not JSON, or not the shape this writes (no "places", a place that is not two numbers), a place too
-        # large for a float (OverflowError), or nesting too deep for Python's JSON reader (RecursionError)
-        except (ValueError, TypeError, AttributeError, KeyError, OverflowError, RecursionError):
-            pass
-        else:
-            folded = saved.get("folded", [])
-            if isinstance(folded, list) and all(isinstance(name, str) for name in folded):
-                self.folded = set(folded)  # names of plugins not loaded are kept: one turned off and on again keeps its fold
-            else:
-                log.warning("%s: its folded cards are not a list of names, so none is folded; its places are kept", self._file.name)
-            return places
-        try:
-            moved = set_aside(self._file)
-        except OSError as error:
-            self._writes = False
-            return self._tell(f"{self._file.name} could not be read or moved aside ({error.strerror or error}); the overlay's places are not saved this run")
-        return self._tell(f"{self._file.name} could not be read; it is kept as {moved.name} and a new one is begun")
-
-    def _tell(self, text: str) -> dict[str, dict[str, tuple[float, float]]]:
-        """Logs what happened to the file of places, and shows it on the overlay for a while as a warning; there are no places."""
-        log.warning("%s (in %s)", text, self._file.parent)
-        self._reports.put((text, "warning"))
-        return {}
+    # the overlay's own settings
 
     def _save(self) -> None:
-        """The places and the folded cards, and the text size and delay too, which an older LeafPeek on the same folder still reads
-        from here. An older LeafPeek reads only `places`, and drops `folded` when it next writes the file."""
-        if self._file and self._writes:  # never over a file that could not be read and was not moved aside
-            try:
-                self._file.parent.mkdir(parents=True, exist_ok=True)
-                self._file.write_text(json.dumps({"text_size": self.text_size, "capture_delay": self.delay,
-                                                  "places": {size: groups for size, groups in self._saved.items() if groups},
-                                                  "folded": sorted(self.folded)}), encoding="utf-8")
-            except OSError as error:
-                log.warning("the overlay's places could not be saved: %s", error)
+        self._own.save(self._clock())
 
-    # the core's settings
-
-    def _value(self, name: str, usual: Any) -> Any:
-        """A core setting as the view shows it, or the value last sent for it while the view does not show that yet."""
-        viewed = self._settings.get(name, usual)
-        if name in self._sent:
-            value, at = self._sent[name]
-            if viewed != value and time.monotonic() - at < SENT_KEPT:
-                return value
-            del self._sent[name]
-        return viewed
+    @property
+    def folded(self) -> set[str]:
+        """The plugins whose cards are folded."""
+        return self._own.folded
 
     @property
     def text_size(self) -> float:
-        return self._value("text_size", 1.0)
+        return self._own.text_size or 1.0
 
     @property
     def delay(self) -> int:
         """The Capture button's, in seconds."""
-        return self._value("capture_delay", 0)
+        return self._own.delay or 0
 
-    def _set(self, name: str, value: Any) -> None:
-        self._sent[name] = (value, time.monotonic())
-        self._send({"type": "setting", "owner": "core", "name": name, "value": value})
-        self._save()
+    def _say_text_size(self, view: Mapping[str, Any], now: float) -> None:
+        """Tells the host the text size, by which plugins place their labels on the game: at the first view, and again when the view says
+        that nobody told it, as after a new start of the host. An older host's view does not say."""
+        if "text_size" in view and (self._said is None or view["text_size"] is None and now - self._said >= SAY_AGAIN):
+            self._said = now
+            self._send({"type": "text_size", "size": self.text_size})
 
     # what the buttons do
 
@@ -242,7 +173,9 @@ class Screen:
         return (self._places[group][0] * self.scale, self._places[group][1] * self.scale) if group in self._places else None
 
     def _resize(self, factor: float) -> None:
-        self._set("text_size", min(max(self.text_size * factor, SIZES[0]), SIZES[1]))
+        self._own.text_size = self._own.resized(factor)
+        self._save()
+        self._send({"type": "text_size", "size": self.text_size})
 
     def _shut_down(self) -> None:
         now = time.monotonic()
@@ -261,7 +194,8 @@ class Screen:
 
     def _set_delay(self, change: int | None) -> None:
         """Changes the delay by a second, or sets it back to none."""
-        self._set("capture_delay", 0 if change is None else min(max(self.delay + change, 0), MOST_DELAY))
+        self._own.delay = 0 if change is None else min(max(self.delay + change, 0), MOST_DELAY)
+        self._save()
 
     def _counting(self) -> str:
         """Takes the delayed capture when it is due, and says how long is left until then."""
@@ -305,7 +239,7 @@ class Screen:
             self._unfold.add(name)
             self._for_room.discard(name)
             return
-        self.folded ^= {name}
+        self.folded.symmetric_difference_update({name})
         self._unfold.discard(name)
         self._save()
 
@@ -348,8 +282,26 @@ class Screen:
         else:
             self._opener(target, lambda text: self._reports.put((text, "info")))
 
-    def _plugin_setting(self, owner: str, name: str, value: Any) -> None:
-        self._send({"type": "setting", "owner": owner, "name": name, "value": value})
+    def _start(self, plugin: str, on: bool) -> None:
+        """Start and Stop, which are the plugin's own setting."""
+        self._send({"type": "setting", "owner": plugin, "name": "started", "value": on})
+
+    def _show(self, plugin: str, group: str | None, shown: bool) -> None:
+        """Whether this overlay draws a plugin, or with `group` one of its groups. Nobody else is told."""
+        if group is None:
+            self._own.shown[plugin] = shown
+        else:
+            self._own.groups.setdefault(plugin, {})[group] = shown
+        self._save()
+
+    def _shown(self, plugin: Mapping[str, Any]) -> Shown:
+        """A plugin's part of the view, with what the player chose for it here."""
+        name, short = plugin["name"], plugin.get("short_title")
+        chosen = self._own.groups.get(name, {})
+        return Shown(name, plugin["title"], plugin["on"], plugin["problem"],
+                     read({**plugin, "web_panel": None}, chosen),  # the parts for web pages are not drawn here, so they are not read at every view
+                     self._own.is_shown(name), short if isinstance(short, str) else None,
+                     tuple(Group(group, given["description"], chosen.get(group, given["shown"])) for group, given in groups_of(plugin).items()))
 
     def _take_reports(self, now: float) -> list[tuple[str, str, float]]:
         """Empties the queue of reports, on the main thread, and gives those still shown, each with when it goes."""
@@ -395,16 +347,17 @@ class Screen:
         self.scale = view["scale"]
         picture = view.get("picture")
         self._picture = (float(picture[0]), float(picture[1])) if picture else NO_PICTURE
-        self._places = self._saved.setdefault("x".join(map(str, picture)), {}) if picture else {}  # nothing can be moved before the first picture
-        self._settings = view.get("settings") or {}  # an older host sends none
-        self._plugins = [Shown(p["name"], p["title"], p["on"], p["problem"],
-                               read({**p, "web_panel": None}),  # the parts for web pages are not drawn here, so they are not read at every view
-                               p.get("shown", True), p.get("short_title") if isinstance(p.get("short_title"), str) else None) for p in view["plugins"]]
+        now = self._clock()
+        if self._own.take_over(view):
+            self._save()
+        self._own.keep_trying(now)
+        self._say_text_size(view, now)
+        self._places = self._own.places.setdefault("x".join(map(str, picture)), {}) if picture else {}  # nothing can be moved before the first picture
+        self._plugins = [self._shown(p) for p in view["plugins"]]
         icons = view.get("icons")  # an older host sends none
         self._versions = icons if self._pixels is not None and isinstance(icons, Mapping) else None
         if self._versions is None:
             self._wanted.clear()  # the host forgets what was asked for when icons are turned off
-        now = self._clock()
         if not self._window.open or self.hidden:
             self._window_at = None
         sizes = Sizes(self.scale, self.text_size)
@@ -547,7 +500,7 @@ class Screen:
             shut_down = "Click again to close" if asked else "Close overlay"
         capture = self._capture is not None
         controls = Controls(text_size=self.text_size, delay=self.delay, capture=capture, page=bool(self._targets.page), capture_text="Cancel capture" if self._due is not None else "Capture",
-                            shut_down_text=shut_down, notice=report, drag=self._dragged(WINDOW, rect.x, rect.y), setting=self._plugin_setting, open=self._open,
+                            shut_down_text=shut_down, notice=report, drag=self._dragged(WINDOW, rect.x, rect.y), start=self._start, show=self._show, open=self._open,
                             resize=self._resize, press_capture=self._press_capture, set_delay=self._set_delay, hide_all=self._hide_all,
                             shut_down=self._shut_down)
         return self._window.dialog(rect.x, rect.y, self.scale, self._plugins, controls)

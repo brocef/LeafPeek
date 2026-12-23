@@ -1793,7 +1793,7 @@ def test_with_every_built_in_plugin_on_nothing_covers_what_is_read(tmp_path, win
     column = WINDOWS.index(window)
     areas = {name: list(at[column]) for name, at in SPEC_AREAS.items() if at[column] is not None}
     status_bar = areas["exp_text"][1]
-    screen, now = screen_for(built_in_plugins(tmp_path / "tracker", on_the_game=False), status_bar=status_bar, settings={"text_size": text_size})
+    screen, now = screen_for(built_in_plugins(tmp_path / "tracker", on_the_game=False), status_bar=status_bar, chosen={"text_size": text_size})
     screen.view.update(areas=areas, minimap_right=MINIMAP_RIGHT,
                        notices=[{"text": "The game's window is partly covered", "tone": "warning"}, {"text": "Saved a picture", "tone": "info"}])
     screen.now(picture=window)
@@ -1830,7 +1830,7 @@ def test_the_long_card_stays_open_when_the_inventory_and_shop_open_during_play(t
     window = (1366, 768)
     areas = {name: list(at[0]) for name, at in SPEC_AREAS.items() if at[0] is not None}
     closed = {name: at for name, at in areas.items() if name not in ("inventory", "player_shop")}
-    screen, now = screen_for(built_in_plugins(tmp_path / "tracker", on_the_game=False), status_bar=areas["exp_text"][1], settings={"text_size": 1.5})
+    screen, now = screen_for(built_in_plugins(tmp_path / "tracker", on_the_game=False), status_bar=areas["exp_text"][1], chosen={"text_size": 1.5})
     bar = Sizes(1, 1.5).bar
     moves, last = {}, {}
     for step in range(201):
@@ -1878,7 +1878,7 @@ def test_a_card_with_no_room_is_folded_and_the_player_can_still_unfold_it(tmp_pa
     player's own fold, which is kept."""
     file = tmp_path / "overlay.json"
     areas = {name: list(at[0]) for name, at in SPEC_AREAS.items()}
-    screen, now = screen_for(built_in_plugins(tmp_path / "tracker", on_the_game=False), file, status_bar=737, settings={"text_size": 1.5})
+    screen, now = screen_for(built_in_plugins(tmp_path / "tracker", on_the_game=False), file, status_bar=737, chosen={"text_size": 1.5})
     screen.view.update(areas=areas, minimap_right=MINIMAP_RIGHT)
     screen.now(picture=PICTURE)
     now[0] = 1.0
@@ -2092,7 +2092,7 @@ def test_a_delayed_capture_counts_down_as_a_quiet_chip_in_the_dock(monkeypatch):
     monkeypatch.setattr(layout.time if hasattr(layout, "time") else __import__("time"), "monotonic", lambda: clock[0])
     import time as time_module
     monkeypatch.setattr(time_module, "monotonic", lambda: clock[0])
-    screen, _ = screen_for([plugin("One", [])], capture=lambda: None, settings={"capture_delay": 3})
+    screen, _ = screen_for([plugin("One", [])], capture=lambda: None, chosen={"delay": 3})
     screen.press("Capture", PICTURE)
     shapes = screen.now(picture=PICTURE)
     chip = next(s for s in shapes if isinstance(s, Button) and s.text == "Capture in 3")

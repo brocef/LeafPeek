@@ -34,7 +34,7 @@ from leafpeek.desktop import Target
 from leafpeek.host import web_page
 from leafpeek.host.plugins import Drawing
 from leafpeek.plugin import shape_message
-from leafpeek.host.screen import Screen, old_values
+from leafpeek.host.screen import Screen
 from leafpeek.host.targets import ISSUES, Targets
 from leafpeek.overlay import Box, Button, Dialog, RoundedBox, Text
 from leafpeek.engine.reading_status import WAITING
@@ -64,20 +64,16 @@ class Here(Targets):
 
 
 class Display(Screen):
-    """A screen with a view of its own, that remembers what it sent and what it asked to open. Unless `follow` is false, its view
-    takes the core's settings it sends at once, as a host would at its next step. It is local unless given other `targets`."""
+    """A screen with a view of its own, that remembers what it sent and what it asked to open. `chosen` holds what its player chose before:
+    `text_size`, `delay`, `shown` and `groups`, as `OverlaySettings` keeps them. It is local unless given other `targets`."""
 
-    def __init__(self, plugins, file=None, scale=1, status_bar=None, capture=None, settings=None, follow=True, targets=None, clock=None):
-        self.sent, self.follow, self.opened = [], follow, []
-        super().__init__(self._sending, file, capture, targets=targets or Here(), opener=lambda target, report: self.opened.append(target),
+    def __init__(self, plugins, file=None, scale=1, status_bar=None, capture=None, chosen=None, targets=None, clock=None):
+        self.sent, self.opened = [], []
+        super().__init__(self.sent.append, file, capture, targets=targets or Here(), opener=lambda target, report: self.opened.append(target),
                          clock=clock or time.monotonic)
-        self.view = {"picture": None, "scale": scale, "status_bar": status_bar, "notice": "", "plugins": plugins,
-                     "settings": {"text_size": 1.0, "capture_delay": 0, **(settings or {})}}
-
-    def _sending(self, message):
-        self.sent.append(message)
-        if self.follow and message.get("type") == "setting" and message["owner"] == "core":
-            self.view["settings"] = {**self.view["settings"], message["name"]: message["value"]}
+        for name, value in (chosen or {}).items():
+            setattr(self._own, name, value)
+        self.view = {"picture": None, "scale": scale, "status_bar": status_bar, "notice": "", "plugins": plugins, "settings": {}, "earlier": {}}
 
     def now(self, notice="", picture=None):
         return self.shapes({**self.view, "picture": picture}, notice)
@@ -165,7 +161,7 @@ def test_the_text_size_is_changed_in_the_window_whose_buttons_stay_under_the_mou
     for text in ["+"] * 30 + ["−"] * 60:
         screen.press(text)
         assert 5 < next(s for s in screen.now() if isinstance(s, Text)).size < 40
-    assert places() == window and screen.sent[-1] == {"type": "setting", "owner": "core", "name": "text_size", "value": 0.6}
+    assert places() == window and screen.sent[-1] == {"type": "text_size", "size": 0.6}
     screen.press("Go")
     screen.press("Stop")
     assert screen.sent[-2:] == [{"type": "click", "plugin": "One", "id": "go"}, {"type": "setting", "owner": "One", "name": "started", "value": False}]
@@ -240,8 +236,9 @@ def test_a_host_without_an_overlay_or_a_game(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("message", [None, [], {}, {"type": "click", "plugin": "nobody", "id": "x"}, {"type": "click", "plugin": "debugger"}, {"type": "turn", "plugin": "debugger", "on": 1},
                                      {"type": "text_size", "size": float("nan")}, {"type": "text_size", "size": "big"}, {"type": "text_size", "size": 10 ** 400}, {"type": "click", "plugin": "debugger", "id": "x" * 10_000}, {"type": "turn", "plugin": ["debugger"], "on": True},
-                                     {"type": "setting", "owner": "core", "name": "text_size", "value": 9}, {"type": "setting", "owner": "core", "name": "text_size"},
-                                     {"type": "setting", "owner": ["core"], "name": "text_size", "value": 1}, {"type": "setting", "owner": "debugger", "name": "started", "value": "yes"},
+                                     {"type": "setting", "owner": "core", "name": "font_set", "value": 9}, {"type": "setting", "owner": "core", "name": "font_set"},
+                                     {"type": "setting", "owner": "core", "name": "text_size", "value": 1}, {"type": "setting", "owner": "debugger", "name": "shown", "value": False},
+                                     {"type": "setting", "owner": ["core"], "name": "font_set", "value": "auto"}, {"type": "setting", "owner": "debugger", "name": "started", "value": "yes"},
                                      {"type": "setting", "owner": "core", "name": "data_folder", "value": "/tmp"}])
 def test_what_a_display_cannot_send_is_refused(tmp_path, message):
     with pytest.raises(ValueError):
@@ -261,7 +258,9 @@ def test_an_overlay_that_is_connected_only_by_lines(tmp_path, monkeypatch):
         window, shapes = canvas.shown
         assert window.drawing == Size(2732, 1536)  # the shapes are placed in the host's picture
         next(s for s in shapes if isinstance(s, Button) and s.text == "Start session").press()
-        host.send(json.loads(out.getvalue()))
+        size, click = map(json.loads, out.getvalue().splitlines())
+        assert size == {"type": "text_size", "size": 1.0}  # said at the first view
+        host.send(click)
         until(lambda: buttons(tracker(host)) == ["Pause", "End"])
     finally:
         host.stop()
@@ -357,10 +356,9 @@ def test_the_places_are_remembered_for_each_size_of_the_picture_with_the_text_si
     assert moved == pytest.approx(usual + 100) and find(screen, "Go", large).x == pytest.approx(usual)
     handle(screen, 1, large).dragged(300, 50, True)
     saved = json.loads((tmp_path / "overlay.json").read_text(encoding="utf-8"))
-    assert set(saved) == {"text_size", "capture_delay", "places", "folded"} and old_values(tmp_path / "overlay.json") == {"text_size": size, "capture_delay": 1}  # criterion 14
+    assert set(saved) == {"places", "folded", "settings"} and saved["settings"] == {"text_size": size, "capture_delay": 1}
     again = Display([one], tmp_path / "overlay.json")
-    assert again.text_size == 1 and again.sent == []  # the size is the core's setting now, which the view brings
-    # its text size is the view's (1), so the card's padding differs: the cards' title bars are compared
+    assert again.text_size == size and again.delay == 1 and find(again, "Go", small).x == moved
     assert handle(again, 1, small).x == pytest.approx(handle(screen, 1, small).x) and handle(again, 1, large).x == pytest.approx(8 + 300)
 
 
@@ -435,7 +433,7 @@ def test_a_damaged_file_of_places_that_cannot_be_moved_aside_is_not_written_over
     """Criteria 4 and 5."""
     def refuse(path):
         raise PermissionError(13, "Permission denied")
-    monkeypatch.setattr("leafpeek.host.screen.set_aside", refuse)
+    monkeypatch.setattr("leafpeek.host.overlay_settings.set_aside", refuse)
     (tmp_path / "overlay.json").write_text("not json", encoding="utf-8")
     screen = Display([plugin("One", [[("Go", "go")]])], tmp_path / "overlay.json")
     assert shown(screen, "could not be read or moved aside") and "could not be read or moved aside" in caplog.text
@@ -543,10 +541,10 @@ def test_a_delayed_capture_closes_the_window_counts_down_in_the_toolbar_and_can_
     monkeypatch.setattr(time, "monotonic", lambda: now[0])
     screen = Display([plugin("One", [])], file=tmp_path / "overlay.json", capture=lambda: asked.append(now[0]))
     screen.press("▾")  # never below 0
-    assert screen.sent[-1]["value"] == 0
+    assert screen.delay == 0
     for _ in range(3):
         screen.press("▴")
-    assert [m["value"] for m in screen.sent[-3:]] == [1, 2, 3] and all(m["name"] == "capture_delay" for m in screen.sent)
+    assert screen.delay == 3 and screen.sent == []  # nobody but the overlay needs to know
     texts = lambda: [s.text for s in screen.now() if isinstance(s, (Button, Text))]  # noqa: E731 - the toolbar's own
     assert "3 s" in [s.text for s in flat(screen.now()) if isinstance(s, Button)]
     screen.press("Capture")
@@ -562,59 +560,25 @@ def test_a_delayed_capture_closes_the_window_counts_down_in_the_toolbar_and_can_
     screen.press("Cancel capture")
     now[0] += 10
     assert asked == [103.1] and "Capture" in [s.text for s in flat(screen.now()) if isinstance(s, Button)]
-    assert old_values(tmp_path / "overlay.json")["capture_delay"] == 3  # for the core's file, when it is first made
+    assert json.loads((tmp_path / "overlay.json").read_text(encoding="utf-8"))["settings"]["capture_delay"] == 3
     screen.press("3 s")
-    assert screen.delay == 0 and screen.sent[-1] == {"type": "setting", "owner": "core", "name": "capture_delay", "value": 0}
+    assert screen.delay == 0 and screen.sent == []
     for _ in range(40):
         screen.press("▴")
-    assert screen.sent[-1]["value"] == 30
-
-
-def test_the_overlay_draws_with_the_view_s_text_size_and_delay_and_works_out_its_buttons_from_them():
-    """Criterion 8, the overlay's half: a change made in core.yaml, or by another display, shows at the next drawing."""
-    screen = Display([plugin("One", [[("hello",)]])], capture=lambda: None, follow=False)
-    screen.press("Settings")
-    mono = look.step("mono").size  # today's rows are drawn in the mono step
-    assert find(screen, "hello").size == mono
-    screen.view["settings"] = {"text_size": 1.5, "capture_delay": 4}
-    assert find(screen, "hello").size == pytest.approx(mono * 1.5) and find(screen, "4 s")
-    screen.press("+")
-    screen.press("▴")
-    assert screen.sent == [{"type": "setting", "owner": "core", "name": "text_size", "value": pytest.approx(1.5 * 1.15)},
-                           {"type": "setting", "owner": "core", "name": "capture_delay", "value": 5}]
-
-
-def test_two_quick_clicks_add_up_before_the_view_shows_the_first(monkeypatch):
-    now = [100.0]
-    monkeypatch.setattr(time, "monotonic", lambda: now[0])
-    screen = Display([], follow=False)
-    screen.press("+")
-    screen.press("+")
-    assert [m["value"] for m in screen.sent] == [pytest.approx(1.15), pytest.approx(1.15 ** 2)]
-    now[0] += 2  # the view never showed it: its own value counts again
-    screen.press("+")
-    assert screen.sent[-1]["value"] == pytest.approx(1.15)
+    assert screen.delay == 30
 
 
 def test_a_plugin_that_is_not_shown_draws_nothing_but_keeps_its_row_in_the_window():
-    """Configuration criterion 13; in the settings window, its row reads `on, hidden` with Show."""
-    hidden = {**plugin("One", [[("hello",)]], [Box(1, 2, 3, 4)]), "shown": False}
-    screen = Display([hidden, plugin("Two", [[("there",)]])])
+    """Configuration criterion 13; in the settings window, its row reads `on, hidden`, and Show on game brings it back."""
+    screen = Display([plugin("One", [[("hello",)]], [Box(1, 2, 3, 4)]), plugin("Two", [[("there",)]])], chosen={"shown": {"One": False}})
     screen.press("Settings")
     shapes = flat(screen.now())
     assert not any(isinstance(s, Box) or getattr(s, "text", "") == "hello" for s in shapes)
     assert any(getattr(s, "text", "") == "there" for s in shapes)
     row = next(s for s in shapes if isinstance(s, Button) and s.text == "▸ One")
-    assert row.detail == "on, hidden" and "Show" in [s.text for s in shapes if isinstance(s, Button)]
-    screen.press("Show")
-    assert screen.sent[-1] == {"type": "setting", "owner": "One", "name": "shown", "value": True}
-
-
-@pytest.mark.parametrize("text, found", [('{"text_size": 0.79, "capture_delay": 2, "places": {}}', {"text_size": 0.79, "capture_delay": 2}),
-                                         ('{"text_size": 9, "capture_delay": true}', {}), ('{"text_size": 1}', {"text_size": 1.0}), ("[", {}), ("[]", {})])
-def test_old_values_are_taken_from_overlay_json_only_where_valid(tmp_path, text, found):
-    (tmp_path / "overlay.json").write_text(text, encoding="utf-8")
-    assert old_values(tmp_path / "overlay.json") == found
+    assert row.detail == "on, hidden"
+    screen.press("Show on game")
+    assert any(getattr(s, "text", "") == "hello" for s in flat(screen.now())) and screen.sent == []
 
 
 @pytest.mark.parametrize("started", [False, True])
@@ -625,22 +589,22 @@ def test_a_setting_sent_just_before_stopping_is_written(tmp_path, started):
     if started:
         host.start()
     try:
-        host.send({"type": "setting", "owner": "debugger", "name": "shown", "value": False})
-        host.send({"type": "setting", "owner": "core", "name": "text_size", "value": 1.5})
+        host.send({"type": "setting", "owner": "debugger", "name": "started", "value": False})
+        host.send({"type": "setting", "owner": "core", "name": "font_set", "value": "windows"})
     finally:
         host.stop()
-    assert yaml.safe_load((tmp_path / "settings/plugins/debugger.yaml").read_text(encoding="utf-8"))["shown"] is False
-    assert yaml.safe_load((tmp_path / "settings/core.yaml").read_text(encoding="utf-8"))["text_size"] == 1.5
+    assert yaml.safe_load((tmp_path / "settings/plugins/debugger.yaml").read_text(encoding="utf-8"))["started"] is False
+    assert yaml.safe_load((tmp_path / "settings/core.yaml").read_text(encoding="utf-8"))["font_set"] == "windows"
 
 
 def test_one_queued_message_that_fails_does_not_keep_the_rest_from_being_handled(tmp_path, monkeypatch, caplog):
     import yaml
     host = leafpeek.Host(PushInput(), tmp_path)
     host.send({"type": "click", "plugin": "debugger", "id": "x"})
-    host.send({"type": "setting", "owner": "debugger", "name": "shown", "value": False})
+    host.send({"type": "setting", "owner": "debugger", "name": "started", "value": False})
     monkeypatch.setattr(host._by_name["debugger"], "click", lambda id: 1 / 0)
     host.stop()
-    assert yaml.safe_load((tmp_path / "settings/plugins/debugger.yaml").read_text(encoding="utf-8"))["shown"] is False and "ZeroDivisionError" in caplog.text
+    assert yaml.safe_load((tmp_path / "settings/plugins/debugger.yaml").read_text(encoding="utf-8"))["started"] is False and "ZeroDivisionError" in caplog.text
 
 
 # The development folder (design section 12.5): only a plugin found there may collect, and only when the host has a collector.
@@ -856,11 +820,11 @@ def test_the_view_holds_areas_the_minimap_s_right_edge_and_notices_with_tones(tm
     assert host.view()["minimap_right"] is None and host.view()["areas"] == {}
     host._notice = "the game's window is covered"
     host._report(["settings/core.yaml: a problem"])
-    host._report(["settings/core.yaml: text_size applies when LeafPeek next starts"], logging.INFO)
+    host._report(["settings/core.yaml: font_set applies when LeafPeek next starts"], logging.INFO)
     view = host.view()
     assert view["notices"] == [{"text": "the game's window is covered", "tone": "warning"},
                                {"text": "settings/core.yaml: a problem", "tone": "warning"},
-                               {"text": "settings/core.yaml: text_size applies when LeafPeek next starts", "tone": "info"}]
+                               {"text": "settings/core.yaml: font_set applies when LeafPeek next starts", "tone": "info"}]
     assert "the game's window is covered" in view["notice"] and "a problem" in view["notice"] and "next starts" in view["notice"]
     assert {p["name"]: p["short_title"] for p in view["plugins"]} == {"progression_tracker": "Tracker", "market_analyzer": "Market",
                                                                         "debugger": "Debugger"}
@@ -869,15 +833,15 @@ def test_the_view_holds_areas_the_minimap_s_right_edge_and_notices_with_tones(tm
 # The view's additions for the web app: how reading goes, and which plugins have a page of their own.
 
 OLD_KEYS = {"picture", "scale", "status_bar", "areas", "minimap_right", "notices", "notice", "settings", "plugins"}
-OLD_PLUGIN_KEYS = {"name", "title", "short_title", "on", "problem", "started", "shown", "shapes", "panel", "data"}
+OLD_PLUGIN_KEYS = {"name", "title", "short_title", "on", "problem", "started", "shapes", "panel", "data"}
 
 
 def test_the_view_says_how_reading_goes(tmp_path):
     """Criteria 5 and 6, and 13's keys: observations go straight to the engine, so no thread and no real time is involved."""
     host = leafpeek.Host(PushInput(), tmp_path / "player", [], local=True)
     view = host.view()
-    assert set(view) == OLD_KEYS | {"reading", "declarations", "values", "unsaved", "icons"}
-    assert {key for p in view["plugins"] for key in p} == OLD_PLUGIN_KEYS | {"settings", "own_page", "web_panel"}
+    assert set(view) == OLD_KEYS | {"reading", "declarations", "values", "unsaved", "icons", "text_size", "earlier"}
+    assert {key for p in view["plugins"] for key in p} == OLD_PLUGIN_KEYS | {"settings", "own_page", "web_panel", "groups"}
     assert view["reading"] == {"state": "waiting", "reason": None, "per_second": None}
     assert json.dumps(host.view(), allow_nan=False) == json.dumps(host.view(), allow_nan=False)
     blank, window = np.zeros((48, 64, 3), np.uint8), GameWindow(1, "MapleStory Worlds", "MapleStory Worlds", Rect(0, 0, 64, 48), Size(64, 48))

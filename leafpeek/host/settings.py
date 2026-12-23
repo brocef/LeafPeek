@@ -35,7 +35,8 @@ LONGEST_EXCERPT = 100  # letters of a value quoted in a message
 DEEPEST = 100
 YAML_WORDS = {"y", "n", "yes", "no", "on", "off", "true", "false", "null"}  # YAML reads these as true, false or nothing
 YAML_KEYS = {True: "on, yes or true", False: "off, no or false", None: "null"}  # what such a word arrives as
-ADDED = ("started", "shown")  # the core gives every plugin these two
+ADDED = ("started",)  # the core gives every plugin this one
+KEPT_BACK = ("shown",)  # was one of them until the overlay kept its own settings; no plugin may have it, as old files still hold the overlay's
 CORE_FILE = Path(__file__).with_name("settings.yaml")
 PATIENCE = 1.0  # seconds over which replacing a file is tried, while another program holds it open (Windows)
 CHECKED = 1.0  # seconds between two looks at a file
@@ -256,6 +257,8 @@ def _described(entry: Mapping[Any, Any], longest: int) -> str:
 def _declaration(name: Any, entry: Any, core: bool) -> Setting:
     if name in ADDED:
         raise ValueError(f"the core gives every plugin a setting called {name}")
+    if name in KEPT_BACK:
+        raise ValueError(f"no plugin can have a setting called {name}: whether its drawings are shown is chosen on each display")
     _named(name)
     if not isinstance(entry, Mapping):
         raise ValueError("its declaration is not a list of names and values")
@@ -364,9 +367,8 @@ def core_setting(name: str) -> Setting:
 
 
 def for_plugin(on: bool, declared: Iterable[Setting]) -> list[Setting]:
-    """A plugin's settings, after the two every plugin has. `on` is its manifest's."""
-    return [Setting("started", "boolean", on, "Whether LeafPeek starts this plugin."),
-            Setting("shown", "boolean", True, "Whether its drawings on the game are shown. It keeps running when they are not."), *declared]
+    """A plugin's settings, after the one every plugin has. `on` is its manifest's."""
+    return [Setting("started", "boolean", on, "Whether LeafPeek starts this plugin."), *declared]
 
 
 def _short(value: Any, setting: Setting | None = None) -> Any:
@@ -476,6 +478,11 @@ class File:
         self._broken = False  # whether the file holds what cannot be read, and must be kept as a copy before it is written
         self._checked = -math.inf
         self._replace, self._sleep = replace, sleep
+
+    @property
+    def undeclared(self) -> Mapping[Any, Any]:
+        """What the file holds under names that are no setting of this version."""
+        return self._extras
 
     def open(self) -> list[str]:
         """At start: makes a missing file, or reads it and adds what it lacks."""
