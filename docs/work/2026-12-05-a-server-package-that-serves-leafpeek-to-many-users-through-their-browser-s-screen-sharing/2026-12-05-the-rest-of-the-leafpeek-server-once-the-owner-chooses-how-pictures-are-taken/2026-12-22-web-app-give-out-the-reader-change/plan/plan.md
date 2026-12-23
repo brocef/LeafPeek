@@ -17,10 +17,11 @@ For the spec beside it. Paths are in `official-web-app/` unless they begin with 
 
 - **New:** `app/(player)/pages.ts` (`PROFILE`, `pageAt(hash)`), `app/(player)/Profile.tsx` (today's `profile/page.tsx`, drawn in the browser).
 - **Change:** `app/(player)/page.tsx` (asks who is signed in; the card while the database is away; else `Shell`), `app/(player)/Shell.tsx` (reads the `#` with `useSyncExternalStore`, whose value on
-  the server is null; plain links; takes over `Live`; takes `?problem=` out of the address), `shared/sign-in.ts:316` (where a failed sign-out leads), `app/player.ts` (its comment).
+  the server is null; plain links; takes over `Live`; takes `?problem=` out of the address), `shared/sign-in.ts:316` (where a failed sign-out leads), `app/player.ts` (its comment). The words for how one signs in come from `page.tsx`: a site's script may not mention signing in with a name
+  alone (`test/database/name-off.test.ts`). **Also new:** `app/Again.tsx`, since a plain link "Try again" loses what stands behind `#`.
 - **Remove:** `app/(player)/layout.tsx`, `Live.tsx`, `routes.ts`, `plugins/`, `settings/`, `profile/`, and `test/plain/routes.test.ts`.
 - **Tests,** seen failing: new `test/plain/pages.test.ts` (each address, `#/profile`, names that are no text), a line in `test/plain/imports.test.ts` (nothing in `app/(player)/` holds `next/link`,
-  `next/navigation`, `next/dynamic` or `import()`), `test/browser/without-server.test.ts` (criteria 1 and 2, with a Postgres of its own that can be stopped). `test/browser/chromium.ts` and `front.ts`: a
+  `next/navigation`, `next/dynamic` or `import()`), `test/browser/without-server.test.ts` (criteria 1 and 2, with a stand-in before Postgres that can be stopped, `test/silent.ts`). `test/browser/chromium.ts` and `front.ts`: a
   trusted certificate, and a list of requests.
 - **Change with them:** `test/browser/pages.test.ts`, `test/database/pages.test.ts` (one page; the old addresses are 404), `attack.test.ts:88` (routes), `database-away.test.ts`, `sign-out.test.ts`,
   `name-sign-in.test.ts`. The tests of `app/only-ours.ts` stay: the address that is no text now gets 404 either way, and must still write nothing into the log.
@@ -29,7 +30,8 @@ For the spec beside it. Paths are in `official-web-app/` unless they begin with 
 ## Step 3: the welcome, the version and the account; then the first merge
 
 - **New:** `shared/messages.ts` (the welcome's form, and `readMessage`, which gives nothing for what it does not know), `shared/mark.ts` (the account's mark), `shared/version.ts` (`ourVersion()` from
-  `LEAFPEEK_VERSION`, else `development`; `versionOf(.next folder, reader folder)`, which also takes the pages' headers).
+  `LEAFPEEK_VERSION`, else `development`; `versionOf(.next folder)`, which also takes the pages' headers; the reader's folder comes in with step 4), `app/form.ts` (reads a short form, for signing in by name too),
+  `app/sign-out/answer.ts` (what both `sign-out` routes share).
 - **Change:** `session/sockets.ts` (sends the welcome in the callback of `handleUpgrade`), `app/(player)/stay-connected.ts` (leaves when the welcome or a renewal names another account; tells the version;
   renews every 24 hours while connected), `app/session/renew/route.ts` (the mark in its answer), both `sign-out` routes (the form's mark; at most 1,000 bytes, as in `sign-in/name/route.dev.ts`), `signOut` in
   `shared/sign-in.ts` (ends nothing when it differs), `Profile.tsx`, `page.tsx`, `Shell.tsx`, `container/start.ts` (works out the version), `.env.example`, `vitest.config.ts` and `package.json` (project `build`).
@@ -41,7 +43,7 @@ For the spec beside it. Paths are in `official-web-app/` unless they begin with 
 
 ## Step 4: the reader's files in development and tests
 
-- **New:** `shared/reader-files.ts` (path and host to an answer; its policy now counts in `versionOf`), `app/reader/[...path]/route.reader.ts`, `reader/README.md` (what belongs there, and who puts it there).
+- **New:** `shared/reader-files.ts` (path and host to an answer; the reader's version and its policy now count in `versionOf`, which gets the reader's folder), `app/reader/[...path]/route.reader.ts`, `reader/README.md` (what belongs there, and who puts it there).
 - **Change:** `next.config.mjs` (the ending `reader.ts` for the development server alone; `reader/` left out of the pages' headers), `scripts/dev.ts` (gives the folder `reader` beside the settings files
   as `LEAFPEEK_READER`), `.env.example`, `.gitignore` (`/reader/*`, `!/reader/README.md`), `test/browser/front.ts` (answers with the same function),
   `test/plain/imports.test.ts:8` (leaves out the top folder `reader/` by its path, so that `app/reader/` is still read).
