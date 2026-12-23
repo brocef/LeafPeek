@@ -1,13 +1,13 @@
 // The page's side of the reader, with a made-up worker.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FromReader, ToReader } from "../../src/reader/messages.js";
-import { BrowserReader } from "../../src/reader/reader.js";
+import { BrowserReader, type ReaderOptions } from "../../src/reader/reader.js";
 
 const LOOK = { width: 2732, height: 1592, took: 120, perSecond: 2, again: false, slow: null, problem: null };
 
-function started() {
+function started(options?: ReaderOptions) {
   const worker = { postMessage: vi.fn((_message: ToReader, _handed?: Transferable[]) => undefined), terminate: vi.fn(), onmessage: null as unknown, onerror: null as unknown };
-  const reader = new BrowserReader("/reader/1-0/worker.js", () => worker as unknown as Worker);
+  const reader = new BrowserReader("/reader/1-0/worker.js", options, () => worker as unknown as Worker);
   const tell = (...messages: FromReader[]) => messages.forEach((data) => (worker.onmessage as (event: { data: FromReader }) => void)({ data }));
   const sent = <T extends ToReader["type"]>(type: T) => worker.postMessage.mock.calls.map(([message]) => message).filter((message): message is Extract<ToReader, { type: T }> => message.type === type);
   return { reader, worker, tell, sent, breaks: (message?: string) => (worker.onerror as (event: { message?: string }) => void)({ message }) };
@@ -28,7 +28,7 @@ describe("BrowserReader", () => {
     const { reader, tell, sent } = started();
     const heard = vi.fn();
     reader.subscribe(heard);
-    expect(sent("load").length).toBe(1);
+    expect(sent("load")).toEqual([{ type: "load", checking: false }]);
     expect(sent("hidden")).toEqual([{ type: "hidden", hidden: false }]);
     tell({ type: "loading", part: "packages" });
     expect(reader.current()).toEqual({ stage: "loading", loading: "packages", why: null, sharing: false, look: null });
@@ -141,6 +141,32 @@ describe("BrowserReader", () => {
     expect([first.message, second.message]).toEqual([{ type: "click" }, { type: "input" }]);
     tell({ type: "answer", ask: second.ask, reason: "no such part" }, { type: "answer", ask: first.ask, reason: null });
     expect([await one, await two]).toEqual([{ taken: true }, { taken: false, reason: "no such part" }]);
+  });
+
+  it("begins once, and only when it was made to check", () => {
+    const { reader, sent } = started({ checking: true });
+    expect(sent("load")).toEqual([{ type: "load", checking: true }]);
+    reader.begin(); // also while it loads
+    expect(sent("begin").length).toBe(1);
+    expect(() => reader.begin()).toThrow("LeafPeek is not checking.");
+    const plain = started();
+    expect(() => plain.reader.begin()).toThrow("LeafPeek is not checking.");
+    expect([sent("begin").length, plain.sent("begin").length]).toEqual([1, 0]);
+    const over = started({ checking: true });
+    over.reader.end();
+    expect(() => over.reader.begin()).toThrow("LeafPeek is not running.");
+  });
+
+  it("keeps the last 2,000 lines, each cut at 2,000 characters, also after it failed", () => {
+    const { reader, tell } = started();
+    const heard = vi.fn();
+    reader.subscribe(heard);
+    tell({ type: "line", how: "log", text: "the first" }, { type: "line", how: "error", text: `Traceback\n${"x".repeat(3000)}` });
+    expect(reader.lines()).toEqual(["the first", "Traceback", "x".repeat(2000)]);
+    expect(heard).not.toHaveBeenCalled();
+    for (let n = 0; n < 1999; n += 1) tell({ type: "line", how: "log", text: `line ${n}` });
+    tell({ type: "failed", why: "Python broke" });
+    expect([reader.lines().length, reader.lines()[0], reader.lines()[1], reader.lines().at(-1)]).toEqual([2000, "x".repeat(2000), "line 0", "line 1998"]);
   });
 
   it("counts a silence only while a share is read by a reader that is there", () => {

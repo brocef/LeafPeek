@@ -1,4 +1,5 @@
 // LeafPeek's reader as a worker of a page: loads Python and LeafPeek from the folder that this file lies in, and nothing from anywhere else.
+import { tellLines } from "./lines.js";
 import type { FromReader, Loading, ToReader } from "./messages.js";
 import { type Core, Reading, type Step } from "./reading.js";
 
@@ -16,6 +17,7 @@ interface InPython {
   step(): string;
   handle(): string;
   share_over(): void;
+  begin(): string;
   send(message: string): string;
 }
 
@@ -23,8 +25,9 @@ const page = globalThis as unknown as { postMessage(message: FromReader): void; 
 const tell = (message: FromReader): void => page.postMessage(message);
 const loading = (part: Loading): void => tell({ type: "loading", part });
 const reading = new Reading(tell);
+tellLines(console, tell); // before anything is loaded, so that Python's lines come through it too
 
-async function load(): Promise<Core> {
+async function load(checking: boolean): Promise<Core> {
   const here = new URL(".", location.href).href;
   loading("python");
   const { loadPyodide } = await import(/* @vite-ignore */ `${here}pyodide.mjs`);
@@ -41,13 +44,13 @@ async function load(): Promise<Core> {
   if (!answer.ok) throw new Error(`leafpeek.zip could not be loaded (${answer.status}).`);
   python.unpackArchive(await answer.arrayBuffer(), "zip", { extractDir: "/leafpeek" });
   python.runPython("import sys; sys.path.insert(0, '/leafpeek')");
-  return coreOf(python);
+  return coreOf(python, checking);
 }
 
-function coreOf(python: Python): Core {
-  const make = python.runPython("from leafpeek.host.in_browser import BrowserReader; lambda say: BrowserReader('/leafpeek-data', say)") as (say: unknown) => InPython;
+function coreOf(python: Python, checking: boolean): Core {
+  const make = python.runPython("from leafpeek.host.in_browser import BrowserReader; lambda say, checking: BrowserReader('/leafpeek-data', say, checking)") as (say: unknown, checking: boolean) => InPython;
   const read = python.runPython("lambda reader, pixels, width, height: reader.picture(pixels.to_bytes(), width, height)") as (...given: unknown[]) => string;
-  const reader = make((how: "log" | "warn" | "error", line: string) => console[how](line));
+  const reader = make((how: "log" | "warn" | "error", line: string) => console[how](line), checking);
   const steps = (text: string): Step => JSON.parse(text);
   let canvas = new OffscreenCanvas(1, 1), pen: OffscreenCanvasRenderingContext2D | null = null;
 
@@ -76,13 +79,15 @@ function coreOf(python: Python): Core {
       pen = null; // and with it the last picture
       canvas = new OffscreenCanvas(1, 1);
     },
+    begin: () => steps(reader.begin()),
     send: (message) => JSON.parse(reader.send(JSON.stringify(message))),
   };
 }
 
 page.onmessage = ({ data }) => {
-  if (data.type === "load") load().then((core) => reading.start(core)).catch((error: unknown) => reading.fail(error));
+  if (data.type === "load") load(data.checking).then((core) => reading.start(core)).catch((error: unknown) => reading.fail(error));
   else if (data.type === "share") reading.follow(data.pictures, data.browser);
+  else if (data.type === "begin") reading.begin();
   else if (data.type === "send") reading.send(data.ask, data.message);
   else reading.setHidden(data.hidden);
 };
