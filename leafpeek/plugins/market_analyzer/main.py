@@ -205,6 +205,7 @@ class Analyzer:
         self.page: Page | None = None  # the web page, once the store is open
         self._waiting: list[tuple[Visit, bool]] = []  # visits still to write, oldest first, each with whether it has ended
         self._refused: tuple[float, str] | None = None  # when the database last refused a write, and why, until it takes one
+        self._unasked: float | None = None  # when the database last refused to say what a shop's earlier visits saw
         self._lost: list[Visit] = []  # visits dropped for an error of their own, and not written since
         self._taken: float | None = None  # when the shop last taken in was read, which is its picture's own time
         # the prices worked out, and the verdicts built on them, kept until the store's next write and for `KEPT` seconds at
@@ -458,10 +459,25 @@ class Analyzer:
 
     def _remember(self, visit: Visit) -> None:
         """Asks the store what the shop's earlier visits saw: once, and again when the title or the map reads otherwise. Not while a visit that has ended
-        waits to be written, since it can be one of them and speak against a check."""
+        waits to be written, since it can be one of them and speak against a check. When the database refuses (another program holds it), the rows ask
+        for a hover meanwhile, and it is asked again after `WRITE_EVERY` seconds: each try can wait for the lock, and nothing is drawn meanwhile."""
         shop = visit.title, visit.map
-        if visit.title and visit.checks.earlier_of != shop and not any(finished for _, finished in self._waiting):
-            visit.checks.earlier, visit.checks.earlier_of, visit.checks.asked = self.store.earlier(visit), shop, None
+        if not visit.title or visit.checks.earlier_of == shop:
+            return
+        visit.checks.earlier, visit.checks.earlier_of, visit.checks.asked = [], None, None  # those of another shop, if there were any
+        if any(finished for _, finished in self._waiting):
+            return
+        if self._unasked is not None and abs(self.clock() - self._unasked) < WRITE_EVERY:
+            return
+        try:
+            earlier = self.store.earlier(visit)
+        except sqlite3.OperationalError as error:
+            self._unasked = self.clock()
+            self.store.hurry()
+            print(f"a shop's earlier visits could not be read: {error}")  # to the plugin's log
+            return
+        self._unasked = None
+        visit.checks.earlier, visit.checks.earlier_of, visit.checks.asked = earlier, shop, None
 
     @staticmethod
     def _sight(state: State, area: Area, rows: int, looked: float) -> hovers.Sight | str | None:

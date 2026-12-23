@@ -300,9 +300,9 @@ class Store:
 
     def earlier(self, visit: Visit) -> list[Earlier]:
         """What the finished visits of the same shop before this one saw, the newest first (`same_shop`): none without a title. One whose title was not
-        read gives no check."""
-        rows = self._db.execute("""select id, title, map, started, seen from visits where seller = ? and server is ? and finished = 1 and id is not ?
-                                order by seen desc, id desc""", (visit.seller, visit.server, visit.number)) if visit.title else ()
+        read gives no check, and one that began later than this one, before the computer's clock was set back, is left out."""
+        rows = self._db.execute("""select id, title, map, started, seen from visits where seller = ? and server is ? and finished = 1 and id is not ? and started <= ?
+                                order by seen desc, id desc""", (visit.seller, visit.server, visit.number, visit.started)) if visit.title else ()
         return [self._saw(number, started) if title else replace(self._saw(number, started), gives=False)
                 for number, title, _, started, _ in same_shop(rows, visit.title, visit.map, visit.started)]
 

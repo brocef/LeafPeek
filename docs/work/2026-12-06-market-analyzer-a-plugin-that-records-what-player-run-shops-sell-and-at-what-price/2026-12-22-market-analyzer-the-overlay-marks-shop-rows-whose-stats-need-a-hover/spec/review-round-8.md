@@ -39,3 +39,13 @@ The code review of the later visits, on 92c2e0d7. Its sequences were played firs
 - **A piece that moved to the page before** has a check without a slot, so in a shop of two pages it asks again in the next visit.
 - **The last part of the own shop's visit,** which no next part follows, still says sold where its listing says for sale: else a sale in it could be lost.
 - **Checks hovered in the same visit** go wrong in shops of alike rows that change meanwhile: part 1's code, a separate change.
+
+## Codex's last check of both halves together (b9f56988, read only)
+
+| Finding | Decision | Change |
+|---|---|---|
+| Blocks. A finished visit that began later than now, after the computer's clock was set back, gives its checks | Accepted, though rare | `Store.earlier` leaves it out |
+| Should fix. When the database is locked while the earlier visits are asked for, the drawing stops, and every picture tries again | Accepted | The rows ask for a hover meanwhile, and it is asked again after `WRITE_EVERY` seconds. Checks of a shop with another title are dropped at once |
+| Should fix. A check that ends after its piece was seen sold loses its stats in the sold table | Left as it is: an ended check can also mean that the stats were another piece's. The sale still counts, as `not checked` | None |
+
+Tests: `tests/test_market_history_refused.py`. No further round is planned.
