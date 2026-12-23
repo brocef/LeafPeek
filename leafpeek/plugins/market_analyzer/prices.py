@@ -100,6 +100,12 @@ def values(store: Store, name: str, now: float, leave_out: str | None = None, da
     return Values(sold_from(listings, store.sales(name, since), leave_out), listed_from(listings, leave_out))
 
 
+def by_stats(name: str, category: str | None) -> bool:
+    """Whether an item's price depends on stats that a row does not show, so that it has neither market value. The recorded category alone does not
+    tell: a name that is equipment and an Etc item too (Hero's Gladius) is recorded without one."""
+    return category == "Equip" or needs_hover(name)
+
+
 def shown(sold: MarketValue | None, listed: MarketValue | None) -> MarketValue | None:
     """The value beside a row of another player's shop. The owner has not said yet what a row without enough sales shows: until then the listed
     value, plainly named. To show nothing there: `return sold`."""
@@ -247,10 +253,11 @@ class Words(NamedTuple):
 def value_words(each: float, values: Values, bundled: bool, own: bool = False, sold: bool = False) -> Words:
     """What to say of a row's recorded value and the item's market values. In another player's shop that is one of the two (`shown`); in the
     player's `own` both, "?" for one that is not known. `bundled` says that all are for one item of a row that sells several.
+    Where only one value has room in the own shop, it is the one the percent compares with (`against`), or the known one where there is no percent.
     The recorded value gives way first, since the row itself shows its price, and then the word "market". Beside a `sold` row that word stays, since
     "sold 1,190" would read as what this row went for."""
     recorded, unit = f"{brief(each)}{' each' * bundled}", " each" * bundled
-    value = (values.sold or values.listed) if own else shown(*values)
+    value = (against(*values) or values.sold or values.listed) if own else shown(*values)
     if value is None:
         return Words((f"{recorded}, market ?",))
     said = f"{value.what} {brief(value.price)}"
@@ -276,7 +283,7 @@ def own_words(last: OwnLast, now: float, each: bool) -> tuple[str, ...]:
 
 
 def percent(each: float, market: float) -> int:
-    """How far a price for one item is from the market price, in whole percent, halves rounded away from zero: 975 against
+    """How far a price for one item is from a market value, in whole percent, halves rounded away from zero: 975 against
     1000 is -3. Worked out as (each - market) * 100 / market, so that 1025 against 1000 is exactly 2.5. Never -0."""
     exact = (each - market) * 100 / market
     rounded = int(math.floor(abs(exact) + 0.5))
@@ -310,7 +317,7 @@ def item(store: Store, name: str, now: float) -> dict[str, Any]:
     if stats:
         current = [line for listing in current for line in _lines(listing)]
     item_id, category = store.identity(name)
-    values = Values(None, None) if category == "Equip" else Values(sold_from(listings, sales), listed_from(listings))
+    values = Values(None, None) if by_stats(name, category) else Values(sold_from(listings, sales), listed_from(listings))
     market = against(*values)
     were_sold, were_listed = seen_sold(listings, sales, pieces if stats else None), seen_listed(listings)
     return {
@@ -324,7 +331,7 @@ def item(store: Store, name: str, now: float) -> dict[str, Any]:
         "listings": [{"time": r["time"], "seller": r["seller"], "title": r["title"], "map": r["map"], "channel": r["channel"], "count": r["count"],
                       "per_bundle": r["per_bundle"], "each": r["each"], "was": r["was"], "own": r["own"],
                       "check": r.get("check"), "slot": r.get("slot"), "rows": r["rows"],
-                      "vs_market": round((r["each"] / market.price - 1) * 100) if market else None} for r in current[:MOST_LISTINGS]],
+                      "vs_market": percent(r["each"], market.price) if market else None} for r in current[:MOST_LISTINGS]],
         "history": {"listed": _points([(r["time"], r["each"]) for r in listings if not r["sold"]][::-1], since, now),
                     "sold": _points(sorted((first, each) for (_, each), (first, _) in were_sold.items()), since, now)},
     }

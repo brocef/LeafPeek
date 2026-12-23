@@ -82,7 +82,7 @@ def test_the_shop_s_own_sales_are_left_out_of_its_market_price():
 
 
 def test_the_page_s_numbers_worked_out_by_hand():
-    """Criterion 16: 7 days, Python's round (12.5 gives 12), and no shop left out. The listings of 5 shops, 800, 800, 800, 900 and 100, give a
+    """Criterion 16: 7 days, rounded as on the game (12.5 gives 13), and no shop left out. The listings of 5 shops, 800, 800, 800, 900 and 100, give a
     listed value of 800; 900 against 800 is 12.5%."""
     store = Store(":memory:")
     for seller in ("Seller A", "Seller B", "Seller C"):
@@ -91,7 +91,7 @@ def test_the_page_s_numbers_worked_out_by_hand():
     listed(store, "Seller H", "Opal", 100, NOW - 6 * DAY)  # an older visit's listing: newest of its shop, within 7 days
     found = prices.item(store, "Opal", NOW)
     assert found["summary"]["listed"] == prices.MarketValue(800, "listed by 5 shops") and found["against"] == "listed"
-    assert {(l["seller"], l["vs_market"]) for l in found["listings"]} == {("Seller A", 0), ("Seller B", 0), ("Seller C", 0), ("Seller D", 12),
+    assert {(l["seller"], l["vs_market"]) for l in found["listings"]} == {("Seller A", 0), ("Seller B", 0), ("Seller C", 0), ("Seller D", 13),
                                                                           ("Seller H", -88)}
     for n, seller in enumerate(("Seller B", "Seller C", "Seller D")):
         sold(store, seller, "Opal", 640, NOW - 100 - n)  # its own sales count on the page: with them it is three shops
@@ -461,7 +461,7 @@ def test_the_page_says_its_market_values_are_from_the_last_7_days():
     game = game_with_opal()
     game.searched("Opal")
     figures = game.page({"lookback_days": 3})[3]["parts"][0]
-    assert figures["title"] == "The last 7 days, prices for one" and figures["columns"][1:3] == ["Sold", "Listed"]
+    assert figures["title"] == "The last 7 days, every shop's prices, for one" and figures["columns"][1:3] == ["Sold", "Listed"]
 
 
 # A name that several of the game's items have (work item
@@ -511,12 +511,17 @@ def test_the_page_s_data_says_when_the_prices_can_be_of_different_items():
     said = {name for name in equipment_alone | others | {"Opal"} if prices.item(Store(":memory:"), name, NOW)["several_items"]}
     assert said == (equipment_alone | others) - ONE_ITEM and len(said) == 91
     assert {"Lemon", "Nependeath Seed", "Leaf", "Blue Moon"} <= said and not {"Red Potion", "Blue Potion", "Elixir"} & said
-    for name in ("Leaf", "Red Potion", "Blue Moon", "Opal", "Gloves Attack Scroll: Lesser"):
+    for name in ("Leaf", "Red Potion", "Opal", "Gloves Attack Scroll: Lesser"):
         store = Store(":memory:")
         market(store, name)
         found = prices.item(store, name, NOW)
         assert found["summary"]["sold"].price == found["summary"]["listed"].price == 1000 and found["summary"]["seen_listed"] == 3, name
         assert len(found["history"]["listed"]) == 3 and [l["vs_market"] for l in found["listings"]] == [0, 0, 0], name
+    store = Store(":memory:")
+    market(store, "Blue Moon")  # equipment that needs a hover: no value, whatever category was recorded
+    found = prices.item(store, "Blue Moon", NOW)
+    assert found["summary"]["sold"] is found["summary"]["listed"] is found["against"] is None and found["summary"]["seen_listed"] == 3
+    assert len(found["history"]["listed"]) == 3 and [l["vs_market"] for l in found["listings"]] == [None] * 3
 
 
 def test_the_page_says_so_under_the_market_values():

@@ -19,7 +19,7 @@ from leafpeek.plugins.market_analyzer.prices import MarketValue, Values, value_w
 from leafpeek.plugins.market_analyzer.store import Store
 from test_market_analyzer import CHOICES, choose, listed, row, shop
 from test_market_page import visited
-from test_market_row_values import DARK, ME, covering, described, drawn_at, game_with, in_mine, labels, level, panel_said, told
+from test_market_row_values import DARK, ME, covering, described, drawn_at, game_with, in_mine, labels, level, page, panel_said, rows_of, shop_of, told
 
 DAY = prices.DAY
 NOW = 10_000_000.0
@@ -280,11 +280,31 @@ def test_either_choice_changes_its_own_part_alone(monkeypatch, shown, against, o
     assert panel_said(drawn)[-1] == ("Your shop" if own else f"Seller D's shop: 1 good deal, {len(topaz)} bad deal{'s' * (not topaz)} on screen")
 
 
+@pytest.mark.parametrize("shown, against", CHOICES)
+def test_either_choice_reaches_the_page_s_open_shop(monkeypatch, shown, against):
+    """Criterion 5, from the plugin to the page: the percent is the game's, whatever value stands beside it."""
+    choose(monkeypatch, shown, against)
+    game = world()
+    cells = rows_of(page(game, shop_of(*SHOP[:3])))
+    percents = ["-19%", "-4%", "–"] if against == "listed" else ["-12%", "-4%", "+23%"]
+    assert [c[1] if isinstance(c[1], str) else c[1]["text"] for c in cells] == percents
+    assert [text for text in told(game.drawn) if text.endswith("%")] == [p for p in percents if p != "–"]
+    assert [c[3].get("price") for c in cells] == [1190, None if shown == "sold" else 450, 520]
+
+
 @pytest.mark.parametrize("text_size, own, expected", [
     (1.33, True, ["-13%", "sold 1.20M, listed 1.35M"]), (1.5, True, ["sold 1.20M, listed 1.35M"]), (2, True, ["-13%", "sold 1.20M"]), (1.5, False, ["-13%", "market sold 1.20M"])])
 def test_what_is_left_beside_a_row_for_sale_when_the_text_is_large(text_size, own, expected):
     """Criterion 6."""
     assert told((in_mine if own else drawn_at)(world(DIAMOND), row("Diamond", 1_050_000), text_size=text_size)) == expected
+
+
+@pytest.mark.parametrize("against, expected", [("sold or listed", ["-13%", "sold 1.20M"]), ("listed", ["-22%", "listed 1.35M"])])
+def test_the_value_left_in_the_own_shop_is_the_one_the_percent_compares_with(monkeypatch, against, expected):
+    choose(monkeypatch, "sold or listed", against)
+    assert told(in_mine(world(DIAMOND), row("Diamond", 1_050_000), text_size=2)) == expected
+    only_sold = told(in_mine(world((("Diamond", 1_200_000, None),)), row("Diamond", 1_050_000), text_size=2.2))
+    assert only_sold == (["market sold 1.20M"] if against == "listed" else expected)  # with nothing to compare, the value that is known
 
 
 @pytest.mark.parametrize("text_size, per_bundle, expected", [
@@ -322,6 +342,23 @@ def test_no_label_leaves_the_area_and_none_beside_a_sold_row_reads_as_its_own_pr
                     assert d.x + main.wide(d.text, d.text.endswith("%")) * d.size <= 100 + width + 1e-9 and d.y + main.TALL * d.size <= 50 + height + 1e-9
                 dark = [d.text for d in drawn if d.background == main.SOLD_BACKING]
                 assert not [text for text in dark if text.startswith(("sold", "listed"))]
+
+
+@pytest.mark.parametrize("shown, against", CHOICES)
+@pytest.mark.parametrize("name, each", [("Opal", 1050), ("Garnet", 430), ("Topaz", 640)])
+def test_a_single_value_beside_the_own_shop_s_percent_is_the_one_it_compares_with(monkeypatch, shown, against, name, each):
+    """At every width and text size. A lower line with the listed value alone would else stand below a percent that compares with the sold one."""
+    choose(monkeypatch, shown, against)
+    game, compared = world(), "listed" if against == "listed" or name == "Garnet" else "sold"
+    alone = set()
+    for text_size in [0.6 + 0.1 * n for n in range(20)]:
+        for width in range(230, 513, 6):
+            game.area = Area(100, 50, width, 400, "", 1)
+            said = " ".join(told(in_mine(game, row(name, each), text_size=text_size)))
+            values_said = [what for what in ("sold", "listed") if what in said]
+            if "%" in said and len(values_said) == 1:
+                alone.add(values_said[0])
+    assert alone == (set() if name == "Topaz" and against == "listed" else {compared})  # only sold, and compared with the listed one: no percent
 
 
 @pytest.mark.parametrize("own", [False, True])

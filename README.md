@@ -255,7 +255,7 @@ After it stand the price it read in the row and the item's market value, both fo
 Where too few were seen sold, `market listed 450` is what such shops ask for it, and `market ?` means that it knows too few prices of either kind. The percent compares with the value shown.
 The setting `show_values` turns these two off. On a line below stands the last price you listed that item for in your own shop, and how long ago; `show_own_prices` turns this off.
 A sold row has its price and market value too, light on dark, with no percent and without your last price.
-Your own shop shows the percent and the price too, and below them both market values, `market sold 1,190, listed 1,300`. The percent is in black there, since cheap is good for a buyer and not for you; the last price you listed is not repeated there.
+Your own shop shows the percent and the price too, and below them both market values, `market sold 1,190, listed 1,300`. The percent compares with the sold one, or with the listed one where too few were seen sold. It is in black there, since cheap is good for a buyer and not for you; the last price you listed is not repeated there.
 While the game asks you for a price, the labels go so that they do not cover its window; beside items with a short name and a price below 10,000 they can stay.
 Equipment that can be scrolled has `hover to check` first, for sale or sold, in your own shop too: hold the mouse on the row for a moment and LeafPeek
 keeps the piece's stats and remaining enhancements with its price. Two pieces alike in item and price each need their own hover, and `could not read` means to try again.

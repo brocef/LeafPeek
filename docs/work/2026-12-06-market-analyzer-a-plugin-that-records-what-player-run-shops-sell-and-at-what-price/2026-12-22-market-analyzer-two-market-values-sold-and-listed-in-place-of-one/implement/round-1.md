@@ -55,6 +55,22 @@ The plan is corrected at its end. The spec holds. Two things it does not say:
 
 `leafpeek.capabilities/plugins/market-analyzer` (description and Gaps), the new `leafpeek.taxonomy/market-value`, and `leafpeek.taxonomy/cost-to-make` ("listed prices"), which `capabilities.yaml` does not name since only its wording changed.
 
+## The code review's findings (23 December 2026)
+
+Nothing blocked. Each fix has a test that failed first; for the four rules that no test held, the rule was broken again and a test now fails.
+
+| Finding | Decision |
+|---|---|
+| Hero's Gladius, the one name of 5,250 that needs a hover and is recorded without a category, had both values and a coloured percent on the page | Fixed: `prices.by_stats` asks the category and `needs_hover`, for the values, the reason given and the percent |
+| A row of the open shop and the item opened under it can show different percents | Said in the title: "The last 7 days, every shop's prices, for one" |
+| Four rules could be broken with every test passing: the whole upper line in the own shop, `against` in `_page_shop`, alike sold pieces, `--days` for scrolls | A test each |
+| The own shop's single value at a large text had its own `sold or listed` | It comes from `prices.against`. Where that gives none there is no percent, and the known value stays |
+| "Market price" in four places; the README did not say what the own shop's percent compares with | Reworded |
+| The page rounded in its own way: 1,025 against 1,000 was +2% there and +3% on the game | It uses `prices.percent` |
+| "Seen sold" of equipment can be 1 more than the pieces in the sold table, since noticed sales count too | Left as it is |
+
+`Blue Moon` in `tests/test_market_deals.py` and the 12.5% worked out there by hand changed with the first and the sixth.
+
 ## Not checked
 
 The running game, Windows and its own text, and the owner's PC's records (the plan's script for them runs here).

@@ -227,6 +227,41 @@ def test_equipment_has_no_market_value():
     assert len(chart["series"][1]["points"]) == 3 and [r["name"].split()[0] for r in chart["references"]] == ["Highest", "Lowest"]
 
 
+@pytest.mark.parametrize("category", [None, "", "Etc"])
+def test_what_needs_a_hover_has_no_market_value_whatever_category_was_recorded(category):
+    """Hero's Gladius is equipment, or an Etc item, so the reader gives it no category."""
+    page, store, _ = shown()
+    for n in range(3):
+        visited(store, f"Shop {n}", NOW - 60, ("Hero's Gladius", 1000 + 400 * n, {"category": category}), ("Hero's Gladius", 900, {"category": category, "sold": True}))
+    line = next(r["cells"] for r in items_of(drawn(page))["rows"] if r["cells"][0]["text"] == "Hero's Gladius")
+    assert line[1:4] == [DEPENDS, DEPENDS, {"price": 1000}]
+    page.search("Hero's Gladius")
+    parts = drawn(page)
+    cells = figures(parts)
+    assert cells["Sold"] == cells["Listed"] == DEPENDS and "mix clean and scrolled" in json.dumps(of("row", parts))
+    (table,) = [t for t in of("table", parts) if t["columns"][0] == "Seller"]
+    assert table["columns"][3] == "Against market" and [r["cells"][3] for r in table["rows"]] == ["–"] * 3
+
+
+def test_alike_sold_pieces_of_equipment_each_count():
+    page, store, _ = shown()
+    visited(store, "Seller D", NOW - 60, *[("Blue Avenger", 900, {"category": "Equip", "sold": True})] * 3)
+    page.search("Blue Avenger")
+    parts = drawn(page)
+    (table,) = [t for t in of("table", parts) if t["columns"][-1] == "Sold"]
+    assert figures(parts)["Seen sold"] == {"number": 3} and [r["cells"][1]["note"] for r in table["rows"]] == ["3 rows"]
+
+
+def test_the_percent_of_who_lists_an_item_is_rounded_as_on_the_game():
+    page, store, _ = shown()
+    visited(store, "Seller D", NOW - 60, ("Opal", 1025), ("Opal", 975))
+    for n in range(4):
+        visited(store, f"Buyer {n}", NOW - 60, ("Opal", 1000, {"sold": True}))
+    page.search("Opal")
+    (table,) = [t for t in of("table", drawn(page)) if t["columns"][0] == "Seller"]
+    assert {r["cells"][1]["price"]: r["cells"][2]["text"] for r in table["rows"]} == {900: "-10%", 975: "-3%", 1000: "0%", 1025: "+3%", 1200: "+20%"}
+
+
 def test_a_search_for_a_whole_name_gives_the_item_in_full():
     """Criterion 5: the figures are `prices.item`'s, and its listings stand cheapest first."""
     page, store, _ = shown()

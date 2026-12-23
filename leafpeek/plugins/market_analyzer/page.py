@@ -338,7 +338,7 @@ class Page:
         name, now = item["name"], self.clock()
         listings, sales = self.store.listings(name, now - prices.WEEK), self.store.sales(name, now - prices.WEEK)
         values = [Cell(NONE, note=NO_MARKET_VALUE["stats"])] * 2
-        if item["category"] != "Equip":
+        if not prices.by_stats(name, item["category"]):
             found = (prices.sold_from(listings, sales), prices.seen_sold(listings, sales)), (prices.listed_from(listings), prices.seen_listed(listings))
             values = [money(value and value.price, note=_seen(what, prices.how_many(seen))) for what, (value, seen) in zip(("sold", "listed"), found)]
         days, line = [d for d in prices.days(listings, now) if is_number(d)], Cell(NONE)
@@ -353,14 +353,14 @@ class Page:
         never has one marked: good and bad are the buyer's view. `key`: the id of the row it is opened under, "" for the item searched."""
         now = self.clock()
         found = prices.item(self.store, name, now)
-        summary, equipment = found["summary"], found["category"] == "Equip"
+        summary, equipment = found["summary"], prices.by_stats(name, found["category"])
         why = "stats" if equipment else "few"
         cells = {"Sold": _value(summary["sold"], why, now), "Listed": _value(summary["listed"], why, now), "Your last price": self._own_last(name, now),
                  "Lowest now": money(summary["lowest_listed"]), "Highest now": money(summary["highest_listed"]), "Average sold": money(summary["average_sold"]),
                  "Average listed": money(summary["average_listed"]), "Seen sold": figure(summary["seen_sold"]), "Seen listed": figure(summary["seen_listed"])}
         if titled:
             cells = {"Item": named(name, item_id or found["id"], _note(found["category"], NAME)), **cells}
-        parts: list[Part] = [Table(list(cells), [list(cells.values())], title="The last 7 days, prices for one")]
+        parts: list[Part] = [Table(list(cells), [list(cells.values())], title="The last 7 days, every shop's prices, for one")]
         if found["several_items"]:
             parts.append(Row("Several of the game's items have this name, and a shop does not say which one it sells, so these prices can be of different items.",
                              tone="warning", wrap=True))

@@ -2252,8 +2252,8 @@ prices only and always shown with its word. Before, there was one: what shops as
   that needs a hover the pieces of the table "Sold in the last 7 days" (`Store.sold`) take the place of the sold rows, so that the number agrees with the table under it.
 - **Two choices, each one function:** `prices.shown` is the value beside a row of another player's shop, and `prices.against` the one that the percent, its colour and the deals compare with. Both take the
   sold value, or the listed one where too few were seen sold. The player's own shop shows both. The verdict and `leafpeek price` ask neither: they take prices of rows for sale.
-- **Equipment has neither value,** since a price depends on the piece's stats. The "~" price on its page went, a mix of clean and scrolled pieces. A name of different items has no value beside a row, and both on
-  the page with a warning.
+- **Equipment has neither value,** since a price depends on the piece's stats, nor has a name that needs a hover but is an Etc item too (Hero's Gladius,
+  `prices.by_stats`). The "~" price on its page went, a mix of clean and scrolled pieces. Any other name of different items has no value beside a row, and both on the page with a warning.
 - **Known limits:** a visit that saw only an item's sold row, with another for sale further down the list, leaves that shop out of the listed value until it is seen again. A row that sells while
   another player's shop is open still counts as for sale until the next visit.
 
@@ -2284,7 +2284,8 @@ Work item `2026-12-21-market-analyzer-shows-each-shop-row-s-recorded-value-and-m
 value on the game by the same rules, with these differences:
 
 - **Both market values** (the owner, 2026-12-22) stand on a line below the recorded price: `market sold 1,190, listed 1,300`, with `?` for one that is not known. So both stay up to text size 1.32. Wherever the two
-  lines do not both fit, above that size or beside an open description, there is one line: the recorded price gives way, then "market", then the percent before one of the two values.
+  lines do not both fit, above that size or beside an open description, there is one line: the recorded price gives way, then "market", then the percent before one of the two values. The value that is
+  left alone is the one the percent compares with (`prices.against`).
 - **The percent is black,** as the web page keeps it without colour: cheap is good for a buyer and not for the seller. The panel counts no deals.
 - **The own last price is never drawn there.** The open shop is itself recorded, so that price would differ from the row only until the shop is
   written, about 10 seconds, and then vanish, or, for an item standing there at two prices, repeat the rows.
