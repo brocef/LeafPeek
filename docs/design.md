@@ -2284,7 +2284,9 @@ is kept with the shop's visit. No price or market value uses it yet.
   several alike rows nobody can say which sold, so their checks end. A list in sight whole without the row ends it too.
 - **Kept** in the table `checks` of the plugin's database, written with the visit, those that ended too. An older LeafPeek leaves the table alone.
 - **Colours:** `canopy` on the look's `unknown`, on its `warning` for `could not read`, and a sold row's own colours on a sold row. The mark is the first label
-  of its row and goes under an open description. `show_checks` turns marks and hints off; checks are made all the same.
+  of its row and goes under an open description. The row under the mouse keeps its labels, since the box begins below the mouse (asked by the owner, 2026-12-22):
+  the line naming an item's maker, which would begin the box higher and is not read, is left out of the box where the row that has the item's name shows
+  that it is not there. `show_checks` turns marks and hints off; checks are made all the same.
 - **Known limit:** a window over the hovered row, with every row well above it still read, that showed a piece of the row's name just there: its stats are tied to
   the row if the window goes within the 3 seconds.
 
