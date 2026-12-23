@@ -2,6 +2,7 @@
 // "LeafPeek's reader in a page of your own").
 import type { Connection, ConnectionState, SendAnswer, Snapshot } from "../connection/connection.js";
 import type { Share } from "../share/share.js";
+import { type Answer, OPENING } from "./keeping.js";
 import type { FromReader, Keeping, Loading, Look, Slow, ToReader } from "./messages.js";
 
 export interface ReaderState {
@@ -21,8 +22,8 @@ export interface ReaderState {
 export interface ReaderOptions {
   /** Reads the pictures and starts no plugin until `begin()`, so that the player can first see whether the game is read well. */
   checking?: boolean;
-  /** The part of the browser's storage that is this player's: a name that the site chooses, the same for the same player and another one for every other. No two readers of a browser that
-   * name the same part run at once. The second one waits, and `current().keeping` says so. */
+  /** Keeps LeafPeek's files in the browser from now on: settings, and what plugins store. This is the name of the player's part there, which the site chooses: the same for the same player, and another
+   * one for every other. No two readers of a browser that name the same part run at once. `current().keeping` says how it goes. */
   keep?: string;
 }
 
@@ -70,9 +71,11 @@ export class BrowserReader {
   private readonly views = new Told();
   private readonly asked = new Map<number, (answer: SendAnswer) => void>();
   private asks = 0;
+  private pending = false; // a `finish` waits for its answer
   private heard = 0; // when the reader last said something
   private log: string[] = [];
   private checking: boolean; // until `begin`
+  private ending: { answer: Promise<string | null>; settle: (why: string | null) => void } | null = null; // the last `finish`
   private over: ((error: string | null) => void) | null = null; // settles the `read` under way
 
   /** `address` is that of `worker.js` among the reader's files, on the page's own site. It begins to load at once. `make` is for tests. */
@@ -85,7 +88,7 @@ export class BrowserReader {
       },
     };
     this.checking = checking;
-    if (keep !== undefined) this.state = { ...this.state, keeping: { state: "opening" } };
+    if (keep !== undefined) this.state = { ...this.state, keeping: OPENING };
     this.worker = make(address);
     this.worker.onmessage = ({ data }: MessageEvent<FromReader>) => this.hear(data);
     this.worker.onerror = (event) => this.stop("failed", event.message || `${address} could not be loaded.`);
@@ -106,9 +109,9 @@ export class BrowserReader {
   /** Reads a share, also one that began while the reader still loads. Settled once the share has ended **and** nothing of it is read any more: with
    * null, or with what went wrong. The share is stopped whenever its reading is over, whatever ended it. One at a time: another one is stopped and refused. */
   async read(share: ReadShare): Promise<string | null> {
-    if (!this.runs() || this.state.sharing) {
+    if (!this.runs() || this.ending || this.state.sharing) {
       share.stop();
-      throw new Error(this.runs() ? "LeafPeek already reads a share." : NOT_RUNNING);
+      throw new Error(this.runs() && !this.ending ? "LeafPeek already reads a share." : NOT_RUNNING);
     }
     try {
       this.post({ type: "share", pictures: share.pictures, browser: share.browser }, [share.pictures]);
@@ -135,6 +138,26 @@ export class BrowserReader {
     this.post({ type: "begin" });
   }
 
+  /** The player's answer while `keeping.state` is `newer` or `damaged`: LeafPeek waits for it. "without the lost files" keeps the others and forgets those; "keep nothing" leaves everything as it is,
+   * and nothing new is kept. To look once more, end this reader and make another. */
+  goOn(answer: Answer): void {
+    this.post({ type: "go_on", answer });
+  }
+
+  /** Ends the share and LeafPeek, whose plugins save, then makes a last save, and ends the reader. Settled with null once everything is safe, else with the reason why not: the reader is then still
+   * there with what is not saved, and `finish()` tries once more. It has no limit of time. A page that will not wait calls `end()`. */
+  finish(): Promise<string | null> {
+    if (!this.runs()) return Promise.resolve(NOT_RUNNING);
+    if (!this.ending || !this.pending) {
+      this.pending = true;
+      let settle!: (why: string | null) => void;
+      const answer = new Promise<string | null>((done) => (settle = done));
+      this.ending = { answer, settle };
+      this.post({ type: "finish" });
+    }
+    return this.ending.answer;
+  }
+
   /** The log: the last 2,000 lines that the reader wrote into the browser's console, each cut at 2,000 characters. Also after its end. They can hold values read from the game. */
   lines(): string[] {
     return [...this.log];
@@ -146,7 +169,7 @@ export class BrowserReader {
     return this.state.stage === "ready" && this.state.sharing ? performance.now() - this.heard : 0;
   }
 
-  /** Ends the reader at once, with all it holds. A share that it reads is stopped. */
+  /** Ends the reader at once. What it had not saved is gone. A share that it reads is stopped. */
   end(): void {
     this.stop("ended", null);
   }
@@ -156,7 +179,7 @@ export class BrowserReader {
   }
 
   private send(message: unknown): Promise<SendAnswer> {
-    if (this.state.stage !== "ready") return Promise.resolve({ taken: false, reason: this.runs() ? STILL_LOADING : NOT_RUNNING });
+    if (this.state.stage !== "ready" || this.ending) return Promise.resolve({ taken: false, reason: this.runs() && !this.ending ? STILL_LOADING : NOT_RUNNING });
     const ask = (this.asks += 1);
     return new Promise((settle) => {
       this.post({ type: "send", ask, message }); // throws for what cannot be sent, which no answer can follow
@@ -197,8 +220,15 @@ export class BrowserReader {
         this.log = [...this.log, ...message.text.split("\n").map((line) => line.slice(0, LONGEST_LINE))].slice(-MOST_LINES);
         break;
       case "ended":
-        this.finish(message.error);
+        this.shareOver(message.error);
         break;
+      case "finished": {
+        const { settle } = this.ending!;
+        this.pending = false;
+        if (message.why === null) this.stop("ended", null);
+        settle(message.why);
+        break;
+      }
       case "failed":
         this.stop("failed", message.why);
     }
@@ -211,11 +241,13 @@ export class BrowserReader {
     this.set({ stage, why });
     for (const settle of this.asked.values()) settle({ taken: false, reason: NOT_RUNNING });
     this.asked.clear();
-    this.finish(why);
+    if (this.pending) this.ending!.settle(why ?? NOT_RUNNING);
+    this.pending = false;
+    this.shareOver(why);
     this.show();
   }
 
-  private finish(error: string | null): void {
+  private shareOver(error: string | null): void {
     this.over?.(error);
     this.over = null;
     this.set({ sharing: false });

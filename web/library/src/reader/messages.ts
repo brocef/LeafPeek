@@ -41,9 +41,13 @@ export interface Keeping {
 }
 
 export type ToReader =
-  /** With `checking`, no plugin starts before `begin`. With `keep`, no two readers of a browser that name the same part run at once. */
+  /** With `checking`, no plugin starts before `begin`. With `keep`, LeafPeek's files are kept in that part of the browser's storage, and no two readers of a browser that name the same part run at once. */
   | { type: "load"; checking: boolean; keep?: string }
   | { type: "begin" }
+  /** The player's answer, while `keeping` is `newer` or `damaged`. */
+  | { type: "go_on"; answer: "without the lost files" | "keep nothing" }
+  /** LeafPeek ends: each plugin saves, and then the reader does. */
+  | { type: "finish" }
   | { type: "share"; pictures: ReadableStream<VideoFrame>; browser: string }
   | { type: "send"; ask: number; message: unknown }
   | { type: "hidden"; hidden: boolean };
@@ -52,6 +56,8 @@ export type FromReader =
   | { type: "loading"; part: Loading }
   | ({ type: "keeping" } & Keeping)
   | { type: "ready" }
+  /** The answer to `finish`: null when all is saved and the lock is free, else why it could not be saved. LeafPeek has ended either way, and `finish` tries the saving once more. */
+  | { type: "finished"; why: string | null }
   /** The view as JSON text, only when it changed. */
   | { type: "view"; view: string }
   /** `reason` is null when the host took the message. */

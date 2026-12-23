@@ -133,7 +133,8 @@ describe("loading", () => {
   });
 
   it.each([2, undefined as unknown as number])("never touches what a newer LeafPeek keeps, by its format %s", async (format) => {
-    store.fill({ a: "one" }, format);
+    store.fill({ a: "one" });
+    store.held!.format = format;
     const loading = keeping.load();
     await settled();
     expect(state().state).toBe("newer");

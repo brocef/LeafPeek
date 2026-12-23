@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 import time
+from contextlib import closing
 
 import cv2
 import numpy as np
@@ -193,3 +195,20 @@ def test_a_refused_picture_is_not_followed_by_the_one_before_it(reader, monkeypa
     monkeypatch.undo()
     reader.again()
     assert reader.host.engine.state.picture_time == seen
+
+
+def test_no_plugin_leaves_a_transaction_open_between_two_steps(reader, tmp_path):
+    """A browser keeps the files as they are between two steps. SQLite's journal is there only while a transaction is open, over a visit to a shop and a whole session here."""
+    folder = tmp_path / "page"
+    click = '{{"type": "click", "plugin": "progression_tracker", "id": "{}"}}'.format
+    without = SENDERS["mac"](scene(("status_bar", "gain_messages", "minimap"), exp="245,113[75.60%]").repeat(2, 0).repeat(2, 1))
+    seen = lambda pixels: given(reader, pixels)  # noqa: E731
+    steps = [lambda: seen(shared()), lambda: seen(shared()), lambda: reader.send(click("Start session")), reader.handle, lambda: seen(shared(exp="245,013[75.56%]")), reader.again,
+             *[lambda: seen(without)] * 4, lambda: reader.send(click("End")), reader.handle, reader.step, reader.close]
+    for step in steps:
+        step()
+        left = [path.name for path in folder.rglob("*") if path.name.endswith(("-journal", "-wal", "-shm"))]
+        assert left == []
+    with closing(sqlite3.connect(folder / "plugin-data/market_analyzer/scans.sqlite3")) as visits:
+        assert visits.execute("select finished from visits").fetchall() == [(1,)]
+    assert any((folder / "plugin-data/progression_tracker").iterdir())
