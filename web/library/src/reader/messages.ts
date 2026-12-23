@@ -22,9 +22,22 @@ export interface Look {
   problem: string | null;
 }
 
-/** How it stands with the part of the browser's storage that a reader was given: it waits for it, another reader has it and this one waits on, or it holds it. */
+/** How it stands with what the reader keeps in the browser. */
 export interface Keeping {
-  state: "opening" | "elsewhere" | "on";
+  /** `opening`: it waits for the lock, or loads. `elsewhere`: another reader has the part, and this one waits on. `newer`: what is there is from a newer LeafPeek, and `damaged`: files
+   * could not be read; both wait for `goOn`, and nothing is changed until then. `on`: all is well. `failing`: the last save failed, and is tried again. `full`: it is too much. `off`: nothing is kept. */
+  state: "opening" | "elsewhere" | "newer" | "damaged" | "on" | "failing" | "full" | "off";
+  /** In words, in `failing`, `full` and `off`. */
+  why: string | null;
+  /** The files that could not be read, in `damaged`. */
+  lost: string[];
+  /** Nothing was there. */
+  empty: boolean;
+  /** How much there is to keep. In `damaged`, how many files there were. */
+  files: number;
+  bytes: number;
+  /** When the newest save was made, in milliseconds since 1970: everything up to then is safe. Null before the first. */
+  savedAt: number | null;
 }
 
 export type ToReader =

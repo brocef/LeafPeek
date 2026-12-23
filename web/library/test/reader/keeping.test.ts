@@ -1,0 +1,295 @@
+// @vitest-environment node
+// What of LeafPeek's folder is kept, and when (src/reader/keeping.ts), with a made-up folder, store and clock. tests/test_store_in_browser.py has the real store.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { type Folder, Keeping, MOST_KEPT } from "../../src/reader/keeping.js";
+import type { Keeping as Told } from "../../src/reader/messages.js";
+import type { List, Store } from "../../src/reader/store.js";
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+const text = (data: Uint8Array | undefined) => data && new TextDecoder().decode(data);
+
+/** Milliseconds, for the clock and the date alike. */
+let now: number;
+
+class MadeUpFolder implements Folder {
+  readonly files = new Map<string, { data: Uint8Array; changed: number }>();
+  walk = () => [...this.files].map(([path, { data, changed }]) => ({ path, size: data.length, changed }));
+  read = vi.fn((path: string) => this.files.get(path)!.data.slice());
+  write = vi.fn((path: string, data: Uint8Array) => void this.files.set(path, { data, changed: now }));
+  put(path: string, what: string): void { this.write(path, bytes(what)); }
+  all = () => Object.fromEntries([...this.files].map(([path, { data }]) => [path, text(data)]));
+}
+
+class MadeUpStore implements Store {
+  held: List | null = null;
+  files = new Map<string, Uint8Array>();
+  gone = false;
+  refuses: Error | null = null;
+  /** Which files cannot be read. */
+  unreadable = new Set<string>();
+  /** Saves wait for `settle` when this is set. */
+  waits = false;
+  settle: () => void = () => undefined;
+  list = async () => this.held;
+  paths = async () => [...this.files.keys()];
+  read = async (path: string) => { if (this.unreadable.has(path)) throw new Error("NotReadableError"); return this.files.get(path); };
+  save = vi.fn(async (changed: ReadonlyMap<string, Uint8Array>, gone: readonly string[], list: List) => {
+    if (this.waits) await new Promise<void>((done) => (this.settle = done));
+    if (this.refuses) throw this.refuses;
+    for (const [path, data] of changed) this.files.set(path, data);
+    for (const path of gone) this.files.delete(path);
+    this.held = list;
+  });
+  lost = () => this.gone;
+  close = vi.fn();
+  /** As an earlier visit left it. */
+  fill(files: Record<string, string>, format = 1): void {
+    this.files = new Map(Object.entries(files).map(([path, what]) => [path, bytes(what)]));
+    this.held = { format, savedAt: 5, files: new Map([...this.files].map(([path, data]) => [path, data.length])) };
+  }
+  all = () => Object.fromEntries([...this.files].map(([path, data]) => [path, text(data)]));
+}
+
+let folder: MadeUpFolder, store: MadeUpStore, told: Told[], keeping: Keeping;
+const state = () => told.at(-1)!;
+const settled = async () => { for (let turn = 0; turn < 20; turn++) await Promise.resolve(); };
+/** A step of LeafPeek so many milliseconds later. */
+async function step(later = 0): Promise<void> {
+  now += later;
+  keeping.look();
+  await settled();
+}
+const make = (open: () => Promise<Store> = async () => store) => new Keeping(open, folder, 1, (one) => told.push(one), () => now, () => now);
+
+beforeEach(() => {
+  [now, folder, store, told] = [1_000_000, new MadeUpFolder(), new MadeUpStore(), []];
+  keeping = make();
+});
+
+describe("loading", () => {
+  it("begins empty in a new browser, and says so", async () => {
+    await keeping.load();
+    expect(state()).toEqual({ state: "on", why: null, lost: [], empty: true, files: 0, bytes: 0, savedAt: null });
+    await step(5000);
+    expect(store.save).not.toHaveBeenCalled(); // nothing to keep, nothing to save
+  });
+
+  it("puts everything back, and saves nothing of it again", async () => {
+    store.fill({ "settings/core.yaml": "font: auto", "plugin-data/a/b.sqlite3": "rows" });
+    await keeping.load();
+    expect(folder.all()).toEqual(store.all());
+    expect(state()).toMatchObject({ state: "on", empty: false, files: 2, bytes: 14, savedAt: 5 });
+    now += 1;
+    keeping = make(); // the same, where the folder's clock has moved on before the first look
+    folder.write.mockImplementation((path, data) => void folder.files.set(path, { data, changed: now - 1 }));
+    await keeping.load();
+    await step(5000);
+    expect(store.save).not.toHaveBeenCalled();
+  });
+
+  it.each([["is gone", () => void store.files.delete("b")], ["is cut short", () => void store.files.set("b", bytes("tw"))], ["cannot be read", () => void store.unreadable.add("b")]])(
+    "changes nothing when a file %s, until the player answers", async (_, harm) => {
+      store.fill({ a: "one", b: "two", c: "three" });
+      harm();
+      const before = store.all(), done = vi.fn();
+      const loading = keeping.load().then(done);
+      await settled();
+      expect(state()).toMatchObject({ state: "damaged", lost: ["b"], files: 3 });
+      await step(60_000);
+      expect([done.mock.calls.length, folder.all(), store.save.mock.calls.length, store.all()]).toEqual([0, {}, 0, before]);
+      keeping.goOn("without the lost files");
+      await loading;
+      expect(state()).toMatchObject({ state: "on", lost: [], empty: false });
+      expect(folder.all()).toEqual({ a: "one", c: "three" });
+      await step(1);
+      expect(store.all()).toEqual({ a: "one", c: "three" });
+      expect([...store.held!.files.keys()]).toEqual(["a", "c"]); // else it would be damaged again the next time
+    });
+
+  it.each([["none", null], ["one that is none", { format: 1, savedAt: 5, files: "?" } as unknown as List]])("files with %s as their list are damaged, and never an empty beginning", async (_, list) => {
+    store.fill({ a: "one", b: "two" });
+    store.held = list;
+    const loading = keeping.load();
+    await settled();
+    expect(state()).toMatchObject({ state: "damaged", lost: ["a", "b"], files: 2 });
+    keeping.goOn("without the lost files");
+    await loading;
+    expect([folder.all(), state().empty]).toEqual([{}, false]);
+    await step(1);
+    expect([store.all(), store.held!.files.size]).toEqual([{}, 0]);
+  });
+
+  it("keeps nothing from then on when the player chose so, and leaves the store as it is", async () => {
+    store.fill({ a: "one", b: "two" });
+    store.unreadable.add("b");
+    const loading = keeping.load();
+    await settled();
+    keeping.goOn("keep nothing");
+    await loading;
+    folder.put("a", "new");
+    await step(60_000);
+    expect(await keeping.last()).toBeNull();
+    expect([state().state, store.save.mock.calls.length, store.all()]).toEqual(["off", 0, { a: "one", b: "two" }]);
+  });
+
+  it.each([2, undefined as unknown as number])("never touches what a newer LeafPeek keeps, by its format %s", async (format) => {
+    store.fill({ a: "one" }, format);
+    const loading = keeping.load();
+    await settled();
+    expect(state().state).toBe("newer");
+    keeping.goOn("keep nothing");
+    await loading;
+    folder.put("a", "new");
+    await step(60_000);
+    await keeping.last();
+    expect([state().state, folder.files.size, store.save.mock.calls.length, store.held!.format]).toEqual(["off", 1, 0, format]);
+  });
+
+  it("goes on without a store that does not open, and says why", async () => {
+    keeping = make(() => Promise.reject(new DOMException("The user denied permission", "SecurityError")));
+    await keeping.load();
+    expect(state()).toMatchObject({ state: "off", why: "The user denied permission" });
+    folder.put("a", "one");
+    await step(60_000);
+    expect(await keeping.last()).toBeNull();
+  });
+
+  it("keeps nothing when the folder takes only a part of it: that part must not replace the whole", async () => {
+    store.fill({ a: "one", b: "two" });
+    folder.write.mockImplementationOnce((path, data) => void folder.files.set(path, { data, changed: now })).mockImplementationOnce(() => { throw new Error("no memory"); });
+    await keeping.load();
+    await step(60_000);
+    expect([state().state, state().why, store.all()]).toEqual(["off", "no memory", { a: "one", b: "two" }]);
+  });
+});
+
+describe("saving", () => {
+  beforeEach(async () => { await keeping.load(); });
+
+  it("saves what changed, takes away what is gone, and lists everything", async () => {
+    folder.put("a", "one");
+    folder.put("b", "two");
+    await step(1);
+    folder.put("b", "TWO");
+    folder.files.delete("a");
+    folder.put("c", "three");
+    await step(1000);
+    expect([...store.save.mock.lastCall![0].keys()]).toEqual(["b", "c"]);
+    expect([store.all(), state().savedAt]).toEqual([{ b: "TWO", c: "three" }, now]);
+    expect(store.held).toEqual({ format: 1, savedAt: now, files: new Map([["b", 3], ["c", 5]]) });
+  });
+
+  it("never the logs", async () => {
+    folder.put("logs/core.log", "Somebody");
+    await step(1000);
+    expect(store.save).not.toHaveBeenCalled();
+    folder.put("a", "one");
+    await step(1000);
+    expect([store.all(), [...store.held!.files.keys()], state().files]).toEqual([{ a: "one" }, ["a"], 1]);
+  });
+
+  it("at most once a second, and with a pause of ten times what the last one took", async () => {
+    folder.put("a", "1");
+    await step(1);
+    folder.put("a", "2");
+    await step(500);
+    expect(store.all()).toEqual({ a: "1" });
+    store.waits = true;
+    await step(500);
+    folder.put("a", "3");
+    await step(300); // one is under way
+    expect(store.save).toHaveBeenCalledTimes(2);
+    store.waits = false;
+    store.settle();
+    await settled();
+    expect(store.all()).toEqual({ a: "2" }); // the copy was taken when it began
+    await step(2600); // 2.9 seconds after its beginning
+    expect(store.save).toHaveBeenCalledTimes(2);
+    await step(100);
+    expect(store.all()).toEqual({ a: "3" });
+  });
+
+  it("a file that changes once more in the very millisecond of the look, and keeps its size, is not missed", async () => {
+    folder.put("a", "1");
+    await step(0);
+    folder.put("a", "2");
+    await step(1000);
+    expect(store.all()).toEqual({ a: "2" });
+  });
+
+  it("a save that failed is said, tried again after 10 seconds with all that changed, and then forgotten", async () => {
+    folder.put("a", "one");
+    store.refuses = new DOMException("Failed to write blobs", "DataError");
+    await step(1);
+    expect(state()).toMatchObject({ state: "failing", why: "Failed to write blobs", savedAt: null });
+    folder.put("b", "two");
+    store.refuses = null;
+    await step(9999);
+    expect(store.save).toHaveBeenCalledOnce();
+    await step(1);
+    expect([store.all(), state().state, state().why]).toEqual([{ a: "one", b: "two" }, "on", null]);
+  });
+
+  it("a folder that cannot be read is a save that failed", async () => {
+    folder.put("a", "one");
+    folder.read.mockImplementationOnce(() => { throw new Error("ENOENT"); });
+    await step(1);
+    expect(state()).toMatchObject({ state: "failing", why: "ENOENT" });
+    await step(10_000);
+    expect(store.all()).toEqual({ a: "one" });
+  });
+
+  it.each([["bytes", (n: number) => folder.files.set("big", { data: { length: MOST_KEPT.bytes + n } as Uint8Array, changed: now })],
+    ["files", (n: number) => { for (let one = 0; one < MOST_KEPT.files + n; one++) folder.put(`f${one}`, ""); }]] as const)("too many %s: nothing more is saved until it is less", async (what, fill) => {
+    folder.put("a", "one");
+    await step(1);
+    fill(1);
+    await step(1000);
+    expect(state().state).toBe("full");
+    expect(state()[what]).toBeGreaterThan(MOST_KEPT[what]);
+    expect(store.all()).toEqual({ a: "one" });
+    expect(await keeping.last()).toMatch(/as much as LeafPeek keeps/);
+    for (const path of [...folder.files.keys()]) if (path !== "a") folder.files.delete(path);
+    folder.put("a", "two");
+    await step(1000);
+    expect([state().state, store.all()]).toEqual(["on", { a: "two" }]);
+  });
+
+  it("writes nothing back when the browser has taken the store away, as when the player clears the site's data", async () => {
+    folder.put("a", "one");
+    await step(1);
+    [store.gone, store.refuses] = [true, new Error("The database connection is closing.")];
+    folder.put("a", "two");
+    await step(1000);
+    expect(state()).toMatchObject({ state: "off", why: "the browser has deleted what was kept, or lost it" });
+    await step(60_000);
+    expect(await keeping.last()).toBeNull();
+    expect(store.save).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the last save", () => {
+  beforeEach(async () => { await keeping.load(); });
+
+  it("is made whether it is due or not, after the one under way", async () => {
+    folder.put("a", "1");
+    store.waits = true;
+    keeping.look();
+    now += 1;
+    folder.put("a", "2");
+    const last = keeping.last();
+    store.waits = false;
+    store.settle();
+    expect(await last).toBeNull();
+    expect(store.all()).toEqual({ a: "2" });
+  });
+
+  it("says why it could not be made, and can be asked again at once", async () => {
+    folder.put("a", "1");
+    store.refuses = new Error("the disk is full");
+    expect(await keeping.last()).toBe("the disk is full");
+    store.refuses = null;
+    expect(await keeping.last()).toBeNull();
+    expect(store.all()).toEqual({ a: "1" });
+  });
+});
