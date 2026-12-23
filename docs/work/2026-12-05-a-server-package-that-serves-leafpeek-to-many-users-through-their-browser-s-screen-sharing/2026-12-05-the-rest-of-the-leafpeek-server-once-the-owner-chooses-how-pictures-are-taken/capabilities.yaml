@@ -3,6 +3,7 @@
 # Kept pictures are no longer planned (the spec's question 1).
 # own-plugins is written by a child that comes after the site has opened to the public. kept-between-visits also says that settings follow
 # the account, if the owner says yes to the spec's question 2.
+# share-screen also says that a picture can be saved to the player's own disk, if the owner says yes to question 1.
 new:
   - leafpeek.capabilities/official-web-app/sign-in
   - leafpeek.capabilities/official-web-app/profile

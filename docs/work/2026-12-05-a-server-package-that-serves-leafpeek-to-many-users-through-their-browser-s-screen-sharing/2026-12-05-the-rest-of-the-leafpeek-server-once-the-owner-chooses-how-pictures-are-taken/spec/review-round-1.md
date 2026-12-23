@@ -1,7 +1,8 @@
 # Review round 1 of the spec, 2026-12-22
 
 Reviewed: the spec of commit aa7df362, by a reviewing agent (R1 to R20), Codex (C, by question) and the local model (B). The first two said NOT DONE. The orchestrator checked and decided each finding;
-the spec was then corrected. Numbers of sections, criteria and children are those of the corrected spec.
+the spec was then corrected. Numbers of sections, criteria and children are those of the spec after this round
+(commit 6066c7ab); the second round split child 6, so each later child is now one higher.
 
 ## Accepted
 
