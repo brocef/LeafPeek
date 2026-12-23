@@ -241,6 +241,25 @@ describe("a page that comes back after hours in which it stood still", () => {
     expect(cover.mock.calls).toEqual([[true]]);
   });
 
+  it("stays covered while the network comes back, and is shown once the news name its account", async () => {
+    answer = async () => { throw new TypeError("Failed to fetch"); };
+    turn("visible");
+    await pass(2);
+    expect(cover.mock.calls).toEqual([[true]]);
+    answer = async () => says(ANN);
+    await pass(1); // its third question
+    expect(cover.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("is shown without a network too, once 10 seconds have passed", async () => {
+    answer = async () => { throw new TypeError("Failed to fetch"); };
+    turn("visible");
+    await pass(9);
+    expect(cover.mock.calls).toEqual([[true]]);
+    await pass(6); // questions after 1, 3, 7 and 15 seconds
+    expect(cover.mock.calls).toEqual([[true], [false]]);
+  });
+
   it("is shown after 10 seconds when nobody can say, and is not covered at each later return while the server is away", async () => {
     answer = never;
     turn("visible");
@@ -268,12 +287,12 @@ it.each([["answered", async () => says(ANN)], ["given up", async () => { throw n
   expect(cover.mock.calls[0]).toEqual([true]);
 });
 
-it("a page that comes back within 5 minutes is not covered", async () => {
+it.each([[4, false], [5.5, false], [9.9, false], [10.1, true]])("a page that asked nothing for %d minutes is covered at its return: %s", async (minutes, is) => {
   turn("hidden");
-  sleep(4 * MINUTE);
+  sleep(minutes * MINUTE);
   turn("visible");
   await settled();
-  expect(cover).not.toHaveBeenCalledWith(true);
+  expect(cover.mock.calls.some(([covered]) => covered)).toBe(is);
 });
 
 it("asks nothing more, and hears nothing, once the page is gone, also when an answer is still to come", async () => {

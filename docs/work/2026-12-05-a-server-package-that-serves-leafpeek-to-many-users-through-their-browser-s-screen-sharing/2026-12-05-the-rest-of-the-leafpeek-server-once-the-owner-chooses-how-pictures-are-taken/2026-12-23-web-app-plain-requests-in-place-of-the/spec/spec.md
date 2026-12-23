@@ -62,7 +62,8 @@ All paths below are in `official-web-app/`.
 
 - **One question at a time.** A new one takes the place of one that is under way, whose answer may be from before the computer slept. A question without an answer is given up after 10 seconds.
 - **When the news names another account or nobody,** the page goes to `/sign-in`, which leads on to `/` when somebody is signed in. This is as today.
-- **A page that comes back after more than 5 minutes without a question** (a tab that the browser froze, a computer that slept) is covered: it shows nothing until its question has ended. With good news, or with no answer, it is shown again.
+- **A page that comes back after more than 10 minutes without a question** (a tab that the browser froze, a computer that slept) is covered: it shows nothing until good news come, or until nobody could say for 10 seconds.
+  After 5 minutes would be too soon: a hidden page that is well can take 6 between two questions.
 - A hidden page asks every 5 minutes too. Browsers slow its clock to one look a minute, so it can be 6.
 
 ### Tabs of one browser

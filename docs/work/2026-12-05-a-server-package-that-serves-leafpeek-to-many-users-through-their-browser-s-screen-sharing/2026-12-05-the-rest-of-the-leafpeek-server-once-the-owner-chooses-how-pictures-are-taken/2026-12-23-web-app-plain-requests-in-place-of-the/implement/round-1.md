@@ -56,3 +56,10 @@ Nothing is kept in memory from one request to the next but the connections to th
 
 - The item `2026-12-22-web-app-a-late-answer-cannot-change` is now about the sign-out alone.
 - The QA plan stands at the end of the spec, for the item's comments.
+
+## After the review
+
+A code reviewer read 0463beac: no defect in signing out, in the tabs, in the clock, or in the one program. Two mends in `follow-news.ts`, made by the orchestrating session, each with tests seen failing without it:
+
+- **A page that was well could be covered at the player's return,** since the limit was 5 minutes and a hidden page can take 6 between two questions. It is 10 now.
+- **After a sleep the page was shown at the first failed question,** though the network only came back. Now it stays covered for up to 10 seconds, or until the next question after them has failed.
