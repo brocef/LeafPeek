@@ -154,6 +154,16 @@ def traded(store, seller, name, each, when):
     store.write(visit, True, [Sale(name, None, "Etc", each, 1)], {})
 
 
+CHOICES = [(shown, against) for shown in ("sold or listed", "sold") for against in ("sold or listed", "listed")]
+
+
+def choose(monkeypatch, shown, against):
+    """Makes the two choices between the market values that the owner can still answer otherwise (`prices.shown`, `prices.against`)."""
+    ways = {"sold or listed": lambda sold, listed: sold or listed, "sold": lambda sold, listed: sold, "listed": lambda sold, listed: listed}
+    monkeypatch.setattr(prices, "shown", ways[shown])
+    monkeypatch.setattr(prices, "against", ways[against])
+
+
 def sold(store, seller, name, each, when):
     from leafpeek.plugins.market_analyzer.visits import Sale, Visit
     from collections import Counter

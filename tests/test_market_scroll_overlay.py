@@ -5,6 +5,7 @@ cases a and b)."""
 from __future__ import annotations
 
 import json
+from collections import Counter
 from dataclasses import asdict, replace
 
 import pytest
@@ -14,7 +15,9 @@ from leafpeek.plugin import Area, Row, State, Text, Value
 from leafpeek.plugins.market_analyzer import prices
 from leafpeek.plugins.market_analyzer.main import BAD_FULL, BLACK, LETTER, LINE, LINE_GREY, Analyzer, _boxes
 from leafpeek.plugins.market_analyzer.store import Store
-from test_market_analyzer import AGAIN, Messages, listed, row, shop
+from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
+from leafpeek.plugins.market_analyzer.visits import Visit
+from test_market_analyzer import AGAIN, CHOICES, Messages, choose, listed, row, shop, sold
 
 NOW = 1_000_000.0
 SELLER = "Seller X"
@@ -130,6 +133,36 @@ def test_an_unpriced_chaos_scroll_is_said_on_the_panel_and_the_clean_price_is_th
     _, drawn = Hover().twice(avenger_rows(), described(), place)
     assert verdict_lines(drawn, place)[0].text == "Cost to make: 2.16M (clean 12k)"  # 11k, 12k, 13k, 500k and 2M: 12k
     assert any(line.endswith("(Chaos scrolls not counted: no price seen)") for line in panel(drawn))
+
+
+LESSER = "Overall Armor DEX Scroll: Lesser"
+
+
+def _bought(store, name=LESSER, each=5):
+    """What buyers paid for a scroll: 10 sales noticed in one shop, and a sold row in each of three others."""
+    for n in range(10):
+        sold(store, "Shop S", name, each, NOW - 90 + n)
+    for seller in ("Shop T", "Shop U", "Shop V"):
+        store.write(Visit(seller, "t", None, None, None, NOW - 80, NOW - 80, Counter({ShopRow(name, None, "Use", each, 1, 0, True): 1})), True, [], {})
+    return store
+
+
+@pytest.mark.parametrize("shown, against", CHOICES)
+def test_what_buyers_paid_for_a_scroll_does_not_change_the_cost_to_make(monkeypatch, shown, against):
+    """One buys from the rows for sale, whichever value a shop's rows show or are compared with (the two market values' item, criterion 9)."""
+    choose(monkeypatch, shown, against)
+    place, store = box_area(1, 30), _bought(store_with())
+    _, drawn = Hover(store).twice(avenger_rows(), described(), place)
+    assert prices.values(store, LESSER, NOW).sold.price == 5
+    assert [t.text for t in verdict_lines(drawn, place)] == ["Cost to make: 2.16M (clean 12k)", "Asking 4.00M: 85% more than making", "one: a bad deal"]
+
+
+@pytest.mark.parametrize("shown, against", CHOICES)
+def test_a_scroll_seen_sold_and_never_for_sale_has_no_price(monkeypatch, shown, against):
+    choose(monkeypatch, shown, against)
+    place, store = box_area(1, 30), _bought(store_with({k: p for k, p in REQUEST.items() if k != LESSER}))
+    _, drawn = Hover(store).twice(avenger_rows(), described(), place)
+    assert f"Blue Avenger (+6): no price seen yet for {LESSER}." in panel(drawn)
 
 
 def _nothing(drawn, place):
@@ -392,15 +425,15 @@ def test_a_point_on_an_unread_row_gives_none():
 def test_a_kept_price_is_worked_out_again_after_a_minute_with_no_write():
     hover = Hover()
     analyzer = hover.analyzer
-    first = analyzer.usual("Overall Armor DEX Scroll: Lesser", SELLER)
-    assert first.price == 65_000
+    first = analyzer.values("Overall Armor DEX Scroll: Lesser", SELLER)
+    assert first.listed.price == 65_000
     for seller in ("Shop D", "Shop E", "Shop F", "Shop G"):  # written past the store's count of writes
         analyzer.store._db.execute("insert into visits (seller, started, seen, finished) values (?, ?, ?, 1)", (seller, NOW - 50, NOW - 50))
         analyzer.store._db.execute("insert into listings values (last_insert_rowid(), 'Overall Armor DEX Scroll: Lesser', null, 'Use', 1000, 1, 1, 0, 1, null)")
     hover.now += 59
-    assert analyzer.usual("Overall Armor DEX Scroll: Lesser", SELLER) == first
+    assert analyzer.values("Overall Armor DEX Scroll: Lesser", SELLER) == first
     hover.now += 2
-    assert analyzer.usual("Overall Armor DEX Scroll: Lesser", SELLER).price != first.price
+    assert analyzer.values("Overall Armor DEX Scroll: Lesser", SELLER).listed.price != first.listed.price
 
 
 def test_a_clock_stepping_back_does_not_keep_a_price_longer(monkeypatch):
@@ -409,13 +442,13 @@ def test_a_clock_stepping_back_does_not_keep_a_price_longer(monkeypatch):
     hover = Hover()
     analyzer = hover.analyzer
     worked = []
-    real = prices.usual
-    monkeypatch.setattr(prices, "usual", lambda *args, **kwargs: worked.append(args[1]) or real(*args, **kwargs))
-    analyzer.usual("Overall Armor DEX Scroll: Lesser", SELLER)
-    analyzer.usual("Overall Armor DEX Scroll: Lesser", SELLER)
+    real = prices.values
+    monkeypatch.setattr(prices, "values", lambda *args, **kwargs: worked.append(args[1]) or real(*args, **kwargs))
+    analyzer.values("Overall Armor DEX Scroll: Lesser", SELLER)
+    analyzer.values("Overall Armor DEX Scroll: Lesser", SELLER)
     assert len(worked) == 1
     hover.now -= 3600
-    analyzer.usual("Overall Armor DEX Scroll: Lesser", SELLER)
+    analyzer.values("Overall Armor DEX Scroll: Lesser", SELLER)
     assert len(worked) == 2
 
 

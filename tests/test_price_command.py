@@ -12,8 +12,8 @@ import pytest
 
 from leafpeek import cli
 from leafpeek.plugins.market_analyzer.store import Store
-from leafpeek.plugins.market_analyzer.visits import Row, Visit
-from test_market_analyzer import folder_state, hot_journal
+from leafpeek.plugins.market_analyzer.visits import Row, Sale, Visit
+from test_market_analyzer import CHOICES, choose, folder_state, hot_journal
 
 PRICES = {"Overall Armor LUK Scroll: Greater": 49_000, "Overall Armor LUK Scroll: Intermediate": 675_700, "Overall Armor LUK Scroll: Lesser": 70_000,
           "Overall Armor DEX Scroll: Greater": 27_000, "Overall Armor DEX Scroll: Intermediate": 420_000, "Overall Armor DEX Scroll: Lesser": 65_000,
@@ -65,6 +65,37 @@ def test_a_missing_scroll_price_is_listed_and_no_cost_given(tmp_path, capsys):
     code, out = run(capsys, *ASK, "--data", str(tmp_path))
     assert code == 1 and "No price seen yet for:\n  Overall Armor DEX Scroll: Lesser\n" in out and "Cost to make" not in out
     assert folder_state(path.parent) == before
+
+
+LESSER = "Overall Armor DEX Scroll: Lesser"
+
+
+def _bought(path, each=5):
+    """What buyers paid for a scroll: 10 sales noticed in one shop, and a sold row in each of three others."""
+    store, now = Store(path), time.time()
+    for n in range(10):
+        store.write(Visit("Shop S", "t", None, None, None, now - 50 + n, now - 50 + n, Counter()), True, [Sale(LESSER, None, "Use", each, 1)], {})
+    for seller in ("Shop T", "Shop U", "Shop V"):
+        store.write(Visit(seller, "t", None, None, None, now - 40, now - 40, Counter({Row(LESSER, None, "Use", each, 1, 0, True): 1})), True, [], {})
+    store.close()
+
+
+@pytest.mark.parametrize("shown, against", CHOICES)
+def test_what_buyers_paid_for_a_scroll_changes_nothing(tmp_path, capsys, monkeypatch, shown, against):
+    """One buys from the rows for sale (the two market values' item, criterion 9)."""
+    choose(monkeypatch, shown, against)
+    path = _store(tmp_path)
+    before = run(capsys, *ASK, "--data", str(tmp_path))
+    _bought(path)
+    assert run(capsys, *ASK, "--data", str(tmp_path)) == before and "2.16M (2,162,633)" in before[1]
+
+
+@pytest.mark.parametrize("shown, against", CHOICES)
+def test_a_scroll_seen_sold_and_never_for_sale_has_no_price(tmp_path, capsys, monkeypatch, shown, against):
+    choose(monkeypatch, shown, against)
+    _bought(_store(tmp_path, {k: p for k, p in PRICES.items() if k != LESSER}))
+    code, out = run(capsys, *ASK, "--data", str(tmp_path))
+    assert code == 1 and f"No price seen yet for:\n  {LESSER}\n" in out and "Cost to make" not in out
 
 
 def test_a_target_only_an_unpriced_chaos_scroll_reaches_asks_for_its_price(tmp_path, capsys):

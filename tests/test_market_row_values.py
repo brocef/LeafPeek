@@ -446,10 +446,10 @@ def test_the_page_says_that_the_seller_is_not_read():
 
 def test_a_market_value_is_worked_out_once_for_a_shop_that_stays_open(monkeypatch):
     """Criterion 18, on the page and on the game together."""
-    asked, real = [], prices.usual
+    asked, real = [], prices.values
     game = game_with()
-    game.page()  # the list of items asks for its own usual prices, without leaving a shop out
-    monkeypatch.setattr(prices, "usual", lambda store, name, *given, **named: asked.append((name, named.get("leave_out"))) or real(store, name, *given, **named))
+    game.page()
+    monkeypatch.setattr(prices, "values", lambda store, name, *given, **named: asked.append((name, named.get("leave_out"))) or real(store, name, *given, **named))
     for _ in range(100):
         page(game, shop_of(row("Opal", 880), row("Garnet", 5), row("Opal", 990)))
     assert sorted(name for name, left_out in asked if left_out == "Seller D") == ["Garnet", "Opal"]

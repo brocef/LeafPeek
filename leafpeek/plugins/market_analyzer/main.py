@@ -209,7 +209,7 @@ class Analyzer:
         self._lost: list[Visit] = []  # visits dropped for an error of their own, and not written since
         self._taken: float | None = None  # when the shop last taken in was read, which is its picture's own time
         # the prices worked out, and the verdicts built on them, kept until the store's next write and for `KEPT` seconds at
-        # most: (the store's write count, when they began to be kept, the usual prices, the clean prices, the verdicts, the last own prices)
+        # most: (the store's write count, when they began to be kept, the market values, the clean prices, the verdicts, the last own prices)
         self._kept: tuple[int, float, dict, dict, dict, dict] = (-1, 0.0, {}, {}, {}, {})
         # the description and the row it was paired with in the last drawing, and when the description and the shop were read in
         # the first picture that paired them so
@@ -297,7 +297,7 @@ class Analyzer:
         self._write_all(self.visits.see(value, context, self.clock()))
 
     def _caches(self) -> tuple[dict, dict, dict, dict]:
-        """The kept usual prices, clean prices, verdicts and last own prices: begun again after a write to the store, or once `KEPT` seconds
+        """The kept market values, clean prices, verdicts and last own prices: begun again after a write to the store, or once `KEPT` seconds
         have passed, so that no price is used long after its listings left the look-back. The seconds are counted either way,
         so a clock set back begins them again too rather than keeping them until it has caught up."""
         now = self.clock()
@@ -305,23 +305,23 @@ class Analyzer:
             self._kept = (self.store.changes, now, {}, {}, {}, {})
         return self._kept[2:]
 
-    def usual(self, name: str, seller: str | None, days: int = 7) -> prices.MarketValue | None:
-        """The market price a row of this seller's shop is judged against, looking back `days`, kept until the next write and
+    def values(self, name: str, seller: str | None, days: int = 7) -> prices.Values:
+        """An item's two market values for the rows of this seller's shop, looking back `days`, kept until the next write and
         for a minute at most."""
         cache = self._caches()[0]
         if (name, seller, days) not in cache:
-            cache[(name, seller, days)] = prices.usual(self.store, name, self.clock(), leave_out=seller, days=days)
+            cache[(name, seller, days)] = prices.values(self.store, name, self.clock(), leave_out=seller, days=days)
         return cache[(name, seller, days)]
 
     def low(self, name: str, seller: str | None, days: int = 7) -> prices.MarketValue | None:
-        """The clean price of a piece of equipment (`prices.low`), kept as `usual` is."""
+        """The clean price of a piece of equipment (`prices.low`), kept as `values` are."""
         cache = self._caches()[1]
         if (name, seller, days) not in cache:
             cache[(name, seller, days)] = prices.low(self.store, name, self.clock(), leave_out=seller, days=days)
         return cache[(name, seller, days)]
 
     def own_last(self, name: str) -> prices.OwnLast | None:
-        """The last price the player listed an item for (`prices.own_last`), kept as `usual` is, also when there is none."""
+        """The last price the player listed an item for (`prices.own_last`), kept as `values` are, also when there is none."""
         cache = self._caches()[3]
         if name not in cache:
             cache[name] = prices.own_last(self.store, name)
@@ -564,7 +564,7 @@ class Analyzer:
         wanted = (described, paired.price, seller, days, good, bad)
         if wanted not in verdicts:
             verdicts[wanted] = verdict.judge(name, described[2], described[3], described[1], stats, described[5] or 0, paired.price,
-                                             lambda n: self.usual(n, seller, days), lambda n: self.low(n, seller, days), good, bad)
+                                             lambda n: self.values(n, seller, days).listed, lambda n: self.low(n, seller, days), good, bad)
         judged = verdicts[wanted]
         self._verdict_words = verdict.sentence(name, described[1], judged)
         if self._verdict_words is not None:
@@ -617,7 +617,7 @@ class Analyzer:
         for a name of different items, since it can be the other item's."""
         if row.category == "Equip" or equipment.shared(row.name) == equipment.DIFFERENT:
             return None
-        return self.usual(row.name, seller, days)
+        return self.values(row.name, seller, days).listed
 
     def _own_words(self, row: ShopRow) -> tuple[str, ...]:
         """The last price the player listed the row's item for, the fullest words first. None for equipment, and for a name of
