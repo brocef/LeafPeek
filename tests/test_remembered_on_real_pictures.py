@@ -31,6 +31,7 @@ from leafpeek.host.plugins import plain
 from leafpeek.plugin import Area, Row, State, Value
 from leafpeek.plugins.debugger import main
 from leafpeek.plugins.debugger.main import items
+from on_overlay import left
 
 COVERED = Path(__file__).parent / "fixtures" / "windows" / "covered"
 ABOUT = json.loads((COVERED / "crops.json").read_text(encoding="utf-8"))
@@ -79,7 +80,7 @@ def remembered(before: str | dict, after: str, key: str = "bar only") -> tuple[l
     memory = main.Remembered()
     for time, value in ((1.0, before if isinstance(before, dict) else reading(before)), (4.0, reading(after))):
         state = State(time, {panel: Value(_key(value, key), time, True)}, {panel: AREAS[panel]}, 2)
-        drawing = list(items(state, memory=memory))
+        drawing = left(items(state, memory=memory))
     rows = [r.parts[0] for r in drawing if isinstance(r, Row) and r.colour == main.REMEMBERED and NUMBERED.match(r.parts[0])]
     whole = [text for text in rows if text.endswith(", from 3 s ago")]
     part = [text for text in rows if text.endswith(" from 3 s ago") and not text.endswith(", from 3 s ago")]
@@ -142,7 +143,7 @@ def _moved(value: dict, by: int) -> dict:
 def _shown_after(before: dict, after: dict, panel: str) -> list[str]:
     memory = main.Remembered()
     for time, value in ((1.0, before), (4.0, after)):
-        drawing = list(items(State(time, {panel: Value(value, time, True)}, {panel: AREAS[panel]}, 2), memory=memory))
+        drawing = left(items(State(time, {panel: Value(value, time, True)}, {panel: AREAS[panel]}, 2), memory=memory))
     return [r.parts[0] for r in drawing if isinstance(r, Row) and r.colour == main.REMEMBERED]
 
 
@@ -186,7 +187,7 @@ def test_an_npc_shop_on_the_mac_keeps_its_covered_rows():
                 49: [], 50: [], 51: [], 52: []}
     memory, found = main.Remembered(), {}
     for time, frame in enumerate((13, 15, 27, 28, 29, 31, 49, 50, 51, 52), 1):
-        drawing = list(items(State(float(time), {"shop": Value(npc_reading(frame), float(time), True)}, {"shop": NPC_AREA}, 2), memory=memory))
+        drawing = left(items(State(float(time), {"shop": Value(npc_reading(frame), float(time), True)}, {"shop": NPC_AREA}, 2), memory=memory))
         found[frame] = [int(r.parts[0].split(".")[0]) for r in drawing if isinstance(r, Row) and r.colour == main.REMEMBERED]
     del found[13]
     stock = {frame: len(npc_reading(frame)["stock"]) for frame in (49, 50, 51)}

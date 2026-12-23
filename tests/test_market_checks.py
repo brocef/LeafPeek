@@ -866,6 +866,7 @@ def test_a_write_by_an_older_leafpeek_leaves_the_slots_alone(tmp_path):
 def test_the_debugger_s_numbers_are_the_checks_slots():
     """The owner checks the numbers on the game, which prove something only while both plugins number alike, picture by picture."""
     from leafpeek.plugins.debugger.main import Remembered, items
+    from on_overlay import left
 
     game, seen = Play(), Remembered()
     pages = {TOP: [opal(700 + k) for k in range(6)], (False, False, 93): [avenger(800 + k) for k in range(6)], (False, True, 186): [opal(900), avenger(901)]}
@@ -874,7 +875,7 @@ def test_the_debugger_s_numbers_are_the_checks_slots():
         state = game.picture(rows, bar=bar)
         list(game.analyzer.rows(state, {}))
         game.now += LOOK
-        numbers = [d.text for d in items(state, memory=seen) if isinstance(d, Text)]
+        numbers = [d.text for d in left(items(state, memory=seen)) if isinstance(d, Text)]
         assert numbers == [game.analyzer.slots.text(k) for k in range(len(rows))]
     assert game.analyzer.slots.pages == 3
 
