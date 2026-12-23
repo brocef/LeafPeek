@@ -1549,29 +1549,60 @@ def test_an_attribute_error_from_os_link_itself_is_passed_on(tmp_path, monkeypat
     assert [p.name for p in tmp_path.iterdir()] == ["a.json"]
 
 
-# Another kind of run in place of a program (leafpeek/host/driven.py), with the desktop as it was.
+# Another kind of run in place of a program (leafpeek/host/driven.py), and what that settled for programs.
 
 OWNER = """
-import sys, time
+import queue, sys
 from pathlib import Path
-from leafpeek.engine.subscriptions import Subscriptions
-from leafpeek.host import plugins as host
-host.PATIENCE = 0.3
-plugins = host.Plugins([host.Manifest.read(Path(sys.argv[1]))], Path(sys.argv[2]), Subscriptions().subscribe)
-plugins.step(time.monotonic(), {"time": 1.0, "values": {}, "areas": {}, "scale": 1, "text_size": 1.0})
-print(plugins.all[0]._process._program.pid, flush=True)
-plugins.all[0].turn(False)
+import leafpeek, leafpeek.plugins
+from leafpeek.host import plugins as bridge
+from leafpeek.host.host import Host
+data, seen = Path(sys.argv[2]), queue.SimpleQueue()
+leafpeek.plugins.__file__ = str(data / "none" / "__init__.py")  # without the plugins that come with LeafPeek
+
+def told(name, what):
+    real = getattr(bridge.Running, name)
+    def then_tell(self, *given):
+        real(self, *given)
+        if self._process is not None or name == "turn":
+            seen.put(what(self))
+    setattr(bridge.Running, name, then_tell)
+
+told("step", lambda plugin: plugin._process._program.pid)
+told("turn", lambda plugin: "turned")
+host = Host(leafpeek.PushInput(), data / "host", [Path(sys.argv[1])])
+host.start()
+print(seen.get(timeout=30), flush=True)
+host.send({"type": "turn", "plugin": "stubborn", "on": False})
+while seen.get(timeout=30) != "turned":
+    pass
+host.stop()
 """
 
 
 def test_a_plugin_turned_off_just_before_the_program_ends_is_still_ended(tmp_path):
-    """As when a player turns a plugin off and stops LeafPeek at once: this plugin does not end when asked, and would run 60 seconds more.
-    Python waits at its end for the thread that ends the plugin, so that thread must not be a daemon."""
+    """A player's click turns a plugin off, and LeafPeek stops at once. This plugin does not end when asked, and would run 60 seconds more.
+    Python waits at its end for the thread that ends the plugin only when that thread is no daemon. A new thread is of the kind of the one
+    that makes it, which for a click is the host's own, a daemon: so the click goes through a running host here."""
+    import shutil
     import subprocess
-    done = subprocess.run([sys.executable, "-c", OWNER, str(FOLDER / "stubborn"), str(tmp_path)], capture_output=True, text=True, encoding="utf-8",
+    shutil.copytree(FOLDER / "stubborn", tmp_path / "plugins" / "stubborn")
+    manifest = tmp_path / "plugins" / "stubborn" / "plugin.yaml"
+    manifest.write_text(manifest.read_text(encoding="utf-8") + "\non: true\n", encoding="utf-8")
+    done = subprocess.run([sys.executable, "-c", OWNER, str(tmp_path / "plugins"), str(tmp_path)], capture_output=True, text=True, encoding="utf-8",
                           timeout=60, check=True)
     assert not alive(int(done.stdout)), done.stderr
-    assert "the plugin stubborn was ended forcibly: it did not end within 0.3 seconds" in done.stderr
+    assert "the plugin stubborn was ended forcibly: it did not end within 2 seconds" in done.stderr
+
+
+def test_python_does_not_wait_at_its_end_for_the_lines_about_a_crash(tmp_path):
+    """They wait for the last output of the plugin's program, on a thread of their own. LeafPeek may end meanwhile, so it is a daemon."""
+    plugins = host.Plugins([host.Manifest.read(FOLDER / "crashes")], tmp_path, Subscriptions().subscribe, logs=tmp_path / "logs" / "plugins")
+    try:
+        until(plugins, lambda: plugins.all[0].problem)
+        assert plugins.all[0]._said.daemon
+    finally:
+        plugins.close()
 
 
 def test_plugins_start_the_kind_of_run_they_are_given(tmp_path):

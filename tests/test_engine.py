@@ -610,3 +610,27 @@ def test_the_engine_takes_one_picture_and_says_a_repeated_error_once(monkeypatch
     (problem,) = problems.poll()
     assert (problem.data["text"], problem.time) == ("ValueError: a bad picture", handled[0])
     assert [r.getMessage() for r in caplog.records] == ["the engine could not handle a picture"]
+
+
+def test_the_engine_pauses_after_an_error(monkeypatch):
+    """An input that fails at once each time (a window that cannot be captured, say) would otherwise keep a processor busy."""
+    order = []
+
+    class Noted(threading.Event):
+        def wait(self, timeout=None):
+            order.append(timeout)
+            return super().wait(0)  # noted, and not waited for
+
+    class Failing(FrameInput):
+        def next(self, stopped):
+            order.append("next")
+            if order.count("next") == 3:
+                return None
+            raise OSError("no picture")
+
+    engine = leafpeek.Engine(frames=Failing())
+    monkeypatch.setattr(engine, "_stopped", Noted())
+    engine.start()
+    assert engine.wait(10)
+    engine.stop()
+    assert order == ["next", 0.1, "next", 0.1, "next"]
