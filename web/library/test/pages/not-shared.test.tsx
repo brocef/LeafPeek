@@ -27,7 +27,7 @@ describe("while no game is shared", () => {
   it("the sidebar is whole, and its line says so calmly", () => {
     shell({ page: "settings" });
     const sidebar = within(screen.getByRole("navigation", { name: "LeafPeek" }));
-    expect(sidebar.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("aria-current")])).toEqual([["Overview", null], ["Settings", "page"]]);
+    expect(sidebar.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("aria-current")])).toEqual([["", null], ["Overview", null], ["Settings", "page"]]);
     for (const text of ["LeafPeek", "Plugins", "The foot"]) expect(sidebar.getByText(text)).toBeTruthy();
     expect(line().textContent).toBe("No game is shared");
     expect(line().classList.contains("lp-tone-neutral")).toBe(true);
