@@ -394,7 +394,7 @@ class Analyzer:
         judged = [(row, place) for row, place, _, _ in merged]
         mine = own(seller, _player(state)) is True
         if state.picture_time is not None:  # None: no picture of the game arrives, and the values are the last one's
-            self._page = self._page_shop(seller, shop.value.get("title"), mine, [row for row, _ in judged], days)
+            self._page = self._page_shop(seller, shop.value.get("title"), mine, [(row, self.slots.spot(number)) for number, (row, _) in enumerate(judged)], days)
         deals, values, own_prices = given["show_deals"], given["show_values"], given["show_own_prices"] and not mine
         marks = given["show_checks"]
         found = state.values.get("descriptions")
@@ -489,6 +489,14 @@ class Analyzer:
         found = self.visits.open.checks.state(row, spot)
         return (NOT_READ, MARK_WARNING) if found is None else None if found else (TO_CHECK, MARK_UNKNOWN)
 
+    def _held(self, row: ShopRow, spot: checks.Spot | None) -> checks.Check | None:
+        """What was read of the piece in this slot, by a hover now or in an earlier visit; None where it counts as not checked."""
+        found = self.visits.open and self.visits.open.checks
+        if not found or not found.state(row, spot):
+            return None
+        alike = [held for held in found if held.ended is None and held.key == (checks.kind(row), row.sold)]
+        return max(alike, key=lambda held: (held.spot == spot, held.read), default=None)  # one without a slot counts only where no other row is alike
+
     def _hint(self) -> str | None:
         """Why the hover shown now has made no check, unless every row it can be of is checked already."""
         why, rows = self._places.why, self._places.concerned()
@@ -573,17 +581,18 @@ class Analyzer:
         same = any(row in visit.rows or row in visit.last for row in rows) if rows else bool(title)
         return visit.seller if same else None
 
-    def _page_shop(self, seller: str, title: str | None, mine: bool, rows: list[ShopRow | None], days: int) -> dict[str, Any]:
+    def _page_shop(self, seller: str, title: str | None, mine: bool, rows: list[tuple[ShopRow | None, checks.Spot | None]], days: int) -> dict[str, Any]:
         """The open shop for the page, with the same market values as on the game. A row that is not read is None; the others are the row, its
-        `market` value, and `why` there is none: it depends on its "stats", "several" items have its name, or there are too "few" prices."""
+        `market` value, and `why` there is none: it depends on its "stats", "several" items have its name, or there are too "few" prices. A row that
+        needs a hover has its `check` too, None while it has none. `rows` come with their slots."""
         shown: list[dict[str, Any] | None] = []
-        for row in rows:
+        for row, spot in rows:
             if row is None:
                 shown.append(None)
                 continue
             market = self._market(row, seller, days)
             why = None if market else "stats" if row.category == "Equip" else "several" if equipment.shared(row.name) == equipment.DIFFERENT else "few"
-            shown.append({"row": row, "market": market, "why": why})
+            shown.append({"row": row, "market": market, "why": why, **({"check": self._held(row, spot)} if checks.needs_hover(row.name) else {})})
         title = title or (self.visits.open.title if self.visits.open is not None else "")
         return {"open": True, "why": None, "seller": seller, "title": title, "own": mine, "days": days, "rows": shown}
 

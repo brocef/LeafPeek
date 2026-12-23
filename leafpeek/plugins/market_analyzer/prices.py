@@ -17,6 +17,7 @@ from statistics import mean, median
 from typing import Any
 
 from leafpeek.host.ui_parts import short_price
+from leafpeek.plugins.market_analyzer.checks import needs_hover
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.tables import equipment, items
 
@@ -188,11 +189,20 @@ def _points(points: list[tuple[float, float]], start: float, end: float) -> list
     return [(start + (span + 0.5) * width, median(p for _, p in found)) for span, found in sorted(spans.items())]
 
 
+def _lines(listing: dict[str, Any]) -> list[dict[str, Any]]:
+    """A listing with a line for each of its checked pieces, and one for its other rows: alike rows can have other stats."""
+    checks, others = listing["checks"], listing["alike"] - len(listing["checks"])
+    return [{**listing, "check": check, "slot": slot, "rows": 1} for check, slot in checks] + [{**listing, "check": None, "slot": None, "rows": others}] * (others > 0)
+
+
 def item(store: Store, name: str, now: float) -> dict[str, Any]:
-    """Everything the page shows about an item, from the last 7 days, but for the player's own last price (`own_last`)."""
-    since = now - WEEK
-    listings, sales, found = store.listings(name, since), store.sales(name, since), usual(store, name, now)
+    """Everything the page shows about an item, from the last 7 days, but for the player's own last price (`own_last`). Of an item that `needs_hover`
+    also what was read of each piece listed, and the pieces seen `sold`."""
+    since, stats = now - WEEK, needs_hover(name)
+    listings, sales, found = store.checked_listings(name, since) if stats else store.listings(name, since), store.sales(name, since), usual(store, name, now)
     current = sorted(_newest_by_shop(listings), key=lambda r: (r["each"], -r["time"]))
+    if stats:
+        current = [line for listing in current for line in _lines(listing)]
     unsold = [r["each"] for r in listings if not r["sold"]]
     item_id, category = store.identity(name)
     return {
@@ -203,8 +213,10 @@ def item(store: Store, name: str, now: float) -> dict[str, Any]:
                     "average_sold": sum(s["each"] * s["items"] for s in sales) / sum(s["items"] for s in sales) if sales else None,
                     "lowest_listed": min((r["each"] for r in current), default=None), "highest_listed": max((r["each"] for r in current), default=None),
                     "listings": sum(r["rows"] for r in listings), "sold": sum(s["items"] for s in sales)},
+        "needs_hover": stats, "sold": store.sold(name, since) if stats else [],
         "listings": [{"time": r["time"], "seller": r["seller"], "title": r["title"], "map": r["map"], "channel": r["channel"], "count": r["count"],
                       "per_bundle": r["per_bundle"], "each": r["each"], "was": r["was"], "own": r["own"],
+                      "check": r.get("check"), "slot": r.get("slot"), "rows": r["rows"],
                       "vs_usual": round((r["each"] / found.price - 1) * 100) if found else None} for r in current[:MOST_LISTINGS]],
         "history": {"listed": _points([(r["time"], r["each"]) for r in listings if not r["sold"]][::-1], since, now),
                     "sold": _points([(s["time"], s["each"]) for s in sales], since, now)},

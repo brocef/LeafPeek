@@ -379,7 +379,7 @@ def test_the_page_has_every_kind_of_row():
     assert rows_of(found) == [
         [{"text": "Opal", "item": 4004}, {"text": "-12%", "tone": "good", "strength": 3, "mark": "down", "chip": True}, {"price": 1050}, {"price": 1190, "note": three}],
         [{"text": "Mokbi Throwing Stars", "item": "Mokbi Throwing Stars"}, "–", {"price": 299_999 / 700, "note": "700 for 299,999"}, {"text": "–", "note": "too few prices yet"}],
-        [{"text": "Blue Avenger", "item": "Blue Avenger"}, "–", {"price": 1_200_000}, {"text": "–", "note": "depends on its stats"}],
+        [{"text": "Blue Avenger", "item": "Blue Avenger", "note": "not checked"}, "–", {"price": 1_200_000}, {"text": "–", "note": "depends on its stats"}],
         [{"text": "Topaz", "item": "Topaz"}, {"text": "SOLD", "tone": "info", "chip": True}, {"price": 900}, {"price": 1000, "note": three}],
         [{"text": "Leaf", "item": "Leaf"}, "–", {"price": 5}, {"text": "–", "note": "several items have this name"}],
         ["Not read", "–", "–", "–"]]
