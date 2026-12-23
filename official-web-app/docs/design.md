@@ -137,7 +137,7 @@ gives its question up when another tab signs out or in, so such an answer does n
 LeafPeek's reader runs in the player's browser, as a worker. The site gives out its files under `/reader/<version>/<file>`. LeafPeek's tool `tools/build_reader.py` makes them.
 
 - **`npm run dev` runs that tool at each start** (`scripts/reader.ts`). **The Docker image holds no reader yet,** so its rules below were tried with made-up files.
-- **The server tells the page which version it has** (`LEAFPEEK_READER_VERSION`, set by `scripts/dev.ts` and `container/start.ts`). Without one the card says that no game can be shared there.
+- **The server tells the page which version it has** (`LEAFPEEK_READER_VERSION`, set by `scripts/dev.ts`, `container/start.ts` and `scripts/site/deploy.ts`). Without one the card says that no game can be shared there.
 
 - **A version is a folder with plain files in it,** and `worker.js` is the worker. A changed file needs a new version, since a browser keeps every other file for a year.
 - **For players the proxy gives them out** (`Caddyfile`), compressed beforehand (`container/compress.mjs`). With `npm run dev` a route does it, from the folder `reader/`. No build holds that route.
@@ -251,6 +251,7 @@ Decided by the owner on 2026-12-22.
 |---|---|---|
 | `.env.development`, `.env.production` | yes | what is the same for everybody, and never a secret |
 | `.env.development.local`, `.env.production.local` | no, ignored | this computer's own values and secrets |
+| `.env.site.local` | no, ignored | what `npm run site` needs ("The official site"). Only who runs that site has it |
 
 - **`.env.example`, also tracked, lists every setting:** what it is for, how to get a value, who uses it and in which file it belongs. It is a list to read; no program
   reads it, and nobody copies it. The patterns in `settings/` are kept apart from it, so that each shows only what a person must fill in.
@@ -280,6 +281,9 @@ Decided by the owner on 2026-12-22.
   never edited once it is merged.
 - **Supabase's sign-in program makes its own tables,** in the schema `auth`. Of these only the id of a player, `auth.users.id`, is promised to stay, so a table of ours may point to that alone.
 - A backup holds that schema too. Without it the same player would get a new id.
+- **Each new table gets row level security in the file that makes it,** with no policy and no grant. Supabase has a web access of its own to every table in the schema `public`, and it must give nothing of
+  ours. The app owns its tables, and an owner is not held back. `test/database/supabase-postgres.test.ts` fails for a table without it.
+- **A program ends when the database has another number, and not when the database does not answer** (`instrumentation.ts`). Else every page would fail while only the database is away.
 
 ## The container
 
@@ -303,12 +307,47 @@ Decided by the owner on 2026-12-22.
 - **The server's image** holds the built app and the packages it runs on: no test, no setting, no secret. Only root can change its files. The server runs as a user of its own, `leafpeek-app`, and
   another user in the container cannot read its settings.
 
+## The official site
+
+It runs at Vercel and Supabase, and none of the containers is there. [official-site.md](official-site.md) says how it is set up and how a new version comes. This section says why it is so.
+
+**Built on the operator's computer, and sent ready-made** (`scripts/site/deploy.ts`)
+
+- What was looked at is what goes up, byte for byte. Vercel gets none of our source, and need not know of the library outside the app's folder.
+- **The build is made in a fresh clone of a commit on `main`.** Vercel's build program puts every file whose name begins with `.env` into the result, and a clone holds none of this computer's own.
+- **The result is looked at before it is sent,** also the files outside its folder that it only names: no settings file of this computer, and no program part made for a Mac. `sharp`, Next.js's program for resizing pictures, is such a part. The app does not use it, so the clone loses it before the build.
+
+**The database is reached through Supabase's pooler,** a program that lends out its connections (`shared/database.ts`)
+
+- The app knows it by its name, `….pooler.supabase.com`, and needs no setting for it.
+- **A process has one connection, and closes it after each use.** Vercel can freeze a process, which would later ask over a connection that has died.
+- **The certificate must be signed by Supabase's own root,** which stands in `shared/supabase-root.ts`, since no system knows it. It ends in April 2031.
+- **Time limits belong to the database's user,** since a pooler keeps no setting of a connection. A migration takes them off for itself, and uses port 5432, where it has a connection to itself.
+
+**The app has a user of its own there,** `leafpeek_app` (`scripts/site/user.ts`)
+
+- It owns our tables, and cannot read players' sign-ins or make users.
+- The same user changes the tables. A second one would protect little: whoever has the app's rights can read and delete every row anyway.
+- The text that makes it holds only a checksum of its password, since Supabase keeps what is run in its SQL Editor.
+
+**The domain moves last**
+
+- Until then a failure leaves the domain at the version before. A migration that went through stays, though, and that version may not work with it.
+- **Whether strangers get in is asked before the database is touched,** and again after the switch. Until the opening Vercel's own sign-in stands before every address, and a switch at Vercel could take it away.
+- After each migration `scripts/site/closed.ts` looks in the real database for a table that is open to Supabase's web access. One stops the command.
+- After the switch, ending the command undoes nothing. So it says that the new version is live, and prints the line that goes back.
+
+**Secrets**
+
+- `prepare` gives them to Vercel through standard input. They stand in no argument, where other programs of the computer could read them, and in no output.
+- What `vercel` answers can hold secrets too. So the command shows nothing of such an answer, not even when it cannot be read.
+
 ## New versions
 
 **An open page says when the site has another version than the page itself,** and goes on. It never loads itself anew.
 
 - **The version** (`shared/version.ts`) is 12 characters of a checksum over the script and styles that a browser gets, the pages' headers, and the reader's version and
-  policy. `container/start.ts` works it out and gives it to Next.js. With `npm run dev` it is `development`.
+  policy. `container/start.ts` works it out and gives it to Next.js, and for the official site `scripts/site/deploy.ts`. With `npm run dev` it is `development`.
 - So building the same source again announces nothing. Neither does a text that only the server draws, such as that of the sign-in page.
 - **The news tell it** with each answer.
 
@@ -329,6 +368,8 @@ Decided by the owner on 2026-12-22.
 
 ## What reviews changed
 
+- **The official site (2026-12-23).** The reviews found that strangers were asked for only after the database had been changed, that a failure after the switch was told as if the site were as before, and that `prepare`
+  went on without Supabase's key.
 - **Supabase in place of Better Auth (2026-12-23).** The owner decided that as much as possible is done by Vercel and Supabase. The reviews of the spec found that Supabase asks Discord for the
   e-mail address and keeps it, that with "Confirm email" off a stranger gets into an account by typing its address, and that all players would share the limits of our server's address.
 

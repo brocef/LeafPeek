@@ -40,7 +40,7 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
     expect(of("promote")).toEqual([["promote", NEW, "--yes"]]);
     expect([of("migrate"), of("look")]).toEqual([[["5432"]], [["5432"]]]);
     const asked = (at: string) => of("curl").map(([, address]) => address!).filter((address) => address.startsWith(at)).map((address) => address.slice(at.length));
-    const all = ["/health", "/news", "/sign-in", "/reader/v1/python.wasm", "/reader/v1/worker.js", "/reader/x%2f..%2fnews"];
+    const all = ["/health", "/news", "/sign-in", "/sign-out", "/reader/v1/python.wasm", "/reader/v1/worker.js", "/reader/x%2f..%2fnews"];
     expect(asked(NEW)).toEqual(all);
     expect(asked(SITE)).toEqual(["/news", ...all]);
     const paths = ["/", "/sign-in", "/health", "/reader/v1/worker.js"];
@@ -94,6 +94,8 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
     ["/health", { status: 503 }, /\/health answers 503, not 200/],
     ["/news", { status: 401, headers: { "leafpeek-news": '{"account":null,"version":"another"}' } }, /does not name the new version/],
     ["/sign-in", { status: 200 }, /without its policy/],
+    ["/sign-out", { status: 413 }, /\/sign-out answers 413, not 303/],
+    ["/sign-out", { status: 303, headers: { location: "/#/profile" } }, /\/sign-out does not lead to the sign-in page/],
     ["/reader/v1/worker.js", { status: 200, body: "other" }, /worker\.js is not the file/],
     ["/reader/v1/python.wasm", { status: 200, body: "wasm" }, /another cache-control/],
     ["/reader/x%2f..%2fnews", { status: 200 }, /answers 200, not 404/],
