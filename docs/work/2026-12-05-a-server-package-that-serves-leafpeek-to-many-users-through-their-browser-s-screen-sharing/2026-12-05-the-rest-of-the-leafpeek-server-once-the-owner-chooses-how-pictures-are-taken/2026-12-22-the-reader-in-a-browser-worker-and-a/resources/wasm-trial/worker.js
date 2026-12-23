@@ -1,5 +1,7 @@
 // LeafPeek in the browser: Python on WebAssembly, the host and its plugins, in one dedicated worker.
 // From the page: {start}, {follow}, {send}, {rows}. To the page: {progress}, {ready}, {view}, {answer}, {numbers}, {problem}, {ended}, {rows}, {failed}, {overlay}.
+import { titleBar } from "/trial/title-bar.js";
+
 const PACE = 500;        // milliseconds between two pictures, or 1.5 times the usual reading time when that is longer
 const EARLY = 20;        // a picture that comes this much before its time is taken: pictures come about every 100 ms
 const LEFT_OVER = 150;   // a picture that waits this long past its time is taken without a newer one: the shared window stopped changing
@@ -12,6 +14,7 @@ let py, reader, readPicture;
 let failed = false;
 const rows = [];         // for each picture: when, reading, everything, gap, again, hidden
 let hidden = false;
+let barByHand = null;    // rows, from `--title-bar`
 let share = null;        // what is followed now
 let lastGiven = 0;       // when the host was last given a picture or a step
 let savedAt = 0, unsaved = false;
@@ -56,7 +59,8 @@ async function save() {
   }
 }
 
-async function start({ python, browser }) {
+async function start({ python, browser, titleBar: rows }) {
+  barByHand = rows;
   const began = performance.now();
   say("Loading Python…");
   const { loadPyodide } = await import(python + "pyodide.mjs");
@@ -229,23 +233,23 @@ function take(mine) {
     const began = performance.now(), gap = mine.taken ? began - mine.lastTaken : null;
     mine.lastTaken = began;
     let data;
-    const width = frame.displayWidth, height = frame.displayHeight;
+    const width = frame.displayWidth, height = frame.displayHeight, bar = titleBar(width, height, barByHand);
     try {
       if (canvas?.width !== width || canvas?.height !== height) {
         canvas = new OffscreenCanvas(width, height);
         context = canvas.getContext("2d", { willReadFrequently: true, colorSpace: "srgb" });
       }
       context.drawImage(frame, 0, 0);
-      data = context.getImageData(0, 0, width, height).data;
+      data = context.getImageData(0, bar.rows, width, height - bar.rows).data; // the game alone, so that places in it are places in the game
     } catch (error) { // one picture that cannot be fetched ends nothing
       postMessage({ problem: `A picture could not be fetched from the browser: ${error.message}` });
       return;
     } finally {
       frame.close();
     }
-    const found = JSON.parse(readPicture(reader, data, width, height));
+    const found = JSON.parse(readPicture(reader, data, width, height - bar.rows));
     mine.taken += 1;
-    rows.push({ at: began, read: found.ms, whole: performance.now() - began, gap, hidden, size: `${width}×${height}`, heap: py._module.HEAPU8.length });
+    rows.push({ at: began, read: found.ms, whole: performance.now() - began, gap, hidden, size: `${width}×${height}`, bar: bar.rows, known: bar.known, heap: py._module.HEAPU8.length });
     tell(found);
     postMessage({ problem: found.problem });
     numbers(false);
@@ -257,7 +261,7 @@ function numbers(still) {
   const now = performance.now(), last = rows.slice(-RECENT), recent = rows.filter((row) => row.at > now - 10_000);
   const since = recent.length > 1 ? (recent.at(-1).at - recent[0].at) / 1000 : 0;
   postMessage({ numbers: { count: rows.length, perSecond: since ? (recent.length - 1) / since : null, median: median(last.map((r) => r.read)),
-    slowest: Math.max(...last.map((r) => r.read)), size: rows.at(-1)?.size, still } });
+    slowest: Math.max(...last.map((r) => r.read)), size: rows.at(-1)?.size, bar: rows.at(-1)?.bar, known: rows.at(-1)?.known, still } });
 }
 
 /** For tests, and for a developer at the console of this worker: runs Python between two pictures and gives what it gives. `trial` is the reader. */

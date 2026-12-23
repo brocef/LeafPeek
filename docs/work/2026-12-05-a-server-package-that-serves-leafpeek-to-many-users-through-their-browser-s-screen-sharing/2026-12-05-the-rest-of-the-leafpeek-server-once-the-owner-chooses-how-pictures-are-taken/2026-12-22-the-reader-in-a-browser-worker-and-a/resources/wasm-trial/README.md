@@ -52,14 +52,17 @@ Add `--overlay` to the command. When you share the game's window, LeafPeek's ove
 - **Where the values go:** from the page to the program in the terminal, and from there to the overlay, all on this computer. Pictures never leave the browser. The strip says so too.
 - Where you drag its cards is kept in the system's temporary folder (`leafpeek-wasm-trial-overlay`), with the overlay's log, not in your `LeafPeekData`.
 
-**Where the drawings land:**
+**Where the drawings land.** The browser's picture of a window holds its title bar, and the overlay draws below it. So the page cuts the title bar off each picture before it is read, without or with the overlay.
 
-| The game | What you get |
+| The game | What happens |
 |---|---|
-| In its own full screen (Windows, 2560 × 1440) | The picture has no title bar, so the drawings should be in place. Not tried yet |
-| In a window, on the Mac or on Windows | **Everything is drawn too low,** by up to the height of the title bar: the browser's picture holds the title bar, and the overlay draws inside the window's border. Cards and buttons work all the same |
+| Full screen, 2560 × 1440 or another known size | Nothing is cut; the picture is the game |
+| In a window on a Mac | The bar's 28 rows are cut (56 on a Retina screen). The strip says so |
+| In a window on Windows | **Not known:** no such picture from a browser has been kept. A bar of 24 to 36 rows on a picture exactly as wide as the game is cut |
+| Any other size | Nothing is cut, and with `--overlay` the strip says the size and that the drawings may be off |
 
-The second is a known fault with a work item of its own (`2026-12-15-the-game-s…`); the trial does not mend it. On a Mac, use the game's full screen, or go by the page.
+- **To set it by hand:** `--title-bar N` cuts N rows of the picture off its top, always; `--title-bar 0` cuts nothing. If the drawings sit too low by some rows, that is the N. Tell us the size that the strip shows.
+- **Where it can be wrong:** the page goes by the picture's size alone. A full-screen game on a screen of an odd height, such as 1920 × 1110, would lose its top rows. Use `--title-bar 0` there.
 
 On a Mac the system may ask whether the terminal may record the screen, as `leafpeek run` makes it ask: the overlay has to find the game's window.
 
@@ -92,6 +95,7 @@ This is for the trial without `--overlay`. With it, the values go to one more ad
 | `reader.py` | drives `DrivenHost` with the three plugins, step by step |
 | `overlay_program.py` | with `--overlay`: runs `leafpeek overlay`, gives it the newest view, and brings back what you click |
 | `page.js`, `page.css` | the strip, the share, and the app's two questions |
+| `title-bar.js` | tells the title bar's rows from a picture's size |
 | `test-pictures.js`, `test-clock.js` | the test mode |
 
 - **The pages are the built app of `leafpeek run`, unchanged** (`leafpeek/host/web/app/`). It asks for `/view` and sends to `/send`; `page.js` answers both inside the page, from the worker.

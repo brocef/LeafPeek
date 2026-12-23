@@ -28,6 +28,7 @@ at("share").textContent = SHARE;
 // ---- the reader's worker
 
 const worker = new Worker("/trial/worker.js", { type: "module" });
+let following = false; // whether the overlay goes with this share
 let view = null, broken = false, track = null, asked = 0, allRows = null;
 const answers = new Map();
 
@@ -60,7 +61,7 @@ worker.onmessage = ({ data: m }) => {
   else if (m.progress) say(m.progress);
   else if (m.ready) ready(m);
   else if (m.ended) ended(m.why);
-  else if (m.overlay) note("The overlay is closed. It comes back when you share again. If you did not close it, the terminal may say why.");
+  else if (m.overlay) following = false, note("The overlay is closed. It comes back when you share again. If you did not close it, the terminal may say why.");
   else if (m.saved === false) problem(`What LeafPeek keeps could not be saved in this browser: ${m.why}`);
   else if (m.rows) allRows?.(m.rows);
   else if (m.failed) failed(m.failed);
@@ -97,9 +98,11 @@ async function ready({ ready: versions, ms }) {
   await import(appAddress);
 }
 
-function showNumbers({ count, perSecond, median, slowest, size, still }) {
+function showNumbers({ count, perSecond, median, slowest, size, bar, known, still }) {
   const pace = perSecond === null ? "" : `${perSecond.toFixed(1)} pictures a second · `;
-  at("numbers").textContent = `${pace}reading takes ${Math.round(median)} ms, at most ${Math.round(slowest)} ms · ${size}${still ? " · the window is not changing" : ""}`;
+  at("numbers").textContent = `${pace}reading takes ${Math.round(median)} ms, at most ${Math.round(slowest)} ms · ${size}${bar ? `, ${bar} rows of title bar cut off` : ""}${still ? " · the window is not changing" : ""}`;
+  if (following && !known) note(`The size ${size} is not one this trial knows, so nothing was cut off it: the overlay's drawings may sit too low or too high. The README says how to set it (--title-bar).`);
+  else if (following) note(null);
   at("numbers").title = `The last 60 of ${count} pictures. The plugins' time is not in it.`;
 }
 
@@ -121,6 +124,7 @@ function follow(stream) {
   const readable = new MediaStreamTrackProcessor({ track, maxBufferSize: 1 }).readable;
   const surface = testing ? "window" : track.getSettings().displaySurface; // in a picture of the whole screen the overlay would be read too
   const overlay = surface === "window" ? settings.overlay : null;
+  following = Boolean(overlay);
   worker.postMessage({ follow: readable, browser: browserName, overlay }, [readable]);
   problem(null);
   note(settings.overlay && !overlay ? "The overlay needs a share of the game's window, not of a screen or a tab. Stop sharing and choose the window to have it." : null);
@@ -164,7 +168,7 @@ if (typeof MediaStreamTrackProcessor !== "function" || (!testing && typeof Captu
   // Two tabs would overwrite what the other keeps. The lock is given back when the page goes.
   navigator.locks.request("leafpeek-trial", () => {
     navigator.storage?.persist?.().catch(() => {});
-    worker.postMessage({ start: { python: settings.python, browser: browserName } });
+    worker.postMessage({ start: { python: settings.python, browser: browserName, titleBar: settings.titleBar } });
     return new Promise(() => {});
   });
 }

@@ -90,15 +90,15 @@ def front_page(built: str) -> str:
     return page.replace("<title>LeafPeek</title>", "<title>LeafPeek in the browser (trial)</title>")
 
 
-def everything(repository: Path, downloads: Path, pictures: list[Path], letters: str | None, token: str | None) -> dict[str, bytes]:
+def everything(repository: Path, downloads: Path, pictures: list[Path], letters: str | None, token: str | None, title_bar: int | None) -> dict[str, bytes]:
     """Every file there is to get, by address."""
     app, look = repository / "leafpeek" / "host" / "web" / "app", repository / "leafpeek" / "look"
     files = {f"/assets/{path.name}": path.read_bytes() for path in (app / "assets").iterdir()}
     files |= {f"/{name}": (look / name).read_bytes() for name in ("look.css", "look.json", "mark.svg")}
-    files |= {f"/trial/{name}": (HERE / name).read_bytes() for name in ("page.js", "page.css", "worker.js", "test-pictures.js", "test-clock.js")}
+    files |= {f"/trial/{name}": (HERE / name).read_bytes() for name in ("page.js", "page.css", "worker.js", "title-bar.js", "test-pictures.js", "test-clock.js")}
     files["/index.html"] = front_page((app / "index.html").read_text(encoding="utf-8")).encode()
     files["/trial/leafpeek.zip"] = packed(repository)
-    files["/trial/settings.json"] = json.dumps({"python": PY, "pictures": len(pictures), "letters": letters, "overlay": token and f"/overlay/{token}/"}).encode()
+    files["/trial/settings.json"] = json.dumps({"python": PY, "pictures": len(pictures), "letters": letters, "overlay": token and f"/overlay/{token}/", "titleBar": title_bar}).encode()
     return files | python_files(downloads)
 
 
@@ -172,11 +172,18 @@ def handler(files: dict[str, bytes], pictures: list[Path], token: str | None, ov
     return FilesOnly
 
 
+def rows(text: str) -> int:
+    if not (text.isascii() and text.isdigit() and int(text) <= 500):
+        raise argparse.ArgumentTypeError(f"must be a whole number from 0 to 500, not {text!r}")
+    return int(text)
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description="Gives out the trial page on this computer. Everything else happens in the browser.")
     p.add_argument("--open", action="store_true", help="open the page in your usual browser")
     p.add_argument("--port", type=int, default=8775, help="the page's port (default 8775); what LeafPeek keeps in the browser belongs to one port")
     p.add_argument("--overlay", action="store_true", help="draw LeafPeek's overlay on the game; the values then pass through this program")
+    p.add_argument("--title-bar", type=rows, metavar="N", help="cut this many rows off the top of each picture, 0 for none (default: told from the picture's size)")
     p.add_argument("--overlay-program", type=Path, help="for tests: a Python file to run in place of `leafpeek overlay`")
     p.add_argument("--pictures", type=Path, help="for tests: a folder with PNG pictures, which the page draws and reads in place of a shared window")
     p.add_argument("--letters", choices=("windows", "mac"), help="for tests: the computer those pictures come from (default: this one)")
@@ -194,7 +201,7 @@ def main() -> None:
     token = secrets.token_urlsafe(24) if args.overlay else None
     stand_in = [sys.executable, str(args.overlay_program.resolve())] if args.overlay_program else None
     overlay = OverlayProgram(args.downloads.parent / "leafpeek-wasm-trial-overlay", repository, stand_in) if args.overlay else None
-    files = everything(repository, args.downloads, pictures, args.letters, token)
+    files = everything(repository, args.downloads, pictures, args.letters, token, args.title_bar)
     try:
         server = quiet_server.bound(args.port, handler(files, pictures, token, overlay))
     except OSError as error:
