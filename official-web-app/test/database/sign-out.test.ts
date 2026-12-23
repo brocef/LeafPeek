@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { serverDatabase, waiting, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
-import { nameOn, PLANTED, type Visitor } from "../visitor.ts";
+import { markOn, nameOn, PLANTED, type Visitor } from "../visitor.ts";
 
 const SESSION = "__Host-leafpeek.session_token";
 const SIGNED_OUT = { status: 307, to: "/sign-in" };
@@ -33,6 +33,7 @@ async function signedIn(): Promise<Visitor> {
   return one;
 }
 
+const PATHS = ["/sign-out", "/sign-out/everywhere"] as const;
 const post = (who: Visitor, path: string) => who.go(path, { method: "POST" });
 const tokenOf = (who: Visitor) => decodeURIComponent(who.cookies.get(SESSION)!).split(".")[0]!;
 const rowOf = async (who: Visitor) => (await database.ask("select * from sign_in_sessions where token = $1", [tokenOf(who)]))[0];
@@ -52,7 +53,7 @@ describe("signing out", () => {
     const other = await signedIn();
     const cookie = visitor.cookies.get(SESSION)!;
     const token = tokenOf(visitor);
-    expect(await post(visitor, "/sign-out")).toMatchObject({ status: 303, to: "/sign-in" });
+    expect(await visitor.signOut()).toMatchObject({ status: 303, to: "/sign-in" });
     expect(visitor.cookies.size).toBe(0);
     expect(await database.ask("select from sign_in_sessions where token = $1", [token])).toHaveLength(0);
     visitor.cookies.set(SESSION, cookie); // a copy of the cookie is worth nothing now
@@ -64,7 +65,7 @@ describe("signing out", () => {
     const same = await signedIn();
     server.discord.player = newPlayer();
     const somebodyElse = await signedIn();
-    expect(await post(visitor, "/sign-out/everywhere")).toMatchObject({ status: 303, to: "/sign-in" });
+    expect(await visitor.signOut("/sign-out/everywhere")).toMatchObject({ status: 303, to: "/sign-in" });
     expect(visitor.cookies.size).toBe(0);
     expect(await same.go("/")).toMatchObject(SIGNED_OUT);
     expect((await somebodyElse.go("/")).status).toBe(200);
@@ -73,7 +74,7 @@ describe("signing out", () => {
   it("everywhere does not stop a sign-in that is under way in another browser", async () => {
     const other = server.visitor();
     const back = server.discord.agree(await other.start());
-    await post(visitor, "/sign-out/everywhere");
+    await visitor.signOut("/sign-out/everywhere");
     expect((await other.go(back)).to).toBe("/");
     expect(nameOn(await other.go("/"))).toBe(server.discord.player.global_name);
     expect(await visitor.go("/")).toMatchObject(SIGNED_OUT);
@@ -81,13 +82,41 @@ describe("signing out", () => {
 
   it("twice, or with no session, leads to the sign-in page", async () => {
     const cookie = visitor.cookies.get(SESSION)!;
-    await post(visitor, "/sign-out");
-    for (const path of ["/sign-out", "/sign-out/everywhere"]) {
+    const mark = markOn(await visitor.go("/"));
+    await visitor.signOut("/sign-out", mark);
+    for (const path of PATHS) {
       visitor.cookies.set(SESSION, cookie);
-      expect(await post(visitor, path)).toMatchObject({ status: 303, to: "/sign-in" });
+      expect(await visitor.signOut(path, mark)).toMatchObject({ status: 303, to: "/sign-in" });
       expect(visitor.cookies.size).toBe(0);
-      expect(await post(server.visitor(), path)).toMatchObject({ status: 303, to: "/sign-in" });
+      expect(await server.visitor().signOut(path, mark)).toMatchObject({ status: 303, to: "/sign-in" });
     }
+  });
+
+  describe.each(PATHS)("%s, on a page that was drawn for another account than the browser's cookie is of,", (path) => {
+    it.each([["another account's", "another"], ["no account's", "x"], ["an empty one", ""], ["no mark at all", null]])("ends nobody's session and changes no cookie: %s", async (_, kind) => {
+      const annsMark = markOn(await visitor.go("/"));
+      server.discord.player = newPlayer();
+      const bob = await signedIn();
+      const [cookie, sessions] = [bob.cookies.get(SESSION), await database.ask("select * from sign_in_sessions order by id")];
+      expect(await bob.signOut(path, kind === "another" ? annsMark : kind)).toMatchObject({ status: 303, to: "/#/profile", cookies: [] });
+      expect(bob.cookies.get(SESSION)).toBe(cookie);
+      expect(await database.ask("select * from sign_in_sessions order by id")).toEqual(sessions);
+      expect(nameOn(await bob.go("/"))).toBe(server.discord.player.global_name);
+    });
+
+    it("refuses what is no short form", async () => {
+      const before = await rowOf(visitor);
+      const mark = markOn(await visitor.go("/"));
+      const form = { "content-type": "application/x-www-form-urlencoded" };
+      for (const [headers, body, status] of [
+        [form, `account=${mark}&more=${"x".repeat(1000)}`, 413],
+        [{ "content-type": "application/json" }, JSON.stringify({ account: mark }), 415],
+        [{ "content-type": "text/plain" }, `account=${mark}`, 415],
+      ] as const) {
+        expect(await visitor.go(path, { method: "POST", headers, body })).toMatchObject({ status, cookies: [] });
+      }
+      expect(await rowOf(visitor)).toEqual(before);
+    });
   });
 });
 
@@ -125,10 +154,43 @@ describe("the attacker's cookie, planted from a neighbouring host", () => {
     const victim = server.visitor();
     expect(await victim.go("/", { headers })).toMatchObject(SIGNED_OUT);
     expect((await victim.go("/sign-in", { headers })).status).toBe(200);
-    for (const [path, answer] of [["/session/renew", 401], ["/sign-out", 303], ["/sign-out/everywhere", 303]] as const) {
-      expect((await victim.go(path, { method: "POST", headers })).status, path).toBe(answer);
-    }
+    expect((await victim.go("/session/renew", { method: "POST", headers })).status).toBe(401);
+    const form = { ...headers, "content-type": "application/x-www-form-urlencoded" };
+    const mark = markOn(await visitor.go("/"));
+    for (const path of PATHS) expect((await victim.go(path, { method: "POST", headers: form, body: `account=${mark}` })).status, path).toBe(303);
     expect((await visitor.go("/")).status).toBe(200);
+  });
+});
+
+describe("the mark of an account", () => {
+  it("is in its page and in each renewal, the same for all its sessions, and another's is another", async () => {
+    const [mark, again] = [markOn(await visitor.go("/")), markOn(await (await signedIn()).go("/"))];
+    expect(mark).toMatch(/^[\w-]{22}$/);
+    expect(again).toBe(mark);
+    expect(await post(visitor, "/session/renew")).toMatchObject({ status: 204, account: mark });
+    server.discord.player = newPlayer();
+    const other = await signedIn();
+    const others = markOn(await other.go("/"));
+    expect(others).toMatch(/^[\w-]{22}$/);
+    expect(others).not.toBe(mark);
+    expect((await post(other, "/session/renew")).account).toBe(others);
+  });
+
+  it("is named to nobody who is not signed in", async () => {
+    expect(await post(server.visitor(), "/session/renew")).toMatchObject({ status: 401, account: null });
+    expect(await visitor.go("/session/renew", { method: "POST", origin: "https://evil.example" })).toMatchObject({ status: 403, account: null });
+  });
+
+  it("gives away nothing: no answer holds the id of the session or of the account", async () => {
+    const { id, account_id } = await rowOf(visitor);
+    const mark = markOn(await visitor.go("/"))!;
+    const form = { origin: "https://play.example", "content-type": "application/x-www-form-urlencoded" };
+    for (const [path, body] of [["/"], ["/session/renew", ""], ["/sign-out", "account=x"], ["/sign-out/everywhere", ""], ["/sign-out", `account=${mark}`]] as const) {
+      const answer = await fetch(server.address + path, { redirect: "manual", body, method: body === undefined ? "GET" : "POST",
+        headers: { cookie: `${SESSION}=${visitor.cookies.get(SESSION)}`, ...(body !== undefined && form) } });
+      const told = JSON.stringify([...answer.headers]) + await answer.text();
+      for (const secret of [id, account_id, server.discord.player.id]) expect(told.includes(secret), `${path} ${body}`).toBe(false);
+    }
   });
 });
 
@@ -189,7 +251,7 @@ describe("a session", () => {
     expect(await visitor.go("/")).toMatchObject(SIGNED_OUT);
     expect((await visitor.go("/sign-in")).status).toBe(200);
     expect((await post(visitor, "/session/renew"))).toMatchObject({ status: 401, cookies: [] });
-    expect((await post(visitor, "/sign-out")).to).toBe("/sign-in");
+    expect((await visitor.signOut("/sign-out", null)).to).toBe("/sign-in");
   });
 });
 

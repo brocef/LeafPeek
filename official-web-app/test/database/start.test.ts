@@ -1,6 +1,8 @@
 // What the container runs, without a container: the migration step, then both programs, which end together (the spec's section 9).
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { versionOf } from "../../shared/version.ts";
 import { emptyDatabase, type Database } from "../database.ts";
 import { MadeUpDiscord, nothing } from "../discord.ts";
 import { runFile, type Program } from "../program.ts";
@@ -57,6 +59,16 @@ it("brings an empty database to this version's number, and starts both programs"
   const { next } = await started(program);
   expect(program.output).toContain("migration applied migration=1");
   expect((await fetch(`${next}/health`)).status).toBe(200);
+});
+
+it("tells both programs the version of the build, whatever the environment says", async () => {
+  await using program = start({ LEAFPEEK_VERSION: "of-somebody" });
+  const { next, port } = await started(program);
+  const version = versionOf(fileURLToPath(new URL("../../.next", import.meta.url)));
+  const visitor = new Visitor(next);
+  await visitor.signIn(discord);
+  expect((await visitor.go("/")).html).toContain(`\\"version\\":\\"${version}\\"`);
+  expect(JSON.parse(await (await open(port, visitor)).first)).toMatchObject({ type: "welcome", version });
 });
 
 it("starts nothing when a setting is wrong", async () => {

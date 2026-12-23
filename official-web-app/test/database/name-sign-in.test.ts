@@ -60,7 +60,7 @@ describe("a name", () => {
     expect(nameOn(await who.go("/"))).toBe("first");
     expect(await who.go("/sign-in")).toMatchObject({ status: 307, to: "/" });
     expect(await type(who, "somebody-else")).toMatchObject({ status: 303, to: "/", cookies: [] });
-    expect(await who.go("/sign-out", { method: "POST" })).toMatchObject({ status: 303, to: "/sign-in" });
+    expect(await who.signOut()).toMatchObject({ status: 303, to: "/sign-in" });
     expect(who.cookies.size).toBe(0);
   });
 

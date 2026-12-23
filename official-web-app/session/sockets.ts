@@ -3,8 +3,11 @@ import { createServer, STATUS_CODES, type IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { log } from "../shared/log.ts";
+import { markOf } from "../shared/mark.ts";
+import { writeMessage } from "../shared/messages.ts";
 import { isOurOrigin } from "../shared/origin.ts";
 import type { currentPlayer } from "../shared/sign-in.ts";
+import { ourVersion } from "../shared/version.ts";
 import { GOOD_FOR, Look, type WhichAreGood } from "./look.ts";
 
 /** Milliseconds in which the database must say whose session a cookie is. */
@@ -73,11 +76,12 @@ export class Sockets {
       webSocket.on("message", () => this.#close(webSocket, 1008)); // part 4 defines the first messages
       webSocket.on("close", () => this.#forget(webSocket));
       this.#keep(webSocket, checked.session, checked.began);
+      webSocket.send(writeMessage({ type: "welcome", version: ourVersion(), account: checked.account }));
     });
   }
 
-  /** The four checks, in the spec's order: the session and when its check began, or the status of a refusal. */
-  async #check({ url, headers }: IncomingMessage): Promise<{ session: string; began: number } | number> {
+  /** The four checks, in the spec's order: the session, its account's mark and when its check began, or the status of a refusal. */
+  async #check({ url, headers }: IncomingMessage): Promise<{ session: string; account: string; began: number } | number> {
     if (url?.split("?")[0] !== "/ws") return 404;
     if (!isOurOrigin(headers.origin ?? null)) return 403;
     if (!this.look.isFresh) return 503;
@@ -88,7 +92,7 @@ export class Sockets {
     ]);
     // The clock is asked too: when the program was busy, a late answer can come before our timer says that it is late.
     if (player === "away" || performance.now() - began > CHECK_LIMIT || !this.look.isFresh) return 503;
-    return player === "nobody" ? 401 : { session: player.session, began };
+    return player === "nobody" ? 401 : { session: player.session, account: markOf(player.account), began };
   }
 
   /** Closes every WebSocket because the program is stopping, and opens no other. */

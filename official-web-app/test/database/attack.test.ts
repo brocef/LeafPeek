@@ -9,7 +9,7 @@ import { serverDatabase, waiting, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
 import { cookieOf } from "../session.ts";
-import type { Visitor } from "../visitor.ts";
+import { markOn, type Visitor } from "../visitor.ts";
 
 const SESSION = "__Host-leafpeek.session_token";
 const REFUSED = /^\S+ a request that did not come from one of our pages was refused\n$/;
@@ -154,7 +154,8 @@ it("an account that is marked as being deleted while its player signs in lets no
 it("a sign-out while the same session is renewed ends it", async () => {
   await database.ask("update sign_in_sessions set expires_at = now() + interval '5 days'");
   const cookie = visitor.cookies.get(SESSION)!;
-  await Promise.all([...Array(8)].map((_, turn) => visitor.go(turn === 4 ? "/sign-out" : "/session/renew", { method: "POST" })));
+  const mark = markOn(await visitor.go("/"));
+  await Promise.all([...Array(8)].map((_, turn) => (turn === 4 ? visitor.signOut("/sign-out", mark) : visitor.go("/session/renew", { method: "POST" }))));
   const copy = server.visitor();
   copy.cookies.set(SESSION, cookie);
   expect(await copy.go("/")).toMatchObject({ status: 307, to: "/sign-in" });

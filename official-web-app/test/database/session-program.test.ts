@@ -9,7 +9,7 @@ import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
 import { ask, cookieOf, open, runSession, startSession, type Session } from "../session.ts";
 import { BROKEN, GOOD, holdsASecret } from "../settings.ts";
-import { PLANTED, type Visitor } from "../visitor.ts";
+import { markOn, PLANTED, type Visitor } from "../visitor.ts";
 
 const COOKIE = "__Host-leafpeek.session_token";
 
@@ -70,6 +70,14 @@ describe("an opening", () => {
     await (await open(session.port, visitor)).isOpen();
   });
 
+  it("is greeted first with the version and the mark of its account, and with nothing else of the player", async () => {
+    const page = await open(session.port, visitor);
+    const mark = markOn(await visitor.go("/"));
+    expect(await page.first).toBe(`{"type":"welcome","version":"development","account":"${mark}"}`);
+    const [row] = await database.ask("select id, account_id from sign_in_sessions where token = $1", [tokenOf(visitor)]);
+    for (const secret of [tokenOf(visitor), row.id, row.account_id]) expect((await page.first).includes(secret)).toBe(false);
+  });
+
   it.each(["/", "/ws/", "/ws/x", "/wss", "/health", "//ws", "/WS"])("at %s is refused with 404", async (path) => {
     expect(await ask(session.port, { cookie: cookieOf(visitor), path })).toBe(404);
   });
@@ -102,7 +110,7 @@ describe("an opening", () => {
 
     await signedOut.signIn(server.discord);
     const cookie = cookieOf(signedOut);
-    await signedOut.go("/sign-out", { method: "POST" });
+    await signedOut.signOut();
     expect(await ask(session.port, { cookie })).toBe(401);
 
     await deleting.signIn(server.discord);

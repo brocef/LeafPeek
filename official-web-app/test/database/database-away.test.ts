@@ -5,7 +5,7 @@ import { serverDatabase, waiting, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
 import { Silent } from "../silent.ts";
-import { nameOn, type Visitor } from "../visitor.ts";
+import { markOn, nameOn, type Visitor } from "../visitor.ts";
 
 const AWAY = "The server cannot reach its database. Try again in a minute.";
 const STILL = "You are still signed in, because the server cannot reach its database. Try again in a minute.";
@@ -16,6 +16,7 @@ let silent: Silent;
 let server: Server;
 let visitor: Visitor;
 let name: string;
+let mark: string | undefined; // of the page that the visitor has open
 
 beforeAll(async () => {
   database = await serverDatabase();
@@ -32,6 +33,7 @@ beforeEach(async () => {
   name = server.discord.player.global_name;
   visitor = server.visitor();
   await visitor.signIn(server.discord);
+  mark = markOn(await visitor.go("/"));
 });
 
 const post = (who: Visitor, path: string) => who.go(path, { method: "POST" });
@@ -54,10 +56,10 @@ async function expectSentence(path: string, sentence: string): Promise<void> {
 const expectSignedIn = async () => expect(nameOn(await visitor.go("/"))).toBe(name);
 
 describe("a table is out of reach", () => {
-  it.each(["/sign-out", "/sign-out/everywhere"])("%s keeps the cookie and says that the player is still signed in", async (path) => {
+  it.each(["/sign-out", "/sign-out/everywhere"] as const)("%s keeps the cookie and says that the player is still signed in", async (path) => {
     const cookie = visitor.cookies.get(SESSION);
     await without("sign_in_sessions", async () => {
-      const answer = await post(visitor, path);
+      const answer = await visitor.signOut(path, mark);
       expect(visitor.cookies.get(SESSION)).toBe(cookie);
       expect(answer.status).toBe(303);
       await expectSentence(answer.to!, STILL);
@@ -69,8 +71,8 @@ describe("a table is out of reach", () => {
     await database.ask(`create function refuse() returns trigger language plpgsql as $$ begin raise 'MARKER'; end $$;
       create trigger refuse before delete on sign_in_sessions for each row execute function refuse()`);
     try {
-      for (const path of ["/sign-out", "/sign-out/everywhere"]) {
-        const answer = await post(visitor, path);
+      for (const path of ["/sign-out", "/sign-out/everywhere"] as const) {
+        const answer = await visitor.signOut(path, mark);
         expect(answer.cookies).toEqual([]);
         expect(answer.to).toBe("/?problem=still_signed_in#/profile"); // the page then says it (test/browser/pages.test.ts)
       }
@@ -125,7 +127,7 @@ async function expectAway(): Promise<void> {
   const other = server.visitor();
   const began = performance.now();
   const [start, signOut, everywhere, renew, health] = await Promise.all([
-    post(other, "/sign-in/start"), post(visitor, "/sign-out"), post(visitor, "/sign-out/everywhere"), post(visitor, "/session/renew"), visitor.go("/health"),
+    post(other, "/sign-in/start"), visitor.signOut("/sign-out", mark), visitor.signOut("/sign-out/everywhere", mark), post(visitor, "/session/renew"), visitor.go("/health"),
     expectSentence("/", AWAY), expectSentence("/sign-in", AWAY), expectSentence("/?problem=still_signed_in", STILL),
   ]);
   expect(performance.now() - began).toBeLessThan(10_000);

@@ -15,9 +15,9 @@ export class Server {
   }
 
   /** @param database its address */
-  static async start(database: string): Promise<Server> {
+  static async start(database: string, changes: Record<string, string> = {}): Promise<Server> {
     const discord = await MadeUpDiscord.open();
-    const server = new Server(runNext({ ...GOOD, LEAFPEEK_DATABASE: database, ...discord.variables }), discord);
+    const server = new Server(runNext({ ...GOOD, LEAFPEEK_DATABASE: database, ...discord.variables, ...changes }), discord);
     try {
       await server.next.line(/Next\.js has started/);
       [server.address] = await server.next.line(/http:\/\/127\.0\.0\.1:\d+/) as [string];

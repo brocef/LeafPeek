@@ -1,12 +1,15 @@
-// What the container runs (the spec's section 9): it brings the database to this version's number, and then runs Next.js and the
-// session program until one of them ends or the container is asked to stop. The ports are 3000 and 3001 unless others are given.
+// What the container runs (the spec's section 9): it works out the app's version, brings the database to this version's number, and then
+// runs Next.js and the session program until one of them ends or the container is asked to stop. The ports are 3000 and 3001 unless others
+// are given.
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { migrate } from "../database/migrate.ts";
 import { startSettings } from "../shared/development.ts";
 import { log } from "../shared/log.ts";
 import { orStop } from "../shared/start.ts";
+import { versionOf } from "../shared/version.ts";
 
 const [port = "3000", sessionPort = "3001"] = process.argv.slice(2);
 
@@ -14,11 +17,17 @@ const [port = "3000", sessionPort = "3001"] = process.argv.slice(2);
  * Discord. compose.app.yaml gives the container 10 seconds. */
 const STOP_LIMIT = 7000;
 
-await orStop(async () => migrate((await startSettings(process.env)).database));
+const folder = fileURLToPath(new URL("../", import.meta.url));
+
+await orStop(async () => {
+  const { database } = await startSettings(process.env);
+  process.env.LEAFPEEK_VERSION = versionOf(join(folder, ".next")); // both programs get this program's environment
+  await migrate(database);
+});
 
 const next = createRequire(import.meta.url).resolve("next/dist/bin/next");
 const programs = [{ name: "Next.js", args: [next, "start", "-p", port] }, { name: "the session program", args: ["session/main.ts", sessionPort] }]
-  .map(({ name, args }) => ({ name, program: spawn(process.execPath, args, { cwd: fileURLToPath(new URL("../", import.meta.url)), stdio: "inherit" }) }));
+  .map(({ name, args }) => ({ name, program: spawn(process.execPath, args, { cwd: folder, stdio: "inherit" }) }));
 
 /** What this program ends with: 0 when it was asked to stop, else the code of the program that ended first. */
 let code: number | undefined;

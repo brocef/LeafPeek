@@ -7,6 +7,7 @@ import { setSessionCookie } from "better-auth/cookies";
 import type pg from "pg";
 import { ourDatabase } from "./database.ts";
 import { log } from "./log.ts";
+import { markOf } from "./mark.ts";
 import { nameFrom } from "./names.ts";
 import type { Problem } from "./problems.ts";
 import { readSettings, type Settings } from "./settings.ts";
@@ -315,9 +316,11 @@ export const renewSession = (cookie: string | null) => readSession(cookie, true)
 
 const stillSignedIn: Step = { to: "/?problem=still_signed_in#/profile", cookies: [] };
 
-/** Ends the session of these cookies, or all that its account has at this moment. */
-export async function signOut(cookie: string | null, everywhere: boolean): Promise<Step> {
+/** Ends the session of these cookies, or all that its account has at this moment.
+ * @param mark that of the account whose page asks. When the cookies are of another, nothing ends, and the browser gets that one's page. */
+export async function signOut(cookie: string | null, mark: string | null, everywhere: boolean): Promise<Step> {
   const player = await currentPlayer(cookie);
+  if (typeof player === "object" && markOf(player.account) !== mark) return { to: "/#/profile", cookies: [] };
   try {
     if (player === "away") return stillSignedIn;
     if (player !== "nobody") {

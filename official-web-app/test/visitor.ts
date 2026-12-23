@@ -26,9 +26,24 @@ export const PLANTED: [string, (cookie: string) => string][] = [
   ["twice", (cookie) => `${cookie}; ${cookie}`],
 ];
 
-export type Answer = { status: number; to: string | null; cookies: string[]; html: string; text: string };
+export type Answer = {
+  status: number; to: string | null; cookies: string[]; html: string; text: string;
+  /** The mark of the account that the answer names in its header; only a renewal does. */
+  account: string | null;
+};
+/** The mark of the account that this page was drawn for, which it sends along when the player signs out. */
+export const markOn = ({ html }: Answer): string | undefined => html.match(/\\"mark\\":\\"([\w-]{22})\\"/)?.[1];
 /** The name of the player that LeafPeek's interface on this page says is signed in; undefined without the interface. */
 export const nameOn = ({ text }: Answer): string | undefined => text.match(/Signed in as\n+([^\n]+)/)?.[1];
+
+/** The value of a cookie as the server reads it. Some tests set one that is no text. */
+function decode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return "";
+  }
+}
 
 type Request = { method?: string; origin?: string | null; headers?: Record<string, string>; body?: string };
 
@@ -59,8 +74,12 @@ export class Visitor {
     expect(response.headers.get("cache-control"), path).toContain("no-store");
     expect(Object.fromEntries(Object.keys(PAGE_HEADERS).map((name) => [name, response.headers.get(name)])), path).toEqual(PAGE_HEADERS);
     const html = await response.text();
+    // No answer holds the token of a session but the session's own cookie.
+    const told = html + [...response.headers].filter(([name]) => name !== "set-cookie").join("\n");
+    const [token] = decode(this.cookies.get("__Host-leafpeek.session_token") ?? "").split(".");
+    if (token) expect(told.includes(token), `the answer of ${path} holds the session's token`).toBe(false);
     const text = html.replace(/<(script|style)[\s\S]*?<\/\1>/g, "").replace(/<[^>]*>/g, "\n").replace(/&(#x27|quot|lt|gt|amp);/g, (entity) => ENTITIES[entity]!);
-    return { status: response.status, to: response.headers.get("location"), cookies, html, text };
+    return { status: response.status, to: response.headers.get("location"), cookies, html, text, account: response.headers.get("leafpeek-account") };
   }
 
   #keep(line: string): void {
@@ -70,6 +89,13 @@ export class Visitor {
     if (/Max-Age=0\b/.test(marks!)) return void this.cookies.delete(name!);
     this.cookies.set(name!, value!);
     Visitor.secrets.add(value!).add(decodeURIComponent(value!).split(".")[0]!);
+  }
+
+  /** Presses a button of the profile, on a page that is open: its form holds the mark of the page's account.
+   * @param mark that of another page, or null for a form without one; else that of the page this visitor gets now */
+  async signOut(path: "/sign-out" | "/sign-out/everywhere" = "/sign-out", mark?: string | null): Promise<Answer> {
+    const sent = mark === undefined ? markOn(await this.go("/")) ?? "" : mark;
+    return this.go(path, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: String(new URLSearchParams(sent === null ? {} : { account: sent })) });
   }
 
   /** Presses the button; gives the address at Discord that the browser is sent to. */
