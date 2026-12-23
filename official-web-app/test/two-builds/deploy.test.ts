@@ -17,12 +17,12 @@ beforeEach(() => {
 });
 afterEach(() => place.remove());
 
-type Changes = { migrate?: () => Promise<void>; open?: string[]; stranger?: (address: string) => Response; from?: string };
+type Changes = { migrate?: () => Promise<void>; open?: string[]; stranger?: (address: string) => Response };
 /** Runs the command. What the stand-ins for the database and a stranger's requests see goes into the same list as the programs' calls. */
-function run({ migrate, open = [], stranger = () => new Response(null, { status: 401 }), from }: Changes = {}): Promise<void> {
+function run({ migrate, open = [], stranger = () => new Response(null, { status: 401 }) }: Changes = {}): Promise<void> {
   const note = (step: string, ...args: string[]) => appendFileSync(join(place.folder, "calls"), `${JSON.stringify({ step, args, settings: [] })}\n`);
   return deploy({
-    folder: place.app, environment: place.environment, from,
+    folder: place.app, environment: place.environment,
     migrate: async (address: string) => { note("migrate", new URL(address).port); await migrate?.(); },
     whatIsOpen: async (address: string) => { note("look", new URL(address).port); return open; },
     send: (async (address: string) => { note("stranger", address); return stranger(address); }) as unknown as typeof fetch,
@@ -51,7 +51,7 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
 
   it.each(["api projects", "npm", "python", "pull", "build", "deploy", "api domains", "curl"])("a failure of %s leaves the domain where it was", async (failAt) => {
     place.plan({ failAt });
-    expect(await place.stops(run())).toMatch(/STOPPED\. .*failed \(code 3\)\.\n.*(as it was|version before)/);
+    expect(await place.stops(run())).toMatch(/STOPPED\. .*failed \(code 3\)\.\n.* is as it was\./);
     expect(place.steps()).toContain(failAt);
     expect(place.steps()).not.toContain("promote");
     noFolderLeft();
@@ -64,6 +64,7 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
   ])("when %s, the domain stays where it was", async (_, changes, sentence) => {
     const said = await place.stops(run(changes));
     expect(said).toMatch(sentence);
+    expect(said).toContain("https://leafpeek.app is as it was. What was changed in the database stays"); // true with and without a version before
     expect(said + place.output).not.toMatch(/MARKER/);
     expect(place.steps().filter((step) => step === "migrate")).toHaveLength(1);
     expect(place.steps()).not.toContain("promote");
@@ -121,13 +122,6 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
     place.plan({ failAt: "api deployments" });
     const said = await place.stops(run({ stranger: (address) => new Response(null, { status: address.startsWith(SITE) ? 200 : 401 }) }));
     expect(said).toMatch(/THE NEW VERSION IS LIVE(.|\n)*vercel project pause$/);
-  });
-
-  it("sends another branch when asked to, and says so", async () => {
-    place.git("switch", "--quiet", "--create", "other");
-    place.commit();
-    await run({ from: "other" });
-    expect(place.output).toContain("This is the branch other, and not main.");
   });
 
   it.each<[string, () => void]>([

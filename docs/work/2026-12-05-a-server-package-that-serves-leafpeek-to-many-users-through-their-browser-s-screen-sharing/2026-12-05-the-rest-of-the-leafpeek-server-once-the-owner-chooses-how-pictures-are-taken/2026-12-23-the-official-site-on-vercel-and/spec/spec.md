@@ -164,7 +164,7 @@ They go into `public/reader/<version>/` of the clone, so they are plain files of
 
 `npm run site -- deploy`, in this order. Each step ends the command when it fails.
 
-1. Look at the settings, the version of `vercel`, that the commit is on `main` (or on the branch that `--from` names) with nothing uncommitted, and that Vercel Authentication stands on all deployments.
+1. Look at the settings, the version of `vercel`, that the commit is on `main` with nothing uncommitted, and that Vercel Authentication stands on all deployments.
 2. Clone, install, build the library, the reader's files and the app. Refuse a result that holds a settings file of this computer or a program part for a Mac.
 3. Send it up **without the domain** (`--prod --skip-domain`). Then ask **as a stranger**, who must get nothing of ours, at its own address and at the project's `vercel.app` address.
 4. Migrate, then look at the tables' rights.

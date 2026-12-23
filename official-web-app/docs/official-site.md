@@ -30,9 +30,9 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 
 - It makes `.env.site.local`, and in it a password for `leafpeek_app`, the app's own user in the database.
 - It hands `LEAFPEEK_DATABASE` and `SUPABASE_SECRET_KEY` to Vercel, for Production alone. They are stored as "Secret", so nobody can read them there again.
-- It can be run again. Press Enter at the key to leave the one that Vercel has.
+- It can be run again. Once Vercel has a key, Enter alone leaves that one.
 
-**Set already, on 2026-12-23**
+**Done already, on 2026-12-23, so nobody has to do it again**
 
 - **Vercel:** `SUPABASE_URL` and `LEAFPEEK_ADDRESS` for Production; the toolbar off; "Vercel Authentication" on All Deployments.
 - **Supabase:** SSL enforced for the database; the sign-in's switches, addresses and IP address forwarding.
@@ -49,12 +49,12 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 6. Move the domain to it.
 7. Ask the same at https://leafpeek.app, also as a stranger.
 
-**Another branch:** `npm run site -- deploy --from <branch>`, with that branch checked out, in its own folder. `.env.site.local` must be in that same folder, so run `prepare` there. A commit that has no reader for the browser goes up without one, and the command says so.
+**A commit that has no reader for the browser** goes up without one, and the command says so.
 
 **When it fails, the last lines say how things stand:**
 
 - **Up to step 3** the site is as it was.
-- **In step 4 or 5** the domain still shows the version before. A change of the database stays, and the version before may not work with it. Put right what failed, and run the command again.
+- **In step 4 or 5** the domain is as it was. A change of the database stays, and an older version may not work with it. Put right what failed, and run the command again.
 - **After step 6** the new version is live, and the command does not undo that. It prints the one line that goes back (`vercel rollback`), or, when there is no version before, the one that takes the site offline.
 
 **Ctrl+C** stops it at the end of the step. A second one stops it at once, and may leave a folder `leafpeek-site-…` among the temporary files.

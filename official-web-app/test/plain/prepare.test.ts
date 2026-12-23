@@ -36,6 +36,7 @@ describe.skipIf(process.platform === "win32")("preparing the site (the command i
   it("run again, keeps the password, and with Enter alone the key that Vercel has", async () => {
     await run();
     const before = password();
+    place.plan({ atVercel: ["SUPABASE_SECRET_KEY"] });
     await run("");
     expect(password()).toBe(before);
     expect(handed().map(([name]) => name)).toEqual(["LEAFPEEK_DATABASE", "SUPABASE_SECRET_KEY", "LEAFPEEK_DATABASE"]);
@@ -45,10 +46,18 @@ describe.skipIf(process.platform === "win32")("preparing the site (the command i
     await run();
     const before = password();
     place.output = "";
+    place.plan({ atVercel: ["SUPABASE_SECRET_KEY"] });
     await run("", true);
     expect(password()).not.toBe(before);
     expect(place.output).toContain("alter role leafpeek_app password");
     expect(place.output).not.toContain("create role");
+  });
+
+  it("stops at Enter alone when Vercel has no key yet, and does nothing", async () => {
+    const said = await place.stops(run(""));
+    expect(said).toMatch(/Vercel has no SUPABASE_SECRET_KEY yet/);
+    expect(said + place.output).not.toMatch(/MARKER|npm run site -- deploy/);
+    expect([handed(), file().LEAFPEEK_DATABASE]).toEqual([[], ""]);
   });
 
   it("hands nothing over after a key of another kind", async () => {

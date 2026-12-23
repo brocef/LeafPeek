@@ -7,7 +7,7 @@ import { readerAnswer } from "../../shared/reader-files.ts";
 const [program, ...args] = process.argv.slice(2);
 const place = process.env.STAND_IN;
 const plan = JSON.parse(readFileSync(join(place, "plan.json"), "utf8"));
-const step = program !== "vercel" ? program : args[0] === "api" ? `api ${args[1].split("/")[args[1].includes("/domains") ? 4 : 2].split("?")[0]}` : args[0];
+const step = program !== "vercel" ? program : args[0] === "api" ? `api ${args[1].match(/\/(domains|env)\?/)?.[1] ?? args[1].split("/")[2]}` : args[0];
 const after = (name) => args[args.indexOf(name) + 1];
 const put = (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
 
@@ -67,6 +67,7 @@ const does = {
   },
   "api projects": () => console.log(plan.project ?? JSON.stringify({ ssoProtection: { deploymentType: plan.protection ?? "all" }, protectionBypass: { MARKER: {} } })),
   "api domains": () => console.log(JSON.stringify({ domains: ["www.leafpeek.app", "leafpeek.app", "leafpeek-site.vercel.app"].map((name) => ({ name })) })),
+  "api env": () => console.log(JSON.stringify({ envs: (plan.atVercel ?? ["SUPABASE_URL"]).map((key) => ({ key, target: ["production"], value: "MARKER" })) })),
   "api deployments": () => console.log(JSON.stringify({ url: "old-one.vercel.app" })),
 };
 if (program === "npm" && !existsSync("package.json")) process.exit(4);

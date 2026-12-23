@@ -1,7 +1,7 @@
 // `npm run site -- prepare`: asks for the key that only the owner can get, makes the password of the app's own user in the database, hands both
 // to Vercel, and prints the text that makes the user. A secret never stands in an argument or in the output.
 import { StartProblem } from "../../shared/start.ts";
-import { APP, makeFile, readFile, vercelFor, writeSetting, type Environment } from "./tools.ts";
+import { apiFor, APP, makeFile, type Api, readFile, vercelFor, writeSetting, type Environment } from "./tools.ts";
 import { changePassword, makeUser, newPassword, USER } from "./user.ts";
 
 const POOLER = /^postgres(?:ql)?:\/\/postgres\.([a-z0-9]+)@(aws-\d+-[a-z0-9-]+\.pooler\.supabase\.com):6543\/postgres$/;
@@ -35,6 +35,13 @@ export function askHidden(question: string, input: Input = process.stdin, output
   });
 }
 
+/** Whether Vercel has a setting of this name for the site. */
+function hasSetting(api: Api, project: string, wanted: string): boolean {
+  const answer = api(`/v10/projects/${project}/env`) as { envs?: Setting[] } | Setting[]; // its documentation names both forms
+  return (Array.isArray(answer) ? answer : answer.envs ?? []).some(({ key, target }) => key === wanted && [target].flat().includes("production"));
+}
+type Setting = { key: string; target?: string | string[] };
+
 export async function prepare({ folder = APP, environment = process.env as Environment, renew = false, ask = askHidden as (question: string) => Promise<string> } = {}): Promise<void> {
   if (ask === askHidden && !process.stdin.isTTY) throw new StartProblem("This asks for a secret, so run it yourself, in a terminal window.");
   const say = (text: string) => process.stdout.write(`${text}\n`);
@@ -44,7 +51,9 @@ export async function prepare({ folder = APP, environment = process.env as Envir
   if (!project || !host) throw new StartProblem("SUPABASE_POOLER is missing or wrong in official-web-app/.env.site.local. It stands in official-web-app/settings/env.site.local, without a password.");
   const vercel = vercelFor(environment, settings);
 
-  const key = await ask("Supabase > Project Settings > API Keys: make a new secret key, and paste it here. It is not shown. Enter alone leaves the one that Vercel has.\n> ");
+  const hasKey = hasSetting(apiFor(vercel, settings), settings.VERCEL_PROJECT_ID!, "SUPABASE_SECRET_KEY");
+  const key = await ask("Supabase > Project Settings > API Keys: make a new secret key, and paste it here. It is not shown." + (hasKey ? " Enter alone leaves the one that Vercel has." : "") + "\n> ");
+  if (!key && !hasKey) throw new StartProblem("Vercel has no SUPABASE_SECRET_KEY yet, so the key is needed. Nothing was handed to Vercel. Run this again with it.");
   if (key && !/^sb_secret_[\w-]+$/.test(key)) throw new StartProblem("That is not a secret key: one begins with sb_secret_. Nothing was handed to Vercel.");
 
   const old = settings.LEAFPEEK_DATABASE?.match(/:([0-9a-f]{64})@/)?.[1];

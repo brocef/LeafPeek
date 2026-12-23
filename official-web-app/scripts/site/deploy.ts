@@ -10,7 +10,7 @@ import { StartProblem } from "../../shared/start.ts";
 import { versionOf } from "../../shared/version.ts";
 import { versionAt, whatAStrangerGets, whatIsWrong } from "./ask.ts";
 import { whatIsOpen as whatIsOpenThere } from "./closed.ts";
-import { APP, askVercel, forOthers, readFile, run, SITE, vercelFor, type Environment, type Vercel } from "./tools.ts";
+import { apiFor, APP, forOthers, readFile, run, SITE, vercelFor, type Api, type Environment, type Vercel } from "./tools.ts";
 
 const DATABASE = /^postgres:\/\/leafpeek_app\.[a-z0-9]+:[0-9a-f]{64}@[a-z0-9-]+\.pooler\.supabase\.com:6543\/postgres$/;
 const LIMIT = 90_000_000; // bytes; Vercel's free plan takes 100 MB at once
@@ -20,14 +20,13 @@ const stopFor = (problems: string[]) => {
   if (problems.length > 0) throw new StartProblem(problems.join("\n"));
 };
 
-/** The commit that is checked out: it must be on this branch, and nothing here may differ from it. The migrations and the questions are those of this
- * folder, so no other commit than the one here can be sent. */
-function commitOf(root: string, branch: string, env: Environment): string {
+/** The commit that is checked out: it must be on main, and nothing here may differ from it. */
+function commitOf(root: string, env: Environment): string {
   const git = (what: string, ...args: string[]) => run(what, "git", ["-C", root, ...args], { env, take: true }).trim();
   if (git("Looking for changes", "status", "--porcelain")) throw new StartProblem("This folder holds changes that are in no commit. Commit them, or take them away: `git status` names them.");
   const commit = git("Looking for the commit", "rev-parse", "HEAD");
-  if (spawnSync("git", ["-C", root, "merge-base", "--is-ancestor", commit, `refs/heads/${branch}`], { env: env as NodeJS.ProcessEnv }).status !== 0) {
-    throw new StartProblem(`The commit that is checked out here is not on ${branch}.${branch === "main" ? " To send another branch, add: --from <branch>" : ""}`);
+  if (spawnSync("git", ["-C", root, "merge-base", "--is-ancestor", commit, "refs/heads/main"], { env: env as NodeJS.ProcessEnv }).status !== 0) {
+    throw new StartProblem("The commit that is checked out here is not on main. Only main goes to the site.");
   }
   return commit;
 }
@@ -115,9 +114,6 @@ async function changeDatabase(address: string, migrate: typeof migrateDatabase, 
   }
 }
 
-/** Asks Vercel's own interface for programs (vercel.com/docs/rest-api), for the site's team. */
-type Api = (path: string) => unknown;
-
 /** Fails unless Vercel asks everybody for its own sign-in, at every address of the project. */
 function lookAtProtection(api: Api, project: string): void {
   const { ssoProtection } = api(`/v9/projects/${project}`) as { ssoProtection?: { deploymentType?: string } | null };
@@ -149,7 +145,7 @@ function wayBack(before: string | undefined, { VERCEL_ORG_ID, VERCEL_PROJECT_ID 
     : `No version before it was found, to which one could go back. This line takes the site offline:\n${line("project pause")}`;
 }
 
-export async function deploy({ folder = APP, environment = process.env as Environment, from = "main", send = fetch, migrate = migrateDatabase, whatIsOpen = whatIsOpenThere } = {}): Promise<void> {
+export async function deploy({ folder = APP, environment = process.env as Environment, send = fetch, migrate = migrateDatabase, whatIsOpen = whatIsOpenThere } = {}): Promise<void> {
   let stopped = false;
   const say = (step: number, what: string) => {
     if (stopped) throw new StartProblem("You stopped it.");
@@ -163,15 +159,14 @@ export async function deploy({ folder = APP, environment = process.env as Enviro
   try {
     say(1, "Looking at the settings and the commit");
     const settings = readFile(folder);
-    const { LEAFPEEK_DATABASE = "", VERCEL_PROJECT_ID, VERCEL_ORG_ID } = settings;
+    const { LEAFPEEK_DATABASE = "", VERCEL_PROJECT_ID } = settings;
     const isClosed = settings.LEAFPEEK_SITE_CLOSED !== "no";
     if (!DATABASE.test(LEAFPEEK_DATABASE)) throw new StartProblem("LEAFPEEK_DATABASE is missing or wrong in official-web-app/.env.site.local. `npm run site -- prepare` writes it.");
     const vercel = vercelFor(environment, settings);
     const env = forOthers(environment);
     const root = run("Looking for the repository", "git", ["-C", folder, "rev-parse", "--show-toplevel"], { env, take: true }).trim();
-    const commit = commitOf(root, from, env);
-    if (from !== "main") process.stdout.write(`This is the branch ${from}, and not main.\n`);
-    const api: Api = (path) => askVercel(vercel, ["api", `${path}?teamId=${VERCEL_ORG_ID}`, "--raw"]);
+    const commit = commitOf(root, env);
+    const api = apiFor(vercel, settings);
     if (isClosed) lookAtProtection(api, VERCEL_PROJECT_ID!);
 
     say(2, `Building ${commit.slice(0, 12)} from a fresh clone`);
@@ -191,7 +186,7 @@ export async function deploy({ folder = APP, environment = process.env as Enviro
     stopFor(await asStranger(closed));
 
     say(4, "Bringing the database up to date");
-    left = "The site shows the version before. What was changed in the database stays, and the version before may not work with it: put right what stands above, and run this again.";
+    left = `${SITE} is as it was. What was changed in the database stays, and an older version may not work with it. So put right what stands above, and run this again.`;
     await changeDatabase(LEAFPEEK_DATABASE, migrate, whatIsOpen);
 
     say(5, "Asking the new version");
