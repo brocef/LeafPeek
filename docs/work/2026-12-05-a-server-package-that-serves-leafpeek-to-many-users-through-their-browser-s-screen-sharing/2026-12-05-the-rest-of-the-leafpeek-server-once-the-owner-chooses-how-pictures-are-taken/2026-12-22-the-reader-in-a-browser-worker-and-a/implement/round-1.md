@@ -64,10 +64,9 @@ Criterion 7 is **open**. The run over 14,400 kept pictures was stopped after 3,6
 - `record-worker.mjs` was not needed: the build's configuration writes the checksums. `web/library/test/reader/pace.test.ts` was not written: the loop's tests cover the pace.
 - `capabilities.yaml` had short names, which `tcw validate` refused.
 
-## To decide
+## Decided
 
-**Five errors in a row end the reader,** as the spec says, now also errors in LeafPeek's own reading. A fault that one screen of the game sets off would so end the reader within about 3 seconds, and what is not saved is lost. The desktop goes on in that case. Until saving is there, it
-may be better to only show the problem.
+**Errors that the engine catches never end the reader** (the orchestrator, after this round was first written). They show as `problem` for as long as they last, and reading goes on. Only errors of the step itself, five in a row, are `failed`. The spec's section 5 says so now.
 
 ## Not checked
 

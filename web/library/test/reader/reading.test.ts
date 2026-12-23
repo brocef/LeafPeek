@@ -314,31 +314,44 @@ describe("errors and the end", () => {
     expect(game.of("failed")).toEqual([]);
   });
 
-  it("tells an error that LeafPeek caught while it read, and fails after five in a row", async () => {
-    quietConsole();
+  it("tells an error that LeafPeek caught while it read for as long as it lasts, and never ends for it", async () => {
     const game = made();
     game.reading.start(game.core);
     game.share();
     await game.run(600);
     game.set.error = "ValueError: no such letter";
-    await game.run(1500);
-    expect(game.of("look").at(-1)!.problem).toBe("ValueError: no such letter");
+    const before = game.of("look").length;
+    while (game.of("look").length < before + 20) await game.run(TICK);
+    expect(game.of("look").slice(before).every(({ problem }) => problem === "ValueError: no such letter")).toBe(true);
     game.set.error = null;
     await game.run(600);
     expect(game.of("look").at(-1)!.problem).toBeNull();
-    game.set.error = "MemoryError: ";
-    await game.run(4000);
-    expect(game.of("failed")).toEqual([{ type: "failed", why: "MemoryError:" }]);
+    expect(game.of("failed")).toEqual([]);
   });
 
-  it("does not fail for errors with good looks between them", async () => {
+  it("takes a caught error away also when the same picture could be read the next time", async () => {
+    const game = made();
+    game.reading.start(game.core);
+    game.share();
+    await game.run(600);
+    game.set.error = "OSError: the disk is full";
+    await game.run(1000);
+    game.set.every = 0;
+    await game.run(1500);
+    expect(game.of("look").at(-1)).toMatchObject({ again: true, problem: "OSError: the disk is full" });
+    game.set.error = null;
+    await game.run(1500);
+    expect(game.of("look").at(-1)).toMatchObject({ again: true, problem: null });
+  });
+
+  it("does not fail for looks that throw with good ones between them", async () => {
     quietConsole();
     const game = made();
     game.reading.start(game.core);
     game.share();
     for (let round = 0; round < 4; round += 1) {
-      for (const [error, looks] of [["ValueError: odd", 4], [null, 1]] as const) {
-        game.set.error = error;
+      for (const [error, looks] of [[new Error("odd"), 4], [null, 1]] as const) {
+        game.set.throws = error;
         for (const until = game.looks.length + looks; game.looks.length < until;) await game.run(TICK);
       }
     }

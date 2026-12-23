@@ -125,8 +125,8 @@ reader.end()                              // ends the worker at once
 |---|---|
 | **A file cannot be loaded,** or the worker's own does not start | `failed` with the reason. The page can make a new `BrowserReader`. |
 | **One picture is refused or throws** | The `look` says why, the whole error goes to the console, and the next picture is tried. A new picture that is read takes the problem away. |
-| **Reading a picture ends with an error,** which the engine catches | The same: the `look` says why, and the engine has logged it. |
-| **Five in a row throw** or end with an error | `failed`: Python itself is broken then. A refused picture (too large) does not count. |
+| **Reading a picture ends with an error,** which the engine catches | The `look` says why for as long as it lasts, and the engine has logged it. Reading goes on, however many come in a row: one screen of the game may cause it, and it must not cost the player the session. |
+| **Five steps in a row throw** | `failed`: Python itself is broken then. A refused picture (too large) does not count. |
 | **A plugin fails** | As on the desktop: the host says so in the view. |
 | **The reader is silent** | It says something at least once a second while a share is read. `silent()` tells for how long it did not. Nothing ends it but the player. |
 | **The share ends** | `ended`, once the reading under way is finished. The reader stays, and another share goes on with the same sessions. The last picture is forgotten. |

@@ -49,6 +49,8 @@ interface Share {
   width: number;
   height: number;
   problem: string | null;
+  /** The problem is an error that LeafPeek caught. */
+  caught: boolean;
   /** For the log's line each minute. */
   minute: { since: number; count: number; looked: number | null; gap: number; took: number[]; hidden: boolean };
 }
@@ -82,7 +84,7 @@ export class Reading {
   follow(pictures: ReadableStream<VideoFrame>, browser: string): void {
     const now = performance.now();
     const newest = new NewestPicture(pictures, { arrived: () => this.wake(), ended: (error) => this.over(error) });
-    this.share = { newest, browser, pace: new Pace(), began: now, taken: [], width: 0, height: 0, problem: null,
+    this.share = { newest, browser, pace: new Pace(), began: now, taken: [], width: 0, height: 0, problem: null, caught: false,
       minute: { since: now, count: 0, looked: null, gap: 0, took: [], hidden: this.hidden } };
     if (this.core) this.try(() => this.core!.sharedFrom(browser));
   }
@@ -144,9 +146,10 @@ export class Reading {
     try {
       const step = picture ? this.core!.picture(picture) : this.core!.again();
       this.pass(step);
-      share.problem = step.error?.trim() ?? step.refused ?? share.problem;
-      if (step.error === null) this.broken = 0;
-      else if (this.isBroken(step.error)) return;
+      // An error that LeafPeek caught ends nothing, however often it comes: one screen of the game may cause it, and Python itself works.
+      share.problem = step.error ?? step.refused ?? (share.caught ? null : share.problem);
+      share.caught = step.error !== null;
+      this.broken = 0;
     } catch (error) {
       share.problem = words(error);
       console.error(error);

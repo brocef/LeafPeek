@@ -382,7 +382,7 @@ async function share() {                                         // called in th
 - **The pace** is the setting "Pictures per second", 2 without a choice, and always the newest picture. A slow computer reads fewer, since the reader rests after each picture for half the time that it took. After a minute of that,
   `current().look.slow` says so, and `SLOW` has a sentence for the player.
 - **The places in the view are places in the picture,** its window's title bar included.
-- **A picture that could not be read** is told in `look.problem`, and the next one is tried. After five errors in a row the reader has failed. A picture that is too large is no error.
+- **A picture that could not be read** is told in `look.problem`, and the next one is tried. That never ends the reader, however many come in a row. Only when Python itself breaks, five times in a row, has it failed.
 - **A reader that says nothing** for 20 seconds or more hangs, or the browser has put it to sleep. Tell the player, and let them decide: ending it loses what is not saved.
 - **The log** goes to the browser's console, with one line a minute on how the reading goes. It can hold values read from the game.
 - **A policy** for `worker.js` that lets it load nothing but the files beside it stands in [browser-reader.md](browser-reader.md), "Giving them out". The browser takes the policy that `worker.js` itself is sent with, not the page's.
