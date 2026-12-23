@@ -1747,6 +1747,8 @@ from artwork alone, so it never depends on the font set.
   `--font-set`, and on Windows refuse without it. `minimap-font` writes an overlay for any set but `crossover`.
   The last two learn a name the table writes with a curly apostrophe as if it had the straight one: learned as a letter of
   its own, the curly one would have the same ink, and every name with an apostrophe would have two readings.
+  In a shop's row and in a description's name the curly one has one more empty column after it (seen on Windows, 2026-12-22). These readers try it only where the straight one
+  reads nothing (`gain_messages.with_curly`), so no text gets a second reading. How gain messages draw it has not been measured: they still take the straight one's width.
   `description-font` writes only another set's overlay (the shared bold letters are not rewritten from pictures; `--dry-run`
   works for any set). `build_letters.py` refuses `windows`
   (decided 2026-12-13): it draws with FreeType, which draws Windows' Arial like the shared letters, so its overlay would only

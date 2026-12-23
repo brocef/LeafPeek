@@ -1,5 +1,6 @@
 """Names the table writes with a curly apostrophe (U+2019): two maps and five items. The game's letters that LeafPeek knows have only
-the straight one, so a name read with it must find the table's. How the game draws the curly one has not been seen."""
+the straight one, so a name read with it must find the table's. In a shop's row and in a description's name the game draws the curly one with the same ink and one more
+empty column after it (a real row: `row-zelya-s-golden-statue.png`, tests/test_windows_fonts.py)."""
 
 from __future__ import annotations
 
@@ -90,9 +91,38 @@ def test_the_lists_that_show_an_item_give_the_table_s_name(name, found):
 
 
 @pytest.mark.parametrize("name, found", ITEMS.items())
+def test_a_shop_s_row_drawn_with_the_curly_apostrophe_is_read(name, found):
+    ink = gain_messages._curly().draw(name, player_shop.TEXT_WIDTH, start=4)
+    assert (ink != font().draw(name, player_shop.TEXT_WIDTH, start=4)).any() and font().texts(ink) == []
+    line = np.empty((player_shop.LINE, player_shop.TEXT_WIDTH, 3), np.uint8)
+    line[:] = player_shop.FOR_SALE[1]
+    line[ink] = player_shop.FOR_SALE[0]
+    text = player_shop._row_line(line, *player_shop.FOR_SALE, False)
+    assert text is not None and items.shown_anywhere(text) == (name.replace("'", CURLY), items.named(name))
+    npc = gain_messages._curly().draw(name, 160, start=shop.ROW_PEN)
+    assert shop._text(npc.tobytes(), 160) == name.replace("I", "l")
+
+
+@pytest.mark.parametrize("text", ["Hero's Gladius", "Players'", "'", "It's Zelya's"])
+def test_a_text_that_reads_with_the_straight_apostrophe_has_one_reading(text):
+    for letters in (font(), gain_messages._curly()):
+        ink = letters.draw(text.replace("I", "l"), 160, start=4)
+        assert gain_messages.shop_texts(ink) == [text.replace("I", "l")]
+
+
+@pytest.mark.parametrize("name, found", ITEMS.items())
 def test_a_description_gives_the_table_s_name(name, found):
     read = test_descriptions.read(test_descriptions.picture((name, descriptions.WHITE)))
     assert read.value is not None and [(d.name, d.id) for d in read.value] == [(name.replace("'", CURLY), found[0])]
+
+
+@pytest.mark.parametrize("name", ITEMS)
+def test_a_description_s_name_drawn_with_the_curly_apostrophe_is_read(name):
+    bold = descriptions._bold(14)
+    ink = gain_messages.with_curly(bold).draw(name)
+    assert bold.texts(ink, limit=40) == []
+    found = descriptions._all(14, ink)
+    assert name.replace("I", "l") in {text.replace("I", "l") for text in found}
 
 
 def test_a_title_with_another_mark_in_the_apostrophe_s_place_finds_no_map():

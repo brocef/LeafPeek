@@ -92,6 +92,7 @@ ROWS = {  # name, count, per bundle, price, sold
     "row-sprout-antennae.png": ("Sprout Antennae", 1, 1, 15555, False),
     "row-tania-tartan-pants.png": ("Tania Tartan Pants", 1, 1, 96666, False),
     "row-vintage-hoodie-jacket.png": ("Vintage Hoodie Jacket", 1, 1, 96666, False),
+    "row-zelya-s-golden-statue.png": ("Zelya’s Golden Statue", 1, 1, 8999, False),  # the curly apostrophe, with the pointer's hand at its end
     "row-yellow-snowboard-top.png": ("Yellow Snowboard Top", 1, 1, 96666, False),
     "row-yellow-snowboard-top-sold.png": ("Yellow Snowboard Top", 0, 1, 84999, True),
 }
