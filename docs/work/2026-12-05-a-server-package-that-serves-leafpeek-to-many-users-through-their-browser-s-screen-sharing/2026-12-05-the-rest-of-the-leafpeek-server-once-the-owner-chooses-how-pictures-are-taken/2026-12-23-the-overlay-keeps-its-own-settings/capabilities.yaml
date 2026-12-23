@@ -1,0 +1,18 @@
+new: []
+changed:
+  - leafpeek.capabilities/apps/displays
+  - leafpeek.capabilities/host/manage-apps
+  - leafpeek.capabilities/host/settings
+  - leafpeek.capabilities/plugins/market-analyzer
+  - leafpeek.capabilities/plugins/progression-tracker
+  - leafpeek.capabilities/tools/overlay
+  - leafpeek.capabilities/tools/plugins-web-page
+  - leafpeek.capabilities/tools/settings-window
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/drawing-group
+  changed:
+    - leafpeek.taxonomy/setting
+    - leafpeek.taxonomy/settings-window
+  removed: []
