@@ -15,7 +15,7 @@ from both_ways import Way
 from leafpeek.engine.state import Event
 from leafpeek.host.driven import SamePython
 from leafpeek.plugins.market_analyzer.store import Store
-from test_market_analyzer import listed, row, shop
+from test_market_analyzer import row, shop, traded
 
 CLOCK = Path(__file__).parent / "moved_clock"
 WALL = 1_790_000_000.0  # the wall clock at the first step; it moves a second with each
@@ -98,7 +98,7 @@ def seeded(folder):
     store = Store(folder / "market_analyzer" / "scans.sqlite3")
     for number, seller in enumerate(("Seller C", "Seller D", "Seller E", "Seller F")):
         for name, each in (("Opal", 1000), ("Garnet", 850), ("Topaz", 720)):
-            listed(store, seller, name, each + 10 * number, WALL - 100)
+            traded(store, seller, name, each + 10 * number, WALL - 100)
     store.close()
     return folder
 
