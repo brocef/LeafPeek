@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { policyFor } from "./shared/policy.ts";
 import { readerAnswer } from "./shared/reader-files.ts";
-import { renew } from "./shared/sign-in.ts";
+import { renew, UNTIL } from "./shared/sign-in.ts";
 
 /** Addresses where no sign-in is renewed: the health check has none, and the end of a sign-in sets the cookies itself. */
 const NOT_RENEWED = ["/health", "/sign-in/end"];
@@ -16,7 +16,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // address with an encoded slash, which would pass the policy of the reader's worker. In Docker the Caddyfile has refused both before.
   const gone = readerAnswer(undefined, { url: request.nextUrl.pathname, headers: {} });
   if (gone) return new NextResponse(null, { status: gone.status, headers: { ...gone.headers, "content-security-policy": policy } });
-  const { headers, cookies } = NOT_RENEWED.includes(request.nextUrl.pathname) ? { headers: new Headers(request.headers), cookies: [] } : await renew(request.headers);
+  const asked = new Headers(request.headers);
+  asked.delete(UNTIL); // only `renew` may set it, and not a browser
+  const { headers, cookies } = NOT_RENEWED.includes(request.nextUrl.pathname) ? { headers: asked, cookies: [] } : await renew(asked);
   headers.set("content-security-policy", policy); // Next.js takes the random text from here, and nowhere else
   const answer = NextResponse.next({ request: { headers } });
   answer.headers.set("content-security-policy", policy);

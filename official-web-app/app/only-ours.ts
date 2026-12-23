@@ -27,8 +27,12 @@ function isReadable(path: string, shown: string | string[] | undefined): boolean
  * Next.js's development tools send is larger. */
 const MOST = 100_000;
 
+/** Vercel takes no body of more than 4.5 MB, and its papers do not say whether it tells us the length. So there a form may come without one. Which of the two names is set
+ * depends on a setting of the project. */
+const onVercel = () => Boolean(process.env.VERCEL || process.env.VERCEL_REGION);
+
 /** Whether its body is larger than that, or of a length that it does not say. */
-const isTooLong = (headers: IncomingMessage["headers"]) => "transfer-encoding" in headers || Number(headers["content-length"] ?? 0) > MOST;
+const isTooLong = (headers: IncomingMessage["headers"]) => ("transfer-encoding" in headers && !onVercel()) || Number(headers["content-length"] ?? 0) > MOST;
 
 /** Whether Next.js would take the request for one of its "server actions", which this server has none of, or cannot read it. */
 const isOdd = ({ method, url, headers }: IncomingMessage) =>

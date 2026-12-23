@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, BrowserContext, Dialog, Locator, Page } from "@playwright/test";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
-import { serverDatabase, type Database } from "../database.ts";
+import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { makeRealReader, whySkipped } from "../real-reader.ts";
 import { Server } from "../server.ts";
@@ -422,7 +422,8 @@ it("a player who was signed out elsewhere is led away without a question, though
   const asked: string[] = [];
   page.on("dialog", (dialog) => { asked.push(dialog.type()); void dialog.accept(); });
   await toReading(page);
-  await database.ask("delete from sign_in_sessions where account_id = (select id from accounts where name = $1)", [server.discord.player.global_name]);
+  await using accounts = signInDatabase();
+  await accounts.ask("delete from auth.sessions s using auth.identities i where i.user_id = s.user_id and i.provider_id = $1", [server.discord.player.id]);
   await page.evaluate(() => dispatchEvent(new Event("online"))); // it asks for the news then
   await page.waitForURL(SIGN_IN);
   expect(asked).toEqual([]);

@@ -31,6 +31,7 @@ Decided by the owner on 2026-12-22.
 - **What Next.js handles badly never reaches it** (`app/only-ours.ts`): requests that would fill the log or keep a connection for ever.
 - **A request may bring 100,000 bytes at most, and must say how many it brings.** Any other is answered 404. Since there is a `proxy.ts`, Next.js reads the whole of a body into its memory before
   a route is asked, and writes to the log about one of more than 10 MB. The largest form of ours has 1,000 bytes.
+  On Vercel a body may come without its length, since nothing says whether Vercel hands the length on. `app/form.ts` reads a form only up to 1,000 bytes, whatever its length is said to be.
 
 ## The pages
 

@@ -16,7 +16,7 @@ const QUESTION_LIMIT = 10_000;
 const REQUEST_LIMIT = 15_000;
 
 /** The header in which proxy.ts tells the page or address behind it when the request's time is over. One that a browser sent does not count. */
-const UNTIL = "leafpeek-until";
+export const UNTIL = "leafpeek-until";
 
 /** Ends after so many milliseconds, or has ended already when none are left. */
 const limit = (milliseconds: number) => (milliseconds > 0 ? AbortSignal.timeout(milliseconds) : AbortSignal.abort());

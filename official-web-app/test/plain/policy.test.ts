@@ -4,11 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { config, proxy } from "../../proxy.ts";
 import { policyFor } from "../../shared/policy.ts";
 import { FORM } from "../../shared/reader-files.ts";
-import { renew } from "../../shared/sign-in.ts";
+import { renew, UNTIL } from "../../shared/sign-in.ts";
 import { NOT_THE_READERS, oneOfEach, REFUSED } from "../reader.ts";
 
 /** The sign-in is always renewed here: the request gets another cookie, and the browser two. */
-vi.mock(import("../../shared/sign-in.ts"), () => ({
+vi.mock(import("../../shared/sign-in.ts"), async (original) => ({
+  ...await original(),
   renew: vi.fn(async (request: Headers) => {
     const headers = new Headers(request);
     headers.set("cookie", "pass=new");
@@ -84,6 +85,13 @@ describe("proxy.ts", () => {
 
   it("renews the sign-in: the new cookies reach the browser, and all that comes after", async () => {
     expect(await ask({ cookie: "pass=old" })).toMatchObject({ cookies: ["pass=new; Path=/", "more=new; Path=/"], cookieHandedOn: "pass=new" });
+  });
+
+  it.each(["/", "/health", "/sign-in/end"])("takes out the inner header with the end of a request's time when a browser sent it, at %s", async (path) => {
+    const answer = await proxy(new NextRequest(`https://play.example${path}`, { headers: { [UNTIL]: "1", kept: "yes" } }));
+    const handedOn = answer.headers.get("x-middleware-override-headers")!.split(",");
+    expect(handedOn).toContain("kept");
+    expect(handedOn).not.toContain(UNTIL);
   });
 
   it.each(["/health", "/sign-in/end?code=x"])("renews none at %s, and gives the policy there too", async (path) => {
