@@ -1,9 +1,10 @@
 // Signing out, here and everywhere, and an account that is gone.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { serverDatabase, signInDatabase, type Database } from "../database.ts";
+import { partOf } from "../../shared/part.ts";
 import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
-import { accountOn, nameOn, type Visitor } from "../visitor.ts";
+import { accountOn, nameOn, partOn, type Visitor } from "../visitor.ts";
 
 const ALREADY = "You were already signed out in this browser. Your other devices may still be signed in: sign in again to sign out everywhere.";
 const SIGNED_OUT = { status: 307, to: "/sign-in" };
@@ -126,12 +127,15 @@ describe.each([...PATHS, "/news"])("%s", (path) => {
 });
 
 it("an account that is deleted at Supabase is nobody at once, and the same player then gets a new one", async () => {
-  const account = accountOn(await visitor.go("/"));
+  const page = await visitor.go("/");
+  const account = accountOn(page);
+  expect(partOn(page)).toBe(partOf(`discord:${server.discord.player.id}`));
   await accounts.ask("delete from auth.users where id = $1", [account]);
   expect(await news(visitor)).toMatchObject({ status: 401, news: { account: null } });
-  const again = accountOn(await (await signedIn()).go("/"));
-  expect(again).toMatch(/^[0-9a-f-]{36}$/);
-  expect(again).not.toBe(account);
+  const again = await (await signedIn()).go("/");
+  expect(accountOn(again)).toMatch(/^[0-9a-f-]{36}$/);
+  expect(accountOn(again)).not.toBe(account);
+  expect(partOn(again)).toBe(partOn(page)); // so the player finds again what this browser holds for them
 });
 
 it("the output holds nothing of a player and no secret", () => {
