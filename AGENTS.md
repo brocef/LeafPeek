@@ -72,6 +72,8 @@ Run `tcw validate` before committing.
   `futimes`).
 - Tests cannot reach the internet: `tests/conftest.py` fails a test that connects to another computer or looks up its name, and https
   from programs that tests start goes to a closed port. Use a small server on `127.0.0.1`.
+- After changing a reader, the engine or `tools/reader-packages.json`, see that `tests/test_reader_in_browser.py` ran and was not skipped (`-rs`). Its downloads come once, by `python tools/build_reader.py
+  --download-only`. A new version in that list is a dependency: the owner approves it (docs/browser-reader.md).
 - Run `.venv/bin/leafpeek check-rules leafpeek/` before committing; it must exit 0.
 - After changing anything under `web/`, run `npm test` at the repository's root (Node 24, as `.nvmrc` says), and `npm run
   check:next` when the library's exports or its packages change. Never commit `node_modules/` (CONTRIBUTING.md, "Node, for
