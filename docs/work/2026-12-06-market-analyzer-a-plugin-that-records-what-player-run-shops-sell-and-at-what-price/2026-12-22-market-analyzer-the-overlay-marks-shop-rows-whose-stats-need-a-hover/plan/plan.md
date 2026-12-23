@@ -10,8 +10,8 @@ again. Part 2 finds the checks part 1 stored, so no hover is lost by the order, 
 
 1. **Tests first, seen failing:** `tests/test_market_checks.py`, new, with the stand-ins of `test_market_analyzer.py` and `test_market_scroll_overlay.py`.
    - The mark's words, place and colours, and which rows have one (criteria 1, 2, 10); the contrast with `contrast` from `tests/test_look.py`.
-   - The tie: two pictures, repeats, no name, alike rows (3, 4, 8). Every height (5), and those of the list that grew (7), through `Analyzer.rows`, not `pair` alone. Rules 5
-     and 6 (criteria 6 and 7) as the table below says.
+   - The tie: two pictures, repeats, no name, alike rows (3, 4, 8). Every height, the hovered row for sale and sold (5), and those of the list that grew (7), through `Analyzer.rows`, not
+     `pair` alone. Rules 5 and 6 (criteria 6 and 7) as the table below says.
    - Section 4's table (9, without the later visits), the setting, open descriptions and hints (11), the database and the refused write (12).
    - **Tests that something is absent** first assert that it is there, or have a partner that differs in one thing and shows it.
 
@@ -28,41 +28,50 @@ again. Part 2 finds the checks part 1 stored, so no hover is lost by the order, 
    | forget at a new seller, a new title | the hover in shop A on a row never read, then shop B, alike in the rows read, with a Blue Avenger at that place; the same with only the title new | the wait would end on B's row |
    | no unread row well above | all six rows covered, a Blue Avenger hovered over row 3, all read again a second later: no check; the partner has rows 1 and 2 read | the wait would end on row 3 |
    | `needs_hover` in `pair` | Hero's Gladius, given without a category: a check | `pair` gives no row |
+   | a sold row is a row like any other | Blue Avenger sold, hovered: a check with `sold` 1; beside one for sale at the same price: its own, at the heights that give one | `pair` gives no row |
+   | sold in place | the checked row, single, turns sold at the same place: the same check, `sold` 1, no mark; the same after the own shop's visit went into its next part | it is ended, or the mark is there |
+   | never to an alike row, near | two alike rows in sight, one checked, either turns sold: ended | the check goes to the sold one |
+   | never to an alike row, far | a list of 12, row 1 checked, then scrolled to row 12, alike and sold: ended. The partner's row 12 is another item; scrolled back, row 1 turns sold: holds | the check goes to row 12 (it does in a model of the rule) |
+   | a sold row's check stays | it leaves a list in sight whole; an alike row sells: no end, then `1 of 2 checked` | it has an end |
    | ended, not deleted | a second row of the item and price turns sold; the price is lowered: `checks` keeps the row, with its end only for the sale | the row is gone, or has no end |
    | a replaced check | a second hover on a single row reads other stats: `checks` has both, the older with its end | the older is gone, or has no end |
    | one voice on the panel | Bazlud with `equipment` None in `descriptions` and numbers in `equipment_numbers` | "its stats were not read" is there |
 
 2. **`MA/checks.py`, new,** which knows nothing of drawing. Tested by itself in the same file.
    - `needs_hover(name)`: any piece of `equipment.of(name)` with `slots != 0`.
-   - `Check`, frozen: `stats` as (name, total, added), `slots`, `improved`, `gender`, `type`, `read`, `ended`. A key is (name, price, per_bundle).
+   - `Check`, frozen: `stats` as (name, total, added), `slots`, `improved`, `gender`, `type`, `read`, `ended`, `sold`. A key is (name, price, per_bundle), and whether the row is sold.
    - `Places`: what was read at each place of the list, by the bar's position, or for the whole list once it was in sight whole; `see(bar, rows)` says whether all was forgotten.
      "Not whole" forgets only in a list once seen whole, as a list of more than six rows always says it.
    - `Hover`: the two pictures' points, numbers, the rows read in them and what was read there before. `Places` keeps those that wait, one for each place hovered, and gives them
      each later picture. `WAIT = 3.0` seconds count for each row by itself: from the hover's last picture, or, for a row read before, from the last picture with a description of the list
      (spec 3, rule 5). A tie whose time is over is dropped before the picture is looked at, so a later description does not bring it back.
-   - `tie(hover)`: the row's number and whether the numbers fit, or why there is no row: "edge", "not certain" or "waiting".
-   - `Checks`: the checks, the tried rows, how many alike and how many sold were seen of each key. `see(rows, whole)`, `add(key, check, spot)`, `state(key)` and `copy()`.
-     It holds counts, not places, so it cannot tell a row sold now from an alike one sold long ago: both end the check.
+   - `tie(hover)`: gives `pair` every row as not sold. The row's number and whether the numbers fit, or why there is no row: "edge", "not certain" or "waiting".
+   - `Checks`: the checks, the tried rows, how many alike and how many sold were seen of each key. `see(rows, whole, place)`, `add(key, check, spot)`, `state(key)` and `copy()`.
+     Beside counts it keeps for each check the one place of the list where it was hovered, until `Places` forgets. More sold rows of a key: a single row's check whose place now reads
+     sold gets `sold`; every other check for sale of that key ends, as counts cannot tell a row sold now from an alike one sold long ago. A check with `sold` ends only when replaced.
+   - **In the own shop** a sale is seen one picture before the visit is cut, so the part before may have the check as sold too. It is one piece, known by its item, price, bundle and time read.
 
 3. **Storing.**
    - `MA/visits.py`: `Visit.checks`, a `Checks`; `_at_top` gives the next part a copy.
    - `MA/store.py`: the table `checks` and an index on its name in `SCHEMA`; `Store.write` deletes and writes a visit's checks with its listings, naming the columns, those that
-     ended too. `stats` is JSON text. `REQUIRED` stays as it is, so that a database without the table is still whole.
+     ended too. `stats` is JSON text, `sold` 0 or 1. `REQUIRED` stays as it is, so that a database without the table is still whole.
    - The refused write: `begin immediate` on a second connection, as `tests/test_market_failed_write.py` does it, a hover meanwhile, then the lock let go.
 
 4. **The plugin,** `MA/main.py`.
    - `_check(state, area, value)`, called in `rows` once the seller is known and before any early return: it feeds `Places` and `Checks` once for each new look, and keeps the last
      hover until a second look agrees. `Places` is dropped where `_memory` is, and at a new title. The verdict's own pairing is not touched.
    - `_verdict`: where `descriptions` has no `equipment` but `equipment_numbers` has stats at the same place, the sentence is the spec's other one.
-   - `MARKS`, the colours by the look's names. `_beside_row` takes `mark` and draws it before the values, on one line. It gives way to `boxes`; the percent still does not.
+   - `MARKS`, the colours by the look's names; a sold row's mark has `SOLD_TEXT` on `SOLD_BACKING`. `MARK_SOLD = True` is asked in one place, where `rows` chooses a row's mark.
+   - `_beside_row` takes `mark` and draws it before the values, on one line. It gives way to `boxes`; the percent still does not.
    - `rows`: the early return also asks `show_checks`; the "To sell" dialog turns marks off too. The hint is a grey row on the panel.
    - `_boxes` takes the places from `equipment_numbers` when `descriptions` is not read, at the largest size where the numbers are not read either.
-   - `plugin.yaml` and `DEFAULTS`: `show_checks`. Its text: "Show beside each row of a player's shop, your own too, whether LeafPeek still has to read the stats of its
+   - `plugin.yaml` and `DEFAULTS`: `show_checks`. Its text: "Show beside each row of a player's shop, sold or not, your own too, whether LeafPeek still has to read the stats of its
      equipment: hold the mouse on the row. Prices are recorded either way."
 
-5. **Tests that change, and why.** Tried in a copy outside the repository: these four assert equipment's labels, which now begin with a mark.
+5. **Tests that change, and why.** Tried in a copy of the sold rows' code (627948df) outside the repository: these five and the drawings' test fail, the
+   other 570 market tests pass. They assert equipment's labels, which now begin with a mark.
    - `tests/test_market_row_values.py`: `test_equipment_shows_its_recorded_value_and_no_percent`, `test_a_row_under_the_mouse_keeps_its_values_while_the_list_has_not_moved`,
-     `test_the_own_shop_s_rows_with_no_market_value_and_a_bundle`.
+     `test_the_own_shop_s_rows_with_no_market_value_and_a_bundle`, and for sold rows `test_a_sold_row_with_no_market_value_and_a_bundle` (not with `MARK_SOLD` off).
    - `tests/test_market_own_price.py`: `test_rows_that_get_no_own_price`.
    - `tests/data/market-drawings.json`: 11 of the 28 drawings gain one `hover to check` each and none loses a text; the values beside it move right. Compare old and new first, then
      write it again as the sold rows' plan says.
@@ -70,10 +79,10 @@ again. Part 2 finds the checks part 1 stored, so no hover is lost by the order, 
 ## Part 2: the same shop in a later visit
 
 6. **Tests first, seen failing,** in the same file: criterion 13, each condition alone: a title not read in one visit; two shops of one seller, the older one matching; an ended
-   check, which is not taken over; one that ended in the second part of the own shop's visit, while the first part matches and has it without an end; a visit without checks in between, as an older LeafPeek writes; the title read only later in the visit; the own shop. The page (14).
+   check, which is not taken over; one that ended in the second part of the own shop's visit, while the first part matches and has it without an end; a sold row's check, which goes only to a sold row; a visit without checks in between, as an older LeafPeek writes; the title read only later in the visit; the own shop. The page (14).
 
 7. **The code.** `Store.visits_before(visit, since)`: the visits of that seller and server, newest first, with title, map, item names, sold rows and all checks.
-   `checks.same_shop(...)` decides, with no database, and the first that matches gives the checks, except those whose key and time read have an end in any of these visits. `Analyzer._check` asks once for each new key of a visit, and only once the
+   `checks.same_shop(...)` decides, with no database, and the first that matches gives the checks, except those whose item, price, bundle and time read have an end in any of these visits, for sale or sold. `Analyzer._check` asks once for each new key of a visit, and only once the
    title was read. If the title or map is read only later and differs, the checks taken over go.
 
 8. **The page,** `MA/page.py`: `_page_shop` adds each row's checks and state, and the hint. `shop_section` shows the stats as the note under the item's name, the state as the
@@ -86,10 +95,10 @@ again. Part 2 finds the checks part 1 stored, so no hover is lost by the order, 
 - **[Public-API]** `README.md`, "Market Analyzer": the marks, `show_checks`; in part 2 the stats on the page.
 - **`docs/plugins.md`,** the Market Analyzer's row of the table.
 - **[Design-Decision]** `docs/design.md`, after "Sold rows": the marks, the tie and its memory, how long a check holds, the table. The words "Sold rows" come with the item before.
-- **[Compatibility]** `docs/compatibility.md`: a row for the marks on Windows (untested) and from a browser (nothing shown until part 2, then the page only; 25 of 79 recorded
+- **[Compatibility]** `docs/compatibility.md`: a row for the marks on Windows (untested) and from a browser (nothing shown until part 2, then the page only; 33 of 88 recorded
   hovers count with one good picture).
 - **[User-Visible]** `docs/release-notes/upcoming/2026-12-22-market-analyzer-the-overlay-marks-shop-rows-whose-stats-need-a-hover.md`, for players. Part 1's says that
-  prices do not change yet, that `market ?` stays after a check, and that a later visit asks again until the next part.
+  prices do not change yet, that sold pieces can be hovered too, that `market ?` stays after a check, and that a later visit asks again until the next part.
 - **Records:** the capability `plugins/market-analyzer` (description and Gaps), and the term `equipment-check`.
 - Not fired: commands, the Python interface, the examples, displays, game data, item pictures, recordings, contributing and agent rules. `look.json` does not change.
 
