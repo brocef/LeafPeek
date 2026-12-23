@@ -13,7 +13,7 @@ For the spec of 2026-12-23. The tests pass after each step. Criteria are the spe
 | 3 | **The policy** | new `shared/policy.ts`, `proxy.ts`; `next.config.mjs`, `app/not-found.tsx`, `shared/version.ts`; `test/visitor.ts`, new `test/plain/policy.test.ts`, `test/plain/version.test.ts`, new `test/browser/policy.test.ts` | 10, but for the reader |
 | 4 | **`npm run dev` makes the reader's files, and the page learns the version** | new `scripts/reader.ts`; `scripts/dev.ts`, `container/start.ts`, `shared/reader-files.ts`, `app/(player)/page.tsx`, `.env.example` (beside `LEAFPEEK_VERSION`, as set by a program), `reader/README.md`; new `test/plain/reader-script.test.ts`, `test/browser/dev.test.ts` | 11 |
 | 5 | **The way as a state** | new `app/(player)/sharing.ts`, `sharing-words.ts`; new `test/plain/sharing.test.ts` | 2, 3, 7, 8 with a made-up reader and chooser |
-| 6 | **Card, strip and leaving** | new `app/(player)/ShareCard.tsx`, `ShareStrip.tsx`; `Shell.tsx`, `Profile.tsx`, `app/site.css`; `not-shared.ts` is deleted; `test/plain/imports.test.ts` passes unchanged | step 7 |
+| 6 | **Card, strip and leaving** | new `app/(player)/ShareCard.tsx`, `ShareStrip.tsx`; `Shell.tsx`, `Profile.tsx`, `app/site.css`; `not-shared.ts` is deleted; `test/plain/imports.test.ts` passes as step 4 left it (it names `scripts/reader.ts`, which runs the repository's tool) | step 7 |
 | 7 | **In a browser, with the real reader** | new `test/browser/share.test.ts`, `test/browser/canvas.ts`, `test/browser/game.png`, `test/real-reader.ts`; `test/browser/front.ts` (holds back files of the reader too) | 1 to 10, 12 |
 | 8 | **Records and documents** (below), then all commands of criterion 13 | | 13 |
 
@@ -37,7 +37,10 @@ For the spec of 2026-12-23. The tests pass after each step. Criteria are the spe
 **Step 3**
 
 - `policyFor(once, development)` in `shared/policy.ts` gives the text. `proxy.ts` makes the number (18 random bytes), puts the policy on the request, from which Next.js takes the number, and on the answer.
-- The matcher is `"/((?!_next/static|reader/).*)"`. It must stand there as plain text: Next.js reads it at the build.
+- The matcher is `"/((?!_next/static/|reader/).*)"`. It must stand there as plain text: Next.js reads it at the build. *(Corrected in round 1: without the second slash,
+  the 404 page of an address such as `/_next/staticx` had no policy.)*
+- **Bodies** *(found in round 1)*: with a `proxy.ts` Next.js reads each body into its memory before a route is asked, and writes to the log when a sender leaves early or a body has more than
+  10 MB. `app/only-ours.ts` keeps both away.
 - `app/not-found.tsx` awaits `connection()` of `next/server`, else it is made at the build and its scripts are refused.
 - `versionOf` counts `policyFor("once", false)`. `PAGE_HEADERS` in `test/visitor.ts` compares the policy with the number replaced, and names `Permissions-Policy`.
 - If child 34 is merged by then, its `proxy.ts` is kept and calls `shared/policy.ts` for each answer. Its matcher leaves out `/health` and `/sign-in/end`: take the wider one, and leave the renewal out for those two.
@@ -82,7 +85,7 @@ For the spec of 2026-12-23. The tests pass after each step. Criteria are the spe
 | `docs/compatibility.md` [Compatibility] | LeafPeek can also read inside the browser, in Chrome and Edge: untested until the owner's QA |
 | `docs/release-notes/upcoming/2026-12-20-server-part-4-sharing-the-game-on-the.md` [User-Visible] | signing in to the site and sharing the game there, told together; for authors of web apps, `App` and the reader |
 | `README.md` of the app | "No game can be shared yet" goes for `npm run dev`, and stays for Docker with its reason. Developers' steps: Python 3.13, and what the first start downloads |
-| `docs/design.md` of the app | "What it may do" ("It will receive only the pictures…" is wrong: it receives none); new: "Sharing the game" and "The pages' policy"; "The pages" loses `not-shared.ts`; "The reader's files": there are real ones; "Not yet" |
+| `docs/design.md` of the app | "What it may do" ("It will receive only the pictures…" is wrong: it receives none); new: "Sharing the game" and "The pages' policy"; "The server": how large a body may be, and why; "The pages" loses `not-shared.ts`; "The reader's files": there are real ones; "Not yet" |
 | `docs/development.md` of the app | what `npm run dev` makes, and what the browser tests need |
 | `docs/capabilities/`, by the skill `tcw:capabilities-create` | as `capabilities.yaml` declares |
 
