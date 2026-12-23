@@ -1,13 +1,13 @@
 # Working on the official web app
 
-Setting it up is in the [README](../README.md), "Without Docker, for developers". Run every command below in this folder, `official-web-app/`.
+Setting it up is in the [README](../README.md), "For developers". Run every command below in this folder, `official-web-app/`.
 
 ## Commands
 
 | Command | What it does | Needs |
 |---|---|---|
 | `npm run library` | builds the library as it is now, installs the app's packages again with a fresh copy of it, and makes missing settings files | the root's packages (`npm ci --ignore-scripts` there) |
-| `npm run dev` | brings a local Postgres up to date and starts the app at `http://localhost:3000`. With `LEAFPEEK_NAME_SIGN_IN=yes` one signs in there by typing a name | Postgres 17 or newer, and `.env.development.local` |
+| `npm run dev` | starts Postgres and Supabase's sign-in program (`compose.dev.yaml`), brings the database up to date and starts the app at `http://localhost:3000`. With `LEAFPEEK_NAME_SIGN_IN=yes` one signs in there by typing a name | Docker, and `.env.development.local` |
 | `npm run settings` | makes `.env.development.local` and `.env.production.local` where they are missing; `npm run library` does it too | Node only |
 | `npm test` | the plain tests and the type check | Node and `git` |
 | `npm run test:full` | builds the app twice and compares the two builds' versions, then runs the database tests and the browser tests | see below |
@@ -19,10 +19,13 @@ After any change here, run `npm test` and `npm run test:full`. After a change to
 
 **What `test:full` needs**
 
-- Postgres 17 or newer (on a Mac: `brew install postgresql@17`, with its `bin` folder on the `PATH`), or Docker running.
+- Docker running. `test/supabase.ts` starts Postgres, the sign-in program and a made-up Discord once for the database tests and once for the browser's, on free ports and under names that begin with
+  `leafpeek-test-`. They are removed at the end, also when the run is stopped.
 - `openssl`, and Playwright's own Chromium (`npx playwright install chromium`, once).
-- Without one of them it fails and says what is missing. It starts a Postgres of its own and throws it away.
-- The browser has no window and is not your own, and no request leaves the computer: Discord is a made-up one.
+- Without one of them it fails and says what is missing.
+- The browser has no window and is not your own, and no request leaves the computer: Discord is a made-up one, whose certificate only the sign-in program trusts.
+- **All test files share the one sign-in program,** so each makes players of its own (`test/discord.ts`). Tables of ours are in a database of each test's own.
+- One test needs the ports 54329 and 9999, and is skipped while `npm run dev` has them.
 
 **Next.js allows one `next dev` in a folder at a time.** So only `test/database/name-sign-in.test.ts` may run it among the database tests, which run side by side,
 and no `npm run dev` of your own may run in this folder meanwhile.
@@ -78,7 +81,8 @@ large database, raise the server's `start_period` in `compose.app.yaml` in the s
 
 Versions are written exactly for all packages that the app runs on. A new package, or a newer version, is reviewed by a person before it is merged.
 
-**The images** are named by version in `Dockerfile` (`node`, three times, and `caddy`) and `compose.app.yaml` (`postgres`). `test/keep-postgres.ts` names the same `postgres`.
+**The images** are named by version in `Dockerfile` (`node`, three times, `caddy` and `postgres`), and in `compose.app.yaml` (`supabase/gotrue`, the sign-in program). `compose.dev.yaml` names the same `postgres` and `supabase/gotrue`, and
+`test/keep-postgres.ts` the same `postgres`: change them together.
 
 **When Dependabot opens a pull request**
 
