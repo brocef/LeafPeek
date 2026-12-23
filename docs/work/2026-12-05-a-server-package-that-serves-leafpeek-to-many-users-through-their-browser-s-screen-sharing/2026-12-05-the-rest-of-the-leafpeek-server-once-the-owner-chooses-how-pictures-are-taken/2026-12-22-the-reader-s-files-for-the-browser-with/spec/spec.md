@@ -138,6 +138,7 @@ A test packs a small made-up tree and compares with a checksum written in the te
 | Risk | What is done |
 |---|---|
 | **A skipped test looks like a passed one** | The reason names the command. `CONTRIBUTING.md` says that a change to the readers or to the list is merged only after the test ran. |
+| **A host may not compress packages** (found on 2026-12-23, after the site was decided for Vercel). [Vercel's list of compressed types](https://vercel.com/docs/how-vercel-cdn-works/compression) names WebAssembly, JavaScript and JSON, not zip or unknown types; it says that it is not complete. Then about 47 MB would go out instead of 15 | Not tried here. Child 5 finds out, with the type it gives these files, or by compressing them itself. If neither works, the build step keeps each file in a package compressed as it was published: about 18 MB on any host. |
 | **A published file goes away** | npm and the CDN keep versions. If one is lost, the build stops with its name; nothing else is taken in its place. |
 | **The list of what is compiled into Pyodide and OpenCV is made by hand,** from their recipes and from what OpenCV says of itself | The build checks only whole packages. The list is made anew with each new version; `docs/browser-reader.md` says from which files. |
 | **Licences:** this is not legal advice | The owner decides, in this review and in child 16. |

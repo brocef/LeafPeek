@@ -52,7 +52,8 @@ python tools/build_reader.py
 
 Any web server can do it, under an address that ends in `/<version>/`:
 
-- **Compress them,** best beforehand with brotli. The build step does not: 55 MB would go to each player.
+- **Compress them,** best beforehand with brotli. The build step does not: 55 MB would go to each player. Some hosts compress only the types on a list of their own,
+  and `.whl` and `.zip` may not be on it. So look whether each large file comes with a `Content-Encoding`.
 - **Let browsers keep them for a year** (`Cache-Control: public, max-age=31536000, immutable`).
 - **Name the types** of `.mjs` (`text/javascript`) and `.wasm` (`application/wasm`).
 - **A policy for the worker** can allow it nothing but this folder: `default-src 'none'; script-src <host>/<folder>/ 'wasm-unsafe-eval'; connect-src <host>/<folder>/`. The comparison below runs under it.
@@ -72,6 +73,11 @@ nice python tools/compare_reader.py
 
 | Date | Files | Pictures | Values read | Different values, areas and events | Different reasons |
 |---|---|---|---|---|---|
+| 2026-12-23 | `0.1.0-9fed7cf1b1dd` | 545 that Chrome shared | 8,752 | 0 | 0 |
+| 2026-12-23 | the same | 760 recorded | 10,537 | 0 | 0 |
+| 2026-12-23 | the same | the same 760, by the rules for a browser's pictures | 10,509 | 0 | 0 |
+
+The desktop had Python 3.14.10, NumPy 2.5.5, OpenCV 5.1.0 and PyYAML 6.0.4, on a Mac. The browser was Chromium.
 
 ## Taking a new version
 
