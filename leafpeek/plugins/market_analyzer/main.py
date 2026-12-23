@@ -454,10 +454,14 @@ class Analyzer:
                 visit.checks.tried(row, tie.spot)
 
     @staticmethod
-    def _sight(state: State, area: Area, rows: int, looked: float) -> hovers.Sight | None:
-        """The hovered item's description in the picture the shop was read in, or None when it shows none."""
+    def _sight(state: State, area: Area, rows: int, looked: float) -> hovers.Sight | str | None:
+        """The hovered item's description in the picture the shop was read in; None when none is open, or `hovers.NOT_SEEN`."""
         found, box = state.values.get("equipment_numbers"), state.areas.get("descriptions")
-        if found is None or not found.visible or not found.value or box is None or state.looked_at("equipment_numbers") < looked:
+        if found is None or (not found.visible and box is None):
+            return None
+        if not found.visible or box is None or state.looked_at("equipment_numbers") < looked:  # not read, or not looked at in this picture
+            return hovers.NOT_SEEN
+        if not found.value:
             return None
         hovered = found.value[0]
         left, top = box.x / box.scale, box.y / box.scale

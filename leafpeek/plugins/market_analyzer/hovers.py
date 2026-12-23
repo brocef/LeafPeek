@@ -20,6 +20,7 @@ WAIT = 3.0  # seconds a hover waits for its row to be read
 ROOM = 24  # interface pixels: a row that ends this far above the hovered one and the description is not covered by either
 HAIR = 1e-6  # for the rounding of the times
 EDGE, NOT_CERTAIN, WAITING = "edge", "not certain", "waiting"  # why a hover over the list belongs to no row, or not yet
+NOT_SEEN = "not seen"  # the picture does not say whether a description is open
 
 
 @dataclass(frozen=True)
@@ -126,7 +127,10 @@ class Places:
 
     def __init__(self, slots: ShopSlots) -> None:
         self.slots = slots
-        self._old: Numbers | None = None  # what a description says that was there before the rows changed under it; `forget` leaves it
+        # `forget` leaves these three
+        self._shown: tuple[Sight, str | None, dict[int, Row]] | None = None  # the last description seen, with the page and the rows read then
+        self._without = 0  # for how many pictures none was open since
+        self._old: Numbers | None = None  # what a description says that was there before the rows changed under it
         self.forget()
 
     def forget(self) -> None:
@@ -151,10 +155,9 @@ class Places:
                 self._waiting = [hover for hover in self._waiting if hover.last <= self._read]
             self._page, self._read = self.where, now
 
-    def look(self, now: float, rows: Sequence[Row | None], sight: Sight | None) -> list[Tie]:
-        """Takes in one new picture of the shop, and gives the hovers that are now known to belong to a row."""
+    def look(self, now: float, rows: Sequence[Row | None], sight: Sight | str | None) -> list[Tie]:
+        """Takes in one new picture of the shop (`sight`: None when no description is open, or `NOT_SEEN`), and gives the hovers that are now known to belong to a row."""
         self._waiting = [hover for hover in self._waiting if not self._over(hover, now)]  # before anything: a later description brings none back
-        shown = self._hover  # before `_see`, which can forget it
         self._see(now)
         read = {i: row for i, row in enumerate(rows) if row is not None}
         unread = frozenset(range(len(rows))) - read.keys()
@@ -166,12 +169,8 @@ class Places:
             if hover.where == self.where:
                 hover.rows.update(read)
         self._hover, last = None, self._hover
-        # A page turned under the mouse leaves the old description for a moment: it belongs to no row until it is gone or says something else
-        if sight is None or (self._old is not None and sight.numbers != self._old):
-            self._old = None
-        elif shown is not None and shown.sight.numbers == sight.numbers and (shown.where != self.where or any(
-                kind(shown.latest[i]) != kind(row) for i, row in read.items() if i in shown.latest)):
-            self._old = sight.numbers
+        self._follow(sight, read)
+        sight = None if sight == NOT_SEEN else sight
         if self._old is not None:
             last = None
         if sight is not None:
@@ -206,6 +205,25 @@ class Places:
                     ties.append(Tie(None if hover.where is None else (hover.where, found), row, numbers, numbers.fit(row.name)))
         self._waiting = still
         return ties
+
+    def _follow(self, sight: Sight | str | None, read: dict[int, Row]) -> None:
+        """A page turned under the mouse leaves the old description for a moment: it belongs to no row until it is gone or says something else. One
+        that was only not seen is not gone. Where an edge has moved the box, the pointer can hide its dot, and it looks like none is open: such a one
+        is gone after two pictures."""
+        if sight == NOT_SEEN:
+            return
+        if sight is None:
+            self._without += 1
+            if self._shown is None or not self._shown[0].at_edge or self._without > 1:
+                self._shown = self._old = None
+            return
+        if self._old is not None and sight.numbers != self._old:
+            self._old = None
+        elif self._shown is not None and self._shown[0].numbers == sight.numbers:
+            _, where, rows = self._shown
+            if where != self.where or any(kind(rows[i]) != kind(row) for i, row in read.items() if i in rows):
+                self._old = sight.numbers
+        self._shown, self._without = (sight, self.where, read), 0
 
     def _over(self, hover: Hover, now: float) -> bool:
         """Rule 5: whether the time of a row still missing is over. One known here before the hover has it from the last picture with a

@@ -396,6 +396,49 @@ def test_nor_when_the_mouse_moved_with_the_turn_or_the_bar_is_hidden():
         assert prices(game.checks) == [1_200_000]
 
 
+def not_seen(game, how, rows, bar):
+    """A picture that does not say whether a description is open."""
+    state = game.picture(rows, pointed(2, 10), bar=bar)
+    numbers = state.values["equipment_numbers"]
+    if how == "not read":
+        state.values["equipment_numbers"] = replace(numbers, visible=False)
+    elif how == "no area":
+        del state.areas["descriptions"]
+    else:
+        state.values["equipment_numbers"] = replace(numbers, read_at=game.now - LOOK)
+    list(game.analyzer.rows(state, {}))
+    game.now += LOOK
+
+
+@pytest.mark.parametrize("hand", [True, False])
+@pytest.mark.parametrize("rows", [FIRST, [None] * 6])
+@pytest.mark.parametrize("how", ["not read", "no area", "not looked at"])
+def test_a_description_that_was_only_not_seen_in_a_picture_is_not_gone(how, rows, hand):
+    for into in (2, 10, 18, 26, 33):
+        for blanks in (1, 3):
+            game, hover = Play(), (pointed if hand else mouse)(2, into)
+            game.hover(FIRST, hover, bar=TOP)
+            before = prices(game.checks)
+            for _ in range(blanks):
+                not_seen(game, how, rows, TOP)
+            game.hover(SECOND, hover, bar=MIDDLE, pictures=3)
+            assert prices(game.checks) == before
+            not_seen(game, how, SECOND, MIDDLE)  # nor does it free the old one after the turn
+            game.hover(SECOND, hover, bar=MIDDLE, pictures=3)
+            assert prices(game.checks) == before
+
+
+def test_a_description_moved_by_an_edge_is_gone_after_two_pictures_without_it():
+    """The pointer can hide such a box's dot, and it then looks like none."""
+    for blanks, made in ((1, [1_200_000]), (2, [1_200_000, 900_000])):
+        game, hover = Play(), pointed(2, 10, at_edge=True)
+        game.hover(FIRST, hover, bar=TOP)
+        for _ in range(blanks):
+            game.look(FIRST, bar=TOP)
+        game.hover(SECOND, hover, bar=MIDDLE)
+        assert prices(game.checks) == made
+
+
 @pytest.mark.parametrize("gone", [True, False])
 def test_after_a_turned_page_a_hover_counts_once_the_old_description_is_gone_or_says_something_else(gone):
     game = Play()
