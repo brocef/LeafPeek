@@ -213,6 +213,25 @@ describe("saving", () => {
     expect(store.all()).toEqual({ a: "3" });
   });
 
+  it("a computer that slept for an hour in the middle of a save stops the saving for 30 seconds, and not for ten hours", async () => {
+    folder.put("a", "1");
+    store.waits = true;
+    await step(1);
+    await step(29_999);
+    expect(state().state).toBe("on");
+    folder.put("a", "2");
+    await step(3_570_001);
+    expect(state()).toMatchObject({ state: "failing", why: "the browser has not finished the last save", savedAt: null });
+    store.waits = false;
+    store.settle();
+    await settled();
+    expect(state()).toMatchObject({ state: "on", why: null });
+    await step(29_999);
+    expect(store.all()).toEqual({ a: "1" });
+    await step(1);
+    expect(store.all()).toEqual({ a: "2" });
+  });
+
   it("a file that changes once more in the very millisecond of the look, and keeps its size, is not missed", async () => {
     folder.put("a", "1");
     await step(0);

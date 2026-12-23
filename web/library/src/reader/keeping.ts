@@ -32,7 +32,9 @@ export const MOST_KEPT = { bytes: 200_000_000, files: 2000 };
 export const OPENING: Told = { state: "opening", why: null, lost: [], empty: false, files: 0, bytes: 0, savedAt: null };
 
 const EVERY = 1000; // milliseconds from the beginning of one save to the next
-const TIMES = 10; // and at least so many times as long as the last one took
+const TIMES = 10; // and at least so many times as long as the last one took,
+const LONGEST = 30_000; // but never longer than this after its end: a computer that slept in the middle of one makes it seem to have taken hours
+const STUCK = 30_000; // milliseconds after which a save that has not ended is told
 const AGAIN = 10_000; // milliseconds after a save that failed
 const LEFT_OUT = "logs/"; // they can hold other players' names
 
@@ -51,6 +53,7 @@ export class Keeping {
   private saved = new Map<string, Found | null>();
   /** The save, or the search for a store that was lost, that is under way. */
   private saving: Promise<void> | null = null;
+  private began = 0;
   private due = 0;
   /** When a lost store may be looked for. */
   private searchDue = 0;
@@ -110,7 +113,11 @@ export class Keeping {
 
   /** Call it between two steps of LeafPeek, as often as you like. It begins a save when something changed and one is due, and does not wait for it. */
   look(): void {
-    if (!this.saves || this.saving) return;
+    if (!this.saves) return;
+    if (this.saving) {
+      if (this.clock() - this.began >= STUCK) this.say({ state: "failing", why: "the browser has not finished the last save" }); // it goes on, and is told when it ends
+      return;
+    }
     if (this.store!.lost()) {
       if (this.clock() >= this.searchDue) this.search();
     } else if (this.clock() >= this.due) this.save();
@@ -139,7 +146,7 @@ export class Keeping {
   }
 
   private save(): void {
-    const began = this.clock(), now = this.date();
+    const began = this.began = this.clock(), now = this.date();
     try {
       const found = this.kept(), size = sum(found.map((file) => file.size));
       if (size.bytes > MOST_KEPT.bytes || size.files > MOST_KEPT.files) {
@@ -154,7 +161,8 @@ export class Keeping {
       this.tried = now;
       this.saving = this.store!.save(copies, gone, list).then(() => {
         this.saved = new Map(found.map((file) => [file.path, surely(file, now)]));
-        this.due = began + Math.max(EVERY, TIMES * (this.clock() - began));
+        const ended = this.clock();
+        this.due = Math.max(began + EVERY, Math.min(began + TIMES * (ended - began), ended + LONGEST));
         this.say({ state: "on", why: null, savedAt: now, ...size });
       }).catch((error: unknown) => this.failed(error)).then(() => void (this.saving = null));
     } catch (error) {
@@ -171,6 +179,7 @@ export class Keeping {
   /** The store is lost. If its data are still there, it goes on with them. If they were deleted, nothing is written back: clearing the site's data is how a player removes them. */
   private search(): void {
     if (this.store!.lost() === "deleted") return this.stop(TAKEN_AWAY);
+    this.began = this.clock();
     this.saving = this.found().then((found) => { if (!found) this.stop(TAKEN_AWAY); }).catch((error: unknown) => {
       this.searchDue = this.clock() + AGAIN;
       this.failed(error);
