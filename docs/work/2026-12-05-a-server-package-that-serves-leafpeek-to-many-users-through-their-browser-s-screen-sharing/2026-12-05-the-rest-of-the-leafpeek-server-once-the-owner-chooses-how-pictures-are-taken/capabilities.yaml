@@ -1,15 +1,13 @@
-# Declared by the spec of 2026-12-22, by which the player's browser reads the game. The child items that build each part write the records.
+# Declared by the spec of 2026-12-23. The child items that build each part write the records (the plan, step 4).
 # Written already by finished children: sign-in, profile and plugin-pages (new), host/process and frames/areas-only (changed).
-# Kept pictures are no longer planned (the spec's question 1).
-# own-plugins is written by a child that comes after the site has opened to the public. kept-between-visits also says that settings follow
-# the account, if the owner says yes to the spec's question 2.
-# share-screen also says that a picture can be saved to the player's own disk, if the owner says yes to question 1.
+# own-plugins is written by a child that comes after the site has opened to the public.
 new:
   - leafpeek.capabilities/official-web-app/sign-in
   - leafpeek.capabilities/official-web-app/profile
   - leafpeek.capabilities/official-web-app/plugin-pages
   - leafpeek.capabilities/official-web-app/share-screen
   - leafpeek.capabilities/official-web-app/kept-between-visits
+  - leafpeek.capabilities/official-web-app/privacy-mode
   - leafpeek.capabilities/official-web-app/wait-for-a-place
   - leafpeek.capabilities/official-web-app/own-plugins
   - leafpeek.capabilities/official-web-app/self-host
@@ -18,6 +16,12 @@ changed:
   - leafpeek.capabilities/host/process
   - leafpeek.capabilities/host/isolation
   - leafpeek.capabilities/frames/areas-only
+  - leafpeek.capabilities/apps/overlay
+  - leafpeek.capabilities/tools/overlay
+  - leafpeek.capabilities/tools/settings-window
+  - leafpeek.capabilities/tools/development-reports
+  - leafpeek.capabilities/tools/development-tasks
+  - leafpeek.capabilities/plugins/progression-tracker
   - leafpeek.capabilities/tools/browser-check
   - leafpeek.capabilities/tools/browser-share
 removed: []
@@ -28,5 +32,6 @@ taxonomy:
     - leafpeek.taxonomy/operator
     - leafpeek.taxonomy/browser-reader
     - leafpeek.taxonomy/place
+    - leafpeek.taxonomy/privacy-mode
   changed: []
   removed: []
