@@ -270,3 +270,12 @@ def test_the_real_list_is_whole():
         assert package["licence"] and package["in"] and package["source"].startswith("https://"), package["name"]
     ffmpeg = next(package for package in listed["packages"] if package["name"] == "FFmpeg")
     assert ffmpeg["licence"].startswith("LGPL") and len(ffmpeg["source-sha256"]) == 64 and ffmpeg["recipe"].endswith("/libffmpeg")
+
+
+def test_the_page_for_the_owner_shows_the_same_downloads_as_the_list():
+    page = (TREE / "docs" / "browser-reader.md").read_text(encoding="utf-8")
+    shown = re.findall(r"^\| ([a-z-]+)[^|]* \| ([\d.]+) \| (\d+) \| `([0-9a-f]{64})` \|", page, re.MULTILINE)
+    listed = build_reader.the_list()
+    assert shown == [(download["name"], download["version"], str(download["bytes"]), download["sha256"]) for download in listed["downloads"]]
+    parts = {package["name"]: package["version"] for package in listed["packages"]}
+    assert f"Python {parts['Python']} |" in page and f"FFmpeg {parts['FFmpeg']} |" in page and f"every part, {len(parts)} with those" in page

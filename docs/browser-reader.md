@@ -1,0 +1,82 @@
+# The files for LeafPeek's reader in a browser
+
+A web page can run LeafPeek's reader itself: Python compiled for the browser, with NumPy, OpenCV, PyYAML and LeafPeek. This page says what these files are, how to make them, and how to take a newer version.
+
+**So far there are only the files.** The worker that runs them in a page (`worker.js`) is not written yet.
+
+## What we give out
+
+*For the owner's review. Every change to this table or to [`tools/reader-packages.json`](../tools/reader-packages.json) is a change of dependencies, and is approved by a person before it is merged ([design, section 2](design.md#2-rules-that-cannot-be-broken)).*
+
+**Four downloads,** which the build step takes only with exactly these checksums:
+
+| Download | Version | Bytes | SHA-256 | Licence |
+|---|---|---|---|---|
+| pyodide, with Python 3.14.2 | 314.0.8 | 6487361 | `9a52704e0ae5b07aaacb8e4fed9f1658e8024694a078695ea45ac79dee4cefcb` | MPL-2.0; Python: PSF-2.0 |
+| numpy | 2.4.6 | 2960568 | `a292c1f5d7d8a2208cd5e94fc467604c131cabcd2fc14fed6eefde121e7fabdf` | BSD-3-Clause, parts under 0BSD, MIT, Zlib and CC0 |
+| opencv-python, with FFmpeg 4.4.1 | 4.11.0.86 | 10675764 | `469a8ba6758ec4e0bce12436da977a1db3a953e320927c3f55ca6233a5d20acf` | Apache-2.0 and MIT; FFmpeg: LGPL-2.1 or later |
+| pyyaml | 6.0.3 | 112901 | `a05d2a48c13ed72a8c60c73b30b753a25c3a591bb66c15428b7e95e69a9e806f` | MIT |
+
+- **From where:** the first from npm (`registry.npmjs.org`), the others from the address that Pyodide names for its packages (`cdn.jsdelivr.net/pyodide/v314.0.8/full/`). Pyodide's own list holds the same three checksums.
+- **Only the computer that makes the files contacts these.** A player's browser gets everything from the site it is on.
+- **To download:** about 15 MB for a player's first visit, when the web server compresses. LeafPeek itself is 0.6 MB of it.
+
+**What the licences ask of whoever gives the files out** (this is not legal advice):
+
+| Part | What it asks |
+|---|---|
+| FFmpeg, inside OpenCV | Its licence text, its exact source, and what somebody needs to build OpenCV again with a changed FFmpeg. The list names the source with its checksum, and both recipes. A build of our own without FFmpeg would end this. |
+| Pyodide and hiwire (MPL-2.0) | To say where their source is. We give them out unchanged. |
+| The other parts | Their licence texts. Some of them are in the packages; a page of the site must show the rest. |
+| Item and map data | To name OSMS Data Explorer, CC BY 4.0 ([docs/game-data.md](game-data.md)). |
+| Names and pictures from the game | They are Nexon's, and no licence covers them. |
+
+`tools/reader-packages.json` names every part, 29 with those compiled into another, each with its version, licence and source. It is given out with the files, as `packages.json`.
+
+## Making the files
+
+```sh
+python tools/build_reader.py
+```
+
+- It needs Python 3.13 or newer and nothing else, so a plain Python image can run it.
+- The first run downloads 20 MB into `~/.cache/leafpeek-reader-files`. `--downloads FOLDER`, or the variable `LEAFPEEK_READER_DOWNLOADS`, names another folder. Later runs download nothing.
+- The result is one folder, `build/reader/<version>/`, or below `--to FOLDER`. A version that the command made there before is removed.
+- `--development` puts the Development plugin and its collection tasks in, for LeafPeek's developers.
+
+**The version** is LeafPeek's own with a checksum of the files, such as `0.1.0-3f2a91c07b4e`. The same source gives the same version and the same bytes on every computer. So one address never changes what it holds.
+
+**Left out of LeafPeek:** what takes pictures of the screen or draws on it, the commands, the web pages, the links to meowdb.com, and the Development plugin. Left out of OpenCV: its files for finding faces.
+
+## Giving them out
+
+Any web server can do it, under an address that ends in `/<version>/`:
+
+- **Compress them,** best beforehand with brotli. The build step does not: 55 MB would go to each player.
+- **Let browsers keep them for a year** (`Cache-Control: public, max-age=31536000, immutable`).
+- **Name the types** of `.mjs` (`text/javascript`) and `.wasm` (`application/wasm`).
+- **A policy for the worker** can allow it nothing but this folder: `default-src 'none'; script-src <host>/<folder>/ 'wasm-unsafe-eval'; connect-src <host>/<folder>/`. The comparison below runs under it.
+
+## Browser and desktop compared
+
+The browser has an older OpenCV, NumPy and Python than the desktop. So a test, `tests/test_reader_in_browser.py`, has both read the same made pictures of every kind of panel, and compares every value, reason, area and event.
+
+- **It needs the downloads and a Chromium,** and fetches neither. Without the downloads it is skipped, and the reason names the command: `python tools/build_reader.py --download-only`.
+- **It uses** the newest Chromium that Playwright keeps on the computer, else an installed Chromium, Chrome or Edge, without a window and with an empty profile of its own. `LEAFPEEK_CHROMIUM` can name another.
+
+**The kept pictures** in the data folder are compared by hand, before a new version is taken. They show other players' names, so the command prints only counts:
+
+```sh
+nice python tools/compare_reader.py
+```
+
+| Date | Files | Pictures | Values read | Different values, areas and events | Different reasons |
+|---|---|---|---|---|---|
+
+## Taking a new version
+
+1. **Look at what changed** in Pyodide's release notes and in the recipes of its packages. The tag of `pyodide/pyodide-recipes` stands in Pyodide's `Makefile.envs`, as `PYODIDE_PREBUILT_PACKAGES_BASE`.
+2. **Change `tools/reader-packages.json`:** the downloads, and then every part. Python's parts are in its `Misc/sbom.spdx.json`, Pyodide's in its `cpython/Makefile`, OpenCV's in its recipe and in what `cv2.getBuildInformation()` says.
+3. **Change the first table on this page.** A test compares it with the list.
+4. **Run the test and the comparison** of the kept pictures, and add a line to the table above.
+5. **The owner approves** before it is merged.

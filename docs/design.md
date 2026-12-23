@@ -2932,6 +2932,9 @@ display.
 - **No test waits for a fixed time.** It waits on an event, a queue or a program's line, with a time limit that fails the test.
   Where nothing can signal, it polls through `tests/waiting.py`. A test that shows a limit of the code's own lowers that limit.
   `tests/test_no_fixed_sleeps.py` refuses anything else; a wait that must stay is named there, with its reason.
+- **Browser and desktop compared** (`tests/test_reader_in_browser.py`): both read the same made pictures of every kind of panel, the browser with the files that a web page gets
+  ([docs/browser-reader.md](browser-reader.md)), and every value, reason, area and event must be equal. Nothing is fetched for it: without the downloads or a Chromium it is skipped, and the reason
+  says what to do. The kept pictures are compared by hand (`tools/compare_reader.py`), which prints only counts, since they show other players' names.
 - **The whole suite runs on Windows** as on the Mac (`.venv\Scripts\python tools\test.py`). On Windows the tests choose
   `C:\Temp\leafpeek-tests` as their temporary folder themselves, since Windows' own is inside the home folder.
 - **Boundary test** (`tests/test_os_boundary.py`): system-specific calls only through the platform layer, including a
@@ -3012,6 +3015,8 @@ LeafPeek/
   official-web-app/        # LeafPeek's own site, no part of the library (section 1)
   examples/                # small programs that embed an engine, among them exp_tracker.py
   tools/                   # measurements, and making templates and pictures
+                           # build_reader.py, reader-packages.json: the files with which a web page runs the reader
+                           # browser_reading/, compare_reader.py: browser and desktop compared (14.4)
   guides/                  # collection guides for `leafpeek collect`
   tasks/                   # collection tasks for the Development plugin, one file per task (docs/recordings.md)
   tests/
@@ -3023,6 +3028,12 @@ Dependencies: Python 3.13 or newer, numpy, OpenCV (headless build), PyYAML (sett
 only, with the ScreenCaptureKit and Quartz frameworks), and PyWinRT (Windows capture only). The label window and the
 EXP tracker example need a Python that includes Tk (section 13). An engine in a container needs no
 operating-system-specific dependency.
+
+**In a browser** (decided 2026-12-22, the official web app's item) the reader runs on Pyodide, which is Python compiled for the browser, with Pyodide's own builds of NumPy, OpenCV and PyYAML. They are dependencies like the
+others, so a person reviews each new version. `tools/reader-packages.json` names them with their exact versions, checksums, licences and sources, and [docs/browser-reader.md](browser-reader.md) shows them in short.
+
+- A build step, `tools/build_reader.py`, fetches them for a developer or a site's maker and packs them with LeafPeek. LeafPeek itself never does, so section 2 holds: it contacts no internet service on its own.
+- The files are not compressed, and nothing in them depends on the computer. So the same source gives the same version everywhere, and the web server does the compressing.
 
 ## 16. Knowledge taken from the reference project
 
