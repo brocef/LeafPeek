@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { runFile, type Program } from "./program.ts";
 
-const NEEDED = "These tests need Postgres 17 or newer, with initdb and postgres on the PATH (on a Mac: brew install postgresql@17), or Docker running. Neither was found.";
+const NEEDED = "These tests need Postgres 17 or newer, with initdb, postgres and pg_ctl on the PATH (on a Mac: brew install postgresql@17), or Docker running. Neither was found.";
 
 export type Postgres = {
   /** The address of one of its databases. */
@@ -16,7 +16,7 @@ const works = (command: string, ...args: string[]) => spawnSync(command, args, {
 
 function hasPostgres(): boolean {
   const version = works("initdb", "--version").stdout?.match(/(\d+)/);
-  return Number(version?.[1]) >= 17 && works("postgres", "--version").status === 0;
+  return Number(version?.[1]) >= 17 && ["postgres", "pg_ctl"].every((program) => works(program, "--version").status === 0);
 }
 
 export async function startPostgres(): Promise<Postgres> {
