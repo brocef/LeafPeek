@@ -80,6 +80,7 @@ class Check:
     sold: bool = False
     ended: float | None = None
     spot: Spot | None = None  # the slot it was hovered in; None when the page was not known
+    sold_since: float | None = None  # when a piece hovered while for sale was first seen sold; not stored
 
     @property
     def key(self) -> tuple[Kind, bool]:
@@ -164,7 +165,7 @@ class Checks:
             self._tried = {(at, tried) for at, tried in self._tried if at != spot or tried == key}
             for held in self._at(spot):
                 if held.key == (kind(row), False) and row.sold:
-                    self._change(held, sold=True)
+                    self._change(held, sold=True, sold_since=now)
                 elif held.key != key and held.sold:
                     self._gone.add(held)
                 elif held.key != key:  # another piece is there now
@@ -298,13 +299,23 @@ class Checks:
 
     def slots(self) -> Iterator[tuple[int, bool, Row | None, float, Check | None]]:
         """Each slot that was in sight and whose page is known: its number, whether that is certain, what it showed last (None: it was never read) and
-        when, and the check that holds there. Each number once: of two places of the bar that give the same, what was seen last."""
+        when, and the check that holds there. Each number once: of two places of the bar that give the same, what was seen last. A page not looked at
+        since a piece was taken out before it is left out: its rows have moved up since, and nobody saw them there."""
         newest = {}
         for spot, (row, when) in sorted(self._rows.items(), key=lambda one: one[1][1]):
-            if (found := slot_of(spot, self.pages)) is not None:
+            if spot[0] not in self._maybe and (found := slot_of(spot, self.pages)) is not None:
                 newest[found[0]] = spot, found, row, when
         for _, (spot, found, row, when) in sorted(newest.items()):
             yield *found, row, when, next(iter(self._at(spot) if row is None else self._at(spot, (kind(row), row.sold))), None)
+
+    def before(self, began: float) -> None:
+        """For a part of the own shop's visit that ended when the next one began: what was seen sold from then on is for sale in this part, as in its
+        listings, since the sale is what began the next one."""
+        for held in [held for held in self._held if held.sold_since is not None and held.sold_since >= began]:
+            self._change(held, sold=False, sold_since=None)
+            row, when = self._rows.get(held.spot, (None, began))
+            if row is not None and row.sold:
+                self._rows[held.spot] = replace(row, sold=False), when
 
     def copy(self) -> Checks:
         """For the next part of the own shop's visit: what holds, with the time it was read. What ended stays with the part it ended in."""

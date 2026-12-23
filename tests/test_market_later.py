@@ -129,6 +129,7 @@ LOOSE = check("B", 9)
     ("AbC", Earlier({}, (LOOSE,), Counter({kind("A"): 1, kind("B"): 1})), [None, 9, None]),
     ("ABC", Earlier({}, (LOOSE,), Counter({kind("B"): 2})), NONE * 3),
     ("ABB", Earlier({}, (LOOSE,), Counter({kind("B"): 1})), NONE * 3),
+    ("ABC", seen("ABC", loose=(LOOSE, check("B", 8))), NONE * 3),  # which of the two it is, nobody can say
     ("ABC", Earlier({}, (check("b", 9),), Counter({kind("B"): 1})), NONE * 3),  # what sold does not come back
 ])
 def test_a_check_without_a_slot_goes_to_the_only_row_alike_to_it_then_and_now(now, given, expected):

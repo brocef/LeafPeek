@@ -180,8 +180,9 @@ def _says(earlier: Earlier, now: Mapping[int, Shown], total: int | None, alike: 
             continue
         if piece is not None and piece.check is not None:
             checks.append((slot, piece.check))
-        if only:
-            checks += [(slot, check) for check in earlier.loose if check.key[0] == kind and (shown.what[1] or not check.sold)]
+        loose = [check for check in earlier.loose if check.key[0] == kind] if only else []
+        if len(loose) == 1 and (shown.what[1] or not loose[0].sold):  # of two, nobody can say which is this one
+            checks.append((slot, loose[0]))
     return closed, checks
 
 

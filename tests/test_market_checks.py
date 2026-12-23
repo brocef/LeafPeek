@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections import Counter
 from dataclasses import replace
 
 import pytest
@@ -15,8 +16,9 @@ from leafpeek.plugin import Area, Text, Value
 from leafpeek.plugin import Row as PanelRow
 from leafpeek.plugins.market_analyzer import hovers, main
 from leafpeek.plugins.market_analyzer.checks import Check, Checks, needs_hover
+from leafpeek.plugins.market_analyzer.later import Earlier, Shown, name_of
 from leafpeek.plugins.market_analyzer.store import Store
-from leafpeek.plugins.market_analyzer.visits import GONE, JOIN, WRITE_EVERY, Row
+from leafpeek.plugins.market_analyzer.visits import GONE, JOIN, WRITE_EVERY, Row, Visit
 from leafpeek.tables import equipment
 from test_look import contrast
 from test_market_analyzer import Game, listed, row, shop
@@ -689,6 +691,19 @@ def test_a_slot_keeps_what_it_showed_while_it_does_not_read_and_one_never_in_sig
     assert [(n, r and r.price, when) for n, _, r, when, _ in checks.slots()] == [(1, blue(1).price, 1.0), (2, blue(2).price, 3.0)]
 
 
+def test_a_page_not_looked_at_since_a_piece_was_taken_out_before_it_is_not_kept():
+    """Its rows moved up unseen: under their old numbers a later visit would take each for the one after it."""
+    checks, top = Checks(), [*map(blue, range(11, 17))]
+    checks.see(top, False, on("top", 6), 1.0, "top", 2)
+    checks.see([blue(), blue()], False, on("bottom", 2), 2.0, "bottom", 2)
+    checks.add(check(blue(), read=2.0, spot=("bottom", 1)))
+    assert [found[0] for found in checks.slots()] == [*range(1, 9)]
+    checks.see([*top[1:], blue()], False, on("top", 6), 3.0, "top", 2)
+    assert [found[0] for found in checks.slots()] == [*range(1, 7)] and [checks.slot(c) for c in checks] == [None]
+    checks.see([blue()], False, on("bottom", 1), 4.0, "bottom", 2)
+    assert [found[0] for found in checks.slots()] == [*range(1, 8)]
+
+
 def test_a_slot_that_a_shorter_list_no_longer_has_is_not_kept():
     checks = Checks()
     checks.see([blue(1), blue(2), blue(3)], False, on("top", 3), 1.0, "top", 1)
@@ -1207,7 +1222,27 @@ def test_the_check_of_a_row_that_sells_goes_into_the_next_part_of_the_own_shop_s
     game.look(rows, seller=ME)
     game.show(None, GONE + 1)
     game.show(None)
-    assert game.store._db.execute("select visit, sold, ended from checks order by visit").fetchall() == [(1, 1, None), (2, 1, None)]
+    # the finished part says of the piece what its listing says, and so does its slot; the part that begins with the sale says sold
+    assert game.store._db.execute("select visit, sold, ended from checks order by visit").fetchall() == [(1, 0, None), (2, 1, None)]
+    assert game.store._db.execute("select sold, read is not null from slots where slot = 1 and visit = 1").fetchall() == [(0, 1)]
+    assert [bool(sold) for sold, in game.store._db.execute("select sold from listings where name = 'Blue Avenger' order by visit")] == [False, True]
+
+
+def test_a_piece_sold_before_the_part_began_stays_sold_in_the_part_before():
+    """Two sales, one after the other: only the second begins the third part."""
+    rows = [avenger(), opal(), avenger(900_000)]
+    game = Play()
+    for _ in range(3):
+        game.look(rows, seller=ME)
+    for k in (0, 2):
+        game.hover(rows, mouse(k), seller=ME)
+    for sold in (1, 2):
+        for _ in range(3):
+            game.look([avenger(sold=True), opal(), avenger(900_000, sold=sold == 2)], seller=ME)
+    game.show(None, GONE + 1)
+    game.show(None)
+    assert game.store._db.execute("select visit, price, sold from checks order by visit, price desc").fetchall() == [
+        (1, 1_200_000, 0), (1, 900_000, 0), (2, 1_200_000, 1), (2, 900_000, 0), (3, 1_200_000, 1), (3, 900_000, 1)]
 
 
 def test_a_check_that_ended_stays_with_the_part_of_the_visit_it_ended_in():
@@ -1442,3 +1477,152 @@ def test_after_a_refused_write_each_check_is_stored_once(tmp_path):
         game.look(rows, seconds=WRITE_EVERY)
     assert len(store._db.execute(STORED).fetchall()) == 1
     game.analyzer.close()
+
+
+# What an earlier visit saw (`Store.earlier`)
+
+DAY = 86400.0
+
+
+def visited(day, *pages, seller="Seller D", title="Made-up wares", map="Free Market <1>", server=None, **given):
+    """A visit of an hour on that day; each page is its rows, and the numbers of those that were hovered."""
+    began = day * DAY
+    visit = Visit(seller, title, server, None, map, began, began + 3600, **given)
+    for number, (place, rows, hovered) in enumerate(pages):
+        when = began + 60 * (number + 1)
+        spots = on(place or "top", len(rows)) if place else [None] * len(rows)
+        visit.checks.see(rows, False, spots, when, place)
+        visit.add(Counter(row for row in rows if row is not None))
+        for k in hovered:
+            visit.checks.add(check(rows[k], slots=k, read=when + k, spot=spots[k]))
+    return visit
+
+
+def kept(*visits, store=None):
+    store = store or Store(":memory:")
+    for visit in visits:
+        store.write(visit, True, [], {})
+    return store
+
+
+def days(store, visit):
+    """The days of the visits that `earlier` finds, by the time their checks were read."""
+    return [int(next(shown.check.read for shown in one.slots.values() if shown.check) // DAY) for one in store.earlier(visit)]
+
+
+ONE_ROW = ("top", [blue()], (0,))
+
+
+def test_an_earlier_visit_is_what_its_slots_showed_and_what_was_hovered_there():
+    rows = [blue(), blue(6, sold=True), None, Row("Opal", None, "Etc", 7, 1, 3, False)]
+    first = visited(1, ("top", rows, (1,)), ("bottom", [blue(8)], (0,)))
+    ended = visited(1.5, ("top", [blue()], (0,)), ("top", [blue(9)], ()))
+    store = kept(first, ended)
+    newer, older = store.earlier(visited(2))
+    sold, last = (replace(c, spot=None) for c in first.checks)
+    assert older == Earlier({1: Shown(((blue().name, 5, 1), False)), 2: Shown(((blue().name, 6, 1), True), True, sold), 3: Shown(None),
+                             4: Shown((("Opal", 7, 1), False)), 7: Shown(((blue().name, 8, 1), False), False, last)})
+    assert newer == Earlier({1: Shown(((blue().name, 9, 1), False))}, ended=frozenset(map(name_of, ended.checks)))
+
+
+@pytest.mark.parametrize("pages, loose", [
+    ([(None, [blue()], (0,))], 1),
+    ([("top", [blue(1)], (0,)), (None, [blue()], (0,))], 1),
+    ([("top", [blue(1)], (0,)), (None, [blue(sold=True)], (0,))], 0),  # a sold one can be gone from the shop, which nobody would see
+    ([("bottom", [blue(1)], (0,))], 0),  # `7?`: its slot names it
+    ([("top", [blue(sold=True)], (0,)), ("top", [blue(1)], ())], 0),  # sold, and its slot shows something else
+    ([("bottom", [blue(1), blue(sold=True)], (1,)), ("bottom", [blue(1), blue()], ())], 0),  # the same where the number is not certain
+])
+def test_a_check_without_a_slot_of_an_earlier_visit(pages, loose):
+    found, = kept(visited(1, *pages)).earlier(visited(2))
+    assert len(found.loose) == loose and all(name_of(c)[1] == 5 for c in found.loose)
+
+
+def test_a_check_that_the_earlier_visit_only_took_over_is_not_its_own():
+    """It is written with the visit too, but was read before that began: only the visit in which it was read says where."""
+    visit = visited(3, ("top", [blue()], ()))
+    visit.checks._held.append(check(blue(), read=1 * DAY))
+    found, = kept(visit).earlier(visited(4))
+    assert found.loose == () and found.slots[1].check is None
+
+
+def test_a_visit_from_before_slots_were_stored_says_what_it_listed():
+    store = kept(visited(1, ("top", [blue(), blue(), blue(7, sold=True)], (0,))))
+    store._db.execute("delete from slots")
+    found, = store.earlier(visited(2))
+    assert (found.slots, dict(found.listings), len(found.loose)) == ({}, {(blue().name, 5, 1): 2, (blue().name, 7, 1): 1}, 1)
+
+
+def test_the_earlier_visits_go_back_while_no_two_lie_more_than_seven_days_apart():
+    store = kept(*(visited(day, ONE_ROW) for day in (1, 5, 10)))
+    assert days(store, visited(15)) == [10, 5, 1]
+    assert days(kept(visited(1, ONE_ROW)), visited(9)) == []
+    assert days(kept(visited(1, ONE_ROW)), visited(8)) == [1]  # it ended an hour after it began, less than 7 days before
+    assert days(kept(*(visited(day, ONE_ROW) for day in (1, 9, 12))), visited(15)) == [12, 9]
+
+
+@pytest.mark.parametrize("between, found", [
+    ({}, [3, 2, 1]), ({"title": "Other wares"}, [3]), ({"map": "Free Market <2>"}, [3]),
+    ({"title": ""}, [3, 1]), ({"map": None}, [3, 2, 1]),  # not read: it says nothing of another title or map
+    ({"seller": "Seller E"}, [3, 1]), ({"server": "Other"}, [3, 1]),
+])
+def test_another_title_or_map_in_between_ends_the_chain(between, found):
+    store = kept(visited(1, ONE_ROW), visited(2, ONE_ROW, **between), visited(3, ONE_ROW))
+    assert days(store, visited(4)) == found
+
+
+def test_without_a_title_of_its_own_a_visit_has_no_earlier_ones_and_without_a_map_every_map_counts():
+    store = kept(visited(1, ONE_ROW))
+    assert days(store, visited(2, title="")) == [] and days(store, visited(2, map=None)) == [1]
+
+
+def test_a_visit_is_not_its_own_earlier_one_nor_one_still_open():
+    visit = visited(2, ONE_ROW)
+    store = kept(visited(1, ONE_ROW), visit)
+    assert days(store, visit) == [1]
+    store.write(visited(3, ONE_ROW), False, [], {})
+    assert days(store, visited(4)) == [2, 1]
+
+
+def test_the_earlier_visits_are_the_same_after_a_second_write_and_in_the_database_opened_anew(tmp_path):
+    first = visited(1, ("top", [blue(), blue(6)], (0, 1)))
+    two = replace(next(iter(first.checks)), stats=CLEAN)  # of one time, and other stats: another piece
+    first.checks._held.append(replace(two, spot=None))
+    store = kept(first, visited(2, ONE_ROW), store=Store(tmp_path / "scans.sqlite3"))
+    found = store.earlier(visited(3))
+    assert [len(one.loose) for one in found] == [0, 1] and found[1].loose[0].stats == CLEAN
+    kept(first, store=store)
+    assert store.earlier(visited(3)) == found
+    store.close()
+    store = Store(tmp_path / "scans.sqlite3")
+    assert store.earlier(visited(3)) == found
+    store.close()
+
+
+def test_the_checks_of_a_visit_are_found_by_an_index(tmp_path):
+    path = tmp_path / "scans.sqlite3"
+    store = Store(path)
+    store._db.execute("drop index checks_by_visit")
+    store.close()
+    store = Store(path)  # an older database gets it
+    plan = store._db.execute("explain query plan select * from checks where visit = 1").fetchall()
+    assert "checks_by_visit" in plan[0][-1]
+    store.close()
+
+
+@pytest.mark.parametrize("change", ["drop table checks", "drop table slots", "alter table checks drop column slot"])
+def test_an_older_database_opened_for_reading_only_does_not_change(change, tmp_path):
+    path = tmp_path / "scans.sqlite3"
+    store = kept(visited(1, ONE_ROW), store=Store(path))
+    store._db.execute(change)
+    store._db.commit()
+    store.close()
+    before = path.read_bytes()
+    reading = Store.read_only(path)
+    assert [one["name"] for one in reading.listings()] == [blue().name]
+    reading.close()
+    assert path.read_bytes() == before
+    store = Store(path)  # opened for writing it gets what is missing, and a visit without slots still says what it listed
+    found, = store.earlier(visited(2))
+    assert found.slots or found.listings
+    store.close()

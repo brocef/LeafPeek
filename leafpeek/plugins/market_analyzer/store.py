@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any
 
 from leafpeek.plugin import set_aside
+from leafpeek.plugins.market_analyzer.checks import Check
+from leafpeek.plugins.market_analyzer.later import Earlier, Shown, name_of
 from leafpeek.plugins.market_analyzer.visits import Row, Sale, Visit
 
 SCHEMA = """
@@ -32,6 +34,7 @@ create table if not exists slots (visit integer not null references visits(id), 
 create index if not exists listings_by_name on listings(name);
 create index if not exists sales_by_name on sales(name);
 create index if not exists checks_by_name on checks(name);
+create index if not exists checks_by_visit on checks(visit);
 create index if not exists visits_by_shop on visits(seller, server, finished);
 """
 # Columns added after the first databases were made, with their type: added to an older database when it is opened
@@ -93,6 +96,7 @@ def _numbered_once_kept(visit: Visit) -> Iterator[None]:
         raise
 
 
+LONGEST_GAP = 7 * 86400.0  # seconds between two visits of a shop, beyond which no check of the older one, or of any before it, is taken over
 SHORT_WAIT = 1000  # milliseconds another program's lock is waited for at most, after `Store.hurry`
 HEADER = 100  # bytes: the database file's header, where bytes 18 and 19 say its journal mode (1 rollback, 2 WAL)
 
@@ -270,6 +274,47 @@ class Store:
             return None
         rows = self._db.execute("select name, item_id, category, price, per_bundle, count, sold, rows from listings where visit = ?", found)
         return Counter({Row(n, i, c, p, b, k, bool(s)): times for n, i, c, p, b, k, s, times in rows})
+
+    def earlier(self, visit: Visit) -> list[Earlier]:
+        """What the finished visits of the same shop before this one saw, the newest first: that seller's with the same title, and the same map where
+        both were read, for as long as no two neighbouring ones lie more than `LONGEST_GAP` apart. One of that seller with another title or map ends
+        them, since the shop was set up anew then. Without a title of this visit there are none."""
+        found: list[Earlier] = []
+        next_began = visit.started
+        rows = self._db.execute("""select id, title, map, started, seen from visits where seller = ? and server is ? and finished = 1 and id is not ?
+                                order by seen desc, id desc""", (visit.seller, visit.server, visit.number))
+        for number, title, place, started, seen in rows:
+            if next_began - seen > LONGEST_GAP or (title and title != visit.title) or (place and visit.map and place != visit.map):
+                break
+            if title:
+                found.append(self._saw(number, started))
+                next_began = started
+        return found
+
+    def _saw(self, number: int, started: float) -> Earlier:
+        """What one visit's own slots showed and what was hovered in it. A slot names its check by the time that was read. A check that no slot names is
+        without one, unless the visit only took it over, which it did when the check is older than the visit. Where slots were stored, a sold check
+        without one is left out: its piece can be gone from the shop, which nothing stored would say."""
+        rows = self._db.execute("select slot, certain, name, price, per_bundle, sold, read from slots where visit = ? order by slot", (number,)).fetchall()
+        named = {(name, price, bundle, read) for _, _, name, price, bundle, _, read in rows if read is not None}
+        held: dict[tuple, Check] = {}
+        loose, ended = [], set()
+        for name, item, price, bundle, stats, slots, improved, gender, kind, read, end, sold, slot in self._db.execute(
+                "select name, item_id, price, per_bundle, stats, slots, improved, gender, type, read, ended, sold, slot from checks where visit = ?", (number,)):
+            check = Check(name, item, price, bundle, tuple(tuple(stat) for stat in json.loads(stats)), slots, improved, gender, kind, read, bool(sold))
+            if end is not None:
+                ended.add(name_of(check))
+            elif (at := (name, price, bundle, read)) in named and at not in held:
+                held[at] = check
+            elif read >= started and (not rows or (slot is None and not sold)):
+                loose.append(check)
+        shown = {slot: Shown(None if name is None else ((name, price, bundle), bool(sold)), bool(certain), held.get((name, price, bundle, read)))
+                 for slot, certain, name, price, bundle, sold, read in rows}
+        listed: Counter = Counter()
+        if all(one.what is None for one in shown.values()):  # asked only then, since it reads the whole table
+            for name, price, bundle, times in self._db.execute("select name, price, per_bundle, rows from listings where visit = ?", (number,)):
+                listed[name, price, bundle] += times
+        return Earlier(shown, tuple(loose), listed, frozenset(ended))
 
     def counts(self) -> tuple[int, int]:
         return (self._db.execute("select count(*) from visits").fetchone()[0], self._db.execute("select coalesce(sum(rows), 0) from listings").fetchone()[0])
