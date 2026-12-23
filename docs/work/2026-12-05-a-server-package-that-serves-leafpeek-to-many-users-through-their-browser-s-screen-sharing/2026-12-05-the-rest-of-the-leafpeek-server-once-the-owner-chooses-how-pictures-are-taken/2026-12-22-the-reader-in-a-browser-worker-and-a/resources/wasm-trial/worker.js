@@ -264,7 +264,7 @@ function take(mine) {
     const found = JSON.parse(readPicture(reader, data, width, height - bar.rows));
     mine.taken += 1;
     const whole = performance.now() - began;
-    rows.push({ at: began, clock: new Date().toTimeString().slice(0, 8), fetch, read: found.ms, plugins: found.plugins, gc: found.gc, whole, before, after: yardstick(), saving, gap, hidden, size: `${width}×${height}`, bar: bar.rows, known: bar.known, heap: py._module.HEAPU8.length, grew: py._module.HEAPU8.length - heap });
+    rows.push({ at: began, clock: new Date().toTimeString().slice(0, 8), fetch, read: found.ms, plugins: found.plugins, gc: found.gc, whole, before, after: yardstick(), saving, gap, hidden, size: `${width}×${height}`, bar: bar.rows, known: bar.known, scale: found.scale, heap: py._module.HEAPU8.length, grew: py._module.HEAPU8.length - heap });
     saving = 0;
     tell(found);
     postMessage({ problem: found.problem });
@@ -277,7 +277,7 @@ function numbers(still) {
   const now = performance.now(), last = rows.slice(-RECENT), recent = rows.filter((row) => row.at > now - 10_000);
   const since = recent.length > 1 ? (recent.at(-1).at - recent[0].at) / 1000 : 0;
   postMessage({ numbers: { count: rows.length, perSecond: since ? (recent.length - 1) / since : null, median: median(last.map((r) => r.read)),
-    slowest: Math.max(...last.map((r) => r.read)), size: rows.at(-1)?.size, bar: rows.at(-1)?.bar, known: rows.at(-1)?.known, still } });
+    slowest: Math.max(...last.map((r) => r.read)), size: rows.at(-1)?.size, bar: rows.at(-1)?.bar, known: rows.at(-1)?.known, scale: recent.findLast((row) => row.scale !== null)?.scale ?? null, still } });
 }
 
 /** For tests, and for a developer at the console of this worker: runs Python between two pictures and gives what it gives. `trial` is the reader. */

@@ -11,14 +11,15 @@ strip.innerHTML = `<button id="trial-share" disabled></button><button id="trial-
 document.body.prepend(strip);
 const at = (name) => document.getElementById(`trial-${name}`);
 const say = (text) => (at("say").textContent = text);
-let lasting = null, passing = null; // what holds for the whole share, and what holds for the last picture
+const lasting = { overlay: null, size: null, interface: null }; // what holds for longer, by what it is about
+let passing = null; // what holds for the last picture
 const problem = (text) => {
   passing = text;
-  at("problem").textContent = [lasting, passing].filter(Boolean).join(" ");
-  at("problem").hidden = !lasting && !passing;
+  at("problem").textContent = [...Object.values(lasting), passing].filter(Boolean).join(" ");
+  at("problem").hidden = !at("problem").textContent;
 };
-const note = (text) => {
-  lasting = text;
+const note = (about, text) => {
+  lasting[about] = text;
   problem(passing);
 };
 
@@ -63,7 +64,7 @@ worker.onmessage = ({ data: m }) => {
   else if (m.progress) say(m.progress);
   else if (m.ready) ready(m);
   else if (m.ended) ended(m.why);
-  else if (m.overlay) following = false, note("The overlay is closed. It comes back when you share again. If you did not close it, the terminal may say why.");
+  else if (m.overlay) following = false, note("overlay", "The overlay is closed. It comes back when you share again. If you did not close it, the terminal may say why.");
   else if (m.saved === false) problem(`What LeafPeek keeps could not be saved in this browser: ${m.why}`);
   else if (m.rows) allRows?.(m.rows);
   else if (m.report) newReport?.(m.report);
@@ -101,11 +102,12 @@ async function ready({ ready: versions, ms }) {
   await import(appAddress);
 }
 
-function showNumbers({ count, perSecond, median, slowest, size, bar, known, still }) {
+const NORMAL_SIZE = "The game's interface is at normal size, so only the status bar can be read from a browser. Put the game's window on a Retina screen, or choose UI Size Ideal at 2560 x 1440.";
+function showNumbers({ count, perSecond, median, slowest, size, bar, known, scale, still }) {
   const pace = perSecond === null ? "" : `${perSecond.toFixed(1)} pictures a second · `;
   at("numbers").textContent = `${pace}reading takes ${Math.round(median)} ms, at most ${Math.round(slowest)} ms · ${size}${bar ? `, ${bar} rows of title bar cut off` : ""}${still ? " · the window is not changing" : ""}`;
-  if (following && !known) note(`The size ${size} is not one this trial knows, so nothing was cut off it: the overlay's drawings may sit too low or too high. The README says how to set it (--title-bar).`);
-  else if (following) note(null);
+  note("size", following && !known ? `The size ${size} is not one this trial knows, so nothing was cut off it: the overlay's drawings may sit too low or too high. The README says how to set it (--title-bar).` : null);
+  note("interface", scale === 1 ? NORMAL_SIZE : null);
   at("numbers").title = `The last 60 of ${count} pictures. The plugins' time is not in it.`;
 }
 
@@ -114,7 +116,7 @@ function ended(why) {
   track = null;
   shares.ended += 1;
   keepReport();
-  note(null);
+  for (const about in lasting) note(about, null);
   at("numbers").textContent = "";
   at("stop").hidden = true;
   at("share").hidden = false;
@@ -136,7 +138,7 @@ function follow(stream) {
   worker.postMessage({ follow: readable, browser: browserName, overlay }, [readable]);
   at("report").textContent = "Copy a report";
   problem(null);
-  note(settings.overlay && !overlay ? "The overlay needs a share of the game's window, not of a screen or a tab. Stop sharing and choose the window to have it." : null);
+  note("overlay", settings.overlay && !overlay ? "The overlay needs a share of the game's window, not of a screen or a tab. Stop sharing and choose the window to have it." : null);
   say(testing ? "Reading the test pictures." : "Reading. You can go back to the game; leave this tab open.");
   at("share").hidden = true;
   at("stop").hidden = false;

@@ -10,7 +10,7 @@ const slow = (row, n, rows) => row.whole > 1000 || (n > 0 && row.gap !== null &&
 
 function about(rows) {
   const gaps = rows.map((row) => row.gap).filter((gap) => gap !== null);
-  return { pictures: rows.length, "a second": gaps.length ? +(gaps.length / (gaps.reduce((a, b) => a + b, 0) / 1000)).toFixed(2) : null, "gap ms": three(gaps),
+  return { pictures: rows.length, "a second": gaps.length ? +(gaps.length / (gaps.reduce((a, b) => a + b, 0) / 1000)).toFixed(2) : null, "gap ms": three(gaps), "gaps over 1 s": gaps.filter((gap) => gap > 1000).length,
     "reading ms": three(rows.map((row) => row.read)), "everything ms": three(rows.map((row) => row.whole)), "yardstick ms": +(rows.reduce((sum, row) => sum + row.after, 0) / rows.length).toFixed(2) };
 }
 

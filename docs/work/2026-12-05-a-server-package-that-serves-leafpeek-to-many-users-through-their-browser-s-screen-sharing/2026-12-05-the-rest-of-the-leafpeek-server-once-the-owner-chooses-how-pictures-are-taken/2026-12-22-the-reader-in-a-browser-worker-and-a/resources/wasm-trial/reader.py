@@ -68,10 +68,12 @@ class Reader:
         self._read_ms = 0.0
         self.host.step()
         plugins = (time.perf_counter() - began) * 1000 - self._read_ms
-        view = json.dumps(self.host.view(), allow_nan=False)
+        found = self.host.view()
+        scale = found["scale"] if found["status_bar"] is not None else None  # of the game's interface; the view keeps the last one known
+        view = json.dumps(found, allow_nan=False)
         new, self._told = view != self._told, view
         cleaned, self._gc_ms = self._gc_ms, 0.0
-        return json.dumps({"ms": self._read_ms, "plugins": plugins, "gc": cleaned, "problem": problem, "view": view if new else None})
+        return json.dumps({"ms": self._read_ms, "plugins": plugins, "gc": cleaned, "scale": scale, "problem": problem, "view": view if new else None})
 
     def send(self, message: str) -> str:
         """What was clicked or typed on the page, answered as `leafpeek run` answers it."""

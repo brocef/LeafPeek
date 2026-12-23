@@ -33,6 +33,8 @@ From the repository's top folder, in a terminal.
 
 **The strip shows** the pictures read a second, the usual and the longest reading time of the last 60 pictures, and what went wrong, if something did.
 
+**When the game's interface is at normal size,** the strip says so: from a browser only the status bar can be read then. The game's window on a Mac's Retina screen, or UI Size Ideal at 2560 × 1440, makes it double.
+
 **When the sharing ends,** the button is there again. Sharing again goes on at once, with the same sessions and values.
 
 **What LeafPeek keeps** (settings, sessions, prices, learned items) stays in this browser, saved every 5 seconds, and is there after a reload. After a reload you must choose the window again.
@@ -44,7 +46,7 @@ Your own `LeafPeekData` folder is neither read nor changed.
 
 **Copy a report**, at the right of the strip, puts numbers about speed on the clipboard; paste them wherever you like. It is sent nowhere.
 
-- **In it:** the browser and system, how long, pictures a second in front and hidden, reading times, the longest gap, memory, the picture's size, and how many shares began and ended.
+- **In it:** the browser and system, how long, pictures a second in front and hidden, reading times, the longest gap, how many gaps were over a second, memory, the picture's size and the rows cut, and how many shares began and ended.
 - **Each reading over a second** is told with its time of day and what the reader did around it: fetching the picture, reading, plugins, Python's clean-up of its memory, memory growing, saving. The "yardstick" is a small calculation that is always
   the same: when it takes much longer than usual, the computer or the browser held the reader back.
 - **Never in it:** a value, a name, an item or a picture.
