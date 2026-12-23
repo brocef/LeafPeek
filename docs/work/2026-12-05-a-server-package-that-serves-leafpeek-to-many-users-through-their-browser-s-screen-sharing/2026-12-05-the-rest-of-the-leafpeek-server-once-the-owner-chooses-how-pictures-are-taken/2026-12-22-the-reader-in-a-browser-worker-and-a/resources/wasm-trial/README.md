@@ -44,6 +44,7 @@ Your own `LeafPeekData` folder is neither read nor changed.
 - No overlay on the game, no item icons, no collecting and no reports.
 - The rules for a browser's pictures hold, as with `leafpeek browser-share`: inventory and shops are read only at double interface size (`docs/compatibility.md`).
 - Reading a picture takes about 2.5 to 3.5 times as long. A slow computer reads fewer than two pictures a second.
+- It takes much memory: the browser's process for this page held 1.2 to 1.7 GB in tests on a Mac, and did not grow further in 11 minutes.
 - Only one tab can have it open. A second one waits and says so.
 - If the reader fails, the app below says "Reconnecting" and then "LeafPeek is not running. Start it with leafpeek run." Go by the strip on top instead, and load the page again.
 
