@@ -146,6 +146,14 @@ def listed(store, seller, name, each, when, count=1):
     store.write(visit, True, [], {})
 
 
+def traded(store, seller, name, each, when):
+    """A shop that has an item for sale and was noticed to sell one, at the same price: three such shops make both of its market values, so that a
+    test says the same whichever of the two is shown or compared with."""
+    from leafpeek.plugins.market_analyzer.visits import Sale, Visit
+    visit = Visit(seller, "t", None, None, None, when, when, Counter({Row(name, None, "Etc", each, 1, 1, False): 1}))
+    store.write(visit, True, [Sale(name, None, "Etc", each, 1)], {})
+
+
 def sold(store, seller, name, each, when):
     from leafpeek.plugins.market_analyzer.visits import Sale, Visit
     from collections import Counter

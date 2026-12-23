@@ -19,7 +19,7 @@ from leafpeek.plugin import Area, State, Text, Value, shape_message
 from leafpeek.plugin import Row as PanelRow
 from leafpeek.plugins.market_analyzer import main, prices
 from test_look import contrast
-from test_market_analyzer import Game, listed, row, shop
+from test_market_analyzer import Game, listed, row, shop, traded
 
 DAY = prices.DAY
 NOW = 10_000_000.0
@@ -88,9 +88,9 @@ def placed(*rows):
 
 
 def market(game, name="Opal", each=1000, when=NOW - 100):
-    """Three other shops listed an item at a price, which is then its market value."""
+    """Three other shops list an item at a price and sold one at it, so that both of its market values are that price."""
     for seller in ("Seller E", "Seller F", "Seller G"):
-        listed(game.store, seller, name, each, when)
+        traded(game.store, seller, name, each, when)
 
 
 def game_with(*own_rows, days=0, prices_of=(("Opal", 1000),)):

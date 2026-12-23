@@ -18,7 +18,7 @@ from leafpeek.plugins.market_analyzer import main, prices
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.tables import equipment, items
 from test_game_tables import DIFFERENT
-from test_market_analyzer import Game, listed, row, shop
+from test_market_analyzer import Game, listed, row, shop, traded
 
 DAY = prices.DAY
 NOW = 10_000_000.0
@@ -170,7 +170,7 @@ def placed(*rows):
 
 
 def game_with(*own_rows, days=0, market=("Opal",)):
-    """A game in which the player's shop listed these rows `days` days ago, and three other shops list each of `market` at 1000."""
+    """A game in which the player's shop listed these rows `days` days ago, and three other shops list each of `market` at 1000 and sold one."""
     game = Game(now=NOW - days * DAY - 200)
     game.area = Area(100, 50, 512, 400, "", 1)
     mine(game, list(own_rows))
@@ -178,7 +178,7 @@ def game_with(*own_rows, days=0, market=("Opal",)):
     game.now = NOW
     for name in market:
         for seller in ("Seller E", "Seller F", "Seller G"):
-            listed(game.store, seller, name, 1000, NOW - 100)
+            traded(game.store, seller, name, 1000, NOW - 100)
     return game
 
 

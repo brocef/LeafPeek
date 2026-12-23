@@ -20,7 +20,7 @@ from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import JOIN
 from leafpeek.tables import items
 from test_game_tables import DIFFERENT, ONE_ITEM, shared_names
-from test_market_analyzer import Game, listed, row, shop, sold
+from test_market_analyzer import Game, listed, row, shop, sold, traded
 
 DAY = prices.DAY
 NOW = 10_000_000.0
@@ -110,9 +110,9 @@ def test_the_page_s_numbers_are_as_before():
 # The labels, their colour, the settings and the panel (plan step 4)
 
 def market(store, name="Opal", each=1000, when=NOW - 100, sellers=("Seller E", "Seller F", "Seller G")):
-    """A market price of `each` for `name`, from the listings of three other shops."""
+    """Both market values of `name` at `each`, from three other shops that list it and sold one."""
     for seller in sellers:
-        listed(store, seller, name, each, when)
+        traded(store, seller, name, each, when)
 
 
 def placed(*rows):
@@ -188,11 +188,12 @@ def test_no_outline_is_drawn_round_a_row():
 
 def test_rows_with_nothing_to_show_get_no_label_and_the_others_keep_theirs():
     """Criterion 6: an unread row with nothing remembered, a row without a place, an Equip row, and an item
-    with 9 sales and 2 other shops."""
+    with 9 sales in one shop and 2 other shops that list it."""
     game = game_with_opal()
     for n in range(9):
         sold(game.store, "Seller X", "Garnet", 1000, NOW - 100 - n)
-    market(game.store, "Garnet", sellers=("Seller E", "Seller F"))
+    for seller in ("Seller E", "Seller F"):
+        listed(game.store, seller, "Garnet", 1000, NOW - 100)
     market(game.store, "Zard")
     rows = placed(row("Opal", 900), None, row("Opal", 900), row("Zard", 900, category="Equip"), row("Garnet", 900))
     del rows[2]["place"]
