@@ -1,0 +1,11 @@
+# Declared by the spec of 2026-12-23. `apps/reader-in-browser` comes with the item on the reader in a browser worker.
+new:
+- leafpeek.capabilities/official-web-app/share-screen
+changed:
+- leafpeek.capabilities/official-web-app/plugin-pages
+- leafpeek.capabilities/apps/reader-in-browser
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []
