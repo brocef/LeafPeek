@@ -54,7 +54,7 @@ The owner's architecture of 2026-12-23 (comments `20261223T190650Z` to `20261223
 | Data | Browser | Server | How long on the server |
 |---|---|---|---|
 | Discord id, name and picture's address | the name | yes | until the account is deleted |
-| Sign-in sessions, with the day of the last renewal | a cookie | yes | today 7 days from the last visit, 90 at most; child 34 says what stays |
+| Sign-in sessions | a cookie | yes, by Supabase | until signing out, or the account is deleted (child 34) |
 | Settings of LeafPeek and its own plugins, with the time of each change; a made-up id for each browser | yes | yes | until the account is deleted |
 | **History:** shop visits with prices, the shops' titles and **their sellers' names**; sessions with EXP, mesos and items | yes | **yes, except in Privacy Mode** | visits 90 days, sessions until deleted |
 | The ids of deleted records, without their content | no | yes | 90 days |
@@ -117,9 +117,9 @@ reader is silent for 20 seconds while pictures come, the page offers "Start the 
 
 | Matter | What holds |
 |---|---|
-| **"Is there news?"** | One small request, which changes nothing and sets no cookie. The answer: which account is signed in, or nobody; the site's version; the number at which the account's data stand, and their stamp (section 11). **Each answer of the data's address says the same,** so it takes the place of the question. |
+| **"Is there news?"** | One small request, which changes nothing of ours. Its answer sets a cookie only when Supabase renews the sign-in, about once an hour. The answer: which account is signed in, or nobody; the site's version; the number at which the account's data stand, and their stamp (section 11). **Each answer of the data's address says the same,** so it takes the place of the question. |
 | **When the page asks** | When it opens, when the player comes back to its tab, and otherwise 5 minutes after the last answer, hidden or not. A browser may delay that by up to a minute in a hidden page. |
-| **The sign-in's renewal** | It stays apart, since "news" changes nothing. When and by which address is child 30's and then child 34's to say. A late answer never changes a newer sign-in. |
+| **The sign-in's renewal** | Supabase's own way, before any request of ours is answered (`proxy.ts`, child 34). It has no address and no clock of its own. A late answer never makes the browser another account's. |
 | **The data's address** | Takes and gives settings and records (section 11), at most 1 MB each time, and only what LeafPeek's own plugins declare. |
 | **Whose data** | Each request names, by its mark, the account that the page was drawn for, and each answer the one that it is from. If another account has signed in in this browser since, the server refuses. The reader saves into the first account's part, where what was not sent waits, and the page leaves. |
 | **The server is away** | Reading goes on, the page says so, and what is new is marked as not sent. It asks again after 1 second, then after twice as long each time, up to a minute. |
@@ -518,7 +518,7 @@ Pictures come from files or a canvas and names are made up, unless a line names 
 | 43 | 23 | With Docker, Node and LeafPeek there, one command gives a page where criterion 3 passes, and Ctrl+C leaves nothing running. |
 | 44 | 25 | With `LEAFPEEK_DISK` set, the built app and Compose refuse to start, and so does the command when the database is not on `localhost`. The built app answers 404 at the disk's addresses. A page cannot choose a name or a path. |
 | 45 | 25 | One kept picture gives the same report by `leafpeek run`, the local server and a download, but for its time and `pictures`. A task for exact pictures is not offered in a browser. |
-| 46 | 30, 11 | A sign-out elsewhere, a deleted account, another account in the same browser and a new version each reach an open page when the player comes back to it, with its next answer, and otherwise within 6 minutes, also when hidden. A sign-out reaches the browser's other tabs within a second. A page left alone asks at most 12 times an hour, and one that gets other answers in time not at all. 10,000 answers to "news" set no cookie and change no row. |
+| 46 | 30, 11 | A sign-out elsewhere, a deleted account, another account in the same browser and a new version each reach an open page when the player comes back to it, with its next answer, and otherwise within 6 minutes, also when hidden. A sign-out reaches the browser's other tabs within a second. A page left alone asks at most 12 times an hour, and one that gets other answers in time not at all. 10,000 answers to "news" within the hour of one pass set no cookie, and none changes a row of ours. |
 | 47 | 30 | The container runs one program of ours. In Docker on one core, 50 "news" a second are answered within 100 ms each at the median. |
 | 48 | 28 | Privacy Mode and isolation are the same after a reload and a restart of the browser. With the choice deleted or damaged, the page asks before sharing, and nothing is sent before. A new browser starts in Normal, and so does a second account in a browser whose first is in Privacy Mode. |
 | 49 | 32 | After an older backup is put back, browsers and account hold the same again and no record is lost: with the guide's command, and without it when one of two browsers is ahead of the server. |
@@ -526,7 +526,7 @@ Pictures come from files or a canvas and names are made up, unless a line names 
 | 51 | 27, 29 | A shop looked at again after 50 seconds is one visit, sent once, when it can no longer go on. After a killed browser an open visit is a finished one, private if it was. Private visits in between change nothing in the sent records but random ids and times. |
 | 52 | 33 | With a fresh process for each request, and a pooler that changes the connection after each transaction, signing in, "news", settings and history work as in Docker, on Postgres 17 and 18. |
 | 53 | 33 | The operator's command over a version with a migration: the version before works until the switch, also in a process that starts after the migration, and again after a step back. A failed step leaves the site as it was. An open page then still gets each file of its reader. |
-| 54 | 33, 34 | Every table of ours has row level security and no grant for `anon`, `authenticated` and `service_role`; a new one without them fails the test. From outside, with the public key, REST and GraphQL give no table, and nobody can sign up by e-mail, password or as a guest. |
+| 54 | 33 | Every table of ours has row level security and no grant for `anon`, `authenticated` and `service_role`; a new one without them fails the test. From outside, with the public key, REST and GraphQL give no table, and nobody can sign up by e-mail, password or as a guest. |
 | 55 | 33 | A backup made by the command and put back into an empty database gives the same accounts, settings and history, and players can sign in. With the database at its limit, records are refused, and settings and deletions go through. The overview shows size, limits reached and the last backup's age. |
 | 56 | 33 | On the site as deployed, a first visit loads at most 22 MB, and no request for a reader's file runs our code. In Docker, a "news" and a sent record take at most 14 ms of computing each at the median. |
 | 57 | 34 | The criteria of its own spec. After "Sign out everywhere" the server refuses the next request. On one's own computer one signs in without an account anywhere. |
