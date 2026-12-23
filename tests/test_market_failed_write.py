@@ -146,6 +146,22 @@ def test_another_shop_opened_at_once_is_kept_too_and_after_the_first(store):
     assert ended(store) == [("Seller A", 1), ("Seller B", 1)]
 
 
+@pytest.mark.parametrize("begin", ["begin", "begin immediate", "begin exclusive"])
+def test_a_shop_s_visits_get_their_numbers_in_order_though_their_writes_were_refused(store, begin):
+    """What is compared with an earlier visit goes by the numbers (`Store.previous`, `Store.earlier`, `Store.sold`), since a date can be wrong."""
+    game = Game(store)
+    with Locked(store, begin):
+        for count in (10, 8, 7):
+            game.show(shop([row("Opal", 800, count)], "Seller A"), GONE + 1)
+            game.show(shop([row("Garnet", 700, 5)], "Seller B"), GONE + 1)
+            game.show(None, JOIN + 1)
+    game.now += WRITE_EVERY
+    game.show(None)
+    game.show(None)
+    kept = store._db.execute("select started from visits where seller = 'Seller A' order by id").fetchall()
+    assert len(kept) == 3 and kept == sorted(kept) and [one["items"] for one in store.sales("Opal")] == [2, 1]
+
+
 def test_sales_already_recorded_are_not_counted_again_after_a_visit_s_end_was_refused(store):
     game = Game(store)
     game.visit([row("Opal", 800, 10)], wait=JOIN + 1)

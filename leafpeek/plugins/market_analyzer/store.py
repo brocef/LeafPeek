@@ -355,8 +355,9 @@ class Store:
                                      {"seller": seller, "name": name}).fetchone()[0])
 
     def previous(self, visit: Visit) -> Counter | None:
-        """The rows of the same shop's newest finished visit before this one, or None when there is none."""
-        found = self._ask("select id from visits where seller = ? and server is ? and finished = 1 and id is not ? order by seen desc limit 1",
+        """The rows of the same shop's last finished visit before this one, or None when there is none. The last by its number, as for `earlier`: one dated
+        later than now, before the computer's clock was set back, would be compared with every visit until that date, and a sale since counted each time."""
+        found = self._ask("select id from visits where seller = ? and server is ? and finished = 1 and id is not ? order by id desc limit 1",
                                  (visit.seller, visit.server, visit.number)).fetchone()
         if found is None:
             return None
@@ -505,11 +506,11 @@ class Store:
         return sorted(found, key=lambda one: -one["time"])
 
     def _visits_of(self, seller: str, server: str | None) -> list[list[tuple[dict[str, Any], tuple[int, int, bool]]]]:
-        """All visits of a seller, the oldest first, those of each shop set up (`same_shop`) by themselves. Each has its last slot in sight, how many slots
+        """All visits of a seller, the first one first, by their numbers as for `earlier`, those of each shop set up (`same_shop`) by themselves. Each has its last slot in sight, how many slots
         were read, and whether each one's number is certain."""
         sight, slots = ("coalesce(max(s.slot), 0), count(s.name), coalesce(min(s.certain), 1)", "left join slots s on s.visit = v.id") if self._checked else ("0, 0, 1", "")
         found = {row[0]: row for row in self._ask(f"""select v.id, v.title, v.map, v.started, v.seen, v.channel, {"v.own" if self._marked else "null"}, {sight}
-                                                         from visits v {slots} where v.seller = ? and v.server is ? group by v.id order by v.started desc, v.id desc""",
+                                                         from visits v {slots} where v.seller = ? and v.server is ? group by v.id order by v.id desc""",
                                                          (seller, server))}
         left, shops = [row[:5] for row in found.values()], []
         while left:

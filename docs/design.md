@@ -2353,6 +2353,7 @@ is kept with the shop's visit and shown on the web page. It says in which price 
   - **Which visits:** that seller's with the same title, and the same map where both were read, back to the first gap of more than 7 days (`Store.earlier`). So a check lasts as long as the shop keeps
     being visited. A visit in between with another title or map ends them. One whose title was never read can be of the same shop: it speaks against a check, gives none, and does not count for the gap.
     The same holds for one dated later than now, since the computer's clock was set back: nobody knows how long ago it was. So they are taken in the order they were written in, not by their dates.
+    So are the visits that sales are worked out from (`Store.previous`, `Store.sold`): else one sale was counted again at every visit until that date had passed.
   - **The fewest changes that explain the difference count** (`ways`): a piece taken out, which moves those below it up; another item or price in a slot, or a sold piece for sale again; two hovers that read
     other numbers in one place. A sale, and a piece put up at the end, are none. A row gets a check only when every way with so few changes puts that piece there.
   - **A visit in between can only speak against a check:** its slot showed something else, the row can be one of two pieces, the check ended, or the list was seen to its end without the row. A slot

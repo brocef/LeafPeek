@@ -273,3 +273,35 @@ def test_a_shop_set_up_anew_in_a_visit_from_the_future_is_another_one():
     Shop(store).come(1, "ABCDEF", True)
     Shop(store).come(9, "ABCDEF", title="Other wares")
     assert Shop(store).come(5, "ABCDEF", stay=True) == [None] * 6
+
+
+def shops(*given):
+    """The records of one shop's visits, in this order, each on its day with its rows. LeafPeek was started again in between."""
+    store = Store(":memory:")
+    for day, rows in given:
+        Game(store, now=day * DAY).visit(rows)
+    return store
+
+
+@pytest.mark.parametrize("day", [1, 9, 400])
+def test_a_sale_noticed_after_a_visit_from_the_future_counts_once(day):
+    store = shops((day, [row("Opal", 800, 10)]), *((later, [row("Opal", 800, 8)]) for later in (2, 3, 4)))
+    assert [(one["time"], one["items"]) for one in store.sales("Opal")] == [(2 * DAY, 2)]
+
+
+ONE_SOLD = [row("Opal", 800, 0, sold=True), row("Topaz", 700)]
+
+
+@pytest.mark.parametrize("day", [1.5, 9, 400])
+def test_a_piece_seen_sold_before_and_after_a_visit_from_the_future_is_one(day):
+    """The far date is no gap that makes the shop another one."""
+    store = shops((1, ONE_SOLD), (day, ONE_SOLD), (2, ONE_SOLD), (3, ONE_SOLD))
+    assert [(one["time"], one["rows"]) for one in store.sold("Opal")] == [(DAY, 1)]
+
+
+@pytest.mark.parametrize("day", [1, 6])
+def test_a_piece_sold_after_the_first_was_cleared_is_another_one_though_the_first_was_seen_in_the_future(day):
+    store = Store(":memory:")
+    for when, text in ((day, "aB"), (2, "B"), (3, "aB")):  # the list is seen whole each time
+        Shop(store).come(when, text)
+    assert sorted(one["time"] for one in store.sold("Blue Avenger")) == sorted([day * DAY, 3 * DAY])
