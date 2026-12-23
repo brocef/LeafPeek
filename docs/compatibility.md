@@ -195,6 +195,9 @@ readers run on the same computer, or with `--network` on another computer on the
 Read from Chrome on a Mac. **2× interface**: the game draws its interface at double size (UI Size Ideal, 1440 pixels tall or
 more). **1× interface**: the interface at its normal size.
 
+A Retina screen makes the 2× interface of any window whose interface is at normal size: macOS draws each of the game's pixels as a 2 × 2 block, and
+Chrome sends them so (1366 × 768 arrives as 2732 × 1592 with the title bar). On a screen that is not Retina and less than 1440 pixels tall, only the 1× column holds.
+
 | Reader | 1× interface | 2× interface | Note | Evidence |
 |---|---|---|---|---|
 | Status bar | Supported | Supported | Name and job are read too, shown with two shares at 1× from one character. | [status bar][cap-bar], [name and job][b-namejob], [test_browser_names.py][t-browser-names] |
