@@ -4,6 +4,7 @@ the home folder outside the repository, and any connection to another computer; 
 
 from __future__ import annotations
 
+import errno
 import ntpath
 import os
 import posixpath
@@ -11,6 +12,7 @@ import shutil
 import socket
 import socketserver
 import sqlite3
+import stat
 import subprocess
 import sys
 import tempfile
@@ -748,6 +750,31 @@ def test_only_what_runs_left_long_ago_is_cleared(tmp_path):
         os.utime(tmp_path / name, (now - conftest.OLD_RUN - 60, now - conftest.OLD_RUN - 60))
     conftest._clear_old_runs(str(tmp_path), now)
     assert [p.name for p in tmp_path.iterdir()] == ["run-now"] and (tmp_path / "run-now" / "pytest-of-owner").is_dir()
+
+
+def test_read_only_files_that_runs_left_are_cleared_too(tmp_path, monkeypatch):
+    """Windows refuses to delete them, such as the objects of a Git repository; here every system does."""
+    now, real = time.time(), {name: getattr(os, name) for name in ("unlink", "remove")}
+
+    def refusing(name):
+        def delete(path, **more):
+            if not os.stat(path, follow_symlinks=False, **more).st_mode & stat.S_IWRITE:
+                raise PermissionError(errno.EACCES, "read-only", path)
+            real[name](path, **more)
+        return delete
+
+    objects = tmp_path / "run-old" / "repository" / "objects"
+    objects.mkdir(parents=True)
+    for path in (objects / "one", objects / "two", tmp_path / "old.txt"):
+        path.write_text("x", encoding="utf-8")
+        path.chmod(stat.S_IREAD)
+    for name in ("run-old", "old.txt"):
+        os.utime(tmp_path / name, (now - conftest.OLD_RUN - 60, now - conftest.OLD_RUN - 60))
+    with monkeypatch.context() as patch:
+        for name in real:
+            patch.setattr(os, name, refusing(name))
+        conftest._clear_old_runs(str(tmp_path), now)
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_this_run_has_a_temporary_folder_of_its_own_on_windows():

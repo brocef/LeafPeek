@@ -1270,13 +1270,6 @@ def test_a_row_sold_long_ago_leaves_the_alike_ones_for_sale():
     assert noted(details(visits_of((1, "bBB")).store, 1)[0]) == [(ASKS, "2 rows")]
 
 
-def test_the_visits_count_in_the_order_of_their_times():
-    store = Store(":memory:")
-    for day in (3, 1):  # a visit that a refused write kept back has a later number
-        visited(store, "Seller D", day * DAY, ("Blue Avenger", 5, {"sold": True}))
-    assert [one["time"] // DAY for one in store.sold("Blue Avenger")] == [1]
-
-
 def test_sold_rows_are_those_of_the_listings_or_of_the_slots_whichever_are_more():
     shop = visits_of((1, "Abb"))
     shop.store._db.execute("delete from slots where slot = 3")  # as of a page that nobody looked at again

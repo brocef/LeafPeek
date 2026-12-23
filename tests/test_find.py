@@ -96,6 +96,7 @@ def test_the_exact_search_is_left_out_only_where_it_would_find_nothing(monkeypat
         assert finder.places_or_near(pixels, 400) == (places(finder, pixels) or finder.near(pixels, 400))
     assert len(searched) == 3  # not where nothing is near, nor in a picture smaller than what is looked for
     assert len(Finder(full[:4, :4]).places_or_near(full, 400)) == (120 - 3) * (160 - 3)
+    assert finder.places_or_near(twice, 0) == places(finder, twice) != []  # nothing is under 0, but an exact place is a place
 
 
 def test_every_colour_looked_for_fits_as_in_range_tells_however_many_there_are(monkeypatch):

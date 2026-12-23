@@ -18,12 +18,14 @@ start cannot be joined and are passed over.
 
 from __future__ import annotations
 
+import contextlib
 import ipaddress
 import ntpath
 import os
 import shutil
 import socket
 import socketserver
+import stat
 import sys
 import tempfile
 import threading
@@ -326,6 +328,15 @@ def _temporary_folder(home: str, temporary: str, system_drive: str, nt: bool, pa
     return None
 
 
+def _delete_read_only(delete, path, error) -> None:
+    """Windows refuses to delete a read-only file or folder, such as the objects of a Git repository a test made: the mark is taken away and it
+    is tried once more. What still cannot be deleted is left. A link keeps its mark, since the change would reach what it names."""
+    if isinstance(error, PermissionError) and delete in (os.unlink, os.remove, os.rmdir) and not os.path.islink(path):
+        with contextlib.suppress(OSError):
+            os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+            delete(path)
+
+
 def _clear_old_runs(folder: str, now: float, older_than: float = OLD_RUN) -> None:
     """Deletes what runs left in the temporary folder conftest chose itself, when it was last changed more than `older_than`
     seconds before `now`, so that files left by programs the tests started do not pile up. Each run writes in a folder of its
@@ -336,9 +347,12 @@ def _clear_old_runs(folder: str, now: float, older_than: float = OLD_RUN) -> Non
             if now - entry.stat(follow_symlinks=False).st_mtime <= older_than:
                 continue
             if entry.is_dir(follow_symlinks=False):
-                shutil.rmtree(entry.path, ignore_errors=True)
+                shutil.rmtree(entry.path, onexc=_delete_read_only)
             else:
-                os.remove(entry.path)
+                try:
+                    os.remove(entry.path)
+                except PermissionError as error:
+                    _delete_read_only(os.remove, entry.path, error)
         except OSError:  # gone already, or still open in another program: left for a later run
             pass
 
