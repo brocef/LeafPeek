@@ -827,6 +827,27 @@ def test_the_records_of_an_item_are_read_once_for_all_its_groups_and_not_again_u
     assert asked == [HAT]
 
 
+def test_a_write_of_the_open_shop_reads_no_item_again_and_one_of_another_shop_does(monkeypatch):
+    """A shop is written every 10 seconds while it is open, and its own prices are in no value beside its rows."""
+    game, rows = shop_with(*EVERY[:2], (kit(12_000), {}))
+    asked, real = [], prices.pieces
+    monkeypatch.setattr(prices, "pieces", lambda store, name, *given: asked.append(name) or real(store, name, *given))
+    before, changes = words(game.look(rows), 3), game.store.changes
+    asked.clear()
+    assert [words(game.look(rows), 3) for _ in range(100)] == [before] * 100 and game.store.changes >= changes + 2 and asked == []
+    visit(game.store, "Dear 3", NOW - 1.1, asks(1_300_000, HAT, DEX=2))
+    assert words(game.look(rows), 1) == [["-16%", "880K, market listed 1.05M, 1d ago", DEX_7[2]]] and asked == [HAT]
+    game.now += main.KEPT  # what was read is never used for longer than a minute
+    game.look(rows)
+    assert asked == [HAT] * 2
+
+
+def test_the_prices_kept_for_one_shop_s_rows_are_not_another_s():
+    """With no write in between: each shop's own price is left out beside its own rows only."""
+    game, which = Play(market(), now=NOW * DAY), group(HAT, DEX=1)
+    assert [game.analyzer.group(which, seller).few.listed.prices for seller in ("Few 1", "Few 2", None, "Few 1")] == [(410_000,), (320_000,), (320_000, 410_000), (410_000,)]
+
+
 def test_other_items_tell_no_age():
     store = Store(":memory:")
     for n in range(3):

@@ -2417,8 +2417,9 @@ needs a hover counts only among pieces of the same **price group**: the item, th
 - **Cosmetic pieces,** which take no scrolls and have no record in the equipment table, need no hover and are priced by their name as any other item, with the own last price. A name that needs a hover goes by its group also where another
   item shares it (Hero's Gladius). Blue Moon, a top and an earring, has its group by what the check read.
 - **The web page** says of equipment what it said before: its part of this follows. The clean price of the verdict and of `leafpeek price` is not from a group either.
-- **Known limits:** few values at first, and fewest for shields. A piece in a shop that nobody opens again counts as listed for 30 days. While a shop is open its six items are read again after each write,
-  every 10 seconds: 24 ms with 1,100 recorded visits, but half a second in a made-up year of 36,500, since `Store.sold` reads all visits of a shop.
+- **Known limits:** few values at first, and fewest for shields. A piece in a shop that nobody opens again counts as listed for 30 days. The six items of a page are read when a shop
+  is opened, and again once a minute or when another shop was written: about 25 ms with 1,100 recorded visits, but half a second in a made-up year of 36,500, mostly since `Store.sold` reads all visits of
+  the item's sellers. The writes of the open shop itself, every 10 seconds, ask for no new reading, since its own prices are left out beside its rows.
 
 Work item `2026-12-19-market-analyzer-record-the-price-of-a-piece-of-equipment-only-after-its-stats-and-upgrade-slots-were-read`.
 
