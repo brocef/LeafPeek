@@ -1,4 +1,5 @@
 """How often do areas repeat exactly between consecutive pictures? numbers only"""
+from __future__ import annotations
 import json,sys,collections,cv2,numpy as np
 from leafpeek.engine import analysis,loop
 from leafpeek import extend

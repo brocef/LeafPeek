@@ -1,4 +1,5 @@
 """Writes the proof's sets (run with the OLD code): set1 the kept pictures, also by the browser's rules; set2 whole recordings; set3 jumps, twice, reversed, shuffled; set4 single pixels changed."""
+from __future__ import annotations
 import json, os, pathlib, random
 import cv2, leafpeek
 from leafpeek.engine import analysis, loop

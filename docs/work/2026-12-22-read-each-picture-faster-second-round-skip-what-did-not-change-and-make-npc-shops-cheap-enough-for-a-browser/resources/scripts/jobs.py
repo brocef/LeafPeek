@@ -1,3 +1,4 @@
+from __future__ import annotations
 import glob,json,os,pathlib
 from leafpeek.frames import recording
 from leafpeek.engine.inputs import system_of

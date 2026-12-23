@@ -1,4 +1,5 @@
 """The rewritten pieces against the old code's, over random and near-limit pixels: colours, letters and counts."""
+from __future__ import annotations
 import importlib.util, sys, types, numpy as np
 sys.path.insert(0, sys.argv[1])  # the new code
 from leafpeek import extend

@@ -1,4 +1,5 @@
 # the shop reader over a real sequence, by block size, with an engine's memory
+from __future__ import annotations
 import cv2,time,pickle,sys,os
 from leafpeek.builtin import pointer as P, shop
 from leafpeek.engine.kept import Kept,remembering

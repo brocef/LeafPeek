@@ -1,3 +1,4 @@
+from __future__ import annotations
 import cv2,glob,os,numpy as np,collections,pathlib
 from leafpeek.engine import analysis,loop
 from leafpeek.frames import recording

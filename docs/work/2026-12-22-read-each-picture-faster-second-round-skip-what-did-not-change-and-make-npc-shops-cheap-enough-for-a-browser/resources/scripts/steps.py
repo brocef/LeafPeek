@@ -1,4 +1,5 @@
 """bench.Session.picture's times, with the time of each panel's search and each reader beside them."""
+from __future__ import annotations
 import bench
 from leafpeek.engine import analysis
 c = bench.time.perf_counter; by = {}

@@ -1,5 +1,6 @@
 """Makes pictures as a Mac's Chrome sends them from recordings' own (tests/chrome_like.py), into ../made/ (whole frames: never commit), and writes
 seqs.json: the sequences the times are taken over."""
+from __future__ import annotations
 import json, os, pathlib, sys
 import cv2
 sys.path.insert(0, os.environ["TESTS"])

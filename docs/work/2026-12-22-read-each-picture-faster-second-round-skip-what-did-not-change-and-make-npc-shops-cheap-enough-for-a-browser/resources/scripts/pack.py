@@ -1,3 +1,4 @@
+from __future__ import annotations
 import zipfile,os,sys
 W=os.environ.get('SRC') or '/Users/brian/Projects/LeafPeek/.claude/worktrees/browser-reader/'
 def pack(out,skip):

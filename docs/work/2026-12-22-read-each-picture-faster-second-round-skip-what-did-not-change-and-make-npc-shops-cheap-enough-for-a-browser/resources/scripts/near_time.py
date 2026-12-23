@@ -1,3 +1,4 @@
+from __future__ import annotations
 import sys,time,importlib,json,cv2,numpy as np
 import leafpeek; from leafpeek.engine import find,analysis
 from leafpeek.builtin import inventory,shop,player_shop,minimap

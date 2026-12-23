@@ -1,3 +1,4 @@
+from __future__ import annotations
 import cv2,time,numpy as np
 from leafpeek.builtin import descriptions as D
 from leafpeek import extend

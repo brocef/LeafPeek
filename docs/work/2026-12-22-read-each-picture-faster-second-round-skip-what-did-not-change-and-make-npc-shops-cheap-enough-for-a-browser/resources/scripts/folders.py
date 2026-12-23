@@ -1,4 +1,5 @@
 """python folders.py FOLDER...: writes seqs.json, one sequence for each folder of kept browser pictures (`leafpeek browser-check`), in their order."""
+from __future__ import annotations
 import json, pathlib, sys
 from leafpeek.engine.inputs import system_of
 seqs = []

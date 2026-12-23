@@ -1,4 +1,5 @@
 """A memory that works every answer out again and compares it with the one it kept (the proof of criteria 1 to 3). Only for the proof."""
+from __future__ import annotations
 from leafpeek.engine import kept
 import dataclasses
 import numpy as np

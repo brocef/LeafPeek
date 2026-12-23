@@ -1,5 +1,6 @@
 """python proof.py SETS OUT [check]: reads the sets of SETS (json: name, browser, computer, learn, pictures: [file, changes or null, chrome or null]) with the code
 PYTHONPATH names, each set by one engine, in its order. Writes checksums and reasons only. `check`: with the checking memory."""
+from __future__ import annotations
 import functools, json, os, sys, time
 import bench, numpy as np, cv2
 sys.path.insert(0, os.environ["TESTS"])

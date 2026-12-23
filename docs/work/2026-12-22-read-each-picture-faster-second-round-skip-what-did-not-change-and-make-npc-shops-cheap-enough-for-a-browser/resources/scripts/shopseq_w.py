@@ -1,3 +1,4 @@
+from __future__ import annotations
 from js import XMLHttpRequest
 x=XMLHttpRequest.new(); x.open('GET','/seq',False); x.responseType='arraybuffer'; x.send(); open('/seq.pkl','wb').write(x.response.to_bytes()); SEQ='/seq.pkl'; import sys; sys.argv=['x']
 # the shop reader over a real sequence, by block size, with an engine's memory

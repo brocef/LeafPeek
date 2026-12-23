@@ -1,3 +1,4 @@
+from __future__ import annotations
 import json,sys,collections,re
 a,b=[json.load(open(p)) for p in sys.argv[1:3]]
 T=collections.Counter(); diffs=collections.Counter()

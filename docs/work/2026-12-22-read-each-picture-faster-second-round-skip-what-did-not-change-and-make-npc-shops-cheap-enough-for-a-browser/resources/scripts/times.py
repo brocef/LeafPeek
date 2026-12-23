@@ -1,3 +1,4 @@
+from __future__ import annotations
 import json,sys,collections
 import statistics as st
 def kind(p):

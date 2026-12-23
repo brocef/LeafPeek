@@ -1,3 +1,4 @@
+from __future__ import annotations
 import json,os,sys,time
 import bench
 jobs=json.load(open(os.environ.get("JOBS","jobs.json"))); out=[]; t=time.time(); print(bench.versions(),os.getloadavg(),flush=True)

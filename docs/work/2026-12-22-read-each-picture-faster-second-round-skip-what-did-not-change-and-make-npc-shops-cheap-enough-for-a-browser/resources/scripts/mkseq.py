@@ -1,3 +1,4 @@
+from __future__ import annotations
 import cv2,glob,os,pickle,numpy as np
 from leafpeek.engine import analysis,loop
 S=[]

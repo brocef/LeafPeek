@@ -1,3 +1,4 @@
+from __future__ import annotations
 import cProfile, pstats, collections
 def prof(session, pngs, times=3):
     from leafpeek.engine import analysis

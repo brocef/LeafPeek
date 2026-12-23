@@ -1,4 +1,5 @@
 """python table.py RESULT [steps]: median and 95th percentile, old and new, by sequence and kind of screen (the first picture of a set, which fills caches, left out)."""
+from __future__ import annotations
 import json, sys, statistics as st, collections
 def kind(p):
     p = set(p)

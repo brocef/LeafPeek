@@ -1,4 +1,5 @@
 """PYTHONPATH=code python pairs.py OUT: the desktop's times. It starts itself once for each code (OLD, NEW: folders) and gives the two turns, as pairs.mjs."""
+from __future__ import annotations
 import json, os, subprocess, sys, time
 jobs, few = json.load(open(os.environ.get("JOBS", "seqs.json"))), 5
 if len(sys.argv) > 2:  # the one asked: reads lines [set, [files]] and answers with times

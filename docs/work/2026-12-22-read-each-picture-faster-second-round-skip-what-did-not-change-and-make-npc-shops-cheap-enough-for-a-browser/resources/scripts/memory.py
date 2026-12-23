@@ -1,4 +1,5 @@
 """What one engine's memory takes for real: Python's own count (tracemalloc) of what is freed when it is emptied, over the session and the player shops."""
+from __future__ import annotations
 import bench, cv2, gc, json, tracemalloc
 from leafpeek.engine import kept
 jobs = {j["name"]: j for j in json.load(open("seqs.json"))}

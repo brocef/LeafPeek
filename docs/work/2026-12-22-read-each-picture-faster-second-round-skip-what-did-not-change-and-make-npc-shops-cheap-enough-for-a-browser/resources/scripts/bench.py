@@ -1,4 +1,5 @@
 """The same measuring code on the desktop and in Pyodide. Only checksums, reasons and times leave it: never a value, a name or a picture."""
+from __future__ import annotations
 import collections, dataclasses, hashlib, json, sys, time, tempfile
 from collections.abc import Mapping, Set
 import numpy as np, cv2
