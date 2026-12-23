@@ -5,7 +5,7 @@ the reason says what to do."""
 
 from __future__ import annotations
 
-import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -122,14 +122,18 @@ def test_a_browser_that_ends_is_told_at_once(tmp_path):
         chromium.Browser(Path(sys.executable), "1-0", {}, tmp_path)
 
 
-def test_a_browser_that_says_nothing_fails_after_the_limit(tmp_path):
-    """A program that waits for ever stands in for a browser."""
-    silent = tmp_path / ("silent.cmd" if os.name == "nt" else "silent")
-    silent.write_text(f'@"{sys.executable}" -c "import threading; threading.Event().wait()"\n' if os.name == "nt" else
-                      f'#!/bin/sh\nexec "{sys.executable}" -c "import threading; threading.Event().wait()"\n', encoding="utf-8")
-    silent.chmod(0o755)
+def test_a_browser_that_says_nothing_fails_after_the_limit(tmp_path, monkeypatch):
+    """A program that waits for ever stands in for a browser. It is ended too."""
+    started, start = [], subprocess.Popen
+
+    def silent(command, **more):
+        started.append(start([sys.executable, "-c", "import threading; threading.Event().wait()"], **more))
+        return started[0]
+
+    monkeypatch.setattr(subprocess, "Popen", silent)
     with pytest.raises(chromium.Failed, match="did not answer within 0.2 seconds"):
-        chromium.Browser(silent, "1-0", {}, tmp_path / "profile", limit=0.2)
+        chromium.Browser(Path("a browser"), "1-0", {}, tmp_path, limit=0.2)
+    assert started[0].poll() is not None
 
 
 def test_the_kept_pictures_are_compared_and_only_counts_are_told(tmp_path, monkeypatch):
