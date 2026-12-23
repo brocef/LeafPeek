@@ -405,6 +405,11 @@ async function share() {                                         // called in th
 
 - **Checking first:** `new BrowserReader(address, { checking: true })` reads the game and starts no plugin until `reader.begin()`, so that the player can first see in the view whether the game is read well. `begin()` may come while the reader still loads. It throws for a reader
   that was not made with `checking`, has begun already, or no longer runs. A later share of the same reader is not checked again.
+- **One reader for each player:** with `new BrowserReader(address, { keep: "<part>" })` no two readers of a browser that name the same part run at once, in whatever tabs. The part is a name of your site's for one player: always the same for
+  the same player, and another one for every other. The reader asks for it while it loads. `current().keeping.state` is `opening`, `on` once the reader has it, or `elsewhere` when another reader has kept it for 5 seconds; this one then stays in line.
+  A reader lets its part go only at its end, not when a share ends. So far nothing is stored under that name.
+- **What a page can ask without a reader:** `heldElsewhere(part)` says whether a reader has the part, `whenFree(part)` is settled when none has it (look again then, since another one can stand in line), and `onTaken(part, listener)` calls you when
+  a reader gets it. All three count the readers of your own page too.
 - **The pace** is the setting "Pictures per second", 2 without a choice, and always the newest picture. A slow computer reads fewer, since the reader rests after each picture for half the time that it took. After a minute of that,
   `current().look.slow` says so, and `SLOW` has a sentence for the player.
 - **The places in the view are places in the picture,** its window's title bar included.

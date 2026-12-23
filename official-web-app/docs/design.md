@@ -58,7 +58,7 @@ leads on to `/` when somebody is signed in. How the page learns of it stands bel
 - **"Sign out everywhere" without a session ends nothing,** since the cookie alone says which account is meant. The sign-in page then says that other devices may still be signed in.
 - **Not promised:** a page on another computer may show the account for 5 minutes after "Sign out everywhere", and longer while that computer sleeps. The server refuses what it asks at once. And a
   late answer to a sign-out can still clear a newer cookie.
-- **The browser gets the player's name, how they sign in and the account's id, and nothing else of the account:** what `Shell` is given is sent to it.
+- **The browser gets the player's name, how they sign in and the account's id and part ("Two tabs", below), and nothing else of the account:** what `Shell` is given is sent to it.
 
 **Around them**
 
@@ -84,6 +84,13 @@ Decided by the owner on 2026-12-22: the player's browser reads the game. LeafPee
 - **"Share again" has no check,** since the plugins run already and keep what they hold.
 - **After a failure the next press makes a new reader,** and the window is checked anew.
 - **A closed chooser and a refusal by macOS are the same error for a page.** So on a Mac one text covers both.
+
+**Two tabs.** Only one tab of a browser reads the game for a player. What is read will be kept in the browser, and two readers would write over each other's data.
+
+- **The reader's worker holds a lock,** which the library asks the browser for under the name of the player's part (`keep`, the repository's `docs/design.md`, 12.5). It is held until that reader ends, so also after "Stop sharing".
+- **Another tab says so in place of the button.** `Sharing.watch()` looks when the page is drawn, and again whenever a reader of this browser gets the lock. The button comes back by itself when the lock is free.
+- **Two presses in the same moment:** the browser gives the lock to one. The other one's reader says so after 5 seconds, and ends with its share.
+- **The part** (`shared/part.ts`) is a checksum of the player's id at Discord, or of the name where one signs in with a name. A deleted account that is made anew has the same part. The id is taken from the identity that Supabase holds, since the player can change what stands in `user_metadata`.
 
 **Leaving.** What was read is kept nowhere yet.
 

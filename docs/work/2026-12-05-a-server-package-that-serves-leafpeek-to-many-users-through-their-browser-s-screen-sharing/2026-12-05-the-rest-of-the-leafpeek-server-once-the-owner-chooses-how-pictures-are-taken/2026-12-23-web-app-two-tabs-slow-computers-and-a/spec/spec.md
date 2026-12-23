@@ -3,6 +3,13 @@
 Written on 2026-12-23. Child 31 of the official web app; "the parent" is `../../spec/spec.md`, "child 9" is `../2026-12-22-plugins-data-saved-in-the-browser-one/` (saving in the browser), "Share the game" is child 7.
 The reader is the branch `browser-reader` at `576c4538`. **Tried** means: tried for this spec, outside the repository, in Playwright's Chromium (build 1255) without a window.
 
+**Compared with `main` on 2026-12-23, before step 1 was built.** What had changed since the spec was written, or was settled while building:
+
+- **Players sign in through Supabase.** The id at Discord comes from the account's identity there, not from a made-up e-mail address, and not from `user_metadata`, which players can change. Without such an identity the part is made of the account's id.
+- **A page hears its own reader too,** in the lock's list and on the channel. So it looks at the other tabs only while it has no reader of its own.
+- **`Sharing` is made on the server too,** which has no locks. It begins to look in `watch()`, once the page is in the browser.
+- **The sentence about a reader that stopped stays** beside the one about the other tab, since it offers the log.
+
 **It is built in two parts.** Step 1, the lock, comes before child 9, which cannot keep data safely without it. The rest comes after child 9, since "Use it here" needs the other tab to save first.
 
 ## Capability changes

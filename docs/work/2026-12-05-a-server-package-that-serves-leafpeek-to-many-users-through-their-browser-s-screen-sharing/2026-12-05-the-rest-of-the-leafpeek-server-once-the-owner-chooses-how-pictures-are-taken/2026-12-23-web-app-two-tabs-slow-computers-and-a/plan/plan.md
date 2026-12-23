@@ -18,7 +18,7 @@ For the spec of 2026-12-23. The tests pass after each step. Criteria are the spe
 |---|---|---|---|
 | 1a | **The account's part** | App: new `shared/part.ts`; `shared/sign-in.ts` (`Player` gets `part`); `app/(player)/page.tsx`, `Shell.tsx` (hand it on); new `test/plain/part.test.ts`; `test/database/` (the same part after the account was made anew) | their tests |
 | 1b | **The lock in the reader** | reader: new `hold.ts`; `messages.ts`, `reader.ts`, `worker.ts`, `index.ts`; `web/library/reader/worker.js` (built); `web/library/test/reader/hold.test.ts`, `reader.test.ts`; new `tests/test_hold_in_browser.py`, `tests/reader_page/hold.js` | 2, 3, 4 |
-| 1c | **The sentence** | App: `app/(player)/sharing.ts`, `sharing-words.ts`, `ShareCard.tsx`; `test/plain/sharing.test.ts`; new `test/browser/two-tabs.test.ts` | 1, 2 |
+| 1c | **The sentence** | App: `app/(player)/sharing.ts`, `sharing-words.ts`, `ShareCard.tsx`; `test/plain/sharing.test.ts`; `test/browser/share.test.ts` ("two tabs"), which has the real reader already | 1, 2 |
 | 1d | **Documents of step 1** (below), `npm run build:reader`, `npm run build:app`, App: `npm run library` | | 14 |
 | 2 | **"Use it here"** | reader: `hold.ts`, `messages.ts`, `reader.ts`, `reading.ts`, `worker.ts`; App: `sharing.ts`, `sharing-words.ts`, `ShareCard.tsx`; the tests of 1b and 1c | 5 to 9 |
 | 3 | **A slow computer** | App: `ShareStrip.tsx`, `sharing-words.ts`; `test/plain/sharing.test.ts` | 10 |
@@ -27,7 +27,7 @@ For the spec of 2026-12-23. The tests pass after each step. Criteria are the spe
 
 ## What each step needs to know
 
-**Step 1a**
+**Step 1a** *(built otherwise: the spec's beginning says how the id is found)*
 
 - `partOf(who)` gives the first 22 characters of the SHA-256 of `leafpeek:<who>`, as `base64url`. `who` is `discord:<id>` or `name:<name>`.
 - `readSession` has it from the made-up address: `<id>@discord.invalid`, or `name.<name>@discord.invalid`. `who` itself never leaves `sign-in.ts`.
