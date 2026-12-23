@@ -1,0 +1,12 @@
+# Declared by the spec of 2026-12-23. `apps/reader-in-browser` comes with the item on the reader in a browser worker, `share-screen` with "Share the game".
+new:
+- leafpeek.capabilities/official-web-app/kept-between-visits
+changed:
+- leafpeek.capabilities/apps/reader-in-browser
+- leafpeek.capabilities/official-web-app/share-screen
+- leafpeek.capabilities/official-web-app/profile
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []
