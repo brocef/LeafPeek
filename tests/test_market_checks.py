@@ -340,6 +340,20 @@ def test_while_the_description_hides_the_scroll_bar_only_the_hover_s_own_picture
     assert game.checks == []
 
 
+@pytest.mark.parametrize("read, found", [(True, 1), (False, 0)])
+def test_what_was_read_while_the_place_is_unknown_is_not_kept(read, found):
+    """Row 6 waits to be read again. Descriptions over row 4 make the wait longer while that row is read, and not when it was read only
+    in an earlier picture that hid the scroll bar too: the list may have moved since."""
+    names = [row(name, 1_000_000 + n, category="Equip") for n, name in enumerate(PIECES)]
+    game = Play()
+    game.look(names, bar=TOP)
+    game.hover(under(names, 5), piece(5), bar=TOP)
+    game.look(names, bar=HIDDEN)
+    game.hover(names if read else under(names, 3), piece(3, 30), pictures=14, bar=HIDDEN)
+    game.look(names, bar=TOP)
+    assert [c.name for c in game.checks].count(PIECES[5]) == found
+
+
 def test_a_list_that_scrolls_between_two_pictures_that_hide_its_bar_makes_no_check():
     game = Play()
     game.look(THREE, mouse(2), bar=HIDDEN)
