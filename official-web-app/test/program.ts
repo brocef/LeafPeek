@@ -19,8 +19,8 @@ export class Program {
    * With `group`, it and all that it starts can be ended at once, by killGroup().
    * With `tie`, whose option must be among the variables, the Node programs that it started end as soon as it has. */
   constructor(command: string, args: string[], variables: Record<string, string | undefined> = {}, folder = SERVER, group = false, tie?: Tie) {
-    const { PATH, HOME, TMPDIR, SystemRoot } = process.env;
-    const env = { PATH, HOME, TMPDIR, SystemRoot, ...variables } as unknown as NodeJS.ProcessEnv;
+    const { PATH, HOME, TMPDIR, SystemRoot, ProgramFiles } = process.env; // on Windows Docker finds its "compose" by the last one
+    const env = { PATH, HOME, TMPDIR, SystemRoot, ProgramFiles, ...variables } as unknown as NodeJS.ProcessEnv;
     this.#child = spawn(command, args, { cwd: folder, env, stdio: ["pipe", "pipe", "pipe"], detached: group });
     for (const stream of [this.#child.stdout!, this.#child.stderr!]) stream.setEncoding("utf8").on("data", (text) => { this.output += text; });
     this.#tie = tie;
