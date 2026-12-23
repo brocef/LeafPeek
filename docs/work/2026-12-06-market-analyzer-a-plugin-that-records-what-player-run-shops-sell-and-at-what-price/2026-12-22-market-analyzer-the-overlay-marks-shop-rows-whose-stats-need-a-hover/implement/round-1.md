@@ -10,7 +10,7 @@ not built: another round does it, with `README.md`, `docs/plugins.md` and `docs/
 4. **In play** (326c7d94): `later.follow` keeps a visit's checks up to date, `Checks.over` holds those taken over, and `_remember` in `MA/main.py` asks the store.
 5. **Documents** (08eaa695): the design, the release note, the capability `plugins/market-analyzer`, the term `equipment-check`, and the spec and plan where the build changed them.
 
-`MA/hovers.py` was not touched.
+`MA/hovers.py` was changed only by the merge.
 
 ## Measured
 **The same rule:** in the model of review round 6 the code gave the model's own answer in each of 426,218 comparisons (seed 5) and 425,961 (seed 7, after the last change to the rule).
@@ -27,8 +27,8 @@ Of 100 rows hovered before, those that ask again; of 100 checks taken over, the 
 20 ms for 96 (4 and 13), 48 ms for 1,500 visits (42). It is asked once for a visit.
 
 ## Tests
-- `tools/test.py`: 11,523 passed and 156 skipped, then the timing tests, 141 passed and 2 skipped; exit code 0.
-- **Each rule was taken out by itself** in the final code, 61 of them, and a test failed each time. Doing so on the way showed several gaps in the new tests, which were closed, and two conditions in the store that could
+- `tools/test.py`, after the merge of `cost-beside-the-description` (c27acb51): 11,624 passed and 156 skipped, then the timing tests, 141 passed and 2 skipped; exit code 0.
+- **Each rule was taken out by itself** 64 of them, and a test failed each time. Doing so on the way showed several gaps in the new tests, which were closed, and two conditions in the store that could
   decide nothing, which were removed.
 - **An older LeafPeek** (bb8ec8c1) wrote a visit into a copy: `checks` and `slots` stayed as they were, and the piece it saw at another price asks.
 - **The owner's records on the Mac,** two copies: both open in 2 ms, with every visit and listing. They are older than the first hover, so they hold no check. 13 of 193 visits have an earlier one of the same title and
