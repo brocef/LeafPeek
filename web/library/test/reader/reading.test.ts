@@ -1,6 +1,7 @@
 // @vitest-environment node
 // The reader's loop with a made-up clock and a made-up Python: its pace, a slow computer, errors and the end. No test waits for real time.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { tellLines } from "../../src/reader/lines.js";
 import type { FromReader } from "../../src/reader/messages.js";
 import { type Core, Reading, type Step } from "../../src/reader/reading.js";
 
@@ -22,7 +23,7 @@ function made({ every = 100, reads = 60 } = {}) {
     return { ...step(), refused: picture ? set.refused : null, error: set.error };
   };
   const core = {
-    sharedFrom: vi.fn(), picture: vi.fn((picture: unknown) => look(picture as Picture)), again: vi.fn(() => look(null)), step: vi.fn(step), handle: vi.fn(step), shareOver: vi.fn(),
+    sharedFrom: vi.fn(), picture: vi.fn((picture: unknown) => look(picture as Picture)), again: vi.fn(() => look(null)), step: vi.fn(step), handle: vi.fn(step), shareOver: vi.fn(), begin: vi.fn(step),
     send: vi.fn((_message: unknown): string | null => null),
   };
   const reading = new Reading((message) => told.push(message));
@@ -274,6 +275,48 @@ describe("a share before Python is there", () => {
     expect(game.looks[0].at - game.looks[0].picture!.at).toBeLessThanOrEqual(100 + TICK); // none from before that step
     expect(game.of("look").at(-1)!.perSecond).toBeGreaterThan(1.9);
     expect(log.mock.calls).toEqual([]);
+  });
+});
+
+describe("a reader that checks", () => {
+  it("begins when the page says so, and then reads a new picture, none that waited meanwhile", async () => {
+    const game = made();
+    game.reading.start(game.core);
+    game.share();
+    await game.run(2000);
+    expect(game.core.begin).not.toHaveBeenCalled();
+    game.core.begin.mockImplementationOnce(() => {
+      game.pass(1500); // the plugins start
+      return { view: '{"plugins": []}', refused: null, error: null, per_second: 2 };
+    });
+    const before = game.looks.length;
+    game.reading.begin();
+    expect(game.of("view")).toEqual([{ type: "view", view: '{"plugins": []}' }]);
+    await game.run(2000);
+    expect(game.looks.length).toBeGreaterThan(before + 2);
+    for (const { at, picture } of game.looks.slice(before)) expect(at - picture!.at).toBeLessThanOrEqual(100 + TICK);
+    expect(game.core.begin).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the word to begin until Python is there", () => {
+    const game = made();
+    game.reading.begin();
+    expect(game.core.begin).not.toHaveBeenCalled();
+    game.reading.start(game.core);
+    expect(game.core.begin).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the lines", () => {
+  it("go to the console as before, and to the page as text", () => {
+    const to = { log: vi.fn(), warn: vi.fn(), error: vi.fn() }, { log, error } = to, told: FromReader[] = [];
+    const broken = new Error("no room");
+    tellLines(to, (message) => told.push(message));
+    to.log("all is well");
+    to.error("LeafPeek's reader has failed.", broken);
+    expect([log.mock.calls, error.mock.calls]).toEqual([[["all is well"]], [["LeafPeek's reader has failed.", broken]]]);
+    expect(told).toEqual([{ type: "line", how: "log", text: "all is well" }, { type: "line", how: "error", text: `LeafPeek's reader has failed. ${broken.stack}` }]);
+    expect(broken.stack).toContain("no room");
   });
 });
 

@@ -149,6 +149,30 @@ def test_an_error_while_a_picture_is_read_is_told_and_the_next_picture_takes_it_
     assert found["error"] is None and json.loads(found["view"])["values"]["level"]["value"] == 41
 
 
+def test_a_reader_that_checks_reads_and_starts_no_plugin_until_begin(tmp_path):
+    reader = BrowserReader(str(tmp_path / "page"), lambda how, line: None, True)
+    reader.shared_from("Google Chrome 159 on MacIntel")
+    view = json.loads(given(reader, shared())["view"])
+    assert view["values"]["level"]["value"] == 41 and not any(plugin["on"] or plugin["panel"] for plugin in view["plugins"])
+    begun = json.loads(json.loads(reader.begin())["view"])
+    assert [plugin["name"] for plugin in begun["plugins"] if plugin["on"]] == ["debugger", "market_analyzer", "progression_tracker"]
+    assert begun["reading"]["state"] == "reading"  # it looked for no picture, so it does not say that they stopped
+    with pytest.raises(ValueError, match="not checking"):
+        reader.begin()
+    reader.close()
+
+
+def test_a_reader_that_does_not_check_cannot_begin(reader):
+    with pytest.raises(ValueError, match="not checking"):
+        reader.begin()
+
+
+def test_the_map_is_in_the_values_as_text(reader):
+    view = json.loads(given(reader, shared())["view"])
+    assert view["values"]["map"] == {"value": reader.host.engine.state.snapshot()["map"].value.name, "age": None}
+    assert isinstance(view["values"]["map"]["value"], str) and view["values"]["map"]["value"]
+
+
 def test_a_click_after_a_long_reading_does_not_say_that_the_pictures_stopped(reader):
     now = [time.monotonic()]
     reader._frames._clock = lambda: now[0]

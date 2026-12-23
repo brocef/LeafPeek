@@ -26,6 +26,8 @@ export interface Core {
   /** Handles what was sent, and looks for no picture. */
   handle(): Step;
   shareOver(): void;
+  /** Ends the checking: the plugins start, which can take a second or more. */
+  begin(): Step;
   /** Null when the host took the message, else its reason. */
   send(message: unknown): string | null;
 }
@@ -61,6 +63,7 @@ export class Reading {
   private broken = 0;
   private failed = false;
   private hidden = false;
+  private begins = false; // the page said so before Python was there
   private turn: ReturnType<typeof setTimeout> | undefined; // for a picture that waits until it is due
   private quiet: ReturnType<typeof setTimeout> | undefined;
 
@@ -72,6 +75,7 @@ export class Reading {
     this.tell({ type: "ready" });
     const share = this.share;
     if (share) this.try(() => core.sharedFrom(share.browser));
+    if (this.begins) this.begin();
     this.rest();
     if (share) {
       share.began = share.minute.since = performance.now(); // the time to load is no slow reading
@@ -102,6 +106,18 @@ export class Reading {
       this.tell({ type: "answer", ask, reason });
       if (reason === null) this.pass(this.core!.handle()); // also a new pace, by which the next picture that comes is taken
     });
+  }
+
+  /** Lets the plugins of a reader that checks start: now, or as soon as Python is there. */
+  begin(): void {
+    if (this.failed) return;
+    if (!this.core) {
+      this.begins = true;
+      return;
+    }
+    this.try(() => this.pass(this.core!.begin()));
+    this.share?.pace.rest(LOADED, performance.now()); // the pictures of that time still wait, the oldest first
+    this.sleep(QUIET);
   }
 
   setHidden(hidden: boolean): void {
