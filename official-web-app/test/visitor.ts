@@ -13,13 +13,14 @@ const PAGE_HEADERS = {
   "x-content-type-options": "nosniff",
 };
 
-/** The policy of an answer with its random text replaced, which must be another one each time, and the port of the run's sign-in program. */
+/** The policy of an answer with its random text replaced, which must be another one each time, and without the address of a
+ * sign-in program on this computer: in Docker there is none in it (test/plain/policy.test.ts). */
 const policies = new Set<string>();
 function policyWithoutRandom(response: Response): string {
   const policy = response.headers.get("content-security-policy") ?? "";
   expect(policies.has(policy), `a policy came twice: ${policy}`).toBe(false);
   policies.add(policy);
-  return policy.replace(/'nonce-[A-Za-z0-9+/]{24}'/, "'nonce-once'").replace(/ http:\/\/localhost:\d+$/, " http://localhost:1");
+  return policy.replace(/'nonce-[A-Za-z0-9+/]{24}'/, "'nonce-once'").replace(/ http:\/\/localhost:\d+$/, "");
 }
 
 const ENTITIES: Record<string, string> = { "&#x27;": "'", "&quot;": '"', "&lt;": "<", "&gt;": ">", "&amp;": "&" };
@@ -72,7 +73,7 @@ export class Visitor {
     for (const line of cookies) this.#keep(line);
     expect(response.headers.get("cache-control"), path).toContain("no-store");
     expect(Object.fromEntries(Object.keys(PAGE_HEADERS).map((name) => [name, response.headers.get(name)])), path).toEqual(PAGE_HEADERS);
-    expect(policyWithoutRandom(response), path).toBe(policyFor("once", this.#development, "http://localhost:1"));
+    expect(policyWithoutRandom(response), path).toBe(policyFor("once", this.#development));
     const html = await response.text();
     const told = html + [...response.headers].filter(([name]) => name !== "set-cookie").join("\n");
     const { session } = this;
