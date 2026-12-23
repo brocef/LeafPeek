@@ -12,6 +12,9 @@ when their problem is solved or their suggestion is built.
 - Both are saved in the production database, not only at GitHub.
 - Each is tied to the player who sent it.
 - The purpose of that tie: "we can alert those users in the future once their issues or suggestions have been added". The alert itself comes later; this item stores what it needs.
+- **No picture of the game** in the first version.
+- **Players see a list of what they sent,** with the state of each, on the profile page. A later alert can lead there.
+- **A report brings a good deal of debug information along by itself,** without the player's name.
 
 ## What follows from that
 
@@ -31,14 +34,14 @@ when their problem is solved or their suggestion is built.
 
 ## Questions still open
 
-For the owner:
-
-- **May a player attach a picture of the game?** It shows other players' names and chat, and the web app's plan says that no picture is ever sent to the server. Proposed: no pictures in the first version.
-- **Do players see their own list,** with the state of each? Proposed: yes, on the profile page. That is also where a later alert can lead.
-
 For the spec:
 
-- **What comes along with a problem by itself?** Proposed: the version, the browser and system, and the page. The log only if the player adds it, since it can hold names from the game.
+- **What is the debug information?** Proposed: LeafPeek's version, the browser and system, the page, the window's size and scale, the settings, which plugins run, what LeafPeek read last with why a value was refused, and the newest lines of the log.
+- **How are names kept out?** Meant here is the name of the player's character. Proposed: other players' names too, since they did not choose to send anything.
+  - `leafpeek/host/readings_file.py` (`WITHHELD`) already leaves out a player shop's title and seller, and `tests/test_reading_privacy.py` makes each new reading be sorted. The player's own character name counts as allowed there, so a report from
+    the site needs a stricter list.
+  - The log is free text, and a name can stand in it misread. Replacing the known name is therefore not enough. Proposed: send only lines of kinds that are known to hold no name.
+  - It is done in the browser, before anything is sent, and the form shows the player the result.
 - **What happens when an account is deleted?** Proposed: what it sent is deleted with it.
 - **How long are they kept,** and what does the privacy notice say?
 - **How do several reports of one fault belong together,** so that all their senders can be told at once? Proposed: each can name the work item or GitHub issue that it led to.
@@ -46,6 +49,7 @@ For the spec:
 
 ## Out of scope
 
+- Pictures of the game. Without one a wrong reading is harder to find, so what LeafPeek read must be told well.
 - The alert itself. It needs an item of its own once this one is built.
 - Voting on, or reading, what other players sent.
 - The owner's own reports in the Development plugin (`2026-12-23-web-app-reports-and-captured-pictures`).
@@ -56,6 +60,8 @@ The owner in chat, 2026-12-23: "Let's make a placeholder follow-up TCW work item
 
 Later that day: "I want to expand that a little bit to have a UX for users to offer suggestions for features or capabilities, and I'd like to save both of those to the actual production database and associate them with
 the user that submitted it, so that way we can alert those users in the future once their issues or suggestions have been added."
+
+On pictures: "Not for the first iteration". On the list on the profile page: "Yes, we can include a bunch of debug info with the report (scrub player name though)".
 
 ## References
 
