@@ -51,7 +51,7 @@ Your own `LeafPeekData` folder is neither read nor changed.
 ## See for yourself that nothing is sent
 
 - Open the browser's developer tools (F12), then Network: after the page is ready, nothing more is asked for, also while it reads.
-- `run.py` answers only requests for files (`GET`), from a fixed list. It has no address that takes anything, and refuses anything after a `?`.
+- `run.py` answers only requests for files (`GET`), from a fixed list. It has no address that takes anything, and refuses anything after a `?`. The terminal names each request that was refused; `/view` and `/send` never come there while you play.
 - The page and the worker carry a policy (`Content-Security-Policy`) by which the browser lets them reach this address only.
 
 ## How it is made
@@ -65,6 +65,8 @@ Your own `LeafPeekData` folder is neither read nor changed.
 | `test-pictures.js`, `test-clock.js` | the test mode |
 
 - **The pages are the built app of `leafpeek run`, unchanged** (`leafpeek/host/web/app/`). It asks for `/view` and sends to `/send`; `page.js` answers both inside the page, from the worker.
+  The script is put into the page as it is given out; no built file is changed.
+- **What this leaves untried:** a `Connection` of the web library over `postMessage`, which the real reader will need (this work item), and with it the library's own words for loading and for a game that is not shared.
 - **The pace:** the newest picture every half second, or every 1.5 times the usual reading time if that is longer.
 - **Downloads** go into the system's temporary folder (`--downloads` for another). Their SHA-256 is compared at every start: Pyodide 314.0.8, NumPy 2.4.6, OpenCV 4.11.0.86 and PyYAML 6.0.3.
 

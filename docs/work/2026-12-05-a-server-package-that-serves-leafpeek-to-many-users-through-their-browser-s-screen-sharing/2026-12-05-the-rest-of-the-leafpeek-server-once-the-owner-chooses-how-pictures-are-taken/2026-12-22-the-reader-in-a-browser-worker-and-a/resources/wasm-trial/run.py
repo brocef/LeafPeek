@@ -1,7 +1,7 @@
 """Gives out LeafPeek's trial that runs wholly in the browser: README.md beside this file.
 
 This program only gives out files. It has no address that takes a picture, a value or anything else: it answers GET, for the
-fixed list of files in `everything`, and nothing it is asked is kept or written down."""
+fixed list of files in `everything`. Any other request is refused with 404 and named in the terminal, so that one that should not have come here is seen."""
 import argparse
 import hashlib
 import io
@@ -110,7 +110,16 @@ def handler(files: dict[str, bytes], pictures: list[Path]) -> type[BaseHTTPReque
             elif path == f"/test-picture/{number}.png" and number.isascii() and number.isdigit() and int(number) < len(pictures):
                 self.answer(200, pictures[int(number)].read_bytes(), "image/png")
             else:
-                self.answer(404, b"There is no such file.", "text/plain")
+                self.refuse()
+
+        def do_POST(self) -> None:
+            """Nothing is taken. What was sent is not read, so the connection ends."""
+            self.close_connection = True
+            self.refuse()
+
+        def refuse(self) -> None:
+            print(f"refused: {self.command} {self.path.split('?')[0][:80]!r}", flush=True)
+            self.answer(404, b"There is no such file.", "text/plain")
 
         def answer(self, status: int, body: bytes, kind: str, path: str = "") -> None:
             self.send_response(status)
