@@ -1,6 +1,6 @@
-// What the container runs (the spec's section 9): it works out the app's version, brings the database to this version's number, and then
-// runs Next.js and the session program until one of them ends or the container is asked to stop. The ports are 3000 and 3001 unless others
-// are given.
+// What the container runs (the spec's section 9): it works out the app's version, puts the reader's files into their volume, brings the database to
+// this version's number, and then runs Next.js and the session program until one of them ends or the container is asked to stop. The ports are
+// 3000 and 3001 unless others are given. The third argument is the volume's folder; without one, as in tests, no file of the reader is copied.
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -10,19 +10,22 @@ import { startSettings } from "../shared/development.ts";
 import { log } from "../shared/log.ts";
 import { orStop } from "../shared/start.ts";
 import { versionOf } from "../shared/version.ts";
+import { withReader } from "./reader.ts";
 
-const [port = "3000", sessionPort = "3001"] = process.argv.slice(2);
+const [port = "3000", sessionPort = "3001", volume] = process.argv.slice(2);
 
 /** Milliseconds a program has to stop. Next.js waits for every request it is answering, and a sign-in can wait 15 seconds for
  * Discord. compose.app.yaml gives the container 10 seconds. */
 const STOP_LIMIT = 7000;
 
 const folder = fileURLToPath(new URL("../", import.meta.url));
+const reader = join(folder, "reader"); // the image's own version
 
 await orStop(async () => {
   const { database } = await startSettings(process.env);
-  process.env.LEAFPEEK_VERSION = versionOf(join(folder, ".next"), join(folder, "reader")); // both programs get this program's environment
-  await migrate(database);
+  process.env.LEAFPEEK_VERSION = versionOf(join(folder, ".next"), reader); // both programs get this program's environment
+  const change = () => migrate(database);
+  await (volume ? withReader(reader, volume, change) : change());
 });
 
 const next = createRequire(import.meta.url).resolve("next/dist/bin/next");
