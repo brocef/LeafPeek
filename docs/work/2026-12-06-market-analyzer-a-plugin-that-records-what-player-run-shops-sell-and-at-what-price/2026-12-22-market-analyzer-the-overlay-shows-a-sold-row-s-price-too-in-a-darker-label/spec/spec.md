@@ -20,7 +20,8 @@ sold", with a darker label where it is (2026-12-22). The web page already shows 
 ## Non-goals
 
 - What is recorded, how the market value is worked out, the web page, the reader, and anything under `leafpeek/platform/`.
-- The mark on rows whose stats need a hover (`2026-12-19-market-analyzer-record-the-price-of-a-piece-of-equipment-only-after-…`, "the hover item").
+- The mark on rows whose stats need a hover (`2026-12-22-market-analyzer-the-overlay-marks-shop-rows-whose-stats-need-a-hover`, "the hover item"). Its grey was planned in
+  `2026-12-19-market-analyzer-record-the-price-of-a-piece-of-equipment-only-after-…`.
 
 ## Design
 
@@ -44,7 +45,9 @@ bar's track). The plugin names them as it does the own price's colours (`MA/main
 listings (`MA/prices.py:45`); a sale that LeafPeek notices still counts there as a sale, as before.
 
 **The player's own shop: the same.** The owner asked that day for the own shop to show what others show, and the label tells the seller how the price
-they got compares with the market. Nothing is drawn under the "To sell" dialog, as today.
+they got compares with the market. Under the "To sell" dialog the rule is today's: nothing is drawn once enough rows are covered. Its known limit (`docs/design.md`, "The same in the
+player's own shop") now holds for sold rows too: with two rows covered, sold rows that are still read keep their dark labels. The repair is
+`2026-12-22-player-shop-reader-tell-when-a-window-of-the-game-lies-over-the-shop-such-as-to-sell`.
 
 **A row that sells while the shop is open** gets its dark label in the drawing that first reads it as sold, so there is no moment without one. The percent
 and the own price go, and the values move to the row's first place.
