@@ -7,7 +7,7 @@ Setting it up is in the [README](../README.md), "For developers". Run every comm
 | Command | What it does | Needs |
 |---|---|---|
 | `npm run library` | builds the library as it is now, installs the app's packages again with a fresh copy of it, and makes missing settings files | the root's packages (`npm ci --ignore-scripts` there) |
-| `npm run dev` | starts Postgres and Supabase's sign-in program (`compose.dev.yaml`), brings the database up to date and starts the app at `http://localhost:3000`. With `LEAFPEEK_NAME_SIGN_IN=yes` one signs in there by typing a name | Docker, and `.env.development.local` |
+| `npm run dev` | starts Postgres and Supabase's sign-in program (`compose.dev.yaml`), brings the database up to date, makes the reader's files and starts the app at `http://localhost:3000`. With `LEAFPEEK_NAME_SIGN_IN=yes` one signs in there by typing a name | Docker, `.env.development.local`, and Python 3.13 or newer for the reader |
 | `npm run settings` | makes `.env.development.local` and `.env.production.local` where they are missing; `npm run library` does it too | Node only |
 | `npm test` | the plain tests and the type check | Node and `git` |
 | `npm run test:full` | builds the app twice, the second time as the official site with made-up reader's files, compares the two versions and asks for these files, then runs the database tests and the browser tests | see below |
@@ -26,13 +26,17 @@ After any change here, run `npm test` and `npm run test:full`. After a change to
 - The browser has no window and is not your own, and no request leaves the computer: Discord is a made-up one, whose certificate only the sign-in program trusts.
 - **All test files share the one sign-in program,** so each makes players of its own (`test/discord.ts`). Tables of ours are in a database of each test's own.
 - One test needs the ports 54329 and 9999, and is skipped while `npm run dev` has them.
+- **For the tests of sharing** (`test/browser/share.test.ts`): Python 3.13 or newer, and the reader's downloads, fetched once with `python tools/build_reader.py --download-only` at the repository's root. Without the
+  downloads these tests are skipped and name that command. With `LEAFPEEK_READER_DOWNLOADS` set they fail in place of that.
+- **No test shares a real window.** `test/browser/canvas.ts` takes the browser's `getDisplayMedia` away before the page loads, and puts a canvas with a made picture in its place. A test that shares goes through it.
 
 **Next.js allows one `next dev` in a folder at a time.** So only `test/database/name-sign-in.test.ts` may run it among the database tests, which run side by side,
 and no `npm run dev` of your own may run in this folder meanwhile.
 
 **`npm run dev` loads open pages anew** when it is started again. Only Next.js's development tools do that; on a real site an open page stays as it is.
 
-**The reader's files** stand in `reader/` with `npm run dev`; [its page](../reader/README.md) says what belongs there. The route that gives them out is `app/reader/[...path]/route.reader.ts`. The ending
+**The reader's files** stand in `reader/` with `npm run dev`, which makes them at each start out of LeafPeek's Python as it is in the clone. After a change in the worker itself
+(`web/library/src/reader/`), run `npm run build:reader` at the repository's root first. [The folder's page](../reader/README.md) says what belongs there. The route that gives them out is `app/reader/[...path]/route.reader.ts`. The ending
 of its name keeps it out of every build. Change its rules in `shared/reader-files.ts` and in the `Caddyfile` together, and run `npm run test:container`, which compares them. `npm run test:full` compares them with the build of the official site (`rulesFor`, `proxy.ts`).
 
 **The news that the server tells an open page** stand word for word in `test/plain/news.test.ts`, since pages of the version before are still open during an update. Add

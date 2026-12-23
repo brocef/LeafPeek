@@ -9,7 +9,11 @@ This is LeafPeek's own site: a web app that players sign in to with Discord, to 
   [docs/displays.md](../docs/displays.md) how to show plugins in a web app of your own. This app can change at any time without a word to those
   who build on it.
 
-So far a player can sign in and out, and sees LeafPeek's web interface with a profile page. **No game can be shared yet**, so the interface has nothing to show and says so.
+A player can sign in and out, and sees LeafPeek's web interface with a profile page.
+
+- **With `npm run dev`** (below, "Without Docker, for developers") a player shares the game's window in Chrome or Edge, and sees on the site what LeafPeek reads. The browser reads the game itself:
+  no picture of it is sent to the site. Nothing is kept yet when the page is closed or loaded again.
+- **With Docker no game can be shared yet:** the image does not hold LeafPeek's reader so far. The site says so in the place of the button.
 
 **Do not open it to the internet yet.** It has no limit on requests: a stranger could fill its database, and make it ask Discord so often that
 Discord refuses it. Use the domain `localhost`, on your own computer.
@@ -121,7 +125,7 @@ echo "STOPPED: if a line above says 'The backup is', go back with the next block
 - The first line takes a version, such as `v1.2.0`. A branch, such as `main`, is refused: your computer's copy of it may be old.
 - The last line says how it ended. After a failure nothing more is run.
 - Players stay signed in, and open pages go on. When something that players see has changed, those pages say within 5 minutes that a new version is ready, and players reload when it suits them.
-- The app keeps the files of LeafPeek's reader for two versions, for pages that are still open. The disk needs room for a third during an update. So far there are no such files.
+- The app keeps the files of LeafPeek's reader for two versions, for pages that are still open. The disk needs room for a third during an update. So far the image holds no such files.
 - The backups hold Discord ids and names. Keep them as safe as the app itself, and delete them after 30 days.
 - **Once a month, run the block even with no new version**, with the version you have now. It brings fixes to the systems that the app runs on.
 
@@ -152,7 +156,7 @@ echo "STOPPED: nothing after the failed line was run. Check the file's name in t
 
 ## For developers
 
-You need git, Node 24.12 or a later 24, Docker, which must run, and Chrome.
+You need git, Node 24.12 or a later 24, Docker, which must run, Python 3.13 or newer, and Chrome or Edge.
 
 1. In LeafPeek's folder, install the library's own packages, and then the app's, which hold a copy of the library:
 
@@ -163,9 +167,11 @@ You need git, Node 24.12 or a later 24, Docker, which must run, and Chrome.
    ```
 2. Open `.env.development.local`, which step 1 made, and write `yes` behind `LEAFPEEK_NAME_SIGN_IN=`. The others can stay empty.
    **Never forward this port or put a tunnel in front of it:** strangers could then sign in as anybody.
-3. Run `npm run dev`, and open `http://localhost:3000` in Chrome. It starts a database and Supabase's sign-in program in Docker, which only your own computer reaches, and stops both when you
-   end it. You need no account at Supabase.
+3. Run `npm run dev`, and open `http://localhost:3000` in Chrome or Edge. It starts a database and Supabase's sign-in program in Docker, which only your own computer reaches, and stops both when you
+   end it. You need no account at Supabase. Each start makes the files of LeafPeek's reader. The first one downloads 20 MB for them, and keeps them for later.
+   Without Python 3.13 the app starts all the same, and the terminal says what is missing; no game can be shared then.
 4. Type any name and press "Sign in with this name". The same name is the same account each time.
+5. Press "Share the game", and choose the game's window. The page shows what LeafPeek sees in it. When that is right, press "Start".
 
 **Signing in with a name alone is only for this.** There is no password, so whoever reaches the app can sign in as anybody. It works only with
 `npm run dev`, which only your own computer can reach as long as you forward no port. Everything else refuses to start with the setting, and says why. Docker does

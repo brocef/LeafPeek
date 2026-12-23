@@ -59,6 +59,8 @@ it("migrates the database, and starts the app, in which a player signs in and ou
   }
   await program.stop();
   expect(await program.ended).toBe(process.platform === "win32" ? null : 0); // Windows has no SIGTERM: a stop there ends it by force
+  // In development React begins what a page does twice, so the first question of each page is given up at once. That is no error.
+  expect(program.output).not.toMatch(/aborted|uncaught/i);
   // Next.js prints every request here, but not the one with Discord's code.
   expect(program.output).toContain("POST /sign-in/start");
   expect([...discord.secrets].filter((secret) => program.output.includes(secret))).toEqual([]);
