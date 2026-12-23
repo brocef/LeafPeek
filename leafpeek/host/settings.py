@@ -227,8 +227,8 @@ def declaration(setting: Setting) -> dict[str, Any]:
 
 
 def problem(label: str, setting: Setting, value: Any) -> str:
-    """Why a value is not used, as the player is told: `settings/core.yaml: capture_delay must be a whole number from 0 to 30,
-    not 99; using 0`."""
+    """Why a value is not used, as the player is told: `settings/core.yaml: log_files_kept must be a whole number from 0 to 20,
+    not 99; using 3`."""
     text = f"{label}: {setting.name} must be {setting.allowed()}, not {excerpt(value)}; using {excerpt(setting.default)}"
     if setting.type == "text" and not isinstance(value, str):  # YAML read it as something else: `no`, `1e3`, a date
         text += " (put it in quotes to make it text)"
