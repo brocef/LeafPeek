@@ -16,17 +16,18 @@ It finds the checks that part 1 stored, and the table `slots`, which is built al
 1. **Comparing lists:** `MA/later.py`, new, with no database and no drawing. Tests in `tests/test_market_later.py`, new.
    - `Name`: item, price, bundle, time read and stats of a check. `Shown`, frozen: what a slot showed (None: not read), whether its number is certain, and the check hovered there or None.
    - `Earlier`, frozen, one earlier visit: `slots` (number to `Shown`), `loose` (checks without a slot), `listings` (how many rows of each item, price and bundle) and `ended` (the names of checks that ended in it).
-   - `ways(before, now, total)`: the fewest changes between two lists by slot, and for each slot now the slots it can come from in a way with so few. A table of rows by rows, filled once from the top and once from the
-     bottom. 1 each: a row taken out; a slot with another item, price or bundle, a sold piece for sale again, or two checks with other stats. 0: a sale, a row put up after the last known one, a slot not read. `total` is
-     the last slot when the last page was seen, else None. When nothing differs it answers without the table.
-   - `origins(earlier, now, total)`: the same for one `Earlier`, or None when the changes are more than a third of the rows known in the shorter list. Where a last page is not certain it tries each page from 2 to one
-     more than the other list has (both not certain: 2 and 2, 2 and 3, 3 and 2), and takes the fewest changes and rows put up together. Of equally good ones it gives every origin, so that none is taken. It begins with
-     the page that fits the number of rows, and tries none that this number alone makes worse.
+   - `ways(before, now, total, most)`: the fewest changes between two lists by slot, and for each slot now the slots it can come from in a way with so few; None when they are more than `most`. 1 each: a row taken out; a slot
+     with another item, price or bundle, a sold piece for sale again, or two checks with other stats. 0: a sale, a row put up after the last known one, a slot not read. `total` is the last slot when the last page was seen,
+     else None. Nothing differs: no table. Else one of the rows before by the rows taken out so far, filled from both ends; it begins with 2 taken out and doubles that until the changes found are no more.
+   - `origins(earlier, now, total)`: the same for one `Earlier`; `most` is a third of the rows known in the shorter list, and None says set up anew. Where a last page is not certain it tries each page from 2 to one more than
+     the other list has (both not certain: 2 and 2, 2 and 3, 3 and 2), and takes the fewest changes and rows put up together. Of equally good ones it gives every origin, so that none is taken. It begins with the page that
+     fits the number of rows.
    - `taken_over(earlier, now, total, own)`: gives slots now their checks, going through the visits from the newest to the oldest that has a check, while a row that needs a hover is without one. `own` are the names of the visit's own
      checks, ended ones too: they are left out, as are those that ended in this earlier visit or a later one, and those given already. For each row still open:
-     - one origin that was read: its check if it has one and nothing differs; if it differs, the row is closed, and older visits are not asked for it. Several origins of which one was read: closed too. None read: open.
-     - `origins` gave None, or the visit has no slots: the check of the one row alike to it, when there is one such row then and one now. Sold then and for sale now, or the item there but not at that price: closed.
-     - a loose check: to the one row alike to it, then and now.
+     - one origin that was read: its check if it has one and nothing differs; if it differs, the row is closed, and older visits are not asked for it. Several origins of which one was read: closed too. Put up since,
+       where the earlier list has a last page of fewer than six rows: closed, as it was not there yet. Else open.
+     - `origins` gave None, or the visit has no slots: the check of the one row alike to it, then and now. Sold then and for sale now, the item there but not at that price, or not there in a list read to its end: closed.
+     - a loose check: to the one row alike to it, then and now. A visit without a hover that shows the same as a newer one is passed over.
 
    | Test, one visit before | Before | Now | Expected |
    |---|---|---|---|
@@ -52,17 +53,18 @@ It finds the checks that part 1 stored, and the table `slots`, which is built al
    | the last page guessed | A to L, B B | A to F, B B at `7?` | A to L, B B, M N O P B B | 1 to 14 theirs, 15 to 20 none |
    | another price, by slots; by listings alone | A B C D | B at another price; the same price | as the first | B none; all |
    | sold in between | A B C D | A b C D | as the first | B none |
+   | not there yet | A C B | A C; as the first | as the first | B none; all |
    | an end | A B C | the check of B ended; not ended | as the first | B none; all |
 
    Every row of both tables is also run with the rule it tests taken out, and must then fail.
-2. **Measure at once, before anything uses it.** `later.py` in the model of round 6 (`later6.py`) in place of the model's own rule: asks and wrong must be the round's within chance, on the same 15 lines. Its speed with
-   20 visits, on this Mac: under 2 ms for 20 rows and 60 for 96. The numbers go into the implement round, not into a test.
+2. **Measure at once, before anything uses it.** `later.py` in the model of round 6 (`later9.py`, `run9.py`) in place of the model's own rule: asks and wrong must be the round's within chance, over 4 and 30 visits. Its
+   speed with 150 visits, on this Mac: under 10 ms for 20 rows. The numbers go into the implement round, not into a test.
 3. **Storing.** `MA/store.py`, `MA/checks.py`, `MA/main.py`.
    - `SCHEMA` gets the index `checks_by_visit`: without it one visit's checks take 5 ms to find in a database of 36,500 visits.
-   - `Store.earlier(visit, since)`: the newest 20 matching visits (spec 5), each an `Earlier`. A slot's check is the one of that visit that its `read` names. `loose` are checks without an end that no slot names, where
-     the visit has no rows in `slots` or the check no `slot`; one read before that visit's `started` was only taken over there, and is left out, as is one read before `since`.
-   - **The own shop:** `Check.sold_since`, not stored, says when the piece was first seen sold. `_at_top` gives the next part its copy first, then `Checks.before(began)` turns each check seen sold from `began` on back to
-     for sale in the finished part, its slots too.
+   - `Store.earlier(visit)`: the matching visits (spec 5), newest first, each an `Earlier`, until one was last `seen` more than 7 days before the next one, or this visit, `started`. A slot's check is the one of that visit
+     that its `read` names. `loose` are checks without an end that no slot names, where the visit has no rows in `slots` or the check no `slot`; one read before that visit's `started` was only taken over, and is left out.
+   - **The own shop:** `Check.sold_since` (not stored): when it was first seen sold. `_at_top` gives the next part its copy first, then `Checks.before(began)` turns each check seen sold from `began` on back to for sale in the
+     part before, slots too.
    - Tests: criterion 18's rows in `checks` and `slots`, each also after a visit is written again and the database opened anew; a check only taken over is in no row of `slots`, at a certain slot and at `7?`; two checks
      of one time and other stats stay two; an older database opened for writing, and for reading only without `checks`, `slots` or the column `slot`, its bytes unchanged.
 4. **Later visits in play.** `MA/checks.py`, `MA/main.py`.
@@ -70,8 +72,8 @@ It finds the checks that part 1 stored, and the table `slots`, which is built al
    - `taken_over` is asked again when what the slots show, `total` or the own checks have changed. Its answer is kept beside the own checks and never mixed with them, so a check that no longer fits goes by itself.
    - `state` and `slot` ask the own checks first, then the answer. `add`: the same numbers as the check taken over in that slot add nothing; other numbers make an own check, and the one taken over goes without an end.
    - Iterating over `Checks` gives the own ones and those taken over, so that `Store.write` stores both; `slots` names only own ones.
-   - Tests in `tests/test_market_checks.py`, with the analyzer and a store: criteria 13 to 17. Each condition alone, and beside it the same shop without the condition, which asks for nothing. The older LeafPeek's visit
-     of criterion 17 is one whose rows in `checks` and `slots` are deleted.
+   - Tests in `tests/test_market_checks.py`, with the analyzer and a store: criteria 13 to 17. Days 1, 5, 10 and 15, and days 1 and 9, by the test's clock. Each condition alone, and beside it the same shop without the
+     condition, which asks for nothing. The older LeafPeek's visit of criterion 17 is one whose rows in `checks` and `slots` are deleted.
 5. **The web page.** `MA/page.py`, `MA/store.py`, `MA/prices.py`, `MA/main.py`; tests in `tests/test_market_page.py`.
    - `Store.listings` gives each listing the checks of its visit, item, price, bundle and `sold` that have no end, each with its slot. Without the table, none.
    - `prices.item`: one line for each check of a listing and one for its other rows. "Sold in the last 7 days" (price, stats, seller, where, sold): `Store.sold(name)` puts one seller's checks of one `Name` together over
@@ -82,7 +84,7 @@ It finds the checks that part 1 stored, and the table `slots`, which is built al
      takes the first pair with at most 18,000 letters and 1,450 entries. The pair is part of what each section is built from.
    - Tests: criterion 19, and 20 by `Drawing.of` with the fullest overlay and panel, for each of the three pairs; a table's title says the number of lines it has.
    - Tests of the sold table, by the number of lines drawn: for sale, sold, sold again: one; 8 days after the sale: none; hovered when sold already: one; one sold and cleared since, another sold later: two; two alike,
-     both checked: two; a visit written again: one; one checked and two not: two, the second with `2 rows`; a check of 8 days ago, sold 3 days ago: one, not two.
+     both checked: two; a visit written again: one; one checked and two not: two, the second with `2 rows`; hovered 8 days ago, sold 3 days ago: one, not two.
 
 ## Documentation Sync
 - **[Public-API]** `README.md`, "Market Analyzer": a later visit asks for no hover again; the stats on the page, in an item's details too.
@@ -94,8 +96,7 @@ It finds the checks that part 1 stored, and the table `slots`, which is built al
 - Not fired: commands, the Python interface, the examples, displays, game data, item pictures, recordings, contributing and agent rules. `look.json` does not change.
 
 ## Verification
-- **Checks:** `tests/test_market_*.py`, `tests/test_shop_slots.py`, `tests/test_debugger.py`, `tests/test_web_panel.py`; `check-rules leafpeek/`; `tcw validate`. The orchestrator runs the full suite, and the
-  Windows session runs it there before the merge.
+- **Checks:** `tests/test_market_*.py`, `tests/test_shop_slots.py`, `tests/test_debugger.py`, `tests/test_web_panel.py`; `check-rules leafpeek/`; `tcw validate`. The full suite, here and on Windows: the orchestrator.
 - **An older LeafPeek,** by hand, on a copy of a database that part 2 wrote, with two folders outside the repository. It must write a visit, not only open the store. Then the new code opens the copy: the new visit's
   listings are there, `checks` and `slots` are as before, and a checked piece that the older one saw at another price asks. The older code is taken from bb8ec8c1, before the table `checks`.
 

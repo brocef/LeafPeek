@@ -17,7 +17,7 @@ be marked, 122 of them sold, in 157 of 193 visits. **Since part 1** every later 
 
 ## Goals
 - The player sees which rows, for sale or sold, need a hover, and which were tried and not read. Where it is not certain which was hovered, there is no check. What was read is stored.
-- A piece hovered in an earlier visit asks for no hover again for 7 days, also when it has sold since (the owner). The web page shows each piece's stats.
+- A piece hovered in an earlier visit asks for no hover again while the shop keeps being visited, also when it has sold (the owner). The web page shows each piece's stats.
 
 ## Non-goals
 - The verdict on a scrolled piece, the readers, how visits are joined, `leafpeek/platform/`, and the rule: which prices count, and values. **Until then every price is recorded as today, hovered or not.**
@@ -66,15 +66,14 @@ edge: move the shop away from it`, `Not sure which row: move up or down within i
 
 ### 5. The same shop in a later visit (part 2)
 **Kept is what was seen, never what was concluded.** Each visit stores what its own slots showed and what was hovered in it, and the shop now is compared directly with that. **The earlier visits** are that
-seller's of the last 7 days with the same title, read in both, and the same map where both read it: the newest 20 (the records have 8 at most). A check is looked for in the newest one in which that slot
-was hovered, and what is still missing in the one before. So a check lasts for 7 days from its hover.
+seller's with the same title, read in both, and the same map where both read it, going back from now for as long as no two neighbouring ones lie more than 7 days apart. So the 7 days are the longest gap,
+not the age of a hover, and the number of visits has no limit. A check is looked for in the newest one in which that slot was hovered, and what is still missing in the one before.
 
-**One earlier visit and now:** LeafPeek looks for the fewest changes that explain the difference. A change is a piece taken out, so that the rows below move up; a slot with another item or price, or a sold
-piece for sale again; and two hovers that read other numbers in one place. That a piece was sold, or put up at the end, is none. **A check is taken over by the row in which every way with so few changes
-puts its piece;** if that is sold now, the check goes on as sold. So the usual case is simply: the same slot, the same item, price and bundle.
+**One earlier visit and now:** the fewest changes that explain the difference count: a piece taken out, so that the rows below move up; a slot with another item or price, or a sold piece for sale again;
+two hovers that read other numbers in one place. A piece sold, or put up at the end, is none. **A check is taken over, sold or not, by the row in which every way with so few changes puts its piece.**
 
-**A visit in between can only speak against a check:** the row's slot showed another item or price then, or two pieces of then can be the one in the row, or the check ended. A slot not seen, or not read,
-says nothing.
+**A visit in between can only speak against a check:** the row's slot showed another item or price then, or two pieces of then can be the one in the row, or the check ended, or the row was not there yet:
+that visit saw the end of its list, or all of it, without the row. A slot not seen, or not read, says nothing.
 
 | Case | Decided |
 |---|---|
@@ -85,16 +84,17 @@ says nothing.
 
 - **It is worked out again with each row read.** A check that no longer fits goes, without an end: twelve alike rows of which the last page shows eleven all ask again.
 - **A hover always wins** over what was taken over in its slot. If it reads the same, the older check stays and nothing is added; else that one is dropped here, and not ended.
-- **It stays fast:** a picture with new rows takes 0.8 ms at most for 20 rows and 20 visits (38 for 96 rows; the largest shop in the records has 20), and reading those visits, once, 3 ms at most.
+- **What still ends a check** of an unchanged piece: over 7 days without a visit, another title or map, a doubt among alike rows, and, unless it is the only one alike, over a third of the list changed.
+- **It stays fast:** a shop of 20 rows (the most in the records) seen 150 times in 30 days is read once in 4 ms, and a picture with new rows takes 4 ms; with 96 rows 13 and 171.
 
-**In 2,000 made-up shops for each line,** four visits each (review round 6 has the rest). "Wrong" is a check given to a piece with other numbers:
+**In made-up shops,** of 100 rows hovered before those that ask again, and of 100 checks taken over those that went to a piece with other numbers (review round 6):
 
-| Between the visits | Hovered before, asks again | Wrong |
-|---|---|---|
-| all changes, alike rows rare; common; every row alike | 839 of 32,561; 1,685 of 32,434; 4,369 of 32,400 | 7 of 31,727; 43 of 30,785; 488 of 28,352 |
-| 1 in 5 set up anew, every row alike | 6,991 of 30,302 | **2,518 of 24,602** |
-| 1 in 5 changes swaps a piece for one alike, alike rows rare | 799 of 31,322 | 399 of 31,034 |
-| 1 in 5 changes puts a new row between the others, alike rows common | 6,248 of 33,360 | 315 of 27,378 |
+| Between the visits | Ask again, 4 visits | 30 visits | Wrong, 4 visits | 30 visits |
+|---|---|---|---|---|
+| all changes; alike rows rare, common, every row | 2.8, 4.8, 12.9 | 5.1, 6.9, 16.9 | 0.01, 0.2, 1.5 | 0.4, 0.9, 4.2 |
+| 1 in 5 set up anew, every row alike | 23.7 | 24.2 | **11.2** | **19.1** |
+| 1 in 5 changes swaps a piece for one alike, alike rows rare | 3.1 | 5.5 | 1.1 | 4.8 |
+| 1 in 5 changes puts a new row between the others, alike rows common | 18.1 | 18.6 | 1.6 | 3.3 |
 
 ### 6. What is stored
 - **The table `checks`** (built, `MA/store.py`): each check of the visit, those that ended too, with its `slot`, empty while the number is not certain. `could not read` is not stored.
@@ -109,8 +109,7 @@ says nothing.
   older LeafPeek** leaves the tables alone.
 
 ## Acceptance criteria
-With invented shops. Area 512 × 400 at (100, 50), scale 1, text size 1, unless said. 13 to 20 are part 2, the others are built. **Each row that asks in 13 to 17 is tried beside the same shop without that
-condition, where it does not.**
+With invented shops. Area 512 × 400 at (100, 50), scale 1, text size 1, unless said. 13 to 20 are part 2. **Each row that asks in 13 to 17 is tried beside the same shop without that condition.**
 
 1. Blue Avenger for sale at 1,200,000: `hover to check` at (339, 218), size 10, `canopy` on `unknown`, then `1.20M, market ?` at x 441.8; sold: all `vellum` on `bark`. Also in the own shop.
 2. No mark beside an Etc item, a cosmetic piece or an unread row. Every name that needs a hover has one, and a hover checks it, Hero's Gladius included.
@@ -125,7 +124,8 @@ condition, where it does not.**
 11. `show_checks` off: no mark and no hint, and the check is stored. No mark lies on an open description, its name read or not. Each hint appears in its case.
 12. Listings, sales, usual prices and verdicts are the same with and without hovers. An older database keeps every row. After a write that a lock refused, the next stores each check once.
 13. **A later visit,** more than 60 seconds after: a checked piece has no mark in the same slot, for sale, or sold since with `sold` 1. Of two alike rows with other numbers, one sold: each keeps its own
-    check. It asks again for another or unread title, another map, a hover 8 days ago, a new price, a check that ended in a later part; not for a title misread in the first picture only.
+    check. It asks again for another or unread title, another map, a new price, a check that ended in a later part; not for a title misread in the first picture only. **Hovered on day 1 and seen unchanged
+    on days 5, 10 and 15:** no row asks on day 15. Seen on day 1 and then on day 9: all ask.
 14. **Not certain:** in a shop of two pages, `7?` both times, row 2 of the last page keeps its check; also when the page between was seen in only one of two visits of three pages. A check without a slot
     goes to the one row alike to it; with two such rows, now or then, all ask. A database with checks and no `slots` gives the same.
 15. **Taken out:** of `A B B C` with both B checked, without A: no mark. Without a B: that slot asks, C does not. Of 12 alike rows with 11 now: no mark on page 1 until page 2 is read, then all ask, and no
@@ -133,7 +133,7 @@ condition, where it does not.**
 16. **Set up anew:** six different pieces, checked, in another order: no mark. With two alike among them, both ask, the others do not. Other pieces: all ask. **`A B C D E F`, then `A C D E F B`:** B asks.
 17. **Three visits.** The second without a hover, with page 1 only, with a row it could not read, or written by an older LeafPeek: the third asks for nothing hovered in the first. `A` to `L` without B, the
     second showing page 1 only: in the third each of the eleven has its own check. A list of 14 that grew to 20, the second showing pages 1 and `7?`: in the third 13 and 14 keep theirs, 15 to 20 ask, and
-    `slots` of the second has no certain number past 6. The second shows B at another price, written by this or an older LeafPeek: B asks in the third.
+    `slots` of the second has no certain number past 6. The second shows B at another price, written by this or an older LeafPeek: B asks in the third. `A C B`, then `A C`, then `A C B`: B asks.
 18. **One piece:** checked, seen for sale in a second visit, sold in a third and fourth: four rows in `checks`, one time read, `sold` 0, 0, 1, 1, and one entry on the page, dated by the third, also once
     the fourth is written again; 8 days after the third none, though a fifth shows it. When a checked row of the own shop sells, the finished part has `sold` 0, as its listing, and the next 1. A hover that
     reads other numbers than the check taken over leaves that one without an end; the same numbers add none.
@@ -144,9 +144,9 @@ condition, where it does not.**
 ## Risks
 - **Many hovers will not count** (section 3): two different pictures are needed. Beside the same name at another price only 8 or 32 of 36 heights work.
 - **A wrong tie** can still come from a list that changes while covered, or from a window over the hovered row that showed a piece of its name just there and goes within 3 seconds.
-- **A piece swapped for one alike** in the same place, in a shop of few rows or in one set up anew, keeps the old check, as the owner accepted for the same price. **One picture that misreads a row as sold** makes it ask again.
+- **A piece swapped for one alike** in the same place, or in a shop of few rows or set up anew, keeps the old check (the owner accepted it). **One picture that misreads a row as sold** makes it ask again.
 - **Always `could not read`:** a bow on Windows, whose "%" is not learned, and the Cash Shop twins of five names, which show no stats.
-- **New rows may not always stand last,** as the model has it. With 1 in 5 changes a new row between the others, 6,248 of 33,360 rows ask again where alike rows are common, in place of 1,685 of 32,434.
+- **New rows may not always stand last,** as the model has it. With 1 in 5 changes a new row between the others, 18 in 100 rows ask again where alike rows are common, in place of 5.
 - **A list that grew by a whole page,** with only its first and last page seen, can give alike pieces of the last page an old check, until the page between is seen.
 - **Part 2 is tried on made-up shops only:** the records show no sale between two visits yet (round 4).
 

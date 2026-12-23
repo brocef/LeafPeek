@@ -28,7 +28,7 @@ was hovered in it. A check is looked for in the visit in which it was hovered, t
 As in round 5: 2,000 made-up shops a line, four visits each, the same seed. Two kinds of change are new: 1 in 5 changes swaps a piece for one alike, put up last, or puts a new row between the others. Each cell: rows
 hovered before that ask again; checks that went to a piece with other numbers.
 
-| Alike rows | Between the visits | Round 5 | **Now** |
+| Alike rows | Between the visits | Round 5 | **Round 6, as reviewed** |
 |---|---|---|---|
 | rare | only sales | 0 of 33,939; 0 of 33,939 | **5 of 34,036; 0 of 34,031** |
 | rare | all changes | 757 of 32,968; 9 of 32,223 | **839 of 32,561; 7 of 31,727** |
@@ -56,11 +56,46 @@ hovered before that ask again; checks that went to a piece with other numbers.
 - **A doubt that does not close the row:** 812 wrong in place of 518 where every row is alike (seed 11).
 - **New hovers as evidence** change nothing that can be measured here: a player in the model hovers only rows that ask. They stay for the case the reviewer showed: of 12 alike rows with the fifth taken out, one hover
   settles the six rows below it.
-- **Left out:** a rule that a row put up after the end of the list in between is a new piece. It made no clear difference.
+- **Left out at first:** a rule that a row put up after the end of the list in between is a new piece. Four visits showed no clear difference; thirty did (below).
 
-**What looking back costs,** on a made-up database of 36,500 visits, with a seller seen 20 times in 7 days: 0.8 ms for a picture with new rows in a shop of 20 rows, 38 in one of 96, and 3 ms at most to read the visits,
-once. The records have 8 visits of one seller in 7 days at most, and 20 rows. Without an index of `checks` by visit each visit takes 5 ms to read.
+## After the round: a check lasts as long as the shop keeps being visited
+The first answer looked at the newest 20 visits of the last 7 days, so a check ended 7 days after its hover. That broke the owner's words, "no hover needed for what was hovered in the prior visit". Decided: the shop's visits
+count back from now while no two neighbouring ones lie more than 7 days apart.
 
-**A consequence:** a check lasts 7 days from its hover, not from the last visit. In round 5 a shop seen every day kept its checks for as long as it stood.
+- **No limit on the number of visits.** The comparison was made cheaper instead, with the same answers in 30,000 random lists: its table is only as wide as the rows taken out, it stops once more than a third has changed, and
+  a visit without a hover that shows the same as a newer one is passed over.
+- **A longer life needs one rule more.** Over 30 visits the first answer gave ever more pieces the check of one alike that was long gone. A visit that saw the end of its list, or all of it, without the row now closes the row.
+  That alone took away 21 to 87 of 100 wrong checks. It needs no column: a last page of fewer than six rows is an end; a full one is not known to be, and says nothing.
+- **A page that would need more than a third changed** is no longer a possible place for a last page at `7?`.
+- **Tried and left out:** that a guessed last page never closes a row. Fewer rows asked, and where every row is alike at least twice as many checks were wrong, but for shops set up anew.
 
-**Not settled:** how often shops are set up anew in another order (asked of the owner). The numbers come from `later6.py`, `cases6.py` (three visits) and `cost6.py` in the author's scratch folder.
+Of 100 rows hovered before, those that ask again; of 100 checks taken over, the wrong ones. 2,000 shops over 4 visits and 300 over 30, the same seed:
+
+| Alike rows | Between the visits | 4 visits: first answer | **now** | 30 visits: first answer | **now** |
+|---|---|---|---|---|---|
+| rare | only sales | 0.0; 0.00 | **0.0; 0.00** | 5.5; 1.76 | **2.9; 0.30** |
+| common | only sales | 0.0; 0.00 | **0.0; 0.00** | 7.1; 2.24 | **4.6; 0.64** |
+| every row | only sales | 0.1; 0.00 | **0.0; 0.01** | 13.7; 1.09 | **11.8; 0.10** |
+| rare | all changes | 2.6; 0.02 | **2.8; 0.01** | 6.4; 1.11 | **5.1; 0.42** |
+| common | all changes | 5.2; 0.14 | **4.8; 0.19** | 9.4; 2.04 | **6.9; 0.95** |
+| every row | all changes | 13.5; 1.72 | **12.9; 1.53** | 18.9; 6.07 | **16.9; 4.19** |
+| every row | and set up anew | 23.1; 10.23 | **23.7; 11.16** | 25.3; 22.78 | **24.2; 19.07** |
+| rare | and one swapped for one alike | 2.6; 1.29 | **3.1; 1.07** | 6.7; 6.24 | **5.5; 4.76** |
+| common | and new rows between | 18.7; 1.15 | **18.1; 1.59** | 20.9; 3.44 | **18.6; 3.32** |
+
+"Only sales" over 30 visits is not only sales: a shop that has sold out puts up new pieces in the model.
+
+**What still ends a check** of an unchanged piece: more than 7 days without a visit; another title or map; a doubt among alike rows; and more than a third of the list changed since the hover, unless the piece is the only one
+alike. The last one is what is left of the difference to the owner's words. Keeping conclusions from visit to visit would lower it, but beside the first answer it made about twice as many checks wrong over 30 visits where alike rows are common.
+
+**What looking back costs,** on a made-up database of 36,500 other visits, on this Mac; the pictures at the worst of four rates of change, from none to a piece in each visit:
+
+| The shop | Its visits read, once | A picture with new rows |
+|---|---|---|
+| 20 rows, 5 times a day for 30 days | 4 ms | 4 ms |
+| 96 rows, the same | 13 ms | 171 ms |
+| 20 rows, 50 times a day | 42 ms | 10 ms |
+
+The records have 20 rows and 8 visits of one seller in 7 days at most. Without an index of `checks` by visit each visit takes 5 ms to read.
+
+**Not settled:** how often shops are set up anew in another order (asked of the owner). The numbers come from `later6.py`, `later8.py`, `later9.py`, `run9.py`, `cost6.py` and `cost9.py` in the author's scratch folder.
