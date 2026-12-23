@@ -57,7 +57,7 @@ it("brings an empty database to this version's number, and starts both programs"
 it("tells both programs the version of the build, whatever the environment says", async () => {
   await using program = start({ LEAFPEEK_VERSION: "of-somebody" });
   const { next, port } = await started(program);
-  const version = versionOf(fileURLToPath(new URL("../../.next", import.meta.url)));
+  const version = versionOf(...[".next", "reader"].map((folder) => fileURLToPath(new URL(`../../${folder}`, import.meta.url))) as [string, string]);
   const visitor = new Visitor(next);
   await visitor.signIn(discord);
   expect((await visitor.go("/")).html).toContain(`\\"version\\":\\"${version}\\"`);

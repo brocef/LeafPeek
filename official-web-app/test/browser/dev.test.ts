@@ -11,10 +11,22 @@ it("migrates the database, and starts both programs, in which a player signs in 
   await using database = await emptyDatabase();
   await using discord = await MadeUpDiscord.open();
   const { LEAFPEEK_ADDRESS: _, ...settings } = GOOD;
-  const { program, ports, home } = await startDev({ ...settings, LEAFPEEK_DATABASE: database.address, ...discord.variables });
+  const { program, ports, home } = await startDev({ ...settings, LEAFPEEK_DATABASE: database.address, ...discord.variables },
+    { "reader/v1/worker.js": "postMessage('it runs')" });
   await using _program = program;
   // Without its setting the route for names is not there: with the route there, the answer would be 500 or a session.
   expect((await fetch(`${home}/sign-in/name`, { method: "POST", headers: { origin: home }, body: new URLSearchParams({ name: "mallory" }), redirect: "manual" })).status).toBe(404);
+  // The reader's files, from the folder `reader` beside the settings files, by the rules of shared/reader-files.ts.
+  const file = await fetch(`${home}/reader/v1/worker.js`);
+  expect(file.status).toBe(200);
+  expect(await file.text()).toBe("postMessage('it runs')");
+  expect(Object.fromEntries(file.headers)).toMatchObject({ "cache-control": "no-cache", "content-type": "text/javascript; charset=utf-8", "x-content-type-options": "nosniff",
+    "content-security-policy": `default-src 'none'; script-src localhost:${ports[0]}/reader/v1/ 'wasm-unsafe-eval'; connect-src localhost:${ports[0]}/reader/v1/` });
+  expect((await fetch(`${home}/reader/v1/worker.js`, { headers: { "if-none-match": file.headers.get("etag")! } })).status).toBe(304);
+  for (const path of ["/reader/v1/nothing.js", "/reader/v1/", "/reader/v1/w%6frker.js"]) {
+    const none = await fetch(`${home}${path}`);
+    expect([none.status, none.headers.get("cache-control"), (await none.text()).length], path).toEqual([404, "no-store", 0]);
+  }
   await using front = new Front({}, discord, home); // only for Discord's page
   const browser = await startChromium(["discord.com"], await front.open(), front.key);
   try {
@@ -23,6 +35,7 @@ it("migrates the database, and starts both programs, in which a player signs in 
     await page.getByRole("button", { name: "Sign in with Discord" }).click();
     await connected(page, `ws://localhost:${ports[1]}/ws`, () => page.getByRole("link", { name: "Authorize" }).click());
     await page.getByRole("link", { name: discord.player.global_name, exact: true }).waitFor();
+    expect(await page.evaluate(() => new Promise((resolve) => { new Worker("/reader/v1/worker.js").onmessage = ({ data }) => resolve(data); }))).toBe("it runs");
     await database.ask("delete from sign_in_sessions");
     await page.waitForURL(`${home}/sign-in`);
   } finally {

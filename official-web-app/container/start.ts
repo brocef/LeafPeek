@@ -21,7 +21,7 @@ const folder = fileURLToPath(new URL("../", import.meta.url));
 
 await orStop(async () => {
   const { database } = await startSettings(process.env);
-  process.env.LEAFPEEK_VERSION = versionOf(join(folder, ".next")); // both programs get this program's environment
+  process.env.LEAFPEEK_VERSION = versionOf(join(folder, ".next"), join(folder, "reader")); // both programs get this program's environment
   await migrate(database);
 });
 

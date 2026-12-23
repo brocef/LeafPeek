@@ -24,7 +24,7 @@ FROM library AS build
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm ci --ignore-scripts
 COPY official-web-app ./
-RUN npm run build && rm -rf .next/cache && mkdir /app && mv .next package.json next.config.mjs container database session shared /app/ && chmod -R u=rwX,go=rX /app
+RUN npm run build && rm -rf .next/cache && mkdir -p /app/reader && mv .next package.json next.config.mjs container database session shared /app/ && chmod -R u=rwX,go=rX /app
 
 # Caddy with its rules inside. If compose.app.yaml lent it the file instead, it would go on with the old rules after they changed. Rules
 # that Caddy refuses end the build, while the proxy of before still runs. Looking at them makes keys, which must not stay in the image.
