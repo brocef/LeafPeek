@@ -24,3 +24,10 @@ One skeptical reviewer: one finding blocks, seven should be fixed, two are minor
 - **`Opening…` alone would leave a row stuck:** one that LeafPeek let go of stays open in the browser. A row that was clicked before therefore says `Fold this row and open it again.`
 - **Two alike rows, both checked, in two groups:** `1 of 2 checked` would be untrue there, so they show `2 of 2 checked`.
 - **The margin of 2,000 letters:** six rows with two lines each, a verdict, three problems and a hint hold 1,674. The host accepted them together with the largest pages that are sent.
+
+## After the review: the owner's new words (22 December 2026)
+
+> we should still make sure to check for sold items that might not have been sold before. We should not require hovers for any items that were hovered in the prior visit.
+
+So "sold between two visits: no check" no longer holds. A check that a sold row takes over counts as sold for its group; a sold row without one asks for a hover. Which row takes one over is in the hover item's spec.
+Changed: spec 4, criterion 8 with both cases, and the plan's step 3.

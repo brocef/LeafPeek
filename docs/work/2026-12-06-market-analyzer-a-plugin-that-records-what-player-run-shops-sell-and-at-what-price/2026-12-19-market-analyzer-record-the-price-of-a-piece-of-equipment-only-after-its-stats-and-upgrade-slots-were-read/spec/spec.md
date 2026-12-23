@@ -56,7 +56,7 @@ The rest is as for every item (the two values, section 1). Noticed sales (`Store
 
 ### 4. A sold piece
 - **A checked row that sells in an open shop** keeps its check, now as sold, by the hover item's rule: it was the only row of that item and price, **and** its own place of the list now reads sold.
-- **Sold between two visits: no check. Decided:** nothing shows that the sold row is the checked piece, so it says `hover to check`. Little is lost: of 116 sold pieces in the records, 1 had been seen for sale before.
+- **Sold between two visits:** a check from the visit before that the sold row takes over counts as sold for its group, with no new hover (the owner, 2026-12-22). The hover item's part 2 decides which row takes one over. A sold row without a check says `hover to check`.
 
 ### 5. How often a group reaches a value: almost never, and at first not once
 **Today every piece that needs a hover would have no price,** since no record holds stats; checks made from the hover item's first part on will count. Of 77 different pieces hovered over shops in the recordings, 32 were clean and average, 20 clean with another
@@ -148,14 +148,14 @@ Invented shops, area 512 × 400 at (100, 50), scale 1, text size 1. Prices are l
 6. Every line of section 6's table, in another's shop and in the own. The first row's one line is at y 218, two are at 210.4 and 224, all from x 339. Each form of the group's name, full where it fits and else short.
 7. A sold row's check counts as sold for its group and in no listed value; an unchecked sold row counts nowhere. Of two alike rows one is checked:
    `1 of 2 checked` and `market ?` beside both. Then the other: in the same group its words beside both, in another `2 of 2 checked` and `market ?`. Each check counts.
-8. A checked single row that sells at its place of the list counts as sold for its group. In another place, with a second row of that item and price, or seen sold only in a later visit, it does not, and the mark is there; its listed price still counts.
+8. A checked single row that sells at its place of the list counts as sold for its group. In another place, or with a second row of that item and price, it does not, and the mark is there.
+   Seen sold only in a later visit: with a check taken over it counts as sold for its group, without a hover; without one it says `hover to check` and is in no sold value.
 9. A cosmetic hat listed by 3 shops has a percent and a value, without a hover. Old Gladius: `7 enhancements left`, and no second line. Blue Moon's two items never share a value.
 10. At text sizes 0.6 to 2.5 nothing passes the area's edges; up to 1.32 the group's prices and the second line are there. Each setting of section 6 takes only its own words away.
 11. The verdict and `leafpeek price` use 1,000,000 with 3 checked clean, average listings at it beside unchecked ones at 100,000; without the 3, today's figure, with "about". Uneven rows never change it.
 12. The page: each cell of section 8's tables, for a name with a value, 2 prices, 1 and none; an item that needs no hover is as before. `Show`, `DEX 7` and `0 left` change figures, chart and listings, and the
     price below a button is the one it leads to. No check: "–" and no mixed price. Weapon Def. 150, 151, 154: three lines in that order. 20 groups: 10 lines, the one shown among them. A checked row of "Shop open now" opens on its stats.
-13. What is set stays after a new shop, folding and opening, and shortening; `Clean, average`, a search and a new start undo it. The table's three pages take the step in bold, and with the fullest overlay and panel the
-    host accepts them. A section shortened, or no longer, is built anew: none is sent as it was.
+13. What is set stays after a new shop, folding and shortening; `Clean, average`, a search and a new start undo it. The table's three pages take the step in bold, and the host accepts them with the fullest overlay and panel. None is sent stale.
 
 ## Risks
 - **Few values, and an item list full of "–" for equipment** until pieces are checked; shields fewest, since each total of Weapon Def. is a group. The next step would be the estimate, not a looser group. The share 0.42 is from 77 pieces.

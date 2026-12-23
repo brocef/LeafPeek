@@ -20,9 +20,9 @@ the items: the hover item's part 1, its page (part 2), the two values, then this
    - `prices.groups(rows, name)`: the item's groups in the last 7 days with their values, few prices and when last seen, from one reading of the store. For the page.
    - The row's own group comes from the open visit's checks, so its label changes at once. The prices it is compared with come from the database, where the judged shop is left out anyway.
 
-3. **A sold piece** (section 4; criteria 7 and 8). No product code: the tie, the column `sold`, the mark beside sold rows and "sold at its own place of the list" are the hover item's part 1. Tests in
-   `tests/test_market_groups.py`, on prices alone: sold in place; sold elsewhere; with an alike row; sold between two visits. See each fail once with the hover item's rule for the place left out.
-   Check first in the finished code that a sold row of a later visit gets no check from a row for sale, as its spec's section 4 says.
+3. **A sold piece** (section 4; criteria 7 and 8). No product code: the tie, the column `sold`, the mark beside sold rows and "sold at its own place of the list" are the hover item's part 1, a check taken over by a later visit its part 2. Tests in
+   `tests/test_market_groups.py`, on prices alone: sold in place; sold elsewhere; with an alike row; sold between two visits, with a check taken over and without. See each fail once.
+   Look first in the finished code at how a check taken over as sold is stored: it must count once, as sold, and the visit before must not count it as sold too.
 
 4. **On the game.** `MA/main.py`, `value_words` in `MA/prices.py`; tests in `tests/test_market_groups.py` (criteria 6, 9 and 10).
    - `Analyzer._values`: by name when `not checks.needs_hover(row.name)`, which now takes in cosmetic pieces; else by the group of the row's check. Kept in `_caches`, by group.
