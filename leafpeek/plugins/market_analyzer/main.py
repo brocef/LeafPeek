@@ -11,22 +11,22 @@ there while the game's "To sell" dialog lies where the labels stand (`DIALOG_COV
 2026-12-22-market-analyzer-in-the-player-s-own-shop-show-each-row-s-recorded-value-and-market-value-on-the-game-too.
 Since the own shop stays open for long stretches, it is compared while open, part by part, whenever a row seen at the top of its list changes (`visits.Visits`).
 
-The first label is the percent between a row's price for one item and a market value (`prices.against`: what the item sold for, or
-what shops ask where too few were seen sold; looking back `lookback_days`, without the shop's own listings and sales), in the white chat
-box beside the row. While the mouse covers
+The first label is the percent between a row's price for one item and what the item sold for (its sold value, looking back `lookback_days`, without the
+shop's own sales), in the white chat box beside the row. Where too few were seen sold, `-` stands there (`prices.UNKNOWN`), never a percent of what
+shops ask; it gives way to every other label. While the mouse covers
 the seller's name, the shop is the open visit's (for as long as it lasts, 2 seconds after the name was last read, and only while its
 rows are ones that visit saw, since another shop may have been opened: `_seller`); while it
 covers a row, the row keeps its last label as long as the list has surely not moved (`leafpeek.helpers.covered.unmoved`, the
 rule the Debugger shares). Work item:
 2026-12-08-market-analyzer-overlay-beside-each-row-of-another-player-s-shop-how-far-its-price-is-from-the-market-s.
 
-After the percent stand the row's recorded value and a market value, for one item (`prices.value_words`), with "market ?" where none is
+After the percent stand the row's recorded value and a market value, for one item (`prices.value_words`), with "market -" where none is
 known. They keep clear of an open description and of the verdict. The page gets the same figures for the shop open now (`_page_shop`), the
 player's own too. Work item:
 2026-12-21-market-analyzer-shows-each-shop-row-s-recorded-value-and-market-value-beside-its-deal-percent-on-its-web.
 
-Every item has two market values, "sold" and "listed" (prices.py), and each is shown with its word. Another player's shop shows one
-(`prices.shown`); the player's own shows both, on a line below the row's price, or on one line where two do not both fit. Work item:
+Every item has two market values, "sold" and "listed" (prices.py), and each is shown with its word. Another player's shop shows the sold
+one alone (`GroupPrices.beside`); the player's own shows both, on a line below the row's price, or on one line where two do not both fit. Work item:
 2026-12-22-market-analyzer-two-market-values-sold-and-listed-in-place-of-one.
 
 A sold row has these values only, on the look's dark colours: the percent tells a buyer whether to buy, and the own price helps to
@@ -38,7 +38,7 @@ own shop (`prices.own_last`), with its age, on the look's colour for the player'
 2026-12-19-market-analyzer-remember-the-last-price-the-player-listed-an-item-for-and-show-it-on-the-web-page-and-on-the.
 
 A row of equipment that needs a hover has the values of its price group (`groups`): of the pieces with the same primary stats and enhancements left,
-whose stats were read too. Until that group has a value, its name stands where the mark stood, before the few prices there are. Beside a piece that is not clean and
+whose stats were read too. Until that group has a sold value, its name stands where the mark stood, in the percent's place, before the listed value or the few prices that this shop shows. Beside a piece that is not clean and
 average a second line says what a clean, average one goes for. The row's check is found once for each drawing (`Checks.held`), so that name, prices and percent are always
 of one group. Without a check it shows its recorded value alone. Work item:
 2026-12-19-market-analyzer-record-the-price-of-a-piece-of-equipment-only-after-its-stats-and-upgrade-slots-were-read.
@@ -455,18 +455,21 @@ class Analyzer:
             if row is None or not place:
                 continue
             group = None if held[number] is None else groups.group_of(row.name, held[number])
-            known, few = self._prices(row, group, seller, days)
-            average = self._average(group, seller, days) if values else None
+            known, few = self._prices(row, group, seller, days, mine)
+            average = self._average(group, seller, days, mine) if values else None
             second = average is not None and not (mine and None not in known)  # in the own shop both values of its own group come before it
-            market = prices.against(*known)
-            p = prices.percent(row.each, market.price) if deals and market is not None and not row.sold else None
+            judge = deals and not row.sold
+            p = prices.percent(row.each, known.sold.price) if judge and known.sold is not None else None
             now = None if group is None else self.clock()
             words = prices.value_words(row.each, known, row.per_bundle > 1, mine and not second, row.sold, few, now) if values else prices.Words()
             last = self._own_words(row) if own_prices and not row.sold else ()
             mark = self._mark(row, spots[number]) if marks else None
-            names = (groups.named(group), groups.short(group)) if marks and group is not None and known == prices.NO_VALUES else ()
-            shown, drawn = self._beside_row(place, p, words, last, good, bad, area, state, boxes, mine, row.sold, mark, names,
-                                            prices.average_words(average, now) if second else ())
+            names = (groups.named(group), groups.short(group)) if marks and group is not None and known.sold is None else ()
+            given_words = place, p, words, last, good, bad, area, state, boxes, mine, row.sold, mark, names, prices.average_words(average, now) if second else ()
+            shown, drawn = self._beside_row(*given_words)
+            if judge and p is None and not mark and not names:  # a mark or a name says more than the sign for too few sales
+                _, signed = self._beside_row(*given_words, unknown=True)
+                drawn = signed if [d.text for d in signed[1:]] == [d.text for d in drawn] else drawn  # else the sign cost another label its place or a word
             yield from drawn
             if shown:
                 counts[0] += p < 0 and p <= good
@@ -640,8 +643,7 @@ class Analyzer:
     def _page_shop(self, seller: str, title: str | None, mine: bool, rows: list[tuple[ShopRow | None, checks.Check | None, checks.Spot | None]],
                    days: int) -> dict[str, Any]:
         """The open shop for the page, with the same prices as on the game. A row that is not read is None; the others are the row, its item's or its price group's
-        values, `sold` and `listed`, which of them another player's shop shows (`market`) and which its price is compared with (`against`), the `few` prices of a
-        group without one, and `why` there is none: "several" items have its name, it was not checked ("check"), what was read fits no piece of its
+        values, `sold`, with which its price is compared, and `listed` (None in another player's shop), the `few` prices of a group without one, and `why` there is none: "several" items have its name, it was not checked ("check"), what was read fits no piece of its
         name ("unfit"), no other piece like it was checked ("alone"), or there are too "few" prices. A row that needs a hover has its `check` too, None while it has none. `slot` is its number in the shop, None while that is
         not certain, `page` where the list stands (`ShopSlots.page`), and `place` which row in sight it is, from 1. `rows` come with their checks and slots."""
         shown: list[dict[str, Any] | None] = []
@@ -650,27 +652,31 @@ class Analyzer:
                 shown.append(None)
                 continue
             hover, group = checks.needs_hover(row.name), None if check is None else groups.group_of(row.name, check)
-            known, few = self._prices(row, group, seller, days)
+            known, few = self._prices(row, group, seller, days, mine)
             why = ("check" if check is None else "unfit" if group is None else "alone") if hover else "several" if equipment.shared(row.name) == equipment.DIFFERENT else "few"
             slot = slot_of(spot, self.slots.pages)
-            shown.append({"row": row, "market": prices.shown(*known), "against": prices.against(*known), "sold": known.sold, "listed": known.listed, "few": few, "why": why,
+            shown.append({"row": row, "sold": known.sold, "listed": known.listed, "few": few, "why": why,
                           "slot": slot[0] if slot is not None and slot[1] else None, "page": spot and spot[0], "place": place, **({"check": check} if hover else {})})
         title = title or (self.visits.open.title if self.visits.open is not None else "")
         return {"open": True, "why": None, "seller": seller, "title": title, "own": mine, "days": days, "rows": shown}
 
-    def _prices(self, row: ShopRow, group: groups.Group | None, seller: str, days: int) -> prices.GroupPrices:
-        """What a row is compared with. For equipment that needs a hover, the prices of its piece's `group`, and none while that is not known; for any other
-        item, cosmetic pieces too, its two market values. None for a name of different items, since they can be the other item's."""
+    def _prices(self, row: ShopRow, group: groups.Group | None, seller: str, days: int, mine: bool) -> prices.GroupPrices:
+        """What a row shows of its item's prices (`GroupPrices.beside`). For equipment that needs a hover, those of its piece's `group`, and none while that is
+        not known; for any other item, cosmetic pieces too, its market values. None for a name of different items, since they can be the other item's."""
         if checks.needs_hover(row.name):
-            return prices.NO_PRICES if group is None else self.group(group, seller, days)
+            return prices.NO_PRICES if group is None else self.group(group, seller, days).beside(mine)
         if equipment.shared(row.name) == equipment.DIFFERENT:
             return prices.NO_PRICES
-        return prices.GroupPrices(self.values(row.name, seller, days), prices.NONE_AT_ALL)
+        return prices.GroupPrices(self.values(row.name, seller, days), prices.NONE_AT_ALL).beside(mine)
 
-    def _average(self, group: groups.Group | None, seller: str, days: int) -> prices.MarketValue | None:
-        """The value of the item's clean, average piece, for a row whose piece is another."""
+    def _average(self, group: groups.Group | None, seller: str, days: int, mine: bool) -> prices.MarketValue | None:
+        """The value of the item's clean, average piece, for a row whose piece is another: the sold one, or in the player's own shop the listed one where no sold one
+        is known."""
         average = None if group is None else groups.average(group.name, group.kind)
-        return None if average in (None, group) else prices.shown(*self.group(average, seller, days).values)
+        if average in (None, group):
+            return None
+        sold, listed = self.group(average, seller, days).beside(mine).values
+        return sold or listed
 
     def _own_words(self, row: ShopRow) -> tuple[str, ...]:
         """The last price the player listed the row's item for, the fullest words first. None for equipment that needs a hover, and for a name of
@@ -683,7 +689,8 @@ class Analyzer:
     @staticmethod
     def _beside_row(place: Any, percent: int | None, values: prices.Words, own: tuple[str, ...], good: int, bad: int, area: Area,
                     state: State, boxes: list[Edges], mine: bool = False, sold: bool = False,
-                    mark: tuple[str, str] | None = None, names: tuple[str, ...] = (), second: tuple[str, ...] = ()) -> tuple[bool, list[Text]]:
+                    mark: tuple[str, str] | None = None, names: tuple[str, ...] = (), second: tuple[str, ...] = (),
+                    unknown: bool = False) -> tuple[bool, list[Text]]:
         """The labels beside a row, in the chat box and level with the row, and whether the percent is among them. The percent and the
         row's values stand on one line and the own price on a second below it, while two lines fit the row's height; otherwise all are
         on one line. `values` and `own` are the words to choose from, the fullest first: each takes the first that fits inside the
@@ -694,9 +701,10 @@ class Analyzer:
         without the percent.
         A `sold` row's values are light on dark; the caller gives it no percent and no own price.
         `mark`, a text and its backing, stands first: equipment that was not checked, which alone has one, has no percent. It gives way to `boxes`.
-        `names` are what to call a checked piece's price group, the fullest first, while that has no value; they stand where the mark stood. `second` is what a clean, average
-        piece goes for: it has a line of its own below, or none. Where room is short the row's own price gives way, then the longer name, the name, and last the group's prices;
-        where even these have none, the name stands alone if it fits."""
+        `names` are what to call a checked piece's price group, the fullest first, while that has no sold value; they stand where the mark stood, also above the own shop's two
+        market values. `second` is what a clean, average piece goes for: it has a line of its own below, or none. Where room is short the row's own price gives way, then the
+        longer name, the name, and last the group's prices; where even these have none, the name stands alone if it fits.
+        `unknown`: the sign for too few sales stands in the percent's place, in the plain colours, and gives way to `boxes`."""
         x, y, width, height = place
         size = 10 * area.scale * state.text_size
         left, middle = area.x + (x + width + CHAT) * area.scale, area.y + (y + height / 2) * area.scale
@@ -708,21 +716,21 @@ class Analyzer:
             for words, colour, backing in labels:
                 for text in words:
                     right = at + wide(text, words is deal) * size
-                    clear = words is deal or not any(at < box[2] and right > box[0] and top < box[3] and top + TALL * size > box[1] for box in boxes)
+                    clear = (words is deal and not unknown) or not any(at < box[2] and right > box[0] and top < box[3] and top + TALL * size > box[1] for box in boxes)
                     if right <= area.x + area.width and clear:
                         drawn.append(Text(at, top, text, colour, size, background=backing))
                         at = right + GAP * size
                         break
             return drawn
 
-        deal = () if percent is None else (f"{percent:+d}%" if percent else "0%",)
+        deal = (prices.UNKNOWN,) if unknown else () if percent is None else (f"{percent:+d}%" if percent else "0%",)
         market = deal, BLACK if mine else deal_colour(percent or 0, good, bad), WHITE
         first = (mark[0],) if mark else (), SOLD_TEXT if sold else MARK_TEXT, SOLD_BACKING if sold else mark[1] if mark else WHITE
         look_of_values = SOLD_TEXT if sold else BLACK, SOLD_BACKING if sold else WHITE
         both, last = (values.beside, *look_of_values), (own, OWN_TEXT, OWN_BACKING)
         drawn: list[Text] = []
         two = 2 * TALL * size <= height * area.scale + 1e-6  # a hair more, for the rounding of the sizes
-        if values.both:  # such a row has no mark: no name has both a mark and a market value
+        if values.both and not names:  # such a row has no mark: no name has both a mark and a market value
             for above, below in ((values.beside, values.both), (values.shared[:1], values.shared[1:])) if two else ():
                 upper, lower = line(middle - TALL * size, market, (above, *look_of_values)), line(middle, (below, *look_of_values))
                 if len(upper) == bool(deal) + 1 and lower:
@@ -734,19 +742,23 @@ class Analyzer:
             drawn = line(at, market, (values.one, *look_of_values))
             return bool(deal and drawn and drawn[0].text == deal[0]), drawn
         if names or second:
-            pairs = [(name, value) for value in values.beside for name in names]  # the value's fullest words with each name, then the next
-            by_name, by_value = [(name, None) for name in names], [(None, value) for value in values.beside]
-            pairs += by_name + by_value if len(values.beside) == 1 else by_value + by_name  # a single text says only what the row shows itself
-            wanted = [[market] * bool(deal) + [((text,), *look_of_values) for text in pair if text is not None] for pair in pairs]
+            def ways(texts: tuple[str, ...]) -> list[list]:
+                """The labels of a line with one of these texts, the best first: the fullest text that tells of the market with each name, then the next, then
+                without a name. A text that says only what the row shows itself comes after those, and after the names alone."""
+                telling = [text for text in texts if prices.tells_market(text)]
+                bare = [text for text in texts if text not in telling]
+                found = [(name, text) for text in telling for name in names] + [(text,) for text in telling]
+                found += [(name, text) for text in bare for name in names] + [(name,) for name in names] + [(text,) for text in bare]
+                return [[market] * bool(deal) + [((text,), *look_of_values) for text in one] for one in found]
 
             def fullest(top: float, choices: list[list]) -> list[Text]:
                 return next((drawn for labels in choices if len(drawn := line(top, *labels)) == len(labels)), [])
 
-            if two and second:
-                upper, lower = fullest(middle - TALL * size, wanted), line(middle, (second, *look_of_values))
+            for below in (values.both, values.shared[1:], second) if two else ():  # both market values, or the one that is known; `second` never comes with them
+                upper, lower = fullest(middle - TALL * size, ways(values.beside)), line(middle, (below, *look_of_values))
                 if upper and lower:  # never the percent alone above, since it is not from the value below
                     return bool(deal), upper + lower
-            drawn = fullest(middle - LETTER * size, [*wanted, [market] * bool(deal)])
+            drawn = fullest(middle - LETTER * size, [*ways(values.both + values.one or values.beside), [market] * bool(deal)])
             return bool(deal and drawn), drawn
         if own and (deal or values.beside) and two:
             upper, lower = line(middle - TALL * size, market, both), line(middle, last)

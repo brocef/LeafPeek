@@ -3,7 +3,8 @@
 The sold value is what buyers paid: the middle (median) of the shops' prices, from rows that were sold when scanned and sales noticed
 between two visits. The listed value is what shops ask: the same of what each shop asks in its newest visit that had the item. Each needs
 3 shops, a shop counts with one price, lowball and joke prices are left out, and neither value is ever made from the other's prices.
-Two functions choose between them, `shown` and `against`. Work item:
+The owner decided on 22 and 23 December 2026: every percent, its colour and the deals compare with the sold value alone, and another player's shop
+shows nothing of what shops ask (`GroupPrices.beside`). What a scrolled piece costs to make (`verdict`) comes from rows for sale all the same. Work item:
 2026-12-22-market-analyzer-two-market-values-sold-and-listed-in-place-of-one.
 
 Of equipment that needs a hover each price group (`groups`) has its own two values, from the pieces of it whose stats were read. What was sold
@@ -40,6 +41,7 @@ ENOUGH_SHOPS = 3
 JOKE = 10  # a price below a tenth, or above ten times, the first median is left out
 MOST_POINTS = 150  # of each of listed and sold in the price history
 MOST_LISTINGS = 30
+UNKNOWN = "-"  # on the game, in place of a market value that is not known, and of the percent where there is no sold value
 
 
 @dataclass(frozen=True)
@@ -73,6 +75,10 @@ class FewPrices(NamedTuple):
 class GroupPrices(NamedTuple):
     values: Values
     few: FewPrices
+
+    def beside(self, own: bool) -> GroupPrices:
+        """What a shop's rows show of them: all in the player's `own` shop, and in another player's only what was seen sold."""
+        return self if own else GroupPrices(Values(self.values.sold, None), FewPrices(self.few.sold, None))
 
 
 NO_VALUES, NONE_AT_ALL = Values(None, None), FewPrices(None, None)
@@ -192,19 +198,6 @@ def checked(store: Store, name: str, now: float) -> Checked:
     listings = store.checked_listings(name, since)
     every = Pieces([], [line for listing in listings if not listing["sold"] for line in _lines(listing)])
     return Checked(by_group(name, pieces(store, name, since, listings)), {group: found.listed for group, found in by_group(name, every).items()})
-
-
-def shown[Found: (MarketValue, Few)](sold: Found | None, listed: Found | None) -> Found | None:
-    """The value beside a row of another player's shop, or, where a price group has none, which of its few prices. The owner has not said yet what a row without
-    enough sales shows: until then the listed value, plainly named. To show nothing there: `return sold`."""
-    return sold or listed
-
-
-def against(sold: MarketValue | None, listed: MarketValue | None) -> MarketValue | None:
-    """The value that a price is compared with: for the percent, its colour and the deals, on the game and on the page. The owner has not said yet
-    which of the two it is: until then the sold one, or the listed one where too few were seen sold. Always the listed one: `return listed`; with
-    `shown` never listed, `return sold`. What a scrolled piece costs to make (`verdict`) does not ask this: it comes from rows for sale."""
-    return sold or listed
 
 
 Counted = dict[tuple[str, float], tuple[float, int]]  # by shop and price for one: when it was first seen, and how many
@@ -331,6 +324,11 @@ class Words(NamedTuple):
     shared: tuple[str, ...] = ()  # there too: the upper and the lower of two lines that have one value each, where the lower has no room for both
 
 
+def tells_market(words: str) -> bool:
+    """Whether one of the texts of `value_words` has a price besides the row's own."""
+    return "sold" in words or "list" in words
+
+
 def _with_age(words: str, value: MarketValue, now: float | None) -> tuple[str, ...]:
     """The words with the age of the value's newest price in whole days, when that is a day old or more, and without. No `now`: the age is not told."""
     days = int((now - value.seen) // DAY) if now is not None and value.seen is not None else 0
@@ -350,22 +348,22 @@ def average_words(value: MarketValue, now: float) -> tuple[str, ...]:
 
 
 def value_words(each: float, values: Values, bundled: bool, own: bool = False, sold: bool = False, few: FewPrices = NONE_AT_ALL, now: float | None = None) -> Words:
-    """What to say of a row's recorded value and the item's market values. In another player's shop that is one of the two (`shown`); in the
-    player's `own` both, "?" for one that is not known. `bundled` says that all are for one item of a row that sells several.
-    Where only one value has room in the own shop, it is the one the percent compares with (`against`), or the known one where there is no percent.
+    """What to say of a row's recorded value and the item's market values, `UNKNOWN` for one that is not known. Another player's shop has the sold one alone
+    (`GroupPrices.beside`); in the player's `own` both have a line. `bundled` says that all are for one item of a row that sells several.
+    Where only one value has room, it is the sold one, which the percent compares with, or the listed one where no sold one is known.
     The recorded value gives way first, since the row itself shows its price, and then the word "market". Beside a `sold` row that word stays, since
     "sold 1,190" would read as what this row went for.
     Of a price group, `few` are the prices there are where it has no value, and `now` asks for the age of a value, which gives way before all else."""
     recorded, unit = f"{brief(each)}{' each' * bundled}", " each" * bundled
-    value = (against(*values) or values.sold or values.listed) if own else shown(*values)
+    value = values.sold or values.listed
     if value is None:
-        some = shown(*few)
-        return Words((f"{recorded}, market ?",) if some is None else (f"{recorded}, {_few_words(some)}", _few_words(some)))
+        some = few.sold or few.listed
+        return Words((f"{recorded}, market {UNKNOWN}",) if some is None else (f"{recorded}, {_few_words(some)}", _few_words(some)))
     said = f"{value.what} {brief(value.price)}"
     one = f"market {said}{unit}", recorded if sold else f"{said}{unit}"
     if not own:
         return Words((*_with_age(f"{recorded}, market {said}", value, now), *one))
-    buyers, sellers = (f"{what} {brief(found.price) if found else '?'}" for what, found in zip(values._fields, values))
+    buyers, sellers = (f"{what} {brief(found.price) if found else UNKNOWN}" for what, found in zip(values._fields, values))
     old_buyers, old_sellers = (_with_age(said, found, now)[0] if found else said for said, found in ((buyers, values.sold), (sellers, values.listed)))
     aged = (f"market {old_buyers}, {old_sellers}",) if (old_buyers, old_sellers) != (buyers, sellers) else ()
     both = f"market {buyers}, {sellers}{unit}", f"{buyers}, {sellers}{unit}"
@@ -410,12 +408,12 @@ def _lines(listing: dict[str, Any]) -> list[dict[str, Any]]:
     return [{**listing, "check": check, "slot": slot, "rows": 1} for check, slot in checks] + [{**listing, "check": None, "slot": None, "rows": others}] * (others > 0)
 
 
-def _listed_line(r: dict[str, Any], market: MarketValue | None) -> dict[str, Any]:
+def _listed_line(r: dict[str, Any], sold: MarketValue | None) -> dict[str, Any]:
     """What the page's table of who lists an item now shows of a row."""
     return {"time": r["time"], "seller": r["seller"], "title": r["title"], "map": r["map"], "channel": r["channel"], "count": r["count"],
             "per_bundle": r["per_bundle"], "each": r["each"], "was": r["was"], "own": r["own"],
             "check": r.get("check"), "slot": r.get("slot"), "rows": r["rows"],
-            "vs_market": percent(r["each"], market.price) if market else None}
+            "vs_sold": percent(r["each"], sold.price) if sold else None}
 
 
 def _cheapest_first(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -429,7 +427,6 @@ def item(store: Store, name: str, now: float) -> dict[str, Any]:
     current = _cheapest_first(_newest_by_shop(listings))
     item_id, category = store.identity(name)
     values = NO_VALUES if needs_hover(name) else Values(sold_from(listings, sales), listed_from(listings))  # never one for all pieces of a name
-    market = against(*values)
     were_sold, were_listed = seen_sold(listings, sales), seen_listed(listings)
     return {
         "name": name, "id": item_id, "category": category,
@@ -438,8 +435,7 @@ def item(store: Store, name: str, now: float) -> dict[str, Any]:
                     "average_sold": mean(each for _, each in were_sold) if were_sold else None, "average_listed": mean(each for _, each in were_listed) if were_listed else None,
                     "lowest_listed": min((r["each"] for r in current), default=None), "highest_listed": max((r["each"] for r in current), default=None),
                     "seen_sold": how_many(were_sold), "seen_listed": how_many(were_listed)},
-        "against": market and market.what,
-        "listings": [_listed_line(r, market) for r in current[:MOST_LISTINGS]],
+        "listings": [_listed_line(r, values.sold) for r in current[:MOST_LISTINGS]],
         "history": {"listed": _points([(r["time"], r["each"]) for r in listings if not r["sold"]][::-1], since, now),
                     "sold": _points(sorted((first, each) for (_, each), (first, _) in were_sold.items()), since, now)},
     }
@@ -450,13 +446,12 @@ def piece(found: Checked, group: Group | None, now: float) -> dict[str, Any]:
     item's lines that count for no price. The history is of the last 7 days, all else of as many as `found` has. No `group`: of an item of which none is known."""
     own = Pieces([], []) if group is None else found.groups.get(group, Pieces([], []))  # the lines without a group are never a piece's
     values, few = of_group(own)
-    market = against(*values)
     since, nobody = now - WEEK, found.groups.get(None, Pieces([], []))
     seen = [] if group is None else found.history.get(group, [])
     return {
         "summary": {"sold": values.sold, "listed": values.listed, "highest_listed": max((r["each"] for r in own.listed), default=None)},
-        "few": few, "pieces": own, "against": market and market.what,
-        "listings": [_listed_line(r, market) for r in _cheapest_first(own.listed)[:MOST_LISTINGS]],
+        "few": few, "pieces": own,
+        "listings": [_listed_line(r, values.sold) for r in _cheapest_first(own.listed)[:MOST_LISTINGS]],
         "sold": own.sold,
         "unchecked": _cheapest_first([*({**r, "sold": True} for r in nobody.sold), *nobody.listed]),
         "history": {"listed": _points([(r["time"], r["each"]) for r in seen if r["time"] >= since][::-1], since, now),

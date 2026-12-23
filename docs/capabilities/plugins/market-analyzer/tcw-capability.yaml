@@ -8,7 +8,7 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   the seller''s name must be read, and the mouse must rest
   on one row for two pictures; in 495 real pictures it would have appeared in none.
   The server and channel are kept as unknown until they are read. Equipment that can be scrolled
-  gets a percent only once its stats were read and 3 other shops had a piece with the same primary stats and enhancements left, which is seldom at first. The 12 other names that the game''s tables show
+  gets a percent only once its stats were read and 3 other shops had sold a piece with the same primary stats and enhancements left, which is seldom at first. The 12 other names that the game''s tables show
   to be of different items (such as Leaf, an Etc item and a hat) get none, since a market value
   can be the other item''s; a name of which the tables do not show it (such as the
   two Lemons, one of them limited in time) keeps its percent, which would be wrong if
@@ -29,8 +29,8 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   mouse can be on (with and without a line naming the item''s maker) fall on rows of
   the name at different prices, or on an unread row. Outside "Shop open now" the page''s market values always look back
   7 days, or 30 for equipment that can be scrolled, and count every shop, so they can differ from the one beside
-  a row. A sold value is a low figure, since what sells was priced low, and an old one goes before a fresh listed one; few items have one, since 3 shops must have been
-  seen with it sold. When a sold row was sold is not known, only that it was seen so. A visit that saw only an item''s sold row, with another for sale further down the list, leaves that shop
+  a row. A sold value is a low figure, since what sells was priced low, and can be older than what shops ask now; few items have one, since 3 shops must have been
+  seen with it sold, and the others have no percent. When a sold row was sold is not known, only that it was seen so. A visit that saw only an item''s sold row, with another for sale further down the list, leaves that shop
   out of the listed value, and a row that sells while another player''s shop is open counts as for sale until the next visit. Two equal stacks on different
   parts of a shop''s list count as one, and a stock drop hidden by a price change
   is not counted as a sale. A sale is counted only when the visit saw at least as

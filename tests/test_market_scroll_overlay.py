@@ -17,7 +17,7 @@ from leafpeek.plugins.market_analyzer.main import BAD_FULL, BLACK, LETTER, LINE,
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
 from leafpeek.plugins.market_analyzer.visits import Visit
-from test_market_analyzer import AGAIN, CHOICES, Messages, choose, listed, row, shop, sold
+from test_market_analyzer import AGAIN, Messages, listed, row, shop, sold
 
 NOW = 1_000_000.0
 SELLER = "Seller X"
@@ -147,19 +147,15 @@ def _bought(store, name=LESSER, each=5):
     return store
 
 
-@pytest.mark.parametrize("shown, against", CHOICES)
-def test_what_buyers_paid_for_a_scroll_does_not_change_the_cost_to_make(monkeypatch, shown, against):
-    """One buys from the rows for sale, whichever value a shop's rows show or are compared with (the two market values' item, criterion 9)."""
-    choose(monkeypatch, shown, against)
+def test_what_buyers_paid_for_a_scroll_does_not_change_the_cost_to_make():
+    """One buys from the rows for sale, though a shop's rows are compared with the sold value (the two market values' item, criterion 9)."""
     place, store = box_area(1, 30), _bought(store_with())
     _, drawn = Hover(store).twice(avenger_rows(), described(), place)
     assert prices.values(store, LESSER, NOW).sold.price == 5
     assert [t.text for t in verdict_lines(drawn, place)] == ["Cost to make: 2.16M (clean 12k)", "Asking 4.00M: 85% more than making", "one: a bad deal"]
 
 
-@pytest.mark.parametrize("shown, against", CHOICES)
-def test_a_scroll_seen_sold_and_never_for_sale_has_no_price(monkeypatch, shown, against):
-    choose(monkeypatch, shown, against)
+def test_a_scroll_seen_sold_and_never_for_sale_has_no_price():
     place, store = box_area(1, 30), _bought(store_with({k: p for k, p in REQUEST.items() if k != LESSER}))
     _, drawn = Hover(store).twice(avenger_rows(), described(), place)
     assert f"Blue Avenger (+6): no price seen yet for {LESSER}." in panel(drawn)
@@ -256,7 +252,7 @@ def test_the_lines_are_dropped_when_there_is_no_room_at_the_right_nor_below():
 def test_the_other_rows_labels_are_unchanged():
     store = store_with()
     for seller in ("Shop A", "Shop B", "Shop C"):
-        listed(store, seller, "Red Potion", 50, NOW - 100)
+        sold(store, seller, "Red Potion", 50, NOW - 100)
     place = box_area(1, 30)
     _, drawn = Hover(store).twice(avenger_rows(), described(), place)
     labels = [d for d in drawn if isinstance(d, Text) and d.text == "0%"]
