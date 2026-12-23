@@ -286,7 +286,10 @@ it.each(["Sign out", "Sign out everywhere"] as const)("%s that fails says so onc
   }
 });
 
-it("a page that is loaded while the database is away says so, and Try again leads to the page that was asked for", async () => {
+it.each([
+  ["", "The server cannot reach its database. Try again in a minute."],
+  ["?problem=still_signed_in", "You are still signed in, because the server cannot reach its database. Try again in a minute."],
+])("a page that is loaded at /%s while the database is away says so, and Try again leads to the page that was asked for", async (query, sentence) => {
   const page = await context.newPage();
   await signIn(page);
   await ourCookies();
@@ -294,10 +297,12 @@ it("a page that is loaded while the database is away says so, and Try again lead
   const again = page.getByRole("link", { name: "Try again" });
   await database.ask("alter table sign_in_sessions rename to away");
   try {
+    await page.evaluate((query) => history.replaceState(null, "", `/${query}#/settings`), query);
     await page.reload();
-    await again.waitFor();
+    await says(page, sentence);
     await Promise.all([page.waitForEvent("load"), again.click()]);
-    await again.waitFor();
+    await says(page, "The server cannot reach its database. Try again in a minute."); // what the ? named was said once
+    expect(page.url()).toBe(`${HOME}#/settings`);
   } finally {
     await database.ask("alter table away rename to sign_in_sessions");
   }
