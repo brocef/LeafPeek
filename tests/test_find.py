@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import gc
+import tracemalloc
+import weakref
+
 import cv2
 import numpy as np
 import pytest
@@ -131,3 +135,43 @@ def test_a_picture_is_looked_up_once_for_all_its_colours(monkeypatch):
     for colours in ranges:
         find.fitting(second, colours)
     assert len(times) == 1
+
+
+def test_with_more_colours_than_are_remembered_a_picture_is_still_looked_up_only_once(monkeypatch):
+    """Twelve ranges, asked for in turn, as many pictures one after another: a look-up for each range would take longer than testing it."""
+    monkeypatch.setattr(find, "WHOLE", 1000)
+    monkeypatch.setattr(find, "_looked_for", ())
+    split, times = cv2.split, []
+    monkeypatch.setattr(cv2, "split", lambda pixels: times.append(1) or split(pixels))
+    random = np.random.default_rng(9)
+    ranges = [((n, 0, 0), (n + 60, 90, 90)) for n in range(12)]
+    for n in range(6):
+        picture = random.integers(0, 256, (60, 80, 3), np.uint8)
+        picture.flags.writeable = False
+        for colours in ranges:
+            assert (find.fitting(picture, colours) == cv2.inRange(picture, *colours)).all()
+        assert len(times) == n + 1
+
+
+def test_the_searches_hold_one_picture_each_and_no_more():
+    """What they hold stays outside the limit of an engine's memory, so it needs one of its own: 7 bytes for each pixel of the picture searched
+    exactly last, and 4 for each of the one searched nearly last."""
+    height, width = 400, 500
+    finder, seen = Finder(TEMPLATE), []
+    tracemalloc.start()
+    try:
+        gc.collect()
+        find._last = find._fits = None
+        before = tracemalloc.get_traced_memory()[0]
+        for n in range(8):
+            picture = np.full((height, width, 3), n, np.uint8)
+            picture.flags.writeable = False
+            seen.append(weakref.ref(picture))
+            finder.places(picture) if n % 2 else finder.near(picture, 400)  # never both with one picture: then they hold the most
+        picture = None
+        gc.collect()
+        held = tracemalloc.get_traced_memory()[0] - before
+    finally:
+        tracemalloc.stop()
+    assert sum(one() is not None for one in seen) <= 2
+    assert (7 + 4) * height * width * 0.9 < held <= (7 + 4) * height * width + 50_000

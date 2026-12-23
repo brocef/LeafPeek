@@ -8,6 +8,9 @@ import cv2
 import numpy as np
 
 
+# The picture searched exactly last, and its pixels as one number each (`_packed`). This and `_fits` stay as long as the program runs, outside
+# the 10 MB of an engine's memory (`leafpeek.engine.kept`), and each holds one picture at most: here 7 bytes for each of its pixels, the
+# picture's own 3 among them, and 4 in `_fits`. At 1280 x 720 that is 6.5 and 3.7 MB, and 2.8 less when both hold the same picture.
 _last: tuple[np.ndarray, np.ndarray] | None = None
 ROUGH = 40  # `Finder.near`: how far each of the few first pixels may be off, in every channel; then the whole picture decides
 MOST = 2000  # `Finder.near`: places left after those pixels, beyond which the picture is taken to have nothing to find
@@ -37,7 +40,8 @@ def _packed(pixels: np.ndarray) -> np.ndarray:
 
 Colours = tuple[tuple[int, int, int], tuple[int, int, int]]  # the least and the most a pixel may have in blue, green and red
 WHOLE = 100_000  # a picture of fewer pixels is tested directly by `fitting`
-# The colours looked for last, at most eight, and for the last picture which of them each pixel fits: one bit for each, in their order
+# The colours looked for last, at most eight, and for the last picture which of them each pixel fits: one bit for each, in their order.
+# What they hold is told at `_last`.
 _looked_for: tuple[Colours, ...] = ()
 _fits: tuple[np.ndarray, tuple[Colours, ...], np.ndarray] | None = None
 
@@ -47,20 +51,22 @@ def fitting(pixels: np.ndarray, colours: Colours, piece: tuple[slice, slice] = n
 
     Every picture is searched for the same few colours, by several readers. One look-up for each channel tells for all of them at once which
     pixels fit, in less time than one `cv2.inRange` takes (in a browser 1.2 ms against 1.6, at 1280 x 720). So the colours looked for last are
-    kept, and a picture that cannot change is looked up once. Any order of asking gives the same answers."""
+    kept, and a picture that cannot change is looked up once, when it is first asked about. Colours that were not known by then are tested
+    directly, and are in the look-up of the next picture. Any order of asking gives the same answers."""
     global _looked_for, _fits
     if pixels.flags.writeable or pixels.shape[0] * pixels.shape[1] < WHOLE:
         return cv2.inRange(np.ascontiguousarray(pixels[piece]), *colours)
-    last = _fits
-    if last is None or last[0] is not pixels or colours not in last[1]:
-        known = _looked_for
-        if colours not in known:
-            known = _looked_for = (*known, colours)[-8:]
+    known, last = _looked_for, _fits
+    if colours not in known:
+        known = _looked_for = (*known, colours)[-8:]
+    if last is None or last[0] is not pixels:
         bits = None
         for channel, plane in enumerate(cv2.split(pixels)):
             one = cv2.LUT(plane, _bits_by_value(known, channel))
             bits = one if bits is None else cv2.bitwise_and(bits, one)
         last = _fits = pixels, known, bits
+    elif colours not in last[1]:
+        return cv2.inRange(np.ascontiguousarray(pixels[piece]), *colours)
     return cv2.compare(cv2.bitwise_and(np.ascontiguousarray(last[2][piece]), 1 << last[1].index(colours)), 0, cv2.CMP_NE)
 
 
