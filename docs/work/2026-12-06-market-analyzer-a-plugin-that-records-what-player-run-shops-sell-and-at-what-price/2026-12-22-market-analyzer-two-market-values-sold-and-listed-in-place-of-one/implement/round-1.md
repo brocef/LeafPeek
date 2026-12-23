@@ -71,6 +71,8 @@ Nothing blocked. Each fix has a test that failed first; for the four rules that 
 
 `Blue Moon` in `tests/test_market_deals.py` and the 12.5% worked out there by hand changed with the first and the sixth.
 
+`tools/test.py` on bd228e60: 11,951 passed and 156 skipped, then the timing tests, 141 passed and 2 skipped. `npm test`: 564 and 6 passed.
+
 ## Not checked
 
 The running game, Windows and its own text, and the owner's PC's records (the plan's script for them runs here).
