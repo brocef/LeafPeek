@@ -95,10 +95,10 @@ def running():
 def test_files_are_made_with_the_defaults(tmp_path):
     """Criterion 2."""
     make(tmp_path, local=True)
-    assert on_disk(tmp_path, "core") == {"data_folder": "", "text_size": 1.0, "capture_delay": 0, "font_set": "auto", "record_moments": True, "debug_pictures": True,
+    assert on_disk(tmp_path, "core") == {"data_folder": "", "font_set": "auto", "record_moments": True, "debug_pictures": True,
                                          "log_file_kb": 1024, "log_files_kept": 3, "screenshots_kept": 1000, "debug_pictures_kept": 100}
     for name in BUNDLED:
-        assert on_disk(tmp_path, name) == {"started": True, "shown": True, **declared(name)}
+        assert on_disk(tmp_path, name) == {"started": True, **declared(name)}
     for owner in ("core", *BUNDLED):
         lines = settings_file(tmp_path, owner).read_text(encoding="utf-8").splitlines()
         for at, line in enumerate(lines):
@@ -135,8 +135,8 @@ def test_the_screenshot_limit_s_two_settings(tmp_path):
 def test_a_host_that_is_not_local_has_no_local_settings(tmp_path):
     """Criterion 19, the first half."""
     host = make(tmp_path)
-    assert on_disk(tmp_path, "core") == {"text_size": 1.0, "font_set": "auto"} and host.view()["settings"] == {"text_size": 1.0, "font_set": "auto"}
-    for message in ({"type": "setting", "owner": "core", "name": "data_folder", "value": "/tmp"}, {"type": "setting", "owner": "core", "name": "capture_delay", "value": 2}):
+    assert on_disk(tmp_path, "core") == {"font_set": "auto"} == host.view()["settings"]
+    for message in ({"type": "setting", "owner": "core", "name": "data_folder", "value": "/tmp"}, {"type": "setting", "owner": "core", "name": "screenshots_kept", "value": 2}):
         with pytest.raises(ValueError):
             host.send(message)
 
@@ -144,10 +144,10 @@ def test_a_host_that_is_not_local_has_no_local_settings(tmp_path):
 def test_declared_settings_reach_the_plugin_in_order_and_wrong_ones_are_left_out(tmp_path, running, caplog):
     """Criterion 1."""
     host = running(make(tmp_path, "settings", "wrong_settings"))
-    assert list(on_disk(tmp_path, "settings")) == ["started", "shown", *SETTINGS]
+    assert list(on_disk(tmp_path, "settings")) == ["started", *SETTINGS]
     until(lambda: row(host, "settings", "hello ") == json.dumps(SETTINGS))
     until(lambda: row(host, "wrong_settings", "hello ") == json.dumps({"good": True}))
-    assert on_disk(tmp_path, "wrong_settings") == {"started": True, "shown": True, "good": True}
+    assert on_disk(tmp_path, "wrong_settings") == {"started": True, "good": True}
     refused = [r.getMessage() for r in caplog.records if r.getMessage().startswith("wrong_settings: the setting")]
     assert len(refused) == 10
     for name in ("no_default", "no_description", "outside", "chosen", "later", "on, yes or true", "off, no or false", "started", "Shown", "2x"):
@@ -158,42 +158,43 @@ def test_a_missing_setting_is_added_and_started_false_is_kept(tmp_path):
     """Criterion 3, through the host."""
     write(tmp_path, "debugger", "started: false\n")
     host = make(tmp_path)
-    assert on_disk(tmp_path, "debugger") == {"started": False, "shown": True, **declared("debugger")}
-    assert not entry(host, "debugger")["on"] and entry(host, "debugger")["started"] is False and entry(host, "debugger")["shown"] is True
+    assert on_disk(tmp_path, "debugger") == {"started": False, **declared("debugger")}
+    assert not entry(host, "debugger")["on"] and entry(host, "debugger")["started"] is False
 
 
 def test_on_false_in_the_manifest_gives_started_false(tmp_path):
     """Criterion 12."""
     host = make(tmp_path, "off")
-    assert on_disk(tmp_path, "off") == {"started": False, "shown": True} and not entry(host, "off")["on"]
+    assert on_disk(tmp_path, "off") == {"started": False} and not entry(host, "off")["on"]
 
 
 def test_bad_values_give_their_defaults_and_are_reported(tmp_path):
     """Criterion 6, through the host."""
-    write(tmp_path, "core", 'capture_delay: 99\ntext_size: "big"\nrecord_moments: false\n')
+    write(tmp_path, "core", 'log_files_kept: 99\nscreenshots_kept: "many"\nrecord_moments: false\n')
     host = make(tmp_path, local=True)
     view = host.view()
-    assert view["settings"]["capture_delay"] == 0 and view["settings"]["text_size"] == 1.0 and view["settings"]["record_moments"] is False
-    assert "capture_delay must be a whole number from 0 to 30, not 99; using 0" in view["notice"]
-    assert 'text_size must be a number from 0.6 to 2.5, not "big"' in view["notice"] and view["notice"].count("settings/core.yaml") == 2
+    assert view["settings"]["log_files_kept"] == 3 and view["settings"]["screenshots_kept"] == 1000 and view["settings"]["record_moments"] is False
+    assert "log_files_kept must be a whole number from 0 to 20, not 99; using 3" in view["notice"]
+    assert 'screenshots_kept must be a whole number from 1 to 100000, not "many"' in view["notice"] and view["notice"].count("settings/core.yaml") == 2
 
 
-def test_a_number_too_large_for_a_float_in_the_core_s_file_does_not_stop_the_host(tmp_path):
-    write(tmp_path, "core", f"text_size: {BIG}\n")
-    host = make(tmp_path, local=True)
-    assert host.view()["settings"]["text_size"] == 1.0
-    assert f"settings/core.yaml: text_size must be a number from 0.6 to 2.5, not {str(BIG)[:100]}…; using 1.0" in host.view()["notice"]
+def test_a_number_too_large_for_a_float_in_a_settings_file_does_not_stop_the_host(tmp_path):
+    write(tmp_path, "settings", f"scale: {BIG}\n")
+    write(tmp_path, "core", f"text_size: {BIG}\n")  # an earlier choice, which is offered only where it can be used
+    host = make(tmp_path, "settings", local=True)
+    assert entry(host, "settings")["settings"]["scale"] == 1.5 and host.view()["earlier"] == {}
+    assert f"scale must be a number of at least 0.5, not {str(BIG)[:100]}…; using 1.5" in host.view()["notice"]
 
 
 
 @pytest.mark.parametrize("text, why", [
     ("extra: " + "[" * 400 + "]" * 400 + "\n", "lists or mappings nested more than 100 deep"),
-    ("text_size: &x [*x]\n", "a list or mapping that holds itself")], ids=["too deep", "holds itself"])
+    ("screenshots_kept: &x [*x]\n", "a list or mapping that holds itself")], ids=["too deep", "holds itself"])
 def test_a_core_file_nested_too_deep_or_holding_itself_does_not_stop_the_host(tmp_path, text, why):
     write(tmp_path, "core", text)
     host = make(tmp_path, local=True)  # not started
     assert f"settings/core.yaml cannot be read: it has a value that cannot be read ({why}); using the defaults" in host.view()["notice"]
-    assert host.view()["settings"]["text_size"] == 1.0
+    assert host.view()["settings"]["screenshots_kept"] == 1000
 
 def test_a_font_set_the_engine_does_not_take_is_refused_naming_the_choices(tmp_path):
     """Review round 1, finding 2: the view offers `font_set`'s choices, so a display's message must keep to them."""
@@ -217,13 +218,13 @@ UNWRITABLE = "settings/core.yaml cannot be read: it has a value that cannot be r
 
 # The last four hide the number inside a mapping, at two depths, inside a mapping in a list, and behind a merge key inside a
 # mapping (review round 2); each file also leaves out every declared setting, which the host would otherwise write in.
-@pytest.mark.parametrize("text", [f"text_size: {HEXADECIMAL}\n", f"capture_delay: {BINARY}\n", f"other:\n  b: {HEXADECIMAL}\n",
+@pytest.mark.parametrize("text", [f"screenshots_kept: {HEXADECIMAL}\n", f"debug_pictures_kept: {BINARY}\n", f"other:\n  b: {HEXADECIMAL}\n",
                                   f"other:\n  x:\n    y: {HEXADECIMAL}\n", f"other:\n  - b: {HEXADECIMAL}\n",
                                   f"base: &b\n  k: {HEXADECIMAL}\nother:\n  <<: *b\n  j: 1\n"])
 def test_a_whole_number_too_long_to_write_in_the_core_s_file_does_not_stop_the_host(tmp_path, text):
     write(tmp_path, "core", text)
     host = make(tmp_path, local=True)
-    assert host.view()["settings"]["text_size"] == 1.0 and host.view()["settings"]["capture_delay"] == 0
+    assert host.view()["settings"]["screenshots_kept"] == 1000 and host.view()["settings"]["debug_pictures_kept"] == 100
     assert f"{UNWRITABLE}; using the defaults" in host.view()["notice"]
     assert settings_file(tmp_path, "core").read_text(encoding="utf-8") == text
 
@@ -232,11 +233,11 @@ def test_a_whole_number_too_long_to_write_in_the_core_s_file_while_running_keeps
     monkeypatch.setattr(settings, "CHECKED", 0.05)  # seconds between two looks at the file: 1 outside the tests
     host = running(make(tmp_path, local=True))
     text = settings_file(tmp_path, "core").read_text(encoding="utf-8")
-    write(tmp_path, "core", text.replace("text_size: 1.0", "text_size: 1.5"))
-    until(lambda: host.view()["settings"]["text_size"] == 1.5)
-    write(tmp_path, "core", text.replace("capture_delay: 0", f"capture_delay: {HEXADECIMAL}"))
+    write(tmp_path, "core", text.replace("screenshots_kept: 1000", "screenshots_kept: 15"))
+    until(lambda: host.view()["settings"]["screenshots_kept"] == 15)
+    write(tmp_path, "core", text.replace("debug_pictures_kept: 100", f"debug_pictures_kept: {HEXADECIMAL}"))
     until(lambda: f"{UNWRITABLE}; keeping the values it had" in host.view()["notice"])
-    assert host.view()["settings"]["text_size"] == 1.5 and host.view()["settings"]["capture_delay"] == 0
+    assert host.view()["settings"]["screenshots_kept"] == 15 and host.view()["settings"]["debug_pictures_kept"] == 100
 
 
 def test_a_plugin_s_setting_holding_a_whole_number_too_long_to_write_is_left_out(tmp_path):
@@ -250,7 +251,7 @@ def test_a_plugin_s_setting_holding_a_whole_number_too_long_to_write_is_left_out
     host = make(tmp_path, "settings")
     for name in ("huge_limit", "huge_default", "huge_number", "huge_mapping"):
         assert f"settings: the setting {name} is left out: it holds a whole number of more than 4300 digits" in host.view()["notice"]
-    assert list(on_disk(tmp_path, "settings")) == ["started", "shown", *SETTINGS]
+    assert list(on_disk(tmp_path, "settings")) == ["started", *SETTINGS]
 
 
 def test_a_change_in_the_file_reaches_the_plugin_once(tmp_path, running, monkeypatch):
@@ -273,15 +274,17 @@ def test_a_change_in_the_file_reaches_the_plugin_once(tmp_path, running, monkeyp
     assert row(host, "settings", "told ") == "2"
 
 
-def test_a_change_to_the_core_s_file_reaches_the_view_and_the_plugins(tmp_path, running, monkeypatch):
-    """Criterion 8, the host's half."""
+def test_a_change_to_the_core_s_file_reaches_the_view_and_the_overlay_s_text_size_the_plugins(tmp_path, running, monkeypatch):
+    """Criterion 8, the host's half; and the overlay's own settings' criterion 10: the text size is told, and written nowhere."""
     monkeypatch.setattr(settings, "CHECKED", 0.05)  # seconds between two looks at the file: 1 outside the tests
     host = running(make(tmp_path, "settings", local=True))
     until(lambda: row(host, "settings", "text size ") == "1.0")
     text = settings_file(tmp_path, "core").read_text(encoding="utf-8")
-    write(tmp_path, "core", text.replace("text_size: 1.0", "text_size: 1.5").replace("data_folder: ''", f"data_folder: '{tmp_path / 'elsewhere'}'"))
-    until(lambda: host.view()["settings"]["text_size"] == 1.5)
+    write(tmp_path, "core", text.replace("screenshots_kept: 1000", "screenshots_kept: 15").replace("data_folder: ''", f"data_folder: '{tmp_path / 'elsewhere'}'"))
+    until(lambda: host.view()["settings"]["screenshots_kept"] == 15)
+    host.send({"type": "text_size", "size": 1.5})
     until(lambda: row(host, "settings", "text size ") == "1.5")
+    assert host.view()["text_size"] == 1.5 and "text_size" not in on_disk(tmp_path, "core")
     assert "data_folder applies when LeafPeek next starts" in host.view()["notice"] and host.folder == tmp_path / "player"
 
 
@@ -302,7 +305,7 @@ def test_messages_from_a_display(tmp_path, running):
     host.send({"type": "turn", "plugin": "settings", "on": False})
     until(lambda: on_disk(tmp_path, "settings")["started"] is False and not entry(host, "settings")["on"])
     host.send({"type": "text_size", "size": 1.3})
-    until(lambda: on_disk(tmp_path, "core")["text_size"] == 1.3 and host.view()["settings"]["text_size"] == 1.3)
+    until(lambda: host.view()["text_size"] == 1.3)
 
 
 def test_an_edit_and_a_message_together_are_both_kept(tmp_path, running):
@@ -331,7 +334,7 @@ def test_crashes_write_nothing_and_turning_on_is_always_acted_on(tmp_path, runni
     for name in written:
         taken(host, tmp_path, name)
     host.send({"type": "text_size", "size": 1.3})
-    until(lambda: host.view()["settings"]["text_size"] == 1.3)
+    until(lambda: host.view()["text_size"] == 1.3)
     assert not entry(host, "crashes")["on"] and not entry(host, "broken_command")["on"]
     host.send({"type": "setting", "owner": "crashes", "name": "started", "value": True})
     host.send({"type": "turn", "plugin": "broken_command", "on": True})
@@ -366,14 +369,14 @@ def test_a_settings_folder_that_cannot_be_written_never_stops_the_host(tmp_path,
         assert "could not be saved" in caplog.text and "could not be saved" in host.view()["notice"]
         until(lambda: all(p["on"] for p in host.view()["plugins"]) and entry(host, "progression_tracker")["panel"])
         caplog.clear()
-        host.send({"type": "setting", "owner": "core", "name": "text_size", "value": 1.5})
-        until(lambda: host.view()["settings"]["text_size"] == 1.5)
+        host.send({"type": "setting", "owner": "core", "name": "font_set", "value": "windows"})
+        until(lambda: host.view()["settings"]["font_set"] == "windows")
         assert "settings/core.yaml could not be saved" in caplog.text
 
 
 @pytest.mark.parametrize("block", ["[rows, scale]", "just some text"])
 def test_a_settings_block_that_is_not_a_list_of_names_leaves_out_only_the_settings(tmp_path, running, caplog, block):
-    """Finding D: the plugin still starts, with only `started` and `shown`, and the problem is reported once."""
+    """Finding D: the plugin still starts, with only `started`, and the problem is reported once."""
     more = tmp_path / "more"
     shutil.copytree(FOLDER / "settings", more / "odd")
     manifest = more / "odd" / "plugin.yaml"
@@ -383,13 +386,13 @@ def test_a_settings_block_that_is_not_a_list_of_names_leaves_out_only_the_settin
     host = running(make(tmp_path))
     assert "odd" in [p["name"] for p in host.view()["plugins"]]
     until(lambda: entry(host, "odd")["on"] and row(host, "odd", "hello ") == json.dumps({}))
-    assert on_disk(tmp_path, "odd") == {"started": True, "shown": True}
+    assert on_disk(tmp_path, "odd") == {"started": True}
     refused = [r.getMessage() for r in caplog.records if r.getMessage().startswith("odd: its settings are left out")]
     assert len(refused) == 1
 
 
 def test_a_hidden_plugin_still_gets_states_and_clicks(tmp_path, running):
-    """The Progression Tracker item's criterion 2: `shown: false` hides a plugin on the overlay only. It still gets every state and
+    """The Progression Tracker item's criterion 2: an overlay hides a plugin on itself only. It still gets every state and
     every click (which the web page sends), so a plugin such as the Progression Tracker, which saves while it draws, keeps working."""
     from test_host import Display, flat, until as wait  # the overlay's helper, and the host tests' 15 seconds
 
@@ -398,20 +401,21 @@ def test_a_hidden_plugin_still_gets_states_and_clicks(tmp_path, running):
     def data():
         return entry(host, "counter")["data"] or {"states": 0, "clicks": 0}
 
+    chosen = {"shown": {}}
+
     def texts(view):
-        return [s.text for s in Display(view["plugins"]).now(picture=(1366, 768)) if hasattr(s, "text")]
+        return [s.text for s in Display(view["plugins"], chosen=chosen).now(picture=(1366, 768)) if hasattr(s, "text")]
 
     def row(view):  # the counter's row in the settings window
-        screen = Display(view["plugins"])
+        screen = Display(view["plugins"], chosen=chosen)
         screen.press("Settings", (1366, 768))
         return next(s for s in screen.window((1366, 768)).contents if getattr(s, "text", "").removeprefix("▸ ") == "counter")  # not its dock chip
 
     def handles(view):  # the counter's alone, beside the toolbar's
-        return [s for s in Display([p for p in view["plugins"] if p["name"] == "counter"]).now(picture=(1366, 768)) if getattr(s, "drag", None)]
+        return [s for s in Display([p for p in view["plugins"] if p["name"] == "counter"], chosen=chosen).now(picture=(1366, 768)) if getattr(s, "drag", None)]
 
     wait(lambda: data()["states"] >= 1)
-    host.send({"type": "setting", "owner": "counter", "name": "shown", "value": False})
-    wait(lambda: entry(host, "counter")["shown"] is False)
+    chosen["shown"]["counter"] = False
     hidden_at = data()["states"]
     host.send({"type": "click", "plugin": "counter", "id": "Count"})
     wait(lambda: data()["clicks"] == 1 and data()["states"] >= hidden_at + 3)
@@ -422,8 +426,7 @@ def test_a_hidden_plugin_still_gets_states_and_clicks(tmp_path, running):
     assert [s["text"] for s in counter["shapes"]] == ["counter on the game"]
     assert not any(t.startswith("states ") or t in ("Count", "counter on the game") for t in texts(view)) and row(view).detail == "on, hidden"
     assert len(handles(view)) == 1  # the dock's mark: a hidden plugin has no card
-    host.send({"type": "setting", "owner": "counter", "name": "shown", "value": True})
-    wait(lambda: entry(host, "counter")["shown"] is True)
+    chosen["shown"]["counter"] = True
     view = host.view()
     shown = texts(view)
     assert "Count" in shown and "counter on the game" in shown and len(handles(view)) == 2
@@ -443,7 +446,7 @@ def core_names():
 
 def test_the_view_declares_the_core_s_settings_and_each_plugin_s(tmp_path):
     """Criteria 7 to 9."""
-    for local, core in ((True, core_names()), (False, ["text_size", "font_set"])):
+    for local, core in ((True, core_names()), (False, ["font_set"])):
         view = make(tmp_path / str(local), "settings", local=local).view()
         assert list(view["declarations"]) == ["core", *(p["name"] for p in view["plugins"])]
         assert [d["name"] for d in view["declarations"]["core"]] == core
@@ -453,14 +456,17 @@ def test_the_view_declares_the_core_s_settings_and_each_plugin_s(tmp_path):
                 assert list(declaration) == SEVEN + more, (owner, declaration["name"])
         by_name = {d["name"]: d for d in view["declarations"]["core"]}
         assert by_name["font_set"]["choices"] == ["auto", "crossover", "windows"] == list(CHOICES)
-        assert by_name["text_size"]["type"] == "number" and (by_name["text_size"]["minimum"], by_name["text_size"]["maximum"]) == (0.6, 2.5)
         if local:
-            assert {k: by_name["capture_delay"][k] for k in ("minimum", "maximum", "restart")} == {"minimum": 0, "maximum": 30, "restart": False}
+            assert {k: by_name["screenshots_kept"][k] for k in ("minimum", "maximum", "restart")} == {"minimum": 1, "maximum": 100000, "restart": False}
+        # Criterion 9 of the overlay's own settings: none of the overlay's is offered, and none that hides drawings of a plugin that comes with LeafPeek.
+        offered = {owner: {d["name"] for d in listed} for owner, listed in view["declarations"].items()}
+        assert not any({"text_size", "capture_delay", "shown"} & names for names in offered.values())
+        assert not any(name.startswith("show_") for owner in BUNDLED for name in offered[owner])
         json.dumps(view, allow_nan=False)
-    assert len(core_names()) == 10
+    assert len(core_names()) == 8
 
 
-def test_a_plugin_s_declarations_begin_with_started_and_shown_and_follow_the_host(tmp_path):
+def test_a_plugin_s_declarations_begin_with_started_and_follow_the_host(tmp_path):
     """Criterion 10: a `local` setting is listed only where `send` takes it."""
     folder = tmp_path / "more/nearby"
     folder.mkdir(parents=True)
@@ -469,9 +475,9 @@ def test_a_plugin_s_declarations_begin_with_started_and_shown_and_follow_the_hos
                                         "  rows: {type: integer, default: 3, description: Rows.}\n", encoding="utf-8")
     for local in (True, False):
         listed = make(tmp_path / str(local), "settings", local=local).view()["declarations"]
-        assert [d["name"] for d in listed["settings"]] == ["started", "shown", *SETTINGS]
-        assert [d["type"] for d in listed["settings"][:2]] == ["boolean", "boolean"]
-    for local, names in ((True, ["started", "shown", "here", "rows"]), (False, ["started", "shown", "rows"])):
+        assert [d["name"] for d in listed["settings"]] == ["started", *SETTINGS]
+        assert listed["settings"][0]["type"] == "boolean"
+    for local, names in ((True, ["started", "here", "rows"]), (False, ["started", "rows"])):
         host = leafpeek.Host(PushInput(), tmp_path / f"player-{local}", [tmp_path / "more"], local=local)
         assert [d["name"] for d in host.view()["declarations"]["nearby"]] == names
 
@@ -479,7 +485,7 @@ def test_a_plugin_s_declarations_begin_with_started_and_shown_and_follow_the_hos
 def test_each_plugin_s_values_are_in_the_view(tmp_path, running):
     """Criterion 11."""
     host = make(tmp_path, "settings")
-    assert entry(host, "settings")["settings"] == {"started": True, "shown": True, **SETTINGS} == on_disk(tmp_path, "settings")
+    assert entry(host, "settings")["settings"] == {"started": True, **SETTINGS} == on_disk(tmp_path, "settings")
     for name in BUNDLED:
         assert entry(host, name)["settings"] == on_disk(tmp_path, name)
     running(host)
@@ -496,15 +502,15 @@ def test_the_view_names_the_values_the_host_holds_but_could_not_write(tmp_path, 
     from system_help import unwritable
 
     folder = tmp_path / "read-only"
-    host = running(make(tmp_path, "settings", settings_folder=folder))
+    host = running(make(tmp_path, "settings", settings_folder=folder, local=True))
     assert host.view()["unsaved"] == {}
     with unwritable(folder), unwritable(folder / "plugins"):  # skipped for root, who may write anyway
-        host.send({"type": "setting", "owner": "core", "name": "text_size", "value": 1.5})
+        host.send({"type": "setting", "owner": "core", "name": "screenshots_kept", "value": 15})
         host.send({"type": "setting", "owner": "settings", "name": "rows_shown", "value": 12})
         until(lambda: entry(host, "settings")["settings"]["rows_shown"] == 12)
-        assert host.view()["settings"]["text_size"] == 1.5
-        assert host.view()["unsaved"] == {"core": ["text_size"], "settings": ["rows_shown"]}
-    host.send({"type": "setting", "owner": "core", "name": "font_set", "value": "windows"})  # writes the whole file, text_size too
+        assert host.view()["settings"]["screenshots_kept"] == 15
+        assert host.view()["unsaved"] == {"core": ["screenshots_kept"], "settings": ["rows_shown"]}
+    host.send({"type": "setting", "owner": "core", "name": "font_set", "value": "windows"})  # writes the whole file, screenshots_kept too
     until(lambda: host.view()["settings"]["font_set"] == "windows")
     assert host.view()["unsaved"] == {"settings": ["rows_shown"]}
-    assert yaml.safe_load((folder / "core.yaml").read_text(encoding="utf-8"))["text_size"] == 1.5
+    assert yaml.safe_load((folder / "core.yaml").read_text(encoding="utf-8"))["screenshots_kept"] == 15

@@ -132,10 +132,10 @@ def post(port, body: bytes):
 
 def test_a_refused_message_is_answered_with_the_host_s_reason(page):
     host, port = page
-    message = {"type": "setting", "owner": "core", "name": "capture_delay", "value": 99}
+    message = {"type": "setting", "owner": "core", "name": "screenshots_kept", "value": 0}
     with pytest.raises(ValueError) as refused:
         host.send(message)
-    assert str(refused.value) == "core's capture_delay must be a whole number from 0 to 30, not 99"
+    assert str(refused.value) == "core's screenshots_kept must be a whole number from 1 to 100000, not 0"
     assert post(port, json.dumps(message).encode()) == (400, "text/plain; charset=utf-8", str(refused.value).encode())
 
 
@@ -383,13 +383,11 @@ def test_the_web_tests_copy_of_the_kill_counter_s_panel_is_what_it_draws(served)
     assert json.loads((WEB_TESTS / "kill-counter.json").read_text(encoding="utf-8")) == json.loads(json.dumps(panel))
 
 
-def test_run_and_show_on_game_reach_the_plugin_s_file(served):
-    """Criterion 13, the Python half: what the page's two switches send."""
+def test_run_reaches_the_plugin_s_file(served):
+    """Criterion 13, the Python half: what the page's switch sends."""
     host, port = served
-    for message in ({"type": "turn", "plugin": "settings", "on": False},
-                    {"type": "setting", "owner": "settings", "name": "shown", "value": False}):
-        assert post(port, json.dumps(message).encode())[0] == 204
-    _until(lambda: _file(host, "settings").get("started") is False and _file(host, "settings").get("shown") is False)
+    assert post(port, json.dumps({"type": "turn", "plugin": "settings", "on": False}).encode())[0] == 204
+    _until(lambda: _file(host, "settings").get("started") is False)
     assert host.settings_file("settings") == host.settings_folder / "plugins" / "settings.yaml"
 
 
@@ -402,8 +400,8 @@ def test_each_kind_of_setting_the_form_sends_reaches_its_file(served):
         message = {"type": "setting", "owner": owner, "name": name, "value": value}
         assert post(port, json.dumps(message).encode())[0] == 204
     _until(lambda: all(_file(host, owner).get(name) == value for owner, name, value in sent))
-    refused = post(port, json.dumps({"type": "setting", "owner": "core", "name": "capture_delay", "value": 99}).encode())
-    assert refused[0] == 400 and refused[2] == b"core's capture_delay must be a whole number from 0 to 30, not 99"
+    refused = post(port, json.dumps({"type": "setting", "owner": "core", "name": "screenshots_kept", "value": 0}).encode())
+    assert refused[0] == 400 and refused[2] == b"core's screenshots_kept must be a whole number from 1 to 100000, not 0"
 
 
 def test_what_the_server_gives_in_each_connection_state(tmp_path, monkeypatch):

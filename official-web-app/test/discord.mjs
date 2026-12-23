@@ -5,7 +5,7 @@ const realFetch = globalThis.fetch;
 
 globalThis.fetch = async (input, init) => {
   const address = String(input?.url ?? input);
-  if (address.startsWith("http://localhost:")) return realFetch(input, init); // the container's health check asks both programs
+  if (address.startsWith("http://localhost:")) return realFetch(input, init); // the container's health check asks the server itself
   if (!address.startsWith("https://discord.com/")) {
     process.stdout.write("a test's server asked an outside address\n");
     throw new TypeError("no outside address in a test");

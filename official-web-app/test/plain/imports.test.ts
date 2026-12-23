@@ -43,10 +43,6 @@ it("imports the sign-in library in one file only", () => {
   expect(importers("better-auth").filter((path) => path !== "shared/sign-in.ts")).toEqual([]);
 });
 
-it("keeps Next.js out of the session program", () => {
-  expect(importers("next").filter((path) => path.startsWith("session/"))).toEqual([]);
-});
-
 /** What would make a change of page ask the server, or load a part of the script later, when the server may be away or have another version. */
 const ASKS = ["next/link", "next/navigation", "next/dynamic"];
 const loadsLater = (text: string) => /\bimport\s*\(/.test(text) || ASKS.some((name) => imports(text, name));

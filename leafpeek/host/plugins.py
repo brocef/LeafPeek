@@ -25,9 +25,10 @@ from leafpeek.host import logs
 from leafpeek.host.hide import Hide
 from leafpeek.host.logs import LogFile
 from leafpeek.host.logs import sizes as logs_of  # `logs` is also the name of Plugins' folder of logs
-from leafpeek.host.settings import ADDED, excerpt
+from leafpeek.host.settings import ADDED, Group, excerpt
+from leafpeek.host.settings import groups as groups_declared
 from leafpeek.engine.subscriptions import RENAMED, Subscription
-from leafpeek.host.ui_parts import FARTHEST, LONGEST_BUTTON, LONGEST_ID, LONGEST_TEXT, Count, Wrong, check_panel, check_shape, items_in, with_texts  # noqa: F401  (named here too)
+from leafpeek.host.ui_parts import FARTHEST, LONGEST_BUTTON, LONGEST_ID, LONGEST_TEXT, Count, Wrong, check_grouped, check_panel, check_shape, items_in, with_texts  # noqa: F401  (named here too)
 from leafpeek.plugin import Area
 
 log = logging.getLogger("leafpeek")
@@ -81,6 +82,8 @@ class Manifest:
     # in leafpeek/devtools/ (design section 12.5); `read` never does, so no plugin.yaml can claim it.
     collects: bool = field(default=False, compare=False)
     short_title: str | None = None  # the dock's chip for it, at most SHORT_TITLE letters; else its title, cut to fit
+    groups: tuple[Group, ...] = ()  # of its drawings, which a display can hide
+    group_problems: tuple[str, ...] = field(default=(), compare=False)  # why groups were left out, for the host to report
 
     @classmethod
     def read(cls, folder: Path) -> Manifest:
@@ -110,8 +113,9 @@ class Manifest:
         if short is not None and not (isinstance(short, str) and len(short) <= SHORT_TITLE):  # ignored: not worth the plugin
             log.warning("the plugin %s's short_title is left out: it must be text of at most %d letters", folder.name, SHORT_TITLE)
             short = None
+        groups, problems = groups_declared(entries.get("groups"), folder.name)
         return cls(folder.name, str(title), command, folder, tuple(map(str, events)), on,
-                   dict(block) if isinstance(block, Mapping) else block, short_title=short)
+                   dict(block) if isinstance(block, Mapping) else block, short_title=short, groups=groups, group_problems=problems)
 
 
 def _words(value: Any) -> bool:
@@ -169,8 +173,8 @@ class Drawing:
     items: frozenset[int] = frozenset()  # the IDs its tables name, gathered once here, so that no view has to look through it
 
     @classmethod
-    def of(cls, message: Mapping[str, Any]) -> Drawing:
-        """Raises `Wrong` for anything that could not be drawn. Its text names the place by position and LeafPeek's own field names,
+    def of(cls, message: Mapping[str, Any], groups: Iterable[Group] = ()) -> Drawing:
+        """`groups` are those the plugin declares. Raises `Wrong` for anything that could not be drawn. Its text names the place by position and LeafPeek's own field names,
         never a value or an unknown key, which may be text read from the game, such as another player's name (docs/plugins.md,
         what a log may keep)."""
         if not isinstance(message, Mapping):
@@ -178,10 +182,11 @@ class Drawing:
         for field_name in ("shapes", "panel"):
             if not isinstance(message.get(field_name), list):
                 raise Wrong(f"the drawing's {field_name} is not a list")
-        count = Count()
+        count, names = Count(), frozenset(group.name for group in groups)
         try:
-            shapes = tuple(check_shape(entry, (f"shape {number}",), count) for number, entry in enumerate(message["shapes"], 1))
-            panel, web_panel = tuple(check_panel(message["panel"], count)), None
+            shapes = tuple(check_grouped(entry, place := (f"shape {number}",), count, names, lambda one, place=place: check_shape(one, place, count))
+                           for number, entry in enumerate(message["shapes"], 1))
+            panel, web_panel = tuple(check_panel(message["panel"], count, groups=names)), None
             if message.get("web_panel") is not None:  # counted with the panel: one drawing's limits hold both
                 web_panel = tuple(check_panel(message["web_panel"], count, "web panel"))
         except RecursionError:  # nested deeper than Python's own limit, far past what a part may be
@@ -258,7 +263,7 @@ class _Process:
         self._writing_since: float | None = None
         self._waiting: deque[bytes] = deque()
         self._state: bytes | None = None
-        self._name, self._title = manifest.name, manifest.title
+        self._name, self._title, self._groups = manifest.name, manifest.title, manifest.groups
         self._log = log_file
         self.output_ended = threading.Event()  # its standard error has closed: everything it wrote is in its log
         self._quiet = False  # silenced: nothing more it writes reaches its log
@@ -276,6 +281,7 @@ class _Process:
         self._changed = threading.Condition()
         self._ending = False
         self._hide: Hide | None = None
+        self._groups: tuple[Group, ...] = ()
         self.drawing = Drawing()
         self.refused = ""  # why its last drawing was refused, until one is accepted (shown as its problem when it has no other)
         self._box: dict[str, Any] | None = None  # the newest `draw` not checked yet
@@ -455,7 +461,7 @@ class _Process:
             self._checking = True
         start, drawing, why = time.perf_counter(), None, ""
         try:
-            drawing = Drawing.of(message)
+            drawing = Drawing.of(message, self._groups)
             if (hide := self._hide) is not None:  # an error that the plugin library shows there can name a file
                 cleaned = lambda parts: with_texts(parts, lambda text: hide(text, theirs=True))  # noqa: E731
                 drawing = replace(drawing, panel=cleaned(drawing.panel), web_panel=cleaned(drawing.web_panel))
@@ -693,7 +699,7 @@ class Running:
             process.aside(end, None, daemon=False)
 
     def own_settings(self) -> dict[str, Any]:
-        """Its declared settings, without the two the core adds."""
+        """Its declared settings, without the one the core adds."""
         return {name: value for name, value in self._settings().items() if name not in ADDED}
 
     def configure(self) -> None:

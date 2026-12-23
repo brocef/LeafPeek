@@ -1,34 +1,27 @@
-// An open page while the site cannot be reached: every page opens, nothing is asked, and it connects again by itself. Next.js, the session
-// program and the way to Postgres are stopped, and started again.
+// An open page while the site cannot be reached: every page opens, nothing is asked but the news, and all is well by itself once the site is
+// back. Next.js and the way to Postgres are stopped, and started again.
 import type { Page } from "@playwright/test";
 import { expect, it } from "vitest";
 import { serverDatabase } from "../database.ts";
 import { Server } from "../server.ts";
-import { startSession } from "../session.ts";
 import { Silent } from "../silent.ts";
-import { connected, startChromium } from "./chromium.ts";
+import { fiveMinutes, hearsNews, startChromium } from "./chromium.ts";
 import { Front, NAMES } from "./front.ts";
 
 const HOME = "https://play.example/";
-const SOCKET = "wss://play.example/ws";
-/** Names of pages and plugins, which no request and no message may hold. */
+/** Names of pages and plugins, which no request may hold. */
 const SECRET = /settings|plugin|profile|overview|made_up_name|#\//i;
 
-it("every page opens for the first time, by click, Back and Forward, and the page connects again without a reload", async () => {
+it("every page opens for the first time, by click, Back and Forward, and the page needs no reload when the site is back", async () => {
   await using database = await serverDatabase();
   await using silent = await Silent.before(database.address);
   await using server = await Server.start(silent.address);
-  let session = await startSession(silent.address);
-  await using front = new Front({ next: Number(new URL(server.address).port), session: session.port }, server.discord);
+  await using front = new Front(Number(new URL(server.address).port), server.discord);
   const browser = await startChromium(NAMES, await front.open(), front.key);
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(10_000);
-    const messages: string[] = [];
-    page.on("websocket", (socket) => {
-      const note = ({ payload }: { payload: string | Buffer }) => messages.push(String(payload));
-      socket.on("framereceived", note).on("framesent", note);
-    });
+    await page.clock.install();
     const name = server.discord.player.global_name;
     const nav = page.getByRole("navigation");
     const press = (text: string) => () => nav.getByRole("link", { name: text, exact: true }).click();
@@ -42,12 +35,13 @@ it("every page opens for the first time, by click, Back and Forward, and the pag
     await shows("Overview");
     await press("Overview")();
     await expect.poll(at).toBe("#/");
-    await connected(page, SOCKET, () => page.reload()); // so the entry before this one was made by another load of the page
+    await hearsNews(page, () => page.reload()); // so the entry before this one was made by another load of the page
     await shows("Overview");
     await page.evaluate(() => { document.documentElement.dataset.same = "yes"; }); // gone when the browser loads a page anew
 
-    await Promise.all([server.next.stop(), session.program.stop(), silent.stop()]);
+    await Promise.all([server.next.stop(), silent.stop()]);
     front.asked.length = 0;
+    await fiveMinutes(page);
 
     const steps: [string, string, () => Promise<unknown>][] = [
       ["#/settings", "Settings", press("Settings")],
@@ -78,19 +72,18 @@ it("every page opens for the first time, by click, Back and Forward, and the pag
     await page.evaluate(() => { for (let press = 0; press < 5; press += 1) history.forward(); });
     await isAt("#/plugin/made_up_name", "Plugins");
     await expect.poll(() => front.asked.length).toBeGreaterThan(0); // it tries again all the while
-    expect([...new Set(front.asked.map(({ what }) => what))]).toEqual(["POST /session/renew"]);
+    const asked = () => [...new Set(front.asked.map(({ what }) => what))];
+    expect(asked()).toEqual(["POST /news"]);
 
     await silent.start();
     await using back = await Server.start(silent.address);
-    session = await startSession(silent.address);
-    await connected(page, SOCKET, async () => { Object.assign(front.ports, { next: Number(new URL(back.address).port), session: session.port }); }, 35_000);
+    front.port = Number(new URL(back.address).port);
+    await hearsNews(page, () => page.clock.fastForward("01:00")); // the longest wait between two tries
     expect(await page.evaluate(() => document.documentElement.dataset.same)).toBe("yes");
     await isAt("#/plugin/made_up_name", "Plugins");
-    expect([...new Set(front.asked.map(({ what }) => what))]).toEqual(["POST /session/renew", "GET /ws"]);
+    expect(asked()).toEqual(["POST /news"]);
     expect(front.asked.filter(({ whole }) => SECRET.test(whole))).toEqual([]);
-    expect(messages.filter((message) => SECRET.test(message))).toEqual([]);
   } finally {
     await browser.close();
-    await session.program.stop();
   }
 }, 90_000);

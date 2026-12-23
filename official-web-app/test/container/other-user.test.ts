@@ -1,17 +1,14 @@
 // Another user in the server's container, as the plugins of players will be later, gets at nothing of the app (the spec's criterion 32).
 import { afterAll, beforeAll, expect, it } from "vitest";
-import type { Page } from "../session.ts";
 import type { Visitor } from "../visitor.ts";
 import { App, docker, ORIGIN } from "./app.ts";
 
 let app: App;
 let visitor: Visitor;
-let page: Page;
 beforeAll(async () => {
   app = await App.open();
   await app.up();
   visitor = await app.signedIn();
-  page = await app.ask(visitor) as Page;
 });
 afterAll(() => app?.[Symbol.asyncDispose]());
 
@@ -41,9 +38,9 @@ it("cannot read the settings of any of the server's processes", async () => {
   const found = await as("nobody", READ);
   expect(found.own).toEqual([]);
   expect(found.read).toEqual([]);
-  for (const program of ["container/start.ts", "next", "session/main.ts"]) expect(found.refused.join("\n")).toMatch(new RegExp(`^EACCES .*${program}`, "m"));
+  for (const program of ["container/start.ts", "next"]) expect(found.refused.join("\n")).toMatch(new RegExp(`^EACCES .*${program}`, "m"));
   // The app's own user can, so the attempt itself is a good one.
-  expect((await as("leafpeek-app", READ)).read.length).toBeGreaterThanOrEqual(3);
+  expect((await as("leafpeek-app", READ)).read.length).toBeGreaterThanOrEqual(2);
 });
 
 it("cannot use Postgres without the password", async () => {
@@ -66,20 +63,17 @@ it("cannot use Postgres without the password", async () => {
   expect(found).toEqual({ first: "R10", guess: "28P01" });
 });
 
-it("ends no session by any request to the two programs", async () => {
+it("ends no session by any request to the server", async () => {
   const statuses = await as("nobody", `
     const found = {};
-    for (const port of [3000, 3001]) {
-      for (const path of ["/", "/sign-out", "/sign-out/everywhere", "/session/renew", "/ws", "/health", "/stop", "/look"]) {
-        for (const method of ["GET", "POST", "DELETE"]) {
-          const { status } = await fetch("http://127.0.0.1:" + port + path, { method, headers: { origin: "${ORIGIN}" }, redirect: "manual" });
-          found[method + " " + port + path] = status;
-        }
+    for (const path of ["/", "/sign-out", "/sign-out/everywhere", "/session/renew", "/news", "/health"]) {
+      for (const method of ["GET", "POST", "DELETE"]) {
+        const { status } = await fetch("http://127.0.0.1:3000" + path, { method, headers: { origin: "${ORIGIN}" }, redirect: "manual" });
+        found[method + " " + path] = status;
       }
     }
     console.log(JSON.stringify(found));`);
-  expect(statuses).toMatchObject({ "GET 3000/health": 200, "GET 3001/health": 200, "POST 3000/session/renew": 401 }); // so it did reach them
+  expect(statuses).toMatchObject({ "GET /health": 200, "POST /session/renew": 401, "POST /news": 401 }); // so it did reach them
   expect(await app.sql("select count(*) from sign_in_sessions")).toBe("1");
   expect(await app.knows(visitor)).toBe(true);
-  await page.isOpen();
 });

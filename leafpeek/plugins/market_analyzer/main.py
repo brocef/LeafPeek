@@ -20,6 +20,10 @@ covers a row, the row keeps its last label as long as the list has surely not mo
 rule the Debugger shares). Work item:
 2026-12-08-market-analyzer-overlay-beside-each-row-of-another-player-s-shop-how-far-its-price-is-from-the-market-s.
 
+What stands beside a row belongs to four groups that a player can hide on a display (`GROUPS`). The plugin is not told which are shown. As the labels
+share their room, it works out what stands there in each of the 16 combinations, and sends each label with those it belongs to (`by_choice`). Work item:
+2026-12-23-the-overlay-keeps-its-own-settings.
+
 After the percent stand the row's recorded value and a market value, for one item (`prices.value_words`), with "market -" where none is
 known. They keep clear of an open description and of the verdict. The page gets the same figures for the shop open now (`_page_shop`), the
 player's own too. Work item:
@@ -59,6 +63,8 @@ import math
 import sqlite3
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from functools import lru_cache
+from itertools import product
 from typing import Any
 
 from leafpeek import look
@@ -66,7 +72,7 @@ from leafpeek.builtin import descriptions, player_shop
 from leafpeek.builtin.descriptions import hovered_points
 from leafpeek.helpers import ShopSlots, covered
 from leafpeek.helpers.shop_slots import slot_of
-from leafpeek.plugin import Area, Part, Plugin, Row, State, Text
+from leafpeek.plugin import Area, Part, Plugin, Row, State, Text, When
 from leafpeek.plugins.market_analyzer import checks, groups, hovers, later, prices, verdict
 from leafpeek.plugins.market_analyzer.page import KEPT, Page
 from leafpeek.plugins.market_analyzer.store import Store, asked
@@ -78,8 +84,9 @@ GREEN = "#40ff80"
 OWN = "#60c0ff"  # the player's own shop, here and on the page
 GREY = "#c0c0c0"  # a shop whose seller is not known
 RED = "#ff5050"  # as the host shows a plugin's problems
-DEFAULTS = {"show_deals": True, "show_values": True, "show_own_prices": True, "show_checks": True, "good_deal_percent": -10, "bad_deal_percent": 10,
-            "lookback_days": 7}  # as plugin.yaml declares them
+DEFAULTS = {"good_deal_percent": -10, "bad_deal_percent": 10, "lookback_days": 7}  # as plugin.yaml declares them
+GROUPS = ("deals", "values", "own_prices", "checks")  # of what stands beside the rows, as plugin.yaml declares them
+CHOICES = tuple(product((True, False), repeat=len(GROUPS)))  # which of them a display shows, in every combination
 GOOD_FULL, BAD_FULL = "#008a00", "#d00000"  # 4.5:1 and 5.7:1 against white
 WHITE = "#ffffff"  # the labels' backing: the shop window's chat box is this white
 OWN_TEXT, OWN_BACKING = look.colour("canopy").hex, look.colour("lantern").hex  # the last own price: the look's dark text on its colour for the player's own
@@ -225,6 +232,34 @@ def _same(a: ShopRow, b: ShopRow) -> bool:
 
 def _shop_visits(count: int) -> str:
     return f"{count} shop visit{'' if count == 1 else 's'}"
+
+
+@lru_cache(maxsize=1024)
+def conditions(shown_in: frozenset[tuple[bool, ...]], among: tuple[tuple[bool, ...], ...] = CHOICES) -> tuple[Mapping[str, bool], ...]:
+    """What a `When` says to hold in exactly these choices of `among`: few conditions, of which never two hold at once. An empty one always holds."""
+    if not shown_in:
+        return ()
+    if len(shown_in) == len(among):
+        return ({},)
+    best: tuple[Mapping[str, bool], ...] | None = None
+    for place, group in enumerate(GROUPS):
+        parts = [(on, tuple(choice for choice in among if choice[place] is on)) for on in (True, False)]
+        if all(part for _, part in parts):  # not decided yet
+            found = tuple({group: on, **more} for on, part in parts for more in conditions(shown_in & frozenset(part), part))
+            if best is None or len(found) < len(best):
+                best = found
+    return best or ()
+
+
+def by_choice(drawn_by: Mapping[tuple[bool, ...], Sequence[Row | Text]]) -> Iterator[Row | Text | When]:
+    """What is drawn in each of `CHOICES`, as one drawing: each thing once for every condition it needs, or alone where it is always drawn."""
+    found: dict[str, tuple[Row | Text, set[tuple[bool, ...]]]] = {}
+    for choice, drawn in drawn_by.items():
+        for one in drawn:
+            found.setdefault(repr(one) if isinstance(one, Text) else repr(one.message()), (one, set()))[1].add(choice)
+    for one, shown_in in sorted(found.values(), key=lambda entry: (entry[0].y, entry[0].x) if isinstance(entry[0], Text) else (0, 0)):  # as they are read
+        for condition in conditions(frozenset(shown_in)):
+            yield When([one], **condition) if condition else one
 
 
 class Analyzer:
@@ -404,8 +439,8 @@ class Analyzer:
         problems = self.problems(wrong) + ([self._unread_stats] if self._unread_stats else [])
         return self.page.parts(problems, good, bad, self._page, self._verdict_words)
 
-    def rows(self, state: State, settings: Mapping[str, Any]) -> Iterator[Row | Text]:
-        """The panel's rows and the labels beside a shop's rows. `settings` are the plugin's (`plugin.settings`); a
+    def rows(self, state: State, settings: Mapping[str, Any]) -> Iterator[Row | Text | When]:
+        """The panel's rows and the labels beside a shop's rows, those that a display can hide in their groups. `settings` are the plugin's (`plugin.settings`); a
         name missing from them takes its default. What is wrong is said last and stands first: the database can refuse any read of the drawing."""
         if self.store is None:
             return
@@ -427,7 +462,7 @@ class Analyzer:
             yield Row(problem, colour=RED)
         yield from shown
 
-    def _shop(self, state: State, given: Mapping[str, Any], good: int, bad: int) -> Iterator[Row | Text]:
+    def _shop(self, state: State, given: Mapping[str, Any], good: int, bad: int) -> Iterator[Row | Text | When]:
         """What the panel says of the open shop, and the labels beside its rows."""
         self.slots.follow(state)
         shop = state.values.get("player_shop")
@@ -465,55 +500,69 @@ class Analyzer:
         held = [None if row is None else self._held(row, spot) for (row, _), spot in zip(judged, spots)]  # once, so that all that is said of a row is of one check
         if state.picture_time is not None:  # None: no picture of the game arrives, and the values are the last one's
             self._page = self._page_shop(seller, shop.value.get("title"), mine, [(row, check, spot) for (row, _), check, spot in zip(judged, held, spots)], days)
-        deals, values, own_prices = given["show_deals"], given["show_values"], given["show_own_prices"] and not mine
-        marks = given["show_checks"]
+        plain = Row("Your shop", colour=OWN) if mine else Row(f"{seller}'s shop", colour=GREEN)
         found = state.values.get("descriptions")
         if mine and not (found is not None and found.visible and found.value) and list(shop.value.get("covered") or ()).count(True) >= DIALOG_COVERS:
-            deals = values = marks = False  # the game's dialog lies where the labels stand
-        if not deals and not values and not own_prices and not marks:
-            yield Row("Your shop", colour=OWN) if mine else Row(f"{seller}'s shop", colour=GREEN)
+            yield plain  # the game's dialog lies where the labels stand
             return
         # The verdict uses a remembered row only when every field of the key was read in both pictures and is unchanged: the
         # rows alone can keep a wrong row when the scroll bar is unread (`covered`, "the weak case"), and a wrong row here names
         # a wrong asking price. It is worked out first, since the values keep clear of its lines, and drawn last.
         strict = memory is not None and None not in key and tuple(memory.key) == key
         rows = [row for row, _, _, _ in merged] if strict else [row for row, _ in picture]
-        told = list(self._verdict(state, area, seller, rows, hover, days, good, bad)) if deals and not mine else []
+        told = list(self._verdict(state, area, seller, rows, hover, days, good, bad)) if not mine else []  # belongs to the deals
         cost = [(t.x, t.y, t.x + wide(t.text) * t.size, t.y + TALL * t.size) for t in told if isinstance(t, Text)]
-        boxes = _boxes(state, area, judged) + cost
-        if marks and (hint := self._hint()) is not None:
-            yield Row(hint, colour=GREY)
-        counts, unread = [0, 0], False
+        boxes = _boxes(state, area, judged)
+        if (hint := self._hint()) is not None:
+            yield When([Row(hint, colour=GREY)], checks=True)
+        counts, unread = {choice: [0, 0] for choice in CHOICES}, False
         for number, (row, place) in enumerate(judged):
             if row is None or not place:
                 continue
             group = None if held[number] is None else groups.group_of(row.name, held[number])
             known, few = found = asked(self._prices, row, group, seller, days, mine, refused=UNREAD)
             unread = unread or found is UNREAD
-            average = asked(self._average, group, seller, days, mine, refused=None) if values else None
+            average = asked(self._average, group, seller, days, mine, refused=None)
             second = average is not None and not (mine and None not in known)  # in the own shop both values of its own group come before it
-            judge = deals and not row.sold
-            p = prices.percent(row.each, known.sold.price) if judge and known.sold is not None else None
+            percent = prices.percent(row.each, known.sold.price) if not row.sold and known.sold is not None else None
             now = None if group is None else self.clock()
-            words = prices.value_words(row.each, known, row.per_bundle > 1, mine and not second, row.sold, few, now, found is not UNREAD) if values else prices.Words()
-            last = asked(self._own_words, row, refused=()) if own_prices and not row.sold else ()
-            mark = self._mark(row, spots[number]) if marks else None
-            names = (groups.named(group), groups.short(group)) if marks and group is not None and known.sold is None else ()
-            given_words = place, p, words, last, good, bad, area, state, boxes, mine, row.sold, mark, names, prices.average_words(average, now) if second else ()
-            shown, drawn = self._beside_row(*given_words, cost=cost)
-            if judge and p is None and found is not UNREAD and not mark and not names:  # a mark or a name says more than the sign for too few sales
-                _, signed = self._beside_row(*given_words, cost=cost, unknown=True)
-                drawn = signed if [d.text for d in signed[1:]] == [d.text for d in drawn] else drawn  # else the sign cost another label its place or a word
-            yield from drawn
-            if shown or (cost and p is not None and self._beside_row(*given_words)[0]):  # a deal counts too where its percent gave way to the verdict's lines
-                counts[0] += p < 0 and p <= good
-                counts[1] += p > 0 and p >= bad
-        if mine or not deals or unread:  # with a price that could not be read, nobody knows how many deals there are
-            yield Row("Your shop", colour=OWN) if mine else Row(f"{seller}'s shop", colour=GREEN)
-            yield from told
-            return
-        yield Row(f"{seller}'s shop: {_deals(counts[0], 'good')}, {_deals(counts[1], 'bad')} on screen", colour=GREEN)
-        yield from told
+            words = prices.value_words(row.each, known, row.per_bundle > 1, mine and not second, row.sold, few, now, found is not UNREAD)
+            last = asked(self._own_words, row, refused=()) if not mine and not row.sold else ()
+            mark = self._mark(row, spots[number])
+            names = (groups.named(group), groups.short(group)) if group is not None and known.sold is None else ()
+            clean = prices.average_words(average, now) if second else ()
+
+            def beside(deals: bool, values: bool, own_prices: bool, marks: bool) -> tuple[bool, list[Text]]:
+                """Whether the row counts as a deal, if its percent says so, and its labels, while these groups are shown."""
+                p, lines, said, named = percent if deals else None, cost if deals else [], mark if marks else None, names if marks else ()
+                given_words = (place, p, words if values else prices.Words(), last if own_prices else (), good, bad, area, state, boxes + lines, mine, row.sold,
+                               said, named, clean if values else ())
+                shown, drawn = self._beside_row(*given_words, cost=lines)
+                if deals and not row.sold and p is None and found is not UNREAD and not said and not named:  # a mark or a name says more than the sign for too few sales
+                    _, signed = self._beside_row(*given_words, cost=lines, unknown=True)
+                    drawn = signed if [d.text for d in signed[1:]] == [d.text for d in drawn] else drawn  # else the sign cost another label its place or a word
+                # a deal counts too where its percent gave way to the verdict's lines
+                return shown or bool(lines and p is not None and self._beside_row(*given_words)[0]), drawn
+
+            made: dict[tuple, tuple[bool, list[Text]]] = {}  # by the groups that can make a difference to this row: most rows have no mark and no own price
+            drawn_by = {}
+            for choice in CHOICES:
+                deals, values, own_prices, marks = choice
+                key = deals and bool(cost or not row.sold), values, own_prices and bool(last), marks and bool(mark or names)
+                if key not in made:
+                    made[key] = beside(*key)
+                counted, drawn_by[choice] = made[key]
+                if counted:
+                    counts[choice][0] += percent < 0 and percent <= good
+                    counts[choice][1] += percent > 0 and percent >= bad
+            yield from by_choice(drawn_by)
+        if mine or unread:  # with a price that could not be read, nobody knows how many deals there are
+            yield plain
+        else:
+            yield from by_choice({choice: [Row(f"{seller}'s shop: {_deals(good_ones, 'good')}, {_deals(bad_ones, 'bad')} on screen", colour=GREEN) if choice[0] else plain]
+                                  for choice, (good_ones, bad_ones) in counts.items()})
+        if told:
+            yield When(told, deals=True)
 
     def _check(self, state: State, area: Area, value: Mapping[str, Any]) -> None:
         """Takes in the shop and the description of a new picture, once, for the checks of the open visit. They are made and

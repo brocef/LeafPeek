@@ -1,22 +1,19 @@
-// The pages in a real browser, at an https address, with both programs as in production (the spec's criterion 3).
+// The pages in a real browser, at an https address, with Next.js as in production (the spec's criterion 3).
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { serverDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
-import { startSession, type Session } from "../session.ts";
 import { Visitor } from "../visitor.ts";
-import { connected, startChromium } from "./chromium.ts";
+import { fiveMinutes, hearsNews, startChromium } from "./chromium.ts";
 import { Front, NAMES, NEIGHBOUR } from "./front.ts";
 
 const HOME = "https://play.example/";
 const SIGN_IN = "https://play.example/sign-in";
-const SOCKET = "wss://play.example/ws";
 const SESSION = "__Host-leafpeek.session_token";
 
 let database: Database;
 let server: Server;
-let session: Session;
 let front: Front;
 let browser: Browser;
 let context: BrowserContext;
@@ -24,14 +21,12 @@ let context: BrowserContext;
 beforeAll(async () => {
   database = await serverDatabase();
   server = await Server.start(database.address);
-  session = await startSession(database.address);
-  front = new Front({ next: Number(new URL(server.address).port), session: session.port }, server.discord);
+  front = new Front(Number(new URL(server.address).port), server.discord);
   browser = await startChromium(NAMES, await front.open(), front.key);
 });
 afterAll(async () => {
   await browser?.close();
   await front?.[Symbol.asyncDispose]();
-  await session?.program.stop();
   await server?.[Symbol.asyncDispose]();
   await database?.[Symbol.asyncDispose]();
 });
@@ -39,7 +34,8 @@ beforeEach(async () => {
   server.discord.player = newPlayer();
   front.neighbour = { html: "", cookies: [] };
   context = await browser.newContext();
-  context.setDefaultTimeout(10_000);
+  context.setDefaultTimeout(10_000); // much less than the 5 minutes after which a page asks by itself
+  await context.clock.install(); // so that a test can let them pass
 });
 afterEach(() => context.close());
 
@@ -62,7 +58,7 @@ async function signIn(page: Page): Promise<void> {
   expect(page.url()).toBe(SIGN_IN);
   await button(page, "Sign in with Discord");
   await page.waitForURL("https://discord.com/api/oauth2/authorize?**");
-  await connected(page, SOCKET, () => page.getByRole("link", { name: "Authorize" }).click());
+  await hearsNews(page, () => page.getByRole("link", { name: "Authorize" }).click());
   await isSignedIn(page);
 }
 
@@ -72,23 +68,20 @@ const ourCookies = async () => {
   return cookies;
 };
 
-it("a player signs in, sees the name in a second tab too, and signing out in the first takes the second along", async () => {
+it("a player signs in, sees the name in a second tab too, and signing out in the first takes the second along at once, and signing in again too", async () => {
   const [first, second] = [await context.newPage(), await context.newPage()];
   await signIn(first);
   expect(first.url()).toBe(HOME);
   expect(await ourCookies()).toEqual([expect.objectContaining({ name: SESSION, domain: "play.example", path: "/", httpOnly: true, secure: true, sameSite: "Lax" })]);
   expect(await first.evaluate(() => document.cookie)).toBe("");
-  await connected(second, SOCKET, () => second.goto(HOME));
+  await hearsNews(second, () => second.goto(HOME));
   await isSignedIn(second);
 
   await nameOf(first).click();
   await heading(first, "Profile");
-  const began = performance.now();
-  const taken = second.waitForURL(SIGN_IN).then(() => performance.now() - began);
-  await button(first, "Sign out");
-  await first.waitForURL(SIGN_IN);
-  expect(await taken).toBeLessThan(5000);
+  await Promise.all([first, second].map((page) => page.waitForURL(SIGN_IN)).concat(button(first, "Sign out")));
   expect(await ourCookies()).toEqual([]);
+  await Promise.all([isSignedIn(second), signIn(first)]);
 });
 
 it("after a sign-out the browser's Back button does not bring the name back", async () => {
@@ -102,7 +95,7 @@ it("after a sign-out the browser's Back button does not bring the name back", as
   expect(await page.getByText("Signed in as").count()).toBe(0);
 });
 
-it("signing out everywhere takes along the page of another browser", async () => {
+it("signing out everywhere takes along the page of another browser, when that asks next", async () => {
   const other = await browser.newContext();
   try {
     const [here, there] = [await context.newPage(), await other.newPage()];
@@ -113,7 +106,10 @@ it("signing out everywhere takes along the page of another browser", async () =>
     await there.getByRole("link", { name: "Authorize" }).click();
     await isSignedIn(there);
     await leave(there, "Sign out everywhere");
-    await here.waitForURL(SIGN_IN, { timeout: 5000 });
+    await there.waitForURL(SIGN_IN);
+    expect(here.url()).toBe(HOME);
+    await fiveMinutes(here);
+    await here.waitForURL(SIGN_IN);
   } finally {
     await other.close();
   }
@@ -133,35 +129,36 @@ it("opening the page renews a session that is due", async () => {
   await signIn(page);
   const [before] = await ourCookies();
   await database.ask("update sign_in_sessions set expires_at = now() + interval '5 days' where token = $1", [decodeURIComponent(before!.value).split(".")[0]]);
-  const renewed = page.waitForResponse("**/session/renew");
-  await page.reload();
-  expect((await (await renewed).allHeaders())["set-cookie"]).toMatch(/^__Host-leafpeek\.session_token=.*Max-Age=604800;/);
+  const answer = await hearsNews(page, () => page.reload());
+  expect(answer.url()).toBe(`${HOME}session/renew`);
+  expect(await answer.allHeaders()).not.toHaveProperty("set-cookie");
+  const [{ left }] = await database.ask("select extract(epoch from expires_at - now())::float8 / 86400 as left from sign_in_sessions where token = $1", [decodeURIComponent(before!.value).split(".")[0]]);
+  expect(left).toBeCloseTo(7, 2);
+  expect(await ourCookies()).toEqual([before]);
 });
 
-it("a page connects again when the session program is back, and leaves when its session ended in between", async () => {
-  const [stays, leaves] = [await context.newPage(), await (await browser.newContext()).newPage()];
+it.each([["the proxy cannot reach the server", 502], ["the server cannot reach its database", 503]])("while %s an open page stays, and when all is well again it leaves if its session ended meanwhile", async (_, status) => {
+  const page = await context.newPage();
+  await signIn(page);
+  await ourCookies();
+  const { port } = front;
+  if (status === 502) front.port = 9; // nobody listens there
+  else await database.ask("alter table accounts rename to away");
+  const answers = (wanted: number) => page.waitForResponse((answer) => answer.url() === `${HOME}news` && answer.status() === wanted);
   try {
-    await signIn(stays);
-    await ourCookies();
-    const name = server.discord.player.global_name;
-    server.discord.player = newPlayer();
-    await leaves.goto(SIGN_IN);
-    await button(leaves, "Sign in with Discord");
-    await leaves.getByRole("link", { name: "Authorize" }).click();
-    await isSignedIn(leaves);
-
-    await session.program.stop();
-    await database.ask("delete from sign_in_sessions where account_id = (select id from accounts where name = $1)", [server.discord.player.global_name]);
-    await connected(stays, SOCKET, async () => {
-      session = await startSession(database.address);
-      front.ports.session = session.port;
-    });
-    await leaves.waitForURL(SIGN_IN);
-    expect(stays.url()).toBe(HOME);
-    await nameOf(stays, name).waitFor();
+    await Promise.all([answers(status), fiveMinutes(page)]);
+    await answers(status); // it asks again by itself
+    await isSignedIn(page);
+    expect(page.url()).toBe(HOME);
   } finally {
-    await leaves.context().close();
+    front.port = port;
+    if (status === 503) await database.ask("alter table away rename to accounts");
   }
+  await Promise.all([answers(204), page.clock.fastForward("01:00")]);
+  await isSignedIn(page);
+  await database.ask("delete from sign_in_sessions where account_id = (select id from accounts where name = $1)", [server.discord.player.global_name]);
+  await fiveMinutes(page);
+  await page.waitForURL(SIGN_IN);
 });
 
 it("a neighbouring host can neither sign a player in to its own account nor use a player's session", async () => {
@@ -185,11 +182,9 @@ it("a neighbouring host can neither sign a player in to its own account nor use 
   front.neighbour.html = '<form method="post" action="https://play.example/sign-out/everywhere"><button>Win a prize</button></form>';
   const other = await context.newPage();
   await other.goto(`https://${NEIGHBOUR}/`);
-  expect(await other.evaluate(() => new Promise((resolve) => {
-    const socket = new WebSocket("wss://play.example/ws");
-    socket.onopen = () => resolve("open");
-    socket.onclose = () => resolve("refused");
-  }))).toBe("refused");
+  const [news, read] = await Promise.all([other.waitForResponse("https://play.example/news"),
+    other.evaluate(() => fetch("https://play.example/news", { method: "POST", mode: "no-cors" }).then(({ status, headers }) => [status, ...headers]))]);
+  expect([news.status(), "leafpeek-news" in news.headers(), read]).toEqual([403, false, [0]]); // and its page is not even told that it was refused
   const [answer] = await Promise.all([other.waitForResponse("**/sign-out/everywhere"), button(other, "Win a prize")]);
   expect(answer.status()).toBe(403);
   expect((await answer.request().allHeaders()).cookie).toContain(SESSION);
@@ -203,7 +198,7 @@ const PAGES = [["#/", "Overview"], ["#/settings", "Settings"], ["#/settings/core
 /** Goes to a page as a link to it does, also where there is no link while no game is shared. */
 const goTo = (page: Page, hash: string) => page.evaluate((to) => { location.hash = to; }, hash);
 
-it("a player goes from page to page by click, reload and Back, and stays connected on the way", async () => {
+it("a player goes from page to page by click, reload and Back, and stays signed in on the way", async () => {
   const page = await context.newPage();
   const wrong: string[] = [];
   page.on("console", (message) => { if (["error", "warning"].includes(message.type())) wrong.push(message.text()); }).on("pageerror", (error) => wrong.push(String(error)));
@@ -321,13 +316,14 @@ it.each([
   expect(page.url()).toBe(`${HOME}#/settings`);
 });
 
-it.each(PAGES)("%s goes to the sign-in page when its session ends", async (hash) => {
+it.each(PAGES)("%s goes to the sign-in page when its session has ended", async (hash) => {
   const page = await context.newPage();
   await signIn(page);
   await ourCookies();
   await goTo(page, hash);
   await database.ask("delete from sign_in_sessions where account_id = (select id from accounts where name = $1)", [server.discord.player.global_name]);
-  await page.waitForURL(SIGN_IN, { timeout: 5000 });
+  await fiveMinutes(page);
+  await page.waitForURL(SIGN_IN);
 });
 
 it("every page can be used with the keyboard alone", async () => {
@@ -388,8 +384,7 @@ it("the browser reaches no address but the test's own", async () => {
   }
 });
 
-it("the output of both programs holds nothing of a player and no secret", () => {
+it("the output holds nothing of a player and no secret", () => {
   expect(server.discord.secrets.size).toBeGreaterThan(10);
   expect(server.leaks()).toEqual([]);
-  expect(server.leaks(session.program.output)).toEqual([]);
 });

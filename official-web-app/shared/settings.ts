@@ -1,4 +1,4 @@
-// The settings of both programs and of the migration step, read from the environment when a program starts (the spec's section 3).
+// The settings of the server and of the migration step, read from the environment when a program starts (the spec's section 3).
 import { StartProblem } from "./start.ts";
 
 export type Settings = {
@@ -7,7 +7,6 @@ export type Settings = {
   database: string;
   discordId: string | undefined; // neither is needed when one can sign in with a name alone
   discordSecret: string | undefined;
-  sessionAddress: string | undefined; // only in development: where a page finds the WebSocket
   nameSignIn: boolean; // whether one signs in by typing any name: only in local development
 };
 
@@ -79,14 +78,10 @@ export function readSettings(environment: Record<string, string | undefined>): S
     /^\d{17,20}$/.test(value) ? undefined : `must be 17 to 20 digits. ${fromPortal}`);
   const discordSecret = !withDiscord ? undefined : read("DISCORD_CLIENT_SECRET", fromPortal, (value) =>
     /^\S{20,}$/.test(value) ? undefined : `must be at least 20 characters with no space. ${fromPortal}`);
-  const sessionAddress = environment.LEAFPEEK_SESSION_ADDRESS || undefined;
-  if (sessionAddress && !/^ws:\/\/localhost:\d{1,5}\/ws$/.test(sessionAddress)) {
-    problems.push("LEAFPEEK_SESSION_ADDRESS is only for development, as in ws://localhost:3001/ws. Remove it.");
-  }
   for (const name of Object.keys(environment).filter((name) => name.startsWith("BETTER_AUTH_"))) {
     problems.push(`${name} must not be set, because it would change how sign-in works. Remove it.`);
   }
 
   if (problems.length > 0) throw new StartProblem(problems.join("\n"));
-  return { address, secret, database, discordId, discordSecret, sessionAddress, nameSignIn };
+  return { address, secret, database, discordId, discordSecret, nameSignIn };
 }

@@ -36,10 +36,16 @@
     return {pieces, colour, tone: TONES.includes(part.tone) ? part.tone : "neutral", mono: part.mono === true, wrap: part.wrap === true};
   }
 
+  // Whether a part is drawn: this page keeps no choices of its own, so each group of the plugin's is shown as the plugin declares it.
+  function holds(part, groups) {
+    const when = part && part.when;
+    return !when || typeof when !== "object" || Object.entries(when).every(([name, wanted]) => !groups.some(g => g && g.name === name && g.shown === false) === (wanted !== false));
+  }
+
   function show(plugin) {
     document.title = plugin.title;
     document.getElementById("problem").textContent = plugin.problem;
-    const rows = (Array.isArray(plugin.panel) ? plugin.panel : []).map(row);
+    const rows = (Array.isArray(plugin.panel) ? plugin.panel : []).filter(part => holds(part, Array.isArray(plugin.groups) ? plugin.groups : [])).map(row);
     fit(panel, rows.length, () => document.createElement("div"));
     rows.forEach((one, i) => {
       const line = panel.children[i];

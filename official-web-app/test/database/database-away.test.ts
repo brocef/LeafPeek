@@ -82,12 +82,12 @@ describe("a table is out of reach", () => {
     await expectSignedIn();
   });
 
-  it.each(["sign_in_sessions", "accounts"])("%s: the pages, the button and the renewal say so", async (table) => {
+  it.each(["sign_in_sessions", "accounts"])("%s: the pages, the button, the renewal and the news say so", async (table) => {
     await without(table, async () => {
       await expectSentence("/", AWAY);
       await expectSentence("/sign-in", AWAY);
       expect((await post(visitor, "/sign-in/start")).to).toBe("/sign-in?problem=database");
-      expect(await post(visitor, "/session/renew")).toMatchObject({ status: 503, cookies: [] });
+      for (const path of ["/session/renew", "/news"]) expect(await post(visitor, path), path).toMatchObject({ status: 503, news: undefined, cookies: [] });
     });
     await expectSignedIn();
   });
@@ -126,13 +126,14 @@ it("a table is out of reach when the first player comes, and all is well once it
 async function expectAway(): Promise<void> {
   const other = server.visitor();
   const began = performance.now();
-  const [start, signOut, everywhere, renew, health] = await Promise.all([
-    post(other, "/sign-in/start"), visitor.signOut("/sign-out", mark), visitor.signOut("/sign-out/everywhere", mark), post(visitor, "/session/renew"), visitor.go("/health"),
+  const [start, signOut, everywhere, renew, news, health] = await Promise.all([
+    post(other, "/sign-in/start"), visitor.signOut("/sign-out", mark), visitor.signOut("/sign-out/everywhere", mark), post(visitor, "/session/renew"), post(visitor, "/news"), visitor.go("/health"),
     expectSentence("/", AWAY), expectSentence("/sign-in", AWAY), expectSentence("/?problem=still_signed_in", STILL),
   ]);
   expect(performance.now() - began).toBeLessThan(10_000);
   expect([start.to, signOut.to, everywhere.to]).toEqual(["/sign-in?problem=database", "/?problem=still_signed_in#/profile", "/?problem=still_signed_in#/profile"]);
-  expect([renew.status, health.status]).toEqual([503, 503]);
+  expect([renew.status, news.status, health.status]).toEqual([503, 503, 503]);
+  expect([renew.news, news.news]).toEqual([undefined, undefined]);
   expect(visitor.cookies.has(SESSION)).toBe(true);
 }
 

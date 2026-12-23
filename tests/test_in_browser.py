@@ -78,8 +78,8 @@ def test_the_same_view_is_given_once(reader, monkeypatch):
     given(reader, shared())
     json.loads(reader.again())
     assert json.loads(reader.again())["view"] is None and json.loads(reader.step())["view"] is None
-    reader.send('{"type": "setting", "owner": "core", "name": "text_size", "value": 2}')
-    assert json.loads(json.loads(reader.step())["view"])["settings"]["text_size"] == 2 and json.loads(reader.step())["view"] is None
+    reader.send('{"type": "setting", "owner": "core", "name": "pictures_per_second", "value": 3}')
+    assert json.loads(json.loads(reader.step())["view"])["settings"]["pictures_per_second"] == 3 and json.loads(reader.step())["view"] is None
 
 
 def test_a_picture_sent_again_is_no_new_look_and_none_is_left_after_the_share(reader):
@@ -154,9 +154,9 @@ def test_a_click_after_a_long_reading_does_not_say_that_the_pictures_stopped(rea
     reader._frames._clock = lambda: now[0]
     given(reader, shared())
     now[0] += 10  # the reading took so long
-    assert reader.send('{"type": "setting", "owner": "core", "name": "text_size", "value": 2}') == "null"
+    assert reader.send('{"type": "setting", "owner": "core", "name": "pictures_per_second", "value": 3}') == "null"
     view = json.loads(json.loads(reader.handle())["view"])
-    assert view["settings"]["text_size"] == 2 and view["reading"]["state"] == "reading" and view["values"]["level"]["age"] is None
+    assert view["settings"]["pictures_per_second"] == 3 and view["reading"]["state"] == "reading" and view["values"]["level"]["age"] is None
     reader.step()
     assert reader.host.view()["reading"]["state"] == "no_picture"  # a step that looks for one does say so
 

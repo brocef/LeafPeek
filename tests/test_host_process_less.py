@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 
 import test_parts_engine as engine_tests
+from on_overlay import on_display
 from test_host_process import Running, end
 from test_host_process_server import CLICK, Talking, png
 from test_market_scroll_overlay import SELLER, _capture, texts
@@ -620,7 +621,7 @@ def test_a_verdict_does_not_stay_when_the_description_it_was_drawn_for_closes():
         values["player_shop"].value["seller"] = SELLER
         areas = {name: Area(**area) for name, area in areas_for_plugins(state.areas()).items()}
         hover.now += 0.5
-        return texts(list(hover.analyzer.rows(State(reads.now, values, areas, picture_time=state.picture_time, new_picture_time=state.new_picture_time), {})))
+        return texts(on_display(hover.analyzer.rows(State(reads.now, values, areas, picture_time=state.picture_time, new_picture_time=state.new_picture_time), {})))
 
     for way in ("P", "whole", "part", "part"):
         reads.show(pixels, way)

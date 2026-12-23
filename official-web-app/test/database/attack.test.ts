@@ -1,4 +1,4 @@
-// Both programs, read as somebody who wants another player's account, a session after its end, or a log full of their own words (the
+// The server, read as somebody who wants another player's account, a session after its end, or a log full of their own words (the
 // plan's step 11). What the other files already try is not here: cookies, `Origin`, `state` and the pages' addresses.
 import { once } from "node:events";
 import { readdirSync } from "node:fs";
@@ -9,8 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { serverDatabase, waiting, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
-import { cookieOf } from "../session.ts";
-import { markOn, type Visitor } from "../visitor.ts";
+import { cookieOf, markOn, type Visitor } from "../visitor.ts";
 
 const SESSION = "__Host-leafpeek.session_token";
 const REFUSED = /^\S+ a request that did not come from one of our pages was refused\n$/;
@@ -78,7 +77,7 @@ describe("a request that no page of ours makes is answered 404, and writes nothi
   });
 });
 
-it.each(["/ws", "/", "/nowhere", "/_next/hmr"])("Next.js opens no WebSocket at %s, and does not keep the connection", async (path) => {
+it.each(["/", "/news", "/nowhere", "/_next/hmr"])("Next.js opens no WebSocket at %s, and does not keep the connection", async (path) => {
   const asked = request(server.address, { path, headers: { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13", "sec-websocket-key": "A".repeat(22) + "==" } });
   asked.end();
   const [error] = await once(asked, "error", { signal: AbortSignal.timeout(5000) }).catch((late) => [late]);
@@ -86,7 +85,7 @@ it.each(["/ws", "/", "/nowhere", "/_next/hmr"])("Next.js opens no WebSocket at %
   expect(error).toMatchObject({ code: "ECONNRESET" });
 });
 
-const ROUTES = ["/", "/api/auth/callback/discord", "/health", "/session/renew", "/sign-in", "/sign-in/start", "/sign-out", "/sign-out/everywhere"];
+const ROUTES = ["/", "/api/auth/callback/discord", "/health", "/news", "/session/renew", "/sign-in", "/sign-in/start", "/sign-out", "/sign-out/everywhere"];
 
 it.each(ROUTES)("a form at %s whose connection is cut off writes nothing into the log", async (path) => {
   const before = server.next.output.length;
@@ -132,7 +131,7 @@ it("two accounts' cookies, each with the other's signature, are nobody's", async
     const mixed = server.visitor();
     mixed.cookies.set(SESSION, cookie);
     expect(await mixed.go("/")).toMatchObject({ status: 307, to: "/sign-in" });
-    expect((await mixed.go("/session/renew", { method: "POST" })).status).toBe(401);
+    for (const path of ["/session/renew", "/news"]) expect((await mixed.go(path, { method: "POST" })).status, path).toBe(401);
   }
 });
 

@@ -2,11 +2,12 @@ title: Market Analyzer
 short_title: Market
 command: [python, main.py]
 events: []
+groups:  # what a display can hide; the plugin works out what stands beside a row in every combination of them
+  deals: {description: "How far each price is from what the item sold for (\"-\": too few sold), and what a hovered scrolled item costs to make."}
+  values: {description: "Each row's price and what the item sold for; in your own shop also what shops ask for it."}
+  own_prices: {description: "In others' shops, the last price you listed that item for in your own shop, and how long ago."}
+  checks: {description: "Beside equipment, whether its stats are still to be read by holding the mouse on it, or else what it is."}
 settings:
-  show_deals: {type: boolean, default: true, description: "Show beside each row of a player's shop, your own too, how far its price is from what the item sold for (\"-\": too few sold), and beside a hovered scrolled item in another's shop, the cost to make it."}
-  show_values: {type: boolean, default: true, description: "Show beside each row of a player's shop its price and what the item sold for (\"-\": too few sold); in your own shop also what shops ask for it. For hovered equipment, the prices of pieces like it."}
-  show_own_prices: {type: boolean, default: true, description: "Show beside each row of another player's shop the last price you listed that item for in your own shop, and how long ago. Not for equipment that can be scrolled."}
-  show_checks: {type: boolean, default: true, description: "Show beside equipment in a player's shop, your own too, whether its stats are still to be read (hold the mouse on the row), or, while too few were seen sold, what it is. Prices are kept anyway."}
   good_deal_percent: {type: integer, default: -10, minimum: -100, maximum: 0, description: "A price this far below what the item sold for, or further, is a good deal, shown in full green. Also for a scrolled item's price against what making one would cost."}
   bad_deal_percent: {type: integer, default: 10, minimum: 0, maximum: 1000, description: "A price this far above what the item sold for, or further, is a bad deal, shown in full red. Also for a scrolled item's price against what making one would cost."}
   lookback_days: {type: integer, default: 7, minimum: 1, maximum: 30, description: "Days of prices that make an item's two market values beside a shop's rows and in \"Shop open now\" on the web page; the rest of the page uses 7. For equipment that can be scrolled always 30."}

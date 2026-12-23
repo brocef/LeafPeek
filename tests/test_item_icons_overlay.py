@@ -228,7 +228,7 @@ def test_what_a_card_does_not_show_is_not_asked_for():
     screen = Shown(inside, {})
     screen.draw()
     assert screen.asked() == []
-    for hide in (lambda s: s.fold("items"), lambda s: setattr(s, "hidden", True), lambda s: s.view["plugins"][0].update(shown=False)):
+    for hide in (lambda s: s.fold("items"), lambda s: setattr(s, "hidden", True), lambda s: s._own.shown.update({s.view["plugins"][0]["name"]: False})):
         screen = Shown([table(*ROWS)], {})
         hide(screen)
         screen.draw()

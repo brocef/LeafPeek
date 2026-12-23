@@ -22,7 +22,7 @@ from leafpeek.frames import data, debug
 from leafpeek.frames.clips import Clips
 from leafpeek.host import early
 from leafpeek.host.host import Host
-from leafpeek.host.screen import estimate, old_values
+from leafpeek.host.screen import estimate
 from leafpeek.tools import run
 
 PLUGINS = Path(__file__).parent / "plugins"
@@ -46,19 +46,13 @@ def write_core(folder, text):
     (folder / "settings" / "core.yaml").write_text(text, encoding="utf-8")
 
 
-def test_the_first_start_takes_the_text_size_and_delay_overlay_json_kept(leafpeek):
-    """Criterion 14."""
-    (leafpeek / "overlay.json").write_text(json.dumps({"text_size": 0.79, "capture_delay": 2, "places": {}}), encoding="utf-8")
+def test_the_core_does_not_read_overlay_json(leafpeek):
+    """What an older LeafPeek kept there is for the overlay alone (tests/test_overlay_settings.py)."""
+    text = json.dumps({"text_size": 0.79, "capture_delay": 2, "places": {}})
+    (leafpeek / "overlay.json").write_text(text, encoding="utf-8")
     host, _, _ = run.build(Clips(PushInput()), False, leafpeek, data.data_folder())
-    assert core(leafpeek)["text_size"] == 0.79 and core(leafpeek)["capture_delay"] == 2
-    assert host.core_settings["text_size"] == 0.79
-
-
-def test_once_core_yaml_is_there_overlay_json_s_values_are_ignored(leafpeek):
-    write_core(leafpeek, "text_size: 1.2\n")
-    (leafpeek / "overlay.json").write_text(json.dumps({"text_size": 0.79, "capture_delay": 2}), encoding="utf-8")
-    run.build(Clips(PushInput()), False, leafpeek, data.data_folder())
-    assert core(leafpeek)["text_size"] == 1.2 and core(leafpeek)["capture_delay"] == 0
+    assert not {"text_size", "capture_delay"} & (set(core(leafpeek)) | set(host.core_settings)) and host.view()["earlier"] == {}
+    assert (leafpeek / "overlay.json").read_text(encoding="utf-8") == text
 
 
 def test_with_another_data_folder_collected_data_goes_there_and_the_rest_stays(leafpeek, tmp_path):
@@ -71,7 +65,7 @@ def test_with_another_data_folder_collected_data_goes_there_and_the_rest_stays(l
     host, _, screen = run.build(clips, False, data.leafpeek_folder(), data.data_folder())
     assert host.folder == elsewhere and host.settings_folder == leafpeek / "settings"
     assert "good" in [p["name"] for p in host.view()["plugins"]]  # the player's own plugins are still read from the LeafPeek folder
-    assert screen._file == leafpeek / "overlay.json"  # and so is overlay.json
+    assert screen._own._file == leafpeek / "overlay.json"  # and so is overlay.json
     assert host._plugins.all[0]._folder.parent == elsewhere / "plugin-data"
     assert host.engine._learner is not None and host.engine._learner.seen._folder == elsewhere / "items"
     seen = Observation(0.0, make_window(), np.zeros((24, 32, 3), np.uint8), None)
@@ -96,14 +90,14 @@ class Recorded(Host):
 
 def test_settings_problems_are_printed_at_once_and_follow_the_first_lines_of_the_core_s_log(leafpeek, tmp_path, capsys):
     """Criterion 16."""
-    write_core(leafpeek, 'capture_delay: 99\n')
+    write_core(leafpeek, 'log_files_kept: 99\n')
     early.hold()
     host = Recorded(PushInput(), tmp_path / "data", settings_folder=leafpeek / "settings", local=True)
     printed = capsys.readouterr().err
-    assert "capture_delay" in printed and "99" in printed  # before the host starts
+    assert "log_files_kept" in printed and "99" in printed  # before the host starts
     host.start()
     try:
-        problem = next(i for i, line in enumerate(host.lines) if "capture_delay" in line)
+        problem = next(i for i, line in enumerate(host.lines) if "log_files_kept" in line)
         assert host.lines[0].startswith("LeafPeek ") and " started, with Python " in host.lines[0]
         assert host.lines[1] == f"settings in {leafpeek / 'settings'}, data in {tmp_path / 'data'}"
         assert problem == 2
@@ -111,7 +105,7 @@ def test_settings_problems_are_printed_at_once_and_follow_the_first_lines_of_the
         assert host.lines[-1] == "a line after the start"
     finally:
         host.stop()
-    assert "capture_delay" not in capsys.readouterr().err  # printed once only
+    assert "log_files_kept" not in capsys.readouterr().err  # printed once only
     logging.getLogger("leafpeek").warning("a line after the stop")
     assert host.lines[-1] == "LeafPeek shut down"  # the logs item's last line
 
@@ -244,11 +238,6 @@ def test_build_s_window_is_local_shuts_down_and_opens_with_the_real_opener(leafp
     next(b for b in buttons() if b.text == "View screenshots").press()
     assert opened == [desktop.Target("edit", str(host.settings_file("core")), opened[0].missing),
                       desktop.Target("folder", str(host.folder / "recordings"), make=True)]
-
-
-def test_a_damaged_overlay_json_gives_no_first_values(tmp_path):
-    (tmp_path / "overlay.json").write_text("[" * 200_000 + "]" * 200_000, encoding="utf-8")  # nested too deep for Python's JSON reader
-    assert old_values(tmp_path / "overlay.json") == {}
 
 
 # Development mode: LEAFPEEK_DEVELOPMENT=1 adds the Development plugin and a collector (design section 12.5).

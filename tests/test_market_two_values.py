@@ -17,6 +17,7 @@ from leafpeek.plugin import Area
 from leafpeek.plugins.market_analyzer import main, prices
 from leafpeek.plugins.market_analyzer.prices import Few, FewPrices, GroupPrices, MarketValue, Values, value_words
 from leafpeek.plugins.market_analyzer.store import Store
+from on_overlay import on_display
 from test_market_analyzer import listed, row, shop
 from test_market_page import visited
 from test_market_row_values import DARK, ME, covering, described, drawn_at, game_with, in_mine, labels, level, page, panel_said, rows_of, shop_of, told
@@ -293,7 +294,7 @@ def test_the_sign_for_too_few_sales_takes_no_other_label_s_room(own):
         for width in range(230, 513, 6):
             game.area = Area(100, 50, width, 400, "", 1)
             rows = row("Opal", 1050), row("Garnet", 430), sold_row("Garnet", 430)
-            with_it, without = ((in_mine if own else drawn_at)(game, *rows, text_size=text_size, show_deals=deals) for deals in (True, False))
+            with_it, without = ((in_mine if own else drawn_at)(game, *rows, text_size=text_size, deals=deals) for deals in (True, False))
             for n in range(3):
                 said, bare = words_at(with_it, n), words_at(without, n)
                 assert said in (bare, ["-", *bare]) and "-" not in bare and (n < 2 or said == bare), (text_size, width, said, bare)
@@ -378,8 +379,8 @@ def test_the_settings_turn_off_the_values_or_the_percent(own):
     """Criterion 7."""
     show = in_mine if own else drawn_at
     yours = [] if own else ["yours 1,100, 3d ago"]
-    assert told(show(world(), row("Opal", 1050), show_values=False)) == ["-12%", *yours]
-    assert told(show(world(), row("Opal", 1050), show_deals=False)) == (["1,050", "market sold 1,190, listed 1,300"] if own else ["1,050, market sold 1,190", *yours])
+    assert told(show(world(), row("Opal", 1050), values=False)) == ["-12%", *yours]
+    assert told(show(world(), row("Opal", 1050), deals=False)) == (["1,050", "market sold 1,190, listed 1,300"] if own else ["1,050, market sold 1,190", *yours])
 
 
 def test_the_sell_dialog_covers_both_lines_of_the_own_shop():
@@ -388,7 +389,7 @@ def test_the_sell_dialog_covers_both_lines_of_the_own_shop():
 
     def drawn(*hidden):
         game.now += 0.5
-        return list(game.analyzer.rows(replace(game.state({**covering(rows, *hidden), "seller": ME}, player=ME), text_size=1.0), {}))
+        return on_display(game.analyzer.rows(replace(game.state({**covering(rows, *hidden), "seller": ME}, player=ME), text_size=1.0), {}))
 
     both = drawn()
     assert [len(level(both, n)) for n in range(6)] == [3] * 6 and told(drawn(0, 1, 2)) == [] and labels(drawn()) == labels(both)
@@ -536,12 +537,14 @@ def test_an_older_database_gives_both_values_and_gets_no_table_or_column_for_the
 
 
 def test_a_settings_file_from_before_keeps_every_value(tmp_path):
-    """Each with another value than its default."""
-    kept = {"show_deals": False, "show_values": False, "show_own_prices": False, "show_checks": False, "good_deal_percent": -25, "bad_deal_percent": 40, "lookback_days": 30}
+    """Each with another value than its default; the names that are no setting any more stay in the file, where the overlay's first start finds them."""
+    old = {"show_deals": False, "show_values": False, "show_own_prices": False, "show_checks": False}
+    kept = {"good_deal_percent": -25, "bad_deal_percent": 40, "lookback_days": 30}
     path = tmp_path / "market_analyzer.yaml"
-    path.write_text(yaml.safe_dump(kept), encoding="utf-8")
+    path.write_text(yaml.safe_dump(old | kept), encoding="utf-8")
     block = yaml.safe_load((Path(main.__file__).parent / "plugin.yaml").read_text(encoding="utf-8"))["settings"]
     found, problems = declared.declarations(block, "market_analyzer")
     file = declared.File(path, "settings/market_analyzer.yaml", "Market Analyzer", found)
     assert problems == [] == file.open() and file.values == kept and set(kept) == set(main.DEFAULTS)
+    assert yaml.safe_load(path.read_text(encoding="utf-8")) == old | kept
     assert all(kept[name] != default for name, default in main.DEFAULTS.items())
