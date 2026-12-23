@@ -127,6 +127,17 @@ program its tests start, import that tree's `leafpeek`, not the copy the shared 
 `leafpeek` still comes from elsewhere (something imported it before the tests started), the run stops at once with a message
 naming both folders and exit code 4, rather than test the wrong code.
 
+### Browser and desktop compared
+
+`tests/test_reader_in_browser.py` reads the same pictures with LeafPeek in a browser. It needs 20 MB of downloads, once for all working copies, and a Chromium, Chrome or Edge:
+
+```sh
+.venv/bin/python tools/build_reader.py --download-only
+```
+
+Without them the comparison is skipped, and the skip's reason says what is missing (`-rs` shows it). It fails where `LEAFPEEK_READER_DOWNLOADS` names a folder without them. Merge a change to a reader, to the engine or to `tools/reader-packages.json` only after it ran. The files
+themselves, and how to take a new version of Python or OpenCV for the browser, are in [docs/browser-reader.md](docs/browser-reader.md).
+
 ### Commands that rewrite LeafPeek's own files
 
 `leafpeek tables update`, `tables icons`, `build-templates`, `minimap-font`, `description-font` and `python -m leafpeek.look.build` write into
