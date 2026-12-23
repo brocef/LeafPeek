@@ -469,7 +469,7 @@ class Analyzer:
             shown, drawn = self._beside_row(*given_words)
             if judge and p is None and not mark and not names:  # a mark or a name says more than the sign for too few sales
                 _, signed = self._beside_row(*given_words, unknown=True)
-                drawn = signed if len(signed) > len(drawn) else drawn  # else the sign took another label's room
+                drawn = signed if [d.text for d in signed[1:]] == [d.text for d in drawn] else drawn  # else the sign cost another label its place or a word
             yield from drawn
             if shown:
                 counts[0] += p < 0 and p <= good

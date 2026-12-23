@@ -287,7 +287,7 @@ def test_a_row_without_a_percent_reaches_the_page_s_open_shop():
 
 @pytest.mark.parametrize("own", [False, True])
 def test_the_sign_for_too_few_sales_takes_no_other_label_s_room(own):
-    """At every width and text size a row says at least what it says without the sign, which stands first where it stands."""
+    """At every width and text size a row says word for word what it says without the sign, which stands first where it stands."""
     game, alone = world((("Garnet", None, 450), ("Opal", None, 1300))), 0
     for text_size in [0.6 + 0.1 * n for n in range(20)]:
         for width in range(230, 513, 6):
@@ -296,7 +296,7 @@ def test_the_sign_for_too_few_sales_takes_no_other_label_s_room(own):
             with_it, without = ((in_mine if own else drawn_at)(game, *rows, text_size=text_size, show_deals=deals) for deals in (True, False))
             for n in range(3):
                 said, bare = words_at(with_it, n), words_at(without, n)
-                assert len([text for text in said if text != "-"]) >= len(bare) and "-" not in said[1:] + bare and (n < 2 or said == bare), (text_size, width, said, bare)
+                assert said in (bare, ["-", *bare]) and "-" not in bare and (n < 2 or said == bare), (text_size, width, said, bare)
                 alone += said == ["-"]
     assert alone  # where nothing else has room
 
