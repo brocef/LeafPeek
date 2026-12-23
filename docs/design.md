@@ -2342,7 +2342,8 @@ is kept with the shop's visit and shown on the web page. No price or market valu
   piece before it was taken out is left out, since its rows have moved up under other numbers, and so is one before a page whose rows moved up from its top: the piece can have been taken out there. An older
   LeafPeek leaves the table alone.
 - **In the player's own shop** a sale on the first page ends one part of the visit and begins the next. The finished part's check says for sale, as its listing does, also of a piece that sold in it on another page, and the
-  next one's says sold. Only a piece that was cleared before the part ended stays sold there.
+  next one's says sold. Only a piece that was cleared before the part ended stays sold there. A slot nobody hovered says for sale only when it was first seen sold once the next part had begun: of a sale before that, on another
+  page, the next part may see nothing. So a sale past the first page has the time its part began, which can be hours before it.
 - **On the web page** (decided 2026-12-23) "Shop open now" has the stats and slots left under each piece's name, or `not checked`. An item in full, where it needs a hover, has a column "Stats" and a table "Sold in the last 7 days".
   - Alike rows of one shop are one listing in the records. Each checked piece gets a line of its own, with its slot where the number is certain, and the others share one line that says how many they are.
     A piece that sold while its shop was open is in the records for sale and sold; the page has it as sold only.

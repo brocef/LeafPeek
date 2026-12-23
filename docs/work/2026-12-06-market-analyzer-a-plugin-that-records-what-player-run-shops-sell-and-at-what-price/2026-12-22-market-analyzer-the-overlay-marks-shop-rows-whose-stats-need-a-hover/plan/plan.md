@@ -68,7 +68,7 @@ It finds the checks that part 1 stored, and the table `slots`, which is built al
    - **Added in the build:** a visit between them whose title was not read is an `Earlier` too, with `gives` False: it can only close rows, also those hovered in it, and the 7 days are counted without it.
    - **Added in the build:** a page that nobody looked at since a piece before it was taken out is not in `slots`, and its checks have no `slot`: under the old numbers a later visit took each alike piece for the one after it.
    - **Added after the code review:** neither is an earlier page once a later one's rows moved up from its top, until it is seen again (`Checks._doubt_before`).
-   - **The own shop, changed after the code review:** `Check.sold_here` (not stored): it was still for sale earlier in this part. `_at_top` gives the next part its copy first, then `Checks.before(listed)` turns each check
+   - **The own shop, changed after the code review:** `Check.sold_here` (not stored): it was still for sale earlier in this part. `_at_top` gives the next part its copy first, then `Checks.before(listed, began)` turns each check
      that sold in the finished part, and that this part lists for sale, back to for sale there, its slot too.
    - Tests: criterion 18's rows in `checks` and `slots`, each also after a visit is written again and the database opened anew; a check only taken over is in no row of `slots`, at a certain slot and at `7?`; two checks
      of one time and other stats stay two; an older database opened for writing, and for reading only without `checks`, `slots` or the column `slot`, its bytes unchanged.

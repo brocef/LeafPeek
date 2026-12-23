@@ -115,7 +115,8 @@ that visit saw the end of its list, or all of it, without the row. A slot not se
 - **A sold row that is hovered again,** where its check was not taken over, gets a new time, but is no second sale, neither on the page nor for the rule (`Store.sold` serves both): a check first read on a
   sold row is left out when an earlier visit of that shop had a sold one of that item, price, bundle, stats **and slots left**. An alike piece with others is another piece, and counts.
 - **In the own shop** a part lists what sold in it as for sale, on whichever page. When the next part begins, the finished one's check says what its listing says, for sale; the one that goes on says sold. A piece
-  that sold and was cleared in the same part stays sold there, since no later part would say it.
+  that sold and was cleared in the same part stays sold there, since no later part would say it. A slot nobody hovered is set back only when it was first seen sold once the next part had begun. **The last part** says sold
+  where its listing can say for sale; the sold table counts that sale once, also when the next visit lists it as sold.
 - **An older database** gets the empty table when it is opened. Opened for reading only it does not change, and may lack `checks`, `slots` or the column `slot`: its listings are then not checked. **An
   older LeafPeek** leaves the tables alone.
 
