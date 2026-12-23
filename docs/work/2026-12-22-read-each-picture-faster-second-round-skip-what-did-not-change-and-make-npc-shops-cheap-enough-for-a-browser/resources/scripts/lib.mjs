@@ -1,7 +1,8 @@
 // Starts Playwright's own Chromium without a window, with nothing but Node: a page served from this computer, and CDP over Node's WebSocket.
 import { spawn } from "node:child_process"; import { createServer } from "node:http"; import { mkdtempSync, rmSync, readdirSync } from "node:fs"; import { tmpdir, homedir, loadavg } from "node:os"; import { join } from "node:path";
 const base = join(homedir(), "Library/Caches/ms-playwright/chromium-1255");
-export function program() { const f = readdirSync(base, { recursive: true }).find(p => /MacOS\/(Google Chrome for Testing|Chromium)$/.test(p) && !/Framework/.test(p)); return join(base, f); }
+export function program() { if (process.env.BROWSER) return process.env.BROWSER; // a browser's program, such as Edge's on Windows
+  const f = readdirSync(base, { recursive: true }).find(p => /MacOS\/(Google Chrome for Testing|Chromium)$/.test(p) && !/Framework/.test(p)); return join(base, f); }
 export async function chromium(handler, flags = []) {
   const server = createServer(handler); await new Promise(r => server.listen(0, "127.0.0.1", r)); const port = server.address().port;
   const profile = mkdtempSync(join(tmpdir(), "p6b-"));
