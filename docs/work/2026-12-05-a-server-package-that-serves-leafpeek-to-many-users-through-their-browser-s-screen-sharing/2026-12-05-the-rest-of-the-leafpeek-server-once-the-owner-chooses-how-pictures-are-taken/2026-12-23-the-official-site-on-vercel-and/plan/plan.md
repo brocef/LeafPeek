@@ -58,8 +58,9 @@ Paths are in `official-web-app/`, unless they begin with `docs/` or `tools/`. It
   - The migrations run through `migrate()` with the address of `LEAFPEEK_DATABASE` at port 5432. An error of the password (`28P01`) ends the command, with the sentence about the 30 minutes.
 - **`scripts/site/ask.ts`:** one request through `vercel curl <address> --include --output <file>`, and what must come back:
   `/health` 200; `POST /news` with our `Origin` and no cookie: 401, with our version in the news, which proves that the two values of the command arrived; `/sign-in` 200 with the pages' policy; each reader's file with status, headers and SHA-256; `/reader/x%2f..%2fnews` 404.
-  As a stranger, by plain `fetch` without following: 401, 403, or a redirect to `https://vercel.com/`, and no `leafpeek-news`. This for the domain, the deployment's address and the project's own.
-- **Tests:** `test/site/vercel.mjs` (new), the stand-in: writes down how it was called, and answers `curl` from a `next start`; it can fail at a named call. `test/two-builds/deploy.test.ts` (new): the order; an error at each step, after which `promote` was never called; an `.env.production.local` with a marked value that is nowhere in the result.
+  As a stranger, by plain `fetch` without following: 401, 403, a redirect to `https://vercel.com/`, or Vercel's own `DEPLOYMENT_NOT_FOUND`, and no `leafpeek-news`. This for the deployment's address and the project's own before the migration, and for the domain too after `promote`.
+  The protection itself is asked first, before anything is built: `vercel api /v9/projects/<id>` must say `ssoProtection.deploymentType` `all`.
+- **Tests:** `test/site/vercel.mjs` (new), the stand-in: writes down how it was called, and answers `curl` from a `next start`; it can fail at a named call. `test/two-builds/deploy.test.ts` (new): the order; an error at each step before `promote`, after which it was never called; one after it, which says that the new version is live; an `.env.production.local` with a marked value that is nowhere in the result.
 
 ## Step 5: Documentation Sync, stop 1
 
@@ -72,7 +73,7 @@ Paths are in `official-web-app/`, unless they begin with `docs/` or `tools/`. It
 ## Step 6: the first deployment, with the owner (criteria 8, 9)
 
 1. The orchestrator asks the owner for the word, after the reviews and the merge into `main`.
-2. The owner goes through the table of the spec's section 11, steps 1 to 15.
+2. The owner goes through the table of the spec's section 11, steps 1 to 3.
 3. The owner runs `npm run site -- deploy`, or tells an agent to.
 4. The owner goes through the QA plan, stop 1.
 5. **What it settles is written into the implement round:** the way back from Supabase through Vercel's sign-in, `app/only-ours.ts` (a request with `next-action`, and what the log says), compression and headers of the reader's files, how long a cold start takes, whether the pooler takes our user.

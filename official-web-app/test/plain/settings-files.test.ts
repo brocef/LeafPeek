@@ -45,7 +45,7 @@ describe("in Git", () => {
 
   it("is no file of this computer's own, and Git ignores each of them in any folder", () => {
     expect(git("ls-files", "-z").filter((path) => /(^|\/)\.env(\..*)?\.local$|(^|\/)\.env$/.test(path))).toEqual([]);
-    const own = ["", "official-web-app/", "web/"].flatMap((place) => [".env", ".env.local", ".env.development.local", ".env.production.local", ".env.test.local"].map((name) => place + name));
+    const own = ["", "official-web-app/", "web/"].flatMap((place) => [".env", ".env.local", ".env.development.local", ".env.production.local", ".env.site.local", ".env.test.local"].map((name) => place + name));
     // --no-index: also one that somebody added by force would be named here.
     expect(git("check-ignore", "--no-index", ...own).join("").trim().split("\n")).toEqual(own);
   });
@@ -55,6 +55,11 @@ describe("in Git", () => {
     expect(Object.keys(settings).sort()).toEqual(["DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", ...(environment === "development" ? ["LEAFPEEK_NAME_SIGN_IN"] : ["LEAFPEEK_DATABASE_PASSWORD", "LEAFPEEK_SECRET"])]);
     expect(Object.values(settings).filter(Boolean)).toEqual([]);
   });
+});
+
+it("the pattern of .env.site.local holds no secret: only which projects are the site, and that it is closed", () => {
+  expect({ ...parseEnv(template("site")) }).toEqual({ SUPABASE_POOLER: expect.stringMatching(/^postgres:\/\/postgres\.\w+@[\w.-]+:6543\/postgres$/), LEAFPEEK_DATABASE: "", LEAFPEEK_SITE_CLOSED: "yes",
+    VERCEL_PROJECT_ID: expect.stringMatching(/^prj_\w+$/), VERCEL_ORG_ID: expect.stringMatching(/^team_\w+$/) });
 });
 
 describe("making this computer's own files", () => {
