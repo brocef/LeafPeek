@@ -228,6 +228,20 @@ it("where no game is seen Start stays off and the page says what to do, and anot
   expect(await running(page)).toBe(1); // the one before has ended
   expect(await calls(page)).toEqual([1, 2, 3].map(() => ({ inPress: true, readers: 1 })));
 
+  // While the chooser is open Start is off, since the window chosen there would be read without a check.
+  await set(page, { chooser: "waits" });
+  await press(page, "Choose another window");
+  await canPress(page, "Start", false);
+  await page.evaluate(() => window.stand.choose("closed"));
+  await canPress(page, "Start", true);
+
+  // A picture that was not read does not count as seen, though the values of the one before still stand there.
+  await set(page, { problem: "it is too large" });
+  await says(page, "The newest picture could not be read: it is too large.");
+  await canPress(page, "Start", false);
+  await set(page, { problem: null });
+  await canPress(page, "Start", true);
+
   await set(page, { shows: "plain" });
   await canPress(page, "Start", false);
   await says(page, CANNOT_SEE);
