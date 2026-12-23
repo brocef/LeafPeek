@@ -1,11 +1,10 @@
-// What the container runs, without a container: the migration step, then both programs, which end together (the spec's section 9).
+// What the container runs, without a container: the migration step, then Next.js, with which it ends (the spec's section 9).
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
 import { versionOf } from "../../shared/version.ts";
 import { emptyDatabase, type Database } from "../database.ts";
 import { MadeUpDiscord, nothing } from "../discord.ts";
 import { needsSigterm, runTied, type Program } from "../program.ts";
-import { open } from "../session.ts";
 import { GOOD } from "../settings.ts";
 import { Visitor } from "../visitor.ts";
 
@@ -21,23 +20,18 @@ afterAll(async () => {
 });
 
 function start(changes: Record<string, string> = {}): Program {
-  return runTied("container/start.ts", { ...GOOD, LEAFPEEK_DATABASE: database.address, ...discord.variables, ...changes }, "0", "0");
+  return runTied("container/start.ts", { ...GOOD, LEAFPEEK_DATABASE: database.address, ...discord.variables, ...changes }, "0");
 }
 
-type Both = { next: string; port: number };
-
-/** Waits until both programs are there. */
-async function started(program: Program): Promise<Both> {
-  const [, port] = await program.line(/the session program has started port=(\d+)/);
+/** Waits until Next.js is there; gives its address. */
+async function started(program: Program): Promise<string> {
   await program.line(/Next\.js has started/);
-  const [, next] = await program.line(/http:\/\/(?:localhost|\[::1\]|0\.0\.0\.0):(\d+)/);
-  return { next: `http://localhost:${next}`, port: Number(port) };
+  const [, port] = await program.line(/http:\/\/(?:localhost|\[::1\]|0\.0\.0\.0):(\d+)/);
+  return `http://localhost:${port}`;
 }
 
-/** The two programs that it runs: their process numbers. */
-async function children(program: Program): Promise<Record<"next" | "session", number>> {
-  return { next: await program.started(/[\\/]bin[\\/]next$/), session: await program.started(/[\\/]session[\\/]main\.ts$/) };
-}
+/** The process number of the Next.js that it runs. */
+const nextOf = (program: Program): Promise<number> => program.started(/[\\/]bin[\\/]next$/);
 
 function isThere(pid: number): boolean {
   try {
@@ -47,21 +41,21 @@ function isThere(pid: number): boolean {
   }
 }
 
-it("brings an empty database to this version's number, and starts both programs", async () => {
+it("brings an empty database to this version's number, and starts Next.js", async () => {
   await using program = start();
-  const { next } = await started(program);
+  const next = await started(program);
   expect(program.output).toContain("migration applied migration=1");
   expect((await fetch(`${next}/health`)).status).toBe(200);
 });
 
-it("tells both programs the version of the build, whatever the environment says", async () => {
+it("tells Next.js the version of the build, whatever the environment says", async () => {
   await using program = start({ LEAFPEEK_VERSION: "of-somebody" });
-  const { next, port } = await started(program);
+  const next = await started(program);
   const version = versionOf(...[".next", "reader"].map((folder) => fileURLToPath(new URL(`../../${folder}`, import.meta.url))) as [string, string]);
   const visitor = new Visitor(next);
   await visitor.signIn(discord);
   expect((await visitor.go("/")).html).toContain(`\\"version\\":\\"${version}\\"`);
-  expect(JSON.parse(await (await open(port, visitor)).first)).toMatchObject({ type: "welcome", version });
+  expect((await visitor.go("/news", { method: "POST" })).news?.version).toBe(version);
 });
 
 it("starts nothing when a setting is wrong", async () => {
@@ -71,45 +65,32 @@ it("starts nothing when a setting is wrong", async () => {
   expect(program.output).not.toContain("has started");
 });
 
-describe("when one program ends, the other is stopped", () => {
-  it.for([
-    ["next", "SIGTERM", 143, "session"],
-    ["next", "SIGKILL", 1, "session"],
-    ["session", "SIGTERM", 0, "next"],
-    ["session", "SIGKILL", 1, "next"],
-  ] as const)("%s by %s: the code is %d", async ([which, signal, code, other], test) => {
-    if (signal === "SIGTERM") needsSigterm(test);
-    await using program = start();
-    await started(program);
-    const pids = await children(program);
-    process.kill(pids[which], signal);
-    expect(await program.ended).toBe(code);
-    expect(isThere(pids[other])).toBe(false);
-    expect(program.output).toContain(`${which === "next" ? "Next.js" : "the session program"} has ended, so everything stops`);
-  });
+it.for([["SIGTERM", 143], ["SIGKILL", 1]] as const)("when Next.js ends by %s, this ends too, with code %d", async ([signal, code], test) => {
+  if (signal === "SIGTERM") needsSigterm(test);
+  await using program = start();
+  await started(program);
+  process.kill(await nextOf(program), signal);
+  expect(await program.ended).toBe(code);
+  expect(program.output).toContain("Next.js has ended, so everything stops");
 });
 
-it("a stop reaches both programs, and an open WebSocket is told", async (test) => {
+it("a stop reaches Next.js", async (test) => {
   needsSigterm(test);
   await using program = start();
-  const { next, port } = await started(program);
-  const pids = await children(program);
-  const visitor = new Visitor(next);
-  await visitor.signIn(discord);
-  const page = await open(port, visitor);
+  await started(program);
+  const next = await nextOf(program);
   program.signal("SIGTERM");
-  expect((await page.closed).code).toBe(1001);
   expect(await program.ended).toBe(0);
-  expect([isThere(pids.next), isThere(pids.session)]).toEqual([false, false]);
-  expect(program.output).not.toContain("by force");
+  expect(isThere(next)).toBe(false);
+  expect(program.output).not.toMatch(/by force|has ended/);
 });
 
 it("a sign-in that waits for Discord does not hold up a stop", async (test) => {
   needsSigterm(test);
   await using program = start();
-  const { next } = await started(program);
-  const pids = await children(program);
-  const visitor = new Visitor(next);
+  const address = await started(program);
+  const next = await nextOf(program);
+  const visitor = new Visitor(address);
   const back = discord.agree(await visitor.start());
   discord.token = nothing;
   try {
@@ -121,7 +102,7 @@ it("a sign-in that waits for Discord does not hold up a stop", async (test) => {
     expect(await program.ended).toBe(0);
     expect(performance.now() - began).toBeLessThan(9_000); // Docker's own limit is 10 seconds, and the database stops after this
     expect(await answer).toBe("cut");
-    expect(isThere(pids.next)).toBe(false);
+    expect(isThere(next)).toBe(false);
     expect(program.output).toContain("Next.js did not stop in time, and was ended by force");
   } finally {
     discord.token = undefined;

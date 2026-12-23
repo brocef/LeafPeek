@@ -32,8 +32,8 @@ const MAY_BE_MISSING = ["LEAFPEEK_NAME_SIGN_IN", "DISCORD_CLIENT_ID", "DISCORD_C
 
 /** Adds to the environment what the files of development hold, this computer's own before the tracked one. An empty value counts as
  * none, wherever it stands. A setting that is empty or missing in all places is added as empty: Next.js reads the same files by itself,
- * by rules of its own and again at each change, and leaves alone what the environment has. So a change counts at the next start, for
- * both programs, and not at once for one of them. */
+ * by rules of its own and again at each change, and leaves alone what the environment has. So a change counts at the next start,
+ * for the migration and for Next.js, and not at once for one of them. */
 export function readFiles(folder: string, environment: Record<string, string | undefined>): void {
   const files = [".env.development.local", ".env.development"].map((name) => join(folder, name)).filter((path) => existsSync(path))
     .map((path) => parseEnv(readFileSync(path, "utf8")));

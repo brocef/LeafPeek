@@ -4,7 +4,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openRun } from "../../shared/development.ts";
 import { serverDatabase, type Database } from "../database.ts";
 import { runFile, runNext } from "../program.ts";
 import { Server } from "../server.ts";
@@ -73,9 +72,8 @@ describe("with the setting, every program ends and says why", () => {
 
   const programs = {
     "the settings check of the container": (settings: Record<string, string>) => runFile("container/settings.ts", settings),
-    "the container's start": (settings: Record<string, string>) => runFile("container/start.ts", settings, "0", "0"),
+    "the container's start": (settings: Record<string, string>) => runFile("container/start.ts", settings, "0"),
     "the migration step": (settings: Record<string, string>) => runFile("database/migrate.ts", settings),
-    "the session program": (settings: Record<string, string>) => runFile("session/main.ts", settings, "0", "localhost"),
   };
 
   it.each(Object.entries(programs))("%s", async (_, run) => {
@@ -85,13 +83,6 @@ describe("with the setting, every program ends and says why", () => {
       expect(program.output).toMatch(REFUSED);
       expect(holdsASecret(program.output)).toBe(false);
     }
-  });
-
-  it.each([[], ["0.0.0.0"], ["::"], ["127.0.0.1.evil.example"]])("the session program, when it would listen for others too, case %#", async (...host) => {
-    const LEAFPEEK_DEVELOPMENT_RUN = await openRun(); // so that this alone is wrong
-    await using program = runFile("session/main.ts", { ...madeLocal(), LEAFPEEK_DEVELOPMENT_RUN }, "0", ...host);
-    expect(await program.ended).toBe(2);
-    expect(program.output).toMatch(/^LEAFPEEK_NAME_SIGN_IN .*it was not told to listen on localhost/m);
   });
 
   it("`next start`, also when it is told that this is development: the build itself says what it is", async () => {

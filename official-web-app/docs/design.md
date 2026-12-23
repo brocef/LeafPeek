@@ -22,12 +22,10 @@ Decided by the owner on 2026-12-22.
 - It talks to Discord and to players' browsers, and to nothing else.
 - It will receive only the pictures that a player chooses to share.
 
-## The programs
+## The server
 
-- **Two programs.** Next.js serves the pages and the sign-in. The session program holds the WebSockets of signed-in players, and opens one only for the
-  app's own address and a live session.
-- **Postgres is the only channel between them.** Next.js changes the rows, and the session program asks every 2 seconds which of its sessions are still
-  good. A WebSocket is closed within 5 seconds of its session's end, also when the database fails or goes silent.
+- **One program, and Postgres.** Next.js serves the pages, the sign-in and the news. Nothing stays open between a page and the server: a page asks, and gets an answer. So the
+  app can also run where no standing connection is possible.
 - **What Next.js handles badly never reaches it** (`app/only-ours.ts`): requests that would fill the log or keep a connection for ever.
 
 ## The pages
@@ -47,20 +45,49 @@ Decided by the owner on 2026-12-22: a signed-in player sees LeafPeek's existing 
 - Back and Forward need nothing around Next.js, which leaves history entries that it did not write alone. `test/browser/without-server.test.ts` would show a version that does not.
 - The old addresses, such as `/settings`, are unknown pages.
 
-**An open page shows the account that it is connected as** (`app/(player)/stay-connected.ts`). It renews the session before each connecting and every 24 hours, and goes to `/sign-in` when
-the session has ended or is another account's. That page leads on to `/` when somebody is signed in.
+**An open page shows the account that this browser is signed in with** (`app/(player)/follow-news.ts`). It goes to `/sign-in` when nobody is signed in any more, or another account. That page
+leads on to `/` when somebody is signed in. How the page learns of it stands below, in "The news".
 
 - **The account is named by a mark** (`shared/mark.ts`): 22 characters of a checksum of its id, made with `LEAFPEEK_SECRET`. It gives away neither the id nor the session.
-- The page gets its mark when it is drawn. The answer to a renewal, in the header `leafpeek-account`, and the first message of the WebSocket name the mark of the cookie's account.
+- The page gets its mark when it is drawn, and compares it with the one in the news.
 - **Both sign-out forms hold the page's mark.** When the cookie is another account's, no session ends and no cookie changes, and the browser gets that account's profile.
 - **"Sign out everywhere" without a session ends nothing,** since the cookie alone says which account is meant. The sign-in page then says that other devices may still be signed in.
-- **Not promised:** while connected, a page may show the account of before for up to 24 hours more. And a late answer to its renewal or sign-out can still replace or clear a new cookie.
+- **Not promised:** a page on another computer may show the account for 5 minutes after "Sign out everywhere", and longer while that computer sleeps. The server refuses what it asks at once. And a
+  late answer to a sign-out can still clear a newer cookie.
 - **The browser gets the player's name, how they sign in and the mark, and nothing else of the account:** what `Shell` is given is sent to it.
 
 **Around them**
 
 - **Pages outside the interface** (signing in, the database being away, an unknown address) are one card, `app/Gate.tsx`.
 - **`app/site.css` holds the few styles of our own.** It takes every colour and size from the library's look, which has one theme, dark.
+
+## The news
+
+Decided by the owner on 2026-12-23: a page asks the server only when there is a reason. Before that it held a WebSocket, for which a second program ran.
+
+**The news** (`shared/news.ts`) say which account the browser's cookie is of, by its mark, or that nobody is signed in, and which version the site has.
+
+- **They are a header, `leafpeek-news`, that any answer can hold.** So each request that a page makes for something else can bring them along.
+- **No header means that nothing was learned,** and not that nobody is signed in. So a page stays while the database is away, or while the proxy answers for a server that is down.
+- **Two addresses answer with the news alone** (`app/answer-who.ts`). `POST /news` changes nothing. `POST /session/renew` also renews the session, if a day has passed since the last time.
+- **Both are a `POST`,** so that a browser names the page that asks in `Origin`, and no cache keeps the answer.
+- **Pages of the version before can read them:** a field never changes its meaning, new ones are only added, and a page passes over what it does not know. `test/plain/news.test.ts` holds
+  the header word for word. A line may go only two versions after the server stopped sending it.
+
+**When a page asks**
+
+- When it opens, for a renewal. Its answer holds the news too, so one request is enough.
+- When the player comes back to its tab, when the browser is online again, and when another tab was drawn for somebody else.
+- Otherwise 5 minutes after the last answer, and for a renewal in its place once a day.
+- Without news it stays, and asks again after 1 second, then after twice as long each time, up to a minute. After 10 seconds it no longer waits for an answer.
+- **A page that stood still for more than 5 minutes** (the browser froze the tab, or the computer slept) is hidden when the player comes back, until that question has ended. By then the browser can be another
+  account's.
+
+**Tabs of one browser** (`app/tabs.ts`) tell each other when they open for whom the server drew them, over a `BroadcastChannel`. A tab that hears of somebody else asks the server, since what
+another tab says may be old.
+
+**No renewal sets a cookie.** A browser takes a cookie from an answer before any script sees it, so a late one would replace that of a newer sign-in. The cookie therefore lives for 90 days from the
+sign-in, as long as a session can at most, and the database alone says how long the session counts. A cookie whose session has ended opens nothing.
 
 ## The reader's files
 
@@ -130,8 +157,8 @@ There is no password, so it must never be on for a real site.
 
 **While it is on**
 
-- Both programs listen on `localhost`, and Next.js ends connections from elsewhere (`app/only-ours.ts`).
-- Another web site in the same browser meets the check of `Origin` at every `POST` and WebSocket, and the check of `Host` at every request. The second is against a
+- Next.js listens on `localhost`, and ends connections from elsewhere (`app/only-ours.ts`).
+- Another web site in the same browser meets the check of `Origin` at every `POST` and at the WebSocket of Next.js's development tools, and the check of `Host` at every request. The second is against a
   site that has its own name lead to this computer.
 - **Never forward this port or put a tunnel in front of it.** Whoever asks without a browser writes any `Origin`, and what is forwarded comes from this computer. So a plain forward of
   the port, and a proxy that writes `Host` anew, let strangers sign in as anybody.
@@ -165,7 +192,7 @@ Decided by the owner on 2026-12-22.
 - **The local files are made from patterns** in `settings/`, by `npm run settings`, `npm run library` or `npm run dev`, and for Docker, where nobody needs Node, by a `cp -n` in
   the README. None of these touches a file that is there.
 - **Next.js reads the files too**, by rules of its own and at each change. `scripts/dev.ts` puts every setting into the environment first, also the empty ones, which Next.js then
-  leaves alone. So both programs and the migration have the same values, and a change counts from the next start.
+  leaves alone. So Next.js and the migration have the same values, and a change counts from the next start.
   A `$` in a value is refused, since Next.js would put other text in its place.
 - **No settings file gets into the image** (`Dockerfile.dockerignore`), so Next.js finds none there.
 - A plain `.env` or `.env.local` is not used. `npm run dev` stops when one is there, and says where its content belongs. Compose reads a plain `.env` by
@@ -180,38 +207,36 @@ Decided by the owner on 2026-12-22.
 
 ## The database
 
-- The files in `database/migrations/` are applied in order, all in one transaction. Both programs start only at the number they expect.
+- The files in `database/migrations/` are applied in order, all in one transaction. Next.js starts only at the number it expects.
 - The files are numbered 1, 2, 3 and so on with no gap, which a test checks: a number left out and merged later would never be applied. A file is
   never edited once it is merged.
 
 ## The container
 
-- **Three containers, started by Compose:** the proxy (Caddy), which also gives out the reader's files; the server (both programs, from one image); and the database (Postgres).
+- **Three containers, started by Compose:** the proxy (Caddy), which also gives out the reader's files; the server (Next.js); and the database (Postgres).
 - **Before them, a fourth looks at the settings and ends** (`container/settings.ts`). Postgres keeps the password it is first started with, so a bad one must
   be refused before the database is made.
 - **Caddy's rules are inside the proxy's image**, and Caddy looks at them during the build. So every start with `--build` brings in changed rules, and rules
   that Caddy refuses stop an update while the site still runs.
-- **Only the proxy's ports 80 and 443 are open to the outside.** It holds the certificate, and gives `/ws` to the session program and, but for the reader's files, the rest to Next.js.
+- **Only the proxy's ports 80 and 443 are open to the outside.** It holds the certificate, and gives all but the reader's files to Next.js.
 - **Two networks.** The proxy and the server share one, the server and the database the other, which has no way out. The proxy cannot reach the database.
 - **The proxy has a fixed address**, 172.31.250.2, so that the app will know whose word about a player's address to take. No part reads it yet. A person whose
   computer uses these addresses for something else changes them with `LEAFPEEK_NETWORK`.
 - **Caddy writes no player's address and nothing Discord sent into its log.** By itself it would, for each request that fails.
-- **`container/start.ts`** puts the reader's files into their volume, brings the database to this version's number and then runs both programs. When one ends, it stops the other and the container
-  starts again. A program that has not stopped after 7 seconds is ended by force: Next.js would wait up to 18 for a sign-in that waits for Discord.
+- **`container/start.ts`** puts the reader's files into their volume, brings the database to this version's number and then runs Next.js. When that ends, the container
+  starts again. If it has not stopped after 7 seconds it is ended by force: it would wait up to 18 for a sign-in that waits for Discord.
 - **All containers stop within 10 seconds.** So the proxy and the server stop side by side, and `compose.app.yaml` names the time each one has.
-- **The server's image** holds the built app and the packages it runs on: no test, no setting, no secret. Only root can change its files. The programs run as a user of their own, `leafpeek-app`, and
-  another user in the container cannot read their settings.
+- **The server's image** holds the built app and the packages it runs on: no test, no setting, no secret. Only root can change its files. The server runs as a user of its own, `leafpeek-app`, and
+  another user in the container cannot read its settings.
 
 ## New versions
 
 **An open page says when the site has another version than the page itself,** and goes on. It never loads itself anew.
 
 - **The version** (`shared/version.ts`) is 12 characters of a checksum over the script and styles that a browser gets, the pages' headers, and the reader's version and
-  policy. `container/start.ts` works it out and gives it to both programs. With `npm run dev` it is `development`.
+  policy. `container/start.ts` works it out and gives it to Next.js. With `npm run dev` it is `development`.
 - So building the same source again announces nothing. Neither does a text that only the server draws, such as that of the sign-in page.
-- **The session program tells it** in the first message after a WebSocket opens, the welcome (`shared/messages.ts`).
-- **Messages stay readable to the version before,** whose pages are still open. A type and its fields never change their meaning, new ones are only added, and a page passes over what it does not
-  know. `test/plain/messages.test.ts` holds each message word for word. A line may go only two versions after the server stopped sending it.
+- **The news tell it** with each answer.
 
 **For the person who hosts the app**
 
@@ -238,7 +263,7 @@ A limit on requests (so the app must not be open to the internet), sharing the g
   `next-router-state-tree`, the header in which a page says what it shows already. `app/only-ours.ts` now refuses both. For the second it asks a function of Next.js's own.
 
 - **The first part (2026-12-22).** A review asked for sign-in code of our own in place of Better Auth; the owner chose Better Auth.
-- Another found that a connection listening for Postgres's notices can hang without a sign, so the session program asks every 2 seconds instead.
+- Another found that a connection listening for Postgres's notices can hang without a sign, so the program that held the WebSockets asked every 2 seconds instead. It is gone since 2026-12-23.
 - A security review found that Better Auth reads a cookie's name more loosely than a browser does, so a neighbouring host could sign a visitor in to its
   own account. The app now picks its cookies out itself.
 - An attacker's reading found that Next.js writes a stranger's words into the log, which the app now prevents.

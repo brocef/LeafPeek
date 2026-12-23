@@ -1,6 +1,6 @@
-// For a developer: `npm run dev` brings a local Postgres to this version's number, and starts both programs, Next.js
-// at http://localhost:3000 and the session program at port 3001. Two other ports may be given as arguments, and
-// another folder that holds the settings files and the reader's files.
+// For a developer: `npm run dev` brings a local Postgres to this version's number, and starts Next.js at
+// http://localhost:3000. Another port may be given as an argument, and another folder that holds the settings files
+// and the reader's files.
 //
 // Settings come from the environment, else from .env.development.local, else from .env.development (settings.ts).
 import { spawn } from "node:child_process";
@@ -13,7 +13,7 @@ import { orStop, StartProblem } from "../shared/start.ts";
 import { makeLocalFiles, readFiles, refuseOldFiles } from "./settings.ts";
 
 const here = fileURLToPath(new URL("../", import.meta.url));
-const [port = "3000", sessionPort = "3001", folder = here] = process.argv.slice(2);
+const [port = "3000", folder = here] = process.argv.slice(2);
 
 await orStop(() => {
   refuseOldFiles(folder);
@@ -21,7 +21,6 @@ await orStop(() => {
   readFiles(folder, process.env);
 });
 process.env.LEAFPEEK_ADDRESS = `http://localhost:${port}`;
-process.env.LEAFPEEK_SESSION_ADDRESS = `ws://localhost:${sessionPort}/ws`;
 process.env.LEAFPEEK_READER = resolve(folder, "reader");
 process.env.NEXT_TELEMETRY_DISABLED = "1";
 
@@ -36,17 +35,8 @@ await orStop(async () => {
 });
 
 const next = createRequire(import.meta.url).resolve("next/dist/bin/next");
-const programs = [[next, "dev", "-H", "localhost", "-p", port], ["--watch", "session/main.ts", sessionPort, "localhost"]]
-  .map((args) => spawn(process.execPath, args, { cwd: here, stdio: "inherit" }));
+const program = spawn(process.execPath, [next, "dev", "-H", "localhost", "-p", port], { cwd: here, stdio: "inherit" });
 
-// When one of them ends, or this program is asked to stop, both are stopped, and this program ends after them.
-let code = 0;
-const stop = () => programs.forEach((program) => program.kill("SIGTERM"));
-for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, stop);
-for (const program of programs) {
-  program.once("exit", (ended) => {
-    code ||= ended ?? 0;
-    stop();
-  });
-}
-process.once("beforeExit", () => process.exit(code));
+// When this program is asked to stop, Next.js is stopped, and this program ends after it.
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => program.kill("SIGTERM"));
+program.once("exit", (code) => { process.exitCode = code ?? 0; });

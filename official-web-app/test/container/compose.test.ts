@@ -9,8 +9,8 @@ import { readerAnswer, type Asked } from "../../shared/reader-files.ts";
 import { nothing } from "../discord.ts";
 import { Program } from "../program.ts";
 import { makeVersion, NOT_THE_READERS, oneOfEach, REFUSED } from "../reader.ts";
-import type { Page } from "../session.ts";
-import { App, docker, LOGS, readme, UP } from "./app.ts";
+import { markOn } from "../visitor.ts";
+import { App, docker, LOGS, ORIGIN, readme, UP } from "./app.ts";
 
 let app: App;
 beforeAll(async () => { app = await App.open(); });
@@ -188,11 +188,14 @@ describe("with good settings", () => {
     expect(await app.knows(await app.signedIn())).toBe(true);
   });
 
-  it("a WebSocket opens through the proxy, and is refused to another site and to a stranger", async () => {
+  it("a page gets the news through the proxy, with the version of the build; another site gets none, and a stranger that nobody is signed in", async () => {
     const visitor = await app.signedIn();
-    await (await app.ask(visitor) as Page).isOpen();
-    expect(await app.ask(visitor, "https://evil.example")).toBe(403);
-    expect(await app.ask(app.visitor())).toBe(401);
+    const news = (who = visitor, origin = ORIGIN) => who.go("/news", { method: "POST", origin });
+    const { status, news: told } = await news();
+    expect(status).toBe(204);
+    expect(told).toEqual({ account: markOn(await visitor.go("/")), version: expect.stringMatching(/^[0-9a-f]{12}$/) });
+    expect(await news(visitor, "https://evil.example")).toMatchObject({ status: 403, news: undefined });
+    expect(await news(app.visitor())).toMatchObject({ status: 401, news: { ...told, account: null } });
   });
 
   it("holds no version of the reader so far: whatever is asked for under /reader/ is a 404 of the proxy, which nobody keeps", async () => {
@@ -236,12 +239,12 @@ describe("with good settings", () => {
     expect(app.secretsIn(output)).toEqual([]);
   });
 
-  it.each(["next-server", "session/main.ts"])("when %s ends, the container ends and is started again", async (name) => {
+  it("when Next.js ends, the container ends and is started again", async () => {
     const container = await app.container("server");
     const since = String(Date.now() / 1000);
     // The image has no `ps` or `pkill`. Next.js gives itself another name than that of its file.
     const kill = `const fs = require("fs");
-      const found = fs.readdirSync("/proc").filter((pid) => Number(pid) && Number(pid) !== process.pid && fs.readFileSync("/proc/" + pid + "/cmdline", "utf8").includes("${name}"));
+      const found = fs.readdirSync("/proc").filter((pid) => Number(pid) && Number(pid) !== process.pid && fs.readFileSync("/proc/" + pid + "/cmdline", "utf8").includes("next-server"));
       for (const pid of found) process.kill(pid, "SIGKILL");
       console.log(found.length);`;
     expect((await docker("exec", container, "env", "NODE_OPTIONS=", "node", "-e", kill)).trim()).toBe("1");
@@ -252,8 +255,7 @@ describe("with good settings", () => {
     expect((await app.send("https://localhost/health")).status).toBe(200);
   });
 
-  it("a stop takes less than 10 seconds while a sign-in waits for Discord, and an open page is told", async () => {
-    const page = await app.ask(await app.signedIn()) as Page;
+  it("a stop takes less than 10 seconds while a sign-in waits for Discord", async () => {
     const visitor = app.visitor();
     const back = app.discord.agree(await visitor.start());
     app.discord.token = nothing;
@@ -264,7 +266,6 @@ describe("with good settings", () => {
       const began = performance.now();
       await app.compose("stop");
       const took = performance.now() - began;
-      expect((await page.closed).code).toBe(1001);
       expect(took).toBeLessThan(10_000);
       await answer;
       const codes = await Promise.all(["proxy", "server", "database"].map(async (service) =>
@@ -375,15 +376,13 @@ describe("what reaches the server through the proxy", () => {
     for (const [network, settings] of [["172.31.250", {}], ["10.213.77", { LEAFPEEK_NETWORK: "10.213.77" }]] as const) {
       app.writeSettings(settings);
       await app.compose("up -d --wait", { TEST_MORE });
-      for (const path of ["/", "/ws"]) {
-        const { headers, from } = await (await app.send(`https://localhost${path}`, { headers: forged })).json() as { headers: Record<string, string>; from: string };
-        expect(from).toBe(`${network}.2`);
-        expect(headers["x-forwarded-for"]).toMatch(/^[\d.]+$/);
-        expect(headers["x-forwarded-for"]).not.toBe("9.9.9.9");
-        expect(headers).toMatchObject({ "x-forwarded-host": "localhost", "x-forwarded-proto": "https", host: "localhost" });
-        expect(headers).not.toHaveProperty("forwarded");
-        expect(headers).not.toHaveProperty("x-real-ip");
-      }
+      const { headers, from } = await (await app.send("https://localhost/", { headers: forged })).json() as { headers: Record<string, string>; from: string };
+      expect(from).toBe(`${network}.2`);
+      expect(headers["x-forwarded-for"]).toMatch(/^[\d.]+$/);
+      expect(headers["x-forwarded-for"]).not.toBe("9.9.9.9");
+      expect(headers).toMatchObject({ "x-forwarded-host": "localhost", "x-forwarded-proto": "https", host: "localhost" });
+      expect(headers).not.toHaveProperty("forwarded");
+      expect(headers).not.toHaveProperty("x-real-ip");
       await app.compose("down", { TEST_MORE });
     }
   });
