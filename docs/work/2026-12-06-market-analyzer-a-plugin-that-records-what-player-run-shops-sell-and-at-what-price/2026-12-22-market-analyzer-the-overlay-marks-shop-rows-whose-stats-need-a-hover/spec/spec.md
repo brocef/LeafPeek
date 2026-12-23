@@ -41,8 +41,7 @@ It stands first beside the row, in the percent's place, which equipment never ha
 | one of two alike checked (same item, price and bundle, both for sale or both sold) | `1 of 2 checked`, beside both | as not checked |
 | checked, or needs no hover | no mark | |
 
-- **A sold row** has the same words, each in its label's dark colours, `vellum` on `bark` (8.1 to 1), so that it stays told apart. This replaces the sold rows' item, which gave it no mark.
-  The owner is being asked whether they want these marks: one constant, `MARK_SOLD` in `MA/main.py`, takes them away and nothing else. The checks stay.
+- **A sold row** has the same marks (the owner, 2026-12-22), in its label's dark colours, `vellum` on `bark` (8.1 to 1). This replaces the sold rows' item, which gave it none.
 - **An open description** is kept clear of marks, also one whose name does not read: `_boxes` (`MA/main.py:126`) then takes its place from `equipment_numbers`.
 - **`could not read`** stays until a later hover works, the row sells, or the visit ends. It needs a certain row too.
 - **The player's own shop** has the same marks, as the owner's first words include it. Under the "To sell" dialog they go with the other labels.
@@ -50,8 +49,11 @@ It stands first beside the row, in the percent's place, which equipment never ha
 
 ### 2. What the player gets from it now
 
-**Honestly: little.** The mark goes, and LeafPeek keeps what it read for the rule. No price or market value changes, as the setting's text and the release note say. **Part 2** shows a
-checked piece's stats on the web page, in "Shop open now", such as `DEX 9 (+3), LUK 10 (+10), 0 slots left`. A player who shares from a browser has no overlay and sees nothing till then.
+**Honestly: little.** The mark goes, and LeafPeek keeps what it read for the rule. No price or market value changes, as the setting's text and the release note say.
+A player who shares from a browser sees nothing of it until part 2; their checks are stored.
+**Part 2, the web page:** "Shop open now" and an item's details show each listing's stats and slots left as read, `DEX 9 (+3), LUK 10 (+10), 0 slots left`, or `not checked`, also where a
+check ended. The details get a column "Stats" and a table of the last 7 days' sold rows. Their sentence (`MA/page.py:292`) becomes `These prices mix clean and scrolled pieces,
+also pieces that were not checked, and no deal is marked.` Which stats are primary, and prices by group, stay with the rule.
 
 ### 3. Tying a hover to its row
 
@@ -64,8 +66,7 @@ A check needs all of these:
 4. **The numbers fit the item** (`verdict.misfit`). Without a name, the rows at the two points that fit are tried, and exactly one must remain.
 5. **Each row that `pair` looked at was read in the hover's own two pictures, or is read soon after them** with the list at the same place. One read only before never makes a check.
    - **A row never read there before the hover:** within 3 seconds after the hovered description's last picture.
-   - **A row read there before:** it must be read alike (item, price, bundle; it may have sold) within 3 seconds after the last picture with any description of the list, so that rows
-     can be hovered one after another, also upward.
+   - **A row read there before:** read alike (item, price, bundle; it may have sold) within 3 seconds after the last picture with any description of the list. So the mouse can go up it.
    - **A description is the list's** when it meets rule 6 and has the name of a row known at its place. A window's piece seldom does, so hovering more of them does not prolong the wait.
 6. **No row well above is unread:** one that ends more than 24 interface pixels above both the description and the hovered row. Another window may lie over the list then.
 
@@ -75,9 +76,8 @@ forgotten** when another seller or title is read, a list once seen whole now say
 **Why rule 5.** The description covers its row. In 20,000 made-up lists that change in 1 of 33 pictures, 70 of 110,812 ties are wrong with this rule, and 311 of 116,931 where a row read
 only before the hover is enough. In lists that never change, none is.
 
-**The recorded hovers** over a row that needs one: with one good picture 33 of 88 count, 25 over rows for sale and 8 over sold ones; with two, as rule 1 asks, 9 of 22 (6 and 3). None
-needed more than 2 pictures of waiting. **The other 55:** 25 rows were not read in time, 18 were near two rows of the name or had the description a picture late, 11 were at the edge,
-1 had no numbers. **How many count in live play is not measured.**
+**Recorded hovers** over a row that needs one: with one good picture 33 of 88 count (25 for sale, 8 sold), with two, as rule 1 asks, 9 of 22 (6 and 3), after at most 2 pictures of waiting.
+**The other 55:** 25 rows not read in time, 18 near two rows of the name or the description a picture late, 11 at the edge, 1 without numbers. **Live play is not measured.**
 
 **Sold rows are faded, but read as well as others,** so the same rules hold. Above an open description 86 of 97 readings worked (for sale 316 of 366), in the first picture after it
 77 of 78 (312 of 321). At none of 719 places did a row change between sold and for sale, and no sold row made LeafPeek forget the list.
@@ -131,7 +131,7 @@ when read, when ended (empty while it holds), and `sold`: 1 for a check of a sol
 With invented shops. Area 512 × 400 at (100, 50), scale 1, text size 1, unless said. 13 and 14 are part 2.
 
 1. Blue Avenger for sale at 1,200,000: `hover to check` at (339, 218), size 10, `canopy` on `unknown`, then `1.20M, market ?` at x 441.8. The same in the own shop.
-   The same row sold: the same words at the same places, all `vellum` on `bark`. With `MARK_SOLD` off it has only its price, and a hover still stores its check.
+   The same row sold: the same words at the same places, all `vellum` on `bark`, and a hover checks it.
 2. No mark beside an Etc item, a cosmetic piece or an unread row. Every name that needs a hover has one, and a hover checks it, Hero's Gladius included.
 3. After two different pictures that tie it, the mark is gone and `checks` holds every stat and the slots. After one, drawn or sent again any number of times, neither.
 4. Numbers that do not read, or do not fit, under a name that does: `could not read` after two pictures. A later good hover removes it. No name: a check when one row fits, none when both do.
@@ -147,7 +147,7 @@ With invented shops. Area 512 × 400 at (100, 50), scale 1, text size 1, unless 
     were not read" never beside numbers that read.
 12. Listings, sales, usual prices and verdicts are the same with and without hovers. An older database keeps every row. After a write that a lock refused, the next stores each check once.
 13. A later visit holds its checks, but asks again for another or unread title, another map or list, a sale meanwhile, 8 days, or an end in a later part. Of a seller's two shops, the matching one counts.
-14. The page shows a checked row's stats and slots, and the state of one not checked.
+14. "Shop open now" and an item's details show the stats and slots of a checked row, for sale and sold, and `not checked` for others; the details have the new sentence.
 
 ## Risks
 
@@ -163,6 +163,6 @@ With invented shops. Area 512 × 400 at (100, 50), scale 1, text size 1, unless 
 
 QA plan. Needed: `leafpeek run --overlay`, a player's shop with equipment, and your own shop with a piece. Not tested: which prices are recorded, which does not change yet.
 
-1. **Open a shop with equipment.** Pieces that take scrolls say `hover to check`, sold ones in dark colours; other items do not. Is it readable, and not too much? Do you want it on sold pieces?
+1. **Open a shop with equipment.** Pieces that take scrolls say `hover to check`, sold ones in dark colours; other items do not. Is it readable, and not too much?
 2. **Hold the mouse on one for a second, then move off the list.** Its mark is gone; if not, does the panel say why? The same on a sold piece, and in your own shop. With `show_checks` off the marks go.
 3. **With the second part:** look at the shop again after two minutes. The checked piece has no mark, and "Shop open now" on the web page shows its stats and slots.
