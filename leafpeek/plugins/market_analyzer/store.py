@@ -5,10 +5,11 @@ they stay here, never in the repository or the plugin's log."""
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 import time
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -123,16 +124,71 @@ def asked(read: Callable[..., Given], *given: Any, refused: Given) -> Given:
 Visited = tuple[int, str | None, str | None, float, float]  # a visit's number, its title and map as read, when it began and when it was last seen
 
 
-def same_shop(visits: Iterable[Visited], title: str | None, place: str | None, began: float) -> Iterator[Visited]:
+class Dates:
+    """What the dates of a seller's visits say of the time between them, though the computer's clock can have been wrong for some. They stand in the order they
+    were written in. Where a date steps back, or more than `LONGEST_GAP` forward, nobody saw the shop for long or the clock was set. The visits between two such
+    steps are a stretch, and its `off` is the sum of all such steps before it. Two stretches whose sums differ by no more than `LONGEST_GAP` go by the same clock,
+    and nobody was away for longer between them: the steps from one to the other were the clock's. So a gap ends a shop only where no two such
+    stretches stand on its two sides (`near`). A visit whose title was not read makes no stretch, since it can be another shop's."""
+
+    def __init__(self, visits: Sequence[Visited], now: float) -> None:
+        """`visits`: all of the seller's, the last one first. `now` counts as a visit after them: so a last date that is too late is known for wrong."""
+        self._stretches: list[tuple[float, float, float]] = []  # the numbers of its first and its last visit, and its `off`
+        self._off: dict[float, float] = {}  # each visit's, when it began
+        self._reaches: dict[float, tuple[float, float] | None] = {}  # what `_reach` found
+        off, before = 0.0, None
+        for number, title, _, started, seen in (*reversed(visits), (math.inf, "now", None, now, now)):
+            for date in (started, seen):  # the clock can be set during a visit too
+                step = 0.0 if before is None else date - before
+                here = off if 0 <= step <= LONGEST_GAP else off + step
+                self._off.setdefault(number, here)
+                if not title:
+                    break
+                if self._stretches and self._stretches[-1][2] == here:
+                    self._stretches[-1] = self._stretches[-1][0], number, here
+                else:
+                    self._stretches.append((number, number, here))
+                off, before = here, date
+
+    def near(self, number: float, later: float) -> bool:
+        """Whether two visits, one up to `number` and one from `later` on, show that there was no gap between these two, whatever their own dates say."""
+        return any(abs(one - other) <= LONGEST_GAP for first, _, one in self._stretches if first <= number for _, last, other in self._stretches if last >= later)
+
+    def right(self, number: float, started: float) -> float:
+        """When a visit began that is dated `started`. The clock was wrong where all visits that go by it stand between visits that go by another one: then it is
+        the date by that other clock, as if nobody had been away when the clock changed."""
+        off = self._off[number]
+        begins, ends = self._reach(off) or (number, number)
+        for first, _, other in reversed(self._stretches):
+            if first < number and abs(other - off) > LONGEST_GAP:
+                its_first, its_last = self._reach(other)
+                if its_first < begins and its_last > ends:
+                    return started + other - off
+        return started
+
+    def _reach(self, off: float) -> tuple[float, float] | None:
+        """The first and the last visit that go by a clock, None where no visit with a title does."""
+        if off not in self._reaches:
+            same = [(first, last) for first, last, other in self._stretches if abs(other - off) <= LONGEST_GAP]
+            self._reaches[off] = (same[0][0], same[-1][1]) if same else None
+        return self._reaches[off]
+
+
+def same_shop(visits: Iterable[Visited], title: str | None, place: str | None, began: float, dates: Dates) -> Iterator[Visited]:
     """Those of a seller's visits, the last one first, that are of the same shop still as one with this title and map that began then. Another title or map
-    ends them, since the shop was set up anew then, and so does a gap of more than `LONGEST_GAP` between two neighbouring ones. What was not read says
-    nothing. A visit whose title was not read does not count for the gap, nor does one dated later, before the computer's clock was set back."""
+    ends them, since the shop was set up anew then, and so does a gap of more than `LONGEST_GAP` between two neighbouring ones, unless `dates` say that the
+    clock was wrong. What was not read says nothing. A visit whose title was not read does not count for the gap."""
+    later = math.inf  # the number of the visit that began then
     for visit in visits:
-        _, its_title, its_place, started, seen = visit
-        if began - seen > LONGEST_GAP or (title and its_title and its_title != title) or (place and its_place and its_place != place):
+        number, its_title, its_place, started, seen = visit
+        if began - seen > LONGEST_GAP and not dates.near(number, later):
+            return
+        if (title and its_title and its_title != title) or (place and its_place and its_place != place):
             return
         yield visit
-        title, place, began = title or its_title, place or its_place, min(began, started) if its_title else began
+        title, place = title or its_title, place or its_place
+        if its_title:
+            began, later = started, number
 
 
 class Store:
@@ -369,9 +425,9 @@ class Store:
         the order they were written in, since the computer's clock can have been set back. One dated later than this one gives no check, since nobody knows
         how long ago it was, and neither does one whose title was not read; both speak against a check like any other."""
         rows = self._ask("""select id, title, map, started, seen from visits where seller = ? and server is ? and finished = 1 and id is not ?
-                            order by id desc""", (visit.seller, visit.server, visit.number)) if visit.title else ()
+                            order by id desc""", (visit.seller, visit.server, visit.number)).fetchall() if visit.title else []
         return [self._saw(number, started) if title and started <= visit.started else replace(self._saw(number, started), gives=False)
-                for number, title, _, started, _ in same_shop(rows, visit.title, visit.map, visit.started)]
+                for number, title, _, started, _ in same_shop(rows, visit.title, visit.map, visit.started, Dates(rows, visit.started))]
 
     def _saw(self, number: int, started: float) -> Earlier:
         """What one visit's own slots showed and what was hovered in it. A slot names its check by the time that was read. A check that no slot names is
@@ -461,12 +517,12 @@ class Store:
 
     def sold(self, name: str, since: float = 0.0) -> list[dict[str, Any]]:
         """The pieces of an item that were seen sold since then, the newest first, each once however many visits saw it (`sold.sales`): `time`, when the
-        visit began that first saw it sold, that visit's shop, its price, and its `check` or None. `rows`: alike ones without a check that were seen sold
+        visit began that first saw it sold (`Dates.right`), that visit's shop, its price, and its `check` or None. `rows`: alike ones without a check that were seen sold
         together are one entry. A shop set up anew (`same_shop`) is another one, whose sold rows count from nothing."""
-        # The sellers that showed one sold since then. All their visits are asked, since an older one can have seen the piece sold. In the own shop a listing
-        # can still say for sale what its slot, or its check, says is sold
+        # The sellers that showed one sold since then, in a visit written after the first one dated so: its own date can be wrong. All their visits are
+        # asked, since an older one can have seen the piece sold. In the own shop a listing can still say for sale what its slot, or its check, says is sold
         shows = ["listings one join visits v on v.id = one.visit"] + ["checks one join visits v on v.id = one.visit", "visits v cross join slots one on one.visit = v.id"] * self._checked
-        shops = self._ask(" union ".join(f"select v.seller, v.server from {table} where one.name = ? and one.sold = 1 and v.started >= ?" for table in shows),
+        shops = self._ask(" union ".join(f"select v.seller, v.server from {table} where one.name = ? and one.sold = 1 and v.id >= (select min(id) from visits where started >= ?)" for table in shows),
                                  (name, since) * len(shows)).fetchall()
         sellers = list({seller for seller, _ in shops})
         theirs = f"v.seller in ({', '.join('?' * len(sellers))})"
@@ -513,10 +569,11 @@ class Store:
                                                          from visits v {slots} where v.seller = ? and v.server is ? group by v.id order by v.id desc""",
                                                          (seller, server))}
         left, shops = [row[:5] for row in found.values()], []
+        dates = Dates(left, self.clock())
         while left:
-            shop = list(same_shop(left, None, None, left[0][3]))
+            shop = list(same_shop(left, None, None, left[0][3], dates))
             left = left[len(shop):]
-            shops.append([({"visit": visit, "time": began, "seller": seller, "server": server, "title": title, "channel": channel, "map": place,
+            shops.append([({"visit": visit, "time": dates.right(visit, began), "seller": seller, "server": server, "title": title, "channel": channel, "map": place,
                             "own": None if own is None else bool(own)}, (last, read, bool(certain)))
                           for visit, title, place, began, _, channel, own, last, read, certain in (found[one[0]] for one in reversed(shop))])
         return shops

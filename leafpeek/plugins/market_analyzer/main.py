@@ -405,7 +405,7 @@ class Analyzer:
 
     def rows(self, state: State, settings: Mapping[str, Any]) -> Iterator[Row | Text]:
         """The panel's rows and the labels beside a shop's rows. `settings` are the plugin's (`plugin.settings`); a
-        name missing from them takes its default."""
+        name missing from them takes its default. What is wrong is said last and stands first: the database can refuse any read of the drawing."""
         if self.store is None:
             return
         given = {**DEFAULTS, **settings}
@@ -417,12 +417,17 @@ class Analyzer:
                 raise  # with it a visit was dropped for an error of its own, which nothing else would tell
             print(f"a shop visit could not be saved yet: {error}")  # to the plugin's log
         counted = asked(self.store.counts, refused=None)
+        shown = list(self._shop(state, given, good, bad))
         if self.store.unread != self._logged:
             self._logged = self.store.unread
             print("the records can be read again" if self._logged is None else f"the records cannot be read at the moment: {self._logged}")  # to the log
         yield Row("Market Analyzer" if counted is None else f"Market Analyzer: {counted[0]} shop visits, {counted[1]} listings kept")
         for problem in self.problems(wrong):
             yield Row(problem, colour=RED)
+        yield from shown
+
+    def _shop(self, state: State, given: Mapping[str, Any], good: int, bad: int) -> Iterator[Row | Text]:
+        """What the panel says of the open shop, and the labels beside its rows."""
         self.slots.follow(state)
         shop = state.values.get("player_shop")
         area = state.areas.get("player_shop")
@@ -477,32 +482,34 @@ class Analyzer:
         boxes = _boxes(state, area, judged) + cost
         if marks and (hint := self._hint()) is not None:
             yield Row(hint, colour=GREY)
-        counts = [0, 0]
+        counts, unread = [0, 0], False
         for number, (row, place) in enumerate(judged):
             if row is None or not place:
                 continue
             group = None if held[number] is None else groups.group_of(row.name, held[number])
-            known, few = asked(self._prices, row, group, seller, days, mine, refused=UNREAD)
+            known, few = found = asked(self._prices, row, group, seller, days, mine, refused=UNREAD)
+            unread = unread or found is UNREAD
             average = asked(self._average, group, seller, days, mine, refused=None) if values else None
             second = average is not None and not (mine and None not in known)  # in the own shop both values of its own group come before it
             judge = deals and not row.sold
             p = prices.percent(row.each, known.sold.price) if judge and known.sold is not None else None
             now = None if group is None else self.clock()
-            words = prices.value_words(row.each, known, row.per_bundle > 1, mine and not second, row.sold, few, now) if values else prices.Words()
+            words = prices.value_words(row.each, known, row.per_bundle > 1, mine and not second, row.sold, few, now, found is not UNREAD) if values else prices.Words()
             last = asked(self._own_words, row, refused=()) if own_prices and not row.sold else ()
             mark = self._mark(row, spots[number]) if marks else None
             names = (groups.named(group), groups.short(group)) if marks and group is not None and known.sold is None else ()
-            given_words = place, p, words, last, good, bad, area, state, boxes, mine, row.sold, mark, names, prices.average_words(average, now) if second else (), cost
-            shown, drawn = self._beside_row(*given_words)
-            if judge and p is None and not mark and not names:  # a mark or a name says more than the sign for too few sales
-                _, signed = self._beside_row(*given_words, unknown=True)
+            given_words = place, p, words, last, good, bad, area, state, boxes, mine, row.sold, mark, names, prices.average_words(average, now) if second else ()
+            shown, drawn = self._beside_row(*given_words, cost=cost)
+            if judge and p is None and found is not UNREAD and not mark and not names:  # a mark or a name says more than the sign for too few sales
+                _, signed = self._beside_row(*given_words, cost=cost, unknown=True)
                 drawn = signed if [d.text for d in signed[1:]] == [d.text for d in drawn] else drawn  # else the sign cost another label its place or a word
             yield from drawn
-            if shown:
+            if shown or (cost and p is not None and self._beside_row(*given_words)[0]):  # a deal counts too where its percent gave way to the verdict's lines
                 counts[0] += p < 0 and p <= good
                 counts[1] += p > 0 and p >= bad
-        if mine or not deals:
+        if mine or not deals or unread:  # with a price that could not be read, nobody knows how many deals there are
             yield Row("Your shop", colour=OWN) if mine else Row(f"{seller}'s shop", colour=GREEN)
+            yield from told
             return
         yield Row(f"{seller}'s shop: {_deals(counts[0], 'good')}, {_deals(counts[1], 'bad')} on screen", colour=GREEN)
         yield from told
@@ -683,8 +690,11 @@ class Analyzer:
 
     def _prices(self, row: ShopRow, group: groups.Group | None, seller: str, days: int, mine: bool) -> prices.GroupPrices:
         """What a row shows of its item's prices (`GroupPrices.beside`). For equipment that needs a hover, those of its piece's `group`, and none while that is
-        not known; for any other item, cosmetic pieces too, its market values. None for a name of different items, since they can be the other item's."""
+        not known; for any other item, cosmetic pieces too, its market values. None for a name of different items, since they can be the other item's.
+        Refused too while the shop's earlier visits cannot be read, since they can have the piece's check."""
         if checks.needs_hover(row.name):
+            if group is None and self.store.unread is not None and self.visits.open is not None and self.visits.open.checks.earlier_of is None:
+                raise sqlite3.OperationalError(self.store.unread)
             return prices.NO_PRICES if group is None else self.group(group, seller, days).beside(mine)
         if equipment.shared(row.name) == equipment.DIFFERENT:
             return prices.NO_PRICES

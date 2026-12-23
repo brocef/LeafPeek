@@ -132,6 +132,35 @@ def test_no_label_beside_a_row_lies_under_the_verdict(x, text_size):
                 or one.x >= line.x + len(line.text) * LETTER * line.size or one.x + wide_of(one) <= line.x, (line, one)
 
 
+@pytest.mark.parametrize("text_size", [1.0, 1.32, 2.0])
+@pytest.mark.parametrize("x", [8, 20, 60])
+def test_a_deal_counts_though_its_percent_gave_way_to_the_verdict(x, text_size):
+    store = store_with()
+    for n in range(12):
+        sold(store, f"Shop {n % 4}", "Opal", 1000, NOW - 100 - n)
+    game, window = Hover(store), Area(100, 50, 512, 400, "", 1)
+    rows, said = [at(0, "Blue Avenger", 3_999_999), *(at(n, "Opal", 700 if n < 4 else 1300) for n in range(1, 6))], []
+    for _ in range(2):  # the verdict's lines are drawn from the second picture on
+        values = {"player_shop": Value(shop(rows, SELLER), game.now, True), "descriptions": Value([{**described(), "place": [x + 6, 212, 224, 250]}], game.now, True)}
+        state = State(game.now, values, {"player_shop": window, "descriptions": Area(100, 50, 900, 700, "", 1)}, text_size=text_size)
+        drawn = list(game.analyzer.rows(state, {}))
+        said.append(next(line for line in panel(drawn) if "on screen" in line))
+        game.now += 0.2
+    assert any(d.text.startswith("Cost") for d in drawn if isinstance(d, Text))
+    assert said == [f"{SELLER}'s shop: 3 good deals, 2 bad deals on screen"] * 2
+
+
+def test_a_percent_that_has_no_room_of_its_own_counts_no_deal():
+    """As before the percent gave way to the verdict: no label fits in so narrow a window."""
+    store = store_with()
+    for n in range(4):
+        sold(store, f"Shop {n}", "Opal", 1000, NOW - 100)
+    game = Hover(store)
+    state = State(game.now, {"player_shop": Value(shop([at(0, "Opal", 700)], SELLER), game.now, True)}, {"player_shop": Area(100, 50, 250, 400, "", 1)})
+    drawn = list(game.analyzer.rows(state, {}))
+    assert not any(isinstance(d, Text) for d in drawn) and panel(drawn)[-1] == f"{SELLER}'s shop: 0 good deals, 0 bad deals on screen"
+
+
 def wide_of(label):
     return wide(label.text, label.text.endswith("%")) * label.size
 

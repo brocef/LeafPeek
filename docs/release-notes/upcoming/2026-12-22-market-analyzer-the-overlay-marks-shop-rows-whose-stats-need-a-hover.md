@@ -20,4 +20,4 @@
 
 ## Fixed
 
-- After the computer's clock was set back, the Market Analyzer no longer counts one sale again at every visit to the shop.
+- After the computer's clock was wrong for a while, the Market Analyzer no longer counts one sale again at later visits to the shop.

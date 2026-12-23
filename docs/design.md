@@ -2266,7 +2266,7 @@ Work item `2026-12-22-market-analyzer-two-market-values-sold-and-listed-in-place
 recorded and the market value, both for one item; the own last price is on a second line. One line for all was not taken: at text size 1 it does
 not fit the 273 interface pixels right of the scroll bar, and three prices in a row are easy to mix up. Two lines are used while they fit the
 row's 36 pixels, up to text size 1.32. Above that there is one line, on which each text takes its longest words that fit; the percent never gives way
-to them, only to the lines of what a scrolled piece costs to make (2026-12-23), under which it could not be read.
+to them, only to the lines of what a scrolled piece costs to make (2026-12-23), under which it could not be read. The panel counts such a good or bad deal all the same.
 
 - **The recorded price** is shown as soon as it is read. It can be one that is never stored: in the own shop until two pictures agree, and in
   another player's shop when a row comes into view while the seller's name is covered and the shop then closes.
@@ -2354,6 +2354,12 @@ is kept with the shop's visit and shown on the web page. It says in which price 
     being visited. A visit in between with another title or map ends them. One whose title was never read can be of the same shop: it speaks against a check, gives none, and does not count for the gap.
     The same holds for one dated later than now, since the computer's clock was set back: nobody knows how long ago it was. So they are taken in the order they were written in, not by their dates.
     So are the visits that sales are worked out from (`Store.previous`, `Store.sold`): else one sale was counted again at every visit until that date had passed.
+  - **A wrong date is no gap** (`store.Dates`, 2026-12-23). A date that steps back, or more than 7 days forward, is a gap or a change of the clock. Where two visits, one on each side of the step, are dated
+    within 7 days of each other, less the days that passed in small steps between them, the clock was wrong in between and the shop goes on. The time now counts as the last visit. So on days 100, 1, 101
+    it is one shop, and on days 100, 1, 120 it is two.
+    - **A sale first seen on a wrong date** has the date by the clock of the visits around it, or it would be outside the days looked back on. Prices of items that need no hover still go by the dates as written.
+    - **What it gets wrong:** wrong dates before all others, or up to now, look like a true gap, so a sold row that still stands counts again. So it can where a true gap lies within a time of wrong dates.
+      A wrong date within 7 days of one across a true gap hides that gap, and a sale after it can be missed.
   - **The fewest changes that explain the difference count** (`ways`): a piece taken out, which moves those below it up; another item or price in a slot, or a sold piece for sale again; two hovers that read
     other numbers in one place. A sale, and a piece put up at the end, are none. A row gets a check only when every way with so few changes puts that piece there.
   - **A visit in between can only speak against a check:** its slot showed something else, the row can be one of two pieces, the check ended, or the list was seen to its end without the row. A slot
@@ -2371,7 +2377,8 @@ is kept with the shop's visit and shown on the web page. It says in which price 
     piece's numbers; in shops that are often set up anew with every row alike, 11 to 20 of 100. The owner's records on the Mac hold 13 visits of a shop
     seen before, all from before the first hover.
 - **While the database cannot be read,** since another program holds it, everything that needs no reading is drawn all the same: the marks, each row's recorded price, and prices worked out less than a minute ago. The
-  panel says that the records cannot be read. One place knows it (`Store._ask`, through which every read goes): after a refusal every read fails at once for 10 seconds, and then the next one asks again. So the drawing waits for the lock once
+  panel says that the records cannot be read, also in the drawing in which that begins. A row whose prices could not be read has no `-` and no `market -`, and the panel no count of deals, since these would say that there are no
+  records. One place knows it (`Store._ask`, through which every read goes): after a refusal every read fails at once for 10 seconds, and then the next one asks again. So the drawing waits for the lock once
   in 10 seconds, at most 5 seconds the first time and 1 second after that. A catch around each read would have waited at each. Nothing is kept from a read that failed, so all comes back by itself. A write asks the same place first, and what it could not write waits as before.
 - **Kept** in the table `checks` of the plugin's database, written with the visit, those that ended too, with its slot's number in
   the shop (`slot`, from 1), empty while that is not certain. An older database gets the column when it is opened. A check that is taken over is written with the later visit too, with its first time
@@ -2388,7 +2395,7 @@ is kept with the shop's visit and shown on the web page. It says in which price 
     A piece that sold while its shop was open is in the records for sale and sold; the page has it as sold only.
   - **A sold piece is one line, however many visits saw it** (`sold.py`, `Store.sold`). The rule is the fewest sales that explain all that was seen.
     A check is one piece in all visits of its shop. A row that was sold when it was hovered is a piece seen before where an earlier visit has a sold one with the same stats and slots left.
-  - **A shop set up anew is another one,** whose sold rows count from nothing: another title or map, or more than 7 days without a visit. One function says so for this and for the checks of earlier visits (`store.same_shop`).
+  - **A shop set up anew is another one,** whose sold rows count from nothing: another title or map, or more than 7 days without a visit, wrong dates left aside. One function says so for this and for the checks of earlier visits (`store.same_shop`).
   - **Pieces nobody hovered** are counted: each rise in how many sold rows of one price a shop shows is a sale. Fewer means that rows were cleared only when the visit read the whole list, or as far down as any
     visit before it, since rows only move up. Otherwise a page not looked at would make the same row a second sale when it is seen again. A last page whose number is not certain (`7?`) counts as the second, but says nothing where a
     visit before or after it shows that the shop had three pages.

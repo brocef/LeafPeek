@@ -458,7 +458,8 @@ class Page:
                 rows.append(self._row(f"shop {where[2]} {words(row.name)}", row.name, cells, good, bad, plain=shop["own"], where=where))
             days = "day" if shop["days"] == 1 else f"{shop['days']} days"
             below = [*([verdict] if verdict else []), f"Prices are for one item. Market value: the last {days}, without this shop's own prices. "
-                     f"The percent compares with the sold value; it is “{NONE}” where too few were seen sold."
+                     f"The percent compares with the sold value; it is “{NONE}” where too few were seen sold"
+                     + " or the records cannot be read now" * any(one is not None and one["why"] == "unread" for one in shop["rows"]) + "."
                      + f" Equipment that takes scrolls: the last {max(shop['days'], prices.EQUIPMENT_DAYS)} days, only pieces whose stats were read under the mouse, "
                        "with the same enhancements left and the same stats that count for the price. “Shown” in its details names those stats."
                        * any(one is not None and "check" in one for one in shop["rows"])]

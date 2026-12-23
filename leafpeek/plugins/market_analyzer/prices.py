@@ -347,16 +347,20 @@ def average_words(value: MarketValue, now: float) -> tuple[str, ...]:
     return _with_age(f"{CLEAN_AVERAGE}: {value.what} {brief(value.price)}", value, now)
 
 
-def value_words(each: float, values: Values, bundled: bool, own: bool = False, sold: bool = False, few: FewPrices = NONE_AT_ALL, now: float | None = None) -> Words:
+def value_words(each: float, values: Values, bundled: bool, own: bool = False, sold: bool = False, few: FewPrices = NONE_AT_ALL, now: float | None = None,
+                read: bool = True) -> Words:
     """What to say of a row's recorded value and the item's market values, `UNKNOWN` for one that is not known. Another player's shop has the sold one alone
     (`GroupPrices.beside`); in the player's `own` both have a line. `bundled` says that all are for one item of a row that sells several.
     Where only one value has room, it is the sold one, which the percent compares with, or the listed one where no sold one is known.
     The recorded value gives way first, since the row itself shows its price, and then the word "market". Beside a `sold` row that word stays, since
     "sold 1,190" would read as what this row went for.
-    Of a price group, `few` are the prices there are where it has no value, and `now` asks for the age of a value, which gives way before all else."""
+    Of a price group, `few` are the prices there are where it has no value, and `now` asks for the age of a value, which gives way before all else.
+    Not `read`: the records refuse at the moment, so nothing is said of the market."""
     recorded, unit = f"{brief(each)}{' each' * bundled}", " each" * bundled
     value = values.sold or values.listed
     if value is None:
+        if not read:
+            return Words((recorded,))
         some = few.sold or few.listed
         return Words((f"{recorded}, market {UNKNOWN}",) if some is None else (f"{recorded}, {_few_words(some)}", _few_words(some)))
     said = f"{value.what} {brief(value.price)}"
