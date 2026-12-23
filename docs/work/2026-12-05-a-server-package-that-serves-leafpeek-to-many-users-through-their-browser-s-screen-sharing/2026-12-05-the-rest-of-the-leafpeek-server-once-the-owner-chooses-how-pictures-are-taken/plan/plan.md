@@ -11,27 +11,29 @@ For the spec of 2026-12-23. **This item writes no code.** Its children do. Each 
 | 1 | Finder repair | done: its commit is in main | its own test | none |
 | 2 | Host without threads | at qa | 2 | none |
 | 5 | Giving out the reader | at qa | 24 in part | none |
-| 30 | Plain requests in place of the WebSocket | **new** | 46, 47; 5 in part | none |
+| 30 | Plain requests in place of the WebSocket | `2026-12-23-web-app-plain-requests-in-place-of-the` | 46, 47; 5 in part | none |
 | 3 | The reader's files | request | 1 | none |
 | 4 | The reader's worker, a small page | request | 7, 8, 29; 26 for the reader | 2, 3 |
 | 6 | The share kit | request | 10 in part | none |
-| 7 | "Share the game" | part 4, changed | 3, 4, 6, 9; 5, 10, 24 in part | 4, 5, 6, 30 |
+| 7 | "Share the game" | part 4, changed | 3, 4, 6; 5, 10, 24 in part | 4, 5, 6 |
+| 31 | Two tabs, slow computers, a stuck reader | **new** | 9; 13 without saving | 7 |
 | 23 | The full system with one command | **new** | 43 | 7 |
-| 9 | Saving in the browser | request, changed | 12, 13; 11, 14, 24 in part | 7 |
-| | **Stop 1: the owner plays** (QA plan, 1 to 3) | | | |
+| 9 | Saving in the browser | request, changed | 12, 13; 11, 14, 24 in part | 31 |
+| | **Stop 1: the owner plays,** without overlay and Development plugin (QA plan, 1 to 3) | | | |
 | 24 | The overlay's own settings | `2026-12-23-the-overlay-keeps-its-own-settings` | 41 | none |
-| 22 | The overlay, connected | request, changed | 42 | 7, 24, plugin-architecture part A |
+| 22 | The overlay, connected | request, changed | 42 | 7, 24, "The game's place in a browser's picture" (plugin-architecture part A, `2026-12-15-the-game-s`) |
 | 25 | Reports and captures | **new** | 30, 44, 45 | 23 |
 | 8 | One way to keep data: the design | request, wider | none: a reviewed design | none |
 | 18 | Values and records, in all places | request, changed | 31 | 8, 9 |
-| 27 | The shipped plugins keep records | **new** | 11, 14, 37 in part | 18 |
-| 28 | Privacy Mode and Isolation | **new** | 32 to 36, 48 | 27 |
-| 11 | Settings with the account | request, changed | 16; 5 in part | 18, 24, 30 |
+| 27 | The shipped plugins keep records | **new** | 11, 14, 37, 51 in part | 18 |
+| 28 | Privacy Mode and Isolation | **new** | 32, 34 to 36, 48; 33 in part | 27 |
+| 11 | Settings with the account | request, changed | 16; 5, 39, 46, 50 in part | 18, 24, 30 |
 | 12 | Limits on requests | part 5, changed | 23 | 30 |
-| 29 | History with the account | **new** | 19, 38, 39, 40; 5, 23, 37 in part | 11, 12, 28 |
-| 10 | Data to a file and back | request, changed | 15 | 27 |
-| | **Stop 2: two computers, Privacy Mode** (QA plan, 4 to 6) | | | |
-| 15 | Deleting the account and data | part 8, changed | 22 | 10, 29 |
+| 29 | History with the account, kept in step | **new** | 19, 38, 39, 50; 5, 23, 33, 37, 40, 51 in part | 11, 12, 28 |
+| 32 | The first upload, and restored databases | **new** | 49; 40 in part | 29 |
+| 10 | Data to a file and back | request, changed | 15 | 29 |
+| | **Stop 2: two browser profiles, Privacy Mode** (QA plan, 4 to 6) | | | |
+| 15 | Deleting the account and data | part 8, changed | 22 | 10, 32 |
 | 16 | Notice, licences, guide | part 10, changed | 25 | 15 |
 | | **The site can open** | | | |
 | 17 | Our own OpenCV | request | 1 and 25 again | 3 |
@@ -46,15 +48,18 @@ For the spec of 2026-12-23. **This item writes no code.** Its children do. Each 
 
 | Child | Change |
 |---|---|
-| 7 | Loses all about places and the line. Room is left for the choice of section 12. The sentence for normal interface size. The pages' policy (section 10) |
-| 8, 18 | Values, records and files, in four places; days kept and "may go to an account" are declared. 18 no longer waits for the opening |
-| 9 | No longer waits for 8: it saves the plugins' folders as they are |
-| 10 | Loses "Save this picture" to 25 |
-| 11 | Settings alone; the overlay's are not among them. It builds the numbering and the address that 29 uses, and adds the account's number to "news" |
+| 4 | **To settle:** where pictures come more than 1.25 seconds apart, as they can in a hidden tab, one picture without the shop can still end a shop visit older than 5 minutes, which splits it in two (`visits.py`; found in the review of the setting `pictures_per_second`) |
+| 7 | Loses all about places and the line, and to 31 the second tab, the sentences for slow computers and the two ways to start the reader again. Room is left for the choice of section 12. The sentence for normal interface size. The pages' policy (section 10) |
+| 8, 18 | Values and records, in four places, and no captures or reports; days kept and "may go to an account" are declared. 18 no longer waits for the opening |
+| 9 | No longer waits for 8: it saves the plugins' folders as they are. The lock comes with 31; 9 holds it until the last save is confirmed |
+| 10 | Loses "Save this picture" to 25. Waits for 29, since it brings back records that the account lists as deleted |
+| 11 | Settings alone; the overlay's are not among them. It builds what 29 uses: the address, the account's number and stamp, the browser's id, and the check of whose data they are. It adds number and stamp to "news", and the news to each answer. Only settings are numbered |
 | 12 | Only the limits of section 8, with the one for the whole database. The record of shares, ending a share from the server and counting pictures go |
 | 15 | Also deletes one session, a plugin's history and all history |
 | 16 | The notice names other players' names, Privacy Mode, and what an operator does when somebody asks to be removed |
 | 22 | The page connects to the overlay directly, with no server between. Its first step is the test of Chrome's question, on the Windows PC |
+
+**For the request of 31:** its spec settles what a page does that must leave (section 5) while its reader is silent.
 
 **Child 30: what is taken out of what is built** (in `official-web-app/`)
 
@@ -62,14 +67,15 @@ For the spec of 2026-12-23. **This item writes no code.** Its children do. Each 
 |---|---|
 | `session/` (248 lines), `shared/messages.ts`, the packages `ws` and `@types/ws` | The address for "news": it reads the session with `currentPlayer`, which renews nothing and gives no cookie |
 | Their tests: `look.test.ts`, `session-program.test.ts`, `messages.test.ts`, `test/session.ts` (712 lines; its `cookieOf`, which other tests use, moves) | Tests of "news" with the cases that still count: signed out, expired, account being deleted, another site's page, database away |
-| Port 3001 in `container/start.ts`, `container/health.ts`, `Dockerfile`, and `/ws` in `Caddyfile` | One program is started, and its health asked |
+| Port 3001 in `container/start.ts`, `container/health.ts`; `session` in the `mv` of the `Dockerfile` (line 27); `/ws` in `Caddyfile` | One program is started, and its health asked |
 | `LEAFPEEK_SESSION_ADDRESS` (`shared/settings.ts`, `scripts/dev.ts`, `.env.example`) | – |
-| The WebSocket in `app/(player)/stay-connected.ts` | The minute's question. `leave` and `versionIs` stay, so `Shell.tsx` hardly changes |
+| The WebSocket in `app/(player)/stay-connected.ts` | The question at the opening, on coming back to the tab, and 5 minutes after the last answer. `leave` and `versionIs` stay, so `Shell.tsx` hardly changes. The renewal stays: at each opening, then daily |
+| – | Tabs of one browser tell each other of a sign-out. No code does so today |
 
 - **Also touched:** the tests of start, logs, attacks, signing in by name, the container and the browser, wherever they start the second program or open a WebSocket.
-- **What players lose:** a sign-out elsewhere shows after a minute at most, not after 5 seconds. The capability `sign-in` says "within 5 seconds" and changes with it.
+- **What players lose:** a sign-out elsewhere shows when they come back to the page, or after 5 minutes at most, not after 5 seconds. The capability `sign-in` says "within 5 seconds" and changes with it.
 - **At the update itself,** a page of the version before finds no WebSocket. It goes on and learns of no new version until it is reloaded. The site is not public, so nothing is done about it.
-- **Better before 7:** 7, 11, 12 and 23 would else build on what goes.
+- **It goes first,** but blocks only 11 and 12, which build on it.
 
 ## Step 2: the other items
 
@@ -97,8 +103,8 @@ For the spec of 2026-12-23. **This item writes no code.** Its children do. Each 
 
 | Record | Written by |
 |---|---|
-| Capabilities, new | `apps/reader-in-browser` 4; `official-web-app/share-screen` 7, with 25; `self-host` 23, with 16; `kept-between-visits` 9, with 10, 11, 29; `privacy-mode` 28; `own-plugins` 19 |
-| Capabilities, changed | `plugin-pages`, `host/isolation` 7; `apps/overlay`, `tools/overlay`, `tools/settings-window` 24, 22; `tools/development-reports`, `tools/development-tasks` 25; `plugins/progression-tracker` 27; `sign-in` 30, 12; `profile` 15; `tools/browser-share`, `tools/browser-check` 20 |
+| Capabilities, new | `apps/reader-in-browser` 4; `official-web-app/share-screen` 7, with 25, 31; `self-host` 23, with 16; `kept-between-visits` 9, with 10, 11, 29, 32; `privacy-mode` 28; `own-plugins` 19 |
+| Capabilities, changed | `plugin-pages` 7; `host/isolation` 31; `apps/overlay`, `tools/overlay`, `tools/settings-window` 24, 22; `tools/development-reports`, `tools/development-tasks` 25; `plugins/progression-tracker` 27; `sign-in` 30, 12; `profile` 15; `tools/browser-share`, `tools/browser-check` 20 |
 | Terms | `browser-reader` 4; `privacy-mode` 28; `operator` 16 |
 
 Then the criteria are held against the children's qa rounds. 26 for the frame, 27 and 28 come after the opening.
@@ -117,8 +123,8 @@ Each child changes these in the same change. "App" is `official-web-app/`.
 | `README.md` | 16 [Public-API]; 20, 22, 27 [Public-CLI-API] |
 | `CONTRIBUTING.md`, `AGENTS.md` | 3, 6, 17, 20, 23 |
 | Release note [User-Visible] | all that a player or plugin author notices: every one but 3, 6, 8, 12, 30 |
-| App: `docs/design.md` | 7, 9 to 12, 15, 16, 19, 21, 23, 25, 28, 29, 30 |
-| App: `README.md`, `.env.example`, `docs/development.md` | 7, 12, 16, 23, 25, 29, 30 |
+| App: `docs/design.md` | 7, 9 to 12, 15, 16, 19, 21, 23, 25, 28 to 32 |
+| App: `README.md`, `.env.example`, `docs/development.md` | 7, 12, 16, 23, 25, 29, 30, 32 |
 
 ## Verification: what tests cannot check
 

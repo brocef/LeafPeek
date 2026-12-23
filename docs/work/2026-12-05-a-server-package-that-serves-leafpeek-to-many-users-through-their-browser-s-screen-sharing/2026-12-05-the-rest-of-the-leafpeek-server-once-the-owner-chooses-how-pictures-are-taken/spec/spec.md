@@ -1,6 +1,6 @@
 # Spec: the official web app, with the game read in the player's browser
 
-The owner's architecture of 2026-12-23 (comments `20261223T190650Z`, `20261223T191155Z`, `20261223T192203Z` and `20261223T192448Z`), worked out. The QA plan is `qa-plan.md`.
+The owner's architecture of 2026-12-23 (comments `20261223T190650Z`, `20261223T191155Z`, `20261223T192203Z`, `20261223T192448Z` and `20261223T193152Z`), worked out. The QA plan is `qa-plan.md`.
 
 - **The findings** (`../2026-12-22-could-the-player-s-browser-read-the/spec/findings.md`, and that item's comments) give the speeds and sizes, unless a line says otherwise.
 - **The reader** is LeafPeek's engine, host and plugins, running in a worker (a program of the page with a thread of its own). **The core** is the same thing, wherever it runs.
@@ -17,7 +17,7 @@ The owner's architecture of 2026-12-23 (comments `20261223T190650Z`, `20261223T1
 | new | `official-web-app/own-plugins` | I load a plugin of my own from a folder on my computer. (After the opening.) |
 | new | `official-web-app/self-host` | I run the site from this repository, for others, or at home with one command. |
 | new | `apps/reader-in-browser` | As a developer, I run LeafPeek's reader in a web page of my own. |
-| changed | `official-web-app/plugin-pages`, `profile`, `sign-in`; `apps/overlay` | Pages show what is read; account and history can be deleted; requests are limited, and a sign-out reaches other pages within a minute. The overlay connects to a page on the same computer, and keeps its own settings. |
+| changed | `official-web-app/plugin-pages`, `profile`, `sign-in`; `apps/overlay` | Pages show what is read; account and history can be deleted; requests are limited, and a sign-out reaches other pages within 5 minutes, and at once when the player comes back to one. The overlay connects to a page on the same computer, and keeps its own settings. |
 | changed | `tools/overlay`, `tools/settings-window`; `tools/development-reports`, `tools/development-tasks`; `plugins/progression-tracker` | As `apps/overlay`; they work from a browser too; its page lists earlier sessions. |
 | changed | `host/isolation`, `tools/browser-share`, `tools/browser-check` | In a browser, a stuck shipped plugin stops the reader until the page starts it again. The tools use the share kit. |
 
@@ -55,13 +55,14 @@ The owner's architecture of 2026-12-23 (comments `20261223T190650Z`, `20261223T1
 |---|---|---|---|
 | Discord id and name | the name | yes | until the account is deleted |
 | Sign-in sessions, with the day of the last renewal | a cookie | yes | 7 days from the last visit, 90 at most |
-| Settings of LeafPeek and its own plugins | yes | yes | until the account is deleted |
+| Settings of LeafPeek and its own plugins, with the time of each change; a made-up id for each browser | yes | yes | until the account is deleted |
 | **History:** shop visits with prices, the shops' titles and **their sellers' names**; sessions with EXP, mesos and items | yes | **yes, except in Privacy Mode** | visits 90 days, sessions until deleted |
 | The ids of deleted records, without their content | no | yes | 90 days |
 | Backups of all of these | no | the operator's computer | at most 30 days, so deleted data can be in one for that long |
 | Internet address | – | in memory, to limit requests | at most 1 day |
 | Pictures, chat, the values on the screen now | in memory | **never** | – |
-| Privacy Mode's choice; font set; logs | yes; logs in the browser's console | **never** | – |
+| Privacy Mode's choice; font set; the session that has not ended | yes | **never** | – |
+| Logs, which can hold values read from the game (section 7) | in the console and in memory | **never** | – |
 | A player's own plugin, its name, settings and data | yes | **never** | – |
 | For each account used in this browser, a mark that it has data here | a cookie | comes with each request, unused | – |
 
@@ -117,14 +118,15 @@ reader is silent for 20 seconds while pictures come, the page offers "Start the 
 
 | Matter | What holds |
 |---|---|
-| **"Is there news?"** | One small request, once a minute. It changes nothing and sets no cookie. The answer: which account is signed in, or nobody; the site's version; the number at which the account's data stand (section 11). |
-| **When the page asks** | When it opens, when it comes to the front, and each minute while it is in front **or** reads the game. A page behind others that does not read asks nothing. While reading, the minute is noticed when a picture was read, not by a timer, since browsers slow those of hidden pages. |
-| **The session's renewal** | Once a day, by the address that exists (`/session/renew`). It stays apart, since its answer sets a cookie, and a late one could replace that of a newer sign-in. |
+| **"Is there news?"** | One small request, which changes nothing and sets no cookie. The answer: which account is signed in, or nobody; the site's version; the number at which the account's data stand, and their stamp (section 11). **Each answer of the data's address says the same,** so it takes the place of the question. |
+| **When the page asks** | When it opens, when the player comes back to its tab, and otherwise 5 minutes after the last answer, hidden or not. A browser may delay that by up to a minute in a hidden page. |
+| **The session's renewal** | At each opening of a page, as today, and then once a day, by the address that exists (`/session/renew`). It stays apart, since its answer sets a cookie, and a late one could replace that of a newer sign-in. |
 | **The data's address** | Takes and gives settings and records (section 11), at most 1 MB each time, and only what LeafPeek's own plugins declare. |
+| **Whose data** | Each request names, by its mark, the account that the page was drawn for, and each answer the one that it is from. If another account has signed in in this browser since, the server refuses, as signing out does today (`shared/sign-in.ts`, `signOut`). The reader saves into the first account's part, where what was not sent waits, and the page leaves. |
 | **The server is away** | Reading goes on, the page says so, and what is new is marked as not sent. It asks again after 1 second, then after twice as long each time, up to a minute. |
-| **The sign-in has ended** | The server refuses at once, since each request looks the session up. The page learns of it from the next answer, at most a minute later: the reader saves, and the page goes to `/sign-in`. Tabs of one browser tell each other at once. Without a connection a page cannot learn of it, and reads on. |
+| **The sign-in has ended** | The server refuses at once, since each request looks the session up. The page learns of it from the next answer: the reader saves, and the page goes to `/sign-in`. Tabs of one browser tell each other at once (new, child 30). |
 
-**What gets slower than today:** a page elsewhere leaves within a minute after "Sign out everywhere", not within 5 seconds. Until then it shows only what its own browser holds.
+**What gets slower than today:** a page that is left alone leaves up to 5 minutes after "Sign out everywhere", not within 5 seconds.
 
 ### 6. Sharing the game
 
@@ -150,18 +152,20 @@ reader is silent for 20 seconds while pictures come, the page offers "Start the 
 - **Today:** 2 a second up to 333 ms a picture (NPC shop: 178), 1.7 for a description (395 ms). On a processor slowed 4 times: about 1.
 - **After a minute under 1.5 a second:** "This computer reads fewer pictures, so some gain messages can be missed." **Under 0.5:** "This computer is too slow to read the game in the
   browser", with a link to the installed LeafPeek.
-- **The log** goes to the browser's console, with a line each minute: pace, longest gap, median reading time, whether the tab was hidden. It holds no value read from the game. A button
-  saves the last lines to a file.
+- **The log** goes to the browser's console, with a line each minute: pace, longest gap, median reading time, whether the tab was hidden. A button saves the last lines, which the
+  page keeps in memory, to a file.
+- **A log can hold values read from the game,** a name too: what a plugin prints and the texts of its errors go into it (`driven.py`, `_its_streams`). The browser's storage keeps no log. One leaves the
+  computer only in a file or a report that the player hands on.
 
 ### 8. What a player costs, and what protects the server
 
 | One player | Requests | Bytes | Rows |
 |---|---|---|---|
 | **First visit,** and after each new reader version | the reader's files, from the proxy alone | 15.1 MB | an account, a session |
-| **An hour of reading** | 60 times "news", about 15 with a visit or session | about 0.1 MB (estimate) | about 15 |
+| **An hour of reading** | about 15 with a visit or session, at most 12 times "news" | about 0.1 MB (estimate) | about 15 |
 | **90 days of history,** ordinary player | – | 5 MB | about 1,500 |
 
-- **1,000 players reading at once** ask 17 times a second, each a look at one row by its key. A small server does that easily (assumption; child 30 measures it). So no limit on players is needed.
+- **1,000 players reading at once** ask about 8 times a second, each at least a look at one row by its key. A small server does that easily (assumption; child 30 measures it).
 - **What can run out is the disk** (section 11) and, on the day of a new reader version, the traffic: 1,000 players fetch 15 GB.
 
 | Protection (child 12) | What it holds back |
@@ -176,14 +180,14 @@ A flood of connections from many computers is for the hosting company to stop; n
 
 ### 9. The storage layer, and data in the browser
 
-Plugins and the core ask for data in three ways, and never learn where it lies (children 8 and 18).
+Plugins and the core ask for data in two ways, and never learn where it lies (children 8 and 18).
 
 | Kind | Used for | `leafpeek run` | Browser | Web app's server | Isolation |
 |---|---|---|---|---|---|
-| **Values:** a name and its value | settings, an unfinished session | disk | IndexedDB, the browser's own database | Postgres | none: memory only |
+| **Values:** a name and its value | settings; the session that has not ended, marked `local` | disk | IndexedDB, the browser's own database | Postgres, but for those marked `local` | none: memory only |
 | **Records:** an id, a kind, a format number, a content | shop visits, sessions | disk | IndexedDB | Postgres | none |
-| **Files:** written once, never read back | captures, reports | disk | a download | disk, only on one's own computer (section 14) | a download |
 
+- **Captures and reports are not part of it,** since nothing reads them back (sections 14 and 15).
 - **Where the line runs.** The library has the interface, the places *disk*, *browser* and *none*, and the form of the messages by which two places are kept in step. It knows "a second copy
   somewhere", and no more. Postgres, accounts and the addresses are in `official-web-app/`. One set of tests of the library runs against every place, Postgres too.
 - **A plugin declares** its records in `plugin.yaml`: kind, format, how many days they are kept, and whether they may go to an account. The server takes only the declared ones of LeafPeek's
@@ -211,13 +215,14 @@ The lock is never taken by force. Deleting data and "Bring data back" stop the r
 
 - **Whose they are:** each account has a part of its own. The server makes its name from the account's made-up address and a random key kept in the database. Whoever uses
   the same browser profile can reach it.
-- **A file of everything:** "Save my data to a file" and "Bring data back", which replaces what is there after a warning. A file is read as a stranger's: the limits, no path out of its
-  folder, a known format, checked before anything changes.
+- **A file of everything:** "Save my data to a file" and "Bring data back", which replaces what this browser holds, after a warning. A file is read as a stranger's: the limits, no path out of its
+  folder, a known format, checked before anything changes. Private records keep their mark in it. Its settings count as changed at that moment, and what the account has comes in again.
+- **History from a file is not sent before the player says so.** The page says how much of it the account does not have, and how much of that is private, and offers "Send it" and "Keep it here", which turns
+  Privacy Mode on and marks it private. In Privacy Mode it does so without asking. A record that the account lists as deleted gets a new id, or it would be deleted again.
 - **Formats:** each kind of record has a number, raised only when an older reader could no longer read it. A newer reader converts older records. An older one leaves newer ones untouched,
   does not use them, and says that a reload is needed.
 - **"Remove my data from this browser",** for a shared computer, also signs out, or they would come back from the account. It says first how many records were never sent.
-- **After an account was deleted,** other browsers keep their copy until it is cleared. If the player makes a new account there, the page asks whether to add the old data or to delete them.
-  It never sends them by itself.
+- **After an account was deleted,** other browsers keep their copy until it is cleared. If the player makes a new account there, the page sees another account's mark, and asks whether to add the old data or to delete them.
 
 **A player's own plugin** (child 19, after the opening) runs in the closed frame of section 10. It gets the values, areas and events that every plugin gets, names among them,
 its own settings, and 10 MB of data, which the page hands it and takes back by message. It never gets pictures, the site as the player, other plugins' data or a web address. It is ended when it
@@ -244,38 +249,46 @@ The browser's copy is the one LeafPeek works with. The core never waits for the 
 
 **One way for both.** Each account has a counter in Postgres. Whatever is stored gets its next number, under a lock on the account, so the numbers appear in order.
 
-1. Each browser has an id in the account. A change gets that browser's next number **when it is first sent, not when it is made**, since a private record may be sent weeks later. It is sent
-   again with the same number until it is answered. The server keeps the highest number it took from each browser.
-2. So **a change that arrives twice** is confirmed and changes nothing. A browser that starts empty, or gets its data back from a file, takes a new id, so no number is used twice.
-3. The browser asks for everything after the last account number it has seen. "News" tells it when there is more, so another computer has a change after a minute at most.
-4. **After a backup was put back,** the guide's command gives the database a new mark. A browser that sees it sends all it holds that is not private, and gets the rest. What was deleted
-   since that backup can come back then; the guide says so.
+1. **A record and a deletion are known by the record's id alone.** One that arrives twice is confirmed and changes nothing. One that was refused, for example by a full account,
+   stays in the browser as not sent.
+2. **A changed setting also has a number,** counted by its browser, which saves the number before it sends. It sends the changes in order, each with the same number until it is
+   answered, and only then the next. The server keeps the highest number of each browser, and confirms one that is not higher without storing it.
+3. **Each browser has a random id in the account.** It takes a new one when it starts empty, when its data came from a file, and when the server's number is ahead of its own: then its profile was put
+   back from an older copy. It asks before it first sends, so it knows in time.
+4. The browser asks for everything after the last account number it has seen. "News" tells it when there is more, so another computer has a change after 5 minutes at most, and at once when the player
+   comes to its page.
+5. **After a backup was put back,** the guide's command gives each account's data a new stamp, a random word. A browser that sees one takes a new id, sends all it holds that is not private, and gets the rest.
+   What was deleted since that backup can come back then; the guide says so.
+6. **If the operator forgot the command,** a browser notices when it has seen a higher account number, or had a higher number of its own confirmed, than the server now knows. The server then gives that account's data a
+   new stamp, for its other browsers too. Nobody notices once the account's number has grown past all that its browsers saw, so the guide names the command first.
 
-**Settings: the newest change wins,** each by itself. "Newest" is the last to arrive, by the server's number, never by a computer's clock. So a change made without a connection can replace a
-newer one from another computer; that is meant. Where the account holds no value yet, the browser offers its own if it is not the default, and the first to arrive counts. `font_set` and
+**Settings: the newest change wins,** each by itself, by when it was made and not by when it arrives. The browser sends how long ago that was, by its own clock at both moments; less than nothing
+counts as nothing. The server works out the time by its own clock, and the later change stands. So a laptop that was offline for months replaces nothing that was chosen since.
+The browser keeps the time too, for a new stamp.
+Where the account holds no value yet, the browser offers its own if it is not the default. It has no time, so the first to arrive counts, and any change replaces it. `font_set` and
 settings marked `local` stay in the browser.
 
 **Histories: both sides are added together.**
 
 | Rule | What it says |
 |---|---|
-| **An id for each record** | The browser's id and a count of its own. Both sides give the other what it lacks. |
-| **Only finished records are sent** | A visit is written again every 10 seconds while it is open (`WRITE_EVERY`, `visits.py:32`). It is sent once, when it ends. |
+| **An id for each record** | Random, since a count would tell the server how many private records lie between. Both sides give the other what it lacks. |
+| **Only finished records are sent** | A visit ends after 2 seconds without its window, but goes on if the shop is seen again within 60, unless it began 5 minutes ago (`visits.py`: `GONE`, `JOIN`, `LONGEST`). So it counts as finished, and is sent, only when it can no longer go on or the reader stops; after a crash, at the next start. A session that has not ended never leaves the browser. |
 | **Changes** | A finished record never changes. It can only be deleted. |
-| **Deletions travel** | The server keeps the id for 90 days without the content. A browser that was away for longer compares lists of ids: what it knows as sent and the server no longer has, it deletes; what was never sent, it sends. |
+| **Deletions travel** | The server keeps the id for 90 days without the content. A browser that was away for longer, and finds the stamp it knows, compares lists of ids: what it knows as sent and the server no longer has, it deletes; what was never sent, it sends. |
 | **Age is no deletion** | Each side drops visits older than 90 days by itself. **The number stands once,** in the Market Analyzer's `plugin.yaml`, beside the kind of record; browser and `leafpeek run` read it there, and the app's build takes it for the server. Market values look back at most 30 days (`prices.py:39`), so nothing in them is lost. A larger number keeps more from then on, and brings nothing back. Sessions have no such number and stay until deleted. |
-| **The limit** | 30 MB for each account and 64 KB for a record, both settings. When it is full, the server takes no more records, the browser keeps them as not sent, and the page offers to delete some. |
+| **The limit** | 30 MB for each account and 64 KB for a record, both settings. When it is full, the server takes no more records, the browser keeps them as not sent, and the page offers to delete some. Settings and deletions still go through. The records are offered again after a deletion and at each opening. |
 | **The first upload** | Newest first, at most 1 MB at a time, one after the other, while LeafPeek is used. The page shows how far it is. |
-| **An old page, a new server** | The server takes the formats of the version before. An older page is told that a reload is needed; its records wait as not sent. A page keeps a record of a newer format without using it. |
+| **An old page, a new server** | The server takes the formats of the version before. An older page is told that a reload is needed; its records wait as not sent. |
 
 **What must change in the plugins** (child 27)
 
 | Today | Then |
 |---|---|
 | **Market Analyzer:** `scans.sqlite3`, five tables (`store.py:26-43`), where a visit's rows are deleted and written anew (`store.py:368`) | One record for each visit, with its listings, checks and slots. The tables are built in memory from the records at each start, for the questions the plugin asks. |
-| A visit's number is SQLite's, and its order says which came first (`store.py:416`, `428`, `569`) | Two computers would give the same number twice. So the order is: within one browser its own count, between browsers the start time, put right by how far that computer's clock was from the server's. |
+| A visit's number is SQLite's, and its order says which came first (`store.py:416`, `428`, `569`) | Two computers would give the same number twice. So the order is kept in the record: its start time, put right by how far that computer's clock was from the server's when last known, and by each step back of the clock that the browser noticed since. |
 | `sales` is worked out against the visit before and stored (`main.py:310`) | It is worked out from the merged visits. Else two computers that saw the same sale would count it twice. |
-| **Progression Tracker:** `sessions.jsonl`, to which each ended session is added (`main.py:257`), and `current.json` | A record for each ended session, a value for the unfinished one. **Nothing shows ended sessions today,** so its page gets a list of them. |
+| **Progression Tracker:** `sessions.jsonl`, to which each ended session is added (`main.py:257`), and `current.json` | A record for each ended session, a value marked `local` for the unfinished one. **Nothing shows ended sessions today,** so its page gets a list of them. |
 
 The old files are turned into records once and kept. `leafpeek run` moves the same way, so there is one code for both, and `leafpeek price` then reads the records.
 
@@ -289,14 +302,16 @@ The old files are turned into records once and kept. `leafpeek run` moves the sa
 | One player | | 90 days: 5 MB, heavy 24 MB. A year: 20 and 100 MB |
 | 1,000 ordinary accounts | | 90 days: 5 GB. A year: 20 GB. All at the limit: 30 GB |
 
-5 GB and a week of daily backups fit on a small server's disk of 80 GB (estimate). A year kept may not.
+5 GB and a week of daily backups fit on a small server's disk of 80 GB (estimate).
 
 ### 12. Privacy Mode
 
 **The choice** stands beside "Share the game": *Normal*, *Privacy Mode*, and with it *Privacy Mode Isolation*. The strip at the top names it.
 
 **It is locked while a window is shared,** in every tab: from the press on "Share the game" until the chooser is closed without a choice, or until **both** ends have come. The browser has ended the
-share (`share.ended` of the share kit), and the reader has said that it finished its last picture. If the reader says nothing for 10 seconds, the page ends it, and then unlocks.
+share (`share.ended` of the share kit), and the reader has said that it finished its last picture. If the reader says nothing for 10 seconds, the choice stays locked. The page says that the reader
+is still finishing, and offers "End it now", which loses what came after the last save, and with isolation the whole session. It does not end the reader by itself, since on a busy Mac a hidden page had gaps of up to 10 seconds in normal
+work. Only the end of isolation's 5 minutes does.
 
 | | Normal | Privacy Mode | with Isolation |
 |---|---|---|---|
@@ -306,22 +321,21 @@ share (`share.ended` of the share kit), and the reader has said that it finished
 | Settings | used; changes go to the account | the same | used; changes are forgotten with the session |
 | When sharing stops | – | – | 5 minutes, then everything of the session is cleared |
 
-- **The choice belongs to this browser,** not to the account: it is kept beside the account's data there, and never sent. Privacy Mode and isolation are the same after a refresh, and nothing but the player turns them off.
-- **A new browser starts in Normal,** since Privacy Mode is a choice, also when another computer of the player uses it. The choice stands beside the button, so it is seen before the first share.
+- **The choice belongs to this browser,** not to the account: it is kept beside the account's data there as soon as it is made, and never sent. Privacy Mode and isolation are the same after a refresh, and nothing but the player turns them off.
+- **A new browser starts in Normal, and so does a second account in the same browser,** since Privacy Mode is a choice, also when another computer of the player uses it.
 - **If the choice cannot be read,** the page asks before sharing, and sends nothing before the answer. So it is when this account's mark is there and its choice is not. Assumption (child 28): not asked
   of the owner; without it, a fault could send what was private.
 - **A record is private if any share that added to it was private.** So a session begun in Normal and ended in Privacy Mode stays in the browser.
-- **Turning Privacy Mode off** sends the private records to the account. The page says first what: "12 shop visits and 2 sessions", with "Turn off and send" and "Stay in Privacy Mode".
+  Open visits and the session that has not ended carry the mark too, saved together with them.
+- **Turning Privacy Mode off** sends the private records to the account. The page says first what: "12 shop visits and 2 sessions, and the session that has not ended, once it ends", with "Turn off and send" and "Stay in Privacy Mode".
   Whoever wants to send none deletes them first.
 - **Deleting in Privacy Mode** removes a record from the account too, if it is there. The server gets only its id.
 
 **How isolation is held apart.** It always begins with a new reader, which loads the settings and nothing else: no record and no plugin folder. The storage layer has the place *none*, `syncfs`
-is never called, and the page passes no record or setting on. So a plugin with an SQLite file finds an empty folder, makes its file in memory, and never reaches the one in IndexedDB. At the
-end the worker is ended, and its memory goes with it. The page says why "-" stands in place
-of market values: "Isolation starts without your earlier shops." Whoever wants to keep data uses Privacy Mode without isolation, and leaves it on.
+is never called, and the page passes no record or setting on. At the end the worker is ended, and its memory goes with it. The page says why "-" stands in place of market values:
+"Isolation starts without your earlier shops." Whoever wants to keep data uses Privacy Mode without isolation, and leaves it on.
 
 - **The session is in memory alone.** A closed page cannot count down, so nothing may stay on the disk.
-- **It uses the player's settings and forgets changes to them,** so the next session starts as before.
 - **"Clear now"** ends the countdown. Sharing again with isolation stops it and goes on with the session, so a short break costs nothing.
 
 **What happens with isolation when…**
@@ -330,14 +344,14 @@ of market values: "Isolation starts without your earlier shops." Whoever wants t
 |---|---|
 | **the share ends by itself** | The countdown begins, as after "Stop", with the pages still there. |
 | **the computer sleeps, or the browser freezes the tab** | The end is a moment, not a count. On waking, the session is cleared before anything is drawn. |
-| **the page is reloaded or closed, or the browser crashes** | The session is gone at once. Before a reload or closing, the browser asks, in its own words. |
+| **the page is reloaded or closed, or the browser crashes** | The session is gone at once. Before a reload or closing, the browser asks. |
 | **a second tab is opened** | It shows nothing of the session. "Use it here" asks first, since it clears the session. |
 | **the player signs out,** or the page learns that the sign-in has ended | The session is cleared at once, since the page leaves. In Privacy Mode alone, private records stay in the browser. |
 | **the player shares again with another choice** within the 5 minutes | The page asks: "Clear the session and share?" |
 | **a plugin that the player added runs** | The page hands it its settings but no kept data, and takes nothing back. It has no other way to keep any. |
 | **a picture, a report or a file of all data is saved** | It stays on the disk, and the page says so beside the button. The file of all data holds nothing of the session. |
 | **the overlay is connected** | It is told when the session is cleared. It never writes what it draws; its own settings are kept as always. |
-| **something is logged** | Logs hold no value or name in any mode. Clearing empties the console and the last lines kept for a report. |
+| **something is logged** | It can hold values (section 7). So no log file is written, also by the system on one's own computer, and clearing empties the console and the last lines. |
 
 **What LeafPeek cannot promise,** and says beside the choice: the operating system may write memory to its own disk.
 
@@ -382,10 +396,11 @@ picture. Back come clicks, "Capture" and "Report", and the text size. `leafpeek 
 ### 14. The full system on one computer
 
 One command, `npm run local` in `official-web-app/`, starts Postgres in Docker with a volume of its own, the app with the reader's files made with `--development`, and the overlay if this computer's LeafPeek has one. It opens the page,
-and Ctrl+C ends all it started.
+and Ctrl+C ends all it started. It answers on `localhost` only, so another computer cannot use it.
 
 - **Development mode by default:** signing in by name, the Development plugin, and the disk. `npm run local -- --plain` leaves out the last two.
-- **What the server may write:** below the data folder (`~/LeafPeekData`, or `LEAFPEEK_DATA`), `reports/`, `tasks/`, captures and `logs/browser/`. The server makes each name itself, from a
+  **At stop 1 the page has no overlay and no Development plugin yet:** they come with children 22 and 25.
+- **What the server may write:** below the data folder (`~/LeafPeekData`, or `LEAFPEEK_DATA`), `reports/`, `tasks/`, captures and, except in isolation, `logs/browser/`. The server makes each name itself, from a
   kind and a number; a page sends content, never a path. Limits: 60 MB a file, and nothing below 1 GB of free disk. The forms are those of `docs/recordings.md`.
 - **What stops that in the cloud:**
   1. The addresses' files end in `.dev.ts`, so no build holds them (`next.config.mjs`).
@@ -423,16 +438,16 @@ Pictures come from files or a canvas and names are made up, unless a line names 
 | 6 | 7 | On the owner's PC with the real game, 10 minutes behind another tab: at least 1.8 pictures a second and no gap over 1 second while hunting; 1.5 and 1.5 seconds with a description open. |
 | 7 | 4 | With reading made to take 800 ms, the reader takes the newest picture each 1.2 seconds (within 10%), and the sentence for a slow computer shows after a minute. |
 | 8 | 4 | Over two hours of kept pictures at two a second, Python's memory grows by less than 50 MB in the second hour. |
-| 9 | 7 | When a shipped plugin loops for ever, the page offers both ways to start again within 25 seconds, and without plugins the reader reads. |
+| 9 | 31 | When a shipped plugin loops for ever, the page offers both ways to start again within 25 seconds, and without plugins the reader reads. |
 | 10 | 6, 7 | In a browser without `getDisplayMedia` or `MediaStreamTrackProcessor`, the sentence of section 6 shows and nothing of the reader is loaded. |
 | 11 | 9, 27 | With less than 1 MB of data, after a reload and after the browser is killed, a setting and a shop visit from 2 seconds before are there, and a session from 12 seconds before. With 190 MB, everything up to the last confirmed save is there. |
 | 12 | 9 | Killed at any point of a save, the browser has the state before or after it. When a file is refused, or an account's data are gone but its mark is there, the page says so. |
-| 13 | 9 | "Use it here" works, and at no time do two readers hold the data, also when both tabs press at once or the first is killed while saving. |
+| 13 | 31, 9 | "Use it here" works, and at no time do two readers hold the data, also when both tabs press at once or, from child 9 on, the first is killed while saving. |
 | 14 | 9, 27 | Records and folders in a made-up newer format are neither used nor changed, and are used after the page has the newer version. |
-| 15 | 10 | Data saved to a file and brought back into an empty browser are the same, also at 200 MB. A damaged file, one with a path out of its folder, one in a newer format and one over a limit change nothing. |
-| 16 | 11 | Two browsers, the second without a connection: X is changed in the second, then Y in the first. Once both have connected, both have both changes. If both changed X, the one that arrives last stands. When both hold a value from before and the account none, that of the first to connect stands. |
+| 15 | 10 | Data saved to a file and brought back into an empty browser are the same, also at 200 MB. A damaged file, one with a path out of its folder, one in a newer format and one over a limit change nothing. Nothing of its history is sent before "Send it". Then records that the account has as deleted reach a second browser too, and stay. After "Keep it here" Privacy Mode is on. |
+| 16 | 11 | Two browsers, the second without a connection: X is changed in the second, then Y in the first. Once both have connected, both have both changes. If both changed X, the later change stands, whichever arrives first, also when the second browser's clock is 3 days wrong and its change waited for 3 months. When both hold a value from before and the account none, that of the first to connect stands. |
 | 19 | 29 | Two computers of one account read at the same time for 10 minutes. Neither stops the other, and both hold both histories afterwards. |
-| 22 | 15 | Deleting an account leaves no row that names it, also after a crash in the middle, and its open pages leave within 70 seconds. "Remove my data from this browser" leaves nothing there, also while another tab reads. A new account is sent nothing old before the player says so. |
+| 22 | 15 | Deleting an account leaves no row that names it, also after a crash in the middle, and its open pages leave as criterion 46 says. "Remove my data from this browser" leaves nothing there, also while another tab reads. A new account is sent nothing old before the player says so. |
 | 23 | 12, 29 | **Limits,** all settings: from one internet address 10 sign-ins begun in 10 minutes and 20 new accounts a day; for an account 60 requests a minute, 64 KB a record and 30 MB in all; for the database 40 GB. Discord is asked at most 10 times a second. What is over a limit is refused with a sentence, loses nothing in the browser, and holds up nobody else. |
 | 24 | 5, 7, 9 | When a new version is out, an open page says so and reads on. While server and database are stopped, reading goes on for 5 minutes, every page opens, and the page connects again by itself. A new version opens the old data. |
 | 25 | 16 | `/licences` names every file given out; a test fails when a package is not named, or `meowdb.json` is there. |
@@ -442,23 +457,26 @@ Pictures come from files or a canvas and names are made up, unless a line names 
 | 29 | 4 | The small page without the site, on a plain web server, reads a level from a canvas and shows a plugin's page. |
 | 30 | 25 | "Save this picture" writes the picture the reader last took, with the same pixels, and no request goes out for it. |
 | 31 | 18 | One set of tests passes against disk, browser, Postgres and *none*: values, records, deleting, limits, formats. A search finds no name of the app in the library. |
-| 32 | 28 | **Privacy Mode:** as criterion 5, with a visit to a shop and an ended session: no request or message holds a record, a value, or a name from the shop. The choice cannot be changed while a window is shared, in this tab or another, nor before the reader has finished a last picture that is held back for the test. |
-| 33 | 28 | Turning it off names the right numbers first; "Stay" sends nothing; "Turn off and send" sends all private records, also when newer ones were sent before them. A session begun in Normal and ended in Privacy Mode is one of them. |
-| 34 | 28 | **Isolation leaves nothing:** IndexedDB, cookies and local storage are the same before and after, but for the sign-in, when a visit, a session, a changed setting and a plugin's write to its SQLite file lay between. During it no earlier visit, price or session shows, and the player's settings hold. |
+| 32 | 28 | **Privacy Mode:** as criterion 5, with a visit to a shop, an ended session and one that goes on: no request or message holds a record, a value, or a name from the shop. The choice cannot be changed while a window is shared, in this tab or another, nor before the reader has finished a last picture that is held back for the test. After 60 seconds of that the reader still runs and the choice is still locked, until "End it now". |
+| 33 | 28, 29 | Turning it off names the right numbers first, and the session that has not ended, which is sent when it ends and not before; "Stay" sends nothing; "Turn off and send" sends all private records, also when newer ones were sent before them. A session begun in Normal and ended in Privacy Mode is one of them. |
+| 34 | 28 | **Isolation leaves nothing:** IndexedDB, cookies and local storage are the same before and after, but for the sign-in, when a visit, a session, a changed setting, a plugin's write to its SQLite file and a printed line lay between. No log file is written. During it no earlier visit, price or session shows, and the player's settings hold. |
 | 35 | 28 | The session is gone from pages, overlay, worker and console at most 10 seconds after the 5 minutes, also in a hidden tab, and at once after "Clear now", signing out, a reload and a killed browser. After a pause of the page longer than that, nothing of it is drawn. |
 | 36 | 28 | Sharing again within the 5 minutes goes on with the session. With another choice the page asks first, and nothing of the session is kept or sent. |
 | 37 | 27, 29 | Two browsers of one account that saw different visits hold the same ones afterwards, and show the same prices. A sale that both saw counts once. With one computer's clock 3 days wrong, the order is right. |
 | 38 | 29 | A session deleted in one browser is gone from the other at its next connection, also when that was away for longer than 90 days, and does not come back. |
-| 39 | 29 | With each answer of the server lost once, each record is there once and no older setting wins. After an older backup is put back, browsers and account hold the same again, and no record is lost. |
-| 40 | 29 | A first upload of 7,500 visits goes on after a reload where it stopped, and never holds up reading. At the limit, records stay in the browser, the page says so, and settings still go through. No account gets a record of another. |
+| 39 | 11, 29 | With each answer lost once, each record is there once and no older setting wins. A visit refused by a full account arrives once there is room, also when a setting was taken in between. After a browser was killed while sending, or its profile put back from an older copy, the next setting and record arrive. |
+| 40 | 32, 29 | A first upload of 7,500 visits goes on after a reload where it stopped, and never holds up reading. At the limit, records stay in the browser, the page says so, and settings still go through. No account gets a record of another. |
 | 41 | 24 | The criteria of its own spec. Whatever the overlay hides, no file of the core or a plugin changes, and the web page shows the same. |
 | 42 | 22 | The page's drawings reach the overlay, and a click comes back. An unknown `Origin` gets nothing before Allow, and a wrong `Host` never. A second page takes over; a second overlay ends with its sentence; 6 seconds after the page is gone nothing is drawn. |
 | 43 | 23 | With Docker, Node and LeafPeek there, one command gives a page where criterion 3 passes, and Ctrl+C leaves nothing running. |
 | 44 | 25 | With `LEAFPEEK_DISK` set, the built app and Compose refuse to start, and so does the command when the database is not on `localhost`. The built app answers 404 at the disk's addresses. A page cannot choose a name or a path. |
 | 45 | 25 | One kept picture gives the same report by `leafpeek run`, the local server and a download, but for its time and `pictures`. A task for exact pictures is not offered in a browser. |
-| 46 | 30 | A sign-out elsewhere, a deleted account, another account in the same browser and a new version each reach an open page within 70 seconds, also a hidden one that reads. A hidden page that does not read asks nothing. 10,000 answers to "news" set no cookie and change no row. |
+| 46 | 30, 11 | A sign-out elsewhere, a deleted account, another account in the same browser and a new version each reach an open page when the player comes back to it, with its next answer, and otherwise within 6 minutes, also when hidden. A sign-out reaches the browser's other tabs within a second. A page left alone asks at most 12 times an hour, and one that gets other answers in time not at all. 10,000 answers to "news" set no cookie and change no row. |
 | 47 | 30 | The container runs one program of ours. On the size of server that the site will have, 50 "news" a second are answered within 100 ms each at the median. |
-| 48 | 28 | Privacy Mode and isolation are the same after a reload and a restart of the browser. With the choice deleted or damaged, the page asks before sharing, and nothing is sent before. A new browser starts in Normal. |
+| 48 | 28 | Privacy Mode and isolation are the same after a reload and a restart of the browser. With the choice deleted or damaged, the page asks before sharing, and nothing is sent before. A new browser starts in Normal, and so does a second account in a browser whose first is in Privacy Mode. |
+| 49 | 32 | After an older backup is put back, browsers and account hold the same again and no record is lost: with the guide's command, and without it when one of two browsers is ahead of the server. |
+| 50 | 11, 29 | While A's page reads, B signs in in another tab of the browser. Neither account ever gets anything of the other. A's page leaves, and what it had not sent goes once A signs in there again. |
+| 51 | 27, 29 | A shop looked at again after 50 seconds is one visit, sent once, when it can no longer go on. After a killed browser an open visit is a finished one, private if it was. Private visits in between change nothing in the sent records but random ids and times. |
 
 ## Risks
 
@@ -478,16 +496,17 @@ Pictures come from files or a canvas and names are made up, unless a line names 
 |---|---|---|---|
 | | **First: the owner plays with the full system at home** | | |
 | 1, 2, 5 | Finder repair; host without threads; giving out the reader | 1 is in main (`ecf590b7`); 2 and 5 are at qa | none |
-| 30 | **new:** plain requests in place of the WebSocket | *Operator:* one program less to run | none |
+| 30 | Plain requests in place of the WebSocket | *Operator:* one program less to run | none |
 | 3 | The reader's files | *Developer:* LeafPeek's reader as files for any page | none |
 | 4 | The reader's worker, and a small page | *Developer:* a page that reads the game | 2, 3 |
 | 6 | The share kit | *Developer:* choosing the game's window | none |
-| 7 | "Share the game" on the site | *Player:* sees the plugins with nothing installed | 4, 5, 6, 30 |
+| 7 | "Share the game" on the site | *Player:* sees the plugins with nothing installed | 4, 5, 6 |
+| 31 | **new:** two tabs, slow computers, a stuck reader | *Player:* is told what is wrong, and goes on | 7 |
 | 23 | **new:** the full system with one command | *Owner:* the whole system at home, in development mode | 7 |
-| 9 | Saving in the browser, one page at a time | *Player:* settings and history are there after a reload | 7 |
-| | **Stop 1: the owner plays, also on an ordinary laptop** | | |
+| 9 | Saving in the browser | *Player:* settings and history are there after a reload | 31 |
+| | **Stop 1: the owner plays, also on an ordinary laptop, without overlay and Development plugin** | | |
 | 24 | The overlay keeps its own settings; groups | *Player:* what is drawn on the game is chosen in one place | none |
-| 22 | The overlay, connected to the page | *Player:* the plugins on the game | 7, 24, the game's place in a browser's picture |
+| 22 | The overlay, connected to the page | *Player:* the plugins on the game | 7, 24, "The game's place in a browser's picture" (plugin-architecture part A) |
 | 25 | **new:** reports and captures from the browser | *Owner:* files a report while playing, as today. *Player:* saves a picture | 23 |
 | | **Then: data that travel** | | |
 | 8 | One way to keep data: the design | *Developer:* knows what is coming | none |
@@ -496,10 +515,11 @@ Pictures come from files or a canvas and names are made up, unless a line names 
 | 28 | **new:** Privacy Mode and Isolation | *Player:* decides what stays on this computer | 27 |
 | 11 | Settings with the account | *Player:* the same settings everywhere | 18, 24, 30 |
 | 12 | Limits on requests | *Operator:* a stranger cannot fill the server | 30 |
-| 29 | **new:** history with the account | *Player:* the same prices and sessions everywhere | 11, 12, 28 |
-| 10 | Data to a file and back | *Player:* a copy of their own | 27 |
-| | **Stop 2: the owner tries two computers and Privacy Mode** | | |
-| 15 | Deleting the account and data | *Player:* can leave, and nothing stays | 10, 29 |
+| 29 | **new:** history with the account, kept in step | *Player:* the same prices and sessions everywhere | 11, 12, 28 |
+| 32 | **new:** the first upload, and restored databases | *Player:* earlier history comes along. *Operator:* can put a backup back | 29 |
+| 10 | Data to a file and back | *Player:* a copy of their own | 29 |
+| | **Stop 2: the owner tries two browser profiles and Privacy Mode** | | |
+| 15 | Deleting the account and data | *Player:* can leave, and nothing stays | 10, 32 |
 | 16 | Notice, licences, guide | *Operator:* can host it | 15 |
 | | **The site can open here** | | |
 | 17, 21 | Our own OpenCV; the service worker | *Player:* a faster start and reading (assumption) | 3; 3, 5 |
