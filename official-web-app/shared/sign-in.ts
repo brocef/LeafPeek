@@ -178,6 +178,7 @@ export async function currentPlayer(request: Headers): Promise<Player | "nobody"
     const { app_metadata: { provider }, user_metadata: { custom_claims, full_name }, id: account, email = "", identities } = user;
     if (provider === "discord") {
       const atDiscord = identities?.find((identity) => identity.provider === "discord")?.id; // not that of user_metadata, which the player can change
+      if (!atDiscord) log("a player's account has no id at Discord"); // so what their browser keeps lies elsewhere than usual
       return { account, name: text(custom_claims?.global_name) ?? text(full_name) ?? "?", by: "discord", part: partOf(atDiscord ? `discord:${atDiscord}` : `account:${account}`) };
     }
     // Such accounts can be there without the setting too, from another way in than Discord.

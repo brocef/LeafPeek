@@ -28,7 +28,7 @@ class MadeUpLocks {
     });
   }) as Locks["request"];
 
-  query = async () => ({ held: this.held.map(({ name }) => ({ name })), pending: this.line.map(({ name }) => ({ name })) });
+  query = async () => ({ held: this.held.map(({ name, shared }) => ({ name, mode: shared ? "shared" as const : "exclusive" as const })), pending: [] });
 
   private next(): void {
     for (const one of [...this.line]) {
@@ -103,6 +103,14 @@ describe("the lock", () => {
     expect([second.has, second.elsewhere.mock.calls.length]).toEqual([true, 0]);
   });
 
+  it("one that came free while this reader was too busy to notice is not told either", async () => {
+    const [first, second] = [asks("a"), asks("a")];
+    const query = locks.query;
+    locks.query = async () => { first.hold.free(); await pass(0); return query(); }; // as the timer runs, the lock goes over
+    await pass(5000);
+    expect([second.has, second.elsewhere.mock.calls.length]).toEqual([true, 0]);
+  });
+
   it("two parts do not hinder each other", async () => {
     const [first, second] = [asks("a"), asks("b")];
     await pass(60_000);
@@ -140,6 +148,13 @@ describe("a page", () => {
     const second = asks("a");
     await pass(0);
     expect(second.has).toBe(true);
+  });
+
+  it("does not take another page that waits for a reader", async () => {
+    let done!: () => void;
+    void locks.request("leafpeek:a", { mode: "shared" }, () => new Promise<void>((settle) => (done = settle)));
+    expect([locks.held.length, await heldElsewhere("a", locks)]).toEqual([1, false]);
+    done();
   });
 
   it("can end its waiting", async () => {

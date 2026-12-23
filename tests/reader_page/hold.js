@@ -36,8 +36,7 @@ async function afterAHang() {
   const first = asks("hangs");
   await says(first, "mine");
   first.tell("hang");
-  const slow = asks("something else"); // by the time that this one runs, the first one hangs
-  await says(slow, "mine");
+  await says(first, "hangs");
   first.end();
   const second = asks("hangs");
   await says(second, "mine");

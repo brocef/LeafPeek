@@ -294,7 +294,7 @@ export class Sharing {
   #setElsewhere(is: boolean): void {
     if (is === this.#elsewhere) return;
     this.#elsewhere = is;
-    if (is && this.#trouble?.what !== "reader stopped") this.#trouble = null; // that one offers the log
+    if (is && this.#trouble?.what !== "reader stopped" && this.#trouble?.what !== "not loaded") this.#trouble = null; // those two say what happened here
     this.#update();
   }
 
@@ -332,6 +332,7 @@ export class Sharing {
     if (stage === "failed" || stage === "ended") {
       run.gone = true;
       this.#trouble = { what: run.readyAt === null ? "not loaded" : "reader stopped", why: why ?? "" };
+      if (keeping?.state === "opening") this.#lookAgain(); // it never had the part, so perhaps another tab has it, of which this one heard nothing while it had a reader
     } else if (stage === "ready") {
       run.readyAt ??= now;
       if (this.#read) this.#read.since ??= now;

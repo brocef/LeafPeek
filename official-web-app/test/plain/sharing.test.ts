@@ -275,10 +275,24 @@ describe("another tab of this browser", () => {
     expect(sharing.current()).toMatchObject({ stage: "before", elsewhere: true, choosing: false, trouble: null });
   });
 
+  it("that was quicker is found also when this page's reader fails before it can say so, and why it failed stays", async () => {
+    await watch();
+    await choose();
+    await otherTab(true);
+    expect(sharing.current().elsewhere).toBe(false);
+    reader().stopAs("failed", "a file is missing");
+    await settled();
+    expect(sharing.current()).toMatchObject({ elsewhere: true, trouble: { what: "not loaded", why: "a file is missing" } });
+  });
+
   it("does not take away that a reader stopped here, which offers its log", async () => {
     await watch();
     await start();
+    reader().set({ keeping: { state: "on" } });
+    tabs.held = true; // by this page's own reader, which lets it go a moment after its end
     reader().stopAs("failed", "Python broke");
+    await settled();
+    expect(sharing.current().elsewhere).toBe(false);
     await otherTab(true);
     expect(sharing.current()).toMatchObject({ elsewhere: true, hasLog: true, trouble: { what: "reader stopped" } });
   });
