@@ -792,6 +792,18 @@ def test_the_sender_is_told_by_the_jobs_row():
     assert d._sender(np.zeros((7, d.WIDTH, 3), np.uint8)) is None
 
 
+def test_a_pixel_s_whole_number_of_brightness_is_the_same_alone_and_in_a_picture():
+    """The search for a description works brightness out for a few chosen pixels, and must get what the whole picture gives. Here for pixels
+    that are nearest to the middle between two whole numbers, where the last bit would decide."""
+    pixels = np.random.default_rng(6).integers(0, 256, (400_000, 3), np.uint8)
+    for weights in colours.SENDERS:
+        middle = np.abs(pixels.astype(float) @ weights.astype(float) % 1 - 0.5)
+        near = pixels[np.argsort(middle)[:3000]]
+        whole = d._light(near.reshape(50, 60, 3)).reshape(-1, 2)
+        assert np.array_equal(whole, np.concatenate([d._light(one[None, None])[0] for one in near]))
+        assert np.array_equal(whole, d._light(near[:, None])[:, 0])
+
+
 # --- own capture, and what is learned ------------------------------------------------------------------------------------------------
 
 

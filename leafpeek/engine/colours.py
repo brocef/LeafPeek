@@ -68,6 +68,15 @@ LIGHT = np.array([0.114, 0.587, 0.299], np.float32)  # BT.601's weights for blue
 NO_COLOUR = (255, 0, 255)  # what `restored` gives a pixel that is none of the colours looked for; no text or background is this pink
 
 
+def _bright(pixels: np.ndarray, weights: np.ndarray) -> np.ndarray:
+    """How bright each pixel is, or how far off in brightness, by a sender's weights (`LIGHT` or `LIGHT_MAC`), in 32 bits.
+
+    Worked out channel by channel, never as a matrix product (`pixels @ weights`): NumPy takes another way there for one pixel than for many,
+    and the last bit can differ. A pixel exactly at a limit would then fit or not by how many others are tested with it."""
+    pixels = pixels.astype(np.float32)
+    return pixels[..., 0] * weights[0] + pixels[..., 1] * weights[1] + pixels[..., 2] * weights[2]
+
+
 def restored(area: np.ndarray, colours: Iterable[tuple[object, int]], light: float) -> np.ndarray:
     """A copy of `area` in which each pixel near one of `colours` has exactly that colour, and every other pixel `NO_COLOUR`, so that the
     rules for the game's own pixels, which take any other colour for a cover, can read it. Near is at most `light` from its brightness and,
@@ -78,10 +87,12 @@ def restored(area: np.ndarray, colours: Iterable[tuple[object, int]], light: flo
     for colour, limit in colours:
         if isinstance(colour, tuple):
             fits = within(area, colour, limit)  # the channels first; brightness is worked out only for the pixels left
-            fits[fits] = np.abs(area[fits].astype(np.float32) @ LIGHT - np.array(colour, np.float32) @ LIGHT) <= light
+            fits[fits] = np.abs(_bright(area[fits], LIGHT) - _bright(np.array(colour), LIGHT)) <= light
             out[fits] = colour
         else:
             colour = np.asarray(colour, np.int16)
+            # A matrix product, unlike `_bright`: every pixel of the line is always tested here, so its answer cannot depend on how many are.
+            # Channel by channel, the last bit would differ from this at some of the seller's limits.
             fits = np.abs(area.astype(np.float32) @ LIGHT - colour.astype(np.float32) @ LIGHT) <= light
             fits &= np.abs(area.astype(np.int16) - colour).max(axis=-1) <= limit
             out[fits] = np.broadcast_to(colour, area.shape)[fits].astype(area.dtype)
@@ -105,7 +116,7 @@ def light_off(area: np.ndarray, colour: tuple[int, int, int], sender: np.ndarray
     """How far each pixel is from a colour in brightness, by this sender's weights (`LIGHT` or `LIGHT_MAC`), or with None by those that fit
     the pixel better, where it is not known which system sent the picture."""
     off = area.astype(np.float32) - np.array(colour, np.float32)
-    return np.min([np.abs(off @ weights) for weights in (SENDERS if sender is None else (sender,))], axis=0)
+    return np.min([np.abs(_bright(off, weights)) for weights in (SENDERS if sender is None else (sender,))], axis=0)
 
 
 def in_inks(area: np.ndarray, inks: Sequence[Ink], sender: np.ndarray | None = None) -> np.ndarray:
