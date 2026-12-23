@@ -148,7 +148,7 @@
   "web/local-app/src/page.css": "7b74b33db5429f94116daab961aabe4d37e2c6d8089a3261fe99a11ab391cfce",
   "web/local-app/test/inputs.test.ts": "5293d06aff12b6e7bb588daf4ba2c42f1df087182f5caeabff36c91c34633d92",
   "web/local-app/test/look.test.ts": "b7981d79c78db15ec285b56ea399827fa89562d177f67d2c86a79e971a39e93e",
-  "web/local-app/test/strip.test.ts": "93dabf95641f519df59b80a5bdeab6312f26f4ea9e841ecb0ea193c6688024fb",
+  "web/local-app/test/strip.test.ts": "f4d432a02fa6eca1e483c1dff407544873c2b56238d9c3f0f4f312b348a122af",
   "web/local-app/tsconfig.json": "6c00eb8b2e5dd9dfc22c2d426dcedafc2ff1edd2ee7f0f0e7898e73a79405476",
   "web/local-app/vite.config.ts": "d815904651ea36889dc8f94241dd10065bf78a640d8697d6707db43f19e6958d"
  },
