@@ -1580,7 +1580,7 @@ def test_the_earlier_visits_go_back_while_no_two_lie_more_than_seven_days_apart(
 
 @pytest.mark.parametrize("between, found", [
     ({}, [3, 2, 1]), ({"title": "Other wares"}, [3]), ({"map": "Free Market <2>"}, [3]),
-    ({"title": ""}, [3, 1]), ({"map": None}, [3, 2, 1]),  # not read: it says nothing of another title or map
+    ({"title": ""}, [3, 2, 1]), ({"map": None}, [3, 2, 1]),  # not read: it says nothing of another title or map
     ({"seller": "Seller E"}, [3, 1]), ({"server": "Other"}, [3, 1]),
 ])
 def test_another_title_or_map_in_between_ends_the_chain(between, found):
@@ -1848,6 +1848,25 @@ def test_a_visit_in_between_without_a_hover(first, second, third, expected):
     shop.come(1, first, True)
     shop.come(2, second)
     assert shop.come(3, third) == expected
+
+
+@pytest.mark.parametrize("between, hover, expected", [
+    ("AC", (), [1, 2, None]),  # B went, so the one there now is another
+    ("ACB", (), [1, 2, 3]),
+    ("ACB", (3,), [1, 2, None]),  # hovered there: what it read is not taken over, and the older check can be another piece's
+])
+def test_a_visit_whose_title_was_never_read_speaks_against_a_check_and_gives_none(between, hover, expected):
+    shop = Shop()
+    shop.come(1, "ACB", True)
+    shop.come(2, between, title="", hover=hover)
+    assert shop.come(3, "ACB") == expected
+
+
+def test_a_visit_whose_title_was_never_read_does_not_make_the_gap_between_two_visits_shorter():
+    shop = Shop()
+    shop.come(1, "ABC", True)
+    shop.come(5, "ABC", title="")
+    assert shop.come(9, "ABC") == NOBODY * 3
 
 
 def test_a_list_that_grew_gives_no_check_to_the_rows_put_up_and_a_guessed_page_is_never_kept_as_certain():

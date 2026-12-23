@@ -38,6 +38,7 @@ class Earlier:
     loose: tuple[Check, ...] = ()  # the checks whose slot is not known
     listings: Mapping[Kind, int] = field(default_factory=dict)  # how many rows of each kind; asked only where no slot was read
     ended: frozenset[Name] = frozenset()  # the checks that ended in it
+    gives: bool = True  # False when its title was not read: it may be of another shop, so it can only speak against a check
 
 
 def changed(then: Shown | None, now: Shown | None) -> int:
@@ -206,6 +207,8 @@ def taken_over(earlier: Sequence[Earlier], now: Mapping[int, Shown], total: int 
                 continue  # it shows what a newer one showed, and that one has said all it can
             known.add(sight)
         closed, checks = _says(visit, now, total, alike, waiting)
+        if not visit.gives:  # a row hovered there asks: an older check can be of the piece that stood there before
+            closed, checks = closed | {slot for slot, _ in checks}, []
         for slot, check in checks:
             if slot not in given and (name := name_of(check)) not in left_out:
                 left_out.add(name)

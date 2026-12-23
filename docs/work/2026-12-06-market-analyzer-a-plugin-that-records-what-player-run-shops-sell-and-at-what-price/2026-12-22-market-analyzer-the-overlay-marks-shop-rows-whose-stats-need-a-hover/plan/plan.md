@@ -64,6 +64,7 @@ It finds the checks that part 1 stored, and the table `slots`, which is built al
    - `Store.earlier(visit)`: the matching visits (spec 5), newest first, each an `Earlier`, until one was last `seen` more than 7 days before the next one, or this visit, `started`, or the seller's next older visit has another title or map, read in both. A slot's check is the one of that visit
      that its `read` names. `loose` are checks without an end that no slot names; one read before that visit's `started` was only taken over, and is left out. **Changed in the build:** where the visit has rows in `slots`, a
      sold one is left out too. Its piece can have been cleared from a slot whose number was not certain, and another one that sold later would get its check.
+   - **Added in the build:** a visit between them whose title was not read is an `Earlier` too, with `gives` False: it can only close rows, also those hovered in it, and the 7 days are counted without it.
    - **Added in the build:** a page that nobody looked at since a piece before it was taken out is not in `slots`, and its checks have no `slot`: under the old numbers a later visit took each alike piece for the one after it.
    - **The own shop:** `Check.sold_since` (not stored): when it was first seen sold. `_at_top` gives the next part its copy first, then `Checks.before(began)` turns each check seen sold from `began` on back to for sale in the
      part before, slots too.

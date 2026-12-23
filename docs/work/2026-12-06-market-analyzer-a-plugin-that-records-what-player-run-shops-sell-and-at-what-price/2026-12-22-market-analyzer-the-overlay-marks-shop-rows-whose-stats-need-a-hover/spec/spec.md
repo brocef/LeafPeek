@@ -68,7 +68,7 @@ edge: move the shop away from it`, `Not sure which row: move up or down within i
 ### 5. The same shop in a later visit (part 2)
 **Kept is what was seen, never what was concluded.** Each visit stores what its own slots showed and what was hovered in it, and the shop now is compared directly with that. **The earlier visits** are that
 seller's with the same title, read in both, and the same map where both read it, going back from now for as long as no two neighbouring ones lie more than 7 days apart. So the 7 days are the longest gap,
-not the age of a hover, and the number of visits has no limit. **A visit of that seller in between with another title or map ends the chain:** none before it counts. A check is looked for in the newest one in which that slot was hovered, and what is still missing in the one before.
+not the age of a hover, and the number of visits has no limit. **A visit whose title was never read** can speak against a check, but gives none, and does not count for the gap. **A visit of that seller in between with another title or map ends the chain:** none before it counts. A check is looked for in the newest one in which that slot was hovered, and what is still missing in the one before.
 
 **One earlier visit and now:** the fewest changes that explain the difference count: a piece taken out, so that the rows below move up; a slot with another item or price, or a sold piece for sale again;
 two hovers that read other numbers in one place. A piece sold, or put up at the end, is none. **A check is taken over, sold or not, by the row in which every way with so few changes puts its piece.**

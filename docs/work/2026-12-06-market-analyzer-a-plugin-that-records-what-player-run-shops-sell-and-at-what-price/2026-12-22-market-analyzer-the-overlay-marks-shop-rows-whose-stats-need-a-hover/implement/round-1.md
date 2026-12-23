@@ -40,11 +40,11 @@ Of 100 rows hovered before, those that ask again; of 100 checks taken over, the 
 - **A sold check without a slot could go to another piece:** cleared from a slot at `7?`, it counted for an alike one that sold later. Left out where the visit has slots. Of two checks without a slot that fit one row neither is taken.
 - **In a shop of two pages, page 1 is not certain at once:** the row that moved up to it asks until the last page is seen. The model does the same.
 - **Two rows of the plan's table did not test their rule,** "the shop shrank" and "a page not seen": with all pieces different, a shop set up anew gives the same. Each has a second one with two alike rows. "Two that it can be" is new.
+- **A visit whose title was never read** was passed over, so `A C B` hovered, then `A C` untitled, then `A C B` with a new B gave that the old one's check. It now speaks against checks and gives none (the
+  orchestrator's decision), and does not count for the 7 days.
 - **An earlier visit is not asked for while a finished one waits to be written:** it could be the one that speaks against a check.
 
 ## Left open
-- **A visit whose title was never read** is passed over, as the plan says, and so cannot speak against a check. Tried: `A C B` hovered, then `A C` with the title not read, then `A C B` with a new B, which gets the old one's check. With the title read it asks. Letting such a visit speak
-  against checks, without giving any, would close it.
 - Not tried on real hovers, nor on Windows.
 
 ## Records changed

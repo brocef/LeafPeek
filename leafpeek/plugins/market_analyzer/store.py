@@ -9,6 +9,7 @@ import sqlite3
 from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -278,7 +279,7 @@ class Store:
     def earlier(self, visit: Visit) -> list[Earlier]:
         """What the finished visits of the same shop before this one saw, the newest first: that seller's with the same title, and the same map where
         both were read, for as long as no two neighbouring ones lie more than `LONGEST_GAP` apart. One of that seller with another title or map ends
-        them, since the shop was set up anew then. Without a title of this visit there are none."""
+        them, since the shop was set up anew then. One whose title was not read gives no check, and does not count for the gap."""
         found: list[Earlier] = []
         next_began = visit.started
         rows = self._db.execute("""select id, title, map, started, seen from visits where seller = ? and server is ? and finished = 1 and id is not ?
@@ -286,9 +287,9 @@ class Store:
         for number, title, place, started, seen in rows:
             if next_began - seen > LONGEST_GAP or (title and title != visit.title) or (place and visit.map and place != visit.map):
                 break
-            if title:
-                found.append(self._saw(number, started))
-                next_began = started
+            saw = self._saw(number, started)
+            found.append(saw if title else replace(saw, gives=False))
+            next_began = started if title else next_began
         return found
 
     def _saw(self, number: int, started: float) -> Earlier:
