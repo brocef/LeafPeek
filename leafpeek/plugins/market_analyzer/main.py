@@ -179,7 +179,8 @@ def _boxes(state: State, shop: Area, rows: Sequence[tuple[ShopRow | None, Any]])
     found = whole.value if whole is not None and whole.visible else None
     if not found and numbers is not None and numbers.visible:
         found = [{**one, "equipment": one.get("stats")} for one in numbers.value or () if isinstance(one, Mapping)]
-    hands = {tuple(one["place"]): one.get("mouse") for one in (numbers.value or () if numbers is not None and numbers.visible else ())
+    # By x and y alone: where a word of the description did not read, `descriptions` gives the same place with another width and height
+    hands = {tuple(one["place"][:2]): one.get("mouse") for one in (numbers.value or () if numbers is not None and numbers.visible else ())
              if isinstance(one, Mapping) and one.get("place")}
     boxes = []
     top = None  # the name of the hovered item, where its box has no line above
@@ -187,7 +188,7 @@ def _boxes(state: State, shop: Area, rows: Sequence[tuple[ShopRow | None, Any]])
         if not isinstance(one, Mapping) or not one.get("place"):
             continue
         x, y, width, height = one["place"]
-        if number == 0 and _no_maker(one, area, shop, rows, hands.get(tuple(one["place"]))):
+        if number == 0 and _no_maker(one, area, shop, rows, hands.get((x, y))):
             top = y
         above = y - top if top is not None and y - top in (0, MAKER) else MAKER
         name, stats = one.get("name") or "", one.get("equipment") is not None
@@ -689,7 +690,8 @@ class Analyzer:
         A `sold` row's values are light on dark; the caller gives it no percent and no own price.
         `mark`, a text and its backing, stands first: equipment that was not checked, which alone has one, has no percent. It gives way to `boxes`.
         `names` are what to call a checked piece's price group, the fullest first, while that has no value; they stand where the mark stood. `second` is what a clean, average
-        piece goes for: it has a line of its own below, or none. Where room is short the row's own price gives way, then the longer name, the name, and last the group's prices."""
+        piece goes for: it has a line of its own below, or none. Where room is short the row's own price gives way, then the longer name, the name, and last the group's prices;
+        where even these have none, the name stands alone if it fits."""
         x, y, width, height = place
         size = 10 * area.scale * state.text_size
         left, middle = area.x + (x + width + CHAT) * area.scale, area.y + (y + height / 2) * area.scale
@@ -728,9 +730,8 @@ class Analyzer:
             return bool(deal and drawn and drawn[0].text == deal[0]), drawn
         if names or second:
             pairs = [(name, value) for value in values.beside for name in names]  # the value's fullest words with each name, then the next
-            if len(values.beside) == 1:  # they say only what the row shows itself
-                pairs += [(name, None) for name in names]
-            pairs += [(None, value) for value in values.beside] or [(name, None) for name in names]
+            by_name, by_value = [(name, None) for name in names], [(None, value) for value in values.beside]
+            pairs += by_name + by_value if len(values.beside) == 1 else by_value + by_name  # a single text says only what the row shows itself
             wanted = [[market] * bool(deal) + [((text,), *look_of_values) for text in pair if text is not None] for pair in pairs]
 
             def fullest(top: float, choices: list[list]) -> list[Text]:

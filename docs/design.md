@@ -2409,10 +2409,12 @@ needs a hover counts only among pieces of the same **price group**: the item, th
 - **30 days** (`prices.EQUIPMENT_DAYS`), or the player's `lookback_days` where that is more (its setting ends at 30 today): in 7 no group of the first records was seen in 3 shops. So each value says how old its newest price is, from one day on.
 - **Fewer than 3 shops make no value and no percent,** but this is the usual case. So the row shows what there is, with its number: `2 shops list 320K-410K`, `1 shop sold 241K`.
 - **The group's name** stands where the mark stood until the group has a value, so the player sees that the hover worked: the primary totals and what is left, `71 attack, 0 left`. Only the piece with every
-  standard primary stat and all enhancements left is `clean, average`. Where room is short only the totals that are not standard stay (`DEX 6, 7 left`), never less, or two groups would look alike.
+  standard primary stat and all enhancements left is `clean, average`. Where room is short only the totals that are not standard stay (`DEX 6, 7 left`), never less, or two groups would look alike. A piece whose standard one
+  has no primary stat is `average, 0 left`, since `0 left` alone would read as the shop's stock.
 - **A second line** beside any other piece says what a clean, average one goes for: `clean, average: listed 15,000, 3d ago`. A row not checked does not get it, since beside unknown stats it would invite the wrong comparison. In
   the player's own shop both values of the piece's own group come before it. The percent never stands alone above it, since it would seem to compare with that price.
-- **What gives way** where room is short: the age, the row's own price, the longer name, the name; last the group's prices and the percent. The second line is there only where two lines fit.
+- **What gives way** where room is short: the age, the row's own price, the longer name, the name; last the group's prices and the percent. A name that is shorter than the
+  group's prices stands alone where they do not fit. The second line is there only where two lines fit.
 - **One check for each row,** found once for each drawing (`Checks.held`), gives name, prices and percent, so that they are never of two groups. A check whose sold piece is gone from its slot is nobody's.
 - **Cosmetic pieces,** which take no scrolls and have no record in the equipment table, need no hover and are priced by their name as any other item, with the own last price. A name that needs a hover goes by its group also where another
   item shares it (Hero's Gladius). Blue Moon, a top and an earring, has its group by what the check read.

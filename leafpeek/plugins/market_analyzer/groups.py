@@ -133,8 +133,10 @@ def _words(stats: Iterable[tuple[str, int, bool]], left: int) -> str:
 
 
 def named(group: Group) -> str:
-    """What a group is called beside a row: "clean, average", or its primary totals and what is left, as the owner says it: "71 attack, 0 left"."""
-    return CLEAN_AVERAGE if is_average(group) else _words(_shown(group), group.left)
+    """What a group is called beside a row: "clean, average", or its primary totals and what is left, as the owner says it: "71 attack, 0 left". One without any
+    primary total, as a standard one of its item has none, is "average, 0 left": "0 left" alone would read as the shop's stock."""
+    shown = _shown(group)
+    return CLEAN_AVERAGE if is_average(group) else _words(shown, group.left) if shown else f"average, {group.left} left"
 
 
 def short(group: Group) -> str:

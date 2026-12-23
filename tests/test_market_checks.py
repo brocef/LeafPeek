@@ -694,6 +694,14 @@ def test_a_check_without_a_slot_counts_only_where_one_slot_has_such_a_row():
     assert (checks.state(one, A), checks.state(one, FAR)) == (True, False) and [c.spot for c in checks] == [A]
 
 
+def test_the_check_of_the_slot_itself_comes_before_one_read_later_whose_page_was_not_known():
+    checks, one = Checks(), blue()
+    checks.see([one], True, [A], 1.0, "top", 1)
+    checks.add(check(one, slots=4, spot=A))
+    checks.add(check(one, read=2.0))
+    assert [(c.slots, c.ended) for c in checks] == [(4, None), (0, None)] and checks.held(one, A).slots == 4
+
+
 def test_other_numbers_in_the_same_slot_replace_the_check():
     checks, one = seen([A, B])
     checks.add(check(one, spot=A))
@@ -1665,6 +1673,15 @@ def test_a_check_that_the_earlier_visit_only_took_over_is_not_its_own():
     visit.checks._held.append(check(blue(), read=1 * DAY))
     found, = kept(visit).earlier(visited(4))
     assert found.loose == () and found.slots[1].check is None
+
+
+def test_a_sold_check_that_ended_is_told_as_sold_all_the_same():
+    """Hovered again, the sold piece read otherwise."""
+    visit, at = visited(1, ("top", [blue(sold=True)], (0,))), ("top", 0)
+    visit.checks.add(check(blue(sold=True), slots=4, read=1.01 * DAY, spot=at))
+    found, = kept(visit).earlier(visited(2))
+    ended, holds = map(name_of, visit.checks)
+    assert found.ended == {ended} and found.sold == {ended, holds}
 
 
 def test_a_visit_from_before_slots_were_stored_says_what_it_listed():
