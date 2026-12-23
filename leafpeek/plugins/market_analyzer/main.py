@@ -152,7 +152,7 @@ def _no_maker(one: Mapping[str, Any], area: Area, shop: Area, rows: Sequence[tup
         return i if row is None or (verdict.shows(row.name, numbers.name) if numbers.name else numbers.may_be(row)) else None
 
     without, with_line = (under(point) for point in hovered_points(_Placed(one["place"])))
-    return without is not None and rows[without][0] is not None and with_line in (None, without)
+    return without is not None and with_line in (None, without)
 
 
 def _boxes(state: State, shop: Area, rows: Sequence[tuple[ShopRow | None, Any]]) -> list[Edges]:
