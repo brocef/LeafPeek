@@ -59,6 +59,7 @@ def test_a_list_that_changed_its_length_while_another_page_was_seen():
     assert shown(slots, rows(7, 12), bar(1, 4)) == numbers(7, 12)
     assert shown(slots, rows(7, 12), bar(1, 3)) == numbers(7, 12) and slots.pages == 3  # 19 rows, then 18
     assert shown(slots, rows(7, 12), bar(1, 4)) == numbers(7, 12) and slots.pages == 4
+    assert shown(slots, rows(50, 55), bar(1, 3)) == numbers(7, 12) and slots.pages == 3  # the bar alone says it
     slots = ShopSlots()
     shown(slots, rows(7, 12), bar(1, 3))
     assert shown(slots, rows(7, 12), bar(1, 2)) == numbers(7, 12, "?")  # 13 rows, then 12

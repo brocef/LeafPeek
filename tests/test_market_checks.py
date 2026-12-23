@@ -883,6 +883,11 @@ def test_an_unread_row_where_the_mouse_would_be_with_the_maker_s_line_hides_the_
     assert marks(drawn)[2] is None and marks(game.look([opal(), opal(), avenger(), opal()], mouse(2, 4)))[2] == TO_CHECK
 
 
+def test_an_unread_row_under_the_mouse_does_not_say_that_there_is_no_maker_s_line():
+    assert 1 in with_labels(Play().look([opal(), opal(), avenger(), opal()], mouse(2, 4)))
+    assert 1 not in with_labels(Play().look([opal(), opal(), None, opal()], mouse(2, 4)))
+
+
 def test_hovers_change_nothing_else():
     """Criterion 12: the same pictures of the shop with and without hovers give the same listings, sales, usual prices and labels, also
     over a part of the own shop's visit."""
