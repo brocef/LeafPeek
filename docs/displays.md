@@ -61,7 +61,7 @@ host.step()                                      # without a picture: the click 
 host.stop()                                      # each plugin saves
 ```
 
-No page uses it yet, so its names may still change; that is why it is not one of the names of the `leafpeek` package. It is a `Host`
+LeafPeek's own reader in a web page is built on it ("LeafPeek's reader in a page of your own", below). Its names may still change, so it is not one of the names of the `leafpeek` package. It is a `Host`
 otherwise: `view`, `send`, `begin`, `page` and the settings are as above.
 
 **One step does, in this order:** the next waiting picture is read, at most one; the messages sent so far; the settings files, at most
@@ -74,6 +74,7 @@ once a second; the engine's news, for the notices and the log; then each plugin 
 - Take at most as many pictures a second as the player chose: `pictures_per_second` in `host.core_settings`, and in the view's `settings`. It is from 1 to 5;
   without a choice it is 2 with `browser=True`, else 4, and `settings/core.yaml` then says `auto`. To keep a player's settings for another host, keep
   that file: the view has the number in force and does not say whether it was chosen. Look at it again before each picture, so that a change works at once, and let no pictures wait.
+- `host.step(look=False)` handles messages without looking for a picture. Use it for a message that comes while reading takes long: after 3 seconds without a picture, a step that looks for one tells the plugins that the pictures stopped.
 - Step at least once a second while no picture comes. Otherwise the notice about missing pictures, ages, and the restart of a crashed plugin come late.
 - Save files, if it has to, between two calls: nothing of the host runs then.
 - Call `leafpeek.host.early.hold()` before it makes the host, so that what is logged while it is made (a damaged settings file, say) is in
@@ -369,6 +370,51 @@ picture?.close();
 
 **To try it,** run `npm run build` at the repository's root, then `python3 -m http.server 8790 --bind 127.0.0.1 --directory web/library`, and open
 <http://127.0.0.1:8790/try/share.html>. "Use a made-up picture" needs no share.
+
+## LeafPeek's reader in a page of your own
+
+`@leafpeek/web/reader` runs LeafPeek in the player's browser: the engine, the host and the plugins, in a worker of your page. No picture and no value leaves the browser. **So far it forgets everything when it ends:**
+sessions, settings and logs lie in the worker's memory only.
+
+**You need** the reader's files on your own site ([browser-reader.md](browser-reader.md) says how to make them and give them out), and a page at `https` or on `127.0.0.1`.
+
+```ts
+import { BrowserReader } from "@leafpeek/web/reader";
+import { chooseWindow } from "@leafpeek/web/share";
+
+const reader = new BrowserReader("/reader/<version>/worker.js"); // it begins to load at once
+// <App connection={reader.connection} … /> shows the view, as with any other connection
+
+async function share() {                                         // called in the press
+  const error = await reader.read(await chooseWindow());         // settled when the share is over: null, or what went wrong
+}
+```
+
+| | |
+|---|---|
+| `reader.connection` | The `Connection` for the library's `App`. `not_shared` before the first share. After a share the values stay, with their age. |
+| `reader.current()`, `reader.subscribe(listener)` | Loading, ready, failed or ended, and why; and the numbers of the last look at the window: its picture's size, milliseconds, pictures a second, why a picture was not read. |
+| `reader.read(share)` | Reads one share at a time, also one that began while the reader still loads. It is settled when nothing of the share is read any more, so then the game's window may change. It stops the share if the reading ends first. |
+| `reader.silent()` | For how many milliseconds the reader has said nothing although it should. |
+| `reader.end()` | Ends it at once. Make a new `BrowserReader` to go on. |
+
+- **The pace** is the setting "Pictures per second", 2 without a choice, and always the newest picture. A slow computer reads fewer, since the reader rests after each picture for half the time that it took. After a minute of that,
+  `current().look.slow` says so, and `SLOW` has a sentence for the player.
+- **The places in the view are places in the picture,** its window's title bar included.
+- **A picture that could not be read** is told in `look.problem`, and the next one is tried. That never ends the reader, however many come in a row. Only when Python itself breaks, five times in a row, has it failed.
+- **A reader that says nothing** for 20 seconds or more hangs, or the browser has put it to sleep. Tell the player, and let them decide: ending it loses what is not saved.
+- **The log** goes to the browser's console, with one line a minute on how the reading goes. It can hold values read from the game.
+- **A policy** for `worker.js` that lets it load nothing but the files beside it stands in [browser-reader.md](browser-reader.md), "Giving them out". The browser takes the policy that `worker.js` itself is sent with, not the page's.
+
+**To try it with the game,** in Chrome or Edge. The first run downloads 20 MB:
+
+```sh
+npm ci && npm run build:reader-page
+python tools/reader_page.py --open
+```
+
+It gives out a small page on this computer alone, and takes nothing back. The page has a strip with the button to share, the numbers above, what an overlay would write on the game, and sentences on what is wrong. Below it are the library's
+pages. Its source is `web/local-app/reader/`. `--to FOLDER` writes everything into a folder for another web server.
 
 ## A host in a process of its own
 

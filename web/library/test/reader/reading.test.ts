@@ -1,0 +1,405 @@
+// @vitest-environment node
+// The reader's loop with a made-up clock and a made-up Python: its pace, a slow computer, errors and the end. No test waits for real time.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FromReader } from "../../src/reader/messages.js";
+import { type Core, Reading, type Step } from "../../src/reader/reading.js";
+
+const TICK = 10; // milliseconds
+
+interface Picture { at: number; displayWidth: number; displayHeight: number; close: ReturnType<typeof vi.fn> }
+
+/** A share whose pictures come every `every` milliseconds, and a Python that takes `reads` for each. */
+function made({ every = 100, reads = 60 } = {}) {
+  let blocked = 0; // time that passed while Python read: nothing else ran in the worker then
+  vi.spyOn(performance, "now").mockImplementation(() => Date.now() + blocked);
+  const told: FromReader[] = [], looks: { at: number; picture: Picture | null }[] = [], given: Picture[] = [];
+  const set = { every, reads, perSecond: 2, throws: null as Error | null, refused: null as string | null, error: null as string | null, view: null as string | null };
+  const step = (): Step => ({ view: set.view, refused: null, error: null, per_second: set.perSecond });
+  const look = (picture: Picture | null): Step => {
+    looks.push({ at: performance.now(), picture });
+    blocked += set.reads;
+    if (set.throws) throw set.throws;
+    return { ...step(), refused: picture ? set.refused : null, error: set.error };
+  };
+  const core = {
+    sharedFrom: vi.fn(), picture: vi.fn((picture: unknown) => look(picture as Picture)), again: vi.fn(() => look(null)), step: vi.fn(step), handle: vi.fn(step), shareOver: vi.fn(),
+    send: vi.fn((_message: unknown): string | null => null),
+  };
+  const reading = new Reading((message) => told.push(message));
+  let source!: ReadableStreamDefaultController<unknown>, next = 0;
+  const cancelled = vi.fn();
+  const share = () => {
+    next = performance.now();
+    reading.follow(new ReadableStream<unknown>({ start: (controller) => void (source = controller), cancel: cancelled }) as ReadableStream<VideoFrame>, "Google Chrome 159 on Win32");
+  };
+  const run = async (milliseconds: number) => {
+    const end = performance.now() + milliseconds;
+    while (performance.now() < end) {
+      for (; set.every > 0 && !cancelled.mock.calls.length && next <= performance.now(); next += set.every) {
+        const picture = { at: next, displayWidth: 2732, displayHeight: 1592, close: vi.fn() };
+        given.push(picture);
+        source.enqueue(picture);
+      }
+      await vi.advanceTimersByTimeAsync(TICK);
+    }
+  };
+  const pass = (milliseconds: number) => void (blocked += milliseconds);
+  const of = <T extends FromReader["type"]>(type: T) => told.filter((message): message is Extract<FromReader, { type: T }> => message.type === type);
+  return { reading, core: core as unknown as Core & typeof core, set, told, looks, given, share, run, pass, of, cancelled, source: () => source };
+}
+
+const between = (looks: { at: number }[]) => looks.slice(1).map(({ at }, n) => at - looks[n].at);
+const mean = (list: number[]) => list.reduce((sum, one) => sum + one, 0) / list.length;
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const quietConsole = () => ({ error: vi.spyOn(console, "error").mockImplementation(() => undefined), log: vi.spyOn(console, "log").mockImplementation(() => undefined) });
+
+describe("the pace", () => {
+  it.each([1, 2, 3, 5])("reads %i a second in the mean when the player chose so, with a picture every 100 ms", async (perSecond) => {
+    quietConsole();
+    const game = made();
+    game.set.perSecond = perSecond;
+    game.reading.start(game.core);
+    game.share();
+    await game.run(20_000);
+    const kept = mean(between(game.looks)) * perSecond;
+    expect(kept).toBeGreaterThan(900);
+    expect(kept).toBeLessThan(1100);
+    expect(game.looks.every(({ picture }) => picture !== null)).toBe(true);
+    expect(game.of("look").at(-1)!.perSecond).toBeCloseTo(perSecond, 0);
+  });
+
+  it("takes the newest picture each 1.2 seconds when reading takes 800 ms, and says after a minute that the computer is slow", async () => {
+    quietConsole();
+    const game = made({ reads: 800 });
+    game.reading.start(game.core);
+    game.share();
+    await game.run(59_000);
+    expect(game.of("look").every(({ slow }) => slow === null)).toBe(true);
+    await game.run(4000);
+    expect(game.of("look").at(-1)!.slow).toBe("fewer");
+    for (const gap of between(game.looks.slice(2))) expect(Math.abs(gap - 1200)).toBeLessThanOrEqual(120);
+    for (const { at, picture } of game.looks) expect(at - picture!.at).toBeLessThanOrEqual(100 + TICK);
+    expect(game.given.filter(({ close }) => close.mock.calls.length !== 1).length).toBeLessThanOrEqual(1); // all but the one that waits
+  });
+
+  it("reads a new picture, and not one that waited, after a reading that took much longer than the others", async () => {
+    const game = made({ reads: 250 });
+    game.reading.start(game.core);
+    game.share();
+    for (const reads of [900, 1400, 600]) {
+      await game.run(3000);
+      const before = game.looks.length;
+      game.set.reads = reads;
+      while (game.looks.length === before) await game.run(TICK);
+      game.set.reads = 250;
+    }
+    await game.run(3000);
+    for (const { at, picture } of game.looks) expect(at - picture!.at).toBeLessThanOrEqual(100 + TICK);
+  });
+
+  it("still says so when a picture is quick at times, and when the window stands still for some seconds", async () => {
+    quietConsole();
+    const game = made({ reads: 800 });
+    game.reading.start(game.core);
+    game.share();
+    for (let round = 0; round < 6; round += 1) {
+      await game.run(7000);
+      game.set.reads = 100;
+      const before = game.looks.length;
+      while (game.looks.length === before) await game.run(TICK);
+      game.set.reads = 800;
+      await game.run(5000);
+      [game.set.every, game.set.reads] = [0, 20]; // the last picture again is quick to read
+      await game.run(6000);
+      [game.set.every, game.set.reads] = [100, 800];
+    }
+    expect(game.of("look").at(-1)!.slow).toBe("fewer");
+  });
+
+  it("gives no picture again while new ones come, however slow the computer", async () => {
+    quietConsole();
+    const game = made({ reads: 3000 });
+    game.reading.start(game.core);
+    game.share();
+    await game.run(40_000);
+    expect(game.looks.length).toBeGreaterThan(7);
+    expect(game.looks.every(({ picture }) => picture !== null)).toBe(true);
+  });
+
+  it("reads a last picture that came too early as soon as it is due", async () => {
+    const game = made();
+    game.reading.start(game.core);
+    game.share();
+    await game.run(1200); // one was read at 1000, and the next is due at 1500
+    const before = game.looks.length, last = game.given.at(-1);
+    game.set.every = 0;
+    await game.run(400);
+    expect(game.looks.slice(before).map(({ picture }) => picture)).toEqual([last]);
+  });
+
+  it("says that a computer is too slow under one picture in two seconds, and nothing when the player chose few", async () => {
+    quietConsole();
+    const slow = made({ reads: 1500 });
+    slow.reading.start(slow.core);
+    slow.share();
+    await slow.run(66_000);
+    expect(slow.of("look").at(-1)!.slow).toBe("too slow");
+    const few = made({ reads: 500 });
+    few.set.perSecond = 1;
+    few.reading.start(few.core);
+    few.share();
+    await few.run(66_000);
+    expect(few.of("look").at(-1)!.slow).toBeNull();
+  });
+
+  it("follows a changed setting from the next picture on", async () => {
+    const game = made();
+    game.reading.start(game.core);
+    game.set.perSecond = 1;
+    game.share();
+    await game.run(3050);
+    game.set.perSecond = 5;
+    game.reading.send(1, { type: "setting" });
+    const before = game.looks.length;
+    await game.run(1000);
+    expect(game.looks.length - before).toBeGreaterThanOrEqual(5);
+  });
+
+  it.each([2, 3])("is kept by arriving pictures alone, at %i a second, when the browser holds the timers back", async (perSecond) => {
+    const game = made();
+    game.set.perSecond = perSecond;
+    game.reading.start(game.core);
+    vi.stubGlobal("setTimeout", () => 0);
+    game.share();
+    await game.run(10_000);
+    expect(Math.abs(mean(between(game.looks)) * perSecond - 1000)).toBeLessThanOrEqual(100);
+  });
+
+  it("reads the last picture of a window that stopped changing once, and then gives it again each second", async () => {
+    const game = made();
+    game.reading.start(game.core);
+    game.share();
+    await game.run(1040);
+    game.set.every = 0;
+    await game.run(4000);
+    const last = game.looks.filter(({ picture }) => picture !== null).at(-1)!;
+    expect(last.picture).toBe(game.given.at(-1));
+    const again = game.looks.slice(game.looks.indexOf(last));
+    expect(again.length).toBeGreaterThanOrEqual(4);
+    for (const gap of between(again)) expect(Math.abs(gap - 1000)).toBeLessThanOrEqual(100);
+    expect(game.of("look").at(-1)).toMatchObject({ again: true, slow: null, width: 2732, height: 1592, problem: null });
+    game.set.every = 100; // it changes again: nothing is made up for
+    const before = game.looks.length;
+    await game.run(3000);
+    for (const gap of between(game.looks.slice(before)).slice(1)) expect(gap).toBeGreaterThanOrEqual(400);
+  });
+});
+
+describe("what the page is told", () => {
+  it("gets a view only when there is one, and the answer to each message", async () => {
+    const game = made();
+    game.reading.start(game.core);
+    expect([game.told[0].type, game.of("view").length]).toEqual(["ready", 0]);
+    game.set.view = '{"plugins": []}';
+    game.reading.send(1, { type: "click" });
+    game.set.view = null;
+    game.core.send.mockReturnValueOnce("there is no plugin 'x'");
+    game.reading.send(2, { type: "click" });
+    expect(game.of("answer")).toEqual([{ type: "answer", ask: 1, reason: null }, { type: "answer", ask: 2, reason: "there is no plugin 'x'" }]);
+    expect(game.of("view")).toEqual([{ type: "view", view: '{"plugins": []}' }]);
+    expect(game.core.send.mock.calls).toEqual([[{ type: "click" }], [{ type: "click" }]]);
+    expect([game.core.handle.mock.calls.length, game.core.step.mock.calls.length]).toEqual([1, 1]); // a click is handled without looking for a picture
+  });
+
+  it("answers a message also when Python broke over it", async () => {
+    const { error } = quietConsole();
+    const game = made();
+    game.reading.start(game.core);
+    game.core.send.mockImplementationOnce(() => {
+      throw new Error("Traceback\nKeyError: 'plugin'");
+    });
+    game.reading.send(7, { type: "click" });
+    expect(game.of("answer")).toEqual([{ type: "answer", ask: 7, reason: "KeyError: 'plugin'" }]);
+    expect(error).toHaveBeenCalledTimes(1);
+  });
+
+  it("makes a step each second without a share, so that ages and notices go on", async () => {
+    const game = made();
+    game.reading.start(game.core);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(game.core.step.mock.calls.length).toBe(4);
+    expect(game.of("look")).toEqual([]);
+  });
+
+  it("writes one line a minute, with the longest gap and whether the page was hidden", async () => {
+    const { log } = quietConsole();
+    const game = made();
+    game.reading.start(game.core);
+    game.share();
+    await game.run(30_000);
+    game.reading.setHidden(true);
+    game.set.every = 0;
+    await game.run(1500);
+    game.set.every = 100;
+    game.reading.setHidden(false);
+    await game.run(91_000);
+    const lines = log.mock.calls.map(([line]) => String(line));
+    expect(lines.length).toBe(2);
+    expect(lines[0]).toMatch(/^LeafPeek looked 1[12]\d times in 6[01] seconds, (1\.9|2\.0)\d a second\. The longest gap was (9|10)\d\d ms, a look usually took 60 ms, and the page was hidden, at least for a while\.$/);
+    expect(lines[1]).toMatch(/The longest gap was 5\d\d ms, .* in front\.$/);
+  });
+});
+
+describe("a share before Python is there", () => {
+  it("throws older pictures away, reads the newest, and does not count the time to load", async () => {
+    const { log } = quietConsole();
+    const game = made();
+    game.share();
+    await game.run(70_000);
+    expect(game.given.filter(({ close }) => close.mock.calls.length === 0).length).toBe(1);
+    game.core.step.mockImplementationOnce(() => {
+      game.pass(1500); // the first step starts the plugins
+      return { view: null, refused: null, error: null, per_second: 2 };
+    });
+    game.reading.start(game.core);
+    expect(game.core.sharedFrom.mock.calls).toEqual([["Google Chrome 159 on Win32"]]);
+    await game.run(3000);
+    expect(game.looks[0].at - game.looks[0].picture!.at).toBeLessThanOrEqual(100 + TICK); // none from before that step
+    expect(game.of("look").at(-1)!.perSecond).toBeGreaterThan(1.9);
+    expect(log.mock.calls).toEqual([]);
+  });
+});
+
+describe("errors and the end", () => {
+  it("tells why one picture was not read, closes it, and reads the next", async () => {
+    const { error } = quietConsole();
+    const game = made();
+    game.reading.start(game.core);
+    game.share();
+    await game.run(600);
+    game.set.throws = new Error("Traceback\n  File x\nMemoryError: no room");
+    await game.run(500);
+    game.set.throws = null;
+    const wrong = game.of("look").filter(({ problem }) => problem !== null);
+    expect(wrong.map(({ problem }) => problem)).toEqual(["MemoryError: no room"]);
+    expect(error).toHaveBeenCalledTimes(1);
+    await game.run(1000);
+    expect(game.of("look").at(-1)!.problem).toBeNull();
+    expect(game.looks.every(({ picture }) => picture!.close.mock.calls.length === 1)).toBe(true);
+    expect(game.of("failed")).toEqual([]);
+  });
+
+  it("keeps the word that a picture was refused until a new one is read, and never fails for it", async () => {
+    const game = made();
+    game.reading.start(game.core);
+    game.set.refused = "too large";
+    game.share();
+    await game.run(5000);
+    game.set.every = 0;
+    await game.run(3000);
+    expect(game.of("look").length).toBeGreaterThan(10);
+    expect(game.of("look").every(({ problem }) => problem === "too large")).toBe(true);
+    expect(game.of("look").at(-1)!.again).toBe(true);
+    game.set.refused = null;
+    game.set.every = 100;
+    await game.run(1000);
+    expect(game.of("look").at(-1)!.problem).toBeNull();
+    expect(game.of("failed")).toEqual([]);
+  });
+
+  it("tells an error that LeafPeek caught while it read for as long as it lasts, and never ends for it", async () => {
+    const game = made();
+    game.reading.start(game.core);
+    game.share();
+    await game.run(600);
+    game.set.error = "ValueError: no such letter";
+    const before = game.of("look").length;
+    while (game.of("look").length < before + 20) await game.run(TICK);
+    expect(game.of("look").slice(before).every(({ problem }) => problem === "ValueError: no such letter")).toBe(true);
+    game.set.error = null;
+    await game.run(600);
+    expect(game.of("look").at(-1)!.problem).toBeNull();
+    expect(game.of("failed")).toEqual([]);
+  });
+
+  it("takes a caught error away also when the same picture could be read the next time", async () => {
+    const game = made();
+    game.reading.start(game.core);
+    game.share();
+    await game.run(600);
+    game.set.error = "OSError: the disk is full";
+    await game.run(1000);
+    game.set.every = 0;
+    await game.run(1500);
+    expect(game.of("look").at(-1)).toMatchObject({ again: true, problem: "OSError: the disk is full" });
+    game.set.error = null;
+    await game.run(1500);
+    expect(game.of("look").at(-1)).toMatchObject({ again: true, problem: null });
+  });
+
+  it("does not fail for looks that throw with good ones between them", async () => {
+    quietConsole();
+    const game = made();
+    game.reading.start(game.core);
+    game.share();
+    for (let round = 0; round < 4; round += 1) {
+      for (const [error, looks] of [[new Error("odd"), 4], [null, 1]] as const) {
+        game.set.throws = error;
+        for (const until = game.looks.length + looks; game.looks.length < until;) await game.run(TICK);
+      }
+    }
+    expect(game.of("failed")).toEqual([]);
+  });
+
+  it("fails when five looks in a row throw, and does nothing more", async () => {
+    quietConsole();
+    const game = made();
+    game.reading.start(game.core);
+    game.share();
+    await game.run(600);
+    game.set.throws = new Error("Pyodide already fatally failed");
+    await game.run(6000);
+    expect(game.of("failed")).toEqual([{ type: "failed", why: "Pyodide already fatally failed" }]);
+    expect(game.told.at(-1)!.type).toBe("failed"); // no `ended` after it
+    expect(game.cancelled).toHaveBeenCalled();
+    const looks = game.looks.length, steps = game.core.step.mock.calls.length;
+    game.reading.send(1, {});
+    await vi.advanceTimersByTimeAsync(5000);
+    expect([game.looks.length, game.core.step.mock.calls.length, game.core.send.mock.calls.length]).toEqual([looks, steps, 0]);
+  });
+
+  it("tells the end of a share once, forgets its picture, and reads another share", async () => {
+    const game = made();
+    game.reading.start(game.core);
+    game.share();
+    await game.run(1000);
+    game.source().close();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(game.of("ended")).toEqual([{ type: "ended", error: null }]);
+    expect(game.core.shareOver).toHaveBeenCalledTimes(1);
+    const looks = game.looks.length;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(game.looks.length).toBe(looks);
+    expect(game.core.step.mock.calls.length).toBeGreaterThanOrEqual(3);
+    game.share();
+    await game.run(1000);
+    expect(game.looks.length).toBeGreaterThan(looks);
+    expect(game.core.sharedFrom).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells the error with which the pictures ended", async () => {
+    const game = made();
+    game.reading.start(game.core);
+    game.share();
+    game.source().error(new Error("the browser gave up"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(game.of("ended")).toEqual([{ type: "ended", error: "the browser gave up" }]);
+  });
+});

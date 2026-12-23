@@ -20,7 +20,7 @@ from leafpeek.host.driven import DrivenHost
 from leafpeek.plugins.market_analyzer.visits import GONE, LONGEST, Visits
 from leafpeek.tools import browser_app, events, following, read, run
 from test_helpers import DEATHS, Played, deaths_of, kinds, of
-from test_market_analyzer import row, shop
+from test_market_analyzer import Game, row, shop
 from test_state import Player
 
 NAME = "pictures_per_second"
@@ -239,30 +239,77 @@ def test_two_pictures_far_apart_make_no_short_check_at_a_faster_pace():
 
 # A shop visit of the Market Analyzer. The host sends its state 10 times a second, however few pictures come.
 
-def visited(seconds, *shown, began=0.0):
-    """Shop pictures at this pace, each with the shop in sight or not, as `Visits` sees them: (the visits ended with their time, the `Visits`)."""
+def visited(times, shown, until, began=0.0):
+    """Pictures that come at these times, each with the shop in sight or not, as the Market Analyzer hands them to `Visits`: (when a visit ended, the `Visits`)."""
     visits, ended = Visits(), []
-    visits.see(shop([row("Opal", 800, 4)]), {}, began)
-    start = began + LONGEST + 1 if began else 0.0  # a visit that is too old to be continued
-    for tenth in range(round(len(shown) * seconds * 10)):
-        now = start + tenth / 10
-        picture = int(tenth / 10 / seconds)
-        value = shop([row("Opal", 800, 4)]) if shown[picture] else None
-        if value is None or tenth == 0 or int((tenth - 1) / 10 / seconds) != picture:  # `Analyzer.step` takes a picture with the shop once
-            ended += [round(now - start, 6) for _, finished in visits.see(value, {}, now) if finished]
+    if began:
+        visits.see(shop([row("Opal", 800, 4)]), {}, 0.0, 0.0)
+        visits.open.started = -began
+    for tenth in range(round(until * 10) + 1):
+        now = tenth / 10
+        come = [n for n, at in enumerate(times) if at <= now + 1e-9]
+        if not come:
+            continue
+        value = shop([row("Opal", 800, 4)]) if shown[come[-1]] else None
+        if value is None or times[come[-1]] > now - 0.1 + 1e-9:  # `Analyzer.step` takes a picture with the shop once
+            ended += [now for _, finished in visits.see(value, {}, now, times[come[-1]]) if finished]
     return ended, visits
 
 
-def test_at_one_picture_a_second_a_picture_without_the_shop_does_not_end_its_visit():
-    """After 300 seconds a visit is not continued, so its second half would be compared with its own first half."""
-    ended, visits = visited(1.04, True, False, True, True, began=1000.0)
-    assert ended == [] and visits.open.started == 1000.0
+OLD = LONGEST + 1  # seconds: a visit that began so long ago is not continued, so its second half would be compared with its first
 
 
-@pytest.mark.parametrize("seconds, after", [(0.2, GONE), (0.25, GONE), (0.5, GONE), (1.04, 2.4)])
-def test_a_closed_shop_s_visit_ends_as_soon_as_before_at_two_pictures_a_second_or_more(seconds, after):
-    ended, _ = visited(seconds, True, *[False] * round(4 / seconds))
+@pytest.mark.parametrize("seconds", [0.2, 0.5, 1.04, 1.5, 3.0, 10.0])
+def test_one_picture_without_the_shop_ends_no_visit_at_any_pace(seconds):
+    ended, visits = visited([n * seconds for n in range(4)], [True, False, True, True], 3 * seconds, OLD)
+    assert ended == [] and visits.open.started == -OLD
+
+
+def test_one_picture_without_the_shop_ends_no_visit_when_pictures_come_unevenly():
+    times, shown = [0, 0.5, 4.0, 4.5, 6.4, 6.5, 12.0], [True, False, True, True, False, True, False]
+    ended, visits = visited(times, shown, 16.0, OLD)
+    assert ended == [] and visits.open.started == -OLD
+
+
+@pytest.mark.parametrize("seconds, after", [(0.2, GONE), (0.25, GONE), (0.5, GONE), (1.04, 2.1), (1.5, 3.0), (3.0, 6.0)])
+def test_the_second_picture_without_the_shop_ends_its_visit_and_never_before_two_seconds(seconds, after):
+    ended, _ = visited([n * seconds for n in range(round(8 / seconds))], [True] + [False] * 40, 7.0)
     assert ended == [after]
+
+
+def test_a_visit_ends_after_two_seconds_when_no_picture_comes_any_more():
+    visits = Visits()
+    visits.see(shop([row("Opal", 800, 4)]), {}, 0.0, 0.0)
+    assert visits.see(None, {}, 1.9, None) == [] and [finished for _, finished in visits.see(None, {}, 2.0, None)] == [True]
+
+
+def test_new_values_beside_the_time_of_the_picture_before_are_no_picture_without_the_shop():
+    """The host can send them so for a moment (`Analyzer.step`)."""
+    visits = Visits()
+    visits.see(shop([row("Opal", 800, 4)]), {}, 0.0, 0.0)
+    assert visits.see(None, {}, 3.0, 0.0) == [] == visits.see(None, {}, 3.1, 3.0) == visits.see(None, {}, 5.9, 3.0)
+    assert [finished for _, finished in visits.see(None, {}, 6.0, 6.0)] == [True]
+
+
+def test_one_picture_that_could_not_be_taken_ends_no_visit():
+    """The time of the picture before stands beside values out of sight then, until the next picture comes, here 2.08 seconds after the last."""
+    visits = Visits()
+    visits.see(shop([row("Opal", 800, 4)]), {}, 0.0, 0.0)
+    assert [out for tenth in range(11, 21) for out in visits.see(None, {}, tenth / 10, 0.0)] == []
+    visits.see(shop([row("Opal", 800, 4)]), {}, 2.1, 2.08)
+    assert visits.open.started == 0.0
+
+
+@pytest.mark.parametrize("pictures, open_still", [(1, True), (2, False)])
+def test_the_market_analyzer_hands_over_which_picture_it_is(pictures, open_still):
+    game = Game()
+    looked = lambda value, at: replace(game.state(value), picture_time=at, new_picture_time=at)  # noqa: E731
+    game.analyzer.step(looked(shop([row("Opal", 800, 4)]), game.now))
+    for _ in range(pictures):
+        game.now += 3
+        game.analyzer.step(looked(None, game.now))
+    game.analyzer.step(looked(None, game.now))  # the same picture's state once more
+    assert (game.analyzer.visits.open is not None) == open_still
 
 
 # Without a choice, the file says so, since the same file may be used by a host with another usual number.
