@@ -2310,7 +2310,9 @@ is kept with the shop's visit. No price or market value uses it yet.
   - **Known limit:** a piece taken out among alike ones, with an alike one moving up from a page not in sight, changes nothing that can be seen; the check then stays
     with the slot.
 - **Kept** in the table `checks` of the plugin's database, written with the visit, those that ended too, with its slot's number in
-  the shop (`slot`, from 1), empty while that is not certain. An older database gets the column when it is opened. An older LeafPeek leaves the table alone.
+  the shop (`slot`, from 1), empty while that is not certain. An older database gets the column when it is opened.
+- **The slots** themselves are kept too, in the table `slots`, every row and not only equipment: for each slot that was read what it showed last (name, ID, price, bundle, count, sold), when
+  (`seen`), whether its number is `certain`, and the time of the check that holds there (`read`). Nothing reads it yet. Later visits need it, to tell a piece that was taken out from one that sold. An older LeafPeek leaves the table alone.
 - **Colours:** `canopy` on the look's `unknown`, on its `warning` for `could not read`, and a sold row's own colours on a sold row. The mark is the first label
   of its row and goes under an open description. The row under the mouse keeps its labels, since the box begins below the mouse (asked by the owner, 2026-12-22):
   the line naming an item's maker, which would begin the box higher and is not read, is left out of the box where the row that has the item's name shows

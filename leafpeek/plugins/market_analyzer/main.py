@@ -445,11 +445,11 @@ class Analyzer:
         slots = self.slots
         visit.checks.see(rows, slots.pages == 1, [slots.spot(i) for i in range(len(rows))], now, slots.page if slots.read else None, slots.pages,
                          slots.number)
-        for tie in ties:
+        for number, tie in enumerate(ties):
             row, numbers = tie.row, tie.numbers
             if tie.fits:
                 visit.checks.add(checks.Check(row.name, row.id, row.price, row.per_bundle, numbers.stats, numbers.slots, numbers.improved,
-                                              numbers.gender, numbers.type, now, row.sold, spot=tie.spot))
+                                              numbers.gender, numbers.type, now + number / 1000, row.sold, spot=tie.spot))  # its time names a piece: no two are the same
             else:
                 visit.checks.tried(row, tie.spot)
 
