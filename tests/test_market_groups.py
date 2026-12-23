@@ -12,6 +12,7 @@ from itertools import groupby
 
 import pytest
 
+from leafpeek.plugin import Area
 from leafpeek.plugins.market_analyzer import groups, main, prices
 from leafpeek.plugins.market_analyzer.checks import Check
 from leafpeek.plugins.market_analyzer.later import name_of
@@ -652,23 +653,75 @@ def test_pieces_that_were_only_seen_for_sale_have_no_price_beside_another_player
     assert "list" not in " ".join(d.text for d in labels(drawn)) and panel(drawn)[-1] == "Seller D's shop: 0 good deals, 0 bad deals on screen"
 
 
-def test_pieces_that_were_only_seen_for_sale_beside_the_own_shop_s_rows():
-    """Both kinds stand there with their words, and the percent asks for a sold value all the same."""
-    pieces = (kit(880_000), {"DEX": 2}), (kit(350_000), {"DEX": 1}), (kit(12_000), {}), (kit(950_000), {"DEX": 3})
-    game, rows = shop_with(*pieces, store=for_sale(), seller=ME)
-    assert words(game.look(rows, seller=ME), 4) == [
-        ["-", "880K, market listed 1.00M, 12d ago", AVERAGE_ASKS], ["DEX 6, 7 left", "2 shops list 320K-410K", AVERAGE_ASKS],
-        ["-", "12,000", "market sold -, listed 15,000, 3d ago"], ["-50%", "950K", "market sold 1.90M, listed 2.00M"]]
-    dark = [kit(one["price"], sold=True) for one, _ in pieces]
-    game, dark = shop_with(*((one, reads) for one, (_, reads) in zip(dark, pieces)), store=for_sale(), seller=ME)
-    assert [said[0] for said in words(game.look(dark, seller=ME), 4)] == ["880K, market listed 1.00M, 12d ago", "DEX 6, 7 left", "12,000", "950K"]
+OWN_PIECES = (880_000, {"DEX": 2}), (350_000, {"DEX": 1}), (12_000, {}), (950_000, {"DEX": 3})
+
+
+@pytest.mark.parametrize("sold", [False, True])
+def test_pieces_that_were_only_seen_for_sale_beside_the_own_shop_s_rows(sold):
+    """Both kinds stand there with their words, and the percent asks for a sold value all the same. Without one the piece's name stands in its place, as in
+    another player's shop, or nothing would say what the listed value is for."""
+    game, rows = shop_with(*((kit(price, sold=sold), reads) for price, reads in OWN_PIECES), store=for_sale(), seller=ME)
+    drawn = game.look(rows, seller=ME)
+    assert words(drawn, 4) == [
+        ["DEX 7, 7 left", "880K, market listed 1.00M", AVERAGE_ASKS], ["DEX 6, 7 left", "2 shops list 320K-410K", AVERAGE_ASKS],
+        ["clean, average", "12,000", "market sold -, listed 15,000, 3d ago"], ["-50%", "950K", "market sold 1.90M, listed 2.00M"][sold:]]
+    looks = {(d.colour, d.background) for d in labels(drawn)}
+    assert looks == {(main.SOLD_TEXT, main.SOLD_BACKING) if sold else (main.BLACK, main.WHITE)}
+
+
+@pytest.mark.parametrize("sold, text_size, expected", [
+    (False, 0.7, [["DEX 7, acc 5, 7 left", "880K, market listed 1.00M, 12d ago", AVERAGE_ASKS], ["clean, average", "12,000", "market sold -, listed 15,000, 3d ago"]]),
+    (True, 0.7, [["DEX 7, acc 5, 7 left", "880K, market listed 1.00M, 12d ago", AVERAGE_ASKS], ["clean, average", "12,000", "market sold -, listed 15,000, 3d ago"]]),
+    (False, 1.2, [["DEX 7, 7 left", "market listed 1.00M", AVERAGE_ASKS[:-8]], ["clean, average", "12,000", "market sold -, listed 15,000"]]),
+    (True, 1.2, [["DEX 7, 7 left", "market listed 1.00M", AVERAGE_ASKS[:-8]], ["clean, average", "12,000", "market sold -, listed 15,000"]]),
+    (False, 1.35, [["DEX 7, 7 left", "listed 1.00M"], ["clean, average", "listed 15,000"]]),
+    (False, 1.5, [["DEX 7, 7 left", "listed 1.00M"], ["sold -, listed 15,000"]]),
+    (True, 1.5, [["880K, market listed 1.00M"], ["market listed 15,000"]]),
+    (False, 2.5, [["listed 1.00M"], ["listed 15,000"]]), (True, 2.5, [["DEX 7, 7 left"], ["clean, average"]])])
+def test_what_gives_way_in_the_own_shop_beside_a_piece_that_was_only_seen_for_sale(sold, text_size, expected):
+    """The age, the row's own price, the name's long form, "sold -", and the name; last the listed value. A sold row keeps "market", or it would read as its own price."""
+    game, rows = shop_with(*((kit(price, sold=sold), reads) for price, reads in OWN_PIECES[::2]), store=for_sale(), seller=ME)
+    assert words(game.look(rows, seller=ME, text_size=text_size), 2) == expected
+
+
+def test_the_name_stands_above_the_listed_value_alone_where_the_window_is_too_narrow_for_both():
+    game, rows = shop_with((kit(12_000, sold=True), {}), store=for_sale(), seller=ME)
+    game.area = Area(100, 50, 400, 400, "", 1)
+    assert words(game.look(rows, seller=ME), 1) == [["clean, average", "12,000", "market listed 15,000"]]
+
+
+@pytest.mark.parametrize("sold", [False, True])
+def test_the_name_takes_no_listed_value_s_room_in_the_own_shop(sold):
+    """At every width and text size a row whose piece was only seen for sale has that value wherever it had it without the name, and never the sign as well as the name."""
+    game, rows = shop_with(*((kit(price, sold=sold), reads) for price, reads in OWN_PIECES[::2]), store=for_sale(), seller=ME)
+    named = 0
+    for text_size in [0.6 + 0.1 * n for n in range(20)]:
+        for width in range(230, 513, 12):
+            game.area = Area(100, 50, width, 400, "", 1)
+            with_it, without = (words(game.look(rows, seller=ME, text_size=text_size, seconds=0, settings={"show_checks": marks}), 2) for marks in (True, False))
+            for one, bare, value in zip(with_it, without, ("listed 1.00M", "listed 15,000")):
+                assert (value in " ".join(one)) == (value in " ".join(bare)) and "-" not in one, (text_size, width, one, bare)
+                named += any("left" in text or text == "clean, average" for text in one)
+    assert named > 100
+
+
+@pytest.mark.parametrize("sold", [False, True])
+def test_the_hovered_piece_of_the_own_shop_keeps_its_name_beside_its_listed_value(sold):
+    """The description leaves room for one line from 3 pixels down, and for two from 9."""
+    found = []
+    for down in range(36):
+        game, rows = Play(for_sale(), now=NOW * DAY), [kit(1), kit(12_000, sold=sold), kit(2)]
+        found.append((down, words(game.hover(rows, over(1, into=down), pictures=3, seller=ME), 3)[1]))
+    one_line = ["clean, average", "market listed 15,000" if sold else "sold -, listed 15,000"]
+    assert [(some[0][0], some[-1][0], said) for said, some in ((said, list(some)) for said, some in groupby(found, key=lambda one: one[1]))] == [
+        (0, 2, []), (3, 8, one_line), (9, 35, ["clean, average", "12,000", "market sold -, listed 15,000, 3d ago"])]
 
 
 def test_one_sale_beside_a_listed_value_is_told_in_another_player_s_shop():
     """Three shops ask for such a piece and one sold it: the row has the one sale, by its number, and the own shop the listed value."""
     store = for_sale()
     visit(store, "Shop 3", NOW - 3, went(9_000, HAT))
-    for seller, expected in (("Seller D", ["clean, average", "12,000, 1 shop sold 9,000"]), (ME, ["-", "12,000", "market sold -, listed 15,000, 3d ago"])):
+    for seller, expected in (("Seller D", ["clean, average", "12,000, 1 shop sold 9,000"]), (ME, ["clean, average", "12,000", "market sold -, listed 15,000, 3d ago"])):
         game, rows = shop_with((kit(12_000), {}), store=store, seller=seller)
         assert words(game.look(rows, seller=seller), 1) == [expected]
 

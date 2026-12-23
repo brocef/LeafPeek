@@ -10,7 +10,7 @@
 
 - Beside a row of another player's shop stands `market sold 1,190` in place of `market 1,190`. What shops ask is no longer shown there.
   The percent, its colour and the good and bad deals compare with what the item sold for, everywhere. What sells was mostly priced low, so more rows can read as dear.
-- Where too few were seen sold, `-` stands in place of the percent, and the row says `market -`. At first that will be most rows.
+- Where too few were seen sold, `-` stands in place of the percent, or what the piece is beside equipment that you hovered, and the row says `market -`. At first that will be most rows.
 - Some market values change or go: a shop that sold out of an item no longer counts with the older price it had for it, and no longer stands under
   "Listed now". Ten noticed sales no longer take the place of what shops ask.
 - On the web page the columns "Sold" and "Listed" of "Items recorded" are the two values, with the counts under them, and "Usual price" is gone. Your own shop

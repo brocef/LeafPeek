@@ -74,6 +74,7 @@ What follows, decided by the orchestrator on 23 December 2026:
 
 - **`-` stands where the percent would be,** in black on white. A mark (`hover to check`, `could not read`) and the name of a price group keep that place, since they say more. Sold rows have no percent and so no `-`.
   It is the first label to give way where room is short.
+- **The name of a checked piece's price group stands there in the player's own shop too,** and first on a sold row, wherever no sold value is known. Else nothing would say what the listed value is for.
 - **`-` also stands for a market value that is not known,** where `?` stood, so that one sign means one thing. The web page keeps its own dash, `–`.
 - **What a scrolled piece costs to make** still comes from rows for sale (section 7).
 
@@ -87,7 +88,8 @@ Fewer rows have a percent so: of 208 rows for sale from a browser 60 had a value
 | only listed | `-` `430, market -` | `-` `430`, below it `market sold -, listed 450` |
 | only sold | `+23%` `640, market sold 520` | `+23%` `640`, below it `market sold 520, listed -` |
 | neither; a name of different items | `-` `77, market -` on one line | the same |
-| equipment, for sale or sold | `hover to check` `1.20M, market -` on one line; once checked without the mark | the same |
+| equipment, for sale or sold | `hover to check` `1.20M, market -` on one line | the same |
+| the same once checked, only listed | `clean, average` `12,000, market -` on one line | `clean, average` `12,000`, below it `market sold -, listed 15,000, 3d ago` |
 | a sold row (dark, no percent) | `880, market sold 1,190` | `880`, below it `market sold 1,190, listed 1,300` |
 
 - **Why "market" stays:** beside a sold row, `880, sold 1,190` reads as this row's own price. The bare `sold 1,190` is used only beside a row for sale, where text is too large for more.
@@ -136,7 +138,7 @@ Tried in a copy outside the repository, on the newest code: 1 to 7, 12, 11 on th
 3. Another's shop: every line of section 5's table. `+23%` stands at (339, 218), `1,050, market sold 1,190` above `yours 1,100, 3d ago`. With a sold Opal at 10 too: "1 good deal, 1 bad deal".
 4. The own shop, every line too: `-12%` and `1,050` at y 210.4, `market sold 1,190, listed 1,300` at (339, 224). Bundle of 200 for 90,000: `450 each`, `market sold -, listed 450 each`.
 5. On the game and in "Shop open now", in another's shop and the own: Opal `-12%`, Topaz `+23%`, Garnet and Ruby the sign and no deal, with the listed value in the own shop alone. The sign is black on white, takes no other label's room, and
-   stands neither on a sold row nor beside a mark or a price group's name.
+   stands neither on a sold row nor beside a mark or a price group's name. A checked piece without a sold value has that name in both shops, for sale and sold.
 6. Diamond at 1,050,000 in the own shop: at 1.33 percent and `sold 1.20M, listed 1.35M`; at 1.5 the latter alone; at 2 percent and `sold 1.20M`. In another's at 1.5: `market sold 1.20M`.
    With 12,000 and 13,500, a sold row at 11,000 in the own shop: at 1.3 the two lines of section 5, as a bundle also at 1.2, with `each`; at 1.33 `market sold 12,000`. Both values at every size to 1.32.
 7. No label beside a sold row begins with "sold". Nothing passes the area's edges at sizes 0.6 to 2.5. `show_values` off: the percent and the own price stay. `show_deals` off: the values stay, and the sign goes.

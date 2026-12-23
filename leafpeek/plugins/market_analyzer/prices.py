@@ -324,6 +324,11 @@ class Words(NamedTuple):
     shared: tuple[str, ...] = ()  # there too: the upper and the lower of two lines that have one value each, where the lower has no room for both
 
 
+def tells_market(words: str) -> bool:
+    """Whether one of the texts of `value_words` has a price besides the row's own."""
+    return "sold" in words or "list" in words
+
+
 def _with_age(words: str, value: MarketValue, now: float | None) -> tuple[str, ...]:
     """The words with the age of the value's newest price in whole days, when that is a day old or more, and without. No `now`: the age is not told."""
     days = int((now - value.seen) // DAY) if now is not None and value.seen is not None else 0

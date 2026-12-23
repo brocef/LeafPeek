@@ -74,16 +74,16 @@ The owner, 22 and 23 December 2026: another player's shop shows only what was so
 | none | `clean, average` `60,000, market -` | the same |
 | not checked; hovered and not read | `hover to check` `1.20M, market -`; `could not read` `1.20M, market -` | none |
 
-- **The mark's next step:** where the mark stood, the piece's group is named until that group has a value that this shop shows, so the player sees that the hover worked. **The name is the primary totals and what is left,** as the owner said
+- **The mark's next step:** where the mark stood, the piece's group is named until that group has a sold value, in every shop, so the player sees that the hover worked and what a listed value is for. **The name is the primary totals and what is left,** as the owner said
   it: `71 attack, 0 left`; `DEX 6, acc 5, 7 left`. A standard stat that the piece lacks is there as 0. Only the clean, average piece is `clean, average`. Stats in short: `attack`, `magic`, `crit`, `crit dmg`, `def`, `acc`, `speed`, `jump`.
 - **The second line** is the clean, average group's value, if it has one. An unchecked row does not get it: beside unknown stats it would invite the very comparison the owner warns of.
-- **The player's own shop:** the same, with a black percent, and with what shops ask: a group with a listed value alone has `-` in the percent's place and `880K, market listed 1.00M, 12d ago`,
-  and one with few prices for sale alone says `2 shops list 320K-410K`. A clean, average piece with a value has both values below its price, as every item there. An uneven one keeps the second line above, unless both
+- **The player's own shop:** the same, with a black percent, and with what shops ask: a group with a listed value alone has its name in the percent's place and `880K, market listed 1.00M, 12d ago`,
+  and one with few prices for sale alone says `2 shops list 320K-410K`. At text size 1 the first is cut to `DEX 7, 7 left` `880K, market listed 1.00M`. A clean, average piece with a value has both values below its price, as every item there. An uneven one keeps the second line above, unless both
   values of its own group are known: then these stand there, and the clean, average one is on the page. **A sold row** has the same words in its dark colours and no percent.
 - **The row under the mouse keeps its labels** (the owner), so what the hover was good for stands there as soon as the check is made. At text size 1 both lines stay with the mouse 9 or more of the row's 36
   pixels down; higher up the description covers the second (the two values, section 5). The cost to make, right of the description, begins 36 pixels below the mouse: only rows below give way to it.
 - **When room is short,** the age goes first, then the row's own price, and the name gets its short form: only the totals that are not the standard ones, and what is left (`DEX 6, 7 left`). It never says less, or two groups
-  would look alike. Then the name goes, and the second line wherever two lines do not both fit (above text size 1.32, or under a description). The group's prices and the percent go last. Few prices beside a row have no age; the page has it.
+  would look alike. Where both of the own shop's values stand on one line with the name, `sold -` goes before the name. Then the name goes, and the second line wherever two lines do not both fit (above text size 1.32, or under a description). The group's prices and the percent go last. Few prices beside a row have no age; the page has it.
 - **Settings:** the name and the mark belong to `show_checks`, the values and the second line to `show_values`, the percent to `show_deals`. None is new. `prices.GroupPrices.beside` leaves out what shops ask in another player's shop, for few prices too.
 
 ### 7. The web page
@@ -140,7 +140,7 @@ Invented shops, area 512 × 400 at (100, 50), scale 1, text size 1. Prices are s
 4. Replacing the list in the plugin (`monkeypatch`: Accuracy taken from "Hat") regroups stored checks with no write to the database.
 5. Two shops: no value; the row says `2 shops sold 320K-410K`, or in the own shop `2 shops list 320K-410K` where they were only for sale, and has no percent. The judged shop's own price is in neither. A check that ended, here or in a later part of its visit, does not count. A price of 29 days ago counts
    for a group and not for an item that needs no hover; one of 31 days ago for neither.
-6. Every line of section 6's table, in another's shop and in the own: one line at y 218, two at 210.4 and 224, all from x 339. Each form of the group's name, full where it fits and else short. With the mouse on an
+6. Every line of section 6's table, in another's shop and in the own: one line at y 218, two at 210.4 and 224, all from x 339. Each form of the group's name, full where it fits and else short. In the own shop the name also stands beside a listed value, for sale and sold. With the mouse on an
    uneven row 9 pixels down, both lines stay, and the cost to make is right of the description; 8 down, one line. **With no write in between:** a check that is made, changes, ends or is taken over, and two alike rows with other
    checks: name, few prices, value and percent are always of one group.
 7. A sold row's check counts as sold for its group and in no listed value. Of two alike rows one is checked: its group's words beside it, `hover to check` beside the other. Then the other, with DEX 6: each has its

@@ -2252,6 +2252,7 @@ prices only and always shown with its word. Before, there was one: what shops as
   that needs a hover has the number of its checked pieces and their shops instead ("Price groups of equipment", below).
 - **The percent, its colour and the deals compare with the sold value alone,** on the game and on the page (the owner, 2026-12-23: "Sale price or "-" if not enough sales data"). Where there is none, `-` stands in the
   percent's place, in black on white, unless a mark or the name of a price group stands there, which says more. It is the first label to give way, and a sold row, which has no percent, does not get it.
+  The name stands there in the player's own shop too, and first on a sold row: else nothing would say what the listed value beside it is for.
 - **Another player's shop shows the sold value alone,** its few prices too, and the player's own shop shows both (the owner, 2026-12-22; `GroupPrices.beside`). The page's list and an item's details, which are no shop, have
   both everywhere. The verdict and `leafpeek price` go by prices of rows for sale all the same.
 - **Equipment that needs a hover has them for each price group,** on the game and on the page ("Price groups of equipment", below), and so has a name that needs a hover but is an Etc item too
@@ -2412,12 +2413,12 @@ needs a hover counts only among pieces of the same **price group**: the item, th
   tables (`prices.pieces`), and the group only sorts that. So a shop's newest visit that had the item comes before the group: what it showed before, with other stats, is no price any more.
 - **30 days** (`prices.EQUIPMENT_DAYS`), or the player's `lookback_days` where that is more (its setting ends at 30 today): in 7 no group of the first records was seen in 3 shops. So each value says how old its newest price is, from one day on.
 - **Fewer than 3 shops make no value and no percent,** but this is the usual case. So the row shows what there is, with its number: `1 shop sold 241K`, and in the player's own shop also `2 shops list 320K-410K`.
-- **The group's name** stands where the mark stood until the group has a value that this shop shows, so the player sees that the hover worked: the primary totals and what is left, `71 attack, 0 left`. Only the piece with every
+- **The group's name** stands where the mark stood until the group has a sold value, in every shop, so the player sees that the hover worked and what a listed value is for: the primary totals and what is left, `71 attack, 0 left`. Only the piece with every
   standard primary stat and all enhancements left is `clean, average`. Where room is short only the totals that are not standard stay (`DEX 6, 7 left`), never less, or two groups would look alike. A piece whose standard one
   has no primary stat is `average, 0 left`, since `0 left` alone would read as the shop's stock.
 - **A second line** beside any other piece says what a clean, average one goes for: `clean, average: sold 15,000, 3d ago`. A row not checked does not get it, since beside unknown stats it would invite the wrong comparison. In
   the player's own shop both values of the piece's own group come before it. The percent never stands alone above it, since it would seem to compare with that price.
-- **What gives way** where room is short: the age, the row's own price, the longer name, the name; last the group's prices and the percent. A name that is shorter than the
+- **What gives way** where room is short: the age, the row's own price, the longer name, `sold -` in the player's own shop, the name; last the group's prices and the percent. A name that is shorter than the
   group's prices stands alone where they do not fit. The second line is there only where two lines fit.
 - **One check for each row,** found once for each drawing (`Checks.held`), gives name, prices and percent, so that they are never of two groups. A check whose sold piece is gone from its slot is nobody's.
 - **Cosmetic pieces,** which take no scrolls and have no record in the equipment table, need no hover and are priced by their name as any other item, with the own last price. A name that needs a hover goes by its group also where another
