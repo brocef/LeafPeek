@@ -6,12 +6,18 @@ export async function register(): Promise<void> {
     const { checkNumber, ourDatabase } = await import("./shared/database.ts");
     const { startSettings } = await import("./shared/development.ts");
     const { log } = await import("./shared/log.ts");
-    const { orStop } = await import("./shared/start.ts");
+    const { orStop, StartProblem } = await import("./shared/start.ts");
     const { takeOnlyOurs } = await import("./app/only-ours.ts");
     takeOnlyOurs();
     await orStop(async () => {
       await startSettings(process.env);
-      await checkNumber(ourDatabase());
+      try {
+        await checkNumber(ourDatabase());
+      } catch (error) {
+        if (error instanceof StartProblem) throw error;
+        // The pages open without the database, and /health says that it is away. A program that ended would answer nothing.
+        log("the database does not answer", { error });
+      }
     });
     log("Next.js has started");
   }

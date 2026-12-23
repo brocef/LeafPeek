@@ -3,19 +3,34 @@ import pg from "pg";
 import { log } from "./log.ts";
 import { readSettings } from "./settings.ts";
 import { StartProblem } from "./start.ts";
+import { SUPABASE_ROOT } from "./supabase-root.ts";
 
 /** The last migration this version of the server knows. The database must be at exactly this one. */
-export const NUMBER = 2;
+export const NUMBER = 3;
 
-/** Every question has the limit, in milliseconds, here and in Postgres: with only ours, Postgres would go on with a question that
- * nobody waits for. */
-const options = (address: string, limit: number) =>
-  ({ connectionString: address, connectionTimeoutMillis: limit, query_timeout: limit, statement_timeout: limit });
+/** Supabase's pooler, a program that lends out its connections to Postgres, is known by its name. */
+const isPooler = (address: string) => /\.pooler\.supabase\.com\.?$/i.test(URL.parse(address)?.hostname ?? "");
+
+/** How to reach a database, for a pool or for one connection.
+ *
+ * Every question has the limit, in milliseconds, here and in Postgres: with only ours, Postgres would go on with a question that nobody
+ * waits for. A pooler keeps no setting of a connection, so there Postgres's limit belongs to the database's user (scripts/site/user.ts).
+ *
+ * Supabase's pooler must show a certificate that Supabase signed. A process has one connection to it and closes it after each use: Vercel
+ * can freeze a process, and it would later ask over a connection that has died.
+ * @param limit without one, a question may take any time */
+export function optionsFor(address: string, limit?: number): pg.PoolConfig {
+  const options: pg.PoolConfig = { connectionString: address, connectionTimeoutMillis: limit, query_timeout: limit };
+  if (!isPooler(address)) return { ...options, statement_timeout: limit };
+  // pg lets what follows a "?" win over the certificate. readSettings refuses it too, but not every caller comes from there.
+  if (address.includes("?")) throw new StartProblem('The address of Supabase\'s pooler must end with the database\'s name, with no "?" after it.');
+  return { ...options, ssl: { ca: SUPABASE_ROOT }, max: 1, maxUses: 1 };
+}
 
 // A connection that breaks while nobody uses it. Without a handler it would end the program.
 const lost = (error: Error) => log("a connection to the database was lost", { error });
 
-export const openPool = (address: string, limit: number): pg.Pool => new pg.Pool(options(address, limit)).on("error", lost);
+export const openPool = (address: string, limit: number): pg.Pool => new pg.Pool(optionsFor(address, limit)).on("error", lost);
 
 let pool: pg.Pool | undefined;
 
