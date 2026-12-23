@@ -170,7 +170,7 @@ plugin.run()
   one entry for each row: for `player_shop` those of `rows`, for `shop` those of `stock` and then those of `own`. `True` means that something
   (the pointer's hand, a description, another window) certainly lies over the row, `False` that the row is certainly in plain view but LeafPeek
   could not read it, and `None` that neither is certain, or that the row was read. A value from an older LeafPeek has no `covered`.
-- `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went; `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
+- `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went (in a browser's Python, which has no `os.link`, too); `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
 
 ## UI parts
 
@@ -524,6 +524,29 @@ LeafPeek's core has its own, `logs/core.log`. On a server, each player's logs ar
 
 The core does the same: when a plugin draws something that cannot be drawn, its problem line and the core's log name the place and
 the kind of value (`panel 2, notice: text is a list, not text`), never the value itself. LeafPeek cannot check what another author's plugin writes; it can only ask.
+
+## In the host's own Python
+
+In a browser, Python can start no programs, so a program there can run plugins inside its own Python (docs/displays.md, "Without threads").
+LeafPeek's three plugins run both ways, and the same `main.py` works for both when its command is `[python, main.py]` and it calls
+`plugin.run()`. `leafpeek run` always starts programs, and nothing below concerns it.
+
+**What is different there:**
+
+- **Code after `plugin.run()` runs at the start,** since `run()` only hands the plugin over and returns. Close and save in `on_end`.
+  A file may call `run()` once.
+- **Files beside `main.py` cannot be imported** (`import helper`), as the plugin's folder is not on Python's import path.
+- **The working folder is the host's.** Use `plugin.data_folder` for your files, and `Path(__file__).parent` for what comes with the plugin.
+- **A class of `main.py` cannot be pickled,** because Python looks for it in `__main__`, which is another file.
+- **Standard input is empty.** `print`, standard error and `logging.basicConfig()` go to the plugin's own log, and `sys.exit` and errors end the plugin's run with
+  the same words in its log as for a program.
+- **`on_end` has no limit of 2 seconds,** but everything waits for it, as for every other function of the plugin.
+
+Each run begins with nothing remembered, and what the last one held is freed, an open database too.
+
+**Not kept apart from the host and the other plugins:** time and memory; an endless loop, which stops everything; changes to LeafPeek's or Python's own
+modules (a plugin that hangs its data on one keeps it, and its open files, after its end; one that changes `sys.path` is on its own); and what is
+written to `sys.__stderr__`, which goes past the log. Where there are threads, what another one prints while the plugin runs goes to the plugin's log.
 
 ## In another language
 
