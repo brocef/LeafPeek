@@ -22,6 +22,8 @@ From the repository's top folder, in a terminal.
 - `--open` opens the page in your usual browser. It must be Chrome or Edge; else open <http://127.0.0.1:8775> there yourself.
 - Ctrl+C in the terminal ends the program. A page that is already loaded reads on without it.
 - No Node and no build is needed.
+- In a worktree without a `.venv` of its own, name the main tree's Python by its whole path.
+- To have LeafPeek's overlay drawn on the game too, add `--overlay` (below).
 
 ## Play
 
@@ -38,10 +40,32 @@ Your own `LeafPeekData` folder is neither read nor changed.
 
 **To forget it all,** delete the site data of `127.0.0.1` in the browser's settings.
 
+## With the overlay: `--overlay`
+
+Add `--overlay` to the command. When you share the game's window, LeafPeek's overlay appears on the game, with its buttons and settings working.
+
+- **Keep the terminal open.** The overlay belongs to it: Ctrl+C ends both.
+- **It goes with the share.** When the share ends, the page closes or the reader fails, the overlay ends, and nothing stays on the game. If the reader hangs, that takes 5 seconds. It comes back with the next share.
+- **Close overlay** in its settings ends it until you share again.
+- **Share the window, not the screen.** With a whole screen or a tab there is no overlay, and the strip says why.
+- **Where the values go:** from the page to the program in the terminal, and from there to the overlay, all on this computer. Pictures never leave the browser. The strip says so too.
+- Where you drag its cards is kept in the system's temporary folder (`leafpeek-wasm-trial-overlay`), with the overlay's log, not in your `LeafPeekData`.
+
+**Where the drawings land:**
+
+| The game | What you get |
+|---|---|
+| In its own full screen (Windows, 2560 × 1440) | The picture has no title bar, so the drawings should be in place. Not tried yet |
+| In a window, on the Mac or on Windows | **Everything is drawn too low,** by up to the height of the title bar: the browser's picture holds the title bar, and the overlay draws inside the window's border. Cards and buttons work all the same |
+
+The second is a known fault with a work item of its own (`2026-12-15-the-game-s…`); the trial does not mend it. On a Mac, use the game's full screen, or go by the page.
+
+On a Mac the system may ask whether the terminal may record the screen, as `leafpeek run` makes it ask: the overlay has to find the game's window.
+
 ## What differs from `leafpeek run`
 
 - It starts with nothing: no prices, sessions or learned items from your computer.
-- No overlay on the game, no item icons, no collecting and no reports.
+- The overlay only with `--overlay`, and without its Capture button. No item icons, no collecting and no reports.
 - The rules for a browser's pictures hold, as with `leafpeek browser-share`: inventory and shops are read only at double interface size (`docs/compatibility.md`).
 - Reading a picture takes about 2.5 to 3.5 times as long. A slow computer reads fewer than two pictures a second.
 - It takes much memory: the browser's process for this page held 1.2 to 1.7 GB in tests on a Mac, and did not grow further in 11 minutes.
@@ -51,6 +75,8 @@ Your own `LeafPeekData` folder is neither read nor changed.
 ## See for yourself that nothing is sent
 
 - Open the browser's developer tools (F12), then Network: after the page is ready, nothing more is asked for, also while it reads.
+This is for the trial without `--overlay`. With it, the values go to one more address of the same program, which passes them on to the overlay and writes none down. It takes them from its own page only.
+
 - `run.py` answers only requests for files (`GET`), from a fixed list. It has no address that takes anything, and refuses anything after a `?`. The terminal names each request that was refused; `/view` and `/send` never come there while you play.
 - The page and the worker carry a policy (`Content-Security-Policy`) by which the browser lets them reach this address only.
 
@@ -61,6 +87,7 @@ Your own `LeafPeekData` folder is neither read nor changed.
 | `run.py` | downloads and checks Python for the browser, packs LeafPeek from this tree, and gives out the files |
 | `worker.js` | the one worker: starts Python, takes the pictures from the share, keeps the pace, saves |
 | `reader.py` | drives `DrivenHost` with the three plugins, step by step |
+| `overlay_program.py` | with `--overlay`: runs `leafpeek overlay`, gives it the newest view, and brings back what you click |
 | `page.js`, `page.css` | the strip, the share, and the app's two questions |
 | `test-pictures.js`, `test-clock.js` | the test mode |
 

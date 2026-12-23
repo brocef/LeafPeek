@@ -1,5 +1,5 @@
 // The trial's own part of the page: the strip on top, the share, and the answers to the app's two questions (/view and /send), which come from the worker in
-// this page and never reach the server. The app below the strip is the one that `leafpeek run` serves, unchanged.
+// this page and never reach the server. (With `--overlay` the worker passes the values on to it, at another address.) The app below the strip is the one that `leafpeek run` serves, unchanged.
 const appAddress = document.querySelector("script[data-app]").dataset.app;
 const settings = await (await fetch("/trial/settings.json")).json();
 
@@ -10,9 +10,15 @@ strip.innerHTML = `<button id="trial-share" disabled></button><button id="trial-
 document.body.prepend(strip);
 const at = (name) => document.getElementById(`trial-${name}`);
 const say = (text) => (at("say").textContent = text);
+let lasting = null, passing = null; // what holds for the whole share, and what holds for the last picture
 const problem = (text) => {
-  at("problem").textContent = text ?? "";
-  at("problem").hidden = !text;
+  passing = text;
+  at("problem").textContent = [lasting, passing].filter(Boolean).join(" ");
+  at("problem").hidden = !lasting && !passing;
+};
+const note = (text) => {
+  lasting = text;
+  problem(passing);
 };
 
 const testing = settings.pictures > 0;
@@ -54,6 +60,7 @@ worker.onmessage = ({ data: m }) => {
   else if (m.progress) say(m.progress);
   else if (m.ready) ready(m);
   else if (m.ended) ended(m.why);
+  else if (m.overlay) note("The overlay is closed. It comes back when you share again. If you did not close it, the terminal may say why.");
   else if (m.saved === false) problem(`What LeafPeek keeps could not be saved in this browser: ${m.why}`);
   else if (m.rows) allRows?.(m.rows);
   else if (m.failed) failed(m.failed);
@@ -83,7 +90,7 @@ window.fetch = async (address, options) => {
 // ---- the strip
 
 async function ready({ ready: versions, ms }) {
-  at("python").textContent = `Reading in this browser (Python ${versions.python} on WebAssembly)`;
+  at("python").textContent = `Reading in this browser (Python ${versions.python} on WebAssembly)${settings.overlay ? " · the values, not the pictures, go to the overlay through the program on this computer" : ""}`;
   at("python").title = `NumPy ${versions.numpy}, OpenCV ${versions.opencv}. Started in ${(ms / 1000).toFixed(1)} seconds.`;
   say(testing ? "Test: pictures from a folder, no game." : "Ready. Press the button and choose the game's window.");
   at("share").disabled = false;
@@ -99,6 +106,7 @@ function showNumbers({ count, perSecond, median, slowest, size, still }) {
 function ended(why) {
   track?.stop();
   track = null;
+  note(null);
   at("numbers").textContent = "";
   at("stop").hidden = true;
   at("share").hidden = false;
@@ -111,8 +119,11 @@ function follow(stream) {
   track = stream.getVideoTracks()[0];
   track.contentHint = "detail";
   const readable = new MediaStreamTrackProcessor({ track, maxBufferSize: 1 }).readable;
-  worker.postMessage({ follow: readable, browser: browserName }, [readable]);
+  const surface = testing ? "window" : track.getSettings().displaySurface; // in a picture of the whole screen the overlay would be read too
+  const overlay = surface === "window" ? settings.overlay : null;
+  worker.postMessage({ follow: readable, browser: browserName, overlay }, [readable]);
   problem(null);
+  note(settings.overlay && !overlay ? "The overlay needs a share of the game's window, not of a screen or a tab. Stop sharing and choose the window to have it." : null);
   say(testing ? "Reading the test pictures." : "Reading. You can go back to the game; leave this tab open.");
   at("share").hidden = true;
   at("stop").hidden = false;
@@ -136,6 +147,7 @@ at("share").addEventListener("click", async () => {
 });
 at("stop").addEventListener("click", () => track?.stop());
 
+if (settings.overlay) addEventListener("pagehide", () => navigator.sendBeacon(`${settings.overlay}end`)); // so that nothing stays on the game
 addEventListener("visibilitychange", () => worker.postMessage({ hidden: document.hidden }));
 /** For a developer at the browser's console: the times of every picture so far. No value and no picture is in it. */
 window.trialRows = () => new Promise((done) => {
