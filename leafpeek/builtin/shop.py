@@ -17,7 +17,7 @@ import numpy as np
 
 from leafpeek.frames import pictures
 from leafpeek.builtin import pointer, shop_rows, slots
-from leafpeek.builtin.gain_messages import font, item_name
+from leafpeek.builtin.gain_messages import font, item_name, shop_texts
 from leafpeek.engine.colours import brightness, near, snapped
 from leafpeek.engine.find import Finder
 from leafpeek.engine.kept import kept
@@ -109,7 +109,7 @@ def _text(ink: bytes, width: int) -> str | None:
     elsewhere has lost its beginning under a cover of the row's own colour, which cannot be seen: "500 Mesos" of "24,500 Mesos". The
     rows rarely change, so the last texts are kept."""
     pixels = np.frombuffer(ink, bool).reshape(-1, width)
-    texts = font().texts(pixels, start=ROW_PEN, limit=2)
+    texts = shop_texts(pixels, start=ROW_PEN)
     return texts[0] if len(texts) == 1 and texts[0][0] != " " else None  # spaces could explain what is hidden: "   Elixir"
 
 
