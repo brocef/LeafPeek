@@ -24,6 +24,10 @@ known. They keep clear of an open description and of the verdict. The page gets 
 player's own too. Work item:
 2026-12-21-market-analyzer-shows-each-shop-row-s-recorded-value-and-market-value-beside-its-deal-percent-on-its-web.
 
+A sold row has the two values only, on the look's dark colours: the percent tells a buyer whether to buy, and the own price helps to
+compare an offer, and a sold row is no offer. It is no deal, good or bad. Work item:
+2026-12-22-market-analyzer-the-overlay-shows-a-sold-row-s-price-too-in-a-darker-label.
+
 On a second line, or on the same one where the text is too large for two, stands the last price the player listed that item for in their
 own shop (`prices.own_last`), with its age, on the look's colour for the player's own. Work item:
 2026-12-19-market-analyzer-remember-the-last-price-the-player-listed-an-item-for-and-show-it-on-the-web-page-and-on-the.
@@ -67,6 +71,7 @@ DEFAULTS = {"show_deals": True, "show_values": True, "show_own_prices": True, "g
 GOOD_FULL, BAD_FULL = "#008a00", "#d00000"  # 4.5:1 and 5.7:1 against white
 WHITE = "#ffffff"  # the labels' backing: the shop window's chat box is this white
 OWN_TEXT, OWN_BACKING = look.colour("canopy").hex, look.colour("lantern").hex  # the last own price: the look's dark text on its colour for the player's own
+SOLD_TEXT, SOLD_BACKING = look.colour("vellum").hex, look.colour("bark").hex  # a sold row's values: light on dark, told apart at a glance
 CHAT = 35  # interface pixels from a row's right edge to the chat box beside the list's scroll bar
 LETTER, LINE = 0.6, 1.2  # a monospaced font's letter width and line height, for its size: for the verdict's lines, and LETTER for placing one line beside a row
 TALL = 15 / 11  # the height of a label's box beside a row, for its size: the look's chip line (docs/look.md)
@@ -362,12 +367,13 @@ class Analyzer:
         boxes = _boxes(state) + [(t.x, t.y, t.x + wide(t.text) * t.size, t.y + TALL * t.size) for t in told if isinstance(t, Text)]
         counts = [0, 0]
         for row, place in judged:
-            if row is None or not place or row.sold:
+            if row is None or not place:
                 continue
             market = self._market(row, seller, days)
-            p = prices.percent(row.each, market.price) if deals and market is not None else None
+            p = prices.percent(row.each, market.price) if deals and market is not None and not row.sold else None
             words = prices.value_words(row.each, market and market.price, row.per_bundle > 1) if values else ()
-            shown, drawn = self._beside_row(place, p, words, self._own_words(row) if own_prices else (), good, bad, area, state, boxes, mine)
+            last = self._own_words(row) if own_prices and not row.sold else ()
+            shown, drawn = self._beside_row(place, p, words, last, good, bad, area, state, boxes, mine, row.sold)
             yield from drawn
             if shown:
                 counts[0] += p < 0 and p <= good
@@ -482,13 +488,14 @@ class Analyzer:
 
     @staticmethod
     def _beside_row(place: Any, percent: int | None, values: tuple[str, ...], own: tuple[str, ...], good: int, bad: int, area: Area,
-                    state: State, boxes: list[Edges], mine: bool = False) -> tuple[bool, list[Text]]:
+                    state: State, boxes: list[Edges], mine: bool = False, sold: bool = False) -> tuple[bool, list[Text]]:
         """The labels beside a row, in the chat box and level with the row, and whether the percent is among them. The percent and the
         two values stand on one line and the own price on a second below it, while two lines fit the row's height; otherwise all are
         on one line. `values` and `own` are the words to choose from, the fullest first: each takes the first that fits inside the
         window's area and lies on none of `boxes` (the open descriptions and the verdict), or is left out. The percent never gives way. On one
         line the own price is left out too where a known market value finds no room.
-        In the player's own shop (`mine`) the percent is black, since cheap is good for a buyer and not for the seller."""
+        In the player's own shop (`mine`) the percent is black, since cheap is good for a buyer and not for the seller.
+        A `sold` row's values are light on dark; the caller gives it no percent and no own price."""
         x, y, width, height = place
         size = 10 * area.scale * state.text_size
         left, middle = area.x + (x + width + CHAT) * area.scale, area.y + (y + height / 2) * area.scale
@@ -509,7 +516,7 @@ class Analyzer:
 
         deal = () if percent is None else (f"{percent:+d}%" if percent else "0%",)
         market = deal, BLACK if mine else deal_colour(percent or 0, good, bad), WHITE
-        both, last = (values, BLACK, WHITE), (own, OWN_TEXT, OWN_BACKING)
+        both, last = (values, SOLD_TEXT if sold else BLACK, SOLD_BACKING if sold else WHITE), (own, OWN_TEXT, OWN_BACKING)
         drawn: list[Text] = []
         if own and (deal or values) and 2 * TALL * size <= height * area.scale + 1e-6:  # a hair more, for the rounding of the sizes
             upper, lower = line(middle - TALL * size, market, both), line(middle, last)

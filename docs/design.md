@@ -2228,6 +2228,16 @@ value on the game by the same rules, with these differences:
 
 Work item `2026-12-22-market-analyzer-in-the-player-s-own-shop-show-each-row-s-recorded-value-and-market-value-on-the-game-too`.
 
+**Sold rows** (asked by the owner and decided 2026-12-22) show their recorded price and market value too, in every shop, by the same rules, on one label
+that is light on dark: the look's `vellum` on its `bark`. So the price of every row that is read stands beside it, and a sold one is told apart at a glance.
+
+- **No percent and no own last price.** Both help to judge an offer, and a sold row is none. The panel counts it as no deal.
+- **Why these colours:** the text is 8.1 to 1 on its fill, the fill 10 to 1 on the white chat box. `canopy` is nearly black and draws the eye more than
+  the rows for sale do; `lichen` as a fill is too light beside white.
+- The known limit under the "To sell" dialog, above, holds for sold rows too.
+
+Work item `2026-12-22-market-analyzer-the-overlay-shows-a-sold-row-s-price-too-in-a-darker-label`.
+
 **The Development plugin** (decided 2026-12-10) is for LeafPeek's developers, not players. `leafpeek run` finds it only when started
 with `LEAFPEEK_DEVELOPMENT=1` (read once, at start; another value is warned about in the core's log) and only in a copy of the
 repository, whose `tasks/` folder beside the package it needs; it lives in `leafpeek/devtools/development/`, outside
