@@ -19,6 +19,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 
 from leafpeek.plugins.market_analyzer import scrolling
+from leafpeek.plugins.market_analyzer.groups import LEFT_OUT, variation
 from leafpeek.plugins.market_analyzer.prices import MarketValue, percent
 from leafpeek.tables import equipment, items
 
@@ -76,29 +77,6 @@ UNKNOWN_SCROLLS = "can't be made from a clean one with known scrolls"
 NOT_STANDARD = "can't be made from a clean one of standard stats"
 NO_SCROLL_WORKED = "it shows (+0), but its stats are beyond what a clean one can have"
 SHARED_NAME = "can't be priced, since several items share its name"
-# Description lines that the equipment table leaves out on purpose (`NOT_STATS` in leafpeek/tools/tables.py), as the game
-# names them: a bow's "Knockback Chance: 20%". No scroll changes them, so `judge` skips them when nothing was added; with
-# something added they still don't match. "Attack Speed" never reaches `judge` (the descriptions reader keeps it apart).
-LEFT_OUT = frozenset({"Knockback Chance"})
-
-
-def variation(standard: int) -> int:
-    """How far a clean item's stat can differ from its standard, by the assumed drop rule."""
-    return min(math.ceil(standard / 10), 5) if standard > 0 else 0
-
-
-def misfit(record: equipment.Equipment, stats: Iterable[tuple[str, int, int]], left: int) -> str | None:
-    """Why a description's numbers, its stats as (name, total, added) and its remaining slots, cannot be this piece of equipment's; None
-    when they can (the equipment hover item's spec, section 2, rule 5). Each stat less what was added is the standard one, and a
-    standard stat may be missing only when a clean one's can have fallen to 0, as `variation` assumes."""
-    shown = {stat: total - added for stat, total, added in stats if not (stat in LEFT_OUT and added == 0)}
-    for stat, standard in shown.items():
-        if standard != record.stats.get(stat, 0):
-            return f"{stat} is not the item's"
-    for stat, standard in record.stats.items():
-        if stat not in shown and variation(standard) < standard:
-            return f"{stat} is missing"
-    return "more slots than the item has" if record.slots is not None and left > record.slots else None
 
 
 def scrolled(added: int, standard: int, scrollable: bool) -> tuple[int, int, int] | None:

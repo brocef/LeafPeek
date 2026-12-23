@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from leafpeek.plugins.market_analyzer import verdict
+from leafpeek.plugins.market_analyzer import groups, verdict
 from leafpeek.helpers.shop_slots import ShopSlots, Spot
 from leafpeek.plugins.market_analyzer.checks import kind, needs_hover
 from leafpeek.plugins.market_analyzer.visits import Row
@@ -42,7 +42,7 @@ class Numbers:
     def fit(self, name: str) -> bool:
         """Whether they can be those of a piece of this name (rule 4)."""
         return self.stats is not None and self.slots is not None and any(
-            verdict.misfit(piece, self.stats, self.slots) is None for piece in equipment.of(name, self.gender, equipment.kind_of_type(self.type)))
+            groups.misfit(piece, self.stats, self.slots) is None for piece in equipment.of(name, self.gender, equipment.kind_of_type(self.type)))
 
     def may_be(self, row: Row) -> bool:
         """Whether the row can be the piece's, as far as the name says, or, where it did not read, the numbers."""

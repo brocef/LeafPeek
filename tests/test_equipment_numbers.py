@@ -16,7 +16,7 @@ from leafpeek.builtin import descriptions as d
 from leafpeek.builtin.descriptions import Stat
 from leafpeek.engine.analysis import analyse
 from leafpeek.frames import data
-from leafpeek.plugins.market_analyzer import verdict
+from leafpeek.plugins.market_analyzer import groups
 from leafpeek.tables import equipment
 from fakes import hand, pasted
 from test_descriptions import MAIN, SEEN, covered_dot, picture
@@ -323,7 +323,7 @@ def test_the_numbers_of_every_windows_description_fit_its_item():
         name, gender = d.re.fullmatch(r"(.+?)(?: \(([FM])\))?(?: \(\+\d+\))?", crop["shows"]).groups()
         record, = equipment.of(name, gender)
         stats, left = expected(crop)
-        assert verdict.misfit(record, [(s.name, s.total, s.added) for s in stats], left) is None, crop["file"]
+        assert groups.misfit(record, [(s.name, s.total, s.added) for s in stats], left) is None, crop["file"]
 
 
 @pytest.mark.parametrize("stats, left, why", [
@@ -338,18 +338,18 @@ def test_the_numbers_of_every_windows_description_fit_its_item():
     ((*HELM_STATS, ("Knockback Chance", 20, 0)), 7, None),  # the table leaves this line out
 ])
 def test_what_does_not_fit_is_named(stats, left, why):
-    assert verdict.misfit(HELM, stats, left) == why
+    assert groups.misfit(HELM, stats, left) == why
 
 
 def test_a_standard_stat_small_enough_to_have_fallen_to_0_may_be_missing():
     record = equipment.Equipment(1, "Piece", None, 7, {"Accuracy": 1, "Weapon Def.": 50})
-    assert verdict.misfit(record, [("Weapon Def.", 50, 0)], 7) is None
-    assert verdict.misfit(record, [("Accuracy", 1, 0)], 7) == "Weapon Def. is missing"
+    assert groups.misfit(record, [("Weapon Def.", 50, 0)], 7) is None
+    assert groups.misfit(record, [("Accuracy", 1, 0)], 7) == "Weapon Def. is missing"
 
 
 def test_an_item_whose_slots_the_table_lacks_fits_by_its_stats():
     record = equipment.Equipment(1, "Piece", None, None, {"Weapon Def.": 50})
-    assert verdict.misfit(record, [("Weapon Def.", 50, 0)], 7) is None
+    assert groups.misfit(record, [("Weapon Def.", 50, 0)], 7) is None
 
 
 # The tool that counts them in a folder
