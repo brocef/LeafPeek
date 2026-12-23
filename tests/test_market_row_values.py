@@ -12,11 +12,13 @@ from pathlib import Path
 import pytest
 import yaml
 
+from leafpeek import look
 from leafpeek.host.overlay_layout import Sizes, game_shapes
 from leafpeek.host.ui_parts import check_shape, read_shape
 from leafpeek.plugin import Area, State, Text, Value, shape_message
 from leafpeek.plugin import Row as PanelRow
 from leafpeek.plugins.market_analyzer import main, prices
+from test_look import contrast
 from test_market_analyzer import Game, listed, row, shop
 
 DAY = prices.DAY
@@ -178,10 +180,10 @@ def test_equipment_shows_its_recorded_value_and_no_percent():
 
 
 def test_rows_that_show_no_values():
-    """Criterion 7: sold rows and unread rows, in the player's own shop too."""
+    """Criterion 7: unread rows, in the player's own shop too. (Sold rows show them since 2026-12-22, below.)"""
     game = game_with()
-    assert told(drawn_at(game, row("Opal", 1050, sold=True), None)) == []
-    assert told(drawn_at(game, row("Opal", 1050, sold=True), None, seller=ME, player=ME)) == []
+    assert told(drawn_at(game, None)) == []
+    assert told(drawn_at(game, None, seller=ME, player=ME)) == []
 
 
 def test_a_row_under_the_mouse_keeps_its_values_while_the_list_has_not_moved():
@@ -645,3 +647,134 @@ def test_no_verdict_makes_room_for_itself_in_the_own_shop():
     theirs, own = drawn("Hero A"), drawn("Seller X")
     assert any(t.startswith("Cost") for t in theirs) and not any(t.startswith(("Cost", "Asking", "one")) for t in own)
     assert sum("market" in t for t in own) > sum("market" in t for t in theirs)
+
+
+# Sold rows, on the game (work item 2026-12-22-market-analyzer-the-overlay-shows-a-sold-row-s-price-too-in-a-darker-label; its criteria)
+
+VELLUM, BARK = look.colour("vellum").hex, look.colour("bark").hex
+DARK = {"colour": VELLUM, "background": BARK}
+
+
+def sold(name="Opal", each=1050, **given):
+    return row(name, each, sold=True, **given)
+
+
+def level(drawn, n):
+    """The labels beside the row at this place."""
+    return [d for d in labels(drawn) if 0 <= d.y - 206 - 40 * n < 36]
+
+
+def test_a_sold_row_has_its_two_values_on_one_dark_label():
+    """Criterion 1: no percent and no last own price, though both are known."""
+    game = game_with(row("Opal", 1100), days=3, prices_of=(("Opal", 1190),))
+    assert labels(drawn_at(game, sold())) == [Text(FIRST, 218, "1,050, market 1,190", size=10, **DARK)]
+
+
+def test_a_sold_row_with_no_market_value_and_a_bundle():
+    """Criterion 2."""
+    game = game_with(prices_of=(("Blue Avenger", 9), ("Leaf", 9)))
+    drawn = labels(drawn_at(game, sold("Garnet"), sold("Blue Avenger", 1_200_000, category="Equip"), sold("Leaf", 5, category=None),
+                            sold("Mokbi Throwing Stars", 299_999, per_bundle=700)))
+    assert [d.text for d in drawn] == ["1,050, market ?", "1.20M, market ?", "5, market ?", "429 each, market ?"]
+    assert {(d.colour, d.background, d.x) for d in drawn} == {(VELLUM, BARK, FIRST)}
+
+
+def test_the_rows_for_sale_beside_a_sold_one_and_the_page_are_as_they_were():
+    """Criterion 3."""
+    game = game_with(row("Opal", 1100), prices_of=(("Opal", 1190), ("Topaz", 1000)))
+    drawn = drawn_at(game, row("Opal", 1050), sold("Topaz", 900), row("Opal", 1300))
+    game = game_with(row("Opal", 1100), prices_of=(("Opal", 1190), ("Topaz", 1000)))
+    without = drawn_at(game, row("Opal", 1050), None, row("Opal", 1300))
+    assert [level(drawn, n) for n in (0, 2)] == [level(without, n) for n in (0, 2)] and len(level(drawn, 0)) == 3
+    assert [d.text for d in level(drawn, 1)] == ["900, market 1,000"]
+    cells = rows_of(page(game, shop_of(row("Opal", 1050), sold("Topaz", 900))))
+    assert cells[1] == [{"text": "Topaz", "item": "Topaz"}, {"text": "SOLD", "tone": "info", "chip": True}, {"price": 900},
+                        {"price": 1000, "note": "listed by 3 shops"}]
+
+
+def test_a_sold_row_is_no_deal():
+    """Criterion 4."""
+    game = game_with(prices_of=(("Opal", 1190),))
+    drawn = drawn_at(game, sold(each=10), sold(each=5000))
+    assert told(drawn) == ["10, market 1,190", "5,000, market 1,190"]
+    assert panel_said(drawn)[-1] == "Seller D's shop: 0 good deals, 0 bad deals on screen"
+
+
+def test_a_sold_row_in_the_own_shop_and_under_its_dialog():
+    """Criterion 5."""
+    game = game_with(prices_of=(("Opal", 1190),))
+    drawn = in_mine(game, sold())
+    assert labels(drawn) == [Text(FIRST, 218, "1,050, market 1,190", size=10, **DARK)] and panel_said(drawn)[-1] == "Your shop"
+    rows = [sold()] * 6
+
+    def seen(*hidden):
+        game.now += 0.5
+        return told(list(game.analyzer.rows(replace(game.state({**covering(rows, *hidden), "seller": ME}, player=ME), text_size=1.0), {})))
+
+    assert len(seen()) == 6 and seen(0, 1, 2) == [] and len(seen()) == 6
+
+
+def test_a_row_that_sells_while_the_shop_is_open_turns_dark_at_once():
+    """Criterion 6."""
+    game = game_with(row("Opal", 1100), prices_of=(("Opal", 1190),))
+    assert told(drawn_at(game, row("Opal", 1050), row("Opal", 1060))) == ["-12%", "1,050, market 1,190", "yours 1,100", "-11%", "1,060, market 1,190", "yours 1,100"]
+    game.now += 0.5
+    drawn = drawn_at(game, sold(), row("Opal", 1060))
+    assert level(drawn, 0) == [Text(FIRST, 218, "1,050, market 1,190", size=10, **DARK)] and len(level(drawn, 1)) == 3
+
+
+def test_a_sold_row_under_the_mouse_keeps_its_label_while_the_list_has_not_moved():
+    """Criterion 7."""
+    game = game_with()
+    rows = [sold(each=900)] + [row("Opal", 900 + n) for n in range(1, 6)]
+    before = level(drawn_at(game, *rows), 0)
+    game.now += 0.5
+    assert before == [Text(FIRST, 218, "900, market 1,000", size=10, **DARK)] and level(drawn_at(game, None, *rows[1:]), 0) == before
+    game.now += 0.5
+    assert level(drawn_at(game, None, *rows[1:5], row("Opal", 1)), 0) == []  # the list may have moved
+
+
+def test_a_sold_row_s_label_gives_way_to_a_description():
+    """Criterion 7."""
+    game = game_with()
+
+    def seen(*found):
+        return [len(level(drawn_at(game, *[sold()] * 6, descriptions=(Area(100, 50, 900, 700, "", 1), list(found))), n)) for n in range(6)]
+
+    assert seen() == [1] * 6 and seen(described("Blue Avenger", 100, 250, height=60)) == [1, 0, 0, 0, 1, 1]
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_only_the_values_setting_turns_off_a_sold_row_s_label(own):
+    """Criterion 8."""
+    game = game_with(row("Opal", 1100), prices_of=(("Opal", 1190),))
+    show = in_mine if own else drawn_at
+    dark = ["1,050, market 1,190"]
+    assert told(show(game, sold())) == dark and told(show(game, sold(), show_values=False)) == []
+    assert told(show(game, sold(), show_deals=False)) == dark == told(show(game, sold(), show_own_prices=False))
+
+
+@pytest.mark.parametrize("text_size, expected", [
+    (1, "1.05M, market 1.20M"), (1.32, "1.05M, market 1.20M"), (2, "1.05M, market 1.20M"), (2.5, "market 1.20M")])
+def test_a_sold_row_s_words_when_the_text_is_large(text_size, expected):
+    """Criterion 9."""
+    assert told(drawn_at(game_with(prices_of=(("Opal", 1_200_000),)), sold(each=1_050_000), text_size=text_size)) == [expected]
+
+
+@pytest.mark.parametrize("text_size", [0.6, 1, 1.32, 1.5, 2, 2.5])
+def test_a_sold_row_s_label_stays_within_the_area(text_size):
+    """Criterion 9, over every width and height the window's area can be cut to."""
+    game, seen = game_with(prices_of=(("Opal", 1_200_000),)), set()
+    for width, height in [(w, 400) for w in range(230, 513, 6)] + [(512, h) for h in range(150, 220, 2)]:
+        game.area = Area(100, 50, width, height, "", 1)
+        drawn = labels(drawn_at(game, sold(each=1_050_000), text_size=text_size))
+        seen.add(len(drawn))
+        for d in drawn:
+            assert d.x + main.wide(d.text) * d.size <= 100 + width + 1e-9 and d.y + main.TALL * d.size <= 50 + height + 1e-9
+    assert seen == {0, 1}
+
+
+def test_the_dark_label_s_colours_are_the_look_s_and_can_be_read():
+    """Criterion 10."""
+    assert (main.SOLD_TEXT, main.SOLD_BACKING) == (VELLUM, BARK)
+    assert contrast(main.SOLD_TEXT, main.SOLD_BACKING) >= 4.5 and contrast(main.SOLD_BACKING, main.WHITE) >= 3

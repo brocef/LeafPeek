@@ -187,14 +187,14 @@ def test_no_outline_is_drawn_round_a_row():
 
 
 def test_rows_with_nothing_to_show_get_no_label_and_the_others_keep_theirs():
-    """Criterion 6: an unread row with nothing remembered, a row without a place, a sold row, an Equip row, and an item
+    """Criterion 6: an unread row with nothing remembered, a row without a place, an Equip row, and an item
     with 9 sales and 2 other shops."""
     game = game_with_opal()
     for n in range(9):
         sold(game.store, "Seller X", "Garnet", 1000, NOW - 100 - n)
     market(game.store, "Garnet", sellers=("Seller E", "Seller F"))
     market(game.store, "Zard")
-    rows = placed(row("Opal", 900), None, row("Opal", 900), row("Opal", 900, sold=True), row("Zard", 900, category="Equip"), row("Garnet", 900))
+    rows = placed(row("Opal", 900), None, row("Opal", 900), row("Zard", 900, category="Equip"), row("Garnet", 900))
     del rows[2]["place"]
     drawn = labels(game.show(shop(rows, "Seller D")))
     assert [(d.text, d.y) for d in drawn] == [("-10%", 50 + 156 + 18 - 6)]
@@ -567,7 +567,7 @@ def test_labels_kept_by_the_new_rule_do_not_change_the_sales():
 
 # What is drawn on the game and in the panel stays as it was before the page of UI parts (that item's criterion 2)
 
-BEFORE = Path(__file__).with_name("data") / "market-drawings.json"  # made by this file run on the code of commit 815bd44d, which has the own shop's labels and not the page
+BEFORE = Path(__file__).with_name("data") / "market-drawings.json"  # made by this file run on the code of commit 815bd44d, which has the own shop's labels and not the page; and with sold rows' labels since 2026-12-22
 
 
 def drawings():
@@ -641,4 +641,4 @@ def test_the_game_s_drawings_and_the_panel_are_as_before_the_page_of_ui_parts():
 
 
 if __name__ == "__main__":
-    BEFORE.write_text(json.dumps(drawings(), indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    BEFORE.write_text(json.dumps(drawings(), indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
