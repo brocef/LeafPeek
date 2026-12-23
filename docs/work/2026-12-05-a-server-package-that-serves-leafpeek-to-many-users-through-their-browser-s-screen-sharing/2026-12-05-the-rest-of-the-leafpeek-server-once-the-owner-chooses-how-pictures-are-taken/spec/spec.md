@@ -459,6 +459,7 @@ The official site runs on Vercel, with Supabase for the database and the sign-in
 **The reader's files** are plain files of the deployment, so none of our code runs for them. Vercel's own protection for old pages is not in the free plan. So each build holds two versions: its own, and that of the live site, fetched from there and compared by checksum. If it cannot get that one, it stops.
 
 - **Compression is open** (child 33, first step). Vercel's list of what it compresses does not name packages (`.whl`, `.zip`). If they go out as they are, a first visit is about 47 MB, not 15.1. Then child 3's other way is taken, about 18 MB on any host.
+- **Python and the packages get addresses of their own** (child 35, before 33), so a new version of LeafPeek loads only LeafPeek's part again.
 
 **Supabase's own doors.** By default anybody can reach the tables in `public` with a key that is no secret.
 
@@ -478,11 +479,11 @@ The official site runs on Vercel, with Supabase for the database and the sign-in
 
 | Limit | A player | Enough for |
 |---|---|---|
-| **500 MB of data,** about 50 of them Supabase's own | 5 MB after 90 days | **about 80 ordinary players:** reached first |
+| **500 MB of data,** about 50 of them Supabase's own | 5 MB after 90 days | **about 70 ordinary players,** with the limit below: reached first |
 | 5 GB out of the database | 2 MB, and 5 MB for a browser that starts empty | about 700, without backups |
 | 1 million requests | 1,000 | 1,000 |
 | 4 hours of computing | 1,000 requests | 1,000, if one takes 14 ms |
-| 100 GB of traffic | 15.1 MB for each version of the reader | 6,600 downloads; 2,100 at 47 MB |
+| 100 GB of traffic | 15.1 MB at the first visit; for a new version under 1 MB, once child 35 is done | 6,600 downloads; 2,100 at 47 MB |
 
 - **The limit for the whole database** is 400 MB there. Above 500 MB, as a month's average, Supabase can shut the project off.
 - **The first to upgrade is Supabase:** $25 a month for 8 GB, about 1,500 players. With Vercel at $20 it is $45. Over a limit Vercel can switch the site off for 30 days; reading goes on in pages that are open.
@@ -556,7 +557,7 @@ Pictures come from files or a canvas and names are made up, unless a line names 
 | Risk | What is done |
 |---|---|
 | **Child 27 changes how the Market Analyzer works out sales,** on the desktop too | Its answers are compared before and after, over the owner's own records |
-| **More players than the database or the traffic holds,** since nothing limits them. The free plans keep the history of about 80 | The limit for the database; a paid plan, or fewer days kept |
+| **More players than the database or the traffic holds,** since nothing limits them. The free plans keep the history of about 70 | The limit for the database; a paid plan, or fewer days kept |
 | **Vercel's free plan is for personal, non-commercial use** | To be checked before the opening, also for donations (the public server item) |
 | **Privacy rests on every way out being known** | Criteria 5, 32 and 34 record everything. One review of child 28 looks for ways out alone |
 | **Other players' names on a server** may bring legal duties | Somebody who knows looks at the notice before the opening |
@@ -590,7 +591,8 @@ Pictures come from files or a canvas and names are made up, unless a line names 
 | 28 | **new:** Privacy Mode and Isolation | *Player:* decides what stays on this computer | 27 |
 | 11 | Settings with the account | *Player:* the same settings everywhere | 18, 24, 34 |
 | 12 | Limits on requests | *Operator:* a stranger cannot fill the server | 34 |
-| 33 | **new:** the official site on Vercel and Supabase | *Player:* finds the site at its address. *Operator:* brings a new version with one command | 7, 12 |
+| 35 | A new LeafPeek version does not load the packages again | *Player:* a faster start after an update | 3 |
+| 33 | **new:** the official site on Vercel and Supabase | *Player:* finds the site at its address. *Operator:* brings a new version with one command | 7, 12, 35 |
 | 29 | **new:** history with the account, kept in step | *Player:* the same prices and sessions everywhere | 11, 12, 28 |
 | 32 | **new:** the first upload, and restored databases | *Player:* earlier history comes along. *Operator:* can put a backup back | 29 |
 | 10 | Data to a file and back | *Player:* a copy of their own | 29 |

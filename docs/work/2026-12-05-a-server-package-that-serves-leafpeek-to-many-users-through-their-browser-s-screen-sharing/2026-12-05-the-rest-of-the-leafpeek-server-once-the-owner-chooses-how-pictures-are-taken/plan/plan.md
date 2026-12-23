@@ -30,7 +30,8 @@ For the spec of 2026-12-23. **This item writes no code.** Its children do. Each 
 | 28 | Privacy Mode and Isolation | **new** | 32, 34 to 36, 48; 33 in part | 27 |
 | 11 | Settings with the account | request, changed | 16; 5, 39, 46, 50 in part | 18, 24, 34 |
 | 12 | Limits on requests | part 5, changed | 23 | 34 |
-| 33 | The official site on Vercel and Supabase | **new** | 52 to 56 | 7, 12 |
+| 35 | A new LeafPeek version does not load the packages again | `2026-12-23-web-app-a-new-leafpeek-version-does-not` | its own spec | 3 |
+| 33 | The official site on Vercel and Supabase | **new** | 52 to 56 | 7, 12, 35 |
 | 29 | History with the account, kept in step | **new** | 19, 38, 39, 50; 5, 23, 33, 37, 40, 51 in part | 11, 12, 28 |
 | 32 | The first upload, and restored databases | **new** | 49; 40 in part | 29 |
 | 10 | Data to a file and back | request, changed | 15 | 29 |
@@ -137,7 +138,7 @@ Each child changes these in the same change. "App" is `official-web-app/`.
 | `README.md` | 16 [Public-API]; 20, 22, 27 [Public-CLI-API] |
 | `CONTRIBUTING.md`, `AGENTS.md` | 3, 6, 17, 20, 23 |
 | Release note [User-Visible] | all that a player or plugin author notices: every one but 3, 6, 8, 12, 30 |
-| App: `docs/design.md` | 7, 9 to 12, 15, 16, 19, 21, 23, 25, 28 to 34 |
+| App: `docs/design.md` | 7, 9 to 12, 15, 16, 19, 21, 23, 25, 28 to 35 |
 | App: `README.md`, `.env.example`, `docs/development.md` | 7, 12, 16, 23, 25, 29, 30, 32 to 34 |
 
 ## Verification: what tests cannot check
