@@ -379,7 +379,8 @@ BELOW = ("Prices are for one item. Market value: the last 7 days, without this s
          "The percent compares with the sold value, or with the listed one where too few were seen sold.")
 
 
-OF_EQUIPMENT = " Equipment that takes scrolls: the last 30 days, only pieces whose stats were read under the mouse, with the same main stats and enhancements left."
+OF_EQUIPMENT = (" Equipment that takes scrolls: the last 30 days, only pieces whose stats were read under the mouse, with the same enhancements left and the same stats "
+                "that count for the price. “Shown” in its details names those stats.")
 
 
 def shop_of(*rows, seller="Seller D", **given):

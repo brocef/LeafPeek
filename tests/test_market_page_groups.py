@@ -88,6 +88,12 @@ def full(page, *given, id=None):
     return Details(parts[3]["parts"] if id is None else under(parts, id))
 
 
+def newest(page):
+    """The rows of "Newest listings": the price, whether it is sold, and what stands below the name."""
+    table = next(t for t in of("table", drawn(page)) if t.get("id") == "newest")
+    return [(r["cells"][1]["price"], r["cells"][2].get("text") == "SOLD", r["cells"][0].get("note")) for r in table["rows"]]
+
+
 def press(page, id, *given):
     actions_of(page.parts(*given))["click"][id]()
 
@@ -118,7 +124,7 @@ def test_the_list_has_equipment_as_its_clean_average_piece():
     hat = line_of(page, HAT)
     assert hat["Item"]["note"] == "Equip · clean, average"
     assert hat["Sold"] == {"price": 14_001, "note": "3 pieces, 3 shops, newest 12 days ago"} and hat["Listed"] == {"price": 16_500, "note": "5 pieces, 4 shops, newest 11 days ago"}
-    assert hat["Lowest now"] == {"price": 15_000} and hat["7 days"] == {"text": "–"}
+    assert hat["Lowest now"] == {"price": 15_000, "note": "seen 11 days ago"} and hat["7 days"] == {"text": "–"}
     gloves = line_of(page, GLOVES)
     assert gloves["Sold"] == {"text": "–", "note": "1 shop sold 120K"} and gloves["Listed"] == {"text": "–", "note": "2 shops list 320K to 410K"}
     assert gloves["Lowest now"] == {"price": 320_000}
@@ -135,6 +141,29 @@ def test_a_few_prices_in_the_list_say_how_old_they_are_from_one_day_on():
     line = line_of(page_of(store), GLOVES)
     assert line["Listed"]["note"] == "1 shop lists 320K, newest 11 days ago" and line["Last seen"]["time"] == 39.9 * DAY + 3600
     assert line["Sold"] == {"text": "–", "note": "no sold one checked"}  # one was checked, so "none checked" would be wrong
+
+
+def test_the_lowest_price_has_its_own_age_from_one_day_on():
+    """"Lowest now" of 29 days ago stood beside "newest today", which was another shop's."""
+    store = Store(":memory:")
+    visit(store, "Shop 0", 10.5, asks(1_000, HAT))
+    for n in range(3):
+        visit(store, f"Shop {n + 1}", 39.9, asks(9_000 + n, HAT))
+    page = page_of(store)
+    line = line_of(page, HAT)
+    assert line["Listed"]["note"] == "4 pieces, 4 shops, newest today" and line["Lowest now"] == {"price": 1_000, "note": "seen 29 days ago"}
+    page.search(HAT)
+    assert full(page).figures["Lowest now"] == line["Lowest now"]
+    visit(store, "Shop 4", 39.9, asks(1_000, HAT))  # asked in two shops: the newer one says how old it is
+    assert full(page).figures["Lowest now"] == {"price": 1_000}
+
+
+def test_a_line_below_the_list_says_how_many_days_its_prices_are_of():
+    page = page_of(market())
+    said = lambda: [p["pieces"][0]["text"] for p in drawn(page)[3]["parts"][-1:] if p["type"] == "row"]  # noqa: E731
+    assert said() == ["“Sold”, “Listed” and “Lowest now” are of the last 7 days, and of the last 30 days for equipment that takes scrolls."]
+    page = page_of(Store(":memory:"))
+    assert said() == []  # with no list there is nothing to say
 
 
 def test_the_seven_days_take_the_checked_pieces_of_these_days_from_every_visit():
@@ -178,12 +207,24 @@ def test_an_item_opens_on_its_clean_average_piece():
     assert found.shown == {"text": "clean, average", "note": CLEAN_HAT}
     assert list(found.figures) == ["Item", "Shown", "Sold", "Listed", "Your last price", "Lowest now", "Highest now", "Checked"]
     assert found.figures["Listed"] == {"price": 15_000, "note": "3 pieces, 3 shops, newest 3 days ago"} and found.figures["Sold"] == {"text": "–", "note": "no sold one checked"}
-    assert (found.figures["Lowest now"], found.figures["Highest now"], found.figures["Checked"]) == ({"price": 14_000}, {"price": 16_000}, "3 pieces, 3 shops")
+    assert (found.figures["Lowest now"], found.figures["Highest now"], found.figures["Checked"]) == ({"price": 14_000, "note": "seen 3 days ago"}, {"price": 16_000}, "3 pieces, 3 shops")
     assert "30 days" in found.parts[0]["title"] and found.sold["title"].startswith("Sold in the last 30 days")
     said = json.dumps(found.parts)
     assert not any(gone in said for gone in ("Seen sold", "Seen listed", "Average sold", "Average listed", "mix clean and scrolled", "depends on its stats"))
     assert [r["Seller"]["text"] for r in found.rows("listed")] == ["Clean 0", "Clean 1", "Clean 2"] and [r["Against listed"]["text"] for r in found.rows("listed")] == ["-7%", "0%", "+7%"]
     assert not any("button" in piece for piece in found.line["pieces"])  # nothing to go back to
+
+
+def test_the_chart_s_two_values_say_that_they_are_of_30_days():
+    """The chart's own points are of 7. An item that needs no hover has values of the same 7 days."""
+    store = Store(":memory:")
+    for n in range(3):
+        visit(store, f"Shop {n}", 20, went(5_000, HAT), asks(7_000, HAT))
+    visit(store, "Shop 3", 39, asks(9_000, HAT))
+    page = page_of(store)
+    page.search(HAT)
+    assert [(one["name"], one["value"]) for one in full(page).chart["references"]] == [
+        ("Highest 9.00K", 9_000), ("Sold, 30 days: 5.00K", 5_000), ("Listed, 30 days: 7.00K", 7_000), ("Lowest 9.00K", 9_000)]
 
 
 def test_the_prices_by_stats_name_every_group_that_was_seen():
@@ -206,7 +247,7 @@ def test_show_a_number_and_what_is_left_change_all_that_stands_there():
     page.search(HAT)
     show(page, "DEX 7, Accuracy 5, 7 enhancements left")
     dear = full(page)
-    assert dear.shown == {"text": "DEX 7, Accuracy 5, 7 enhancements left"} and dear.figures["Listed"]["price"] == 1_000_000 and dear.figures["Lowest now"] == {"price": 900_000}
+    assert dear.shown == {"text": "DEX 7, Accuracy 5, 7 enhancements left"} and dear.figures["Listed"]["price"] == 1_000_000 and dear.figures["Lowest now"] == {"price": 900_000, "note": "seen 12 days ago"}
     assert {r["Seller"]["text"] for r in dear.rows("listed")} == {"Dear 0", "Dear 1", "Dear 2"} and dear.rows("sold") == []
     assert dear.chart["series"][0]["points"] == []  # 12 days ago: the chart keeps its three spans of a week at most
     set_(page, "DEX 8")
@@ -218,7 +259,7 @@ def test_show_a_number_and_what_is_left_change_all_that_stands_there():
     set_(page, "0 left")
     none_left = full(page)
     assert none_left.shown == {"text": "DEX 5, Accuracy 5, 0 enhancements left"} and none_left.figures["Checked"] == "2 pieces, 1 shop"
-    assert none_left.figures["Sold"] == {"text": "–", "note": "1 shop sold 4.00K, newest 1 day ago"} and none_left.figures["Lowest now"] == {"price": 5_000}
+    assert none_left.figures["Sold"] == {"text": "–", "note": "1 shop sold 4.00K, newest 1 day ago"} and none_left.figures["Lowest now"] == {"price": 5_000, "note": "seen 1 day ago"}
     assert [r["Price, each"]["price"] for r in none_left.rows("unchecked")] == [88]
 
 
@@ -378,7 +419,29 @@ def test_with_every_row_checked_the_last_table_says_so():
     page = page_of(store)
     page.search(GLOVES)
     assert full(page).unchecked == {"type": "table", "title": "Not checked", "columns": ["Seller", "Price, each", "For sale or sold", "Where", "Seen"], "rows": [],
-                                    "sort": {"column": 1}, "empty": "Every row of the last 30 days was checked."}
+                                    "sort": {"column": 1}, "empty": "No unchecked row in the last 30 days."}
+
+
+def test_with_no_row_at_all_in_this_time_the_last_table_says_nothing_wrong():
+    """It said that every row was checked."""
+    store = Store(":memory:")
+    visit(store, "Shop 0", 1, asks(5, HAT, **UNCHECKED))
+    page = page_of(store)
+    page.search(HAT)
+    found = full(page).unchecked
+    assert (found["title"], found["rows"], found["empty"]) == ("Not checked", [], "No unchecked row in the last 30 days.")
+
+
+def test_a_row_whose_stats_fit_no_piece_says_so_where_it_counts_for_no_price():
+    """In "Not checked", and in "Newest listings", which has what was read of it."""
+    store = Store(":memory:")
+    visit(store, "Shop 0", 39, asks(700, HAT), asks(800, HAT, **UNCHECKED))
+    with store._db:
+        store._db.execute("update checks set stats = ?", (json.dumps([["DEX", 9, 3]]),))
+    page = page_of(store)
+    page.search(HAT)
+    assert [r["For sale or sold"] for r in full(page).rows("unchecked")] == [{"text": "for sale", "note": "its stats fit no such piece"}, "for sale"]
+    assert newest(page) == [(700, False, "DEX 9 (+3), 7 enhancements left"), (800, False, "not checked")]
 
 
 def test_every_line_of_an_item_is_in_the_details_of_one_piece_or_not_checked(monkeypatch):
@@ -630,14 +693,47 @@ def test_the_open_shop_shows_each_row_s_own_group():
     assert [c[1] if isinstance(c[1], str) else c[1]["text"] for c in cells] == ["-12%", "–", "–", "–"]
     assert cells[0][0]["note"].startswith("DEX 6 (+1), ") and cells[0][0]["note"].endswith(", 7 enhancements left")  # all its stats
     below = parts[2]["parts"][1]["pieces"][0]["text"]
-    assert "Equipment that takes scrolls: the last 30 days, only pieces whose stats were read under the mouse, with the same main stats and enhancements left." in below
+    assert below.endswith(" Equipment that takes scrolls: the last 30 days, only pieces whose stats were read under the mouse, with the same enhancements left and the same stats that count for the price. “Shown” in its details names those stats.")
     assert "Equipment" not in drawn(page_of(market()), (), -10, 10, open_shop(on_sale("Opal", 5)))[2]["parts"][1]["pieces"][0]["text"]
 
 
 def test_the_own_shop_has_the_few_prices_of_each_kind_in_its_column():
     few = prices.FewPrices(prices.Few((9_000.0,), "sold", NOW * DAY), None)
     parts = drawn(page_of(market()), *given({**hat_row(1), "few": few}, own=True))
-    assert parts[2]["parts"][0]["rows"][0]["cells"][3:] == [{"text": "–", "note": "1 shop sold 9.00K"}, {"text": "–", "note": "no other one checked"}]
+    assert parts[2]["parts"][0]["rows"][0]["cells"][3:] == [{"text": "–", "note": "1 shop sold 9.00K"}, {"text": "–", "note": "no listed one checked"}]
+
+
+@pytest.mark.parametrize("kind, missing", [("sold", "listed"), ("listed", "sold")])
+def test_the_own_shop_says_which_kind_nobody_checked_where_the_other_one_has_a_value(kind, missing):
+    """It said that no other one was checked, beside a value of three that were."""
+    store = Store(":memory:")
+    for n in range(3):
+        visit(store, f"Shop {n}", NOW - 2, (went if kind == "sold" else asks)(14_000 + n, HAT))
+    game, rows = Play(store, now=NOW * DAY), [kit(15_000), kit(16_000)]
+    game.hover(rows, over(0), seller=ME)
+    game.hover(rows, over(1, left=2), seller=ME)
+    section, _ = looked(game, rows, seller=ME)
+    first, second = ({"sold": r["cells"][3], "listed": r["cells"][4]} for r in section["parts"][0]["rows"])
+    assert first[kind]["price"] == 14_001 and first[missing] == {"text": "–", "note": f"no {missing} one checked"}
+    assert second["sold"] == second["listed"] == {"text": "–", "note": "no other one checked"}
+
+
+def test_a_value_goes_before_few_prices_of_the_other_kind():
+    """Three shops list such a piece and one sold it: the row has the listed value, as on the game, and not the one sale."""
+    store = Store(":memory:")
+    for n in range(3):
+        visit(store, f"Shop {n}", NOW - 2, asks(14_000 + n, HAT))
+    visit(store, "Shop 3", NOW - 3, went(9_000, HAT))
+    game, rows = Play(store, now=NOW * DAY), [kit(15_000)]
+    game.hover(rows, over(0))
+    section, beside = looked(game, rows)
+    assert section["parts"][0]["rows"][0]["cells"][3] == {"price": 14_001, "note": "listed by 3 shops, last seen 1 day ago"}
+    assert any("market listed 14,001" in text for text in beside) and not any("9,000" in text for text in beside)
+
+
+def test_the_sentence_below_the_open_shop_says_the_longer_look_back():
+    below = lambda days: drawn(page_of(market()), *given(hat_row(1), days=days))[2]["parts"][1]["pieces"][0]["text"]  # noqa: E731
+    assert "Equipment that takes scrolls: the last 30 days, " in below(14) and "Equipment that takes scrolls: the last 45 days, " in below(45)
 
 
 # Through the plugin: the page and the game say the same of a row
@@ -664,6 +760,26 @@ def test_the_page_s_row_has_the_percent_and_the_value_of_the_game(seller):
     assert [c[-1]["note"] for c in cells] == ["listed by 3 shops, last seen 12 days ago", "2 shops list 320K to 410K, newest 2 days ago", "listed by 3 shops, last seen 3 days ago",
                                               "hover to check", "too few prices yet", "too few prices yet"]
     assert [r["id"].split()[1] for r in section["parts"][0]["rows"]] == list("123456")
+
+
+@pytest.mark.parametrize("seller", ["Seller D", ME])
+def test_the_page_and_the_game_agree_again_after_one_picture_misread_a_row_as_sold(seller):
+    """The sale is taken back (`Checks._take_back`): the row has its own piece's value and percent again in both, and the piece counts as listed and not as sold."""
+    game, rows = Play(market(), now=NOW * DAY), [kit(880_000), kit(12_000)]
+    for k, more in enumerate(({"DEX": 2}, {})):
+        game.hover(rows, over(k, **more), seller=seller)
+    before = looked(game, rows, seller=seller)
+    section, beside = looked(game, [kit(880_000, sold=True), rows[1]], seller=seller)
+    assert section["parts"][0]["rows"][0]["cells"][1]["text"] == "SOLD" and [text for text in beside if text.endswith("%")] == ["-20%"]
+    after = looked(game, rows, seller=seller)
+    assert after == before and [text for text in after[1] if text.endswith("%")] == ["-12%", "-20%"] == [r["cells"][1]["text"] for r in after[0]["parts"][0]["rows"]]
+    for _ in range(45):  # past the shop's next write, 10 seconds on
+        looked(game, rows, seller=seller)
+    page = page_of(game.store, game.now / DAY)
+    page.search(HAT)
+    show(page, "DEX 7, Accuracy 5, 7 enhancements left")
+    found = full(page)
+    assert found.figures["Checked"] == "4 pieces, 4 shops" and found.figures["Lowest now"] == {"price": 880_000} and found.rows("sold") == []
 
 
 @pytest.mark.parametrize("read, note", [(None, "hover to check"), (check(HAT, left=2), "no other one checked"),
@@ -719,6 +835,27 @@ def test_alike_rows_of_one_record_name_each_group():
     visit(store, "Shop 1", 39, asks(1, HAT), asks(1, HAT), asks(1, HAT, DEX=1), asks(1, HAT, **UNCHECKED))
     table = next(t for t in of("table", drawn(page_of(store))) if t.get("id") == "newest")
     assert [r["cells"][0]["note"] for r in table["rows"]] == ["2 × clean, average; DEX 6, Accuracy 5, 7 enhancements left; not checked"]
+
+
+def test_a_record_seen_on_two_pages_counts_both_of_its_rows():
+    """`rows` is the most that one picture showed, and `alike` what the visit saw."""
+    store = Store(":memory:")
+    visit(store, "Shop 1", 39, asks(1, HAT), asks(1, HAT, **UNCHECKED))
+    with store._db:
+        store._db.execute("update listings set rows = 1")
+    assert newest(page_of(store)) == [(1, False, "clean, average; not checked")]
+
+
+def test_a_checked_piece_that_sells_while_its_shop_is_open_is_not_called_unchecked_in_its_line_for_sale():
+    """No such row is left for sale, so that line says nothing of stats; the sold one has them."""
+    game, rows = Play(Store(":memory:"), now=NOW * DAY), [kit(15_000), kit(700)]
+    game.hover(rows, over(0))
+    for _ in range(3):
+        looked(game, [kit(15_000, sold=True), kit(700)])
+    game.show(None, 60)
+    game.show(None)
+    assert sorted(newest(page_of(game.store, game.now / DAY)), key=str) == [
+        (15_000, False, None), (15_000, True, "clean, average"), (700, False, "not checked")]
 
 
 # How much a page holds (section 7's limits, criterion 12)

@@ -454,8 +454,7 @@ def piece(found: Checked, group: Group | None, now: float) -> dict[str, Any]:
     since, nobody = now - WEEK, found.groups.get(None, Pieces([], []))
     seen = [] if group is None else found.history.get(group, [])
     return {
-        "summary": {"sold": values.sold, "listed": values.listed, "lowest_listed": min((r["each"] for r in own.listed), default=None),
-                    "highest_listed": max((r["each"] for r in own.listed), default=None)},
+        "summary": {"sold": values.sold, "listed": values.listed, "highest_listed": max((r["each"] for r in own.listed), default=None)},
         "few": few, "pieces": own, "against": market and market.what,
         "listings": [_listed_line(r, market) for r in _cheapest_first(own.listed)[:MOST_LISTINGS]],
         "sold": own.sold,
