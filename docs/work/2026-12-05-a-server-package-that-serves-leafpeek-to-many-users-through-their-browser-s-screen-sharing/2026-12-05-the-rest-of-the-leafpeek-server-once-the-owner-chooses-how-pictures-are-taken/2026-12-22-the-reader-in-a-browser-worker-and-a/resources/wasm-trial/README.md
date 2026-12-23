@@ -46,6 +46,7 @@ Add `--overlay` to the command. When you share the game's window, LeafPeek's ove
 
 - **Keep the terminal open.** The overlay belongs to it: Ctrl+C ends both.
 - **It goes with the share.** When the share ends, the page closes or the reader fails, the overlay ends, and nothing stays on the game. If the reader hangs, that takes 5 seconds. It comes back with the next share.
+- **On a very busy computer it can vanish and come back:** it ends whenever the reader gives nothing for 5 seconds.
 - **Close overlay** in its settings ends it until you share again.
 - **Share the window, not the screen.** With a whole screen or a tab there is no overlay, and the strip says why.
 - **Where the values go:** from the page to the program in the terminal, and from there to the overlay, all on this computer. Pictures never leave the browser. The strip says so too.
@@ -68,6 +69,8 @@ On a Mac the system may ask whether the terminal may record the screen, as `leaf
 - The overlay only with `--overlay`, and without its Capture button. No item icons, no collecting and no reports.
 - The rules for a browser's pictures hold, as with `leafpeek browser-share`: inventory and shops are read only at double interface size (`docs/compatibility.md`).
 - Reading a picture takes about 2.5 to 3.5 times as long. A slow computer reads fewer than two pictures a second.
+- Behind another tab it can be slower. Measured on a Mac with test pictures, not with a real share, whose tab a browser may treat better: 2.0 pictures a second in front (load 10 to 22);
+  hidden 1.8 (load 9 to 16), and 1.3 with gaps of up to 10 seconds while other work kept the Mac very busy (load 18 to 49).
 - It takes much memory: the browser's process for this page held 1.2 to 1.7 GB in tests on a Mac, and did not grow further in 11 minutes.
 - Only one tab can have it open. A second one waits and says so.
 - If the reader fails, the app below says "Reconnecting" and then "LeafPeek is not running. Start it with leafpeek run." Go by the strip on top instead, and load the page again.
