@@ -177,11 +177,11 @@ def cooled_alike(slot: np.ndarray, top: int, art: np.ndarray) -> bool:
     return compared >= SOLID_COMPARED
 
 
-def _digit_at(area: np.ndarray, inside: np.ndarray, edge: np.ndarray, cooldown: bool = False) -> bool:
+def _digit_at(area: np.ndarray, inside: np.ndarray, edge: np.ndarray, cooldown: bool = False, light: np.ndarray | None = None) -> bool:
     """Whether this digit is drawn here, its outline where `edge` says. Exact colours from the game (darkened under a cooldown's
-    band, within 1); brightness in a browser's picture."""
+    band, within 1); brightness in a browser's picture (`light`, when it was worked out already)."""
     if from_browser():
-        light, (dark, bright) = brightness(area), (DARK_UNDER, BRIGHT_UNDER) if cooldown else (DARK, BRIGHT)
+        light, (dark, bright) = brightness(area) if light is None else light, (DARK_UNDER, BRIGHT_UNDER) if cooldown else (DARK, BRIGHT)
         return bool((light[edge] < dark).all() and (light[1:-1][inside[1:-1]] > bright).all())
     if cooldown:
         return bool(_near(area[edge], cooled((0, 0, 0))).all() and _near(area[1:-1][inside[1:-1]], cooled(_colours(inside))).all())
@@ -266,12 +266,14 @@ def count(slot: np.ndarray, left: int = 0, cooldown: bool = False, hand: np.ndar
     `hand`: where the pointer's hand is over the slot (a true/false mask of its size, from `pointer.hand_over` on the reader's
     window), or None where it was not found; a count is not read when the hand reaches into the place after its last digit."""
     text, pen = "", left
+    light = brightness(slot[DIGITS_TOP - 1:]) if from_browser() else None  # once for all digits
     while True:
         for digit, (inside, outline) in _digits().items():
             area = slot[DIGITS_TOP - 1:DIGITS_TOP - 1 + inside.shape[0], pen:pen + inside.shape[1]]
             edge = outline.copy()
             edge[:, 0] &= bool(text)  # the frame of the chosen item covers the first digit's left edge
-            if area.shape[:2] == inside.shape and _digit_at(area, inside, edge, cooldown):
+            its = None if light is None else light[:inside.shape[0], pen:pen + inside.shape[1]]
+            if area.shape[:2] == inside.shape and _digit_at(area, inside, edge, cooldown, its):
                 text, pen = text + digit, pen + inside.shape[1]
                 break
         else:
@@ -320,14 +322,22 @@ def _beside_hand(slot: np.ndarray, pen: int) -> bool:
     4 or 7 whose lower stroke the hand covers may show only outline). Only where the hand is: elsewhere this would be
     guessing."""
     browser = from_browser()
+    rows, across = (max(inside.shape[n] for inside, _ in _digits().values()) for n in (0, 1))
+    place = slot[DIGITS_TOP - 1:DIGITS_TOP - 1 + rows, pen:pen + across]  # all that any digit covers
+    if place.size and browser:
+        near_hand = snapped(place, [tuple(c) for c in HAND.tolist()], NEAR_HAND)
+        near_hand = (near_hand[:, :, None] == HAND).all(-1).any(-1)
+    else:
+        near_hand = (place[:, :, None] == HAND).all(-1).any(-1)
+    if not near_hand.any():
+        return False
     for inside, outline in _digits().values():
         area = slot[DIGITS_TOP - 1:DIGITS_TOP - 1 + inside.shape[0], pen:pen + inside.shape[1]]
         width = area.shape[1]
         if width < 5:
             continue
         inside, outline = inside[:, :width], outline[:, :width]
-        near = snapped(area, [tuple(c) for c in HAND.tolist()], NEAR_HAND) if browser else area
-        hand = (near[:, :, None] == HAND).all(-1).any(-1)
+        hand = near_hand[:area.shape[0], :width]
         if not hand.any():
             continue
         hand = cv2.dilate(hand.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
@@ -350,6 +360,11 @@ def _partly_hidden(slot: np.ndarray, pen: int) -> bool:
     """Whether part of another digit can be seen here: its upper or lower rows, or its left side where the last column of slots is cut off."""
     if _beside_hand(slot, pen) or (not from_browser() and _tinted(slot, pen)):
         return True
+    if from_browser():  # once for all digits, at the place of the widest
+        rows, across = (max(inside.shape[n] for inside, _ in _digits().values()) for n in (0, 1))
+        place = slot[DIGITS_TOP - 1:DIGITS_TOP - 1 + rows, pen:pen + across]
+        fill = np.pad(FILL, ((1, 1), (0, 0))).astype(np.int16)[:place.shape[0], None]
+        filled, dark = (np.abs(place.astype(np.int16) - fill) <= NEAR_FILL).all(-1), brightness(place) < DARK
     for inside, outline in _digits().values():
         area = slot[DIGITS_TOP - 1:DIGITS_TOP - 1 + inside.shape[0], pen:pen + inside.shape[1]]
         width = area.shape[1]
@@ -357,8 +372,8 @@ def _partly_hidden(slot: np.ndarray, pen: int) -> bool:
             continue
         inside, outline = inside[:, :width], outline[:, :width]
         if from_browser():  # each row of a digit has its own fill colour, which item art seldom has; brightness alone would match it
-            fill = np.pad(FILL, ((1, 1), (0, 0))).astype(np.int16)[:area.shape[0], None]
-            right = np.where(inside, (np.abs(area.astype(np.int16) - fill) <= NEAR_FILL).all(-1), np.where(outline, brightness(area) < DARK, True))
+            its = np.s_[:area.shape[0], :width]
+            right = np.where(inside, filled[its], np.where(outline, dark[its], True))
         else:
             right = np.where(inside, (area == np.pad(FILL, ((1, 1), (0, 0)))[:, None]).all(-1), np.where(outline, (area == 0).all(-1), True))
         if right[:4].all() or right[-4:].all():

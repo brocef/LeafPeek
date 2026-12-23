@@ -13,6 +13,8 @@ match exactly, that hand is not found, and the colour checks in `slots` remain f
 
 from __future__ import annotations
 
+import functools
+from collections.abc import Callable
 from functools import cache, lru_cache
 from pathlib import Path
 
@@ -20,6 +22,7 @@ import cv2
 import numpy as np
 
 from leafpeek.builtin import slots
+from leafpeek.engine.kept import kept
 from leafpeek.extend import _frame, from_browser
 from leafpeek.frames import pictures
 
@@ -38,11 +41,15 @@ HAND_SHARE, NEAR_HAND_PICTURE = 0.75, 24
 OUTLINE_SHARE = 0.25
 DARK_LIMIT = 2 * NEAR_HAND_PICTURE  # a browser's outline pixels: every channel at most this (the first, rough test)
 # In a browser's pictures, the most placements at which the quick test counts pixels one placement at a time
-# (`_browser_placements`, `_counted`). Counting at 171 placements took 0.05 ms, at 512 0.13 ms, at 1,446 0.36 ms; one
-# correlation over a player shop's counts (281 by 79 placements) 0.19 ms.
-FEW_TO_COUNT = 256
-# How far below a test's limit a placement's count must be for the quick test to rule it out (`_may_pass`).
+# (`_by_counting`, `_counted`). Counting at 171 placements took 0.05 ms, at 512 0.13 ms, at 1,446 0.36 ms; one
+# correlation over a player shop's counts (281 by 79 placements) 0.19 ms. With more, the tests decide the form.
+FEW_TO_COUNT = 1024
+# The side of the square blocks in which an area is worked out (`_left_in_block`). With 96 to 160 an NPC shop's window that stays open takes
+# the least time, on the Mac and in a browser's WebAssembly; with larger ones less of it stays the same.
+BLOCK = 144
+# How far from a test's limit a placement's count must be for counting to decide it (`_by_counting`).
 SURE = 0.125
+SURE_SHARE = 1e-5  # the same for a share: a correlation's error over a form's 354 pixels or more is at most 2e-7
 BLACK, WHITE = (0, 0, 0), (255, 255, 255)
 # A form's own pixels are those of the hand's own colours (`slots.HAND_CREAMS` and `slots.HAND_SHADES`). Other colours, such as
 # the greys and reds of the mouse picture drawn over two forms, are common in the game's windows (its greys are the interface's),
@@ -81,8 +88,10 @@ def _forms() -> tuple[list[tuple[str, np.ndarray, np.ndarray, np.ndarray, dict[t
 
 
 def _padded(mask: np.ndarray) -> np.ndarray:
-    """The mask, as float, with OUT pixels of nothing on every side."""
-    return np.pad(mask.astype(np.float32), OUT)
+    """The mask (true and false, or 255 and 0), as 1 and 0 in float, with OUT pixels of nothing on every side."""
+    found = np.zeros((mask.shape[0] + 2 * OUT, mask.shape[1] + 2 * OUT), np.float32)
+    found[OUT:-OUT, OUT:-OUT] = mask != 0
+    return found
 
 
 @lru_cache(maxsize=32)  # window sizes are few; a size from elsewhere must not grow it without end
@@ -98,10 +107,10 @@ def _inside(height: int, width: int) -> tuple[list[np.ndarray], list[np.ndarray]
 
 
 def _near(area: np.ndarray, colour: tuple[int, int, int], limit: int) -> np.ndarray:
-    """Where the area's colour is within `limit` of this one in each channel."""
+    """Where the area's colour is within `limit` of this one in each channel: 255 there and 0 elsewhere."""
     low = np.clip(np.array(colour, np.int16) - limit, 0, 255).astype(np.uint8)
     high = np.clip(np.array(colour, np.int16) + limit, 0, 255).astype(np.uint8)
-    return cv2.inRange(area, low, high) > 0
+    return cv2.inRange(area, low, high)
 
 
 def hand_over(area: np.ndarray) -> np.ndarray | None:
@@ -171,6 +180,12 @@ def _index() -> dict[str, int]:
 
 
 def search(area: np.ndarray) -> list[tuple[str, int, int]]:
+    """Each placement of a form that fits this area (`_searched`)."""
+    return list(_searched(area))
+
+
+@kept(most=6)  # a few windows in two pictures; an NPC shop's is 0.5 MB
+def _searched(area: np.ndarray) -> tuple[tuple[str, int, int], ...]:
     """Each placement of a form that fits this area, searched in this area alone.
 
     A placement fits when at least HAND_SEEN of its own pixels fall inside the area and, in the game's pictures, every pixel of
@@ -187,26 +202,27 @@ def search(area: np.ndarray) -> list[tuple[str, int, int]]:
     forms, own_colours = _forms()
     browser = from_browser()
     limit = NEAR_HAND_PICTURE if browser else 0
-    own = np.logical_or.reduce([_near(area, c, limit) for c in own_colours])
-    if int(own.sum()) < HAND_SEEN:
-        return []
+    own = functools.reduce(cv2.bitwise_or, (_near(area, c, limit) for c in own_colours))
+    if cv2.countNonZero(own) < HAND_SEEN:
+        return ()
     own_inside, every_inside, outline_inside = _inside(height, width)
     found: list[tuple[str, int, int]] = []
     shared: list[tuple[float, str, int, int]] = []  # a browser's placements, with their share
     if browser:
         near: dict[tuple[int, int, int], np.ndarray] = {}  # each colour's, made when a form with candidates needs it
-        way = {"outline first": True}  # how the quick test begins for the forms left (`_browser_placements`)
-        rough = (_padded((area <= DARK_LIMIT).all(-1)), _padded((area >= 255 - limit).all(-1)), _padded(own))
+        rough = _padded(_near(area, BLACK, DARK_LIMIT)), _padded(_near(area, WHITE, limit)), _padded(own)
+        fit = _by_counting(area, own, rough, near, own_inside, every_inside, outline_inside)
+        if None not in fit.values() and (chosen := _best(sum(fit.values(), []), clearly=True)) is not None:
+            return tuple(chosen)
     else:
         exact = _padded(own)
         held, groups, regions = _regions(exact)
         if not regions:
-            return []
+            return ()
     for (name, solid, colours, mine, by_colour, other), own_in, every_in, outline_in in zip(forms, own_inside, every_inside, outline_inside):
-        if browser and BROWSER_FORMS_ONLY_UNCOVERED and other.any():
-            continue
         if browser:
-            shared += _browser_placements(area, rough, near, way, name, mine, by_colour, own_in, every_in, outline_in)
+            if name in fit:
+                shared += _browser_placements(area, rough, near, name, mine, by_colour, own_in, every_in, outline_in)
             continue
         ys, xs = _exact_candidates(exact, held, groups, mine.astype(np.float32), own_in, regions)
         for y, x in zip(ys, xs):  # the game's pictures: every pixel inside the area exactly the form's
@@ -214,49 +230,44 @@ def search(area: np.ndarray) -> list[tuple[str, int, int]]:
             part = solid[y0 - y + OUT:y1 - y + OUT, x0 - x + OUT:x1 - x + OUT]
             if (area[y0:y1, x0:x1][part] == colours[y0 - y + OUT:y1 - y + OUT, x0 - x + OUT:x1 - x + OUT][part]).all():
                 found.append((name, int(y) - OUT, int(x) - OUT))
-    for share, name, top, left in sorted(shared, key=lambda placement: (-placement[0], placement[1:])):
-        if all(abs(top - other[1]) >= SIZE or abs(left - other[2]) >= SIZE for other in found):
-            found.append((name, top, left))
+    return tuple(_best(shared) if browser else found)
+
+
+def _best(shared: list[tuple[float, str, int, int]], clearly: bool = False) -> list[tuple[str, int, int]] | None:
+    """Of a browser's placements whose boxes overlap, the one with the largest share, or the first by name and place of equal ones.
+    `clearly`: None when one that is chosen beats an overlapping one by less than SURE_SHARE, so that a correlation that is a little
+    off its count could have chosen the other."""
+    left, found = sorted(shared, key=lambda placement: (-placement[0], placement[1:])), []
+    while left:
+        (share, *best), *others = left
+        over = [abs(best[1] - other[2]) < SIZE and abs(best[2] - other[3]) < SIZE for other in others]
+        if clearly and any(share - other[0] < SURE_SHARE for other, overlaps in zip(others, over) if overlaps):
+            return None
+        found.append(tuple(best))
+        left = [other for other, overlaps in zip(others, over) if not overlaps]
     return found
 
 
 def _browser_placements(area: np.ndarray, rough: tuple[np.ndarray, np.ndarray, np.ndarray], near: dict[tuple[int, int, int], np.ndarray],
-                        way: dict[str, bool], name: str, mine: np.ndarray, by_colour: dict[tuple[int, int, int], np.ndarray],
+                        name: str, mine: np.ndarray, by_colour: dict[tuple[int, int, int], np.ndarray],
                         own_in: np.ndarray, every_in: np.ndarray, outline_in: np.ndarray) -> list[tuple[float, str, int, int]]:
     """In a browser's pictures, one form's placements that fit the area, each with its share (`search`). `rough`: where the
     area is dark, where it is near white, and where it is near one of the forms' own colours, each padded; `near`: each
-    colour's padded mask, made when first needed and kept for the other forms; `way`: whether the quick test still begins
-    with the outline, kept for the other forms.
+    colour's padded mask, made when first needed and kept for the other forms.
 
-    The tests, as they were before the quick test: HAND_SHARE of the form's own pixels near one of the own colours (test 1),
-    then HAND_SHARE of all its pixels by the rough masks (test 2), both correlated over the whole area; then, over the box
-    round the candidates left, HAND_SHARE of its pixels near their colour and OUTLINE_SHARE of its black outline near black.
-    They are made below unchanged, with the same correlations over the same boxes, for every form the quick test does not
-    rule out, so they decide every placement as before.
-
-    In browser pictures of player shops and the inventory, tests 1 and 2 leave a few placements spread over the area (the
-    windows' cream is near the hand's colours), so each colour was correlated over most of it, and the outline then ruled out
-    nearly every form. So the quick test begins with the outline over the whole area, and counts the other tests at the few
-    placements left (`_may_pass_by_outline`): one correlation, or two, instead of three and the box's. Once a form passes it,
-    the hand is likely there, and most of the other forms fit it too (45 of 56 in the browser pictures with the hand over the
-    inventory), so for them the quick test would only add work: they go through the tests alone. Work item
-    2026-12-21-find-the-pointer-s-hand-faster-in-browser-pictures."""
-    mine = mine.astype(np.float32)
-    own_got = None
-    if way["outline first"]:
-        passes, own_got = _may_pass_by_outline(area, rough, near, mine, by_colour, own_in, every_in, outline_in)
-        if not passes:
-            return []
-        way["outline first"] = False
-    if own_got is None:
-        own_got = cv2.matchTemplate(rough[2], mine, cv2.TM_CCORR)
+    The tests: HAND_SHARE of the form's own pixels near one of the own colours (test 1), then HAND_SHARE of all its pixels by
+    the rough masks (test 2), both correlated over the whole area; then, over the box round the candidates left, HAND_SHARE of
+    its pixels near their colour and OUTLINE_SHARE of its black outline near black. They decide where counting cannot say what
+    they would (`_by_counting`), with the same correlations over the same boxes as before there was a quicker way, so the hands
+    found are the same on any computer."""
+    own_got = cv2.matchTemplate(rough[2], mine.astype(np.float32), cv2.TM_CCORR)
     candidates = (own_got >= HAND_SHARE * own_in - 0.5) & (own_got >= HAND_SEEN - 0.5)
     if not candidates.any():
         return []
     got = own_got + sum(cv2.matchTemplate(mask, part, cv2.TM_CCORR)
                         for mask, part in zip(rough[:2], (by_colour.get(BLACK), by_colour.get(WHITE))) if part is not None)
     candidates &= got >= HAND_SHARE * every_in - 0.5
-    if not candidates.any():  # nearly always: much quicker to ask than to list them
+    if not candidates.any():  # much quicker to ask than to list them
         return []
     ys, xs = np.nonzero(candidates)
     # The share of the form's pixels near their colour, worked out only round the candidates.
@@ -272,49 +283,115 @@ def _browser_placements(area: np.ndarray, rough: tuple[np.ndarray, np.ndarray, n
             and outline[y - top, x - left] >= OUTLINE_SHARE * outline_in[y, x] - 0.5]
 
 
-# The quick test. It rules a placement out only when its count falls short of a test's limit by more than SURE. A count is a
-# whole number of pixels, and the limits (a share of a count, less 0.5) fall on quarters; a correlation's result is off its
-# count by at most 6e-5 (measured on Windows, where it depends on the box; none on the Mac). So a placement ruled out is one
-# the tests refuse, whatever box they correlate over, and the quick test rules out every placement they refuse.
+# The quicker way. A count is a whole number of pixels, and the limits (a share of a count, less 0.5) fall on quarters; a
+# correlation's result is off its count by at most 6e-5 (measured on Windows, where it depends on the box; none on the Mac), and
+# a transform's by far less than SURE too. So where a count is more than SURE from a limit, the tests decide as it says, whatever
+# box they correlate over. Where it is nearer, which is a count exactly at its limit, only the tests can say, and they are asked.
+#
+# In browser pictures of shops and the inventory, test 1 leaves a few placements spread over the area (the windows' cream is near
+# the hand's colours), and the outline alone leaves some near every text. Together they leave a few tens. As both are needed at
+# every placement of every form, they are made together: two masks of the area are transformed once (Fourier), and one transform
+# back for each form gives both its counts at every placement, one as the real part and one as the imaginary: 9 transforms for 7
+# forms in place of 14 correlations, each of which transforms the area and back. It is done in blocks, whose answers are kept
+# (`leafpeek.engine.kept`): figures move in an NPC shop's window in every picture, but not in all of it (work item
+# 2026-12-22-read-each-picture-faster-second-round-skip-what-did-not-change-and-make-npc-shops-cheap-enough-for-a-browser).
 
-def _may_pass_by_outline(area: np.ndarray, rough: tuple[np.ndarray, np.ndarray, np.ndarray], near: dict[tuple[int, int, int], np.ndarray],
-                         mine: np.ndarray, by_colour: dict[tuple[int, int, int], np.ndarray], own_in: np.ndarray, every_in: np.ndarray,
-                         outline_in: np.ndarray) -> tuple[bool, np.ndarray | None]:
-    """Whether a placement may pass every test (`_browser_placements`), beginning with the outline over the whole area; and
-    test 1's correlation when it was made, which is the tests' own. Test 1 is counted at the placements the outline leaves
-    (`_counted`) when they are few (FEW_TO_COUNT), and correlated over the whole area otherwise; then test 2 and the last two
-    are counted at the placements left, if few."""
-    outlined = cv2.matchTemplate(_near_mask(area, near, BLACK), by_colour[BLACK], cv2.TM_CCORR) >= OUTLINE_SHARE * outline_in - 0.5 - SURE
-    outlined &= own_in >= HAND_SEEN - 0.5  # a placement with fewer of the form's own pixels inside fails test 1
-    own_got = None
-    if np.count_nonzero(outlined) <= FEW_TO_COUNT:  # much quicker to ask than to list them
-        ys, xs = np.nonzero(outlined)
-        got = _counted(rough[2], mine, ys, xs)
-        may = (got >= HAND_SHARE * own_in[ys, xs] - 0.5 - SURE) & (got >= HAND_SEEN - 0.5 - SURE)
-        ys, xs, got = ys[may], xs[may], got[may]
-    else:
-        own_got = cv2.matchTemplate(rough[2], mine, cv2.TM_CCORR)
-        outlined &= (own_got >= HAND_SHARE * own_in - 0.5 - SURE) & (own_got >= HAND_SEEN - 0.5 - SURE)
-        if np.count_nonzero(outlined) > FEW_TO_COUNT:
-            return True, own_got
-        ys, xs = np.nonzero(outlined)
-        got = own_got[ys, xs]
-    parts = (by_colour.get(BLACK), by_colour.get(WHITE))
-    got = got + sum(_counted(mask, part, ys, xs) for mask, part in zip(rough[:2], parts) if part is not None)  # test 2
-    may = got >= HAND_SHARE * every_in[ys, xs] - 0.5 - SURE
-    return bool(may.any()) and _may_pass(area, near, by_colour, ys[may], xs[may], every_in, outline_in), own_got
+def _by_counting(area: np.ndarray, its_own: np.ndarray, rough: tuple[np.ndarray, np.ndarray, np.ndarray], near: dict[tuple[int, int, int], np.ndarray],
+                 own_inside: list[np.ndarray], every_inside: list[np.ndarray], outline_inside: list[np.ndarray],
+                 ) -> dict[str, list[tuple[float, str, int, int]] | None]:
+    """What the tests (`_browser_placements`) give for each form that fits somewhere, or None for a form where counting cannot say.
+    Test 1 and the outline come first, at every placement; then test 2 and all the pixels are counted at the placements left,
+    when they are few (FEW_TO_COUNT). A form that fits nowhere is left out. `its_own`: where the area has one of the forms' own colours."""
+    fit: dict[str, list[tuple[float, str, int, int]] | None] = {}
+    left = _left(_near(area, BLACK, NEAR_HAND_PICTURE), its_own)
+    for (name, _, _, _, by_colour, _), own_in, every_in, outline_in in zip(_forms()[0], own_inside, every_inside, outline_inside):
+        if name not in left:
+            continue
+        ys, xs, outline, own = left[name]
+        if len(ys) > FEW_TO_COUNT:
+            fit[name] = None
+            continue
+        own_in, every_in, outline_in = (table[ys, xs] for table in (own_in, every_in, outline_in))
+        enough = HAND_SHARE * every_in - 0.5
+        # Each test's count, less its limit
+        over = [own - (HAND_SHARE * own_in - 0.5), own - (HAND_SEEN - 0.5), outline - (OUTLINE_SHARE * outline_in - 0.5),
+                own + sum(_counted(mask, by_colour[colour], ys, xs) for mask, colour in zip(rough[:2], (BLACK, WHITE)) if colour in by_colour) - enough]
+        some = over[3] >= -SURE
+        if not some.any():
+            continue
+        ys, xs, over = ys[some], xs[some], [one[some] for one in over]
+        hits = sum(_counted(_near_mask(area, near, colour), where, ys, xs) for colour, where in by_colour.items())
+        least = np.min([*over, hits - enough[some]], axis=0)
+        if (np.abs(least) <= SURE).any():
+            fit[name] = None
+        elif (passes := least > 0).any():
+            fit[name] = [(float(share), name, int(y) - OUT, int(x) - OUT) for share, y, x in zip((hits / every_in[some])[passes], ys[passes], xs[passes])]
+    return fit
 
 
-def _may_pass(area: np.ndarray, near: dict[tuple[int, int, int], np.ndarray], by_colour: dict[tuple[int, int, int], np.ndarray],
-              ys: np.ndarray, xs: np.ndarray, every_in: np.ndarray, outline_in: np.ndarray) -> bool:
-    """Whether a placement at these rows and columns may pass the last two tests (`_browser_placements`): its outline, then
-    its pixels near their colour, counted at each (`_counted`)."""
-    outlined = _counted(_near_mask(area, near, BLACK), by_colour[BLACK], ys, xs) >= OUTLINE_SHARE * outline_in[ys, xs] - 0.5 - SURE
-    ys, xs = ys[outlined], xs[outlined]
-    if not len(ys):
-        return False
-    hits = sum(_counted(_near_mask(area, near, colour), where, ys, xs) for colour, where in by_colour.items())
-    return bool((hits >= HAND_SHARE * every_in[ys, xs] - 0.5 - SURE).any())
+def _left(dark: np.ndarray, own: np.ndarray) -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
+    """Per form with any, the placements (rows, columns, row by row) where its outline on `dark` and its own pixels on `own` (both 255
+    and 0) may pass, and how many of each fall there. It is found block by block, since a part of a window often stays the same."""
+    height, width = dark.shape
+    dark, own = (cv2.copyMakeBorder(mask, OUT, OUT, OUT, OUT, cv2.BORDER_CONSTANT, value=0) for mask in (dark, own))
+    step, found = BLOCK - OUT, {}
+    for top in range(0, height + OUT, step):
+        for left in range(0, width + OUT, step):
+            block = np.s_[top:top + BLOCK, left:left + BLOCK]
+            for name, ys, xs, outlines, owns in _left_in_block(dark[block], own[block], height, width, top, left):
+                found.setdefault(name, []).append((ys + top, xs + left, outlines, owns))
+    joined = {}
+    for name, parts in found.items():
+        ys, xs, outlines, owns = map(np.concatenate, zip(*parts))
+        order = np.lexsort((xs, ys))
+        joined[name] = ys[order], xs[order], outlines[order], owns[order]
+    return joined
+
+
+@kept(most=96)  # three NPC shops' windows, 51 KB each
+def _left_in_block(dark: np.ndarray, own: np.ndarray, height: int, width: int, top: int, left: int) -> tuple[tuple, ...]:
+    """`_left` for the placements from (top, left) in an area of this height and width, as each form's name, rows and columns in the
+    block, and counts. The masks are those of the block's pixels, which reach OUT further than its placements."""
+    counts, found = _counts_in_block(dark, own), []
+    for (name, _, _, _, _, other), own_in, outline_in in zip(_forms()[0], *_inside(height, width)[::2]):
+        if BROWSER_FORMS_ONLY_UNCOVERED and other.any():
+            continue
+        outline, mine = counts(name)
+        block = np.s_[top:top + outline.shape[0], left:left + outline.shape[1]]
+        may = (outline >= OUTLINE_SHARE * outline_in[block] - 0.5 - SURE) & (mine >= HAND_SHARE * own_in[block] - 0.5 - SURE) \
+            & (mine >= HAND_SEEN - 0.5 - SURE)
+        if np.count_nonzero(may):  # much quicker to ask than to list them
+            ys, xs = np.divmod(np.flatnonzero(may), may.shape[1])  # quicker than np.nonzero, in the same order
+            found.append((name, ys, xs, np.rint(outline[ys, xs]), np.rint(mine[ys, xs])))
+            for table in found[-1][1:]:
+                table.flags.writeable = False
+    return tuple(found)
+
+
+@cache
+def _transformed() -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """Per form, its black outline and its own pixels, transformed at BLOCK's size and turned round, for `_counts_in_block`."""
+    return {name: (np.conj(_forward(by_colour[BLACK])), np.conj(_forward(mine))) for name, _, _, mine, by_colour, _ in _forms()[0]}
+
+
+def _forward(part: np.ndarray) -> np.ndarray:
+    square = np.zeros((BLOCK, BLOCK), np.float32)
+    square[:part.shape[0], :part.shape[1]] = part != 0
+    return cv2.dft(square, flags=cv2.DFT_COMPLEX_OUTPUT).view(np.complex64)[..., 0]
+
+
+def _counts_in_block(dark: np.ndarray, own: np.ndarray) -> Callable[[str], tuple[np.ndarray, np.ndarray]]:
+    """For a form's name: at every placement wholly inside these two masks, how many pixels of its outline fall on `dark` and how many of
+    its own on `own`, nearly: what two correlations give."""
+    rows, columns = dark.shape[0] - OUT, dark.shape[1] - OUT
+    its_dark, its_own = _forward(dark), 1j * _forward(own)
+
+    def counts(name: str) -> tuple[np.ndarray, np.ndarray]:
+        outline, mine = _transformed()[name]
+        back = cv2.dft((its_dark * outline + its_own * mine)[..., None].view(np.float32), flags=cv2.DFT_INVERSE | cv2.DFT_SCALE)
+        return back[:rows, :columns, 0], back[:rows, :columns, 1]
+
+    return counts
 
 
 def _near_mask(area: np.ndarray, near: dict[tuple[int, int, int], np.ndarray], colour: tuple[int, int, int]) -> np.ndarray:

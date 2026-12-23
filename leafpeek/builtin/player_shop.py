@@ -73,7 +73,7 @@ import logging
 import re
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cache
 
 import numpy as np
@@ -81,8 +81,10 @@ import numpy as np
 from leafpeek.builtin import pointer, shop_rows, slots
 from leafpeek.builtin.gain_messages import font, item_name, with_capital_i
 from leafpeek.engine import colours
+from leafpeek.engine.colours import within
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES
+from leafpeek.engine.kept import kept
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, from_browser
 from leafpeek.frames import pictures
 from leafpeek.tables import items
@@ -288,35 +290,40 @@ class PlayerShopWindow(PanelDefinition):
     areas = {"window": AreaSpec(0, 0, 512, 400)}
 
     def locate(self, pixels: np.ndarray) -> PanelPlace | Reading:
-        found = _coin().places(pixels)
-        if not found and from_browser():
-            found = _coin().near(pixels, NEAR_COIN)
+        found = _coin().places_or_near(pixels, NEAR_COIN) if from_browser() else _coin().places(pixels)
         if len(found) != 1:
             return Reading.none("not_open")
         return PanelPlace(found[0][0] - COIN[0], found[0][1] - COIN[1])
 
 
-def _restored_lines(window: np.ndarray) -> np.ndarray:
-    """A copy of a browser's window in which the lines of text have exactly their own colours, and `colours.NO_COLOUR` wherever something
-    else is (`colours.restored`). The rest of the window, the items' pictures and counts among it, is as given."""
+def _restore(copy: np.ndarray, window: np.ndarray, top: int, left: int, width: int, its: list[tuple[object, int]], light: float = NEAR_LIGHT) -> np.ndarray:
+    """Gives one line of text in `copy`, from a browser's window, exactly its own colours, and `colours.NO_COLOUR` wherever something else
+    is (`colours.restored`)."""
+    place = np.s_[top:top + LINE, left:left + width]
+    copy[place] = colours.restored(window[place], its, light)
+    return copy[place]
+
+
+def _restored_title_and_seller(window: np.ndarray) -> np.ndarray:
+    """A copy of a browser's window with these two lines in their own colours (`_restore`). The rest is as given."""
     copy = window.copy()
-
-    def line(top: int, left: int, width: int, its: list[tuple[object, int]], light: float = NEAR_LIGHT) -> np.ndarray:
-        place = np.s_[top:top + LINE, left:left + width]
-        copy[place] = colours.restored(window[place], its, light)
-        return copy[place]
-
-    for top in range(NAME_TOP, NAME_TOP + ROWS * PITCH, PITCH):
-        sold = bool((line(top, TEXT_X, TEXT_WIDTH, _row_colours(True)) == SOLD[1]).all(axis=-1).any())
-        for down in (0, PRICE_BELOW):
-            line(top + down, TEXT_X, TEXT_WIDTH, _row_colours(sold))
-    line(*TITLE, [((0, 0, 0), NEAR_INK), ((255, 255, 255), NEAR_GROUND)])
+    _restore(copy, window, *TITLE, [((0, 0, 0), NEAR_INK), ((255, 255, 255), NEAR_GROUND)])
     top, left, width = SELLER
     if window.shape[0] >= top + LINE:  # else the screen's edge cuts it off, and it is not read (`_seller`)
-        line(top, left, width, [((255, 255, 255), NEAR_SELLER)], NEAR_SELLER_LIGHT)
+        _restore(copy, window, top, left, width, [((255, 255, 255), NEAR_SELLER)], NEAR_SELLER_LIGHT)
         part = np.s_[top:top + LINE, left:left + width]
         blue = colours.restored(window[part], [(np.array(SELLER_BLUE)[:, None], NEAR_SELLER_BLUE)], NEAR_SELLER_BLUE_LIGHT)
         copy[part] = np.where((blue == colours.NO_COLOUR).all(axis=-1, keepdims=True), copy[part], blue)
+    return copy
+
+
+def _restored_row(window: np.ndarray) -> np.ndarray:
+    """A copy of a browser's window with the first row's two lines in their own colours (`_restore`). The rest, its picture and count
+    among it, is as given."""
+    copy = window.copy()
+    sold = bool(within(_restore(copy, window, NAME_TOP, TEXT_X, TEXT_WIDTH, _row_colours(True)), SOLD[1]).any())
+    for down in (0, PRICE_BELOW):
+        _restore(copy, window, NAME_TOP + down, TEXT_X, TEXT_WIDTH, _row_colours(sold))
     return copy
 
 
@@ -392,7 +399,7 @@ def _line(area: np.ndarray, ink_colour: tuple[int, int, int], background: tuple[
           start: int | None = None) -> str | None:
     """The text of a line, "" when it has none, or None when anything but its ink and background is there, it has ink in its
     last `end` columns, or, with `start`, its first letter's space does not begin at that column."""
-    return _only((area == ink_colour).all(axis=-1), (area == background).all(axis=-1), end=end, start=start)
+    return _only(within(area, ink_colour), within(area, background), end=end, start=start)
 
 
 def _row_line(area: np.ndarray, ink_colour: tuple[int, int, int], background: tuple[int, int, int], price: bool) -> str | None:
@@ -416,7 +423,7 @@ def _decided(raw: str, price: bool) -> str | None:
 
 def _row_text(area: np.ndarray, ink_colour: tuple[int, int, int], background: tuple[int, int, int], price: bool) -> str | None:
     """`_row_line`'s text as the font reads it, every capital I as l."""
-    ink, plain = (area == ink_colour).all(axis=-1), (area == background).all(axis=-1)
+    ink, plain = within(area, ink_colour), within(area, background)
     other = ~(ink | plain)
     if not other.any():
         return _only(ink, plain, start=ROW_PEN, as_read=True)
@@ -465,7 +472,7 @@ class _Texts:
 def _texts(window: np.ndarray, row: int) -> _Texts:
     top = NAME_TOP + row * PITCH
     line, below = window[top:top + LINE, TEXT_X:TEXT_X + TEXT_WIDTH], window[top + PRICE_BELOW:top + PRICE_BELOW + LINE, TEXT_X:TEXT_X + TEXT_WIDTH]
-    sold = bool((line == SOLD[1]).all(axis=-1).any())
+    sold = bool(within(line, SOLD[1]).any())
     look = SOLD if sold else FOR_SALE
     return _Texts(sold, _row_text(line, *look, price=False), _row_text(below, *look, price=True))
 
@@ -534,19 +541,43 @@ def _seller(window: np.ndarray) -> str | None:
     return _only((area == 255).all(axis=-1), blue, centred=True) or None
 
 
+# All that a row is told from, for the first row: its place, its lines, and the gap round it (`shop_rows.part`)
+ROW_PART = np.s_[NAME_TOP + shop_rows.ABOVE:NAME_TOP + shop_rows.BELOW + 1, ROW_PLACE[0]:TEXT_X + TEXT_WIDTH + 1 + shop_rows.BESIDE]
+
+
+@kept(most=36)  # six windows' rows, 24 KB each, or 32 KB with a hand
+def _whole_row(part: np.ndarray, over: np.ndarray | None) -> tuple[PlayerShopRow | None, bool | None] | None:
+    """The row in this part of the window (`ROW_PART`, moved down to it), as if it were the first, and what `PlayerShop.covered` says of
+    it; or None past the last row. `over`: where the pointer's hand is over the part, or None."""
+    def in_a_window(its: np.ndarray) -> np.ndarray:  # one with nothing but this row, where the rules below look for it
+        window = np.zeros((ROW_PART[0].start + its.shape[0], ROW_PART[1].start + its.shape[1], *its.shape[2:]), its.dtype)
+        window[ROW_PART] = its
+        return window
+
+    window, hand = in_a_window(part), None if over is None else in_a_window(over)
+    if from_browser():
+        window = _restored_row(window)
+    texts = _texts(window, 0)
+    found = _row(window, 0, hand, texts)
+    if found == "":
+        return None
+    return found or None, None if found else _row_covered(window, 0, hand, texts)
+
+
 def read_window(window: np.ndarray) -> PlayerShop:
     rows: list[PlayerShopRow | None] = []
     covered: list[bool | None] = []
-    over = _hand_over(window)  # once for the window; each row's count gets its part
-    if from_browser():
-        window = _restored_lines(window)
+    over = _hand_over(window)  # once for the window; each row gets its part
     for row in range(ROWS):
-        texts = _texts(window, row)
-        found = _row(window, row, over, texts)
-        if found == "":
+        down, (x, y, width, height) = row * PITCH, ROW_PLACE
+        part = np.s_[ROW_PART[0].start + down:ROW_PART[0].stop + down, ROW_PART[1]]
+        read = _whole_row(window[part], None if over is None or not over[part].any() else over[part])
+        if read is None:
             break
-        rows.append(found or None)
-        covered.append(None if found else _row_covered(window, row, over, texts))
+        rows.append(read[0] and replace(read[0], place=(x, y + down, width, height)))
+        covered.append(read[1])
+    if from_browser():
+        window = _restored_title_and_seller(window)
     title, seller = _title(window), _seller(window)
     _refusals.write_due()
     at, short = _scrolled(window)

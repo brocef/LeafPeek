@@ -8,7 +8,7 @@ A cover of the row's own colour (in a browser's pictures, of nearly it) cannot b
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cache
 from itertools import pairwise
 
@@ -20,6 +20,7 @@ from leafpeek.builtin import pointer, shop_rows, slots
 from leafpeek.builtin.gain_messages import font, item_name
 from leafpeek.engine.colours import brightness, near, snapped
 from leafpeek.engine.find import Finder
+from leafpeek.engine.kept import kept
 from leafpeek.engine.glyphs import SPACE, TEMPLATES, Font, columns, per_set
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, from_browser
 from leafpeek.tables import items
@@ -98,9 +99,7 @@ class ShopWindow(PanelDefinition):
     areas = {"window": AreaSpec(0, 0, 461, 376)}
 
     def locate(self, pixels: np.ndarray) -> PanelPlace | Reading:
-        found = _coin().places(pixels)
-        if not found and from_browser():
-            found = _coin().near(pixels, NEAR_COIN)
+        found = _coin().places_or_near(pixels, NEAR_COIN) if from_browser() else _coin().places(pixels)
         return PanelPlace(found[0][0] - COIN[0], found[0][1] - COIN[1]) if len(found) == 1 else Reading.none("not_open")
 
 
@@ -205,40 +204,71 @@ def _named(shown: str, among: frozenset[str] | None, picture: np.ndarray, count:
     return items.shown_anywhere(shown, _tier_icon(picture, count), among) or (shown, None)
 
 
+# A row is cut out of the window with everything it is told from: its picture, its lines and the gap round it (`shop_rows.part`). In
+# that part its name begins at (TEXT, TOP), and its picture at (0, SLOT_TOP).
+TEXT, TOP, SLOT_TOP = STOCK - PICTURE[STOCK][0], -shop_rows.ABOVE, PICTURE[STOCK][1] - FIRST - shop_rows.ABOVE
+
+
+def _part(x: int, row: int) -> tuple[slice, slice]:
+    top = FIRST + row * PITCH
+    return np.s_[top + shop_rows.ABOVE:top + shop_rows.BELOW + 1, PICTURE[x][0]:x + WIDTH + 1 + shop_rows.BESIDE]
+
+
 def _rows(window: np.ndarray, x: int, among: frozenset[str] | None = None, over: np.ndarray | None = None) -> tuple[ShopItem | None, ...]:
     """`over`: where the pointer's hand is over the window (`pointer.hand_over`), or None."""
+    return _side(window, x, among, over)[0]
+
+
+def _side(window: np.ndarray, x: int, among: frozenset[str] | None, over: np.ndarray | None) -> tuple[tuple[ShopItem | None, ...], tuple[bool | None, ...]]:
+    """`_rows`, and what `Shop.covered` says of each."""
     found: list[ShopItem | None] = []
+    covered: list[bool | None] = []
     for row in range(ROWS):
-        top = FIRST + row * PITCH
-        line, below = window[top:top + 11, x:x + WIDTH], window[top + 18:top + 29, x + 15:x + WIDTH]
-        recharge = _rechargeable(line)
-        # A line of dark text has no white pixel, so no other row is read differently. A browser's white was never measured.
-        white = x == STOCK and not from_browser() and bool((line == WHITE).all(axis=-1).any())
-        if white:
-            line, below = window[top - 1:top + 12, x:x + WIDTH], window[top + 17:top + 30, x + 15:x + WIDTH]
-        name = _name_line(line[:, :BUTTON - 1] if recharge else line, among, white)
-        if name == "":
+        part = _part(x, row)
+        hand = None if over is None or not over[part].any() else over[part]
+        read = _row(window[part], x == STOCK, among, hand)
+        if read is None:
             break
-        price = re.fullmatch(r"(\d{1,3}(?:,\d{3})*)" + ("" if recharge else " Mesos"), (_price_before_recharge(below) if recharge else _white_line(below) if white else _line(below)) or "")
-        if not name or not price:
-            found.append(None)
-            continue
-        count = slots.count(slot(window, x, row), hand=None if over is None else slot(over, x, row))
-        name, item = _named(name, among, slot(window, x, row), count)
+        item, its = read
         left, first = PICTURE[x]
-        place = (left, first + row * PITCH, x + WIDTH - left, 36)
-        found.append(ShopItem(name, int(price[1].replace(",", "")), count, item.id if item else None, place))
-    return tuple(found)
+        found.append(item and replace(item, place=(left, first + row * PITCH, x + WIDTH - left, 36)))
+        covered.append(its)
+    return tuple(found), tuple(covered)
+
+
+@kept(most=48)  # two windows' rows and as many again, 33 KB each
+def _row(given: np.ndarray, stock: bool, among: frozenset[str] | None, over: np.ndarray | None) -> tuple[ShopItem | None, bool | None] | None:
+    """The row in this part of the window (`_part`), without its place, and what `Shop.covered` says of it; or None where the list has
+    ended. `over`: where the pointer's hand is over the part, or None."""
+    part = snapped(given, COLOURS, NEAR) if from_browser() else given
+    end = TEXT + WIDTH
+    line, below = part[TOP:TOP + 11, TEXT:end], part[TOP + 18:TOP + 29, TEXT + 15:end]
+    recharge = _rechargeable(line)
+    # A line of dark text has no white pixel, so no other row is read differently. A browser's white was never measured.
+    white = stock and not from_browser() and bool((line == WHITE).all(axis=-1).any())
+    if white:
+        line, below = part[TOP - 1:TOP + 12, TEXT:end], part[TOP + 17:TOP + 30, TEXT + 15:end]
+    name = _name_line(line[:, :BUTTON - 1] if recharge else line, among, white)
+    if name == "":
+        return None
+    price = re.fullmatch(r"(\d{1,3}(?:,\d{3})*)" + ("" if recharge else " Mesos"), (_price_before_recharge(below) if recharge else _white_line(below) if white else _line(below)) or "")
+    if not name or not price:
+        return None, _covered(part, given, over)
+    inside = np.s_[SLOT_TOP:SLOT_TOP + 36, :36]
+    picture = part[inside]
+    count = slots.count(picture, hand=None if over is None else over[inside])
+    name, item = _named(name, among, picture, count)
+    return ShopItem(name, int(price[1].replace(",", "")), count, item.id if item else None), None
 
 
 NEAR_INK = 16  # in a browser's pictures, the text's dark pixels are at most 8 from its colour (67,523 of them); a dark box's are not near it
 COIN_PLACE = (slice(15, 28), slice(0, 13))  # a row's small coin, from the top and left of its name: no text, and not the row's one colour
 
 
-def _known(window: np.ndarray, x: int, top: int) -> np.ndarray:
+def _known(part: np.ndarray) -> np.ndarray:
     """Which pixels of a row's `shop_rows.part` have a colour the row itself can have: its text's, its background's, and the coin."""
-    area = window[shop_rows.part(x, top, WIDTH)]
-    selected = bool((window[top - 2, x:x + WIDTH] == SELECTED[0]).all(axis=-1).any())
+    area = part[shop_rows.part(TEXT, TOP, WIDTH)]
+    selected = bool((part[TOP - 2, TEXT:TEXT + WIDTH] == SELECTED[0]).all(axis=-1).any())
     backgrounds = SELECTED if selected else (PLAIN,)
     if from_browser():  # beside the text, a pixel takes some of its colour; white text was never recorded there, so it is not known
         text = near(area, [(INK, INK, INK)], NEAR_INK)
@@ -250,39 +280,35 @@ def _known(window: np.ndarray, x: int, top: int) -> np.ndarray:
     return known
 
 
-def _covered(window: np.ndarray, given: np.ndarray, x: int, rows: tuple[ShopItem | None, ...], over: np.ndarray | None) -> tuple[bool | None, ...]:
-    """What `Shop.covered` says of one side's rows. `given` is the window before its near colours were put onto the exact ones."""
-    found: list[bool | None] = []
-    for row, item in enumerate(rows):
-        if item is not None:
-            found.append(None)
-            continue
-        top, (left, first) = FIRST + row * PITCH, PICTURE[x]
-        lines = ((0, 0), (18, 15))  # any unknown colour in either leaves the row unread
-        place = (left, first + row * PITCH, x + WIDTH - left, 36)
-        found.append(shop_rows.covered(given, (x, top, WIDTH), _known(window, x, top), lines, lines, place, over))
-    return tuple(found)
+def _covered(part: np.ndarray, given: np.ndarray, over: np.ndarray | None) -> bool | None:
+    """What `Shop.covered` says of the row in this part of the window, which could not be read. `given` is the part before its near
+    colours were put onto the exact ones."""
+    lines = ((0, 0), (18, 15))  # any unknown colour in either leaves the row unread
+    return shop_rows.covered(given, (TEXT, TOP, WIDTH), _known(part), lines, lines, (0, SLOT_TOP, TEXT + WIDTH, 36), over)
 
 
-def _is(window: np.ndarray, x: int, colour: tuple[int, int, int]) -> bool:
-    return tuple(window[TAB_ROW, x].tolist()) == colour
+def _is(tabs: np.ndarray, x: int, colour: tuple[int, int, int]) -> bool:
+    """`tabs`: the window's row TAB_ROW alone."""
+    return tuple(tabs[0, x].tolist()) == colour
 
 
-def _own_tab(window: np.ndarray) -> str | None:
-    chosen = [tab for tab, x in TABS.items() if _is(window, x, CHOSEN)]
-    others = sum(_is(window, x, NOT_CHOSEN) for x in TABS.values())
+def _own_tab(tabs: np.ndarray) -> str | None:
+    chosen = [tab for tab, x in TABS.items() if _is(tabs, x, CHOSEN)]
+    others = sum(_is(tabs, x, NOT_CHOSEN) for x in TABS.values())
     return chosen[0] if len(chosen) == 1 and others == len(TABS) - 1 else None
 
 
-def _buy_back(window: np.ndarray) -> bool | None:
-    if _is(window, BUY_BACK, CHOSEN):
+def _buy_back(tabs: np.ndarray) -> bool | None:
+    if _is(tabs, BUY_BACK, CHOSEN):
         return True
-    return False if _is(window, ALL, CHOSEN) else None
+    return False if _is(tabs, ALL, CHOSEN) else None
 
 
 def _mesos(window: np.ndarray) -> int | None:
     x, y, width, height = TOTAL
     area = window[y:y + height, x:x + width]
+    if from_browser():
+        area = snapped(area, COLOURS, NEAR)
     ink = _ink(area)
     if not _free(area, ink, (255, 255, 255)):
         return None
@@ -297,13 +323,13 @@ class ShopReader(Reader):
     name, panel, area, produces = "shop", "shop", "window", ("shop",)
 
     def read(self, area: np.ndarray) -> dict[str, Reading]:
-        given, over = area, pointer.hand_over(area)  # in the picture as given; the snapped copy below has its size, so the mask fits it too
-        if from_browser():  # then the exact colours below are found in a copy with the near ones put onto them
-            area = snapped(area, COLOURS, NEAR)
-        own_tab = _own_tab(area)  # what the player can sell is of that tab's category; the stock may be of any
-        stock, own = _rows(area, STOCK, over=over), _rows(area, OWN, items.in_tab(own_tab), over)
-        covered = _covered(area, given, STOCK, stock, over) + _covered(area, given, OWN, own, over)
-        return {"shop": Reading.of(Shop(stock, own, own_tab, _buy_back(area), _mesos(area), covered))}
+        over = pointer.hand_over(area)
+        # A browser's near colours are put onto the exact ones only in the parts read: the row of the tabs here, the rows in `_row`
+        tabs = snapped(area[TAB_ROW:TAB_ROW + 1], COLOURS, NEAR) if from_browser() else area[TAB_ROW:TAB_ROW + 1]
+        own_tab = _own_tab(tabs)
+        # What the player can sell is of the chosen tab's category; the stock may be of any
+        (stock, covered), (own, own_covered) = _side(area, STOCK, None, over), _side(area, OWN, items.in_tab(own_tab), over)
+        return {"shop": Reading.of(Shop(stock, own, own_tab, _buy_back(tabs), _mesos(area), covered + own_covered))}
 
 
 EXTENSION = Extension("shop", panels=[ShopWindow()], readers=[ShopReader()], values=[ValueDefinition("shop", announced=False)])

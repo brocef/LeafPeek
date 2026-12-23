@@ -808,14 +808,25 @@ from 256 pixels, and keeps the way before on smaller areas, where it is quicker.
 colours takes 12 ms instead of 62, and a browser frame with a shop open about 99 ms instead of 147 at 2560 × 1440. Most of the
 rest is the search for the pointer's hand over the shop's pale background; the ways to make that cheaper that were measured
 would change which of two equally fitting hands is kept, or save nothing while the hand is over the shop (work item
-`2026-12-18-read-an-open-shop-in-a-browser-s-picture-in-less-time`). Since then a quick test comes first in a browser's pictures
-(`pointer._may_pass_by_outline`): the hand's outline over the whole area, then the other tests counted pixel by pixel at the few
-places left. It only rules out a form whose every place falls short of a test by more than 0.125 of a pixel, far more than a
-correlation's error from a whole count (6e-5 measured on Windows), and every form it does not rule out goes through the tests as
-before, with the same correlations over the same boxes, so the hands found are the same on any computer. Once a form passes it,
-the search's other forms skip it, as they mostly fit the same hand. A player shop's counts take 2.9 ms instead of 6.6, the
-inventory a sixth less and an NPC shop a quarter less, and a picture with the hand over the inventory 4% to 7% more (work item
-`2026-12-21-find-the-pointer-s-hand-faster-in-browser-pictures`).
+`2026-12-18-read-an-open-shop-in-a-browser-s-picture-in-less-time`). The search for the hand was then changed twice (work items
+`2026-12-21-find-the-pointer-s-hand-faster-in-browser-pictures` and the second round, below); how it works now is described there.
+
+**The second round of 2026-12-22** (work item `2026-12-22-read-each-picture-faster-second-round-skip-what-did-not-change-and-make-npc-shops-cheap-enough-for-a-browser`)
+was made for the player's browser, where Python runs as WebAssembly and reading takes 2.5 to 3.5 times as long as on the desktop. Besides the kept answers of section 6.4:
+
+- **One look-up for all finders.** Every picture is searched for the same few colours. `find.fitting` tells for up to eight ranges of colour at once which pixels
+  fit, with one table look-up for each channel. In a browser that takes 2.2 ms for one range and 5.5 for eight at 1280 × 720, where `cv2.inRange` takes 1.5 for each. Only the ranges are remembered from one picture to the next, and any
+  order of asking gives the same answers. A range that was not known when the picture was looked up is tested directly. Where the near search finds nothing, the exact search is left out (`Finder.places_or_near`), since an exact copy is near too.
+- **The pointer's hand** (`pointer._by_counting`). Two masks of the area are transformed once each (Fourier), which serves every form, and one transform back for each of the 7 forms gives both its counts at every
+  place: 9 transforms for each block of the area. Counts are whole numbers and are
+  rounded to them; the few places left are counted pixel by pixel. Counting decides only where it is more than 0.125 of a pixel clear of every limit, far more than a correlation's
+  error (6e-5 measured on Windows). At an exact tie the tests of before are asked, over the same boxes, so the hands found are the same on any computer. The area is worked in blocks of 144 pixels.
+- **The description's dot** is looked for on every third pixel of every third row first. A place whose four corners look like the dot too is no dot, which rules out a blue sky or roof at once. Only a picture
+  with more than 6,000 such pixels is tested whole.
+- **The interface's size.** Of the four halved pictures only the pieces in which the status bar is looked for are made, and the whole of the one that is chosen.
+- **Near colours** (`colours.restored`, `in_inks`): the channels are tested first, and brightness is worked out only for the pixels left. It is worked out channel by channel (`colours._bright`), never as a matrix
+  product: NumPy can round the last bit of that otherwise for one pixel than for many, and a pixel exactly at a limit would then get its colour by how many others are tested with it.
+
 Learning is left out for such pictures, but items learned from the game's own pictures can name items in them (section 6.5, "Learning"). With nothing open, the tolerant searches add 4 to 5 ms to a picture (4.2 to 4.75 ms measured on the nine Chrome pictures, against a limit of 5 ms; most of it is the title's and the coin's searches); looking for other panels
 only in the halved picture, once the status bar is found only there, saves more than that. The interface at normal size, where
 these windows' one-pixel text loses its colour, is its own work item.
@@ -901,14 +912,25 @@ whole hand picture that is not the pointer, in a window searched first, would hi
 known to draw one, and the replay of every Mac recording changed no reading (work item
 2026-12-14-one-pointer-finder-per-frame-shared-by-slots-shop-rows-descriptions-covered-dot-and-the-level-reader).
 
-**Every reader runs on every pass.** No check skips a reader whose area did not change. One was measured for the minimap's title
-on 2026-12-19 and left out: reading the title usually takes about 0.8 ms a pass (full) or 1.4 ms (minimized), so skipping it would
-save about 0.6% of one processor core at most in usual play. A reader whose letters take long may keep the last texts by their exact
-ink, as the NPC shop and the descriptions do: the same ink always gives the same text, so rule 4 holds (work item
-2026-12-06-read-the-minimap-title-only-when-it-changes). On 2026-12-21 the costly panels were measured not to repeat pixel for
-pixel in consecutive pictures (player shop: 0 of 99 browser pictures; NPC shop: 0 of 107 Mac pictures), so reusing a whole
-panel's readings was set aside again; the search for texts was made faster instead (work item
-2026-12-21-read-each-picture-faster-measure-where-the-time-goes-then-cut-the-costly-parts-for-the-server-first).
+**Every reader runs on every pass, and slow steps keep their answers** (work item `2026-12-22-read-each-picture-faster-second-round-skip-what-did-not-change-and-make-npc-shops-cheap-enough-for-a-browser`). No reader is ever skipped. But much of what readers look at is the same as before: of an NPC shop's rows 73 to 97% are the same as in the picture
+before, and of the inventory's slots 69 to 100%. Whole panels are not (measured on 2026-12-21: 0 of 99 and 0 of 107 repeated). So a step inside a built-in reader can be marked with `@kept`
+(`leafpeek/engine/kept.py`), and is then worked out once for exactly what it is given:
+
+- **The key is everything the step is given:** all the bytes of its pixels, their shape, its other arguments, whether the picture is a browser's, and the font set. Python compares the whole key, so two different
+  pictures are never taken for one.
+- **Rule 4 holds.** The same pixels always give the same answer, whatever came before; only the time differs.
+- **A marked step cannot use anything else.** While it runs, `_frame()` raises an error, and arrays it gives back cannot be changed. It must not count, log or change anything.
+- **The engine owns the memory** and hands it to `analyse(..., kept=...)`. Without one nothing is kept, and two engines share nothing.
+- **It takes at most 10 MB for one engine** (`MOST_BYTES`), keys and answers of all steps together, counted in bytes. Past that, the answers asked for longest ago leave.
+  When the engine has ended and its last picture is read, all of them leave.
+- **Outside those 10 MB, the finders hold two values** (`leafpeek/engine/find.py`), as long as the program runs and for all engines together. `_last` is the picture searched exactly last with one number for each
+  pixel (7 bytes a pixel: 6.5 MB at 1280 × 720, 25.8 at 2560 × 1440). `_fits` is the picture searched nearly last and which ranges of colour each pixel fits (4 bytes a pixel: 3.7 and 14.7 MB). Each holds
+  one picture at most. At 1280 × 720 they take 10.1 MB together, or 7.4 when it is the same picture.
+
+Marked are a slot of the inventory, a row of the NPC shop, a row of the player shop, the search for the pointer's hand, in a window and in each of its blocks, and the letters of the minimap's
+title: skipping those was not worth it on the desktop (0.8 to 1.4 ms, measured on 2026-12-19), but a full title takes 10 ms in a browser. The seller of a player shop is not, because refused names
+are counted at every picture. A reader whose letters take long may still keep the last
+texts by their exact ink, as the NPC shop and the descriptions do (work item 2026-12-06-read-the-minimap-title-only-when-it-changes).
 
 ### 6.5 Built-in panels and readers
 
@@ -3358,3 +3380,6 @@ number, and such a change asks for one full-size picture (section 5.5).
 **Item icons fetched when first shown (2026-12-22)**: the first plan shipped all icons in one packed file, since fetching them would have broken
 section 2's "contacts no internet service on its own". OSMS Data Explorer's maker then allowed the fetching, and the owner decided for it: section 2 has
 its one exception, and section 11 says what an icon is and is not. No icon is in the repository.
+
+**Slow steps keep their answers (2026-12-22)**: section 6.4 had set aside reusing readings, since whole panels do not repeat. Their rows and slots do. The steps that read those now keep their answers by all the bytes
+they were given, within a firm limit of 10 MB for one engine, and the searches of section 6.2 do less work in a browser's pictures. Every reading stayed the same.

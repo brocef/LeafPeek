@@ -74,6 +74,7 @@ class StatusBar(PanelDefinition):
     name = "status_bar"
     areas = {"level": AreaSpec(33, 0, 34, 13), "job": AreaSpec(67, -6, 128, 11), "name": AreaSpec(67, 8, 128, 11),
              "hp": AreaSpec(224, -7, 90, 12), "mp": AreaSpec(335, -7, 90, 12), "exp": AreaSpec(451, -7, 106, 12)}
+    _asks_for_pieces = True  # four small ones, and the badge's own columns when it is in none of them
 
     def locate(self, pixels: np.ndarray) -> PanelPlace | Reading:
         x, y = expected_place(pixels.shape)
