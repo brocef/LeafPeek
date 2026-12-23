@@ -1,5 +1,6 @@
 // What LeafPeek's reader keeps between two visits of a page, for tests/test_kept_in_browser.py. A canvas stands in for the game's window. The first visit ends by the browser being killed.
 import { BrowserReader } from "/lib/reader/index.js";
+import { heldElsewhere } from "/lib/reader/hold.js";
 import { openStore } from "/lib/reader/store.js";
 import { chooseWindow } from "/lib/share/index.js";
 
@@ -21,7 +22,7 @@ function until(reader, found) {
     look();
   });
 }
-const made = (version, keep = PART) => new BrowserReader(`/reader/${version}/worker.js`, { keep });
+const made = (version, file = "worker.js") => new BrowserReader(`/reader/${version}/${file}`, { keep: PART });
 const ready = (reader) => until(reader, ({ stage }) => stage === "ready");
 const plugin = (view, name) => view?.plugins.find((one) => one.name === name);
 const days = (view) => plugin(view, "market_analyzer")?.settings.lookback_days;
@@ -51,6 +52,43 @@ async function harm(how) {
   const list = await store.list();
   await how(store, list);
   store.close();
+}
+
+const SETTINGS = "settings/plugins/market_analyzer.yaml";
+async function daysKept() {
+  const store = await openStore(PART), text = new TextDecoder().decode(await store.read(SETTINGS));
+  store.close();
+  return Number(/lookback_days: (\d+)/.exec(text)[1]);
+}
+
+/** What refusing-worker.js says and is told. */
+const saves = new BroadcastChannel("saves");
+const hears = (word) => new Promise((done) => saves.addEventListener("message", function heard({ data }) {
+  if (data !== word) return;
+  saves.removeEventListener("message", heard);
+  done();
+}));
+async function refuse(is) {
+  const heard = hears("heard");
+  saves.postMessage(is);
+  await heard;
+}
+
+/** Has every save wait, until the function that it gives is called. */
+async function holdTheStore() {
+  const asked = indexedDB.open(`leafpeek:${PART}`);
+  await new Promise((done, fail) => Object.assign(asked, { onsuccess: done, onerror: fail }));
+  const files = asked.result.transaction("files", "readwrite").objectStore("files");
+  let holds = true;
+  await new Promise((done) => {
+    const again = () => { // a transaction lasts for as long as something is asked of it
+      done();
+      if (holds) files.count().onsuccess = again;
+      else asked.result.close();
+    };
+    files.count().onsuccess = again;
+  });
+  return () => { holds = false; };
 }
 
 async function first() {
@@ -99,9 +137,23 @@ async function second() {
   seen.after = await until(reader, (_, view) => days(view));
   seen.again = await reader.finish();
 
+  // The last save fails, and the next one has to wait. Until it is made nobody else gets the part.
+  reader = made(versions[1], "refusing-worker.js");
+  await ready(reader);
+  await refuse(true);
+  await set(reader, 16);
+  seen.refused = { why: await reader.finish(), stage: reader.current().stage, held: await heldElsewhere(PART), days: await daysKept() };
+  const letGo = await holdTheStore();
+  await refuse(false);
+  let over = false;
+  const begun = hears("put"), finishing = reader.finish().finally(() => { over = true; });
+  await begun;
+  seen.waits = { held: await heldElsewhere(PART), over };
+  letGo();
+  seen.saved = { why: await finishing, stage: reader.current().stage, days: await daysKept() };
+
   // One file is gone.
-  const settings = "settings/plugins/market_analyzer.yaml";
-  await harm(async (store, list) => store.save(new Map(), [settings], list));
+  await harm(async (store, list) => store.save(new Map(), [SETTINGS], list));
   const harmed = await stored();
   reader = made(versions[1]);
   const { keeping, stage } = await until(reader, (state) => state.keeping.state === "damaged" && state);
@@ -123,6 +175,18 @@ async function second() {
   await set(reader, 21);
   seen.newer.finished = await reader.finish();
   seen.newer.same = JSON.stringify(await stored()) === JSON.stringify(newer);
+
+  // The data are deleted while LeafPeek runs, which it notices though nothing changes. Nothing is written back.
+  const remove = () => new Promise((done, fail) => Object.assign(indexedDB.deleteDatabase(`leafpeek:${PART}`), { onsuccess: done, onerror: fail }));
+  await remove();
+  reader = made(versions[1]);
+  await ready(reader);
+  await set(reader, 21);
+  await until(reader, ({ keeping }) => keeping.savedAt !== null);
+  await remove();
+  const { why } = (await until(reader, ({ keeping }) => keeping.state === "off" && { keeping })).keeping;
+  await set(reader, 22);
+  seen.deleted = { why, finished: await reader.finish(), databases: (await indexedDB.databases()).length };
   await tell("/told", seen);
 }
 

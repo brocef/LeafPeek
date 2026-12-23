@@ -24,7 +24,7 @@ import reader_page  # noqa: E402
 from browser_reading import chromium  # noqa: E402
 from leafpeek.host import quiet_server  # noqa: E402
 
-LIMIT = 180  # seconds for one visit, in which Python is loaded up to five times
+LIMIT = 180  # seconds for one visit, in which Python is loaded up to seven times
 
 
 def test_settings_a_session_and_a_shop_are_there_after_the_browser_was_killed_and_with_another_version(tmp_path):
@@ -35,7 +35,7 @@ def test_settings_a_session_and_a_shop_are_there_after_the_browser_was_killed_an
     files = {"index.html": b'<!doctype html><script type="module" src="/kept.js"></script>', "kept.js": (HERE / "reader_page/kept.js").read_bytes(),
              "picture.png": png(SENDERS["mac"](scene(WITH_A_PLAYER_SHOP, exp="244,913[75.53%]").repeat(2, 0).repeat(2, 1))),
              **{f"lib/{path.relative_to(BUILT).as_posix()}": path.read_bytes() for path in BUILT.rglob("*.js")},
-             **{f"reader/{one}/{name}": data for one in versions for name, data in reader.items()}}
+             **{f"reader/{one}/{name}": data for one in versions for name, data in {**reader, "refusing-worker.js": (HERE / "reader_page/refusing-worker.js").read_bytes()}.items()}}
     said, only = queue.SimpleQueue(), reader_page.handler(files)
 
     class WithAnswers(only):
@@ -72,6 +72,8 @@ def test_settings_a_session_and_a_shop_are_there_after_the_browser_was_killed_an
     assert not [path for path in kept["paths"] if path.startswith("logs/") or path.endswith("-journal")]
     assert second == {
         "days": 14, "empty": False, "session": True, "finished": [None, "ended", False], "after": 15, "again": None,
+        "refused": {"why": "a made-up full disk", "stage": "ready", "held": True, "days": 15}, "waits": {"held": True, "over": False}, "saved": {"why": None, "stage": "ended", "days": 16},
         "damaged": {"lost": ["settings/plugins/market_analyzer.yaml"], "stage": "loading", "same": True, "days": second["damaged"]["days"], "finished": None},
-        "newer": {"stage": "loading", "state": "off", "finished": None, "same": True}}
-    assert second["damaged"]["days"] not in (14, 15)  # the setting's own value again, since its file was lost
+        "newer": {"stage": "loading", "state": "off", "finished": None, "same": True},
+        "deleted": {"why": "the browser has deleted what was kept, or lost it", "finished": None, "databases": 0}}
+    assert second["damaged"]["days"] not in (14, 15, 16)  # the setting's own value again, since its file was lost
