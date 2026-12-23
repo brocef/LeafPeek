@@ -28,7 +28,10 @@ RUN npm run build && rm -rf .next/cache && mkdir /app && mv .next package.json n
 
 # The reader's files: a folder named by their version, with the files in it, and nothing else (reader/README.md). It is empty so far, and the app
 # then gives out no reader. Whoever fills it builds the files here, or fetches them by their checksum: whoever hosts the app has only what Git holds.
+# The empty folder `none` is taken out again below. Out of a stage with nothing at all in it, Docker's cache gives the files of whatever stood in its place in a
+# build before, such as the made-up reader of a test.
 FROM scratch AS reader
+WORKDIR /none
 
 # Beside each of them a compressed one, for browsers that take it. This takes long, so nothing else stands here: Docker keeps the result.
 FROM node:24.24.0-trixie-slim AS compressed
@@ -36,7 +39,7 @@ WORKDIR /app
 COPY official-web-app/container/compress.mjs container/
 COPY official-web-app/shared/reader-files.ts shared/
 COPY --from=reader / reader/
-RUN node container/compress.mjs reader && chmod -R u=rwX,go=rX reader
+RUN rm -rf reader/none && node container/compress.mjs reader && chmod -R u=rwX,go=rX reader
 
 # Caddy with its rules inside. If compose.app.yaml lent it the file instead, it would go on with the old rules after they changed. Rules
 # that Caddy refuses end the build, while the proxy of before still runs. Looking at them makes keys, which must not stay in the image.
