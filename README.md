@@ -258,12 +258,15 @@ Your own shop shows the percent and the two values too, with the percent in blac
 While the game asks you for a price, the labels go so that they do not cover its window; beside items with a short name and a price below 10,000 they can stay.
 Equipment that can be scrolled has `hover to check` first, for sale or sold, in your own shop too: hold the mouse on the row for a moment and LeafPeek
 keeps the piece's stats and remaining enhancements with its price. Two pieces alike in item and price each need their own hover, and `could not read` means to try again.
+When you visit the shop again within 7 days, a piece you hovered before does not ask again, also when it has sold, unless LeafPeek cannot tell it from another one.
 The panel says when it is not certain which row the mouse is on. Prices are recorded with or without this, and none changes by it yet; `show_checks` turns the marks off.
 Equipment, whose price depends on its stats, and a name that different items share, such as Leaf, get only the recorded price and `market ?`. What is shown beside a row needs `--overlay`.
 
 On its page on `leafpeek run`'s web page, "Shop open now" shows the same for each row of the shop open in the game, your own shop too, and says why a market value is missing.
+Under the name of equipment that can be scrolled stand the stats and slots left that your hover read, or `not checked`.
 Below that it lists every item it has recorded, with its icon, its usual price, the lowest price now and how the price went over
-the last 7 days. Click an item in any of these lists, or search for it, to see its price history, your own last price and who lists it now. Below the list are the newest listings.
+the last 7 days. Click an item in any of these lists, or search for it, to see its price history, your own last price and who lists it now. Equipment that can be scrolled also has the stats of each piece there, and which pieces were seen sold in the last 7 days.
+Below the list are the newest listings.
 
 ### Your own
 

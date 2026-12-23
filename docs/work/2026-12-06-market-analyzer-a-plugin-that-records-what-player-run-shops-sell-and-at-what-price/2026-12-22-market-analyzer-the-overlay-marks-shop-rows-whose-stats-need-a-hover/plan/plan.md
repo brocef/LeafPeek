@@ -78,7 +78,9 @@ It finds the checks that part 1 stored, and the table `slots`, which is built al
    - Tests in `tests/test_market_checks.py`, with the analyzer and a store: criteria 13 to 17. Days 1, 5, 10 and 15, and days 1 and 9, by the test's clock. Titles T, U, T, and the same with the map: the third visit asks. Each condition alone, and beside it the same shop without the
      condition, which asks for nothing. The older LeafPeek's visit of criterion 17 is one whose rows in `checks` and `slots` are deleted.
 5. **The web page.** `MA/page.py`, `MA/store.py`, `MA/prices.py`, `MA/main.py`; tests in `tests/test_market_page.py`.
-   - `Store.listings` gives each listing the checks of its visit, item, price, bundle and `sold` that have no end, each with its slot. Without the table, none.
+   - `Store.checked_listings` gives each listing of an item the checks of its visit, price, bundle and `sold` that have no end, each with its slot, and how many such rows its slots showed. Without the table, none.
+     **Changed in the build:** `Store.listings` stays as it is, since the usual prices ask it for every item and need no checks.
+   - **Added in the build:** `MA/sold.py`, the rule for sold pieces with no database and no drawing. `Store.sold` reads the records for it.
    - `prices.item`: one line for each check of a listing and one for its other rows. "Sold in the last 7 days" (price, stats, seller, where, sold): `Store.sold(name)` puts one seller's checks of one `Name` together over
      all visits, dated by the `started` of the first with `sold` 1, leaves out a sold row hovered again (spec 6), and adds the lines `not checked` from the rises in the number of sold rows (spec 2); only then are those of the last 7 days taken, the newest first.
    - `Page.item`: the column "Stats" and the sold table for an item that needs a hover, and the sentence of spec 2. `shop_section`: the stats as the note under the item's name, by `_page_shop`, which adds each row's check by its slot.

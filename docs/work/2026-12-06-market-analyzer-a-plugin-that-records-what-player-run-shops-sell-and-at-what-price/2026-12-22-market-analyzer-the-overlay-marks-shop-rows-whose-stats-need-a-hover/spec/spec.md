@@ -43,8 +43,8 @@ It stands first beside the row, in the percent's place, which equipment never ha
 - **The details** get a column "Stats" and a table "Sold in the last 7 days". Their sentence (`MA/page.py:292`) becomes `These prices mix clean and scrolled pieces, also pieces that were not checked, and
   no deal is marked.` Which stats are primary, and prices by group, stay with the rule.
 - **A sold piece has one entry,** dated by the first visit that saw it sold: put together over all visits first, then cut at 7 days. Other sold rows are lines `not checked`: going
-  through a shop's visits from the oldest, each rise in the number of sold rows of one item, price and bundle is a sale dated by that visit, a fall in a list read to its end is rows cleared, and each entry
-  takes the place of the newest such sale that is not later than it.
+  through a shop's visits from the oldest, each rise in the number of sold rows of one item, price and bundle is a sale dated by that visit, a fall is rows cleared in a list read to its end, or as far down as any visit before, and each entry
+  takes the place of the newest such sale that is not later than it, nor as early as the last sight of the piece for sale, and has that sale's date.
 - **Alike rows of one shop** are one listing in the records. Each checked piece gets a line of its own, with `slot 8` where the number is certain, the others one line `not checked`, `2 rows`.
 - **The host refuses a page** of more than 1,500 entries or 20,000 letters, overlay and panel included (`leafpeek/host/plugins.py:58`). So a table has at most 10 lines in the item opened last and 5 in the
   others; when the page counts more than 18,000 letters or 1,450 entries, 5 in all, then 3. The longest texts give 19,283, 16,283 and 12,683 letters.

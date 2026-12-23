@@ -2283,7 +2283,7 @@ Work item `2026-12-22-market-analyzer-the-overlay-shows-a-sold-row-s-price-too-i
 
 **Checks of equipment** (asked by the owner and decided 2026-12-22). A shop's row does not show a piece's stats, and its price depends on them. So every row
 of equipment that can be scrolled, sold or not, in every shop, says `hover to check` until its description was read under the mouse. What was read, a *check*,
-is kept with the shop's visit. No price or market value uses it yet.
+is kept with the shop's visit and shown on the web page. No price or market value uses it yet.
 
 - **Which row a hover belongs to** (`hovers.py`) is decided so that a wrong price is never taken, at the cost of some hovers that count for nothing:
   - When the page or a row changes and the description still says the same, it belongs to no row until it is gone (not only unread in a picture) or says something else: after a turned page the game shows the old
@@ -2339,6 +2339,17 @@ is kept with the shop's visit. No price or market value uses it yet.
   (`seen`), whether its number is `certain`, and the time of the check that holds there (`read`), only of one hovered in that visit. Later visits are compared with it. A page that nobody looked at since a
   piece before it was taken out is left out, since its rows have moved up under other numbers. An older LeafPeek leaves the table alone.
 - **In the player's own shop** a sale ends one part of the visit and begins the next, and is seen one picture before that. The finished part's check says for sale, as its listing does, and the next one's says sold.
+- **On the web page** (decided 2026-12-23) "Shop open now" has the stats and slots left under each piece's name, or `not checked`. An item in full, where it needs a hover, has a column "Stats" and a table "Sold in the last 7 days".
+  - Alike rows of one shop are one listing in the records. Each checked piece gets a line of its own, with its slot where the number is certain, and the others share one line that says how many they are.
+  - **A sold piece is one line, however many visits saw it** (`sold.py`, `Store.sold`; market prices are to use the same rule). A check is one piece in all visits of its seller. A row that was sold when it was hovered is a piece seen
+    before where an earlier visit has a sold one with the same stats.
+  - **Pieces nobody hovered** are counted: each rise in how many sold rows of one price a shop shows is a sale. Fewer means that rows were cleared only when the visit read the whole list, or as far down as any
+    visit before it, since rows only move up. Otherwise a page not looked at would make the same row a second sale when it is seen again.
+  - **A checked piece takes the place of one such sale:** the newest that is not later than the first visit with its check as sold, and later than the last with it for sale. It has that sale's time, so a piece that was seen sold
+    ten days ago and hovered today is not shown as sold today.
+  - **How many lines:** a table has at most 10 in the item opened last and 5 in the others. When the page holds more than 18,000 letters or 1,450 entries, 5 in all, then 3, since the host refuses a drawing of more than 20,000 or 1,500 whole.
+  - **Known limits:** an open visit is written every 10 seconds, so an item in full says what "Shop open now" says up to 10 seconds later. A shop that has sold every piece of an item still stands under "Listed now" with the
+    newest visit that had one for sale.
 - **Colours:** `canopy` on the look's `unknown`, on its `warning` for `could not read`, and a sold row's own colours on a sold row. The mark is the first label
   of its row and goes under an open description. The row under the mouse keeps its labels, since the box begins below the mouse (asked by the owner, 2026-12-22):
   the line naming an item's maker, which would begin the box higher and is not read, is left out of the box where the row that has the item's name shows
