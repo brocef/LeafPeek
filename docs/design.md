@@ -921,8 +921,9 @@ before, and of the inventory's slots 69 to 100%. Whole panels are not (measured 
 - **The engine owns the memory** and hands it to `analyse(..., kept=...)`. Without one nothing is kept, and two engines share nothing.
 - **It takes at most 10 MB for one engine** (`MOST_BYTES`), keys and answers of all steps together, counted in bytes. Past that, the answers asked for longest ago leave.
 
-Marked are a slot of the inventory, a row of the NPC shop, a row of the player shop, and the search for the pointer's hand, in a window and in each of its blocks. The seller of a player shop is not, because refused names
-are counted at every picture. The minimap's title is not, because keeping it gained nothing (measured on 2026-12-19 and again on 2026-12-22). A reader whose letters take long may still keep the last
+Marked are a slot of the inventory, a row of the NPC shop, a row of the player shop, the search for the pointer's hand, in a window and in each of its blocks, and the letters of the minimap's
+title: skipping those was not worth it on the desktop (0.8 to 1.4 ms, measured on 2026-12-19), but a full title takes 10 ms in a browser. The seller of a player shop is not, because refused names
+are counted at every picture. A reader whose letters take long may still keep the last
 texts by their exact ink, as the NPC shop and the descriptions do (work item 2026-12-06-read-the-minimap-title-only-when-it-changes).
 
 ### 6.5 Built-in panels and readers

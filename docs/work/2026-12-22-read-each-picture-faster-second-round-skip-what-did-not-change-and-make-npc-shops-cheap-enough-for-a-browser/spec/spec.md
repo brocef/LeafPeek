@@ -70,8 +70,8 @@ kept with *all the bytes* it was given, and it is asked again only for other byt
 | What a reader takes from other areas | The hand found in another window (own capture) and where the blocks begin are given to the step, so they are in the key. |
 | Learning, samples | They run after the readers, on the whole picture, without the memory. |
 
-**Marked steps:** a slot of the inventory; a row of the NPC shop; a row of the player shop; the search for the hand, in one window and in each of its blocks. **Not marked:** the minimap's title (tried: keeping it
-gained nothing in the browser), the status bar and gain messages (cheap), descriptions (their see-through ground changes; their texts are kept already), titles, tabs and mesos (cheap), the seller.
+**Marked steps:** a slot of the inventory; a row of the NPC shop; a row of the player shop; the search for the hand, in one window and in each of its blocks; the minimap title's letters. **Not marked:** the status bar and
+gain messages (cheap), descriptions (their see-through ground changes; their texts are kept already), titles, tabs and mesos (cheap), the seller.
 
 ### Less work when something did change
 
