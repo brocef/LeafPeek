@@ -6,8 +6,10 @@
 docs/browser-reader.md says what is in them and how to give them out. What is downloaded, and every package in it with its licence, stands in
 reader-packages.json beside this file. This needs nothing but Python's standard library and never imports `leafpeek`, so a plain Python can run it.
 
-The same source gives the same bytes on every computer, and so the same version: nothing here is compressed, since each compression library gives
-other bytes; and line ends, the order of files, and the times and modes in a zip are fixed."""
+The same source gives the same bytes on every computer, and so the same version. What is downloaded is given out byte for byte as it was published.
+leafpeek.zip is not compressed, since each compression library gives other bytes; its line ends, the order of its files, their times and modes are fixed.
+
+What is made here is public. So of LeafPeek only files that Git tracks are packed."""
 
 from __future__ import annotations
 
@@ -19,25 +21,31 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tarfile
+import tempfile
+import time
 import urllib.request
 import zipfile
 from collections.abc import Callable, Iterable, Mapping
-from fnmatch import fnmatchcase
-from pathlib import Path
+from contextlib import suppress
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 TREE = Path(__file__).resolve().parents[1]
 LIST = Path(__file__).with_name("reader-packages.json")
-PYODIDE = ("pyodide.asm.mjs", "pyodide.asm.wasm", "pyodide.mjs", "python_stdlib.zip")  # given out as they are
 LOCK = "pyodide-lock.json"  # Pyodide's own list of packages, by which it finds and checks them
+PYODIDE = (LOCK, "pyodide.asm.mjs", "pyodide.asm.wasm", "pyodide.mjs", "python_stdlib.zip")
 TEXT = {".css", ".json", ".py", ".svg", ".yaml"}
-# Of leafpeek/: what takes pictures or draws on the screen, the commands, the web pages, links that nothing in a browser needs, development aids.
-LEFT_OUT = ("platform/mac/", "platform/win/", "tools/", "cli.py", "__main__.py", "host/web/", "tables/meowdb.json", "devtools/")
+# Of leafpeek/: the commands, the web pages, links that nothing in a browser needs.
+LEFT_OUT = ("tools/", "cli.py", "__main__.py", "host/web/", "tables/meowdb.json")  # and devtools/, but for --development
+# Of leafpeek/platform/ these alone. The rest takes pictures of the screen or draws on it, also in a file that is new there.
+OF_PLATFORM = ("__init__.py", "base.py", "posix.py")
 VERSION = r"[0-9A-Za-z][0-9A-Za-z._-]*-[0-9a-f]{12}"
 FILE = re.compile(r"[0-9A-Za-z][0-9A-Za-z._-]*")
 LIMIT = 300  # seconds for a server to go on answering
+DAY = 86400  # seconds; no run takes as long
 
 
 class Stop(Exception):
@@ -106,48 +114,56 @@ def _zipped(files: Mapping[str, bytes]) -> bytes:
     return out.getvalue()
 
 
-def _unzipped(data: bytes) -> dict[str, bytes]:
-    with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        return {entry.filename: archive.read(entry) for entry in archive.infolist() if not entry.is_dir()}
+def tracked(tree: Path, handed: Path | None = None) -> list[str]:
+    """The files of leafpeek/ and tasks/ that Git tracks, by their path in the tree. Whatever else lies there may be private. `handed` is a file with
+    this list, for a place without Git."""
+    try:
+        said = handed.read_bytes() if handed else subprocess.run(["git", "ls-files", "-z", "leafpeek", "tasks"], cwd=tree, stdout=subprocess.PIPE, check=True).stdout
+        names = said.decode("utf-8").split("\0")
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        names, why = [], f" ({error})"
+    else:
+        why = ""
+    if "leafpeek/__init__.py" not in names:
+        raise Stop(f"{handed or f'Git in {tree}'} does not say which files of LeafPeek Git tracks{why}. Only those are packed. "
+                   "Where there is no Git, hand in its list: git ls-files -z leafpeek tasks > FILE in the clone, and then --tracked FILE here.")
+    return [name for name in names if name]
 
 
-def _source_files(folder: Path, inside: str) -> dict[str, bytes]:
-    """The source files under a folder of the tree, by their name in the zip, with the line ends that Git holds. Git on Windows may have written others."""
+def _goes_in(name: str, development: bool) -> bool:
+    if PurePosixPath(name).suffix not in TEXT | {".png"} or name.endswith(".untracked.png") or "/." in name:
+        return False  # a picture with that ending may show players' names (design section 14.5)
+    folder, _, inside = name.partition("/")
+    if folder == "tasks" or inside.startswith("devtools/"):  # the Development plugin looks for its tasks beside leafpeek/
+        return development and (folder == "leafpeek" or name.endswith(".yaml"))
+    if inside.startswith("platform/"):
+        return inside.removeprefix("platform/") in OF_PLATFORM
+    return folder == "leafpeek" and not inside.startswith(LEFT_OUT)
+
+
+def leafpeek_files(tree: Path, names: Iterable[str], development: bool = False) -> dict[str, bytes]:
+    """What of these files goes into leafpeek.zip, as it stands in the working folder, with the line ends that Git holds. Git on Windows may have written others."""
     found = {}
-    for path in folder.rglob("*"):
-        name = f"{inside}/{path.relative_to(folder).as_posix()}"
-        if path.suffix not in TEXT | {".png"} or name.endswith(".untracked.png") or "/." in name or "__pycache__" in name or not path.is_file():
-            continue  # a picture with that ending may show players' names (design section 14.5)
-        data = path.read_bytes()
-        found[name] = data.replace(b"\r\n", b"\n") if path.suffix in TEXT else data
+    for name in names:
+        if not _goes_in(name, development):
+            continue
+        try:
+            data = (tree / name).read_bytes()
+        except FileNotFoundError:
+            raise Stop(f"Git tracks {name}, but it is not in {tree}. Whoever deleted or renamed it tells Git so with git add.") from None
+        found[name] = data.replace(b"\r\n", b"\n") if PurePosixPath(name).suffix in TEXT else data
     return found
 
 
-def leafpeek_files(tree: Path, development: bool = False) -> dict[str, bytes]:
-    """What of LeafPeek goes into leafpeek.zip, by its name there."""
-    out = tuple(f"leafpeek/{name}" for name in LEFT_OUT if not (development and name == "devtools/"))
-    found = {name: data for name, data in _source_files(tree / "leafpeek", "leafpeek").items() if not name.startswith(out)}
-    if development:  # where the Development plugin looks for its tasks: beside leafpeek/
-        found |= {name: data for name, data in _source_files(tree / "tasks", "tasks").items() if name.endswith(".yaml")}
-    return found
-
-
-def _packages(lock: Mapping[str, Any], wheels: Iterable[tuple[Mapping[str, Any], bytes]]) -> dict[str, bytes]:
-    """The published packages, packed again without compression, and Pyodide's own list cut down to them."""
-    files, kept = {}, {}
-    for download, data in wheels:
-        name, file = download["name"], _file_name(download)
-        entry = lock["packages"].get(name, {})
-        if (entry.get("file_name"), entry.get("sha256")) != (file, download["sha256"]):
+def _check_packages(lock: Mapping[str, Any], packages: Iterable[Mapping[str, Any]]) -> None:
+    """Pyodide loads packages by its own list. That must name the same files as ours, and need nothing that is not given out."""
+    names = {download["name"] for download in packages}
+    for download in packages:
+        name, entry = download["name"], lock["packages"].get(download["name"], {})
+        if (entry.get("file_name"), entry.get("sha256")) != (_file_name(download), download["sha256"]):
             raise Stop(f"Pyodide's own list has another file or checksum for {name} than {LIST.name}. They must be of one version of Pyodide.")
-        left_out = download.get("left-out", "")
-        files[file] = _zipped({inside: content for inside, content in _unzipped(data).items() if not fnmatchcase(inside, left_out)})
-        kept[name] = entry | {"sha256": _sha256(files[file])}
-    for name, entry in kept.items():
-        if lost := [other for other in entry["depends"] if other not in kept]:
+        if lost := [other for other in entry["depends"] if other not in names]:
             raise Stop(f"{name} needs {', '.join(lost)}, which {LIST.name} does not name.")
-    files[LOCK] = _json(dict(lock) | {"packages": kept})
-    return files
 
 
 def _json(what: Any) -> bytes:
@@ -175,16 +191,17 @@ def _check_named(files: Mapping[str, bytes], packages: Iterable[Mapping[str, Any
                     raise Stop(f"{file} holds the package {name} {version}, which {LIST.name} does not name with its licence.")
 
 
-def make(tree: Path, listed: Mapping[str, Any], downloads: Path, development: bool = False) -> tuple[str, dict[str, bytes]]:
-    """The version, and every file of it by name. Nothing is written, and nothing is fetched."""
+def make(tree: Path, names: Iterable[str], listed: Mapping[str, Any], downloads: Path, development: bool = False) -> tuple[str, dict[str, bytes]]:
+    """The version, and every file of it by name. `names` are the files that `tracked` gives. Nothing is written, and nothing is fetched."""
     if lost := missing(listed["downloads"], downloads):
         raise Stop(f"{', '.join(_file_name(download) for download in lost)} cannot be found in {downloads}.")
-    (pyodide, archive), *wheels = [(download, _kept(download, downloads)) for download in listed["downloads"]]
+    archive, *wheels = [_kept(download, downloads) for download in listed["downloads"]]
+    packages = listed["downloads"][1:]
     with tarfile.open(fileobj=io.BytesIO(archive)) as content:
         files = {name: content.extractfile(f"package/{name}").read() for name in PYODIDE}
-        lock = json.loads(content.extractfile(f"package/{LOCK}").read())
-    files |= _packages(lock, wheels)
-    files["leafpeek.zip"] = _zipped(leafpeek_files(tree, development))
+    _check_packages(json.loads(files[LOCK]), packages)
+    files |= {_file_name(download): data for download, data in zip(packages, wheels, strict=True)}
+    files["leafpeek.zip"] = _zipped(leafpeek_files(tree, names, development))
     _check_named(files, listed["packages"])
     files["packages.json"] = _json(listed["packages"])
     return version_of(tree, files), files
@@ -202,21 +219,28 @@ def version_of(tree: Path, files: Mapping[str, bytes]) -> str:
 
 
 def put(files: Mapping[str, bytes], version: str, folder: Path) -> Path:
-    """Makes the folder of this version whole in one step, and then removes the versions that were made here before. Anything else there stays."""
-    target, new = folder / version, folder / f".{version}.new"
+    """Makes the folder of this version whole in one step, and then removes the versions that were made here before. Anything else there stays.
+    Several runs may do this at once: each works in a folder of its own."""
+    target = folder / version
     folder.mkdir(parents=True, exist_ok=True)
     if not _is_there(target, files):
-        shutil.rmtree(new, ignore_errors=True)
-        new.mkdir()
-        for name, data in files.items():
-            (new / name).write_bytes(data)
-        if target.exists():
-            shutil.rmtree(target)
-        new.rename(target)
+        with tempfile.TemporaryDirectory(prefix=f".{version}.", suffix=".new", dir=folder) as own:
+            new = Path(own) / "new"
+            new.mkdir()
+            for name, data in files.items():
+                (new / name).write_bytes(data)
+            with suppress(FileNotFoundError):
+                target.rename(Path(own) / "damaged")
+            try:
+                new.rename(target)
+            except OSError:  # another run was quicker
+                if not _is_there(target, files):
+                    raise
     for other in folder.iterdir():
-        made_here = re.fullmatch(VERSION, other.name) and (other / "packages.json").is_file() or re.fullmatch(rf"\.{VERSION}\.new", other.name)
-        if made_here and other != target:
-            shutil.rmtree(other)
+        made_here = re.fullmatch(VERSION, other.name) and (other / "packages.json").is_file()
+        with suppress(FileNotFoundError):  # another run removed it
+            if made_here and other != target or re.fullmatch(rf"\.{VERSION}\..+\.new", other.name) and time.time() - other.stat().st_mtime > DAY:  # its run was ended
+                shutil.rmtree(other)
     return target
 
 
@@ -228,6 +252,7 @@ def main(arguments: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     p.add_argument("--to", type=Path, default=TREE / "build" / "reader", metavar="FOLDER", help="where the version's folder is put (default: build/reader)")
     p.add_argument("--downloads", type=Path, default=downloads_folder(), metavar="FOLDER", help="where the downloads are kept (default: %(default)s)")
+    p.add_argument("--tracked", type=Path, metavar="FILE", help="where there is no Git: a file that holds what `git ls-files -z leafpeek tasks` gives")
     p.add_argument("--development", action="store_true", help="for LeafPeek's developers: the Development plugin and its tasks too")
     p.add_argument("--download-only", action="store_true", help="fetch what is missing, and make nothing")
     args = p.parse_args(arguments)
@@ -237,12 +262,12 @@ def main(arguments: list[str] | None = None) -> int:
         if args.download_only:
             print(f"The downloads are in {args.downloads}.")
             return 0
-        version, files = make(TREE, listed, args.downloads, args.development)
+        version, files = make(TREE, tracked(TREE, args.tracked), listed, args.downloads, args.development)
         target = put(files, version, args.to)
     except Stop as error:
         print(error, file=sys.stderr)
         return 1
-    print(f"{target}: {len(files)} files, {sum(map(len, files.values())) / 1e6:.0f} MB. Give them out compressed: docs/browser-reader.md.")
+    print(f"{target}: {len(files)} files, {sum(map(len, files.values())) / 1e6:.0f} MB. How to give them out: docs/browser-reader.md.")
     return 0
 
 

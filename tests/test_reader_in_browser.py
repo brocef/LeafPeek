@@ -1,10 +1,11 @@
 """LeafPeek's reader reads the same in a browser as on the desktop, with the files that a web page gets (tools/build_reader.py).
 
 This needs the build step's downloads and a Chromium on this computer, and fetches neither: where one is missing the comparison is skipped, and
-the reason says what to do."""
+the reason says what to do. Where LEAFPEEK_READER_DOWNLOADS says that the downloads are there, and they are not, it fails."""
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -44,8 +45,9 @@ def png(pixels):
 def files_or_skip():
     listed, folder = build_reader.the_list(), build_reader.downloads_folder()
     if build_reader.missing(listed["downloads"], folder):
-        pytest.skip(f"the reader's downloads are not in {folder}. To fetch them once (20 MB): python tools/build_reader.py --download-only")
-    return build_reader.make(TREE, listed, folder)
+        tell = pytest.fail if os.environ.get("LEAFPEEK_READER_DOWNLOADS") else pytest.skip
+        tell(f"the reader's downloads are not in {folder}. To fetch them once (20 MB): python tools/build_reader.py --download-only")
+    return build_reader.make(TREE, build_reader.tracked(TREE), listed, folder)
 
 
 def chromium_or_skip():
@@ -70,8 +72,12 @@ def test_the_browser_reads_what_the_desktop_reads(tmp_path):
                 wrong += [f"{name}, {way}: {what} is {ours.get(what)} on the desktop and {theirs.get(what)} in the browser" for what in reading.differences(ours, theirs)]
                 seen |= {what.removeprefix("value ") for what, text in ours.items() if what.startswith("value ") and text != "None"}
                 events += ours["events"]
-            if computer == "mac":  # whose letters the made pictures hold
-                assert set(PANELS.values()) <= seen and "exp_progress" in events, f"{way}: something was not read at all, so nothing was compared of it"
+            wanted = {"exp", "hp", "level", "mp", *PANELS.values()}
+            if computer == "windows":  # the made pictures hold a Mac's letters, by which these two are not found there
+                wanted -= {"descriptions", "map"}
+            else:
+                assert "exp_progress" in events, f"{way}: no progress was told"
+            assert wanted <= seen, f"{way}: {', '.join(sorted(wanted - seen))} not read at all, so nothing was compared of it"
     assert not wrong, "\n".join(wrong)
 
 
@@ -85,9 +91,17 @@ def test_one_other_value_is_found_and_named():
 
 
 def test_without_the_downloads_the_reason_names_the_command(monkeypatch, tmp_path):
-    monkeypatch.setenv("LEAFPEEK_READER_DOWNLOADS", str(tmp_path))
+    monkeypatch.delenv("LEAFPEEK_READER_DOWNLOADS", raising=False)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
     with pytest.raises(pytest.skip.Exception, match="python tools/build_reader.py --download-only"):
         files_or_skip()
+
+
+def test_a_named_folder_without_the_downloads_is_an_error(monkeypatch, tmp_path):
+    monkeypatch.setenv("LEAFPEEK_READER_DOWNLOADS", str(tmp_path))
+    with pytest.raises((pytest.fail.Exception, pytest.skip.Exception), match="python tools/build_reader.py --download-only") as said:
+        files_or_skip()
+    assert said.type is pytest.fail.Exception  # a skip that is not caught would only skip this test
 
 
 def test_without_a_chromium_the_reason_names_the_variable(monkeypatch):
@@ -136,12 +150,52 @@ def test_a_browser_that_says_nothing_fails_after_the_limit(tmp_path, monkeypatch
     assert started[0].poll() is not None
 
 
-def test_the_kept_pictures_are_compared_and_only_counts_are_told(tmp_path, monkeypatch):
+@pytest.fixture
+def tool(monkeypatch):
+    monkeypatch.syspath_prepend(str(TREE / "tools"))
+    import compare_reader
+
+    return compare_reader
+
+
+@pytest.mark.parametrize(("kept", "changed", "code", "told"), [
+    (True, {}, 0, ""),
+    (True, {"value exp": "Secretname"}, 1, "recorded: 2 differences"),
+    (False, {}, 1, "recorded: nothing was compared, from 0 pictures"),
+])
+def test_the_command_ends_well_only_when_all_sets_were_read_the_same(tool, monkeypatch, tmp_path, capsys, kept, changed, code, told):
+    class Alike:
+        """In place of the browser: reads as the desktop does, but for what is changed."""
+        versions = {}
+
+        def __init__(self, *_):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def read(self, data, browser, computer, new):
+            if new:
+                self.reader = reading.Reader(browser, computer)
+            return self.reader.read(data) | changed
+
+    path = tmp_path / "one.png"
+    path.write_bytes(png(SCENES["a player shop"]))
+    monkeypatch.setattr(tool.build_reader, "make", lambda *_: ("1-0", {}))
+    monkeypatch.setattr(chromium, "program", lambda: Path("a browser"))
+    monkeypatch.setattr(chromium, "Browser", Alike)
+    monkeypatch.setattr(tool, "kept_pictures", lambda folder: [tool.Set("recorded", False, [(path, "mac")] * 2 if kept else [])])
+    assert tool.main([]) == code
+    out = capsys.readouterr()
+    assert told in out.err and "Secretname" not in out.out + out.err
+
+
+def test_the_kept_pictures_are_compared_and_only_counts_are_told(tool, tmp_path):
     """A made-up data folder: a share from a Mac, one from Windows, a folder that no browser made, and two recordings. One value, one area and the events
     are changed on the browser's side."""
-    monkeypatch.syspath_prepend(str(TREE / "tools"))
-    import compare_reader as tool
-
     picture = png(SCENES["a player shop"])
     for folder, says in (("browser-check/one", {"about.json": '{"browser": "Google Chrome 158 on MacIntel"}'}), ("browser-check/two", {"pictures.jsonl": '{"about": {"browser": "Edge 159 on Win32"}}\n{}\n'}),
                          ("browser-check/own", {}), ("recordings/Secretname", {"recording.jsonl": '{"type": "header", "platform": "windows"}\n'}), ("recordings/other", {"recording.jsonl": "{}"})):

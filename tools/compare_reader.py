@@ -3,7 +3,8 @@ Pyodide, NumPy or OpenCV (docs/browser-reader.md, "Taking a new version"); the m
 
     nice python tools/compare_reader.py
 
-The pictures show other players' names. So this prints counts, and nothing that was read, no name of a file and no picture. It only reads the data folder."""
+The pictures show other players' names. So this prints counts, and nothing that was read, no name of a file and no picture. It only reads the data folder.
+It ends with an error when anything differs, and when one of the sets has no pictures or nothing was read from them."""
 
 from __future__ import annotations
 
@@ -91,10 +92,22 @@ def lines(name: str, counts: Counter[str]) -> Iterable[str]:
         yield f"  different, {kind}: {sum(differ.values())}{f' ({which})' if which else ''}"
 
 
+def wrong(results: Iterable[tuple[str, Counter[str]]]) -> list[str]:
+    """Why these sets do not show that both read the same."""
+    found = []
+    for name, counts in results:
+        if not counts["values read"]:
+            found.append(f"{name}: nothing was compared, from {counts['pictures']} pictures")
+        if differ := sum(count for what, count in counts.items() if what.startswith("different ")):
+            found.append(f"{name}: {differ} differences")
+    return found
+
+
 def main(arguments: list[str] | None = None) -> int:
     argparse.ArgumentParser(description=__doc__.split("\n", 1)[0]).parse_args(arguments)
+    results = []
     try:
-        version, files = build_reader.make(build_reader.TREE, build_reader.the_list(), build_reader.downloads_folder())
+        version, files = build_reader.make(build_reader.TREE, build_reader.tracked(build_reader.TREE), build_reader.the_list(), build_reader.downloads_folder())
         if (program := chromium.program()) is None:
             raise chromium.Failed("There is no Chromium, Chrome or Edge on this computer. LEAFPEEK_CHROMIUM can name one.")
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile, chromium.Browser(program, version, files, Path(profile) / "profile") as browser:
@@ -102,8 +115,12 @@ def main(arguments: list[str] | None = None) -> int:
             for kept in kept_pictures(data.leafpeek_folder()):
                 counts = compare(kept, browser.read, lambda n, of=len(kept.pictures): n % 100 or print(f"  {n} of {of}", file=sys.stderr, flush=True))
                 print("\n".join(lines(kept.name, counts)), flush=True)
+                results.append((kept.name, counts))
     except (build_reader.Stop, chromium.Failed) as error:
         print(f"{error}\nTo fetch the downloads: python tools/build_reader.py --download-only" if isinstance(error, build_reader.Stop) else error, file=sys.stderr)
+        return 1
+    if reasons := wrong(results):
+        print("\n".join(["Browser and desktop are not shown to read the same:", *reasons]), file=sys.stderr)
         return 1
     return 0
 
