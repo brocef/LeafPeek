@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -60,7 +60,7 @@ describe("the migration step", () => {
   it("leaves no table of ours that holds a player or a session, also where the first version had some", async () => {
     await using database = await emptyDatabase();
     const folder = folderWith();
-    rmSync(join(folder, "0002-supabase.sql"));
+    for (const name of readdirSync(folder)) if (name > "0002") rmSync(join(folder, name));
     await migrate(database.address, folder);
     await database.ask("insert into accounts (name, email) values ('A', '1@discord.invalid')");
     await migrate(database.address);

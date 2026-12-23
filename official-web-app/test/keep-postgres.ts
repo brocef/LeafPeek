@@ -1,12 +1,17 @@
 // Runs a Postgres for a test and throws it away when its standard input ends. That happens when the test closes it, and also
 // when the test's process is killed, so an interrupted run leaves no container behind. postgres.ts
-// calls it, and waits for the lines this writes.
+// calls it, and waits for the lines this writes. With the argument "supabase" it is Supabase's own Postgres.
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type AddressInfo } from "node:net";
 
-const IMAGE = "postgres:18.7"; // as in the Dockerfile
+/** What Docker is given: settings of the container, the image, and the command where it is not the image's own. */
+const KINDS = {
+  plain: { settings: ["-e", "POSTGRES_USER=leafpeek", "-e", "POSTGRES_HOST_AUTH_METHOD=trust"], image: ["postgres:18.7"] }, // as in the Dockerfile
+  supabase: { settings: ["-e", "POSTGRES_PASSWORD=only-for-development"], image: ["public.ecr.aws/supabase/postgres:17.6.1.167", "postgres", "-D", "/etc/postgresql"] },
+};
+const { settings, image } = KINDS[process.argv[2] === "supabase" ? "supabase" : "plain"];
 // The spec's section 7: Postgres's own log holds no rows and no statements. The last one only makes the tests quicker.
 const SETTINGS = ["log_error_verbosity=terse", "log_min_error_statement=panic", "fsync=off"].flatMap((setting) => ["-c", setting]);
 
@@ -35,7 +40,6 @@ process.stdout.write(`port ${port}\n`);
 const name = `leafpeek-test-${randomBytes(6).toString("hex")}`;
 process.stdout.write(`container ${name}\n`);
 // Made first and then started, so that there is always a container to remove.
-execFileSync("docker", ["create", "--name", name, "-e", "POSTGRES_USER=leafpeek", "-e", "POSTGRES_HOST_AUTH_METHOD=trust",
-  "-p", `127.0.0.1:${port}:5432`, IMAGE, ...SETTINGS], { stdio: ["ignore", "ignore", "inherit"] });
+execFileSync("docker", ["create", "--name", name, ...settings, "-p", `127.0.0.1:${port}:5432`, ...image, ...SETTINGS], { stdio: ["ignore", "ignore", "inherit"] });
 const remove = () => execFileSync("docker", ["rm", "--force", "--volumes", name], { stdio: "ignore" });
 await keep(spawn("docker", ["start", "--attach", name], { stdio: ["ignore", "inherit", "inherit"] }), remove);
