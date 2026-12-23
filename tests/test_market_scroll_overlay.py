@@ -12,7 +12,7 @@ import pytest
 from leafpeek.host.plugins import areas_for_plugins, plain
 from leafpeek.plugin import Area, Row, State, Text, Value
 from leafpeek.plugins.market_analyzer import prices
-from leafpeek.plugins.market_analyzer.main import BAD_FULL, BLACK, LETTER, LINE, LINE_GREY, Analyzer
+from leafpeek.plugins.market_analyzer.main import BAD_FULL, BLACK, LETTER, LINE, LINE_GREY, Analyzer, _boxes
 from leafpeek.plugins.market_analyzer.store import Store
 from test_market_analyzer import AGAIN, Messages, listed, row, shop
 
@@ -98,7 +98,7 @@ def test_the_verdict_shows_to_the_right_of_the_description_on_the_second_picture
     lines = verdict_lines(second, place)
     assert [t.text for t in lines] == ["Cost to make: 2.16M (clean 12k)", "Asking 4.00M: 85% more than making", "one: a bad deal"]
     assert [t.colour for t in lines] == [BLACK, BAD_FULL, BAD_FULL]
-    assert lines[0].y == place.y and all(t.x == place.x + 226 and len(t.text) * LETTER * t.size <= 224 for t in lines)
+    assert lines[0].y == place.y and all(t.x == place.x + 232 and len(t.text) * LETTER * t.size <= 224 for t in lines)
     hovered = (105, TOP + PITCH, 199, 36)
     assert not any(t.y < hovered[1] + hovered[3] and t.y + LINE * t.size > hovered[1] for t in lines)  # nothing over the hovered row
     assert any(line.startswith("Blue Avenger (+6), DEX +3, LUK +10: costs 2.16M to make from a clean one of standard stats (clean 12k); "
@@ -191,8 +191,8 @@ def test_a_duplicate_name_in_the_next_row_refuses_only_near_the_boundary():
 def test_the_verdict_shows_below_the_description_where_the_right_has_no_room():
     """The picture ends there, or the worn item's box stands there."""
     longest = len("Asking 4.00M: 85% more than making")
-    for room, left in ((longest * LETTER * 10 - 1, 0), (longest * LETTER * 10 + 1, 226)):
-        place = replace(box_area(1, 30), width=226 + room)
+    for room, left in ((longest * LETTER * 10 - 1, 0), (longest * LETTER * 10 + 1, 232)):
+        place = replace(box_area(1, 30), width=232 + room)
         lines = verdict_lines(Hover().twice(avenger_rows(), described(), place)[1], place)
         assert [t.text for t in lines][0] == "Cost to make: 2.16M (clean 12k)" and all(t.x == place.x + left for t in lines)
         assert lines[0].y == place.y + (0 if left else 252)
@@ -204,6 +204,14 @@ def test_the_verdict_shows_below_the_description_where_the_right_has_no_room():
         hover.now += 0.2
     lines = [t for t in texts(drawn) if t.y >= place.y]
     assert lines and all(t.x == place.x and t.y >= place.y + 252 for t in lines)
+
+
+def test_the_lines_do_not_touch_the_description_s_box():
+    place, hover = box_area(1, 30), Hover()
+    _, drawn = hover.twice(avenger_rows(), described(), place)
+    state = State(hover.now, {"descriptions": Value([described()], hover.now, True)}, {"descriptions": place})
+    (_, _, right, _), = _boxes(state, SHOP_AREA, [])
+    assert all(t.x >= right + 2 for t in verdict_lines(drawn, place))
 
 
 def test_the_lines_are_dropped_when_there_is_no_room_at_the_right_nor_below():

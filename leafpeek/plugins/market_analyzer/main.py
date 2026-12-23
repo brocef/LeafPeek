@@ -533,7 +533,7 @@ class Analyzer:
             yield Row(self._verdict_words)
         size = 10 * box_area.scale * state.text_size
         lines = verdict.lines(judged, max(1, math.floor(BOX_WIDTH / (LETTER * 10 * state.text_size))))
-        left = box_area.x + (place[0] + place[2] + BELOW) * box_area.scale
+        left = box_area.x + (place[0] + descriptions.NARROWEST + BELOW) * box_area.scale
         top = box_area.y + place[1] * box_area.scale
         if len(found.value) > 1 or left + max(map(len, lines), default=0) * LETTER * size > box_area.x + box_area.width:
             left = box_area.x + place[0] * box_area.scale  # the worn item's box stands there, or the picture may end: below the box
