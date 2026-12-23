@@ -35,9 +35,10 @@ LEARNED |= {"q"}  # 2026-12-22: "Pet Equip Jump Scroll: Lesser", "Square Hammer"
 LEARNED |= {"Z"}  # 2026-12-22: "Zard (+5)" and "Zeco"
 LEARNED |= {"Y"}  # 2026-12-22: "Yo Yo" and "Yellow Duke"
 LEARNED |= {"Q"}  # 2026-12-22: "Blue Qi Pao" and "Race Queen Boots"
+LEARNED |= {"0"}  # 2026-12-22: "Dark Avenger (+10)" and "Blue Calaf (+10)"
 SAME_AS_THE_MAC = set("EHIU")  # learned, and the same as the Mac's, so the overlay does not repeat them
-# every committed name but these reads; their letters are not all learned yet
-UNREAD = {"Dark Avenger (+10)"}  # no second name shows a 0 yet
+# every committed name but these reads; put a name here whose letters are not all learned yet
+UNREAD: set[str] = set()
 READ = set(NAMES.values()) - UNREAD
 SHARED_SHA256 = "9be9a8ab81f37d375624cd33adfe850becf99eaa0006cea991787a011a447199"  # bold14.json before this item
 
