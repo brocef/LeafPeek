@@ -26,4 +26,4 @@ Steps 4 to 6 of the plan, the reader's files, are still not begun. Branch and wo
 ## Good to know
 
 - **The sentence says "may still be signed in",** not "are": when the button is pressed twice, the first press has signed the other devices out, and the second finds no session.
-- **`test/build/version.test.ts` of round 1 is not in Git:** the root's `.gitignore` ignores every folder named `build/`. In a fresh clone `npm run test:full` has no such test. Not changed here.
+- **`test/two-builds/version.test.ts`** stood in `test/build/`, which the root's `.gitignore` leaves out, so round 1 had it only on the disk. It has its new folder and is in Git now.

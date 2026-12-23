@@ -1,4 +1,4 @@
-// The app's version, out of made-up folders of a build. test/build/version.test.ts compares two real builds.
+// The app's version, out of made-up folders of a build. test/two-builds/version.test.ts compares two real builds.
 import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

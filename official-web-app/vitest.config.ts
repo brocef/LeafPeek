@@ -11,7 +11,7 @@ export default defineConfig({
   test: {
     projects: [
       { test: { name: "plain", include: ["test/plain/**/*.test.ts"] } },
-      { test: { name: "build", include: ["test/build/**/*.test.ts"], testTimeout: 120_000 } },
+      { test: { name: "build", include: ["test/two-builds/**/*.test.ts"], testTimeout: 120_000 } },
       { test: { name: "database", include: ["test/database/**/*.test.ts"], ...withPostgres } },
       { test: { name: "browser", include: ["test/browser/**/*.test.ts"], ...withPostgres } },
       { test: { name: "container", include: ["test/container/**/*.test.ts"], testTimeout: 600_000, hookTimeout: 900_000 } },

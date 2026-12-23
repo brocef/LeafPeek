@@ -38,7 +38,7 @@ For the spec beside it. Paths are in `official-web-app/` unless they begin with 
 - **Tests,** seen failing: `test/plain/messages.test.ts` (criterion 8), `version.test.ts` (criterion 13, with made-up folders), `stay-connected.test.ts` (another account by either way, a new version and the old
   one again, 24 hours by the test's clock); `test/database/session-program.test.ts` (the welcome comes first and holds no id), `sign-out.test.ts` (another's mark and none, both routes; criterion 6);
   `test/browser/accounts.test.ts` (criterion 4; for (c) the old session is looked at only after the second sign-in), `versions.test.ts` (criterion 7).
-- **Two builds, one version:** `test/build/version.test.ts`, which `test:full` runs alone after its build. It builds again in place, which took 2 to 5 seconds, and compares.
+- **Two builds, one version:** `test/two-builds/version.test.ts`, which `test:full` runs alone after its build. It builds again in place, which took 2 to 5 seconds, and compares.
 - **Done when** criteria 4 to 8 pass, and 13 without the reader's part.
 
 ## Step 4: the reader's files in development and tests
