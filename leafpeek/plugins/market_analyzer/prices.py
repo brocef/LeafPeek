@@ -133,7 +133,7 @@ def _most_in_a_visit(rows: Iterable[dict[str, Any]]) -> Counted:
 def seen_sold(listings: Iterable[dict[str, Any]], sales: Iterable[dict[str, Any]], pieces: Iterable[dict[str, Any]] | None = None) -> Counted:
     """What LeafPeek saw sold of an item: for each shop and price the most sold rows of one visit, or the noticed sales where they are more. It counts
     what was seen, not pieces, which nothing stored tells: a noticed sale is one, however many went. The number never falls when a stack sells out.
-    `pieces`, where they are known (`Store.sold`), take the place of the sold rows, so that the number is that of the page's table of them."""
+    `pieces`, where they are known (`Store.sold`), take the place of the sold rows, so that the number agrees with the page's table of them."""
     found: Counted = {}
     if pieces is None:
         found = _most_in_a_visit(row for row in listings if row["sold"])

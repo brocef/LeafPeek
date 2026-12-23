@@ -2195,7 +2195,7 @@ cost on average to buy a clean one of standard stats and scroll it to at least t
 one whenever that can no longer happen (an exact solver, `scrolling.py`), the clean price used, the asking price and how far
 it is from that cost; the panel says the same in words, with a range for how a clean item's stats vary (an assumption,
 section 11). A price far above the cost is a bad deal; one below it is never called a good deal, since every known error in
-the cost raises it. Every price is the Market Analyzer's own from its scans over the look-back: a scroll's usual price, and
+the cost raises it. Every price is the Market Analyzer's own from its scans over the look-back: a scroll's listed value, since one buys from what is for sale ("Two market values", below), and
 for the clean item the lower quartile of the shops' newest listings, since shop rows do not show stats and listings of one
 name mix clean and scrolled items. A missing price gives no figure and is named. A name that several of the game's items share
 (18 names of equipment: Blue Moon is a top and an earring, Dark Shadow has a male and a female version, Lollipop is also a Cash
@@ -2240,6 +2240,25 @@ players' rows on a line below the percent (after it, where two lines do not fit)
 neither does a name of different items. The prices are not kept apart by server, as no server is read yet. Work item
 2026-12-19-market-analyzer-remember-the-last-price-the-player-listed-an-item-for-and-show-it-on-the-web-page-and-on-the.
 
+**Two market values** (asked by the owner and decided 2026-12-22). Every item has a **sold value**, what buyers paid, and a **listed value**, what shops ask. Each is made from its own
+prices only and always shown with its word. Before, there was one: what shops ask, or the middle of 10 noticed sales, which the records never held.
+
+- **How they are made** (`prices.sold_from`, `prices.listed_from`): the middle of what 3 or more shops give, one price for each shop, without joke prices. For the sold value a shop gives the middle of the
+  different prices it sold at, from rows that were sold when scanned and sales noticed between two visits. For the listed value it gives its lowest price in its newest visit that had the item, **sold or not**: a
+  shop that sold out has no listed price, and before came back with its older one. Both look back `lookback_days`.
+- **Why 3 shops:** in the records from a browser 22 of 197 items have a sold value so. Two shops would give 50, but cannot show which price is the odd one; four would give 12.
+- **The sold value is a low figure by its nature,** since what sells was priced low, and an old one goes before a fresh listed one. So the web page says how old its newest sale is.
+- **"Seen sold"** counts what LeafPeek saw, not pieces, which a sold row does not tell: for each shop and price the most sold rows of one visit, or the noticed sales where they are more. For equipment
+  that needs a hover the pieces of the table "Sold in the last 7 days" (`Store.sold`) take the place of the sold rows, so that the number agrees with the table under it.
+- **Two choices, each one function:** `prices.shown` is the value beside a row of another player's shop, and `prices.against` the one that the percent, its colour and the deals compare with. Both take the
+  sold value, or the listed one where too few were seen sold. The player's own shop shows both. The verdict and `leafpeek price` ask neither: they take prices of rows for sale.
+- **Equipment has neither value,** since a price depends on the piece's stats. The "~" price on its page went, a mix of clean and scrolled pieces. A name of different items has no value beside a row, and both on
+  the page with a warning.
+- **Known limits:** a visit that saw only an item's sold row, with another for sale further down the list, leaves that shop out of the listed value until it is seen again. A row that sells while
+  another player's shop is open still counts as for sale until the next visit.
+
+Work item `2026-12-22-market-analyzer-two-market-values-sold-and-listed-in-place-of-one`.
+
 **Each row's recorded value and market value** (decided 2026-12-21). Beside a row of another player's shop stand the percent, then the price
 recorded and the market value, both for one item; the own last price is on a second line. One line for all was not taken: at text size 1 it does
 not fit the 273 interface pixels right of the scroll bar, and three prices in a row are easy to mix up. Two lines are used while they fit the
@@ -2247,6 +2266,7 @@ row's 36 pixels, up to text size 1.32. Above that there is one line, on which ea
 
 - **The recorded price** is shown as soon as it is read. It can be one that is never stored: in the own shop until two pictures agree, and in
   another player's shop when a row comes into view while the seller's name is covered and the shop then closes.
+- **The market value has its word:** `1,050, market sold 1,190`, or `market listed 450` where too few were seen sold (2026-12-22). "market" goes where text is too large for it.
 - **Not known:** the row says `market ?`. Equipment always does, with its recorded price and no percent, since a row does not show its stats.
 - **Prices** are in full below 100,000, like the price in the row, and in three figures from there (`prices.brief`), as UI parts write them.
 - **Widths** are counted from the letters (`main.wide`), since a plugin cannot measure: 0.73 of the text size a letter plus 1.1 for a percent, 0.62
@@ -2263,6 +2283,8 @@ Work item `2026-12-21-market-analyzer-shows-each-shop-row-s-recorded-value-and-m
 **The same in the player's own shop** (asked by the owner and decided 2026-12-22). Its rows show the percent, the recorded price and the market
 value on the game by the same rules, with these differences:
 
+- **Both market values** (the owner, 2026-12-22) stand on a line below the recorded price: `market sold 1,190, listed 1,300`, with `?` for one that is not known. So both stay up to text size 1.32. Wherever the two
+  lines do not both fit, above that size or beside an open description, there is one line: the recorded price gives way, then "market", then the percent before one of the two values.
 - **The percent is black,** as the web page keeps it without colour: cheap is good for a buyer and not for the seller. The panel counts no deals.
 - **The own last price is never drawn there.** The open shop is itself recorded, so that price would differ from the row only until the shop is
   written, about 10 seconds, and then vanish, or, for an item standing there at two prices, repeat the rows.
@@ -2276,6 +2298,7 @@ Work item `2026-12-22-market-analyzer-in-the-player-s-own-shop-show-each-row-s-r
 **Sold rows** (asked by the owner and decided 2026-12-22) show their recorded price and market value too, in every shop, by the same rules, on one label
 that is light on dark: the look's `vellum` on its `bark`. So the price of every row that is read stands beside it, and a sold one is told apart at a glance.
 
+- **"market" always stays** beside the word: `880, sold 1,190` would read as this row's own price. In the own shop, where the lower line is too short for both values, the sold one moves up beside the recorded price.
 - **No percent and no own last price.** Both help to judge an offer, and a sold row is none. The panel counts it as no deal.
 - **Why these colours:** the text is 8.1 to 1 on its fill, the fill 10 to 1 on the white chat box. `canopy` is nearly black and draws the eye more than
   the rows for sale do; `lichen` as a fill is too light beside white.
@@ -2349,7 +2372,7 @@ is kept with the shop's visit and shown on the web page. No price or market valu
 - **On the web page** (decided 2026-12-23) "Shop open now" has the stats and slots left under each piece's name, or `not checked`. An item in full, where it needs a hover, has a column "Stats" and a table "Sold in the last 7 days".
   - Alike rows of one shop are one listing in the records. Each checked piece gets a line of its own, with its slot where the number is certain, and the others share one line that says how many they are.
     A piece that sold while its shop was open is in the records for sale and sold; the page has it as sold only.
-  - **A sold piece is one line, however many visits saw it** (`sold.py`, `Store.sold`; market prices are to use the same rule). The rule is the fewest sales that explain all that was seen.
+  - **A sold piece is one line, however many visits saw it** (`sold.py`, `Store.sold`; "Seen sold" of such equipment counts the same pieces). The rule is the fewest sales that explain all that was seen.
     A check is one piece in all visits of its shop. A row that was sold when it was hovered is a piece seen before where an earlier visit has a sold one with the same stats and slots left.
   - **A shop set up anew is another one,** whose sold rows count from nothing: another title or map, or more than 7 days without a visit. One function says so for this and for the checks of earlier visits (`store.same_shop`).
   - **Pieces nobody hovered** are counted: each rise in how many sold rows of one price a shop shows is a sale. Fewer means that rows were cleared only when the visit read the whole list, or as far down as any
@@ -2361,8 +2384,7 @@ is kept with the shop's visit and shown on the web page. No price or market valu
   - **Where new rows go matters.** A rule that follows every sold row by its slot would lose a third fewer sales in made-up shops, but counts many twice when a seller's new row stands between the others and not last. So sold rows are
     counted, not followed, until play has shown where new rows go.
   - **How many lines:** a table has at most 10 in the item opened last and 5 in the others. When the page holds more than 18,000 letters or 1,450 entries, it is cut to 5 in all, then 3, with nothing read again, since the host refuses a drawing of more than 20,000 or 1,500 whole.
-  - **Known limits:** an open visit is written every 10 seconds, so an item in full says what "Shop open now" says up to 10 seconds later. A shop that has sold every piece of an item still stands under "Listed now" with the
-    newest visit that had one for sale.
+  - **Known limits:** an open visit is written every 10 seconds, so an item in full says what "Shop open now" says up to 10 seconds later.
 - **Colours:** `canopy` on the look's `unknown`, on its `warning` for `could not read`, and a sold row's own colours on a sold row. The mark is the first label
   of its row and goes under an open description. The row under the mouse keeps its labels, since the box begins below the mouse (asked by the owner, 2026-12-22):
   the line naming an item's maker, which would begin the box higher and is not read, is left out of the box where the row that has the item's name shows
@@ -3526,6 +3548,10 @@ they were given, within a firm limit of 10 MB for one engine, and the searches o
 before LeafPeek ended, that its test of "no thread" passed while a thread was started, since the host logs such errors and goes on, and that a log that could not be
 written could make the host wait for itself for ever. All three were settled before the build, and have tests (section 12.5). The review of the code found that
 `leafpeek run` itself had left such a plugin running after a click, and that one plugin's logging could silence another's or close that of the program around it.
+
+**Two market values (2026-12-22)**: the first draft called the owner's open answers one line of code each. The review counted 60 more tests that would change, so the tests now make both values. A second
+review found a fault that was there before: a shop that sold out got its older price back as listed. It also asked for the count to say "seen sold", since the records cannot tell how many
+pieces went (section 12.5, "Two market values").
 
 **Checks of equipment in later visits (2026-12-23)**: the first plan stored with each visit what it had worked out, and the next one built on that. Two reviews found that a removal seen on one page only
 was then lost, a row that did not read lost its check, and a guessed page became certain. Each visit now stores only what it saw. The build found two more ways to a wrong check, both closed: a page not
