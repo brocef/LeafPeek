@@ -1,10 +1,10 @@
 # Spec: the official web app, with the game read in the player's browser
 
-The owner's architecture of 2026-12-23 (comments `20261223T190650Z`, `20261223T191155Z` and `20261223T192203Z`), worked out. The QA plan is `qa-plan.md`.
+The owner's architecture of 2026-12-23 (comments `20261223T190650Z`, `20261223T191155Z`, `20261223T192203Z` and `20261223T192448Z`), worked out. The QA plan is `qa-plan.md`.
 
 - **The findings** (`../2026-12-22-could-the-player-s-browser-read-the/spec/findings.md`, and that item's comments) give the speeds and sizes, unless a line says otherwise.
 - **The reader** is LeafPeek's engine, host and plugins, running in a worker (a program of the page with a thread of its own). **The core** is the same thing, wherever it runs.
-- **Assumption** marks what was not checked, with the child that tests it. **Proposed** marks what waits for the owner's yes.
+- **Assumption** marks what was not checked, with the child that tests it.
 - Children and criteria keep the numbers they had. A missing number is no longer used.
 
 ## Capability changes
@@ -47,14 +47,6 @@ The owner's architecture of 2026-12-23 (comments `20261223T190650Z`, `20261223T1
 - An overlay on another computer than the browser. Bringing what `leafpeek run` has kept into the web app.
 - Making the reader faster, the choice of host, automatic backups.
 
-## Questions for the owner
-
-1. **The six points on Privacy Mode** in section 12, P1 to P6. *Recommendation:* yes to all. The table there says what changes with a no.
-2. **How long are shop visits kept?** *Recommendation:* 90 days, in the browser and with the account; sessions without end.
-   - *Why:* market values look back at most 30 days (`prices.py:39`, and `lookback_days` in the Market Analyzer's `plugin.yaml`). Only two things use older visits: your own last price
-     for an item, and the list of every item ever seen. It keeps an ordinary account near 5 MB (section 11).
-   - *With a longer time:* a year is about 20 MB for an ordinary player and 100 MB for a heavy one, and each start loads it.
-
 ## Design
 
 ### 1. What goes where, as the privacy notice will say it
@@ -64,7 +56,7 @@ The owner's architecture of 2026-12-23 (comments `20261223T190650Z`, `20261223T1
 | Discord id and name | the name | yes | until the account is deleted |
 | Sign-in sessions, with the day of the last renewal | a cookie | yes | 7 days from the last visit, 90 at most |
 | Settings of LeafPeek and its own plugins | yes | yes | until the account is deleted |
-| **History:** shop visits with prices, the shops' titles and **their sellers' names**; sessions with EXP, mesos and items | yes | **yes, except in Privacy Mode** | visits 90 days (question 2), sessions until deleted |
+| **History:** shop visits with prices, the shops' titles and **their sellers' names**; sessions with EXP, mesos and items | yes | **yes, except in Privacy Mode** | visits 90 days, sessions until deleted |
 | The ids of deleted records, without their content | no | yes | 90 days |
 | Backups of all of these | no | the operator's computer | at most 30 days, so deleted data can be in one for that long |
 | Internet address | – | in memory, to limit requests | at most 1 day |
@@ -103,9 +95,9 @@ reader is silent for 20 seconds while pictures come, the page offers "Start the 
 
 ### 4. Bringing Python into the browser
 
-- **What it is:** 18.3 MB compressed: Pyodide with Python, OpenCV (its build holds FFmpeg, under the LGPL), NumPy, PyYAML and LeafPeek, all from our own site, by exact version and
-  checksum, without capture code, tools and `meowdb.json`. The owner reviews each new version.
-- **`/reader/<version>/`** never changes its content. Child 5 built how it is given out (`official-web-app/docs/design.md`, "The reader's files").
+- **What it is:** 15.1 MB compressed: Pyodide with Python, OpenCV (its build holds FFmpeg, under the LGPL), NumPy, PyYAML and LeafPeek, all from our own site, by exact version and
+  checksum (child 3's spec), without capture code, tools and `meowdb.json`. The owner reviews each new version.
+- **`/reader/<version>/`** never changes its content. The version is `<LeafPeek's version>-<12 characters>` of a checksum over the files. Child 5 built how it is given out (`official-web-app/docs/design.md`, "The reader's files").
 - **Licences:** a page `/licences` names every part, its licence and source, credits OSMS Data Explorer, and says that the game's names and pictures are Nexon's.
 - **Later:** our own OpenCV build without FFmpeg. Assumption (child 17): smaller, faster.
 - **An open page keeps its version,** says when a new one is ready, and never reloads by itself.
@@ -165,12 +157,12 @@ reader is silent for 20 seconds while pictures come, the page offers "Start the 
 
 | One player | Requests | Bytes | Rows |
 |---|---|---|---|
-| **First visit,** and after each new reader version | the reader's files, from the proxy alone | 18.3 MB | an account, a session |
+| **First visit,** and after each new reader version | the reader's files, from the proxy alone | 15.1 MB | an account, a session |
 | **An hour of reading** | 60 times "news", about 15 with a visit or session | about 0.1 MB (estimate) | about 15 |
 | **90 days of history,** ordinary player | – | 5 MB | about 1,500 |
 
 - **1,000 players reading at once** ask 17 times a second, each a look at one row by its key. A small server does that easily (assumption; child 30 measures it). So no limit on players is needed.
-- **What can run out is the disk** (section 11) and, on the day of a new reader version, the traffic: 1,000 players fetch 18 GB.
+- **What can run out is the disk** (section 11) and, on the day of a new reader version, the traffic: 1,000 players fetch 15 GB.
 
 | Protection (child 12) | What it holds back |
 |---|---|
@@ -271,7 +263,7 @@ settings marked `local` stay in the browser.
 | **Only finished records are sent** | A visit is written again every 10 seconds while it is open (`WRITE_EVERY`, `visits.py:32`). It is sent once, when it ends. |
 | **Changes** | A finished record never changes. It can only be deleted. |
 | **Deletions travel** | The server keeps the id for 90 days without the content. A browser that was away for longer compares lists of ids: what it knows as sent and the server no longer has, it deletes; what was never sent, it sends. |
-| **Age is no deletion** | Each side drops visits older than 90 days by itself. |
+| **Age is no deletion** | Each side drops visits older than 90 days by itself. **The number stands once,** in the Market Analyzer's `plugin.yaml`, beside the kind of record; browser and `leafpeek run` read it there, and the app's build takes it for the server. Market values look back at most 30 days (`prices.py:39`), so nothing in them is lost. A larger number keeps more from then on, and brings nothing back. Sessions have no such number and stay until deleted. |
 | **The limit** | 30 MB for each account and 64 KB for a record, both settings. When it is full, the server takes no more records, the browser keeps them as not sent, and the page offers to delete some. |
 | **The first upload** | Newest first, at most 1 MB at a time, one after the other, while LeafPeek is used. The page shows how far it is. |
 | **An old page, a new server** | The server takes the formats of the version before. An older page is told that a reload is needed; its records wait as not sent. A page keeps a record of a newer format without using it. |
@@ -301,22 +293,26 @@ The old files are turned into records once and kept. `leafpeek run` moves the sa
 
 ### 12. Privacy Mode
 
-**The choice** stands beside "Share the game": *Normal*, *Privacy Mode*, and with it *Privacy Mode Isolation*. It can be changed only while no window is shared, in any tab. The strip at
-the top names it.
+**The choice** stands beside "Share the game": *Normal*, *Privacy Mode*, and with it *Privacy Mode Isolation*. The strip at the top names it.
+
+**It is locked while a window is shared,** in every tab: from the press on "Share the game" until the chooser is closed without a choice, or until **both** ends have come. The browser has ended the
+share (`share.ended` of the share kit), and the reader has said that it finished its last picture. If the reader says nothing for 10 seconds, the page ends it, and then unlocks.
 
 | | Normal | Privacy Mode | with Isolation |
 |---|---|---|---|
 | New history goes to | the browser, then the account | the browser, marked private | memory only |
 | Earlier history | used | used | not loaded: it starts empty |
 | New history from the account | comes in | comes in | does not come in |
-| Settings | used; changes go to the account | the same | used; changes are forgotten with the session (**P2**) |
+| Settings | used; changes go to the account | the same | used; changes are forgotten with the session |
 | When sharing stops | – | – | 5 minutes, then everything of the session is cleared |
 
-- **The choice belongs to this browser,** not to the account: it is kept beside the account's data there, and never sent. It is the same after a refresh, and nothing but the player turns it off.
+- **The choice belongs to this browser,** not to the account: it is kept beside the account's data there, and never sent. Privacy Mode and isolation are the same after a refresh, and nothing but the player turns them off.
 - **A new browser starts in Normal,** since Privacy Mode is a choice, also when another computer of the player uses it. The choice stands beside the button, so it is seen before the first share.
+- **If the choice cannot be read,** the page asks before sharing, and sends nothing before the answer. So it is when this account's mark is there and its choice is not. Assumption (child 28): not asked
+  of the owner; without it, a fault could send what was private.
 - **A record is private if any share that added to it was private.** So a session begun in Normal and ended in Privacy Mode stays in the browser.
-- **Turning Privacy Mode off** sends the private records to the account. The page says first what: "12 shop visits and 2 sessions", with "Turn off and send" and "Stay in Privacy Mode"
-  (**P3**). Whoever wants to send none deletes them first.
+- **Turning Privacy Mode off** sends the private records to the account. The page says first what: "12 shop visits and 2 sessions", with "Turn off and send" and "Stay in Privacy Mode".
+  Whoever wants to send none deletes them first.
 - **Deleting in Privacy Mode** removes a record from the account too, if it is there. The server gets only its id.
 
 **How isolation is held apart.** It always begins with a new reader, which loads the settings and nothing else: no record and no plugin folder. The storage layer has the place *none*, `syncfs`
@@ -324,14 +320,9 @@ is never called, and the page passes no record or setting on. So a plugin with a
 end the worker is ended, and its memory goes with it. The page says why "-" stands in place
 of market values: "Isolation starts without your earlier shops." Whoever wants to keep data uses Privacy Mode without isolation, and leaves it on.
 
-| Assumed or proposed, waiting for the owner | Why | With a no |
-|---|---|---|
-| **P1.** The session is in memory alone | A closed page cannot count down, and nothing stays on the disk | A part of its own in IndexedDB. A reload keeps it, but a closed tab leaves it there until the next visit |
-| **P2 (assumed).** Isolation uses the player's settings and forgets changes to them | The next session starts as before | Changes go to the browser and the account, as always |
-| **P3.** The page says what will be sent before Privacy Mode goes off | Nobody uploads by surprise | It is sent at once |
-| **P4.** "Clear now" ends the countdown; sharing again with isolation stops it and goes on with the session | A short break should not cost the session | Sharing again clears the old session and begins a new one |
-| **P5 (assumed).** The choice of isolation is remembered, as Privacy Mode's is | Nobody loses it by a refresh | Each visit starts in Privacy Mode without isolation |
-| **P6 (assumed).** If the choice cannot be read, the page asks before sharing, and sends nothing before the answer. So it is when this account's mark is there and its choice is not | Else a fault would send what was private | It starts in Normal, and sends |
+- **The session is in memory alone.** A closed page cannot count down, so nothing may stay on the disk.
+- **It uses the player's settings and forgets changes to them,** so the next session starts as before.
+- **"Clear now"** ends the countdown. Sharing again with isolation stops it and goes on with the session, so a short break costs nothing.
 
 **What happens with isolation when…**
 
@@ -365,8 +356,9 @@ of market values: "Isolation starts without your earlier shops." Whoever wants t
 
 Child 24's own spec holds the details. What the web app needs of it:
 
-- **Groups.** A plugin declares groups of its drawings in `plugin.yaml` and says for each drawing with which groups it is shown. It always sends everything, and never learns what an overlay hides.
-- **The text size** is the one thing that plugins are told, since they place labels by it. The core passes it on and keeps it nowhere.
+- **Groups.** A plugin declares groups of its drawings in `plugin.yaml`, and marks each drawing with the groups that must be shown or hidden for it. It works out every combination, always sends
+  everything, and is never told what an overlay hides.
+- **The text size** is the only thing told to the host, while the overlay runs, since plugins place labels by it. The overlay alone keeps it.
 - **The web page always shows everything,** the Debugger's recent events too.
 - **The choices of today** are taken over once: the host offers the old values in its view, and the overlay keeps those that it has none of its own for.
 
@@ -389,7 +381,7 @@ picture. Back come clicks, "Capture" and "Report", and the text size. `leafpeek 
 
 ### 14. The full system on one computer
 
-One command, `npm run local` in `official-web-app/`, starts Postgres in Docker with a volume of its own, the app, and the overlay if this computer's LeafPeek has one. It opens the page,
+One command, `npm run local` in `official-web-app/`, starts Postgres in Docker with a volume of its own, the app with the reader's files made with `--development`, and the overlay if this computer's LeafPeek has one. It opens the page,
 and Ctrl+C ends all it started.
 
 - **Development mode by default:** signing in by name, the Development plugin, and the disk. `npm run local -- --plain` leaves out the last two.
@@ -450,7 +442,7 @@ Pictures come from files or a canvas and names are made up, unless a line names 
 | 29 | 4 | The small page without the site, on a plain web server, reads a level from a canvas and shows a plugin's page. |
 | 30 | 25 | "Save this picture" writes the picture the reader last took, with the same pixels, and no request goes out for it. |
 | 31 | 18 | One set of tests passes against disk, browser, Postgres and *none*: values, records, deleting, limits, formats. A search finds no name of the app in the library. |
-| 32 | 28 | **Privacy Mode:** as criterion 5, with a visit to a shop and an ended session: no request or message holds a record, a value, or a name from the shop. The choice cannot be changed while a window is shared, in this tab or another. |
+| 32 | 28 | **Privacy Mode:** as criterion 5, with a visit to a shop and an ended session: no request or message holds a record, a value, or a name from the shop. The choice cannot be changed while a window is shared, in this tab or another, nor before the reader has finished a last picture that is held back for the test. |
 | 33 | 28 | Turning it off names the right numbers first; "Stay" sends nothing; "Turn off and send" sends all private records, also when newer ones were sent before them. A session begun in Normal and ended in Privacy Mode is one of them. |
 | 34 | 28 | **Isolation leaves nothing:** IndexedDB, cookies and local storage are the same before and after, but for the sign-in, when a visit, a session, a changed setting and a plugin's write to its SQLite file lay between. During it no earlier visit, price or session shows, and the player's settings hold. |
 | 35 | 28 | The session is gone from pages, overlay, worker and console at most 10 seconds after the 5 minutes, also in a hidden tab, and at once after "Clear now", signing out, a reload and a killed browser. After a pause of the page longer than that, nothing of it is drawn. |

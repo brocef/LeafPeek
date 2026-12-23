@@ -89,7 +89,6 @@ For the spec of 2026-12-23. **This item writes no code.** Its children do. Each 
 - **At most two at a time,** in the order of the table. 30, 6 and 3 come first; 24 and 8 need nothing and fill a free place.
 - **Each is merged by itself,** after its review, a full test run on the Mac and on the Windows PC, and `tcw validate`. The site and `leafpeek run` work after each one.
 - **Reviewed by the owner before merging:** 3, 17 and 30 (packages added or taken out), 6 (code that takes pictures), 22 (a package), and any other that adds a package or changes `leafpeek/platform/`.
-- **Answers that are needed:** P1 to P6 before the spec of 28; how long visits are kept before that of 27. Nothing before them waits.
 - **After stop 1** the owner's log says how slow an ordinary laptop is.
 
 **Done when** every child is completed.
