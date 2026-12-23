@@ -29,13 +29,13 @@ function certificate(): { key: Buffer; cert: Buffer } {
   }
 }
 
-/** A request at the server's own address: the method and the path, and all that it holds, with its headers and its body. */
-type Asked = { what: string; whole: string };
+/** A request at the server's own address: the method and the path, its body, and all that it holds, with its headers and its body. */
+type Asked = { what: string; body: string; whole: string };
 
 export class Front {
   /** Where Next.js listens. A test changes it when it starts another. */
   port: number | undefined;
-  /** Is asked about each answer of Next.js that is ready, and holds it back for as long as the promise that it gives. */
+  /** Is asked about each answer that is ready, of Next.js and of the reader's files, and holds it back for as long as the promise that it gives. */
   holds: (what: string) => Promise<void> | undefined = () => undefined;
   /** What the neighbour's page holds, and the cookies it sets. */
   neighbour: { html: string; cookies: string[] } = { html: "", cookies: [] };
@@ -68,9 +68,9 @@ export class Front {
   }
 
   #note(from: IncomingMessage): void {
-    const asked = { what: `${from.method} ${from.url}`, whole: JSON.stringify([from.url, from.rawHeaders]) };
+    const asked = { what: `${from.method} ${from.url}`, body: "", whole: JSON.stringify([from.url, from.rawHeaders]) };
     this.asked.push(asked);
-    from.on("data", (piece) => { asked.whole += piece; });
+    from.on("data", (piece) => { asked.body += piece; asked.whole += piece; });
   }
 
   #answer(from: IncomingMessage, to: ServerResponse): void {
@@ -89,7 +89,8 @@ export class Front {
       if (reader) {
         const policy = reader.headers["content-security-policy"];
         if (policy) reader.headers["content-security-policy"] = this.tighter(policy);
-        return void to.writeHead(reader.status, reader.headers).end(reader.file && readFileSync(reader.file));
+        const { status, headers, file } = reader;
+        return void Promise.resolve(this.holds(`${method} ${url}`)).then(() => to.writeHead(status, headers).end(file && readFileSync(file)));
       }
       from.pipe(request({ host: "127.0.0.1", port: this.port, path: url, method, headers }, async (answer) => {
         await this.holds(`${method} ${url}`);
