@@ -27,6 +27,7 @@ from leafpeek.helpers.exp import ExpProgress, LevelUps  # noqa: E402
 from leafpeek.helpers.gains import Gains  # noqa: E402
 from leafpeek.helpers.rates import RateTracker  # noqa: E402
 from leafpeek.helpers import covered  # noqa: E402  # a module of its own: its names are too general for this namespace
+from leafpeek.helpers.shop_slots import ShopSlots  # noqa: E402
 
 BUILT_IN: tuple[type[Helper], ...] = (LevelUps, ExpProgress, Deaths, Gains)  # in the order in which they run
 

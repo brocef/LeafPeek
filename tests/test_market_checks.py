@@ -586,26 +586,55 @@ def test_a_hover_that_waits_while_the_page_turns_unseen_ties_nothing():
     assert game.checks == []
 
 
-@pytest.mark.parametrize("bar, page", [(WHOLE, "top"), (TOP, "top"), ((False, False, 93), "93"), ((False, True, 186), "bottom")])
-def test_a_check_is_kept_with_its_page_and_row(bar, page):
+@pytest.mark.parametrize("bar, before, slot", [(WHOLE, None, 2), (TOP, None, 2), ((False, False, 93), None, 8), ((False, False, 124), None, 14),
+                                               ((False, True, 186), None, None), ((False, True, 186), 93, 14)])
+def test_a_check_is_kept_with_the_number_of_its_slot(bar, before, slot):
+    """None at the bottom while nobody knows how many pages there are."""
     game = Play()
+    if before:
+        game.look([opal(700 + k) for k in range(6)], bar=(False, False, before))
     rows = [opal(), avenger(), *OTHERS[:4]]
     game.look(rows, bar=bar)
     game.hover(rows, mouse(1), bar=HIDDEN if bar != WHOLE else WHOLE)
     game.show(None, GONE + 1)
     game.show(None)
-    assert game.store._db.execute("select page, row from checks").fetchall() == [(page, 1)]
+    assert game.store._db.execute("select slot from checks").fetchall() == [(slot,)]
+
+
+def test_the_slot_is_told_once_the_number_of_pages_is_known():
+    """Hovered on the last page first, and the page between seen later."""
+    game, last = Play(), [opal(), avenger()]
+    game.hover(last, mouse(1), bar=(False, True, 186))
+    checks = game.analyzer.visits.open.checks
+    assert [checks.slot(c) for c in checks] == [None]
+    game.look([opal(700 + k) for k in range(6)], bar=(False, False, 93))
+    assert [checks.slot(c) for c in checks] == [14] == [checks.copy().slot(c) for c in checks]
+
+
+def test_the_debugger_s_numbers_are_the_checks_slots():
+    """The owner checks the numbers on the game, which prove something only while both plugins number alike, picture by picture."""
+    from leafpeek.plugins.debugger.main import Remembered, items
+
+    game, seen = Play(), Remembered()
+    pages = {TOP: [opal(700 + k) for k in range(6)], (False, False, 93): [avenger(800 + k) for k in range(6)], (False, True, 186): [opal(900), avenger(901)]}
+    for bar in [(False, True, 186), TOP, (False, False, 93), (False, True, 186), HIDDEN, TOP]:
+        rows = pages.get(bar, pages[False, True, 186])
+        state = game.picture(rows, bar=bar)
+        list(game.analyzer.rows(state, {}))
+        game.now += LOOK
+        numbers = [d.text for d in items(state, memory=seen) if isinstance(d, Text)]
+        assert numbers == [game.analyzer.slots.text(k) for k in range(len(rows))]
+    assert game.analyzer.slots.pages == 3
 
 
 def test_an_older_table_of_checks_gets_the_slot(tmp_path):
     path = tmp_path / "market.sqlite3"
     Store(path).close()
     db = sqlite3.connect(path)
-    db.execute("alter table checks drop column page")
-    db.execute("alter table checks drop column row")
+    db.execute("alter table checks drop column slot")
     db.close()
     store = Store(path)
-    assert {"page", "row"} <= {column[1] for column in store._db.execute("pragma table_info(checks)")}
+    assert "slot" in {column[1] for column in store._db.execute("pragma table_info(checks)")}
     store.close()
 
 
@@ -677,6 +706,13 @@ def test_a_piece_that_moved_up_unread_leaves_an_alike_one_to_be_hovered():
     assert [(c.spot, c.ended) for c in checks] == [(("top", 1), None)] and checks.state(blue(), ("top", 5)) is False
 
 
+def test_only_a_row_that_was_read_speaks_for_a_way_of_moving():
+    """Five rows gone at once would fit as well, with nothing read that says so."""
+    checks = looked(*map(blue, range(1, 6)), blue(), at=5)
+    checks.see([None, blue(3), None, None, None, None], False, on("top", 6), 2.0, "top")
+    assert [(c.spot, c.ended) for c in checks] == [(("top", 4), None)]
+
+
 def test_a_shorter_page_says_that_a_row_went_also_when_that_row_was_never_read():
     checks = Checks()
     checks.see([blue(), blue(), None], True, on("top", 3), 1.0, "top")
@@ -692,8 +728,8 @@ def test_a_piece_that_moved_to_the_page_before_has_no_slot_until_it_is_seen_ther
 
 
 def test_the_check_of_a_sold_piece_that_was_taken_out_stays():
-    checks = looked(blue(sold=True), blue(1), at=0)
-    checks.see([blue(1)], True, on("top", 1), 2.0, "top")
+    checks = looked(blue(1), blue(sold=True), blue(2), at=1)
+    checks.see([blue(1), blue(2)], True, on("top", 2), 2.0, "top")
     assert [(c.sold, c.ended) for c in checks] == [(True, None)]
 
 

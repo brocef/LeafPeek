@@ -53,7 +53,7 @@ from typing import Any
 from leafpeek import look
 from leafpeek.builtin import descriptions, player_shop
 from leafpeek.builtin.descriptions import hovered_points
-from leafpeek.helpers import covered
+from leafpeek.helpers import ShopSlots, covered
 from leafpeek.plugin import Area, Part, Plugin, Row, State, Text
 from leafpeek.plugins.market_analyzer import checks, hovers, prices, verdict
 from leafpeek.plugins.market_analyzer.page import KEPT, Page
@@ -188,7 +188,8 @@ class Analyzer:
         self._told: set[str] = set()  # names whose stats were not read, already said on the panel this run
         self._said: tuple[int, int] | None = None  # the wrong thresholds last written to the log
         self._memory: covered.Memory | None = None  # dropped whenever no shop with a known seller is in sight, so no other shop takes it
-        self._places = hovers.Places()  # what was read at each place of the open shop's list, and the hovers that wait for their row
+        self.slots = ShopSlots()  # which slots of the open shop are in sight, as the Debugger numbers them
+        self._places = hovers.Places(self.slots)  # what was read at each place of the open shop's list, and the hovers that wait for their row
         self._checked: float | None = None  # when the shop last taken in by `_check` was read
         self._page = _no_shop("none in sight", DEFAULTS["lookback_days"])  # the open shop, for the page, from the last drawing
         # what the last drawing said of the item under the mouse, for the page: the verdict in words, and that it cannot be priced
@@ -335,6 +336,7 @@ class Analyzer:
         yield Row(f"Market Analyzer: {visits} shop visits, {listings} listings kept")
         for problem in self.problems(wrong):
             yield Row(problem, colour=RED)
+        self.slots.follow(state)
         shop = state.values.get("player_shop")
         area = state.areas.get("player_shop")
         days = given["lookback_days"]
@@ -354,7 +356,7 @@ class Analyzer:
                 self._page = _no_shop("seller not read", days)
             yield Row("A player's shop (seller not read)", colour=GREY)
             return
-        self._check(state, area, shop.value, seller)
+        self._check(state, area, shop.value)
         picture = [(row_of(raw), raw.get("place") if raw else None) for raw in shop.value.get("rows") or ()]
         # a covered place stands in for the row remembered there, while the list has surely not moved
         # A scroll bar unread in either picture counts as a move: its labels are drawn unmarked, so the rule must be strict on
@@ -390,7 +392,7 @@ class Analyzer:
             p = prices.percent(row.each, market.price) if deals and market is not None and not row.sold else None
             words = prices.value_words(row.each, market and market.price, row.per_bundle > 1) if values else ()
             last = self._own_words(row) if own_prices and not row.sold else ()
-            mark = self._mark(row, self._places.spot(number)) if marks else None
+            mark = self._mark(row, self.slots.spot(number)) if marks else None
             shown, drawn = self._beside_row(place, p, words, last, good, bad, area, state, boxes, mine, row.sold, mark)
             yield from drawn
             if shown:
@@ -402,7 +404,7 @@ class Analyzer:
         yield Row(f"{seller}'s shop: {_deals(counts[0], 'good')}, {_deals(counts[1], 'bad')} on screen", colour=GREEN)
         yield from told
 
-    def _check(self, state: State, area: Area, value: Mapping[str, Any], seller: str) -> None:
+    def _check(self, state: State, area: Area, value: Mapping[str, Any]) -> None:
         """Takes in the shop and the description of a new picture, once, for the checks of the open visit. They are made and
         kept whatever the settings show."""
         looked, visit = state.looked_at("player_shop"), self.visits.open
@@ -410,11 +412,10 @@ class Analyzer:
             return
         self._checked = looked
         rows = [row_of(raw) for raw in value.get("rows") or ()]
-        bar = tuple(value.get(name) for name in ("first_row_visible", "last_row_visible", "scroll_position"))
-        ties = self._places.look(looked, (seller, value.get("title") or None), bar, rows, self._sight(state, area, len(rows), looked))
+        ties = self._places.look(looked, rows, self._sight(state, area, len(rows), looked))
         now = self.clock()
-        visit.checks.see(rows, bar[0] is True and bar[1] is True, [self._places.spot(i) for i in range(len(rows))], now,
-                         self._places.where if self._places.bar_read else None)
+        slots = self.slots
+        visit.checks.see(rows, slots.read and slots.pages == 1, [slots.spot(i) for i in range(len(rows))], now, slots.page if slots.read else None, slots.pages)
         for tie in ties:
             row, numbers = tie.row, tie.numbers
             if tie.fits:

@@ -1693,6 +1693,17 @@ it in violet. The Market Analyzer draws its price labels unmarked, so it passes 
 one picture only counts as a move; what it keeps then needs the bar read and unchanged in both pictures, the case the scroll bar
 thumb's rule (a later item) addresses. Since 2026-12-19 the bar is read more often, from its thumb alone, whatever covers the rest.
 
+**The true place of a row in a player's shop** (`leafpeek/helpers/shop_slots.py`, asked by the owner 2026-12-22). A player's shop shows six slots at a time, and its scroll
+bar turns whole pages, unlike an NPC shop's, which moves by rows (the owner). `ShopSlots` follows the states and gives each row its number in the shop: 7 to 12
+on the second page. The Debugger shows these numbers and the Market Analyzer keeps its checks by them, so that what the owner sees is what the checks go by.
+
+- The thumb of page k (from 0) of P pages stands at 186 x k / (P - 1). In 2,434 pictures kept on the owner's Windows PC it stood at 0, 62, 93, 124 and 186
+  only: 93 between the ends says three pages, 62 and 124 four (one shop). The last page is not filled up with rows of the page before. No limit of pages is built in.
+- 186 is the last page of any list, so until a place between was seen the number is a likely one, `7?`, as for two pages. Where the page is not known at all, the
+  rows are `?+1` to `?+6`.
+- A description hides the bar. The page is then the one before, while every row read is one that page had. **Known limit:** a page turned meanwhile to one that looks
+  the same is noticed only when the bar is read again.
+
 ## 9. Two kinds of text in the game
 
 This matters for every text reader. It was found by looking at the installed Mac version.
@@ -2282,16 +2293,15 @@ is kept with the shop's visit. No price or market value uses it yet.
 - **How long a check holds** (`checks.py`): for the visit, also when the shop is opened again within a minute, and into the next part of the own shop's visit. It
   belongs to a **slot** of the shop, a page and a row on it, while that shows the same item, price and bundle; when the piece sells there, the check goes with it. Two
   rows alike in all three are two pieces and each needs its own hover (the owner, 2026-12-22).
-  - **Pages.** The scroll bar of a player's shop moves by whole pages of six rows, unlike an NPC shop's, which moves by rows (the owner). In the pictures kept on
-    the owner's Windows PC it stands at 0 and 186, at 93 between them (three pages), or at 62 and 124 (four pages, one shop); the last page can have fewer than six rows.
+  - **Pages** come from `ShopSlots` (8, "The true place of a row in a player's shop"), which the Debugger numbers the rows by.
   - **A page turned while the bar is hidden** cannot be seen where two pages look alike. When the bar next shows another page, what was taken in since it was last read
     is undone, and the checks made since are kept without a slot. Such a check counts for a row only where no other slot is known with one like it.
   - **A piece taken out** moves the rows below it up, on later pages too. Each check goes along with its piece where one way of moving explains the rows, and ends where
     several do. A later page says it with its own rows when it is seen again.
   - **Known limits:** a piece taken out among alike ones, with an alike one moving up from a page not in sight, changes nothing that can be seen; the check then stays
     with the slot. Two rows taken out at two places between two pictures are not followed: the slots that show something else lose their check.
-- **Kept** in the table `checks` of the plugin's database, written with the visit, those that ended too, with the slot as `page` (`top`, `bottom`, or the bar's
-  position between them; a list without a bar is `top`) and `row` (from 0), both empty when not known. An older LeafPeek leaves the table alone.
+- **Kept** in the table `checks` of the plugin's database, written with the visit, those that ended too, with its slot's number in
+  the shop (`slot`, from 1), empty while that is not certain. An older database gets the column when it is opened. An older LeafPeek leaves the table alone.
 - **Colours:** `canopy` on the look's `unknown`, on its `warning` for `could not read`, and a sold row's own colours on a sold row. The mark is the first label
   of its row and goes under an open description. `show_checks` turns marks and hints off; checks are made all the same.
 - **Known limit:** a window over the hovered row, with every row well above it still read, that showed a piece of the row's name just there: its stats are tied to

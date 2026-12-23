@@ -8,3 +8,5 @@
     for market values by stats, which come later.
   - When you visit the shop again later, its equipment asks for a hover again, for now.
   - The setting `show_checks` turns the marks off.
+- The Debugger numbers the rows of a player's shop by their true place in it: 7 to 12 on the second page. `7?` is likely but not certain, as at the end of a list whose
+  middle was not seen, and `?+1` means that LeafPeek does not know the page.

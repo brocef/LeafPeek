@@ -7,13 +7,13 @@ from collections.abc import Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+from leafpeek.helpers.shop_slots import Spot, slot_of
 from leafpeek.tables import equipment
 
 if TYPE_CHECKING:
     from leafpeek.plugins.market_analyzer.visits import Row
 
 Kind = tuple[str, int, int]  # an item, its price and its bundle: rows alike in these are not told apart
-Spot = tuple[str, int]  # a slot of the shop: its page, `top`, `bottom` or the scroll bar's position between them, and the row there from 0
 
 
 def needs_hover(name: str) -> bool:
@@ -103,6 +103,7 @@ class Checks:
         self._page: str | None = None  # the page when the bar was last read
         self._lengths: dict[str, int] = {}  # how many rows each page had
         self._maybe: dict[str, set[int]] = {}  # how many rows may have been taken out before a page that was not seen since
+        self.pages: int | None = None  # how many the shop has, when known
         self._bar = False  # whether it was read in the last picture
         self._sure = self._now()
 
@@ -127,8 +128,11 @@ class Checks:
         """Whether no two slots are known with such a row."""
         return sum(shown == key for shown in self._seen.values()) < 2
 
-    def see(self, rows: Sequence[Row | None], whole: bool, spots: Sequence[Spot | None], now: float, page: str | None = None) -> None:
-        """The rows of a new picture, with each one's slot. `whole`: the list is in sight whole. `page`: the page, when the bar was read."""
+    def see(self, rows: Sequence[Row | None], whole: bool, spots: Sequence[Spot | None], now: float, page: str | None = None,
+            pages: int | None = None) -> None:
+        """The rows of a new picture, with each one's slot. `whole`: the list is in sight whole. `page`: the page, when the bar was read.
+        `pages`: how many the shop has, when known."""
+        self.pages = pages or self.pages
         if page is not None and self._page not in (None, page):
             before = {held.read for held in self._sure[0]}
             since = [replace(held, spot=None) for held in self._held if held.read not in before]
@@ -167,6 +171,7 @@ class Checks:
             return
         for other in {at for at, _ in self._seen if _order(at) > _order(page)}:
             self._maybe.setdefault(other, set()).update(gone for gone, _ in ways if gone)
+        self.pages = None  # it can have one page fewer now
         to = {k: found.pop() if len(found := {places.get(k) for _, places in ways}) == 1 else None for k in range(length)}
         for held in self._live():
             if held.spot is not None and held.spot[0] == page:
@@ -222,11 +227,17 @@ class Checks:
             return True
         return None if any(tried == key and here(at) for at, tried in self._tried) else False
 
+    def slot(self, check: Check) -> int | None:
+        """The number of the check's slot in the shop, from 1; None while it is not certain."""
+        found = slot_of(check.spot, self.pages)
+        return found[0] if found is not None and found[1] else None
+
     def copy(self) -> Checks:
         """For the next part of the own shop's visit: what holds, with the time it was read. What ended stays with the part it ended in."""
         new = Checks()
         new._held = [held for held in self._held if held.ended is None]
-        new._tried, new._seen, new._gone, new._page = set(self._tried), dict(self._seen), set(self._gone), self._page
+        new._tried, new._seen, new._gone = set(self._tried), dict(self._seen), set(self._gone)
+        new._page, new.pages = self._page, self.pages
         new._lengths, new._maybe = dict(self._lengths), {page: set(gone) for page, gone in self._maybe.items()}
         new._sure = [held for held in self._sure[0] if held.ended is None], *self._sure[1:]
         return new
