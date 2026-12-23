@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+title: 'Market Analyzer: records again once a database that was locked at its start
+  is free'
+stage: request
+priority: low
+parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
