@@ -3,6 +3,7 @@
 import { once } from "node:events";
 import { readdirSync } from "node:fs";
 import { request, type IncomingMessage } from "node:http";
+import { connect } from "node:net";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { serverDatabase, waiting, type Database } from "../database.ts";
@@ -86,6 +87,20 @@ it.each(["/ws", "/", "/nowhere", "/_next/hmr"])("Next.js opens no WebSocket at %
 });
 
 const ROUTES = ["/", "/api/auth/callback/discord", "/health", "/session/renew", "/sign-in", "/sign-in/start", "/sign-out", "/sign-out/everywhere"];
+
+it.each(ROUTES)("a form at %s whose connection is cut off writes nothing into the log", async (path) => {
+  const before = server.next.output.length;
+  const { hostname, port } = new URL(server.address);
+  const cut = connect(Number(port), hostname);
+  cut.resume();
+  // The end of what it sends makes the server close the connection, so the server knows by then that the rest will not come.
+  cut.end(`POST ${path} HTTP/1.1\r\nHost: play.example\r\nOrigin: https://play.example\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 900\r\n\r\naccount=x`);
+  await once(cut, "close", { signal: AbortSignal.timeout(5000) });
+  await visitor.go("/sign-out", { method: "POST", origin: null }); // writes one line, after whatever the cut one wrote
+  const written = () => server.next.output.slice(before);
+  await expect.poll(written).toContain("was refused");
+  expect(written()).toMatch(REFUSED);
+});
 
 it("the list of routes here is whole", () => {
   const files = readdirSync(new URL("../../app/", import.meta.url), { recursive: true, encoding: "utf8" });
