@@ -2341,13 +2341,19 @@ is kept with the shop's visit and shown on the web page. No price or market valu
 - **In the player's own shop** a sale ends one part of the visit and begins the next, and is seen one picture before that. The finished part's check says for sale, as its listing does, and the next one's says sold.
 - **On the web page** (decided 2026-12-23) "Shop open now" has the stats and slots left under each piece's name, or `not checked`. An item in full, where it needs a hover, has a column "Stats" and a table "Sold in the last 7 days".
   - Alike rows of one shop are one listing in the records. Each checked piece gets a line of its own, with its slot where the number is certain, and the others share one line that says how many they are.
-  - **A sold piece is one line, however many visits saw it** (`sold.py`, `Store.sold`; market prices are to use the same rule). A check is one piece in all visits of its seller. A row that was sold when it was hovered is a piece seen
-    before where an earlier visit has a sold one with the same stats.
+    A piece that sold while its shop was open is in the records for sale and sold; the page has it as sold only.
+  - **A sold piece is one line, however many visits saw it** (`sold.py`, `Store.sold`; market prices are to use the same rule). The rule is the fewest sales that explain all that was seen.
+    A check is one piece in all visits of its shop. A row that was sold when it was hovered is a piece seen before where an earlier visit has a sold one with the same stats and slots left.
+  - **A shop set up anew is another one,** whose sold rows count from nothing: another title or map, or more than 7 days without a visit. One function says so for this and for the checks of earlier visits (`store.same_shop`).
   - **Pieces nobody hovered** are counted: each rise in how many sold rows of one price a shop shows is a sale. Fewer means that rows were cleared only when the visit read the whole list, or as far down as any
-    visit before it, since rows only move up. Otherwise a page not looked at would make the same row a second sale when it is seen again.
+    visit before it, since rows only move up. Otherwise a page not looked at would make the same row a second sale when it is seen again. A last page whose number is not certain (`7?`) counts as the second, but says nothing where a
+    visit before or after it shows that the shop had three pages.
   - **A checked piece takes the place of one such sale:** the newest that is not later than the first visit with its check as sold, and later than the last with it for sale. It has that sale's time, so a piece that was seen sold
-    ten days ago and hovered today is not shown as sold today.
-  - **How many lines:** a table has at most 10 in the item opened last and 5 in the others. When the page holds more than 18,000 letters or 1,450 entries, 5 in all, then 3, since the host refuses a drawing of more than 20,000 or 1,500 whole.
+    ten days ago and hovered today is not shown as sold today. Where the check's slot is certain, that slot says more: the first visit that shows the piece sold there, while the item's rows stand where they stood. The pieces last
+    seen for sale choose first, since the fewest sales can be theirs. A piece that finds none is one more sale, which no later visit counts again.
+  - **Where new rows go matters.** A rule that follows every sold row by its slot would lose a third fewer sales in made-up shops, but counts many twice when a seller's new row stands between the others and not last. So sold rows are
+    counted, not followed, until play has shown where new rows go.
+  - **How many lines:** a table has at most 10 in the item opened last and 5 in the others. When the page holds more than 18,000 letters or 1,450 entries, it is cut to 5 in all, then 3, with nothing read again, since the host refuses a drawing of more than 20,000 or 1,500 whole.
   - **Known limits:** an open visit is written every 10 seconds, so an item in full says what "Shop open now" says up to 10 seconds later. A shop that has sold every piece of an item still stands under "Listed now" with the
     newest visit that had one for sale.
 - **Colours:** `canopy` on the look's `unknown`, on its `warning` for `could not read`, and a sold row's own colours on a sold row. The mark is the first label

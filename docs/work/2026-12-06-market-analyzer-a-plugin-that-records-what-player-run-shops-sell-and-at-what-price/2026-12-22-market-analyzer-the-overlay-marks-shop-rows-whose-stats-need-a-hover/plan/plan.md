@@ -80,13 +80,14 @@ It finds the checks that part 1 stored, and the table `slots`, which is built al
 5. **The web page.** `MA/page.py`, `MA/store.py`, `MA/prices.py`, `MA/main.py`; tests in `tests/test_market_page.py`.
    - `Store.checked_listings` gives each listing of an item the checks of its visit, price, bundle and `sold` that have no end, each with its slot, and how many such rows its slots showed. Without the table, none.
      **Changed in the build:** `Store.listings` stays as it is, since the usual prices ask it for every item and need no checks.
-   - **Added in the build:** `MA/sold.py`, the rule for sold pieces with no database and no drawing. `Store.sold` reads the records for it.
+   - **Added in the build:** `MA/sold.py`, the rule for sold pieces with no database and no drawing. `Store.sold` reads the records for it. **Changed after its review** (`spec/review-round-8-page.md`): `same_shop` in
+     `MA/store.py` says for `Store.earlier` and `Store.sold` which visits are of one shop, and a visit's `Seen` has the item's rows and checks by slot too.
    - `prices.item`: one line for each check of a listing and one for its other rows. "Sold in the last 7 days" (price, stats, seller, where, sold): `Store.sold(name)` puts one seller's checks of one `Name` together over
      all visits, dated by the `started` of the first with `sold` 1, leaves out a sold row hovered again (spec 6), and adds the lines `not checked` from the rises in the number of sold rows (spec 2); only then are those of the last 7 days taken, the newest first.
    - `Page.item`: the column "Stats" and the sold table for an item that needs a hover, and the sentence of spec 2. `shop_section`: the stats as the note under the item's name, by `_page_shop`, which adds each row's check by its slot.
    - `stats_words(check)`: `DEX 9 (+3), LUK 10 (+10), 0 slots left`; a stat with nothing added has no brackets.
    - **The limits:** `SHOPS` becomes `LINES = ((10, 5), (5, 5), (3, 3))`: the lines of a table in the item opened last and in the others. `Page.parts` counts its parts with `leafpeek.host.ui_parts.check_panel` and a `Count`, and
-     takes the first pair with at most 18,000 letters and 1,450 entries. The pair is part of what each section is built from.
+     takes the first pair with at most 18,000 letters and 1,450 entries. **Changed after the review:** each section is built once, with the first pair, and its tables are cut to the others.
    - Tests: criterion 19, and 20 by `Drawing.of` with the fullest overlay and panel, for each of the three pairs; a table's title says the number of lines it has.
    - Tests of the sold table, by the number of lines drawn: for sale, sold, sold again: one; 8 days after the sale: none; hovered when sold already: one; hovered again when sold, same stats: one, others: two; one sold and cleared since, another sold later, both hovered, and neither: two; two alike,
      both checked: two; a visit written again: one; one checked and two not: two, the second with `2 rows`; hovered 8 days ago, sold 3 days ago: one, not two.
