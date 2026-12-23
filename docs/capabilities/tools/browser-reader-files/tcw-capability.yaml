@@ -1,7 +1,5 @@
 tcw-version: 4.4.2
 name: Make the files for a reader in the browser
-Status: Partial
+Status: Supported
 Subject:
 - leafpeek.taxonomy/engine-embedding
-Gaps: The worker that runs these files in a page is not written yet, so a page cannot
-  use them without code of its own.

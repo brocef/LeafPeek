@@ -162,7 +162,7 @@
    "source": "https://github.com/opencv/ade/archive/v0.1.2e.zip"
   },
   {
-   "name": "LeafPeek", "version": "as in the name of the files' folder", "licence": "MIT", "in": ["leafpeek.zip"],
+   "name": "LeafPeek", "version": "as in the name of the files' folder", "licence": "MIT", "in": ["leafpeek.zip", "worker.js"],
    "source": "https://github.com/brocef/LeafPeek"
   },
   {
