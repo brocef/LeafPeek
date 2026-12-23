@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+title: 'Descriptions: name an item when the pointer hides part of its first letter'
+stage: request
+priority: medium
+blocked-by:
+- leafpeek.work/2026-12-22-read-each-picture-faster-second-round-skip-what-did-not-change-and-make-npc-shops-cheap-enough-for-a-browser
