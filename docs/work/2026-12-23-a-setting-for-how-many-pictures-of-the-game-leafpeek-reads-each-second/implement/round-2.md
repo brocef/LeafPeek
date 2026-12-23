@@ -36,3 +36,11 @@ Branch `picture-rate`, worktree `.claude/worktrees/picture-rate`. It answers the
 - **At 1 a second, a check of three pictures** can still end in a false death, and a death and its revival inside about 3 seconds can be missed. Design 8.3 says so.
 - **The page cannot take a choice back.** The player writes `auto` in the file, or deletes the line.
 - **A program that keeps a player's settings elsewhere** must keep the file, not the view's numbers (`docs/displays.md`). The web app will need this.
+
+## After the second review
+
+- **A death could be lost** at 1 picture a second: the EXP went down while the name was not read, and HP was still 0 when the right name was read again. The check
+  now counts as short beyond 2 seconds only when HP was not 0 just before it and is not 0 at its end. Two tests, both seen failing without it.
+  In the reviewer's made-up deaths, 34 are still lost at 1 a second (215 before) and 2 at an uneven pace (21 before); none is told that did not happen.
+- **`tests/test_same_drawings.py`** steps once a second, so its visit now ends one step later. The full run found it.
+- **Left, for the web app:** where pictures come more than 1.25 seconds apart, as in a hidden browser tab, one picture without the shop can still end a visit.

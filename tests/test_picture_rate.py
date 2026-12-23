@@ -195,6 +195,30 @@ def test_at_one_picture_a_second_a_death_that_still_shows_after_the_check_is_tol
     assert deaths_of(p) == [("died", 100, True), ("revived", None, None)]
 
 
+def test_at_one_picture_a_second_a_death_with_its_loss_inside_the_check_is_told():
+    """The EXP is lost while the name is not read, and HP is still 0 when the right name is read again."""
+    p = Played("deaths")
+    p.see(seconds=SLOW)
+    p.see(seconds=SLOW, character_name="Snov")
+    p.see(seconds=SLOW, character_name=None, hp=0, exp=900, exp_percent=45.0)
+    p.see(seconds=SLOW, character_name="Snow")
+    p.see(seconds=SLOW, hp=50)
+    p.see(seconds=SLOW)
+    assert [(kind, lost) for kind, lost, _ in deaths_of(p)] == [("died", 100), ("revived", None)]
+
+
+def test_at_one_picture_a_second_a_death_just_before_a_check_is_told():
+    p = Played("deaths")
+    p.see(seconds=SLOW)
+    p.see(seconds=SLOW, hp=0)
+    p.see(seconds=SLOW, character_name="Snov")
+    p.see(seconds=SLOW, character_name=None, exp=900, exp_percent=45.0)
+    p.see(seconds=SLOW, character_name="Snow", hp=50)
+    for _ in range(3):
+        p.see(seconds=SLOW)
+    assert [(kind, lost) for kind, lost, _ in deaths_of(p)] == [("died", 100), ("revived", None)]
+
+
 @pytest.mark.parametrize("seconds, unread", [(SLOW, 2), (0.5, 4), (0.25, 8), (0.2, 10), (0.25, 1)])
 def test_a_death_in_a_longer_check_is_told_at_every_pace(seconds, unread):
     """HP was 0 in the check and is above it at its end. Only a check of more than 2 seconds can hide that; the last one is short."""

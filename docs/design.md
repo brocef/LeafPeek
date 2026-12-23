@@ -1577,8 +1577,8 @@ anything being announced, and returns to alive without `revived`.
   `across_gap`, but is still taken as a misread. Given up: a death and its revival inside 2 seconds, and a level-up and a
   death in the same check or gap, where only the net gain is seen.
 - **At 1 picture a second,** two pictures without the name make a check of a little more than 2 seconds. Where the picture before the check came more than 1 and
-  at most 1.25 seconds earlier, a check of at most two pictures and 2.5 seconds counts as short too (`SHORT_LOOKS`). Given up there: a death and its revival
-  inside about 3 seconds. A limit that stays: after a check of three pictures, an EXP misread that stays is still told as a death.
+  at most 1.25 seconds earlier, a check of at most two pictures and 2.5 seconds counts as short too (`SHORT_LOOKS`), unless HP was 0 just before it or is 0 at its end. Given up there, and where pictures
+  come unevenly: a death and its revival inside about 3 seconds, up to 3.4 where they come unevenly. A limit that stays: after a check of three pictures, an EXP misread that stays is still told as a death.
 - **Frames that arrive far apart** count the same way. More than 2 seconds between two frames that show HP, with no frame
   between them, counts as HP out of sight, so a fall in that time is a death (`across_gap` is then true, since it is more than
   `GAP`); 1 to 2 seconds is still a misread, as for a check. A check is measured from its first frame, as above, when the

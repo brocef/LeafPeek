@@ -48,7 +48,7 @@ class Deaths(Helper):
                 self._check_looks, self._check_slow = 0, seen_at is not None and GAP < e.time - seen_at <= IN_A_ROW
             elif e.kind == "identity_check_ended":
                 began = self._check_began
-                if e.data["outcome"] == "same_character" and began is not None and self._short(e.time - began[0]):
+                if e.data["outcome"] == "same_character" and began is not None and self._short(e.time - began[0], state.get("hp")):
                     # A short check held HP back, but a death in it would still show HP 0 now, so its frames count for nothing.
                     self._hp_unseen = began[1]
                 self._check_began = None
@@ -80,8 +80,12 @@ class Deaths(Helper):
         if self._state == "possibly dead" and self._waited > PATIENCE:
             self._die(emit, exp_lost=None, across_gap=False)
 
-    def _short(self, length: float) -> bool:
-        return length <= SHORT_CHECK or self._check_slow and self._check_looks <= SHORT_LOOKS and length <= SHORT_LOOKS * IN_A_ROW
+    def _short(self, length: float, hp) -> bool:
+        if length <= SHORT_CHECK:
+            return True
+        # A longer check with an HP of 0 before it or at its end is no misread name: the character died about then.
+        alive = self._state == "alive" and not (hp is not None and hp.visible and hp.value == 0)
+        return alive and self._check_slow and self._check_looks <= SHORT_LOOKS and length <= SHORT_LOOKS * IN_A_ROW
 
     def _follow_hp(self, hp, new, emit) -> None:
         if hp == 0 and self._state == "alive":
