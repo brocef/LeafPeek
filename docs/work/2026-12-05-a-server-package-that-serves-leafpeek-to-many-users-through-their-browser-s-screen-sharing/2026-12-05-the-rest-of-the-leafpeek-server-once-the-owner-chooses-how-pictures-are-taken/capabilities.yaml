@@ -8,7 +8,6 @@ new:
   - leafpeek.capabilities/official-web-app/share-screen
   - leafpeek.capabilities/official-web-app/kept-between-visits
   - leafpeek.capabilities/official-web-app/privacy-mode
-  - leafpeek.capabilities/official-web-app/wait-for-a-place
   - leafpeek.capabilities/official-web-app/own-plugins
   - leafpeek.capabilities/official-web-app/self-host
   - leafpeek.capabilities/apps/reader-in-browser
@@ -31,7 +30,6 @@ taxonomy:
     - leafpeek.taxonomy/account
     - leafpeek.taxonomy/operator
     - leafpeek.taxonomy/browser-reader
-    - leafpeek.taxonomy/place
     - leafpeek.taxonomy/privacy-mode
   changed: []
   removed: []
