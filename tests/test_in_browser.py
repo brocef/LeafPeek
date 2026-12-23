@@ -197,18 +197,27 @@ def test_a_refused_picture_is_not_followed_by_the_one_before_it(reader, monkeypa
     assert reader.host.engine.state.picture_time == seen
 
 
-def test_no_plugin_leaves_a_transaction_open_between_two_steps(reader, tmp_path):
+def test_no_plugin_leaves_a_transaction_open_between_two_steps(reader, tmp_path, monkeypatch):
     """A browser keeps the files as they are between two steps. SQLite's journal is there only while a transaction is open, over a visit to a shop and a whole session here."""
-    folder = tmp_path / "page"
+    folder, now, real = tmp_path / "page", [0.0], (time.monotonic(), time.time())
+    monkeypatch.setattr(time, "monotonic", lambda: real[0] + now[0])
+    monkeypatch.setattr(time, "time", lambda: real[1] + now[0])
+    reader._frames._clock = time.monotonic
+    database = folder / "plugin-data/market_analyzer/scans.sqlite3"
     click = '{{"type": "click", "plugin": "progression_tracker", "id": "{}"}}'.format
     without = SENDERS["mac"](scene(("status_bar", "gain_messages", "minimap"), exp="245,113[75.60%]").repeat(2, 0).repeat(2, 1))
     seen = lambda pixels: given(reader, pixels)  # noqa: E731
     steps = [lambda: seen(shared()), lambda: seen(shared()), lambda: reader.send(click("Start session")), reader.handle, lambda: seen(shared(exp="245,013[75.56%]")), reader.again,
              *[lambda: seen(without)] * 4, lambda: reader.send(click("End")), reader.handle, reader.step, reader.close]
+    written = []
     for step in steps:
+        now[0] += 3
         step()
+        if step != reader.close and database.exists():
+            written.append(database.stat().st_mtime_ns)
         left = [path.name for path in folder.rglob("*") if path.name.endswith(("-journal", "-wal", "-shm"))]
         assert left == []
-    with closing(sqlite3.connect(folder / "plugin-data/market_analyzer/scans.sqlite3")) as visits:
+    assert len(set(written)) > 1  # the visit was written between two steps, and not only at the end
+    with closing(sqlite3.connect(database)) as visits:
         assert visits.execute("select finished from visits").fetchall() == [(1,)]
     assert any((folder / "plugin-data/progression_tracker").iterdir())
