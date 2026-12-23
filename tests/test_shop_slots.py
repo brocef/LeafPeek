@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from leafpeek.helpers.shop_slots import ShopSlots
+from leafpeek.helpers.shop_slots import ShopSlots, slot_of
+from leafpeek.plugin import State, Value
 
 UNREAD = (None, None, None)
 
@@ -62,7 +63,27 @@ def test_a_hidden_bar_keeps_the_page_while_the_rows_are_that_page_s():
 
 def test_a_bar_that_was_never_read_gives_no_plain_number():
     assert shown(ShopSlots(), rows(1, 6), UNREAD) == [f"?+{k}" for k in range(1, 7)]
-    assert shown(ShopSlots(), rows(1, 6), (False, False, None))[0] == "?+1"
+    slots = ShopSlots()
+    assert shown(slots, rows(1, 6), (False, False, None))[0] == "?+1" and slots.spot(0) is None and not slots.read
+
+
+def test_a_list_that_was_whole_and_goes_on_now_has_a_likely_second_page():
+    assert slot_of(("bottom", 0), 1) == (7, False)
+    slots = ShopSlots()
+    turned(slots, 14, 1)
+    turned(slots, 3, 0)
+    assert slots.pages == 1 and shown(slots, rows(7, 8), bar(1, 2)) == ["7?", "8?"]
+
+
+def test_a_shop_out_of_sight_is_forgotten_and_a_picture_is_taken_once():
+    slots, value = ShopSlots(), {"rows": rows(7, 12), "first_row_visible": False, "last_row_visible": False, "scroll_position": 93}
+    seen = State(1.0, {"player_shop": Value(value, 1.0, True)}, {}, 1)
+    slots.follow(seen)
+    assert slots.text(0) == "7"
+    slots.follow(State(2.0, {"player_shop": Value(value, 1.0, False)}, {}, 1))
+    assert slots.text(0) == "?+1" and slots.number == 1
+    slots.follow(State(3.0, {}, {}, 1))
+    assert slots.number == 1
 
 
 @pytest.mark.parametrize("other", [{"seller": "Another"}, {"title": "Another"}])

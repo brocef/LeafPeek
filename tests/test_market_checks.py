@@ -707,6 +707,18 @@ def test_a_piece_that_moved_up_unread_leaves_an_alike_one_to_be_hovered():
     assert [(c.spot, c.ended) for c in checks] == [(("top", 1), None)] and checks.state(blue(), ("top", 5)) is False
 
 
+def test_a_slot_on_the_last_page_is_not_certain_after_a_removal():
+    """The shop can have one page fewer now."""
+    checks = Checks()
+    checks.see([blue()], False, on("bottom", 1), 1.0, "bottom", 3)
+    checks.add(check(blue(), spot=("bottom", 0)))
+    checks.see([blue()], False, on("bottom", 1), 2.0, "bottom")  # opened again: the number of pages stays known
+    assert [checks.slot(c) for c in checks] == [13]
+    checks.see([*map(blue, range(11, 17))], False, on("top", 6), 3.0, "top")
+    checks.see([*map(blue, range(12, 18))], False, on("top", 6), 4.0, "top")
+    assert [checks.slot(c) for c in checks] == [None]
+
+
 def test_only_a_row_that_was_read_speaks_for_a_way_of_moving():
     """Five rows gone at once would fit as well, with nothing read that says so."""
     checks = looked(*map(blue, range(1, 6)), blue(), at=5)
