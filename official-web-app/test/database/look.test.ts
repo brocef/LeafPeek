@@ -24,14 +24,16 @@ class Mute {
   readonly cut: Promise<number>;
 
   private constructor(socket: Socket) {
-    this.closed = once(socket, "data").then(([frame]) => {
+    // Not with `once` of node:events, which fails at an error: Windows resets the connection of a program ended by force, and
+    // a test that awaits neither of these would leave that failure unhandled.
+    this.closed = new Promise<Buffer>((heard) => socket.once("data", heard)).then((frame) => {
       const at = performance.now();
       expect(frame[0]).toBe(0x88);
       socket.write(Buffer.from([0x89, 0x80, 0, 0, 0, 0])); // a ping, which an open WebSocket answers
       socket.on("data", () => { this.heardMore = true; });
       return at;
     });
-    this.cut = once(socket, "close").then(() => performance.now());
+    this.cut = new Promise((closed) => socket.once("close", closed)).then(() => performance.now());
   }
 
   static async open(port: number, visitor: Visitor): Promise<Mute> {

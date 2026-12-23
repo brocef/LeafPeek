@@ -39,7 +39,8 @@ it("when the test's process is killed, a program and all that it started end, an
   try {
     await using program = new Program(process.execPath, [test]);
     await program.line(/both are there/);
-    const ends = [...here].map((socket) => once(socket.resume(), "close"));
+    // Not with `once` of node:events, which fails at an error: Windows resets the connection of a program ended by force.
+    const ends = [...here].map((socket) => new Promise((closed) => socket.resume().once("close", closed)));
     expect(ends).toHaveLength(2);
     await program.stop("SIGKILL");
     await Promise.all(ends);
