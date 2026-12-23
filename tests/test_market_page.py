@@ -24,7 +24,7 @@ from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Row, Sale, Visit
 from leafpeek.tables import items
 from test_market_analyzer import Game, row, shop
-from test_market_checks import ME, Shop, letters, numbers, pointed
+from test_market_checks import END, ME, TOP, WHOLE, Shop, letters, numbers, pointed
 
 DAY = prices.DAY
 NOW = 10_000_000.0
@@ -1041,6 +1041,55 @@ def test_a_sale_below_the_first_page_of_the_own_shop_is_a_line_before_a_listing_
     assert shop.rows_of("select sum(sold), sum(price = 71000) from listings") == [(0, 1)]
     listed, sold = details(shop.store, 1)
     assert noted(sold) == [(read(7), None)] and 71_000 not in [r["Price, each"]["price"] for r in listed]
+
+
+def own_shop_open(text, hovered, *then):
+    """The own shop, open for 10 hours before anything changes in it. `then`: what it shows after, each a page, its scroll bar, and in how many pictures."""
+    shop = Shop()
+    for hover in ((), (), hovered):
+        shop.come(1, text, hover, stay=True, seller=ME)
+    shop.now = shop.analyzer.visits.open.seen = DAY + 36_000
+    for page, bar, *pictures in then:
+        for _ in range(pictures[0] if pictures else 3):
+            shop.look(letters(page), bar=bar, seller=ME)
+    shop.leave()
+    return shop
+
+
+def own_sales(shop):
+    """Each sale: its price in thousands, the hour of the day it is dated, how many rows, and what a hover read."""
+    return sorted([(one["price"] // 1000, int((one["time"] % DAY) // 3600), one["rows"], one["check"] and one["check"].stats[0][2]) for one in shop.store.sold("Blue Avenger")], key=str)
+
+
+@pytest.mark.parametrize("text, hovered, then, expected", [
+    ("ABC", (), [("AbC", WHOLE)], [(66, 10, 1, None)]), ("ABC", (2,), [("AbC", WHOLE)], [(66, 10, 1, 2)]),
+    ("bBC", (), [("bbC", WHOLE)], [(66, 0, 1, None), (66, 10, 1, None)]), ("bBC", (2,), [("bbC", WHOLE)], [(66, 0, 1, None), (66, 10, 1, 2)]),  # one sold long ago
+    ("BBC", (1,), [("bbC", WHOLE)], [(66, 10, 1, 1), (66, 10, 1, None)]),  # of two that sold together one was hovered
+    ("ABC", (), [(".BC", WHOLE), ("AbC", WHOLE)], [(66, 10, 1, None)]),
+    # G sells on the last page, hours before A, and is listed for sale; it can be cleared before that page is seen again, so only the first part can say so
+    ("ABCDEF GH", (), [("GH", END), ("gH", END), ("aBCDEF", TOP), ("H", END)], [(65, 10, 1, None), (71, 0, 1, None)]),
+    ("ABCDEF GH", (), [("GH", END), ("gH", END), ("aBCDEF", TOP), ("gH", END)], [(65, 10, 1, None), (71, 0, 1, None)]),
+    ("ABCDEF GH", (), [("GH", END), ("gH", END), ("aBCDEF", TOP, 1), ("gH", END), ("aBCDEF", TOP, 1), ("H", END)], [(65, 10, 1, None), (71, 0, 1, None)]),
+])
+def test_a_sale_in_the_own_shop_has_the_time_it_was_first_seen_hovered_or_not(text, hovered, then, expected):
+    """The part of the visit that ends with the sale began 10 hours before it."""
+    assert own_sales(own_shop_open(text, hovered, *then)) == expected
+
+
+@pytest.mark.parametrize("hovered", [(), (7,)])
+@pytest.mark.parametrize("next_day", [None, "ABCDEF gH", "ABCDEF H"])
+def test_a_sale_in_the_last_part_of_the_own_shop_s_visit_counts_once(hovered, next_day):
+    """No part comes after it, so it says sold where its listing can still say for sale. The next visit's listing says sold too, or no longer has the piece."""
+    shop = own_shop_open("ABCDEF GH", hovered, ("gH", END))
+    assert shop.rows_of("select count(*), sum(sold) from slots where price = 71000") == [(1, 1)]
+    if next_day:
+        for _ in range(2):
+            shop.come(2, next_day, stay=True, seller=ME)
+        for _ in range(2):
+            shop.look(letters(next_day.split()[1]), bar=END, seller=ME)
+        shop.leave()
+        assert shop.rows_of("select sum(sold) from listings where price = 71000 and visit = 2") == [(1 if "g" in next_day else None,)]
+    assert own_sales(shop) == [(71, 0, 1, 7 if hovered else None)]
 
 
 def test_a_sale_that_only_the_slots_tell_of_is_a_line():

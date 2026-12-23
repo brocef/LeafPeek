@@ -110,6 +110,7 @@ class Checks:
         self._seen: dict[Spot, tuple[Kind, bool]] = {}  # what each slot showed last
         self._rows: dict[Spot, tuple[Row | None, float]] = {}  # the whole row as last read, and when; None: in sight, and never read
         self._gone: set[Check] = set()  # sold ones whose slot shows something else now: they stay as they are, for no slot
+        self._sold_at: dict[Spot, float] = {}  # when each slot was first seen to show its row as sold, hovered or not
         self._page: str | None = None  # the page when the bar was last read
         self._lengths: dict[str, int] = {}  # how many rows each page had
         # The pages that can show other rows now than when they were seen, and how many rows may have been taken out before each. Empty: a later page's
@@ -194,6 +195,8 @@ class Checks:
                 if self._rows.get(spot, (None,))[0] is None:
                     self._rows[spot] = None, now
                 continue
+            if row.sold and self._seen.get(spot) != (kind(row), True):
+                self._sold_at[spot] = now
             key = self._seen[spot] = kind(row), row.sold
             self._rows[spot] = row, now
             self._tried = {(at, tried) for at, tried in self._tried if at != spot or tried == key}
@@ -363,9 +366,11 @@ class Checks:
         for _, (spot, found, row, when) in sorted(newest.items()):
             yield spot, *found, row, when, next(iter(self._at(spot) if row is None else self._at(spot, (kind(row), row.sold))), None)
 
-    def before(self, listed: Iterable[Row]) -> None:
+    def before(self, listed: Iterable[Row], began: float) -> None:
         """For a part of the own shop's visit that is finished: it lists (`listed`) what sold in it as for sale, so the piece's check and its slot say so
-        too, and the next part says sold. A check that no slot shows any more stays as it is, since no later part would say that the piece sold."""
+        too, and the next part says sold. A check that no slot shows any more stays as it is, since no later part would say that the piece sold.
+        A row without a check is for sale here only when it was first seen sold once the next part `began`: of an earlier sale, on another page, the next
+        part may see nothing, when the piece was cleared before that page is seen again."""
         kinds = {sold: {kind(row) for row in listed if row.sold is sold} for sold in (False, True)}
         rows = dict(self._rows)
         for held in [held for held in self if held.sold and held not in self._gone]:
@@ -378,6 +383,10 @@ class Checks:
                 self.over[held.spot] = replace(held, sold=False, sold_here=False)
             else:
                 self._change(held, sold=False, sold_here=False)
+        for spot, first in self._sold_at.items():
+            row, when = self._rows.get(spot, (None, 0.0))
+            if first >= began and row is not None:
+                self._rows[spot] = replace(row, sold=False), when
 
     def copy(self) -> Checks:
         """For the next part of the own shop's visit: what holds, with the time it was read. What ended stays with the part it ended in. What the earlier

@@ -18,11 +18,11 @@ from leafpeek.plugins.market_analyzer.checks import PAGE, Check, Checks, Kind, k
 
 NEW, UNSEEN = 0, -1  # where a row can come from when it is no slot of then: put up since, or a slot that was not in sight
 TOO_MANY = 10**6  # more changes than any list has rows
-Name = tuple[str, int, int, float, tuple]  # an item, its price and bundle, when it was read, and its stats: one piece, in every visit that has it
+Name = tuple[str, int, int, float, tuple, int]  # an item, its price and bundle, when it was read, its stats and slots left: one piece, in every visit that has it
 
 
 def name_of(check: Check) -> Name:
-    return check.name, check.price, check.per_bundle, check.read, check.stats
+    return check.name, check.price, check.per_bundle, check.read, check.stats, check.slots
 
 
 @dataclass(frozen=True, slots=True)

@@ -195,6 +195,12 @@ def test_an_end_in_the_same_visit_or_a_later_one_counts_and_the_visit_s_own_chec
     assert sorted(found) == [1, 3]
 
 
+def test_an_end_of_a_piece_with_other_slots_left_is_another_piece_s():
+    other = replace(check("B", 2), slots=5)
+    assert takes("ABC", visit("ABC", ended=frozenset({name_of(other)}))) == [1, 2, 3]
+    assert sorted(taken_over([visit("ABC")], slots("ABC"), 3, {name_of(other)})) == [1, 2, 3]
+
+
 def test_the_newest_visit_in_which_the_slot_was_hovered_gives_the_check():
     newer = Earlier({**slots("ABC"), 2: Shown((kind("B"), False), True, check("B", 20))})
     assert takes("ABC", newer, seen("ABC"), visit("ABC")) == [1, 20, 3]
