@@ -1,6 +1,6 @@
 # Plan: plain requests in place of the WebSocket
 
-Paths are in `official-web-app/`. After each step `npm test` passes, and after steps 1 to 4 `npm run test:full` too. Each new test is seen failing first.
+Paths are in `official-web-app/`. Steps 1 to 4 and 6 are one commit: the browser tests need the page and the server of the same kind, so nothing in between passes `npm run test:full`. Step 5 is a commit of its own. Each new test is seen failing first.
 
 ## Step 1: a renewal sets no cookie (criterion 4)
 
