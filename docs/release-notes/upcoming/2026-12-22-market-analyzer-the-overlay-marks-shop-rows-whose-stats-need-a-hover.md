@@ -8,7 +8,7 @@
   - When you visit the shop again later, what you hovered before does not ask again, also when it has sold since. This lasts as long as no more than 7 days lie between two visits.
     A piece asks again when its price changed, when the shop has another title or stands on another map, or when LeafPeek cannot tell it from another one of the same item and price, for example after
     one of them was taken out.
-  - The setting `show_checks` turns the marks off.
+  - To hide the marks, turn off **Checks** for the Market Analyzer in the overlay's Settings window.
 - The Market Analyzer's web page shows the stats you hovered. In "Shop open now" they stand under each piece's name, with the slots left, or `not checked`. When you open an item that can be scrolled, each piece listed has its stats, and
   a new table shows which pieces were seen sold in the last 7 days, for how much and with which stats.
   - An item's details list at most 10 shops' pieces now, not 15, and fewer in the other items you have open, so that the page stays within LeafPeek's limits.

@@ -2,7 +2,7 @@
 
 A web page can run LeafPeek's reader itself: Python compiled for the browser, with NumPy, OpenCV, PyYAML and LeafPeek. This page says what these files are, how to make them, and how to take a newer version.
 
-**So far there are only the files.** The worker that runs them in a page (`worker.js`) is not written yet.
+How a page starts them, by the file `worker.js` among them, is in [displays.md](displays.md#leafpeeks-reader-in-a-page-of-your-own), with a small page to try it.
 
 ## What we give out
 
@@ -48,7 +48,7 @@ python tools/build_reader.py
 
 **Where there is no Git,** as in most image builds, the command stops until it is handed Git's list. Whoever starts such a build hands in:
 
-1. `leafpeek/`, `tools/build_reader.py` and `tools/reader-packages.json`; for `--development` also `tasks/`.
+1. `leafpeek/`, `web/library/reader/worker.js`, `tools/build_reader.py` and `tools/reader-packages.json`; for `--development` also `tasks/`.
 2. The list, made in the clone with `git ls-files -z leafpeek tasks > FILE`, and named with `--tracked FILE`.
 
 The clone's `.git` folder and the program `git` do as well, and need no list.

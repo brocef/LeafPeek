@@ -6,10 +6,10 @@ import { PHASE_DEVELOPMENT_SERVER } from "next/constants.js";
 
 const root = dirname(fileURLToPath(import.meta.url));
 
-// Without https://discord.com in form-action, Chrome blocks the redirect after the sign-in form. With no-referrer, the form's
-// Origin would read "null" and sign-in would be refused.
+// With no-referrer, the sign-in form's Origin would read "null" and sign-in would be refused. Only our own pages may ask to share a window.
+// The pages' policy for scripts and all else that they load is another one for each answer, so proxy.ts adds it.
 const headers = [
-  { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self' https://discord.com" },
+  { key: "Permissions-Policy", value: "display-capture=(self), camera=(), microphone=(), geolocation=()" },
   { key: "Referrer-Policy", value: "same-origin" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Cache-Control", value: "no-store" },

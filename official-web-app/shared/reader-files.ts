@@ -16,6 +16,12 @@ export const isFile = (name: string): boolean => new RegExp(`^${FILE}$`).test(na
 export const versionsIn = (folder: string): string[] =>
   readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isDirectory() && isVersion(entry.name)).map(({ name }) => name).sort();
 
+/** The version that was made last in this folder, or nothing. The folder need not be there. */
+export function latestIn(folder: string): string | undefined {
+  if (!look(folder)?.isDirectory()) return undefined;
+  return versionsIn(folder).map((name) => ({ name, made: look(join(folder, name))?.mtimeMs ?? 0 })).sort((a, b) => b.made - a.made)[0]?.name;
+}
+
 /** What the reader's worker may do: load and run its own version's files, and nothing else. The host stands there because `'self'` cannot be
  * narrowed to a folder. An address without `wss:` allows no WebSocket. */
 export const policyOf = (host: string, version: string): string =>

@@ -5,12 +5,12 @@ LeafPeek's core reads the game. Everything that does something with it is a plug
 `.venv/bin/leafpeek run` starts the core and every plugin, and shows them on a web page at http://127.0.0.1:8770 (below). `.venv/bin/leafpeek run --overlay` also draws them on the game, as follows. At the top of the game, just right of the minimap, is the **dock**: LeafPeek's mark (drag it to move the dock), a chip for each plugin with a card, a problem or off (its dot says which; a click folds or unfolds its card, or opens the settings window at a plugin with a problem or off), a quiet "Capture in N" while a delayed capture counts down, and the Settings and Hide buttons. Hide hides every drawing at once and leaves only the mark and Show. Each plugin's panel is a **card** in a column on the left under the minimap: one surface with its title bar (click it to fold the card to its title, drag it to move the card) and at most 14 lines, then "N more", which shows the rest. Problems and reports are **notices** under the dock, one line each with its colour and mark, the worst first; past three, "N more in Settings" opens the settings window. The dock, the cards and the notices keep clear of what LeafPeek reads (the status bar, the shops, the inventory, the gain messages and the rest of the areas it reads, and the minimap up to its right edge) and of a fixed allowance for the chat box; a card whose room shrinks, at the bottom of its column or above something in the middle of it, shows fewer lines (at least 4) where it is, a card with no free place is folded to its title (click the title to open it anyway), "N more" shows the lines that fit below the card where it is (when even those are not all of them, the card scrolls: its foot
 says which lines it shows, Up and Down move it a line, and so does the mouse wheel over the card on the Mac, and on Windows
 where Windows gives the overlay the wheel; while it scrolls, the card's body takes the mouse, so clicks there do not reach the
-game until "Fewer" closes it), and anything with no free place even so, or dragged over something read, is drawn faint until the mouse is over it. An item description that follows the mouse fades what it meets rather than moving it. Settings opens the settings window, which can be moved by its title bar and is kept where it was left. It lists every plugin (on, on but hidden, or off with its problem); for the one chosen, Configure opens its settings file in a text editor, Start or Stop starts or stops it, Show or Hide shows or hides its drawings while it keeps running, Open logs shows its log in Finder, and Report issue opens LeafPeek's issues page. For LeafPeek itself the window changes the text size, saves the game's picture as it is now (Capture: a recording of one picture, `capture-` and the time, in the recordings folder; see `docs/recordings.md`; ▾ and ▴ beside it set a delay of up to 30 seconds, counted down on the game, so that the mouse can be put on an item first; a delayed capture closes the window), opens the captures' folder (View screenshots), `settings/core.yaml` (Configure) and the core's log (Open logs), reports an issue, opens the web page in the browser (Open web UI), hides every drawing, and shuts LeafPeek down (after a second click). Clicks on the window never reach the game. The text size and the Capture delay are the core's settings (below); the places the player dragged things to are remembered for each resolution of the game, and the folded cards for every resolution, in `~/LeafPeekData/overlay.json`.
+game until "Fewer" closes it), and anything with no free place even so, or dragged over something read, is drawn faint until the mouse is over it. An item description that follows the mouse fades what it meets rather than moving it. Settings opens the settings window, which can be moved by its title bar and is kept where it was left. It lists every plugin (on, on but hidden, or off with its problem); for the one chosen, Configure opens its settings file in a text editor, Start or Stop starts or stops it, Open logs shows its log in Finder, and Report issue opens LeafPeek's issues page. Under **On this overlay** stand the overlay's own settings: Show on game shows or hides the chosen plugin while it keeps running, a switch for each group of its drawings hides that group alone, and the text size and Hide all drawings are for all plugins. For LeafPeek itself the window saves the game's picture as it is now (Capture: a recording of one picture, `capture-` and the time, in the recordings folder; see `docs/recordings.md`; ▾ and ▴ beside it set a delay of up to 30 seconds, counted down on the game, so that the mouse can be put on an item first; a delayed capture closes the window), opens the captures' folder (View screenshots), `settings/core.yaml` (Configure) and the core's log (Open logs), reports an issue, opens the web page in the browser (Open web UI), hides every drawing, and shuts LeafPeek down (after a second click). Clicks on the window never reach the game. The overlay's own settings are in `~/LeafPeekData/overlay.json`, with the places the player dragged things to, for each resolution of the game, and the folded cards, for every resolution (docs/displays.md, "The overlay's own settings").
 
 | Comes with LeafPeek | |
 |---|---|
-| Debugger | everything that is read and where, with each item outlined and described, and what was noticed last; and what was read before, in violet with its age, where the mouse covers it now; each kind of drawing can be hidden with a setting of its own (below) |
-| Progression Tracker | EXP, mesos and items in sessions that you start, pause and end, in a panel of its own and nothing else on the game; its `shown` setting (below) hides the panel, and it keeps tracking and saving the session while hidden; it counts EXP even while the level is not read, and says when EXP waits because the level is not read |
+| Debugger | everything that is read and where, with each item outlined and described, and what was noticed last; and what was read before, in violet with its age, where the mouse covers it now; each kind of drawing can be hidden on the overlay ("Groups of drawings", below) |
+| Progression Tracker | EXP, mesos and items in sessions that you start, pause and end, in a panel of its own and nothing else on the game; Show on game in the overlay's settings window hides the panel, and it keeps tracking and saving the session while hidden; it counts EXP even while the level is not read, and says when EXP waits because the level is not read |
 | Market Analyzer | what player shops offer and sell, and at what price; beside each row of another player's shop, on the game, how far it is from what the item sold for, green for good deals and red for bad ones, or `-` where too few were seen sold, the price read there and that sold value, and the last price you listed that item for in your own shop; beside the rows of your own shop the same with both market values, sold and listed, without that last price, and with a black percent; beside a sold row only its price and market values, light on dark; beside equipment that can be scrolled, that a hover has still to read its stats, which are then kept with its price, and for later visits of the shop, and once they are read the market value of pieces with the same main stats and enhancements left, or the few prices there are, and what a clean, average one goes for; a web page that shows the same for the shop open now, with the stats read, lists every recorded item with its icon, what it sold for, what it is listed for and how its price went over 7 days, for equipment that can be scrolled those of a clean, average piece, opens an item under its row or by a search (both market values, your last price, history and who lists it now, and for equipment that can be scrolled the same for pieces with other stats, picked by buttons, with each piece's stats and what was sold in the last 30 days), and shows the newest listings. Below a hovered scrolled item's description, what it would cost on average to make from a clean one, and how far the asking price is from that (`leafpeek price` gives the same by hand) |
 
 `leafpeek price` takes the equipment's name and what its description shows as added, for example
@@ -409,36 +409,78 @@ digits.
 | `local` | optional: `true` for a setting that only makes sense on the player's own computer. A host on a server leaves it out, so it is then missing from `plugin.settings`: read it with `plugin.settings.get(name, default)`, not `plugin.settings[name]`, which fails there. |
 
 A name has lowercase letters, digits and `_`, starts with a letter, and has at most 40 letters. It cannot be a word YAML reads as
-true, false or nothing (`y`, `n`, `yes`, `no`, `on`, `off`, `true`, `false`, `null`), nor `started` or `shown`. A declaration that
+true, false or nothing (`y`, `n`, `yes`, `no`, `on`, `off`, `true`, `false`, `null`), nor `started`, nor `shown`, which was a setting of every plugin once. A declaration that
 breaks a rule is left out, with a line in the log naming the plugin, the setting and the rule (a declaration holding, anywhere,
 a whole number of more than 4300 digits, lists nested more than 100 deep or a list that holds itself is one); the plugin's other settings remain and
 it starts. A `settings:` that is not a list of names (a list of words, or a line of text) leaves out all of the plugin's own settings,
 with one line in the log, and the plugin still starts. (`restart: true`, "applies when LeafPeek next starts", is for the core's settings only.)
 
-**Two settings every plugin has**, first in its file: `started` (whether it starts with LeafPeek; at first the manifest's `on`, then
-written whenever the player turns it on or off, but never by a crash) and `shown` (whether its shapes and panel are drawn on the game;
-while `false` it keeps running and its page still shows it). A plugin does not see these two.
+**One setting every plugin has**, first in its file: `started` (whether it starts with LeafPeek; at first the manifest's `on`, then
+written whenever the player turns it on or off, but never by a crash). A plugin does not see it. Whether a plugin is drawn on the game is
+no setting of the plugin: each display keeps that itself.
 
 **Reading.** `plugin.settings` holds the plugin's own settings, read-only, from before `on_start` runs. `@plugin.on_settings` is called
 with the new mapping after the player changed one; a plugin that reads `plugin.settings` where it uses a value does not need it.
 
-**The Debugger's settings**, in `settings/plugins/debugger.yaml`, are all `true` at first; each hides one kind of its
-drawing and nothing else: `show_inventory` (the inventory's outlines and rows), `show_shops` (an NPC shop's),
-`show_player_shops` (a player shop's), `show_descriptions` (the item description under the mouse), `show_gain_messages`
-(what was read beside each gain message), `show_read_areas` (the box and value of every other area read, the status
-bar's, the minimap's and those of a player's own readers) and `show_recent_events` (the list of the last things
-noticed; it is still kept while hidden). An item area that was not read, with its red box and reason, goes with its
-own setting (the gain lines' with `show_gain_messages`). With all seven off the Debugger draws nothing but keeps running.
-
 **A plugin's folder may not be named `core`**: that name is the core's settings file, and such a plugin is not started (the log says
 why).
+
+## Groups of drawings
+
+A player may want to hide some of what a plugin draws. That is a choice for one display, not a setting of the plugin, so the plugin only says
+which of its drawings go together. It declares them in `plugin.yaml`:
+
+```yaml
+groups:
+  recent_events: {description: "The last things noticed, such as level-ups."}
+  details: {description: "The numbers behind each kill.", shown: false}
+```
+
+| Key | |
+|---|---|
+| the name | the rules of a setting's name. The overlay writes `recent_events` as "Recent events"; past 15 letters it is cut |
+| `description` | required: one line of at most 120 letters |
+| `shown` | optional: `false` for a group that is hidden until the player shows it |
+
+A plugin has at most 8 groups. A declaration that breaks a rule is left out, with a line in the log, and the plugin still starts.
+
+**Drawing in a group.** `When` puts shapes and parts in one:
+
+```python
+from leafpeek.plugin import Row, Text, When
+
+@plugin.draw
+def draw(state):
+    yield Row("Kill Counter")                                   # always drawn
+    yield When([Row("level_up 42")], recent_events=True)        # hidden with its group
+    yield When([Text(10, 20, "12")], recent_events=False)       # drawn only while the group is hidden
+```
+
+- **Always draw everything.** The plugin is not told what a display hides, and another display may show it.
+- With several groups in one `When`, all of it must hold: `When([label], deals=True, values=False)`.
+- `When` is for shapes and for parts at the top of the panel, not for parts inside a section, and not for a web panel.
+- `When` with a group that is not declared refuses the drawing.
+- A display that keeps no choices, such as the web page, shows each group as it is declared.
+
+**When labels share their room,** hiding one may move or change another. Then work out what is drawn for each combination, and give each label
+the combinations it belongs to. The Market Analyzer does so for its four groups (`by_choice` in `leafpeek/plugins/market_analyzer/main.py`).
+
+**The groups of the plugins that come with LeafPeek**, all shown at first:
+
+| Plugin | Groups |
+|---|---|
+| Debugger | `inventory`, `shops` (NPC shops), `player_shops`, `descriptions` (the item description under the mouse), `gain_messages`, `read_areas` (every other area read, also those of a player's own readers), `recent_events` (the last things noticed). An item area that was not read goes with its own group |
+| Market Analyzer | `deals` (the percent, and what a hovered scrolled item would cost to make), `values` (the price read and the market values), `own_prices` (the last price you listed the item for), `checks` (`hover to check`, and what a hovered piece is) |
+
+**From a setting to a group.** Plugins that declare `show_...` settings of their own go on working as before. Where a plugin turns a setting
+`show_details` into a group `details`, the overlay takes over what the player had chosen in the plugin's settings file, once.
 
 ## On a web page, and for other programs
 
 A plugin does not know who shows it. Its panel also works on a web page without extra work (docs/displays.md). On
 `leafpeek run`'s page, each plugin has a page of its own: its UI parts (its web panel where it has one, else its panel) laid out in a grid (stats as tiles, sections and
 tables as cards), and its `row` parts in one card, in a font whose letters are all one width, so columns lined up with
-spaces stay lined up. Run turns it on and off, Show on game shows or hides it on the overlay, and Settings changes its
+spaces stay lined up. Run turns it on and off, and Settings changes its
 settings, text included.
 
 **Plugin pages are going** (the plugin-architecture item): `web/index.html` and
@@ -569,6 +611,9 @@ at a time with the time before each (see "Logs" above); write it as UTF-8.
 | `input` | `id` of an `input` part, and `text`: what the player typed (at most 200 letters) |
 | `page` | `id` of a paged table, and `offset`: the row the player asked to start from |
 | `goodbye` | nothing; save and end within 2 seconds |
+
+Any shape, and any part at the top of `panel`, may have `when`: the groups that must be shown (`true`) or hidden (`false`) for it to be drawn, such as
+`"when": {"recent_events": true}` ("Groups of drawings", above).
 
 A plugin must ignore a message of a type it does not know, since a later host may send more. The only answer is `draw`, which replaces the one before.
 The host ignores a `collect` message (a collection task's capture or recording, or a `report` of something LeafPeek failed to read) from any plugin but LeafPeek's own Development plugin (docs/recordings.md, "Collection tasks" and "Reports"), and says so once in the core's log. `data` is optional, and can be any JSON value:

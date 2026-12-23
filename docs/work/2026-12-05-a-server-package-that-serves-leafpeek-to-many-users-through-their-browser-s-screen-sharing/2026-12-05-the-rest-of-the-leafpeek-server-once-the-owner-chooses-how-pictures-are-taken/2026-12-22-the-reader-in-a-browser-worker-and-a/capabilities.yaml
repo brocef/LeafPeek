@@ -1,0 +1,12 @@
+# Declared by the spec of 2026-12-23. `tools/browser-reader-files` comes with the item on the reader's files.
+new:
+- leafpeek.capabilities/apps/reader-in-browser
+changed:
+- leafpeek.capabilities/apps/drive-host
+- leafpeek.capabilities/tools/browser-reader-files
+removed: []
+taxonomy:
+  new:
+  - leafpeek.taxonomy/browser-reader
+  changed: []
+  removed: []

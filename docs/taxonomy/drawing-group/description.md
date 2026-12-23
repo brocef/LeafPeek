@@ -1,0 +1,1 @@
+Drawings of one plugin that a player can hide together on a display, such as the Debugger's list of recent events. The [plugin](tcw://leafpeek.taxonomy/app) declares the group and always draws all of it; whether it is hidden is chosen and kept by each display alone.

@@ -1,0 +1,488 @@
+// The way of the player from "Share the game" to reading (app/(player)/sharing.ts), with a made-up reader and chooser and a clock that the test moves.
+import type { Connection, Snapshot } from "@leafpeek/web";
+import type { Share } from "@leafpeek/web/share";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Sharing, type Loading, type Reader } from "../../app/(player)/sharing.ts";
+import { AGAIN, CANNOT, CANNOT_SEE, loadingWords, NORMAL_SIZE, seenWords, sideBarSays, troubleWords, windowWords } from "../../app/(player)/sharing-words.ts";
+
+/** Does what the library's `BrowserReader` does, in the order in which it does it. */
+class MadeUpReader implements Reader {
+  state: ReturnType<Reader["current"]> & { sharing: boolean } = { stage: "loading", loading: "python", why: null, look: null, sharing: false };
+  view: unknown = null;
+  #shared = false;
+  #over: ((error: string | null) => void) | undefined;
+  #share: Share | undefined;
+  readonly #changes = new Set<() => void>();
+  readonly #views = new Set<() => void>();
+  readonly begin = vi.fn();
+  readonly #snapshots = new Map<unknown, Snapshot>();
+  readonly connection: Connection = {
+    current: () => {
+      const view = this.#shared ? this.view : null;
+      if (!this.#snapshots.has(view)) this.#snapshots.set(view, { view, state: view === null ? "connecting" : "connected", failures: 0 });
+      return this.#snapshots.get(view)!;
+    },
+    subscribe: (listener) => { this.#views.add(listener); return () => void this.#views.delete(listener); },
+    send: async () => ({ taken: true }),
+    close: () => this.end(),
+  };
+  current = () => this.state;
+  subscribe = (listener: () => void) => { this.#changes.add(listener); return () => void this.#changes.delete(listener); };
+  lines = () => ["a line of the reader"];
+
+  set(change: Partial<MadeUpReader["state"]>): void {
+    this.state = { ...this.state, ...change };
+    for (const listener of this.#changes) listener();
+  }
+
+  async read(share: Share): Promise<string | null> {
+    if (this.state.sharing || !["loading", "ready"].includes(this.state.stage)) throw new Error("LeafPeek already reads a share.");
+    this.#shared = true;
+    this.#share = share;
+    const over = new Promise<string | null>((settle) => { this.#over = settle; });
+    void share.ended.then(() => this.finish(null)); // the worker hears of it a moment later
+    this.set({ sharing: true, look: null });
+    const error = await over;
+    share.stop();
+    return error;
+  }
+
+  finish(error: string | null): void {
+    if (!this.state.sharing) return;
+    this.#over!(error);
+    this.set({ sharing: false });
+  }
+
+  stopAs(stage: "failed" | "ended", why: string | null): void {
+    if (!["loading", "ready"].includes(this.state.stage)) return;
+    this.set({ stage, why });
+    this.finish(why);
+  }
+
+  end = vi.fn(() => this.stopAs("ended", null));
+
+  sees(view: unknown): void {
+    this.view = view;
+    for (const listener of this.#views) listener();
+  }
+
+  /** One picture: the view first, and then the look. */
+  looks(view: unknown = this.view, problem: string | null = null): void {
+    this.sees(view);
+    this.set({ look: { problem } });
+  }
+
+  get reads(): Share | undefined {
+    return this.state.sharing ? this.#share : undefined;
+  }
+}
+
+const value = (what: unknown) => ({ value: what, age: null });
+const GAME = { status_bar: 700, scale: 2, areas: { minimap: [0, 0, 9, 9] }, values: { level: value(41), hp: value(1381), hp_max: value(1381), map: value("Kerning City") } };
+const NOTHING = { status_bar: null, scale: 1, areas: {}, values: {} };
+
+function madeUpShare(): Share {
+  let end: (by: "page" | "browser") => void = () => undefined;
+  const ended = new Promise<"page" | "browser">((settle) => { end = settle; });
+  return { pictures: new ReadableStream(), browser: "A browser on MacIntel", source: () => ({ surface: "window", scale: 2 }), ended, stop: vi.fn(() => end("page")) };
+}
+
+let readers: MadeUpReader[];
+let addresses: string[];
+let events: string[];
+let chooser: { give: (share: Share) => void; refuse: (error: Error) => void };
+let page: EventTarget;
+let sharing: Sharing;
+
+const make = (version: string | null = "v1", lacks: string[] = []) => new Sharing({
+  version,
+  missing: () => lacks,
+  make: (address, options) => {
+    events.push(`reader ${JSON.stringify(options)}`);
+    addresses.push(address);
+    readers.push(new MadeUpReader());
+    return readers.at(-1)!;
+  },
+  choose: () => {
+    events.push("chooser");
+    return new Promise((give, refuse) => { chooser = { give, refuse }; });
+  },
+});
+const settled = () => vi.advanceTimersByTimeAsync(0);
+const pass = (seconds: number) => vi.advanceTimersByTimeAsync(seconds * 1000);
+const reader = () => readers.at(-1)!;
+const stage = () => sharing.current().stage;
+/** Whether the browser would ask before the page is left. */
+const asks = () => !page.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
+/** Presses the button, and chooses a window. */
+async function choose(share = madeUpShare()): Promise<Share> {
+  void sharing.share();
+  chooser.give(share);
+  await settled();
+  return share;
+}
+/** Up to the check, with the game in sight. */
+async function check(): Promise<Share> {
+  const share = await choose();
+  reader().set({ stage: "ready" });
+  reader().looks(GAME);
+  return share;
+}
+async function start(): Promise<Share> {
+  const share = await check();
+  sharing.begin();
+  return share;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 23, 9, 5, 7) });
+  [readers, addresses, events, page] = [[], [], [], new EventTarget()];
+  vi.stubGlobal("addEventListener", page.addEventListener.bind(page));
+  vi.stubGlobal("removeEventListener", page.removeEventListener.bind(page));
+  sharing = make();
+});
+afterEach(() => {
+  sharing.leave();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("the press", () => {
+  it("makes the reader and opens the chooser at once, in this order, and waits for nothing in between", async () => {
+    void sharing.share();
+    expect(events).toEqual(['reader {"checking":true}', "chooser"]); // with no turn in between
+    expect(addresses).toEqual(["/reader/v1/worker.js"]);
+    expect(sharing.current()).toMatchObject({ stage: "before", choosing: true });
+    void sharing.share(); // a second press while the chooser is open
+    expect(events).toHaveLength(2);
+  });
+
+  it("nothing is loaded before it", () => {
+    expect(readers).toEqual([]);
+    expect(sharing.current()).toMatchObject({ stage: "before", cannot: null, choosing: false, trouble: null, hasLog: false });
+  });
+
+  it.each([["browser", make.bind(null, "v1", ["getDisplayMedia"])], ["site", make.bind(null, null, [])], ["browser", make.bind(null, null, ["MediaStreamTrackProcessor"])]] as const)(
+    "does nothing where the %s cannot, and the page can say so", async (what, made) => {
+      sharing = made();
+      expect(sharing.current().cannot).toBe(what);
+      await sharing.share();
+      expect(events).toEqual([]);
+      expect(CANNOT[what]).toMatch(what === "browser" ? /Chrome or Edge/ : /without LeafPeek's reader/);
+    });
+
+  it("a reader that cannot even be made is told, and no chooser opens", async () => {
+    sharing = new Sharing({ version: "v1", missing: () => [], make: () => { throw new Error("refused"); }, choose: () => { throw new Error("not asked"); } });
+    await sharing.share();
+    expect(sharing.current()).toMatchObject({ stage: "before", choosing: false, trouble: { what: "not loaded", why: "refused" } });
+  });
+});
+
+describe("no window", () => {
+  const refuse = async (error: Error) => {
+    void sharing.share();
+    chooser.refuse(error);
+    await settled();
+  };
+
+  it("a closed chooser is told, and the reader goes on loading for the next press", async () => {
+    await refuse(Object.assign(new Error("Permission denied"), { name: "NotAllowedError" }));
+    const { trouble, choosing } = sharing.current();
+    expect([trouble, choosing, stage()]).toEqual([{ what: "no window" }, false, "before"]);
+    expect(troubleWords(trouble!, false)).toEqual(["No window was shared. Press the button to choose one."]);
+    expect(troubleWords(trouble!, true)[1]).toMatch(/Did no list of windows open\? Then macOS does not let.*open the browser again\./);
+    void sharing.share();
+    expect(sharing.current().trouble).toBeNull();
+    expect(readers).toHaveLength(1);
+    expect(reader().end).not.toHaveBeenCalled();
+  });
+
+  it("any other error is told in the browser's words", async () => {
+    await refuse(new Error("Could not start video source"));
+    expect(troubleWords(sharing.current().trouble!, true)).toEqual(["The browser could not share the window: Could not start video source."]);
+  });
+
+  it("closing the chooser of `Choose another window` changes nothing of the share", async () => {
+    const share = await check();
+    await refuse(Object.assign(new Error(), { name: "NotAllowedError" }));
+    expect(share.stop).not.toHaveBeenCalled();
+    expect(sharing.current()).toMatchObject({ stage: "checking", canBegin: true, trouble: { what: "no window" } });
+  });
+});
+
+describe("loading and the check", () => {
+  it("each part that loads is told, and then the check begins", async () => {
+    await choose();
+    for (const loading of ["python", "packages", "leafpeek"] satisfies Loading[]) {
+      reader().set({ loading });
+      expect(sharing.current()).toMatchObject({ stage: "loading", loading });
+    }
+    expect(loadingWords("packages")).toBe("LeafPeek is loading: its packages (2 of 3)");
+    expect(sideBarSays(sharing.current())!.text).toBe("LeafPeek is loading");
+    reader().set({ stage: "ready" });
+    expect(sharing.current()).toMatchObject({ stage: "checking", canBegin: false, blind: false });
+    expect(sideBarSays(sharing.current())!.text).toBe("Checking the window");
+  });
+
+  it("Start comes with the first status bar, and what was seen is told", async () => {
+    await check();
+    const { canBegin, seen } = sharing.current();
+    expect(canBegin).toBe(true);
+    expect(seenWords(seen)).toEqual([["Status bar", "Level 41 · HP 1,381 of 1,381"], ["Map", "Kerning City"], ["Interface", "Double size: everything can be read"]]);
+    expect(windowWords(sharing.current())).toEqual([]);
+  });
+
+  it("a map without a name, no minimap and values that were not read are told, and never hold up Start", async () => {
+    await check();
+    reader().looks({ ...GAME, values: {} });
+    expect(seenWords(sharing.current().seen).map(([, seen]) => seen)).toEqual(["Seen", "Seen, without a name", "Double size: everything can be read"]);
+    reader().looks({ ...GAME, areas: {} }); // the values still hold the name from before
+    expect(seenWords(sharing.current().seen)[1]![1]).toBe("Not seen. The minimap may be closed; LeafPeek works without it.");
+    expect(sharing.current().canBegin).toBe(true);
+  });
+
+  it("normal size is told, and only while there is a status bar: without one the scale says nothing", async () => {
+    await check();
+    reader().looks({ ...GAME, scale: 1 });
+    expect(windowWords(sharing.current())).toEqual([NORMAL_SIZE]);
+    expect(sharing.current().canBegin).toBe(true);
+    reader().looks(NOTHING);
+    expect(windowWords(sharing.current())).toEqual([]);
+    expect(seenWords(sharing.current().seen).map(([, seen]) => seen)).toEqual(["Not seen", expect.stringContaining("Not seen"), "Not seen"]);
+  });
+
+  it("a picture that could not be read is told from Start on, and not in the check", async () => {
+    await check();
+    reader().looks(GAME, "it is too large.");
+    expect(windowWords(sharing.current())).toEqual([]);
+    sharing.begin();
+    expect(windowWords(sharing.current())).toEqual(["The newest picture could not be read: it is too large."]);
+  });
+
+  it("without a status bar the game cannot be seen after 5 seconds, counted from when the reader could look", async () => {
+    await choose();
+    await pass(20);
+    expect(sharing.current().blind).toBe(false); // it still loads
+    reader().set({ stage: "ready" });
+    for (let second = 0; second < 4; second++) { reader().looks(NOTHING); await pass(1); }
+    expect(sharing.current()).toMatchObject({ blind: false, canBegin: false });
+    await pass(1);
+    expect(sharing.current()).toMatchObject({ blind: true, canBegin: false });
+    expect(windowWords(sharing.current())).toEqual([CANNOT_SEE]);
+    reader().looks(GAME);
+    expect(sharing.current()).toMatchObject({ blind: false, canBegin: true });
+  });
+
+  it("the same when no picture comes at all, and when the views go on without one", async () => {
+    await check();
+    for (let second = 0; second < 5; second++) { reader().sees({ ...GAME, age: second }); await pass(1); }
+    expect(sharing.current()).toMatchObject({ blind: true, canBegin: false });
+    sharing.begin();
+    expect(reader().begin).not.toHaveBeenCalled();
+  });
+
+  it("another window ends the old share only when it was chosen, and is checked from the beginning", async () => {
+    const [first, second] = [await check(), madeUpShare()];
+    void sharing.share();
+    await pass(1);
+    expect(first.stop).not.toHaveBeenCalled();
+    const stages = new Set<string>();
+    const stop = sharing.subscribe(() => stages.add(`${stage()} ${sharing.current().trouble?.what}`));
+    chooser.give(second);
+    await settled();
+    stop();
+    expect(first.stop).toHaveBeenCalled();
+    expect(reader().reads).toBe(second);
+    expect(sharing.current()).toMatchObject({ stage: "checking", canBegin: false, trouble: null, seen: { bar: null } });
+    expect([...stages]).toEqual(["checking undefined"]); // it never looked as if sharing had ended
+    reader().sees({ ...GAME }); // a view alone may still be of the window before
+    expect(sharing.current().canBegin).toBe(false);
+    reader().looks(GAME);
+    expect(sharing.current().canBegin).toBe(true);
+    expect(readers).toHaveLength(1);
+  });
+
+  it.each<[string, (share: Share) => void]>([["by the button", () => sharing.stop()], ["by the browser", (share) => share.stop()]])("a share that ends before Start, %s, leads back to the first card", async (_, end) => {
+    end(await check());
+    await settled();
+    expect(sharing.current()).toMatchObject({ stage: "before", trouble: { what: "ended before Start" } });
+    expect(troubleWords(sharing.current().trouble!, false)).toEqual(["Sharing has ended. Share the game again."]);
+    expect(sharing.connection.current().state).toBe("not_shared");
+    await choose();
+    reader().looks(GAME);
+    expect(sharing.current()).toMatchObject({ stage: "checking", canBegin: true, trouble: null });
+    expect(readers).toHaveLength(1);
+  });
+});
+
+describe("Start", () => {
+  it("until then the pages get nothing of the game, and no message reaches the reader", async () => {
+    const drawn = new Set<string>();
+    sharing.subscribe(() => drawn.add(sharing.connection.current().state));
+    await check();
+    expect([...drawn]).toEqual(["not_shared"]);
+    expect(sharing.connection.current().view).toBeNull();
+    expect(await sharing.connection.send({ turn: "x" })).toEqual({ taken: false, reason: "No game is shared." });
+    sharing.begin();
+    expect(reader().begin).toHaveBeenCalledOnce();
+    expect(sharing.connection.current()).toBe(reader().connection.current());
+    expect(sharing.connection.current().view).toBe(GAME);
+    expect(await sharing.connection.send({ turn: "x" })).toEqual({ taken: true });
+    expect(sideBarSays(sharing.current())).toBeNull(); // the library's own sentence is right from here on
+  });
+
+  it("does nothing before a status bar was seen", async () => {
+    await choose();
+    reader().set({ stage: "ready" });
+    reader().looks(NOTHING);
+    sharing.begin();
+    expect(reader().begin).not.toHaveBeenCalled();
+    expect(stage()).toBe("checking");
+  });
+
+  it("afterwards each new view reaches the pages, and what is wrong with the window is told", async () => {
+    await start();
+    const heard = vi.fn();
+    sharing.connection.subscribe(heard);
+    reader().sees({ ...GAME });
+    expect(heard).toHaveBeenCalled();
+    reader().looks(GAME, "it is too large");
+    expect(windowWords(sharing.current())).toEqual(["The newest picture could not be read: it is too large."]);
+    reader().looks(NOTHING);
+    await pass(5);
+    expect(windowWords(sharing.current())).toEqual([CANNOT_SEE]);
+    expect(stage()).toBe("reading");
+  });
+
+  it.each<[string, (share: Share) => void]>([["by the button", () => sharing.stop()], ["by the browser", (share) => share.stop()]])("a share that ends after it, %s, leaves the values, and `Share again` skips the check", async (_, end) => {
+    end(await start());
+    await settled();
+    expect(sharing.current()).toMatchObject({ stage: "ended", trouble: null });
+    expect(sideBarSays(sharing.current())!.text).toBe("Sharing has ended");
+    expect(sharing.connection.current().view).toBe(GAME);
+    await pass(60);
+    expect(sharing.current().blind).toBe(false);
+
+    const again = await choose();
+    expect(reader().reads).toBe(again);
+    expect(stage()).toBe("reading");
+    expect([readers.length, reader().begin.mock.calls.length, AGAIN]).toEqual([1, 1, "Share again"]);
+    await pass(5);
+    expect(sharing.current().blind).toBe(true); // on a wrong window
+  });
+});
+
+describe("a reader that fails", () => {
+  it("while it loads, also with the chooser open: the window that is chosen then is not kept", async () => {
+    void sharing.share();
+    reader().stopAs("failed", "worker.js could not be loaded.");
+    expect(sharing.current()).toMatchObject({ stage: "before", trouble: { what: "not loaded" } });
+    const share = madeUpShare();
+    chooser.give(share);
+    await settled();
+    expect(share.stop).toHaveBeenCalled();
+    expect(troubleWords(sharing.current().trouble!, false)).toEqual(["LeafPeek could not be loaded: worker.js could not be loaded. Reload the page and try again."]);
+    expect(sharing.current().choosing).toBe(false);
+  });
+
+  it("a chooser that is closed after that does not hide it", async () => {
+    void sharing.share();
+    reader().stopAs("failed", "gone");
+    chooser.refuse(Object.assign(new Error(), { name: "NotAllowedError" }));
+    await settled();
+    expect(sharing.current()).toMatchObject({ choosing: false, trouble: { what: "not loaded" } });
+  });
+
+  it.each([["in the check", check], ["after Start", start]])("%s: the first card says so, the pages draw nothing, the log can be saved, and the button makes a new one with a new check", async (_, until) => {
+    const share = await until();
+    reader().stopAs("failed", "out of memory");
+    await settled();
+    expect(share.stop).toHaveBeenCalled();
+    expect(sharing.current()).toMatchObject({ stage: "before", trouble: { what: "reader stopped" }, hasLog: true });
+    expect(troubleWords(sharing.current().trouble!, false)).toEqual(["LeafPeek's reader has stopped, and what it held is gone: out of memory. Share the game to start it again."]);
+    expect(sharing.connection.current()).toMatchObject({ state: "not_shared", view: null });
+    expect(sharing.log()!.text).toContain("a line of the reader");
+    expect(asks()).toBe(false);
+
+    await check();
+    expect(readers).toHaveLength(2);
+    expect(sharing.current()).toMatchObject({ stage: "checking", canBegin: true, trouble: null });
+    expect(reader().begin).not.toHaveBeenCalled();
+  });
+});
+
+describe("leaving the page", () => {
+  it("the browser asks first from the check on, and until the reader is gone", async () => {
+    expect(asks()).toBe(false);
+    await choose();
+    expect(asks()).toBe(false);
+    reader().set({ stage: "ready" });
+    expect(asks()).toBe(true);
+    reader().looks(GAME);
+    sharing.begin();
+    expect(asks()).toBe(true);
+    sharing.stop();
+    await settled();
+    expect(asks()).toBe(true);
+    sharing.leave();
+    expect(asks()).toBe(false);
+  });
+
+  it("`leave` ends the share and the reader, once, and nothing begins any more", async () => {
+    const share = await start();
+    sharing.leave();
+    expect(share.stop).toHaveBeenCalled(); // at once: the page is left right after it
+    sharing.leave();
+    await settled();
+    expect(reader().end).toHaveBeenCalledOnce();
+    expect(sharing.current().trouble).toBeNull();
+    await sharing.share();
+    expect(readers).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a window that is chosen after `leave` is not kept", async () => {
+    void sharing.share();
+    sharing.leave();
+    const share = madeUpShare();
+    chooser.give(share);
+    await settled();
+    expect(share.stop).toHaveBeenCalled();
+    expect(reader().reads).toBeUndefined();
+  });
+});
+
+describe("the log", () => {
+  it("holds the browser's name, how long the start took, and the reader's lines", async () => {
+    expect(sharing.log()).toBeNull();
+    void sharing.share();
+    await pass(2.9);
+    chooser.give(madeUpShare());
+    await pass(2.2);
+    reader().set({ stage: "ready" });
+    await pass(1.2);
+    reader().looks(GAME);
+    await pass(3);
+    reader().looks(GAME);
+    expect(sharing.log()).toEqual({ name: "leafpeek-log-2026-12-23-090516.txt", text:
+      `${navigator.userAgent}\nFirst values 6.3 s after the press; window chosen after 2.9 s, LeafPeek loaded after 5.1 s.\na line of the reader\n` });
+  });
+
+  it("says that no status bar was seen, and how a share broke off", async () => {
+    await choose();
+    reader().set({ stage: "ready" });
+    reader().finish("the pictures broke off");
+    await settled();
+    expect(sharing.log()!.text.split("\n").slice(1)).toEqual(["No status bar was seen.", "a line of the reader", "A share ended with an error: the pictures broke off", ""]);
+  });
+});
+
+it("the state is the same object until something in it changes", async () => {
+  await check();
+  const before = sharing.current();
+  reader().looks(GAME);
+  expect(sharing.current()).toBe(before);
+  reader().looks(NOTHING);
+  expect(sharing.current()).not.toBe(before);
+});

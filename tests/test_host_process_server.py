@@ -600,11 +600,11 @@ def test_checking_reads_pictures_and_runs_no_plugin_until_start(tmp_path):
         running.send(b"M", {"ask": 1, "message": {"type": "turn", "plugin": "counter", "on": True}})
         assert running.wait_for(b"D") == {"ask": 1, "taken": True}
         running.send(b"M", {"ask": 2, "message": {"type": "turn", "plugin": "counter", "on": False}})
-        running.send(b"M", {"ask": 3, "message": {"type": "setting", "owner": "core", "name": "text_size", "value": 1.5}})
-        view = running.wait_for(b"V", lambda view: view["settings"]["text_size"] == 1.5 and not drawing(view, "counter")["started"])
+        running.send(b"M", {"ask": 3, "message": {"type": "setting", "owner": "core", "name": "font_set", "value": "windows"}})
+        view = running.wait_for(b"V", lambda view: view["settings"]["font_set"] == "windows" and not drawing(view, "counter")["started"])
         assert on(view) == set() and drawing(view, "records")["started"] is True and drawing(view, "records")["panel"] == []
         player = tmp_path / "player"
-        assert "text_size: 1.5" in (player / "settings" / "core.yaml").read_text(encoding="utf-8")
+        assert "font_set: windows" in (player / "settings" / "core.yaml").read_text(encoding="utf-8")
         assert not (player / "plugin-data").exists() and not (player / "logs" / "plugins").exists()
         assert not any(" the plugin " in line and "started" in line for line in (player / "logs" / "core.log").read_text(encoding="utf-8").splitlines())
 

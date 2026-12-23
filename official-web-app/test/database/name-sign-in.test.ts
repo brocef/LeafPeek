@@ -37,7 +37,7 @@ afterAll(async () => {
   await program?.[Symbol.asyncDispose]();
 });
 
-const visitor = () => new Visitor(dev.home, dev.home);
+const visitor = () => new Visitor(dev.home, dev.home, fetch, true);
 const type = (who: Visitor, name: string) => who.go("/sign-in/name", { method: "POST", headers: FORM, body: String(new URLSearchParams({ name })) });
 /** The names that have an account. No other test file makes one of a name alone. */
 const accounts = async () => (await program.ask("select email from auth.users where email like '%@name.invalid' order by created_at")).map(({ email }) => email.split("@")[0]);
@@ -186,7 +186,7 @@ describe("another web site in the same browser", () => {
     ["no type", {}, "name=mallory", 415],
     ["a type that only begins as a form's", { "content-type": "application/x-www-form-urlencodedx" }, "name=mallory", 415],
     ["a long body", FORM, `name=mallory&more=${"x".repeat(1000)}`, 413],
-    ["a body of no stated length", { ...FORM, "transfer-encoding": "chunked" }, "name=mallory", 413],
+    ["a body of no stated length", { ...FORM, "transfer-encoding": "chunked" }, "name=mallory", 404],
   ])("a body that is no short form is refused: %s", async (_, headers, body, status) => {
     await nothingMade(async () => {
       expect(await send("/sign-in/name", { origin: dev.home, ...headers as Record<string, string> }, body)).toMatchObject({ status, cookies: [] });

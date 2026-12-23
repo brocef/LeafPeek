@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { readerAnswer, versionsIn } from "../../shared/reader-files.ts";
+import { latestIn, readerAnswer, versionsIn } from "../../shared/reader-files.ts";
 import { makeVersion, NOT_THE_READERS, oneOfEach, REFUSED } from "../reader.ts";
 
 let folder: string;
@@ -82,4 +82,20 @@ it.each(NOT_THE_READERS)("%s is left to Next.js", (url) => expect(ask(url)).toBe
 
 it("the versions of a folder are its folders with such a name", () => {
   expect(versionsIn(folder)).toEqual(["1.0.0-beta_2", "v1", "v2"]);
+});
+
+it("the latest version is the one that was made last, whatever its name, and none where there is no folder", () => {
+  const own = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
+  try {
+    expect(latestIn(own)).toBeUndefined();
+    expect(latestIn(join(own, "nowhere"))).toBeUndefined();
+    for (const [name, second] of [["v1", 20], ["v2", 30], ["v3", 10], [".new", 40]] as const) {
+      makeVersion(own, name, { "worker.js": "x" });
+      utimesSync(join(own, name), second, second);
+    }
+    writeFileSync(join(own, "README.md"), "x");
+    expect(latestIn(own)).toBe("v2");
+  } finally {
+    rmSync(own, { recursive: true, force: true });
+  }
 });
