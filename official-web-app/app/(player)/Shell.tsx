@@ -3,7 +3,7 @@
 // going to one changes only the part of the address behind #, so it needs no server.
 import { App, hashFromRoute, readLook } from "@leafpeek/web";
 import look from "@leafpeek/web/look.json";
-import { BrowserReader } from "@leafpeek/web/reader";
+import { BrowserReader, heldElsewhere, onTaken, whenFree } from "@leafpeek/web/reader";
 import { chooseWindow, missing } from "@leafpeek/web/share";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { followNews } from "./follow-news.ts";
@@ -26,6 +26,8 @@ function onHashChange(changed: () => void): () => void {
 const cover = (is: boolean) => { document.body.style.visibility = is ? "hidden" : ""; };
 
 type ShellProps = Account & {
+  /** The player's part of the browser's storage (shared/part.ts). */
+  part: string;
   /** Whether the browser was sent here because a sign-out failed. */
   signOutFailed: boolean;
   /** The app's version that this page is of (shared/version.ts). */
@@ -34,15 +36,18 @@ type ShellProps = Account & {
   reader: string | null;
 };
 
-export function Shell({ name, signedInWith, account, signOutFailed, version, reader }: ShellProps) {
+export function Shell({ name, signedInWith, account, part, signOutFailed, version, reader }: ShellProps) {
   const hash = useSyncExternalStore(onHashChange, () => location.hash, () => null); // null on the server, which never learns it
   const page = hash === null ? null : pageAt(hash);
   const [sites, setSites] = useState(version); // the site's version, as the last news named it
   const [failed, setFailed] = useState(signOutFailed);
-  const [sharing] = useState(() => new Sharing({ version: reader, make: (address, options) => new BrowserReader(address, options), choose: chooseWindow, missing }));
+  const [sharing] = useState(() => new Sharing({
+    version: reader, part, tabs: { heldElsewhere, whenFree, onTaken }, make: (address, options) => new BrowserReader(address, options), choose: chooseWindow, missing,
+  }));
   const state = useSyncExternalStore(sharing.subscribe, sharing.current, sharing.current);
   const { stage } = state;
 
+  useEffect(() => sharing.watch(), [sharing]);
   // The sign-in page leads on to `/` when somebody is signed in, so the page of another account is reached that way too.
   useEffect(() => followNews({ account, leave: () => { sharing.leave(); location.replace("/sign-in"); }, versionIs: setSites, cover }), [account, sharing]);
   // The sentence about a sign-out that failed is said once: not again after a reload, nor after another page was shown.

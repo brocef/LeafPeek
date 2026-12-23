@@ -3,11 +3,11 @@ import type { Connection, Snapshot } from "@leafpeek/web";
 import type { Share } from "@leafpeek/web/share";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Sharing, type Loading, type Reader } from "../../app/(player)/sharing.ts";
-import { AGAIN, CANNOT, CANNOT_SEE, loadingWords, NORMAL_SIZE, seenWords, sideBarSays, troubleWords, windowWords } from "../../app/(player)/sharing-words.ts";
+import { AGAIN, CANNOT, CANNOT_SEE, ELSEWHERE, loadingWords, NORMAL_SIZE, seenWords, sideBarSays, troubleWords, windowWords } from "../../app/(player)/sharing-words.ts";
 
 /** Does what the library's `BrowserReader` does, in the order in which it does it. */
 class MadeUpReader implements Reader {
-  state: ReturnType<Reader["current"]> & { sharing: boolean } = { stage: "loading", loading: "python", why: null, look: null, sharing: false };
+  state: ReturnType<Reader["current"]> & { sharing: boolean } = { stage: "loading", loading: "python", why: null, keeping: { state: "opening" }, look: null, sharing: false };
   view: unknown = null;
   #shared = false;
   #over: ((error: string | null) => void) | undefined;
@@ -95,9 +95,26 @@ let events: string[];
 let chooser: { give: (share: Share) => void; refuse: (error: Error) => void };
 let page: EventTarget;
 let sharing: Sharing;
+/** The browser's other tabs: whether one of them holds the part, and whoever waits for the end of that. */
+let tabs: { held: boolean; waiting: (() => void)[]; taken: Set<() => void> };
+const PART = "a-part-of-this-player";
+const theTabs = {
+  heldElsewhere: async (part: string) => part === PART && tabs.held,
+  whenFree: (_: string, signal: AbortSignal) => new Promise<void>((free, stopped) => { tabs.waiting.push(free); signal.addEventListener("abort", () => stopped(signal.reason)); }),
+  onTaken: (_: string, listener: () => void) => { tabs.taken.add(listener); return () => void tabs.taken.delete(listener); },
+};
+/** Another tab gets the part, or lets it go. */
+async function otherTab(held: boolean): Promise<void> {
+  tabs.held = held;
+  if (held) tabs.taken.forEach((listener) => listener());
+  else tabs.waiting.splice(0).forEach((free) => free());
+  await settled();
+}
 
 const make = (version: string | null = "v1", lacks: string[] = []) => new Sharing({
   version,
+  part: PART,
+  tabs: theTabs,
   missing: () => lacks,
   make: (address, options) => {
     events.push(`reader ${JSON.stringify(options)}`);
@@ -140,6 +157,7 @@ async function start(): Promise<Share> {
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(2026, 11, 23, 9, 5, 7) });
   [readers, addresses, events, page] = [[], [], [], new EventTarget()];
+  tabs = { held: false, waiting: [], taken: new Set() };
   vi.stubGlobal("addEventListener", page.addEventListener.bind(page));
   vi.stubGlobal("removeEventListener", page.removeEventListener.bind(page));
   sharing = make();
@@ -153,7 +171,7 @@ afterEach(() => {
 describe("the press", () => {
   it("makes the reader and opens the chooser at once, in this order, and waits for nothing in between", async () => {
     void sharing.share();
-    expect(events).toEqual(['reader {"checking":true}', "chooser"]); // with no turn in between
+    expect(events).toEqual([`reader {"checking":true,"keep":"${PART}"}`, "chooser"]); // with no turn in between
     expect(addresses).toEqual(["/reader/v1/worker.js"]);
     expect(sharing.current()).toMatchObject({ stage: "before", choosing: true });
     void sharing.share(); // a second press while the chooser is open
@@ -175,9 +193,107 @@ describe("the press", () => {
     });
 
   it("a reader that cannot even be made is told, and no chooser opens", async () => {
-    sharing = new Sharing({ version: "v1", missing: () => [], make: () => { throw new Error("refused"); }, choose: () => { throw new Error("not asked"); } });
+    sharing = new Sharing({ version: "v1", part: PART, tabs: theTabs, missing: () => [], make: () => { throw new Error("refused"); }, choose: () => { throw new Error("not asked"); } });
     await sharing.share();
     expect(sharing.current()).toMatchObject({ stage: "before", choosing: false, trouble: { what: "not loaded", why: "refused" } });
+  });
+});
+
+describe("another tab of this browser", () => {
+  let unwatch: () => void;
+  const watch = async () => { unwatch = sharing.watch(); await settled(); };
+  afterEach(() => unwatch());
+
+  it("that has LeafPeek takes the button away, also when it gets it later, and gives it back at its end", async () => {
+    tabs.held = true;
+    await watch();
+    expect(sharing.current()).toMatchObject({ stage: "before", elsewhere: true, trouble: null });
+    expect(ELSEWHERE).toBe("LeafPeek runs in another tab of this browser. Close that tab, and you can share the game here.");
+    await sharing.share();
+    expect(events).toEqual([]);
+    await otherTab(false);
+    expect(sharing.current().elsewhere).toBe(false);
+    await otherTab(true);
+    expect(sharing.current().elsewhere).toBe(true);
+    await otherTab(false);
+    await check();
+    expect(sharing.current()).toMatchObject({ stage: "checking", canBegin: true, elsewhere: false });
+  });
+
+  it("is looked for again after its end, since a third one can stand in line", async () => {
+    tabs.held = true;
+    await watch();
+    tabs.waiting.splice(0).forEach((free) => free()); // free for a moment, and held again when it looks
+    await settled();
+    expect(sharing.current().elsewhere).toBe(true);
+    expect(tabs.waiting).toHaveLength(1);
+  });
+
+  it("that gets it while this one looks is not missed", async () => {
+    unwatch = sharing.watch(); // it asks the browser, which says that nobody has it
+    tabs.held = true;
+    tabs.taken.forEach((listener) => listener());
+    await settled();
+    expect(sharing.current().elsewhere).toBe(true);
+  });
+
+  it("is not this page's own reader, which holds the part from its press on, also after the share", async () => {
+    await watch();
+    const share = await start();
+    await otherTab(true); // the page hears of its own reader in the same way
+    expect(sharing.current()).toMatchObject({ stage: "reading", elsewhere: false });
+    share.stop();
+    await settled();
+    expect(sharing.current()).toMatchObject({ stage: "ended", elsewhere: false });
+  });
+
+  it("that was quicker ends this reader and its share, without a word of trouble", async () => {
+    await watch();
+    const share = await choose();
+    tabs.held = true;
+    reader().set({ keeping: { state: "elsewhere" } });
+    await settled();
+    expect(share.stop).toHaveBeenCalled();
+    expect(reader().end).toHaveBeenCalled();
+    expect(sharing.current()).toMatchObject({ stage: "before", elsewhere: true, choosing: false, trouble: null });
+    expect(asks()).toBe(false);
+    await otherTab(false);
+    expect(sharing.current().elsewhere).toBe(false);
+    await check();
+    expect([readers.length, sharing.current().canBegin]).toEqual([2, true]);
+  });
+
+  it("that was quicker while the chooser is still open: the window chosen then is not shared", async () => {
+    await watch();
+    void sharing.share();
+    tabs.held = true;
+    reader().set({ keeping: { state: "elsewhere" } });
+    const share = madeUpShare();
+    chooser.give(share);
+    await settled();
+    expect(share.stop).toHaveBeenCalled();
+    expect(sharing.current()).toMatchObject({ stage: "before", elsewhere: true, choosing: false, trouble: null });
+  });
+
+  it("does not take away that a reader stopped here, which offers its log", async () => {
+    await watch();
+    await start();
+    reader().stopAs("failed", "Python broke");
+    await otherTab(true);
+    expect(sharing.current()).toMatchObject({ elsewhere: true, hasLog: true, trouble: { what: "reader stopped" } });
+  });
+
+  it("a browser that does not say leaves the button, and nothing is watched where no game can be shared", async () => {
+    vi.spyOn(theTabs, "heldElsewhere").mockRejectedValue(new Error("no locks"));
+    await watch();
+    expect(sharing.current().elsewhere).toBe(false);
+    unwatch();
+    expect(tabs.taken.size).toBe(0);
+    vi.restoreAllMocks();
+    sharing = make("v1", ["getDisplayMedia"]);
+    tabs.held = true;
+    await watch();
+    expect([sharing.current().elsewhere, tabs.taken.size]).toEqual([false, 0]);
   });
 });
 

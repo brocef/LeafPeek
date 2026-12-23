@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Alert } from "../Problem.tsx";
 import { SaveLog } from "./SaveLog.tsx";
 import type { Sharing, SharingState } from "./sharing.ts";
-import { ANOTHER_WINDOW, BEFORE_THE_PRESS, CANNOT, loadingWords, NO_PICTURE_LEAVES, NOTHING_IS_KEPT, seenWords, SHARE, START, STOP, troubleWords, WHAT_IT_SEES, windowWords } from "./sharing-words.ts";
+import { ANOTHER_WINDOW, BEFORE_THE_PRESS, CANNOT, ELSEWHERE, loadingWords, NO_PICTURE_LEAVES, NOTHING_IS_KEPT, seenWords, SHARE, START, STOP, troubleWords, WHAT_IT_SEES, windowWords } from "./sharing-words.ts";
 
 /** Each text about what is wrong, as an element of its own. */
 export function Wrong({ state }: { state: SharingState }): ReactNode {
@@ -12,7 +12,7 @@ export function Wrong({ state }: { state: SharingState }): ReactNode {
 }
 
 export function ShareCard({ sharing, state }: { sharing: Sharing; state: SharingState }) {
-  const { stage, cannot, choosing, trouble } = state;
+  const { stage, cannot, elsewhere, choosing, trouble } = state;
   const share = () => void sharing.share();
   if (stage === "loading") return <p className="lp-card-text" role="status">{loadingWords(state.loading)}</p>;
   if (stage === "checking") {
@@ -36,7 +36,7 @@ export function ShareCard({ sharing, state }: { sharing: Sharing; state: Sharing
       <p className="site-promise">{NO_PICTURE_LEAVES}</p>
       <p className="lp-card-text">{NOTHING_IS_KEPT}</p>
       <Wrong state={state} />
-      {cannot ? <p className="site-promise">{CANNOT[cannot]}</p> : (
+      {cannot || elsewhere ? <p className="site-promise" role="status">{cannot ? CANNOT[cannot] : ELSEWHERE}</p> : (
         <>
           <div className="site-buttons"><button type="button" className="lp-button" disabled={choosing} onClick={share}>{SHARE}</button></div>
           <p className="lp-card-text">{BEFORE_THE_PRESS}</p>

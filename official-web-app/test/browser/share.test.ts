@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, BrowserContext, Dialog, Locator, Page } from "@playwright/test";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { makeRealReader, whySkipped } from "../real-reader.ts";
@@ -29,6 +29,7 @@ const MAC_REFUSES = "Did no list of windows open? Then macOS does not let this b
   + "Allow it in System Settings, under Privacy & Security, Screen & System Audio Recording, and open the browser again.";
 const LEVEL = "Level 41 · HP 1,381 of 1,381";
 const DOUBLE = "Double size: everything can be read";
+const ELSEWHERE = "LeafPeek runs in another tab of this browser. Close that tab, and you can share the game here.";
 const THE_CHECK = "What LeafPeek sees in this window";
 const ENDED = "Sharing has ended. The last values stay.";
 const PLUGINS = ["Debugger", "Market Analyzer", "Progression Tracker"];
@@ -276,6 +277,67 @@ it("the chooser opens within the press however slowly the reader loads, which go
     front.holds = () => undefined;
   }
 }, 120_000);
+
+describe("two tabs", () => {
+  /** Another tab of the same browser, with the same player. */
+  async function anotherTab(): Promise<Page> {
+    const page = await context.newPage();
+    await page.goto(HOME);
+    await heading(page, "Overview");
+    return page;
+  }
+  const readers = (page: Page) => page.evaluate(() => window.stand.readers.length);
+
+  it("the second says that LeafPeek runs in the first, and can share as soon as that one is loaded again, closed or without its reader", async () => {
+    const first = await signedIn();
+    const second = await anotherTab(); // open already when the first one begins
+    await there(second, button(second, "Share the game"));
+    await toReading(first);
+    await says(second, ELSEWHERE);
+    expect(await button(second, "Share the game").count()).toBe(0);
+    const third = await anotherTab(); // opened while it runs
+    await says(third, ELSEWHERE);
+    expect(await button(third, "Share the game").count()).toBe(0);
+    await third.close();
+
+    // A share that has ended lets nothing go: that reader still holds what it read.
+    await press(first, "Stop sharing");
+    await says(first, ENDED);
+    await says(second, ELSEWHERE);
+    await press(first, "Share again");
+    await sideBarSays(first, /^Reading/);
+    await says(second, ELSEWHERE);
+    expect(await readers(second)).toBe(0);
+
+    first.once("dialog", (dialog) => void dialog.accept());
+    await first.reload();
+    await there(second, button(second, "Share the game"));
+    await saysNoMore(second, ELSEWHERE);
+    await toReading(first);
+    await says(second, ELSEWHERE);
+    await first.evaluate(() => window.stand.failReader("a made-up reason"));
+    await there(second, button(second, "Share the game"));
+
+    await toReading(second);
+    await says(first, ELSEWHERE);
+    await there(first, button(first, "Save the log")); // of the reader that failed there
+    await second.close();
+    await there(first, button(first, "Share the game"));
+  }, 120_000);
+
+  it("that share in the same moment: one reads, and the other gives its window back and says why", async () => {
+    const tabs = [await signedIn(), await anotherTab()];
+    await Promise.all(tabs.map((page) => there(page, button(page, "Share the game"))));
+    await Promise.all(tabs.map((page) => page.evaluate(() => [...document.querySelectorAll("button")].find(({ textContent }) => textContent === "Share the game")!.click())));
+    const loser = await Promise.any(tabs.map(async (page) => { await says(page, ELSEWHERE); return page; }));
+    const winner = tabs.find((page) => page !== loser)!;
+    await canPress(winner, "Start", true);
+    expect([await running(winner), await running(loser)]).toEqual([1, 0]);
+    expect(await loser.evaluate(() => window.stand.view)).toBeNull(); // no host was made there
+    await winner.close();
+    await toTheCheck(loser);
+  }, 120_000);
+});
 
 it("a game at normal size is told in the check and after Start, and so is a picture that was not read", async () => {
   const page = await signedIn({ shows: "normal" });

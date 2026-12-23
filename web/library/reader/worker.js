@@ -1,11 +1,61 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
+// 3db12d2a43b31d64ad02d6d6f728e4bc0b629f7be59266da93b2fff558fa0e09 web/library/src/reader/hold.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
 // f45c7462f42ec1f78d671627bddaad5a1a2bd1dc6c5e268f7fcef13905fb78e9 web/library/src/reader/reading.ts
-// d5b24b6aa353706e97f2947889365133eaf76cf7b649bbc8f67e568717a8f254 web/library/src/reader/worker.ts
+// 227faa3d05b39a1c48c13c64c43f2b5c6a7343f06adda49ec9d6cb06408d9f59 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// a11c20a71d89f55e19dc3f6c9d6b5c1b00bf1502e0c5e7611b8f315aa1340367 the rest of this file
+// 547a34f6df6c1d3175b536224241a58abc2a987c8b6e797ec9a37c78995408af the rest of this file
+// ../library/src/reader/hold.ts
+/** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
+var PATIENCE = 5e3;
+/** The name of the lock, and of the channel on which whoever has got it says so to the other tabs. */
+var nameOf = (part) => `leafpeek:${part}`;
+function browsersLocks() {
+	const { locks } = navigator;
+	if (!locks) throw new Error("This browser cannot keep two tabs apart: it has no Web Locks, or the page is not at https.");
+	return locks;
+}
+var browsersChannel = (name) => new BroadcastChannel(name);
+/** The lock, for the one that holds it. */
+var Hold = class {
+	part;
+	elsewhere;
+	locks;
+	channel;
+	release = null;
+	/** `elsewhere` is called when another reader has the lock and does not let it go. This one stays in line for it. */
+	constructor(part, elsewhere, locks = browsersLocks(), channel = browsersChannel) {
+		this.part = part;
+		this.elsewhere = elsewhere;
+		this.locks = locks;
+		this.channel = channel;
+	}
+	/** Settled as soon as it holds the lock, however long that takes. */
+	take() {
+		return new Promise((got, fail) => {
+			const late = setTimeout(this.elsewhere, PATIENCE);
+			this.locks.request(nameOf(this.part), () => {
+				clearTimeout(late);
+				const channel = this.channel(nameOf(this.part));
+				channel.postMessage("mine");
+				channel.close();
+				const until = new Promise((release) => this.release = release);
+				got();
+				return until;
+			}).catch((error) => {
+				clearTimeout(late);
+				fail(error);
+			});
+		});
+	}
+	/** Lets the lock go. */
+	free() {
+		this.release?.();
+		this.release = null;
+	}
+};
 // ../library/src/reader/lines.ts
 var HOWS = [
 	"log",
@@ -366,7 +416,23 @@ var loading = (part) => tell({
 });
 var reading = new Reading(tell);
 tellLines(console, tell);
-async function load(checking) {
+/** Settled when no other reader of this browser has the part, and none can get it while this worker lives. */
+async function hold(part) {
+	await new Hold(part, () => tell({
+		type: "keeping",
+		state: "elsewhere"
+	})).take();
+	tell({
+		type: "keeping",
+		state: "on"
+	});
+}
+/** The core is made only once the part is held: it is what will read and write there. */
+async function load(checking, keep) {
+	const [python] = await Promise.all([loadPython(), keep === void 0 ? void 0 : hold(keep)]);
+	return coreOf(python, checking);
+}
+async function loadPython() {
 	const here = new URL(".", location.href).href;
 	loading("python");
 	const { loadPyodide } = await import(
@@ -395,7 +461,7 @@ async function load(checking) {
 	if (!answer.ok) throw new Error(`leafpeek.zip could not be loaded (${answer.status}).`);
 	python.unpackArchive(await answer.arrayBuffer(), "zip", { extractDir: "/leafpeek" });
 	python.runPython("import sys; sys.path.insert(0, '/leafpeek')");
-	return coreOf(python, checking);
+	return python;
 }
 function coreOf(python, checking) {
 	const make = python.runPython("from leafpeek.host.in_browser import BrowserReader; lambda say, checking: BrowserReader('/leafpeek-data', say, checking)");
@@ -435,7 +501,7 @@ function coreOf(python, checking) {
 	};
 }
 page.onmessage = ({ data }) => {
-	if (data.type === "load") load(data.checking).then((core) => reading.start(core)).catch((error) => reading.fail(error));
+	if (data.type === "load") load(data.checking, data.keep).then((core) => reading.start(core)).catch((error) => reading.fail(error));
 	else if (data.type === "share") reading.follow(data.pictures, data.browser);
 	else if (data.type === "begin") reading.begin();
 	else if (data.type === "send") reading.send(data.ask, data.message);

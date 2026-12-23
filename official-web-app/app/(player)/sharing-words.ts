@@ -24,6 +24,9 @@ export const CANNOT: Record<"browser" | "site", string> = {
   site: "This site was set up without LeafPeek's reader, so no game can be shared here.",
 };
 
+/** In the button's place while LeafPeek runs in another tab. */
+export const ELSEWHERE = "LeafPeek runs in another tab of this browser. Close that tab, and you can share the game here.";
+
 const LOADS: Record<Loading, string> = { python: "Python (1 of 3)", packages: "its packages (2 of 3)", leafpeek: "LeafPeek itself (3 of 3)" };
 export const loadingWords = (loading: Loading): string => `LeafPeek is loading: ${LOADS[loading]}`;
 
