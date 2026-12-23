@@ -230,6 +230,30 @@ def test_rows_that_need_no_hover_are_not_looked_for():
     assert taken_over([], slots("ABC"), 3, frozenset()) == {}
 
 
+# What sold does not come back (work item 2026-12-19-market-analyzer-record-the-price-of-a-piece-of-equipment-only-after-..., section 4)
+
+SOLD = {  # the first visit, with every row hovered; the second, and the slots whose first check it had as sold; the shop now
+    "one of two alike sold, was cleared, and another was put up": ("AA", "Aa", {2: 2}, "AA", [1, None]),
+    "the same in the first slot": ("AA", "aA", {1: 1}, "AA", [None, 2]),
+    "one put up before the sold one was cleared": ("AB", "AbB", {2: 2}, "B", NONE),
+    "both sold, and one was put up": ("AA", "aa", {1: 1, 2: 2}, "aA", [1, None]),
+    "over a page that only the second visit saw": ("CBBCCB", "CBBCcB BC", {5: 5}, "CBBBCB", [1, 2, 3, None, None, 6]),
+    "still there, sold": ("AA", "Aa", {2: 2}, "Aa", [1, 2]),
+}
+
+
+@pytest.mark.parametrize("first, second, sold, now, expected", SOLD.values(), ids=SOLD)
+def test_a_check_that_a_later_visit_has_as_sold_goes_to_no_row_for_sale(first, second, sold, now, expected):
+    names = frozenset(name_of(check(first[slot - 1], slot)) for slot in sold)
+    assert takes(now, seen(second, sold=names), visit(first)) == expected
+
+
+def test_a_sale_seen_in_any_later_visit_counts_and_no_older_check_takes_the_place():
+    sold = frozenset({name_of(check("A", 20))})
+    newer = Earlier({**slots("AA"), 2: Shown((kind("A"), False), True, check("A", 20))})
+    assert takes("AA", seen("Aa"), seen("Aa", sold=sold), seen("Aa"), newer, visit("AA")) == [1, None]
+
+
 # The comparison of two lists itself
 
 def test_what_is_a_change():

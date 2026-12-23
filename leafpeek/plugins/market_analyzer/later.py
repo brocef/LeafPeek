@@ -40,6 +40,7 @@ class Earlier:
     loose: tuple[Check, ...] = ()  # the checks whose slot is not known
     listings: Mapping[Kind, int] = field(default_factory=dict)  # how many rows of each kind; asked only where no slot was read
     ended: frozenset[Name] = frozenset()  # the checks that ended in it
+    sold: frozenset[Name] = frozenset()  # those it had as sold, also where it only took them over
     gives: bool = True  # False when its title was not read: it may be of another shop, so it can only speak against a check
 
 
@@ -209,18 +210,20 @@ def _says(earlier: Earlier, now: Mapping[int, Shown], total: int | None, alike: 
 
 def taken_over(earlier: Sequence[Earlier], now: Mapping[int, Shown], total: int | None, own: Set[Name]) -> dict[int, Check]:
     """The checks of the earlier visits, the newest first, by the slot now in which their piece stands, each `sold` as it is now. `total`: the last slot
-    now, or None while the list's end was not seen. `own`: this visit's own checks, those that ended too, which are never taken over."""
+    now, or None while the list's end was not seen. `own`: this visit's own checks, those that ended too, which are never taken over. One that a visit has
+    as sold is given to no row for sale, however old it is and wherever the visits say that it stood."""
     visits = list(earlier)
     while visits and not (visits[-1].loose or any(shown.check for shown in visits[-1].slots.values())):
         visits.pop()  # older than the oldest check: nothing to look for, and nothing to speak against
     alike = _alike(now)
     waiting = [slot for slot, shown in sorted(now.items()) if shown.what is not None and shown.check is None and needs_hover(shown.what[0][0])]
     given: dict[int, Check] = {}
-    left_out, known = set(own), set()
+    left_out, sold, known = set(own), set(), set()
     for visit in visits:
         if not waiting:
             break
         left_out |= visit.ended
+        sold |= visit.sold
         if not visit.loose and _read(visit.slots) and not any(shown.check for shown in visit.slots.values()):
             sight = tuple(visit.slots.items())
             if sight in known:
@@ -230,8 +233,8 @@ def taken_over(earlier: Sequence[Earlier], now: Mapping[int, Shown], total: int 
         for slot, check in checks:
             if slot in given:
                 continue
-            if (name := name_of(check)) in left_out:
-                closed.add(slot)  # an older check is of the piece that stood there before that one
+            if (name := name_of(check)) in left_out or (name in sold and not now[slot].what[1]):
+                closed.add(slot)  # another piece stands there now, and an older check is of one before it
                 continue
             left_out.add(name)
             given[slot] = replace(check, sold=now[slot].what[1])

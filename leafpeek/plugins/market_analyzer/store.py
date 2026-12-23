@@ -309,18 +309,20 @@ class Store:
     def _saw(self, number: int, started: float) -> Earlier:
         """What one visit's own slots showed and what was hovered in it. A slot names its check by the time that was read. A check that no slot names is
         without one, unless the visit only took it over, which it did when the check is older than the visit. Where slots were stored, a sold check
-        without one is left out: its piece can be gone from the shop, which nothing stored would say."""
+        without one is left out: its piece can be gone from the shop, which nothing stored would say. Of both the visit still says that they were `sold`."""
         rows = self._db.execute("select slot, certain, name, price, per_bundle, sold, read from slots where visit = ? order by slot", (number,)).fetchall()
         named = {(name, price, bundle, read) for _, _, name, price, bundle, _, read in rows if read is not None}
         held: dict[tuple, Check] = {}
-        loose, ended = [], set()
+        loose, ended, gone = [], set(), set()
         for name, item, price, bundle, stats, slots, improved, gender, kind, read, end, sold in self._db.execute(
                 "select name, item_id, price, per_bundle, stats, slots, improved, gender, type, read, ended, sold from checks where visit = ?", (number,)):
             at = name, price, bundle, read
             here = end is None and at in named and at not in held
+            check = Check(name, item, price, bundle, tuple(tuple(stat) for stat in json.loads(stats)), slots, improved, gender, kind, read, bool(sold))
+            if sold:
+                gone.add(name_of(check))
             if end is None and not here and (read < started or (rows and sold)):
                 continue
-            check = Check(name, item, price, bundle, tuple(tuple(stat) for stat in json.loads(stats)), slots, improved, gender, kind, read, bool(sold))
             if end is not None:
                 ended.add(name_of(check))
             elif here:
@@ -333,7 +335,7 @@ class Store:
         if all(one.what is None for one in shown.values()):  # asked only then, since it reads the whole table
             for name, price, bundle, times in self._db.execute("select name, price, per_bundle, rows from listings where visit = ?", (number,)):
                 listed[name, price, bundle] += times
-        return Earlier(shown, tuple(loose), listed, frozenset(ended))
+        return Earlier(shown, tuple(loose), listed, frozenset(ended), frozenset(gone))
 
     def counts(self) -> tuple[int, int]:
         return (self._db.execute("select count(*) from visits").fetchone()[0], self._db.execute("select coalesce(sum(rows), 0) from listings").fetchone()[0])

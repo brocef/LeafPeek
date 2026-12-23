@@ -1641,7 +1641,7 @@ def test_an_earlier_visit_is_what_its_slots_showed_and_what_was_hovered_there():
     newer, older = store.earlier(visited(2))
     sold, last = (replace(c, spot=None) for c in first.checks)
     assert older == Earlier({1: Shown(((blue().name, 5, 1), False)), 2: Shown(((blue().name, 6, 1), True), True, sold), 3: Shown(None),
-                             4: Shown((("Opal", 7, 1), False)), 7: Shown(((blue().name, 8, 1), False), False, last)})
+                             4: Shown((("Opal", 7, 1), False)), 7: Shown(((blue().name, 8, 1), False), False, last)}, sold=frozenset({name_of(sold)}))
     assert newer == Earlier({1: Shown(((blue().name, 9, 1), False))}, ended=frozenset(map(name_of, ended.checks)))
 
 
@@ -1993,6 +1993,21 @@ def test_a_visit_written_by_an_older_leafpeek_speaks_by_its_listings(between, ex
     shop.store._db.execute("delete from checks where visit = 2")
     shop.store._db.execute("delete from slots where visit = 2")
     assert shop.come(3, "ABCD") == expected
+
+
+@pytest.mark.parametrize("own", [False, True])
+@pytest.mark.parametrize("visits, expected", [(("AA", "Aa", "AA"), [1, None]), (("AA", "aA", "A", "AA"), [None, None]), (("AB", "AbB", "B"), NOBODY)])
+def test_another_piece_put_up_at_the_price_of_a_sold_one_asks_for_a_hover(visits, expected, own):
+    """The visit that saw the piece sold only took its check over."""
+    shop, seller = Shop(), {"seller": ME} if own else {}
+    for _ in range(2):
+        shop.come(1, visits[0], stay=True, **seller)
+    shop.come(1, visits[0], True, **seller)
+    for day, text in enumerate(visits[1:], 2):
+        found = shop.come(day, text, **seller)
+    assert found == expected
+    both = "select count(*) from checks one join checks other on one.read = other.read and one.stats = other.stats and one.visit < other.visit where one.sold = 1 and other.sold = 0"
+    assert shop.rows_of(both) == [(0,)]
 
 
 def test_a_check_taken_over_is_written_with_each_visit_with_its_first_time_and_no_slot_names_it():
