@@ -635,6 +635,14 @@ def test_every_slot_that_was_read_is_kept_once_with_what_it_showed_last():
     assert game.store._db.execute("select distinct s.read = c.read from slots s join checks c on c.visit = s.visit and c.slot = s.slot").fetchall() == [(1,)]
 
 
+def test_a_slot_that_a_shorter_list_no_longer_has_is_not_kept():
+    checks = Checks()
+    checks.see([blue(1), blue(2), blue(3)], False, on("top", 3), 1.0, "top", 1)
+    assert [found[0] for found in checks.slots()] == [1, 2, 3]
+    checks.see([blue(1), blue(3)], False, on("top", 2), 2.0, "top", 1)
+    assert [(slot, shown.price, when) for slot, _, shown, when, _ in checks.slots()] == [(1, blue(1).price, 2.0), (2, blue(3).price, 2.0)]
+
+
 def test_two_pieces_tied_in_one_picture_have_times_of_their_own():
     game = Play()
     rows = [avenger(), opal(), avenger()]
