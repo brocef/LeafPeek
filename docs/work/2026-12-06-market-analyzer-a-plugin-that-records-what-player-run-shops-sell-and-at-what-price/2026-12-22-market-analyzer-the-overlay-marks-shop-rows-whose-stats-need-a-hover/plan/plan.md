@@ -79,10 +79,29 @@ again. Part 2 finds the checks part 1 stored, so no hover is lost by the order, 
 ## Part 2: the same shop in a later visit
 
 6. **Tests first, seen failing,** in the same file: criterion 13, each condition alone: a title not read in one visit; two shops of one seller, the older one matching; an ended
-   check, which is not taken over; one that ended in the second part of the own shop's visit, while the first part matches and has it without an end; a sold row's check, which goes only to a sold row; a visit without checks in between, as an older LeafPeek writes; the title read only later in the visit; the own shop. The page (14).
+   check, which is not taken over; one that ended in the second part of the own shop's visit, while the first part matches and has it without an end; a visit without checks in between, as an older LeafPeek writes, with and without a sale in it; the title read only later in the visit; the own shop. The page (14).
 
-7. **The code.** `Store.visits_before(visit, since)`: the visits of that seller and server, newest first, with title, map, item names, sold rows and all checks.
-   `checks.same_shop(...)` decides, with no database, and the first that matches gives the checks, except those whose item, price, bundle and time read have an end in any of these visits, for sale or sold. `Analyzer._check` asks once for each new key of a visit, and only once the
+   **Pieces sold since,** each case with its partner:
+
+   | The visit before | Now | Expected |
+   |---|---|---|
+   | one for sale, checked | it is sold; the same in a third visit | no mark, `sold` 1, its first time; one piece by item, price, bundle and time |
+   | one for sale, checked | one sold and one for sale | `hover to check` beside both |
+   | the same, in a list of 12 | the sold row is read first, then, after scrolling, the one for sale | no mark, then both ask; the visit stores no check, and the check has no end |
+   | one sold, one for sale, both checked | both sold | no mark, two checks with `sold` 1 |
+   | two for sale, both checked, same numbers | one sold; both sold | no mark; one check `sold` 1 and one 0; two with 1 |
+   | the same, other numbers, or only one checked | one sold | `hover to check` beside both |
+   | two for sale, one checked | both sold | `1 of 2 checked`, `sold` 1 |
+   | one for sale, checked | a second one for sale | `1 of 2 checked` |
+   | one sold, checked, and one for sale | both sold | `1 of 2 checked`: the check stays with the sold rows |
+   | one for sale, checked; a visit in between shows two | one sold | `hover to check` |
+   | one for sale, checked, taken over | it is then seen to sell at its place | the check holds, as sold |
+
+7. **The code.** `Store.visits_before(visit, since)`: the visits of that seller and server, newest first, with title, map, item names, the rows for sale and sold of each kind, and all checks.
+   `checks.taken_over(before, between, now)`, with no database: the counts and checks of one kind, the most rows and sold rows seen since, and the counts now; it gives the checks by spec 4's
+   table, the longest known first where any would do, so that later visits choose the same. It is asked again whenever a count of the kind grows. What it gave before and gives no more is
+   removed, not ended, and the rule of part 1 that ends a check at any other sale does not touch it. `Checks` starts with the sold rows of the visit before as known, and a check given to a single row gets that row's spot.
+   `checks.same_shop(...)` decides, with no database, and the first that matches and has a check of the kind is the visit before; left out are checks whose item, price, bundle and time read have an end in any of these visits, for sale or sold. `Analyzer._check` asks only once the
    title was read. If the title or map is read only later and differs, the checks taken over go.
 
 8. **The page,** `MA/page.py`: `_page_shop` adds each row's checks and state, and the hint. `shop_section` shows the stats as the note under the item's name, the state as the
