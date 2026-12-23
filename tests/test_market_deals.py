@@ -48,16 +48,16 @@ def _three_shops(store, when, each=1000):
 def test_listings_five_days_old_count_at_seven_days_and_not_at_three():
     store = Store(":memory:")
     _three_shops(store, NOW - 5 * DAY)
-    assert prices.usual(store, "Opal", NOW, days=7) == prices.Usual(1000, "listed by 3 shops")
+    assert prices.usual(store, "Opal", NOW, days=7) == prices.MarketValue(1000, "listed by 3 shops")
     assert prices.usual(store, "Opal", NOW, days=3) is None
-    assert prices.usual(store, "Opal", NOW) == prices.Usual(1000, "listed by 3 shops")  # 7 days unless told
+    assert prices.usual(store, "Opal", NOW) == prices.MarketValue(1000, "listed by 3 shops")  # 7 days unless told
 
 
 def test_sales_over_twenty_days_count_at_thirty_days_and_not_at_seven():
     store = Store(":memory:")
     for n in range(10):
         sold(store, "Seller X", "Opal", 700, NOW - (2 + 2 * n) * DAY)  # 2 to 20 days ago: 3 of them in the last week
-    assert prices.usual(store, "Opal", NOW, days=30) == prices.Usual(700, "sold, last 30 days")
+    assert prices.usual(store, "Opal", NOW, days=30) == prices.MarketValue(700, "sold, last 30 days")
     assert prices.usual(store, "Opal", NOW, days=7) is None
 
 
@@ -84,7 +84,7 @@ def test_the_shop_s_own_sales_are_left_out_of_its_market_price():
     listed(store, "Seller E", "Opal", 1000, NOW - 100)
     listed(store, "Seller F", "Opal", 1000, NOW - 100)
     assert prices.usual(store, "Opal", NOW, leave_out="Seller A") is None  # 4 sales are too few, and 2 shops
-    assert prices.usual(store, "Opal", NOW, leave_out="Seller B") == prices.Usual(1000, "sold, last 1 day")  # Seller B has none
+    assert prices.usual(store, "Opal", NOW, leave_out="Seller B") == prices.MarketValue(1000, "sold, last 1 day")  # Seller B has none
 
 
 def test_the_page_s_numbers_are_as_before():

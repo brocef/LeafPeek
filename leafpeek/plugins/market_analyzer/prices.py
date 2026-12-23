@@ -11,10 +11,11 @@ The last own price (`own_last`) is what the player last asked for an item in the
 from __future__ import annotations
 
 import math
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from statistics import mean, median
-from typing import Any
+from typing import Any, NamedTuple
 
 from leafpeek.host.ui_parts import short_price
 from leafpeek.plugins.market_analyzer.checks import needs_hover
@@ -31,9 +32,17 @@ MOST_LISTINGS = 30
 
 
 @dataclass(frozen=True)
-class Usual:
+class MarketValue:
     price: float
     how: str  # how it was found, for the page
+    what: str = "listed"  # which of an item's two values it is: "sold" is what buyers paid, "listed" what shops ask
+    seen: float | None = None  # of a sold one: when the newest sale behind it was seen
+
+
+class Values(NamedTuple):
+    """An item's two market values, each None where too few shops give one."""
+    sold: MarketValue | None
+    listed: MarketValue | None
 
 
 def middle(prices: Iterable[float]) -> float:
@@ -44,15 +53,100 @@ def middle(prices: Iterable[float]) -> float:
 
 
 def _newest_by_shop(listings: list[dict[str, Any]], leave_out: str | None = None) -> list[dict[str, Any]]:
-    """The unsold listings of each shop's newest visit that had the item (listings come newest first)."""
+    """The rows for sale of each shop's newest visit that had the item, for sale or sold (listings come newest first). So a shop that has
+    sold out gives none, and does not come back with what it asked before."""
     newest: dict[str, int] = {}
     for row in listings:
-        if not row["sold"] and row["seller"] != leave_out:
+        if row["seller"] != leave_out:
             newest.setdefault(row["seller"], row["visit"])
     return [row for row in listings if not row["sold"] and newest.get(row["seller"]) == row["visit"]]
 
 
-def usual(store: Store, name: str, now: float, leave_out: str | None = None, days: int = 7) -> Usual | None:
+def _lowest_of_shops(listings: list[dict[str, Any]], leave_out: str | None) -> dict[str, float]:
+    """What each shop asks for one now, at the least."""
+    shops: dict[str, float] = {}
+    for row in _newest_by_shop(listings, leave_out):
+        shops[row["seller"]] = min(shops.get(row["seller"], row["each"]), row["each"])
+    return shops
+
+
+def sold_from(listings: Iterable[dict[str, Any]], sales: Iterable[dict[str, Any]], leave_out: str | None = None) -> MarketValue | None:
+    """The sold value, from the sold rows among an item's `listings` (`Store.listings`) and its noticed `sales` (`Store.sales`). Each shop has one
+    price, the middle of the different prices it sold at, so that a sale seen in several visits, or both noticed and seen as a sold row, counts
+    once. `leave_out` is a seller whose own prices must not make the value its rows are judged against."""
+    shops: dict[str, set[float]] = {}
+    seen: list[float] = []
+    for one in [*(row for row in listings if row["sold"]), *sales]:
+        if one["seller"] != leave_out:
+            shops.setdefault(one["seller"], set()).add(one["each"])
+            seen.append(one["time"])
+    if len(shops) < ENOUGH_SHOPS:
+        return None
+    return MarketValue(middle(median(each) for each in shops.values()), f"sold in {len(shops)} shops", "sold", max(seen))
+
+
+def listed_from(listings: list[dict[str, Any]], leave_out: str | None = None) -> MarketValue | None:
+    """The listed value, from the rows for sale among an item's listings: the lowest price in each shop's newest visit that had the item."""
+    shops = _lowest_of_shops(listings, leave_out)
+    return MarketValue(middle(shops.values()), f"listed by {len(shops)} shops") if len(shops) >= ENOUGH_SHOPS else None
+
+
+def values(store: Store, name: str, now: float, leave_out: str | None = None, days: int = 7) -> Values:
+    """An item's two market values, looking back `days`, from one reading of its listings and sales."""
+    since = now - days * DAY
+    listings = store.listings(name, since)
+    return Values(sold_from(listings, store.sales(name, since), leave_out), listed_from(listings, leave_out))
+
+
+def shown(sold: MarketValue | None, listed: MarketValue | None) -> MarketValue | None:
+    """The value beside a row of another player's shop. The owner has not said yet what a row without enough sales shows: until then the listed
+    value, plainly named. To show nothing there: `return sold`."""
+    return sold or listed
+
+
+def against(sold: MarketValue | None, listed: MarketValue | None) -> MarketValue | None:
+    """The value that a price is compared with: for the percent, its colour and the deals, on the game and on the page. The owner has not said yet
+    which of the two it is: until then the sold one, or the listed one where too few were seen sold. Always the listed one: `return listed`; with
+    `shown` never listed, `return sold`. What a scrolled piece costs to make (`verdict`) does not ask this: it comes from rows for sale."""
+    return sold or listed
+
+
+Counted = dict[tuple[str, float], tuple[float, int]]  # by shop and price for one: when it was first seen, and how many
+
+
+def _most_in_a_visit(rows: Iterable[dict[str, Any]]) -> Counted:
+    """The most of these rows that one visit saw, for each shop and price."""
+    visits: Counter = Counter()
+    first: dict[tuple[str, float], float] = {}
+    for row in rows:
+        key = row["seller"], row["each"]
+        visits[key, row["visit"]] += row["rows"]
+        first[key] = min(row["time"], first.get(key, row["time"]))
+    most: Counter = Counter()
+    for (key, _), times in visits.items():
+        most[key] = max(times, most[key])
+    return {key: (time, most[key]) for key, time in first.items()}
+
+
+def seen_sold(listings: Iterable[dict[str, Any]], sales: Iterable[dict[str, Any]]) -> Counted:
+    """What LeafPeek saw sold of an item: for each shop and price the most sold rows of one visit, or the noticed sales where they are more. It counts
+    what was seen, not pieces, which nothing stored tells: a noticed sale is one, however many went. The number never falls when a stack sells out."""
+    found = _most_in_a_visit(row for row in listings if row["sold"])
+    noticed: Counter = Counter()
+    for sale in sales:
+        key = sale["seller"], sale["each"]
+        noticed[key] += 1
+        time, times = found.get(key, (sale["time"], 0))
+        found[key] = min(time, sale["time"]), max(times, noticed[key])
+    return found
+
+
+def seen_listed(listings: Iterable[dict[str, Any]]) -> Counted:
+    """What LeafPeek saw for sale of an item, counted in the same way: a row is one, however many visits saw it."""
+    return _most_in_a_visit(row for row in listings if not row["sold"])
+
+
+def usual(store: Store, name: str, now: float, leave_out: str | None = None, days: int = 7) -> MarketValue | None:
     """`leave_out` is a seller whose own listings and sales must not make the price its rows are judged against. `days` is
     how far back it looks; sales are tried over 1, 3 and 7 days when shorter than that, and then over all of it."""
     sales = [s for s in store.sales(name, now - days * DAY) if leave_out is None or s["seller"] != leave_out]
@@ -60,13 +154,8 @@ def usual(store: Store, name: str, now: float, leave_out: str | None = None, day
         for window in [d for d in (1, 3, 7) if d < days] + [days]:
             recent = [s["each"] for s in sales if s["time"] >= now - window * DAY]
             if len(recent) >= ENOUGH_SALES:
-                return Usual(middle(recent), f"sold, last {window} day{'s' * (window > 1)}")
-    shops: dict[str, float] = {}
-    for row in _newest_by_shop(store.listings(name, now - days * DAY), leave_out):
-        shops[row["seller"]] = min(shops.get(row["seller"], row["each"]), row["each"])
-    if len(shops) >= ENOUGH_SHOPS:
-        return Usual(middle(shops.values()), f"listed by {len(shops)} shops")
-    return None
+                return MarketValue(middle(recent), f"sold, last {window} day{'s' * (window > 1)}")
+    return listed_from(store.listings(name, now - days * DAY), leave_out)
 
 
 def days(listings: list[dict[str, Any]], now: float) -> list[float]:
@@ -83,7 +172,7 @@ def lowest_now(listings: list[dict[str, Any]]) -> float | None:
     return min((row["each"] for row in _newest_by_shop(listings)), default=None)
 
 
-def low(store: Store, name: str, now: float, leave_out: str | None = None, days: int = 7) -> Usual | None:
+def low(store: Store, name: str, now: float, leave_out: str | None = None, days: int = 7) -> MarketValue | None:
     """A low figure for an item whose listings mix cheap and dear ones of the same name, such as a clean piece of equipment
     beside scrolled ones (shop rows do not show stats): the lower quartile of each shop's lowest price in its newest visit
     that had the item, over `days`, with `leave_out`'s shop left out. The price at position floor((n - 1) / 4) of the n shops'
@@ -91,12 +180,10 @@ def low(store: Store, name: str, now: float, leave_out: str | None = None, days:
     so one misread or joke listing does not make it. No ten-times rule, which would leave the clean ones out when most are
     scrolled, and no sales (a sale of a name is as mixed as a listing). None below `ENOUGH_SHOPS` shops. It cannot tell apart
     different items of one name, so `verdict.judge` does not ask it for those. The scrolled-item price item's spec, decision 6."""
-    shops: dict[str, float] = {}
-    for row in _newest_by_shop(store.listings(name, now - days * DAY), leave_out):
-        shops[row["seller"]] = min(shops.get(row["seller"], row["each"]), row["each"])
+    shops = _lowest_of_shops(store.listings(name, now - days * DAY), leave_out)
     if len(shops) < ENOUGH_SHOPS:
         return None
-    return Usual(sorted(shops.values())[(len(shops) - 1) // 4], f"lowest quarter of {len(shops)} shops")
+    return MarketValue(sorted(shops.values())[(len(shops) - 1) // 4], f"lowest quarter of {len(shops)} shops")
 
 
 @dataclass(frozen=True)

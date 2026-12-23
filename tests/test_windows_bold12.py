@@ -679,7 +679,7 @@ def test_a_description_read_in_full_on_windows_gets_the_market_analyzer_s_verdic
     """Those that read in full without a (+N) are clean, with as many slots as the table's: each gets the clean verdict. Each
     scrolled piece among them is priced once the prices of its scrolls and of a clean one are known."""
     from leafpeek.plugins.market_analyzer import verdict
-    from leafpeek.plugins.market_analyzer.prices import Usual
+    from leafpeek.plugins.market_analyzer.prices import MarketValue
 
     scrolled = []
     for crop in CROPS:
@@ -692,7 +692,7 @@ def test_a_description_read_in_full_on_windows_gets_the_market_analyzer_s_verdic
                 return verdict.judge(found.name, found.gender, got.type, found.improved, [(s.name, s.total, s.added) for s in got.stats],
                                      got.enhancements, None, lambda name: price, lambda name: price, -10, 10)
             if found.improved:
-                assert isinstance(judge(None), verdict.Missing) and isinstance(judge(Usual(1000, "sold")), verdict.Priced), found.name
+                assert isinstance(judge(None), verdict.Missing) and isinstance(judge(MarketValue(1000, "sold")), verdict.Priced), found.name
                 scrolled.append(found.name)
             else:
                 assert isinstance(judge(None), verdict.Clean), found.name

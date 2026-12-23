@@ -440,7 +440,7 @@ def on_sale(name, price, market=None, why=None, **more):
     """A row of the open shop, as the plugin gives it to the page. `market` is its market value, and `why` why it has none."""
     given = {"id": None, "category": "Etc", "per_bundle": 1, "count": 1, "sold": False, **more}
     return {"row": Row(name, given["id"], given["category"], price, given["per_bundle"], given["count"], given["sold"]),
-            "market": None if market is None else prices.Usual(market, "listed by 8 shops"), "why": why or (None if market else "few")}
+            "market": None if market is None else prices.MarketValue(market, "listed by 8 shops"), "why": why or (None if market else "few")}
 
 
 def open_shop(*rows, **given):

@@ -305,7 +305,7 @@ class Analyzer:
             self._kept = (self.store.changes, now, {}, {}, {}, {})
         return self._kept[2:]
 
-    def usual(self, name: str, seller: str | None, days: int = 7) -> prices.Usual | None:
+    def usual(self, name: str, seller: str | None, days: int = 7) -> prices.MarketValue | None:
         """The market price a row of this seller's shop is judged against, looking back `days`, kept until the next write and
         for a minute at most."""
         cache = self._caches()[0]
@@ -313,7 +313,7 @@ class Analyzer:
             cache[(name, seller, days)] = prices.usual(self.store, name, self.clock(), leave_out=seller, days=days)
         return cache[(name, seller, days)]
 
-    def low(self, name: str, seller: str | None, days: int = 7) -> prices.Usual | None:
+    def low(self, name: str, seller: str | None, days: int = 7) -> prices.MarketValue | None:
         """The clean price of a piece of equipment (`prices.low`), kept as `usual` is."""
         cache = self._caches()[1]
         if (name, seller, days) not in cache:
@@ -612,7 +612,7 @@ class Analyzer:
         title = title or (self.visits.open.title if self.visits.open is not None else "")
         return {"open": True, "why": None, "seller": seller, "title": title, "own": mine, "days": days, "rows": shown}
 
-    def _market(self, row: ShopRow, seller: str, days: int) -> prices.Usual | None:
+    def _market(self, row: ShopRow, seller: str, days: int) -> prices.MarketValue | None:
         """The market value a row is judged against. None for equipment, whose price depends on its stats, which a row does not show, and
         for a name of different items, since it can be the other item's."""
         if row.category == "Equip" or equipment.shared(row.name) == equipment.DIFFERENT:

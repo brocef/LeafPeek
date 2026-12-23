@@ -72,7 +72,7 @@ def _record(args: argparse.Namespace) -> equipment.Equipment | str:
     return records[0]
 
 
-def _price(found: prices.Usual | None, counted: bool) -> str:
+def _price(found: prices.MarketValue | None, counted: bool) -> str:
     if found is None:
         return "no price seen" + ("" if counted else " (not counted)")
     return f"{round(found.price):>10,}  {found.how}"

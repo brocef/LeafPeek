@@ -19,10 +19,10 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 
 from leafpeek.plugins.market_analyzer import scrolling
-from leafpeek.plugins.market_analyzer.prices import Usual, percent
+from leafpeek.plugins.market_analyzer.prices import MarketValue, percent
 from leafpeek.tables import equipment, items
 
-Price = Callable[[str], "Usual | None"]
+Price = Callable[[str], "MarketValue | None"]
 
 
 @dataclass(frozen=True)
@@ -30,20 +30,20 @@ class Priced:
     figure: scrolling.Cost  # from a clean one of standard stats
     lucky: scrolling.Cost | scrolling.Unreachable | scrolling.TooMany  # from a clean one that rolled R more on each wanted stat
     unlucky: scrolling.Cost | scrolling.Unreachable | scrolling.TooMany  # R less
-    clean: Usual
+    clean: MarketValue
     asking: float | None
     percent: int | None
     judgement: str | None  # "more" (a bad deal), "less" or "about"; None without an asking price
     chaos_left_out: bool  # a Chaos scroll had no price and was left out, which can only raise the figure
     wanted: tuple[tuple[str, int], ...]  # the figure's target: each stat to add, and how much
     ends: tuple[tuple[int, ...], tuple[int, ...]]  # the lucky and the unlucky end's targets, in the order of `wanted`
-    used: tuple[tuple[str, Usual | None, bool], ...] = field(default=())  # each price looked up, and whether it was counted
+    used: tuple[tuple[str, MarketValue | None, bool], ...] = field(default=())  # each price looked up, and whether it was counted
 
 
 @dataclass(frozen=True)
 class Missing:
     names: tuple[str, ...]  # the needed prices not seen in the look-back, sorted
-    used: tuple[tuple[str, Usual | None, bool], ...] = ()
+    used: tuple[tuple[str, MarketValue | None, bool], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -169,7 +169,7 @@ def judge(name: str, gender: str | None, type: str | None, improved: int | None,
     unlucky_target = tuple(amounts[stat][2] for stat in order)
 
     clean = clean_price(found.name)
-    used: list[tuple[str, Usual | None, bool]] = [(found.name, clean, True)]
+    used: list[tuple[str, MarketValue | None, bool]] = [(found.name, clean, True)]
     missing = [] if clean is not None else [found.name]
     choices, chaos_left_out = [], False
     usable, unpriced_chaos = [], []  # every scroll that adds a wanted stat, priced or not; the Chaos ones with no price

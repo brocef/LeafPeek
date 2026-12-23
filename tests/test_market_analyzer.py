@@ -171,7 +171,7 @@ def test_the_usual_price_comes_from_listings_of_three_shops_and_leaves_out_jokes
     assert prices.usual(store, "Opal", NOW) is None  # two shops are too few
     listed(store, "Seller C", "Opal", 850, NOW - 100)
     listed(store, "Seller D", "Opal", 85_000, NOW - 100)  # a joke price
-    assert prices.usual(store, "Opal", NOW) == prices.Usual(850, "listed by 4 shops")
+    assert prices.usual(store, "Opal", NOW) == prices.MarketValue(850, "listed by 4 shops")
     assert prices.usual(store, "Opal", NOW, leave_out="Seller C").price == 850  # 800, 900 and the joke left out
     listed(store, "Seller A", "Opal", 700, NOW - 50)  # its newer listing counts, not the older
     assert prices.usual(store, "Opal", NOW, leave_out="Seller B").price == 775  # 700 and 850; the older 800 would give 825
@@ -184,8 +184,8 @@ def test_the_clean_price_is_the_lower_quartile_of_the_shops_newest_listings():
     store = Store(":memory:")
     for seller, each in (("Seller A", 11_000), ("Seller B", 12_000), ("Seller C", 13_000), ("Seller D", 500_000), ("Seller E", 2_000_000)):
         listed(store, seller, "Blue Avenger", each, NOW - 100)
-    assert prices.low(store, "Blue Avenger", NOW) == prices.Usual(12_000, "lowest quarter of 5 shops")
-    assert prices.low(store, "Blue Avenger", NOW, leave_out="Seller A") == prices.Usual(12_000, "lowest quarter of 4 shops")  # the lowest of 4
+    assert prices.low(store, "Blue Avenger", NOW) == prices.MarketValue(12_000, "lowest quarter of 5 shops")
+    assert prices.low(store, "Blue Avenger", NOW, leave_out="Seller A") == prices.MarketValue(12_000, "lowest quarter of 4 shops")  # the lowest of 4
     assert prices.low(store, "Blue Avenger", NOW, leave_out="Seller B").price == 11_000
     three = Store(":memory:")
     for seller, each in (("Seller A", 500_000), ("Seller B", 11_000), ("Seller C", 2_000_000)):
@@ -203,10 +203,10 @@ def test_the_usual_price_comes_from_sales_when_there_are_ten_choosing_the_shorte
         listed(store, f"Seller {n}", "Opal", 2000, NOW - 100)
     for n in range(10):
         sold(store, "Seller X", "Opal", 700 + n, NOW - 2 * DAY)
-    assert prices.usual(store, "Opal", NOW) == prices.Usual(704.5, "sold, last 3 days")
+    assert prices.usual(store, "Opal", NOW) == prices.MarketValue(704.5, "sold, last 3 days")
     for n in range(10):
         sold(store, "Seller Y", "Opal", 600, NOW - 100)
-    assert prices.usual(store, "Opal", NOW) == prices.Usual(600, "sold, last 1 day")
+    assert prices.usual(store, "Opal", NOW) == prices.MarketValue(600, "sold, last 1 day")
     sold(store, "Seller Z", "Opal", 60_000_000, NOW - 50)  # a joke
     assert prices.usual(store, "Opal", NOW).price == 600
 
@@ -444,7 +444,7 @@ def test_prices_of_a_shop_seen_while_the_character_s_name_is_not_known_are_kept_
     game.show(None, GONE + 1)
     game.show(None)
     assert [(r["name"], r["own"]) for r in game.store.listings() if r["seller"] == "Hero A"] == [("Opal", None)]
-    assert prices.usual(game.store, "Opal", game.now) == prices.Usual(900, "listed by 3 shops")
+    assert prices.usual(game.store, "Opal", game.now) == prices.MarketValue(900, "listed by 3 shops")
     assert prices.usual(game.store, "Opal", game.now, leave_out="Hero A") is None  # nor is it judged against itself meanwhile
 
 
@@ -524,7 +524,7 @@ def test_the_player_s_own_listings_and_sales_still_count_in_prices():
         game.show(None)
     assert _own(game.store)[-2:] == [("Hero A", 1), ("Hero A", 1)]
     assert [(s["each"], s["items"]) for s in game.store.sales("Opal")] == [(1100, 3)]
-    assert prices.usual(game.store, "Opal", game.now) == prices.Usual(800, "listed by 3 shops")
+    assert prices.usual(game.store, "Opal", game.now) == prices.MarketValue(800, "listed by 3 shops")
     assert prices.usual(game.store, "Opal", game.now, leave_out="Hero A") is None  # its own rows are not judged against themselves
 
 
