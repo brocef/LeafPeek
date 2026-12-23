@@ -48,7 +48,7 @@ it("the run answers at 127.0.0.1 alone", async () => {
   // All at once: Windows takes two seconds to say that nobody listens at an address.
   const said = await Promise.all([...new Set(["::1", ...others])].map(answers));
   expect(said).not.toContain(true);
-});
+}, 15_000); // an address of a VPN may stay silent for the whole 5 seconds
 
 it("without the setting nobody is asked", async () => {
   expect((await startSettings(GOOD)).nameSignIn).toBe(false);
