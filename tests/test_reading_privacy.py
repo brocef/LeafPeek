@@ -46,7 +46,7 @@ VALUES = {
                                   "stats": {Stat: {"name": OWN, "total": OWN, "added": OWN}}}}}},
     "equipment_numbers": {EquipmentNumbers: {
         "stats": {Stat: {"name": OWN, "total": OWN, "added": OWN}}, "enhancements": OWN, "type": OWN, "name": OWN, "improved": OWN,
-        "gender": OWN, "place": OWN, "at_edge": OWN}},
+        "gender": OWN, "place": OWN, "at_edge": OWN, "mouse": OWN}},
     "map": {Map: {"id": OWN, "name": OWN, "street": OWN, "region": OWN, "town": OWN},
             MapTitle: {"street": OWN, "name": OWN, "ids": OWN, "id": OWN}},
     "minimap_edge": OWN,

@@ -56,6 +56,12 @@ class Sight:
     places: tuple[tuple[float, float, float, float], ...]
     numbers: Numbers
     at_edge: bool
+    exact: bool = False  # `points` is the one point where the mouse is, by its hand; the box's place at an edge then does not matter
+
+    @property
+    def edge(self) -> bool:
+        """Whether the box may have been moved away from the mouse, and nothing else says where the mouse is."""
+        return self.at_edge and not self.exact
 
 
 @dataclass(frozen=True)
@@ -83,6 +89,8 @@ class Hover:
     def looked(self) -> set[int]:
         """The row places that decide which row the mouse is on: `verdict.pair` looks at no other."""
         places = [verdict.Place(*place) for place in self.sight.places]
+        if self.sight.exact:
+            return {i for i, place in enumerate(places) if verdict.holds(place, self.sight.points[0])}
         return {places.index(place) for point in self.sight.points for place in verdict.looked_at(point, places)}
 
     def clear_above(self, row: int) -> bool:
@@ -98,6 +106,9 @@ class Hover:
         if not looked <= self.rows.keys():
             return WAITING
         numbers = self.sight.numbers
+        if self.sight.exact:  # rows lie apart, so a pixel or two makes no other row of it
+            row, = looked
+            return None if not numbers.may_be(self.rows[row]) or not self.clear_above(row) else row
         # Every row is given as for sale, and by its place instead of its price: a sold row is a row like any other, and two alike rows are two
         places = [verdict.Place(*place) if (row := self.rows.get(i)) is None else verdict.Place(*place, row.name, float(i), False, needs_hover(row.name))
                   for i, place in enumerate(self.sight.places)]
@@ -172,7 +183,7 @@ class Places:
         ties, still = [], []
         self.why = None
         for hover in self._waiting:
-            found = None if hover.sight.at_edge else hover.row()  # rule 2: moved by the edge, the box does not say where the mouse is
+            found = None if hover.sight.edge else hover.row()  # rule 2: moved by the edge, the box does not say where the mouse is
             if hover is self._hover:
                 self.why = self._why(hover, found, known)
             if found == WAITING:
@@ -205,7 +216,7 @@ class Places:
     @staticmethod
     def _why(hover: Hover, found: int | str | None, known: Mapping[int, Row]) -> str | None:
         numbers = hover.sight.numbers
-        if hover.sight.at_edge:
+        if hover.sight.edge:
             return EDGE if any(numbers.may_be(row) for row in known.values()) else None
         if found != WAITING:
             return found if found == NOT_CERTAIN else None
@@ -217,5 +228,5 @@ class Places:
         known = self._here
         if self._hover is None:
             return []
-        looked = known.keys() if self._hover.sight.at_edge else self._hover.looked() & known.keys()
+        looked = known.keys() if self._hover.sight.edge else self._hover.looked() & known.keys()
         return [(known[i], self.slots.spot(i)) for i in sorted(looked) if self._hover.sight.numbers.may_be(known[i])]

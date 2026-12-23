@@ -8,7 +8,7 @@ A browser's pictures have no exact colours. At double size the same rules read a
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import cache
 from typing import Any
@@ -100,6 +100,9 @@ class EquipmentNumbers:
     gender: str | None
     place: tuple[int, int, int, int]  # as `Description.place`; as narrow as what was read
     at_edge: bool  # as `Description.at_edge`; also True when neither the name nor the stats say where the box ends
+    # Where the mouse points, x and y in the reader's area in pixels of the interface, from the pointer's hand (`_mouse`), for the item under the
+    # mouse alone. None when the hand is not found where this description puts it, and in a browser's pictures
+    mouse: tuple[int, int] | None = None
 
 
 DOT_SHAPE = np.array([[abs(x - 2) + abs(y - 2) <= 2 for x in range(5)] for y in range(5)])
@@ -814,6 +817,29 @@ def _numbers(picture: np.ndarray, x: int, y: int, name: tuple[str, int, str | No
                             (left, top, width, bottom), at_edge)
 
 
+def _mouse(area: np.ndarray, one: EquipmentNumbers) -> tuple[int, int] | None:
+    """Where the mouse points, by the pointer's hand. The box follows the mouse at a fixed distance, or `OWNER` lower with a line naming the item's
+    maker, so away from the picture's edges the hand must be at one of the two, else the box is of another moment than the hand; the answer is then
+    exactly that point, which stays the same while both move. At an edge the box stays behind, and any hand near it is taken: a caller must see
+    the same twice."""
+    frame = extend._frame()
+    at = None if frame is None else frame.place(area)
+    if at is None or extend.from_browser():
+        return None
+    x, y, width, _ = one.place
+    above, left = max(0, at[0] + y - HAND_ABOVE), max(0, at[1] + x - HAND_LEFT)
+    down, right = (at[0] + y + HAND_BELOW, at[1] + x + WIDEST + HAND_LEFT) if one.at_edge else (at[0] + y, at[1] + x + HAND_LEFT)
+    found = pointer.finds(frame.pixels[above:down, left:right])
+    if len(found) != 1 or found[0][0] not in TIPS:
+        return None
+    form, top, start = found[0]
+    here = left + start + TIPS[form][0] - at[1], above + top + TIPS[form][1] - at[0]
+    for point in _points(one.place):
+        if abs(here[0] - point[0]) <= HAND_OFF and abs(here[1] - point[1]) <= HAND_OFF:
+            return point
+    return here if one.at_edge else None
+
+
 class DescriptionReader(Reader):
     """`descriptions` gives every description whole or not at all, apart from the stats of equipment. `equipment_numbers` gives beside it
     the stats and slots of equipment whose name or words do not read (the equipment hover item's spec, section 5). It has a value
@@ -836,6 +862,8 @@ class DescriptionReader(Reader):
         moved = bool(boxes) and _worn_box_at_edge(area, *boxes[0][:2], {box[:2]: one.at_edge for box, one in zip(boxes[1:], numbers[1:])})
         if moved:
             numbers[0] = replace(numbers[0], at_edge=True)
+        if numbers:
+            numbers[0] = replace(numbers[0], mouse=_mouse(area, numbers[0]))
         if any(name is None for _, _, name, _ in boxes):
             return {"descriptions": Reading.none("unreadable"), "equipment_numbers": Reading.of(tuple(numbers))}
         found = [self._description(*box, one.at_edge) for box, one in zip(boxes, numbers)]
@@ -860,6 +888,12 @@ class DescriptionReader(Reader):
 # development mode). Measured on the owner's Windows pictures of 2026-12-12 and -13: the mouse's point is this far from the
 # dot's corner, and the box is see-through, each colour of it about 0.3 of what is behind plus a dark blue.
 HOVERED = (-9, -38)
+# Where the mouse points in each form of the hand, from the form's left and top: measured against `HOVERED` on 247 of the owner's Windows pictures
+# with a description away from the edges (2026-12-22), where it was the same within a pixel for each form.
+TIPS = {"pointing": (5, 3), "open": (8, 6), "closed": (12, 9), "closed-thumb-out": (10, 8)}
+HAND_OFF = 2  # how far from that the hand may be
+HAND_ABOVE, HAND_LEFT = 80, 40  # the hand is at most this far above the name and left of it, and as wide right of it
+HAND_BELOW = 400  # below the name's top where the bottom edge has pushed the box up: no box is as high
 TINTED = ((50, 136), (0, 92), (0, 90))  # the box's colours: blue, green and red at least and at most this
 # A box this near the frame's right or bottom edge may have been pushed there, away from the mouse. A box the game pushed
 # ended 1 column from the right edge (a Mac recording) and 5 rows above the bottom (the owner's task picture
@@ -882,7 +916,11 @@ def hovered_points(description: Description) -> tuple[tuple[int, int], tuple[int
     above the name naming the player who made or first owned the item, which begins the box that much higher. `HOVERED` is
     measured from the box's top (the owner's Mac captures of 2026-12-14); the line is not read, so a caller that pairs the
     description with a row checks both (the scrolled-item price item's spec, decision 1). With `at_edge` neither point holds."""
-    x, y = description.place[0] + DOT_AT[0] + HOVERED[0], description.place[1] + DOT_AT[1] + HOVERED[1]
+    return _points(description.place)
+
+
+def _points(place: Sequence[int]) -> tuple[tuple[int, int], tuple[int, int]]:
+    x, y = place[0] + DOT_AT[0] + HOVERED[0], place[1] + DOT_AT[1] + HOVERED[1]
     return (x, y), (x, y - OWNER)
 
 

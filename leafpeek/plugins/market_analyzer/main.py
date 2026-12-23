@@ -457,9 +457,11 @@ class Analyzer:
         hovered = found.value[0]
         left, top = box.x / box.scale, box.y / box.scale
         x, y, width, height = player_shop.ROW_PLACE
-        return hovers.Sight(tuple((left + px, top + py) for px, py in hovered_points(_Placed(hovered["place"]))), top + hovered["place"][1] - ABOVE,
+        mouse = hovered.get("mouse")  # missing from an older LeafPeek
+        points = hovered_points(_Placed(hovered["place"])) if mouse is None else (mouse,)
+        return hovers.Sight(tuple((left + px, top + py) for px, py in points), top + hovered["place"][1] - ABOVE,
                             tuple((area.x / area.scale + x, area.y / area.scale + y + k * player_shop.PITCH, width, height) for k in range(rows)),
-                            hovers.Numbers.of(hovered), bool(hovered.get("at_edge", True)))
+                            hovers.Numbers.of(hovered), bool(hovered.get("at_edge", True)), mouse is not None)
 
     def _mark(self, row: ShopRow, spot: checks.Spot | None) -> tuple[str, str] | None:
         """What a row says of its check, and the backing; None when it is checked or needs none."""

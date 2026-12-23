@@ -10,3 +10,4 @@
   - The setting `show_checks` turns the marks off.
 - The Debugger numbers the rows of a player's shop by their true place in it: 7 to 12 on the second page. `7?` is likely but not certain, as at the end of a list whose
   middle was not seen, and `?+1` means that LeafPeek does not know the page.
+- In LeafPeek's own capture, a hover counts at any height of its row, also in a shop full of one item and at the screen's bottom or right edge, since LeafPeek now goes by the pointer's hand.

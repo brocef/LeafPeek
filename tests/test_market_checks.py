@@ -511,6 +511,48 @@ def test_a_description_at_the_edge_ties_nothing(bar):
     assert game.checks == []
 
 
+# The mouse's place from its hand
+
+def pointed(k, into, **given):
+    """As `mouse`, with the point the hand shows: `into` pixels below the top of row k, whatever the box says."""
+    one = mouse(k, into, **given)
+    return {**one, "mouse": (20, 156 + 40 * k + into)}
+
+
+@pytest.mark.parametrize("maker", [False, True])
+@pytest.mark.parametrize("sold", [False, True])
+def test_with_the_hand_every_height_of_a_row_among_alike_ones_counts(maker, sold):
+    """A shop full of one earring (the owner, 2026-12-22)."""
+    rows = [avenger(sold=sold)] * 6
+    for k in (0, 2, 5):
+        for into in range(36):
+            game = Play()
+            game.hover(rows, pointed(k, into, maker=maker))
+            assert [c.spot for c in game.checks] == [("top", k)]
+
+
+def test_with_the_hand_a_box_that_the_edge_moved_counts(bar):
+    game = Play()
+    game.look(THREE, bar=bar)
+    drawn = game.hover(THREE, pointed(2, 10, at_edge=True), bar=bar)
+    assert [c.spot for c in game.checks] == [("top", 2)] and not [p for p in panel(drawn) if "edge" in p]
+
+
+@pytest.mark.parametrize("into", [36, 39])
+def test_a_hand_between_two_rows_or_on_another_item_ties_nothing(into):
+    game = Play()
+    game.hover([avenger()] * 3, pointed(1, into))
+    game.hover([avenger(), opal(), avenger()], pointed(1, 10))
+    assert game.checks == []
+
+
+def test_a_hand_that_moves_in_every_picture_ties_nothing_at_the_edge():
+    game = Play()
+    for into in (5, 9, 13, 17):
+        game.look([avenger()] * 3, pointed(1, into, at_edge=True))
+    assert game.checks == []
+
+
 # Alike rows (criterion 8)
 
 def seen(spots, page=None):

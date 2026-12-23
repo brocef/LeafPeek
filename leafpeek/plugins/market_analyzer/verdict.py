@@ -353,9 +353,13 @@ def kind_of_place(place: Place, name: str) -> str:
     return OTHER
 
 
-def _holding(point: tuple[float, float], places: Sequence[Place]) -> Place | None:
+def holds(place: Place, point: tuple[float, float]) -> bool:
     x, y = point
-    return next((p for p in places if p.x <= x < p.x + p.width and p.y <= y < p.y + p.height), None)
+    return place.x <= x < place.x + place.width and place.y <= y < place.y + place.height
+
+
+def _holding(point: tuple[float, float], places: Sequence[Place]) -> Place | None:
+    return next((p for p in places if holds(p, point)), None)
 
 
 def _near(point: tuple[float, float], places: Sequence[Place]) -> list[Place]:

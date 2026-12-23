@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import cv2
@@ -216,6 +217,52 @@ def test_a_box_whose_end_is_not_known_counts_as_at_the_picture_s_edge():
     pixels[200:214, 330:334] = 255
     found, = numbers(pixels, "crossover")
     assert (found.name, found.stats, found.at_edge) == (None, None, True)
+
+
+# Where the mouse points, from the pointer's hand
+
+def with_hand(form, tip, at=(300, 200)):
+    """A description whose corner is at `at`, and the hand drawn over it with its tip this far from there. What `mouse` says, from the same corner."""
+    crop = CROPS_BY_NAME["Bone Helm"]
+    x, y = corner(crop)
+    pixels = np.zeros((720, 1280, 3), np.uint8)
+    box = frame(crop)[y - 2:y + 260, x - 2:x + d.WIDTH + 2]
+    left, top = at[0] - 2, at[1] - 2
+    pixels[top:top + box.shape[0], left:left + box.shape[1]] = box[:720 - top]
+    _, solid, colours, *_ = next(one for one in d.pointer._forms()[0] if one[0] == form)
+    row, column = at[1] + tip[1] - d.TIPS[form][1], at[0] + tip[0] - d.TIPS[form][0]
+    pixels[row:row + 32, column:column + 32][solid] = colours[solid]
+    found, = numbers(pixels)
+    # the reader's area begins at the description's corner, as `place` does
+    return found if found.mouse is None else replace(found, mouse=(found.mouse[0] - found.place[0], found.mouse[1] - found.place[1]))
+
+
+LOWER, HIGHER = (-6, -36), (-6, -60)  # without and with a line naming the item's maker
+
+
+@pytest.mark.parametrize("form", sorted(d.TIPS))
+@pytest.mark.parametrize("point", [LOWER, HIGHER])
+@pytest.mark.parametrize("off", [(0, 0), (1, -1), (-2, 2)])
+def test_the_hand_says_which_of_the_two_points_the_mouse_is_on(form, point, off):
+    found = with_hand(form, (point[0] + off[0], point[1] + off[1]))
+    assert found.mouse == point and not found.at_edge
+
+
+@pytest.mark.parametrize("tip", [(-6, -46), (4, -36), (-6, -75)])
+def test_a_hand_that_is_not_where_the_box_puts_it_says_nothing(tip):
+    """The box follows the mouse a picture late."""
+    assert with_hand("pointing", tip).mouse is None
+
+
+def test_at_the_picture_s_edge_the_hand_alone_says_where_the_mouse_is():
+    found = with_hand("pointing", (-6, 60), at=(300, 520))
+    assert found.at_edge and found.mouse == (-6, 60)
+
+
+def test_without_the_hand_or_the_whole_picture_nothing_is_said():
+    crop = CROPS_BY_NAME["Bone Helm"]
+    found, = numbers(frame(crop))
+    assert found.mouse is None and d._mouse(frame(crop), found) is None
 
 
 # The owner's recording
