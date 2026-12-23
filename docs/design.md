@@ -2323,11 +2323,13 @@ is kept with the shop's visit and shown on the web page. No price or market valu
   - **The fewest changes that explain the difference count** (`ways`): a piece taken out, which moves those below it up; another item or price in a slot, or a sold piece for sale again; two hovers that read
     other numbers in one place. A sale, and a piece put up at the end, are none. A row gets a check only when every way with so few changes puts that piece there.
   - **A visit in between can only speak against a check:** its slot showed something else, the row can be one of two pieces, the check ended, or the list was seen to its end without the row. A slot
-    not seen or not read says nothing.
+    not seen or not read says nothing. A visit with neither slots nor listings saw the shop empty, and every row asks; one in which nothing read looks the same in the database, which costs hovers only.
+  - **What the open visit itself showed before** speaks against a check by the same code (`Checks.sights`), since a piece can go and one alike be put up while the shop is open. A check that only this speaks
+    against is stored as ended: the visit's slots keep only what they showed last, so no later visit could tell.
   - **A last page at `7?`** is tried as each page it can be. Of two equally good places none is taken, and a number found so is never stored as certain. So in a shop of two pages, after a piece was taken out,
     the row that moved up to the first page asks until the last page is seen.
-  - **More changes than a third of the rows known** mean a shop set up anew: a check then goes only to a row that is the one alike to it, then and now. The same holds for a check without a slot, and for a
-    visit from before slots were stored, which speaks by its listings.
+  - **More changes than a third of the rows known** mean a shop set up anew: a check then goes only to a row that is the one alike to it, then and now. A check without a slot
+    needs that too, and that every page was seen, then and now, since its piece can be on one that was not. A visit from before slots were stored speaks by its listings.
   - It is worked out anew with each row read, so a check that no longer fits is gone, without an end. A hover wins over what was taken over in its slot.
   - **Measured on made-up shops only** (the item's review round 6): over 4 visits with all kinds of change, 3 to 13 of 100 rows hovered before ask again and up to 1.8 of 100 checks taken over have another
     piece's numbers; in shops that are often set up anew with every row alike, 11 to 20 of 100. The owner's records on the Mac hold 13 visits of a shop
@@ -2337,8 +2339,10 @@ is kept with the shop's visit and shown on the web page. No price or market valu
   and sold or not as it is then: one piece, read once.
 - **The slots** themselves are kept too, in the table `slots`, every row and not only equipment: for each slot that was in sight what it showed last (name, ID, price, bundle, count, sold; empty where it was never read), when
   (`seen`), whether its number is `certain`, and the time of the check that holds there (`read`), only of one hovered in that visit. Later visits are compared with it. A page that nobody looked at since a
-  piece before it was taken out is left out, since its rows have moved up under other numbers. An older LeafPeek leaves the table alone.
-- **In the player's own shop** a sale ends one part of the visit and begins the next, and is seen one picture before that. The finished part's check says for sale, as its listing does, and the next one's says sold.
+  piece before it was taken out is left out, since its rows have moved up under other numbers, and so is one before a page whose rows moved up from its top: the piece can have been taken out there. An older
+  LeafPeek leaves the table alone.
+- **In the player's own shop** a sale on the first page ends one part of the visit and begins the next. The finished part's check says for sale, as its listing does, also of a piece that sold in it on another page, and the
+  next one's says sold. Only a piece that was cleared before the part ended stays sold there.
 - **On the web page** (decided 2026-12-23) "Shop open now" has the stats and slots left under each piece's name, or `not checked`. An item in full, where it needs a hover, has a column "Stats" and a table "Sold in the last 7 days".
   - Alike rows of one shop are one listing in the records. Each checked piece gets a line of its own, with its slot where the number is certain, and the others share one line that says how many they are.
     A piece that sold while its shop was open is in the records for sale and sold; the page has it as sold only.

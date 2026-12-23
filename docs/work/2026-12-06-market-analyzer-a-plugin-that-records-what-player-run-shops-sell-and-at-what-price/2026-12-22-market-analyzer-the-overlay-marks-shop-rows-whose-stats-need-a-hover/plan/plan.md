@@ -27,7 +27,8 @@ It finds the checks that part 1 stored, and the table `slots`, which is built al
      - one origin that was read: its check if it has one and nothing differs; if it differs, the row is closed, and older visits are not asked for it. Several origins of which one was read: closed too. Put up since,
        where the earlier list has a last page of fewer than six rows: closed, as it was not there yet. Else open.
      - `origins` gave None, or the visit has no slots: the check of the one row alike to it, then and now. Sold then and for sale now, the item there but not at that price, or not there in a list read to its end: closed.
-     - a loose check: to the one row alike to it, then and now; none when two loose ones fit that row (added in the build). A visit without a hover that shows the same as a newer one is passed over.
+     - a loose check: to the one row alike to it, then and now, and only where both lists were seen whole (after the code review); none when two loose ones fit that row (added in the build).
+     - a check that is left out closes the row, and so does a visit with neither slots nor listings (after the code review). A visit without a hover that shows the same as a newer one is passed over.
 
    | Test, one visit before | Before | Now | Expected |
    |---|---|---|---|
@@ -66,13 +67,16 @@ It finds the checks that part 1 stored, and the table `slots`, which is built al
      sold one is left out too. Its piece can have been cleared from a slot whose number was not certain, and another one that sold later would get its check.
    - **Added in the build:** a visit between them whose title was not read is an `Earlier` too, with `gives` False: it can only close rows, also those hovered in it, and the 7 days are counted without it.
    - **Added in the build:** a page that nobody looked at since a piece before it was taken out is not in `slots`, and its checks have no `slot`: under the old numbers a later visit took each alike piece for the one after it.
-   - **The own shop:** `Check.sold_since` (not stored): when it was first seen sold. `_at_top` gives the next part its copy first, then `Checks.before(began)` turns each check seen sold from `began` on back to for sale in the
-     part before, slots too.
+   - **Added after the code review:** neither is an earlier page once a later one's rows moved up from its top, until it is seen again (`Checks._doubt_before`).
+   - **The own shop, changed after the code review:** `Check.sold_here` (not stored): it was still for sale earlier in this part. `_at_top` gives the next part its copy first, then `Checks.before(listed)` turns each check
+     that sold in the finished part, and that this part lists for sale, back to for sale there, its slot too.
    - Tests: criterion 18's rows in `checks` and `slots`, each also after a visit is written again and the database opened anew; a check only taken over is in no row of `slots`, at a certain slot and at `7?`; two checks
      of one time and other stats stay two; an older database opened for writing, and for reading only without `checks`, `slots` or the column `slot`, its bytes unchanged.
 4. **Later visits in play.** `MA/checks.py`, `MA/main.py`.
    - `Checks.earlier`: what `Store.earlier` gave. `_check` asks for it when a visit or its next part has a title, and again whenever title or map changes.
    - `taken_over` is asked again when what the slots show, `total` or the own checks have changed. Its answer is kept beside the own checks and never mixed with them, so a check that no longer fits goes by itself.
+   - **Added after the code review:** `Checks.sights`, what the slots showed before one of them changed, each an `Earlier` with `gives` False. `follow` asks them by the same `_says` as an earlier visit, and ends a check they speak
+     against. Only what was seen while the bar was read is kept there. Tests in `tests/test_market_seen_before.py`.
    - `state` and `slot` ask the own checks first, then the answer. `add`: the same numbers as the check taken over in that slot add nothing; other numbers make an own check, and the one taken over goes without an end.
    - Iterating over `Checks` gives the own ones and those taken over, so that `Store.write` stores both; `slots` names only own ones.
    - Tests in `tests/test_market_checks.py`, with the analyzer and a store: criteria 13 to 17. Days 1, 5, 10 and 15, and days 1 and 9, by the test's clock. Titles T, U, T, and the same with the map: the third visit asks. Each condition alone, and beside it the same shop without the

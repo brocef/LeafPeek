@@ -136,6 +136,23 @@ def test_a_check_without_a_slot_goes_to_the_only_row_alike_to_it_then_and_now(no
     assert takes(now, given) == expected
 
 
+ONE_B = Counter({kind("A"): 1, kind("B"): 1})
+
+
+@pytest.mark.parametrize("now, total, given, expected", [
+    ("ABC", None, seen("ABC", loose=(LOOSE,)), NONE * 3),  # the end was not seen now
+    ("A.B", ALL, seen("ABC", loose=(LOOSE,)), NONE * 3),  # a row that did not read can be a B too
+    ("ABCDEF G", ALL, seen("ABC", loose=(LOOSE,)), NONE * 7),  # nor whether a page lies between
+    ("ABC", ALL, seen("AB.", loose=(LOOSE,)), NONE * 3),  # the same in that visit
+    ("ABC", ALL, seen("ABCDEF", loose=(LOOSE,)), NONE * 3),
+    ("ABC", ALL, seen("ABCDEF G", loose=(LOOSE,)), NONE * 3),
+    ("ABC", None, Earlier({}, (LOOSE,), ONE_B), NONE * 3),  # from before slots were stored
+    ("ABC", ALL, Earlier({}, (LOOSE,), ONE_B), [None, 9, None]),
+])
+def test_a_check_without_a_slot_is_given_only_where_every_page_was_seen_then_and_now(now, total, given, expected):
+    assert takes(now, given, total=total) == expected
+
+
 # Three visits, the first with every row hovered and the second with none
 
 OWN = [1, *to(3, 12)]
@@ -158,6 +175,10 @@ THREE = {
     "another list, with a row not read": ("ABCD", seen("X.Z"), "ABCD", [1, 2, 3, 4]),
     "another list, of a full page": ("ABCD", seen("UVWXYZ"), "ABCD", [1, 2, 3, 4]),
     "two that it can be": ("ABCD", seen("ABBCD"), "ABCD", [1, None, 3, 4]),
+    "an empty shop": ("ABC", Earlier({}), "ABC", NONE * 3),
+    "a covered shop": ("ABC", seen("..."), "ABC", [1, 2, 3]),
+    "a newer check that ended": ("ABC", Earlier({**slots("ABC"), 2: Shown((kind("B"), False), True, check("B", 20))}, ended=frozenset({name_of(check("B", 20))})),
+                                 "ABC", [1, None, 3]),
 }
 
 
