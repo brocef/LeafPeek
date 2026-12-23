@@ -450,8 +450,8 @@ def test_the_page_forgets_the_shop_two_seconds_after_it_is_out_of_sight():
     """Criterion 16."""
     game = game_with()
     assert empty(game.page()[2]) == NONE_IN_SIGHT  # before the first drawing
-    shown = page(game, shop_of(row("Opal", 880)), 1)
-    assert rows_of(shown) and page(game, None, 1) == shown
+    shown = page(game, shop_of(row("Opal", 880)), 0.25)  # 4 pictures a second; at 1 a second it is a little later (tests/test_picture_rate.py)
+    assert rows_of(shown) and page(game, None, 1.75) == shown
     assert empty(page(game, None)) == NONE_IN_SIGHT
     page(game, shop_of(row("Opal", 880)), 0.5)
     assert empty(page(game, shop_of(row("Opal", 880)), 0.5, pictures=False)) == NONE_IN_SIGHT  # no picture of the game arrives
@@ -462,8 +462,8 @@ def test_the_page_says_that_the_seller_is_not_read():
     """Criterion 16: while the visit lasts, the covered seller is the visit's."""
     game = game_with()
     assert empty(page(game, shop_of(row("Opal", 880), seller=None))) == NOT_READ
-    shown = page(game, shop_of(row("Opal", 880)), 1)
-    assert page(game, shop_of(row("Opal", 880), seller=None), 1) == shown
+    shown = page(game, shop_of(row("Opal", 880)), 0.25)
+    assert page(game, shop_of(row("Opal", 880), seller=None), 1.75) == shown
     assert empty(page(game, shop_of(row("Opal", 880), seller=None))) == NOT_READ
 
 

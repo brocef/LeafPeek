@@ -30,6 +30,7 @@ Run `tcw validate` before committing.
   Git ignores that ending and a test fails if such a file is tracked; never force one in with `git add -f`. A test that uses
   one gets it through `untracked_picture` in `tests/untracked_pictures.py`, which skips the test where the picture is absent.
   Whole frames still stay in the data folder (design section 14.5).
+- The owner reviews each change under `web/library/src/share/` (the share kit) before it is merged (design section 2).
 - A change to what LeafPeek works with (a system, a way pictures arrive, window sizes, full screen, UI Size, or a reader's limits on
   Windows or from a browser) updates `docs/compatibility.md` in the same change, as its "Keeping this current" says.
 - When a change needs the owner to record or capture something in the game, add a collection task in `tasks/`

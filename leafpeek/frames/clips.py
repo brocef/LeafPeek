@@ -52,6 +52,14 @@ class Clips(FrameInput):
         """Its source's: these are the same pictures."""
         return self._source.pictures_from
 
+    @property
+    def usual_rate(self) -> int | None:
+        """Its source's, which takes the pictures."""
+        return self._source.usual_rate
+
+    def set_rate(self, rate: float) -> None:
+        self._source.set_rate(rate)
+
     def open(self) -> None:
         self._source.open()
 
