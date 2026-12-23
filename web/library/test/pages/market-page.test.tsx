@@ -78,14 +78,14 @@ it("sends the button of another piece of equipment, and leaves the item open wit
   fireEvent.click(rowOf(ITEMS, "Work Gloves"));
   const details = () => within(under(rowOf(ITEMS, "Work Gloves"))!);
   expect(details().getAllByText("2.10K").length).toBeGreaterThan(0);
-  expect(details().queryByRole("button", { name: "Clean, average" })).toBeNull();
+  expect(details().queryByRole("button", { name: "Back to clean, average" })).toBeNull();
   fireEvent.click(details().getByRole("button", { name: "Critical Rate 2" }));
   expect(clicks()).toHaveLength(2);
   expect(clicks()[1]).toMatch(/^set item 1 /);
   then("another piece of it is set");
   expect(details().getAllByText("Critical Rate 2, 5 enhancements left").length).toBeGreaterThan(0);
   expect(details().getAllByText("1.20M").length).toBeGreaterThan(0);
-  fireEvent.click(details().getByRole("button", { name: "Clean, average" }));
+  fireEvent.click(details().getByRole("button", { name: "Back to clean, average" }));
   expect(clicks()[2]).toMatch(/^back item 1 /);
   expect(under(rowOf(ITEMS, "Work Gloves"))).not.toBeNull();
 });

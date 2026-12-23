@@ -436,8 +436,8 @@ class Page:
             days = "day" if shop["days"] == 1 else f"{shop['days']} days"
             below = [*([verdict] if verdict else []), f"Prices are for one item. Market value: the last {days}, without this shop's own prices. "
                      "The percent compares with the sold value, or with the listed one where too few were seen sold."
-                     + f" Equipment that takes scrolls: the last {max(shop['days'], prices.EQUIPMENT_DAYS)} days, only pieces with the same main stats and enhancements left, "
-                       "whose stats a hover read." * any(one is not None and "check" in one for one in shop["rows"])]
+                     + f" Equipment that takes scrolls: the last {max(shop['days'], prices.EQUIPMENT_DAYS)} days, only pieces whose stats were read under the mouse, "
+                       "with the same main stats and enhancements left." * any(one is not None and "check" in one for one in shop["rows"])]
         empty = "No row of this shop is read." if shown else NO_SHOP[shop["why"] if shop else "none in sight"]
         return Section(title, [Table(columns, rows, empty=empty),
                                *(Row(words(line, VERDICT), tone="neutral", wrap=True) for line in below)])
@@ -565,7 +565,7 @@ class Page:
             known, category = self.store.identity(name)
             cells = {"Item": named(name, item_id or known, _note(category, NAME)), **cells}
         place = key.removesuffix(f" {words(name)}") or "search"
-        back = [] if shown == usual else [Button("Clean, average" if groups.average(name) is not None else "Seen last", lambda: self.set_to(where, None, key),
+        back = [] if shown == usual else [Button("Back to clean, average" if groups.average(name) is not None else "Back to the one seen last", lambda: self.set_to(where, None, key),
                                                  id=f"back {place} {_code(shown)}")]
         if shown is None:
             count = f"No piece of this item was checked in {days}. Hover one in a shop, and its price counts here."
@@ -573,7 +573,7 @@ class Page:
             *stats, left = groups.full(shown).split(", ")
             count = f"No price of a piece with {', '.join(stats)}{' and ' * bool(stats)}{left} was checked in {days}."
         else:
-            count = "Only pieces with the stats under “Shown” count here, whose stats a hover read. A difference in any other stat does not matter."
+            count = "Only pieces with the stats under “Shown” count here, once those were read under the mouse. Their other stats may differ."
         with_these, sold = "with these stats", f"Sold in {days} with these stats"
         return [Table(list(cells), [list(cells.values())], title=f"{days.capitalize()}, every shop's prices for one piece with these stats"),
                 Row(count, *back, tone="neutral", wrap=True),

@@ -213,7 +213,7 @@ def test_show_a_number_and_what_is_left_change_all_that_stands_there():
     both = full(page)
     assert both.shown["text"].startswith("DEX 8") and both.figures["Sold"]["price"] == 1_900_000 and len(both.chart["series"][0]["points"]) == len(both.chart["series"][1]["points"]) == 3
     assert both.listed["columns"][3] == "Against sold" and {r["Against sold"]["text"] for r in both.rows("listed")} == {"+5%"} and len(both.rows("sold")) == 3
-    press(page, next(p["id"] for p in both.line["pieces"] if p.get("button") == "Clean, average"))
+    press(page, next(p["id"] for p in both.line["pieces"] if p.get("button") == "Back to clean, average"))
     assert full(page).shown["text"] == "clean, average"
     set_(page, "0 left")
     none_left = full(page)
@@ -422,7 +422,7 @@ def test_a_piece_whose_number_of_enhancements_nobody_knows_opens_on_the_one_seen
     assert [(r["Average piece"], r["Shown"]) for r in found.rows("numbers")] == [("–", "14"), ("–", "3")]
     show(page, "Weapon Attack 10, 7 enhancements left")
     assert full(page).figures["Checked"] == "2 pieces, 1 shop"
-    press(page, next(p["id"] for p in full(page).line["pieces"] if p.get("button") == "Seen last"))
+    press(page, next(p["id"] for p in full(page).line["pieces"] if p.get("button") == "Back to the one seen last"))
     assert full(page).shown == found.shown
 
 
@@ -630,7 +630,7 @@ def test_the_open_shop_shows_each_row_s_own_group():
     assert [c[1] if isinstance(c[1], str) else c[1]["text"] for c in cells] == ["-12%", "–", "–", "–"]
     assert cells[0][0]["note"].startswith("DEX 6 (+1), ") and cells[0][0]["note"].endswith(", 7 enhancements left")  # all its stats
     below = parts[2]["parts"][1]["pieces"][0]["text"]
-    assert "Equipment that takes scrolls: the last 30 days, only pieces with the same main stats and enhancements left, whose stats a hover read." in below
+    assert "Equipment that takes scrolls: the last 30 days, only pieces whose stats were read under the mouse, with the same main stats and enhancements left." in below
     assert "Equipment" not in drawn(page_of(market()), (), -10, 10, open_shop(on_sale("Opal", 5)))[2]["parts"][1]["pieces"][0]["text"]
 
 
