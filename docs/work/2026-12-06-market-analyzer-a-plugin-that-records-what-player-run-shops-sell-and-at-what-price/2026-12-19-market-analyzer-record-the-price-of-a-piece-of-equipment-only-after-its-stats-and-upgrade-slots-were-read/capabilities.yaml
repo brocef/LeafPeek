@@ -8,6 +8,5 @@ taxonomy:
   new:
     - leafpeek.taxonomy/price-group
   changed:
-    - leafpeek.taxonomy/equipment-check
     - leafpeek.taxonomy/market-value
   removed: []
