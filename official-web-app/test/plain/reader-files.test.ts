@@ -57,6 +57,7 @@ describe("a file", () => {
   it("has its type, where the proxy knows one too", () => {
     const type = (name: string) => ask(`/reader/v1/${name}`)!.headers["content-type"];
     expect(type("code.wasm")).toBe("application/wasm"); // else a browser does not compile it while it loads
+    expect(type("UP.JS")).toBe("text/javascript; charset=utf-8");
     expect(type("part.mjs")).toBe("text/javascript; charset=utf-8"); // else it is no module
     for (const name of ["python.data", "numpy-2.0-cp313.whl", "NOTICE", "a.constructor"]) expect(ask(`/reader/v1/${name}`)!.headers, name).not.toHaveProperty("content-type");
   });

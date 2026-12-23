@@ -3,7 +3,7 @@
 //
 // The volume holds a folder for each version, and three files that nobody is given: `.lock`; `.started`, the list of the versions that started
 // last, the newest first; and `.new`, a file on its way to its place.
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { isVersion, versionsIn } from "../shared/reader-files.ts";
@@ -47,8 +47,20 @@ function isThere(path: string, content: Buffer): boolean {
   }
 }
 
+/** Has the system write to the disk which names a folder holds, so that a power cut does not undo a renaming. Windows cannot do that. */
+function flushFolder(path: string): void {
+  if (process.platform === "win32") return;
+  const folder = openSync(path, "r");
+  try {
+    fsyncSync(folder);
+  } finally {
+    closeSync(folder);
+  }
+}
+
 /** Makes the image's version whole in the volume. A file that is missing or differs is put into its place in one step, so whoever reads it gets the old
- * one or the new one, and never none. No other version is touched.
+ * one or the new one, and never none. It is on the disk before that: else a power cut could leave a damaged file under its name, and a browser that
+ * gets it keeps it for a year. No other version is touched.
  * @param from the image's folder, which holds one version or none */
 export function bring(from: string, to: string, step = nothing): void {
   const [version, ...more] = versionsIn(from);
@@ -60,7 +72,7 @@ export function bring(from: string, to: string, step = nothing): void {
   for (const name of names) {
     const content = readFileSync(join(source, name));
     if (isThere(join(target, name), content)) continue;
-    copyFileSync(join(source, name), partOf(to)); // cpSync reports a full disk as another error
+    writeFileSync(partOf(to), content, { flush: true });
     step(`copied ${name}`);
     if (!isThere(partOf(to), content)) throw new Error("a file of the reader was not copied as it is");
     renameSync(partOf(to), join(target, name));
@@ -70,6 +82,8 @@ export function bring(from: string, to: string, step = nothing): void {
     rmSync(join(target, name), { recursive: true });
     step(`removed ${name}, which does not belong there`);
   }
+  flushFolder(target);
+  flushFolder(to);
 }
 
 /** The versions that started last, the newest first; none when the list cannot be read. */
@@ -82,6 +96,15 @@ function listed(to: string): string[] {
   }
 }
 
+function remove(to: string, version: string, step: Step): void {
+  for (const name of readdirSync(join(to, version))) {
+    rmSync(join(to, version, name), { recursive: true });
+    step(`removed ${version}/${name}`);
+  }
+  rmdirSync(join(to, version));
+  step(`removed ${version}`);
+}
+
 /** Notes that the image's version has started, and only then removes every version but the two that started last. While it knows of one alone, it
  * removes none. */
 export function started(from: string, to: string, step = nothing): void {
@@ -91,32 +114,39 @@ export function started(from: string, to: string, step = nothing): void {
   writeFileSync(partOf(to), JSON.stringify(keep), { flush: true });
   step("wrote the list");
   renameSync(partOf(to), listOf(to));
+  flushFolder(to);
   step("put the list into its place");
   if (keep.length < 2) return;
-  for (const old of versionsIn(to).filter((name) => !keep.includes(name))) {
-    for (const name of readdirSync(join(to, old))) {
-      rmSync(join(to, old, name), { recursive: true });
-      step(`removed ${old}/${name}`);
-    }
-    rmdirSync(join(to, old));
-    step(`removed ${old}`);
-  }
+  for (const old of versionsIn(to).filter((name) => !keep.includes(name))) remove(to, old, step);
+}
+
+/** Makes room again after a start that found none. Removes the file on its way, and the version that this start brought, unless the list names it. When
+ * the list names two versions, all others are left from updates that never started, and go too. When it does not, an open page may use any version that
+ * was there before.
+ * @param before the versions that were there before this start */
+function makeRoom(to: string, before: string[], step: Step): void {
+  rmSync(partOf(to), { force: true });
+  const keep = listed(to);
+  for (const name of versionsIn(to).filter((name) => !keep.includes(name) && (keep.length > 1 || !before.includes(name)))) remove(to, name, step);
 }
 
 /** The part of a start that changes something, under one lock: brings the image's version, changes the database, and notes that the version has
- * started. When any of it fails, no version that was there before is lost. */
+ * started. When any of it fails, no version that an open page may need is lost. */
 export async function withReader(from: string, to: string, change: () => Promise<void>, { limit = LIMIT, step = nothing } = {}): Promise<void> {
   const lock = lockVolume(to, limit);
   try {
     step("took the lock");
-    bring(from, to, step);
-    await change();
-    started(from, to, step);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOSPC") throw error;
-    rmSync(partOf(to), { force: true }); // it takes up the room that is left
-    throw new StartProblem("There is no room on the disk for the reader's files. The app keeps two versions of them, and an update needs room for a third.\n"
-      + "Make room on the disk where Docker keeps its data, and start the app again. The files of the version before are as they were.");
+    const before = versionsIn(to);
+    try {
+      bring(from, to, step);
+      await change();
+      started(from, to, step);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOSPC") throw error;
+      makeRoom(to, before, step);
+      throw new StartProblem("There is no room on the disk for the reader's files. The app keeps two versions of them, and an update needs room for a third.\n"
+        + "Make room on the disk where Docker keeps its data, and start the app again. The files of the version before are as they were.");
+    }
   } finally {
     lock.free();
   }

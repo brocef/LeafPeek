@@ -1,7 +1,7 @@
 // What is answered under /reader/<version>/, where a player's browser gets the reader's files. For players the proxy does this, by the same
 // rules in the Caddyfile. This file does it with `npm run dev` and in the browser tests, and test/container/compose.test.ts compares the two:
 // change both together.
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, statSync, type Stats } from "node:fs";
 import { join, posix } from "node:path";
 
 /** What a version's folder is named, and what a file in it is. Nothing else is given out. */
@@ -39,6 +39,15 @@ const GONE: Answer = { status: 404, headers: { "cache-control": "no-store" } }; 
 /** The path as Caddy and other programs may read it: `%2f` is a slash, `..` goes up, and capitals are small letters. */
 const readLoosely = (path: string) => posix.normalize(path.replace(/%([0-9a-f]{2})/gi, (_, code) => String.fromCharCode(parseInt(code, 16)))).toLowerCase();
 
+/** What is at this path, or nothing. As for Caddy, any error means that no file is there: a name can also be too long for the system. */
+function look(path: string): Stats | undefined {
+  try {
+    return statSync(path);
+  } catch {
+    return undefined;
+  }
+}
+
 /** The answer to a request that the proxy never hands on, or nothing when the request is for Next.js.
  * @param folder holds the versions; without one there is no file */
 export function readerAnswer(folder: string | undefined, { method = "GET", url = "/", headers }: Asked): Answer | undefined {
@@ -49,9 +58,9 @@ export function readerAnswer(folder: string | undefined, { method = "GET", url =
   const [, version, name] = path.match(ADDRESS) ?? [];
   if (!folder || !version || !name || name.endsWith(".br") || !["GET", "HEAD"].includes(method)) return GONE;
   const file = join(folder, version, name);
-  const found = statSync(file, { throwIfNoEntry: false });
+  const found = look(file);
   if (!found?.isFile()) return GONE;
-  const type = TYPES.get(name.split(".").slice(1).at(-1) ?? "");
+  const type = TYPES.get(name.split(".").slice(1).at(-1)?.toLowerCase() ?? "");
   const etag = `"${found.mtimeMs.toString(36)}-${found.size.toString(36)}"`;
   const answer = {
     // A worker has the policy that its file came with. So the browser asks each time for this one, and a new policy reaches it with the 304 too.

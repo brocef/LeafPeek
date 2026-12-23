@@ -4,7 +4,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { NUMBER } from "../../shared/database.ts";
-import { App, LOGS, readme, UP } from "./app.ts";
+import { App, docker, LOGS, readme, UP } from "./app.ts";
 
 let app: App;
 beforeAll(async () => {
@@ -15,10 +15,15 @@ afterAll(() => app?.[Symbol.asyncDispose]());
 
 const data: Record<string, Buffer> = {};
 
-/** Runs the README's command with an image that holds this version of the reader, whose files have this many megabytes. */
-async function up(version: string, size: number) {
-  data[version] ??= randomBytes(size * 1_000_000);
-  return app.run(UP, app.withReader(version, { "worker.js": "x", "python.data": data[version] }, { volumes: { reader: { driver_opts: { type: "tmpfs", device: "tmpfs", o: "size=6m" } } } }));
+/** Runs the README's command with an image that holds this version of the reader, whose files have this many megabytes each. A start that fails is
+ * not tried again: Docker would do that, and so fill the disk again while the test looks at it. */
+async function up(version: string, ...sizes: number[]) {
+  const files = Object.fromEntries(sizes.map((size, at) => [at === 0 ? "python.data" : `more-${at}.data`, randomBytes(size * 1_000_000)]));
+  data[version] ??= files["python.data"]!;
+  return app.run(UP, app.withReader(version, { "worker.js": "x", ...files, "python.data": data[version] }, {
+    server: { restart: "no" },
+    volumes: { reader: { driver_opts: { type: "tmpfs", device: "tmpfs", o: "size=6m" } } },
+  }));
 }
 
 const isGivenOut = async (version: string) => {
@@ -27,7 +32,7 @@ const isGivenOut = async (version: string) => {
 };
 const number = async () => Number(await app.sql("select max(number) from migrations"));
 
-it("the start ends and says what to do; the database is as it was, both versions of before are given out, and the one before starts again", async () => {
+it("the start ends and says what to do; the database is as it was, and both versions of before are given out; a smaller update has room, and the one before starts again", async () => {
   for (const version of ["one", "two"]) {
     const { code, output } = await up(version, 1);
     expect(code, output.slice(-3000)).toBe(0);
@@ -38,7 +43,7 @@ it("the start ends and says what to do; the database is as it was, both versions
   writeFileSync(file, before.replace(/^export const NUMBER = \d+;$/m, `export const NUMBER = ${NUMBER + 1};`));
   writeFileSync(migration, "create table never_made (id integer);");
 
-  expect((await up("three", 5)).code).not.toBe(0);
+  expect((await up("three", 3, 3)).code).not.toBe(0); // the first of the two still has room
   const log = (await app.run(LOGS)).output;
   const sentence = "There is no room on the disk for the reader's files";
   expect(log).toContain(sentence);
@@ -46,12 +51,15 @@ it("the start ends and says what to do; the database is as it was, both versions
   expect(log).toContain("Make room on the disk where Docker keeps its data, and start the app again.");
   expect(await number()).toBe(NUMBER);
   expect(await Promise.all(["one", "two"].map(isGivenOut))).toEqual([true, true]);
+  expect((await docker("exec", await app.container("proxy"), "ls", "-A", "/srv/reader")).trim().split("\n").sort()).toEqual([".lock", ".started", "one", "two"]);
 
   writeFileSync(file, before);
   rmSync(migration);
-  const { code, output } = await up("two", 1);
-  expect(code, output.slice(-3000)).toBe(0);
-  expect((await app.send("https://localhost/health")).status).toBe(200);
-  expect(await Promise.all(["one", "two"].map(isGivenOut))).toEqual([true, true]);
+  for (const [version, size] of [["four", 3], ["two", 1]] as const) {
+    const { code, output } = await up(version, size);
+    expect(code, output.slice(-3000)).toBe(0);
+    expect((await app.send("https://localhost/health")).status).toBe(200);
+    expect(await Promise.all(["two", "four"].map(isGivenOut))).toEqual([true, true]);
+  }
   expect((await app.send("https://localhost/reader/three/python.data")).status).toBe(404);
 });

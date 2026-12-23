@@ -15,7 +15,7 @@ export function makeVersion(folder: string, version: string, files: Record<strin
  * become smaller when it is compressed. */
 export const oneOfEach = (version: string): Record<string, string | Buffer> => ({
   ...Object.fromEntries(["worker.js", "part.mjs", "list.json", "look.css", "page.html", "LICENSE.txt", "library.zip", "part.tar", "part.gz", "part.so", "picture.png",
-    "python.data", "code.py", "numpy-2.0-cp313.whl", "worker.js.map", "NOTICE", "_begins-otherwise", "-so.does_this", "my.worker.js", "a.constructor"]
+    "python.data", "code.py", "numpy-2.0-cp313.whl", "worker.js.map", "NOTICE", "_begins-otherwise", "-so.does_this", "my.worker.js", "a.constructor", "UP.JS"]
     .map((name) => [name, `${name} of ${version}. `.repeat(100)])),
   "code.wasm": WASM,
 });
@@ -23,7 +23,7 @@ export const oneOfEach = (version: string): Record<string, string | Buffer> => (
 /** Addresses that get a 404 of the proxy, though all but the first few would lead to a file or to a page of the app if they were read loosely.
  * `v1` and `v2` are there, each with a worker.js. */
 export const REFUSED = [
-  "/reader/", "/reader/v1", "/reader/v1/", "/reader/v1/nothing.js", "/reader/v3/worker.js", "/reader/x/y", "/reader/README.md",
+  "/reader/", "/reader/v1", "/reader/v1/", "/reader/v1/nothing.js", `/reader/v1/${"a".repeat(300)}.js`, `/reader/${"a".repeat(300)}/worker.js`, "/reader/v3/worker.js", "/reader/x/y", "/reader/README.md",
   "/reader/v1/worker.js/", "/reader/v1/sub/worker.js", "/reader/.started", "/reader/.lock", "/reader/v1/.hidden", "/reader/.hidden/worker.js", "/reader/_v/worker.js",
   "/reader/v1/worker.js.br", "/reader/v1/worker.js.br?x", "/reader/v1/worker.js.b%72", "/reader/v1/worker.js%2ebr",
   "/reader/v1/w%6frker.js", "/reader/%76%31/worker.js", "/%72eader/v1/worker.js", "/reader/v1/b+c.whl", "/reader/v1/b%20c.whl", "/reader/v1/caf%C3%A9.js", "/reader/v1/%FF",

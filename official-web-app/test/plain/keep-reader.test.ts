@@ -1,8 +1,8 @@
 // The volume with the reader's newest two versions (container/reader.ts), and starts that end midway. test/database/keep-reader.test.ts has two
 // starts at once, and test/container/ the real volume, a full disk and the proxy beside it.
 import { once } from "node:events";
-import { copyFileSync, cpSync, existsSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { cpSync, fsyncSync, openSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { lockVolume } from "../../container/reader.ts";
@@ -12,6 +12,7 @@ import { STARTS, Volume } from "../volume.ts";
 import type { Met } from "../watch-reader.ts";
 
 vi.mock(import("node:fs"), { spy: true });
+const actual = await vi.importActual<typeof import("node:fs")>("node:fs");
 
 let volume: Volume;
 beforeAll(async () => { volume = await Volume.open(); });
@@ -78,20 +79,77 @@ describe("the volume", () => {
   });
 });
 
-it("a full disk ends the start with what to do; the database is not changed, and nothing of the version before is touched", async () => {
-  const change = vi.fn(async () => undefined);
-  vi.mocked(copyFileSync).mockImplementationOnce((_, to) => {
-    writeFileSync(to, "a part of it");
-    throw Object.assign(new Error("no space left on device"), { code: "ENOSPC" });
+describe("a full disk", () => {
+  /** Lets the disk be full from this file of the next start on, counted from 1; the file is written in part. */
+  const fullAt = (file: number) => {
+    let left = file;
+    vi.mocked(writeFileSync).mockImplementation((path, content, options) => {
+      if (path !== join(volume.path, ".new") || --left > 0) return actual.writeFileSync(path, content, options);
+      actual.writeFileSync(path, "a part of it");
+      throw Object.assign(new Error("no space left on device"), { code: "ENOSPC" });
+    });
+    return { [Symbol.dispose]: () => void vi.mocked(writeFileSync).mockReset() };
+  };
+  const failed = (version: string, change?: () => Promise<void>) => volume.start(version, change).then(() => "it started", (error) => error);
+
+  it("ends the start with what to do; the database is not changed, and nothing of the new version stays to take up the room", async () => {
+    const change = vi.fn(async () => undefined);
+    {
+      using _ = fullAt(3);
+      const error = await failed("C", change);
+      expect(error).toBeInstanceOf(StartProblem);
+      expect(error.message).toMatch(/^There is no room on the disk for the reader's files\. .*room/);
+    }
+    expect(change).not.toHaveBeenCalled();
+    expect(readdirSync(volume.path).sort()).toEqual([".lock", ".started", "A", "B"]);
+    expect([volume.listed, volume.isWhole("A"), volume.isWhole("B")]).toEqual([["B", "A"], true, true]);
+    await volume.start("C");
+    expect([volume.listed, volume.there, volume.isWhole("C")]).toEqual([["C", "B"], ["B", "C"], true]);
   });
-  const failed = await volume.start("C", change).catch((error) => error);
-  expect(failed).toBeInstanceOf(StartProblem);
-  expect(failed.message).toMatch(/^There is no room on the disk for the reader's files\. .*room/);
-  expect(change).not.toHaveBeenCalled();
-  expect(existsSync(join(volume.path, ".new"))).toBe(false); // it would take up the room that is left
-  expect([volume.listed, volume.isWhole("A"), volume.isWhole("B")]).toEqual([["B", "A"], true, true]);
+
+  it.each(["A", "B"])("removes nothing of %s, which has started, when there is no room to repair it", async (version) => {
+    writeFileSync(join(volume.path, version, "c.py"), "damaged");
+    using _ = fullAt(1);
+    expect(await failed(version)).toBeInstanceOf(StartProblem);
+    expect([volume.listed, volume.there]).toEqual([["B", "A"], ["A", "B"]]);
+    expect(readdirSync(join(volume.path, version))).toHaveLength(5);
+    expect(volume.isWhole(version === "A" ? "B" : "A")).toBe(true);
+  });
+
+  it.each(["", '["C"]'])("removes only what this start made, when the list does not name two versions: %j", async (text) => {
+    list(text);
+    writeFileSync(join(volume.path, "B", "c.py"), "damaged");
+    using _ = fullAt(1);
+    expect(await failed("B")).toBeInstanceOf(StartProblem); // open pages may use it, though the list does not say so
+    expect(await failed("D")).toBeInstanceOf(StartProblem);
+    expect([volume.there, volume.isWhole("A"), readdirSync(join(volume.path, "B")).length]).toEqual([["A", "B"], true, 5]);
+  });
+
+  it("also removes what an earlier update left that never started, so that the next try has its room", async () => {
+    await using cut = volume.run("C", "-", 6, "kill");
+    await cut.ended;
+    expect(volume.there).toEqual(["A", "B", "C"]);
+    using _ = fullAt(2);
+    expect(await failed("D")).toBeInstanceOf(StartProblem);
+    expect([volume.listed, volume.there, volume.isWhole("A"), volume.isWhole("B")]).toEqual([["B", "A"], ["A", "B"], true, true]);
+  });
+});
+
+it("a power cut leaves no damaged file in its place: each is on the disk before it is renamed, and the folders before the version counts as started", async () => {
+  vi.clearAllMocks();
   await volume.start("C");
-  expect([volume.listed, volume.there, volume.isWhole("C")]).toEqual([["C", "B"], ["B", "C"], true]);
+  const short = (path: unknown) => relative(volume.path, String(path)).replaceAll("\\", "/") || "the volume";
+  const order = (one: typeof renameSync | typeof openSync | typeof writeFileSync | typeof fsyncSync) => vi.mocked(one as typeof renameSync).mock.invocationCallOrder;
+  const flushes = new Set(order(fsyncSync));
+  const done = [
+    ...vi.mocked(writeFileSync).mock.calls.map(([path, , options], at) => ({ at: order(writeFileSync)[at]!, what: `${short(path)} ${JSON.stringify(options)}` })),
+    ...vi.mocked(renameSync).mock.calls.map(([, to], at) => ({ at: order(renameSync)[at]!, what: `renamed to ${short(to)}` })),
+    // A folder is flushed by the very next call after it is opened.
+    ...vi.mocked(openSync).mock.calls.map(([path], at) => ({ at: order(openSync)[at]!, what: `flushed ${short(path)}` })).filter(({ at, what }) => /^flushed (C|the volume)$/.test(what) && flushes.has(at + 1)),
+  ].sort((a, b) => a.at - b.at).map(({ what }) => what);
+  const files = ["a.wasm", "b.data", "c.py", "c.py.br", "worker.js"].flatMap((name) => ['.new {"flush":true}', `renamed to C/${name}`]);
+  const all = [...files, "flushed C", "flushed the volume", '.new {"flush":true}', "renamed to .started", "flushed the volume"];
+  expect(done).toEqual(process.platform === "win32" ? all.filter((what) => !what.startsWith("flushed")) : all); // Windows cannot flush a folder
 });
 
 describe("the lock", () => {

@@ -111,14 +111,15 @@ exec docker compose -f "$file" -f "$HOME/extra.json" -f "$HOME/ports.yaml" \${TE
   }
 
   /** Lets the image be built with this version of the reader in its stage `reader`, which is empty so far.
-   * @param more what else Compose is told
+   * @param server what else Compose is told of the server
+   * @param more and of the rest
    * @returns the variables for run() and compose() */
-  withReader(version: string, files: Record<string, string | Buffer>, more: object = {}): Record<string, string> {
+  withReader(version: string, files: Record<string, string | Buffer>, { server = {}, ...more }: { server?: object; volumes?: object } = {}): Record<string, string> {
     const folder = join(this.home, "images", version);
     makeVersion(folder, version, files);
     // Both services that are built from it, as in compose.app.yaml. When only one of them had the files, Docker mixed up the two builds.
     const service = { build: { additional_contexts: { reader: folder } } };
-    return { TEST_MORE: this.write("reader.json", JSON.stringify({ services: { settings: service, server: service }, ...more })) };
+    return { TEST_MORE: this.write("reader.json", JSON.stringify({ services: { settings: service, server: { ...service, ...server } }, ...more })) };
   }
 
   /** Writes this computer's own settings file, as a person fills it in. */

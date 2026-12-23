@@ -89,6 +89,7 @@ can only read it.
 
 1. It takes the volume's lock, and waits at most a minute for it.
 2. It puts each file of its own version that is missing or differs into its place, by renaming. Whoever reads gets the old file or the new one, and never none.
+   Each file is written through to the disk before it is renamed.
 3. It changes the database.
 4. It notes in the file `.started` that its version has started, and only then removes the versions that the file does not name.
 
@@ -100,7 +101,10 @@ can only read it.
 - **The lock is not in Postgres,** since a lost connection would free it while the start goes on. Node has no lock for files, so it is the one that SQLite, a part of Node, takes on an empty
   file. The system frees it when the program ends in any way. The volume must be on the computer's own disk, as Compose makes it.
 - **The server's user has a fixed number,** 10001. With another one, a later image could not write to the volume.
-- **The disk needs room for three versions,** and for one more after each update that failed. When it is full, the start ends with a sentence that says what to do.
+- **A file is on the disk before it has its name,** since a browser keeps a file for a year. Else a power cut could leave a damaged one, which the proxy gives out until the next start.
+- **The disk needs room for three versions,** and for one more while an update that failed at the database is still there. When it is full, the start ends with a sentence that says what to do.
+- **A start that finds no room leaves none of its files behind.** Postgres is usually on the same disk, and going back needs room too. It removes the version that it brought and, when `.started`
+  names two, every other one that is not named there. When `.started` names fewer, a version that was there before stays, since an open page may use it.
 
 ## Signing in
 
@@ -225,6 +229,7 @@ A limit on requests (so the app must not be open to the internet), sharing the g
 
 - **The reader's files (2026-12-22).** The reviews of the spec found that a changed policy would not reach a browser for a year, that an encoded slash passes both the policy and a rule for
   `/reader/` alone, and that a lock in Postgres lets two starts work on the volume at once.
+- **The volume (2026-12-23).** The review of the code found that a full disk stayed full after the start that failed, and that a power cut could leave a damaged file that browsers then keep.
 
 - **Pages behind `#` (2026-12-22).** The reviews of the spec found that a page can stay open under the name of one account while the browser's cookie is another's, and then renews and signs out
   that one. Hence the mark of the account.
