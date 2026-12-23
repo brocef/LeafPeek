@@ -107,6 +107,7 @@ A test packs a small made-up tree and compares with a checksum written in the te
 
 - **The pictures** are those the tests make from the repository's own pieces (`tests/parts_pictures.py`), which show every kind of panel LeafPeek reads: as they are, doubled, and as Chrome on a Mac and on Windows sends them.
 - **What is compared,** for each picture: every value with its reason, every area and every event, written out as text. One small Python file reads them on both sides.
+- **LeafPeek's whole host** also starts once in the browser, and its three plugins run without a problem: so nothing they need was left out.
 - **The browser** gets the files from a server on `127.0.0.1`, at `/reader/<version>/`, under the policy above.
 - **Which Chromium:** the program in `LEAFPEEK_CHROMIUM`; else the newest that Playwright keeps on this computer, without a window; else an installed Chromium, Chrome or Edge. None is ever fetched. It runs without a window, with an empty profile of
   its own that is deleted afterwards, and can look up no address but this computer's.
@@ -124,7 +125,7 @@ A test packs a small made-up tree and compares with a checksum written in the te
 
 1. In a clean copy of the repository, with the downloads there, the command makes one folder under `build/reader/`. Its name and the names in it match `^[0-9A-Za-z][0-9A-Za-z._-]*$`, and it holds the files of section 2 and no others.
 2. The made-up tree gives the checksum written in the test on the Mac and on Windows; also with CR LF line ends, with other file times, and with its files made in another order.
-3. `leafpeek.zip` holds exactly the files that Git tracks under `leafpeek/`, less those that section 3 leaves out. With `--development` it also holds `leafpeek/devtools/` and `tasks/*.yaml`. A file that ends in `.untracked.png` is in neither.
+3. `leafpeek.zip` holds exactly the files under `leafpeek/` that Git does not ignore, less those that section 3 leaves out. With `--development` it also holds `leafpeek/devtools/` and `tasks/*.yaml`. A file that ends in `.untracked.png` is in neither.
 4. A download with a changed byte, a package that is not in the list, and a checksum that Pyodide's own list does not have each stop the build with a message that names it, and leave no new version behind.
 5. **The parent's criterion 1:** the pictures of section 7 give equal values, reasons, areas and events on the desktop and in Chromium. With one value changed on one side, the test fails and names the picture and the value.
 6. Without the downloads, or without a Chromium, that test is skipped with the command or variable that helps. No test reaches the internet.
