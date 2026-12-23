@@ -380,7 +380,7 @@ picture. Back come clicks, "Capture" and "Report", and the text size. `leafpeek 
 
 ### 14. The full system on one computer
 
-One command, `npm run local` in `official-web-app/`, starts Postgres in Docker with a volume of its own, what the sign-in needs (child 34), the app with the reader's files made with `--development`, and the overlay if this computer's LeafPeek has one. It opens the page,
+One command, `npm run local` in `official-web-app/`, starts Postgres in Docker with a volume of its own, what the sign-in needs, the app with the reader's files made with `--development`, and the overlay if this computer's LeafPeek has one. It opens the page,
 and Ctrl+C ends all it started. It answers on `localhost` only.
 
 - **Development mode by default:** signing in by name, the Development plugin, and the disk. `npm run local -- --plain` leaves out the last two.
@@ -447,7 +447,7 @@ The Docker set-up stays, for the full system on one computer and for other peopl
 - **Proved twice:** a test looks at every table after all migrations, and the operator's command asks both addresses (REST and GraphQL) from outside with the public key, and stops if one gives a table.
 - **Of the rest only the sign-in is on,** with Discord alone: no e-mail, password or guest.
 
-**The sign-in** is Supabase's too, in place of Better Auth. How is child 34's to say, at home as well. This spec needs of it only:
+**The sign-in** is Supabase's too, in place of Better Auth. How is child 34's to say. This spec needs of it only:
 
 - An account has an id that never changes, and a new account another one. The account's mark is made from it.
 - The server can tell at each request, in any process, whether the sign-in still stands. Supabase's pass alone counts until it runs out.
@@ -554,10 +554,10 @@ Pictures come from files or a canvas and names are made up, unless a line names 
 | 3 | The reader's files | *Developer:* LeafPeek's reader as files for any page | none |
 | 4 | The reader's worker, and a small page | *Developer:* a page that reads the game | 2, 3 |
 | 6 | The share kit | *Developer:* choosing the game's window | none |
+| 7 | "Share the game" on the site | *Player:* sees the plugins with nothing installed | 4, 5, 6, 30 |
 | 34 | Supabase signs players in | *Operator:* less to look after. *Player:* signs in as before | 30 |
-| 7 | "Share the game" on the site | *Player:* sees the plugins with nothing installed | 4, 5, 6, 34 |
 | 31 | **new:** two tabs, slow computers, a stuck reader | *Player:* is told what is wrong, and goes on | 7 |
-| 23 | **new:** the full system with one command | *Owner:* the whole system at home, in development mode | 7, 34 |
+| 23 | **new:** the full system with one command | *Owner:* the whole system at home, in development mode | 7 |
 | 9 | Saving in the browser | *Player:* settings and history are there after a reload | 31 |
 | | **Stop 1: the owner plays, also on an ordinary laptop, without overlay and Development plugin** | | |
 | 24 | The overlay keeps its own settings; groups | *Player:* what is drawn on the game is chosen in one place | none |
@@ -571,7 +571,7 @@ Pictures come from files or a canvas and names are made up, unless a line names 
 | 11 | Settings with the account | *Player:* the same settings everywhere | 18, 24, 34 |
 | 12 | Limits on requests | *Operator:* a stranger cannot fill the server | 34 |
 | 35 | A new LeafPeek version does not load the packages again | *Player:* a faster start after an update | 3 |
-| 33 | **new:** the official site on Vercel and Supabase | *Player:* finds the site at its address. *Operator:* brings a new version with one command | 7, 12, 35 |
+| 33 | **new:** the official site on Vercel and Supabase | *Player:* finds the site at its address. *Operator:* brings a new version with one command | 7, 12, 34, 35 |
 | 29 | **new:** history with the account, kept in step | *Player:* the same prices and sessions everywhere | 11, 12, 28 |
 | 32 | **new:** the first upload, and restored databases | *Player:* earlier history comes along. *Operator:* can put a backup back | 29 |
 | 10 | Data to a file and back | *Player:* a copy of their own | 29 |
@@ -584,5 +584,6 @@ Pictures come from files or a canvas and names are made up, unless a line names 
 | 20 | `browser-share` on the share kit | *Developer:* one picture-taking code | 6 |
 | 26 | **new:** recording from the browser | *Owner:* tasks that ask for a recording | 25 |
 
+- **34 is built beside 7;** stop 1 does not wait for it.
 - **28 before 29:** no history on a server before a player can say no.
 - **Dropped** (plan, step 2): 13, 14, part 9 and plugin-architecture part C.

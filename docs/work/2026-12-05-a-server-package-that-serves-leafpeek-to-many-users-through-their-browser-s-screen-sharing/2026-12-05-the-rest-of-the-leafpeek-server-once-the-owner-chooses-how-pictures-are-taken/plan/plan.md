@@ -15,10 +15,10 @@ For the spec of 2026-12-23. **This item writes no code.** Its children do. Each 
 | 3 | The reader's files | request | 1 | none |
 | 4 | The reader's worker, a small page | request | 7, 8, 29; 26 for the reader | 2, 3 |
 | 6 | The share kit | its commit is in main | 10 in part | none |
-| 34 | Supabase signs players in | `2026-12-23-web-app-supabase-signs-players-in-in` | 57; 54 in part | 30 |
-| 7 | "Share the game" | part 4, changed | 3, 4, 6; 5, 10, 24 in part | 4, 5, 6, 34 |
+| 7 | "Share the game" | part 4, changed | 3, 4, 6; 5, 10, 24 in part | 4, 5, 6, 30 |
+| 34 | Supabase signs players in, built beside 7 | `2026-12-23-web-app-supabase-signs-players-in-in` | 57; 54 in part; 43 again if 23 is there | 30 |
 | 31 | Two tabs, slow computers, a stuck reader | **new** | 9; 13 without saving | 7 |
-| 23 | The full system with one command | **new** | 43 | 7, 34 |
+| 23 | The full system with one command | **new** | 43 | 7 |
 | 9 | Saving in the browser | request, changed | 12, 13; 11, 14, 24 in part | 31 |
 | | **Stop 1: the owner plays,** without overlay and Development plugin (QA plan, 1 to 3) | | | |
 | 24 | The overlay's own settings | `2026-12-23-the-overlay-keeps-its-own-settings` | 41 | none |
@@ -31,7 +31,7 @@ For the spec of 2026-12-23. **This item writes no code.** Its children do. Each 
 | 11 | Settings with the account | request, changed | 16; 5, 39, 46, 50 in part | 18, 24, 34 |
 | 12 | Limits on requests | part 5, changed | 23 | 34 |
 | 35 | A new LeafPeek version does not load the packages again | `2026-12-23-web-app-a-new-leafpeek-version-does-not` | its own spec | 3 |
-| 33 | The official site on Vercel and Supabase | **new** | 52 to 56 | 7, 12, 35 |
+| 33 | The official site on Vercel and Supabase | **new** | 52 to 56 | 7, 12, 34, 35 |
 | 29 | History with the account, kept in step | **new** | 19, 38, 39, 50; 5, 23, 33, 37, 40, 51 in part | 11, 12, 28 |
 | 32 | The first upload, and restored databases | **new** | 49; 40 in part | 29 |
 | 10 | Data to a file and back | request, changed | 15 | 29 |
@@ -71,7 +71,9 @@ For the spec of 2026-12-23. **This item writes no code.** Its children do. Each 
 | 7, 22 | The pages' policy is made by the app |
 | 3 | `packages.json` or a list beside it names each file with its checksum, so that a later build can fetch the version |
 | 11, 29 | A request is at most 1 MB; Vercel takes 4.5 |
-| 23 | Starts what the sign-in needs on one's own computer, as 34 settles it |
+| 23 | Starts the system with the sign-in that is there at the time |
+| 34 | Brings its own change to 23's start: what Supabase's sign-in needs on one's own computer. The part of the browser's storage that child 9 made for a player keeps its name (section 9), so what was saved at stop 1 is found again |
+| 7, 31, 9 | Nothing outside `shared/sign-in.ts` knows how a session is kept, so they work with either sign-in |
 | 32 | The new stamp is one command, which 33's backups then use |
 
 **For the request of 31:** its spec settles what a page does that must leave (section 5) while its reader is silent.
@@ -90,7 +92,7 @@ For the spec of 2026-12-23. **This item writes no code.** Its children do. Each 
 - **Also touched:** the tests of start, logs, attacks, signing in by name, the container and the browser, wherever they start the second program or open a WebSocket.
 - **What players lose:** a sign-out elsewhere shows when they come back to the page, or after 5 minutes at most, not after 5 seconds. The capability `sign-in` says "within 5 seconds" and changes with it.
 - **At the update itself,** a page of the version before finds no WebSocket. It goes on and learns of no new version until it is reloaded. The site is not public, so nothing is done about it.
-- **It goes first,** and blocks 34, which changes the same files.
+- **It goes first,** and blocks 7 and 34, which build on the same files.
 
 ## Step 2: the other items
 
@@ -107,7 +109,7 @@ For the spec of 2026-12-23. **This item writes no code.** Its children do. Each 
 
 ## Step 3: build them
 
-- **At most two at a time,** in the order of the table. 30 and 3 come first, then 34; 24 and 8 need nothing and fill a free place.
+- **At most two at a time,** in the order of the table. 30 and 3 come first; 34 is built beside 7, and stop 1 does not wait for it; 24 and 8 need nothing and fill a free place.
 - **Each is merged by itself,** after its review, a full test run on the Mac and on the Windows PC, and `tcw validate`. The site and `leafpeek run` work after each one.
 - **Reviewed by the owner before merging:** 3, 17, 30, 33 and 34 (packages added or taken out), 6 (code that takes pictures), 22 (a package), and any other that adds a package or changes `leafpeek/platform/`.
 - **After stop 1** the owner's log says how slow an ordinary laptop is.
@@ -145,5 +147,5 @@ Each child changes these in the same change. "App" is `official-web-app/`.
 
 - **On the owner's Windows PC with the real game:** criteria 4 and 6, and the QA plan.
 - **By hand, by whoever brings a new Pyodide or OpenCV:** the 1,305 kept pictures of criterion 1.
-- **In the owner's accounts at Vercel and Supabase:** criterion 56, and the checks from outside in 53 and 54. The Vercel project exists, with nothing online and not connected to GitHub, since each push would then go online. The owner gives the word for the Supabase project and the first deployment.
+- **In the owner's accounts at Vercel and Supabase:** criterion 56, and the checks from outside in 53 and 54. Both projects exist, in Oregon, with nothing online. Vercel's is not connected to GitHub, since each push would then go online. No agent changes anything in them unless the owner asks; the owner gives the word for the first deployment.
 - **Never by an agent on the owner's Mac:** a real share, or Chrome's question. Tests take pictures from files or a canvas.
