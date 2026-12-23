@@ -20,6 +20,7 @@ The host starts the plugin as a program of its own. They exchange one JSON objec
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sys
@@ -133,7 +134,12 @@ def _move(source: Path, target: Path) -> None:
     """Gives a file a new name without ever replacing a file: `os.link` fails when the new name is taken. If the old name
     cannot be removed, the new one is removed again; if that fails too, the error raised is the first one's kind, and its
     text says the file is under both names."""
-    os.link(source, target)
+    try:
+        link = os.link
+    except AttributeError:  # Python in a browser has none
+        _move_without_link(source, target)
+        return
+    link(source, target)
     try:
         os.unlink(source)
     except OSError as first:
@@ -142,6 +148,18 @@ def _move(source: Path, target: Path) -> None:
         except OSError as second:
             raise OSError(first.errno, f"{first.strerror or first}; {target.name} could not be removed again "
                                        f"({second.strerror or second}), so the file is also there") from first
+        raise
+
+
+def _move_without_link(source: Path, target: Path) -> None:
+    """The same where Python has no `os.link`, and so no other program shares the files: an empty file takes the new name, which fails
+    when the name is taken, and the file is then renamed over it. If that fails, the empty file is removed and the error raised."""
+    os.close(os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+    try:
+        os.replace(source, target)
+    except OSError:
+        with contextlib.suppress(OSError):  # the rename's own error is the one to know
+            os.unlink(target)
         raise
 
 

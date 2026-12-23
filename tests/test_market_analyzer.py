@@ -1106,6 +1106,18 @@ def test_a_damaged_database_that_cannot_be_moved_aside_is_said_to_be_damaged(tmp
     store.close()
 
 
+def test_a_damaged_database_is_kept_without_os_link(tmp_path, monkeypatch):
+    """As in a browser, whose Python has no `os.link`."""
+    monkeypatch.delattr("os.link")
+    path = tmp_path / "scans.sqlite3"
+    damaged(path, "not a database")
+    before = path.read_bytes()
+    store, notice = Store.opened(path)
+    assert "scans-damaged.sqlite3" in notice and store.counts() == (0, 0)
+    assert (tmp_path / "scans-damaged.sqlite3").read_bytes() == before
+    store.close()
+
+
 def test_a_good_database_is_opened_as_it_is(tmp_path):
     path = tmp_path / "scans.sqlite3"
     game = Game(Store(path))

@@ -1434,3 +1434,74 @@ def test_run_hands_the_plugin_over_to_a_host_that_is_loading_it_and_reads_nothin
     out = sys.stdout
     plugin.run()
     assert taken == [plugin] and not ended and sys.stdout is out
+
+
+@pytest.fixture
+def no_link(monkeypatch):
+    """Python without `os.link`, as in a browser, where it does not exist."""
+    monkeypatch.delattr(os, "link")
+
+
+def test_set_aside_without_os_link_takes_the_first_free_name(no_link, tmp_path):
+    path = tmp_path / "s.db"
+    for number, text in enumerate(("one", "two"), 1):
+        path.write_text(text, encoding="utf-8")
+        (tmp_path / "s.db-journal").write_text(f"journal {number}", encoding="utf-8")
+        assert set_aside(path, ("-journal", "-wal")) == tmp_path / ("s-damaged.db" if number == 1 else "s-damaged-2.db")
+    assert {p.name: p.read_text(encoding="utf-8") for p in tmp_path.iterdir()} == {
+        "s-damaged.db": "one", "s-damaged.db-journal": "journal 1", "s-damaged-2.db": "two", "s-damaged-2.db-journal": "journal 2"}
+
+
+def test_set_aside_without_os_link_never_replaces_a_name_taken_after_the_look(no_link, tmp_path, monkeypatch):
+    path, real, made = tmp_path / "a.json", Path.exists, []
+    path.write_text("mine", encoding="utf-8")
+
+    def exists(self, *args, **kwargs):
+        there = real(self, *args, **kwargs)
+        if not there and self.name == "a-damaged.json" and not made:  # made by another program just after it was found free
+            made.append(self.write_text("other", encoding="utf-8"))
+        return there
+
+    monkeypatch.setattr(Path, "exists", exists)
+    assert set_aside(path) == tmp_path / "a-damaged-2.json"
+    assert {p.name: p.read_text(encoding="utf-8") for p in tmp_path.iterdir()} == {"a-damaged.json": "other", "a-damaged-2.json": "mine"}
+
+
+@pytest.mark.parametrize("cleaned", [True, False], ids=["the empty file is removed", "the empty file cannot be removed"])
+def test_a_move_without_os_link_that_fails_leaves_the_file_and_says_why(no_link, tmp_path, monkeypatch, cleaned):
+    """Its new name is closed before the rename, which Windows would otherwise refuse, and the rename's own error is the one raised."""
+    path, opened, closed = tmp_path / "a.json", [], []
+    path.write_text("mine", encoding="utf-8")
+    real_open, real_close = os.open, os.close
+
+    def refuse(source, target):
+        assert opened and set(opened) <= set(closed), "the new file is still open"
+        raise PermissionError(errno.EACCES, "first refusal")
+
+    def unlink(target, *args, **kwargs):
+        raise OSError(errno.EBUSY, "second refusal")
+
+    monkeypatch.setattr(os, "open", lambda *args, **kwargs: opened.append(real_open(*args, **kwargs)) or opened[-1])
+    monkeypatch.setattr(os, "close", lambda number: closed.append(number) or real_close(number))
+    monkeypatch.setattr(os, "replace", refuse)
+    if not cleaned:
+        monkeypatch.setattr(os, "unlink", unlink)
+    with pytest.raises(PermissionError, match="first refusal"):
+        set_aside(path)
+    monkeypatch.undo()
+    assert path.read_text(encoding="utf-8") == "mine"
+    assert (tmp_path / "a-damaged.json").exists() is not cleaned
+
+
+def test_an_attribute_error_from_os_link_itself_is_passed_on(tmp_path, monkeypatch):
+    """Only a Python without `os.link` moves a file the other way, not one whose `os.link` fails with the same kind of error."""
+    path = tmp_path / "a.json"
+    path.write_text("mine", encoding="utf-8")
+
+    def link(source, target):
+        raise AttributeError("a fault inside os.link")
+
+    monkeypatch.setattr(os, "link", link)
+    with pytest.raises(AttributeError, match="a fault inside"):
+        set_aside(path)
+    assert [p.name for p in tmp_path.iterdir()] == ["a.json"]
