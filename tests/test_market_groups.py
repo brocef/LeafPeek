@@ -399,3 +399,107 @@ def test_a_cosmetic_piece_has_the_last_own_price_and_equipment_that_needs_a_hove
     own.player = "Hero A"
     store.write(own, True, [], {})
     assert [(last.low, last.high) for last in (prices.own_last(store, name) for name in (cosmetic, GLOVES, "Leaf"))] == [(700, 700), (None, None), (None, None)]
+
+
+# A sold piece, and later visits, through the plugin (criterion 8). A letter is a Blue Avenger at a price of its own, small when sold; its hover reads its place
+
+AVENGER = "Blue Avenger"
+
+
+def read(place):
+    """The group of the piece whose hover read that place."""
+    return groups.group_of(AVENGER, Check(AVENGER, None, 1, 1, numbers_of(place), 0, None, None, None, 1.0))
+
+
+def lines_of(store, day=NOW, days=30):
+    """The item's pieces as the page's two tables have them: for each group what sold, as (thousands, day), and what is for sale, in thousands. None: not checked."""
+    found = prices.by_group(AVENGER, prices.pieces(store, AVENGER, (day - days) * DAY))
+    return {which: ([(round(one["price"] / 1000), int(one["time"] // DAY)) for one in lines.sold for _ in range(one["rows"])],
+                    [round(one["price"] / 1000) for one in lines.listed for _ in range(one["rows"])]) for which, lines in found.items()}
+
+
+A, B = 65, 66  # the letters' prices, in thousands
+
+
+def test_a_checked_row_that_sells_in_its_slot_counts_as_sold_at_once_beside_an_alike_one():
+    shop = visits_of((1, "BB", (1, 2)), (2, "bB"))
+    assert lines_of(shop.store, 3) == {read(1): ([(B, 2)], []), read(2): ([], [B])}
+
+
+@pytest.mark.parametrize("hover, given, checks", [((), {}, 1), ((1,), {"title": ""}, 2)], ids=["taken over", "not taken over, and hovered again"])
+def test_for_sale_then_sold_then_seen_sold_again_is_one_sale_of_the_second_visit(hover, given, checks):
+    """A visit whose title never reads takes nothing over; the piece is known again by its shop, price, stats and enhancements left."""
+    shop = visits_of((1, "AB", (1,)), (2, "aB"), (3, "aB", hover, given))
+    assert shop.rows_of("select count(distinct read) from checks") == [(checks,)]
+    assert lines_of(shop.store, 4) == {read(1): ([(A, 2)], []), None: ([], [B])}
+
+
+@pytest.mark.parametrize("later", ["AB", "aB"])
+@pytest.mark.parametrize("ends_in", [1, 2, 3])
+def test_a_check_that_ended_in_any_visit_counts_neither_as_sold_nor_as_for_sale(ends_in, later):
+    shop = visits_of((1, "AB", (1,)), (2, later), (3, later))
+    there = ([], [A]) if later == "AB" else ([(A, 2)], [])
+    assert lines_of(shop.store, 4) == {read(1): there, None: ([], [B])}
+    shop.store._db.execute("update checks set ended = 1 where visit = ?", (ends_in,))
+    if ends_in < 3:  # as the plugin has it: a visit after the end takes nothing over
+        shop.store._db.execute("delete from checks where visit > ?", (ends_in,))
+    assert lines_of(shop.store, 4) == {None: (there[0], [*there[1], B])}
+
+
+def test_a_piece_first_seen_sold_before_the_look_back_is_no_sale_though_it_is_seen_again_today():
+    shop = visits_of((1, "AB", (1,)), *((day, "aB") for day in (2, 8, 14, 20, 26, 32, 33)))
+    assert lines_of(shop.store, 33.5) == {None: ([], [B])} and lines_of(shop.store, 31.5)[read(1)] == ([(A, 2)], [])
+
+
+def test_a_piece_on_a_page_not_opened_is_listed_again_once_the_page_is_seen():
+    shop = visits_of((1, "ABCDEF|GHIJKL|M", (7,)), (2, "ABCDEF"))
+    assert read(7) not in lines_of(shop.store, 3)
+    shop.come(3, "ABCDEF|GHIJKL|M")
+    assert lines_of(shop.store, 4)[read(7)] == ([], [ord("G")])  # with no new hover
+
+
+def test_a_sold_row_without_a_check_is_in_no_group():
+    assert lines_of(visits_of((1, "aB", (2,))).store, 2) == {None: ([(A, 1)], []), read(2): ([], [B])}
+
+
+def test_another_piece_at_the_price_of_a_sold_one_is_in_no_group():
+    """For sale, sold, and another put up in its slot at its price: section 4, "what sold does not come back"."""
+    shop = visits_of((1, "AA", (1, 2)), (2, "Aa"), (3, "AA"))
+    assert lines_of(shop.store, 4) == {read(1): ([], [A]), read(2): ([(A, 2)], []), None: ([], [A])}
+
+
+def test_the_shop_s_newest_visit_with_another_group_of_the_item_takes_the_older_one_s_place():
+    shop = visits_of((1, "AB", (1, 2)), (2, "CB", (1,)))
+    assert lines_of(shop.store, 3) == {read(1): ([], [ord("C")]), read(2): ([], [B])}
+
+
+def test_two_alike_sold_pieces_with_other_stats_hovered_in_two_visits_are_two():
+    shop = visits_of((1, "aa", (1,)), (2, "aa", (2,)))
+    assert lines_of(shop.store, 3) == {read(1): ([(A, 1)], []), read(2): ([(A, 1)], [])}
+
+
+def test_one_piece_in_three_visits_is_one_piece_of_one_shop():
+    shop = visits_of((1, "AB", (1,)), (2, "AB"), (3, "AB"))
+    assert lines_of(shop.store, 4) == {read(1): ([], [A]), None: ([], [B])}
+    assert prices.of_group(prices.by_group(AVENGER, prices.pieces(shop.store, AVENGER, 0))[read(1)]).few == (None, prices.Few((65_000.0,), "listed"))
+
+
+def test_in_made_up_shops_each_line_of_the_page_s_tables_is_in_one_group_or_not_checked():
+    rnd, seen = random.Random(7), Counter()
+    for turn in range(40):
+        shop, rows = Shop(), [rnd.choice("AB") for _ in range(rnd.randint(1, 6))]
+        for day in range(1, 5):
+            rows = [one.lower() if rnd.random() < 0.3 else one for one in rows if one.isupper() or rnd.random() < 0.6] + [rnd.choice("AB") for _ in range(rnd.choice((0, 0, 1)))]
+            rows = rows[:6] or ["A"]
+            shop.come(day, "".join(rows), [k for k in range(1, len(rows) + 1) if rnd.random() < 0.5])
+        page = prices.item(shop.store, AVENGER, 4.5 * DAY)
+        found = prices.by_group(AVENGER, prices.pieces(shop.store, AVENGER, 4.5 * DAY - prices.WEEK))
+        for which, table in (("sold", page["sold"]), ("listed", page["listings"])):
+            lines = [line for one in found.values() for line in getattr(one, which)]
+            assert Counter((line["each"], line["time"], line["check"], line["rows"]) for line in lines) == Counter((line["each"], line["time"], line["check"], line["rows"]) for line in table)
+            seen[which] += len(table)
+        for group_, one in found.items():
+            assert all((None if line["check"] is None else groups.group_of(AVENGER, line["check"])) == group_ for line in [*one.sold, *one.listed])
+        names = [name_of(line["check"]) for one in found.values() for line in [*one.sold, *one.listed] if line["check"]]
+        assert len(names) == len(set(names)), "a piece is for sale twice, or for sale and sold"
+    assert min(seen.values()) > 40
