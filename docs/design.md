@@ -477,11 +477,13 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
   - Each window keeps its picture and draws again only the part whose shapes changed, handing Windows that part (`prcDirty`).
   - Neither window is ever activated (`WS_EX_NOACTIVATE`, `MA_NOACTIVATE`), and the game keeps the keyboard.
   - **Stacking**: topmost when nothing covers the game. When another window covers it, the two lie directly above the game,
-    beneath the first window above it that is not ours, so that what covers the game covers them too. When that window is
+    beneath the first visible window above it that is not ours, so that what covers the game covers them too. (Hidden windows are
+    passed over: the real game's own hidden text-input windows lie directly above it, and Windows refuses, with access denied, to
+    place ours beneath them, which left ours above every window, or behind the game; measured 2026-12-21.) When that window is
     topmost (an always-on-top program, or the taskbar), ours are placed beneath it, which makes them topmost, and then made not
     topmost, which puts them at the top of the windows that are not: above the game even once a click raised it there, and
     still beneath the topmost window. (`HWND_NOTOPMOST` does nothing to a window already not topmost, and `HWND_TOP`, measured,
-    did not move a window of a program not in the foreground.) Whether a window is topmost is read for hidden ones too. Over a
+    did not move a window of a program not in the foreground.) Over a
     game that is itself topmost, ours lie directly beneath that window, topmost too. A walk up the windows that does not reach
     the top (1000 windows, one met twice, or one gone meanwhile) keeps the placement before it, and is logged once, and a placement
     Windows refuses (the window above the game gone meanwhile) is made again at the next drawing. The game's window is only
