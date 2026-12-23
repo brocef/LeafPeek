@@ -27,7 +27,6 @@ from leafpeek.builtin.gain_messages import font
 from leafpeek.engine.colours import Ink, brightness, in_inks
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES, columns, overlaid, per_set
-from leafpeek.engine.kept import kept
 from leafpeek.engine.spacing import SPACES, Spacing, solve
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, from_browser
 from leafpeek.tables import maps, straight
@@ -403,18 +402,15 @@ def near_title_lines(area: np.ndarray, x: int, y: int) -> list[tuple[np.ndarray,
 
 
 def _full(area: np.ndarray, x: int, y: int) -> Reading:
-    lines = near_title_lines(area, x, y) if from_browser() else title_lines(area, x, y)
-    if lines is None:
-        return Reading.none("unreadable")
-    return _titled_by(*(np.array(line) for line in lines))
-
-
-@kept(most=8)
-def _titled_by(street: np.ndarray, name: np.ndarray) -> Reading:
-    """The map with these two lines of title: each a line's ink, or in a browser's picture its three masks (`near_title_lines`). They seldom
-    change while a player stays on a map, and finding their letters and the map takes longest of all here."""
     letters = title_font()
-    read = [letters.near_readings(*line) if from_browser() else letters.readings(line) for line in (street, name)]
+    if from_browser():
+        near = near_title_lines(area, x, y)
+        read = [letters.near_readings(*line) for line in near] if near else None
+    else:
+        lines = title_lines(area, x, y)
+        read = [letters.readings(line) for line in lines] if lines else None
+    if read is None:
+        return Reading.none("unreadable")
     if not read[0] or not read[1]:  # none, or too many to be sure the true one is among them
         return Reading.none("unreadable")
     streets = letters.fitting(read[0], {straight(m.street) for m in maps.table()})  # the letters have only the straight apostrophe
