@@ -1,7 +1,7 @@
 tcw-version: 4.4.2
 title: 'Market Analyzer: the hovered row keeps its values, and the cost to make stands
   right of the description'
-stage: request
+stage: qa
 priority: high
 effort: low
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
