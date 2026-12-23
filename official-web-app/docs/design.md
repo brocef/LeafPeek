@@ -333,7 +333,7 @@ It runs at Vercel and Supabase, and none of the containers is there. [official-s
 **The domain moves last**
 
 - Until then a failure leaves the domain at the version before. A migration that went through stays, though, and that version may not work with it.
-- **Whether strangers get in is asked before the database is touched,** and again after the switch. Until the opening Vercel's own sign-in stands before every address, and a switch at Vercel could take it away.
+- **Whether strangers get in is asked before the database is touched,** and again after the switch. Vercel's own sign-in stands before each version's own address, and before the domain too while `LEAFPEEK_SITE_CLOSED` is not `no`. A switch at Vercel could take it away.
 - After each migration `scripts/site/closed.ts` looks in the real database for a table that is open to Supabase's web access. One stops the command.
 - After the switch, ending the command undoes nothing. So it says that the new version is live, and prints the line that goes back.
 

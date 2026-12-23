@@ -2,7 +2,7 @@
 
 For who runs https://leafpeek.app. Nobody else needs this page: to host a copy of your own, see the [README](../README.md).
 
-Until the opening only the owner can open the site. Vercel asks everybody for a sign-in of its own first.
+Since 2026-12-23 anybody can open the site, and sign in with Discord. It is being tried out, and not announced: limits on requests, a privacy notice and a way to delete an account are still missing.
 
 ## What runs where
 
@@ -24,7 +24,7 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 | 3 | Supabase > SQL Editor | paste the text that step 2 printed, and press Run |
 | 4 | this computer | `npm run site -- deploy` |
 | 5 | https://leafpeek.app | sign in once |
-| 6 | Supabase > Authentication > Sign In / Providers | "Allow new users to sign up": off, until the opening |
+| 6 | Supabase > Authentication > Sign In / Providers | "Allow new users to sign up": the owner has left it on, so that friends can come |
 
 **What step 2 does**
 
@@ -34,7 +34,8 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 
 **Done already, on 2026-12-23, so nobody has to do it again**
 
-- **Vercel:** `SUPABASE_URL` and `LEAFPEEK_ADDRESS` for Production; the toolbar off; "Vercel Authentication" on All Deployments.
+- **Vercel:** `SUPABASE_URL` and `LEAFPEEK_ADDRESS` for Production; the toolbar off; "Vercel Authentication" on all addresses but our own domains, so each version's own address stays closed. `leafpeek.vercel.app` counts as one of our own, and leads on to https://leafpeek.app.
+- **To close the site again:** at Vercel > the project > Settings > Deployment Protection, "Vercel Authentication" for All Deployments, and `LEAFPEEK_SITE_CLOSED=yes` in `.env.site.local`. While the site is open, `no` stands there.
 - **Supabase:** SSL enforced for the database; the sign-in's switches, addresses and IP address forwarding.
 
 ## Bringing a new version
@@ -70,7 +71,7 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 | `/health` answers 503 | The new version does not reach the database. Run `prepare` again, then `deploy` |
 | `/news` does not name the new version | Vercel did not hand over the settings of the version |
 | `/sign-out` answers 404 or 413 | No form reaches the app, so nobody could sign in or out. Vercel hands a body on without its length, and the app refused it; a developer has to look |
-| **A stranger gets an answer** | Look at once at Vercel > the project > Settings > Deployment Protection. "Vercel Authentication" must be on, for All Deployments |
+| **A stranger gets an answer** | Look at once at Vercel > the project > Settings > Deployment Protection. "Vercel Authentication" must be on: for all addresses but our own domains, or for All Deployments when the site is meant to be closed |
 | The project is not closed to strangers | The same. Nothing was sent |
 
 ## Another password or key
