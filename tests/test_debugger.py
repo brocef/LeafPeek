@@ -12,6 +12,7 @@ import yaml
 
 import leafpeek
 from leafpeek.frames import data
+from leafpeek.host.ui_parts import read
 from leafpeek.host.plugins import Manifest, areas_for_plugins, plain
 from leafpeek.builtin.descriptions import Description, Equipment, EquipmentNumbers, Stat
 from leafpeek.builtin.gain_messages import GainLine
@@ -25,7 +26,19 @@ from leafpeek.plugin import Area, Box, Event, Row, State, Text, Value
 from leafpeek.plugins.debugger import main
 from test_host import Display, until
 from test_status_bar import frame_with
-from leafpeek.plugins.debugger.main import AREA_SETTINGS, ITEMS, LABELS, SAME_PLACE, SETTINGS, boxes, items, last, noticed, plugin, setting_for
+from leafpeek.plugins.debugger.main import AREA_GROUPS, ITEMS, LABELS, SAME_PLACE, group_of, last, noticed, plugin
+from on_overlay import on_display, sent_on_display
+
+GROUPS = tuple(group.name for group in Manifest.read(Path(main.__file__).parent).groups)
+
+
+def boxes(state):
+    """Every box and label, out of their groups."""
+    return on_display(main.boxes(state))
+
+
+def items(state, memory=None):
+    return on_display(main.items(state, memory=memory))
 
 
 def test_the_values_are_printed_above_their_places():
@@ -66,14 +79,13 @@ def test_numbers_are_listed_only_where_the_description_has_none():
     nothing = EquipmentNumbers(None, None, None, "Meba", 0, None, place, False)
     rows = ["worn: name not read, Type not read, 7 enhancements left", "     STR 4", "     Weapon Def. 49 (-1)"]
 
-    def texts(values, **settings):
-        return [r.parts[0] for r in main.numbers(_state(values, {}), **settings)]
+    def texts(values):
+        return [r.parts[0] for r in main.numbers(_state(values, {}))]
 
     whole = (Description("Blood Avarice", 6, None, None, kit, place), Description("Meba", place=place))
     assert texts({"descriptions": whole, "equipment_numbers": (read, nothing)}) == []
     assert texts({"descriptions": whole, "equipment_numbers": (read, nameless)}) == rows
     assert texts({"equipment_numbers": (nothing, nameless)}) == rows  # `descriptions` did not read at all
-    assert texts({"equipment_numbers": (nothing, nameless)}, shown=frozenset()) == []
     assert not list(main.numbers(State(9.0, {"equipment_numbers": Value(plain((nameless,)), 1.0, True)}, {}, 2, picture_time=9.0)))  # an older picture's
 
 
@@ -119,14 +131,14 @@ def test_the_player_s_own_shop_is_shown_as_theirs_in_another_colour(seller, play
 
 
 def test_everything_the_core_reads_is_shown():
-    """A new reader has to be added to the debugger too, under one of its settings."""
+    """A new reader has to be added to the debugger too, under one of its groups."""
     names = {r.name for e in BUILT_IN_EXTENSIONS for r in e.readers}
     assert names == {*LABELS, *ITEMS, *SAME_PLACE, "gain_lines"}
-    assert not (set(LABELS) & set(AREA_SETTINGS) or set(LABELS) & SAME_PLACE or set(AREA_SETTINGS) & SAME_PLACE)
-    assert all(setting_for(name) in SETTINGS for name in names - SAME_PLACE)
-    # a new reader that comes with LeafPeek is a read area only when it has a label; otherwise it needs a place in AREA_SETTINGS
-    assert {name for name in names - SAME_PLACE if setting_for(name) == "show_read_areas"} == set(LABELS)
-    assert {*AREA_SETTINGS.values(), "show_read_areas", "show_recent_events"} == set(SETTINGS)  # every setting covers something
+    assert not (set(LABELS) & set(AREA_GROUPS) or set(LABELS) & SAME_PLACE or set(AREA_GROUPS) & SAME_PLACE)
+    assert all(group_of(name) in GROUPS for name in names - SAME_PLACE)
+    # a new reader that comes with LeafPeek is a read area only when it has a label; otherwise it needs a place in AREA_GROUPS
+    assert {name for name in names - SAME_PLACE if group_of(name) == "read_areas"} == set(LABELS)
+    assert {*AREA_GROUPS.values(), "read_areas", "recent_events"} == set(GROUPS)  # every group covers something
 
 
 def test_the_last_events_are_listed():
@@ -161,14 +173,12 @@ ALL_ON = Path(__file__).parent / "fixtures" / "debugger" / "all-on.json"  # the 
 @pytest.fixture
 def fresh():
     """The module's plugin, its list of events and its memory of covered rows are shared by every test: each starts and ends with no
-    settings, no events and nothing remembered."""
+    events and nothing remembered."""
     last.clear()
     main.seen.clear()
-    plugin.receive({"type": "settings", "settings": {}})
     yield
     last.clear()
     main.seen.clear()
-    plugin.receive({"type": "settings", "settings": {}})
 
 
 def _state(values, areas):
@@ -198,9 +208,8 @@ def unread():
 
 
 def drawn(state, **off):
-    """The Debugger's whole drawing, as JSON holds it, with the settings named in `off` set as given and the rest on."""
-    plugin.receive({"type": "settings", "settings": {**{name: True for name in SETTINGS}, **off}})
-    return json.loads(json.dumps(plugin.drawing(state)))
+    """What a display draws of the Debugger, as JSON holds it, with the groups named in `off` shown or hidden as given and the rest shown."""
+    return sent_on_display(json.loads(json.dumps(plugin.drawing(state))), **off)
 
 
 def level_up(time=0.5):
@@ -231,35 +240,35 @@ def _texts(items):
     return [i.get("text") or i["parts"][0]["text"] for i in items if "text" in i or "parts" in i]
 
 
-@pytest.mark.parametrize("setting", SETTINGS)
-def test_each_setting_hides_only_its_own(fresh, setting):
-    """Criterion 3: the drawing with only one setting on is that setting's part; the seven parts make up the whole drawing, each item
-    in exactly one; and turning one off takes out exactly its part, in order."""
+@pytest.mark.parametrize("group", GROUPS)
+def test_each_group_hides_only_its_own(fresh, group):
+    """Criterion 3: the drawing with only one group shown is that group's part; the seven parts make up the whole drawing, each item
+    in exactly one; and hiding one takes out exactly its part, in order."""
     level_up()
     whole = drawn(everything())
-    parts = {name: drawn(everything(), **{other: other == name for other in SETTINGS}) for name in SETTINGS}
+    parts = {name: drawn(everything(), **{other: other == name for other in GROUPS}) for name in GROUPS}
     for kind in ("shapes", "panel"):
         rest = whole[kind]
-        for name in SETTINGS:
+        for name in GROUPS:
             rest = _less(rest, parts[name][kind])
             assert rest is not None, name
         assert rest == []
-    own, off = parts[setting], drawn(everything(), **{setting: False})
+    own, off = parts[group], drawn(everything(), **{group: False})
     assert off["shapes"] == _less(whole["shapes"], own["shapes"]) and off["panel"] == _less(whole["panel"], own["panel"])
     texts, boxes_drawn = _texts(_all(own)), [(s["x"], s["y"]) for s in own["shapes"] if s["shape"] == "box"]
     expected = {
-        "show_inventory": (["inventory: use, 1,234 mesos", "  1. 44 × Red Potion #270", "  3. unknown or covered", "1", "3"], [(100, 138), (244, 138)]),
-        "show_shops": (["shop: stock and own etc, ? mesos", "  1. Leaf, 11 mesos", "  2. unreadable or covered", "1"], [(508, 302)]),
-        "show_player_shops": (["player shop: Shop by Seller, start of the list shown", "  1. Leaf #4000000, 1 for 10 mesos, 3 left", "  2. unreadable or covered", "1"],
+        "inventory": (["inventory: use, 1,234 mesos", "  1. 44 × Red Potion #270", "  3. unknown or covered", "1", "3"], [(100, 138), (244, 138)]),
+        "shops": (["shop: stock and own etc, ? mesos", "  1. Leaf, 11 mesos", "  2. unreadable or covered", "1"], [(508, 302)]),
+        "player_shops": (["player shop: Shop by Seller, start of the list shown", "  1. Leaf #4000000, 1 for 10 mesos, 3 left", "  2. unreadable or covered", "1"],
                               [(10, 312)]),
-        "show_descriptions": (["under the mouse: Blood Avarice (+6)", "     Claw, Fast, 0 enhancements left", "     for thief; needs level 40", "     Weapon Attack 36 (+7)",
+        "descriptions": (["under the mouse: Blood Avarice (+6)", "     Claw, Fast, 0 enhancements left", "     for thief; needs level 40", "     Weapon Attack 36 (+7)",
                                "worn: Meba"], [(200, 300), (676, 300)]),
-        "show_gain_messages": (["exp 120", "item 1 Leaf"], [(2000, 1200)]),
-        "show_read_areas": (["13/20", "covered"], [(448, 1386), (670, 1386)]),
-        "show_recent_events": (["   0 s ago  level_up  old 41, new 42"], []),
-    }[setting]
+        "gain_messages": (["exp 120", "item 1 Leaf"], [(2000, 1200)]),
+        "read_areas": (["13/20", "covered"], [(448, 1386), (670, 1386)]),
+        "recent_events": (["   0 s ago  level_up  old 41, new 42"], []),
+    }[group]
     assert sorted(texts) == sorted(expected[0]) and boxes_drawn == expected[1]
-    if setting == "show_recent_events":
+    if group == "recent_events":
         assert not own["shapes"]
     else:
         assert all(r["parts"][0]["text"] != "   0 s ago  level_up  old 41, new 42" for r in own["panel"])
@@ -269,62 +278,39 @@ def _at(drawing, area):
     return [s for s in drawing["shapes"] if (s["x"], s["y"]) in ((area.x, area.y), (area.x, area.y - 28))]
 
 
-def test_an_unread_gain_area_follows_its_setting(fresh):
-    """Criterion 3, on a second state: the red box of the gain lines and its reason go with show_gain_messages, and nothing else."""
+def test_an_unread_gain_area_follows_its_group(fresh):
+    """Criterion 3, on a second state: the red box of the gain lines and its reason go with gain_messages, and nothing else."""
     state = unread()
     whole, area = drawn(state), state.areas["gain_lines"]
     red = _at(whole, area)
     assert [s.get("text") for s in red] == [None, "gain_lines covered"] and red[0]["colour"] == main.RED
-    assert drawn(state, show_gain_messages=False)["shapes"] == _less(whole["shapes"], red)
-    for other in set(SETTINGS) - {"show_gain_messages"}:
+    assert drawn(state, gain_messages=False)["shapes"] == _less(whole["shapes"], red)
+    for other in set(GROUPS) - {"gain_messages"}:
         assert _at(drawn(state, **{other: False}), area) == red, other
 
 
-@pytest.mark.parametrize("name, setting", AREA_SETTINGS.items())
-def test_an_item_area_that_was_not_read_follows_its_item_s_setting(fresh, name, setting):
+@pytest.mark.parametrize("name, group", AREA_GROUPS.items())
+def test_an_item_area_that_was_not_read_follows_its_item_s_group(fresh, name, group):
     """Criterion 4."""
     state = unread()
     area = state.areas[name]
     assert [s.get("text") for s in _at(drawn(state), area)] == [None, f"{name} covered"]
-    assert not _at(drawn(state, **{setting: False}), area)
-    assert [s.get("text") for s in _at(drawn(state, show_read_areas=False), area)] == [None, f"{name} covered"]
+    assert not _at(drawn(state, **{group: False}), area)
+    assert [s.get("text") for s in _at(drawn(state, read_areas=False), area)] == [None, f"{name} covered"]
 
 
 def test_a_player_s_own_reader_is_one_of_the_read_areas(fresh):
     """Criterion 5."""
     state = State(1.0, {"my_value": Value(3, 1.0, True)}, {"my_reader": Area(10, 20, 30, 40, "", 1)})
     assert drawn(state)["shapes"] == [{"shape": "box", "x": 10, "y": 20, "width": 30, "height": 40, "colour": main.GREEN}]
-    assert drawn(state, show_read_areas=False)["shapes"] == []
+    assert drawn(state, read_areas=False)["shapes"] == []
 
 
-def test_events_are_kept_while_their_list_is_hidden(fresh):
-    """Criterion 7."""
-    state = State(10.0, {}, {})
-    plugin.receive({"type": "settings", "settings": {"show_recent_events": False}})
-    for i in range(3):
-        level_up(float(i))
-    assert plugin.drawing(state)["panel"] == []
-    plugin.receive({"type": "settings", "settings": {"show_recent_events": True}})
-    assert [r["parts"][0]["text"][:10] for r in plugin.drawing(state)["panel"]] == ["   8 s ago", "   9 s ago", "  10 s ago"]
-
-
-# Its settings, declared and through a host
-
-def test_the_settings_are_declared():
-    """Criterion 1, first half."""
-    declared = yaml.safe_load((Path(main.__file__).parent / "plugin.yaml").read_text(encoding="utf-8"))["settings"]
-    assert tuple(declared) == SETTINGS
-    for name, setting in declared.items():
-        assert set(setting) == {"type", "default", "description"} and setting["type"] == "boolean" and setting["default"] is True, name
-        assert isinstance(setting["description"], str) and "\n" not in setting["description"] and len(setting["description"]) < 200, name
-
-
-def test_the_settings_file_is_made_with_them_all_on(tmp_path, monkeypatch):
-    """Criterion 1, second half: a declaration the host refused would be missing from the file."""
-    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
-    leafpeek.Host(PushInput(), tmp_path)
-    on_disk = yaml.safe_load((tmp_path / "settings" / "plugins" / "debugger.yaml").read_text(encoding="utf-8"))
-    assert list(on_disk) == ["started", "shown", *SETTINGS] and all(value is True for value in on_disk.values())
+def test_the_groups_are_declared():
+    """The spec of the overlay's own settings: seven groups, all shown at first, and no setting of the Debugger's own."""
+    manifest = Manifest.read(Path(main.__file__).parent)
+    assert GROUPS == ("inventory", "shops", "player_shops", "descriptions", "gain_messages", "read_areas", "recent_events")
+    assert manifest.group_problems == () and all(group.shown for group in manifest.groups) and not manifest.settings
 
 
 STATUS_BAR = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
@@ -389,29 +375,6 @@ def _pid(host):
     return host._by_name["debugger"]._process._program.pid
 
 
-def test_a_setting_applies_without_a_restart(host, tmp_path):
-    """Criterion 8, with show_read_areas (the plan's decision 6): the status bar is the only picture a test host reads."""
-    pid = _pid(host)
-
-    def outlines():
-        return {(s["x"], s["y"]) for s in _drawn(host)["shapes"] if s["shape"] == "outline"}
-
-    beside = set()  # the areas of the other settings, kept from the look that found everything drawn
-
-    def all_drawn():
-        exp = _exp_drawn(host)  # first, since it sends the picture: with the game lost there are no areas until it has
-        beside.clear()
-        beside.update((a.x, a.y) for name, a in host.engine.state.areas().items() if setting_for(name) != "show_read_areas")
-        return exp and beside and not outlines() <= beside  # the status bar's boxes
-
-    until(all_drawn)
-    host.send({"type": "setting", "owner": "debugger", "name": "show_read_areas", "value": False})
-    # what is left is drawn at the areas of the other settings only (the gain lines' box, beside the status bar)
-    until(lambda: not _exp_drawn(host) and outlines() and outlines() <= beside)
-    assert _pid(host) == pid
-    assert yaml.safe_load((tmp_path / "settings" / "plugins" / "debugger.yaml").read_text(encoding="utf-8"))["show_read_areas"] is False
-
-
 def _handle_count(plugins):
     return sum(isinstance(s, Button) and s.drag is not None and bool(s.text) for s in Display(plugins).now())  # a card's title bar
 
@@ -426,22 +389,17 @@ def _with_handles(view):
     return {p["name"] for p in view["plugins"] if has_handle(view, p["name"])}
 
 
-def test_with_everything_off_the_debugger_draws_nothing_and_keeps_running(host):
-    """Criterion 9: no shapes and an empty panel, so the overlay draws no panel or handle for it; it still gets states."""
+def test_with_every_group_hidden_the_overlay_draws_nothing_of_it_and_the_page_everything(host):
+    """No shapes and an empty panel, so the overlay has no card or chip for it, while the view that the web page gets stays as it was."""
     until(lambda: _drawn(host) and has_handle(host.view(), "debugger"))  # its panel may come a drawing later than the EXP the fixture waits for
-    pid, before = _pid(host), _with_handles(host.view())
-    assert "debugger" in before
-    for name in SETTINGS:
-        host.send({"type": "setting", "owner": "debugger", "name": name, "value": False})
-    until(lambda: not (drawn := _drawn(host))["shapes"] and not drawn["panel"])
     view = host.view()
-    after = _with_handles(view)
-    # Only the debugger's handle goes. A plugin whose first panel arrives late (the market analyzer on Windows) may join `after`.
-    assert _debugger(host)["on"] and "debugger" not in after and before - {"debugger"} <= after
-    assert not [s for s in Display(view["plugins"]).now() if getattr(s, "text", None) == "244913 75.53%"]
-    host.send({"type": "setting", "owner": "debugger", "name": "show_read_areas", "value": True})
-    until(lambda: _exp_drawn(host))
-    assert _pid(host) == pid
+    screen = Display(view["plugins"], chosen={"groups": {"debugger": dict.fromkeys(GROUPS, False)}})
+    assert _with_handles(view) >= {"debugger"} and _handle_count(view["plugins"]) - 1 == sum(isinstance(s, Button) and s.drag is not None and bool(s.text) for s in screen.now())
+    assert not [s for s in screen.now() if getattr(s, "text", None) == "244913 75.53%"]
+    screen._own.groups["debugger"]["read_areas"] = True
+    assert [s for s in screen.now() if getattr(s, "text", None) == "244913 75.53%"]
+    page = read(next(p for p in view["plugins"] if p["name"] == "debugger"))  # as a display without choices
+    assert "stint_started" in json.dumps(page["panel"]) and any(s.get("text") == "244913 75.53%" for s in page["shapes"])
 
 
 # What the mouse covers, drawn from the Debugger's memory of earlier pictures (item 2026-12-13-debugger-overlay-keep-drawing-...).
@@ -565,21 +523,18 @@ def test_the_pointer_moving_down_a_row():
     assert _remembered_rows(drawn) == ["  4. Leaf #4000000, 1 for 103 mesos, 3 left, from 1 s ago"]  # read last at time 2
 
 
-@pytest.mark.parametrize("gone", ["missing", "older than OLD", "its area not read", "its setting off"])
+@pytest.mark.parametrize("gone", ["missing", "older than OLD", "its area not read"])
 def test_a_shop_not_drawn_is_forgotten(gone):
     """Criterion 11: what separates one shop from the next."""
     memory = main.Remembered()
     list(items(_shop(SIX_ROWS, 1.0), memory=memory))
-    shown = frozenset(SETTINGS)
     if gone == "missing":
         state = State(2.0, {}, {}, 2)
     elif gone == "older than OLD":
         state = _shop(SIX_ROWS, 2.0 + main.OLD, read_at=1.0)
-    elif gone == "its area not read":
-        state = State(2.0, _shop(SIX_ROWS, 2.0).values, {"player_shop": Area(0, 0, 1024, 800, "not_open", 2)}, 2)
     else:
-        state, shown = _shop(SIX_ROWS, 2.0), shown - {"show_player_shops"}
-    list(items(state, shown=shown, memory=memory))
+        state = State(2.0, _shop(SIX_ROWS, 2.0).values, {"player_shop": Area(0, 0, 1024, 800, "not_open", 2)}, 2)
+    list(items(state, memory=memory))
     assert not _remembered_rows(items(_shop(_covered(SIX_ROWS, 2), 3.0), memory=memory))
 
 

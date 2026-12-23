@@ -35,13 +35,12 @@ if TYPE_CHECKING:
 log = logging.getLogger("leafpeek")
 STOP_WAIT = 5.0  # seconds `stop` waits for the host's own thread to finish its step
 INTERVAL = 0.1  # seconds between two messages with the state to the plugins
-SIZES = (declared.core_setting("text_size").minimum, declared.core_setting("text_size").maximum)  # smallest and largest text, from settings.yaml
-MOST_DELAY = declared.core_setting("capture_delay").maximum  # seconds the Capture button can wait, from settings.yaml
+SIZES = (0.6, 2.5)  # smallest and largest text of an overlay, compared with the usual size
 PANEL = Path(__file__).with_name("web") / "panel.html"
 CORE = bridge.CORE
 RATE_SETTING = "pictures_per_second"
 TOLD = 10.0  # seconds for which the view's notice shows a problem with the settings
-ADDED = declared.ADDED  # the two settings the core gives every plugin
+ADDED = declared.ADDED  # the setting the core gives every plugin
 _BEGIN = object()  # among the messages, where `begin` was called; no display can send it
 MOST_WANTED = 500  # items' icons a display may ask for in one message
 LONGEST_TYPED = 200  # letters a display may pass on from an `input` part
@@ -86,14 +85,13 @@ class Host:
         return frames.usual_rate
 
     def __init__(self, frames: FrameInput, folder: str | Path, plugins: Iterable[str | Path] = (), browser: bool = False, *,
-                 settings_folder: str | Path | None = None, local: bool = False, first_values: Mapping[str, Any] | None = None,
+                 settings_folder: str | Path | None = None, local: bool = False,
                  log_file_kb: int | None = None, log_files_kept: int | None = None, development: Path | None = None, collector: Any = None,
                  font_set: str | None = None, learned: str | Path | None = None, hide_computer: bool = False,
                  checking: bool = False, icons: ItemIcons | None = None, asking: Asking | None = None) -> None:
         """Everything it writes is in `folder`, and its settings in `folder / "settings"` unless `settings_folder` says otherwise.
         `plugins` are folders with more plugins. `browser` says that the pictures come through a browser's screen sharing.
-        `local` says that it runs on the player's own computer (`leafpeek run`), so that settings marked `local` exist. `first_values`
-        are used instead of the core's defaults when its file is first made (the text size and delay `overlay.json` kept).
+        `local` says that it runs on the player's own computer (`leafpeek run`), so that settings marked `local` exist.
         `log_file_kb` and `log_files_kept`, when given, are used instead of the settings (`leafpeek host-process`'s arguments); the logs
         are in `folder / "logs"`. `development` is the folder of the Development plugin (`leafpeek run` with LEAFPEEK_DEVELOPMENT=1),
         searched last; a plugin found there may collect for collection tasks through `collector` (leafpeek.host.collecting), and no
@@ -118,7 +116,7 @@ class Host:
         self._told: list[list[Any]] = []  # each report as [text, its log level, until when a display shows it]
         self._log: logging.Handler | None = None
         self._detach: Any = None  # what takes the core's log off the `leafpeek` logger
-        self._files, problems = self._open_settings(manifests, first_values or {}, self._usual_rate(frames, browser))
+        self._files, problems = self._open_settings(manifests, self._usual_rate(frames, browser))
         self._values = {owner: MappingProxyType(dict(file.values)) for owner, file in self._files.items()}
         kb, kept = logs.sizes(self._values[CORE])
         self.log_sizes = (kb if log_file_kb is None else log_file_kb, kept if log_files_kept is None else log_files_kept)
@@ -147,6 +145,7 @@ class Host:
         self._unread: dict[str, str] = {}  # why each plugin's page could not be found or read, as the log last said it
         self._unread_lock = threading.Lock()  # the views and a request for a page come from different threads
         self._notice, self._scale = "", 1
+        self._text_size: float | None = None  # what an overlay said last, None again when one goes; only remembered, as it is the overlay's own setting
         self._seen: tuple[Any, int] | None = None  # the game's picture's size and scale, as the log last said them
         self._messages: queue.SimpleQueue[Any] = queue.SimpleQueue()
         self._changed, self._stopped = threading.Event(), threading.Event()
@@ -170,9 +169,8 @@ class Host:
             log.warning("development mode is on, but this copy of LeafPeek has no Development plugin")
         return manifests
 
-    def _open_settings(self, manifests: list[bridge.Manifest], first: Mapping[str, Any],
-                       usual_rate: int | None) -> tuple[dict[str, declared.File], list[str]]:
-        """Makes or reads the core's file and each plugin's. Settings marked `local` are left out unless the host is local,
+    def _open_settings(self, manifests: list[bridge.Manifest], usual_rate: int | None) -> tuple[dict[str, declared.File], list[str]]:
+        """Makes or reads the core's file and each plugin's, and tells which of its groups are left out. Settings marked `local` are left out unless the host is local,
         `item_icons` from a host that has no icons, and `pictures_per_second` without a `usual_rate`, which is its default here. Until the
         player chooses, its file says `auto`, since the next host to use the file may have another usual rate."""
         wanted = lambda found: [s for s in found if self.local or not s.local]  # noqa: E731
@@ -180,10 +178,10 @@ class Host:
         core = [dataclasses.replace(s, default=usual_rate, automatic=True) if s.name == RATE_SETTING else s
                 for s in core if s.name != RATE_SETTING or usual_rate is not None]
         files = {CORE: declared.File(self.settings_folder / "core.yaml", "settings/core.yaml", "LeafPeek's core",
-                                     [s for s in wanted(core) if s.name != "item_icons" or self._icons is not None], first, sleep=self._pause)}
+                                     [s for s in wanted(core) if s.name != "item_icons" or self._icons is not None], sleep=self._pause)}
         for manifest in manifests:
             own, refused = declared.declarations(manifest.settings, manifest.name)
-            problems += refused
+            problems += [*refused, *manifest.group_problems]
             files[manifest.name] = declared.File(self.settings_folder / "plugins" / f"{manifest.name}.yaml", f"settings/plugins/{manifest.name}.yaml",
                                                  manifest.title, declared.for_plugin(manifest.on, wanted(own)), sleep=self._pause)
         for file in files.values():
@@ -298,7 +296,20 @@ class Host:
                 "declarations": self._declarations(),
                 "plugins": [self._plugin_view(p, drawing) for p, drawing in plugins],
                 "icons": self._icons.versions(frozenset().union(*(drawing.items for _, drawing in plugins))) if self._icons is not None else None,
+                "text_size": self._text_size, "earlier": self._earlier(),
                 "unsaved": self._unsaved()}  # after the values: a change is marked before its value is here, so none looks saved
+
+    def _earlier(self) -> dict[str, dict[str, Any]]:
+        """What the player chose before the overlay kept its own settings, by owner, for an overlay that has no choice of its own yet: such
+        names stay in the settings files, as names that are no setting of this version. Owners without any are left out."""
+        found = {}
+        for owner, file in self._files.items():
+            names = ("text_size", "capture_delay") if owner == CORE else ("shown", *(f"show_{group.name}" for group in self._by_name[owner].manifest.groups))
+            kept = {name: value for name in names if name not in file.by_name and type(value := file.undeclared.get(name)) in (bool, int, float)
+                    and 0 <= value <= 1000}  # no NaN, which not every display could read
+            if kept:
+                found[owner] = kept
+        return found
 
     def _unsaved(self) -> dict[str, list[str]]:
         """The settings whose values the host holds but could not write to the owner's file, by owner; owners without any are left out."""
@@ -330,12 +341,12 @@ class Host:
         return self._icons.png(item_id, version) if self._icons is not None else None
 
     def _plugin_view(self, plugin: Any, drawing: bridge.Drawing) -> dict[str, Any]:
-        """One plugin's entry in the view. `started`, `shown` and `settings` come from the same values, so they always agree."""
+        """One plugin's entry in the view. `started` and `settings` come from the same values, so they always agree."""
         name = plugin.manifest.name
         values = self._values[name]
         return {"name": name, "title": plugin.manifest.title, "short_title": plugin.manifest.short_title, "on": plugin.on,
-                "problem": self.for_player(plugin.shown_problem), "started": values["started"], "shown": values["shown"], "settings": dict(values),
-                "own_page": self._has_own_page(name), **drawing.to_json()}
+                "problem": self.for_player(plugin.shown_problem), "started": values["started"], "settings": dict(values),
+                "own_page": self._has_own_page(name), "groups": [dataclasses.asdict(group) for group in plugin.manifest.groups], **drawing.to_json()}
 
     def _declarations(self) -> dict[str, list[dict[str, Any]]]:
         """Every setting this host takes from a display, for the core and each plugin in the order of the view's plugins, so that a
@@ -360,7 +371,7 @@ class Host:
     def send(self, message: Mapping[str, Any]) -> None:
         """What somebody did at a display: `click` with `plugin` and `id`, `input` with `plugin`, `id` and `text` (typed in an
         `input` part), `page` with `plugin`, `id` and `offset` (a paged table's), `turn` with `plugin` and `on`, `text_size` with
-        `size`, `setting` with `owner`, `name` and `value`, or `icons` with `ids`: 1 to 500 items it shows and has no icon for, which a
+        `size`, which an overlay says for the labels that plugins place on the game (None when it goes), `setting` with `owner`, `name` and `value`, or `icons` with `ids`: 1 to 500 items it shows and has no icon for, which a
         host without icons takes and passes over. ValueError for anything else."""
         kind = message.get("type") if isinstance(message, Mapping) else None
         if kind == "setting":
@@ -378,7 +389,7 @@ class Host:
                     and (kind != "input" or _sendable(message.get("text"), LONGEST_TYPED))
                     and (kind != "page" or isinstance(offset, int) and not isinstance(offset, bool) and 0 <= offset <= BIGGEST)
                     or kind == "turn" and isinstance(message.get("on"), bool)
-                    or kind == "text_size" and isinstance(size, (int, float)) and 0 < size < 1000):
+                    or kind == "text_size" and (isinstance(size, (int, float)) and 0 < size < 1000 or size is None and "size" in message)):
                 raise ValueError(f"a display cannot send {message!r}")
         self._messages.put(dict(message))
         self._changed.set()
@@ -479,7 +490,7 @@ class Host:
             log.info("the game's picture is %d×%d, at scale %d", picture[0], picture[1], self._scale)
         newest, new = self.engine.state.picture_time, self.engine.state.new_picture_time  # before the values, as `_status_bar_values` says
         self._plugins.step(now, {"time": now, "picture_time": newest, "new_picture_time": new, "values": self.engine.state.snapshot(), "areas": bridge.areas_for_plugins(areas), "scale": self._scale,
-                                 "text_size": self._values[CORE]["text_size"]})
+                                 "text_size": self._text_size or 1.0})
 
     def _handle_messages(self) -> None:
         """What the displays sent, in order. One that fails is logged, and the rest are still handled."""
@@ -502,7 +513,7 @@ class Host:
                     if self._icons is not None:
                         self._icons.want(message["ids"])
                 else:
-                    self._change(CORE, "text_size", min(max(message["size"], SIZES[0]), SIZES[1]))
+                    self._text_size = None if message["size"] is None else float(min(max(message["size"], SIZES[0]), SIZES[1]))
             except Exception:  # nothing may end the host
                 log.exception("a message from a display could not be handled")
 

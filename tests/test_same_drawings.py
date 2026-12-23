@@ -69,7 +69,7 @@ def events_at(step):
 
 MESSAGES = {3: {"type": "click", "plugin": "progression_tracker", "id": "Start session"},
             26: {"type": "input", "plugin": "market_analyzer", "id": "search", "text": "Opal"},
-            31: {"type": "setting", "plugin": "market_analyzer", "name": "show_deals", "value": False},
+            31: {"type": "setting", "plugin": "market_analyzer", "name": "good_deal_percent", "value": 0},
             35: {"type": "turn", "plugin": "debugger", "on": False}, 37: {"type": "turn", "plugin": "debugger", "on": True}}
 
 
@@ -143,7 +143,8 @@ def test_the_three_plugins_show_and_keep_the_same_both_ways(tmp_path, clock):
     assert "Seller A" in texts(debugger[12]) and "Seller A" not in texts(debugger[28]) and "died" in texts(debugger[28])
     assert [on for on, _, _ in debugger[34:38]] == [True, False, False, True] and debugger[36][2]["panel"] == [] and "Seller B" in texts(debugger[38])
     market = [step["market_analyzer"][2] for step in shown]
-    assert "Seller A" in texts(market[12]["panel"]) and "%" in texts(market[30]["shapes"]) and "%" not in texts(market[31]["shapes"])
+    assert "Seller A" in texts(market[12]["panel"]) and "%" in texts(market[30]["shapes"])
+    assert "0 good deals" in texts(market[30]["panel"]) and "1 good deal," in texts(market[31]["panel"])
     assert '"value": "Opal"' in texts(market[26]["web_panel"]) and '"value": "Opal"' not in texts(market[25]["web_panel"])
     # A visit is written at once, again after 10 seconds, and ends 2 seconds after its shop was last seen, here one later, since the pictures come
     # one a second (`visits.NEXT`); the last one ends with the plugin.

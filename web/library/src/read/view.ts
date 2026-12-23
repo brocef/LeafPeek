@@ -36,8 +36,7 @@ export interface ViewPlugin {
   /** The problem it has, or "" when none. */
   problem: string;
   own_page: boolean;
-  shown: boolean;
-  /** Its settings' values, `started` and `shown` included. */
+  /** Its settings' values, `started` included. */
   settings: Dict;
   /** Its entry in the view as it came, for a plugin's own page, which reads it itself. */
   entry: Dict;
@@ -90,7 +89,7 @@ function plugin(entry: Dict): ViewPlugin | null {
   const { panel, web_panel } = read(entry);
   return {
     name, title: s(entry.title) ?? name, on: b(entry.on), problem: s(entry.problem) ?? "", own_page: b(entry.own_page),
-    shown: b(entry.shown), settings: dict(entry.settings), entry, panel, web_panel,
+    settings: dict(entry.settings), entry, panel, web_panel,
   };
 }
 

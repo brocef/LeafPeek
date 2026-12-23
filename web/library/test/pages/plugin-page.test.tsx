@@ -1,4 +1,4 @@
-// A plugin's page: Run and Show on game (C13), old rows (C14), a paged and an unpaged table (C15), a row's detail (C16), an
+// A plugin's page: Run (C13), old rows (C14), a paged and an unpaged table (C15), a row's detail (C16), an
 // input and chips (C17), and nothing kept from one plugin to the next.
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
@@ -27,18 +27,15 @@ function cells(element: HTMLElement, column = 0): string[] {
   return [...element.querySelectorAll("tbody tr.lp-table-row")].map((row) => row.querySelectorAll("td")[column].textContent ?? "");
 }
 
-describe("Run and Show on game", () => {
-  it("send turn and the shown setting", () => {
+describe("Run", () => {
+  it("sends turn, and is the only switch: whether a plugin is drawn on the game is the overlay's own", () => {
     const { connection } = page([]);
     expect(screen.getByRole("heading", { name: "Every Part", level: 1 })).toBeTruthy();
     const run = screen.getByRole("switch", { name: "Run" });
-    const show = screen.getByRole("switch", { name: "Show on game" });
-    expect([run.getAttribute("aria-checked"), show.getAttribute("aria-checked")]).toEqual(["true", "true"]);
+    expect(screen.getAllByRole("switch")).toEqual([run]);
+    expect(run.getAttribute("aria-checked")).toBe("true");
     run.click();
-    show.click();
-    expect(connection.sent).toEqual([
-      { type: "turn", plugin: NAME, on: false }, { type: "setting", owner: NAME, name: "shown", value: false },
-    ]);
+    expect(connection.sent).toEqual([{ type: "turn", plugin: NAME, on: false }]);
   });
 
   it("shows on, not started, for Run", () => {

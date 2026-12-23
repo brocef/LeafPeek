@@ -284,7 +284,7 @@ AUTOMATIC = replace(settings.core_setting(NAME), default=2, automatic=True)
 
 
 def rate_file(folder, **more):
-    return settings.File(folder / "core.yaml", "settings/core.yaml", "LeafPeek's core", [AUTOMATIC, settings.core_setting("text_size")],
+    return settings.File(folder / "core.yaml", "settings/core.yaml", "LeafPeek's core", [AUTOMATIC, settings.core_setting("log_files_kept")],
                          sleep=lambda seconds: None, **more)
 
 
@@ -296,12 +296,12 @@ def test_the_file_keeps_auto_until_the_player_chooses_and_takes_it_back(tmp_path
     file = rate_file(tmp_path)
     assert file.open() == [] and (held(file), file.values[NAME]) == ("auto", 2)
     assert "(a whole number from 1 to 5, or auto; default: auto)" in file.path.read_text(encoding="utf-8")
-    file.set("text_size", 1.2)  # another setting's change writes the file again
+    file.set("log_files_kept", 12)  # another setting's change writes the file again
     assert held(file) == "auto"
     assert file.set(NAME, 5) == ({NAME: 5}, []) and held(file) == 5
-    file.path.write_text(f"{NAME}: auto\ntext_size: 1\n", encoding="utf-8")
+    file.path.write_text(f"{NAME}: auto\nlog_files_kept: 3\n", encoding="utf-8")
     assert file.check(10) == ({}, []) and file.check(20)[0][NAME] == 2
-    file.set("text_size", 1.3)
+    file.set("log_files_kept", 13)
     assert held(file) == "auto"
     file.set(NAME, 5)
     file.path.unlink()
@@ -311,23 +311,17 @@ def test_the_file_keeps_auto_until_the_player_chooses_and_takes_it_back(tmp_path
 
 @pytest.mark.parametrize("written, used", [("auto", 2), (4, 4)])
 def test_what_the_file_says_is_taken_without_a_report_and_kept(tmp_path, written, used):
-    (tmp_path / "core.yaml").write_text(f"{NAME}: {written}\ntext_size: 1\n", encoding="utf-8")
+    (tmp_path / "core.yaml").write_text(f"{NAME}: {written}\nlog_files_kept: 3\n", encoding="utf-8")
     file = rate_file(tmp_path)
     assert file.open() == [] and file.values[NAME] == used
-    file.set("text_size", 1.2)
+    file.set("log_files_kept", 12)
     assert held(file) == written
 
 
 def test_a_value_that_does_not_fit_is_told_with_what_the_file_takes(tmp_path):
-    (tmp_path / "core.yaml").write_text(f"{NAME}: 9\ntext_size: 1\n", encoding="utf-8")
+    (tmp_path / "core.yaml").write_text(f"{NAME}: 9\nlog_files_kept: 3\n", encoding="utf-8")
     file = rate_file(tmp_path)
     assert file.open() == [f"settings/core.yaml: {NAME} must be a whole number from 1 to 5, or auto, not 9; using 2"]
-
-
-def test_first_values_are_a_choice_and_auto_among_them_is_none(tmp_path):
-    for number, (first, written) in enumerate(((3, 3), ("auto", "auto"))):
-        file = rate_file(tmp_path / str(number), first={NAME: first})
-        assert file.open() == [] and held(file) == written
 
 
 def test_without_a_choice_a_failed_write_leaves_the_number_saved(tmp_path):
@@ -338,8 +332,8 @@ def test_without_a_choice_a_failed_write_leaves_the_number_saved(tmp_path):
 
     file = rate_file(tmp_path, replace=fails)
     file.open()
-    file.set("text_size", 1.2)
-    assert file.unsaved == {"text_size"}
+    file.set("log_files_kept", 12)
+    assert file.unsaved == {"log_files_kept"}
 
 
 # `leafpeek read` and `leafpeek events` follow the setting, as they do `font_set`.

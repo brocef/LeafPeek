@@ -1,6 +1,6 @@
 """Shows on the game everything that LeafPeek reads, and where. Its panel lists what it noticed last, and the items on screen. Each kind
-of drawing (inventory, NPC shops, player shops, item descriptions, gain messages, the other read areas, the recent events) has a setting
-that hides it. A shop row or inventory slot the mouse covers is drawn from the Debugger's own memory of earlier pictures, by the rule it
+of drawing (inventory, NPC shops, player shops, item descriptions, gain messages, the other read areas, the recent events) is a group that a
+display can hide; the Debugger draws all of them always. A shop row or inventory slot the mouse covers is drawn from the Debugger's own memory of earlier pictures, by the rule it
 shares with the Market Analyzer (`leafpeek.helpers.covered`), and a read area's label not read now is the game state's last accepted
 value: both in violet with their age, never as if read now."""
 
@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import Any
 
 from leafpeek.helpers import ShopSlots, covered
-from leafpeek.plugin import Area, Box, Event, Plugin, Row, State, Text, Value, same_name
+from leafpeek.plugin import Area, Box, Event, Plugin, Row, State, Text, Value, When, same_name
 
 GREEN, RED, OWN = "#00ff00", "#ff5050", "#60c0ff"  # OWN: the player's own shop
 # What is shown from the Debugger's memory of earlier pictures, never read in this one: a colour used for nothing else (not
@@ -204,21 +204,13 @@ def descriptions(area: Area, value: list[Mapping[str, Any]]) -> Iterator[Box | T
 
 ITEMS = {"inventory": inventory, "shop": shop, "player_shop": player_shop, "descriptions": descriptions}  # descriptions are last, since they come and go with the mouse
 
-# The Debugger's settings, in the order of plugin.yaml: each hides one kind of drawing
-SETTINGS = ("show_inventory", "show_shops", "show_player_shops", "show_descriptions", "show_gain_messages", "show_read_areas", "show_recent_events")
-# The setting of each area that has one of its own, also when it was not read; every other area is one of the read areas
-AREA_SETTINGS = {"inventory": "show_inventory", "shop": "show_shops", "player_shop": "show_player_shops", "descriptions": "show_descriptions",
-                 "gain_lines": "show_gain_messages"}
+# The group of each area that has one of its own, also when it was not read; every other area is one of the read areas. plugin.yaml declares the groups
+AREA_GROUPS = {"inventory": "inventory", "shop": "shops", "player_shop": "player_shops", "descriptions": "descriptions", "gain_lines": "gain_messages"}
 
 
-def setting_for(name: str) -> str:
-    """The setting that shows the area of the reader `name`."""
-    return AREA_SETTINGS.get(name, "show_read_areas")
-
-
-def chosen(settings: Mapping[str, Any]) -> frozenset[str]:
-    """The settings that are on. One that is missing counts as on, so that an older host, which sends none, gets everything."""
-    return frozenset(name for name in SETTINGS if settings.get(name, True))
+def group_of(name: str) -> str:
+    """The group of the area of the reader `name`."""
+    return AREA_GROUPS.get(name, "read_areas")
 
 
 def _picture(raw: list, read: Callable[[Mapping[str, Any]], bool] = bool) -> list[tuple[Any, Any]]:
@@ -241,14 +233,13 @@ def _remembered(name: str, value: Mapping[str, Any], read_at: float, memory: Rem
     return {}
 
 
-def items(state: State, *, shown: frozenset[str] = frozenset(SETTINGS), memory: Remembered | None = None) -> Iterator[Box | Text | Row]:
-    """An outline around each item, and what is known about it in the panel; only the kinds whose setting is in `shown`. With
-    `memory`, a place the mouse covers is drawn as it was read before while its list has surely not moved, in `REMEMBERED`
+def items(state: State, *, memory: Remembered | None = None) -> Iterator[When]:
+    """An outline around each item, and what is known about it in the panel, each kind in its group. With `memory`, a place the mouse covers is drawn as it was read before while its list has surely not moved, in `REMEMBERED`
     with its age; a value not drawn is forgotten."""
     if memory is not None:
         memory.slots.follow(state)
     for name, show in ITEMS.items():
-        if not (AREA_SETTINGS[name] in shown and name in state.areas and not state.areas[name].reason and name in state.values
+        if not (name in state.areas and not state.areas[name].reason and name in state.values
                 and state.time - state.values[name].read_at < OLD):
             if memory is not None:
                 memory.forget(name)
@@ -267,14 +258,14 @@ def items(state: State, *, shown: frozenset[str] = frozenset(SETTINGS), memory: 
             drawn = show(state.areas[name], found.value, me.value if me is not None else None, **given)
         else:
             drawn = show(state.areas[name], found.value, **given)
-        yield from drawn if found.visible else _all_remembered(drawn, _age(state.time, found.read_at))
+        yield When(drawn if found.visible else _all_remembered(drawn, _age(state.time, found.read_at)), **{group_of(name): True})
 
 
-def numbers(state: State, *, shown: frozenset[str] = frozenset(SETTINGS)) -> Iterator[Row]:
+def numbers(state: State) -> Iterator[Row]:
     """The stats and slots of equipment that `descriptions` gives without them, since a name or a word did not read
     (`equipment_numbers`). Only what was read in the newest picture."""
     found, whole = state.values.get("equipment_numbers"), state.values.get("descriptions")
-    if "show_descriptions" not in shown or found is None or not found.visible or not _current(state, found):
+    if found is None or not found.visible or not _current(state, found):
         return
     told = whole.value if whole is not None and whole.visible and _current(state, whole) else ()
     for place, item in enumerate(found.value):
@@ -305,8 +296,8 @@ def _current(state: State, value: Value) -> bool:
     return value.visible if state.picture_time is None else value.read_at >= state.picture_time
 
 
-def boxes(state: State, *, shown: frozenset[str] = frozenset(SETTINGS)) -> Iterator[Box | Text]:
-    """A box around each area that is read, and what was read there; only the areas whose setting is in `shown`. A label is the
+def boxes(state: State) -> Iterator[When]:
+    """A box around each area that is read, and what was read there, each area in its group. A label is the
     game state's accepted value (design 7.3): when its area is not read now, or a value it uses was not accepted from the newest picture
     (an EXP that was read but refused, or any value during an identity check), it is drawn in `REMEMBERED` with its age, and the reason when there is one; the box keeps its
     colour, which says whether the area was read now."""
@@ -314,29 +305,32 @@ def boxes(state: State, *, shown: frozenset[str] = frozenset(SETTINGS)) -> Itera
     for name, area in state.areas.items():
         if (name in ITEMS and not area.reason) or name in SAME_PLACE:  # each item has an outline of its own
             continue
-        if setting_for(name) not in shown:  # an item area that was not read goes with its item's setting
-            continue
-        yield Box(area.x, area.y, area.width, area.height, RED if area.reason else GREEN)
-        names, label, fixed, lines = LABELS.get(name, ((), None, 0, 1))
-        above, size = area.y - (fixed + 14 * lines * state.text_size) * area.scale, 10 * state.text_size * area.scale
-        known = bool(label) and all(n in state.values for n in names)
-        age = _age(state.time, min(state.values[n].read_at for n in names)) if known else ""
-        if area.reason:
-            if known:  # the last value accepted, from the game state
-                yield Text(area.x, above, f"{label(values)}, {age} ({area.reason})", REMEMBERED, size)
-            else:
-                yield Text(area.x, above, area.reason, RED, size)
-        elif known:
-            if all(_current(state, state.values[n]) for n in names):
-                yield Text(area.x, above, str(label(values)), GREEN, size)
-            else:
-                yield Text(area.x, above, f"{label(values)}, {age}", REMEMBERED, size)
-        elif name == "gain_lines":
-            for place, line in enumerate(values.get("gain_lines") or ()):
-                if line:
-                    text = f"{line['kind']} {line['amount']}" + (f" {line['item']}" if line["item"] else "")
-                    # beside the game's own lines, so these cannot grow much
-                    yield Text(area.x - 4, area.y + area.height - (12 + 14 * place) * area.scale, text, GREEN, min(10 * state.text_size, 11) * area.scale, right=True)
+        yield When(_box(state, name, area, values), **{group_of(name): True})  # an item area that was not read goes with its item's group
+
+
+def _box(state: State, name: str, area: Area, values: Mapping[str, Any]) -> Iterator[Box | Text]:
+    """One area's box and label (`boxes`)."""
+    yield Box(area.x, area.y, area.width, area.height, RED if area.reason else GREEN)
+    names, label, fixed, lines = LABELS.get(name, ((), None, 0, 1))
+    above, size = area.y - (fixed + 14 * lines * state.text_size) * area.scale, 10 * state.text_size * area.scale
+    known = bool(label) and all(n in state.values for n in names)
+    age = _age(state.time, min(state.values[n].read_at for n in names)) if known else ""
+    if area.reason:
+        if known:  # the last value accepted, from the game state
+            yield Text(area.x, above, f"{label(values)}, {age} ({area.reason})", REMEMBERED, size)
+        else:
+            yield Text(area.x, above, area.reason, RED, size)
+    elif known:
+        if all(_current(state, state.values[n]) for n in names):
+            yield Text(area.x, above, str(label(values)), GREEN, size)
+        else:
+            yield Text(area.x, above, f"{label(values)}, {age}", REMEMBERED, size)
+    elif name == "gain_lines":
+        for place, line in enumerate(values.get("gain_lines") or ()):
+            if line:
+                text = f"{line['kind']} {line['amount']}" + (f" {line['item']}" if line["item"] else "")
+                # beside the game's own lines, so these cannot grow much
+                yield Text(area.x - 4, area.y + area.height - (12 + 14 * place) * area.scale, text, GREEN, min(10 * state.text_size, 11) * area.scale, right=True)
 
 
 def noticed(events: deque[Event], now: float) -> list[Row]:
@@ -355,11 +349,8 @@ for kind in ("level_up", "died", "death_updated", "revived", "stint_started", "s
 
 
 @plugin.draw
-def draw(state: State) -> list[Box | Text | Row]:
-    """Read where it is drawn, so that a changed setting shows at the next drawing. The events are kept also while their list is hidden."""
-    shown = chosen(plugin.settings)
-    return [*boxes(state, shown=shown), *(noticed(last, state.time) if "show_recent_events" in shown else ()), *items(state, shown=shown, memory=seen),
-            *numbers(state, shown=shown)]
+def draw(state: State) -> list[When]:
+    return [*boxes(state), When(noticed(last, state.time), recent_events=True), *items(state, memory=seen), When(numbers(state), descriptions=True)]
 
 
 if __name__ == "__main__":

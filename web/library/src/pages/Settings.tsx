@@ -11,7 +11,7 @@ import type { Declaration, ReadView, ViewPlugin } from "../read/view.js";
 import { allowed, check } from "./allowed.js";
 import { Missing } from "./Missing.js";
 import { Link } from "./navigation.js";
-import { PluginSwitches } from "./PluginPage.js";
+import { RunSwitch } from "./PluginPage.js";
 import type { Sender } from "./send.js";
 import { Switch } from "./Switch.js";
 
@@ -24,10 +24,10 @@ export const RESTART = "Applies when LeafPeek next starts.";
 export const CREDIT = "Item icons: the game's artwork, © Nexon.";
 /** Milliseconds after the host took a value within which a view should hold it. */
 export const HELD_WITHIN = 5000;
-/** A plugin's settings drawn as its Run and Show on game switches, not a second time. */
-const SWITCHES = ["started", "shown"];
+/** A plugin's setting drawn as its Run switch, not a second time. */
+const RUN = "started";
 
-/** "capture_delay" as "Capture delay". */
+/** "log_files_kept" as "Log files kept". */
 export function labelOf(name: string): string {
   const spaced = name.replaceAll("_", " ");
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
@@ -185,10 +185,10 @@ function Form({ owner, declarations, values, unsaved, plugin, send }: {
   owner: string; declarations: Declaration[]; values: Record<string, Json>; unsaved: string[]; plugin: ViewPlugin | null;
   send: Sender | null;
 }) {
-  const shown = plugin ? declarations.filter((d) => !SWITCHES.includes(d.name)) : declarations;
+  const shown = plugin ? declarations.filter((d) => d.name !== RUN) : declarations;
   return (
     <div className="lp-form">
-      {plugin && <div className="lp-setting lp-setting-switches"><PluginSwitches plugin={plugin} send={send} /></div>}
+      {plugin && <div className="lp-setting lp-setting-switches"><RunSwitch plugin={plugin} send={send} /></div>}
       {shown.map((setting) => (
         <Field key={setting.name} owner={owner} setting={setting} value={values[setting.name] ?? null}
           unsaved={unsaved.includes(setting.name)} send={send} />
