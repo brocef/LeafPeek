@@ -127,7 +127,7 @@ No e-mail address, phone number or password is in any of them. **Our own tables 
 
 | Question | Recommendation |
 |---|---|
-| **Which address for questions?** | A new one for this alone, such as `privacy@` at the site's own domain, forwarded to where the owner reads. Not GitHub's issues: they are public, and a player would have to write there who they are |
+| **Which address for questions?** | **Decided by the owner on 2026-12-23:** `privacy@` at the site's own domain, forwarded to where the owner reads. The owner sets the forwarding up. Before the notice goes online, a message from another mailbox must have arrived. Not GitHub's issues: they are public, and a player would have to write there who they are |
 | **Does the notice name a person?** | The text says "whoever runs LeafPeek". Laws in Europe ask for the name and address of who is responsible. As long as only friends try the site, leave it so; before it is announced, ask somebody who knows, and about a minimum age too |
 | **Is "within a week" right** for deleting by hand? | Yes. It falls away with the button |
 
