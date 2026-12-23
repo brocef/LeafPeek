@@ -17,7 +17,7 @@ import { PluginPage } from "./PluginPage.js";
 import { hashFromRoute, type Route } from "./routes.js";
 import { senderOf } from "./send.js";
 import { Settings } from "./Settings.js";
-import { connectionSentence } from "./sentence.js";
+import { connectionSentence, type Sentence } from "./sentence.js";
 import { Brand, ConnectionLine, Sidebar } from "./Sidebar.js";
 import { useSnapshot } from "./useSnapshot.js";
 
@@ -35,20 +35,26 @@ export interface AppProps {
   foot?: ReactNode;
   /** How a game is shared in this app: stands on each of the library's pages while none is (the connection's state `not_shared`). */
   howToShare?: ReactNode;
+  /** What the app says of the connection and of reading, in place of the library's own sentence: in the sidebar, over the library's pages when it
+   * is a banner, and as the heading while no game is shared. */
+  says?: Sentence | null;
+  /** The app's own strip above everything else beside the sidebar, on every page and whatever the connection does. It is never dimmed. */
+  top?: ReactNode;
   /** What the app itself has to say, such as that a new version of it is out. It stands above every page, whatever the connection does. */
   notices?: readonly ViewNotice[];
   /** The app's own page, drawn while `route` is null, whatever the connection does. */
   children?: ReactNode;
 }
 
-export function App({ connection, look, route, go, href = hashFromRoute, foot, howToShare, notices = [], children }: AppProps) {
+export function App({ connection, look, route, go, href = hashFromRoute, foot, howToShare, says, top, notices = [], children }: AppProps) {
   const snapshot = useSnapshot(connection);
   const shared = snapshot.state !== "not_shared";
   const view = useMemo(() => readView(snapshot.view), [snapshot.view]);
   const sender = useMemo(() => senderOf(connection), [connection]);
   const navigation = useMemo(() => ({ go, href }), [go, href]);
-  const sentence = connectionSentence(snapshot, look !== null, view.reading);
+  const sentence = says ?? connectionSentence(snapshot, look !== null, view.reading);
   const banner = sentence.banner ? <Banner text={sentence.text} tone={sentence.tone} /> : null;
+  const strip = top == null ? null : <div className="lp-top">{top}</div>;
   const banners = (list: readonly ViewNotice[]) => list.map(({ text, tone }, place) => <Banner key={place} text={text} tone={tone} />);
 
   if (route !== null && (look === null || (shared && snapshot.view === null))) {
@@ -58,7 +64,7 @@ export function App({ connection, look, route, go, href = hashFromRoute, foot, h
           <nav className="lp-side" aria-label="LeafPeek">
             <Brand /><ConnectionLine sentence={sentence} />{foot !== undefined && <div className="lp-foot">{foot}</div>}
           </nav>
-          <main className="lp-main">{banners(notices)}{banner}</main>
+          <main className="lp-main">{strip}{banners(notices)}{banner}</main>
         </div>
       </LookProvider>
     );
@@ -70,7 +76,7 @@ export function App({ connection, look, route, go, href = hashFromRoute, foot, h
   if (route === null) {
     page = children;
   } else if (!shared) {
-    page = <NotShared page={route.page} howToShare={howToShare} />;
+    page = <NotShared page={route.page} title={sentence.text} howToShare={howToShare} />;
   } else if (route.page === "plugin") {
     const plugin = view.plugins.find((p) => p.name === route.name);
     // Keyed by name: another plugin's page keeps nothing of this one's (typed text, folded sections, its own page's frame).
@@ -87,8 +93,9 @@ export function App({ connection, look, route, go, href = hashFromRoute, foot, h
         <div className="lp-app">
           <Sidebar plugins={shared ? view.plugins : null} route={route} sentence={sentence} foot={foot} />
           <main className={`lp-main${live && !usable ? " lp-dimmed" : ""}`}>
+            {strip}
             {banners(notices)}
-            {live && banner}
+            {route !== null && banner}
             {live && banners(view.notices)}
             {live ? <ItemIconsProvider versions={view.icons} send={send}>{page}</ItemIconsProvider> : page}
           </main>

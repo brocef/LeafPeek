@@ -193,7 +193,7 @@
 .lp-state-problem { font-weight: 700; }
 .lp-main { display: grid; align-content: start; gap: var(--s6); padding: var(--s8) calc(var(--s8) + var(--s2)) var(--s8);
   max-width: calc(var(--s8) * 37); min-width: 0; }
-.lp-dimmed { opacity: var(--dimmed); }
+.lp-dimmed > :not(.lp-top) { opacity: var(--dimmed); }
 .lp-page-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s6); }
 .lp-page-head h1 { margin: 0; font-size: var(--type-display-size); line-height: var(--type-display-line);
   font-weight: var(--type-display-weight); letter-spacing: var(--type-display-tracking); }
