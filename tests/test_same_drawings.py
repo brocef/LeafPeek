@@ -146,9 +146,10 @@ def test_the_three_plugins_show_and_keep_the_same_both_ways(tmp_path, clock):
     assert "Seller A" in texts(market[12]["panel"]) and "%" in texts(market[30]["shapes"])
     assert "0 good deals" in texts(market[30]["panel"]) and "1 good deal," in texts(market[31]["panel"])
     assert '"value": "Opal"' in texts(market[26]["web_panel"]) and '"value": "Opal"' not in texts(market[25]["web_panel"])
-    # A visit is written at once, again after 10 seconds, and ends 2 seconds after its shop was last seen; the last one ends with the plugin.
+    # A visit is written at once, again after 10 seconds, and ends 2 seconds after its shop was last seen, here one later, since the pictures come
+    # one a second (`visits.NEXT`); the last one ends with the plugin.
     assert kept[10] == kept[19] == [("Seller A", WALL + 10, 0)] and kept[20] == kept[24] == [("Seller A", WALL + 20, 0)]
-    assert kept[25] == [("Seller A", WALL + 23, 1)]
+    assert kept[25] == kept[24] and kept[26] == [("Seller A", WALL + 23, 1)]
     assert kept[37][1:] == [("Seller B", WALL + 32, 1)] and kept[38][1:] == [("Seller B", WALL + 38, 0)]  # soon seen again, so the same visit goes on
     assert kept[-1][1:] == [("Seller B", WALL + 48, 0)]
     (last,) = [line for line in files["market_analyzer/scans.sqlite3"] if line.startswith('INSERT INTO "visits"') and "'Seller B'" in line]

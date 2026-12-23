@@ -45,6 +45,7 @@ HEADER = (
     "# and LeafPeek says so. LeafPeek writes this file again when a setting is changed from the overlay or the web",
     "# page, so comments of your own are not kept. Delete the file to go back to the defaults.",
 )
+AUTO = "auto"  # what a file holds for an `automatic` setting that the player did not choose
 NOT_DECLARED = "# Not a setting of this version; kept as it was:"
 
 
@@ -182,6 +183,8 @@ class Setting:
     maximum: float | None = None
     restart: bool = False  # it applies when LeafPeek next starts; the core's settings only
     local: bool = False  # it means something only on the player's own computer, so a server leaves it out
+    # The default is this host's own and another host's may differ, so the file says `auto` until the player chooses. The host sets it.
+    automatic: bool = False
 
     def fit(self, value: Any) -> tuple[bool, Any]:
         """Whether the value may be used, and the value to use: a whole `number` such as 2 becomes 2.0."""
@@ -214,9 +217,13 @@ class Setting:
 
     def comment(self) -> str:
         """The line above it in its file."""
-        default = "empty" if self.default == "" else written(self.default)
+        default = AUTO if self.automatic else "empty" if self.default == "" else written(self.default)
         later = "; applies when LeafPeek next starts" if self.restart else ""
-        return f"# {self.description} ({self.allowed()}; default: {default}{later})"
+        return f"# {self.description} ({self.in_file()}; default: {default}{later})"
+
+    def in_file(self) -> str:
+        """What its file takes, in words. A display sends a value, never `auto`."""
+        return f"{self.allowed()}, or {AUTO}" if self.automatic else self.allowed()
 
 
 def declaration(setting: Setting) -> dict[str, Any]:
@@ -229,7 +236,7 @@ def declaration(setting: Setting) -> dict[str, Any]:
 def problem(label: str, setting: Setting, value: Any) -> str:
     """Why a value is not used, as the player is told: `settings/core.yaml: log_files_kept must be a whole number from 0 to 20,
     not 99; using 3`."""
-    text = f"{label}: {setting.name} must be {setting.allowed()}, not {excerpt(value)}; using {excerpt(setting.default)}"
+    text = f"{label}: {setting.name} must be {setting.in_file()}, not {excerpt(value)}; using {excerpt(setting.default)}"
     if setting.type == "text" and not isinstance(value, str):  # YAML read it as something else: `no`, `1e3`, a date
         text += " (put it in quotes to make it text)"
     return text
@@ -470,6 +477,7 @@ class File:
         self.by_name = {s.name: s for s in self.settings}
         self.values: dict[str, Any] = {s.name: s.default for s in self.settings}
         self.unsaved: frozenset[str] = frozenset()  # replaced whole, so that any thread may read it
+        self._automatic = self._every_automatic()  # the settings whose value is this host's own, as nobody chose one
         self._first = dict(first or {})
         self._extras: dict[Any, Any] = {}
         self._worked_out: set[str] = set()  # settings whose value came from a display or a first value, so is shortened when written
@@ -494,6 +502,7 @@ class File:
                 if name in self.by_name and (fitting := self.by_name[name].fit(value))[0]:
                     self.values[name] = fitting[1]
                     self._worked_out.add(name)
+                    self._automatic.discard(name)
             return self._save()
         self._known = data
         found, why = parse(data)
@@ -520,7 +529,7 @@ class File:
         before = dict(self.values)
         if data is None:  # deleted: back to the defaults, but a plugin stays started or not as the player chose
             self.values = {s.name: s.default for s in self.settings} | ({"started": before["started"]} if "started" in before else {})
-            self._extras, self._broken, self._worked_out = {}, False, set()
+            self._extras, self._broken, self._worked_out, self._automatic = {}, False, set(), self._every_automatic()
             problems = self._save()
         else:
             self._known = data
@@ -538,22 +547,32 @@ class File:
         problems = self._refresh()  # taking in the player's edit empties `_worked_out`, so `name` is added after it
         self.values[name] = value
         self._worked_out.add(name)
+        self._automatic.discard(name)
         return self._changes(before), problems + self._save()
+
+    def _every_automatic(self) -> set[str]:
+        return {s.name for s in self.settings if s.automatic}
 
     def _changes(self, before: Mapping[str, Any]) -> dict[str, Any]:
         return {name: value for name, value in self.values.items() if name not in before or before[name] != value or type(before[name]) is not type(value)}
 
     def _take(self, found: Mapping[Any, Any]) -> tuple[list[str], bool]:
         """Uses a file's values: the default for one that does not fit or is missing. Says whether any was missing."""
-        values, problems, missing = {}, [], False
+        values, problems, missing, automatic = {}, [], False, self._every_automatic()
         for setting in self.settings:
             if setting.name not in found:
                 values[setting.name], missing = setting.default, True
                 continue
+            if setting.automatic and found[setting.name] == AUTO:
+                values[setting.name] = setting.default
+                continue
             fits, value = setting.fit(found[setting.name])
             values[setting.name] = value if fits else setting.default
-            if not fits:
+            if fits:
+                automatic.discard(setting.name)
+            else:
                 problems.append(problem(self.label, setting, found[setting.name]))
+        self._automatic = automatic
         self.values, self._extras, self._worked_out = values, {k: v for k, v in found.items() if k not in self.by_name}, set()
         self.unsaved = frozenset()  # every value comes from the file now, or is the default of one it lacks
         return problems, missing
@@ -608,7 +627,8 @@ class File:
         if self._broken:  # nothing the player wrote is thrown away: only _refresh may move it aside
             self.unsaved = frozenset(self.values)
             return []
-        data = render(self.title, self.settings, self.values, self._extras, shorten=self._worked_out).encode("utf-8")
+        values = self.values | dict.fromkeys(self._automatic, AUTO)
+        data = render(self.title, self.settings, values, self._extras, shorten=self._worked_out).encode("utf-8")
         temporary = self.path.with_name(f".{self.path.name}.tmp")
         error: OSError | None = None
         try:
@@ -638,4 +658,5 @@ class File:
         """The settings whose value in `data`, which could not be written, is not the one in the file as it is now."""
         wanted, there = parse(data)[0] or {}, parse(self._read()[0] or b"")[0] or {}
         return frozenset(name for name, setting in self.by_name.items()
-                         if name not in there or setting.fit(there[name]) != (True, wanted.get(name)))
+                         if name not in there or not (name in self._automatic and there[name] == AUTO)
+                         and setting.fit(there[name]) != (True, wanted.get(name)))

@@ -15,7 +15,7 @@ from leafpeek.engine.inputs import Observation
 from leafpeek.extend import Reading
 from leafpeek.frames import data
 from leafpeek.platform import Platform
-from leafpeek.tools.following import Show, add_arguments, follow_game, follow_recording, font_set_setting
+from leafpeek.tools.following import Show, add_arguments, follow_game, follow_recording, font_set_setting, rate_setting
 
 
 def describe(readings: dict[str, Reading]) -> str:
@@ -62,15 +62,16 @@ def read_recording(path: Path, out: TextIO = sys.stdout, font_set: str = "auto")
 
 
 def read_game(platform: Platform | None = None, out: TextIO = sys.stdout, duration: float | None = None,
-              clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep, font_set: str = "auto") -> int:
-    return follow_game(platform, _show(out), out, duration, clock, sleep, font_set)
+              clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep, font_set: str = "auto",
+              rate: int | None = None) -> int:
+    return follow_game(platform, _show(out), out, duration, clock, sleep, font_set, rate)
 
 
 def _run(args: argparse.Namespace) -> int:
     font_set = font_set_setting(args.font_set)
     if args.recording:
         return read_recording(data.recording_path(args.recording), font_set=font_set)
-    return read_game(duration=args.duration, font_set=font_set)
+    return read_game(duration=args.duration, font_set=font_set, rate=rate_setting())
 
 
 COMMAND = ("read", "Show the level, EXP, HP, MP, name and job read from the game or a recording", add_arguments, _run)

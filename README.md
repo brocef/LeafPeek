@@ -220,7 +220,8 @@ leafpeek run        # reads the game and starts the plugins, shown at http://127
 
 `leafpeek run` shows the plugins on a web page on this computer and prints its address; nothing is drawn on the game. The
 page has a sidebar with each plugin and whether it is on, off or has a problem; an Overview with your character's name, job,
-level, EXP, HP and MP, a card for each plugin and what LeafPeek is reading; a page for each plugin; and Settings, where the core's and each plugin's settings can be changed.
+level, EXP, HP and MP, a card for each plugin and what LeafPeek is reading; a page for each plugin; and Settings, where the core's and each plugin's settings can be changed. **Pictures per second** there
+says how many pictures of the game LeafPeek reads each second at most (1 to 5, usually 4): fewer leaves more of the computer to the game, but at 1 many short messages are missed.
 Each plugin can be turned on and off there, and its buttons work. `--port` picks another port. LeafPeek does not start on a port that another program, or another LeafPeek, already serves; it says so in one line.
 
 `leafpeek run --overlay` also draws the plugins on top of the game, with **Settings** and **Hide** buttons at its top. The
@@ -329,8 +330,8 @@ show names alone. The `leafpeek tables` commands, for developers, also download 
 
 | Command | |
 |---|---|
-| `leafpeek read [NAME]` | Prints the status bar's values as they change, from the game or a recording. |
-| `leafpeek events [NAME]` | Prints every change, from the game or a recording. |
+| `leafpeek read [NAME]` | Prints the status bar's values as they change, from the game (as many pictures a second as chosen in the settings) or a recording. |
+| `leafpeek events [NAME]` | Prints every change, from the game (as many pictures a second as chosen in the settings) or a recording. |
 | `leafpeek record NAME` | Records until Ctrl+C. Type a line and press Return to add a note. |
 | `leafpeek recording ...` | `info`, `list`, `moments`, `cut`, `describe` ([docs/recordings.md](docs/recordings.md)). |
 

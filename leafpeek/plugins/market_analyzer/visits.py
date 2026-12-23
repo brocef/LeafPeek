@@ -29,6 +29,9 @@ from leafpeek.plugin import same_name
 from leafpeek.plugins.market_analyzer.checks import Checks
 
 GONE = 2.0  # seconds without the shop window that end a visit
+# But one picture without it ends none: the next may show it again. At 1 picture a second, the fewest a player can choose, that one comes a little
+# more than 1 second later, so it is waited for this long. At 2 a second or more, `GONE` is the longer wait.
+NEXT = 1.25
 WRITE_EVERY = 10.0  # seconds between rewrites of an open visit
 JOIN = 60.0  # seconds within which the same shop seen again continues its visit
 LONGEST = 300.0  # but not a visit that began this long ago, so looking in again and again does not make one endless visit
@@ -277,6 +280,7 @@ class Visits:
         self.parted = parted
         self.open: Visit | None = None
         self.ended: dict[tuple[str, str | None], Visit] = {}  # each shop's last ended visit, by seller and server
+        self._missing: float | None = None  # when the open visit's shop was first out of sight, since it was last seen
 
     def _end(self, out: list[tuple[Visit, bool]]) -> None:
         out.append((self.open, True))
@@ -286,7 +290,7 @@ class Visits:
     def still(self, now: float) -> None:
         """The last picture was sent again: the open visit's shop is still in view, and nothing new was read."""
         if self.open is not None:
-            self.open.seen = now
+            self.open.seen, self._missing = now, None
 
     def see(self, value: Mapping[str, Any] | None, context: Mapping[str, Any], now: float) -> list[tuple[Visit, bool]]:
         """The visits to write now, each with whether it has ended. `value` is `player_shop` when its window is seen; `context`
@@ -304,7 +308,7 @@ class Visits:
                     self.open.written = float("-inf")  # written again at once, as open
                 else:
                     self.open = Visit(seller, value.get("title") or "", server, context.get("channel"), context.get("map"), now, now)
-            visit = self.open
+            visit, self._missing = self.open, None
             visit.seen, visit.title = now, value.get("title") or visit.title
             visit.channel, visit.map = context.get("channel") or visit.channel, context.get("map") or visit.map
             visit.player = context.get("character") or visit.player
@@ -327,8 +331,12 @@ class Visits:
             if now - visit.written >= WRITE_EVERY:
                 visit.written = now
                 out.append((visit, False))
-        elif self.open is not None and now - self.open.seen >= GONE:
-            self._end(out)
+        elif self.open is not None:
+            seen = self.open.seen
+            if self._missing is None:
+                self._missing = now
+            if now - seen >= GONE and not (self._missing - seen <= NEXT and now - self._missing < NEXT):
+                self._end(out)
         return out
 
     def _at_top(self, visit: Visit, picture: Picture, now: float, out: list[tuple[Visit, bool]]) -> tuple[Visit, Counter]:

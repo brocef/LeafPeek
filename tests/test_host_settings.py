@@ -439,8 +439,9 @@ SEVEN = ["name", "type", "default", "description", "minimum", "maximum", "restar
 
 
 def core_names():
-    """The core's settings of a host without item icons, as these tests make it: all but `item_icons` (tests/test_item_icons_host.py)."""
-    return [name for name in yaml.safe_load(settings.CORE_FILE.read_text(encoding="utf-8")) if name != "item_icons"]
+    """The core's settings of a host without item icons, as these tests make it: all but `item_icons` (tests/test_item_icons_host.py),
+    and `pictures_per_second`, since their pictures are handed over (tests/test_picture_rate.py)."""
+    return [name for name in yaml.safe_load(settings.CORE_FILE.read_text(encoding="utf-8")) if name not in ("item_icons", "pictures_per_second")]
 
 
 def test_the_view_declares_the_core_s_settings_and_each_plugin_s(tmp_path):

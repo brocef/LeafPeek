@@ -29,6 +29,8 @@ host.stop()                                      # plugins have 2 seconds to sav
   what is in them), made with the defaults when missing. `Host(..., settings_folder=...)` puts them elsewhere. Settings marked `local`
   (the data folder, how many screenshots are kept, and whether recordings and debug pictures are saved) exist only with `local=True`, which
   `leafpeek run` passes on the player's own computer.
+- The setting `pictures_per_second` exists only where LeafPeek takes the pictures itself (`LocalCapture()`), and on a host without threads
+  (below). With a `PushInput`, your program sets the pace. `LocalCapture(rate=3)` decides it too, and the setting is then left out.
 - `host.engine` gives the values and events themselves (design section 12.2).
 - `frames.submit()` returns the pixels it took. Handed over again with `again=True`, they need no second unpacking.
 - `PushInput(pictures_from="windows")`, or `"mac"`, says which computer the pictures come from, so that the game's text is read with that
@@ -69,6 +71,9 @@ once a second; the engine's news, for the notices and the log; then each plugin 
 
 - Call `start`, `step` and `stop` from one thread. `send`, `view` and `submit` may come from any.
 - Hand over a picture just before the step that should read it. A message waits until that picture is read.
+- Take at most as many pictures a second as the player chose: `pictures_per_second` in `host.core_settings`, and in the view's `settings`. It is from 1 to 5;
+  without a choice it is 2 with `browser=True`, else 4, and `settings/core.yaml` then says `auto`. To keep a player's settings for another host, keep
+  that file: the view has the number in force and does not say whether it was chosen. Look at it again before each picture, so that a change works at once, and let no pictures wait.
 - Step at least once a second while no picture comes. Otherwise the notice about missing pictures, ages, and the restart of a crashed plugin come late.
 - Save files, if it has to, between two calls: nothing of the host runs then.
 - Call `leafpeek.host.early.hold()` before it makes the host, so that what is logged while it is made (a damaged settings file, say) is in
@@ -303,6 +308,54 @@ name of its own; a message to `/send` is taken only from a page opened at the sa
 already serves at 127.0.0.1 or, with `--network`, at the computer's home-network address; `--port` picks another. `run` and
 `browser-app` both use 8770 unless told otherwise, so to run both on one computer, give one of them `--port`. In a program of your
 own, `web_page.serve` and `web_page.listen` raise `OSError` for such a port.
+
+## Choosing the game's window in a page of your own
+
+The share kit, `@leafpeek/web/share`, opens the browser's window chooser and gives your page the pictures of the window that the player chose. It takes no sound, sends nothing and
+keeps nothing. Reading the pictures is not its part. It works in Chrome, and should in Edge, on a computer (`docs/compatibility.md`), on a page at `https` or on `127.0.0.1`.
+
+**On the page.** Call `chooseWindow()` in the player's press and wait for nothing before it, since the browser opens its chooser only shortly after a press.
+
+```ts
+import { chooseWindow, missing, type Share } from "@leafpeek/web/share";
+
+async function share(worker: Worker) {        // called in the press
+  if (missing().length > 0) return;           // ["MediaStreamTrackProcessor"], say: this browser cannot share
+  let share: Share;
+  try {
+    share = await chooseWindow();
+  } catch {
+    return;                                   // nothing is shared; NotAllowedError: the chooser was closed, or the system refused
+  }
+  worker.postMessage({ pictures: share.pictures }, [share.pictures]);
+  await share.ended;                          // "page" after share.stop(), else "browser"
+}
+```
+
+**In the worker,** `NewestPicture` holds the newest picture until you take it. Close each one that you take, or the browser stops giving new ones.
+
+```ts
+import { NewestPicture } from "@leafpeek/web/share";
+
+const newest = new NewestPicture(pictures, { arrived, ended }); // arrived() after each new picture, ended(error) once
+const picture = newest.take();                                  // a VideoFrame, or null
+picture?.close();
+```
+
+- **The pace is yours.** About 10 pictures a second come while the window changes, and none while it stands still.
+- **The size can change during a share,** when the window is made larger or goes to another screen. Each picture says its own: `displayWidth` and `displayHeight`.
+- **A window's picture holds its title bar.** The kit does not say where the game begins in it.
+- **`share.source()`** gives the kind of share (`window`, `monitor`, `browser` for a tab, or `unknown`) and the scale of the shared screen, 2 on a Retina screen, or null. Ask again when the size changed.
+- **`share.browser`** is the text that the message `B` of `leafpeek host-process` takes (below): it names the browser, and at its end the system.
+- **Call `missing()` in a press or an effect,** not while a Next.js server renders the page: a server has none of the browser's functions, so there it names them all.
+- **Each call of `chooseWindow()` makes a share of its own.** A second press gives a second share beside the first, so switch the button off from the press until the share has ended.
+- **If the player leaves your page's view while the chooser is open,** the share still arrives. Remember that they left, and call `share.stop()` on it at once. Closing the tab ends a share by itself.
+- **The end has three parts.** After `share.ended` the browser takes no more pictures, but your worker may still be reading the last one, even after its own `ended`. What must not change while the
+  game is read waits for all three: `share.ended`, the worker's `ended`, and the end of the reading under way.
+- **If your worker fails,** the share goes on. Call `share.stop()`, also in the worker's `onerror`. A worker that has died sends no `ended`: end it with `worker.terminate()`, and take that as the reader's end.
+
+**To try it,** run `npm run build` at the repository's root, then `python3 -m http.server 8790 --bind 127.0.0.1 --directory web/library`, and open
+<http://127.0.0.1:8790/try/share.html>. "Use a made-up picture" needs no share.
 
 ## A host in a process of its own
 

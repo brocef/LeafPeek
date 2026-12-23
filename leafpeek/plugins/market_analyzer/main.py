@@ -14,7 +14,7 @@ Since the own shop stays open for long stretches, it is compared while open, par
 The first label is the percent between a row's price for one item and what the item sold for (its sold value, looking back `lookback_days`, without the
 shop's own sales), in the white chat box beside the row. Where too few were seen sold, `-` stands there (`prices.UNKNOWN`), never a percent of what
 shops ask; it gives way to every other label. While the mouse covers
-the seller's name, the shop is the open visit's (for as long as it lasts, 2 seconds after the name was last read, and only while its
+the seller's name, the shop is the open visit's (for as long as it lasts, 2 seconds after the name was last read, or a little more at 1 picture a second, and only while its
 rows are ones that visit saw, since another shop may have been opened: `_seller`); while it
 covers a row, the row keeps its last label as long as the list has surely not moved (`leafpeek.helpers.covered.unmoved`, the
 rule the Debugger shares). Work item:
@@ -472,7 +472,7 @@ class Analyzer:
         self._page, page = _no_shop("none in sight", days), self._page  # set again below where a shop is in sight
         self._verdict_words = self._unread_stats = None  # set again by `_verdict`
         if shop is None or not shop.visible or not isinstance(shop.value, Mapping) or area is None:
-            if page["open"] and self.visits.open is not None and state.picture_time is not None:  # out of sight for less than 2 seconds
+            if page["open"] and self.visits.open is not None and state.picture_time is not None:  # out of sight for less than 2 seconds (`visits.GONE`, `NEXT`)
                 self._page = page
             self._places.forget()
             return

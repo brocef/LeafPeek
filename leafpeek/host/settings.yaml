@@ -9,6 +9,14 @@ data_folder:
   description: >-
     Folder for recordings and other collected data; empty means the LeafPeek folder. Nothing already there moves.
     On Windows, write it with / between folders.
+pictures_per_second:
+  type: integer
+  default: 4  # `RATE` in leafpeek/engine/inputs.py; a host puts its own usual number here (`Host._open_settings`)
+  minimum: 1
+  maximum: 5
+  description: >-
+    The most pictures of the game read each second. Without a choice: 4, or 2 when a browser reads the game. More shows changes
+    sooner; fewer spares the computer, but misses more messages.
 font_set:
   type: text
   default: auto

@@ -14,7 +14,7 @@ from leafpeek.engine.loop import Engine
 from leafpeek.engine.state import Event
 from leafpeek.frames import data
 from leafpeek.platform import Platform
-from leafpeek.tools.following import Show, add_arguments, follow_game, follow_recording, font_set_setting
+from leafpeek.tools.following import Show, add_arguments, follow_game, follow_recording, font_set_setting, rate_setting
 
 
 def describe(event: Event) -> str:
@@ -51,15 +51,16 @@ def events_of_recording(path: Path, out: TextIO = sys.stdout, font_set: str = "a
 
 
 def events_of_game(platform: Platform | None = None, out: TextIO = sys.stdout, duration: float | None = None,
-                   clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep, font_set: str = "auto") -> int:
-    return follow_game(platform, _show(out), out, duration, clock, sleep, font_set)
+                   clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep, font_set: str = "auto",
+                   rate: int | None = None) -> int:
+    return follow_game(platform, _show(out), out, duration, clock, sleep, font_set, rate)
 
 
 def _run(args: argparse.Namespace) -> int:
     font_set = font_set_setting(args.font_set)
     if args.recording:
         return events_of_recording(data.recording_path(args.recording), font_set=font_set)
-    return events_of_game(duration=args.duration, font_set=font_set)
+    return events_of_game(duration=args.duration, font_set=font_set, rate=rate_setting())
 
 
 COMMAND = ("events", "Show what changes in the game, or in a recording, as it happens", add_arguments, _run)

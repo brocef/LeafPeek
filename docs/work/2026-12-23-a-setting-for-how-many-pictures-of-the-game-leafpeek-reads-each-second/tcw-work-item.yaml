@@ -1,4 +1,4 @@
 tcw-version: 4.4.2
 title: A setting for how many pictures of the game LeafPeek reads each second
-stage: request
+stage: qa
 priority: high
