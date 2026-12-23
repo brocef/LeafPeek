@@ -9,13 +9,16 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inject } from "vitest";
+import { policyFor } from "../../shared/policy.ts";
 import { readerAnswer } from "../../shared/reader-files.ts";
 import { makeCertificate } from "../certificate.ts";
 import type { MadeUpDiscord } from "../discord.ts";
 
 /** A host beside the server's own, whose pages belong to somebody else. A browser counts both as one site, but not as one origin. */
 export const NEIGHBOUR = "neighbour.play.example";
-export const NAMES = ["play.example", "discord.com", NEIGHBOUR];
+/** Where Supabase is on the internet, for a site that uses it there. */
+export const SUPABASE = "https://made-up.supabase.co";
+export const NAMES = ["play.example", "discord.com", "made-up.supabase.co", NEIGHBOUR];
 
 /** A certificate for this run, signed by nobody. The browser is told to trust its key. */
 function certificate(): { key: Buffer; cert: Buffer } {
@@ -42,6 +45,9 @@ export class Front {
   reader: string | undefined;
   /** Makes another policy of the reader's own, as when a change of it comes with an update. */
   tighter = (policy: string): string => policy;
+  /** Set to Supabase's address on the internet, the site is one that uses it there, and Discord asks the player nothing: it sends the browser straight on to
+   * Supabase, by redirects alone. The app under test asks a program on this computer, so its policy gets the address here. */
+  supabase: string | undefined;
   /** Every request at the server's own address, in order, also those that nobody answered. A test may empty it. */
   readonly asked: Asked[] = [];
   /** Names the certificate's key, for the browser that is to trust it. */
@@ -71,14 +77,18 @@ export class Front {
 
   #answer(from: IncomingMessage, to: ServerResponse): void {
     const { url, method, headers } = from;
-    if (headers.host === "discord.com") {
+    const ofSupabase = this.supabase && new URL(this.supabase).host;
+    if (headers.host === "discord.com" && this.supabase) {
+      const { pathname, search } = new URL(this.#discord.back(`https://discord.com${url}`));
+      to.writeHead(302, { location: this.supabase + pathname + search }).end();
+    } else if (headers.host === "discord.com") {
       const link = (text: string, cancel: boolean) => `<a href="${this.#discord.back(`https://discord.com${url}`, { cancel }).replaceAll("&", "&amp;")}">${text}</a>`;
       to.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><h1>Made-up Discord</h1>${link("Authorize", false)} ${link("Cancel", true)}`);
     } else if (headers.host === NEIGHBOUR) {
       // In latin1, so that a cookie can hold a byte that is no text in UTF-8.
       to.writeHead(200, { "content-type": "text/html", "set-cookie": this.neighbour.cookies }).end(`<!doctype html><h1>Neighbour</h1>${this.neighbour.html}`);
     } else {
-      this.#note(from);
+      if (headers.host !== ofSupabase) this.#note(from);
       const reader = readerAnswer(this.reader, from);
       if (reader) {
         const policy = reader.headers["content-security-policy"];
@@ -89,6 +99,8 @@ export class Front {
       const [port, path] = isCallback ? [new URL(inject("auth")).port, url!.replace("/auth/v1", "")] : [this.port, url];
       from.pipe(request({ host: "127.0.0.1", port, path, method, headers }, async (answer) => {
         await this.holds(`${method} ${url}`);
+        const policy = answer.headers["content-security-policy"];
+        if (this.supabase && typeof policy === "string") answer.headers["content-security-policy"] = policy.replace(/form-action.*/, policyFor("", false, this.supabase).match(/form-action.*/)![0]);
         to.writeHead(answer.statusCode!, answer.headers);
         answer.pipe(to);
       }).on("error", () => to.writeHead(502).end()));

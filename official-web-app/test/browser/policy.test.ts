@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { serverDatabase, type Database } from "../database.ts";
 import { Server } from "../server.ts";
 import { hearsNews, startChromium } from "./chromium.ts";
-import { Front, NAMES, NEIGHBOUR } from "./front.ts";
+import { Front, NAMES, NEIGHBOUR, SUPABASE } from "./front.ts";
 
 const HOME = "https://play.example/";
 
@@ -60,6 +60,22 @@ it("a visit to every page, and to one that does not exist, breaks no rule", asyn
   await heading(page, "There is no such page");
   // Its scripts ran: Next.js's own leaves this behind.
   await page.waitForFunction(() => typeof (window as unknown as { next?: { version?: string } }).next?.version === "string");
+  expect(broken).toEqual([]);
+});
+
+it("a player whom Discord asks nothing signs in by redirects alone, from the form over Discord and Supabase's own address", async () => {
+  const { page, broken } = await watched();
+  const met: string[] = [];
+  page.on("request", (request) => { if (request.isNavigationRequest()) met.push(new URL(request.url()).host); });
+  front.supabase = SUPABASE;
+  try {
+    await page.goto(HOME);
+    await page.getByRole("button", { name: "Sign in with Discord" }).click();
+    await heading(page, "Overview");
+  } finally {
+    front.supabase = undefined;
+  }
+  expect(met.filter((host, at) => host !== met[at - 1])).toEqual(["play.example", "discord.com", new URL(SUPABASE).host, "play.example"]);
   expect(broken).toEqual([]);
 });
 

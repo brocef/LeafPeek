@@ -11,7 +11,7 @@ import { renew } from "./shared/sign-in.ts";
 const NOT_RENEWED = ["/health", "/sign-in/end"];
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
-  const policy = policyFor(randomBytes(18).toString("base64"), process.env.NODE_ENV === "development");
+  const policy = policyFor(randomBytes(18).toString("base64"), process.env.NODE_ENV === "development", process.env.SUPABASE_URL);
   // The address of a file never comes here (the matcher below). So whatever else looks like one of the reader's leads nowhere, and neither does an
   // address with an encoded slash, which would pass the policy of the reader's worker. In Docker the Caddyfile has refused both before.
   const gone = readerAnswer(undefined, { url: request.nextUrl.pathname, headers: {} });

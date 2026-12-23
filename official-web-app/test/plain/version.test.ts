@@ -67,6 +67,7 @@ it.each<[string, () => void]>([
     write("static/random-two/_buildManifest.js", "of the build random-two");
   }],
   ["another text that only the server draws", () => write("server/app/_not-found.html", "Another text")],
+  ["another project at Supabase", () => vi.stubEnv("SUPABASE_URL", "https://another.supabase.co")],
   ["what lies beside the reader's versions", () => writeFileSync(join(reader, "README.md"), "Another text")],
   ["the rules for the reader's files, which only the official site's build has", () => write("routes-manifest.json", routes("base-uri 'none'").replace("}]}],", "}]},{\"source\":\"/reader/v1/worker.js\",\"headers\":[]}],"))],
   ["what else Next.js notes about its routes", () => write("routes-manifest.json", routes("base-uri 'none'").replace('"version":3', '"version":4'))],

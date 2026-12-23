@@ -10,8 +10,6 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readerAnswer } from "../../shared/reader-files.ts";
 import { versionOf } from "../../shared/version.ts";
-import { serverDatabase, type Database } from "../database.ts";
-import { startPostgres } from "../postgres.ts";
 import { runFile, runNext, type Program } from "../program.ts";
 import { makeVersion, NOT_THE_READERS, oneOfEach, REFUSED } from "../reader.ts";
 import { GOOD } from "../settings.ts";
@@ -23,8 +21,6 @@ const look = () => ({ number: readFileSync(join(BUILD, "BUILD_ID"), "utf8"), ver
 
 let home: string;
 let first: ReturnType<typeof look>;
-let postgres: Awaited<ReturnType<typeof startPostgres>> | undefined;
-let database: Database | undefined;
 let next: Program | undefined;
 let address: URL;
 beforeAll(async () => {
@@ -36,16 +32,12 @@ beforeAll(async () => {
   first = look();
   await using build = runFile("scripts/build.mjs", { LEAFPEEK_ADDRESS: GOOD.LEAFPEEK_ADDRESS });
   expect(await build.ended, build.output).toBe(0);
-  postgres = await startPostgres();
-  database = await serverDatabase(postgres.address("postgres"));
-  next = runNext({ ...GOOD, LEAFPEEK_DATABASE: database.address });
+  next = runNext({ ...GOOD, LEAFPEEK_DATABASE: "postgres://nobody@localhost:1/none" }); // nothing here asks the database, and it starts without one
   await next.line(/Next\.js has started/);
   address = new URL((await next.line(/http:\/\/127\.0\.0\.1:\d+/))[0]);
 }, 180_000);
 afterAll(async () => {
   await next?.stop();
-  await database?.[Symbol.asyncDispose]();
-  await postgres?.stop();
   if (!home) return;
   rmSync(PUBLIC, { recursive: true, force: true });
   rmSync(BUILD, { recursive: true, force: true });

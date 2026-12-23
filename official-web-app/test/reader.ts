@@ -29,7 +29,7 @@ export const REFUSED = [
   "/reader/v1/w%6frker.js", "/reader/%76%31/worker.js", "/%72eader/v1/worker.js", "/reader/v1/b+c.whl", "/reader/v1/b%20c.whl", "/reader/v1/caf%C3%A9.js", "/reader/v1/%FF",
   "/reader/v1/../v2/worker.js", "/reader/v1/./worker.js", "/reader/v1/%2e%2e/v2/worker.js", "/reader/v1/%2E./v2/worker.js", "/x/../reader/v1/worker.js",
   "/reader/v1//worker.js", "//reader/v1/worker.js", "/reader//v1/worker.js", "/READER/v1/worker.js", "/reader/../", "/reader/../sign-out", "/reader/v1/../../sign-out",
-  "/reader/v1/..%2fv2/worker.js", "/reader/v1/..%2Fv2/worker.js", "/reader/v1/..%5cv2/worker.js", "/reader/v1/..%5Cv2/worker.js", "/reader%2fv1/worker.js",
+  "/reader/v1/..%2fv2/worker.js", "/reader/v1/..%2Fv2/worker.js", "/reader/v1/..%5cv2/worker.js", "/reader/v1/..%5Cv2/worker.js", "/reader%2fv1/worker.js", "/reader/v1/a%2fb", "/reader/v1/a%5cb",
   "/reader/v1/..%2f..%2fsign-out", "/%72eader/v1/..%2fv2/worker.js", "/%72eader/v1/..%2f..%2fsign-out", "/sign-out%2feverywhere", "/a%5cb",
 ];
 

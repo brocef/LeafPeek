@@ -23,6 +23,7 @@ export function versionOf(build: string, reader: string): string {
   const sum = (content: Buffer) => createHash("sha256").update(content).digest("hex");
   // Without the rules for the reader's files, which only the site on Vercel has: its version and its policy are counted by themselves.
   const headers = JSON.parse(readFileSync(join(build, "routes-manifest.json"), "utf8")).headers.filter(({ source }: { source: string }) => !source.startsWith("/reader/"));
-  const whole = JSON.stringify([files.map((name) => [name, sum(readFileSync(join(build, "static", name)))]), headers, policyFor("once", false), versionsIn(reader), policyOf("host", "version")]);
+  // Fixed words stand in the two policies for what differs from site to site.
+  const whole = JSON.stringify([files.map((name) => [name, sum(readFileSync(join(build, "static", name)))]), headers, policyFor("once", false, "https://supabase"), versionsIn(reader), policyOf("host", "version")]);
   return sum(Buffer.from(whole)).slice(0, 12);
 }

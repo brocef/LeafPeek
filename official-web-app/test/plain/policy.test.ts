@@ -1,6 +1,6 @@
 // The policy that every page carries (shared/policy.ts), and how proxy.ts puts it on. test/browser/policy.test.ts asks a browser to keep to it.
 import { NextRequest } from "next/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { config, proxy } from "../../proxy.ts";
 import { policyFor } from "../../shared/policy.ts";
 import { FORM } from "../../shared/reader-files.ts";
@@ -29,7 +29,22 @@ describe("the policy", () => {
   });
 });
 
+describe("the sign-in form may lead on", () => {
+  const form = (supabase: string) => policyFor("abc", false, supabase).match(/form-action (.*)$/)![1];
+
+  it("to Discord, and to Supabase where the browser goes there by its own address", () => {
+    expect(form("https://word.supabase.co")).toBe("'self' https://discord.com https://word.supabase.co");
+    expect(form("http://localhost:9999")).toBe("'self' https://discord.com http://localhost:9999");
+  });
+
+  it("to Discord alone in Docker, where Supabase's program stands behind our own address", () => {
+    expect(form("http://auth:9999")).toBe("'self' https://discord.com");
+  });
+});
+
 describe("proxy.ts", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   const ask = async (headers = {}, path = "/") => {
     const answer = await proxy(new NextRequest(`https://play.example${path}`, { headers }));
     return { told: answer.headers.get("content-security-policy")!, handedOn: answer.headers.get("x-middleware-request-content-security-policy"),
@@ -45,6 +60,11 @@ describe("proxy.ts", () => {
       expect(Buffer.from(random(told)!, "base64")).toHaveLength(18);
     }
     expect(random(one.told)).not.toBe(random(two.told));
+  });
+
+  it("names the Supabase of the settings in it", async () => {
+    vi.stubEnv("SUPABASE_URL", "https://word.supabase.co");
+    expect((await ask()).told).toMatch(/form-action 'self' https:\/\/discord\.com https:\/\/word\.supabase\.co$/);
   });
 
   it("does not take a policy that whoever asks has written", async () => {

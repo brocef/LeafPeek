@@ -3,8 +3,9 @@
 
 /** The policy of one answer.
  * @param once a random text of this answer alone. Next.js writes it on the inline scripts of the page, and the browser runs no others
- * @param development whether it is for `next dev`, whose tools run code out of text and add styles. A build never does */
-export const policyFor = (once: string, development: boolean): string => [
+ * @param development whether it is for `next dev`, whose tools run code out of text and add styles. A build never does
+ * @param supabase the address where the app asks Supabase (SUPABASE_URL) */
+export const policyFor = (once: string, development: boolean, supabase = ""): string => [
   "default-src 'none'",
   `script-src 'self' 'nonce-${once}'${development ? " 'unsafe-eval'" : ""}`,
   `style-src 'self'${development ? " 'unsafe-inline'" : ""}`,
@@ -14,5 +15,8 @@ export const policyFor = (once: string, development: boolean): string => [
   "connect-src 'self'",
   "frame-ancestors 'none'",
   "base-uri 'none'",
-  "form-action 'self' https://discord.com", // without Discord, Chrome blocks the redirect after the sign-in form
+  // Chrome holds every redirect after the sign-in form to this. The form leads to Discord, and for a player who allowed us before, Discord may lead
+  // straight on to Supabase and back here. In Docker SUPABASE_URL is an address that no browser reaches: there Supabase's program
+  // stands behind our own.
+  `form-action 'self' https://discord.com${/^(https:|http:\/\/localhost\b)/.test(supabase) ? ` ${supabase}` : ""}`,
 ].join("; ");
