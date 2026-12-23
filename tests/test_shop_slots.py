@@ -94,6 +94,7 @@ def test_another_shop_starts_anew(other):
     assert turned(slots, 14, 2, **other) == ["7?", "8?"] and slots.number == number + 1
     turned(slots, 14, 1, **other)
     assert turned(slots, 14, 2, seller=None, title=None) == ["13", "14"]  # covered names are no other shop
+    assert turned(slots, 14, 2) == ["7?", "8?"]  # and the shop before them is still known: this is another
 
 
 def test_a_list_that_changed_starts_anew():

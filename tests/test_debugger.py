@@ -549,6 +549,14 @@ def test_a_remembered_row_keeps_the_time_it_was_read():
     assert _remembered_rows(drawn) == ["  3. Leaf #4000000, 1 for 102 mesos, 3 left, from 8 s ago"]
 
 
+def test_a_cleared_memory_forgets_the_page_of_a_player_s_shop():
+    memory = main.Remembered()
+    memory.slots.take({"rows": SIX_ROWS, "first_row_visible": False, "last_row_visible": False, "scroll_position": 93})
+    assert memory.slots.text(0) == "7"
+    memory.clear()
+    assert memory.slots.text(0) == "?+1"
+
+
 def test_the_pointer_moving_down_a_row():
     memory = main.Remembered()
     for time, rows in ((1.0, SIX_ROWS), (2.0, _covered(SIX_ROWS, 2)), (3.0, _covered(SIX_ROWS, 3))):

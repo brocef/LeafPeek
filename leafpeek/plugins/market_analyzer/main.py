@@ -439,7 +439,7 @@ class Analyzer:
         ties = self._places.look(looked, rows, self._sight(state, area, len(rows), looked))
         now = self.clock()
         slots = self.slots
-        visit.checks.see(rows, slots.read and slots.pages == 1, [slots.spot(i) for i in range(len(rows))], now, slots.page if slots.read else None, slots.pages)
+        visit.checks.see(rows, slots.pages == 1, [slots.spot(i) for i in range(len(rows))], now, slots.page if slots.read else None, slots.pages)
         for tie in ties:
             row, numbers = tie.row, tie.numbers
             if tie.fits:
