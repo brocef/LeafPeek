@@ -436,9 +436,49 @@ def test_blue_moon_s_two_items_each_have_their_type_and_their_own_prices():
     found = full(page)
     assert found.shown["note"].startswith("Earrings, ") and found.figures["Lowest now"] == {"price": 2_000}
     kinds = [(r["Stats"]["note"].split(",")[0], r["Listed"]["note"]) for r in found.rows("by_stats")]
-    assert sorted(kinds) == [("Earrings", "1 shop lists 2.00K, newest 1 day ago"), ("Top", "1 shop lists 1.00K, newest 2 days ago")] or sorted(kinds) == [
-        ("Earrings", "1 shop lists 2.00K"), ("Top", "1 shop lists 1.00K, newest 1 day ago")]
+    assert sorted(kinds) == [("Earrings", "1 shop lists 2.00K"), ("Top", "1 shop lists 1.00K, newest 1 day ago")]
     assert not any("Several of the game's items" in json.dumps(p) for p in found.parts)  # its Type says which
+
+
+def test_a_number_of_one_kind_is_no_choice_for_the_other():
+    """A top with 3 left says nothing of an earring."""
+    store = Store(":memory:")
+    visit(store, "Shop 0", 38, asks(1_000, "Blue Moon", kind=104, left=3))
+    visit(store, "Shop 1", 39, asks(2_000, "Blue Moon", kind=103))
+    page = page_of(store)
+    page.search("Blue Moon")
+    left = next(r for r in full(page).rows("numbers") if r["Stat"] == "Enhancements left")
+    assert left["Lower"] == left["Higher"] == "–"
+
+
+def test_the_choices_are_the_next_lower_and_the_next_higher_number():
+    """Not the lowest and the highest that were seen."""
+    store = Store(":memory:")
+    visit(store, "Shop 0", 39, *(asks(1_000 + n, HAT, left=n) for n in (0, 2, 5, 7)), *(asks(2_000 + n, HAT, left=4, DEX=n) for n in (-2, -1, 1, 2)))
+    page = page_of(store)
+    page.search(HAT)
+    show(page, "DEX 5, Accuracy 5, 5 enhancements left")
+    left = next(r for r in full(page).rows("numbers") if r["Stat"] == "Enhancements left")
+    assert (left["Shown"], left["Lower"]["button"]["text"], left["Higher"]["button"]["text"]) == ("5", "4 left", "7 left")
+    dex = next(r for r in full(page).rows("numbers") if r["Stat"] == "DEX")
+    assert (dex["Shown"], dex["Lower"]["button"]["text"], dex["Higher"]["button"]["text"]) == ("5", "DEX 4", "DEX 6")
+
+
+def test_the_age_of_few_prices_is_not_from_the_shop_that_is_left_out():
+    store = Store(":memory:")
+    visit(store, "Shop 0", 30, asks(1_000, HAT))
+    visit(store, "Shop 1", 39, asks(2_000, HAT))
+    found = prices.checked(store, HAT, NOW * DAY).groups[group(HAT)]
+    both, other = (prices.of_group(found, leave_out).few.listed for leave_out in (None, "Shop 1"))
+    assert other.prices == (1_000,) and both.prices == (1_000, 2_000) and both.seen - other.seen == pytest.approx(9 * DAY)
+
+
+def test_a_piece_that_needs_a_hover_never_has_one_value_for_its_name():
+    store = Store(":memory:")
+    for n in range(3):
+        visit(store, f"Shop {n}", 39, asks(1_000, HAT), went(900, HAT))
+    summary = prices.item(store, HAT, NOW * DAY)["summary"]
+    assert summary["sold"] is None and summary["listed"] is None
 
 
 @pytest.mark.parametrize("name", ["Blue Moon", "Old Gladius"])

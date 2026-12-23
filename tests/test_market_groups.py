@@ -500,7 +500,7 @@ def test_in_made_up_shops_each_line_of_the_page_s_tables_is_in_one_group_or_not_
         found = prices.by_group(AVENGER, prices.pieces(shop.store, AVENGER, 4.5 * DAY - prices.EQUIPMENT_DAYS * DAY))
         page = {one: prices.piece(records, one, 4.5 * DAY) for one in records.groups if one is not None}
         nobody = prices.piece(records, None, 4.5 * DAY)
-        assert nobody["listings"] == nobody["sold"] == [] and nobody["summary"]["listed"] is None  # a piece that is not known has none of the lines not checked
+        assert nobody["listings"] == nobody["sold"] == [] and nobody["summary"]["listed"] is None and nobody["history"] == {"listed": [], "sold": []}  # a piece that is not known has none of the lines not checked
         for which, table in (("sold", [line for one in page.values() for line in one["sold"]] + [line for line in nobody["unchecked"] if line.get("sold")]),
                              ("listed", [line for one in page.values() for line in one["listings"]] + [line for line in nobody["unchecked"] if not line.get("sold")])):
             lines = [line for one in found.values() for line in getattr(one, which)]
