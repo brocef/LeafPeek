@@ -53,6 +53,30 @@ def test_from_the_top_to_the_bottom_the_page_is_only_likely_until_one_between_is
     assert turned(slots, 14, 1) == numbers(7, 12) and turned(slots, 14, 2) == ["13", "14"]
 
 
+def test_a_list_that_changed_its_length_while_another_page_was_seen():
+    """The bar jumps for the same rows: no wrong number without a question mark (the review of the slots)."""
+    slots = ShopSlots()
+    assert shown(slots, rows(7, 12), bar(1, 4)) == numbers(7, 12)
+    assert shown(slots, rows(7, 12), bar(1, 3)) == numbers(7, 12) and slots.pages == 3  # 19 rows, then 18
+    assert shown(slots, rows(7, 12), bar(1, 4)) == numbers(7, 12) and slots.pages == 4
+    slots = ShopSlots()
+    shown(slots, rows(7, 12), bar(1, 3))
+    assert shown(slots, rows(7, 12), bar(1, 2)) == numbers(7, 12, "?")  # 13 rows, then 12
+    slots = ShopSlots()
+    shown(slots, rows(7, 12), bar(1, 3))
+    shown(slots, rows(1, 6), bar(0, 3))
+    assert shown(slots, rows(8, 13), bar(1, 2)) == numbers(7, 12, "?")  # one of them taken out meanwhile
+
+
+@pytest.mark.parametrize("pages", range(2, 12))
+def test_every_number_of_pages(pages):
+    slots = ShopSlots()
+    for page in range(pages):
+        found = turned(slots, 6 * pages, page)
+    last = numbers(6 * pages - 5, 6 * pages)
+    assert found == ([f"{n}?" for n in last] if pages == 2 else last) and slots.pages == (None if pages == 2 else pages)
+
+
 def test_a_hidden_bar_keeps_the_page_while_the_rows_are_that_page_s():
     slots = ShopSlots()
     turned(slots, 14, 1)
