@@ -590,6 +590,14 @@ def test_with_the_hand_a_box_that_the_edge_moved_counts(bar):
     assert [c.spot for c in game.checks] == [("top", 2)] and not [p for p in panel(drawn) if "edge" in p]
 
 
+@pytest.mark.parametrize("into", [0, 18, 35])
+def test_with_the_hand_too_an_unread_row_well_above_can_be_another_window(into):
+    for above, made in ((None, 0), (opal(), 1)):
+        game = Play()
+        game.hover([above, *[avenger()] * 5], pointed(3, into))
+        assert len(game.checks) == made
+
+
 @pytest.mark.parametrize("into", [36, 39])
 def test_a_hand_between_two_rows_or_on_another_item_ties_nothing(into):
     game = Play()

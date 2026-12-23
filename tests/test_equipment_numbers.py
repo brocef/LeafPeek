@@ -259,6 +259,38 @@ def test_at_the_picture_s_edge_the_hand_alone_says_where_the_mouse_is():
     assert found.at_edge and found.mouse == (-6, 60)
 
 
+@pytest.mark.parametrize("tip, at", [
+    ((-38, 60), (300, 520)),  # far left of the box, which the bottom edge pushed up
+    ((290, 60), (300, 520)),  # and far right of it
+    ((-6, 380), (1050, 300)),  # far below the top of one at the right edge
+])
+def test_at_the_picture_s_edge_the_hand_is_found_far_from_the_box(tip, at):
+    found = with_hand("pointing", tip, at=at)
+    assert found.at_edge and found.mouse == tip
+
+
+def test_a_hand_in_a_browser_s_picture_or_of_a_form_without_a_known_tip_or_one_of_two_says_nothing(monkeypatch):
+    assert with_hand("pointing", LOWER).mouse == LOWER
+    finds = d.pointer.finds
+    for change in (lambda found: found * 2, lambda found: [("another form", *found[0][1:])], lambda found: []):
+        with monkeypatch.context() as patch:
+            patch.setattr(d.pointer, "finds", lambda area, change=change: change(finds(area)))
+            assert with_hand("pointing", LOWER).mouse is None
+    said = []
+    whole = d._mouse
+
+    def in_a_browser(area, one):
+        said.append(whole(area, one))
+        with monkeypatch.context() as patch:
+            patch.setattr(d.extend, "from_browser", lambda: True)
+            said.append(whole(area, one))
+        return said[0]
+
+    monkeypatch.setattr(d, "_mouse", in_a_browser)
+    with_hand("pointing", LOWER)
+    assert said[0] is not None and said[1] is None
+
+
 def test_without_the_hand_or_the_whole_picture_nothing_is_said():
     crop = CROPS_BY_NAME["Bone Helm"]
     found, = numbers(frame(crop))
