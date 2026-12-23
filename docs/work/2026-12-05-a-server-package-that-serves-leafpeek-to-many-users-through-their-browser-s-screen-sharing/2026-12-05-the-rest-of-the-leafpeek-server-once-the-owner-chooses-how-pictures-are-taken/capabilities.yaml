@@ -1,16 +1,20 @@
-# Declared by the spec of 2026-12-20. The child items that build each part write the records.
-# Decision 5 (2026-12-20): browser-check loses its own page; browser-share's page is rebuilt on the share kit.
+# Declared by the spec of 2026-12-22, by which the player's browser reads the game. The child items that build each part write the records.
+# Written already by finished children: sign-in, profile and plugin-pages (new), host/process and frames/areas-only (changed).
+# Kept pictures are no longer planned (the spec's question 1).
 new:
   - leafpeek.capabilities/official-web-app/sign-in
-  - leafpeek.capabilities/official-web-app/share-screen
+  - leafpeek.capabilities/official-web-app/profile
   - leafpeek.capabilities/official-web-app/plugin-pages
+  - leafpeek.capabilities/official-web-app/share-screen
   - leafpeek.capabilities/official-web-app/kept-between-visits
-  - leafpeek.capabilities/official-web-app/kept-pictures
+  - leafpeek.capabilities/official-web-app/wait-for-a-place
+  - leafpeek.capabilities/official-web-app/own-plugins
   - leafpeek.capabilities/official-web-app/self-host
+  - leafpeek.capabilities/apps/reader-in-browser
 changed:
   - leafpeek.capabilities/host/process
+  - leafpeek.capabilities/host/isolation
   - leafpeek.capabilities/frames/areas-only
-  - leafpeek.capabilities/apps/displays
   - leafpeek.capabilities/tools/browser-check
   - leafpeek.capabilities/tools/browser-share
 removed: []
@@ -19,6 +23,7 @@ taxonomy:
     - leafpeek.taxonomy/official-web-app
     - leafpeek.taxonomy/account
     - leafpeek.taxonomy/operator
-    - leafpeek.taxonomy/kept-picture
+    - leafpeek.taxonomy/browser-reader
+    - leafpeek.taxonomy/place
   changed: []
   removed: []
