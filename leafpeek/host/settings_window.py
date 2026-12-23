@@ -30,12 +30,14 @@ def _nothing(*_: Any) -> None:
 @dataclass(frozen=True)
 class Controls:
     """What the window shows that is not its own, and what its buttons call: `setting(owner, name, value)` for a plugin's `started`
-    or `shown`; `open(what, owner)` for "configure", "logs", "screenshots" or "report"; `resize(factor)`; `set_delay(change)`, with
-    None for back to 0; `drag(dx, dy, done)` for the title bar. `capture` says whether Capture and View screenshots are drawn."""
+    or `shown`; `open(what, owner)` for "configure", "logs", "screenshots", "report" or "page"; `resize(factor)`; `set_delay(change)`, with
+    None for back to 0; `drag(dx, dy, done)` for the title bar. `capture` says whether Capture and View screenshots are drawn,
+    `page` whether Open web UI is."""
 
     text_size: float = 1.0
     delay: int = 0
     capture: bool = False
+    page: bool = False
     capture_text: str = "Capture"
     shut_down_text: str = "Shut down"
     notice: str = ""
@@ -171,6 +173,10 @@ class SettingsWindow:
         found.append(Line(left + PAD * s, line_y, left + (WIDTH - PAD) * s, line_y, BORDER))
         row = problem_row + PROBLEM_ROWS + 2 + SEPARATOR / ROW
         text(row, "LeafPeek", LABEL)
+        if controls.page:  # at the right end of a line that is otherwise free, so that no other button has another place without it
+            wide = _wide("Open web UI")
+            found.append(Button(left + (WIDTH - PAD - wide) * s, y(row) + s, wide * s, (ROW - 2) * s, "Open web UI", lambda: controls.open("page", "core"),
+                                LETTERS * s))
         text(row + 1, "Text size")
         found.append(Button(left + 84 * s, y(row + 1) + s, 24 * s, (ROW - 2) * s, "−", lambda: controls.resize(1 / 1.15), LETTERS * s))
         text(row + 1, f"{round(controls.text_size * 100)}%", x=114)

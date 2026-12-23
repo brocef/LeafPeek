@@ -26,6 +26,7 @@ from typing import Any
 
 from leafpeek.builtin.player_shop import ROWS
 from leafpeek.plugin import same_name
+from leafpeek.plugins.market_analyzer.checks import Checks
 
 GONE = 2.0  # seconds without the shop window that end a visit
 WRITE_EVERY = 10.0  # seconds between rewrites of an open visit
@@ -215,6 +216,7 @@ class Visit:
     together: Counter = field(default_factory=Counter)  # the most rows of an item, price and bundle that one picture showed
     parted: bool = False  # whether it is cut into parts while open, from the first picture that said so
     compared: bool = True  # False for a part begun by a change otherwise, which records no sales against the part before
+    checks: Checks = field(default_factory=Checks)  # the pieces of equipment read under the mouse
 
     @property
     def own(self) -> bool | None:
@@ -355,7 +357,8 @@ class Visits:
         visit.seen = began  # the part lasted until the change was first seen
         out.append((visit, True))
         part = Visit(visit.seller, visit.title, visit.server, visit.channel, visit.map, began, now, player=visit.player,
-                     top=view, compared=found == IN_PLACE, parted=True)
+                     top=view, compared=found == IN_PLACE, parted=True, checks=visit.checks.copy())
+        visit.checks.before(visit.rows, began)
         self.open = part
         return part, self._rows(view)
 

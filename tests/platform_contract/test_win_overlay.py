@@ -172,12 +172,12 @@ def topmost(handle):
 
 
 def above(handle, count):
+    """The nearest visible windows above this one, at most `count`. Hidden ones may lie between: Windows puts its own for text input directly above a window
+    of another program, and ours cannot be placed beneath those (design 12.8)."""
     found, user32 = [], _user32()
-    for _ in range(count):
-        handle = user32.GetWindow(handle, GW_HWNDPREV)
-        if not handle:
-            break
-        found.append(handle)
+    while len(found) < count and (handle := user32.GetWindow(handle, GW_HWNDPREV)):
+        if user32.IsWindowVisible(handle):
+            found.append(handle)
     return found
 
 

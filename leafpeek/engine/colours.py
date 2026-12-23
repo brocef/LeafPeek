@@ -55,8 +55,26 @@ def _snapped_8_bit(area: np.ndarray, palette: np.ndarray, limit: int) -> np.ndar
     return result
 
 
+def within(area: np.ndarray, colour: tuple[int, int, int], limit: int = 0) -> np.ndarray:
+    """Which pixels are at most `limit` from this colour in every channel, as true and false. OpenCV tells it for a picture of 8-bit values in
+    a fraction of the time that NumPy's comparing and joining of the three channels takes, above all in a browser's WebAssembly."""
+    if area.ndim != 3 or area.shape[2] != 3 or area.dtype != np.uint8 or not area.size:
+        return (np.abs(area.astype(np.int16) - np.array(colour, np.int16)) <= limit).all(axis=-1)
+    low, high = tuple(max(0, one - limit) for one in colour), tuple(min(255, one + limit) for one in colour)
+    return cv2.inRange(area, low, high) > 0
+
+
 LIGHT = np.array([0.114, 0.587, 0.299], np.float32)  # BT.601's weights for blue, green and red, as Chrome on Windows sends brightness
 NO_COLOUR = (255, 0, 255)  # what `restored` gives a pixel that is none of the colours looked for; no text or background is this pink
+
+
+def _bright(pixels: np.ndarray, weights: np.ndarray) -> np.ndarray:
+    """How bright each pixel is, or how far off in brightness, by a sender's weights (`LIGHT` or `LIGHT_MAC`), in 32 bits.
+
+    Worked out channel by channel, never as a matrix product (`pixels @ weights`): NumPy takes another way there for one pixel than for many,
+    and the last bit can differ. A pixel exactly at a limit would then fit or not by how many others are tested with it."""
+    pixels = pixels.astype(np.float32)
+    return pixels[..., 0] * weights[0] + pixels[..., 1] * weights[1] + pixels[..., 2] * weights[2]
 
 
 def restored(area: np.ndarray, colours: Iterable[tuple[object, int]], light: float) -> np.ndarray:
@@ -64,13 +82,20 @@ def restored(area: np.ndarray, colours: Iterable[tuple[object, int]], light: flo
     rules for the game's own pixels, which take any other colour for a cover, can read it. Near is at most `light` from its brightness and,
     in each channel, at most the limit given with it: a browser sends brightness for every pixel, so it can be held to much more tightly
     than colour, which neighbours share. A colour may be one for each row of `area`, as an array of (rows, 1, 3)."""
-    seen, out = area.astype(np.int16), np.empty_like(area)
+    out = np.empty_like(area)
     out[:] = NO_COLOUR
-    bright = area.astype(np.float32) @ LIGHT
     for colour, limit in colours:
-        colour = np.asarray(colour, np.int16)
-        fits = (np.abs(bright - colour.astype(np.float32) @ LIGHT) <= light) & (np.abs(seen - colour).max(axis=-1) <= limit)
-        out[fits] = np.broadcast_to(colour, area.shape)[fits].astype(area.dtype)
+        if isinstance(colour, tuple):
+            fits = within(area, colour, limit)  # the channels first; brightness is worked out only for the pixels left
+            fits[fits] = np.abs(_bright(area[fits], LIGHT) - _bright(np.array(colour), LIGHT)) <= light
+            out[fits] = colour
+        else:
+            colour = np.asarray(colour, np.int16)
+            # A matrix product, unlike `_bright`: every pixel of the line is always tested here, so its answer cannot depend on how many are.
+            # Channel by channel, the last bit would differ from this at some of the seller's limits.
+            fits = np.abs(area.astype(np.float32) @ LIGHT - colour.astype(np.float32) @ LIGHT) <= light
+            fits &= np.abs(area.astype(np.int16) - colour).max(axis=-1) <= limit
+            out[fits] = np.broadcast_to(colour, area.shape)[fits].astype(area.dtype)
     return out
 
 
@@ -91,21 +116,26 @@ def light_off(area: np.ndarray, colour: tuple[int, int, int], sender: np.ndarray
     """How far each pixel is from a colour in brightness, by this sender's weights (`LIGHT` or `LIGHT_MAC`), or with None by those that fit
     the pixel better, where it is not known which system sent the picture."""
     off = area.astype(np.float32) - np.array(colour, np.float32)
-    return np.min([np.abs(off @ weights) for weights in (SENDERS if sender is None else (sender,))], axis=0)
+    return np.min([np.abs(_bright(off, weights)) for weights in (SENDERS if sender is None else (sender,))], axis=0)
 
 
 def in_inks(area: np.ndarray, inks: Sequence[Ink], sender: np.ndarray | None = None) -> np.ndarray:
     """A copy of `area` in exact colours, as `restored` gives, for inks whose limits differ: each pixel takes the colour of the ink that it
     fits and is nearest to in its farthest channel, and `NO_COLOUR` when it fits none."""
-    seen, out = area.astype(np.int16), np.empty_like(area)
+    out = np.empty_like(area)
     out[:] = NO_COLOUR
     nearest = np.full(area.shape[:2], 256, np.int16)
     for ink in inks:
-        channel = np.abs(seen - np.array(ink.colour, np.int16)).max(axis=-1)
-        fits = (channel <= ink.channel) & (channel < nearest) & (light_off(area, ink.colour, sender) <= ink.light)
+        ys, xs = np.nonzero(within(area, ink.colour, ink.channel))  # the rest is worked out only for these pixels
+        if not len(ys):
+            continue
+        seen = area[ys, xs]
+        channel = np.abs(seen.astype(np.int16) - np.array(ink.colour, np.int16)).max(axis=-1)
+        fits = (channel < nearest[ys, xs]) & (light_off(seen, ink.colour, sender) <= ink.light)
         if ink.redder:
             fits &= seen[..., 2] > seen[..., 0]
-        out[fits], nearest[fits] = ink.colour, channel[fits]
+        ys, xs = ys[fits], xs[fits]
+        out[ys, xs], nearest[ys, xs] = ink.colour, channel[fits]
     return out
 
 
@@ -149,5 +179,7 @@ def as_sent(pictures: np.ndarray, down: int, across: int) -> np.ndarray:
 
 def near(area: np.ndarray, colours: Iterable[tuple[int, int, int]], limit: int) -> np.ndarray:
     """Where a pixel's largest channel difference from one of `colours` is at most `limit`."""
-    palette = np.array(list(colours), np.int16)
-    return (np.abs(area[..., None, :].astype(np.int16) - palette).max(axis=-1) <= limit).any(axis=-1)
+    found = np.zeros(area.shape[:-1], bool)
+    for colour in colours:
+        found |= within(area, tuple(map(int, colour)), limit)
+    return found

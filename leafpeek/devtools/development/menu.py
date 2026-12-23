@@ -1,5 +1,5 @@
-"""The Development plugin's Report menu (docs/recordings.md, "Reports"): Report, then Unrecognized element, then what was not
-recognized; after a countdown the host saves the game's picture with everything LeafPeek read from it."""
+"""The Development plugin's Report menu (docs/recordings.md, "Reports"): Report, then Unrecognized element and what was not
+recognized, or Hover not counted; after a countdown the host saves the game's picture with everything LeafPeek read from it."""
 
 from __future__ import annotations
 
@@ -23,6 +23,8 @@ KINDS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("gain", "Gain message", ("gain_lines",)),
     ("other", "Something else", ()),
 )
+# A piece in a player's shop that the Market Analyzer still marks after its row was hovered (the owner, 2026-12-22)
+HOVER = ("hover", "Hover not counted", ("player_shop", "descriptions"))
 REPORT_DELAY = 5  # seconds to put the mouse where it should be before the picture is taken
 REPORT_ANSWER_WAIT = 60.0  # seconds a report's answer is waited for (not collecting.py's REPORT_WAIT, LeafPeek's own stop)
 PER_ROW = 4  # kind buttons in one row
@@ -57,7 +59,8 @@ class Menu:
             self.level = "closed"  # a task capture counts down: one countdown at a time
             return [_row(Button("Report", lambda: None))]
         if self.level == "report":
-            return [_row("Report:", Button("Unrecognized element", self.unrecognized), Button("Back", self.back))]
+            return [_row("Report:", Button("Unrecognized element", self.unrecognized), Button(HOVER[1], lambda: self.choose(HOVER)),
+                         Button("Back", self.back))]
         if self.level == "kinds":
             buttons = [Button(kind[1], lambda kind=kind: self.choose(kind)) for kind in KINDS]
             return [_row("What was not recognized?", Button("Back", self.back)),
@@ -80,7 +83,7 @@ class Menu:
         self.level = {"report": "closed", "kinds": "report"}.get(self.level, self.level)
 
     def choose(self, kind: tuple[str, str, tuple[str, ...]]) -> None:
-        if self.level == "kinds" and not self.blocked():
+        if self.level == ("report" if kind is HOVER else "kinds") and not self.blocked():
             self.level, self.chosen, self.due = "counting", kind, self.now + REPORT_DELAY
 
     def cancel(self) -> None:

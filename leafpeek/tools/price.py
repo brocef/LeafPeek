@@ -72,7 +72,7 @@ def _record(args: argparse.Namespace) -> equipment.Equipment | str:
     return records[0]
 
 
-def _price(found: prices.Usual | None, counted: bool) -> str:
+def _price(found: prices.MarketValue | None, counted: bool) -> str:
     if found is None:
         return "no price seen" + ("" if counted else " (not counted)")
     return f"{round(found.price):>10,}  {found.how}"
@@ -167,7 +167,7 @@ def _run(args: argparse.Namespace) -> int:
         now = time.time()
         given = [(stat, record.stats.get(stat, 0) + added, added) for stat, added in stats]
         found = v.judge(record.name, record.gender, None, None, given, args.slots_left, args.asking,
-                        lambda name: prices.usual(store, name, now, days=args.days),
+                        lambda name: prices.values(store, name, now, days=args.days).listed,
                         lambda name: prices.low(store, name, now, days=args.days), args.good, args.bad, record=record)
     finally:
         store.close()

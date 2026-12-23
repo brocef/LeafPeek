@@ -15,10 +15,11 @@ from leafpeek import look
 from leafpeek.plugin import Area, Text
 from leafpeek.plugin import Row as PanelRow
 from leafpeek.plugins.market_analyzer import main, prices
+from leafpeek.plugins.market_analyzer.checks import needs_hover
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.tables import equipment, items
 from test_game_tables import DIFFERENT
-from test_market_analyzer import Game, listed, row, shop
+from test_market_analyzer import Game, listed, row, shop, traded
 
 DAY = prices.DAY
 NOW = 10_000_000.0
@@ -170,7 +171,7 @@ def placed(*rows):
 
 
 def game_with(*own_rows, days=0, market=("Opal",)):
-    """A game in which the player's shop listed these rows `days` days ago, and three other shops list each of `market` at 1000."""
+    """A game in which the player's shop listed these rows `days` days ago, and three other shops list each of `market` at 1000 and sold one."""
     game = Game(now=NOW - days * DAY - 200)
     game.area = Area(100, 50, 512, 400, "", 1)
     mine(game, list(own_rows))
@@ -178,7 +179,7 @@ def game_with(*own_rows, days=0, market=("Opal",)):
     game.now = NOW
     for name in market:
         for seller in ("Seller E", "Seller F", "Seller G"):
-            listed(game.store, seller, name, 1000, NOW - 100)
+            traded(game.store, seller, name, 1000, NOW - 100)
     return game
 
 
@@ -246,7 +247,7 @@ def test_rows_that_get_no_own_price():
         closed(game)
     for name in names + ["Blue Moon"]:
         found = items.named(name)
-        assert labels(shown(game, row(name, 5, category=found.category if found else None))) == [], name
+        assert [d.text for d in labels(shown(game, row(name, 5, category=found.category if found else None))) if d.text != "hover to check"] == [], name
     assert labels(shown(game, row("Opal", 900, sold=True))) == []
     drawn = game.show(shop(placed(row("Opal", 900)), ME), 0, player=ME)
     assert not any(d.text.startswith("yours") for d in labels(drawn)) and panel(drawn)[-1] == "Your shop"
@@ -323,8 +324,9 @@ def test_a_name_of_different_items_that_is_no_equipment_keeps_its_price_and_the_
     assert prices.item(game.store, "Snowman", NOW)["several_items"] and "Several of the game's items" in str(game.page()[3])
 
 
-def test_no_price_for_any_name_that_may_be_equipment():
-    """Criterion 11: with the category the reader gives, and with none, which it gives for a name in two categories."""
+def test_no_price_for_equipment_that_needs_a_hover_nor_for_a_name_of_two_categories():
+    """Criterion 11: with the category the reader gives, and with none, which it gives for a name in two categories. A cosmetic piece, whose price depends on
+    nothing that a row does not show, has one (2026-12-23)."""
     names = {item.name for item in items.table() if item.category == "Equip"}
     assert len(names) > 3900 and MAY_BE_EQUIPMENT <= names
     assert {n for n in names if equipment.shared(n) == equipment.DIFFERENT and items.named(n) is None} == MAY_BE_EQUIPMENT
@@ -334,8 +336,8 @@ def test_no_price_for_any_name_that_may_be_equipment():
             store._db.execute("insert into visits values (1, ?, null, null, null, 't', 1, 2, 1, 1)", (ME,))
             store._db.executemany("insert into listings values (1, ?, null, ?, 7, 1, 1, 0, 1, null)", [(name, category) for name in names])
         for name in names:
-            found = prices.own_last(store, name)
-            assert found is not None and found.low is None and found.high is None and found.bundle is None, (name, category)
+            found, none = prices.own_last(store, name), needs_hover(name) or name in MAY_BE_EQUIPMENT
+            assert found is not None and (found.low, found.high, found.bundle) == ((None,) * 3 if none else (7, 7, (7, 1))), (name, category)
 
 
 # An older database (criterion 12)

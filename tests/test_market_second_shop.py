@@ -8,7 +8,7 @@ import pytest
 
 from leafpeek.plugin import Row as PanelRow
 from leafpeek.plugin import Text
-from test_market_analyzer import Game, listed, row, shop
+from test_market_analyzer import Game, row, shop, traded
 
 TITLE = "Made-up wares"  # `shop`'s own
 FIRST = [row("Opal", 900, 5), row("Garnet", 700, 3), row("Topaz", 400, 2)]
@@ -17,10 +17,10 @@ UNKNOWN = "A player's shop (seller not read)"
 
 
 def _game() -> Game:
-    """Three other shops list Opal at 1000, so a row of it gets a percent."""
+    """Three other shops list Opal at 1000 and sold one, so a row of it gets a percent."""
     game = Game()
     for seller in ("Seller E", "Seller F", "Seller G"):
-        listed(game.store, seller, "Opal", 1000, game.now - 100)
+        traded(game.store, seller, "Opal", 1000, game.now - 100)
     return game
 
 

@@ -3,8 +3,9 @@ it is tested on any computer.
 
 The contract (design 12.8): the overlay stays above the game when it is clicked, and lies below any other program's window that
 covers it. So when nothing covers the game both windows are topmost, and when something does they lie directly above the game:
-beneath the first window above it that is not ours (`R`), or, when `R` is topmost, beneath it at the top of the windows that are
-not. The
+beneath the first visible window above it that is not ours (`R`), or, when `R` is topmost, beneath it at the top of the windows
+that are not. Hidden windows are passed over: they cover nothing, and Windows refuses (access denied, measured 2026-12-21) to place
+ours beneath the real game's own hidden text-input windows, which lie directly above it. The
 game's window is only ever read, never named to a call that changes a window: the canvas walks the windows above it upwards and
 reads each one's properties. A walk that did not reach the top (its limit, a window met twice, or a window gone during the
 walk) changes nothing: the placement before it is kept. A game that is itself topmost (as a game may make its window) has only
@@ -102,12 +103,12 @@ def covered(game_area: Rect, above: Iterable[Above], own: set[int]) -> bool:
 
 
 def reference(above: Iterable[Above], own: set[int], game: int) -> Above | None:
-    """`R`: the first window above the game that is not ours. Never the game itself."""
-    return next((window for window in above if window.handle not in own and window.handle != game), None)
+    """`R`: the first visible window above the game that is not ours. Never the game itself."""
+    return next((window for window in above if window.visible and window.handle not in own and window.handle != game), None)
 
 
 def placement(is_covered: bool, ref: Above | None, game_topmost: bool = False) -> Placement:
-    """Covered means some window above the game is not ours, so there is a reference then; without one, nothing covers it."""
+    """Covered means some visible window above the game is not ours, so there is a reference then; without one, nothing covers it."""
     if not is_covered or ref is None:
         return Topmost()
     if ref.topmost and not game_topmost:
@@ -117,6 +118,6 @@ def placement(is_covered: bool, ref: Above | None, game_topmost: bool = False) -
 
 def in_place(above: list[int], drawing: int, controls: int, controls_topmost: bool, placed: Placement) -> bool:
     """Whether our two windows already lie directly above the game, drawing then controls, and controls is topmost or not as
-    the placement wants, so that nothing needs moving."""
+    the placement wants, so that nothing needs moving. `above` is without the hidden windows, which may lie between."""
     wanted = isinstance(placed, Topmost) or (isinstance(placed, Beneath) and placed.topmost)
     return above[:2] == [drawing, controls] and controls_topmost == wanted

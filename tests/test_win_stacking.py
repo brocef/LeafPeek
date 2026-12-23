@@ -54,11 +54,12 @@ def test_a_walk_cut_short_by_its_limit_or_a_window_met_twice_did_not_reach_the_t
     assert stacking.walk(GAME, {GAME: 1, 1: GAME}.get) == ([1], False)
 
 
-def test_the_reference_is_the_first_window_above_that_is_not_ours_and_never_the_game():
+def test_the_reference_is_the_first_visible_window_above_that_is_not_ours_and_never_the_game():
     above = [Above(1), Above(2), Above(300), Above(400)]
     assert stacking.reference(above, OWN, GAME).handle == 300
     assert stacking.reference([Above(1), Above(GAME), Above(400)], OWN, GAME).handle == 400
     assert stacking.reference([Above(1), Above(2)], OWN, GAME) is None
+    assert stacking.reference([Above(200, visible=False), Above(1), Above(300)], OWN, GAME).handle == 300
 
 
 def test_not_covered_is_topmost_and_covered_is_beneath_the_reference():

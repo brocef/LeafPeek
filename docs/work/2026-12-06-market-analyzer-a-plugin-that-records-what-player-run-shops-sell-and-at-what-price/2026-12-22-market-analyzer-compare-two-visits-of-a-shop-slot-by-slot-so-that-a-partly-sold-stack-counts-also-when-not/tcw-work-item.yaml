@@ -1,0 +1,9 @@
+tcw-version: 4.4.2
+title: 'Market Analyzer: compare two visits of a shop slot by slot, so that a partly
+  sold stack counts also when not every page was seen'
+stage: request
+priority: medium
+effort: medium
+parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
+blocked-by:
+- leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price/2026-12-22-market-analyzer-the-overlay-marks-shop-rows-whose-stats-need-a-hover

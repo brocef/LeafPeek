@@ -4,14 +4,19 @@ they stay here, never in the repository or the plugin's log."""
 
 from __future__ import annotations
 
+import json
 import sqlite3
-from collections import Counter
-from collections.abc import Iterator
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from leafpeek.plugin import set_aside
+from leafpeek.plugins.market_analyzer.checks import Check
+from leafpeek.plugins.market_analyzer.later import Earlier, Shown, name_of
+from leafpeek.plugins.market_analyzer.sold import Piece, Priced, Seen, sales
 from leafpeek.plugins.market_analyzer.visits import Row, Sale, Visit
 
 SCHEMA = """
@@ -22,14 +27,29 @@ create table if not exists listings (visit integer not null references visits(id
     rows integer not null, was real);
 create table if not exists sales (visit integer not null references visits(id), name text not null, item_id integer,
     category text, each real not null, items integer not null, time real not null);
+create table if not exists checks (visit integer not null references visits(id), name text not null, item_id integer,
+    price integer not null, per_bundle integer not null, stats text not null, slots integer not null, improved integer, gender text,
+    type text, read real not null, ended real, sold integer not null, slot integer);
+create table if not exists slots (visit integer not null references visits(id), slot integer not null, certain integer not null, name text,
+    item_id integer, price integer, per_bundle integer, count integer, sold integer, seen real not null, read real,
+    primary key (visit, slot));
 create index if not exists listings_by_name on listings(name);
 create index if not exists sales_by_name on sales(name);
+create index if not exists checks_by_name on checks(name);
+create index if not exists checks_by_visit on checks(visit);
 create index if not exists visits_by_shop on visits(seller, server, finished);
 """
 # Columns added after the first databases were made, with their type: added to an older database when it is opened
-ADDED = {"visits": {"own": "integer"}}  # 1 the player's own shop, 0 another's, null not known
+ADDED = {"visits": {"own": "integer"},  # 1 the player's own shop, 0 another's, null not known
+         "checks": {"slot": "integer"}}  # the slot's number in the shop, from 1; null not certain
 LISTING = """select l.name, l.item_id, l.category, l.price, l.per_bundle, l.count, l.sold, l.rows, l.was, v.id, v.seller, v.title,
     v.server, v.channel, v.map, v.seen, v.own from listings l join visits v on v.id = l.visit"""
+CHECK = "c.name, c.item_id, c.price, c.per_bundle, c.stats, c.slots, c.improved, c.gender, c.type, c.read, c.sold"  # as `_check` takes them
+
+
+def _check(name: str, item: int | None, price: int, bundle: int, stats: str, slots: int, improved: int | None, gender: str | None, kind: str | None,
+           read: float, sold: int) -> Check:
+    return Check(name, item, price, bundle, tuple(tuple(stat) for stat in json.loads(stats)), slots, improved, gender, kind, read, bool(sold))
 
 
 COMPANIONS = ("-journal", "-wal", "-shm")  # files SQLite keeps beside a database, which belong with it
@@ -84,8 +104,23 @@ def _numbered_once_kept(visit: Visit) -> Iterator[None]:
         raise
 
 
+LONGEST_GAP = 7 * 86400.0  # seconds between two visits of a seller, beyond which the shop counts as another one
 SHORT_WAIT = 1000  # milliseconds another program's lock is waited for at most, after `Store.hurry`
 HEADER = 100  # bytes: the database file's header, where bytes 18 and 19 say its journal mode (1 rollback, 2 WAL)
+
+Visited = tuple[int, str | None, str | None, float, float]  # a visit's number, its title and map as read, when it began and when it was last seen
+
+
+def same_shop(visits: Iterable[Visited], title: str | None, place: str | None, began: float) -> Iterator[Visited]:
+    """Those of a seller's visits, the newest first, that are of the same shop still as one with this title and map that began then. Another title or map
+    ends them, since the shop was set up anew then, and so does a gap of more than `LONGEST_GAP` between two neighbouring ones. What was not read says
+    nothing, and a visit whose title was not read does not count for the gap."""
+    for visit in visits:
+        _, its_title, its_place, started, seen = visit
+        if began - seen > LONGEST_GAP or (title and its_title and its_title != title) or (place and its_place and its_place != place):
+            return
+        yield visit
+        title, place, began = title or its_title, place or its_place, started if its_title else began
 
 
 class Store:
@@ -121,7 +156,10 @@ class Store:
             self._db.close()  # Store.opened then uses memory, and nothing else would close it
             raise
         self.changes = 0  # counts writes, so that what is built from the store can tell when to build it again
-        self._listing, self._read_only, self._marked = LISTING, False, True
+        self._written: Counter = Counter()  # and how many of them were of each seller
+        self._last: dict[str, int] = {}  # which write was each seller's last, the newest at the end
+        self._names: defaultdict[str, set[str]] = defaultdict(set)  # the items each seller was ever written with in this run, those of rows since corrected too
+        self._listing, self._read_only, self._marked, self._checked = LISTING, False, True, True
 
     @classmethod
     def read_only(cls, path: Path | str) -> Store:
@@ -145,7 +183,7 @@ class Store:
             raise NotRollbackMode(f"{path.name} is in a mode this command does not read")
         store = cls.__new__(cls)
         store._db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, check_same_thread=False)
-        store.changes, store._read_only = 0, True
+        store.changes, store._written, store._last, store._names, store._read_only = 0, Counter(), {}, defaultdict(set), True
         try:
             tables = {name for (name,) in store._db.execute("select name from sqlite_master where type = 'table'")}
             for table, columns in REQUIRED.items():
@@ -157,6 +195,7 @@ class Store:
                     listing = listing.replace(f"{table[0]}.{name}", f"null as {name}")
             store._listing = listing
             store._marked = "own" in _present(store._db, "visits")
+            store._checked = "slots" in tables and "slot" in _present(store._db, "checks")
         except sqlite3.DatabaseError as error:
             store._db.close()
             if getattr(error, "sqlite_errorname", "") == "SQLITE_READONLY_ROLLBACK":
@@ -222,7 +261,7 @@ class Store:
             self._usual_wait = None
 
     def write(self, visit: Visit, finished: bool, sales: list[Sale], was: dict[tuple[str, float], float]) -> None:
-        """Writes a visit with its listings and sales, replacing what was written of it before. A sale's time is when the
+        """Writes a visit with its listings, sales, checks (what was read of its equipment under the mouse) and slots (what each showed last), replacing what was written of it before. A sale's time is when the
         visit began, the first sight of the shop since the visit it is compared with."""
         if self._read_only:
             raise sqlite3.OperationalError("this store was opened read-only")
@@ -237,12 +276,48 @@ class Store:
                                  (*fields, visit.number))
                 self._db.execute("delete from listings where visit = ?", (visit.number,))
                 self._db.execute("delete from sales where visit = ?", (visit.number,))
+                self._db.execute("delete from checks where visit = ?", (visit.number,))
+                self._db.execute("delete from slots where visit = ?", (visit.number,))
             self._db.executemany("insert into listings values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                  [(visit.number, r.name, r.id, r.category, r.price, r.per_bundle, r.count, int(r.sold), n, was.get((r.name, r.each)))
                                   for r, n in visit.rows.items()])
             self._db.executemany("insert into sales values (?, ?, ?, ?, ?, ?, ?)",
                                  [(visit.number, s.name, s.id, s.category, s.each, s.items, visit.started) for s in sales])
+            self._db.executemany("""insert into checks (visit, name, item_id, price, per_bundle, stats, slots, improved, gender, type, read, ended, sold, slot)
+                                 values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                 [(visit.number, c.name, c.id, c.price, c.per_bundle, json.dumps(c.stats, ensure_ascii=False), c.slots, c.improved, c.gender,
+                                   c.type, c.read, c.ended, int(c.sold), visit.checks.slot(c)) for c in visit.checks])
+            self._db.executemany("insert into slots values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",  # `read`: of the check that holds there
+                                 [(visit.number, slot, int(certain), *((r.name, r.id, r.price, r.per_bundle, r.count, int(r.sold)) if r else (None,) * 6), seen, c and c.read)
+                                  for slot, certain, r, seen, c in visit.checks.slots()])
         self.changes += 1
+        self._written[visit.seller] += 1
+        self._last.pop(visit.seller, None)
+        self._last[visit.seller] = self.changes
+        self._names[visit.seller].update(r.name for r in (*visit.rows, *visit.checks, *(r for _, _, r, _, _ in visit.checks.slots() if r is not None)))
+
+    def changes_of_others(self, seller: str | None) -> int:
+        """The writes of all sellers but this one: what is built without a seller's own rows stays as it is while only that one's shop is written."""
+        return self.changes - self._written[seller]
+
+    def written_of(self, name: str, changes: int) -> bool:
+        """Whether, since there were so many `changes`, a seller was written who ever had this item. Else the item's records are as they were: what sold is worked
+        out from all visits of the sellers who had it, also from those without it. A visit written again can have lost its row of the item, so what this run
+        wrote is remembered, and only of earlier runs the tables are asked."""
+        for seller, last in reversed(self._last.items()):
+            if last <= changes:
+                return False
+            if name in self._names[seller] or self._had(seller, name):
+                return True
+        return False
+
+    def _had(self, seller: str, name: str) -> bool:
+        """Whether any stored visit of a seller has this item, in its listings, its checks or its slots: each can have one that the others lack. The listings are
+        asked by the item, since they have no index by visit."""
+        return bool(self._db.execute("""select exists (select 1 from visits v cross join slots s on s.visit = v.id where v.seller = :seller and s.name = :name)
+                                        or exists (select 1 from checks c cross join visits v on v.id = c.visit where c.name = :name and v.seller = :seller)
+                                        or exists (select 1 from listings l cross join visits v on v.id = l.visit where l.name = :name and v.seller = :seller)""",
+                                     {"seller": seller, "name": name}).fetchone()[0])
 
     def previous(self, visit: Visit) -> Counter | None:
         """The rows of the same shop's newest finished visit before this one, or None when there is none."""
@@ -252,6 +327,45 @@ class Store:
             return None
         rows = self._db.execute("select name, item_id, category, price, per_bundle, count, sold, rows from listings where visit = ?", found)
         return Counter({Row(n, i, c, p, b, k, bool(s)): times for n, i, c, p, b, k, s, times in rows})
+
+    def earlier(self, visit: Visit) -> list[Earlier]:
+        """What the finished visits of the same shop before this one saw, the newest first (`same_shop`): none without a title. One whose title was not
+        read gives no check, and one that began later than this one, before the computer's clock was set back, is left out."""
+        rows = self._db.execute("""select id, title, map, started, seen from visits where seller = ? and server is ? and finished = 1 and id is not ? and started <= ?
+                                order by seen desc, id desc""", (visit.seller, visit.server, visit.number, visit.started)) if visit.title else ()
+        return [self._saw(number, started) if title else replace(self._saw(number, started), gives=False)
+                for number, title, _, started, _ in same_shop(rows, visit.title, visit.map, visit.started)]
+
+    def _saw(self, number: int, started: float) -> Earlier:
+        """What one visit's own slots showed and what was hovered in it. A slot names its check by the time that was read. A check that no slot names is
+        without one, unless the visit only took it over, which it did when the check is older than the visit. Where slots were stored, a sold check
+        without one is left out: its piece can be gone from the shop, which nothing stored would say. Of both the visit still says that they were `sold`."""
+        rows = self._db.execute("select slot, certain, name, price, per_bundle, sold, read from slots where visit = ? order by slot", (number,)).fetchall()
+        named = {(name, price, bundle, read) for _, _, name, price, bundle, _, read in rows if read is not None}
+        held: dict[tuple, Check] = {}
+        loose, ended, gone = [], set(), set()
+        for name, item, price, bundle, stats, slots, improved, gender, kind, read, end, sold in self._db.execute(
+                "select name, item_id, price, per_bundle, stats, slots, improved, gender, type, read, ended, sold from checks where visit = ?", (number,)):
+            at = name, price, bundle, read
+            here = end is None and at in named and at not in held
+            check = Check(name, item, price, bundle, tuple(tuple(stat) for stat in json.loads(stats)), slots, improved, gender, kind, read, bool(sold))
+            if sold:
+                gone.add(name_of(check))
+            if end is None and not here and (read < started or (rows and sold)):
+                continue
+            if end is not None:
+                ended.add(name_of(check))
+            elif here:
+                held[at] = check
+            else:
+                loose.append(check)
+        shown = {slot: Shown(None if name is None else ((name, price, bundle), bool(sold)), bool(certain), held.get((name, price, bundle, read)))
+                 for slot, certain, name, price, bundle, sold, read in rows}
+        listed: Counter = Counter()
+        if all(one.what is None for one in shown.values()):  # asked only then, since it reads the whole table
+            for name, price, bundle, times in self._db.execute("select name, price, per_bundle, rows from listings where visit = ?", (number,)):
+                listed[name, price, bundle] += times
+        return Earlier(shown, tuple(loose), listed, frozenset(ended), frozenset(gone))
 
     def counts(self) -> tuple[int, int]:
         return (self._db.execute("select count(*) from visits").fetchone()[0], self._db.execute("select coalesce(sum(rows), 0) from listings").fetchone()[0])
@@ -280,6 +394,95 @@ class Store:
         keys = ("name", "id", "category", "price", "per_bundle", "count", "sold", "rows", "was", "visit", "seller", "title", "server", "channel", "map", "time", "own")
         return [{**dict(zip(keys, row)), "sold": bool(row[6]), "each": row[3] / row[4], "own": None if row[16] is None else bool(row[16])}
                 for row in self._db.execute(query, given)]
+
+    def checked_listings(self, name: str, since: float = 0.0) -> list[dict[str, Any]]:
+        """As `listings`, of one item, each with its `checks`: what was read of its pieces and did not end, each with its slot's number, None where that
+        is not certain. `alike` is how many such rows the visit saw, on all pages, where `rows` is the most that one picture showed. Of rows for sale it
+        leaves out those that sold during the visit: 0 when none is left."""
+        checks, alike = defaultdict(list), {}
+        if self._checked:
+            for visit, slot, *fields in self._db.execute(f"""select c.visit, c.slot, {CHECK} from checks c join visits v on v.id = c.visit
+                                                         where c.name = ? and v.seen >= ? and c.ended is null order by c.slot is null, c.slot, c.read""", (name, since)):
+                check = _check(*fields)
+                checks[visit, check.price, check.per_bundle, check.sold].append((check, slot))
+            alike = {(visit, price, bundle, bool(sold)): times for visit, price, bundle, sold, times in self._db.execute(
+                "select s.visit, s.price, s.per_bundle, s.sold, count(*) from visits v cross join slots s on s.visit = v.id where v.seen >= ? and s.name = ? group by 1, 2, 3, 4",
+                (since, name))}
+        found = self.listings(name, since)
+        listed: Counter = Counter()
+        for row in found:
+            listed[row["visit"], row["price"], row["per_bundle"], row["sold"]] += row["rows"]
+        for row in found:  # alike rows that differ in their count are two listings: the first has the checks
+            key = row["visit"], row["price"], row["per_bundle"], row["sold"]
+            row["checks"] = checks.pop(key, [])
+            row["alike"] = row["rows"]
+            if key in listed:
+                others = listed.pop(key) - row["rows"]
+                gone = 0 if row["sold"] else alike.get((*key[:3], True), 0)  # a row that sold while the shop was open is listed for sale too
+                row["alike"] = max(others + row["rows"] - gone, alike.get(key, 0), len(row["checks"]) + others) - others
+        return found
+
+    def sold(self, name: str, since: float = 0.0) -> list[dict[str, Any]]:
+        """The pieces of an item that were seen sold since then, the newest first, each once however many visits saw it (`sold.sales`): `time`, when the
+        visit began that first saw it sold, that visit's shop, its price, and its `check` or None. `rows`: alike ones without a check that were seen sold
+        together are one entry. A shop set up anew (`same_shop`) is another one, whose sold rows count from nothing."""
+        # The sellers that showed one sold since then. All their visits are asked, since an older one can have seen the piece sold. In the own shop a listing
+        # can still say for sale what its slot, or its check, says is sold
+        shows = ["listings one join visits v on v.id = one.visit"] + ["checks one join visits v on v.id = one.visit", "visits v cross join slots one on one.visit = v.id"] * self._checked
+        shops = self._db.execute(" union ".join(f"select v.seller, v.server from {table} where one.name = ? and one.sold = 1 and v.started >= ?" for table in shows),
+                                 (name, since) * len(shows)).fetchall()
+        sellers = list({seller for seller, _ in shops})
+        theirs = f"v.seller in ({', '.join('?' * len(sellers))})"
+        rows: defaultdict[int, Counter] = defaultdict(Counter)  # each visit's sold rows, by price and bundle
+        for visit, price, bundle, times in self._db.execute(f"""select v.id, l.price, l.per_bundle, sum(l.rows) from listings l join visits v on v.id = l.visit
+                where l.name = ? and l.sold = 1 and {theirs} group by 1, 2, 3""", (name, *sellers)):
+            rows[visit][price, bundle] = times
+        checks: defaultdict[int, dict[Piece, tuple[bool, bool]]] = defaultdict(dict)
+        places: defaultdict[int, dict[Piece, int]] = defaultdict(dict)
+        kept: dict[Piece, list] = {}
+        for visit, ended, slot, *fields in self._db.execute(f"select v.id, c.ended, c.slot, {CHECK} from checks c join visits v on v.id = c.visit where c.name = ? and {theirs}",
+                                                            (name, *sellers)) if self._checked else ():
+            _, _, price, bundle, stats, left, *_, read, sold = fields
+            piece = (price, bundle), stats, left, read
+            checks[visit][piece], kept[piece] = (bool(sold), ended is not None), fields
+            if slot is not None:
+                places[visit][piece] = slot
+        found = []
+        for shop in shops:
+            slots: defaultdict[int, dict[int, tuple[Priced, bool]]] = defaultdict(dict)  # the item's rows of each visit whose slot is certain
+            shown: Counter = Counter()  # how many slots of a visit showed it sold, by price and bundle
+            for visit, slot, certain, price, bundle, sold in self._db.execute("""select v.id, s.slot, s.certain, s.price, s.per_bundle, s.sold from visits v
+                    cross join slots s on s.visit = v.id where v.seller = ? and v.server is ? and s.name = ?""", (*shop, name)) if self._checked else ():
+                shown[visit, (price, bundle)] += sold
+                if certain:
+                    slots[visit][slot] = (price, bundle), bool(sold)
+            for (visit, priced), times in shown.items():
+                if times:
+                    rows[visit][priced] = max(times, rows[visit][priced])  # a listing has the most that one page showed
+            for visits in self._visits_of(*shop):
+                seen = [Seen(rows[at["visit"]], checks[at["visit"]], *sight, slots[at["visit"]], places[at["visit"]]) for at, sight in visits]
+                for number, (price, bundle), piece, times in sales(seen):
+                    at, _ = visits[number]
+                    if at["time"] >= since:
+                        found.append({**at, "price": price, "per_bundle": bundle, "each": price / bundle, "rows": times,
+                                      "check": None if piece is None else replace(_check(*kept[piece]), sold=True)})
+        return sorted(found, key=lambda one: -one["time"])
+
+    def _visits_of(self, seller: str, server: str | None) -> list[list[tuple[dict[str, Any], tuple[int, int, bool]]]]:
+        """All visits of a seller, the oldest first, those of each shop set up (`same_shop`) by themselves. Each has its last slot in sight, how many slots
+        were read, and whether each one's number is certain."""
+        sight, slots = ("coalesce(max(s.slot), 0), count(s.name), coalesce(min(s.certain), 1)", "left join slots s on s.visit = v.id") if self._checked else ("0, 0, 1", "")
+        found = {row[0]: row for row in self._db.execute(f"""select v.id, v.title, v.map, v.started, v.seen, v.channel, {"v.own" if self._marked else "null"}, {sight}
+                                                         from visits v {slots} where v.seller = ? and v.server is ? group by v.id order by v.started desc, v.id desc""",
+                                                         (seller, server))}
+        left, shops = [row[:5] for row in found.values()], []
+        while left:
+            shop = list(same_shop(left, None, None, left[0][3]))
+            left = left[len(shop):]
+            shops.append([({"visit": visit, "time": began, "seller": seller, "server": server, "title": title, "channel": channel, "map": place,
+                            "own": None if own is None else bool(own)}, (last, read, bool(certain)))
+                          for visit, title, place, began, _, channel, own, last, read, certain in (found[one[0]] for one in reversed(shop))])
+        return shops
 
     def own_listings(self, name: str) -> tuple[float, list[tuple[int, int, bool, str]]] | None:
         """The rows of an item in the newest record of the player's own shop that lists it: when that record was last seen, and each

@@ -39,6 +39,54 @@ host.stop()                                      # plugins have 2 seconds to sav
 - `Host(..., hide_computer=True)` is for a player who is not at this computer: the logs and the view do not say where things are on it
   ("What a player's logs hide", below).
 
+### Without threads
+
+`Host` has a thread of its own, so has its engine, and each plugin is a program. Python in a browser can start neither threads nor
+programs. There, a program drives the host itself, step by step, and the plugins run in the same Python:
+
+```python
+from leafpeek import PushInput
+from leafpeek.host.driven import DrivenHost
+
+frames = PushInput(most_waiting=1)               # a newer picture replaces one that waits
+host = DrivenHost(frames, "players/17")
+host.start()                                     # opens the core's log; reads no picture and starts no plugin yet
+
+frames.submit(pixels)
+host.step()                                      # view() now has everything new
+host.send({"type": "click", "plugin": "progression_tracker", "id": "Start session"})
+host.step()                                      # without a picture: the click is answered
+host.stop()                                      # each plugin saves
+```
+
+No page uses it yet, so its names may still change; that is why it is not one of the names of the `leafpeek` package. It is a `Host`
+otherwise: `view`, `send`, `begin`, `page` and the settings are as above.
+
+**One step does, in this order:** the next waiting picture is read, at most one; the messages sent so far; the settings files, at most
+once a second; the engine's news, for the notices and the log; then each plugin gets its events and the state, and its drawing is checked.
+
+**What the program that drives it must do:**
+
+- Call `start`, `step` and `stop` from one thread. `send`, `view` and `submit` may come from any.
+- Hand over a picture just before the step that should read it. A message waits until that picture is read.
+- Step at least once a second while no picture comes. Otherwise the notice about missing pictures, ages, and the restart of a crashed plugin come late.
+- Save files, if it has to, between two calls: nothing of the host runs then.
+- Call `leafpeek.host.early.hold()` before it makes the host, so that what is logged while it is made (a damaged settings file, say) is in
+  the core's log too, as `leafpeek run` does.
+- **Trust the plugins.** They run as the program's own code, and one that never returns stops everything. Give it no folder of plugins from somebody else.
+
+**What a plugin gets when it starts.** It is started at the end of a step. A click for a plugin that has not started yet is lost, so step
+once between `begin()`, or turning a plugin on, and the first click. After `begin()`, a plugin's first events are those of the first
+picture read in a later step; the picture of the same step it sees in the state.
+
+**Errors.** A picture or a message that fails is logged and not tried again. After any other error the next step is tried, and does what
+the failed one had not come to. `step()` raises `RuntimeError` before `start()` and after `stop()`, and `start()` works once. After
+`stop()`, messages and pictures are still checked and taken, but nothing handles them. A Ctrl+C in a plugin's code leaves `step()` at once, and `stop()` only when
+every plugin has saved and the logs are closed.
+
+**Left out:** item icons (names show alone), collecting and reports, and any input but a `PushInput`; the first two would start threads and the others wait.
+A plugin must be `[python, <file>.py]` and use the plugin library (docs/plugins.md, "In the host's own Python").
+
 ## The view and the messages
 
 `view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `notices`, `notice`,
@@ -668,7 +716,7 @@ other players' names and chat.
 `leafpeek overlay` runs on the computer with the game. It reads views on standard input and writes messages on standard output, one JSON object per line. Connect those to your server in any way you like.
 
 The mouse pointer's place, which fades a card only while the pointer is not over it, is read on this computer, only read, and
-never sent anywhere. Its settings window works as `leafpeek run`'s does, except where the core's computer is needed. Configure says "The settings are on the computer that runs LeafPeek's core." and Open logs "The logs are on the computer that runs LeafPeek's core.", for the core and every plugin; no path of that computer ever reaches the overlay. There is no Capture or View screenshots, since no pictures are at hand. Report issue opens the issues page in this computer's browser, and nothing the browser prints reaches standard output. Start, Stop, Show, Hide and the text size send `setting` messages on standard output, as every display does. The last button reads Close overlay and, after a second click, ends only this program; the core keeps running. When a place cannot be opened, the window says why and the reason is written to `overlay.log`.
+never sent anywhere. Its settings window works as `leafpeek run`'s does, except where the core's computer is needed. Configure says "The settings are on the computer that runs LeafPeek's core." and Open logs "The logs are on the computer that runs LeafPeek's core.", for the core and every plugin; no path of that computer ever reaches the overlay. There is no Capture or View screenshots, since no pictures are at hand, and no Open web UI, since the web page is on the computer that runs the core. Report issue opens the issues page in this computer's browser, and nothing the browser prints reaches standard output. Start, Stop, Show, Hide and the text size send `setting` messages on standard output, as every display does. The last button reads Close overlay and, after a second click, ends only this program; the core keeps running. When a place cannot be opened, the window says why and the reason is written to `overlay.log`.
 
 Its own log is `logs/overlay.log` in the data folder of the computer it runs on (`~/LeafPeekData/logs/overlay.log` unless the core's
 `data_folder` setting names another), kept to the logs' default sizes. The core's and the plugins' logs are on the computer that runs the

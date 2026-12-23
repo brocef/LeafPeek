@@ -33,7 +33,7 @@ from leafpeek.builtin.descriptions import EquipmentNumbers  # noqa: E402
 from leafpeek.engine.analysis import analyse, corner, interface  # noqa: E402
 from leafpeek.engine.glyphs import tool_font_set  # noqa: E402
 from leafpeek.frames import pictures  # noqa: E402
-from leafpeek.plugins.market_analyzer import verdict  # noqa: E402
+from leafpeek.plugins.market_analyzer import groups  # noqa: E402
 from leafpeek.tables import equipment, items, straight  # noqa: E402
 from leafpeek.tools.description_font import _pictures  # noqa: E402
 
@@ -51,7 +51,7 @@ class Seen:
 
 @cache
 def _labels() -> set[str]:
-    return {"Type", "Attack Speed", "Remaining Enhancements", *verdict.LEFT_OUT, *(stat for e in equipment.every() for stat in e.stats)}
+    return {"Type", "Attack Speed", "Remaining Enhancements", *groups.LEFT_OUT, *(stat for e in equipment.every() for stat in e.stats)}
 
 
 def word(label: str) -> str:
@@ -64,12 +64,12 @@ def fit(found: EquipmentNumbers) -> tuple[str, str]:
     stats = [(s.name, s.total, s.added) for s in found.stats]
     kind = equipment.kind_of_type(found.type)
     if found.name is None:
-        fitting = {e.name for e in equipment.every() if (kind is None or e.kind == kind) and verdict.misfit(e, stats, found.enhancements) is None}
+        fitting = {e.name for e in equipment.every() if (kind is None or e.kind == kind) and groups.misfit(e, stats, found.enhancements) is None}
         return ("fits", f"fit {len(fitting)} item{'s' * (len(fitting) != 1)}") if fitting else ("does not fit", "fit NO item of the tables")
     records = equipment.of(found.name, found.gender, kind)
     if not records:
         return "not in the tables", "the tables have no stats for it"
-    why = [verdict.misfit(record, stats, found.enhancements) for record in records]
+    why = [groups.misfit(record, stats, found.enhancements) for record in records]
     if None not in why:
         return "does not fit", f"do NOT fit it: {why[0]}" if all(word(s[0]) == s[0] for s in stats) else "do NOT fit it: a line the tables do not have"
     left = [record.slots for record, reason in zip(records, why) if reason is None]

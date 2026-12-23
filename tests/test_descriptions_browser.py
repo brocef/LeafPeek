@@ -262,7 +262,7 @@ def test_even_areas_are_ruled_out_before_anything_is_looked_at_closely(monkeypat
     window[40:380, 20:600] = 255
     for pixels in (sky, window):
         looked.clear()
-        assert d._near_dots(pixels, d._light(pixels)) == [] and d._near_line_boxes(pixels, d._light(pixels)) == []
+        assert d._near_dots(pixels) == [] and d._near_line_boxes(pixels) == []
         assert sum(looked) < pixels.size / 50
 
 
@@ -770,7 +770,7 @@ def dotted(colour=d.DOT, beside=(40, 40, 40), n_beside=12, margin=(100, 45, 45),
 ])
 def test_what_is_taken_for_a_dot(told, change):
     pixels = dotted(**change)
-    assert d._near_dots(pixels, d._light(pixels)) == ([(60, 50)] if told else [])
+    assert d._near_dots(pixels) == ([(60, 50)] if told else [])
 
 
 def test_blue_and_red_count_only_after_the_bracket():
@@ -792,6 +792,18 @@ def test_the_sender_is_told_by_the_jobs_row():
     assert d._sender(np.zeros((7, d.WIDTH, 3), np.uint8)) is None
 
 
+def test_a_pixel_s_whole_number_of_brightness_is_the_same_alone_and_in_a_picture():
+    """The search for a description works brightness out for a few chosen pixels, and must get what the whole picture gives. Here for pixels
+    that are nearest to the middle between two whole numbers, where the last bit would decide."""
+    pixels = np.random.default_rng(6).integers(0, 256, (400_000, 3), np.uint8)
+    for weights in colours.SENDERS:
+        middle = np.abs(pixels.astype(float) @ weights.astype(float) % 1 - 0.5)
+        near = pixels[np.argsort(middle)[:3000]]
+        whole = d._light(near.reshape(50, 60, 3)).reshape(-1, 2)
+        assert np.array_equal(whole, np.concatenate([d._light(one[None, None])[0] for one in near]))
+        assert np.array_equal(whole, d._light(near[:, None])[:, 0])
+
+
 # --- own capture, and what is learned ------------------------------------------------------------------------------------------------
 
 
@@ -799,7 +811,7 @@ def test_own_capture_never_enters_the_rules_for_a_browser(monkeypatch):
     def never(*_, **__):
         raise AssertionError("a rule for a browser's pictures")
 
-    for name in ("_light", "_near_dots", "_near_line_boxes", "_in_exact_colours", "_sender"):
+    for name in ("_light", "_may_have_dots", "_near_dots", "_near_line_boxes", "_in_exact_colours", "_sender"):
         monkeypatch.setattr(d, name, never)
     for name in ("in_inks", "light_off"):
         monkeypatch.setattr(colours, name, never)

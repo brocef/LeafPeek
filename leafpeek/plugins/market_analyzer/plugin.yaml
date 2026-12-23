@@ -3,9 +3,10 @@ short_title: Market
 command: [python, main.py]
 events: []
 settings:
-  show_deals: {type: boolean, default: true, description: "Show beside each row of a player's shop, your own too, how far its price is from the market's, and, below a hovered scrolled item's description in another player's shop, the cost to make it."}
-  show_values: {type: boolean, default: true, description: "Show beside each row of a player's shop, your own too, its recorded price and its market value, for one item."}
-  show_own_prices: {type: boolean, default: true, description: "Show beside each row of another player's shop the last price you listed that item for in your own shop, and how long ago. Not for equipment."}
-  good_deal_percent: {type: integer, default: -10, minimum: -100, maximum: 0, description: "A price this far below the market price, or further, is a good deal, shown in full green."}
-  bad_deal_percent: {type: integer, default: 10, minimum: 0, maximum: 1000, description: "A price this far above the market price, or further, is a bad deal, shown in full red."}
-  lookback_days: {type: integer, default: 7, minimum: 1, maximum: 30, description: "Days of prices used to work out an item's market value beside a shop's rows, on the game and in \"Shop open now\" on the web page (the rest of the page always uses 7)."}
+  show_deals: {type: boolean, default: true, description: "Show beside each row of a player's shop, your own too, how far its price is from the item's market value, and beside a hovered scrolled item's description in another's shop, the cost to make it."}
+  show_values: {type: boolean, default: true, description: "Show beside each row of a player's shop its price and the item's market value, \"sold\", or \"listed\" where too few sold; in your own shop both. For hovered equipment, the prices of pieces like it."}
+  show_own_prices: {type: boolean, default: true, description: "Show beside each row of another player's shop the last price you listed that item for in your own shop, and how long ago. Not for equipment that can be scrolled."}
+  show_checks: {type: boolean, default: true, description: "Show beside equipment in a player's shop, your own too, whether its stats are still to be read (hold the mouse on the row), or, while too few prices are known, what it is. Prices are kept anyway."}
+  good_deal_percent: {type: integer, default: -10, minimum: -100, maximum: 0, description: "A price this far below the market value it is compared with, or further, is a good deal, shown in full green."}
+  bad_deal_percent: {type: integer, default: 10, minimum: 0, maximum: 1000, description: "A price this far above the market value it is compared with, or further, is a bad deal, shown in full red."}
+  lookback_days: {type: integer, default: 7, minimum: 1, maximum: 30, description: "Days of prices that make an item's two market values beside a shop's rows and in \"Shop open now\" on the web page; the rest of the page uses 7. For equipment that can be scrolled always 30."}

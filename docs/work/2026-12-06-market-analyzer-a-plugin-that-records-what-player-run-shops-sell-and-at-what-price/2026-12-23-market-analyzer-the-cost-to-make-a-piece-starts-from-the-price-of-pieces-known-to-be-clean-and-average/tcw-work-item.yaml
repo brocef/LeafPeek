@@ -1,0 +1,8 @@
+tcw-version: 4.4.2
+title: 'Market Analyzer: the cost to make a piece starts from the price of pieces
+  known to be clean and average'
+stage: request
+priority: low
+parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
+blocked-by:
+- leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price/2026-12-19-market-analyzer-record-the-price-of-a-piece-of-equipment-only-after-its-stats-and-upgrade-slots-were-read

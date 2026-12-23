@@ -79,12 +79,17 @@ class Frame:
 
 
 _FRAME: ContextVar[Frame | None] = ContextVar("leafpeek_frame", default=None)
+_HIDDEN: Any = object()  # in place of the picture while a step runs whose answers are kept (`leafpeek.engine.kept`)
 
 
 def _frame() -> Frame | None:
     """The picture being read and its notes, while `analyse` runs the readers; None outside it, and for code that runs
-    elsewhere (a reader then works out alone what it needs). For the engine and the built-in readers only."""
-    return _FRAME.get()
+    elsewhere (a reader then works out alone what it needs). For the engine and the built-in readers only. A step whose answers are
+    kept (`leafpeek.engine.kept`) must be given all it needs, so asking there is an error."""
+    frame = _FRAME.get()
+    if frame is _HIDDEN:
+        raise RuntimeError("a step whose answers are kept cannot ask for the picture: give it what it needs")
+    return frame
 
 
 @dataclass(frozen=True)
@@ -130,6 +135,9 @@ class PanelPlace:
 class PanelDefinition(ABC):
     name: str
     areas: Mapping[str, AreaSpec]
+    # Whether `locate` asks its picture for nothing but its `shape` and pieces of it (`pixels[rows, columns]`), so that it can be given one of
+    # which only those pieces are made (`leafpeek.engine.analysis._Halved`). Not part of the extension interface.
+    _asks_for_pieces = False
 
     @abstractmethod
     def locate(self, pixels: np.ndarray) -> PanelPlace | Reading:

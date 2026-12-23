@@ -77,15 +77,16 @@ def test_numbers_are_listed_only_where_the_description_has_none():
     assert not list(main.numbers(State(9.0, {"equipment_numbers": Value(plain((nameless,)), 1.0, True)}, {}, 2, picture_time=9.0)))  # an older picture's
 
 
-@pytest.mark.parametrize("first, last, said", [
-    (True, False, "start of the list shown"), (False, True, "end of the list shown"), (False, False, "middle of the list shown"),
-    (True, True, "start and end of the list shown"), (None, None, "part of the list unknown"),
+@pytest.mark.parametrize("first, last, said, one, two", [
+    (True, False, "start of the list shown", "  1", "  2"), (False, True, "end of the list shown", " 7?", " 8?"),
+    (False, False, "middle of the list shown", "?+1", "?+2"), (True, True, "start and end of the list shown", "  1", "  2"),
+    (None, None, "part of the list unknown", "?+1", "?+2"),
 ])
-def test_a_player_shop_says_which_part_of_its_list_is_shown(first, last, said):
+def test_a_player_shop_says_which_part_of_its_list_is_shown(first, last, said, one, two):
     shop = PlayerShop("Shop", "Seller", (PlayerShopRow("Leaf", 4000000, "etc", 3, 1, 10, False, (5, 156, 199, 36)), None), first, last)
     shown = [r.parts[0] for r in items(State(1.0, {"player_shop": Value(plain(shop), 1.0, True)}, {"player_shop": Area(0, 0, 1024, 800, "", 2)}, 2))
              if isinstance(r, Row)]
-    assert shown == [f"player shop: Shop by Seller, {said}", "  1. Leaf #4000000, 1 for 10 mesos, 3 left", "  2. unreadable or covered"]
+    assert shown == [f"player shop: Shop by Seller, {said}", f"{one}. Leaf #4000000, 1 for 10 mesos, 3 left", f"{two}. unreadable or covered"]
 
 
 @pytest.mark.parametrize("first, last, position, said", [
@@ -523,7 +524,8 @@ def test_a_covered_row_is_not_remembered_once_the_list_may_have_moved(case):
     else:
         before, now = _covered(SIX_ROWS, 3, 4, 5), _covered(SIX_ROWS, 0, 1, 2)
     drawn = _shown(now, before=before, key_now=key)
-    assert not _remembered_rows(drawn) and ("  3. unreadable or covered", main.RED) in _rows(drawn)
+    number = "?+3" if case == "first_row_visible" else "  3"
+    assert not _remembered_rows(drawn) and (f"{number}. unreadable or covered", main.RED) in _rows(drawn)
 
 
 @pytest.mark.parametrize("before, now", [({}, {"first_row_visible": None, "last_row_visible": None, "scroll_position": None}),
@@ -534,8 +536,9 @@ def test_a_covered_row_is_not_remembered_once_the_list_may_have_moved(case):
 def test_unread_key_fields_let_the_rows_decide(before, now):
     """Criterion 6. The owner's Windows pictures: the description box and the hand cover the scroll bar in almost every
     picture with a covered row, and the title or seller in some. The last case is the weak case (spec decision 3)."""
+    number = "?+3" if before and now else "  3"  # the page is known in one of the two pictures
     assert _remembered_rows(_shown(_covered(SIX_ROWS, 2), key_before=before, key_now=now)) == [
-        "  3. Leaf #4000000, 1 for 102 mesos, 3 left, from 3 s ago"]
+        f"{number}. Leaf #4000000, 1 for 102 mesos, 3 left, from 3 s ago"]
 
 
 def test_a_remembered_row_keeps_the_time_it_was_read():
@@ -544,6 +547,14 @@ def test_a_remembered_row_keeps_the_time_it_was_read():
     for time, rows in ((1.0, SIX_ROWS), (4.0, _covered(SIX_ROWS, 2)), (9.0, _covered(SIX_ROWS, 2))):
         drawn = list(items(_shop(rows, time), memory=memory))
     assert _remembered_rows(drawn) == ["  3. Leaf #4000000, 1 for 102 mesos, 3 left, from 8 s ago"]
+
+
+def test_a_cleared_memory_forgets_the_page_of_a_player_s_shop():
+    memory = main.Remembered()
+    memory.slots.take({"rows": SIX_ROWS, "first_row_visible": False, "last_row_visible": False, "scroll_position": 93})
+    assert memory.slots.text(0) == "7"
+    memory.clear()
+    assert memory.slots.text(0) == "?+1"
 
 
 def test_the_pointer_moving_down_a_row():
@@ -606,13 +617,13 @@ def test_a_shop_row_that_was_not_read_says_whether_it_is_covered(covered, said):
     row = PlayerShopRow("Leaf", 4000000, "etc", 3, 1, 10, False, (5, 156, 199, 36))
     for name, value, number in (("shop", Shop((leaf, leaf), (leaf, None), "etc", False, None, covered=(None, None, None, covered)), 4),
                                 ("shop", Shop((leaf, None), (leaf,), "etc", False, None, covered=(None, covered, None)), 2),
-                                ("player_shop", PlayerShop("Shop", "Seller", (row, None), covered=(None, covered)), 2)):
+                                ("player_shop", PlayerShop("Shop", "Seller", (row, None), covered=(None, covered)), "?+2")):
         value = plain(value)
         drawn = list(items(State(1.0, {name: Value(value, 1.0, True)}, {name: NPC_AREA}, 2)))
-        assert [(r.parts[0], r.colour) for r in drawn if isinstance(r, Row) and r.colour == main.RED] == [(f"{number:3}. {said}", main.RED)]
+        assert [(r.parts[0], r.colour) for r in drawn if isinstance(r, Row) and r.colour == main.RED] == [(f"{number:>3}. {said}", main.RED)]
         del value["covered"]  # from a LeafPeek from before it was added
         older = list(items(State(1.0, {name: Value(value, 1.0, True)}, {name: NPC_AREA}, 2)))
-        assert (f"{number:3}. unreadable or covered", main.RED) in [(r.parts[0], r.colour) for r in older if isinstance(r, Row)]
+        assert (f"{number:>3}. unreadable or covered", main.RED) in [(r.parts[0], r.colour) for r in older if isinstance(r, Row)]
 
 
 SLOTS = [_slot(0, "Red Potion", 44), _slot(1, "Blue Potion", 3), _slot(2, empty=True), _slot(3, "Leaf", 2), _slot(4, "Opal", 7),

@@ -88,6 +88,27 @@ def font() -> Font:
     return letters
 
 
+def with_curly(letters: Font) -> Font:
+    """The letters with the curly apostrophe in the straight one's place. In the shops' rows and in a description's name it has the same ink and
+    one more empty column after it (seen on Windows, "Zelya's Golden Statue"; Arial at 12 pixels moves on by 3 columns for it, and by 2 for the
+    straight one)."""
+    letters = Font(letters.glyphs)
+    if "'" in letters.glyphs:
+        letters.glyphs["'"] = replace(letters.glyphs["'"], after=letters.glyphs["'"].after + 1)
+    return letters
+
+
+@per_set
+def _curly() -> Font:
+    return with_curly(font())
+
+
+def shop_texts(ink: np.ndarray, start: int | None = None, limit: int = 2) -> list[str]:
+    """The texts of a shop's line (`Font.texts`). Where the letters read nothing, its apostrophes may be curly ones; they are given as straight ones,
+    the form in which names are looked up (`leafpeek.tables.straight`)."""
+    return font().texts(ink, start=start, limit=limit) or _curly().texts(ink, start=start, limit=limit)
+
+
 def with_capital_i(text: str) -> str | None:
     """The text with the capital I's that were read as l, which looks the same. None when a word could be either, such as "VI" and "Vl".
     Words are taken to begin with a capital, as the game's item names do."""

@@ -1,0 +1,1 @@
+What an item is worth in player shops, for one of it, worked out by the Market Analyzer from the prices of 3 or more shops. There are two, always named: the sold value, what buyers paid, and the listed value, what shops ask. Equipment that can be scrolled has them for each [price group](tcw://leafpeek.taxonomy/price-group), since its price depends on its stats.

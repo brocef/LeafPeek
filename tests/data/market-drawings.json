@@ -17,7 +17,7 @@
    {
     "shape": "text",
     "x": 335,
-    "y": 62.0,
+    "y": 54.36363636363637,
     "text": "+10%",
     "colour": "#000000",
     "size": 10.0,
@@ -27,8 +27,8 @@
    {
     "shape": "text",
     "x": 381.2,
-    "y": 62.0,
-    "text": "1,100, market 1,000",
+    "y": 54.36363636363637,
+    "text": "1,100",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -37,7 +37,17 @@
    {
     "shape": "text",
     "x": 335,
-    "y": 62.0,
+    "y": 68.0,
+    "text": "market sold 1,000, listed 1,000",
+    "colour": "#000000",
+    "size": 10.0,
+    "right": false,
+    "background": "#ffffff"
+   },
+   {
+    "shape": "text",
+    "x": 335,
+    "y": 54.36363636363637,
     "text": "+20%",
     "colour": "#000000",
     "size": 10.0,
@@ -47,8 +57,18 @@
    {
     "shape": "text",
     "x": 381.2,
-    "y": 62.0,
-    "text": "6, market 5",
+    "y": 54.36363636363637,
+    "text": "6",
+    "colour": "#000000",
+    "size": 10.0,
+    "right": false,
+    "background": "#ffffff"
+   },
+   {
+    "shape": "text",
+    "x": 335,
+    "y": 68.0,
+    "text": "market sold 5, listed 5",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -116,7 +136,7 @@
     "shape": "text",
     "x": 385.2,
     "y": 210.36363636363637,
-    "text": "900, market 1,000",
+    "text": "900, market sold 1,000",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -146,7 +166,7 @@
     "shape": "text",
     "x": 385.2,
     "y": 250.36363636363637,
-    "text": "1,200, market 1,000",
+    "text": "1,200, market sold 1,000",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -165,6 +185,16 @@
    {
     "shape": "text",
     "x": 339,
+    "y": 298.0,
+    "text": "1,000, market sold 1,000",
+    "colour": "#ECE7D8",
+    "size": 10.0,
+    "right": false,
+    "background": "#34463F"
+   },
+   {
+    "shape": "text",
+    "x": 339,
     "y": 330.3636363636364,
     "text": "-4%",
     "colour": "#003700",
@@ -176,7 +206,7 @@
     "shape": "text",
     "x": 377.9,
     "y": 330.3636363636364,
-    "text": "4.8 each, market 5",
+    "text": "4.8 each, market sold 5",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -205,6 +235,16 @@
    {
     "shape": "text",
     "x": 339,
+    "y": 418.0,
+    "text": "hover to check",
+    "colour": "#17211E",
+    "size": 10.0,
+    "right": false,
+    "background": "#97A09A"
+   },
+   {
+    "shape": "text",
+    "x": 441.8,
     "y": 418.0,
     "text": "50,000, market ?",
     "colour": "#000000",
@@ -248,7 +288,7 @@
     "shape": "text",
     "x": 385.2,
     "y": 210.36363636363637,
-    "text": "900, market 1,000",
+    "text": "900, market sold 1,000",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -278,7 +318,7 @@
     "shape": "text",
     "x": 385.2,
     "y": 250.36363636363637,
-    "text": "1,200, market 1,000",
+    "text": "1,200, market sold 1,000",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -297,6 +337,16 @@
    {
     "shape": "text",
     "x": 339,
+    "y": 298.0,
+    "text": "1,000, market sold 1,000",
+    "colour": "#ECE7D8",
+    "size": 10.0,
+    "right": false,
+    "background": "#34463F"
+   },
+   {
+    "shape": "text",
+    "x": 339,
     "y": 330.3636363636364,
     "text": "-4%",
     "colour": "#003700",
@@ -308,7 +358,7 @@
     "shape": "text",
     "x": 377.9,
     "y": 330.3636363636364,
-    "text": "4.8 each, market 5",
+    "text": "4.8 each, market sold 5",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -337,6 +387,16 @@
    {
     "shape": "text",
     "x": 339,
+    "y": 418.0,
+    "text": "hover to check",
+    "colour": "#17211E",
+    "size": 10.0,
+    "right": false,
+    "background": "#97A09A"
+   },
+   {
+    "shape": "text",
+    "x": 441.8,
     "y": 418.0,
     "text": "50,000, market ?",
     "colour": "#000000",
@@ -370,7 +430,7 @@
     "shape": "text",
     "x": 339,
     "y": 210.36363636363637,
-    "text": "900, market 1,000",
+    "text": "900, market sold 1,000",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -390,7 +450,7 @@
     "shape": "text",
     "x": 339,
     "y": 250.36363636363637,
-    "text": "1,200, market 1,000",
+    "text": "1,200, market sold 1,000",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -409,8 +469,18 @@
    {
     "shape": "text",
     "x": 339,
+    "y": 298.0,
+    "text": "1,000, market sold 1,000",
+    "colour": "#ECE7D8",
+    "size": 10.0,
+    "right": false,
+    "background": "#34463F"
+   },
+   {
+    "shape": "text",
+    "x": 339,
     "y": 330.3636363636364,
-    "text": "4.8 each, market 5",
+    "text": "4.8 each, market sold 5",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -439,6 +509,16 @@
    {
     "shape": "text",
     "x": 339,
+    "y": 418.0,
+    "text": "hover to check",
+    "colour": "#17211E",
+    "size": 10.0,
+    "right": false,
+    "background": "#97A09A"
+   },
+   {
+    "shape": "text",
+    "x": 441.8,
     "y": 418.0,
     "text": "50,000, market ?",
     "colour": "#000000",
@@ -472,7 +552,7 @@
     "shape": "text",
     "x": 339,
     "y": 218.0,
-    "text": "900, market 1,000",
+    "text": "900, market sold 1,000",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -482,7 +562,7 @@
     "shape": "text",
     "x": 339,
     "y": 258.0,
-    "text": "1,200, market 1,000",
+    "text": "1,200, market sold 1,000",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -491,8 +571,18 @@
    {
     "shape": "text",
     "x": 339,
+    "y": 298.0,
+    "text": "1,000, market sold 1,000",
+    "colour": "#ECE7D8",
+    "size": 10.0,
+    "right": false,
+    "background": "#34463F"
+   },
+   {
+    "shape": "text",
+    "x": 339,
     "y": 338.0,
-    "text": "4.8 each, market 5",
+    "text": "4.8 each, market sold 5",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -511,6 +601,16 @@
    {
     "shape": "text",
     "x": 339,
+    "y": 418.0,
+    "text": "hover to check",
+    "colour": "#17211E",
+    "size": 10.0,
+    "right": false,
+    "background": "#97A09A"
+   },
+   {
+    "shape": "text",
+    "x": 441.8,
     "y": 418.0,
     "text": "50,000, market ?",
     "colour": "#000000",
@@ -599,6 +699,16 @@
     "size": 10.0,
     "right": false,
     "background": "#9FB7FF"
+   },
+   {
+    "shape": "text",
+    "x": 339,
+    "y": 418.0,
+    "text": "hover to check",
+    "colour": "#17211E",
+    "size": 10.0,
+    "right": false,
+    "background": "#97A09A"
    }
   ],
   "panel": [
@@ -621,7 +731,18 @@
   ]
  },
  "nothing beside the rows": {
-  "shapes": [],
+  "shapes": [
+   {
+    "shape": "text",
+    "x": 339,
+    "y": 418.0,
+    "text": "hover to check",
+    "colour": "#17211E",
+    "size": 10.0,
+    "right": false,
+    "background": "#97A09A"
+   }
+  ],
   "panel": [
    {
     "parts": [
@@ -657,7 +778,7 @@
     "shape": "text",
     "x": 385.2,
     "y": 210.36363636363637,
-    "text": "900, market 1,000",
+    "text": "900, market sold 1,000",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -687,7 +808,7 @@
     "shape": "text",
     "x": 385.2,
     "y": 250.36363636363637,
-    "text": "1,200, market 1,000",
+    "text": "1,200, market sold 1,000",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -706,6 +827,16 @@
    {
     "shape": "text",
     "x": 339,
+    "y": 298.0,
+    "text": "1,000, market sold 1,000",
+    "colour": "#ECE7D8",
+    "size": 10.0,
+    "right": false,
+    "background": "#34463F"
+   },
+   {
+    "shape": "text",
+    "x": 339,
     "y": 330.3636363636364,
     "text": "-4%",
     "colour": "#000e00",
@@ -717,7 +848,7 @@
     "shape": "text",
     "x": 377.9,
     "y": 330.3636363636364,
-    "text": "4.8 each, market 5",
+    "text": "4.8 each, market sold 5",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -746,6 +877,16 @@
    {
     "shape": "text",
     "x": 339,
+    "y": 418.0,
+    "text": "hover to check",
+    "colour": "#17211E",
+    "size": 10.0,
+    "right": false,
+    "background": "#97A09A"
+   },
+   {
+    "shape": "text",
+    "x": 441.8,
     "y": 418.0,
     "text": "50,000, market ?",
     "colour": "#000000",
@@ -789,7 +930,7 @@
     "shape": "text",
     "x": 385.2,
     "y": 210.36363636363637,
-    "text": "900, market 1,000",
+    "text": "900, market sold 1,000",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -819,7 +960,7 @@
     "shape": "text",
     "x": 385.2,
     "y": 250.36363636363637,
-    "text": "1,200, market 1,000",
+    "text": "1,200, market sold 1,000",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -838,6 +979,16 @@
    {
     "shape": "text",
     "x": 339,
+    "y": 298.0,
+    "text": "1,000, market sold 1,000",
+    "colour": "#ECE7D8",
+    "size": 10.0,
+    "right": false,
+    "background": "#34463F"
+   },
+   {
+    "shape": "text",
+    "x": 339,
     "y": 330.3636363636364,
     "text": "-4%",
     "colour": "#003700",
@@ -849,7 +1000,7 @@
     "shape": "text",
     "x": 377.9,
     "y": 330.3636363636364,
-    "text": "4.8 each, market 5",
+    "text": "4.8 each, market sold 5",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -878,6 +1029,16 @@
    {
     "shape": "text",
     "x": 339,
+    "y": 418.0,
+    "text": "hover to check",
+    "colour": "#17211E",
+    "size": 10.0,
+    "right": false,
+    "background": "#97A09A"
+   },
+   {
+    "shape": "text",
+    "x": 441.8,
     "y": 418.0,
     "text": "50,000, market ?",
     "colour": "#000000",
@@ -965,7 +1126,7 @@
    {
     "shape": "text",
     "x": 339,
-    "y": 218.0,
+    "y": 210.36363636363637,
     "text": "-10%",
     "colour": "#000000",
     "size": 10.0,
@@ -975,8 +1136,8 @@
    {
     "shape": "text",
     "x": 385.2,
-    "y": 218.0,
-    "text": "900, market 1,000",
+    "y": 210.36363636363637,
+    "text": "900",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -985,7 +1146,17 @@
    {
     "shape": "text",
     "x": 339,
-    "y": 258.0,
+    "y": 224.0,
+    "text": "market sold 1,000, listed 1,000",
+    "colour": "#000000",
+    "size": 10.0,
+    "right": false,
+    "background": "#ffffff"
+   },
+   {
+    "shape": "text",
+    "x": 339,
+    "y": 250.36363636363637,
     "text": "+20%",
     "colour": "#000000",
     "size": 10.0,
@@ -995,8 +1166,8 @@
    {
     "shape": "text",
     "x": 385.2,
-    "y": 258.0,
-    "text": "1,200, market 1,000",
+    "y": 250.36363636363637,
+    "text": "1,200",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -1005,7 +1176,37 @@
    {
     "shape": "text",
     "x": 339,
-    "y": 338.0,
+    "y": 264.0,
+    "text": "market sold 1,000, listed 1,000",
+    "colour": "#000000",
+    "size": 10.0,
+    "right": false,
+    "background": "#ffffff"
+   },
+   {
+    "shape": "text",
+    "x": 339,
+    "y": 290.3636363636364,
+    "text": "1,000",
+    "colour": "#ECE7D8",
+    "size": 10.0,
+    "right": false,
+    "background": "#34463F"
+   },
+   {
+    "shape": "text",
+    "x": 339,
+    "y": 304.0,
+    "text": "market sold 1,000, listed 1,000",
+    "colour": "#ECE7D8",
+    "size": 10.0,
+    "right": false,
+    "background": "#34463F"
+   },
+   {
+    "shape": "text",
+    "x": 339,
+    "y": 330.3636363636364,
     "text": "-4%",
     "colour": "#000000",
     "size": 10.0,
@@ -1015,8 +1216,18 @@
    {
     "shape": "text",
     "x": 377.9,
-    "y": 338.0,
-    "text": "4.8 each, market 5",
+    "y": 330.3636363636364,
+    "text": "4.8 each",
+    "colour": "#000000",
+    "size": 10.0,
+    "right": false,
+    "background": "#ffffff"
+   },
+   {
+    "shape": "text",
+    "x": 339,
+    "y": 344.0,
+    "text": "market sold 5, listed 5 each",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -1035,6 +1246,16 @@
    {
     "shape": "text",
     "x": 339,
+    "y": 418.0,
+    "text": "hover to check",
+    "colour": "#17211E",
+    "size": 10.0,
+    "right": false,
+    "background": "#97A09A"
+   },
+   {
+    "shape": "text",
+    "x": 441.8,
     "y": 418.0,
     "text": "50,000, market ?",
     "colour": "#000000",
@@ -1067,7 +1288,7 @@
    {
     "shape": "text",
     "x": 339,
-    "y": 218.0,
+    "y": 210.36363636363637,
     "text": "-10%",
     "colour": "#000000",
     "size": 10.0,
@@ -1077,8 +1298,8 @@
    {
     "shape": "text",
     "x": 385.2,
-    "y": 218.0,
-    "text": "900, market 1,000",
+    "y": 210.36363636363637,
+    "text": "900",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -1087,7 +1308,17 @@
    {
     "shape": "text",
     "x": 339,
-    "y": 258.0,
+    "y": 224.0,
+    "text": "market sold 1,000, listed 1,000",
+    "colour": "#000000",
+    "size": 10.0,
+    "right": false,
+    "background": "#ffffff"
+   },
+   {
+    "shape": "text",
+    "x": 339,
+    "y": 250.36363636363637,
     "text": "+20%",
     "colour": "#000000",
     "size": 10.0,
@@ -1097,8 +1328,8 @@
    {
     "shape": "text",
     "x": 385.2,
-    "y": 258.0,
-    "text": "1,200, market 1,000",
+    "y": 250.36363636363637,
+    "text": "1,200",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -1107,7 +1338,37 @@
    {
     "shape": "text",
     "x": 339,
-    "y": 338.0,
+    "y": 264.0,
+    "text": "market sold 1,000, listed 1,000",
+    "colour": "#000000",
+    "size": 10.0,
+    "right": false,
+    "background": "#ffffff"
+   },
+   {
+    "shape": "text",
+    "x": 339,
+    "y": 290.3636363636364,
+    "text": "1,000",
+    "colour": "#ECE7D8",
+    "size": 10.0,
+    "right": false,
+    "background": "#34463F"
+   },
+   {
+    "shape": "text",
+    "x": 339,
+    "y": 304.0,
+    "text": "market sold 1,000, listed 1,000",
+    "colour": "#ECE7D8",
+    "size": 10.0,
+    "right": false,
+    "background": "#34463F"
+   },
+   {
+    "shape": "text",
+    "x": 339,
+    "y": 330.3636363636364,
     "text": "-4%",
     "colour": "#000000",
     "size": 10.0,
@@ -1117,8 +1378,18 @@
    {
     "shape": "text",
     "x": 377.9,
-    "y": 338.0,
-    "text": "4.8 each, market 5",
+    "y": 330.3636363636364,
+    "text": "4.8 each",
+    "colour": "#000000",
+    "size": 10.0,
+    "right": false,
+    "background": "#ffffff"
+   },
+   {
+    "shape": "text",
+    "x": 339,
+    "y": 344.0,
+    "text": "market sold 5, listed 5 each",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -1137,6 +1408,16 @@
    {
     "shape": "text",
     "x": 339,
+    "y": 418.0,
+    "text": "hover to check",
+    "colour": "#17211E",
+    "size": 10.0,
+    "right": false,
+    "background": "#97A09A"
+   },
+   {
+    "shape": "text",
+    "x": 441.8,
     "y": 418.0,
     "text": "50,000, market ?",
     "colour": "#000000",
@@ -1216,6 +1497,16 @@
     "size": 10.0,
     "right": false,
     "background": "#ffffff"
+   },
+   {
+    "shape": "text",
+    "x": 339,
+    "y": 418.0,
+    "text": "hover to check",
+    "colour": "#17211E",
+    "size": 10.0,
+    "right": false,
+    "background": "#97A09A"
    }
   ],
   "panel": [
@@ -1242,8 +1533,8 @@
    {
     "shape": "text",
     "x": 339,
-    "y": 218.0,
-    "text": "900, market 1,000",
+    "y": 210.36363636363637,
+    "text": "900",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -1252,8 +1543,8 @@
    {
     "shape": "text",
     "x": 339,
-    "y": 258.0,
-    "text": "1,200, market 1,000",
+    "y": 224.0,
+    "text": "market sold 1,000, listed 1,000",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -1262,8 +1553,58 @@
    {
     "shape": "text",
     "x": 339,
-    "y": 338.0,
-    "text": "4.8 each, market 5",
+    "y": 250.36363636363637,
+    "text": "1,200",
+    "colour": "#000000",
+    "size": 10.0,
+    "right": false,
+    "background": "#ffffff"
+   },
+   {
+    "shape": "text",
+    "x": 339,
+    "y": 264.0,
+    "text": "market sold 1,000, listed 1,000",
+    "colour": "#000000",
+    "size": 10.0,
+    "right": false,
+    "background": "#ffffff"
+   },
+   {
+    "shape": "text",
+    "x": 339,
+    "y": 290.3636363636364,
+    "text": "1,000",
+    "colour": "#ECE7D8",
+    "size": 10.0,
+    "right": false,
+    "background": "#34463F"
+   },
+   {
+    "shape": "text",
+    "x": 339,
+    "y": 304.0,
+    "text": "market sold 1,000, listed 1,000",
+    "colour": "#ECE7D8",
+    "size": 10.0,
+    "right": false,
+    "background": "#34463F"
+   },
+   {
+    "shape": "text",
+    "x": 339,
+    "y": 330.3636363636364,
+    "text": "4.8 each",
+    "colour": "#000000",
+    "size": 10.0,
+    "right": false,
+    "background": "#ffffff"
+   },
+   {
+    "shape": "text",
+    "x": 339,
+    "y": 344.0,
+    "text": "market sold 5, listed 5 each",
     "colour": "#000000",
     "size": 10.0,
     "right": false,
@@ -1282,6 +1623,16 @@
    {
     "shape": "text",
     "x": 339,
+    "y": 418.0,
+    "text": "hover to check",
+    "colour": "#17211E",
+    "size": 10.0,
+    "right": false,
+    "background": "#97A09A"
+   },
+   {
+    "shape": "text",
+    "x": 441.8,
     "y": 418.0,
     "text": "50,000, market ?",
     "colour": "#000000",
@@ -1310,7 +1661,18 @@
   ]
  },
  "nothing beside the own shop's rows": {
-  "shapes": [],
+  "shapes": [
+   {
+    "shape": "text",
+    "x": 339,
+    "y": 418.0,
+    "text": "hover to check",
+    "colour": "#17211E",
+    "size": 10.0,
+    "right": false,
+    "background": "#97A09A"
+   }
+  ],
   "panel": [
    {
     "parts": [
@@ -1384,8 +1746,8 @@
   "shapes": [
    {
     "shape": "text",
-    "x": 250,
-    "y": 564.0,
+    "x": 482,
+    "y": 312.0,
     "text": "Cost to make: 2.16M (clean 12k)",
     "colour": "#000000",
     "size": 10.0,
@@ -1394,8 +1756,8 @@
    },
    {
     "shape": "text",
-    "x": 250,
-    "y": 576.0,
+    "x": 482,
+    "y": 324.0,
     "text": "Asking 4.00M: 85% more than making",
     "colour": "#d00000",
     "size": 10.0,
@@ -1404,8 +1766,8 @@
    },
    {
     "shape": "text",
-    "x": 250,
-    "y": 588.0,
+    "x": 482,
+    "y": 336.0,
     "text": "one: a bad deal",
     "colour": "#d00000",
     "size": 10.0,
