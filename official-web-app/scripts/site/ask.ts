@@ -32,7 +32,8 @@ export const versionAt = (vercel: Vercel, address: string, scratch: string): str
   readNews(ask(vercel, `${address}/news`, scratch, ...NEWS))?.version;
 
 const sum = (content: Buffer) => createHash("sha256").update(content).digest("hex");
-const plain = (value: string | null) => value?.toLowerCase().replaceAll(" ", "");
+/** A header's value, however it is written. Vercel adds "charset=utf-8" to the type of JSON, which is always in it. */
+const plain = (value: string | null) => value?.toLowerCase().replaceAll(" ", "").replace(/^application\/json;charset=utf-8$/, "application/json");
 
 /** Asks this address for all that shows whether the version works, and gives a sentence for each thing that is wrong. */
 export function whatIsWrong(vercel: Vercel, address: string, scratch: string, { version, folder, reader }: Expected): string[] {

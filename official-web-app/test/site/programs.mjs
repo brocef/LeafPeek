@@ -37,11 +37,13 @@ function answer(address) {
   if (path === "/sign-out") return args.includes("account=x") && args.includes("Origin: https://leafpeek.app") ? { status: 303, headers: { location: "/sign-in" } } : { status: 403 };
   if (path === "/sign-in") return { status: 200, headers: { "content-security-policy": "frame-ancestors 'none'", "cache-control": "no-store" }, body: "page" };
   const { status, headers, file } = readerAnswer("public/reader", { url: path, headers: { host: "leafpeek.app" } });
-  return { status, headers: { ...headers, etag: "another" }, body: file && readFileSync(file) };
+  // Vercel names the letters' encoding for JSON too, though our rule does not.
+  const type = headers["content-type"] === "application/json" && { "content-type": "application/json; charset=utf-8" };
+  return { status, headers: { ...headers, ...type, etag: "another" }, body: file && readFileSync(file) };
 }
 
 const does = {
-  python: () => { for (const [name, text] of Object.entries({ ...(plan.noWorker ? {} : { "worker.js": "work" }), "python.wasm": "wasm" })) put(join(after("--to"), "v1", name), text); },
+  python: () => { for (const [name, text] of Object.entries({ ...(plan.noWorker ? {} : { "worker.js": "work" }), "packages.json": "{}", "python.wasm": "wasm" })) put(join(after("--to"), "v1", name), text); },
   "--version": () => console.log(plan.version ?? "69.9.0"),
   pull: () => {
     put(".vercel/project.json", JSON.stringify({ settings: { rootDirectory: plan.rootDirectory ?? null } }));
