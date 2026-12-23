@@ -1,4 +1,4 @@
-# The one door to the outside: the certificate, and which program gets a request.
+# The one door to the outside: the certificate, which program gets a request, and the reader's files.
 {
 	# HTTP/3 would need a UDP port, which compose.app.yaml does not open.
 	servers {
@@ -16,6 +16,12 @@
 	}
 }
 
+# What is not given out. Without the header, a browser may keep a 404.
+(gone) {
+	header Cache-Control no-store
+	respond 404
+}
+
 {$LEAFPEEK_DOMAIN} {
 	# From here on browsers open the site only over https. Not on localhost, which other programs of the same computer use too.
 	@public not host localhost
@@ -24,6 +30,48 @@
 	# Caddy writes X-Forwarded-For itself, and passes these two on as a stranger wrote them.
 	request_header -Forwarded
 	request_header -X-Real-IP
+
+	# The reader's files, /reader/<version>/<file>, by the same rules as in shared/reader-files.ts: change both together. The address is looked
+	# at as it was sent. Caddy reads %2f as a slash, and a browser's policy does not, so an address with one is let in nowhere.
+	# `route` keeps the order that stands here; else Caddy would sort these rules by itself.
+	route {
+		@encoded vars_regexp {http.request.orig_uri} (?i)^[^?]*(%2f|%5c)
+		handle @encoded {
+			import gone
+		}
+		@file {
+			method GET HEAD
+			vars_regexp version {http.request.orig_uri} ^/reader/([0-9A-Za-z][0-9A-Za-z._-]*)/[0-9A-Za-z_-][0-9A-Za-z._-]*(\?|$)
+			not vars_regexp {http.request.orig_uri} ^[^?]*\.br(\?|$)
+			file {
+				root /srv
+				try_files {path}
+			}
+		}
+		handle @file {
+			# What the reader's worker may do. The host stands there because 'self' cannot be narrowed to a folder.
+			header Content-Security-Policy "default-src 'none'; script-src {hostport}/reader/{re.version.1}/ 'wasm-unsafe-eval'; connect-src {hostport}/reader/{re.version.1}/"
+			header X-Content-Type-Options nosniff
+			# A worker has the policy that its file came with, so the browser asks each time whether it still has the right one.
+			@worker path_regexp ^/reader/[^/]+/worker\.js$
+			@other not path_regexp ^/reader/[^/]+/worker\.js$
+			header @worker Cache-Control no-cache
+			header @other Cache-Control "public, max-age=31536000, immutable"
+			root * /srv
+			file_server {
+				precompressed br
+			}
+		}
+		# All else under /reader/, as Caddy reads the address and as it was sent, never reaches Next.js.
+		@reader path /reader/*
+		handle @reader {
+			import gone
+		}
+		@sent vars_regexp {http.request.orig_uri} (?i)^/reader/
+		handle @sent {
+			import gone
+		}
+	}
 
 	# Node closes a connection that was idle for 5 seconds. Caddy gives it up before, so that no request meets a closed one.
 	@session path /ws

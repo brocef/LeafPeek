@@ -1,5 +1,5 @@
 // Signing in with a name alone is for local development. Here is everything else: a site as people run it does not have it, and no
-// program starts when its setting is there. name-sign-in.test.ts has `npm run dev`.
+// program starts when its setting is there. Nor does a build hold the other route of development. name-sign-in.test.ts has `npm run dev`.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -57,6 +57,12 @@ describe("a site", () => {
     expect(drawn.some((path) => /sign-in.start/.test(path))).toBe(true);
     expect(drawn.filter((path) => /sign-in.name/.test(path))).toEqual([]);
   });
+});
+
+it("a build holds no route for the reader's files, which only development needs", async () => {
+  expect(readFileSync(join(BUILD, "app-path-routes-manifest.json"), "utf8")).not.toContain("/reader");
+  expect(readdirSync(join(BUILD, "server/app"), { recursive: true, encoding: "utf8" }).filter((path) => /reader/.test(path))).toEqual([]);
+  expect((await server.visitor().go("/reader/v1/worker.js")).status).toBe(404);
 });
 
 describe("with the setting, every program ends and says why", () => {

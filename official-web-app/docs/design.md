@@ -62,6 +62,50 @@ the session has ended or is another account's. That page leads on to `/` when so
 - **Pages outside the interface** (signing in, the database being away, an unknown address) are one card, `app/Gate.tsx`.
 - **`app/site.css` holds the few styles of our own.** It takes every colour and size from the library's look, which has one theme, dark.
 
+## The reader's files
+
+LeafPeek's reader will run in the player's browser, as a worker. The site gives out its files under `/reader/<version>/<file>`. **There is no real reader yet,** so what stands here was tried
+with made-up files.
+
+- **A version is a folder with plain files in it,** and `worker.js` is the worker. A changed file needs a new version, since a browser keeps every other file for a year.
+- **For players the proxy gives them out** (`Caddyfile`), compressed beforehand (`container/compress.mjs`). With `npm run dev` a route does it, from the folder `reader/`. No build holds that route.
+- **The rules stand twice,** in the `Caddyfile` and in `shared/reader-files.ts`. `test/container/compose.test.ts` asks both for the same addresses and compares the answers.
+
+**What the worker may do**
+
+- Its policy lets it load and run its own version's files, and nothing else: no page, no session, no other version, no other site and no WebSocket.
+- **The policy comes with `worker.js`,** so the browser asks for that file each time. A tighter policy then reaches it without a new version. No other file may be started as a worker.
+- **An address with `%2f` or `%5c` in it is refused on the whole site.** Caddy reads `%2f` as a slash and the browser's policy does not, so the worker could else reach `/session/renew`.
+- Under `/reader/`, all that is not exactly the address of a file gets a 404 that no browser keeps, and never reaches Next.js.
+
+**The image takes the files from a build stage of its own,** `reader` in the `Dockerfile`, which is empty so far. Without a version the app runs, and gives out no reader.
+
+## The volume with the reader's files
+
+An open page needs the files of its own version, also after an update. So a Docker volume keeps the files of **the two versions that started last**. The server writes to it, and the proxy
+can only read it.
+
+**Each start of the server** (`container/reader.ts`), before a page is given out:
+
+1. It takes the volume's lock, and waits at most a minute for it.
+2. It puts each file of its own version that is missing or differs into its place, by renaming. Whoever reads gets the old file or the new one, and never none.
+   Each file is written through to the disk before it is renamed.
+3. It changes the database.
+4. It notes in the file `.started` that its version has started, and only then removes the versions that the file does not name.
+
+**Why it is so**
+
+- **A start can end at any step.** The next one puts right what is left. Tests end one at each step, by force, while a program reads the files.
+- **An update that fails at the database never counts as started,** and removes nothing.
+- **"Newest" means started last,** since an operator can go back. The time of a folder cannot say it: repairing a file changes that.
+- **The lock is not in Postgres,** since a lost connection would free it while the start goes on. Node has no lock for files, so it is the one that SQLite, a part of Node, takes on an empty
+  file. The system frees it when the program ends in any way. The volume must be on the computer's own disk, as Compose makes it.
+- **The server's user has a fixed number,** 10001. With another one, a later image could not write to the volume.
+- **A file is on the disk before it has its name,** since a browser keeps a file for a year. Else a power cut could leave a damaged one, which the proxy gives out until the next start.
+- **The disk needs room for three versions,** and for one more while an update that failed at the database is still there. When it is full, the start ends with a sentence that says what to do.
+- **A start that finds no room leaves none of its files behind.** Postgres is usually on the same disk, and going back needs room too. It removes the version that it brought and, when `.started`
+  names two, every other one that is not named there. When `.started` names fewer, a version that was there before stays, since an open page may use it.
+
 ## Signing in
 
 - **With Discord, through Better Auth,** which only `shared/sign-in.ts` names. None of Better Auth's own addresses is served.
@@ -142,17 +186,17 @@ Decided by the owner on 2026-12-22.
 
 ## The container
 
-- **Three containers, started by Compose:** the proxy (Caddy), the server (both programs, from one image), and the database (Postgres).
+- **Three containers, started by Compose:** the proxy (Caddy), which also gives out the reader's files; the server (both programs, from one image); and the database (Postgres).
 - **Before them, a fourth looks at the settings and ends** (`container/settings.ts`). Postgres keeps the password it is first started with, so a bad one must
   be refused before the database is made.
 - **Caddy's rules are inside the proxy's image**, and Caddy looks at them during the build. So every start with `--build` brings in changed rules, and rules
   that Caddy refuses stop an update while the site still runs.
-- **Only the proxy's ports 80 and 443 are open to the outside.** It holds the certificate, and gives `/ws` to the session program and the rest to Next.js.
+- **Only the proxy's ports 80 and 443 are open to the outside.** It holds the certificate, and gives `/ws` to the session program and, but for the reader's files, the rest to Next.js.
 - **Two networks.** The proxy and the server share one, the server and the database the other, which has no way out. The proxy cannot reach the database.
 - **The proxy has a fixed address**, 172.31.250.2, so that the app will know whose word about a player's address to take. No part reads it yet. A person whose
   computer uses these addresses for something else changes them with `LEAFPEEK_NETWORK`.
 - **Caddy writes no player's address and nothing Discord sent into its log.** By itself it would, for each request that fails.
-- **`container/start.ts`** brings the database to this version's number and then runs both programs. When one ends, it stops the other and the container
+- **`container/start.ts`** puts the reader's files into their volume, brings the database to this version's number and then runs both programs. When one ends, it stops the other and the container
   starts again. A program that has not stopped after 7 seconds is ended by force: Next.js would wait up to 18 for a sign-in that waits for Discord.
 - **All containers stop within 10 seconds.** So the proxy and the server stop side by side, and `compose.app.yaml` names the time each one has.
 - **The server's image** holds the built app and the packages it runs on: no test, no setting, no secret. Only root can change its files. The programs run as a user of their own, `leafpeek-app`, and
@@ -162,8 +206,8 @@ Decided by the owner on 2026-12-22.
 
 **An open page says when the site has another version than the page itself,** and goes on. It never loads itself anew.
 
-- **The version** (`shared/version.ts`) is 12 characters of a checksum over the script and styles that a browser gets, and the pages' headers. `container/start.ts` works it out and gives it
-  to both programs. With `npm run dev` it is `development`.
+- **The version** (`shared/version.ts`) is 12 characters of a checksum over the script and styles that a browser gets, the pages' headers, and the reader's version and
+  policy. `container/start.ts` works it out and gives it to both programs. With `npm run dev` it is `development`.
 - So building the same source again announces nothing. Neither does a text that only the server draws, such as that of the sign-in page.
 - **The session program tells it** in the first message after a WebSocket opens, the welcome (`shared/messages.ts`).
 - **Messages stay readable to the version before,** whose pages are still open. A type and its fields never change their meaning, new ones are only added, and a page passes over what it does not
@@ -182,6 +226,10 @@ Decided by the owner on 2026-12-22.
 A limit on requests (so the app must not be open to the internet), sharing the game, and with it what the interface shows.
 
 ## What reviews changed
+
+- **The reader's files (2026-12-22).** The reviews of the spec found that a changed policy would not reach a browser for a year, that an encoded slash passes both the policy and a rule for
+  `/reader/` alone, and that a lock in Postgres lets two starts work on the volume at once.
+- **The volume (2026-12-23).** The review of the code found that a full disk stayed full after the start that failed, and that a power cut could leave a damaged file that browsers then keep.
 
 - **Pages behind `#` (2026-12-22).** The reviews of the spec found that a page can stay open under the name of one account while the browser's cookie is another's, and then renews and signs out
   that one. Hence the mark of the account.

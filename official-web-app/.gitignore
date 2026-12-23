@@ -1,3 +1,7 @@
 # What Next.js writes. Packages (node_modules/) and this computer's own settings (.env.*.local) are ignored by the repository's own .gitignore.
 .next/
 next-env.d.ts
+
+# The reader's files for `npm run dev`, which are made elsewhere.
+/reader/*
+!/reader/README.md

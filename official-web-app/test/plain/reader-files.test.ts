@@ -1,0 +1,85 @@
+// What is answered under /reader/ (shared/reader-files.ts), in development and in the browser tests. test/container/compose.test.ts asks the
+// real proxy for the same, and compares.
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { readerAnswer, versionsIn } from "../../shared/reader-files.ts";
+import { makeVersion, NOT_THE_READERS, oneOfEach, REFUSED } from "../reader.ts";
+
+let folder: string;
+beforeAll(() => {
+  folder = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
+  makeVersion(folder, "v1", { ...oneOfEach("v1"), "worker.js.br": "compressed", ".hidden": "x" });
+  makeVersion(folder, "v2", oneOfEach("v2"));
+  makeVersion(folder, "1.0.0-beta_2", { "worker.js": "x" });
+  for (const name of [".hidden", "_v"]) makeVersion(folder, name, { "worker.js": "x" });
+  mkdirSync(join(folder, "v1/sub"));
+  writeFileSync(join(folder, "v1/sub/worker.js"), "x");
+  writeFileSync(join(folder, "README.md"), "x");
+});
+afterAll(() => rmSync(folder, { recursive: true, force: true }));
+
+const ask = (url: string, { method = "GET", host = "play.example", etag }: { method?: string; host?: string; etag?: string } = {}) =>
+  readerAnswer(folder, { method, url, headers: { host, "if-none-match": etag } });
+const GONE = { status: 404, headers: { "cache-control": "no-store" } };
+
+describe("a file", () => {
+  it.each(Object.keys(oneOfEach("v1")).filter((name) => name !== "worker.js"))("%s is kept for a year, with the policy of its own folder", (name) => {
+    const answer = ask(`/reader/v1/${name}`)!;
+    expect(answer).toMatchObject({ status: 200, headers: {
+      "cache-control": "public, max-age=31536000, immutable",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'none'; script-src play.example/reader/v1/ 'wasm-unsafe-eval'; connect-src play.example/reader/v1/",
+    } });
+    expect(readFileSync(answer.file!)).toEqual(readFileSync(join(folder, "v1", name)));
+  });
+
+  it("worker.js has the same, but the browser asks each time whether it is still right", () => {
+    expect(ask("/reader/v1/worker.js")!.headers).toMatchObject({ "cache-control": "no-cache", "x-content-type-options": "nosniff",
+      "content-type": "text/javascript; charset=utf-8", "content-security-policy": ask("/reader/v1/part.mjs")!.headers["content-security-policy"] });
+    expect(ask("/reader/v1/my.worker.js")!.headers["cache-control"]).toContain("immutable");
+  });
+
+  it("when the browser has it already, the answer is 304 with the same headers, and no file", () => {
+    const { etag, ...headers } = ask("/reader/v1/worker.js")!.headers;
+    expect(etag).toMatch(/^"[^"]+"$/);
+    expect(ask("/reader/v1/worker.js", { etag })).toEqual({ status: 304, headers: { etag, ...headers } });
+    utimesSync(join(folder, "v1/worker.js"), 1, 1); // as after it was written again
+    expect(ask("/reader/v1/worker.js", { etag })).toMatchObject({ status: 200 });
+  });
+
+  it("the policy names the version and the host that were asked for, with its port", () => {
+    expect(ask("/reader/1.0.0-beta_2/worker.js", { host: "localhost:3000" })!.headers["content-security-policy"])
+      .toBe("default-src 'none'; script-src localhost:3000/reader/1.0.0-beta_2/ 'wasm-unsafe-eval'; connect-src localhost:3000/reader/1.0.0-beta_2/");
+  });
+
+  it("has its type, where the proxy knows one too", () => {
+    const type = (name: string) => ask(`/reader/v1/${name}`)!.headers["content-type"];
+    expect(type("code.wasm")).toBe("application/wasm"); // else a browser does not compile it while it loads
+    expect(type("UP.JS")).toBe("text/javascript; charset=utf-8");
+    expect(type("part.mjs")).toBe("text/javascript; charset=utf-8"); // else it is no module
+    for (const name of ["python.data", "numpy-2.0-cp313.whl", "NOTICE", "a.constructor"]) expect(ask(`/reader/v1/${name}`)!.headers, name).not.toHaveProperty("content-type");
+  });
+
+  it("is given out whatever stands behind a question mark, and to HEAD too", () => {
+    expect(ask("/reader/v1/worker.js?x=/..%2f.br")!.status).toBe(200);
+    expect(ask("/reader/v1/worker.js", { method: "HEAD" })!.status).toBe(200);
+  });
+});
+
+describe("a 404 that nobody keeps", () => {
+  it.each(REFUSED)("%s", (url) => expect(ask(url)).toEqual(GONE));
+
+  it.each(["POST", "PUT", "DELETE", "OPTIONS"])("%s, also for a file that is there", (method) => expect(ask("/reader/v1/worker.js", { method })).toEqual(GONE));
+
+  it("everything, when there is no folder or it is empty", () => {
+    for (const none of [undefined, "", join(folder, "nowhere")]) expect(readerAnswer(none, { url: "/reader/v1/worker.js", headers: {} }), String(none)).toEqual(GONE);
+  });
+});
+
+it.each(NOT_THE_READERS)("%s is left to Next.js", (url) => expect(ask(url)).toBeUndefined());
+
+it("the versions of a folder are its folders with such a name", () => {
+  expect(versionsIn(folder)).toEqual(["1.0.0-beta_2", "v1", "v2"]);
+});

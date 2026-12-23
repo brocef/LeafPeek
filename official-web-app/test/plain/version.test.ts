@@ -1,19 +1,28 @@
-// The app's version, out of made-up folders of a build. test/two-builds/version.test.ts compares two real builds.
+// The app's version, out of made-up folders of a build and of the reader. test/two-builds/version.test.ts compares two real builds.
 import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import * as readerFiles from "../../shared/reader-files.ts";
 import { ourVersion, versionOf } from "../../shared/version.ts";
+import { makeVersion } from "../reader.ts";
 
+vi.mock(import("../../shared/reader-files.ts"), { spy: true });
+
+let home: string;
 let build: string;
+let reader: string;
 const write = (path: string, text: string) => {
   mkdirSync(join(build, path, ".."), { recursive: true });
   writeFileSync(join(build, path), text);
 };
+const version = () => versionOf(build, reader);
 const routes = (policy: string) => JSON.stringify({ version: 3, headers: [{ source: "/", headers: [{ key: "Content-Security-Policy", value: policy }] }], staticRoutes: [] });
 
 beforeEach(() => {
-  build = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
+  home = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
+  [build, reader] = [join(home, ".next"), join(home, "reader")];
+  makeVersion(reader, "v1", { "worker.js": "x" });
   write("BUILD_ID", "random-one\n");
   write("static/random-one/_buildManifest.js", "of the build random-one");
   write("static/chunks/a.js", "a word on a player's page");
@@ -22,13 +31,14 @@ beforeEach(() => {
   write("server/app/_not-found.html", "There is no such page");
 });
 afterEach(() => {
-  rmSync(build, { recursive: true, force: true });
+  rmSync(home, { recursive: true, force: true });
+  vi.mocked(readerFiles.policyOf).mockReset();
   vi.unstubAllEnvs();
 });
 
 it("is 12 characters, and the same each time", () => {
-  expect(versionOf(build)).toMatch(/^[0-9a-f]{12}$/);
-  expect(versionOf(build)).toBe(versionOf(build));
+  expect(version()).toMatch(/^[0-9a-f]{12}$/);
+  expect(version()).toBe(version());
 });
 
 it.each<[string, () => void]>([
@@ -37,10 +47,13 @@ it.each<[string, () => void]>([
   ["one file more, also an empty one", () => write("static/media/mark.svg", "")],
   ["a word that went from one file to the next", () => { write("static/chunks/a.js", "a word on a player's"); write("static/chunks/deep/b.css", " pagea style"); }],
   ["another header of the pages", () => write("routes-manifest.json", routes("base-uri 'self'"))],
+  ["another version of the reader", () => renameSync(join(reader, "v1"), join(reader, "v2"))],
+  ["no reader any more", () => rmSync(join(reader, "v1"), { recursive: true })],
+  ["another policy of the reader", () => vi.mocked(readerFiles.policyOf).mockImplementation((host, version) => `default-src 'none'; script-src ${host}/reader/${version}/`)],
 ])("%s gives another", (_, change) => {
-  const before = versionOf(build);
+  const before = version();
   change();
-  expect(versionOf(build)).not.toBe(before);
+  expect(version()).not.toBe(before);
 });
 
 it.each<[string, () => void]>([
@@ -50,11 +63,12 @@ it.each<[string, () => void]>([
     write("static/random-two/_buildManifest.js", "of the build random-two");
   }],
   ["another text that only the server draws", () => write("server/app/_not-found.html", "Another text")],
+  ["what lies beside the reader's versions", () => writeFileSync(join(reader, "README.md"), "Another text")],
   ["what else Next.js notes about its routes", () => write("routes-manifest.json", routes("base-uri 'none'").replace('"version":3', '"version":4'))],
 ])("%s gives the same", (_, change) => {
-  const before = versionOf(build);
+  const before = version();
   change();
-  expect(versionOf(build)).toBe(before);
+  expect(version()).toBe(before);
 });
 
 it("is what container/start.ts said, else `development`", () => {

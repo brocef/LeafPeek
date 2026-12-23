@@ -56,10 +56,12 @@ comes with git. (It was tried on a Mac.)
    docker compose -f official-web-app/compose.yaml logs settings server
    ```
 
-   Put it right in `.env.production.local`, and do step 6 again. Two errors have another cause:
+   Put it right in `.env.production.local`, and do step 6 again. Three errors have another cause:
    - "port is already allocated" or "ports are not available": another program on your computer uses port 80 or 443. End that one, and do step 6 again.
    - "Pool overlaps with other one on this address space": another program uses the addresses that the app wants for itself. In
      `.env.production.local`, take away the `#` before `LEAFPEEK_NETWORK=10.213.77`, and do step 6 again. If a second copy of this app runs, stop that one instead.
+   - "There is no room on the disk for the reader's files": make room on the disk where Docker keeps its data, and do step 6 again. After an update that stopped with this,
+     go back first, as "Go back to the version before" says.
 8. Open `https://localhost/` and sign in. Your browser warns once that it does not know the certificate, because the app made it itself. On your own
    computer you can go on: in Chrome, "Advanced" and then "Proceed to localhost".
 
@@ -118,6 +120,7 @@ echo "STOPPED: if a line above says 'The backup is', go back with the next block
 - The first line takes a version, such as `v1.2.0`. A branch, such as `main`, is refused: your computer's copy of it may be old.
 - The last line says how it ended. After a failure nothing more is run.
 - Players stay signed in, and open pages connect again. When something that players see has changed, those pages say that a new version is ready, and players reload when it suits them.
+- The app keeps the files of LeafPeek's reader for two versions, for pages that are still open. The disk needs room for a third during an update. So far there are no such files.
 - The backups hold Discord ids and names. Keep them as safe as the app itself, and delete them after 30 days.
 - **Once a month, run the block even with no new version**, with the version you have now. It brings fixes to the systems that the app runs on.
 

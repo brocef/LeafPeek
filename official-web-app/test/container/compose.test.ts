@@ -1,9 +1,14 @@
-// The image, Compose and the proxy (the spec's criteria 30, 31, 33 and 34); update.test.ts looks into the image.
+// The image, Compose and the proxy (the spec's criteria 30, 31, 33 and 34), and the reader's files as the proxy gives them out; update.test.ts
+// looks into the image.
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { brotliDecompressSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { readerAnswer, type Asked } from "../../shared/reader-files.ts";
 import { nothing } from "../discord.ts";
 import { Program } from "../program.ts";
+import { makeVersion, NOT_THE_READERS, oneOfEach, REFUSED } from "../reader.ts";
 import type { Page } from "../session.ts";
 import { App, docker, LOGS, readme, UP } from "./app.ts";
 
@@ -190,6 +195,13 @@ describe("with good settings", () => {
     expect(await app.ask(app.visitor())).toBe(401);
   });
 
+  it("holds no version of the reader so far: whatever is asked for under /reader/ is a 404 of the proxy, which nobody keeps", async () => {
+    for (const path of ["/reader/x/y", "/reader/v1/worker.js", "/reader/"]) {
+      const answer = await app.send(`https://localhost${path}`);
+      expect([answer.status, answer.headers.get("cache-control"), (await answer.text()).length], path).toEqual([404, "no-store", 0]);
+    }
+  });
+
   it("only the proxy's ports 80 and 443 are open to the outside", async () => {
     const { services } = JSON.parse((await config({}, "--format", "json")).output);
     const published = Object.entries<any>(services).flatMap(([name, { ports = [] }]) => ports.map((port: any) => `${name} ${port.published}:${port.target}/${port.protocol}`));
@@ -261,6 +273,97 @@ describe("with good settings", () => {
     } finally {
       app.discord.token = undefined;
     }
+  });
+});
+
+describe("the reader's files", () => {
+  const noise = randomBytes(5000); // nothing makes it smaller
+  let folder: string; // both versions, as shared/reader-files.ts wants them
+
+  beforeAll(async () => {
+    folder = join(app.home, "reader");
+    app.writeSettings();
+    // The proxy comes first here, so it is the one that makes the volume. The server can write to it all the same.
+    await app.compose("down --volumes");
+    await app.compose("up -d --build --no-deps proxy");
+    for (const version of ["v2", "v1"]) {
+      const files = { ...oneOfEach(version), "noise.data": noise };
+      makeVersion(folder, version, files);
+      await app.compose("up -d --build --wait", app.withReader(version, files));
+    }
+  });
+
+  /** What must be the same in the proxy's answer and in ours. */
+  const COMPARED = ["content-type", "cache-control", "content-security-policy", "x-content-type-options"];
+
+  async function both(url: string, { method = "GET", ...headers }: { method?: string } & Asked["headers"] = {}) {
+    const [theirs, ours] = [await app.send(`https://localhost${url}`, { method, headers }), readerAnswer(folder, { method, url, headers: { host: "localhost", ...headers } })!];
+    let content = Buffer.from(await theirs.arrayBuffer());
+    const encoding = theirs.headers.get("content-encoding");
+    if (encoding === "br") content = brotliDecompressSync(content);
+    return {
+      encoding, etag: theirs.headers.get("etag"),
+      theirs: { status: theirs.status, headers: COMPARED.map((name) => theirs.headers.get(name)), content: content.toString("latin1") },
+      ours: { status: ours.status, headers: COMPARED.map((name) => ours.headers[name] ?? null), content: ours.file && method !== "HEAD" ? readFileSync(ours.file, "latin1") : "" },
+    };
+  }
+
+  it("each file is given out as shared/reader-files.ts does it, plain, and compressed to a browser that takes that", async () => {
+    for (const version of ["v1", "v2"]) {
+      for (const name of [...Object.keys(oneOfEach(version)), "noise.data"]) {
+        const url = `/reader/${version}/${name}`;
+        const plain = await both(url);
+        expect(plain.theirs, url).toEqual(plain.ours);
+        expect([plain.theirs.status, plain.encoding], url).toEqual([200, null]);
+        const packed = await both(url, { "accept-encoding": "gzip, br" } as Asked["headers"]);
+        expect(packed.theirs, url).toEqual(packed.ours);
+        expect(packed.encoding, url).toBe(["noise.data", "code.wasm"].includes(name) ? null : "br");
+      }
+    }
+    expect((await both("/reader/v1/worker.js")).theirs.headers).toEqual(["text/javascript; charset=utf-8", "no-cache",
+      "default-src 'none'; script-src localhost/reader/v1/ 'wasm-unsafe-eval'; connect-src localhost/reader/v1/", "nosniff"]);
+  });
+
+  it("asked whether worker.js is still right, the proxy says so with the policy", async () => {
+    const { etag } = await both("/reader/v1/worker.js");
+    const { theirs } = await both("/reader/v1/worker.js", { "if-none-match": etag! });
+    const [, ...headers] = theirs.headers; // a 304 needs no type
+    expect([theirs.status, theirs.content, ...headers]).toEqual([304, "", "no-cache", expect.stringContaining("connect-src localhost/reader/v1/"), "nosniff"]);
+  });
+
+  it("everything else is the same 404 as that of shared/reader-files.ts, and never reaches Next.js", async () => {
+    for (const url of REFUSED) {
+      const { theirs, ours } = await both(url);
+      expect(theirs, url).toEqual(ours);
+      expect([theirs.status, theirs.headers[1]], url).toEqual([404, "no-store"]);
+    }
+    for (const method of ["POST", "PUT", "DELETE", "OPTIONS"]) {
+      const { theirs, ours } = await both("/reader/v1/worker.js", { method });
+      expect(theirs, method).toEqual(ours);
+    }
+    const { theirs, ours } = await both("/reader/v1/worker.js?x=/..%2f.br", { method: "HEAD" });
+    expect(theirs).toEqual(ours);
+    expect(theirs.status).toBe(200);
+  });
+
+  it("a browser, which speaks HTTP/2, gets the same", async () => {
+    expect(await app.headersByHttp2("/reader/v1/worker.js")).toMatchObject({ ":status": 200, "cache-control": "no-cache",
+      "content-security-policy": "default-src 'none'; script-src localhost/reader/v1/ 'wasm-unsafe-eval'; connect-src localhost/reader/v1/" });
+    for (const url of ["/reader/v1/nothing.js", "/reader/v1/w%6frker.js", "/%72eader/v1/..%2f..%2fsession/renew"]) {
+      expect(await app.headersByHttp2(url), url).toMatchObject({ ":status": 404, "cache-control": "no-store" });
+    }
+  });
+
+  it("what is not the reader's still reaches Next.js", async () => {
+    // Caddy itself refuses an address that is no text, with 400.
+    for (const url of NOT_THE_READERS.filter((url) => url !== "/%E0%A4%A")) expect((await app.send(`https://localhost${url}`)).headers.get("referrer-policy"), url).toBe("same-origin");
+  });
+
+  it("the server's own user, whose number never changes, writes to the volume, and the proxy can only read it", async () => {
+    const [server, proxy] = [await app.container("server"), await app.container("proxy")];
+    expect((await docker("exec", server, "sh", "-c", "id -u; stat -c %u /var/lib/leafpeek-reader /var/lib/leafpeek-reader/.started")).trim().split("\n")).toEqual(["10001", "10001", "10001"]);
+    await expect(docker("exec", proxy, "touch", "/srv/reader/v1/worker.js")).rejects.toThrow(/Read-only file system/);
+    expect(JSON.parse(await docker("exec", proxy, "cat", "/srv/reader/.started"))).toEqual(["v1", "v2"]);
   });
 });
 

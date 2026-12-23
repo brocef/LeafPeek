@@ -1,5 +1,5 @@
 // What stands before both programs in the browser tests, as Caddy does for players: https at the server's own address, `/ws` to the
-// session program and the rest to Next.js. It also plays the made-up Discord's page, and the page of another host.
+// session program, the reader's files under /reader/, and the rest to Next.js. It also plays the made-up Discord's page, and the page of another host.
 import { execFileSync } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import { once } from "node:events";
@@ -10,6 +10,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Duplex } from "node:stream";
+import { readerAnswer } from "../../shared/reader-files.ts";
 import type { MadeUpDiscord } from "../discord.ts";
 
 /** A host beside the server's own, whose pages belong to somebody else. A browser counts both as one site, but not as one origin. */
@@ -39,6 +40,10 @@ export class Front {
   readonly ports: Ports;
   /** What the neighbour's page holds, and the cookies it sets. */
   neighbour: { html: string; cookies: string[] } = { html: "", cookies: [] };
+  /** The folder with the reader's versions. Without one there is no file. */
+  reader: string | undefined;
+  /** Makes another policy of the reader's own, as when a change of it comes with an update. */
+  tighter = (policy: string): string => policy;
   /** Every request at the server's own address, in order, also those that nobody answered. A test may empty it. */
   readonly asked: Asked[] = [];
   /** Names the certificate's key, for the browser that is to trust it. */
@@ -82,6 +87,12 @@ export class Front {
       to.writeHead(200, { "content-type": "text/html", "set-cookie": this.neighbour.cookies }).end(`<!doctype html><h1>Neighbour</h1>${this.neighbour.html}`);
     } else {
       this.#note(from);
+      const reader = readerAnswer(this.reader, from);
+      if (reader) {
+        const policy = reader.headers["content-security-policy"];
+        if (policy) reader.headers["content-security-policy"] = this.tighter(policy);
+        return void to.writeHead(reader.status, reader.headers).end(reader.file && readFileSync(reader.file));
+      }
       from.pipe(request({ host: "127.0.0.1", port: this.ports.next, path: url, method, headers }, (answer) => {
         to.writeHead(answer.statusCode!, answer.headers);
         answer.pipe(to);

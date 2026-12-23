@@ -29,11 +29,15 @@ and no `npm run dev` of your own may run in this folder meanwhile.
 
 **`npm run dev` loads open pages anew** when it is started again. Only Next.js's development tools do that; on a real site an open page stays as it is.
 
+**The reader's files** stand in `reader/` with `npm run dev`; [its page](../reader/README.md) says what belongs there. The route that gives them out is `app/reader/[...path]/route.reader.ts`. The ending
+of its name keeps it out of every build. Change its rules in `shared/reader-files.ts` and in the `Caddyfile` together, and run `npm run test:container`, which compares them.
+
 **The messages between the session program and a page** stand word for word in `test/plain/messages.test.ts`, since pages of the version before are still open during an update. Add
 lines there, and change none; see [design.md](design.md), "New versions".
 
 **On Windows** the tests of what a program does when it is asked to stop are skipped, and say so: Windows has no SIGTERM, and `kill` ends a program there before it can do anything.
 The app itself runs in Linux containers there too.
+Nor does a program read the reader's files there while `test/plain/keep-reader.test.ts` ends starts midway: Windows may refuse to replace a file that is open.
 
 **A program that a test starts ends with the test**, also when the test's process is killed. Start one that starts others with `runTied` (`test/program.ts`): it and they hold a
 connection to the test, and end when that closes. None of them may wait for the standard input to end instead. They share it, and on Windows one that reads it holds up the others.
@@ -74,7 +78,7 @@ large database, raise the server's `start_period` in `compose.app.yaml` in the s
 
 Versions are written exactly for all packages that the app runs on. A new package, or a newer version, is reviewed by a person before it is merged.
 
-**The images** are named by version in `Dockerfile` (`node`, twice, and `caddy`) and `compose.app.yaml` (`postgres`). `test/keep-postgres.ts` names the same `postgres`.
+**The images** are named by version in `Dockerfile` (`node`, three times, and `caddy`) and `compose.app.yaml` (`postgres`). `test/keep-postgres.ts` names the same `postgres`.
 
 **When Dependabot opens a pull request**
 

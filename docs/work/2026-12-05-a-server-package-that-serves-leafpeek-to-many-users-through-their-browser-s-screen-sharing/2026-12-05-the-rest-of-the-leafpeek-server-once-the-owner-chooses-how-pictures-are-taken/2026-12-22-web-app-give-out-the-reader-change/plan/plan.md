@@ -44,7 +44,7 @@ For the spec beside it. Paths are in `official-web-app/` unless they begin with 
 ## Step 4: the reader's files in development and tests
 
 - **New:** `shared/reader-files.ts` (path and host to an answer; the reader's version and its policy now count in `versionOf`, which gets the reader's folder), `app/reader/[...path]/route.reader.ts`, `reader/README.md` (what belongs there, and who puts it there).
-- **Change:** `next.config.mjs` (the ending `reader.ts` for the development server alone; `reader/` left out of the pages' headers), `scripts/dev.ts` (gives the folder `reader` beside the settings files
+- **Change:** `next.config.mjs` (for the development server alone: the ending `reader.ts`, and `reader/` left out of the pages' headers. In a build it is an unknown page, which has them), `scripts/dev.ts` (gives the folder `reader` beside the settings files
   as `LEAFPEEK_READER`), `.env.example`, `.gitignore` (`/reader/*`, `!/reader/README.md`), `test/browser/front.ts` (answers with the same function),
   `test/plain/imports.test.ts:8` (leaves out the top folder `reader/` by its path, so that `app/reader/` is still read).
 - **Tests,** seen failing: `test/plain/reader-files.test.ts` (headers, `no-cache` for `worker.js`, types, each kind of 404, the odd addresses of the trial), `test/browser/reader.test.ts` (criterion 10, also with a
@@ -53,7 +53,7 @@ For the spec beside it. Paths are in `official-web-app/` unless they begin with 
 
 ## Step 5: the volume
 
-- **New:** `container/reader.ts`: `lockVolume(to, limit)` with `node:sqlite`, `bring(from, to)` before the migration, and `started(from, to)` after it. All call a function `step` after each change, which does nothing outside tests.
+- **New:** `container/reader.ts`: `lockVolume(to, limit)` with `node:sqlite`, `bring(from, to)` before the migration, and `started(from, to)` after it. `withReader` puts them around the migration, so that the tests run the same order as the start. All call a function `step` after each change, which does nothing outside tests.
 - **Change:** `container/start.ts`: with a third argument, the volume's folder, it does the four steps of the spec's section 6 under one lock. Without one it copies nothing and takes no lock, as in tests.
 - **Tests,** seen failing: `test/plain/keep-reader.test.ts` (versions in a row, going back, a failed update, no version, `.started` unreadable; ended by force at each step while a program reads: a new version, a published one with a damaged,
   a missing and a strange file, going back) and `test/database/keep-reader.test.ts` (held at each step, its Postgres connections ended: another start gives up after a short limit, or goes on when the first has ended).
@@ -65,7 +65,7 @@ For the spec beside it. Paths are in `official-web-app/` unless they begin with 
   who owns the empty folder `/var/lib/leafpeek-reader`; the third argument in `CMD`), `compose.app.yaml` (volume `reader`: writable for `server`, `read_only` for `proxy` at `/srv/reader`), `Caddyfile` (the 404
   for odd addresses first; `handle /reader/*` with rules for `worker.js`, for other files that are there, and 404 with `no-store` for all else).
 - **Tests,** seen failing: `test/container/compose.test.ts` (criterion 9 against `shared/reader-files.ts`; the proxy cannot write; the user's number), `test/container/update.test.ts` (each made-up version
-  fills the stage `reader` by `additional_contexts` in its `compose.app.yaml`, which was tried; criterion 11; a failed update removes nothing; a second container waits for the lock), new `test/container/full-disk.test.ts` (a small `tmpfs`).
+  fills the stage `reader` by `additional_contexts` in its `compose.app.yaml`, for both services that are built from it: with one alone, Docker mixed up the two builds; criterion 11; a failed update removes nothing; a second container waits for the lock), new `test/container/full-disk.test.ts` (a small `tmpfs`).
 - **Done when** `npm run test:container` passes, and with it criteria 9, 11, 12 and 14.
 
 ## Step 7: documents and records (Documentation Sync)

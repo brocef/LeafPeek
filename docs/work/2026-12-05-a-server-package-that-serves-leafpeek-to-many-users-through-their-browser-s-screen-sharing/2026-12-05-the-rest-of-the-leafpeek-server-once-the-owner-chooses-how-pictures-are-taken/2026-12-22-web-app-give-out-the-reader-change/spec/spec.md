@@ -111,7 +111,7 @@ A change of page asks nobody. The page learns all of it through its connection (
 - **Odd addresses get the 404 first,** by the address as it was sent: Caddy reads `%2f` as `/`, and the browser's policy does not. On the whole site that is a path with `%2f` or `%5c`; under `/reader/`, all
   that is not `/reader/<version>/<file>` in the characters above, or ends in `.br`. Tried with 26 addresses. A rule for `/reader/` alone let `/%72eader/A/..%2f..%2fsession/renew` through to Next.js.
 - **The 404 needs rules of its own.** Tried: with Caddy's `header` written in the obvious way, a 404 also says "keep for a year", and so does `worker.js`: each rule must exclude the others.
-- **In development a route does it,** `app/reader/[...path]/route.reader.ts`, with the plain files. That ending is a route only for `next dev` (`next.config.mjs`, which also leaves `/reader/` out of the
+- **In development a route does it,** `app/reader/[...path]/route.reader.ts`, with the plain files. That ending is a route only for `next dev` (`next.config.mjs`, which there also leaves `/reader/` out of the
   pages' headers), so no build holds it. The work is in `shared/reader-files.ts`, which the browser tests' stand-in for the proxy uses too.
 - **The test that compares both** asks for each made-up file and for each kind of 404, odd addresses included: status, type, `Cache-Control`, policy, `nosniff` and the unpacked content are equal. Not
   compared: `Content-Encoding`, `Content-Length`, `Vary`, `ETag` and `Last-Modified`. **For child 4:** progress cannot be measured by `Content-Length`; the list of files must hold their sizes.
@@ -123,10 +123,10 @@ A change of page asks nobody. The page learns all of it through its connection (
 - **"Newest" means started last,** not the highest number, since an operator can go back. The file `.started` in the volume names both; a folder's time would change with each repair.
 - **Each start of the server,** before a page is given out:
   1. takes the volume's lock, waiting for it at most a minute, and holds it until step 4 is done;
-  2. compares its own version with the image's, byte by byte. Each file that is missing or differs it copies to `.new`, compares that, and renames it into its place. A file that does not belong there it removes;
+  2. compares its own version with the image's, byte by byte. Each file that is missing or differs it copies to `.new`, writes that through to the disk, compares it, and renames it into its place. A file that does not belong there it removes;
   3. changes the database;
   4. puts its version first in `.started`, by way of `.new` too, and only now removes the versions not named there. While only one is named, it removes none.
-- **The lock is SQLite's exclusive one on the empty file `.lock`.** SQLite is part of Node (`node:sqlite`), so no package is added. The system frees the lock when the process ends in any way, and a lost connection
+- **The lock is SQLite's exclusive one on the empty file `.lock`.** SQLite is part of Node (`node:sqlite`), so no package is added. The process must keep the opened file: Node closes it, and so frees the lock, once nothing refers to it. The system frees the lock when the process ends in any way, and a lost connection
   does not, so the reader needs none in Postgres; the migration keeps its own, as today. The volume must be on the computer's own disk, as Compose makes it.
 - **Renaming replaces a file in one step,** so whoever reads gets the old or the new one, never none. A version can be there in part, but none of its pages is given out before it is whole.
 
@@ -135,8 +135,8 @@ A change of page asks nobody. The page learns all of it through its connection (
 | **Two versions start at once, and Postgres's connections are lost** | The first was held at each step, and its connections ended: the other waited until the first had ended. Then both were there whole; a first one cut off in its migration was so after its next start. Without the lock, the same trial failed. |
 | **A start is cut off,** at any step | The next start, of the same version or another, puts right what is left. No file of the version before was ever missing. Between two containers too, one ended by `docker kill`. |
 | **An update fails at its migration** | No version is removed, and the failed one never counts as started; the next good start removes it. |
-| **The disk is full** | The start ends with "There is no room on the disk for the reader's files" and what to do. The version before is untouched, and the database not changed yet. (Files are copied with `copyFileSync`: `cpSync` reported `EIO`, not `ENOSPC`.) Without this end, only the log would say why nobody can start the reader. There must be room for three versions, and for one more after each failed update. |
-| **A file is damaged or missing,** as after a power cut | The next start replaces that file alone. Ten times under Caddy: each of 587 answers was the damaged file or the whole one, and none a 404. |
+| **The disk is full** | The start ends with "There is no room on the disk for the reader's files" and what to do. The versions that started are untouched, and the database not changed yet. The version that this start brought is removed, and when `.started` names two, every other one that it does not name; else the disk would stay full, also for Postgres. (Files are not copied with `cpSync`, which reported `EIO`, not `ENOSPC`.) Without this end, only the log would say why nobody can start the reader. There must be room for three versions, and for one more while an update that failed at its migration is there. |
+| **A file is damaged or missing,** as after a power cut | A copy is on the disk before it is renamed, so a power cut during a start damages none. Should a file be damaged all the same, the next start replaces that file alone. Ten times under Caddy: each of 587 answers was the damaged file or the whole one, and none a 404. |
 
 ## Acceptance criteria
 

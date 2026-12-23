@@ -14,3 +14,6 @@
 official-web-app/settings
 **/test
 official-web-app/docs
+
+# The reader's files of `npm run dev`. The image has those of its own stage.
+official-web-app/reader

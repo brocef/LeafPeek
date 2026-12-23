@@ -6,12 +6,14 @@ import { expect, it } from "vitest";
 
 const APP = fileURLToPath(new URL("../../", import.meta.url));
 const LEFT_OUT = new Set(["node_modules", ".next", "test"]);
+/** The reader's own files, in development: made elsewhere. The folder app/reader is ours. */
+const READER = join(APP, "reader");
 const SOURCE = /\.(ts|tsx|mts|js|mjs)$/;
 
 function sources(folder = APP): string[] {
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
     const path = join(folder, entry.name);
-    if (entry.isDirectory()) return LEFT_OUT.has(entry.name) ? [] : sources(path);
+    if (entry.isDirectory()) return LEFT_OUT.has(entry.name) || path === READER ? [] : sources(path);
     return SOURCE.test(entry.name) ? [relative(APP, path).split(sep).join("/")] : [];
   });
 }
@@ -26,6 +28,8 @@ const importers = (name: string) => sources().filter((path) => imports(readFileS
 it("reads the app's sources", () => {
   expect(sources()).toContain("app/layout.tsx");
   expect(sources()).toContain("next.config.mjs");
+  expect(sources()).toContain("app/reader/[...path]/route.reader.ts");
+  expect(sources().filter((path) => path.startsWith("reader/"))).toEqual([]);
 });
 
 it("knows an import in each of its forms", () => {
