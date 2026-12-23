@@ -113,6 +113,12 @@ def test_blue_moon_s_two_items_never_share_a_group():
     assert groups.group_of("Blue Moon", nothing) is None
 
 
+def test_the_gender_that_was_read_must_be_the_piece_s():
+    """Blue Moon the top is for women, and the earring for all: numbers of the one with the gender of the other are of no piece."""
+    earring = replace(check("Blue Moon", kind=103), type=None)
+    assert groups.group_of("Blue Moon", earring).kind == 103 and groups.group_of("Blue Moon", replace(earring, gender="F")) is None
+
+
 # The groups' names (criterion 6)
 
 @pytest.mark.parametrize("name, left, added, full, short", [
@@ -130,6 +136,9 @@ def test_blue_moon_s_two_items_never_share_a_group():
     ("Cromi", 6, {"Magic_Attack": 2, "Weapon_Attack": 1}, "85 magic, 6 left", "85 magic, 6 left"),
     ("Black Green-Lined Shoes", 4, {"Speed": 1, "Jump": 1}, "DEX 4, speed 1, jump 1, 4 left", "speed 1, jump 1, 4 left"),
     ("Old Gladius", 7, {}, "10 attack, 7 left", "10 attack, 7 left"),  # nobody knows how many a clean one has
+    ("Red Headband", None, {"Weapon_Def_": 1}, "clean, average", "clean, average"),  # a standard one has no primary stat: "0 left" alone would read as stock
+    ("Red Headband", 0, {}, "average, 0 left", "average, 0 left"),
+    ("Red Headband", 0, {"STR": 1}, "STR 1, 0 left", "STR 1, 0 left"),
 ])
 def test_a_group_is_named_by_its_primary_totals_and_what_is_left(name, left, added, full, short):
     one = group(name, left, **added)
@@ -701,23 +710,27 @@ def test_a_check_of_what_sold_here_is_not_given_to_the_piece_that_stands_there_n
 
 # The mouse, the text's size and the settings (criteria 6 and 10)
 
-def by_height(reads, price, own):
-    """What the second of three rows of one item says while the mouse is on it, by how far down that row it is: (from, to, the texts)."""
+def by_height(reads, price, own, unread=False):
+    """What the second of three rows of one item says while the mouse is on it, by how far down that row it is: (from, to, the texts). `unread`: a word of the
+    description did not read, so that `descriptions` gives its place with another width."""
     found = []
     for down in range(36):
         game, seller = Play(market(), now=NOW * DAY), ME if own else "Seller D"
         rows = [kit(1), kit(price), kit(2)]
-        drawn = game.hover(rows, over(1, into=down, **reads), pictures=3, seller=seller)
+        one = over(1, into=down, **reads)
+        whole = ({"name": HAT, "equipment": None, "improved": 0, "gender": None, "at_edge": False, "place": [*one["place"][:2], 150, 14]},) if unread else None
+        drawn = game.hover(rows, one, pictures=3, seller=seller, whole=whole)
         found.append((down, words(drawn, 3)[1]))
     return [(some[0][0], some[-1][0], said) for said, some in ((said, list(some)) for said, some in groupby(found, key=lambda one: one[1]))]
 
 
 @pytest.mark.parametrize("own", [False, True])
 @pytest.mark.parametrize("maker", [False, True])
-def test_the_hovered_row_says_at_once_what_the_hover_was_good_for(own, maker):
+@pytest.mark.parametrize("unread", [False, True])
+def test_the_hovered_row_says_at_once_what_the_hover_was_good_for(own, maker, unread):
     """Also between alike rows, where only the hand's point says whether the box begins with its maker's line."""
-    assert by_height({"DEX": 2, "maker": maker}, 880_000, own) == [(0, 2, ["-12%"]), (3, 8, DEX_7[:2]), (9, 35, DEX_7)]
-    assert by_height({"DEX": 1, "maker": maker}, 350_000, own) == [(0, 2, []), (3, 8, DEX_6[:2]), (9, 35, DEX_6)]
+    assert by_height({"DEX": 2, "maker": maker}, 880_000, own, unread) == [(0, 2, ["-12%"]), (3, 8, DEX_7[:2]), (9, 35, DEX_7)]
+    assert by_height({"DEX": 1, "maker": maker}, 350_000, own, unread) == [(0, 2, []), (3, 8, DEX_6[:2]), (9, 35, DEX_6)]
 
 
 def test_both_lines_stay_while_the_cost_to_make_is_beside_the_description():
@@ -755,15 +768,17 @@ def test_nothing_passes_the_area_s_edges_and_the_prices_stay_up_to_a_text_size_o
 
 
 @pytest.mark.parametrize("text_size, expected", [
-    (0.8, [["-12%", "880K, market listed 1.00M, 12d ago"], ["DEX 6, acc 5, 7 left", "350K, 2 shops list 320K-410K"], ["71 attack, 0 left", "230K, 1 shop sold 241K"]]),
-    (1.1, [["-12%", "880K, market listed 1.00M"], ["DEX 6, 7 left", "2 shops list 320K-410K"], ["71 attack, 0 left", "1 shop sold 241K"]]),
-    (1.3, [["-12%", "market listed 1.00M"], ["350K, 2 shops list 320K-410K"], ["230K, 1 shop sold 241K"]]),
-    (1.9, [["-12%", "listed 1.00M"], [], ["1 shop sold 241K"]])])
+    (0.8, [["-12%", "880K, market listed 1.00M, 12d ago"], ["DEX 6, acc 5, 7 left", "350K, 2 shops list 320K-410K"], ["71 attack, 0 left", "230K, 1 shop sold 241K"],
+           ["clean, average", "60,000, market ?"]]),
+    (1.1, [["-12%", "880K, market listed 1.00M"], ["DEX 6, 7 left", "2 shops list 320K-410K"], ["71 attack, 0 left", "1 shop sold 241K"], ["clean, average", "60,000, market ?"]]),
+    (1.3, [["-12%", "market listed 1.00M"], ["350K, 2 shops list 320K-410K"], ["230K, 1 shop sold 241K"], ["clean, average"]]),
+    (1.9, [["-12%", "listed 1.00M"], ["DEX 6, acc 5, 7 left"], ["1 shop sold 241K"], ["clean, average"]])])
 def test_what_gives_way_first_where_the_text_is_large(text_size, expected):
+    """The group's name goes before its few prices, and stands alone where they have no room, or where there is only what the row shows itself."""
     game, rows = shop_with(*EVERY)
     second = [DEX_7[2]] if text_size < 1.2 else [DEX_7[2][:-8]] if text_size < 1.32 else []
-    found = words(game.look(rows, text_size=text_size), 3)
-    assert found == [expected[0] + second, expected[1] + second, expected[2]]
+    found = words(game.look(rows, text_size=text_size), 4)
+    assert found == [expected[0] + second, expected[1] + second, *expected[2:]]
 
 
 def test_each_setting_takes_only_its_own_words_away():
@@ -805,6 +820,17 @@ def test_the_two_blue_moons_never_share_a_value():
     assert first[1:] == ["880, market ?"] and second == ["-12%", "881, market listed 1,000"]
 
 
+def test_an_uneven_blue_moon_has_the_price_of_the_clean_average_one_of_its_own_kind():
+    store = Store(":memory:")
+    for n in range(3):
+        visit(store, f"Shop {n}", NOW - 0.5, asks(1_000, "Blue Moon", kind=104))
+    game, rows = Play(store, now=NOW * DAY), [kit(880, "Blue Moon"), kit(881, "Blue Moon")]
+    for k, (kind, added) in enumerate(((103, {"INT": 1}), (104, {"LUK": 1}))):
+        one = check("Blue Moon", kind=kind, **added)
+        game.hover(rows, pointed(k, 10, name="Blue Moon", stats=one.stats, slots=one.slots))
+    assert words(game.look(rows), 2) == [["INT 1, 5 left", "880, market ?"], ["LUK 4, 7 left", "881, market ?", "clean, average: listed 1,000"]]
+
+
 def test_the_records_of_an_item_are_read_once_for_all_its_groups_and_not_again_until_a_write(monkeypatch):
     game, rows = shop_with(*EVERY[:2], (kit(12_000), {}))
     asked, real = [], prices.pieces
@@ -813,6 +839,27 @@ def test_the_records_of_an_item_are_read_once_for_all_its_groups_and_not_again_u
     for _ in range(20):
         game.look(rows, seconds=0.1)
     assert asked == [HAT]
+
+
+def test_a_write_of_the_open_shop_reads_no_item_again_and_one_of_another_shop_does(monkeypatch):
+    """A shop is written every 10 seconds while it is open, and its own prices are in no value beside its rows."""
+    game, rows = shop_with(*EVERY[:2], (kit(12_000), {}))
+    asked, real = [], prices.pieces
+    monkeypatch.setattr(prices, "pieces", lambda store, name, *given: asked.append(name) or real(store, name, *given))
+    before, changes = words(game.look(rows), 3), game.store.changes
+    asked.clear()
+    assert [words(game.look(rows), 3) for _ in range(100)] == [before] * 100 and game.store.changes >= changes + 2 and asked == []
+    visit(game.store, "Dear 3", NOW - 1.1, asks(1_300_000, HAT, DEX=2))
+    assert words(game.look(rows), 1) == [["-16%", "880K, market listed 1.05M, 1d ago", DEX_7[2]]] and asked == [HAT]
+    game.now += main.KEPT  # what was read is never used for longer than a minute
+    game.look(rows)
+    assert asked == [HAT] * 2
+
+
+def test_the_prices_kept_for_one_shop_s_rows_are_not_another_s():
+    """With no write in between: each shop's own price is left out beside its own rows only."""
+    game, which = Play(market(), now=NOW * DAY), group(HAT, DEX=1)
+    assert [game.analyzer.group(which, seller).few.listed.prices for seller in ("Few 1", "Few 2", None, "Few 1")] == [(410_000,), (320_000,), (320_000, 410_000), (410_000,)]
 
 
 def test_other_items_tell_no_age():

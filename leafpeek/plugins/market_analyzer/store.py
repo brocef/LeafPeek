@@ -156,6 +156,7 @@ class Store:
             self._db.close()  # Store.opened then uses memory, and nothing else would close it
             raise
         self.changes = 0  # counts writes, so that what is built from the store can tell when to build it again
+        self._written: Counter = Counter()  # and how many of them were of each seller
         self._listing, self._read_only, self._marked, self._checked = LISTING, False, True, True
 
     @classmethod
@@ -180,7 +181,7 @@ class Store:
             raise NotRollbackMode(f"{path.name} is in a mode this command does not read")
         store = cls.__new__(cls)
         store._db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, check_same_thread=False)
-        store.changes, store._read_only = 0, True
+        store.changes, store._written, store._read_only = 0, Counter(), True
         try:
             tables = {name for (name,) in store._db.execute("select name from sqlite_master where type = 'table'")}
             for table, columns in REQUIRED.items():
@@ -288,6 +289,11 @@ class Store:
                                  [(visit.number, slot, int(certain), *((r.name, r.id, r.price, r.per_bundle, r.count, int(r.sold)) if r else (None,) * 6), seen, c and c.read)
                                   for slot, certain, r, seen, c in visit.checks.slots()])
         self.changes += 1
+        self._written[visit.seller] += 1
+
+    def changes_of_others(self, seller: str | None) -> int:
+        """The writes of all sellers but this one: what is built without a seller's own rows stays as it is while only that one's shop is written."""
+        return self.changes - self._written[seller]
 
     def previous(self, visit: Visit) -> Counter | None:
         """The rows of the same shop's newest finished visit before this one, or None when there is none."""

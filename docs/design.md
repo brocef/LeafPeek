@@ -2328,6 +2328,8 @@ is kept with the shop's visit and shown on the web page. It says in which price 
 - **How long a check holds** (`checks.py`): for the visit, also when the shop is opened again within a minute, and into the next part of the own shop's visit. It
   belongs to a **slot** of the shop, a page and a row on it, while that shows the same item, price and bundle; when the piece sells there, the check goes with it. Two
   rows alike in all three are two pieces and each needs its own hover (the owner, 2026-12-22).
+  - **A sale that one picture alone showed is taken back** when the next picture that reads the slot has the same row for sale again: that picture was misread (2026-12-23). Before, its check was sold for good. The
+    sale counts from its first picture all the same, since the shop can close or the row be cleared right after. It stays when another page was looked at since, or the page has another number of rows: the piece can have gone then.
   - **Pages** come from `ShopSlots` (8, "The true place of a row in a player's shop"), which the Debugger numbers the rows by.
   - **A page turned while the bar is hidden** cannot be seen where two pages look alike. When the bar next shows another page, what was taken in since it was last read
     is undone, and the checks made since are kept without a slot.
@@ -2409,10 +2411,12 @@ needs a hover counts only among pieces of the same **price group**: the item, th
 - **30 days** (`prices.EQUIPMENT_DAYS`), or the player's `lookback_days` where that is more (its setting ends at 30 today): in 7 no group of the first records was seen in 3 shops. So each value says how old its newest price is, from one day on.
 - **Fewer than 3 shops make no value and no percent,** but this is the usual case. So the row shows what there is, with its number: `2 shops list 320K-410K`, `1 shop sold 241K`.
 - **The group's name** stands where the mark stood until the group has a value, so the player sees that the hover worked: the primary totals and what is left, `71 attack, 0 left`. Only the piece with every
-  standard primary stat and all enhancements left is `clean, average`. Where room is short only the totals that are not standard stay (`DEX 6, 7 left`), never less, or two groups would look alike.
+  standard primary stat and all enhancements left is `clean, average`. Where room is short only the totals that are not standard stay (`DEX 6, 7 left`), never less, or two groups would look alike. A piece whose standard one
+  has no primary stat is `average, 0 left`, since `0 left` alone would read as the shop's stock.
 - **A second line** beside any other piece says what a clean, average one goes for: `clean, average: listed 15,000, 3d ago`. A row not checked does not get it, since beside unknown stats it would invite the wrong comparison. In
   the player's own shop both values of the piece's own group come before it. The percent never stands alone above it, since it would seem to compare with that price.
-- **What gives way** where room is short: the age, the row's own price, the longer name, the name; last the group's prices and the percent. The second line is there only where two lines fit.
+- **What gives way** where room is short: the age, the row's own price, the longer name, the name; last the group's prices and the percent. A name that is shorter than the
+  group's prices stands alone where they do not fit. The second line is there only where two lines fit.
 - **One check for each row,** found once for each drawing (`Checks.held`), gives name, prices and percent, so that they are never of two groups. A check whose sold piece is gone from its slot is nobody's.
 - **Cosmetic pieces,** which take no scrolls and have no record in the equipment table, need no hover and are priced by their name as any other item, with the own last price. A name that needs a hover goes by its group also where another
   item shares it (Hero's Gladius). Blue Moon, a top and an earring, has its group by what the check read.
@@ -2428,8 +2432,9 @@ needs a hover counts only among pieces of the same **price group**: the item, th
   - **Read once:** an item's records are read once for the list and all its pieces (`prices.checked`), until the next write or for a minute, so a click reads none of them. With 1,100 recorded visits a click takes 9 ms and the page after a
     write 46 ms (12 before this); in a made-up year of 36,500 visits 0.41 and 1.08 seconds (0.44 before), since `Store.sold` reads all visits of a shop for each piece of equipment in the list.
 - **The clean price** of the verdict and of `leafpeek price` is not from a group.
-- **Known limits:** few values at first, and fewest for shields. A piece in a shop that nobody opens again counts as listed for 30 days. While a shop is open its six items are read again after each write,
-  every 10 seconds: 24 ms with 1,100 recorded visits, but half a second in a made-up year of 36,500, since `Store.sold` reads all visits of a shop.
+- **Known limits:** few values at first, and fewest for shields. A piece in a shop that nobody opens again counts as listed for 30 days. The six items of a page are read when a shop
+  is opened, and again once a minute or when another shop was written: about 25 ms with 1,100 recorded visits, but half a second in a made-up year of 36,500, mostly since `Store.sold` reads all visits of
+  the item's sellers. The writes of the open shop itself, every 10 seconds, ask for no new reading, since its own prices are left out beside its rows.
 
 Work item `2026-12-19-market-analyzer-record-the-price-of-a-piece-of-equipment-only-after-its-stats-and-upgrade-slots-were-read`.
 

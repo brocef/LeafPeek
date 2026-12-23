@@ -23,7 +23,8 @@ Six checked rows of equipment, middle of 400 drawings in which nothing changed:
 | 1,100 visits | 0.25 ms | 0.34 ms | 24 ms |
 | made-up year, 36,500 visits | 8.76 ms | 8.74 ms | 510 ms |
 
-The last column comes every 10 seconds while a shop is open, before it cost nothing more. Nearly all of it is `Store.sold`, which reads all visits of the item's sellers.
+The last column came every 10 seconds while a shop was open; the fixes below end that. Of the half second for six names `Store.sold` takes about 424 ms, since it reads all visits of the item's sellers,
+`checked_listings` about 74 and the sorting by group about 8. The review measured 443 and 154, through a wrapper that counts the queries.
 
 ## What the plan or the spec had wrong
 - **The wrong check was plainer than round 3 found:** two alike pieces of which one sells, is cleared, and another is put up at its price.
@@ -41,3 +42,39 @@ The last column comes every 10 seconds while a shop is open, before it cost noth
 
 ## Not checked
 - Windows, the game itself, and real records with enough checks for a value.
+
+## After the code review
+Nothing blocked. Six points, each with a test that failed first or, for a rule that no test guarded, that fails when the rule is broken.
+
+- **Time.** A group's prices are kept for one seller's shop and until another seller's shop is written, no longer until any write: the open shop's own prices are left out anyway. The full read stays when a shop is opened,
+  once a minute, and after another shop's write.
+- **`average, 0 left`** names a piece whose standard one has no primary stat (154 names, Red Headband). `0 left` alone read as stock.
+- **The name alone** stands where the few prices have no room. Before, the row went blank.
+- **The pointer's hand** is found by x and y: where a word of the description did not read, `descriptions` gives another width. The hovered row then hid its labels, or drew them under the description.
+- **Tests** for the slot's own check before a loose one, the seller whose prices are kept, the kind of an uneven Blue Moon, the name beside `market ?`, a sold check that ended, and the gender.
+- **A row misread as sold in one picture** marked its check as sold for good. Now the sale is taken back when the next picture that reads the slot has the row for sale (`Checks._take_back`). **Decided:** the sale still counts from its
+  first picture, and is not held back until the second. So the own shop's part that is cut at a sale, `sold_here`, `slots` and a sale seen just before the shop closes work as before.
+
+| Drawing after a write of the open shop, middle of 17 | Before | After |
+|---|---|---|
+| 1,100 visits | 26 ms | 1 ms |
+| made-up year | 586 ms | 16 ms |
+
+The words of 680 drawings with each of the two databases are the same as before, with a sale, two shops and the minute among them.
+
+**Made-up markets** (the review's scripts, the same 1,000 worlds before and after): every count is the same, and no value is in a wrong group. With misread pictures added, one in 3 of 10 pages (80 worlds of other players' shops):
+
+| | Before | After | Without misreading |
+|---|---|---|---|
+| checked pieces counted as sold that were not | 2,368 | 0 | 0 |
+| pieces counted twice | 810 | 3 | 3 |
+| hovered pieces that ask again | 1,140 | 219 | 219 |
+
+With every sale seen in one picture only, before the page turns or the shop closes, all counts are the same before and after.
+
+**Still open:**
+- In another player's shop one misread picture still records a sold row in the listings (`Visit.add` takes each picture). It is in no price group, but it is a sale on the page, and it counts in the sold value of items that need no hover.
+- In the player's own shop a row misread as sold in the very last picture before the shop closes leaves its check as sold.
+- Two misread pictures in a row still make a sale, as everywhere in the plugin.
+
+**Full run** of `tools/test.py` with all fixes, on the Mac only: 12,133 passed and 156 skipped, then 141 timing tests passed and 2 skipped; exit code 0.
