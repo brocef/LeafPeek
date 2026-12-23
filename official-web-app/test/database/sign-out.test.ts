@@ -124,7 +124,7 @@ describe("signing out", () => {
   });
 });
 
-describe.each(["/sign-out", "/sign-out/everywhere", "/session/renew"])("%s", (path) => {
+describe.each(["/sign-out", "/sign-out/everywhere", "/session/renew", "/news"])("%s", (path) => {
   it.each(["https://evil.example", "https://sub.play.example", "null", null])("is refused from %s and changes nothing", async (origin) => {
     await database.ask("update sign_in_sessions set expires_at = now() + interval '1 day' where token = $1", [tokenOf(visitor)]);
     const before = await rowOf(visitor);
@@ -171,25 +171,25 @@ describe("the mark of an account", () => {
     const [mark, again] = [markOn(await visitor.go("/")), markOn(await (await signedIn()).go("/"))];
     expect(mark).toMatch(/^[\w-]{22}$/);
     expect(again).toBe(mark);
-    expect(await post(visitor, "/session/renew")).toMatchObject({ status: 204, account: mark });
+    expect(await post(visitor, "/session/renew")).toMatchObject({ status: 204, news: { account: mark } });
     server.discord.player = newPlayer();
     const other = await signedIn();
     const others = markOn(await other.go("/"));
     expect(others).toMatch(/^[\w-]{22}$/);
     expect(others).not.toBe(mark);
-    expect((await post(other, "/session/renew")).account).toBe(others);
+    expect((await post(other, "/session/renew")).news?.account).toBe(others);
   });
 
   it("is named to nobody who is not signed in", async () => {
-    expect(await post(server.visitor(), "/session/renew")).toMatchObject({ status: 401, account: null });
-    expect(await visitor.go("/session/renew", { method: "POST", origin: "https://evil.example" })).toMatchObject({ status: 403, account: null });
+    expect(await post(server.visitor(), "/session/renew")).toMatchObject({ status: 401, news: { account: null } });
+    expect(await visitor.go("/session/renew", { method: "POST", origin: "https://evil.example" })).toMatchObject({ status: 403, news: undefined });
   });
 
   it("gives away nothing: no answer holds the id of the session or of the account", async () => {
     const { id, account_id } = await rowOf(visitor);
     const mark = markOn(await visitor.go("/"))!;
     const form = { origin: "https://play.example", "content-type": "application/x-www-form-urlencoded" };
-    for (const [path, body] of [["/"], ["/session/renew", ""], ["/sign-out", "account=x"], ["/sign-out/everywhere", ""], ["/sign-out", `account=${mark}`]] as const) {
+    for (const [path, body] of [["/"], ["/news", ""], ["/session/renew", ""], ["/sign-out", "account=x"], ["/sign-out/everywhere", ""], ["/sign-out", `account=${mark}`]] as const) {
       const answer = await fetch(server.address + path, { redirect: "manual", body, method: body === undefined ? "GET" : "POST",
         headers: { cookie: `${SESSION}=${visitor.cookies.get(SESSION)}`, ...(body !== undefined && form) } });
       const told = JSON.stringify([...answer.headers]) + await answer.text();
@@ -199,7 +199,7 @@ describe("the mark of an account", () => {
 });
 
 describe("a session", () => {
-  it("is renewed once a day, only by /session/renew, which sends the cookie again", async () => {
+  it("is renewed once a day, only by /session/renew, whose answer holds no cookie: a late one would replace that of a newer sign-in", async () => {
     const fresh = await rowOf(visitor);
     expect(await post(visitor, "/session/renew")).toMatchObject({ status: 204, cookies: [] }); // not due yet
     expect(await rowOf(visitor)).toEqual(fresh);
@@ -208,12 +208,11 @@ describe("a session", () => {
     const due = await rowOf(visitor);
     await visitor.go("/");
     await visitor.go("/sign-in");
+    await post(visitor, "/news");
     await post(visitor, "/sign-in/start");
     expect(await rowOf(visitor)).toEqual(due);
 
-    const renewed = await post(visitor, "/session/renew");
-    expect(renewed.status).toBe(204);
-    expect(renewed.cookies).toEqual([expect.stringMatching(/^__Host-leafpeek\.session_token=.*Max-Age=604800;/)]);
+    expect(await post(visitor, "/session/renew")).toMatchObject({ status: 204, cookies: [] });
     expect(days(Date.now(), (await rowOf(visitor)).expires_at)).toBeCloseTo(7, 2);
     expect((await visitor.go("/")).status).toBe(200);
   });
@@ -228,7 +227,7 @@ describe("a session", () => {
       const renewed = post(visitor, "/session/renew"); // still finds the session, and then waits for the deletion to end
       await expect.poll(() => waiting(database), { timeout: 3000 }).toBe(1);
       await other.query("commit");
-      expect((await renewed).status).toBe(401);
+      expect(await renewed).toMatchObject({ status: 401, cookies: [] });
     } finally {
       await other.end();
     }
@@ -241,9 +240,7 @@ describe("a session", () => {
     expect(days(created_at, expires_at)).toBe(90);
     await madeDaysAgo(visitor, 91, 1);
     expect((await visitor.go("/"))).toMatchObject(SIGNED_OUT);
-    const answer = await post(visitor, "/session/renew");
-    expect(answer.status).toBe(401);
-    expect(visitor.cookies.size).toBe(0);
+    expect(await post(visitor, "/session/renew")).toMatchObject({ status: 401, cookies: [] }); // the browser may have a newer cookie by now
   });
 
   it("there is none to renew without a cookie", async () => {

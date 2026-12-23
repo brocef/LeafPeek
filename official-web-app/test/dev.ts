@@ -1,4 +1,4 @@
-// `npm run dev`, as a developer runs it, on two free ports. Next.js allows one such program in a folder at a time.
+// `npm run dev`, as a developer runs it, on a free port. Next.js allows one such program in a folder at a time.
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
@@ -6,31 +6,31 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { runTied, type Program } from "./program.ts";
 
-export async function freePorts(): Promise<[string, string]> {
-  const servers = [createServer(), createServer()].map((server) => server.listen(0, "localhost"));
-  await Promise.all(servers.map((server) => once(server, "listening")));
-  const ports = servers.map((server) => String((server.address() as AddressInfo).port));
-  await Promise.all(servers.map((server) => { server.close(); return once(server, "close"); }));
-  return ports as [string, string];
+async function freePort(): Promise<string> {
+  const server = createServer().listen(0, "localhost");
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  server.close();
+  await once(server, "close");
+  return String(port);
 }
 
-export type Dev = { program: Program; ports: [string, string]; home: string };
+export type Dev = { program: Program; port: string; home: string };
 
-/** Starts it, and waits until both programs are there. It reads no settings file of this computer, but those given here.
+/** Starts it, and waits until it is there. It reads no settings file of this computer, but those given here.
  * @param files the names of settings files, or of the reader's files in `reader/`, and what each holds */
 export async function startDev(settings: Record<string, string>, files: Record<string, string> = {}): Promise<Dev> {
-  const ports = await freePorts();
+  const port = await freePort();
   const folder = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
   for (const [name, text] of Object.entries(files)) {
     mkdirSync(dirname(join(folder, name)), { recursive: true });
     writeFileSync(join(folder, name), text);
   }
-  const program = runTied("scripts/dev.ts", settings, ...ports, folder);
+  const program = runTied("scripts/dev.ts", settings, port, folder);
   void program.ended.finally(() => rmSync(folder, { recursive: true, force: true }));
   try {
-    await program.line(/the session program has started/);
     await program.line(/Next\.js has started/);
-    return { program, ports, home: `http://localhost:${ports[0]}` };
+    return { program, port, home: `http://localhost:${port}` };
   } catch (error) {
     await program.stop();
     throw error;

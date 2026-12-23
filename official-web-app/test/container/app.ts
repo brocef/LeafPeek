@@ -16,7 +16,6 @@ import { promisify } from "node:util";
 import { gunzipSync } from "node:zlib";
 import { MadeUpDiscord, newPlayer } from "../discord.ts";
 import { Program, runFile } from "../program.ts";
-import { askAt, cookieOf, type Page } from "../session.ts";
 import { makeVersion } from "../reader.ts";
 import { nameOn, Visitor } from "../visitor.ts";
 
@@ -200,11 +199,6 @@ exec docker compose -f "$file" -f "$HOME/extra.json" -f "$HOME/ports.yaml" \${TE
 
   /** Whether the page greets this visitor by name. */
   readonly knows = async (visitor: Visitor) => nameOn(await visitor.go("/")) !== undefined;
-
-  /** Asks for a WebSocket through the proxy. */
-  readonly ask = (visitor: Visitor, origin = ORIGIN): Promise<Page | number> =>
-    // The types of ws do not know `servername`, which it hands to Node's own tls.
-    askAt(`wss://127.0.0.1:${this.#port}/ws`, { ...{ servername: "localhost" }, rejectUnauthorized: false, headers: { host: "localhost", origin, cookie: cookieOf(visitor) } });
 
   /** Asks the database, as its own container may. Gives the rows as text. */
   readonly sql = async (question: string) => (await this.compose(`exec -T database psql -U leafpeek -d leafpeek -qAt -c "${question}"`)).trim();

@@ -17,7 +17,6 @@ export const BROKEN: [string, Record<string, string>][] = [
   ["LEAFPEEK_DATABASE", { LEAFPEEK_DATABASE: `postgres://leafpeek:${GOOD.LEAFPEEK_SECRET}@database/leafpeek` }],
   ["DISCORD_CLIENT_ID", { DISCORD_CLIENT_ID: "MARKERmarker" }],
   ["DISCORD_CLIENT_SECRET", { DISCORD_CLIENT_SECRET: "MARKERmarker" }],
-  ["LEAFPEEK_SESSION_ADDRESS", { LEAFPEEK_SESSION_ADDRESS: "ws://play.example/ws" }],
   ["BETTER_AUTH_SECRETS", { BETTER_AUTH_SECRETS: "1:MARKERmarker" }],
 ];
 

@@ -1,4 +1,4 @@
-// Asking Postgres, from both programs.
+// Asking Postgres.
 import pg from "pg";
 import { log } from "./log.ts";
 import { readSettings } from "./settings.ts";
@@ -33,14 +33,10 @@ const lost = (error: Error) => log("a connection to the database was lost", { er
 export const openPool = (address: string, limit: number): pg.Pool =>
   new pg.Pool({ Client: Connection, ...options(address, limit) }).on("error", lost);
 
-/** One connection, not connected yet. */
-export const openConnection = (address: string, limit: number): pg.Client => new Connection(options(address, limit)).on("error", lost);
-
 let pool: pg.Pool | undefined;
 
-/** The connections of this program, made on first use: `next build` loads every route and has no settings. The first use sets the
- * limit; the session program asks for a shorter one than Next.js. */
-export const ourDatabase = (limit = 5000) => pool ??= openPool(readSettings(process.env).database, limit);
+/** The server's connections, made on first use: `next build` loads every route and has no settings. */
+export const ourDatabase = () => pool ??= openPool(readSettings(process.env).database, 5000);
 
 /** The last migration the database holds; 0 for an empty one. */
 export async function numberOf(database: pg.Pool | pg.Client): Promise<number> {

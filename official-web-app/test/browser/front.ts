@@ -1,5 +1,5 @@
-// What stands before both programs in the browser tests, as Caddy does for players: https at the server's own address, `/ws` to the
-// session program, the reader's files under /reader/, and the rest to Next.js. It also plays the made-up Discord's page, and the page of another host.
+// What stands before Next.js in the browser tests, as Caddy does for players: https at the server's own address, the reader's files under
+// /reader/, and the rest to Next.js. It also plays the made-up Discord's page, and the page of another host.
 import { execFileSync } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import { once } from "node:events";
@@ -9,7 +9,6 @@ import { createServer } from "node:https";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Duplex } from "node:stream";
 import { readerAnswer } from "../../shared/reader-files.ts";
 import type { MadeUpDiscord } from "../discord.ts";
 
@@ -30,14 +29,14 @@ function certificate(): { key: Buffer; cert: Buffer } {
   }
 }
 
-type Ports = { next?: number; session?: number };
-
 /** A request at the server's own address: the method and the path, and all that it holds, with its headers and its body. */
 type Asked = { what: string; whole: string };
 
 export class Front {
-  /** Where the two programs listen. A test changes it when it starts one again. */
-  readonly ports: Ports;
+  /** Where Next.js listens. A test changes it when it starts another. */
+  port: number | undefined;
+  /** Is asked about each answer of Next.js that is ready, and holds it back for as long as the promise that it gives. */
+  holds: (what: string) => Promise<void> | undefined = () => undefined;
   /** What the neighbour's page holds, and the cookies it sets. */
   neighbour: { html: string; cookies: string[] } = { html: "", cookies: [] };
   /** The folder with the reader's versions. Without one there is no file. */
@@ -53,14 +52,13 @@ export class Front {
   readonly #server;
 
   /** @param home the address that the made-up Discord sends a player back to */
-  constructor(ports: Ports, discord: MadeUpDiscord, home = "https://play.example") {
-    this.ports = ports;
+  constructor(port: number | undefined, discord: MadeUpDiscord, home = "https://play.example") {
+    this.port = port;
     this.#home = home;
     this.#discord = discord;
     const made = certificate();
     this.key = createHash("sha256").update(new X509Certificate(made.cert).publicKey.export({ type: "spki", format: "der" })).digest("base64");
     this.#server = createServer(made, (from, to) => this.#answer(from, to));
-    this.#server.on("upgrade", (from, socket, head) => this.#upgrade(from, socket, head));
   }
 
   async open(): Promise<number> {
@@ -93,31 +91,12 @@ export class Front {
         if (policy) reader.headers["content-security-policy"] = this.tighter(policy);
         return void to.writeHead(reader.status, reader.headers).end(reader.file && readFileSync(reader.file));
       }
-      from.pipe(request({ host: "127.0.0.1", port: this.ports.next, path: url, method, headers }, (answer) => {
+      from.pipe(request({ host: "127.0.0.1", port: this.port, path: url, method, headers }, async (answer) => {
+        await this.holds(`${method} ${url}`);
         to.writeHead(answer.statusCode!, answer.headers);
         answer.pipe(to);
       }).on("error", () => to.writeHead(502).end()));
     }
-  }
-
-  #upgrade(from: IncomingMessage, browser: Duplex, head: Buffer): void {
-    const { url, headers } = from;
-    browser.on("error", () => undefined);
-    const refuse = (status: number) => void browser.end(`HTTP/1.1 ${status} Refused\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
-    if (headers.host === "play.example") this.#note(from);
-    if (url !== "/ws" || headers.host !== "play.example") return refuse(404);
-    request({ host: "127.0.0.1", port: this.ports.session, path: url, headers })
-      .on("upgrade", (answer, program, first) => {
-        browser.write(`HTTP/1.1 101 Switching Protocols\r\n${Object.entries(answer.headers).map(([name, value]) => `${name}: ${value}\r\n`).join("")}\r\n`);
-        browser.write(first);
-        program.write(head);
-        program.on("error", () => undefined).on("close", () => browser.destroy());
-        browser.on("close", () => program.destroy());
-        program.pipe(browser).pipe(program);
-      })
-      .on("response", (answer) => refuse(answer.statusCode!))
-      .on("error", () => refuse(502))
-      .end();
   }
 
   async [Symbol.asyncDispose](): Promise<void> {

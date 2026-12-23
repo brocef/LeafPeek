@@ -21,6 +21,8 @@ const CANCELLED = "access_denied";
 const PREFIX = "__Host-leafpeek";
 
 const DAY = 24 * 60 * 60; // in seconds, as the library counts
+/** How long a browser keeps the session's cookie: as long as a session can live at most (database/migrations/0001-accounts.sql). */
+const LONGEST = 90 * DAY;
 const LIMIT = 15_000; // milliseconds for a whole callback: the library's own questions to Discord have no limit
 
 /** Where to send the browser next, with the cookies to set. */
@@ -186,6 +188,12 @@ const isThereAlready = (error: unknown) => (error as { code?: unknown } | undefi
 
 const failed = (problem: Problem, cookies: string[] = []): Step => ({ to: `/sign-in?problem=${problem}`, cookies });
 
+/** The cookies of a finished sign-in. The library lets the session's cookie live for 7 days, and would send it again with each renewal. Such an answer can come late, and
+ * would then put its cookie over that of a newer sign-in. So the cookie lives as long as a session can, no renewal sends it, and the database alone says how long the
+ * session counts. */
+const lasting = (cookies: string[]): string[] =>
+  cookies.map((line) => (line.startsWith(`${PREFIX}.session_token=`) ? line.replace(`Max-Age=${7 * DAY}`, `Max-Age=${LONGEST}`) : line));
+
 /** Begins a sign-in: the address at Discord to send the browser to, and the cookie that ties the attempt to this browser. */
 export async function startSignIn(): Promise<Step> {
   if (!readSettings(process.env).discordId) return failed("failed"); // no page has the button then
@@ -209,7 +217,7 @@ export async function signInByName(typed: string | null): Promise<Step> {
   if (!name) return { to: "/sign-in?problem=name", cookies: [] };
   try {
     const { headers } = await library().api.signInByName({ body: { name }, returnHeaders: true });
-    return { to: "/", cookies: headers.getSetCookie() };
+    return { to: "/", cookies: lasting(headers.getSetCookie()) };
   } catch (error) {
     if (error instanceof APIError && error.body?.code === "account_deleting") return refused("deleting");
     log("a sign-in with a name broke off", { error });
@@ -266,7 +274,7 @@ export async function finishSignIn(query: URLSearchParams, cookie: string | null
     if (answer === "late") return refused("discord");
     const cookies = answer.headers.getSetCookie();
     const to = answer.headers.get("location") ?? "";
-    if (to === "/") return { to, cookies };
+    if (to === "/") return { to, cookies: lasting(cookies) };
     const code = URL.parse(to, "https://any.example")?.searchParams.get("error") ?? "";
     if (code === "invalid_code") return refused(whyNoToken(attempt.logged), cookies);
     // A new player who ends several first sign-ins at once: another of them has just made the account.
@@ -283,35 +291,32 @@ export async function finishSignIn(query: URLSearchParams, cookie: string | null
 /** `by`: how one signs in to this account, with Discord or with a name alone. */
 export type Player = { session: string; account: string; name: string; by: "discord" | "name" };
 
-/** Who a session belongs to: a player, nobody, or unknown because the database is away. */
-type Found = { player: Player | "nobody" | "away"; cookies: string[] };
-
-/** Reads the session of a request's cookies. It never throws: Next.js would print what a page throws. */
-async function readSession(cookie: string | null, renew: boolean): Promise<Found> {
+/** Whose the session of a request's cookies is: a player's, nobody's, or unknown because the database is away. It never throws: Next.js would print what a page
+ * throws. The cookies that the library would set or clear are left out (`lasting`). */
+async function readSession(cookie: string | null, renew: boolean): Promise<Player | "nobody" | "away"> {
   const ours = ourCookies(cookie);
-  if (!ours) return { player: "nobody", cookies: [] };
+  if (!ours) return "nobody";
   try {
-    const { headers, response } = await library().api.getSession({ headers: new Headers({ cookie: ours }), query: { disableRefresh: !renew }, returnHeaders: true });
-    const cookies = headers.getSetCookie();
-    if (!response) return { player: "nobody", cookies };
-    const { session, user } = response;
-    if (user.deletingSince) return { player: "nobody", cookies: [] };
+    const found = await library().api.getSession({ headers: new Headers({ cookie: ours }), query: { disableRefresh: !renew } });
+    if (!found) return "nobody";
+    const { session, user } = found;
+    if (user.deletingSince) return "nobody";
     // The database may hold name accounts from a time when the setting was on. Their sessions count only while it is.
     const by = isPlayers(user.email) ? "discord" : "name";
-    if (by === "name" && !readSettings(process.env).nameSignIn) return { player: "nobody", cookies: [] };
-    return { player: { session: session.id, account: user.id, name: user.name, by }, cookies };
+    if (by === "name" && !readSettings(process.env).nameSignIn) return "nobody";
+    return { session: session.id, account: user.id, name: user.name, by };
   } catch (error) {
     // The session was there and is gone: it was signed out while it was being renewed.
-    if (error instanceof APIError && error.status === "UNAUTHORIZED") return { player: "nobody", cookies: [] };
+    if (error instanceof APIError && error.status === "UNAUTHORIZED") return "nobody";
     log("a session could not be read", { error });
-    return { player: "away", cookies: [] };
+    return "away";
   }
 }
 
-/** Who is signed in. This changes nothing: a page cannot send the cookie that a renewal needs, so only renewSession renews. */
-export const currentPlayer = async (cookie: string | null) => (await readSession(cookie, false)).player;
+/** Who is signed in. This renews nothing: only renewSession does. */
+export const currentPlayer = (cookie: string | null) => readSession(cookie, false);
 
-/** Renews the session if a day has passed since the last time; the cookies then hold it for 7 more days. */
+/** The same, and renews the session for 7 more days if a day has passed since the last time. */
 export const renewSession = (cookie: string | null) => readSession(cookie, true);
 
 const stillSignedIn: Step = { to: "/?problem=still_signed_in#/profile", cookies: [] };
