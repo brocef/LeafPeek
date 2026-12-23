@@ -1190,7 +1190,7 @@ def test_an_unread_row_where_the_mouse_would_be_with_the_maker_s_line_hides_the_
 
 
 def test_hovers_change_nothing_else():
-    """Criterion 12: the same pictures of the shop with and without hovers give the same listings, sales, usual prices and labels, also
+    """Criterion 12: the same pictures of the shop with and without hovers give the same listings, sales, market values and labels, also
     over a part of the own shop's visit."""
     scenes = [("Seller D", [avenger(), opal(500, count=9), avenger()]), ("Seller D", [avenger(sold=True), opal(500, count=4), avenger()]),
               (ME, [avenger(), opal(480), avenger(900_000)]), (ME, [avenger(sold=True), opal(480), avenger(900_000)]), (ME, [opal(480), avenger(900_000)])]

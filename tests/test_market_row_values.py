@@ -366,6 +366,8 @@ def empty(section):
 
 NONE_IN_SIGHT = "No player shop in sight. Open one in the game, and its rows show here with their market value."
 NOT_READ = "The seller's name is not read, so nothing is recorded."
+BELOW = ("Prices are for one item. Market value: the last 7 days, without this shop's own prices. "
+         "The percent compares with the sold value, or with the listed one where too few were seen sold.")
 
 
 def shop_of(*rows, seller="Seller D", **given):
@@ -378,8 +380,8 @@ def test_the_page_has_every_kind_of_row():
     found = page(game, shop_of({**row("Opal", 1050), "id": 4004}, row("Mokbi Throwing Stars", 299_999, per_bundle=700), row("Blue Avenger", 1_200_000, category="Equip"),
                                row("Topaz", 900, 0, sold=True), row("Leaf", 5, category=None), None))
     assert found["title"] == "Seller D's shop · Made-up wares" and "tone" not in found
-    assert said(found) == ["Prices are for one item. Market value: the last 7 days, without this shop's own prices."]
-    three = "sold in 3 shops"
+    assert said(found) == [BELOW]
+    three = "sold in 3 shops, last seen today"
     assert rows_of(found) == [
         [{"text": "Opal", "item": 4004}, {"text": "-12%", "tone": "good", "strength": 3, "mark": "down", "chip": True}, {"price": 1050}, {"price": 1190, "note": three}],
         [{"text": "Mokbi Throwing Stars", "item": "Mokbi Throwing Stars"}, "–", {"price": 299_999 / 700, "note": "700 for 299,999"}, {"text": "–", "note": "too few prices yet"}],
@@ -397,7 +399,7 @@ def test_the_page_s_percent_is_the_game_s(days):
     found = page(game, shop_of(row("Opal", 880), row("Garnet", 1100)), settings={"lookback_days": days})
     percents = [cells[1]["text"] for cells in rows_of(found) if cells[1] != "–"]
     assert percents == (["-12%", "+10%"] if days == 7 else ["-12%"])
-    assert said(found) == [f"Prices are for one item. Market value: the last {'day' if days == 1 else f'{days} days'}, without this shop's own prices."]
+    assert said(found) == [BELOW.replace("7 days", "day" if days == 1 else f"{days} days")]
     assert [t for t in told(game.drawn) if t.endswith("%")] == percents
 
 
@@ -413,6 +415,7 @@ def test_the_player_s_own_shop_is_on_the_page_and_marked():
     game = game_with()
     found = page(game, shop_of(row("Opal", 880), seller=ME), player=ME)
     assert found["title"] == "Your shop · Made-up wares" and "tone" not in found
+    assert rows_of(found)[0][3:] == [{"price": 1000, "note": "sold in 3 shops, last seen today"}, {"price": 1000, "note": "listed by 3 shops"}]
     assert rows_of(found)[0][1] == {"text": "-12%", "chip": True} and told(game.drawn) == ["-12%", "880", "market sold 1,000, listed 1,000"]
 
 
@@ -524,7 +527,7 @@ def test_the_page_says_nothing_of_an_item_hovered_in_the_own_shop():
     for description in (scrolled(), {**scrolled(), "equipment": None}):
         _, panel, parts = hovering(description, player="Seller X")
         assert parts[2]["title"].startswith("Your shop") and len(parts[2]["parts"][0]["rows"]) == 3
-        assert said(parts[2]) == ["Prices are for one item. Market value: the last 7 days, without this shop's own prices."]
+        assert said(parts[2]) == [BELOW]
         assert problems_of(parts) == [] and panel[-1] == "Your shop"
 
 
@@ -696,7 +699,7 @@ def test_the_rows_for_sale_beside_a_sold_one_and_the_page_are_as_they_were():
     assert [d.text for d in level(drawn, 1)] == ["900, market sold 1,000"]
     cells = rows_of(page(game, shop_of(row("Opal", 1050), sold("Topaz", 900))))
     assert cells[1] == [{"text": "Topaz", "item": "Topaz"}, {"text": "SOLD", "tone": "info", "chip": True}, {"price": 900},
-                        {"price": 1000, "note": "sold in 3 shops"}]
+                        {"price": 1000, "note": "sold in 3 shops, last seen today"}]
 
 
 def test_a_sold_row_is_no_deal():

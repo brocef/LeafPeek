@@ -1,10 +1,13 @@
-"""An item's usual price and the rest of what the Market Analyzer's page shows about it.
+"""An item's two market values and the rest of what the Market Analyzer's page shows about it.
 
-The usual price follows cozy.markets: once an item has sold 10 or more times, the middle (median) of what it sold for,
-over the last day, 3 days or week, whichever is shortest and holds 10 sales; before that, the median of what it is
-listed for, taking each shop's newest listing, from 3 or more shops. Lowball and joke prices are left out. The player's own
-shop's listings and sales count like any other's (they are real); only a shop's own listings and sales are left out of the
-price its rows are judged against on the game, which can also look back another number of days than the page's week.
+The sold value is what buyers paid: the middle (median) of the shops' prices, from rows that were sold when scanned and sales noticed
+between two visits. The listed value is what shops ask: the same of what each shop asks in its newest visit that had the item. Each needs
+3 shops, a shop counts with one price, lowball and joke prices are left out, and neither value is ever made from the other's prices.
+Two functions choose between them, `shown` and `against`. Work item:
+2026-12-22-market-analyzer-two-market-values-sold-and-listed-in-place-of-one.
+
+The player's own shop's listings and sales count like any other's (they are real); only a shop's own listings and sales are left out of
+the values its rows are judged against on the game, which can also look back another number of days than the page's week.
 
 The last own price (`own_last`) is what the player last asked for an item in their own shop, however long ago."""
 
@@ -24,7 +27,6 @@ from leafpeek.tables import equipment, items
 
 DAY = 86_400.0
 WEEK = 7 * DAY
-ENOUGH_SALES = 10
 ENOUGH_SHOPS = 3
 JOKE = 10  # a price below a tenth, or above ten times, the first median is left out
 MOST_POINTS = 150  # of each of listed and sold in the price history
@@ -128,10 +130,17 @@ def _most_in_a_visit(rows: Iterable[dict[str, Any]]) -> Counted:
     return {key: (time, most[key]) for key, time in first.items()}
 
 
-def seen_sold(listings: Iterable[dict[str, Any]], sales: Iterable[dict[str, Any]]) -> Counted:
+def seen_sold(listings: Iterable[dict[str, Any]], sales: Iterable[dict[str, Any]], pieces: Iterable[dict[str, Any]] | None = None) -> Counted:
     """What LeafPeek saw sold of an item: for each shop and price the most sold rows of one visit, or the noticed sales where they are more. It counts
-    what was seen, not pieces, which nothing stored tells: a noticed sale is one, however many went. The number never falls when a stack sells out."""
-    found = _most_in_a_visit(row for row in listings if row["sold"])
+    what was seen, not pieces, which nothing stored tells: a noticed sale is one, however many went. The number never falls when a stack sells out.
+    `pieces`, where they are known (`Store.sold`), take the place of the sold rows, so that the number is that of the page's table of them."""
+    found: Counted = {}
+    if pieces is None:
+        found = _most_in_a_visit(row for row in listings if row["sold"])
+    for piece in pieces or ():
+        key = piece["seller"], piece["each"]
+        time, times = found.get(key, (piece["time"], 0))
+        found[key] = min(time, piece["time"]), times + piece["rows"]
     noticed: Counter = Counter()
     for sale in sales:
         key = sale["seller"], sale["each"]
@@ -146,16 +155,8 @@ def seen_listed(listings: Iterable[dict[str, Any]]) -> Counted:
     return _most_in_a_visit(row for row in listings if not row["sold"])
 
 
-def usual(store: Store, name: str, now: float, leave_out: str | None = None, days: int = 7) -> MarketValue | None:
-    """`leave_out` is a seller whose own listings and sales must not make the price its rows are judged against. `days` is
-    how far back it looks; sales are tried over 1, 3 and 7 days when shorter than that, and then over all of it."""
-    sales = [s for s in store.sales(name, now - days * DAY) if leave_out is None or s["seller"] != leave_out]
-    if len(sales) >= ENOUGH_SALES:
-        for window in [d for d in (1, 3, 7) if d < days] + [days]:
-            recent = [s["each"] for s in sales if s["time"] >= now - window * DAY]
-            if len(recent) >= ENOUGH_SALES:
-                return MarketValue(middle(recent), f"sold, last {window} day{'s' * (window > 1)}")
-    return listed_from(store.listings(name, now - days * DAY), leave_out)
+def how_many(counted: Counted) -> int:
+    return sum(times for _, times in counted.values())
 
 
 def days(listings: list[dict[str, Any]], now: float) -> list[float]:
@@ -301,27 +302,29 @@ def _lines(listing: dict[str, Any]) -> list[dict[str, Any]]:
 
 def item(store: Store, name: str, now: float) -> dict[str, Any]:
     """Everything the page shows about an item, from the last 7 days, but for the player's own last price (`own_last`). Of an item that `needs_hover`
-    also what was read of each piece listed, and the pieces seen `sold`."""
+    also what was read of each piece listed, and the pieces seen `sold`. Equipment has neither market value: what a piece is worth depends on its stats."""
     since, stats = now - WEEK, needs_hover(name)
-    listings, sales, found = store.checked_listings(name, since) if stats else store.listings(name, since), store.sales(name, since), usual(store, name, now)
+    listings, sales = store.checked_listings(name, since) if stats else store.listings(name, since), store.sales(name, since)
+    pieces = store.sold(name, since) if stats else []
     current = sorted(_newest_by_shop(listings), key=lambda r: (r["each"], -r["time"]))
     if stats:
         current = [line for listing in current for line in _lines(listing)]
-    unsold = [r["each"] for r in listings if not r["sold"]]
     item_id, category = store.identity(name)
+    values = Values(None, None) if category == "Equip" else Values(sold_from(listings, sales), listed_from(listings))
+    market = against(*values)
+    were_sold, were_listed = seen_sold(listings, sales, pieces if stats else None), seen_listed(listings)
     return {
         "name": name, "id": item_id, "category": category,
         "several_items": equipment.shared(name) in (equipment.DIFFERENT, equipment.NOT_KNOWN),  # the prices can be of different items
-        "summary": {"usual": found.price if found else None, "usual_how": found.how if found else "too few scans",
-                    "average_listed": mean(unsold) if unsold else None,
-                    "average_sold": sum(s["each"] * s["items"] for s in sales) / sum(s["items"] for s in sales) if sales else None,
+        "summary": {"sold": values.sold, "listed": values.listed,
+                    "average_sold": mean(each for _, each in were_sold) if were_sold else None, "average_listed": mean(each for _, each in were_listed) if were_listed else None,
                     "lowest_listed": min((r["each"] for r in current), default=None), "highest_listed": max((r["each"] for r in current), default=None),
-                    "listings": sum(r["rows"] for r in listings), "sold": sum(s["items"] for s in sales)},
-        "needs_hover": stats, "sold": store.sold(name, since) if stats else [],
+                    "seen_sold": how_many(were_sold), "seen_listed": how_many(were_listed)},
+        "needs_hover": stats, "sold": pieces, "against": market and market.what,
         "listings": [{"time": r["time"], "seller": r["seller"], "title": r["title"], "map": r["map"], "channel": r["channel"], "count": r["count"],
                       "per_bundle": r["per_bundle"], "each": r["each"], "was": r["was"], "own": r["own"],
                       "check": r.get("check"), "slot": r.get("slot"), "rows": r["rows"],
-                      "vs_usual": round((r["each"] / found.price - 1) * 100) if found else None} for r in current[:MOST_LISTINGS]],
+                      "vs_market": round((r["each"] / market.price - 1) * 100) if market else None} for r in current[:MOST_LISTINGS]],
         "history": {"listed": _points([(r["time"], r["each"]) for r in listings if not r["sold"]][::-1], since, now),
-                    "sold": _points([(s["time"], s["each"]) for s in sales], since, now)},
+                    "sold": _points(sorted((first, each) for (_, each), (first, _) in were_sold.items()), since, now)},
     }

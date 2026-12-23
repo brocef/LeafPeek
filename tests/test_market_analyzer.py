@@ -136,7 +136,7 @@ def test_a_shop_kept_open_for_a_minute_is_one_visit_record():
     assert game.store.counts() == (1, 1)
 
 
-SELLERS, ITEMS = ("Seller", "Price, each"), ("Item", "Usual price")  # the page's tables of who lists an item now, and of the items
+SELLERS, ITEMS = ("Seller", "Price, each"), ("Item", "Sold")  # the page's tables of who lists an item now, and of the items
 
 
 def listed(store, seller, name, each, when, count=1):
@@ -174,18 +174,18 @@ def sold(store, seller, name, each, when):
 NOW = 10_000_000.0
 
 
-def test_the_usual_price_comes_from_listings_of_three_shops_and_leaves_out_jokes():
+def test_the_listed_value_comes_from_listings_of_three_shops_and_leaves_out_jokes():
     store = Store(":memory:")
     listed(store, "Seller A", "Opal", 800, NOW - 100)
     listed(store, "Seller B", "Opal", 900, NOW - 100)
-    assert prices.usual(store, "Opal", NOW) is None  # two shops are too few
+    assert prices.values(store, "Opal", NOW).listed is None  # two shops are too few
     listed(store, "Seller C", "Opal", 850, NOW - 100)
     listed(store, "Seller D", "Opal", 85_000, NOW - 100)  # a joke price
-    assert prices.usual(store, "Opal", NOW) == prices.MarketValue(850, "listed by 4 shops")
-    assert prices.usual(store, "Opal", NOW, leave_out="Seller C").price == 850  # 800, 900 and the joke left out
+    assert prices.values(store, "Opal", NOW).listed == prices.MarketValue(850, "listed by 4 shops")
+    assert prices.values(store, "Opal", NOW, leave_out="Seller C").listed.price == 850  # 800, 900 and the joke left out
     listed(store, "Seller A", "Opal", 700, NOW - 50)  # its newer listing counts, not the older
-    assert prices.usual(store, "Opal", NOW, leave_out="Seller B").price == 775  # 700 and 850; the older 800 would give 825
-    assert prices.usual(store, "Opal", NOW + 8 * DAY) is None  # older than a week
+    assert prices.values(store, "Opal", NOW, leave_out="Seller B").listed.price == 775  # 700 and 850; the older 800 would give 825
+    assert prices.values(store, "Opal", NOW + 8 * DAY).listed is None  # older than a week
 
 
 def test_the_clean_price_is_the_lower_quartile_of_the_shops_newest_listings():
@@ -207,18 +207,19 @@ def test_the_clean_price_is_the_lower_quartile_of_the_shops_newest_listings():
     assert prices.low(three, "Blue Avenger", NOW + 8 * DAY) is None  # older than the look-back
 
 
-def test_the_usual_price_comes_from_sales_when_there_are_ten_choosing_the_shortest_window():
+def test_ten_sales_of_one_shop_make_no_sold_value_and_never_change_the_listed_one():
+    """There was one value before, and 10 sales, in whatever shops, took the place of what 3 shops ask."""
     store = Store(":memory:")
     for n in range(3):
         listed(store, f"Seller {n}", "Opal", 2000, NOW - 100)
+    asked = prices.MarketValue(2000, "listed by 3 shops")
     for n in range(10):
         sold(store, "Seller X", "Opal", 700 + n, NOW - 2 * DAY)
-    assert prices.usual(store, "Opal", NOW) == prices.MarketValue(704.5, "sold, last 3 days")
+    assert prices.values(store, "Opal", NOW) == (None, asked)
     for n in range(10):
         sold(store, "Seller Y", "Opal", 600, NOW - 100)
-    assert prices.usual(store, "Opal", NOW) == prices.MarketValue(600, "sold, last 1 day")
-    sold(store, "Seller Z", "Opal", 60_000_000, NOW - 50)  # a joke
-    assert prices.usual(store, "Opal", NOW).price == 600
+    sold(store, "Seller Z", "Opal", 60_000_000, NOW - 50)  # a joke, though its shop is the third
+    assert prices.values(store, "Opal", NOW) == (prices.MarketValue(652.25, "sold in 3 shops", "sold", NOW - 50), asked)  # between 704.5 and 600
 
 
 def test_rows_with_a_market_price_get_a_label_and_others_do_not():
@@ -255,7 +256,7 @@ def test_a_search_gives_the_item_matches_or_nothing():
     listed(game.store, "Seller A", "Blue Potion", 200, NOW - 100)
     assert game.page()[3]["title"] == "Items recorded"
     title, found, tables = game.searched("opal")
-    assert title == "Opal" and found["Usual price"]["price"] == 800 and found["Listed"] == {"number": 3}
+    assert title == "Opal" and found["Listed"]["price"] == 800 and found["Seen listed"] == {"number": 3}
     assert [r["cells"][0]["text"] for r in tables[SELLERS]["rows"]] == ["Seller A", "Seller B", "Seller C"]
     assert tables[SELLERS]["rows"][0]["cells"][2]["text"] == "0%"
     (chart,) = [part for part in game.page()[3]["parts"] if part["type"] == "chart"]
@@ -280,7 +281,7 @@ def test_the_page_stays_small_and_is_built_only_when_something_changed(monkeypat
     (chart,) = [part for part in parts[3]["parts"] if part["type"] == "chart"]
     assert 0 < len(chart["series"][0]["points"]) <= prices.MOST_POINTS
     built = []
-    for name in ("item", "usual", "days"):
+    for name in ("item", "values", "sold_from", "listed_from", "days"):
         monkeypatch.setattr(prices, name, lambda *a: built.append(1))
     for _ in range(5):
         assert game.page() == parts
@@ -447,15 +448,15 @@ def test_prices_of_a_shop_seen_while_the_character_s_name_is_not_known_are_kept_
     game = Game(now=NOW)
     for seller in ("Seller A", "Seller B"):  # a price needs three shops
         listed(game.store, seller, "Opal", 900, NOW - 100)
-    assert prices.usual(game.store, "Opal", game.now) is None
+    assert prices.values(game.store, "Opal", game.now).listed is None
     for _ in range(2):
         drawn = game.show(shop([row("Opal", 800, 5)], "Hero A"))
     assert [r.parts for r in drawn if isinstance(r, PanelRow)][-1] == ("Hero A's shop: 0 good deals, 0 bad deals on screen",)
     game.show(None, GONE + 1)
     game.show(None)
     assert [(r["name"], r["own"]) for r in game.store.listings() if r["seller"] == "Hero A"] == [("Opal", None)]
-    assert prices.usual(game.store, "Opal", game.now) == prices.MarketValue(900, "listed by 3 shops")
-    assert prices.usual(game.store, "Opal", game.now, leave_out="Hero A") is None  # nor is it judged against itself meanwhile
+    assert prices.values(game.store, "Opal", game.now).listed == prices.MarketValue(900, "listed by 3 shops")
+    assert prices.values(game.store, "Opal", game.now, leave_out="Hero A").listed is None  # nor is it judged against itself meanwhile
 
 
 def test_the_overlay_calls_the_player_s_own_shop_theirs_in_another_colour():
@@ -534,8 +535,8 @@ def test_the_player_s_own_listings_and_sales_still_count_in_prices():
         game.show(None)
     assert _own(game.store)[-2:] == [("Hero A", 1), ("Hero A", 1)]
     assert [(s["each"], s["items"]) for s in game.store.sales("Opal")] == [(1100, 3)]
-    assert prices.usual(game.store, "Opal", game.now) == prices.MarketValue(800, "listed by 3 shops")
-    assert prices.usual(game.store, "Opal", game.now, leave_out="Hero A") is None  # its own rows are not judged against themselves
+    assert prices.values(game.store, "Opal", game.now).listed == prices.MarketValue(800, "listed by 3 shops")
+    assert prices.values(game.store, "Opal", game.now, leave_out="Hero A").listed is None  # its own rows are not judged against themselves
 
 
 def test_an_older_database_gets_the_mark_and_keeps_its_visits(tmp_path):

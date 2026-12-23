@@ -1,6 +1,6 @@
 """Market Analyzer: records what player-run shops offer and sell, and at what price; shows on the game, beside each row of
 a shop, how far its price is from the market price, green for good deals and red for bad ones, with the price read there
-and the market value; and on its web page (page.py) the shop open now, and each item's usual price, history and current listings.
+and the item's market value; and on its web page (page.py) the shop open now, and each item's two market values, history and current listings.
 
 It reads `player_shop` (the player-shop reader's value; see the work item's spec for its form), `map`, `channel` and
 `server` when they are known, and `character_name_folded`, the character's name with every capital I written as a lowercase
@@ -11,20 +11,25 @@ there while the game's "To sell" dialog lies where the labels stand (`DIALOG_COV
 2026-12-22-market-analyzer-in-the-player-s-own-shop-show-each-row-s-recorded-value-and-market-value-on-the-game-too.
 Since the own shop stays open for long stretches, it is compared while open, part by part, whenever a row seen at the top of its list changes (`visits.Visits`).
 
-The first label is the percent between a row's price for one item and the market price (`prices.usual`, looking back
-`lookback_days`, without the shop's own listings and sales), in the white chat box beside the row. While the mouse covers
+The first label is the percent between a row's price for one item and a market value (`prices.against`: what the item sold for, or
+what shops ask where too few were seen sold; looking back `lookback_days`, without the shop's own listings and sales), in the white chat
+box beside the row. While the mouse covers
 the seller's name, the shop is the open visit's (for as long as it lasts, 2 seconds after the name was last read, and only while its
 rows are ones that visit saw, since another shop may have been opened: `_seller`); while it
 covers a row, the row keeps its last label as long as the list has surely not moved (`leafpeek.helpers.covered.unmoved`, the
 rule the Debugger shares). Work item:
 2026-12-08-market-analyzer-overlay-beside-each-row-of-another-player-s-shop-how-far-its-price-is-from-the-market-s.
 
-After the percent stand the row's recorded value and its market value, for one item (`prices.value_words`), with "market ?" where it is not
+After the percent stand the row's recorded value and a market value, for one item (`prices.value_words`), with "market ?" where none is
 known. They keep clear of an open description and of the verdict. The page gets the same figures for the shop open now (`_page_shop`), the
 player's own too. Work item:
 2026-12-21-market-analyzer-shows-each-shop-row-s-recorded-value-and-market-value-beside-its-deal-percent-on-its-web.
 
-A sold row has the two values only, on the look's dark colours: the percent tells a buyer whether to buy, and the own price helps to
+Every item has two market values, "sold" and "listed" (prices.py), and each is shown with its word. Another player's shop shows one
+(`prices.shown`); the player's own shows both, on a line below the row's price, or on one line where two do not both fit. Work item:
+2026-12-22-market-analyzer-two-market-values-sold-and-listed-in-place-of-one.
+
+A sold row has these values only, on the look's dark colours: the percent tells a buyer whether to buy, and the own price helps to
 compare an offer, and a sold row is no offer. It is no deal, good or bad. Work item:
 2026-12-22-market-analyzer-the-overlay-shows-a-sold-row-s-price-too-in-a-darker-label.
 
@@ -38,7 +43,8 @@ item's. Both show their recorded value. While the mouse is on a scrolled piece
 of equipment in another player's shop and its description is read (`descriptions`), the description is paired with the row
 under the mouse (`verdict.pair`, checking both points the mouse can be on) and a verdict is drawn to the right of the description, or below it where there is no room: what
 it would cost on average to buy a clean one and scroll it to the same stats (`scrolling`, `verdict`), the clean price used,
-the asking price and how far it is from that cost; the panel says the same in words. Work item:
+the asking price and how far it is from that cost; the panel says the same in words. Scrolls are priced by their listed values alone, since one
+buys from what is for sale. Work item:
 2026-12-14-market-analyzer-prices-a-scrolled-item-against-the-cost-of-scrolling-a-clean-one-in-the-overlay-and-as-a. The
 prices it works from are kept for a minute at most, and until the store's next write."""
 
@@ -600,18 +606,17 @@ class Analyzer:
 
     def _page_shop(self, seller: str, title: str | None, mine: bool, rows: list[tuple[ShopRow | None, checks.Spot | None]], days: int) -> dict[str, Any]:
         """The open shop for the page, with the same market values as on the game. A row that is not read is None; the others are the row, its item's
-        values, `sold` and `listed`, which of them another player's shop shows (`market`) and which its price is compared with (`against`), and `why`
-        there is none: it depends on its "stats", "several" items have its name, or there are too "few" prices. A row that needs a hover has its `check`
-        too, None while it has none. `rows` come with their slots."""
+        values, `sold` and `listed`, which of them another player's shop shows (`market`) and which its price is compared with (`against`), and `why` one
+        that is None is missing: it depends on its "stats", "several" items have its name, or there are too "few" prices. A row that needs a hover has
+        its `check` too, None while it has none. `rows` come with their slots."""
         shown: list[dict[str, Any] | None] = []
         for row, spot in rows:
             if row is None:
                 shown.append(None)
                 continue
             known = self._values(row, seller, days)
-            market = prices.shown(*known)
-            why = None if market else "stats" if row.category == "Equip" else "several" if equipment.shared(row.name) == equipment.DIFFERENT else "few"
-            shown.append({"row": row, "market": market, "against": prices.against(*known), "sold": known.sold, "listed": known.listed, "why": why,
+            why = "stats" if row.category == "Equip" else "several" if equipment.shared(row.name) == equipment.DIFFERENT else "few"
+            shown.append({"row": row, "market": prices.shown(*known), "against": prices.against(*known), "sold": known.sold, "listed": known.listed, "why": why,
                           **({"check": self._held(row, spot)} if checks.needs_hover(row.name) else {})})
         title = title or (self.visits.open.title if self.visits.open is not None else "")
         return {"open": True, "why": None, "seller": seller, "title": title, "own": mine, "days": days, "rows": shown}

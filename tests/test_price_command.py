@@ -22,7 +22,7 @@ ASK = ["price", "Blue Avenger", "--stats", "LUK+10", "DEX+3", "--asking", "39999
 
 
 def _store(folder, prices=PRICES):
-    """Three shops each listing every item at its price, so that both the usual price and the clean price give it."""
+    """Three shops each listing every item at its price, so that both the listed value and the clean price give it."""
     path = folder / "plugin-data" / "market_analyzer" / "scans.sqlite3"
     path.parent.mkdir(parents=True)
     store = Store(path)

@@ -61,13 +61,13 @@ def _note(text: Any, most: int) -> str | None:
     return words(text, most) or None
 
 
-def money(n: Any, about: bool = False, **more: Any) -> Cell:
+def money(n: Any, **more: Any) -> Cell:
     """A price for one item: in mesos, with two decimals below 100 where it has them, and "–" for one that cannot be shown."""
     if not is_number(n) or n < 0:
         return Cell(NONE, **more)
     if n < 100 and n != int(n):
-        return Cell(f"{'~' * about}{prices.money(n)}", **more) if about or n < 0.01 else Cell(number=round(n, 2), decimals=2, **more)
-    return Cell(price=n, approx=about, **more)
+        return Cell(prices.money(n), **more) if n < 0.01 else Cell(number=round(n, 2), decimals=2, **more)
+    return Cell(price=n, **more)
 
 
 def figure(n: Any, unit: str | None = None) -> Cell:
@@ -84,8 +84,8 @@ def percent(each: Any, against: Any) -> int | None:
 
 
 def deal(p: int | None, good: int, bad: int, plain: bool = False) -> Cell | str:
-    """How far a price is from the usual one, as a chip: ▼ in the tone for good below it and ▲ in the tone for bad above it, at full strength from
-    the player's threshold on, and at two thirds from half of it. `plain` marks no deal: the percent alone."""
+    """How far a price is from the market value it is compared with, as a chip: ▼ in the tone for good below it and ▲ in the tone for bad above it, at
+    full strength from the player's threshold on, and at two thirds from half of it. `plain` marks no deal: the percent alone."""
     if p is None:
         return NONE
     text = f"{p:+d}%" if p else "0%"
@@ -102,6 +102,20 @@ def stats_words(check: Check | None) -> str:
         return NOT_CHECKED
     stats = ", ".join(f"{name} {total}{f' ({added:+})' if added else ''}" for name, total, added in check.stats)
     return f"{words(stats, STATS)}{', ' * bool(stats)}{check.slots} slot{'s' * (check.slots != 1)} left"
+
+
+def _value(value: prices.MarketValue | None, why: str, now: float) -> Cell:
+    """A market value with what it rests on, and how old the newest sale behind a sold one is; or `why` there is none (`NO_MARKET_VALUE`)."""
+    if value is None:
+        return Cell(NONE, note=NO_MARKET_VALUE[why])
+    if value.seen is None:
+        return money(value.price, note=words(value.how))
+    days = int((now - value.seen) // prices.DAY)
+    return money(value.price, note=words(f"{value.how}, last seen {'today' if days < 1 else '1 day ago' if days == 1 else f'{days} days ago'}"))
+
+
+def _seen(what: str, times: int) -> str:
+    return f"seen {what} once" if times == 1 else f"seen {what} {times:,} times" if times else f"not seen {what}"
 
 
 def _stats(line: Mapping[str, Any]) -> Cell:
@@ -263,24 +277,26 @@ class Page:
     def shop_section(self, shop: Mapping[str, Any] | None, verdict: str | None, good: int, bad: int) -> Part:
         """The shop open now, its rows as they stand in the game. In the player's own shop no deal is marked, nor in an item opened there,
         since good and bad are the buyer's view. Its title has no tone: a web page would write the tone's word before "Your shop"."""
-        shown, title, rows, below, key = shop is not None and shop["open"], "Shop open now", [], [], _keys()
+        shown, title, rows, below, key, now = shop is not None and shop["open"], "Shop open now", [], [], _keys(), self.clock()
+        columns = ["Item", "Deal", "Recorded", *(("Market, sold", "Market, listed") if shown and shop["own"] else ("Market value",))]
         if shown:
             title = "Your shop" if shop["own"] else f"{words(shop['seller'], SELLER)}'s shop"
             title += f" · {words(shop['title'], TITLE)}" if shop["title"] else ""
             for one in shop["rows"]:
                 if one is None:
-                    rows.append(TableRow(["Not read", NONE, NONE, NONE], tone="unknown"))
+                    rows.append(TableRow(["Not read", *[NONE] * (len(columns) - 1)], tone="unknown"))
                     continue
-                row, market = one["row"], one["market"]
-                value = money(market.price, note=words(market.how)) if market else Cell(NONE, note=NO_MARKET_VALUE[one["why"]])
+                row, against = one["row"], one["against"]
+                values = [_value(one[which], one["why"], now) for which in (("sold", "listed") if shop["own"] else ("market",))]
                 note = stats_words(one["check"]) if "check" in one else None
-                cells = [named(row.name, row.id, note), SOLD if row.sold else deal(percent(row.each, market and market.price), good, bad, plain=shop["own"]),
-                         money(row.each, note=prices.bundle_words(row.price, row.per_bundle)), value]
+                cells = [named(row.name, row.id, note), SOLD if row.sold else deal(percent(row.each, against and against.price), good, bad, plain=shop["own"]),
+                         money(row.each, note=prices.bundle_words(row.price, row.per_bundle)), *values]
                 rows.append(self._row(key("shop", row.name), row.name, cells, good, bad, plain=shop["own"]))
             days = "day" if shop["days"] == 1 else f"{shop['days']} days"
-            below = [*([verdict] if verdict else []), f"Prices are for one item. Market value: the last {days}, without this shop's own prices."]
+            below = [*([verdict] if verdict else []), f"Prices are for one item. Market value: the last {days}, without this shop's own prices. "
+                     "The percent compares with the sold value, or with the listed one where too few were seen sold."]
         empty = "No row of this shop is read." if shown else NO_SHOP[shop["why"] if shop else "none in sight"]
-        return Section(title, [Table(["Item", "Deal", "Recorded", "Market value"], rows, empty=empty),
+        return Section(title, [Table(columns, rows, empty=empty),
                                *(Row(words(line, VERDICT), tone="neutral", wrap=True) for line in below)])
 
     def items_section(self, good: int, bad: int) -> Part:
@@ -311,22 +327,25 @@ class Page:
         rows, key = [], _keys()
         for i in found[first:first + ITEMS]:
             drawn, figures = self._apart("An item's figures in the list", lambda: self._figures(i), i["name"])
-            cells = [named(i["name"], i["id"], _note(i["category"], NAME)), *(figures if drawn else [NONE] * 6)]
+            cells = [named(i["name"], i["id"], _note(i["category"], NAME)), *(figures if drawn else [NONE] * 5)]
             rows.append(self._row(key("item", i["name"]), i["name"], cells, good, bad))
-        parts.append(Table(["Item", "Usual price", "Lowest now", "7 days", "Listed", "Sold", "Last seen"], rows, title="Other items with these words" if exact else None,
+        parts.append(Table(["Item", "Sold", "Listed", "Lowest now", "7 days", "Last seen"], rows, title="Other items with these words" if exact else None,
                            empty=empty, id="items", total=len(found), offset=first, page=self.items_page))
         return Section(title, parts)
 
     def _figures(self, item: dict[str, Any]) -> list[Any]:
-        """An item's cells in the list, after its name."""
+        """An item's cells in the list, after its name: its two market values with how often it was seen sold and listed, and the rest."""
         name, now = item["name"], self.clock()
-        listings, usual = self.store.listings(name, now - prices.WEEK), prices.usual(self.store, name, now)
+        listings, sales = self.store.listings(name, now - prices.WEEK), self.store.sales(name, now - prices.WEEK)
+        values = [Cell(NONE, note=NO_MARKET_VALUE["stats"])] * 2
+        if item["category"] != "Equip":
+            found = (prices.sold_from(listings, sales), prices.seen_sold(listings, sales)), (prices.listed_from(listings), prices.seen_listed(listings))
+            values = [money(value and value.price, note=_seen(what, prices.how_many(seen))) for what, (value, seen) in zip(("sold", "listed"), found)]
         days, line = [d for d in prices.days(listings, now) if is_number(d)], Cell(NONE)
         if len(days) > 1:
             change = percent(days[-1], days[0])  # neutral: a dearer item is good for who sells it
             line = Cell("The middle price of each day", spark=days, note=None if change is None else f"{'↑' if change > 0 else '↓'} {abs(change)}%" if change else "no change")
-        return [money(usual.price if usual else None, about=item["category"] == "Equip"),
-                money(prices.lowest_now(listings)), line, figure(item["listings"]), figure(sum(s["items"] for s in self.store.sales(name, now - prices.WEEK))), age(item["seen"])]
+        return [*values, money(prices.lowest_now(listings)), line, age(item["seen"])]
 
     def item(self, name: str, good: int, bad: int, item_id: int | None = None, titled: bool = False, plain: bool = False, key: str = "") -> list[Part]:
         """One item in full: its figures, what makes them less certain, its history, who lists it now, and, where its price depends on stats that a hover
@@ -335,9 +354,10 @@ class Page:
         now = self.clock()
         found = prices.item(self.store, name, now)
         summary, equipment = found["summary"], found["category"] == "Equip"
-        cells = {"Usual price": money(summary["usual"], equipment, note=words(summary["usual_how"])), "Your last price": self._own_last(name, now),
-                 "Lowest now": money(summary["lowest_listed"]), "Highest now": money(summary["highest_listed"]), "Average listed": money(summary["average_listed"]),
-                 "Average sold": money(summary["average_sold"]), "Listed": figure(summary["listings"]), "Sold": figure(summary["sold"])}
+        why = "stats" if equipment else "few"
+        cells = {"Sold": _value(summary["sold"], why, now), "Listed": _value(summary["listed"], why, now), "Your last price": self._own_last(name, now),
+                 "Lowest now": money(summary["lowest_listed"]), "Highest now": money(summary["highest_listed"]), "Average sold": money(summary["average_sold"]),
+                 "Average listed": money(summary["average_listed"]), "Seen sold": figure(summary["seen_sold"]), "Seen listed": figure(summary["seen_listed"])}
         if titled:
             cells = {"Item": named(name, item_id or found["id"], _note(found["category"], NAME)), **cells}
         parts: list[Part] = [Table(list(cells), [list(cells.values())], title="The last 7 days, prices for one")]
@@ -349,10 +369,10 @@ class Page:
         parts.append(self._chart(found, now))
         last, stats = key == self.last, found["needs_hover"]
         most = LINES[0][0 if last else 1]
-        rows = [[_seller(r), money(r["each"], note=self._was(r)), *([_stats(r)] if stats else []), deal(r["vs_usual"], good, bad, plain=plain or equipment or bool(r["own"])),
+        rows = [[_seller(r), money(r["each"], note=self._was(r)), *([_stats(r)] if stats else []), deal(r["vs_market"], good, bad, plain=plain or equipment or bool(r["own"])),
                  _stock(r), _where(r), age(r["time"])] for r in found["listings"][:most]]
         cut = "Listed now, the {} cheapest"
-        parts.append(Lines(["Seller", "Price, each", *(["Stats"] if stats else []), "Against usual", "In stock", "Where", "Seen"], rows, sort=1,
+        parts.append(Lines(["Seller", "Price, each", *(["Stats"] if stats else []), f"Against {found['against'] or 'market'}", "In stock", "Where", "Seen"], rows, sort=1,
                            empty="Not listed in the last 7 days.", last=last, cut=cut,
                            title=cut.format(most) if len(found["listings"]) > most else "Listed now, cheapest first"))
         if stats:
@@ -385,8 +405,9 @@ class Page:
     def _chart(found: dict[str, Any], now: float) -> Part:
         listed, sold = ([(t, p) for t, p in found["history"][which] if is_number(t) and is_number(p)] for which in ("listed", "sold"))
         every = [p for _, p in listed + sold]
-        usual, middle = found["summary"]["usual"], median(every) if every else 0
-        lines = [("Highest", max(every)), *([("Usual", usual)] if is_number(usual) else []), ("Lowest", min(every))] if every else []
+        values, middle = [found["summary"][which] for which in ("sold", "listed")], median(every) if every else 0
+        market = [(value.what.capitalize(), value.price) for value in values if value is not None and is_number(value.price)]
+        lines = [("Highest", max(every)), *market, ("Lowest", min(every))] if every else []
         clip = (middle / prices.JOKE, middle * prices.JOKE)
         return Chart([Series("Listed", listed, style="dots"), Series("Sold", sold, style="dots", tone="info", mark="up")], title="Price of one, last 7 days", kind="price",
                      references=[Reference(f"{name} {_short(value)}", value) for name, value in lines],
