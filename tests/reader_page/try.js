@@ -1,17 +1,20 @@
 // Plays the player on the small page of the reader, for tests/test_reader_page_in_browser.py: a canvas stands in for the game's window, so nothing of a screen is
-// taken. It waits for what the page shows, never for a time, and tells the test's server what it saw.
+// taken. It waits for what the page shows, and tells the test's server what it saw. After LIMIT without it, it tells what the page shows in its place.
 const tell = (address, what) => fetch(address, { method: "POST", body: JSON.stringify(what) });
 
+const LIMIT = 60_000; // milliseconds, in which the browser loads Python too
 /** Settles once `found` gives something, looked at after each change of the page. */
-const shown = (found) => new Promise((done) => {
+const shown = (found) => new Promise((done, fail) => {
   const look = () => {
     const what = found();
     if (!what) return false;
+    clearTimeout(late);
     watching.disconnect();
     done(what);
     return true;
   };
   const watching = new MutationObserver(look);
+  const late = setTimeout(() => fail(new Error(`${found} waited in vain. The page shows: ${text()}`)), LIMIT);
   if (!look()) watching.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
 });
 const text = () => document.body.textContent;
@@ -31,6 +34,8 @@ async function canvasOf(address) {
 try {
   const canvas = await canvasOf("/picture.png");
   let shares = 0;
+  // The picture holds a Mac's letters, and the reader takes those of the system that the browser names.
+  Object.defineProperty(navigator, "platform", { get: () => "MacIntel" });
   navigator.mediaDevices.getDisplayMedia = async () => (shares += 1, canvas.captureStream());
   (await shown(() => document.querySelector("#share:enabled"))).click();
   await shown(() => /\d pictures a second/.test(text()));
