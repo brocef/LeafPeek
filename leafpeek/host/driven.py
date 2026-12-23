@@ -76,7 +76,8 @@ class SamePython(bridge._Process):
         self._stream = io.TextIOWrapper(self._printed, encoding="utf-8", errors="replace", newline="\n", write_through=True)
         self._real: tuple[int, Any, Any] | None = None  # while its code runs: on which thread, and the standard output and error of before
         self._writing: set[int] = set()  # the threads that are writing a line of its output into its log
-        self._handlers: list[logging.Handler] = []  # what its code added to Python's root logger
+        self._level, self._handlers = logging.WARNING, []  # its own of Python's root logger, which begins as in a new program
+        self._held: list[BaseException] | None = None  # a list once the host stops, for what would end that too early (`_call`)
         file = manifest.command[1]
         started()
         self._call(lambda: self._load(manifest.folder / file))
@@ -85,10 +86,14 @@ class SamePython(bridge._Process):
         self.send({"type": "hello", "protocol": bridge.PROTOCOL, "leafpeek": leafpeek.__version__, "data_folder": str(data_folder), "settings": dict(settings or {})})
 
     def _load(self, file: Path) -> None:
-        """Runs the plugin's file. `Plugin.run()` in it hands the plugin over and returns."""
+        """Runs the plugin's file. `Plugin.run()` in it hands the plugin over and returns. A file may end with `sys.exit(plugin.run())`: a
+        program comes to that exit only when the plugin is over, so here it only means that the file is loaded."""
         before, library._take = library._take, self._taken
         try:
             runpy.run_path(str(file), run_name="__main__")
+        except SystemExit as error:
+            if self._plugin is None or error.code not in (None, 0):
+                raise
         finally:
             library._take = before
 
@@ -99,7 +104,7 @@ class SamePython(bridge._Process):
 
     def _call(self, work: Callable[[], object]) -> None:
         """Runs code of the plugin, unless it has ended. An error that would end its program ends the run, and is told in its log as Python
-        tells it."""
+        tells it. What is no error of the plugin, such as Ctrl+C, is passed on; while the host stops, only once every plugin had its end."""
         if self._how is not None:
             return
         code: Any = None
@@ -111,9 +116,14 @@ class SamePython(bridge._Process):
                 if not isinstance(code, int):  # as Python does with sys.exit("why")
                     self._print(f"{code}\n")
                     code = 1
+                code = int(code)  # sys.exit(True) is 1
             except Exception:
                 self._print(traceback.format_exc())
                 code = 1
+            except BaseException as error:
+                if self._held is None:
+                    raise
+                self._held.append(error)
         written = self._out.getvalue()
         self._out.seek(0)
         self._out.truncate()
@@ -136,18 +146,19 @@ class SamePython(bridge._Process):
 
     @contextlib.contextmanager
     def _its_logging(self) -> Iterator[None]:
-        """What the plugin's code adds to Python's root logger is there only while its code runs: one plugin's `logging.basicConfig()` would
-        otherwise take the lines of the others and of LeafPeek."""
+        """While the plugin's code runs, Python's root logger has the level and the handlers that this plugin gave it, and no others: one
+        plugin's `logging.basicConfig()` would otherwise do nothing or take the lines of the others and of LeafPeek, and with `force=True`
+        it would close the handlers of the program that drives the host."""
         root = logging.getLogger()
-        others = list(root.handlers)
-        for handler in self._handlers:
-            root.addHandler(handler)
+        level, handlers = root.level, root.handlers
+        root.handlers = self._handlers
+        root.setLevel(self._level)
         try:
             yield
         finally:
-            self._handlers = [handler for handler in root.handlers if handler not in others]
-            for handler in self._handlers:
-                root.removeHandler(handler)
+            self._level, self._handlers = root.level, root.handlers
+            root.handlers = handlers
+            root.setLevel(level)
 
     def _their_line(self, chunk: bytes, cut: bool) -> None:
         """The real standard error is back meanwhile, so that a log that cannot be written is told there. The line saying so can still come
@@ -269,7 +280,13 @@ class DrivenHost(Host):
         self._one_step()
 
     def stop(self) -> None:
-        """Handles what displays sent before it, lets each plugin save, and closes the logs. A second call does nothing."""
-        if self._stage != "stopped":
-            self._stage = "stopped"
-            super().stop()
+        """Handles what displays sent before it, lets each plugin save, and closes the logs. A second call does nothing. A Ctrl+C in a
+        plugin's code is raised at the end, when all of that is done."""
+        if self._stage == "stopped":
+            return
+        self._stage, held = "stopped", []
+        for run in filter(None, (plugin._process for plugin in self._plugins.all)):
+            run._held = held
+        super().stop()
+        if held:
+            raise held[0]

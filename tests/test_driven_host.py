@@ -312,3 +312,38 @@ def test_what_is_no_exception_leaves_the_step_and_the_next_one_is_tried(make):
         host.step()
     host.step()
     assert "clicks 1" in drawn(host)
+
+
+ENDS = """
+from leafpeek.plugin import Plugin
+plugin = Plugin()
+def clicked(id):
+    raise KeyboardInterrupt(id)
+plugin.on_click(clicked)
+@plugin.on_end
+def end():
+    (plugin.data_folder / "saved").touch()
+    if plugin.data_folder.name == "first":
+        raise KeyboardInterrupt("at the end")
+plugin.run()
+"""
+
+
+@pytest.mark.parametrize("clicks, raised", [((), "at the end"), (("first", "second"), "a click")], ids=["in on_end", "in a click before it"])
+def test_ctrl_c_during_the_stop_is_raised_once_every_plugin_has_saved(tmp_path, monkeypatch, clicks, raised):
+    monkeypatch.setattr(leafpeek.plugins, "__file__", str(tmp_path / "none" / "__init__.py"))
+    for name in ("first", "second"):
+        folder = tmp_path / "plugins" / name
+        folder.mkdir(parents=True)
+        (folder / "main.py").write_text(ENDS, encoding="utf-8")
+        (folder / "plugin.yaml").write_text(f"title: {name}\ncommand: [python, main.py]\nevents: []\non: true\n", encoding="utf-8")
+    host = DrivenHost(PushInput(), tmp_path / "host", [tmp_path / "plugins"])
+    host.start()
+    host.step()
+    for name in clicks:
+        host.send({"type": "click", "plugin": name, "id": "a click"})
+    with pytest.raises(KeyboardInterrupt, match=raised):
+        host.stop()
+    assert [(host.folder / "plugin-data" / name / "saved").exists() for name in ("first", "second")] == [True, True]
+    assert log_of(host).count("LeafPeek shut down") == 1 and not logging.getLogger("leafpeek").handlers
+    host.stop()  # nothing is left to do

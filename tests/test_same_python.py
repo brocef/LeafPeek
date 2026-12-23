@@ -4,7 +4,10 @@ tests both ways. The small plugins are written into the test's folder."""
 
 from __future__ import annotations
 
+import contextlib
 import gc
+import io
+import logging
 import sys
 
 import pytest
@@ -34,7 +37,7 @@ def make(tmp_path):
     """Makes plugins from their main files' text (or from several files, by name) and gives them to a bridge of the way asked for."""
     started = []
 
-    def make(way=SamePython, events=(), command="[python, main.py]", **files):
+    def make(way=SamePython, events=(), command="[python, main.py]", settings=lambda name: {}, **files):
         manifests = []
         for name, text in files.items():
             folder = tmp_path / "plugins" / name
@@ -44,7 +47,7 @@ def make(tmp_path):
                 (folder / file).write_text(content, encoding="utf-8")
             manifests.append(bridge.Manifest.read(folder))
         subscriptions = Subscriptions()
-        plugins = bridge.Plugins(manifests, tmp_path, subscriptions.subscribe, logs=tmp_path / "logs" / "plugins", run=way)
+        plugins = bridge.Plugins(manifests, tmp_path, subscriptions.subscribe, settings, logs=tmp_path / "logs" / "plugins", run=way)
         plugins.events = subscriptions
         started.append(plugins)
         return plugins
@@ -95,7 +98,7 @@ def test_on_end_runs_once_when_turned_off_and_at_the_end_and_not_after_a_crash(m
 
 @WAYS
 @pytest.mark.parametrize("last, told, code", [
-    ("raise RuntimeError('on purpose')", ["| RuntimeError: on purpose"], 1), ("sys.exit(3)", [], 3), ("sys.exit()", [], 0),
+    ("raise RuntimeError('on purpose')", ["| RuntimeError: on purpose"], 1), ("sys.exit(3)", [], 3), ("sys.exit()", [], 0), ("sys.exit(True)", [], 1),
     ("sys.exit('the reason, in words')", ["| the reason, in words"], 1), ("sys.stderr.write('half a line')\nsys.exit(2)", ["| half a line"], 2)])
 def test_an_end_is_told_in_the_same_words_both_ways(make, tmp_path, way, last, told, code):
     plugins = make(way, says=f"import sys\nprint('first', file=sys.stderr)\n{last}\n")
@@ -105,6 +108,26 @@ def test_an_end_is_told_in_the_same_words_both_ways(make, tmp_path, way, last, t
     assert started.startswith("LeafPeek: started")
     assert rest == ["| first", *told, f"LeafPeek: crashed: stopped with exit code {code}", "LeafPeek: starting it again in 1 seconds"]
     assert plugins.all[0].problem == "says stopped"
+
+
+@WAYS
+@pytest.mark.parametrize("last", ["sys.exit(plugin.run())", "plugin.run()\nsys.exit(0)"])
+def test_a_file_may_end_with_an_exit_without_a_fault(make, tmp_path, way, last):
+    """A program comes to that exit when the plugin is over. Here it comes at once, and the plugin goes on until its real end."""
+    plugins = make(way, leaves=START + f"plugin.on_end(lambda: note('ends'))\nplugin.draw(lambda state: [Row('here')])\n{last}\n")
+    until(plugins, lambda: panel(plugins.all[0]) == ["here"])
+    assert not plugins.all[0].problem and not noted(tmp_path, "leaves", "ends")
+    plugins.close()
+    assert noted(tmp_path, "leaves", "ends") == 1
+
+
+def test_any_other_exit_after_run_ends_the_run_with_the_number_as_it_was_given(make, tmp_path):
+    """The numbers of a program are what its system keeps of them: 255 and 44 for these two on a Mac (docs/plugins.md)."""
+    plugins = make(less=START + "plugin.run()\nsys.exit(-1)\n", more=START + "plugin.run()\nsys.exit(300)\n")
+    plugins.step(1.0, STATE)
+    plugins.step(2.0, STATE)
+    assert "LeafPeek: crashed: stopped with exit code -1" in said(tmp_path, "less")
+    assert "LeafPeek: crashed: stopped with exit code 300" in said(tmp_path, "more")
 
 
 def test_a_file_that_never_runs_a_plugin_has_stopped_and_its_log_says_why(make, tmp_path):
@@ -192,6 +215,18 @@ def test_standard_output_and_error_are_put_back_also_after_an_error(make, tmp_pa
     assert "| one, out" in log_of(tmp_path, "one") and "two" not in log_of(tmp_path, "one")
     assert "| two, err" in log_of(tmp_path, "two") and "one" not in log_of(tmp_path, "two")
     assert capsys.readouterr().out == "the owner's\n"
+
+
+def test_what_was_replaced_is_put_back_also_after_ctrl_c(make):
+    """Ctrl+C is no error of the plugin, so it is passed on."""
+    root = logging.getLogger()
+    now = lambda: (sys.stdin, sys.stdout, sys.stderr, root.level, root.handlers, list(root.handlers))  # noqa: E731
+    plugins = make(stops=START + "import logging\nlogging.basicConfig(level='DEBUG')\ndef clicked(id):\n    raise KeyboardInterrupt\nplugin.on_click(clicked)\nplugin.run()\n")
+    plugins.step(1.0, STATE)
+    before = now()
+    with pytest.raises(KeyboardInterrupt):
+        plugins.all[0].click("x")
+    assert now() == before
 
 
 LOCKED = """
@@ -286,6 +321,23 @@ plugin.run()
     assert state["values"]["shop"]["value"]["rows"] == ("Opal",) and event.data == {"seen": []}
 
 
+def test_a_message_reaches_the_plugin_as_a_copy_of_its_own(make, tmp_path):
+    """Through JSON, as for a program: a list in a message is not the host's, and a tuple is a list."""
+    own = {"names": ["Opal"], "pair": (1, 2)}
+    plugins = make(settings=lambda name: own, changes=START + """
+def add(*_):
+    note("got", repr(dict(plugin.settings)))
+    plugin.settings["names"].append("the plugin's")
+plugin.on_start(add)
+plugin.on_settings(add)
+plugin.run()
+""")
+    plugins.step(1.0, STATE)
+    plugins.all[0].configure()
+    assert own == {"names": ["Opal"], "pair": (1, 2)}
+    assert (tmp_path / "changes" / "got").read_text(encoding="utf-8") == "{'names': ['Opal'], 'pair': [1, 2]}\n" * 2
+
+
 @WAYS
 def test_what_cannot_be_written_as_json_ends_the_run(make, tmp_path, way):
     plugins = make(way, odd=START + "plugin.data(lambda: {1, 2})\nplugin.run()\n")
@@ -322,7 +374,6 @@ plugin.run()
 
 def test_two_plugins_that_use_logging_each_get_their_own_lines_only(make, tmp_path, monkeypatch):
     """`basicConfig` does nothing when the root logger has a handler, so the first plugin's would take the lines of both, and LeafPeek's."""
-    import logging
     root = logging.getLogger()
     monkeypatch.setattr(root, "handlers", [])  # as in a program that set up no logging: pytest puts its own on just before each test
     monkeypatch.setattr(root, "level", root.level)
@@ -339,6 +390,64 @@ def test_two_plugins_that_use_logging_each_get_their_own_lines_only(make, tmp_pa
     assert [line for line in said(tmp_path, "one") if line.startswith("|")] == ["| INFO:root:one begins", "| INFO:root:one begins", "| WARNING:own:one clicked"]
     assert [line for line in said(tmp_path, "two") if line.startswith("|")] == ["| INFO:root:two begins", *["| WARNING:own:two clicked"] * 2]
     assert root.handlers == []
+
+
+class Kept(logging.StreamHandler):
+    """A handler of the program that drives the host, as `basicConfig` puts one on the root logger."""
+
+    def __init__(self):
+        super().__init__(io.StringIO())
+        self.closed = 0
+
+    def close(self):
+        self.closed += 1
+        super().close()
+
+    def lines(self):
+        """What it was given, without LeafPeek's own lines about its plugins."""
+        return [line for line in self.stream.getvalue().splitlines() if not line.startswith("the plugin ")]
+
+
+@contextlib.contextmanager
+def an_owner_with_logging():
+    """The logging of a program that drives the host. Used inside a test, since pytest puts its own handlers on just before it."""
+    root, owner = logging.getLogger(), Kept()
+    before = root.handlers, root.level
+    root.handlers = [owner]
+    root.setLevel("INFO")
+    try:
+        yield owner
+    finally:
+        root.handlers = before[0]
+        root.setLevel(before[1])
+
+
+def test_each_plugin_has_a_log_level_of_its_own(make, tmp_path):
+    """The level belongs to the root logger too: the second plugin's would hide the first one's lines, and the first one's change the owner's."""
+    source = START + "import logging\nlogging.basicConfig(level='LEVEL')\n" \
+                     "plugin.on_click(lambda id: [logging.getLogger('own').log(level, 'level %s', level) for level in (10, 30, 40)])\nplugin.run()\n"
+    plugins = make(all=source.replace("LEVEL", "DEBUG"), errors=source.replace("LEVEL", "ERROR"), none=source.replace("logging.basicConfig(level='LEVEL')", ""))
+    with an_owner_with_logging() as owner:
+        plugins.step(1.0, STATE)
+        for plugin in plugins.all:
+            plugin.click("x")
+        assert logging.getLogger().level == logging.INFO and owner.lines() == []
+    theirs = {p.manifest.name: [line for line in said(tmp_path, p.manifest.name) if line.startswith("|")] for p in plugins.all}
+    assert theirs == {"all": ["| DEBUG:own:level 10", "| WARNING:own:level 30", "| ERROR:own:level 40"], "errors": ["| ERROR:own:level 40"],
+                      "none": ["| level 30", "| level 40"]}  # as Python tells warnings where nothing is set up
+
+
+def test_a_plugin_that_sets_up_logging_by_force_leaves_the_owner_s_as_it_was(make, tmp_path):
+    """`force=True` removes and closes every handler it finds, so the owner's must not be there while the plugin's code runs."""
+    plugins = make(forces=START + "import logging\nlogging.basicConfig(level='INFO', force=True)\nplugin.on_click(lambda id: logging.info('clicked'))\nplugin.run()\n",
+                   asks=LOGS.replace("NAME", "it"))
+    with an_owner_with_logging() as owner:
+        plugins.step(1.0, STATE)
+        plugins.all[0].click("x")
+        logging.getLogger("owner").info("the owner's own line")
+        plugins.close()
+        assert logging.getLogger().handlers == [owner] and not owner.closed and owner.lines() == ["the owner's own line"]
+    assert "| INFO:root:clicked" in said(tmp_path, "forces") and "| INFO:root:it begins" in said(tmp_path, "asks")
 
 
 PRINTS = START + "print('it begins')\nplugin.on_click(print)\nplugin.run()\n"
