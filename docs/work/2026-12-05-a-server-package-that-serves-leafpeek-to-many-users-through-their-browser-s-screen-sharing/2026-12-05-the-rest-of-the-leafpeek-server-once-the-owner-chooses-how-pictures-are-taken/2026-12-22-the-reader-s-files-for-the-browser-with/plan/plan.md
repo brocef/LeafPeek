@@ -15,6 +15,9 @@ Written on 2026-12-23, for `../spec/spec.md`. "Criterion" is one of that spec. E
 5. **Documents and records** (below). A test in `tests/test_build_reader.py` compares the table with the list (criterion 9).
 6. **The real run.** The command with the real downloads, and the 1,305 kept pictures once, in one process with `nice`. The counts go into `docs/browser-reader.md` (criterion 8).
 
+7. **Round 2** (2026-12-23, after the code review): the packages stay as published, only files that Git tracks are packed, and a comparison that shows nothing is an error. *Done when* `../implement/round-2.md` answers
+   each finding, and criteria 1, 3, 4, 6 and 8 hold as the spec now says them.
+
 ## Documentation Sync
 
 | Entry | Fires? |

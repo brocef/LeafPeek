@@ -129,7 +129,7 @@ naming both folders and exit code 4, rather than test the wrong code.
 .venv/bin/python tools/build_reader.py --download-only
 ```
 
-Without them the comparison is skipped, and the skip's reason says what is missing (`-rs` shows it). Merge a change to a reader, to the engine or to `tools/reader-packages.json` only after it ran. The files
+Without them the comparison is skipped, and the skip's reason says what is missing (`-rs` shows it). It fails where `LEAFPEEK_READER_DOWNLOADS` names a folder without them. Merge a change to a reader, to the engine or to `tools/reader-packages.json` only after it ran. The files
 themselves, and how to take a new version of Python or OpenCV for the browser, are in [docs/browser-reader.md](docs/browser-reader.md).
 
 ### Commands that rewrite LeafPeek's own files

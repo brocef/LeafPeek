@@ -19,19 +19,20 @@ A web page can run LeafPeek's reader itself: Python compiled for the browser, wi
 
 - **From where:** the first from npm (`registry.npmjs.org`), the others from the address that Pyodide names for its packages (`cdn.jsdelivr.net/pyodide/v314.0.8/full/`). Pyodide's own list holds the same three checksums.
 - **Only the computer that makes the files contacts these.** A player's browser gets everything from the site it is on.
-- **To download:** about 15 MB for a player's first visit, when the web server compresses. LeafPeek itself is 0.6 MB of it.
+- **To download:** about 20 MB for a player's first visit, when the web server compresses. LeafPeek itself is 0.6 MB of it.
+- **We change nothing in them.** Each file that we give out of them is byte for byte as it was published. So OpenCV's files for finding faces and number plates are among them, though LeafPeek uses none.
 
 **What the licences ask of whoever gives the files out** (this is not legal advice):
 
 | Part | What it asks |
 |---|---|
 | FFmpeg, inside OpenCV | Its licence text, its exact source, and what somebody needs to build OpenCV again with a changed FFmpeg. The list names the source with its checksum, and both recipes. A build of our own without FFmpeg would end this. |
-| Pyodide and hiwire (MPL-2.0) | To say where their source is. We give them out unchanged. |
+| Pyodide and hiwire (MPL-2.0) | To say where their source is. |
 | The other parts | Their licence texts. Some of them are in the packages; a page of the site must show the rest. |
 | Item and map data | To name OSMS Data Explorer, CC BY 4.0 ([docs/game-data.md](game-data.md)). |
 | Names and pictures from the game | They are Nexon's, and no licence covers them. |
 
-`tools/reader-packages.json` names every part, 29 with those compiled into another, each with its version, licence and source. It is given out with the files, as `packages.json`.
+`tools/reader-packages.json` names every part, 32 with those compiled into another, each with its version, licence and source. It is given out with the files, as `packages.json`.
 
 ## Making the files
 
@@ -42,18 +43,32 @@ python tools/build_reader.py
 - It needs Python 3.13 or newer and nothing else, so a plain Python image can run it.
 - The first run downloads 20 MB into `~/.cache/leafpeek-reader-files`. `--downloads FOLDER`, or the variable `LEAFPEEK_READER_DOWNLOADS`, names another folder. Later runs download nothing.
 - The result is one folder, `build/reader/<version>/`, or below `--to FOLDER`. A version that the command made there before is removed.
+- **Only files that Git tracks are packed,** as they stand in the working folder: what is made here is public, and other files there may be private. A tracked file that is missing stops the command.
 - `--development` puts the Development plugin and its collection tasks in, for LeafPeek's developers.
+
+**Where there is no Git,** as in most image builds, the command stops until it is handed Git's list. Whoever starts such a build hands in:
+
+1. `leafpeek/`, `tools/build_reader.py` and `tools/reader-packages.json`; for `--development` also `tasks/`.
+2. The list, made in the clone with `git ls-files -z leafpeek tasks > FILE`, and named with `--tracked FILE`.
+
+The clone's `.git` folder and the program `git` do as well, and need no list.
 
 **The version** is LeafPeek's own with a checksum of the files, such as `0.1.0-3f2a91c07b4e`. The same source gives the same version and the same bytes on every computer. So one address never changes what it holds.
 
-**Left out of LeafPeek:** what takes pictures of the screen or draws on it, the commands, the web pages, the links to meowdb.com, and the Development plugin. Left out of OpenCV: its files for finding faces.
+**Left out of LeafPeek:** what takes pictures of the screen or draws on it, the commands, the web pages, the links to meowdb.com, and the Development plugin.
 
 ## Giving them out
 
 Any web server can do it, under an address that ends in `/<version>/`:
 
-- **Compress them,** best beforehand with brotli. The build step does not: 55 MB would go to each player. Some hosts compress only the types on a list of their own,
-  and `.whl` and `.zip` may not be on it. So look whether each large file comes with a `Content-Encoding`.
+- **Compress them,** best beforehand with brotli. The build step does not. The packages (`.whl`) are compressed as they were published, so only the other files gain by it:
+
+  | What the web server compresses | MB to download |
+  |---|---|
+  | every file | 20 to 21 |
+  | script, WebAssembly and JSON, but not `.zip` and `.whl` | 22 to 23 |
+  | nothing | 30 |
+
 - **Let browsers keep them for a year** (`Cache-Control: public, max-age=31536000, immutable`).
 - **Name the types** of `.mjs` (`text/javascript`) and `.wasm` (`application/wasm`).
 - **A policy for the worker** can allow it nothing but this folder: `default-src 'none'; script-src <host>/<folder>/ 'wasm-unsafe-eval'; connect-src <host>/<folder>/`. The comparison below runs under it.
@@ -62,7 +77,7 @@ Any web server can do it, under an address that ends in `/<version>/`:
 
 The browser has an older OpenCV, NumPy and Python than the desktop. So a test, `tests/test_reader_in_browser.py`, has both read the same made pictures of every kind of panel, and compares every value, reason, area and event.
 
-- **It needs the downloads and a Chromium,** and fetches neither. Without the downloads it is skipped, and the reason names the command: `python tools/build_reader.py --download-only`.
+- **It needs the downloads and a Chromium,** and fetches neither. Without the downloads it is skipped, and the reason names the command: `python tools/build_reader.py --download-only`. Where `LEAFPEEK_READER_DOWNLOADS` names a folder without them, it fails.
 - **It uses** the newest Chromium that Playwright keeps on the computer, else an installed Chromium, Chrome or Edge, without a window and with an empty profile of its own. `LEAFPEEK_CHROMIUM` can name another.
 
 **The kept pictures** in the data folder are compared by hand, before a new version is taken. They show other players' names, so the command prints only counts:
