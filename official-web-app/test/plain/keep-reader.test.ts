@@ -7,6 +7,7 @@ import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { lockVolume } from "../../container/reader.ts";
 import { StartProblem } from "../../shared/start.ts";
+import { Program } from "../program.ts";
 import { STARTS, Volume } from "../volume.ts";
 import type { Met } from "../watch-reader.ts";
 
@@ -100,6 +101,19 @@ describe("the lock", () => {
     expect(() => lockVolume(volume.path, 50)).toThrow(/^Another start of the app still works on the reader's files\./);
     first.free();
     lockVolume(volume.path, 0).free();
+  });
+
+  it("is held until it is freed or the program ends, also when the program keeps nothing of it", async () => {
+    await using program = new Program(process.execPath, ["--expose-gc", "--input-type=module", "-e", `
+      import { lockVolume } from ${JSON.stringify(new URL("../../container/reader.ts", import.meta.url).href)};
+      const [to] = process.argv.slice(1);
+      lockVolume(to, 0);
+      setImmediate(() => { // here nothing refers to it any more
+        gc();
+        try { lockVolume(to, 0); console.log("it was lost"); } catch { console.log("it is held"); }
+      });`, volume.path]);
+    expect(await program.ended, program.output).toBe(0);
+    expect(program.output).toContain("it is held");
   });
 
   it("is free again after a start that failed", async () => {

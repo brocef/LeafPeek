@@ -1,11 +1,13 @@
 // Taking a new version and going back, with the README's own blocks (the spec's criterion 35), as a person does who hosts the app:
-// in a clone of the repository with settings of its own. The tests follow one another: each begins where the one before ended.
+// in a clone of the repository with settings of its own. The tests follow one another: each begins where the one before ended. Each version brings
+// made-up files of the reader.
 import { execFileSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { NUMBER } from "../../shared/database.ts";
 import { Program } from "../program.ts";
+import { makeVersion } from "../reader.ts";
 import type { Visitor } from "../visitor.ts";
 import { App, copyRepository, docker, layers, readme, UP } from "./app.ts";
 
@@ -13,19 +15,25 @@ let app: App;
 let visitor: Visitor;
 let first: string; // the backup of v1.0.0
 let second: string; // the backup of v1.1.0
+let oldest: string; // the app's version in v1.0.0
 
 const git = (folder: string, ...args: string[]) =>
   execFileSync("git", ["-C", folder, "-c", "user.name=Nobody", "-c", "user.email=nobody@example.invalid", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", ...args],
     { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
-/** Makes a repository that holds what the image is built from, as it is now, in five versions: v1.1.0 has one more migration than
- * v1.0.0. v1.1.1 and v1.1.2 change only the proxy's rules: to others, and to some that Caddy refuses. v1.2.0 has the rules of before, and
- * two more migrations, of which the second fails. */
+/** Makes a repository that holds what the image is built from, as it is now, in six versions: v1.1.0 has one more migration than
+ * v1.0.0. v1.1.1 and v1.1.2 change only the proxy's rules: to others, and to some that Caddy refuses. v1.1.3 has the rules of before. v1.2.0 has
+ * two more migrations, of which the second fails. The reader is at r1 in v1.0.0, at r2 in v1.1.0 to v1.1.2, at r3 in v1.1.3 and at r4 in v1.2.0. */
 function makeVersions(folder: string): void {
   copyRepository(folder);
   const app = join(folder, "official-web-app");
   const migration = (number: number, sql: string) => writeFileSync(join(app, `database/migrations/${String(number).padStart(4, "0")}-of-a-test.sql`), sql);
-  const release = (version: string, number: number) => {
+  // Fills the image's stage `reader`, which is empty so far.
+  const compose = join(app, "compose.app.yaml");
+  writeFileSync(compose, readFileSync(compose, "utf8").replace("      target: server\n", "$&      additional_contexts:\n        reader: ../made-up-reader\n"));
+  const release = (version: string, number: number, reader: string) => {
+    rmSync(join(folder, "made-up-reader"), { recursive: true, force: true });
+    makeVersion(join(folder, "made-up-reader"), reader, { "worker.js": `of ${reader}` });
     const file = join(app, "shared/database.ts");
     writeFileSync(file, readFileSync(file, "utf8").replace(/^export const NUMBER = \d+;$/m, `export const NUMBER = ${number};`));
     git(folder, "add", "--all");
@@ -33,18 +41,19 @@ function makeVersions(folder: string): void {
     git(folder, "tag", "--annotate", version, "--message", version);
   };
   git(folder, "init", "--quiet", "--initial-branch=main");
-  release("v1.0.0", NUMBER);
+  release("v1.0.0", NUMBER, "r1");
   migration(NUMBER + 1, "create table added_by_a_test (id integer);");
-  release("v1.1.0", NUMBER + 1);
+  release("v1.1.0", NUMBER + 1, "r2");
   const rules = readFileSync(join(app, "Caddyfile"), "utf8");
   writeFileSync(join(app, "Caddyfile"), withHeader(rules));
-  release("v1.1.1", NUMBER + 1);
+  release("v1.1.1", NUMBER + 1, "r2");
   writeFileSync(join(app, "Caddyfile"), rules.replace("reverse_proxy server:3000", "no_such_rule server:3000"));
-  release("v1.1.2", NUMBER + 1);
+  release("v1.1.2", NUMBER + 1, "r2");
   writeFileSync(join(app, "Caddyfile"), rules);
+  release("v1.1.3", NUMBER + 1, "r3");
   migration(NUMBER + 2, "create table never_kept (id integer);");
   migration(NUMBER + 3, "select 1 / 0;");
-  release("v1.2.0", NUMBER + 3);
+  release("v1.2.0", NUMBER + 3, "r4");
 }
 
 /** The proxy's rules, and one more that shows. */
@@ -58,6 +67,18 @@ function block(name: "NEW" | "BACKUP", value: string): string {
 }
 
 const paste = (name: "NEW" | "BACKUP", value: string) => app.run(block(name, value));
+
+/** The versions of the reader whose worker the proxy gives out. */
+async function readers(): Promise<string[]> {
+  const found: string[] = [];
+  for (const version of ["r1", "r2", "r3", "r4"]) {
+    const answer = await app.send(`https://localhost/reader/${version}/worker.js`);
+    if (answer.status === 200 && await answer.text() === `of ${version}`) found.push(version);
+  }
+  return found;
+}
+/** The app's version, as the page of a signed-in player holds it. */
+const appVersion = async () => (await visitor.go("/")).html.match(/\\"version\\":\\"([0-9a-f]{12})\\"/)![1]!;
 
 const last = (output: string) => output.trim().split("\n").at(-1);
 const backups = () => readdirSync(join(app.home, "leafpeek-backups")).sort();
@@ -80,6 +101,7 @@ beforeAll(async () => {
   const { code, output } = await app.run(UP);
   if (code !== 0) throw new Error(`the first start failed:\n${output.slice(-6000)}`);
   visitor = await app.signedIn();
+  oldest = await appVersion();
 });
 afterAll(() => app?.[Symbol.asyncDispose]());
 
@@ -129,6 +151,8 @@ it("to a version with one more migration: it ends with DONE, and the player is s
   expect(readFileSync(join(app.home, "leafpeek-backups", first), "utf8").includes(app.discord.player.id)).toBe(true);
   expect([version(), await number(), await tables("added_by_a_test")]).toEqual(["v1.1.0", NUMBER + 1, 1]);
   expect(await app.knows(visitor)).toBe(true);
+  expect(await readers()).toEqual(["r1", "r2"]); // a page of v1.0.0 may still be open
+  expect(await appVersion()).not.toBe(oldest);
 });
 
 it("to a version that changes only the proxy's rules, and back: DONE is said when the proxy runs them", async () => {
@@ -169,6 +193,7 @@ it("to a version whose second migration fails: it ends with STOPPED, and going b
   second = backups().at(-1)!;
   expect(output).toContain(`The backup is ${app.home}/leafpeek-backups/${second}`);
   expect([await number(), await tables("never_kept")]).toEqual([NUMBER + 1, 0]);
+  expect(await readers()).toEqual(expect.arrayContaining(["r1", "r2"])); // a version that never started takes no other's place
 
   const back = await paste("BACKUP", `~/leafpeek-backups/${second}`);
   expect(last(back.output)).toBe("DONE: the server is v1.1.0 again");
@@ -176,15 +201,17 @@ it("to a version whose second migration fails: it ends with STOPPED, and going b
   expect(await app.knows(visitor)).toBe(false);
   await visitor.signIn(app.discord);
   expect([await app.knows(visitor), await accounts()]).toEqual([true, 1]);
+  expect(await readers()).toEqual(["r1", "r2"]);
 });
 
-it("going back from a version that worked: the account is there, and what the version added is gone", async () => {
+it("going back from a version that worked: the account is there, what the version added is gone, and the app is the version of before", async () => {
   const { output } = await paste("BACKUP", `~/leafpeek-backups/${first}`);
   expect(last(output)).toBe("DONE: the server is v1.0.0 again");
   expect([version(), await number(), await tables("added_by_a_test"), await accounts()]).toEqual(["v1.0.0", NUMBER, 0, 1]);
   expect(await app.knows(visitor)).toBe(false);
   await visitor.signIn(app.discord);
   expect(await app.knows(visitor)).toBe(true);
+  expect([await appVersion(), await readers()]).toEqual([oldest, ["r1", "r2"]]);
 });
 
 it("with the database stopped: the update ends with STOPPED before it changed anything", async () => {
@@ -242,4 +269,33 @@ it("after a going back that failed for good, the version of before starts again 
   expect(version()).toBe("v1.0.0");
   expect((await app.run(`git checkout v1.1.0 && ${UP}`)).code).toBe(0);
   expect([await number(), await app.knows(visitor)]).toEqual([NUMBER + 1, true]);
+});
+
+it("to a version with a third version of the reader: only the newest two are given out", async () => {
+  expect(last((await paste("NEW", "v1.1.3")).output)).toBe("DONE: the server is now v1.1.3");
+  expect(await readers()).toEqual(["r2", "r3"]);
+});
+
+it("a start in another container waits while one works on the reader's files, and goes on when that one is ended by force", async () => {
+  const run = (name: string, limit: number) => new Program("docker", ["run", "--rm", "--interactive", "--network", "none", "--name", `${app.project}-${name}`,
+    "--label", `com.docker.compose.project=${app.project}`, "--volume", `${app.project}_reader:/var/lib/leafpeek-reader`, `${app.project}-server`,
+    "node", "--input-type=module", "-e", `
+      import { lockVolume } from "/app/container/reader.ts";
+      console.log("it asks for the lock");
+      try {
+        lockVolume("/var/lib/leafpeek-reader", ${limit});
+        console.log("it has the lock");
+        process.stdin.resume();
+      } catch ({ message }) {
+        console.log(message);
+      }`]);
+  await using first = run("first", 1000);
+  await first.line(/it has the lock/);
+  await using late = run("late", 100);
+  await late.line(/Another start of the app still works on the reader's files/);
+  await using second = run("second", 60_000);
+  await second.line(/it asks for the lock/);
+  await docker("kill", `${app.project}-first`);
+  await second.line(/it has the lock/);
+  await second.endInput();
 });

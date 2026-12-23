@@ -14,6 +14,7 @@ services:
       LEAFPEEK_DOMAIN: ${LEAFPEEK_DOMAIN:?it is missing in official-web-app/.env.production}
     volumes:
       - proxy:/data
+      - reader:/srv/reader:ro
     # It must share only this network with the server. With a second one, the server would see it under another address.
     networks:
       front:
@@ -52,6 +53,8 @@ services:
     restart: unless-stopped
     environment: *settings
     networks: [front, back]
+    volumes:
+      - reader:/var/lib/leafpeek-reader
     stop_grace_period: 10s # container/start.ts needs up to 7
     depends_on:
       database:
@@ -100,3 +103,4 @@ networks:
 volumes:
   database:
   proxy: # the certificate and its key
+  reader: # the reader's files of the two versions that started last (container/reader.ts)

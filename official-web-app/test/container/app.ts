@@ -5,6 +5,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { connect, type IncomingHttpHeaders } from "node:http2";
 import { request } from "node:https";
 import { createServer, type AddressInfo } from "node:net";
 import { homedir, tmpdir } from "node:os";
@@ -16,6 +17,7 @@ import { gunzipSync } from "node:zlib";
 import { MadeUpDiscord, newPlayer } from "../discord.ts";
 import { Program, runFile } from "../program.ts";
 import { askAt, cookieOf, type Page } from "../session.ts";
+import { makeVersion } from "../reader.ts";
 import { nameOn, Visitor } from "../visitor.ts";
 
 export const REPOSITORY = fileURLToPath(new URL("../../../", import.meta.url));
@@ -108,6 +110,17 @@ exec docker compose -f "$file" -f "$HOME/extra.json" -f "$HOME/ports.yaml" \${TE
     return join(this.home, name);
   }
 
+  /** Lets the image be built with this version of the reader in its stage `reader`, which is empty so far.
+   * @param more what else Compose is told
+   * @returns the variables for run() and compose() */
+  withReader(version: string, files: Record<string, string | Buffer>, more: object = {}): Record<string, string> {
+    const folder = join(this.home, "images", version);
+    makeVersion(folder, version, files);
+    // Both services that are built from it, as in compose.app.yaml. When only one of them had the files, Docker mixed up the two builds.
+    const service = { build: { additional_contexts: { reader: folder } } };
+    return { TEST_MORE: this.write("reader.json", JSON.stringify({ services: { settings: service, server: service }, ...more })) };
+  }
+
   /** Writes this computer's own settings file, as a person fills it in. */
   writeSettings(changes: Record<string, string> = {}): void {
     writeFileSync(join(this.folder, "official-web-app/.env.production.local"), Object.entries({ ...this.settings, ...changes }).map(([name, value]) => `${name}=${value}\n`).join(""));
@@ -160,6 +173,19 @@ exec docker compose -f "$file" -f "$HOME/extra.json" -f "$HOME/ports.yaml" \${TE
       });
       asked.on("error", reject).end(body);
     })) as unknown as typeof fetch;
+
+  /** The headers of the answer to a request over HTTP/2, which browsers use; `:status` is among them. */
+  async headersByHttp2(path: string): Promise<IncomingHttpHeaders & { ":status"?: number }> {
+    const session = connect(`https://127.0.0.1:${this.#port}`, { servername: "localhost", rejectUnauthorized: false });
+    try {
+      return await new Promise((resolve, reject) => {
+        session.on("error", reject);
+        session.request({ ":path": path, ":authority": "localhost" }).on("error", reject).on("response", resolve).resume();
+      });
+    } finally {
+      session.destroy();
+    }
+  }
 
   readonly visitor = () => new Visitor(ORIGIN, ORIGIN, this.send);
 

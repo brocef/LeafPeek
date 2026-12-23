@@ -19,6 +19,9 @@ const LIMIT = 60_000;
 const partOf = (to: string) => join(to, ".new");
 const listOf = (to: string) => join(to, ".started");
 
+/** The locks that this process holds. Node closes a file of SQLite, and so frees its lock, as soon as nothing refers to it. */
+const held = new Set<DatabaseSync>();
+
 /** Takes the lock of the volume, or waits for it. The system frees it when this process ends in any way. Node has no lock for files of its own, so
  * it is the one that SQLite takes on an empty file.
  * @param limit milliseconds to wait at most */
@@ -31,7 +34,8 @@ export function lockVolume(to: string, limit: number): { free: () => void } {
     if ((error as { errcode?: number }).errcode !== 5) throw error; // 5 is SQLITE_BUSY
     throw new StartProblem(`Another start of the app still works on the reader's files. This one has waited ${limit / 1000} seconds for it, and ends.`);
   }
-  return { free: () => file.close() };
+  held.add(file);
+  return { free: () => { held.delete(file); file.close(); } };
 }
 
 function isThere(path: string, content: Buffer): boolean {
