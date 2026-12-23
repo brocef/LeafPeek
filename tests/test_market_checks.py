@@ -13,7 +13,7 @@ import pytest
 from leafpeek import look
 from leafpeek.plugin import Area, Text, Value
 from leafpeek.plugin import Row as PanelRow
-from leafpeek.plugins.market_analyzer import main
+from leafpeek.plugins.market_analyzer import hovers, main
 from leafpeek.plugins.market_analyzer.checks import Check, Checks, needs_hover
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import GONE, JOIN, WRITE_EVERY, Row
@@ -23,6 +23,7 @@ from test_market_analyzer import Game, listed, row, shop
 
 ME = "Hero A"
 SCROLLED = (("DEX", 9, 3), ("LUK", 10, 10), ("MaxMP", 5, 0), ("Weapon Def.", 83, 0))  # a Blue Avenger's, with no enhancement left
+ALIKE = ("Work Gloves", "Green Headband")  # the same numbers fit both
 CLEAN = (("DEX", 6, 0), ("MaxMP", 5, 0), ("Weapon Def.", 83, 0))  # with 10 left
 GLOVES = (("Weapon Def.", 6, 0), ("Critical Rate", 1, 0))
 WHOLE, TOP, HIDDEN = (True, True, 0), (True, False, 0), (None, None, None)  # the scroll bar: a list in sight whole, a longer one at its top, not read
@@ -207,6 +208,9 @@ def test_without_a_name_the_one_row_that_fits_is_taken_and_none_when_both_do():
     game = Play()
     game.hover(rows, mouse(2, near_top, name=None))
     assert game.checks == []
+    game = Play()  # and two items whose clean pieces are alike
+    game.hover([row(name, 5 + n, category="Equip") for n, name in enumerate(ALIKE)], mouse(1, near_top, name=None, stats=(("Weapon Def.", 6, 0),), slots=5))
+    assert game.checks == []
 
 
 def test_a_piece_without_a_stored_category_is_checked():
@@ -340,6 +344,57 @@ def test_while_the_description_hides_the_scroll_bar_only_the_hover_s_own_picture
     assert game.checks == []
 
 
+def test_while_the_place_is_unknown_a_row_must_read_alike_in_both_pictures():
+    """The list scrolls by one under the resting mouse, while the description follows a picture late (the review of 2026-12-22)."""
+    first, later = [avenger(), *OTHERS], [avenger(900_000), *OTHERS]
+    game = Play()
+    game.look(first[:6], bar=TOP)
+    game.look([None, *first[1:6]], mouse(0), bar=HIDDEN)
+    game.look([later[0], *[None] * 5], mouse(0), bar=HIDDEN)
+    assert game.checks == []
+    game.look([later[0], *[None] * 5], mouse(0), bar=HIDDEN)
+    assert prices(game.checks) == [900_000]  # now two pictures agree
+
+
+def test_a_list_at_another_place_in_the_second_picture_makes_no_check():
+    game = Play()
+    game.look(THREE, mouse(2), bar=(False, False, 40))
+    game.look(THREE, mouse(2), bar=(False, False, 60))
+    assert game.checks == []
+    game.look(THREE, mouse(2), bar=(False, False, 60))
+    assert len(game.checks) == 1
+
+
+def test_a_description_older_than_the_shop_s_picture_makes_no_check():
+    game = Play()
+    old = game.now
+    for _ in range(3):
+        state = game.picture([avenger()], mouse(0))
+        state.values["equipment_numbers"] = replace(state.values["equipment_numbers"], read_at=old)
+        list(game.analyzer.rows(state, {}))
+        game.now += LOOK
+    assert game.checks == []
+
+
+def test_a_window_that_was_there_in_the_first_picture_makes_no_check():
+    """Rule 6 asks it of both pictures."""
+    game = Play()
+    game.look(THREE)
+    game.look(under(THREE, 0), mouse(2))
+    game.look(THREE, mouse(2))
+    assert game.checks == []
+    game.look(THREE, mouse(2))
+    assert len(game.checks) == 1
+
+
+@pytest.mark.parametrize("top, clear", [(300, False), (50, True)])
+def test_rows_between_the_description_and_the_hovered_row_may_be_covered_by_it(top, clear):
+    """Row 1 is not read, and ends at 36. A box that reaches up to it can cover it."""
+    places = tuple((0, 40 * k, 199, 36) for k in range(4))
+    hover = hovers.Hover(hovers.Sight(((5, 130),), top, places, hovers.Numbers.of({}), False), "top", 1.0, frozenset(), {}, frozenset({0}), {})
+    assert hover.clear_above(3) is clear and replace(hover, unread=frozenset()).clear_above(3)
+
+
 @pytest.mark.parametrize("read, found", [(True, 1), (False, 0)])
 def test_what_was_read_while_the_place_is_unknown_is_not_kept(read, found):
     """Row 6 waits to be read again. Descriptions over row 4 make the wait longer while that row is read, and not when it was read only
@@ -457,6 +512,72 @@ def test_a_description_at_the_edge_ties_nothing(bar):
 
 
 # Alike rows (criterion 8)
+
+def test_the_mark_counts_the_alike_rows_that_are_left():
+    """Two alike, one checked, and the other gets a new price."""
+    game = Play()
+    game.hover([avenger(), opal(), avenger()], mouse(0))
+    assert marks(game.look([avenger(), opal(), avenger(900_000)], bar=TOP))[0] == "1 of 2 checked"  # the other may be further down
+    game = Play()
+    game.hover([avenger(), opal(), avenger()], mouse(0))
+    assert marks(game.look([avenger(), opal(), None]))[0] == "1 of 2 checked"
+    assert marks(game.look([avenger(), opal(), avenger(900_000)]))[:3] == [None, None, TO_CHECK]
+
+
+def counted(alike=2):
+    """The checks of a visit that saw this many alike rows, and the row."""
+    checks, one = Checks(), Row("Blue Avenger", None, "Equip", 5, 1, 1, False)
+    checks.see([one] * alike, False, [None] * alike, 1.0)
+    return checks, one
+
+
+@pytest.mark.parametrize("first, second, live", [
+    ((0, "top", 0), (0, "top", 2), 2), ((0, "top", 0), (0, 40, 2), 1), ((0, "top", 0), (1, "top", 2), 1),
+    (None, (0, "top", 2), 1), ((0, "top", 0), None, 1), (None, None, 1)])
+def test_alike_rows_with_the_same_numbers_are_two_only_in_one_picture_s_places(first, second, live):
+    checks, one = counted()
+    checks.add(check(one), first)
+    checks.add(check(one), second)
+    assert checks.state(one) == (live, 2)
+    checks, one = counted(1)
+    checks.add(check(one), first)
+    checks.add(check(one), second)
+    assert checks.state(one) == (1, 1)
+
+
+def test_a_place_from_before_the_list_changed_is_not_taken_for_one_of_now():
+    game = Play()
+    game.hover([avenger(), opal(1), avenger()], mouse(0))
+    game.hover([avenger(), opal(2), avenger()], mouse(0, stats=CLEAN, slots=10))
+    assert len(game.holding) == 2
+
+
+def test_the_next_part_of_a_visit_knows_how_many_rows_are_alike():
+    checks, one = counted()
+    checks.add(check(one), (0, "top", 0))
+    later = checks.copy()
+    assert later.state(one) == (1, 2)
+    later.see([replace(one, sold=True)], False, [(0, "top", 0)], 2.0)  # two were seen together, so nobody can say which one sold
+    assert [c.ended for c in later] == [2.0]
+
+
+def test_a_row_that_sells_where_it_was_hovered_is_noticed_beside_one_sold_long_ago():
+    """The sold one further down was counted before, so the number of sold rows does not rise."""
+    game = Play()
+    game.look([*OTHERS[:5], avenger(sold=True)], bar=(False, True, 90))
+    game.hover([avenger(), *OTHERS[:5]], mouse(0), bar=TOP)
+    assert [c.sold for c in game.holding] == [False]
+    game.look([avenger(sold=True), *OTHERS[:5]], bar=TOP)
+    assert [c.sold for c in game.holding] == [True]
+
+
+def test_after_a_sale_the_rows_for_sale_are_counted_again():
+    game = Play()
+    game.look([avenger(), opal(), avenger()], bar=TOP)
+    rows = [avenger(sold=True), opal(), avenger()]
+    game.look(rows, bar=TOP)
+    game.hover(rows, mouse(2), bar=TOP)
+    assert marks(game.look(rows, bar=TOP))[:3] == [TO_CHECK, None, None]
 
 @pytest.mark.parametrize("sold", [False, True])
 def test_two_alike_rows_are_counted(sold):

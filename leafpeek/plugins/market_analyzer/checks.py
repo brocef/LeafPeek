@@ -90,6 +90,8 @@ class Checks:
         for key, times in shown.items():
             self._alike[key] = max(self._alike[key], times)
         if whole and None not in rows:
+            for key in self._alike:
+                self._alike[key] = shown[key]  # no other row can be out of sight
             for held in self._held:
                 if held.check.ended is None and not held.check.sold and not shown[held.check.key]:
                     held.check = replace(held.check, ended=now)

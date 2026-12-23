@@ -75,6 +75,7 @@ class Hover:
     before: frozenset[int]  # the row places known here before its first picture
     rows: dict[int, Row]
     unread: frozenset[int]  # in its last picture
+    latest: dict[int, Row]  # the rows read in its last picture
     pairs: list[frozenset[int]] = field(default_factory=list)  # for each two pictures in a row, what either did not read
     told: tuple[int, bool] | None = None  # the row it was tied to, and whether that was sold
 
@@ -179,15 +180,18 @@ class Places:
         self._hover, last = None, self._hover
         if sight is not None:
             if last is not None and (last.sight, last.where) == (sight, self.where) and not any(
-                    kind(last.rows[i]) != kind(row) for i, row in read.items() if i in last.rows):  # else the list scrolled between the two
+                    kind(last.latest[i]) != kind(row) for i, row in read.items() if i in last.latest):  # else the list scrolled between the two
                 self._hover = last
                 last.pairs.append(last.unread | unread)
-                last.last, last.unread = now, unread
-                last.rows.update(read)
+                if self.where is None:  # the list may have scrolled unseen, so a row counts only when it reads alike in both
+                    last.rows = {i: row for i, row in read.items() if i in last.latest}
+                else:
+                    last.rows.update(read)
+                last.last, last.unread, last.latest = now, unread, read
                 if last not in self._waiting:
                     self._waiting.append(last)
             else:
-                self._hover = Hover(sight, self.where, now, before, dict(read), unread)
+                self._hover = Hover(sight, self.where, now, before, dict(read), unread, read)
             if self._of_the_list(self._hover, known):
                 self._listed = now
         ties, still = [], []

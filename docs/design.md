@@ -2275,7 +2275,7 @@ is kept with the shop's visit. No price or market value uses it yet.
   - The numbers must fit the item; without a name, exactly one of the rows the mouse can be on.
   - A description covers its row, so the row may be read a little later: within 3 seconds of the description, or, when it was read at that place before and
     reads the same, within 3 seconds of the last description of the list. So a player can go up a list row by row. A row read only before the hover never counts.
-    "At that place" is the scroll bar's place. While the description hides the bar of a longer list, only rows read in the hover's own two pictures count.
+    "At that place" is the scroll bar's place. While the description hides the bar of a longer list, only rows read alike in both of the hover's own pictures count.
   - No row well above may be unread, since another window may lie over the list then.
   - All is forgotten with another seller or title, another number of rows, a row that reads otherwise at its place, a list once in sight whole that no longer
     is, or a shop out of sight.
