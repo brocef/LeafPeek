@@ -31,11 +31,11 @@ LEARNED = set(" '().:ABCDFGJKLMNOPRSTVWXabcdefghiklmnoprstuvwxyz") | {"tt"}  # 2
 LEARNED |= set("+123") | {"+4", "+6", "+7"}
 LEARNED |= {"5"}  # 2026-12-21: "Cromi (+5)" from a report, and "5 O'Clock Shadow"; the "+" stands apart from the 5
 LEARNED |= {"-"}  # 2026-12-21: "Black Red-Lined Shoes" from a report, and "One-Handed Axe Attack Scroll: Intermediate"
+LEARNED |= {"q"}  # 2026-12-22: "Pet Equip Jump Scroll: Lesser", "Square Hammer" and "Aquamarine"
+LEARNED |= {"Z"}  # 2026-12-22: "Zard (+5)" and "Zeco"
 SAME_AS_THE_MAC = set("EHIU")  # learned, and the same as the Mac's, so the overlay does not repeat them
-# every committed name but these reads; their letters are not all learned yet (q)
-UNREAD = {"Pet Equip Jump Scroll: Lesser",
-          "Dark Avenger (+10)",  # no second name shows a 0 yet
-          "Zard (+5)"}  # 2026-12-21: from a report; its "Z" is not learned yet
+# every committed name but these reads; their letters are not all learned yet
+UNREAD = {"Dark Avenger (+10)"}  # no second name shows a 0 yet
 READ = set(NAMES.values()) - UNREAD
 SHARED_SHA256 = "9be9a8ab81f37d375624cd33adfe850becf99eaa0006cea991787a011a447199"  # bold14.json before this item
 
