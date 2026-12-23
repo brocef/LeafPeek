@@ -2,7 +2,6 @@ new: []
 changed:
   - leafpeek.capabilities/plugins/market-analyzer
   - leafpeek.capabilities/reading/item-descriptions
-  - leafpeek.capabilities/tools/price
 removed: []
 taxonomy:
   new:
