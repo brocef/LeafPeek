@@ -78,7 +78,8 @@ const askFirst = (event: Event) => event.preventDefault();
 function seenIn(view: unknown): Seen {
   const { status_bar: bar, scale } = (view ?? {}) as { status_bar?: unknown; scale?: unknown };
   const { values, areas } = readView(view);
-  const value = (name: string) => values?.[name]?.value;
+  // The view keeps the last value of each, with an age. Only one without an age is of the newest picture, and so of this window.
+  const value = (name: string) => (values?.[name]?.age === null ? values[name].value : undefined);
   const number = (name: string) => { const found = value(name); return typeof found === "number" ? found : null; };
   const map = value("map");
   return {
@@ -143,15 +144,13 @@ export class Sharing {
   }
 
   /** The same object until something in it changes. */
-  current(): SharingState {
-    return this.#state;
-  }
+  readonly current = (): SharingState => this.#state;
 
   /** Calls the listener after each change of the state or of what the connection holds; gives back what stops it. */
-  subscribe(listener: () => void): () => void {
+  readonly subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
     return () => void this.#listeners.delete(listener);
-  }
+  };
 
   /** The press of "Share the game", "Choose another window" and "Share again". The browser opens its chooser only shortly after a press, so nothing is
    * waited for before it; and the reader is made first, so that it loads meanwhile. */
