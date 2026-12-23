@@ -235,13 +235,30 @@ def brief(n: float) -> str:
     return money(n) if math.floor(n + 0.5) < 100_000 else short_price(n)
 
 
-def value_words(each: float, market: float | None, bundled: bool) -> tuple[str, ...]:
-    """What to say of a row's recorded value and its market value (None when not known) on the game, the fullest first: both, then the
-    market value alone, since the row itself shows its price. `bundled` says that both are for one item of a row that sells several."""
-    recorded = f"{brief(each)}{' each' * bundled}"
-    if market is None:
-        return (f"{recorded}, market ?",)
-    return f"{recorded}, market {brief(market)}", f"market {brief(market)}{' each' * bundled}"
+class Words(NamedTuple):
+    """What to say of a row's values on the game. A line takes the first of its texts that has room, the fullest first."""
+    beside: tuple[str, ...] = ()  # on the row's line, or on the upper of two
+    both: tuple[str, ...] = ()  # in the player's own shop, where a value is known: both, on a line below
+    one: tuple[str, ...] = ()  # there too: the value that is left where both have no room
+    shared: tuple[str, ...] = ()  # there too: the upper and the lower of two lines that have one value each, where the lower has no room for both
+
+
+def value_words(each: float, values: Values, bundled: bool, own: bool = False, sold: bool = False) -> Words:
+    """What to say of a row's recorded value and the item's market values. In another player's shop that is one of the two (`shown`); in the
+    player's `own` both, "?" for one that is not known. `bundled` says that all are for one item of a row that sells several.
+    The recorded value gives way first, since the row itself shows its price, and then the word "market". Beside a `sold` row that word stays, since
+    "sold 1,190" would read as what this row went for."""
+    recorded, unit = f"{brief(each)}{' each' * bundled}", " each" * bundled
+    value = (values.sold or values.listed) if own else shown(*values)
+    if value is None:
+        return Words((f"{recorded}, market ?",))
+    said = f"{value.what} {brief(value.price)}"
+    one = f"market {said}{unit}", recorded if sold else f"{said}{unit}"
+    if not own:
+        return Words((f"{recorded}, market {said}", *one))
+    buyers, sellers = (f"{what} {brief(found.price) if found else '?'}" for what, found in zip(values._fields, values))
+    both = f"market {buyers}, {sellers}{unit}", f"{buyers}, {sellers}{unit}"
+    return Words((recorded,), both[:1] if sold else both, one, (f"{recorded}, market {buyers}", f"market {sellers}{unit}"))
 
 
 def own_price(last: OwnLast) -> str:

@@ -4,12 +4,18 @@ Every seller and title here is invented, never a real player's."""
 
 from __future__ import annotations
 
+from dataclasses import replace
+from itertools import groupby
+
 import pytest
 
-from leafpeek.plugins.market_analyzer import prices
-from leafpeek.plugins.market_analyzer.prices import MarketValue
+from leafpeek.plugin import Area
+from leafpeek.plugins.market_analyzer import main, prices
+from leafpeek.plugins.market_analyzer.prices import MarketValue, Values, value_words
 from leafpeek.plugins.market_analyzer.store import Store
+from test_market_analyzer import CHOICES, choose, listed, row, shop
 from test_market_page import visited
+from test_market_row_values import DARK, ME, covering, described, drawn_at, game_with, in_mine, labels, level, panel_said, told
 
 DAY = prices.DAY
 NOW = 10_000_000.0
@@ -169,3 +175,236 @@ SOLD, LISTED = MarketValue(1190, "sold in 3 shops", "sold", NOW), MarketValue(13
 def test_the_lean_shows_and_compares_with_the_sold_value_or_else_the_listed_one():
     for choice in (prices.shown, prices.against):
         assert [choice(*both) for both in ((SOLD, LISTED), (None, LISTED), (SOLD, None), (None, None))] == [SOLD, LISTED, SOLD, None]
+
+
+# The words beside a row (section 5)
+
+@pytest.mark.parametrize("values, bundled, own, sold, expected", [
+    ((SOLD, LISTED), False, False, False, (("1,050, market sold 1,190", "market sold 1,190", "sold 1,190"), (), (), ())),
+    ((SOLD, LISTED), False, False, True, (("1,050, market sold 1,190", "market sold 1,190", "1,050"), (), (), ())),
+    ((None, LISTED), True, False, False, (("1,050 each, market listed 1,300", "market listed 1,300 each", "listed 1,300 each"), (), (), ())),
+    ((None, None), False, False, True, (("1,050, market ?",), (), (), ())),
+    ((None, None), True, True, False, (("1,050 each, market ?",), (), (), ())),
+    ((SOLD, LISTED), False, True, False, (("1,050",), ("market sold 1,190, listed 1,300", "sold 1,190, listed 1,300"), ("market sold 1,190", "sold 1,190"),
+                                          ("1,050, market sold 1,190", "market listed 1,300"))),
+    ((SOLD, None), True, True, True, (("1,050 each",), ("market sold 1,190, listed ? each",), ("market sold 1,190 each", "1,050 each"),
+                                      ("1,050 each, market sold 1,190", "market listed ? each"))),
+    ((None, LISTED), False, True, False, (("1,050",), ("market sold ?, listed 1,300", "sold ?, listed 1,300"), ("market listed 1,300", "listed 1,300"),
+                                          ("1,050, market sold ?", "market listed 1,300")))])
+def test_the_words_of_a_row_s_values(values, bundled, own, sold, expected):
+    assert value_words(1050, Values(*values), bundled, own, sold) == expected
+
+
+# On the game. Opal: sold 1,190 and listed 1,300, own last price 1,100, 3 days ago; Garnet: listed 450; Topaz: sold 520
+
+WORLD = (("Opal", 1190, 1300), ("Garnet", None, 450), ("Topaz", 520, None))
+DIAMOND = (("Diamond", 1_200_000, 1_350_000),)
+PEARL = (("Pearl", 12_000, 13_500),)
+
+
+def world(items=WORLD, sold_at=NOW - 100):
+    game = game_with(row("Opal", 1100), days=3, prices_of=())
+    for name, sold, asked_for in items:
+        if asked_for:
+            for seller in ("Seller E", "Seller F", "Seller G"):
+                listed(game.store, seller, name, asked_for, NOW - 100)
+        if sold:
+            for seller in ("Seller P", "Seller Q", "Seller R"):
+                visited(game.store, seller, sold_at, gone(sold, name=name))
+    return game
+
+
+def sold_row(name="Opal", each=880, **given):
+    return row(name, each * given.get("per_bundle", 1), 0, sold=True, **given)
+
+
+def words_at(drawn, n):
+    return [d.text for d in level(drawn, n)]
+
+
+SHOP = [row("Opal", 1050), row("Garnet", 430), row("Topaz", 640), row("Ruby", 77), sold_row()]
+SHARED = [row("Leaf", 5, category=None), row("Blue Avenger", 1_200_000, category="Equip"), row("Blue Avenger", 1_200_000, 0, sold=True, category="Equip")]
+DEPENDS = (("Leaf", 9, 9), ("Blue Avenger", 9, 9))  # enough prices of both, which say nothing of a row's own piece
+ALIKE = [["5, market ?"], ["hover to check", "1.20M, market ?"], ["hover to check", "1.20M, market ?"]]  # in every shop
+
+
+def test_every_kind_of_row_in_another_player_s_shop():
+    """Criterion 3."""
+    drawn = drawn_at(world(), *SHOP)
+    assert [words_at(drawn, n) for n in range(5)] == [
+        ["-12%", "1,050, market sold 1,190", "yours 1,100, 3d ago"], ["-4%", "430, market listed 450"], ["+23%", "640, market sold 520"], ["77, market ?"],
+        ["880, market sold 1,190"]]
+    assert [(d.x, d.y, d.colour) for d in level(drawn, 2)][0] == (339, 218 + 80, main.BAD_FULL)
+    (percent, values, own), (dark,) = level(drawn, 0), level(drawn, 4)
+    assert percent.y == values.y == pytest.approx(224 - main.TALL * 10) and own.y == pytest.approx(224) and (dark.colour, dark.background) == tuple(DARK.values())
+    assert panel_said(drawn)[-1] == "Seller D's shop: 1 good deal, 1 bad deal on screen"
+    assert [words_at(drawn_at(world(DEPENDS), *SHARED), n) for n in range(3)] == ALIKE
+
+
+def test_a_row_alone_on_its_line_and_a_cheap_sold_row_that_is_no_deal():
+    """Criterion 3's places."""
+    drawn = drawn_at(world(), row("Topaz", 640), row("Opal", 1050), sold_row(each=10))
+    assert [(d.text, d.x, d.y) for d in level(drawn, 0)][0] == ("+23%", 339, 218)
+    assert panel_said(drawn)[-1] == "Seller D's shop: 1 good deal, 1 bad deal on screen"
+
+
+def test_every_kind_of_row_in_the_player_s_own_shop():
+    """Criterion 4."""
+    drawn = in_mine(world(), *SHOP)
+    assert [words_at(drawn, n) for n in range(5)] == [
+        ["-12%", "1,050", "market sold 1,190, listed 1,300"], ["-4%", "430", "market sold ?, listed 450"], ["+23%", "640", "market sold 520, listed ?"], ["77, market ?"],
+        ["880", "market sold 1,190, listed 1,300"]]
+    percent, recorded, both = level(drawn, 0)
+    assert percent.y == recorded.y == pytest.approx(210.4, abs=0.05) and (both.x, both.y) == (339, pytest.approx(224)) and percent.colour == main.BLACK
+    assert all((d.colour, d.background) == tuple(DARK.values()) for d in level(drawn, 4)) and panel_said(drawn)[-1] == "Your shop"
+    assert [words_at(in_mine(world(DEPENDS), *SHARED), n) for n in range(3)] == ALIKE
+    assert told(in_mine(world(), row("Garnet", 90_000, per_bundle=200))) == ["0%", "450 each", "market sold ?, listed 450 each"]
+
+
+@pytest.mark.parametrize("shown, against", CHOICES)
+@pytest.mark.parametrize("own", [False, True])
+def test_either_choice_changes_its_own_part_alone(monkeypatch, shown, against, own):
+    """Criterion 5, on the game: the value beside a row of another player's shop, and what the percent and the deals compare with."""
+    choose(monkeypatch, shown, against)
+    drawn = (in_mine if own else drawn_at)(world(), *SHOP[:3], show_own_prices=False)
+    opal, topaz = (["-19%"], []) if against == "listed" else (["-12%"], ["+23%"])
+    if own:
+        beside = [["1,050", "market sold 1,190, listed 1,300"], ["430", "market sold ?, listed 450"], ["640", "market sold 520, listed ?"]]
+    else:
+        beside = [["1,050, market sold 1,190"], ["430, market ?" if shown == "sold" else "430, market listed 450"], ["640, market sold 520"]]
+    assert [words_at(drawn, n) for n in range(3)] == [opal + beside[0], ["-4%"] + beside[1], topaz + beside[2]]
+    assert panel_said(drawn)[-1] == ("Your shop" if own else f"Seller D's shop: 1 good deal, {len(topaz)} bad deal{'s' * (not topaz)} on screen")
+
+
+@pytest.mark.parametrize("text_size, own, expected", [
+    (1.33, True, ["-13%", "sold 1.20M, listed 1.35M"]), (1.5, True, ["sold 1.20M, listed 1.35M"]), (2, True, ["-13%", "sold 1.20M"]), (1.5, False, ["-13%", "market sold 1.20M"])])
+def test_what_is_left_beside_a_row_for_sale_when_the_text_is_large(text_size, own, expected):
+    """Criterion 6."""
+    assert told((in_mine if own else drawn_at)(world(DIAMOND), row("Diamond", 1_050_000), text_size=text_size)) == expected
+
+
+@pytest.mark.parametrize("text_size, per_bundle, expected", [
+    (1.3, 1, ["11,000, market sold 12,000", "market listed 13,500"]), (1.2, 200, ["11,000 each, market sold 12,000", "market listed 13,500 each"]),
+    (1.33, 1, ["market sold 12,000"])])
+def test_what_is_left_beside_a_sold_row_when_the_text_is_large(text_size, per_bundle, expected):
+    """Criterion 6."""
+    assert told(in_mine(world(PEARL), sold_row("Pearl", 11_000, per_bundle=per_bundle), text_size=text_size)) == expected
+
+
+@pytest.mark.parametrize("sold, asked_for, each", [(1190, 1300, 1050), (12_000, 13_500, 11_000), (88_888, 99_999, 88_888), (1_200_000, 1_350_000, 1_050_000),
+                                                   (88_800_000, 99_900_000, 88_800_000)])
+def test_both_values_stay_in_the_own_shop_up_to_a_text_size_of_132_percent(sold, asked_for, each):
+    """Criterion 6."""
+    game = world((("Pearl", sold, asked_for),))
+    for text_size in [0.6 + 0.04 * n for n in range(18)] + [1.32]:
+        for bundle in (1, 200):
+            drawn = in_mine(game, row("Pearl", each * bundle, per_bundle=bundle), sold_row("Pearl", each, per_bundle=bundle), text_size=text_size)
+            for n in (0, 1):
+                said = " ".join(words_at(drawn, n))
+                assert f"sold {prices.brief(sold)}" in said and f"listed {prices.brief(asked_for)}" in said, (text_size, bundle, n, said)
+            assert len(level(drawn, 0)) == 3 and len(level(drawn, 1)) == 2 and "market" in words_at(drawn, 1)[0] + words_at(drawn, 1)[1]
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_no_label_leaves_the_area_and_none_beside_a_sold_row_reads_as_its_own_price(own):
+    """Criterion 7."""
+    for items, name, each in ((WORLD, "Opal", 1050), (PEARL, "Pearl", 11_000), (DIAMOND, "Diamond", 1_050_000)):
+        game = world(items)
+        for text_size in [0.6 + 0.1 * n for n in range(20)]:
+            for width, height in ((230, 400), (300, 400), (360, 400), (430, 400), (512, 400), (512, 206), (512, 180)):
+                game.area = Area(100, 50, width, height, "", 1)
+                drawn = labels((in_mine if own else drawn_at)(game, row(name, each), sold_row(name, each), text_size=text_size))
+                for d in drawn:
+                    assert d.x + main.wide(d.text, d.text.endswith("%")) * d.size <= 100 + width + 1e-9 and d.y + main.TALL * d.size <= 50 + height + 1e-9
+                dark = [d.text for d in drawn if d.background == main.SOLD_BACKING]
+                assert not [text for text in dark if text.startswith(("sold", "listed"))]
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_the_settings_turn_off_the_values_or_the_percent(own):
+    """Criterion 7."""
+    show = in_mine if own else drawn_at
+    yours = [] if own else ["yours 1,100, 3d ago"]
+    assert told(show(world(), row("Opal", 1050), show_values=False)) == ["-12%", *yours]
+    assert told(show(world(), row("Opal", 1050), show_deals=False)) == (["1,050", "market sold 1,190, listed 1,300"] if own else ["1,050, market sold 1,190", *yours])
+
+
+def test_the_sell_dialog_covers_both_lines_of_the_own_shop():
+    """Both lines are there, then none, and then again both."""
+    game, rows = world(), [row("Opal", 1050 + n) for n in range(6)]
+
+    def drawn(*hidden):
+        game.now += 0.5
+        return list(game.analyzer.rows(replace(game.state({**covering(rows, *hidden), "seller": ME}, player=ME), text_size=1.0), {}))
+
+    both = drawn()
+    assert [len(level(both, n)) for n in range(6)] == [3] * 6 and told(drawn(0, 1, 2)) == [] and labels(drawn()) == labels(both)
+
+
+# The row under the mouse (criterion 12)
+
+def by_height(own, sold, text_size, n):
+    """What the row at place `n` says while the mouse is on the second of three, by how far down that row it is: (from, to, the texts)."""
+    rows = [row("Opal", 1050, 1), sold_row() if sold else row("Opal", 1050, 2), row("Opal", 1050, 3)]
+    found = []
+    for down in range(36):
+        open_now = Area(100, 50, 900, 700, "", 1), [described("Opal", 100, 156 + 40 + down + 36, equipment=False)]
+        found.append((down, words_at((in_mine if own else drawn_at)(world(), *rows, text_size=text_size, descriptions=open_now), n)))
+    return [(some[0][0], some[-1][0], said) for said, some in ((said, list(some)) for said, some in groupby(found, key=lambda one: one[1]))]
+
+
+BOTH = ["-12%", "1,050", "market sold 1,190, listed 1,300"]
+ONE_LINE = ["-12%", "market sold 1,190, listed 1,300"]
+
+
+@pytest.mark.parametrize("text_size, one_from, two_from", [(1, 3, 9), (1.32, 6, 13)])
+def test_the_hovered_row_of_the_own_shop_keeps_what_the_description_leaves_free(text_size, one_from, two_from):
+    one_line = ONE_LINE if text_size == 1 else ["-12%", "sold 1,190, listed 1,300"]
+    assert by_height(True, False, text_size, 1) == [(0, one_from - 1, ["-12%"]), (one_from, two_from - 1, one_line), (two_from, 35, BOTH)]
+    dark = [(0, one_from - 1, []), (one_from, two_from - 1, ["market sold 1,190, listed 1,300"]), (two_from, 35, ["880", "market sold 1,190, listed 1,300"])]
+    assert by_height(True, True, text_size, 1) == dark
+    for sold in (False, True):
+        assert by_height(True, sold, text_size, 0) == [(0, 35, BOTH)] and by_height(True, sold, text_size, 2) == [(0, 35, ["-12%"])]
+
+
+def test_the_mark_of_equipment_is_there_or_gone_with_its_row_under_a_description():
+    rows = [row("Opal", 1050), row("Blue Avenger", 1_200_000, category="Equip"), row("Opal", 1060)]
+    marked = ["hover to check", "1.20M, market ?"]
+    for own in (False, True):
+        for down, expected in ((0, []), (20, marked)):
+            open_now = Area(100, 50, 900, 700, "", 1), [described("Opal", 100, 156 + 40 + down + 36, equipment=False)]
+            assert words_at((in_mine if own else drawn_at)(world(), *rows, descriptions=open_now), 1) == expected
+
+
+# How often the records are read (criterion 11, on the game)
+
+def reads(monkeypatch, store):
+    """The questions for an item's listings and sales from now on, as they come: (which, the item)."""
+    asked = []
+    for which in ("listings", "sales"):
+        monkeypatch.setattr(store, which, lambda name=None, *given, real=getattr(store, which), which=which, **more: asked.append((which, name)) or real(name, *given, **more))
+    return asked
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_the_records_of_an_item_are_read_once_until_a_write_or_for_a_minute(monkeypatch, own):
+    game = world()
+    rows = [row("Opal", 1050), row("Garnet", 430), row("Opal", 1060)]
+
+    def drawings():
+        for _ in range(4):
+            (in_mine if own else drawn_at)(game, *rows)
+            game.now += 0.1
+
+    drawings()  # the open shop itself is written here
+    game.store.changes += 1
+    asked = reads(monkeypatch, game.store)
+    once = [("listings", "Garnet"), ("listings", "Opal"), ("sales", "Garnet"), ("sales", "Opal")]
+    drawings()
+    assert sorted(asked) == once
+    game.store.changes += 1  # a write
+    drawings()
+    assert sorted(asked) == sorted(once * 2)
+    game.analyzer._kept = (game.analyzer._kept[0], game.now - 60, *game.analyzer._kept[2:])  # a minute has passed
+    drawings()
+    assert sorted(asked) == sorted(once * 3)
