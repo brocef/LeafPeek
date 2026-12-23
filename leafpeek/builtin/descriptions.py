@@ -20,8 +20,8 @@ from leafpeek.builtin import player_shop, pointer, shop
 from leafpeek.builtin.gain_messages import font, with_capital_i
 from leafpeek.engine import colours
 from leafpeek.engine.analysis import corner, interface
-from leafpeek.engine.colours import Ink
-from leafpeek.engine.find import Finder, _listed, _packed
+from leafpeek.engine.colours import Ink, within
+from leafpeek.engine.find import Finder, _listed, _packed, fitting
 from leafpeek.engine.glyphs import Font, Glyph, columns, overlaid, per_set
 from leafpeek import extend
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
@@ -132,8 +132,11 @@ def _digits() -> dict[bytes, str]:
     return {shape[:, shape.any(axis=0)].tobytes(): digit for digit, shape in shapes.items()}
 
 
-def _is(area: np.ndarray, *colours: tuple[int, int, int]) -> np.ndarray:
-    return np.any([(area == colour).all(axis=-1) for colour in colours], axis=0)
+def _is(area: np.ndarray, *its: tuple[int, int, int]) -> np.ndarray:
+    found = np.zeros(area.shape[:-1], bool)
+    for colour in its:
+        found |= within(area, colour)
+    return found
 
 
 @per_set(maxsize=256)
@@ -540,7 +543,7 @@ RED_LIGHT = 3
 SENDER_LIGHT = 2.5  # how near a job's orange is to its brightness by the sender's own weights; by the other system's it is farther
 N_DOT = Ink(DOT, 4, 110)
 DOT_BLUER = 30  # how much more blue than red each pixel of the dot has at least
-MOST_COLOURED = 1500  # of every ninth pixel, how many may be the dot's before the whole picture is tested instead (`_may_have_dots`)
+MOST_COLOURED = 6000  # of every ninth pixel, how many may be the dot's before the whole picture is tested instead (`_may_have_dots`)
 AROUND_DOT, FEWEST_AROUND = 12, 9  # of the 12 pixels beside the dot in its 5 x 5, how many are at least that far from it in brightness
 DOT_MARGIN, DOT_TINT = (6, 90), 0.3  # the rows below the dot in which the box's left margin must have its tint, and the least part of them
 NEAR_TINT = 6  # how much wider `TINTED` is for a browser's picture, where the box's margin and its edge are looked for
@@ -593,28 +596,36 @@ def _light(pixels: np.ndarray) -> np.ndarray:
     return cv2.transform(pixels, np.array(colours.SENDERS))
 
 
+DOT_COLOURS = tuple(tuple(np.clip(np.array(DOT) + sign * N_DOT.channel, 0, 255).tolist()) for sign in (-1, 1))
+
+
 def _may_be_dot(pixels: np.ndarray) -> np.ndarray:
     """Which pixels may be the dot's, as a mask of 0 and 255: near its colour, and nearly as bright by either system's weights (with a
     margin of 1 for the whole numbers)."""
-    low, high = (np.clip(np.array(DOT) + sign * N_DOT.channel, 0, 255).tolist() for sign in (-1, 1))
     either = None
     for light, weights in zip(cv2.split(_light(pixels)), colours.SENDERS):
         middle = float(np.array(DOT) @ weights)
         fits = cv2.inRange(light, middle - N_DOT.light - 1, middle + N_DOT.light + 1)
         either = fits if either is None else cv2.bitwise_or(either, fits)
-    return cv2.bitwise_and(cv2.inRange(pixels, tuple(low), tuple(high)), either)
+    return cv2.bitwise_and(cv2.inRange(pixels, *DOT_COLOURS), either)
 
 
-def _shapes_may_be_dots(pixels: np.ndarray, ys: np.ndarray, xs: np.ndarray) -> np.ndarray:
-    """Whether every pixel of DOT_SHAPE may be the dot's (`_may_be_dot`), with its middle at each of these rows and columns. The picture's
-    pixels must lie side by side in memory."""
+def _shapes_may_be_dots(pixels: np.ndarray, ys: np.ndarray, xs: np.ndarray, alone: bool = False) -> np.ndarray:
+    """Whether every pixel of DOT_SHAPE may be the dot's (`_may_be_dot`), with its middle at each of these rows and columns; with `alone`,
+    also whether one of the four corners of its 5 x 5 may not. The picture's pixels must lie side by side in memory."""
     left = np.flatnonzero((ys >= 2) & (ys < pixels.shape[0] - 2) & (xs >= 2) & (xs < pixels.shape[1] - 2))
     down, right = (at - 2 for at in np.nonzero(DOT_SHAPE))
     ends = np.abs(down) + np.abs(right) == 2
+
+    def may_be(down: np.ndarray, right: np.ndarray) -> np.ndarray:
+        at = (ys[left] * pixels.shape[1] + xs[left])[:, None] + down * pixels.shape[1] + right
+        return _may_be_dot(pixels.reshape(-1, 3).take(at, axis=0)) > 0
+
+    if alone and len(left):  # in an even area this leaves nothing
+        left = left[~may_be(np.array([-2, -2, 2, 2]), np.array([-2, 2, -2, 2])).all(axis=1)]
     for some in (ends, ~ends):  # its 8 outermost pixels rule out most places
         if len(left):
-            at = (ys[left] * pixels.shape[1] + xs[left])[:, None] + down[some] * pixels.shape[1] + right[some]
-            left = left[(_may_be_dot(pixels.reshape(-1, 3).take(at, axis=0)) > 0).all(axis=1)]
+            left = left[may_be(down[some], right[some]).all(axis=1)]
     fits = np.zeros(len(ys), bool)
     fits[left] = True
     return fits
@@ -626,10 +637,20 @@ def _may_have_dots(pixels: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     pixels beside the other. So an even area, such as a sky of the dot's colour, is gone at once.
 
     Only every third pixel of every third row is tested at first, also for having more blue than red as each pixel of a dot has: the 3 x 3
-    pixels in the middle of any place hold exactly one of them. Then the places round those left are tested. In a picture full of the
-    dot's colours (`MOST_COLOURED`) every pixel is tested instead, as that takes less time there."""
-    pixels, some = np.ascontiguousarray(pixels), np.ascontiguousarray(pixels[::3, ::3])
-    ys, xs = _listed(cv2.bitwise_and(_may_be_dot(some), _bluer(some)))
+    pixels in the middle of any place hold exactly one of them. Then the places round those left are tested, and those whose four corners
+    may be the dot's too are left out: `_near_dots` lets at most 3 of the 12 pixels beside a dot be nearly as bright. In a picture full of
+    the dot's colours (`MOST_COLOURED`) every pixel is tested instead, as that takes less time there."""
+    pixels = np.ascontiguousarray(pixels)
+    flat, across = pixels.reshape(-1, 3), pixels.shape[1]
+
+    def left(ys: np.ndarray, xs: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        if not len(ys):
+            return ys, xs
+        there = flat.take(ys * across + xs, axis=0)[:, None]
+        fits = cv2.bitwise_and(_may_be_dot(there), _bluer(there))[:, 0] > 0
+        return ys[fits], xs[fits]
+
+    ys, xs = left(*(3 * at for at in _listed(fitting(pixels, DOT_COLOURS, np.s_[::3, ::3]))))
     if len(ys) > MOST_COLOURED:
         may_be = cv2.erode(_may_be_dot(pixels), DOT_SHAPE.astype(np.uint8), borderType=cv2.BORDER_CONSTANT, borderValue=0) > 0
         alone = may_be.copy()
@@ -637,14 +658,10 @@ def _may_have_dots(pixels: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         alone[:, :-1] &= ~may_be[:, 1:]
         return _listed(alone.view(np.uint8))
     around = np.repeat(np.arange(-1, 2), 3), np.tile(np.arange(-1, 2), 3)
-    ys, xs = ((3 * at[:, None] + off).ravel() for at, off in zip((ys, xs), around))
+    ys, xs = ((at[:, None] + off).ravel() for at, off in zip((ys, xs), around))
     inside = (ys < pixels.shape[0]) & (xs < pixels.shape[1]) & (ys >= 0) & (xs >= 0)
-    ys, xs = ys[inside], xs[inside]
-    if len(ys):  # the middle alone rules most of them out
-        middle = pixels.reshape(-1, 3).take(ys * pixels.shape[1] + xs, axis=0)[:, None]
-        fits = cv2.bitwise_and(_may_be_dot(middle), _bluer(middle))[:, 0] > 0
-        ys, xs = ys[fits], xs[fits]
-    fits = _shapes_may_be_dots(pixels, ys, xs)
+    ys, xs = left(ys[inside], xs[inside])  # the middle alone rules most of them out
+    fits = _shapes_may_be_dots(pixels, ys, xs, alone=True)
     ys, xs = ys[fits], xs[fits]
     alone = ~(_shapes_may_be_dots(pixels, ys, xs - 1) | _shapes_may_be_dots(pixels, ys, xs + 1))
     order = np.argsort(ys[alone] * pixels.shape[1] + xs[alone])

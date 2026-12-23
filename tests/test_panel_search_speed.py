@@ -341,7 +341,7 @@ def test_every_white_line_is_still_looked_at(monkeypatch):
 @pytest.mark.parametrize("most", [0, 10 ** 9], ids=["whole-picture", "every-third"])
 def test_a_dot_is_found_at_every_place_of_the_grid(most, monkeypatch):
     """At each of the 9 ways a place can lie to every third pixel, at the picture's corners, side by side, and among noise: the places the
-    exact rules are asked for are those they were asked for before, less only some that are not blue enough."""
+    exact rules are asked for are those they were asked for before, less only some that are not blue enough or lie in an even area."""
     monkeypatch.setattr(d, "MOST_COLOURED", most)
     rng = np.random.default_rng(5)
     pixels = np.full((66, 92, 3), (90, 45, 45), np.uint8)
@@ -355,6 +355,9 @@ def test_a_dot_is_found_at_every_place_of_the_grid(most, monkeypatch):
         may_be = cv2.erode(d._may_be_dot(one), d.DOT_SHAPE.astype(np.uint8), borderType=cv2.BORDER_CONSTANT, borderValue=0) > 0
         before = [(int(y), int(x)) for y, x in np.argwhere(may_be) if not may_be[y, max(0, x - 1):x + 2].sum() > 1]
         blue = [(y, x) for y, x in before if (one[y - 2:y + 3, x - 2:x + 3][d.DOT_SHAPE].astype(int) @ (1, 0, -1) >= d.DOT_BLUER).all()]
+        # Where all four corners of the 5 x 5 may be the dot's too, the exact rule for what is beside a dot refuses the place
+        ground = np.pad(d._may_be_dot(one) > 0, 2)
+        blue = [(y, x) for y, x in blue if not ground[y:y + 5:4, x:x + 5:4].all()]
         got = list(zip(*(at.tolist() for at in d._may_have_dots(one))))
         assert got == sorted(got) and set(blue) <= set(got) <= set(before)
     found = set(zip(*(at.tolist() for at in d._may_have_dots(pixels))))

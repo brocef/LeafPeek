@@ -118,3 +118,47 @@ def test_what_the_fast_way_cannot_hold_is_done_as_before():
     same(area, palette, 255)  # a limit the 8-bit cap cannot hold
     same(area, palette, 400)
     same(area.astype(np.int16), palette, 12)  # not 8-bit
+
+
+def _restored_pixel_by_pixel(area, its, light):
+    """`restored` as its rule reads, with every pixel's brightness and channels worked out."""
+    out = np.full_like(area, colours.NO_COLOUR)
+    bright = area.astype(np.float32) @ colours.LIGHT
+    for colour, limit in its:
+        fits = (np.abs(bright - np.array(colour, np.float32) @ colours.LIGHT) <= light) & (np.abs(area.astype(int) - colour).max(-1) <= limit)
+        out[fits] = colour
+    return out
+
+
+def _in_inks_pixel_by_pixel(area, inks, sender):
+    out, nearest = np.full_like(area, colours.NO_COLOUR), np.full(area.shape[:2], 256)
+    for ink in inks:
+        channel = np.abs(area.astype(int) - ink.colour).max(-1)
+        fits = (channel <= ink.channel) & (channel < nearest) & (colours.light_off(area, ink.colour, sender) <= ink.light)
+        if ink.redder:
+            fits &= area[..., 2] > area[..., 0]
+        out[fits], nearest[fits] = ink.colour, channel[fits]
+    return out
+
+
+def test_testing_the_channels_first_changes_no_pixel():
+    """Pixels at and round every limit, pieces cut out of a picture, colours that overlap, and areas of no pixels."""
+    rng = np.random.default_rng(4)
+    inks = [colours.Ink((0, 102, 255), 3, 140, redder=True), colours.Ink((85, 102, 119), 3, 38), colours.Ink((90, 100, 125), 6, 60), colours.Ink((255,) * 3, 9, 60)]
+    found = 0
+    for turn in range(120):
+        near = np.array(inks[turn % 4].colour) + rng.integers(-(4, 12, 60, 150)[turn // 4 % 4], (5, 13, 61, 151)[turn // 4 % 4], (17, 43, 3))
+        area = np.clip(near, 0, 255).astype(np.uint8)[turn % 3:, turn % 5:]
+        for sender in (None, *colours.SENDERS):
+            got = colours.in_inks(area, inks, sender)
+            assert np.array_equal(got, _in_inks_pixel_by_pixel(area, inks, sender))
+            found += int((got != colours.NO_COLOUR).any(-1).sum())
+        its = [(ink.colour, ink.channel) for ink in inks]
+        assert np.array_equal(colours.restored(area, its, 4), _restored_pixel_by_pixel(area, its, 4))
+        for limit in (0, 12):
+            expected = np.any([np.abs(area.astype(int) - ink.colour).max(-1) <= limit for ink in inks], axis=0)
+            assert np.array_equal(colours.near(area, [ink.colour for ink in inks], limit), expected)
+    assert found > 10_000
+    nothing = np.zeros((0, 5, 3), np.uint8)
+    assert colours.in_inks(nothing, inks).shape == colours.restored(nothing, [((0, 0, 0), 3)], 4).shape == (0, 5, 3)
+    assert colours.within(nothing, (0, 0, 0)).shape == (0, 5)

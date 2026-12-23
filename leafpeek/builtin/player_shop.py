@@ -81,6 +81,7 @@ import numpy as np
 from leafpeek.builtin import pointer, shop_rows, slots
 from leafpeek.builtin.gain_messages import font, item_name, with_capital_i
 from leafpeek.engine import colours
+from leafpeek.engine.colours import within
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES
 from leafpeek.engine.kept import kept
@@ -320,7 +321,7 @@ def _restored_row(window: np.ndarray) -> np.ndarray:
     """A copy of a browser's window with the first row's two lines in their own colours (`_restore`). The rest, its picture and count
     among it, is as given."""
     copy = window.copy()
-    sold = bool((_restore(copy, window, NAME_TOP, TEXT_X, TEXT_WIDTH, _row_colours(True)) == SOLD[1]).all(axis=-1).any())
+    sold = bool(within(_restore(copy, window, NAME_TOP, TEXT_X, TEXT_WIDTH, _row_colours(True)), SOLD[1]).any())
     for down in (0, PRICE_BELOW):
         _restore(copy, window, NAME_TOP + down, TEXT_X, TEXT_WIDTH, _row_colours(sold))
     return copy
@@ -398,7 +399,7 @@ def _line(area: np.ndarray, ink_colour: tuple[int, int, int], background: tuple[
           start: int | None = None) -> str | None:
     """The text of a line, "" when it has none, or None when anything but its ink and background is there, it has ink in its
     last `end` columns, or, with `start`, its first letter's space does not begin at that column."""
-    return _only((area == ink_colour).all(axis=-1), (area == background).all(axis=-1), end=end, start=start)
+    return _only(within(area, ink_colour), within(area, background), end=end, start=start)
 
 
 def _row_line(area: np.ndarray, ink_colour: tuple[int, int, int], background: tuple[int, int, int], price: bool) -> str | None:
@@ -422,7 +423,7 @@ def _decided(raw: str, price: bool) -> str | None:
 
 def _row_text(area: np.ndarray, ink_colour: tuple[int, int, int], background: tuple[int, int, int], price: bool) -> str | None:
     """`_row_line`'s text as the font reads it, every capital I as l."""
-    ink, plain = (area == ink_colour).all(axis=-1), (area == background).all(axis=-1)
+    ink, plain = within(area, ink_colour), within(area, background)
     other = ~(ink | plain)
     if not other.any():
         return _only(ink, plain, start=ROW_PEN, as_read=True)
@@ -471,7 +472,7 @@ class _Texts:
 def _texts(window: np.ndarray, row: int) -> _Texts:
     top = NAME_TOP + row * PITCH
     line, below = window[top:top + LINE, TEXT_X:TEXT_X + TEXT_WIDTH], window[top + PRICE_BELOW:top + PRICE_BELOW + LINE, TEXT_X:TEXT_X + TEXT_WIDTH]
-    sold = bool((line == SOLD[1]).all(axis=-1).any())
+    sold = bool(within(line, SOLD[1]).any())
     look = SOLD if sold else FOR_SALE
     return _Texts(sold, _row_text(line, *look, price=False), _row_text(below, *look, price=True))
 
