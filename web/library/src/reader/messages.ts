@@ -31,7 +31,7 @@ export interface Keeping {
   why: string | null;
   /** The files that could not be read, in `damaged`. */
   lost: string[];
-  /** Nothing was there. */
+  /** Nothing was there, and nothing has been saved since. */
   empty: boolean;
   /** How much there is to keep. In `damaged`, how many files there were. */
   files: number;

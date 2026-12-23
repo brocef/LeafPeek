@@ -167,7 +167,7 @@ export class Keeping {
         this.saved = new Map(found.map((file) => [file.path, surely(file, now)]));
         const ended = this.clock();
         this.due = Math.max(began + EVERY, Math.min(began + TIMES * (ended - began), ended + LONGEST));
-        this.say({ state: "on", why: null, savedAt: now, ...size });
+        this.say({ state: "on", why: null, empty: false, savedAt: now, ...size });
       }).catch((error: unknown) => this.failed(error)).then(() => void (this.saving = null));
     } catch (error) {
       this.failed(error);
@@ -203,7 +203,7 @@ export class Keeping {
         }
         // The save that failed for us is there, whole. What its files were like is not known any more, so all are written anew.
         this.saved = new Map((await store.paths()).map((path) => [path, null]));
-        this.say({ savedAt });
+        this.say({ empty: false, savedAt });
       }
     } catch (error) {
       store.close();

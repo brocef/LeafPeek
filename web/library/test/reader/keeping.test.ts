@@ -75,6 +75,9 @@ describe("loading", () => {
     expect(state()).toEqual({ state: "on", why: null, lost: [], empty: true, files: 0, bytes: 0, savedAt: null });
     await step(5000);
     expect(store.save).not.toHaveBeenCalled(); // nothing to keep, nothing to save
+    folder.put("a", "one");
+    await step(1);
+    expect(state()).toMatchObject({ empty: false, savedAt: now });
   });
 
   it("puts everything back, and saves nothing of it again", async () => {
