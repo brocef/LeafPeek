@@ -108,8 +108,12 @@ def ended(store):
     return store._db.execute("select seller, finished from visits where seller != 'Seller Z' order by id").fetchall()
 
 
-def try_to_show(game, value, seconds=0.5, error=sqlite3.OperationalError):
-    """A picture whose drawing fails. The clock goes on all the same, or the next picture would be taken for this one."""
+def try_to_show(game, value, seconds=0.5, error=None):
+    """A picture at which a visit is not stored: the database refuses it, which costs no drawing and stands on the panel, or `error`, the visit's own,
+    stops this drawing. The clock goes on all the same, or the next picture would be taken for this one."""
+    if error is None:
+        assert "not saved yet (database is locked)" in red(game.show(value, seconds))[-1]
+        return
     with pytest.raises(error):
         game.show(value)
     game.now += seconds
@@ -219,6 +223,16 @@ def test_the_log_counts_what_could_never_be_stored_with_what_the_database_still_
     assert "2 shop visits could not be kept" in capsys.readouterr().out
 
 
+def test_an_error_of_a_visit_s_own_is_shown_though_the_database_refuses_the_next_one(store):
+    game = Game(store)
+    with Locked(store, "begin immediate"):
+        try_to_show(game, shop([row("Opal", 2 ** 70)], "Seller A"))
+        game.show(shop([row("Garnet", 700, 5)], "Seller B"), WRITE_EVERY)
+    with Locked(store), pytest.raises(sqlite3.OperationalError) as told:
+        game.show(shop([row("Garnet", 700, 5)], "Seller B"))
+    assert isinstance(told.value.__cause__, OverflowError)
+
+
 @pytest.mark.parametrize("sent_again", [False, True], ids=["no new picture", "a browser sends the last picture again"])
 def test_what_waits_is_tried_again_while_the_picture_stands_still(store, sent_again):
     game = Game(store)
@@ -231,8 +245,7 @@ def test_what_waits_is_tried_again_while_the_picture_stands_still(store, sent_ag
 
     with Locked(store):
         for seconds in (0, WRITE_EVERY):
-            with pytest.raises(sqlite3.OperationalError):
-                draw(seconds)
+            assert "1 shop visit " in draw(seconds)[0]
         assert "1 shop visit " in draw(1)[0]
     assert "1 shop visit " in draw(WRITE_EVERY - 1.5)[0] and ended(store) == []
     assert draw(0.5) == [] and ended(store) == [("Seller A", 0)]
@@ -285,12 +298,8 @@ def with_and_without_a_lock(tmp_path, pictures, player=None):
         game = Game(store)
         lock = Locked(store) if locked else None
         for value in pictures:
-            try:
-                drawn = red(game.show(value, 0, player=player))
-                said += drawn if locked else []
-            except sqlite3.OperationalError:
-                assert locked
-            game.now += 1
+            drawn = red(game.show(value, 1, player=player))
+            said += drawn if locked else []
         if locked:
             lock.db.close()
         game.show(None, GONE + WRITE_EVERY, player=player)

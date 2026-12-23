@@ -6,18 +6,19 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 from leafpeek.plugin import set_aside
 from leafpeek.plugins.market_analyzer.checks import Check
 from leafpeek.plugins.market_analyzer.later import Earlier, Shown, name_of
 from leafpeek.plugins.market_analyzer.sold import Piece, Priced, Seen, sales
-from leafpeek.plugins.market_analyzer.visits import Row, Sale, Visit
+from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Row, Sale, Visit
 
 SCHEMA = """
 create table if not exists visits (id integer primary key, seller text not null, server text, channel integer, map text,
@@ -108,22 +109,37 @@ LONGEST_GAP = 7 * 86400.0  # seconds between two visits of a seller, beyond whic
 SHORT_WAIT = 1000  # milliseconds another program's lock is waited for at most, after `Store.hurry`
 HEADER = 100  # bytes: the database file's header, where bytes 18 and 19 say its journal mode (1 rollback, 2 WAL)
 
+Given = TypeVar("Given")
+
+
+def asked(read: Callable[..., Given], *given: Any, refused: Given) -> Given:
+    """What `read` gives of the records, or `refused` while the database cannot be read (`Store.unread`)."""
+    try:
+        return read(*given)
+    except sqlite3.OperationalError:
+        return refused
+
+
 Visited = tuple[int, str | None, str | None, float, float]  # a visit's number, its title and map as read, when it began and when it was last seen
 
 
 def same_shop(visits: Iterable[Visited], title: str | None, place: str | None, began: float) -> Iterator[Visited]:
-    """Those of a seller's visits, the newest first, that are of the same shop still as one with this title and map that began then. Another title or map
+    """Those of a seller's visits, the last one first, that are of the same shop still as one with this title and map that began then. Another title or map
     ends them, since the shop was set up anew then, and so does a gap of more than `LONGEST_GAP` between two neighbouring ones. What was not read says
-    nothing, and a visit whose title was not read does not count for the gap."""
+    nothing. A visit whose title was not read does not count for the gap, nor does one dated later, before the computer's clock was set back."""
     for visit in visits:
         _, its_title, its_place, started, seen = visit
         if began - seen > LONGEST_GAP or (title and its_title and its_title != title) or (place and its_place and its_place != place):
             return
         yield visit
-        title, place, began = title or its_title, place or its_place, started if its_title else began
+        title, place, began = title or its_title, place or its_place, min(began, started) if its_title else began
 
 
 class Store:
+    unread: str | None = None  # why the database last refused to be read, until it answers again
+    clock: Callable[[], float] = time.time  # the Market Analyzer sets its own
+    _unread_since: float | None = None  # when it refused last; None: it is asked at the next read
+
     def __init__(self, path: Path | str) -> None:
         """Raises Damaged when the file is not a database it can use, and any other sqlite3.Error when it cannot be opened.
         The file is closed before any error leaves."""
@@ -260,11 +276,30 @@ class Store:
             self._db.execute(f"pragma busy_timeout = {self._usual_wait}")
             self._usual_wait = None
 
+    def _ask(self, query: str, given: Any = ()) -> sqlite3.Cursor:
+        """Every read but those made while the file is opened. When the database refuses one (another program holds it, say), every read fails at once
+        for `WRITE_EVERY` seconds, without asking: each try can wait for the lock, and the plugin draws nothing meanwhile. Then the next read asks again."""
+        if self.unread is not None and self._unread_since is not None and abs(self.clock() - self._unread_since) < WRITE_EVERY:
+            raise sqlite3.OperationalError(self.unread)
+        try:
+            found = self._db.execute(query, given)
+        except sqlite3.OperationalError as error:
+            self.unread, self._unread_since = str(error), self.clock()
+            self.hurry()
+            raise
+        self.unread = None
+        return found
+
+    def ask_again(self) -> None:
+        """The next read asks the database, however short ago it refused."""
+        self._unread_since = None
+
     def write(self, visit: Visit, finished: bool, sales: list[Sale], was: dict[tuple[str, float], float]) -> None:
         """Writes a visit with its listings, sales, checks (what was read of its equipment under the mouse) and slots (what each showed last), replacing what was written of it before. A sale's time is when the
         visit began, the first sight of the shop since the visit it is compared with."""
         if self._read_only:
             raise sqlite3.OperationalError("this store was opened read-only")
+        self._ask("select 1 from visits limit 1").fetchall()  # one that cannot be read takes no write either, and is waited for once, not twice
         with _numbered_once_kept(visit), self._db:
             mine = None if visit.own is None else int(visit.own)
             fields = (visit.seller, visit.server, visit.channel, visit.map, visit.title, visit.started, visit.seen, int(finished), mine)
@@ -314,37 +349,38 @@ class Store:
     def _had(self, seller: str, name: str) -> bool:
         """Whether any stored visit of a seller has this item, in its listings, its checks or its slots: each can have one that the others lack. The listings are
         asked by the item, since they have no index by visit."""
-        return bool(self._db.execute("""select exists (select 1 from visits v cross join slots s on s.visit = v.id where v.seller = :seller and s.name = :name)
+        return bool(self._ask("""select exists (select 1 from visits v cross join slots s on s.visit = v.id where v.seller = :seller and s.name = :name)
                                         or exists (select 1 from checks c cross join visits v on v.id = c.visit where c.name = :name and v.seller = :seller)
                                         or exists (select 1 from listings l cross join visits v on v.id = l.visit where l.name = :name and v.seller = :seller)""",
                                      {"seller": seller, "name": name}).fetchone()[0])
 
     def previous(self, visit: Visit) -> Counter | None:
         """The rows of the same shop's newest finished visit before this one, or None when there is none."""
-        found = self._db.execute("select id from visits where seller = ? and server is ? and finished = 1 and id is not ? order by seen desc limit 1",
+        found = self._ask("select id from visits where seller = ? and server is ? and finished = 1 and id is not ? order by seen desc limit 1",
                                  (visit.seller, visit.server, visit.number)).fetchone()
         if found is None:
             return None
-        rows = self._db.execute("select name, item_id, category, price, per_bundle, count, sold, rows from listings where visit = ?", found)
+        rows = self._ask("select name, item_id, category, price, per_bundle, count, sold, rows from listings where visit = ?", found)
         return Counter({Row(n, i, c, p, b, k, bool(s)): times for n, i, c, p, b, k, s, times in rows})
 
     def earlier(self, visit: Visit) -> list[Earlier]:
-        """What the finished visits of the same shop before this one saw, the newest first (`same_shop`): none without a title. One whose title was not
-        read gives no check, and one that began later than this one, before the computer's clock was set back, is left out."""
-        rows = self._db.execute("""select id, title, map, started, seen from visits where seller = ? and server is ? and finished = 1 and id is not ? and started <= ?
-                                order by seen desc, id desc""", (visit.seller, visit.server, visit.number, visit.started)) if visit.title else ()
-        return [self._saw(number, started) if title else replace(self._saw(number, started), gives=False)
+        """What the finished visits of the same shop before this one saw, the last one first (`same_shop`): none without a title. They go by their numbers,
+        the order they were written in, since the computer's clock can have been set back. One dated later than this one gives no check, since nobody knows
+        how long ago it was, and neither does one whose title was not read; both speak against a check like any other."""
+        rows = self._ask("""select id, title, map, started, seen from visits where seller = ? and server is ? and finished = 1 and id is not ?
+                            order by id desc""", (visit.seller, visit.server, visit.number)) if visit.title else ()
+        return [self._saw(number, started) if title and started <= visit.started else replace(self._saw(number, started), gives=False)
                 for number, title, _, started, _ in same_shop(rows, visit.title, visit.map, visit.started)]
 
     def _saw(self, number: int, started: float) -> Earlier:
         """What one visit's own slots showed and what was hovered in it. A slot names its check by the time that was read. A check that no slot names is
         without one, unless the visit only took it over, which it did when the check is older than the visit. Where slots were stored, a sold check
         without one is left out: its piece can be gone from the shop, which nothing stored would say. Of both the visit still says that they were `sold`."""
-        rows = self._db.execute("select slot, certain, name, price, per_bundle, sold, read from slots where visit = ? order by slot", (number,)).fetchall()
+        rows = self._ask("select slot, certain, name, price, per_bundle, sold, read from slots where visit = ? order by slot", (number,)).fetchall()
         named = {(name, price, bundle, read) for _, _, name, price, bundle, _, read in rows if read is not None}
         held: dict[tuple, Check] = {}
         loose, ended, gone = [], set(), set()
-        for name, item, price, bundle, stats, slots, improved, gender, kind, read, end, sold in self._db.execute(
+        for name, item, price, bundle, stats, slots, improved, gender, kind, read, end, sold in self._ask(
                 "select name, item_id, price, per_bundle, stats, slots, improved, gender, type, read, ended, sold from checks where visit = ?", (number,)):
             at = name, price, bundle, read
             here = end is None and at in named and at not in held
@@ -363,25 +399,25 @@ class Store:
                  for slot, certain, name, price, bundle, sold, read in rows}
         listed: Counter = Counter()
         if all(one.what is None for one in shown.values()):  # asked only then, since it reads the whole table
-            for name, price, bundle, times in self._db.execute("select name, price, per_bundle, rows from listings where visit = ?", (number,)):
+            for name, price, bundle, times in self._ask("select name, price, per_bundle, rows from listings where visit = ?", (number,)):
                 listed[name, price, bundle] += times
         return Earlier(shown, tuple(loose), listed, frozenset(ended), frozenset(gone))
 
     def counts(self) -> tuple[int, int]:
-        return (self._db.execute("select count(*) from visits").fetchone()[0], self._db.execute("select coalesce(sum(rows), 0) from listings").fetchone()[0])
+        return (self._ask("select count(*) from visits").fetchone()[0], self._ask("select coalesce(sum(rows), 0) from listings").fetchone()[0])
 
     def listing_count(self) -> int:
         """How many records `listings` gives in all: alike rows of one visit are one of them."""
-        return self._db.execute("select count(*) from listings").fetchone()[0]
+        return self._ask("select count(*) from listings").fetchone()[0]
 
     def last_seen(self) -> float | None:
         """When a shop was last seen, or None before the first."""
-        return self._db.execute("select max(seen) from visits").fetchone()[0]
+        return self._ask("select max(seen) from visits").fetchone()[0]
 
     def items(self, since: float) -> list[dict[str, Any]]:
         """Every recorded name, the one listed most since then first: its item's ID (None when it is not known, or the records give more than one),
         its category ("" when not known), when it was last seen, and how many rows listed it since."""
-        found = self._db.execute("""select l.name, case when min(l.item_id) = max(l.item_id) then min(l.item_id) end, max(coalesce(l.category, '')), max(v.seen),
+        found = self._ask("""select l.name, case when min(l.item_id) = max(l.item_id) then min(l.item_id) end, max(coalesce(l.category, '')), max(v.seen),
                                  sum(case when v.seen >= ? then l.rows else 0 end) from listings l join visits v on v.id = l.visit
                                  group by l.name order by 5 desc, 4 desc, 1""", (since,))
         return [dict(zip(("name", "id", "category", "seen", "listings"), row)) for row in found]
@@ -393,7 +429,7 @@ class Store:
         given = (since, name) if name is not None else (since,)
         keys = ("name", "id", "category", "price", "per_bundle", "count", "sold", "rows", "was", "visit", "seller", "title", "server", "channel", "map", "time", "own")
         return [{**dict(zip(keys, row)), "sold": bool(row[6]), "each": row[3] / row[4], "own": None if row[16] is None else bool(row[16])}
-                for row in self._db.execute(query, given)]
+                for row in self._ask(query, given)]
 
     def checked_listings(self, name: str, since: float = 0.0) -> list[dict[str, Any]]:
         """As `listings`, of one item, each with its `checks`: what was read of its pieces and did not end, each with its slot's number, None where that
@@ -401,11 +437,11 @@ class Store:
         leaves out those that sold during the visit: 0 when none is left."""
         checks, alike = defaultdict(list), {}
         if self._checked:
-            for visit, slot, *fields in self._db.execute(f"""select c.visit, c.slot, {CHECK} from checks c join visits v on v.id = c.visit
+            for visit, slot, *fields in self._ask(f"""select c.visit, c.slot, {CHECK} from checks c join visits v on v.id = c.visit
                                                          where c.name = ? and v.seen >= ? and c.ended is null order by c.slot is null, c.slot, c.read""", (name, since)):
                 check = _check(*fields)
                 checks[visit, check.price, check.per_bundle, check.sold].append((check, slot))
-            alike = {(visit, price, bundle, bool(sold)): times for visit, price, bundle, sold, times in self._db.execute(
+            alike = {(visit, price, bundle, bool(sold)): times for visit, price, bundle, sold, times in self._ask(
                 "select s.visit, s.price, s.per_bundle, s.sold, count(*) from visits v cross join slots s on s.visit = v.id where v.seen >= ? and s.name = ? group by 1, 2, 3, 4",
                 (since, name))}
         found = self.listings(name, since)
@@ -429,18 +465,18 @@ class Store:
         # The sellers that showed one sold since then. All their visits are asked, since an older one can have seen the piece sold. In the own shop a listing
         # can still say for sale what its slot, or its check, says is sold
         shows = ["listings one join visits v on v.id = one.visit"] + ["checks one join visits v on v.id = one.visit", "visits v cross join slots one on one.visit = v.id"] * self._checked
-        shops = self._db.execute(" union ".join(f"select v.seller, v.server from {table} where one.name = ? and one.sold = 1 and v.started >= ?" for table in shows),
+        shops = self._ask(" union ".join(f"select v.seller, v.server from {table} where one.name = ? and one.sold = 1 and v.started >= ?" for table in shows),
                                  (name, since) * len(shows)).fetchall()
         sellers = list({seller for seller, _ in shops})
         theirs = f"v.seller in ({', '.join('?' * len(sellers))})"
         rows: defaultdict[int, Counter] = defaultdict(Counter)  # each visit's sold rows, by price and bundle
-        for visit, price, bundle, times in self._db.execute(f"""select v.id, l.price, l.per_bundle, sum(l.rows) from listings l join visits v on v.id = l.visit
+        for visit, price, bundle, times in self._ask(f"""select v.id, l.price, l.per_bundle, sum(l.rows) from listings l join visits v on v.id = l.visit
                 where l.name = ? and l.sold = 1 and {theirs} group by 1, 2, 3""", (name, *sellers)):
             rows[visit][price, bundle] = times
         checks: defaultdict[int, dict[Piece, tuple[bool, bool]]] = defaultdict(dict)
         places: defaultdict[int, dict[Piece, int]] = defaultdict(dict)
         kept: dict[Piece, list] = {}
-        for visit, ended, slot, *fields in self._db.execute(f"select v.id, c.ended, c.slot, {CHECK} from checks c join visits v on v.id = c.visit where c.name = ? and {theirs}",
+        for visit, ended, slot, *fields in self._ask(f"select v.id, c.ended, c.slot, {CHECK} from checks c join visits v on v.id = c.visit where c.name = ? and {theirs}",
                                                             (name, *sellers)) if self._checked else ():
             _, _, price, bundle, stats, left, *_, read, sold = fields
             piece = (price, bundle), stats, left, read
@@ -451,7 +487,7 @@ class Store:
         for shop in shops:
             slots: defaultdict[int, dict[int, tuple[Priced, bool]]] = defaultdict(dict)  # the item's rows of each visit whose slot is certain
             shown: Counter = Counter()  # how many slots of a visit showed it sold, by price and bundle
-            for visit, slot, certain, price, bundle, sold in self._db.execute("""select v.id, s.slot, s.certain, s.price, s.per_bundle, s.sold from visits v
+            for visit, slot, certain, price, bundle, sold in self._ask("""select v.id, s.slot, s.certain, s.price, s.per_bundle, s.sold from visits v
                     cross join slots s on s.visit = v.id where v.seller = ? and v.server is ? and s.name = ?""", (*shop, name)) if self._checked else ():
                 shown[visit, (price, bundle)] += sold
                 if certain:
@@ -472,7 +508,7 @@ class Store:
         """All visits of a seller, the oldest first, those of each shop set up (`same_shop`) by themselves. Each has its last slot in sight, how many slots
         were read, and whether each one's number is certain."""
         sight, slots = ("coalesce(max(s.slot), 0), count(s.name), coalesce(min(s.certain), 1)", "left join slots s on s.visit = v.id") if self._checked else ("0, 0, 1", "")
-        found = {row[0]: row for row in self._db.execute(f"""select v.id, v.title, v.map, v.started, v.seen, v.channel, {"v.own" if self._marked else "null"}, {sight}
+        found = {row[0]: row for row in self._ask(f"""select v.id, v.title, v.map, v.started, v.seen, v.channel, {"v.own" if self._marked else "null"}, {sight}
                                                          from visits v {slots} where v.seller = ? and v.server is ? group by v.id order by v.started desc, v.id desc""",
                                                          (seller, server))}
         left, shops = [row[:5] for row in found.values()], []
@@ -489,14 +525,14 @@ class Store:
         row's price, bundle, whether it is sold, and category. None when no visit marked as the own shop lists it."""
         if not self._marked:  # an older database opened for reading only: no visit is marked
             return None
-        rows = self._db.execute("""select v.id, v.seen, l.price, l.per_bundle, l.sold, l.category from listings l join visits v on v.id = l.visit
+        rows = self._ask("""select v.id, v.seen, l.price, l.per_bundle, l.sold, l.category from listings l join visits v on v.id = l.visit
                                 where l.name = ? and v.own = 1 order by v.seen desc, v.id desc""", (name,)).fetchall()
         return (rows[0][1], [(price, bundle, bool(sold), category or "") for visit, _, price, bundle, sold, category in rows if visit == rows[0][0]]) if rows else None
 
     def sales(self, name: str, since: float = 0.0) -> list[dict[str, Any]]:
         query = "select s.each, s.items, s.time, v.seller from sales s join visits v on v.id = s.visit where s.name = ? and s.time >= ? order by s.time"
-        return [dict(zip(("each", "items", "time", "seller"), row)) for row in self._db.execute(query, (name, since))]
+        return [dict(zip(("each", "items", "time", "seller"), row)) for row in self._ask(query, (name, since))]
 
     def identity(self, name: str) -> tuple[int | None, str]:
-        found = self._db.execute("select item_id, category from listings where name = ? limit 1", (name,)).fetchone()
+        found = self._ask("select item_id, category from listings where name = ? limit 1", (name,)).fetchone()
         return found if found else (None, "")

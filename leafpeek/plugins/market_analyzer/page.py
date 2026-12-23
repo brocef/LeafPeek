@@ -19,6 +19,7 @@ raises leaves a line in its place."""
 
 from __future__ import annotations
 
+import sqlite3
 import traceback
 from collections import Counter
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
@@ -32,7 +33,7 @@ from leafpeek.plugin import (Button, Cell, Chart, Chips, Choice, Input, Notice, 
 from leafpeek.plugins.market_analyzer import groups, prices
 from leafpeek.plugins.market_analyzer.checks import Check, needs_hover
 from leafpeek.plugins.market_analyzer.groups import CLEAN_AVERAGE, Group
-from leafpeek.plugins.market_analyzer.store import Store
+from leafpeek.plugins.market_analyzer.store import Store, asked
 from leafpeek.tables import equipment, straight
 
 KEPT = 60.0  # seconds what was worked out is kept, even with no write to the store
@@ -56,7 +57,7 @@ EVERY_ITEM = "all items"  # the id of the button that ends a search
 NONE, NOT_CHECKED, UNFIT = "–", "not checked", "its stats fit no such piece"
 SOLD = Cell("SOLD", tone="info", chip=True)
 NO_MARKET_VALUE = {"few sold": "too few seen sold", "few listed": "too few prices yet", "several": "several items have this name", "check": "hover to check", "unfit": UNFIT,
-                   "alone": "no other one checked", "alone sold": "no sold one checked", "alone listed": "no listed one checked"}
+                   "unread": "the records cannot be read now", "alone": "no other one checked", "alone sold": "no sold one checked", "alone listed": "no listed one checked"}
 NONE_CHECKED, NO_AVERAGE = "none checked: hover one", "open it for its stats"
 LEFT = "Enhancements left"
 NO_SHOP = {"none in sight": "No player shop in sight. Open one in the game, and its rows show here with their market value.",
@@ -292,8 +293,9 @@ class Page:
         self.chosen: dict[Hashable, Group] = {}
         self._read: dict[str, tuple[int, float, prices.Checked]] = {}  # the records of equipment (`checked`), with the store's writes and the time they are of
         self._done = 0  # counts what the player did
-        # each section as last built: (what it was built from, when, whether it could be drawn, and for each pair of LINES asked for the part and how much it holds)
-        self._built: dict[str, tuple[Any, float, bool, dict[tuple[int, int], tuple[Part, Count]]]] = {}
+        # each section as last built: (what it was built from, when, for how many seconds it is kept, and for each pair of LINES asked for the part and how much it holds)
+        self._built: dict[str, tuple[Any, float, float, dict[tuple[int, int], tuple[Part, Count]]]] = {}
+        self._unread = False  # whether something in the section being built could not be read from the database
         self._told: dict[tuple[str, str], str] = {}  # the last error of each section and item written to the log, until it can be drawn again
 
     # What the player does
@@ -385,19 +387,25 @@ class Page:
         return [search, *(part for part, _ in built)]
 
     def _section(self, title: str, given: Any, build: Callable[[], Part]) -> dict[tuple[int, int], tuple[Part, Count]]:
+        """While the database cannot be read, a section stays as it is, however old, until something else is asked of it. What is missing in it for
+        that reason comes at the first drawing after."""
         now = self.clock()
         kept = self._built.get(title)
-        if kept is None or kept[0] != given or abs(now - kept[1]) >= (KEPT if kept[2] else RETRY):
+        if kept is None or kept[0] != given or (self.store.unread is None and abs(now - kept[1]) >= kept[2]):
+            self._unread = False
             drawn, part = self._apart(title, build)
             part = part if drawn else Section(title, [part])
-            kept = self._built[title] = (given, now, drawn, {LINES[0]: (part, _count(part))})
+            kept = self._built[title] = (given, now, 0.0 if self._unread else KEPT if drawn else RETRY, {LINES[0]: (part, _count(part))})
         return kept[3]
 
     def _apart(self, what: str, build: Callable[[], Any], item: str = "") -> tuple[bool, Any]:
         """What `build` gives, or a line in its place when it raises. The log then has where it happened and the kind of error, once until it can be
-        drawn again, and never the error's own words, which could hold a player's name, nor the `item`."""
+        drawn again, and never the error's own words, which could hold a player's name, nor the `item`. A database that cannot be read now is no such error."""
         try:
             found = build()
+        except sqlite3.OperationalError:
+            self._unread = True
+            return False, Notice("The records cannot be read at the moment. This part comes back by itself.", tone="warning")
         except Exception as error:
             said = f"{type(error).__name__}\n{''.join(traceback.format_tb(error.__traceback__))}"
             if self._told.get((what, item)) != said:
@@ -408,9 +416,13 @@ class Page:
         return True, found
 
     def status(self, problems: tuple[str, ...]) -> Part:
-        visits, listings = self.store.counts()
-        last = self.store.last_seen()
-        return Pairs([("Last shop recorded", "none yet" if last is None else age(last)), ("Recorded so far", f"{visits:,} shop visits, {listings:,} listings"),
+        counted = asked(lambda: (self.store.last_seen(), *self.store.counts()), refused=None)
+        if counted is None:
+            self._unread, last, recorded = True, NONE, NONE
+        else:
+            seen, visits, listings = counted
+            last, recorded = "none yet" if seen is None else age(seen), f"{visits:,} shop visits, {listings:,} listings"
+        return Pairs([("Last shop recorded", last), ("Recorded so far", recorded),
                       *(("Problem", Cell(words(problem, PROBLEM), tone="bad")) for problem in problems)])
 
     def _row(self, key: str, name: str, cells: list[Any], good: int, bad: int, plain: bool = False, where: Hashable = None) -> TableRow:

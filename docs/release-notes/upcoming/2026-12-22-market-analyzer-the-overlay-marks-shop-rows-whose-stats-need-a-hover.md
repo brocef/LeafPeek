@@ -15,4 +15,5 @@
 - The Debugger numbers the rows of a player's shop by their true place in it: 7 to 12 on the second page. `7?` is likely but not certain, as at the end of a list whose
   middle was not seen, and `?+1` means that LeafPeek does not know the page.
 - In LeafPeek's own capture, a hover counts at any height of its row, also in a shop full of one item and at the screen's bottom or right edge, since LeafPeek now goes by the pointer's hand.
+- While another program holds the Market Analyzer's database, its labels and its panel stay on the game, without the prices that it cannot read then, and the panel says why. Before, nothing was drawn.
 - What a scrolled piece would cost to make now stands to the right of its description, and below it only where the right has no room.

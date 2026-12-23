@@ -58,7 +58,7 @@ from __future__ import annotations
 import math
 import sqlite3
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any
 
 from leafpeek import look
@@ -69,7 +69,7 @@ from leafpeek.helpers.shop_slots import slot_of
 from leafpeek.plugin import Area, Part, Plugin, Row, State, Text
 from leafpeek.plugins.market_analyzer import checks, groups, hovers, later, prices, verdict
 from leafpeek.plugins.market_analyzer.page import KEPT, Page
-from leafpeek.plugins.market_analyzer.store import Store
+from leafpeek.plugins.market_analyzer.store import Store, asked
 from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
 from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Visit, Visits, compare, own, row_of, rows_of
 from leafpeek.tables import equipment
@@ -96,6 +96,7 @@ TALL = 15 / 11  # the height of a label's box beside a row, for its size: the lo
 GAP = 0.6  # between two labels beside a row, for their size
 BLACK, LINE_GREY = "#000000", "#606060"  # the verdict's lines on the white backing; grey for a line with no figure
 DIALOG_COVERS = 3  # rows covered at once, with no description read, that mean the game's "To sell" dialog: it covers four, the pointer's hand two at most
+UNREAD = prices.GroupPrices(prices.NO_VALUES, prices.NONE_AT_ALL)  # told from `NO_PRICES` by `is`: the database could not be asked
 # How far the box of an open description reaches from where its name was read, in interface pixels, measured on the recorded ones: the
 # margin above the name, and above that the line naming a piece of equipment's maker, which is not read; the box's end below the last
 # line read, where the stats were; and, where only the name was, the whole box, for equipment and for another item (165 was the tallest)
@@ -208,6 +209,16 @@ class _Placed:
         self.place = tuple(place)
 
 
+def _all_covered(state: State, shop: Area, key: tuple, picture: Sequence[tuple[ShopRow | None, Any]], memory: covered.Memory | None) -> bool:
+    """Whether the mouse on the first row hides the whole list, and nothing says that it moved: the hand lies on that row and an open description on those
+    below. `covered.unmoved` wants a row that is read in both pictures. Here the scroll bar must say it alone, so all of it must be read in both and be the
+    same. A description that opens further down does not explain why the rows above it are unread."""
+    if memory is None or None in key or tuple(memory.key) != key or len(memory.places) != len(picture) or any(row is not None for row, _ in picture):
+        return False
+    third = shop.y + (player_shop.ROW_PLACE[1] + 2 * player_shop.PITCH) * shop.scale
+    return any(top < third for _, top, _, _ in _boxes(state, shop, picture))
+
+
 def _same(a: ShopRow, b: ShopRow) -> bool:
     return (a.name, a.price, a.per_bundle, a.count, a.sold) == (b.name, b.price, b.per_bundle, b.count, b.sold)
 
@@ -222,7 +233,7 @@ class Analyzer:
         self.page: Page | None = None  # the web page, once the store is open
         self._waiting: list[tuple[Visit, bool]] = []  # visits still to write, oldest first, each with whether it has ended
         self._refused: tuple[float, str] | None = None  # when the database last refused a write, and why, until it takes one
-        self._unasked: float | None = None  # when the database last refused to say what a shop's earlier visits saw
+        self._logged: str | None = None  # why the records could not be read, as last written to the log
         self._lost: list[Visit] = []  # visits dropped for an error of their own, and not written since
         self._taken: float | None = None  # when the shop last taken in was read, which is its picture's own time
         # the prices worked out, and the verdicts built on them, kept until the store's next write and for `KEPT` seconds at
@@ -249,6 +260,7 @@ class Analyzer:
     def open(self, store: Store, notice: str = "") -> None:
         """`notice` says what happened to the database, if anything did (`Store.opened`); it is shown on the panel."""
         self.store, self.notice, self.page = store, notice, Page(store, self.clock)
+        store.clock = self.clock
         if notice:
             print(notice)  # to the plugin's log
 
@@ -256,6 +268,7 @@ class Analyzer:
         if self.store is not None:
             try:
                 self.store.hurry()
+                self.store.ask_again()
                 self._refused = None  # so that what waits is tried once more
                 self._write_all([(self.visits.open, True)] if self.visits.open is not None else [])  # a shop still open is written as ended
             finally:
@@ -284,7 +297,7 @@ class Analyzer:
                 self._waiting.insert(0, (visit, finished))
                 self._refused = (self.clock(), str(error))
                 self.store.hurry()
-                raise error from wrong  # shown on the panel for one drawing, and written to the log
+                raise error from wrong
             except Exception as error:
                 self._lost.append(visit)
                 wrong = wrong or error
@@ -375,6 +388,8 @@ class Analyzer:
     def problems(self, wrong: bool) -> list[str]:
         """What the player should know is wrong, for the panel and the page. `wrong`: the thresholds are in the wrong order."""
         found = [self.notice] if self.notice else []
+        if self.store is not None and self.store.unread is not None:
+            found.append(f"The records cannot be read at the moment ({self.store.unread}); trying again every {WRITE_EVERY:g} seconds")
         if self._refused is not None:
             found.append(f"{_shop_visits(len(self._waiting))} not saved yet ({self._refused[1]}); trying again every {WRITE_EVERY:g} seconds")
         return found + ["good_deal_percent must be below bad_deal_percent; using -10 and 10"] * wrong
@@ -395,9 +410,17 @@ class Analyzer:
             return
         given = {**DEFAULTS, **settings}
         good, bad, wrong = self._thresholds(given["good_deal_percent"], given["bad_deal_percent"])
-        self.step(state)
-        visits, listings = self.store.counts()
-        yield Row(f"Market Analyzer: {visits} shop visits, {listings} listings kept")
+        try:
+            self.step(state)
+        except sqlite3.OperationalError as error:  # the database takes no write now. What waits is written later, and the panel says so
+            if error.__cause__ is not None:
+                raise  # with it a visit was dropped for an error of its own, which nothing else would tell
+            print(f"a shop visit could not be saved yet: {error}")  # to the plugin's log
+        counted = asked(self.store.counts, refused=None)
+        if self.store.unread != self._logged:
+            self._logged = self.store.unread
+            print("the records can be read again" if self._logged is None else f"the records cannot be read at the moment: {self._logged}")  # to the log
+        yield Row("Market Analyzer" if counted is None else f"Market Analyzer: {counted[0]} shop visits, {counted[1]} listings kept")
         for problem in self.problems(wrong):
             yield Row(problem, colour=RED)
         self.slots.follow(state)
@@ -426,7 +449,10 @@ class Analyzer:
         # A scroll bar unread in either picture counts as a move: its labels are drawn unmarked, so the rule must be strict on
         # what says where the list is (only shifts that compare nothing are not counted any more).
         key = (seller, *(shop.value.get(name) for name in ("first_row_visible", "last_row_visible", "scroll_position")))
-        self._memory, merged = covered.remember(memory, key, picture, state.time, _same, unknown_differs=True)
+        if _all_covered(state, area, key, picture, memory):
+            self._memory, merged = memory, [(row, place, when, row is not None) for row, place, when in memory.places]
+        else:
+            self._memory, merged = covered.remember(memory, key, picture, state.time, _same, unknown_differs=True)
         judged = [(row, place) for row, place, _, _ in merged]
         mine = own(seller, _player(state)) is True
         spots = [self.slots.spot(number) for number in range(len(judged))]
@@ -447,7 +473,8 @@ class Analyzer:
         strict = memory is not None and None not in key and tuple(memory.key) == key
         rows = [row for row, _, _, _ in merged] if strict else [row for row, _ in picture]
         told = list(self._verdict(state, area, seller, rows, hover, days, good, bad)) if deals and not mine else []
-        boxes = _boxes(state, area, judged) + [(t.x, t.y, t.x + wide(t.text) * t.size, t.y + TALL * t.size) for t in told if isinstance(t, Text)]
+        cost = [(t.x, t.y, t.x + wide(t.text) * t.size, t.y + TALL * t.size) for t in told if isinstance(t, Text)]
+        boxes = _boxes(state, area, judged) + cost
         if marks and (hint := self._hint()) is not None:
             yield Row(hint, colour=GREY)
         counts = [0, 0]
@@ -455,17 +482,17 @@ class Analyzer:
             if row is None or not place:
                 continue
             group = None if held[number] is None else groups.group_of(row.name, held[number])
-            known, few = self._prices(row, group, seller, days, mine)
-            average = self._average(group, seller, days, mine) if values else None
+            known, few = asked(self._prices, row, group, seller, days, mine, refused=UNREAD)
+            average = asked(self._average, group, seller, days, mine, refused=None) if values else None
             second = average is not None and not (mine and None not in known)  # in the own shop both values of its own group come before it
             judge = deals and not row.sold
             p = prices.percent(row.each, known.sold.price) if judge and known.sold is not None else None
             now = None if group is None else self.clock()
             words = prices.value_words(row.each, known, row.per_bundle > 1, mine and not second, row.sold, few, now) if values else prices.Words()
-            last = self._own_words(row) if own_prices and not row.sold else ()
+            last = asked(self._own_words, row, refused=()) if own_prices and not row.sold else ()
             mark = self._mark(row, spots[number]) if marks else None
             names = (groups.named(group), groups.short(group)) if marks and group is not None and known.sold is None else ()
-            given_words = place, p, words, last, good, bad, area, state, boxes, mine, row.sold, mark, names, prices.average_words(average, now) if second else ()
+            given_words = place, p, words, last, good, bad, area, state, boxes, mine, row.sold, mark, names, prices.average_words(average, now) if second else (), cost
             shown, drawn = self._beside_row(*given_words)
             if judge and p is None and not mark and not names:  # a mark or a name says more than the sign for too few sales
                 _, signed = self._beside_row(*given_words, unknown=True)
@@ -506,25 +533,16 @@ class Analyzer:
 
     def _remember(self, visit: Visit) -> None:
         """Asks the store what the shop's earlier visits saw: once, and again when the title or the map reads otherwise. Not while a visit that has ended
-        waits to be written, since it can be one of them and speak against a check. When the database refuses (another program holds it), the rows ask
-        for a hover meanwhile, and it is asked again after `WRITE_EVERY` seconds: each try can wait for the lock, and nothing is drawn meanwhile."""
+        waits to be written, since it can be one of them and speak against a check. While the database cannot be read, the rows ask for a hover."""
         shop = visit.title, visit.map
         if not visit.title or visit.checks.earlier_of == shop:
             return
         visit.checks.earlier, visit.checks.earlier_of, visit.checks.asked = [], None, None  # those of another shop, if there were any
         if any(finished for _, finished in self._waiting):
             return
-        if self._unasked is not None and abs(self.clock() - self._unasked) < WRITE_EVERY:
-            return
-        try:
-            earlier = self.store.earlier(visit)
-        except sqlite3.OperationalError as error:
-            self._unasked = self.clock()
-            self.store.hurry()
-            print(f"a shop's earlier visits could not be read: {error}")  # to the plugin's log
-            return
-        self._unasked = None
-        visit.checks.earlier, visit.checks.earlier_of, visit.checks.asked = earlier, shop, None
+        earlier = asked(self.store.earlier, visit, refused=None)
+        if earlier is not None:
+            visit.checks.earlier, visit.checks.earlier_of = earlier, shop
 
     @staticmethod
     def _sight(state: State, area: Area, rows: int, looked: float) -> hovers.Sight | str | None:
@@ -606,8 +624,11 @@ class Analyzer:
         verdicts = self._caches()[2]
         wanted = (described, paired.price, seller, days, good, bad)
         if wanted not in verdicts:
-            verdicts[wanted] = verdict.judge(name, described[2], described[3], described[1], stats, described[5] or 0, paired.price,
-                                             lambda n: self.values(n, seller, days).listed, lambda n: self.low(n, seller, days), good, bad)
+            judged = asked(verdict.judge, name, described[2], described[3], described[1], stats, described[5] or 0, paired.price,
+                           lambda n: self.values(n, seller, days).listed, lambda n: self.low(n, seller, days), good, bad, refused=None)
+            if judged is None:  # the prices it needs cannot be read now
+                return
+            verdicts[wanted] = judged
         judged = verdicts[wanted]
         self._verdict_words = verdict.sentence(name, described[1], judged)
         if self._verdict_words is not None:
@@ -644,7 +665,7 @@ class Analyzer:
                    days: int) -> dict[str, Any]:
         """The open shop for the page, with the same prices as on the game. A row that is not read is None; the others are the row, its item's or its price group's
         values, `sold`, with which its price is compared, and `listed` (None in another player's shop), the `few` prices of a group without one, and `why` there is none: "several" items have its name, it was not checked ("check"), what was read fits no piece of its
-        name ("unfit"), no other piece like it was checked ("alone"), or there are too "few" prices. A row that needs a hover has its `check` too, None while it has none. `slot` is its number in the shop, None while that is
+        name ("unfit"), no other piece like it was checked ("alone"), there are too "few" prices, or the records are "unread": the database refuses at the moment. A row that needs a hover has its `check` too, None while it has none. `slot` is its number in the shop, None while that is
         not certain, `page` where the list stands (`ShopSlots.page`), and `place` which row in sight it is, from 1. `rows` come with their checks and slots."""
         shown: list[dict[str, Any] | None] = []
         for place, (row, check, spot) in enumerate(rows, 1):
@@ -652,8 +673,8 @@ class Analyzer:
                 shown.append(None)
                 continue
             hover, group = checks.needs_hover(row.name), None if check is None else groups.group_of(row.name, check)
-            known, few = self._prices(row, group, seller, days, mine)
-            why = ("check" if check is None else "unfit" if group is None else "alone") if hover else "several" if equipment.shared(row.name) == equipment.DIFFERENT else "few"
+            known, few = found = asked(self._prices, row, group, seller, days, mine, refused=UNREAD)
+            why = "unread" if found is UNREAD else ("check" if check is None else "unfit" if group is None else "alone") if hover else "several" if equipment.shared(row.name) == equipment.DIFFERENT else "few"
             slot = slot_of(spot, self.slots.pages)
             shown.append({"row": row, "sold": known.sold, "listed": known.listed, "few": few, "why": why,
                           "slot": slot[0] if slot is not None and slot[1] else None, "page": spot and spot[0], "place": place, **({"check": check} if hover else {})})
@@ -689,13 +710,13 @@ class Analyzer:
     @staticmethod
     def _beside_row(place: Any, percent: int | None, values: prices.Words, own: tuple[str, ...], good: int, bad: int, area: Area,
                     state: State, boxes: list[Edges], mine: bool = False, sold: bool = False,
-                    mark: tuple[str, str] | None = None, names: tuple[str, ...] = (), second: tuple[str, ...] = (),
+                    mark: tuple[str, str] | None = None, names: tuple[str, ...] = (), second: tuple[str, ...] = (), cost: Sequence[Edges] = (),
                     unknown: bool = False) -> tuple[bool, list[Text]]:
         """The labels beside a row, in the chat box and level with the row, and whether the percent is among them. The percent and the
         row's values stand on one line and the own price on a second below it, while two lines fit the row's height; otherwise all are
         on one line. `values` and `own` are the words to choose from, the fullest first: each takes the first that fits inside the
-        window's area and lies on none of `boxes` (the open descriptions and the verdict), or is left out. The percent gives way to nothing
-        but both market values. On one line the own price is left out too where a known market value finds no room.
+        window's area and lies on none of `boxes` (the open descriptions and the verdict), or is left out. The percent gives way only to
+        the lines of the verdict (`cost`, which are among `boxes` too) and to both market values. On one line the own price is left out too where a known market value finds no room.
         In the player's own shop (`mine`) the percent is black, since cheap is good for a buyer and not for the seller, and both market values stand
         on the second line, or one on each. Where the two lines do not both fit, there is one, with both values as long as they have room, if need be
         without the percent.
@@ -709,6 +730,9 @@ class Analyzer:
         size = 10 * area.scale * state.text_size
         left, middle = area.x + (x + width + CHAT) * area.scale, area.y + (y + height / 2) * area.scale
 
+        def lies_on(some: Sequence[Edges], top: float, at: float, right: float) -> bool:
+            return any(at < box[2] and right > box[0] and top < box[3] and top + TALL * size > box[1] for box in some)
+
         def line(top: float, *labels: tuple[tuple[str, ...], str, str]) -> list[Text]:
             drawn, at = [], left
             if top + TALL * size > area.y + area.height:
@@ -716,8 +740,7 @@ class Analyzer:
             for words, colour, backing in labels:
                 for text in words:
                     right = at + wide(text, words is deal) * size
-                    clear = (words is deal and not unknown) or not any(at < box[2] and right > box[0] and top < box[3] and top + TALL * size > box[1] for box in boxes)
-                    if right <= area.x + area.width and clear:
+                    if right <= area.x + area.width and not lies_on(cost if words is deal and not unknown else boxes, top, at, right):
                         drawn.append(Text(at, top, text, colour, size, background=backing))
                         at = right + GAP * size
                         break

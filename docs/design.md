@@ -2265,7 +2265,8 @@ Work item `2026-12-22-market-analyzer-two-market-values-sold-and-listed-in-place
 **Each row's recorded value and market value** (decided 2026-12-21). Beside a row of another player's shop stand the percent, then the price
 recorded and the market value, both for one item; the own last price is on a second line. One line for all was not taken: at text size 1 it does
 not fit the 273 interface pixels right of the scroll bar, and three prices in a row are easy to mix up. Two lines are used while they fit the
-row's 36 pixels, up to text size 1.32. Above that there is one line, on which each text takes its longest words that fit; the percent never gives way.
+row's 36 pixels, up to text size 1.32. Above that there is one line, on which each text takes its longest words that fit; the percent never gives way
+to them, only to the lines of what a scrolled piece costs to make (2026-12-23), under which it could not be read.
 
 - **The recorded price** is shown as soon as it is read. It can be one that is never stored: in the own shop until two pictures agree, and in
   another player's shop when a row comes into view while the seller's name is covered and the shop then closes.
@@ -2274,7 +2275,7 @@ row's 36 pixels, up to text size 1.32. Above that there is one line, on which ea
 - **Prices** are in full below 100,000, like the price in the row, and in three figures from there (`prices.brief`), as UI parts write them.
 - **Widths** are counted from the letters (`main.wide`), since a plugin cannot measure: 0.73 of the text size a letter plus 1.1 for a percent, 0.62
   plus 1.0 for words. The older count was too narrow, so the own price covered the end of the percent. A test on the Mac holds the count to its font.
-- **An open description** and the verdict below it are kept free of the values and the own price. Of an item that is no equipment only the name
+- **An open description** and the verdict (what a scrolled piece costs to make), to its right or, where the right has no room, below it, are kept free of the values and the own price. Of an item that is no equipment only the name
   is read, so its box is taken at the largest recorded (`main._boxes`).
 - **The web page** shows the shop open now, from the same market values, for the player's own shop too, whose percent has no colour. The shop goes 2 seconds
   after it is out of sight. It is not in the plugin's panel, which is drawn on the game too and would repeat what stands beside the rows.
@@ -2351,6 +2352,7 @@ is kept with the shop's visit and shown on the web page. It says in which price 
     Conclusions kept from visit to visit lost a removal that only one visit saw, and a guessed page became certain.
   - **Which visits:** that seller's with the same title, and the same map where both were read, back to the first gap of more than 7 days (`Store.earlier`). So a check lasts as long as the shop keeps
     being visited. A visit in between with another title or map ends them. One whose title was never read can be of the same shop: it speaks against a check, gives none, and does not count for the gap.
+    The same holds for one dated later than now, since the computer's clock was set back: nobody knows how long ago it was. So they are taken in the order they were written in, not by their dates.
   - **The fewest changes that explain the difference count** (`ways`): a piece taken out, which moves those below it up; another item or price in a slot, or a sold piece for sale again; two hovers that read
     other numbers in one place. A sale, and a piece put up at the end, are none. A row gets a check only when every way with so few changes puts that piece there.
   - **A visit in between can only speak against a check:** its slot showed something else, the row can be one of two pieces, the check ended, or the list was seen to its end without the row. A slot
@@ -2367,6 +2369,9 @@ is kept with the shop's visit and shown on the web page. It says in which price 
   - **Measured on made-up shops only** (the item's review round 6): over 4 visits with all kinds of change, 3 to 13 of 100 rows hovered before ask again and up to 1.8 of 100 checks taken over have another
     piece's numbers; in shops that are often set up anew with every row alike, 11 to 20 of 100. The owner's records on the Mac hold 13 visits of a shop
     seen before, all from before the first hover.
+- **While the database cannot be read,** since another program holds it, everything that needs no reading is drawn all the same: the marks, each row's recorded price, and prices worked out less than a minute ago. The
+  panel says that the records cannot be read. One place knows it (`Store._ask`, through which every read goes): after a refusal every read fails at once for 10 seconds, and then the next one asks again. So the drawing waits for the lock once
+  in 10 seconds, at most 5 seconds the first time and 1 second after that. A catch around each read would have waited at each. Nothing is kept from a read that failed, so all comes back by itself. A write asks the same place first, and what it could not write waits as before.
 - **Kept** in the table `checks` of the plugin's database, written with the visit, those that ended too, with its slot's number in
   the shop (`slot`, from 1), empty while that is not certain. An older database gets the column when it is opened. A check that is taken over is written with the later visit too, with its first time
   and sold or not as it is then: one piece, read once.
@@ -2396,7 +2401,8 @@ is kept with the shop's visit and shown on the web page. It says in which price 
 - **Colours:** `canopy` on the look's `unknown`, on its `warning` for `could not read`, and a sold row's own colours on a sold row. The mark is the first label
   of its row and goes under an open description. The row under the mouse keeps its labels, since the box begins below the mouse (asked by the owner, 2026-12-22):
   the line naming an item's maker, which would begin the box higher and is not read, is left out of the box where the hand's point, or else the row that has the item's name, shows
-  that it is not there. `show_checks` turns marks and hints off; checks are made all the same.
+  that it is not there. The first row keeps them too, though no row is read then, as long as the scroll bar is read whole and says the same as before
+  (`main._all_covered`; the shared rule in `leafpeek.helpers.covered` wants a row that is read). `show_checks` turns marks and hints off; checks are made all the same.
 - **Known limit:** a window over the hovered row, with every row well above it still read, that showed a piece of the row's name just there: its stats are tied to
   the row if the window goes within the 3 seconds.
 

@@ -13,7 +13,7 @@ import pytest
 from leafpeek.host.plugins import areas_for_plugins, plain
 from leafpeek.plugin import Area, Row, State, Text, Value
 from leafpeek.plugins.market_analyzer import prices
-from leafpeek.plugins.market_analyzer.main import BAD_FULL, BLACK, LETTER, LINE, LINE_GREY, Analyzer, _boxes
+from leafpeek.plugins.market_analyzer.main import BAD_FULL, BLACK, LETTER, LINE, LINE_GREY, TALL, Analyzer, _boxes, wide
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
 from leafpeek.plugins.market_analyzer.visits import Visit
@@ -107,6 +107,33 @@ def test_the_verdict_shows_to_the_right_of_the_description_on_the_second_picture
     assert any(line.startswith("Blue Avenger (+6), DEX +3, LUK +10: costs 2.16M to make from a clean one of standard stats (clean 12k); "
                                "asking 4.00M, 85% more than making one: a bad deal. From a lucky to an unlucky clean one, if clean stats "
                                "vary as assumed: 1.23M to 3.57M.") for line in panel(second))
+
+
+@pytest.mark.parametrize("text_size", [1.0, 1.32, 2.0])
+@pytest.mark.parametrize("x", [8, 20, 60])
+def test_no_label_beside_a_row_lies_under_the_verdict(x, text_size):
+    """With the mouse at a row's left end the verdict's lines begin where the labels of the rows below stand, their percents too."""
+    store = store_with()
+    for n in range(12):
+        sold(store, f"Shop {n % 4}", "Opal", 1000, NOW - 100 - n)
+    game, window = Hover(store), Area(100, 50, 512, 400, "", 1)
+    rows = [at(0, "Blue Avenger", 3_999_999), *(at(n, "Opal", 900 + n) for n in range(1, 6))]
+    for _ in range(2):
+        values = {"player_shop": Value(shop(rows, SELLER), game.now, True), "descriptions": Value([{**described(), "place": [x + 6, 212, 224, 250]}], game.now, True)}
+        state = State(game.now, values, {"player_shop": window, "descriptions": Area(100, 50, 900, 700, "", 1)}, text_size=text_size)
+        drawn = [d for d in game.analyzer.rows(state, {}) if isinstance(d, Text)]
+        game.now += 0.2
+    left = next(d.x for d in drawn if d.text.startswith("Cost"))
+    lines = [d for d in drawn if d.x == left]
+    assert len(lines) > 1 and any(d.text.endswith("%") for d in drawn if d not in lines)
+    for line in lines:
+        for one in drawn:
+            assert one in lines or one.y + TALL * one.size <= line.y or one.y >= line.y + TALL * line.size \
+                or one.x >= line.x + len(line.text) * LETTER * line.size or one.x + wide_of(one) <= line.x, (line, one)
+
+
+def wide_of(label):
+    return wide(label.text, label.text.endswith("%")) * label.size
 
 
 @pytest.mark.parametrize("price, second", [(1_900_000, "Asking 1.90M: 12% less than making"), (2_300_000, "Asking 2.30M: about the cost to make")])

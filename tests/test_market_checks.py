@@ -1477,6 +1477,29 @@ def test_the_row_under_the_mouse_keeps_its_labels_since_the_box_is_below_the_mou
     assert with_labels(game.look(under(rows, k), piece(k))) == list(range(k + 1))  # the hand covers the row, which is remembered
 
 
+def over_the_list(bars=(TOP, TOP), k=0, rows=PIECES_FOR_SALE, seller="Seller D"):
+    """The mouse on row k while no row is read: on the first one, the hand hides that and the description the rest. Which rows have labels in that
+    picture and the next."""
+    game = Play()
+    game.look(PIECES_FOR_SALE, bar=bars[0])
+    one = None if k is None else {**piece(k), "mouse": (20, 166 + 40 * k)}
+    return [with_labels(game.look([None] * len(rows), one, bar=bars[1], seller=seller)) for _ in range(2)]
+
+
+@pytest.mark.parametrize("bar", [WHOLE, TOP, (False, False, 93), (False, True, 186)])
+def test_the_first_row_keeps_its_labels_too_though_no_row_is_read_then(bar):
+    assert over_the_list((bar, bar)) == [[0], [0]]
+
+
+@pytest.mark.parametrize("given", [
+    {"bars": (TOP, (False, False, 93))}, {"bars": (TOP, HIDDEN)}, {"bars": (HIDDEN, HIDDEN)}, {"bars": (TOP, (True, False, None))},  # it moved, or nothing says that it did not
+    {"k": None}, {"k": 2},  # nothing says what covers the rows, or those above the mouse
+    {"rows": PIECES_FOR_SALE[:5]}, {"seller": "Seller E"},
+])
+def test_but_not_where_anything_says_or_hides_that_the_list_moved(given):
+    assert over_the_list(**given) == [[], []]
+
+
 @pytest.mark.parametrize("into", [0, 10, 11, 12, 35])
 def test_a_box_with_the_line_of_its_maker_hides_no_more_than_it_covers(into):
     rows = PIECES_FOR_SALE
@@ -1595,8 +1618,6 @@ def test_after_a_refused_write_each_check_is_stored_once(tmp_path):
     other = sqlite3.connect(tmp_path / "scans.sqlite3", isolation_level=None)
     other.execute("begin immediate")
     game.now += WRITE_EVERY
-    with pytest.raises(sqlite3.OperationalError):
-        game.look(rows, mouse(0))
     game.hover(rows, mouse(0))
     assert len(game.checks) == 1
     other.execute("rollback")
@@ -2189,11 +2210,8 @@ def test_an_earlier_visit_that_the_database_has_not_taken_yet_is_waited_for(tmp_
     other = sqlite3.connect(path, isolation_level=None)
     other.execute("begin immediate")
     shop.show(None, GONE + 1)
-    with pytest.raises(sqlite3.OperationalError):
-        shop.show(None)
-    shop.now += JOIN
-    with pytest.raises(sqlite3.OperationalError):
-        shop.look(letters("ABCD"))
+    shop.show(None, JOIN)
+    shop.look(letters("ABCD"))
     assert marks(shop.look(letters("ABCD")))[:4] == [TO_CHECK] * 4
     other.execute("rollback")
     other.close()
