@@ -58,7 +58,7 @@ Paths are in `official-web-app/` unless another folder is named. After each step
 | Document | Change |
 |---|---|
 | `docs/design.md` of the app | New section "Feedback": the list of fields and why nothing is searched for names, the limits, the id made by the page, no checks on a player's text. "The database": `players`, to which each table of players points, in place of the line that ours may point to `auth.users.id` (282). "The pages": the second page of our own. Lines 24 and 33-34 |
-| `docs/official-site.md` | Before the version with this: `npm run site -- players`. The command for feedback, that its output is a stranger's text, and that none of it is committed |
+| `docs/official-site.md` | Before the version with this goes online, two things: the text of `npm run site -- players` in the SQL Editor, and the firewall's rule changed so that `/feedback` may have up to 99,999 bytes (the limits' spec, "For other items"). The command for feedback, that its output is a stranger's text, and that none of it is committed |
 | The privacy notice (`app/privacy/Notice.tsx`) [User-Visible] | What feedback holds, who reads it, how long it stays |
 | `README.md` of the app | Line 15, what the site gets; what the page sends; the `psql` line for whoever hosts a copy |
 | `docs/release-notes/upcoming/<this item's folder>.md` [User-Visible] | For players of the site |
@@ -72,10 +72,11 @@ Paths are in `official-web-app/` unless another folder is named. After each step
 - **`keep-in-browser`** (`2026-12-22-plugins-data-saved-in-the-browser-one`): step 4 changes the same files. A blocker of this item. Steps 1 to 3 and 5 need nothing of it.
 - **The privacy notice** (`2026-12-20-server-part-10-for-operators-docs`), its first part: a blocker, since this is the first thing that the site keeps of a player's own words.
 - **Deleting an account** (`2026-12-20-server-part-8-kept-between-visits`) needs nothing of this item. Its spec leaves open whether our user may point to `auth.users`; the spec's section 3 answers it.
-- **The limits' item** may change the numbers.
+- **The limits' item** may change the numbers. Its firewall rule for bodies must let `/feedback` through, if it is on by then.
 
 ## Verification: what tests cannot check
 
 - **Whether the details are enough to find a real fault:** the owner sends one of their own while playing, and we try to find the cause with it alone.
 - **The real database:** the operator runs the text of `npm run site -- players` in the SQL Editor before the version goes up, and `npm run site -- feedback` once it is live.
+- **The real firewall:** its rule is changed before the version goes up. Then the operator sends one problem of 2,000 letters outside the Latin alphabet, which is more than 10,000 bytes as a form, and it is saved.
 - **Whether players understand the page:** the QA plan.

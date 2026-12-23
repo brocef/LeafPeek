@@ -162,6 +162,7 @@ A new migration file with the next free number makes two tables. **`players`** h
 - **Counting and saving are one step:** the count and the insert stand in one transaction behind a lock of Postgres's own (`pg_advisory_xact_lock`), so 20 requests at once do not pass together. **In this order:** is the id there already (then 204, or 409 for another account's), the account's count, the lock, both once more, the insert. So a send whose answer was lost is never refused as one too many, and an account over its limit does not come to the lock.
 - **Nobody waits long for the lock:** 1 second at most, then 503. All questions of one send go through one connection, since a process has only one at the pooler (`shared/database.ts:27`). After a failure that connection is thrown away.
 - The numbers fit the item on the site's limits (`2026-12-20-server-part-5-limits-the-record-of`), which covers how often an address may be asked at all. When its spec says otherwise, that one holds.
+- **Vercel's firewall must let the form through first.** The limits' item refuses every body of 10,000 bytes or more there, with 403. Its spec, "For other items", says how `/feedback` alone gets up to 99,999. `/feedback/mine` stays below 10,000.
 
 ### 5. Reading it and setting a state
 
@@ -224,6 +225,7 @@ It stays until the account is deleted. The operator's command deletes nothing. *
 | **Too little to find a fault** without picture and log | The errors with their places, the areas found and the sizes were chosen for that. If it is not enough, a later item can have the reader say why a value was refused |
 | **A stranger's text gives orders** to an agent that reads it | The command says above it what it is; the rule goes into the guide for the site |
 | **Two items make a migration with the same number** | A test refuses it (`test/plain/migrations.test.ts`). Whoever merges second renames theirs |
+| **The operator forgets the firewall's rule** | Short messages work, and long ones fail with "It could not be sent". So a long one is sent once the version is online (the plan's Verification) |
 | **The operator forgets the SQL Editor** | The version does not go up, and the command says why (criterion 12) |
 | **While a new version goes up,** the old one meets a database with a newer number. A program of the old version that starts then ends itself (`instrumentation.ts`) | It is so with every migration, and lasts from the change of the database to the switch of the domain. The site is little used so far |
 | **Requests that cost Supabase's sign-in** can be made without end | Not only here. It belongs to the item on limits |
