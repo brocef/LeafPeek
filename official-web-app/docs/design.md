@@ -43,7 +43,7 @@ Decided by the owner on 2026-12-22: a signed-in player sees LeafPeek's existing 
 
 - A browser never sends that part. So going to a page asks the server for nothing, works while the site cannot be reached, and tells the server nothing.
 - **All of the script is loaded with the page,** and no part of it later, so an open page needs none of its old files after an update. `test/plain/imports.test.ts` refuses
-  `next/link`, `next/navigation`, `next/dynamic` and `import()` in `app/(player)/`.
+  `next/link`, `next/navigation`, `next/dynamic` and `import()` in `app/(player)/` and in every file of ours that `Shell.tsx` takes in, by however many steps.
 - Back and Forward need nothing around Next.js, which leaves history entries that it did not write alone. `test/browser/without-server.test.ts` would show a version that does not.
 - The old addresses, such as `/settings`, are unknown pages.
 
