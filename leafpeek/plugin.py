@@ -42,6 +42,8 @@ __all__ = ["TONES", "Area", "Band", "Box", "Button", "Cell", "Chart", "Chips", "
            "Text", "TimeRange", "Value", "same_name", "set_aside"]
 SHAPES = {"box": Box, "line": Line, "text": Text, "outline": Outline, "label": Label}
 AGAIN_EVERY = 60.0  # seconds between two lines counting the same error again
+# Set only while a host loads a plugin's file in its own Python (leafpeek/host/driven.py): `Plugin.run` hands the plugin to it.
+_take: Callable[[Plugin], object] | None = None
 # The overlay's own shapes that a plugin may yield, as they were before UI parts, by the name the protocol gives each
 NAMES = {Box: "box", DrawnLine: "line", Text: "text"}
 # The fields those shapes have in the protocol. The core's own shapes have more (a thickness, a dash, a face...), which are not
@@ -202,6 +204,9 @@ class Plugin:
         self.leafpeek_version: str | None = None  # LeafPeek's version, from `hello`; None from an older host
         self._clicked: Callable[[str], object] = lambda id: None
         self._out = sys.stdout
+        self._errors = _Errors()
+        self._web_errors = _Errors()  # of its own, so that a draw function and a web panel that both fail are each printed once, not in turn at every drawing
+        self._finished = False
 
     def on(self, kind: str) -> Callable:
         if kind in RENAMED:  # the host never sends an event by its old name, so say so in the plugin's log
@@ -246,16 +251,28 @@ class Plugin:
         return function
 
     def run(self) -> None:
+        """Answers the host until it says goodbye. In a host's own Python it only hands the plugin over and returns: the host then calls
+        `receive` and `finish`."""
+        if _take is not None:
+            _take(self)
+            return
         self._out, sys.stdout = sys.stdout, sys.stderr  # a print must not get between the messages
         for line in sys.stdin:
             message = json.loads(line)
             if message["type"] == "goodbye":
                 break
             self.receive(message)
-        for function in self._end:  # also when the host has crashed, which closes the input
-            _safely(function)
-        _errors.flush()
-        _web_errors.flush()
+        self.finish()  # also when the host has crashed, which closes the input
+
+    def finish(self) -> None:
+        """The plugin's end: its `on_end` functions, then the errors still counted. A second call does nothing."""
+        if self._finished:
+            return
+        self._finished = True
+        for function in self._end:
+            self._safely(function)
+        self._errors.flush()
+        self._web_errors.flush()
 
     def receive(self, message: Mapping[str, Any]) -> None:
         """Any message of a type it does not know is ignored, so that a newer host can send more."""
@@ -265,29 +282,35 @@ class Plugin:
             self.settings = MappingProxyType(dict(message.get("settings", {})))  # an older host sends none
             self.leafpeek_version = message.get("leafpeek")
             for function in self._start:
-                _safely(function)
+                self._safely(function)
         elif kind == "event":
             event = Event(**message["event"])
             for function in self._functions.get(event.kind, []):
-                _safely(function, event)
+                self._safely(function, event)
         elif kind == "click":
             if (action := self._actions["click"].get(message["id"])) is not None:
-                _safely(action)
+                self._safely(action)
             else:  # the button may be gone by now, or the id is the plugin's page's own, or a table row's without an action
-                _safely(self._clicked, message["id"])
+                self._safely(self._clicked, message["id"])
             self._send_drawing()
         elif kind in ("input", "page"):  # what was typed in an `Input`, or the page of a `Table` a display asked for
             if (action := self._actions[kind].get(message["id"])) is not None:
-                _safely(action, message["text" if kind == "input" else "offset"])
+                self._safely(action, message["text" if kind == "input" else "offset"])
             self._send_drawing()
         elif kind == "settings":
             self.settings = MappingProxyType(dict(message["settings"]))
             for function in self._settings:
-                _safely(function, self.settings)
+                self._safely(function, self.settings)
         elif kind == "state":
             self._state = State(message["time"], {n: Value(**v) for n, v in message["values"].items()}, {n: Area(**a) for n, a in message["areas"].items()},
                                 message["scale"], message["text_size"], message.get("picture_time"), message.get("new_picture_time"))
             self._send_drawing()
+
+    def _safely(self, function: Callable, *given: object) -> None:
+        try:
+            function(*given)
+        except Exception:
+            self._errors.print()
 
     def _send_drawing(self) -> None:
         if self._state is not None:
@@ -308,7 +331,7 @@ class Plugin:
                 else:
                     raise TypeError(f"{type(item).__name__} is neither a part of the panel nor a shape")
         except Exception as error:  # shown, since the plugin's log is easily missed
-            _errors.print()
+            self._errors.print()
             shapes, panel, items, actions = [], [_error_row(error)], [], {"click": {}, "input": {}, "page": {}}
         web = {}
         if self._web_panel is not None:
@@ -320,7 +343,7 @@ class Plugin:
                 both = actions_of([*items, *parts])  # an id in both panels raises here, and the panel keeps its own
                 web, actions = {"web_panel": [part.message() for part in parts]}, both
             except Exception as error:
-                _web_errors.print()
+                self._web_errors.print()
                 web = {"web_panel": [_error_row(error)]}
         self._actions = actions
         return {"type": "draw", "shapes": shapes, "panel": panel, **web, "data": data}
@@ -352,14 +375,3 @@ class _Errors:
         if self._again:
             print(f"the same error again, {self._again} times", file=sys.stderr, flush=True)
             self._again, self._said_at = 0, time.monotonic()
-
-
-_errors = _Errors()
-_web_errors = _Errors()  # of its own, so that a draw function and a web panel that both fail are each printed once, not in turn at every drawing
-
-
-def _safely(function: Callable, *given: object) -> None:
-    try:
-        function(*given)
-    except Exception:
-        _errors.print()

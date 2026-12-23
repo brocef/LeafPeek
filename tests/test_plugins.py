@@ -1386,3 +1386,51 @@ def test_a_short_title_for_the_dock_is_read_and_a_wrong_one_ignored_with_one_log
     lines = [r.getMessage() for r in caplog.records]
     assert len(lines) == 3 and all("short_title" in line for line in lines)
     assert {name for name in ("long", "number", "listed") if any(name in line for line in lines)} == {"long", "number", "listed"}
+
+
+# The library's ends and its handover, for a host that runs a plugin in its own Python (the item "host and shipped plugins without
+# threads or programs").
+
+def _failing_plugin():
+    from leafpeek.plugin import Plugin
+    plugin = Plugin()
+    plugin.on_settings(lambda settings: 1 / 0)
+    return plugin
+
+
+def test_two_plugins_in_one_python_count_their_repeated_errors_apart(capsys):
+    """Both fail with the same traceback, one three times and the other twice: each prints it once, and its own count at its end."""
+    first, second = _failing_plugin(), _failing_plugin()
+    for plugin in (first, second, first, second, first):
+        plugin.receive({"type": "settings", "settings": {}})
+    assert capsys.readouterr().err.count("ZeroDivisionError") == 2
+    first.finish()
+    assert capsys.readouterr().err == "the same error again, 2 times\n"
+    second.finish()
+    assert capsys.readouterr().err == "the same error again, 1 times\n"
+
+
+def test_finishing_a_plugin_twice_saves_once(capsys):
+    from leafpeek.plugin import Plugin
+    plugin, saved = Plugin(), []
+    plugin.on_end(lambda: 1 / 0)
+    plugin.on_end(lambda: saved.append("saved"))
+    plugin.finish()
+    plugin.finish()
+    assert saved == ["saved"] and capsys.readouterr().err.count("ZeroDivisionError") == 1
+
+
+def test_run_hands_the_plugin_over_to_a_host_that_is_loading_it_and_reads_nothing(monkeypatch):
+    from leafpeek import plugin as library
+    plugin, taken, ended = library.Plugin(), [], []
+    plugin.on_end(lambda: ended.append(1))
+
+    class Unread:
+        def __iter__(self):
+            raise AssertionError("standard input was read")
+
+    monkeypatch.setattr(sys, "stdin", Unread())
+    monkeypatch.setattr(library, "_take", taken.append)
+    out = sys.stdout
+    plugin.run()
+    assert taken == [plugin] and not ended and sys.stdout is out
