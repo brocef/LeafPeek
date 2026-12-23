@@ -1,66 +1,108 @@
 # Plan: Supabase signs players in, in place of Better Auth
 
-Paths are in `official-web-app/`. It starts from `main` once "plain requests" is merged there. After each step `npm test` and `npm run test:full` pass.
-Each new test is seen failing first. Change nothing in the owner's Supabase or Vercel accounts.
+Paths are in `official-web-app/`. It starts from `main` once "plain requests" is merged there. After each step `npm test` and `npm run test:full` pass, except where a step says otherwise.
+Each new test is seen failing first. Change nothing in the owner's Supabase or Vercel accounts, and read nothing there. Ask nothing of the Windows PC: the orchestrator does.
 
-## Step 1: the sign-in program beside Postgres (criterion 11 in part)
+## What the trials showed, for whoever builds
 
-- `database/sign-in-program.sh` (new), run by Postgres when it makes a new volume: the role `supabase_auth_admin` with the database's password, and the schema `auth` that it owns.
-- `compose.dev.yaml` (new): `postgres:18.7` and `supabase/gotrue:v2.200.0`, on `127.0.0.1` at 54329 and 9999, with a health check, e-mail accounts on and confirmed by themselves, and secrets that stand in the file and open nothing elsewhere. Among them a key pair for the passes (`GOTRUE_JWT_KEYS`, ES256), so development and tests take the official site's path; the container's tests take the one with a shared secret.
-- `compose.app.yaml`: the service `auth` in the networks `front` and `back`, with Discord's four settings (`GOTRUE_EXTERNAL_DISCORD_ENABLED`, `_CLIENT_ID`, `_SECRET`, `_REDIRECT_URI`) and `_EMAIL_OPTIONAL` on, with e-mail, phone and guests off, only errors in its log and no audit rows; the database's user is `postgres`, on a new volume `postgres`; the server waits for `auth`. `Caddyfile`: `/auth/v1/callback`
-  without its first part goes to `auth:9999`, every other address under `/auth/` is a 404.
-- `test/supabase.ts` (new, in place of `test/one-postgres.ts`): starts Postgres, the program and the made-up Discord once for a run, under names of its own, and removes them at the end, also when the run is killed (as `test/keep-postgres.ts` does). `test/discord.mjs` becomes that
-  Discord: https, the name `discord.com` in their network alone, a certificate made for the run. The code that it is given holds the player and the scopes, so it keeps nothing, and gives an address only when asked for one. `test/discord.ts` keeps `newPlayer` and `agree`.
-- **Done when** `test/database/sign-in-program.test.ts` (new) signs a player in by plain requests to the program.
+All of it with `supabase/gotrue:v2.200.0`, the sign-in program. Its settings begin with `GOTRUE_`.
 
-## Step 2: Supabase's packages come, a commit of its own, reviewed by a person
+- **The database.** The program makes its own tables at the start. It needs the user `postgres`, a role `supabase_auth_admin`, and the schema `auth`, before that:
 
-- `package.json`, `package-lock.json`: `@supabase/ssr` 0.12.7 and `@supabase/supabase-js` 2.121.0, exactly. The lock file is written with `--package-lock-only`. Installing them needs the orchestrator's word, since agents install nothing.
+  ```sql
+  create role supabase_auth_admin noinherit createrole login password '<the database password>';
+  create schema auth authorization supabase_auth_admin;
+  grant create on database <name> to supabase_auth_admin;
+  alter role supabase_auth_admin set search_path = auth;
+  ```
 
-## Step 3: `shared/sign-in.ts` anew (criteria 2 to 10)
+- **Settings that worked:** `API_HOST=0.0.0.0`, `API_PORT=9999`, `API_EXTERNAL_URL` (this one without `GOTRUE_`), `DB_DRIVER=postgres`, `DB_DATABASE_URL` (as `supabase_auth_admin`), `SITE_URL`, `URI_ALLOW_LIST`, `JWT_SECRET`, `JWT_EXP=3600`, `JWT_AUD=authenticated`, `JWT_DEFAULT_GROUP_NAME=authenticated`,
+  `EXTERNAL_EMAIL_ENABLED`, `EXTERNAL_DISCORD_ENABLED`, `EXTERNAL_DISCORD_CLIENT_ID`, `EXTERNAL_DISCORD_SECRET`, `EXTERNAL_DISCORD_REDIRECT_URI`. `GET /health` says when it is up.
+- **Never set `MAILER_AUTOCONFIRM`,** also not in development or tests: it is "Confirm email off", and lets a stranger into another player's account.
+- **It has no first part `/auth/v1`** in its addresses, and Supabase's library writes one. At Supabase their gateway takes it away.
+- **The administrator's key** outside Supabase's cloud is a pass of our own making: HS256 with `JWT_SECRET`, the claims `role: "service_role"` and an `exp`. With it `POST /admin/users` makes an account (`email`, `password`, `email_confirm: true`).
+- **A made-up Discord** is reached when it has the name `discord.com` in the containers' network, https on port 443, and its certificate stands in a file that the program gets as `SSL_CERT_FILE`. It answers `POST /api/oauth2/token` and `GET /api/users/@me`
+  (`id`, `username`, `global_name`, `avatar`, `discriminator`, `email`, `verified`). The access token can be the code itself, and the code can hold the player, so it need keep nothing. `avatar: null` needs `discriminator: "0"`.
+- **To meet the official site's answer** for an address that is not confirmed, set `EXTERNAL_EMAIL_AUTHORIZED_ADDRESSES=owner@example.org`. Without it, and with no mail server, the program answers as in Docker. It sends no mail then.
+- **A second try within 60 seconds** gets `over_email_send_rate_limit` in Docker.
 
-- **`database/migrations/0002-supabase.sql`** (new) brings the function `signed_in(session uuid)`: `security definer`, an empty `search_path`, no right for `public`. It joins `auth.sessions` and `auth.identities` and gives `provider_id`. `NUMBER` in `shared/database.ts` becomes 2. The migration runs after the sign-in program has made its tables, since the function names them.
-- **`shared/sign-in.ts`:** `createServerClient` for each request, with the two cookie options, the player's address in `sb-forwarded-for` when `SUPABASE_URL` is https, and one `fetch` (429 and 5xx become 503; `/auth/v1` taken away for `http:`). `startSignIn` (which sets `scope` to `identify`), `finishSignIn`,
-  `signInByName`, `signOut` and `currentPlayer` keep their names and take the request's `Headers`. New: `asPlayer(headers, work)`, which checks the pass, begins a transaction, asks `signed_in` first and then does the work. Also new: `renew(request)` for `proxy.ts`. `renewSession` goes. `Player` is `account`, `name`, `by` and `lasting` (the Discord id or the name). Each waits at most 4 seconds for Supabase.
-- **`proxy.ts`** (new): every address but `/_next/`, `/health`, `/reader/` and `/sign-in/end`.
-- **Routes:** `app/sign-in/end/route.ts` (new) in place of `app/api/auth/callback/discord/route.ts`; `app/session/renew/` goes; `app/sign-in/start`, `app/sign-in/name`, `app/sign-out/answer.ts`, `app/answer-who.ts`, `app/player.ts` pass the headers on.
+## Step 1: Supabase's packages come, a commit of its own, seen by the owner before the merge
+
+- `package.json`, `package-lock.json`: `@supabase/ssr` 0.12.7 and `@supabase/supabase-js` 2.121.0, exactly. The orchestrator has allowed to install these two in the worktree (2026-12-23), with `--ignore-scripts` as the README does. Nothing uses them yet.
+
+## Step 2: the sign-in program beside Postgres (criteria 4 and 11 in part)
+
+- **`database/sign-in-program.sh`** (new), run by Postgres when it makes a new volume (`/docker-entrypoint-initdb.d/`): the four statements above, with the password from its environment.
+- **`compose.dev.yaml`** (new): `postgres:18.7` and the sign-in program on `127.0.0.1` at 54329 and 9999. E-mail on, for names. `SITE_URL=http://localhost:3000/sign-in/end`, `URI_ALLOW_LIST=http://localhost:*/sign-in/end` (assumption: `*` takes any port; `npm run dev` may be given one),
+  `EXTERNAL_DISCORD_REDIRECT_URI=http://localhost:9999/callback`, Discord on only when its two values are there. The password and `JWT_SECRET` stand in the file: they open nothing but this computer's own.
+- **`compose.app.yaml`:** the service `auth`, in the networks `front` (it must reach Discord) and `back`, with e-mail, phone and guests off (`EXTERNAL_EMAIL_ENABLED`, `EXTERNAL_PHONE_ENABLED`, `EXTERNAL_ANONYMOUS_USERS_ENABLED`), only errors in its log (`LOG_LEVEL=error`), and no audit rows in the database
+  (`AUDIT_LOG_DISABLE_POSTGRES=true`). These five names are from the program's source and were not tried, but for e-mail. `JWT_SECRET` is `LEAFPEEK_SECRET`; the redirect is `https://$LEAFPEEK_DOMAIN/auth/v1/callback`; the site's address and the only allowed one are `https://$LEAFPEEK_DOMAIN/sign-in/end`.
+  - A health check by `/health`. `server` waits for it. `auth` waits for `database`, which waits for `settings` as today.
+  - `POSTGRES_USER` becomes `postgres`, the database's name stays `leafpeek`, on a new volume `postgres`. The app's `LEAFPEEK_DATABASE` follows.
+  - The app gets `SUPABASE_URL=http://auth:9999` and `SUPABASE_SECRET_KEY=not-used-in-docker`, and no longer the secret and Discord's values. The service `settings` still gets all of them.
+- **`Caddyfile`:** `/auth/v1/callback`, and only that, goes to `auth:9999` without `/auth/v1`. Every other address under `/auth/` is a 404, looked at as the rules for `/reader/` do it (as sent, and decoded).
+- **`test/supabase.ts`** (new, in place of `test/one-postgres.ts`; `vitest.config.ts` names it): starts Postgres, the program and the made-up Discord once for a run, under names of its own on free ports, and removes them at the end, also when the run is killed (as `test/keep-postgres.ts` does).
+  E-mail on, `EXTERNAL_EMAIL_AUTHORIZED_ADDRESSES` as above. `test/discord.mjs` becomes the made-up Discord; `test/discord.ts` keeps `newPlayer` and `agree`, and gets players without an address and with one that is not confirmed. The certificate is made for each run.
+- Tests that need a database of their own keep `test/database.ts`. The sign-in program has one database for the run, so tests of signing in share it and each make players of their own.
+- **Done when** `test/database/sign-in-program.test.ts` (new) signs a player in by plain requests to the program, and shows criterion 4 there.
+
+## Step 3: `shared/sign-in.ts` anew (criteria 2 to 10, 12)
+
+- **`shared/sign-in.ts`:** `createServerClient` for each request, with `cookieOptions` (`name: "__Host-leafpeek"`, `httpOnly`, `secure`, `sameSite: "lax"`, `path: "/"`), cookies read from the request's `Headers` and gathered for the answer. Two more lines, and no other handling of our own:
+  - a header `sb-forwarded-for` with the player's address (`X-Forwarded-For`, which Vercel writes itself; one function reads it) when `SUPABASE_URL` is https;
+  - a `fetch` that takes `/auth/v1` away when it is `http:`.
+- **`startSignIn`:** `signInWithOAuth({ provider: "discord", options: { redirectTo: <address>/sign-in/end, queryParams: { prompt: "none" }, skipBrowserRedirect: true } })`, then `fetch` of its address with `redirect: "manual"`. The `Location` is taken only when it begins with `https://discord.com/`; anything else is `database`.
+- **`finishSignIn`:** the spec's table in section 3, in its order. **`signInByName`:** `createUser` through a plain `createClient(SUPABASE_URL, SUPABASE_SECRET_KEY)`, its failure ignored, then `signInWithPassword`.
+- **`currentPlayer`:** no cookie, or a refusal with 401 or 403: nobody. Every other error: away. `Player` is `account` (`user.id`), `name` and `by`: `discord` when `app_metadata.provider` says so, else `name`, which is nobody unless the setting is on.
+  The name is `user_metadata.custom_claims.global_name`, else `full_name`; for a name account `email` before the `@`. The address goes no further than this file.
+- **`signOut`:** `local` also when nobody can say who is signed in; `everywhere` says "still signed in" then, and `already_signed_out` as today.
+- **`renew(request)`** for **`proxy.ts`** (new), written as Supabase's guide has it, for every address but `/_next/`, `/health`, `/reader/` and `/sign-in/end`. `renewSession` goes.
+- **Routes:** `app/sign-in/end/route.ts` (new) in place of `app/api/auth/callback/discord/route.ts`; `app/session/renew/` goes. `app/sign-in/start`, `app/sign-in/name`, `app/sign-out/answer.ts`, `app/answer-who.ts` and `app/player.ts` pass the `Headers` on and not the cookie alone.
 - **The mark is the account's id:** `shared/mark.ts` goes; `app/(player)/page.tsx`, `app/answer-who.ts`, `test/visitor.ts` (`markOn`).
-- **`app/(player)/follow-news.ts`:** asks `/news` alone; `DAY`, `renewedAt` and `renews` go. `shared/problems.ts`: four sentences go, `database` gets its new words.
-- **`shared/settings.ts`:** `SUPABASE_URL` (https, or `http:` to `localhost` or `auth`) and `SUPABASE_SECRET_KEY` come; `LEAFPEEK_SECRET`, `DISCORD_CLIENT_SECRET` and the check for `BETTER_AUTH_` leave the app's settings. `container/settings.ts` goes on checking the two secrets
-  and Discord's values before Postgres starts. Signing in by name is also refused when `SUPABASE_URL` is not on `localhost`.
+- **`app/(player)/follow-news.ts`:** asks `/news` alone; `DAY`, `renewedAt` and `renews` go.
+- **`shared/problems.ts`:** `refused`, `setup`, `discord` and `deleting` go; `address` comes with the spec's sentence; `database` and `still_signed_in` say "the sign-in is not answering".
+- **`shared/settings.ts`:** `SUPABASE_URL` (https, or `http:` to `localhost` or `auth`) and `SUPABASE_SECRET_KEY` (with https it must begin with `sb_secret_`) come. `LEAFPEEK_SECRET`, `DISCORD_CLIENT_SECRET` and the check for `BETTER_AUTH_` leave the app's settings.
+  `container/settings.ts` checks the two secrets and Discord's values, by the same rules, before Postgres starts. `DISCORD_CLIENT_ID` stays only for development: the page shows Discord's button unless names are on and it is empty. Names are also refused when `SUPABASE_URL` is not on `localhost`.
 - **`next.config.mjs`:** the address that `logging` leaves out is now `/sign-in/end`.
-- **`scripts/dev.ts`:** starts `compose.dev.yaml` with `--wait`, and stops it at the end. `.env.development` holds both addresses.
-- **Tests, in the same commit:** `sign-in`, `sign-out`, `attack`, `name-sign-in`, `name-off`, `news`, `logs`, `pages` in `test/database/`; `supabase-away.test.ts` (new, in place of `database-away.test.ts`) with `test/silent.ts` and a server that answers with one status;
-  `follow-news`, `settings`, `settings-files`, `example`, `imports` in `test/plain/` (`mark.test.ts` goes); `accounts`, `pages`, `dev` in `test/browser/`. An expired pass is made by changing `expires_at` in the cookie, so no test waits for a clock.
+- **`scripts/dev.ts`:** starts `compose.dev.yaml` with `--wait` before `migrate`, gives it Discord's values, and stops it at its own end. Without Docker it says so in one sentence. `.env.development` gets both addresses and the administrator's key of step 2's `JWT_SECRET`, with a line that it opens nothing but this computer's own program.
+- **Tests, in the same commit:**
+  - `test/database/`: `sign-in`, `sign-out`, `attack`, `name-sign-in`, `name-off`, `news`, `logs`, `pages`. `supabase-away.test.ts` (new) takes the place of `database-away.test.ts`: a small server that answers 500 or 503, and a closed port.
+  - `test/plain/`: `follow-news`, `settings`, `settings-files`, `example`, `imports` (`@supabase/` only in `shared/sign-in.ts`; no key in a file for the browser), `pages`. `mark.test.ts` goes. `test/reader.ts` and `test/settings.ts` name old addresses and settings.
+  - `test/browser/`: `accounts`, `pages`, `dev`.
+  - An expired pass is made by changing `expires_at` in the cookie, so no test waits for a clock. Drop what the spec's section 10 names; do not carry a test over only because it is there.
 
-## Step 4: the tables (criteria 12, 13)
+## Step 4: our tables go
 
-- `0002-supabase.sql`, which nobody but us has applied yet, also drops `discord_identities`, `sign_in_sessions`, `sign_in_attempts`, `accounts` and `session_ends_after_90_days`; adds `oldest integer` to `migrations`. Its first line is `-- oldest: 2`.
-- `database/migrate.ts`: reads that line of each file from 0002 on, and stops without it; stores it; then switches on row level security for every table in `public` and takes the rights of the three roles where they exist, in the same transaction. The clean-up of the two old tables goes; in its place it deletes the rows of `auth.sessions` that were not renewed for 90 days (`refreshed_at`, or `created_at` where that is empty).
-- `shared/database.ts`: `checkNumber` also passes a higher number whose `oldest` is not above ours; `Connection` goes, which only the sign-in library needed.
-- Tests: `test/database/migrate.test.ts` (roles and default rights made as at Supabase, and an app's role that is not `postgres`, since for `postgres` row level security hides nothing; a table that a test's own migration adds; sessions of 89 and 91 days), `start.test.ts`, `test/plain/migrations.test.ts` (each file from 0002 on has the line).
+- `database/migrations/0002-supabase.sql` (new): drops `discord_identities`, `sign_in_sessions`, `sign_in_attempts`, `accounts` and the function behind `session_ends_after_90_days`. `NUMBER` in `shared/database.ts` becomes 2. `0001-accounts.sql` is not edited.
+- `database/migrate.ts`: the clean-up of the two old tables goes, and nothing takes its place. `shared/database.ts`: `Connection` goes, which only the old library needed.
+- Tests: `test/database/migrate.test.ts` loses what it says of the old tables' columns and days; `start.test.ts`; `test/plain/migrations.test.ts`.
 - It comes after step 3, since the old sign-in needs the tables.
 
-## Step 5: Better Auth goes (criterion 1), a commit of its own, reviewed by a person
+## Step 5: Better Auth goes (criterion 1), a commit of its own, seen by the owner before the merge
 
-- `package.json`, `package-lock.json`: without `better-auth`, again with `--package-lock-only`. Nothing uses it after step 4.
+- `package.json`, `package-lock.json`: without `better-auth`. Nothing uses it after step 3.
 
-## Step 6: the container (criteria 11, 14)
+## Step 6: the container (criteria 3, 4, 11, 13)
 
-- `compose.yaml`, `settings/env.production.local`: the same four values; the redirect, now `https://<domain>/auth/v1/callback`, in the comments. `test/container/`: `app.ts`, `compose`, `other-user`, `update`. The README's block for going back empties `auth.sessions` in place of `sign_in_sessions`, and drops `auth` with `public`.
+- `compose.yaml` and `settings/env.production.local`: the same four values; the redirect in the comments is `https://localhost/auth/v1/callback`. `settings/env.development.local`: `http://localhost:9999/callback`, and no `LEAFPEEK_SECRET`.
+- `test/container/`: `app.ts`, `compose`, `other-user`, `update`. Here a player with an address that is not confirmed meets Docker's own answers, and one with another player's address stays out.
+- The README's block for going back uses the user `postgres`, drops the schema `auth` with `public`, and empties `auth.sessions` in place of `sign_in_sessions`.
+- `npm run test:container` passes from here on; between steps 2 and 6 it need not.
 
 ## Step 7: Documentation Sync
 
-- `README.md` of the app: the redirect, "Without Docker, for developers" (Docker in place of Postgres), going back, what the host keeps. `docs/design.md`: signing in, names, the database, the container, new versions, and a line in "What reviews changed". `docs/development.md`: what the tests need, the image's version.
-- `.env.example`: both new settings; who uses `LEAFPEEK_SECRET` and Discord's values.
-- `docs/capabilities/official-web-app/sign-in/description.md`: "until I sign out, or have not visited for 90 days".
+- **`README.md` of the app:** the redirect (three places), "Without Docker, for developers" (Docker in place of Postgres), going back, and what the host keeps: Discord ids, names and e-mail addresses, also in backups.
+- **`docs/design.md`:** signing in, names, the mark, the database, the container, and a line in "What reviews changed". **`docs/development.md`:** what the tests need, the program's version and where it stands.
+- **`.env.example`:** both new settings; who uses `LEAFPEEK_SECRET` and Discord's values; the line about `BETTER_AUTH_` goes.
+- **`docs/capabilities/official-web-app/sign-in/description.md`,** by the skill `tcw:capabilities-create`: "which tells the app only who I am, my name and my picture" becomes "which tells the app who I am, my name, my picture and my e-mail address. The address must be confirmed at Discord; the app shows it nowhere and does not write to me".
+  "A sign-in lasts 7 days from my last visit, and 90 days at the longest" becomes "A sign-in lasts until I sign out".
 - No entry of `tcw work docs` fires: the site is not public, so there is no release note.
 
 ## Verification
 
-- `npm test`, `npm run test:full`, `npm run test:container`, `tests/test_official_web_app_apart.py`, `tcw validate`, and the searches of criterion 1. The same on the Windows PC.
-- **Not checked by tests:** the real Discord (the QA plan); Supabase's own cloud, its limits and its settings (child 33); a browser other than Chromium.
-- **For the parent's criteria:** 57 is this spec's; of 54 the part about tables; 43 again if child 23 is there, whose `npm run local` then uses `compose.dev.yaml`.
+- `npm test`, `npm run test:full`, `npm run test:container`, `tests/test_official_web_app_apart.py`, `tcw validate`, and the search of criterion 1. The orchestrator has the same run on the Windows PC.
+- **Not checked by tests:** the real Discord (the QA plan); Supabase's own cloud, its limits and its switches (child 33); a browser other than Chromium.
+- **For the parent's criteria:** 57 is this spec's. 54 is child 33's. 43 again if child 23 is there, whose `npm run local` then uses `compose.dev.yaml`.
 
 ## The switches that the owner sets by hand
 
@@ -70,17 +112,18 @@ Each new test is seen failing first. Change nothing in the owner's Supabase or V
 
 | When | Where | Switch | Value |
 |---|---|---|---|
-| Now | Authentication > Sign In / Providers > Discord | Discord enabled; Client ID; Client Secret | as they are |
-| Now | the same | Allow users without an email | **on.** Without it nobody can sign in the recommended way. For way B: off |
-| Now | Authentication > Sign In / Providers | Enable email provider | off |
-| Now | the same | Enable Phone provider; Allow anonymous sign-ins; Allow manual linking | off |
+| **Now** | Authentication > Sign In / Providers | **Confirm email** | **on, and never off.** Off, a stranger can get into another player's account by typing their address at Discord |
+| Now | the same, Discord | Discord enabled; Client ID; Client Secret | as they are |
+| Now | the same, Discord | Allow users without an email | off, as it comes. The page tells such a player what to do |
+| Now | the same, Email | Enable email provider | off. If "Confirm email" can then no longer be seen, look at it first |
+| Now | Authentication > Sign In / Providers | Enable Phone provider; Allow anonymous sign-ins; Allow manual linking | off |
 | Now | the same | Allow new users to sign up | **on:** otherwise no new player can come |
 | Now | Authentication > URL Configuration | Site URL | `https://leafpeek.app/sign-in/end` (errors without a sign-in of ours land there) |
 | Now | the same | Redirect URLs | `https://leafpeek.app/sign-in/end` and no other: none with `www`, `localhost`, `*` or Vercel's own addresses |
 | Now | Authentication > Rate Limits | Enable IP address forwarding | on |
 | Now | Authentication > Audit Logs | Write audit logs to the database | off |
-| Now | Authentication > Sessions | Access token expiry time; Detect and revoke potentially compromised refresh tokens; Refresh token reuse interval | 3600; on; 10 (as Supabase sets them) |
-| Now | Project Settings > JWT Keys | the key in use | ECC (P-256), as new projects have it. If it says "Legacy": Migrate JWT secret, then Rotate keys |
+| Now | Authentication > Sessions | Access token expiry time; Detect and revoke potentially compromised refresh tokens; Refresh token reuse interval | 3600; on; 10 (as Supabase sets them). "Time-box user sessions" and "Inactivity timeout" cost $25 a month and stay empty |
+| Now | Project Settings > JWT Keys | the key in use | ECC (P-256), as new projects have it. With an older kind all works too, with one more question to Supabase for each request |
 | Now | Integrations > Data API | Enable Data API | off |
 | 33 | Project Settings > API Keys | a secret key for the app (`sb_secret_…`) | copied into Vercel, nowhere else |
 
