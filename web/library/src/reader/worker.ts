@@ -1,0 +1,86 @@
+// LeafPeek's reader as a worker of a page: loads Python and LeafPeek from the folder that this file lies in, and nothing from anywhere else.
+import type { FromReader, Loading, ToReader } from "./messages.js";
+import { type Core, Reading, type Step } from "./reading.js";
+
+/** What is used of Pyodide, which is Python for the browser. */
+interface Python {
+  loadPackage(names: string[], how: { messageCallback(text: string): void; errorCallback(text: string): void }): Promise<unknown>;
+  unpackArchive(data: ArrayBuffer, format: string, how: { extractDir: string }): void;
+  runPython(code: string): unknown;
+}
+
+/** `BrowserReader` of leafpeek/host/in_browser.py. */
+interface InPython {
+  shared_from(browser: string): void;
+  again(): string;
+  step(): string;
+  share_over(): void;
+  send(message: string): string;
+}
+
+const page = globalThis as unknown as { postMessage(message: FromReader): void; onmessage: (event: MessageEvent<ToReader>) => void };
+const tell = (message: FromReader): void => page.postMessage(message);
+const loading = (part: Loading): void => tell({ type: "loading", part });
+const reading = new Reading(tell);
+
+async function load(): Promise<Core> {
+  const here = new URL(".", location.href).href;
+  loading("python");
+  const { loadPyodide } = await import(/* @vite-ignore */ `${here}pyodide.mjs`);
+  const python: Python = await loadPyodide({ indexURL: here, packageBaseUrl: here, stdout: (line: string) => console.log(line), stderr: (line: string) => console.warn(line) });
+  loading("packages");
+  await python.loadPackage(["numpy", "opencv-python", "pyyaml"], {
+    messageCallback() {},
+    errorCallback(text) {
+      throw new Error(text);
+    },
+  });
+  loading("leafpeek");
+  const answer = await fetch(`${here}leafpeek.zip`);
+  if (!answer.ok) throw new Error(`leafpeek.zip could not be loaded (${answer.status}).`);
+  python.unpackArchive(await answer.arrayBuffer(), "zip", { extractDir: "/leafpeek" });
+  python.runPython("import sys; sys.path.insert(0, '/leafpeek')");
+  return coreOf(python);
+}
+
+function coreOf(python: Python): Core {
+  const make = python.runPython("from leafpeek.host.in_browser import BrowserReader; lambda say: BrowserReader('/leafpeek-data', say)") as (say: unknown) => InPython;
+  const read = python.runPython("lambda reader, pixels, width, height: reader.picture(pixels.to_bytes(), width, height)") as (...given: unknown[]) => string;
+  const reader = make((how: "log" | "warn" | "error", line: string) => console[how](line));
+  const steps = (text: string): Step => JSON.parse(text);
+  let canvas = new OffscreenCanvas(1, 1), pen: OffscreenCanvasRenderingContext2D | null = null;
+
+  /** The picture's pixels, whole, with the window's title bar: the browser does not say how high that is, and the readers do not mind it. */
+  function pixelsOf(picture: VideoFrame): ImageData {
+    const { displayWidth: width, displayHeight: height } = picture;
+    if (!pen || canvas.width !== width || canvas.height !== height) {
+      canvas = new OffscreenCanvas(width, height);
+      pen = canvas.getContext("2d", { willReadFrequently: true, colorSpace: "srgb" });
+    }
+    pen!.drawImage(picture, 0, 0);
+    return pen!.getImageData(0, 0, width, height);
+  }
+
+  return {
+    sharedFrom: (browser) => reader.shared_from(browser),
+    picture(picture) {
+      const { data, width, height } = pixelsOf(picture);
+      return steps(read(reader, data, width, height));
+    },
+    again: () => steps(reader.again()),
+    step: () => steps(reader.step()),
+    shareOver() {
+      reader.share_over();
+      pen = null; // and with it the last picture
+      canvas = new OffscreenCanvas(1, 1);
+    },
+    send: (message) => JSON.parse(reader.send(JSON.stringify(message))),
+  };
+}
+
+page.onmessage = ({ data }) => {
+  if (data.type === "load") load().then((core) => reading.start(core)).catch((error: unknown) => reading.fail(error));
+  else if (data.type === "share") reading.follow(data.pictures, data.browser);
+  else if (data.type === "send") reading.send(data.ask, data.message);
+  else reading.setHidden(data.hidden);
+};

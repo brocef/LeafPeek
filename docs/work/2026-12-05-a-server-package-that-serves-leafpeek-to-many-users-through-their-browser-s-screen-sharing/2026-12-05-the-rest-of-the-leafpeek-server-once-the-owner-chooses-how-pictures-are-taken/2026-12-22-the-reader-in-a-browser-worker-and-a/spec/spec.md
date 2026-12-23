@@ -71,8 +71,7 @@ Each is an object with a `type`. A page uses `BrowserReader` and does not see th
 | `ready` | the host runs |
 | `view` | `view`, as JSON text; only when it changed |
 | `answer` | `ask`, `taken`, and the host's `reason` when it refused |
-| `read` | after each picture: size, milliseconds, pictures a second, whether it was the last one again, and whether the computer is slow (section 3) |
-| `problem` | one picture was not read, and why |
+| `look` | after each look at the window: the picture's size, milliseconds, pictures a second, whether it was the last one again, whether the computer is slow (section 3), and why the picture was not read, if so |
 | `ended` | the share's pictures are over **and** the last reading is finished; with the stream's error, if it had one |
 | `failed` | the reader cannot go on, and why |
 
@@ -99,7 +98,7 @@ reader.end()                              // ends the worker at once
 - **Counted from when the last was due, not taken.** Pictures come about every 100 ms, so counting from the taking would give 2.5 a second where the player chose 3. A reader that is late by more than one turn begins to count anew.
 - **What wakes the reader is an arriving picture.** A timer of the worker is set as well, for the picture that came shortly before the window stopped changing. If a browser slows that timer, the next picture wakes the reader all the same.
 - **The setting is read after each step,** and a changed setting is a step of its own. So it holds from the next picture on.
-- **While nothing new comes for a second,** the last picture is given again (`again=True`), as the desktop's share does. Without a share the host makes a step alone. So ages, notices and clicks go on.
+- **While nothing new comes for a second** (or for a quarter of a second past a slower pace), the last picture is given again (`again=True`), as the desktop's share does. Without a share the host makes a step alone. So ages, notices and clicks go on.
 
 **A slow computer** is told by the time for one picture, not by counting pictures. A window that stands still, or a player who chose 1 a second, would otherwise look slow.
 
@@ -123,7 +122,7 @@ reader.end()                              // ends the worker at once
 | What | What happens |
 |---|---|
 | **A file cannot be loaded,** or the worker's own does not start | `failed` with the reason. The page can make a new `BrowserReader`. |
-| **One picture is refused or throws** | `problem`, the whole error in the console, and the next picture is tried. A picture that is read takes the problem away. |
+| **One picture is refused or throws** | The `look` says why, the whole error goes to the console, and the next picture is tried. A new picture that is read takes the problem away. |
 | **Five in a row throw** | `failed`: Python itself is broken then. A refused picture (too large) does not count. |
 | **A plugin fails** | As on the desktop: the host says so in the view. |
 | **The reader is silent** | It says something at least once a second while a share is read. `silent()` tells for how long it did not. Nothing ends it but the player. |

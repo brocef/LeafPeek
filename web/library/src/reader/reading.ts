@@ -1,0 +1,218 @@
+// The loop of the reader in its worker: takes the newest picture of a share when one is due, has Python read it, and tells the page. What it needs of
+// the browser and of Python is given to it, so the tests run it in Node.
+import { NewestPicture } from "../share/newest.js";
+import type { FromReader } from "./messages.js";
+import { median, Pace } from "./pace.js";
+
+/** What one step of LeafPeek's host gave (`BrowserReader` in leafpeek/host/in_browser.py). */
+export interface Step {
+  /** The new view as JSON text, or null when it did not change. */
+  view: string | null;
+  /** Why the picture was not taken, or null. */
+  refused: string | null;
+  /** The most pictures a second that the player wants. */
+  per_second: number;
+}
+
+/** LeafPeek in Python. Each call does all of its work before it returns. */
+export interface Core {
+  sharedFrom(browser: string): void;
+  picture(picture: VideoFrame): Step;
+  again(): Step;
+  step(): Step;
+  shareOver(): void;
+  /** Null when the host took the message, else its reason. */
+  send(message: unknown): string | null;
+}
+
+const QUIET = 1000; // milliseconds without a look after which the last picture is given again, or the host makes a step alone
+const LATE = 250; // more than a turn, before a picture that should have come counts as none
+const WINDOW = 10_000; // over which pictures a second are counted
+const MINUTE = 60_000;
+const BROKEN = 5; // looks in a row that threw, after which Python itself is taken to be broken
+
+const words = (error: unknown): string => String((error as Error | null)?.message ?? error).trim().split("\n").at(-1) as string; // the last line of a Python error says what it was
+
+interface Share {
+  newest: NewestPicture;
+  browser: string;
+  pace: Pace;
+  began: number;
+  /** When each new picture of the last 10 seconds was taken. */
+  taken: number[];
+  width: number;
+  height: number;
+  problem: string | null;
+  /** For the log's line each minute. */
+  minute: { since: number; count: number; looked: number | null; gap: number; took: number[]; hidden: boolean };
+}
+
+export class Reading {
+  private core: Core | null = null;
+  private share: Share | null = null;
+  private perSecond = 2;
+  private broken = 0;
+  private failed = false;
+  private hidden = false;
+  private turn: ReturnType<typeof setTimeout> | undefined; // for a picture that waits until it is due
+  private quiet: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(private readonly tell: (message: FromReader) => void) {}
+
+  /** Python is there. A share may have begun before: its older pictures were thrown away meanwhile. */
+  start(core: Core): void {
+    this.core = core;
+    this.tell({ type: "ready" });
+    const share = this.share;
+    if (share) {
+      share.began = share.minute.since = performance.now(); // the time to load is no slow reading
+      this.try(() => core.sharedFrom(share.browser));
+    }
+    this.rest();
+    this.wake();
+  }
+
+  /** Reads a share until it ends. A page hands over one at a time. */
+  follow(pictures: ReadableStream<VideoFrame>, browser: string): void {
+    const now = performance.now();
+    const pace = new Pace();
+    pace.perSecond = this.perSecond;
+    const newest = new NewestPicture(pictures, { arrived: () => this.wake(), ended: (error) => this.over(error) });
+    this.share = { newest, browser, pace, began: now, taken: [], width: 0, height: 0, problem: null,
+      minute: { since: now, count: 0, looked: null, gap: 0, took: [], hidden: this.hidden } };
+    if (this.core) this.try(() => this.core!.sharedFrom(browser));
+  }
+
+  send(ask: number, message: unknown): void {
+    if (!this.core || this.failed) return; // the page answers for a reader that does not run
+    this.try(() => {
+      const reason = this.core!.send(message);
+      this.tell({ type: "answer", ask, reason });
+      if (reason === null) this.pass(this.core!.step()); // also a new pace, by which the next picture that comes is taken
+    });
+  }
+
+  setHidden(hidden: boolean): void {
+    this.hidden = hidden;
+    if (hidden && this.share) this.share.minute.hidden = true;
+  }
+
+  /** Ends everything that goes on here. The page is told why. */
+  fail(error: unknown): void {
+    if (this.failed) return;
+    this.failed = true;
+    clearTimeout(this.turn);
+    clearTimeout(this.quiet);
+    this.share?.newest.stop();
+    this.share = null;
+    console.error(error);
+    this.tell({ type: "failed", why: words(error) });
+  }
+
+  /** Called by each arriving picture, and by a timer for one that came too early. If the browser holds the timer back, the next picture is there first. */
+  private wake(): void {
+    clearTimeout(this.turn);
+    const share = this.share;
+    if (!share || !this.core || this.failed) return;
+    const wait = share.pace.wait(performance.now());
+    if (wait > 0) {
+      this.turn = setTimeout(() => this.wake(), Math.ceil(wait));
+      return;
+    }
+    const picture = share.newest.take();
+    if (picture) this.look(share, picture);
+  }
+
+  /** One look at the shared window: at a new picture, or at the last one again. */
+  private look(share: Share, picture: VideoFrame | null): void {
+    const began = performance.now();
+    if (picture) {
+      share.pace.take(began);
+      share.taken = [...share.taken.filter((at) => at > began - WINDOW), began];
+      [share.width, share.height, share.problem] = [picture.displayWidth, picture.displayHeight, null];
+    }
+    try {
+      const step = picture ? this.core!.picture(picture) : this.core!.again();
+      share.problem = step.refused ?? share.problem;
+      this.broken = 0;
+      this.pass(step);
+    } catch (error) {
+      share.problem = words(error);
+      if (this.isBroken(error)) return;
+    } finally {
+      picture?.close();
+    }
+    const now = performance.now(), took = now - began;
+    share.pace.took(took, now);
+    share.pace.perSecond = this.perSecond;
+    this.tell({ type: "look", width: share.width, height: share.height, took, perSecond: this.rate(share, now), again: picture === null, slow: share.pace.slow(now), problem: share.problem });
+    this.line(share, began, took, now);
+    this.sleep(Math.max(QUIET, share.pace.interval() + LATE));
+  }
+
+  /** Nothing new came: ages, notices and what was sent go on all the same. */
+  private rest(): void {
+    if (!this.core || this.failed) return;
+    if (this.share && this.share.taken.length > 0) {
+      this.look(this.share, null);
+      return;
+    }
+    this.try(() => this.pass(this.core!.step()));
+    this.sleep(QUIET);
+  }
+
+  private sleep(milliseconds: number): void {
+    clearTimeout(this.quiet);
+    if (!this.failed) this.quiet = setTimeout(() => this.rest(), milliseconds);
+  }
+
+  /** The share has ended. No reading is under way: each is finished before anything else here runs. */
+  private over(error: unknown): void {
+    clearTimeout(this.turn);
+    if (this.failed) return;
+    this.share = null;
+    if (this.core) this.try(() => this.core!.shareOver());
+    this.tell({ type: "ended", error: error === null ? null : words(error) });
+  }
+
+  private pass(step: Step): void {
+    this.perSecond = step.per_second;
+    if (this.share) this.share.pace.perSecond = step.per_second;
+    if (step.view !== null) this.tell({ type: "view", view: step.view });
+  }
+
+  private try(work: () => void): void {
+    try {
+      work();
+      this.broken = 0;
+    } catch (error) {
+      this.isBroken(error);
+    }
+  }
+
+  private isBroken(error: unknown): boolean {
+    this.broken += 1;
+    if (this.broken >= BROKEN) this.fail(error);
+    else console.error(error);
+    return this.failed;
+  }
+
+  private rate(share: Share, now: number): number {
+    const since = Math.max(share.began, now - WINDOW);
+    return share.taken.filter((at) => at >= since).length / (Math.max(1000, now - since) / 1000);
+  }
+
+  /** One line a minute in the browser's console. */
+  private line(share: Share, began: number, took: number, now: number): void {
+    const minute = share.minute;
+    minute.gap = Math.max(minute.gap, began - (minute.looked ?? began));
+    minute.looked = began;
+    minute.count += 1;
+    minute.took.push(took);
+    if (now - minute.since < MINUTE) return;
+    const seconds = (now - minute.since) / 1000;
+    console.log(`LeafPeek looked ${minute.count} times in ${Math.round(seconds)} seconds, ${(minute.count / seconds).toFixed(2)} a second. The longest gap was ${Math.round(minute.gap)} ms, ` +
+      `a look usually took ${Math.round(median(minute.took))} ms, and the page was ${minute.hidden ? "hidden, at least for a while" : "in front"}.`);
+    share.minute = { since: now, count: 0, looked: began, gap: 0, took: [], hidden: this.hidden };
+  }
+}
