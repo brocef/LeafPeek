@@ -1,10 +1,9 @@
 # Spec: two market values, "sold" and "listed", in place of one
 
-`MA` stands for `leafpeek/plugins/market_analyzer`; line numbers are of commit 3bf29b5e. Built after two items: a sold row's price ("the sold rows' item") and
-the mark on rows that need a hover ("the hover item"). Their labels are taken as given here.
+`MA` stands for `leafpeek/plugins/market_analyzer`; line numbers are of commit 3bf29b5e, and for the labels of 41f54125 (`origin/hovered-row-labels`). Built after a sold row's price, the marks on
+rows that need a hover, with their part on the web page ("the hover item"), and the hovered row that keeps its values. Their labels are taken as given here.
 
-The **sold value** is what buyers paid for an item, from rows that were sold when scanned and from sales LeafPeek noticed. The **listed value** is what shops ask for it, from rows for sale:
-today's market value without its rule for 10 sales.
+The **sold value** is what buyers paid, from rows sold when scanned and sales LeafPeek noticed. The **listed value** is what shops ask, from rows for sale: today's value without its rule for 10 sales.
 
 ## Capability changes
 
@@ -22,44 +21,41 @@ Each item has both values, each from its own prices and always with its word. Th
 ## Non-goals
 
 - What is recorded, the database, the readers, prices kept apart by server, anything under `leafpeek/platform/`, and what counts as a *new* sale (`MA/visits.py:377`).
-- Values for equipment. Its item (`2026-12-19-market-analyzer-record-the-price-of-a-piece-of-equipment-…`) gives them by price group, by handing the calculation only that group's rows.
-  A noticed sale has no stats and no visit (`Store.sales`), so it fits no group: that item leaves such sales out, or stores more.
+- Values for equipment. Its item (`2026-12-19-market-analyzer-record-the-price-of-a-piece-of-equipment-…`) gives them by price group, by handing the calculation only that group's rows. A noticed sale
+  has no stats and no visit (`Store.sales`), so that item leaves such sales out, or stores more.
 
 ## Design
 
 ### 1. How the values are made
 
-| | Sold | Listed (as today) |
+| | Sold | Listed |
 |---|---|---|
-| Prices taken | every sold row and noticed sale in the look-back | the rows for sale in each shop's newest visit that had the item |
+| Prices taken | every sold row and noticed sale in the look-back | the rows for sale in each shop's newest visit that had the item, **sold or not** |
 | One price for each shop | the middle of the different prices it sold at | its lowest |
 | The value | the middle of the shops' prices, less joke prices (`prices.middle`) | the same |
 | Needed | **3 different shops** | 3 different shops |
 
 - **As today:** the shop whose rows are judged is left out, the player's own shop counts for others, and two characters of one seller are two shops. Joke prices are those below a tenth or above
-  ten times the first middle; shops are counted before these are dropped.
-- **In the code** `sold_from` and `listed_from` take rows. `values` reads the store once and gives both; the page hands over the rows it has read anyway.
+  ten times the first middle; shops are counted before these are dropped. **In the code** `sold_from` and `listed_from` take rows, `values` reads the store once for both, and the page hands over its rows.
+- **A shop that sold out has no listed price.** Today `_newest_by_shop` (`MA/prices.py:45`) leaves out the sold rows first. So a shop with an item for sale on Monday and only sold rows of it on
+  Tuesday still counts with Monday's price. Now the newest visit is found first, then its rows for sale. "Lowest now", "Highest now", who lists it now and the verdict's clean piece (`prices.low`) follow.
+- **Measured on copies of both records,** over 7 and over 30 days: of 63 values (20 of items, 43 of equipment names) **none changes and none goes**, nor does any of 569 lowest prices. That says
+  little, since only 1 of 127 sellers and 5 of 51 were seen more than once.
 - **Within one shop each different price counts once.** Weighing by rows was measured: 4 of 291 shops' items sold at several prices, and neither a shop's price nor any of the 23 values differs. So
   the simpler rule stays. Its weak side: 40 rows at 1,000 and one at 5,000 make 3,000, and two shops that each also sold one at 1 meso pull a value from about 1,000 to 500.5.
-
-**Why 3 shops.** Items that are not equipment and not a name of different items; most of these records are of one day:
-
-| Shops needed | 1 | 2 | **3** | 4 | 5 |
-|---|---|---|---|---|---|
-| Items with a sold value, shared from a browser (197 items) | 141 | 50 | **22** | 12 | 9 |
-| The same, LeafPeek's own capture (102 items) | 39 | 7 | **1** | 0 | 0 |
-
-Two shops cannot show which of two prices is the odd one; four would halve the items. On the owner's PC 205 names, 61 of them equipment, reach 3 shops. **The look-back is `lookback_days` for both,**
-7 at the start as today: the records (1.2 and 6.1 days) are too short to measure a better one. The plan has the count for the owner's PC.
+- **Why 3 shops.** With 1, 2, **3**, 4 or 5 shops needed, 141, 50, **22**, 12 or 9 of 197 items have a sold value in the records from a browser, and 39, 7, **1**, 0 or 0 of 102 in LeafPeek's own capture
+  (without equipment and names of different items). Two shops cannot show which price is the odd one; four would halve the items. On the owner's PC 205 names, 61 of them equipment, reach 3 shops.
+- **The look-back is `lookback_days` for both,** 7 at the start as today: the records (1.2 and 6.1 days) are too short to measure a better one. The plan has it counted on the owner's PC.
 
 ### 2. One sale counts once
 
 - **In the value** one price for each shop settles it, with nothing new stored: a sold row seen again at a later visit (3 of 453), several alike in one visit (42), and a noticed sale that is also a
   sold row all give the same shop and price. Noticed sales are still needed: a stack that falls leaves no sold row.
-- **"Rows sold"** on the web page is, for each shop and price for one, the most sold rows seen in one visit or the number of noticed sales, whichever is larger. So when a stack that was seen falling
-  sells out, the count does not fall and no sale counts twice. It can be too low.
-- **"Average sold"** takes each shop's different prices once, since the game does not show how many pieces a sold row held (`leafpeek/builtin/player_shop.py:490`). **"Rows listed" and "Average
-  listed"** stay as today, a row counted at each visit that saw it, but without sold rows.
+- **"Seen sold"** on the web page counts what LeafPeek saw, not rows or pieces, which the records cannot tell. For each shop and price for one it is the most sold rows in one visit or the number of
+  noticed sales, whichever is larger. A noticed sale is one, however many pieces went. So a stack of 10 seen at 6, at 2 and then sold out counts 3, and a sold bundle of 200 counts 1. A row sold,
+  listed again at the same price and sold again counts 1, or 2 where both sales were noticed. The number never falls when a stack sells out.
+- **"Average sold"** takes each shop's different prices once, since the game does not show how many pieces a sold row held (`leafpeek/builtin/player_shop.py:490`). **"Seen listed" and "Average listed"**
+  do the same with rows for sale, once however many visits saw them, since they stand beside the other two.
 
 ### 3. How good a sold price is
 
@@ -68,7 +64,8 @@ Two shops cannot show which of two prices is the odd one; four would halve the i
 
 ### 4. Two choices, each one line of code
 
-The owner may still answer both, independently; until then the lean is built. It gives 60 of 208 rows for sale from a browser a value; the sold value alone 29.
+They decide for **ordinary market comparisons only**: what a scrolled piece costs to make comes from rows for sale, whatever `against` says (section 7). The owner may still answer both, independently;
+until then the lean is built. It gives 60 of 208 rows for sale from a browser a value; the sold value alone 29.
 
 | | `prices.shown`: the value beside a row in another player's shop | `prices.against`: what the percent, its colour and the deals compare with |
 |---|---|---|
@@ -78,8 +75,8 @@ The owner may still answer both, independently; until then the lean is built. It
 | Texts that change | on the page `too few seen sold` for `too few prices yet`; the description of `show_values` | the page's line below the table; the descriptions of `show_deals`, `good_deal_percent` and `bad_deal_percent` |
 | Tests that change | the lines "only listed" of criteria 3 and 8 | the percents and deals of criteria 3, 4, 6 and 8 |
 
-Either also changes its sentence in the README, `docs/design.md`, the release notes and the capability. **The other tests hold under all four combinations** once their helpers make both values at
-one price: in the copy the same 58 of 579 cases need a change under each. **With the first answer alone a percent stands beside `market ?`,** made from a value not shown.
+Either also changes its sentence in the README, `docs/design.md`, the release notes and the capability. **The other tests hold under all four pairs** once their helpers make both values at one
+price: in a copy of the newest code the same 68 of 746 cases need a change under each. **After "never listed"** `against` gives nothing without a sold value either: no percent beside `market ?`.
 
 ### 5. On the game
 
@@ -88,26 +85,31 @@ one price: in the copy the same 58 of 579 cases need a change under each. **With
 | both known | `-12%` `1,050, market sold 1,190` | `-12%` `1,050`, below it `market sold 1,190, listed 1,300` |
 | only listed | `-4%` `430, market listed 450` | `-4%` `430`, below it `market sold ?, listed 450` |
 | only sold | `+23%` `640, market sold 520` | `+23%` `640`, below it `market sold 520, listed ?` |
-| neither; equipment; a name of different items | `77, market ?` on one line | the same |
+| neither; a name of different items | `77, market ?` on one line | the same |
+| equipment, for sale or sold | `hover to check` `1.20M, market ?` on one line; once checked without the mark | the same |
 | a sold row (dark, no percent) | `880, market sold 1,190` | `880`, below it `market sold 1,190, listed 1,300` |
 
 - **Why "market" stays:** beside a sold row, `880, sold 1,190` reads as this row's own price. The bare `sold 1,190` is used only beside a row for sale, where text is too large for more.
-- **Two lines in the own shop,** since both values do not fit on one at text size 1. In a bundle the lower one ends in `each`. Where it is too short, "market" goes: `sold 12,000, listed 13,500`.
+- **Two lines in the own shop,** since its price and both values do not fit on one at text size 1. In a bundle the lower one ends in `each`. Where it is too short, "market" goes: `sold 12,000, listed 13,500`.
   Beside a sold row "market" must stay, so the sold value moves up into the free room: `11,000, market sold 12,000`, below it `market listed 13,500`.
-- **So both values stay up to text size 1.32,** for every price tried (to 99.9M, single and in bundles). Above it only one line fits the row's height:
+- **So both values stay up to text size 1.32,** for every price tried (to 99.9M, single and in bundles). **Wherever the two lines do not both fit, there is one line, at any
+  text size:** above 1.32, where the row's height has no room for two, or where a description covers one of them.
   - Beside a row for sale the own price gives way, then "market", then **the percent before one of the two values,** since the owner asked for both. From 1,190 on, both stay up to 1.35 to 1.71, by their length.
   - Beside a sold row two known values from 1,190 on stay up to 1.35 at most, then the sold one. The last thing left is the row's own price.
-- **Unchanged:** colours, the panel's words, the own last price, the marks, descriptions, covered rows, the "To sell" dialog and its known limit.
+- **The row under the mouse** mostly keeps its labels, since the description begins 23 interface pixels below the mouse. At text size 1 both lines stay with the mouse 9 or more of the row's 36 pixels
+  down; from 3 to 8 there is one line with both values; from 0 to 2, as in the rows below, the percent alone, and beside a sold row nothing. At 1.32 these are 13, 6 to 12 and 0 to 5.
+- **The marks of equipment** (`hover to check`, `could not read`) stand first in their row. Of 5,250 names none has both a mark and a market value, so no mark meets two lines. Nothing here counts alike rows.
+- **Unchanged:** colours, the panel's words, the own last price, covered rows, the "To sell" dialog and its known limit.
 
 ### 6. On the web page
 
 | Place | Shows |
 |---|---|
 | "Shop open now", another's shop | one column "Market value", from `prices.shown`, with `sold in 3 shops, last seen 6 days ago` or `listed by 4 shops` under it. Opening the row shows both |
-| "Shop open now", the own shop | two columns, "Market, sold" and "Market, listed"; `too few prices yet` where one is missing. The hover item's notes go in the first |
+| "Shop open now", the own shop | two columns, "Market, sold" and "Market, listed"; `too few prices yet` where one is missing. The hover item's stats stay where it puts them |
 | The line below that table | adds "The percent compares with the sold value, or with the listed one where too few were seen sold." |
-| "Items recorded" | "Sold" and "Listed" are now the two values, each with its count under it, such as `9 rows`. "Usual price" goes |
-| An item in full | "Sold" and "Listed" with what they rest on, the sold one's age too, then as today "Your last price", "Lowest now", "Highest now"; "Average sold", "Average listed", "Rows sold", "Rows listed" |
+| "Items recorded" | "Sold" and "Listed" are now the two values, each with its count under it, such as `seen sold 9 times`. "Usual price" goes |
+| An item in full | "Sold" and "Listed" with what they rest on, the sold one's age too, then as today "Your last price", "Lowest now", "Highest now"; "Average sold", "Average listed", "Seen sold", "Seen listed" |
 | Its chart | the sold rows as points, once for each shop and price, where first seen in that time; lines "Sold" and "Listed" in place of "Usual" |
 | Who lists it now | "Against usual" becomes "Against sold" or "Against listed", whichever was used, and "Against market" with neither |
 
@@ -115,41 +117,44 @@ The age is that of the newest sold row or sale behind the value; below one day i
 
 ### 7. Everything else
 
-- **The verdict on a scrolled piece, and `leafpeek price`,** use the listed value for scrolls, as now in practice, since one buys from rows for sale. A sold value never fills in for a missing one.
+- **The verdict on a scrolled piece, and `leafpeek price`,** use the listed value for scrolls, as now in practice, and `prices.low` for the clean piece, since one buys from rows for sale. A sold value never
+  fills in for a missing one, and neither choice of section 4 changes them.
 - **Settings keep their names, defaults and limits,** so nothing a player set is lost. Only their descriptions change. `lookback_days` holds for both values.
 - **Equipment has neither value,** until its own item. On the game it says `1.20M, market ?`, as today. On the page its "~" usual price goes, since it mixed clean and scrolled pieces: "–", with
-  `depends on its stats`. 32 of 265 names (browser) and 11 of 172 (own capture) have one today. Its other figures and its chart stay.
-- **A name of different items** has no value beside a row, and both with a warning in its page's figures, as today.
+  `depends on its stats`. 32 of 265 names (browser) and 11 of 172 (own capture) have one today. Its other figures and its chart
+  stay. A name of different items has no value beside a row, and both with a warning in its page's figures, as today.
 
 ## Acceptance criteria
 
 Area 512 × 400 at (100, 50), scale 1, text size 1. Opal: sold 1,190 and listed 1,300, own last price 1,100, 3 days ago; Garnet: listed 450; Topaz: sold 520; Diamond: sold 1.20M, listed 1.35M.
-Percents and words are the lean's. Tried in a copy outside the repository: 1 to 7, and of 8 the count of sold rows.
+Percents and words are the lean's. Tried in a copy outside the repository, on the newest code: 1 to 7, 12, 11 on the game, and 8's counts.
 
 1. Shop A with the same sold row in three visits (four alike in the last) and shop B with one: no sold value. A noticed sale by B adds none. One by C gives 900 from 800, 900 and 1,000, "sold in 3 shops".
 2. Without shop C: none. A fourth shop at 90,000 leaves 900. After 8 days: none. Shop A at 800 and 1,200 counts as 1,000. Sold rows never make a listed value, nor rows for sale a sold one.
+   Four shops ask 500, 900, 1,000 and 1,100: listed 950. The first is seen again with only its sold row: 1,000, and "Lowest now" is 900. A shop that sold one at 1,000 and asks 1,200 counts with 1,200.
 3. Another's shop: every line of section 5's table. `+23%` stands at (339, 218), `1,050, market sold 1,190` above `yours 1,100, 3d ago`. With a sold Opal at 10 too: "1 good deal, 1 bad deal".
 4. The own shop, every line too: `-12%` and `1,050` at y 210.4, `market sold 1,190, listed 1,300` at (339, 224). Bundle of 200 for 90,000: `450 each`, `market sold ?, listed 450 each`.
-5. Each other answer of section 4, by `monkeypatch`: `shown` gives Garnet `-4%` `430, market ?`; `against` gives Opal `-19%`, Topaz no percent, and "1 good deal, 0 bad deals". The own shop's words stay.
+5. All four pairs of `shown` and `against`, on the game and in "Shop open now": Opal `-12%`, or `-19%` against listed; Topaz `+23%`, or no percent and no bad deal; Garnet `-4%`, with its listed value or none.
 6. Diamond at 1,050,000 in the own shop: at 1.33 percent and `sold 1.20M, listed 1.35M`; at 1.5 the latter alone; at 2 percent and `sold 1.20M`. In another's at 1.5: `market sold 1.20M`.
    With 12,000 and 13,500, a sold row at 11,000 in the own shop: at 1.3 the two lines of section 5, as a bundle also at 1.2, with `each`; at 1.33 `market sold 12,000`. Both values at every size to 1.32.
 7. No label beside a sold row begins with "sold". Nothing passes the area's edges at sizes 0.6 to 2.5. `show_values` off: the percent and the own price stay. `show_deals` off: the values stay.
-8. The page: every line of section 6's table, for an item with both values, one and none, and for equipment. Two falls of one stack and then its sold row: 3 rows sold, never fewer.
-9. A verdict and `leafpeek price` give the same with and without sold rows and with 10 noticed sales. With only sold prices for a scroll, its price is missing.
-10. A settings file made before is read with every value kept. A database made before gives sold values at once, with no table or column added.
-11. An open shop works out each item's two values once, until the next write or for a minute, and each line or item in full on the page reads its rows once.
+8. The page: every line of section 6's table, for an item with both values, one and none, and for equipment. "Seen sold" is 1, 2 and 3 as a stack of 10 falls to 6, to 2 and sells out, and section 2's for a
+   bundle and a row listed again. A row for sale in three visits: "Seen listed" 1.
+9. A verdict and `leafpeek price` give the same with sold rows of further shops, with 10 noticed sales, and under all four pairs of criterion 5. With only sold prices for a scroll, its price is missing.
+10. An older settings file keeps every value. A database made by the code just before this item has the same tables and columns once opened; the oldest gets only what earlier items add. Both give sold values.
+11. On the game, `Store.listings` and `Store.sales` are each called once for each item of an open shop, until the next write or for a minute. On the page, once for each line and for an item in full.
+12. The mouse on the second of three Opals in the own shop, at all 36 heights, at sizes 1 and 1.32, for sale and sold: what section 5 says for the row and the one below; the row above keeps both lines.
 
 ## Risks
 
 - **An old sold value goes before a fresh listed one,** as the owner chose "sold". Three shops sold at 500 six days ago and ten ask 1,000 now: a row at 900 says `+80%`, today `-10%`. The page tells the age.
+- **A visit that saw only an item's sold row,** with another for sale further down the list, leaves that shop out of the listed value until it is seen again.
 - **When the third shop's sale is seen,** percent and word change. More of the own shop's chat is covered, by two lines a row. It was not tried on the running game, nor drawn with Windows' own text.
 
 ## For the QA plan (the orchestrator posts it as a comment)
 
 QA plan. Needed: `leafpeek run --overlay`, another player's shop and your own, with items that are no equipment. Not tested: equipment's values, which come later.
 
-1. **Open another player's shop.** Rows say `market sold` with a price, `market listed` where too few were seen sold, or `market ?`. Is it clear which is which, also beside a sold row?
-   More prices are red than before, since what sells was priced low.
+1. **Open another player's shop.** Rows say `market sold` with a price, `market listed` where too few were seen sold, or `market ?`. Is that clear? More prices are red, since what sells was priced low.
 2. **Open your own shop.** Below each row's price stand both values, or "?" for one that is missing. Is that readable, and not too much?
-3. **On the web page,** open an item from "Items recorded". Both values stand there with the number of shops, and sold rows are on the chart. Equipment no longer
-   has a price with "~": it mixed clean and scrolled pieces, and gets its own values later. Your settings are as you left them.
+3. **On the web page,** open an item from "Items recorded". Both values stand there with the number of shops, and sold rows are on the chart. Equipment loses its "~" price, a mix of clean and scrolled.
