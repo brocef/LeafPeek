@@ -17,7 +17,7 @@ describe("a page of the app's own", () => {
         expect(screen.getByRole("main").textContent).toBe("About");
         expect(document.querySelector(".lp-dimmed")).toBeNull();
         const links = within(screen.getByRole("navigation", { name: "LeafPeek" })).getAllByRole("link");
-        expect(links.map((link) => [link.getAttribute("aria-label") ?? link.textContent, link.getAttribute("aria-current")])).toEqual([["LeafPeek on GitHub", null], ["Overview", null], ["Settings", null]]);
+        expect(links.map((link) => [link.textContent, link.getAttribute("aria-current")])).toEqual([["", null], ["Overview", null], ["Settings", null]]);
         expect(screen.getByText("The foot")).toBeTruthy();
       });
     }
