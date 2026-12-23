@@ -3,14 +3,14 @@
 For the spec beside it. Paths are in `official-web-app/` unless they begin with `web/`, `docs/` or `leafpeek/`. "Seen failing" means: run the new test before the change, and note the failure in
 `implement/round-1.md`. After each step `npm test` passes, and after steps 2 to 5 `npm run test:full` too. No package is added, and no migration.
 
-**Two merges:** first the pages (steps 1 to 3), then the files (steps 4 to 6), each with its share of step 7. **The trials' code** is in
-`/private/tmp/claude-501/s/919548999155/scratchpad/web-app-reader-files/` (`revise/` is the newest), if it is still there: to look at, not to copy, since it was written without tests.
+**Two merges:** first the pages (steps 1 to 3), then the files (steps 4 to 6), each with its share of step 7. Before each, the project's Python tests pass too (`.venv/bin/python tools/test.py`). **The trials' code** is in
+`/private/tmp/claude-501/s/919548999155/scratchpad/web-app-reader-files/` (`fix/` for step 5, `revise/` for the rest), if it is still there: to look at, not to copy, since it was written without tests.
 
 ## Step 1: the library shows an app's own notices
 
 - **Change** `web/library/src/pages/App.tsx`: the property `notices?: readonly ViewNotice[]`, drawn with `Banner` above the page in every state, also before there is a view and with `route={null}`.
 - **Tests,** seen failing: `web/library/test/pages/app.test.tsx`, in each of the five states, with `route={null}`, and none without `notices`.
-- **Then** `npm run build:app` at the root, and commit what it writes in `leafpeek/host/web/app/`.
+- **Then** `npm run build:app` at the root, and commit what it writes in `leafpeek/host/web/app/`; and `npm run library` in `official-web-app/`, since the app uses a copy of the library.
 - **Done when** `npm test` and `npm run check:next` at the root, and `tests/test_built_app.py`, `tests/test_web_library.py` and `tests/test_official_web_app_apart.py` pass (criterion 15).
 
 ## Step 2: one page, with the part behind `#`
@@ -24,7 +24,7 @@ For the spec beside it. Paths are in `official-web-app/` unless they begin with 
   trusted certificate, and a list of requests.
 - **Change with them:** `test/browser/pages.test.ts`, `test/database/pages.test.ts` (one page; the old addresses are 404), `attack.test.ts:88` (routes), `database-away.test.ts`, `sign-out.test.ts`,
   `name-sign-in.test.ts`. The tests of `app/only-ours.ts` stay: the address that is no text now gets 404 either way, and must still write nothing into the log.
-- **Done when** criteria 1, 2, 3 and 5 (without the 24 hours) pass.
+- **Done when** criteria 1, 2, 3 and 5 pass (without the 24 hours; a session that ends while the page is connected, and one that ends while the server is away).
 
 ## Step 3: the welcome, the version and the account; then the first merge
 
@@ -34,8 +34,8 @@ For the spec beside it. Paths are in `official-web-app/` unless they begin with 
   renews every 24 hours while connected), `app/session/renew/route.ts` (the mark in its answer), both `sign-out` routes (the form's mark; at most 1,000 bytes, as in `sign-in/name/route.dev.ts`), `signOut` in
   `shared/sign-in.ts` (ends nothing when it differs), `Profile.tsx`, `page.tsx`, `Shell.tsx`, `container/start.ts` (works out the version), `.env.example`, `vitest.config.ts` and `package.json` (project `build`).
 - **Tests,** seen failing: `test/plain/messages.test.ts` (criterion 8), `version.test.ts` (criterion 13, with made-up folders), `stay-connected.test.ts` (another account by either way, a new version and the old
-  one again, 24 hours by the test's clock); `test/database/session-program.test.ts` (the welcome comes first and holds no id), `sign-out.test.ts` (another's mark and none, both routes);
-  `test/browser/accounts.test.ts` (criterion 4), `versions.test.ts` (criterion 7).
+  one again, 24 hours by the test's clock); `test/database/session-program.test.ts` (the welcome comes first and holds no id), `sign-out.test.ts` (another's mark and none, both routes; criterion 6);
+  `test/browser/accounts.test.ts` (criterion 4; for (c) the old session is looked at only after the second sign-in), `versions.test.ts` (criterion 7).
 - **Two builds, one version:** `test/build/version.test.ts`, which `test:full` runs alone after its build. It builds again in place, which took 2 to 5 seconds, and compares.
 - **Done when** criteria 4 to 8 pass, and 13 without the reader's part.
 
@@ -51,10 +51,10 @@ For the spec beside it. Paths are in `official-web-app/` unless they begin with 
 
 ## Step 5: the volume
 
-- **New:** `container/reader.ts`: `bring(from, to)` before the migration, `started(from, to)` after it, and `oneAtATime(database, work)` with a lock number of its own, whose `work` can ask whether it still holds.
-- **Change:** `container/start.ts`: with a third argument, the volume's folder, it does the four steps of the spec's section 6. Without one it copies nothing, as in tests.
-- **Tests,** seen failing: `test/plain/keep-reader.test.ts` (versions in a row, going back, a failed update between two good ones, nothing to give out, a damaged file, an unfinished folder) and
-  `test/database/keep-reader.test.ts` (two starts at once; one that is killed, and one that loses its lock by `pg_terminate_backend`, when its unfinished folder appears, heard from `fs.watch`).
+- **New:** `container/reader.ts`: `lockVolume(to, limit)` with `node:sqlite`, `bring(from, to)` before the migration, and `started(from, to)` after it. All call a function `step` after each change, which does nothing outside tests.
+- **Change:** `container/start.ts`: with a third argument, the volume's folder, it does the four steps of the spec's section 6 under one lock. Without one it copies nothing and takes no lock, as in tests.
+- **Tests,** seen failing: `test/plain/keep-reader.test.ts` (versions in a row, going back, a failed update, no version, `.started` unreadable; ended by force at each step while a program reads: a new version, a published one with a damaged,
+  a missing and a strange file, going back) and `test/database/keep-reader.test.ts` (held at each step, its Postgres connections ended: another start gives up after a short limit, or goes on when the first has ended).
 - **Done when** criterion 12 passes but for the full disk.
 
 ## Step 6: the image and the proxy; then the second merge
@@ -63,7 +63,7 @@ For the spec beside it. Paths are in `official-web-app/` unless they begin with 
   who owns the empty folder `/var/lib/leafpeek-reader`; the third argument in `CMD`), `compose.app.yaml` (volume `reader`: writable for `server`, `read_only` for `proxy` at `/srv/reader`), `Caddyfile` (the 404
   for odd addresses first; `handle /reader/*` with rules for `worker.js`, for other files that are there, and 404 with `no-store` for all else).
 - **Tests,** seen failing: `test/container/compose.test.ts` (criterion 9 against `shared/reader-files.ts`; the proxy cannot write; the user's number), `test/container/update.test.ts` (each made-up version
-  fills the stage `reader` by `additional_contexts` in its `compose.app.yaml`, which was tried; criterion 11; a failed update removes nothing), new `test/container/full-disk.test.ts` (a small `tmpfs`).
+  fills the stage `reader` by `additional_contexts` in its `compose.app.yaml`, which was tried; criterion 11; a failed update removes nothing; a second container waits for the lock), new `test/container/full-disk.test.ts` (a small `tmpfs`).
 - **Done when** `npm run test:container` passes, and with it criteria 9, 11, 12 and 14.
 
 ## Step 7: documents and records (Documentation Sync)

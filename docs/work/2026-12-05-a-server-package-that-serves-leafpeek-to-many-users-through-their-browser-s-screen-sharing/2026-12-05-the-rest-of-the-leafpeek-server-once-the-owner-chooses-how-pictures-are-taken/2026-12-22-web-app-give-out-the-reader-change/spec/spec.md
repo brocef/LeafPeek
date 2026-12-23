@@ -1,7 +1,7 @@
 # Spec: the official web app gives out the reader's files, and its pages change without asking the server
 
 "The app" is `official-web-app/`; paths without a folder are in it. "The library" is `web/library/`. "Tried" marks what a trial showed on 2026-12-22, on a Mac, with a prototype,
-Next.js 16.5.3, Chromium without a window (version 159), Postgres 17 and the image `caddy:2.11.9`. The QA plan is `qa-plan.md`; what the first review changed is in `review-round-1.md`.
+Next.js 16.5.3, Chromium without a window (version 159), Postgres 17 and the image `caddy:2.11.9`. The QA plan is `qa-plan.md`; what the reviews changed is in `review-round-1.md` and `review-round-2.md`.
 
 ## Capability changes
 
@@ -55,7 +55,7 @@ A change of page asks nobody. The page learns all of it through its connection (
 
 | What happens | How the page learns it | What it does |
 |---|---|---|
-| Signed out here, in another tab or everywhere; the session has run out | the WebSocket is closed with 4401, within 5 seconds; without a connection, the next renewal answers 401 | goes to `/sign-in` |
+| Signed out here, in another tab or everywhere; the session has run out | the WebSocket is closed with 4401, within 5 seconds; without a connection, the next renewal that gets an answer says 401 | goes to `/sign-in`, which leads on to `/` if the player has signed in again |
 | Another account has signed in in this browser | the next renewal names another account: before each connecting, and every 24 hours | goes to `/sign-in`, which leads on to `/` as that account |
 | Server or database away | no connection | stays, and tries again after 1 to 30 seconds, as today |
 | The page stays open for days | nothing tells it | **new:** renews the session every 24 hours while connected. Else it would be signed out on the 7th day, though in use |
@@ -72,7 +72,7 @@ A change of page asks nobody. The page learns all of it through its connection (
 | the WebSocket | It belongs to the account whose cookie opened it. If the cookie changed after the renewal, the welcome (section 4) names another account, and the page closes it and leaves. |
 | `/`; `/reader/…` and the icon | The page is drawn for the cookie's account, with that one's mark; the files are the same for everybody. |
 
-- **Ann's page may say "Ann" for up to 24 hours more,** while her own session is good and the page connected. It can do nothing to Bob's session.
+- **Ann's page may say "Ann" for up to 24 hours more,** while connected. **Not promised:** a late answer to her renewal or sign-out can still replace or clear Bob's new cookie, as today. That needs a change of its own.
 - **For later children:** whatever changes something for an account (child 11) is told the page's mark and refuses another; a page sends no message before it has read the welcome.
 
 ### 4. Versions and messages
@@ -101,7 +101,7 @@ A change of page asks nobody. The page learns all of it through its connection (
 |---|---|
 | a file, 200 | `Cache-Control: public, max-age=31536000, immutable`; `X-Content-Type-Options: nosniff`; its type where Caddy knows one; and the policy below |
 | `worker.js`, 200 or 304 | the same, but `Cache-Control: no-cache`: the browser keeps it, and asks each time whether it is still right |
-| anything else under `/reader/`: a missing file, a folder, an unfinished version, an odd address | 404 with `Cache-Control: no-store`. It never reaches Next.js |
+| anything else under `/reader/`: a file that is not there, a folder, an odd address | 404 with `Cache-Control: no-store`. It never reaches Next.js |
 
 - **The policy:** `default-src 'none'; script-src <host>/reader/<version>/ 'wasm-unsafe-eval'; connect-src <host>/reader/<version>/`. It names the host the request was sent to, since `'self'`
   cannot be narrowed to a folder. Tried in a worker: its own files, modules and WebAssembly work. `/`, `/session/renew`, another version, another address, `eval` and every WebSocket are refused,
@@ -120,23 +120,23 @@ A change of page asks nobody. The page learns all of it through its connection (
 
 - **A Docker volume `reader`:** the server's container writes to it, and the proxy's has it read-only as `/srv/reader`. Tried: also when the proxy starts first, the volume belongs to the server's user.
   That user gets a fixed number in the `Dockerfile`: tried, with another number in a later image the server could no longer write.
-- **"Newest" means started last,** not the highest number, since an operator can go back; that version is then there already. The time stands on the version's folder, and is 1970 until it has started.
+- **"Newest" means started last,** not the highest number, since an operator can go back. The file `.started` in the volume names both; a folder's time would change with each repair.
 - **Each start of the server,** before a page is given out:
-  1. waits for a lock in Postgres, which is freed when its holder ends in any way, and then removes what an earlier start left unfinished;
-  2. compares its own version with the image's, byte by byte. If it is missing or differs, it copies it to a folder whose name begins with `.`, compares that, and renames it. The proxy gives out no such folder;
-  3. asks Postgres whether it still has the lock, and changes the database;
-  4. asks again, notes the time, and only now removes all versions but its own and the one started last before it.
+  1. takes the volume's lock, waiting for it at most a minute, and holds it until step 4 is done;
+  2. compares its own version with the image's, byte by byte. Each file that is missing or differs it copies to `.new`, compares that, and renames it into its place. A file that does not belong there it removes;
+  3. changes the database;
+  4. puts its version first in `.started`, by way of `.new` too, and only now removes the versions not named there. While only one is named, it removes none.
+- **The lock is SQLite's exclusive one on the empty file `.lock`.** SQLite is part of Node (`node:sqlite`), so no package is added. The system frees the lock when the process ends in any way, and a lost connection
+  does not, so the reader needs none in Postgres; the migration keeps its own, as today. The volume must be on the computer's own disk, as Compose makes it.
+- **Renaming replaces a file in one step,** so whoever reads gets the old or the new one, never none. A version can be there in part, but none of its pages is given out before it is whole.
 
-| Case | What happens. Tried with versions of 0.4 to 70 MB, without the app around it |
+| Case | What happens. Tried on a Mac at each of the 41 steps of three starts (a new version, a damaged one, going back), with a program that read all the while |
 |---|---|
-| **Two versions start at once** | One waits for the other; six times out of six both were there whole. |
-| **Postgres restarts while one copies and another waits** | The lock is lost. The first finds out, ends, and Docker starts it again. Four times out of four both were there whole, and no unfinished one was given out. |
-| **A start is cut off while it copies** | The unfinished folder is never given out, and the next start removes it and copies again. The version before is untouched. |
+| **Two versions start at once, and Postgres's connections are lost** | The first was held at each step, and its connections ended: the other waited until the first had ended. Then both were there whole; a first one cut off in its migration was so after its next start. Without the lock, the same trial failed. |
+| **A start is cut off,** at any step | The next start, of the same version or another, puts right what is left. No file of the version before was ever missing. Between two containers too, one ended by `docker kill`. |
 | **An update fails at its migration** | No version is removed, and the failed one never counts as started; the next good start removes it. |
-| **The disk is full** | The start ends with "There is no room on the disk for the reader's files" and what to do. The version before is untouched, and the database not changed yet. There must be room for three versions, and for one more after each failed update. |
-| **A file is damaged,** as after a power cut | The next start puts the version in place anew. |
-
-- **Without room the start fails,** since otherwise only the log would say why nobody can start the reader. Files are copied with `copyFileSync`: Node's `cpSync` reported `EIO` on a full disk, not `ENOSPC`.
+| **The disk is full** | The start ends with "There is no room on the disk for the reader's files" and what to do. The version before is untouched, and the database not changed yet. (Files are copied with `copyFileSync`: `cpSync` reported `EIO`, not `ENOSPC`.) Without this end, only the log would say why nobody can start the reader. There must be room for three versions, and for one more after each failed update. |
+| **A file is damaged or missing,** as after a power cut | The next start replaces that file alone. Ten times under Caddy: each of 587 answers was the damaged file or the whole one, and none a 404. |
 
 ## Acceptance criteria
 
@@ -145,16 +145,16 @@ A change of page asks nobody. The page learns all of it through its connection (
 2. When all three are back, the page has a WebSocket again within 35 seconds, with no reload. No request and no message of these steps holds the name of a page or plugin.
 3. A reload, and a new tab with the same address, show the same page. `/settings`, `/plugins/x` and `/profile` answer 404 with the link to `/`.
 4. Ann's page is open, and Bob signs in in the same browser. **(a)** At its next renewal, by hand or after a lost connection, her page goes and shows Bob's name. **(b)** Before that, "Sign out" and "Sign out everywhere"
-   on her page end no session, and lead to Bob's profile; so does a form without a mark. **(c)** If Ann signs out and in again, her page stays as it is, and its buttons work.
-5. A page is at `/sign-in` within 5 seconds of its session's end, whatever page is shown. While connected it renews the session every 24 hours. The sentence of a failed sign-out is gone after a reload.
-6. No answer to `/` or to a renewal, and no welcome, holds the session's id or token, or the account's id.
+   on her page end no session, and lead to Bob's profile; so does a form without a mark. **(c)** If Ann signs out and in again in another tab, her connected page goes to `/sign-in`, which leads her back to `/`, her own page.
+5. Whatever is shown, a connected page is at `/sign-in` within 5 seconds of its session's end, another one at its next renewal that gets an answer. While connected it renews every 24 hours. A failed sign-out's sentence is gone after a reload.
+6. No page, no welcome and no header holds the session's id or token, or the account's id. The one exception is the session's own cookie.
 7. When the session program comes back with another version, every page shows the sentence and nothing is reloaded. With Next.js of that version too, a reload shows it no more.
 8. The welcome of this version, and one with an unknown field, are read. An unknown type, an empty text and broken JSON change nothing and cause no error.
 9. In the container, `/reader/<version>/<file>` gives the headers of section 5 and the compressed file to a browser that takes `br`; the comparison with `shared/reader-files.ts` holds, 404s and odd addresses included.
 10. In Chromium, a made-up worker under that policy can load and run what section 5 says works, and is refused what it says is refused, WebSockets with a report that names `connect-src`. After the policy is
     tightened under the same version, the worker has the new one at its next load.
 11. After an update both versions' files are given out; after a second one, only the newest two. After going back the older one is the app's version again, and its files are there.
-12. The six cases of section 6 hold in tests, and going back; the full disk is tested with a small one in Docker.
+12. The five cases of section 6 hold in tests, with starts that are stopped at each step, and going back; the full disk is tested with a small one in Docker.
 13. Two builds of the same source have the same version. Another word on a player's page, another header of the pages, another version or policy of the reader each give another; another text of the 404 card does not.
 14. Without a version in the stage `reader` the container starts, and `/reader/x/y` is a 404. No build holds the route of development.
 15. The library: `App` draws `notices` above each page in every state of the connection, also with `route={null}`; without them nothing changes. Nothing there names the site.
