@@ -2,6 +2,7 @@
 // The app's shell over a connection holding one fixed view, drawn on the server and then in the browser: the two must agree.
 import { App, readLook, type Connection, type Snapshot } from "@leafpeek/web";
 import look from "@leafpeek/web/look.json";
+import { BrowserReader } from "@leafpeek/web/reader";
 import { chooseWindow, missing } from "@leafpeek/web/share";
 
 const VIEW = {
@@ -30,7 +31,11 @@ export function Shell() {
   return <App connection={fixed} look={readLook(look)} route={{ page: "overview" }} go={() => undefined} foot={<ShareButton />} />;
 }
 
-/** The share kit builds here too. This check only builds the page: nobody presses the button. */
+/** The share kit and the reader build here too. This check only builds the page: nobody presses the button, and no reader starts. */
 function ShareButton() {
-  return <button type="button" onClick={() => void (missing().length === 0 && chooseWindow())}>Choose a window</button>;
+  return <button type="button" onClick={() => void share()}>Choose a window</button>;
+}
+
+async function share() {
+  if (missing().length === 0) await new BrowserReader("/reader/worker.js").read(await chooseWindow());
 }

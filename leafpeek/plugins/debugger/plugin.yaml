@@ -2,11 +2,11 @@ title: Debugger
 short_title: Debugger
 command: [python, main.py]
 events: [level_up, died, death_updated, revived, stint_started, stint_ended, identity_check_started, identity_check_ended, game_window_found, game_window_lost, capture_paused, capture_resumed, problem, new_item]
-settings:
-  show_inventory: {type: boolean, default: true, description: "Outline each item in the inventory and list what it is."}
-  show_shops: {type: boolean, default: true, description: "Outline each item in an NPC shop and list what it is and its price."}
-  show_player_shops: {type: boolean, default: true, description: "Outline each row of a player's shop and list its item, price and count."}
-  show_descriptions: {type: boolean, default: true, description: "Outline the item description under the mouse and list what was read in it."}
-  show_gain_messages: {type: boolean, default: true, description: "Write beside each gain message at the bottom right what was read in it."}
-  show_read_areas: {type: boolean, default: true, description: "Draw a box around every other area LeafPeek reads, with its value or why it was not read."}
-  show_recent_events: {type: boolean, default: true, description: "List the last things LeafPeek noticed, such as level-ups and deaths, in the Debugger's panel."}
+groups:  # what a display can hide; the Debugger always draws all of it
+  inventory: {description: "Each item in the inventory outlined, with what it is."}
+  shops: {description: "Each item in an NPC shop outlined, with what it is and its price."}
+  player_shops: {description: "Each row of a player's shop outlined, with its item, price and count."}
+  descriptions: {description: "The item description under the mouse outlined, with what was read in it."}
+  gain_messages: {description: "What was read in each gain message, beside it at the bottom right."}
+  read_areas: {description: "A box around every other area LeafPeek reads, with its value or why it was not read."}
+  recent_events: {description: "The last things LeafPeek noticed, such as level-ups and deaths, in the Debugger's panel."}

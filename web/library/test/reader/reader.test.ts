@@ -1,0 +1,201 @@
+// The page's side of the reader, with a made-up worker.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { FromReader, ToReader } from "../../src/reader/messages.js";
+import { BrowserReader, type ReaderOptions } from "../../src/reader/reader.js";
+
+const LOOK = { width: 2732, height: 1592, took: 120, perSecond: 2, again: false, slow: null, problem: null };
+
+function started(options?: ReaderOptions) {
+  const worker = { postMessage: vi.fn((_message: ToReader, _handed?: Transferable[]) => undefined), terminate: vi.fn(), onmessage: null as unknown, onerror: null as unknown };
+  const reader = new BrowserReader("/reader/1-0/worker.js", options, () => worker as unknown as Worker);
+  const tell = (...messages: FromReader[]) => messages.forEach((data) => (worker.onmessage as (event: { data: FromReader }) => void)({ data }));
+  const sent = <T extends ToReader["type"]>(type: T) => worker.postMessage.mock.calls.map(([message]) => message).filter((message): message is Extract<ToReader, { type: T }> => message.type === type);
+  return { reader, worker, tell, sent, breaks: (message?: string) => (worker.onerror as (event: { message?: string }) => void)({ message }) };
+}
+
+function share() {
+  let settle!: (by: "page" | "browser") => void;
+  const ended = new Promise<"page" | "browser">((done) => (settle = done));
+  return { pictures: new ReadableStream<VideoFrame>(), browser: "Google Chrome 159 on Win32", ended, stop: vi.fn(() => settle("page")), byTheBrowser: () => settle("browser") };
+}
+
+const settled = async (one: Promise<unknown>) => Promise.race([one.then(() => true, () => true), new Promise((done) => setTimeout(done, 0, false))]);
+
+afterEach(() => void vi.restoreAllMocks());
+
+describe("BrowserReader", () => {
+  it("loads at once, says what it loads, and shows no view before a share", () => {
+    const { reader, tell, sent } = started();
+    const heard = vi.fn();
+    reader.subscribe(heard);
+    expect(sent("load")).toEqual([{ type: "load", checking: false }]);
+    expect(sent("hidden")).toEqual([{ type: "hidden", hidden: false }]);
+    tell({ type: "loading", part: "packages" });
+    expect(reader.current()).toEqual({ stage: "loading", loading: "packages", why: null, sharing: false, look: null });
+    tell({ type: "ready" }, { type: "view", view: '{"plugins": []}' });
+    expect([reader.current().stage, reader.connection.current()]).toEqual(["ready", { view: null, state: "not_shared", failures: 0 }]);
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives the pages the view from the first share on, and keeps it after the end", async () => {
+    const { reader, tell, sent, worker } = started();
+    const changed = vi.fn();
+    reader.connection.subscribe(changed);
+    const window = share();
+    const over = reader.read(window);
+    expect(sent("share")).toEqual([{ type: "share", pictures: window.pictures, browser: window.browser }]);
+    expect(worker.postMessage.mock.calls.at(-1)![1]).toEqual([window.pictures]);
+    expect(reader.connection.current().state).toBe("connecting");
+    tell({ type: "ready" });
+    expect(reader.connection.current().state).toBe("connecting");
+    tell({ type: "view", view: '{"plugins": []}' });
+    const shown = reader.connection.current();
+    expect(shown).toEqual({ view: { plugins: [] }, state: "connected", failures: 0 });
+    tell({ type: "look", ...LOOK });
+    expect(reader.current().look).toEqual(LOOK);
+    expect(reader.connection.current()).toBe(shown); // a look alone draws no page again
+    window.byTheBrowser();
+    expect(await settled(over)).toBe(false); // the worker may still read the last picture
+    tell({ type: "ended", error: null });
+    expect(await over).toBeNull();
+    expect([reader.current().sharing, reader.connection.current()]).toEqual([false, shown]);
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops the share when its pictures end with an error", async () => {
+    const { reader, tell } = started();
+    const window = share(), over = reader.read(window);
+    tell({ type: "ready" }, { type: "ended", error: "the browser gave up" });
+    expect(await over).toBe("the browser gave up");
+    expect(window.stop).toHaveBeenCalled();
+    expect(reader.current().stage).toBe("ready");
+    const another = reader.read(share());
+    tell({ type: "ended", error: null });
+    expect(await another).toBeNull();
+  });
+
+  it("is settled only when the browser takes no more pictures either", async () => {
+    const { reader, tell } = started();
+    const window = share();
+    window.stop.mockImplementation(() => undefined); // the browser takes its time
+    const over = reader.read(window);
+    tell({ type: "ready" }, { type: "ended", error: null });
+    expect(await settled(over)).toBe(false);
+    window.byTheBrowser();
+    expect(await over).toBeNull();
+  });
+
+  it("stops a share that cannot be handed to the worker, and can read another one", async () => {
+    const { reader, worker, tell } = started();
+    const window = share();
+    worker.postMessage.mockImplementationOnce(() => {
+      throw new DOMException("the stream is locked", "DataCloneError");
+    });
+    await expect(reader.read(window)).rejects.toThrow("the stream is locked");
+    expect(window.stop).toHaveBeenCalled();
+    expect([reader.current().sharing, reader.connection.current().state]).toEqual([false, "not_shared"]);
+    const another = reader.read(share());
+    tell({ type: "ended", error: null });
+    expect(await another).toBeNull();
+  });
+
+  it.each([
+    ["the reader says that it failed", "Python broke", ({ tell }: ReturnType<typeof started>) => tell({ type: "failed", why: "Python broke" })],
+    ["the worker breaks", "it broke", ({ breaks }: ReturnType<typeof started>) => breaks("it broke")],
+    ["the worker's file is not there", "/reader/1-0/worker.js could not be loaded.", ({ breaks }: ReturnType<typeof started>) => breaks(undefined)],
+    ["the page ends it", null, ({ reader }: ReturnType<typeof started>) => reader.end()],
+  ])("settles everything when %s", async (_, why, breaking) => {
+    const one = started(), { reader, tell, worker } = one;
+    tell({ type: "ready" });
+    const window = share(), over = reader.read(window), asked = reader.connection.send({ type: "click" });
+    breaking(one);
+    expect(await over).toBe(why);
+    expect(window.stop).toHaveBeenCalled();
+    expect(await asked).toEqual({ taken: false, reason: "LeafPeek is not running." });
+    expect(worker.terminate).toHaveBeenCalledTimes(1);
+    expect(reader.current()).toMatchObject({ stage: why === null ? "ended" : "failed", why, sharing: false });
+    expect(reader.connection.current().state).toBe("lost");
+    expect(await reader.connection.send({})).toEqual({ taken: false, reason: "LeafPeek is not running." });
+    const late = share();
+    await expect(reader.read(late)).rejects.toThrow("LeafPeek is not running.");
+    expect(late.stop).toHaveBeenCalled();
+    reader.end();
+    expect(worker.terminate).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a second share beside the first, and stops it", async () => {
+    const { reader, tell } = started();
+    const first = share(), second = share(), over = reader.read(first);
+    await expect(reader.read(second)).rejects.toThrow("already reads a share");
+    expect([first.stop.mock.calls.length, second.stop.mock.calls.length]).toEqual([0, 1]);
+    tell({ type: "ended", error: null });
+    expect(await over).toBeNull();
+  });
+
+  it("answers each message by its own number, and refuses one while it loads", async () => {
+    const { reader, tell, sent } = started();
+    expect(await reader.connection.send({})).toEqual({ taken: false, reason: "LeafPeek is still loading." });
+    tell({ type: "ready" });
+    const [one, two] = [reader.connection.send({ type: "click" }), reader.connection.send({ type: "input" })];
+    const [first, second] = sent("send");
+    expect([first.message, second.message]).toEqual([{ type: "click" }, { type: "input" }]);
+    tell({ type: "answer", ask: second.ask, reason: "no such part" }, { type: "answer", ask: first.ask, reason: null });
+    expect([await one, await two]).toEqual([{ taken: true }, { taken: false, reason: "no such part" }]);
+  });
+
+  it("begins once, and only when it was made to check", () => {
+    const { reader, sent } = started({ checking: true });
+    expect(sent("load")).toEqual([{ type: "load", checking: true }]);
+    reader.begin(); // also while it loads
+    expect(sent("begin").length).toBe(1);
+    expect(() => reader.begin()).toThrow("LeafPeek is not checking.");
+    const plain = started();
+    expect(() => plain.reader.begin()).toThrow("LeafPeek is not checking.");
+    expect([sent("begin").length, plain.sent("begin").length]).toEqual([1, 0]);
+    const over = started({ checking: true });
+    over.reader.end();
+    expect(() => over.reader.begin()).toThrow("LeafPeek is not running.");
+  });
+
+  it("keeps the last 2,000 lines, each cut at 2,000 characters, also after it failed", () => {
+    const { reader, tell } = started();
+    const heard = vi.fn();
+    reader.subscribe(heard);
+    tell({ type: "line", how: "log", text: "the first" }, { type: "line", how: "error", text: `Traceback\n${"x".repeat(3000)}` });
+    expect(reader.lines()).toEqual(["the first", "Traceback", "x".repeat(2000)]);
+    expect(heard).not.toHaveBeenCalled();
+    for (let n = 0; n < 1999; n += 1) tell({ type: "line", how: "log", text: `line ${n}` });
+    tell({ type: "failed", why: "Python broke" });
+    expect([reader.lines().length, reader.lines()[0], reader.lines()[1], reader.lines().at(-1)]).toEqual([2000, "x".repeat(2000), "line 0", "line 1998"]);
+  });
+
+  it("counts a silence only while a share is read by a reader that is there", () => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const { reader, tell } = started();
+    void reader.read(share());
+    now = 30_000;
+    expect(reader.silent()).toBe(0);
+    tell({ type: "ready" });
+    now = 55_000;
+    expect(reader.silent()).toBe(25_000);
+    expect(reader.current().stage).toBe("ready"); // nothing but the player ends it
+    tell({ type: "look", ...LOOK });
+    expect(reader.silent()).toBe(0);
+    now = 90_000;
+    tell({ type: "ended", error: null });
+    now = 200_000;
+    expect(reader.silent()).toBe(0);
+  });
+
+  it("tells the reader when the page is hidden, and no longer once it has ended", () => {
+    const { reader, sent } = started();
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(sent("hidden").at(-1)).toEqual({ type: "hidden", hidden: true });
+    hidden.mockReturnValue(false);
+    reader.end();
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(sent("hidden").length).toBe(2);
+  });
+});

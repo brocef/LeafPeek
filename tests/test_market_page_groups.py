@@ -21,6 +21,7 @@ from leafpeek.plugins.market_analyzer import page as paging
 from leafpeek.plugins.market_analyzer.page import KEPT, Page
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.tables import equipment
+from on_overlay import on_display
 from test_market_analyzer import row
 from test_market_checks import END, ME, TOP, Play, Shop
 from test_market_groups import AVENGER, COSMETIC, GLOVES, HAT, NOW, UNCHECKED, asks, check, group, kit, over, visit, went
@@ -747,7 +748,7 @@ def test_the_sentence_below_the_open_shop_says_the_longer_look_back():
 def looked(game, rows, bar=None, **more):
     """The page's section with this picture's drawing, and what the game says beside each row."""
     more = {**({} if bar is None else {"bar": bar}), **more}
-    out = list(game.analyzer.rows(replace(game.picture(rows, **more), picture_time=game.now), {}))
+    out = on_display(game.analyzer.rows(replace(game.picture(rows, **more), picture_time=game.now), {}))
     game.now += 0.25
     return game.page()[2], [d.text for d in out if isinstance(d, Text)]
 

@@ -22,6 +22,7 @@ from leafpeek.plugins.market_analyzer.sold import Seen, sales
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Row, Sale, Visit
 from leafpeek.tables import items
+from on_overlay import on_display
 from test_market_analyzer import Game, row, shop
 from test_market_checks import END, ME, TOP, WHOLE, Shop, letters, numbers, pointed
 
@@ -1407,7 +1408,7 @@ def test_the_open_shop_shows_the_stats_of_each_checked_row_under_its_name():
     for _ in range(2):
         shop.now = max(shop.now, 2 * DAY)
         drawing = replace(shop.picture(rows), picture_time=shop.now)
-        list(shop.analyzer.rows(drawing, {}))
+        on_display(shop.analyzer.rows(drawing, {}))
         shop.now += 0.25
     assert shop_rows(shop) == [read(1), ASKS, read(3), "Not read", None]  # sold since; taken over from the day before
 
@@ -1416,27 +1417,27 @@ def test_a_row_whose_check_ended_is_not_checked_in_the_open_shop():
     shop, seen = Shop(), []
     shop.come(1, "AB", True, stay=True)
     for text in ("AB", "AC", "AB"):
-        list(shop.analyzer.rows(replace(shop.picture(letters(text)), picture_time=shop.now), {}))
+        on_display(shop.analyzer.rows(replace(shop.picture(letters(text)), picture_time=shop.now), {}))
         shop.now += 0.25
         seen.append(shop_rows(shop))
     assert seen == [[read(1), read(2)], [read(1), ASKS], [read(1), ASKS]]
     ended = next(c for c in shop.checks if c.ended is not None)
     shop.analyzer.visits.open.checks.add(replace(ended, ended=None, spot=None, stats=numbers(9), read=shop.now))  # hovered again on a page not known
-    list(shop.analyzer.rows(replace(shop.picture(letters("AB")), picture_time=shop.now), {}))
+    on_display(shop.analyzer.rows(replace(shop.picture(letters("AB")), picture_time=shop.now), {}))
     assert shop_rows(shop) == [read(1), read(9)]
 
 
 def test_each_of_two_alike_rows_of_the_open_shop_shows_its_own_stats():
     shop = Shop()
     shop.come(1, "BB", True, stay=True)
-    list(shop.analyzer.rows(replace(shop.picture(letters("BB")), picture_time=shop.now), {}))
+    on_display(shop.analyzer.rows(replace(shop.picture(letters("BB")), picture_time=shop.now), {}))
     assert shop_rows(shop) == [read(1), read(2)]
 
 
 def test_a_check_that_counts_for_no_row_is_not_shown_in_the_open_shop():
     """A sold piece that went and an alike one in its place, and a hover of which nobody knows on which of two rows it was."""
     def look(shop, text, **given):
-        list(shop.analyzer.rows(replace(shop.picture(letters(text), **given), picture_time=shop.now), {}))
+        on_display(shop.analyzer.rows(replace(shop.picture(letters(text), **given), picture_time=shop.now), {}))
         shop.now += 0.25
         return shop_rows(shop)
 

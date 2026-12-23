@@ -698,7 +698,7 @@ def test_the_name_takes_no_listed_value_s_room_in_the_own_shop(sold):
     for text_size in [0.6 + 0.1 * n for n in range(20)]:
         for width in range(230, 513, 12):
             game.area = Area(100, 50, width, 400, "", 1)
-            with_it, without = (words(game.look(rows, seller=ME, text_size=text_size, seconds=0, settings={"show_checks": marks}), 2) for marks in (True, False))
+            with_it, without = (words(game.look(rows, seller=ME, text_size=text_size, seconds=0, shown={"checks": marks}), 2) for marks in (True, False))
             for one, bare, value in zip(with_it, without, ("listed 1.00M", "listed 15,000")):
                 assert (value in " ".join(one)) == (value in " ".join(bare)) and "-" not in one, (text_size, width, one, bare)
                 named += any("left" in text or text == "clean, average" for text in one)
@@ -730,7 +730,7 @@ def test_without_the_marks_a_piece_with_no_sold_value_has_the_sign_in_place_of_i
     for own, expected in ((False, ["-", "880K, market -"]), (True, ["-", "880K, market listed 1.00M, 12d ago", AVERAGE_ASKS])):
         seller = ME if own else "Seller D"
         game, rows = shop_with((kit(880_000), {"DEX": 2}), (kit(5), None), store=for_sale(), seller=seller)
-        assert words(game.look(rows, seller=seller, settings={"show_checks": False}), 2) == [expected, ["-", "5, market -"]]
+        assert words(game.look(rows, seller=seller, shown={"checks": False}), 2) == [expected, ["-", "5, market -"]]
 
 
 def test_without_a_value_of_the_clean_average_piece_an_uneven_one_stands_as_any_item_does():
@@ -882,13 +882,13 @@ def test_what_gives_way_first_where_the_text_is_large(text_size, expected):
     assert found == [expected[0] + second, expected[1] + second, *expected[2:]]
 
 
-def test_each_setting_takes_only_its_own_words_away():
+def test_each_group_takes_only_its_own_words_away():
     game, rows = shop_with(*EVERY)
-    drawn = {name: words(game.look(rows, settings={name: False}, seconds=0), 6) for name in ("show_checks", "show_values", "show_deals", "show_own_prices")}
+    drawn = {name: words(game.look(rows, shown={name: False}, seconds=0), 6) for name in ("checks", "values", "deals", "own_prices")}
     whole = words(game.look(rows), 6)
-    assert drawn["show_own_prices"] == whole and drawn["show_deals"] == [whole[0][1:], *whole[1:]]
-    assert drawn["show_checks"] == [whole[0], ["-", "350K, 2 shops sold 320K-410K", DEX_6[2]], *(["-", *said[1:]] for said in whole[2:])]
-    assert drawn["show_values"] == [["-12%"], ["DEX 6, acc 5, 7 left"], ["71 attack, 0 left"], ["clean, average"], ["hover to check"], ["could not read"]]
+    assert drawn["own_prices"] == whole and drawn["deals"] == [whole[0][1:], *whole[1:]]
+    assert drawn["checks"] == [whole[0], ["-", "350K, 2 shops sold 320K-410K", DEX_6[2]], *(["-", *said[1:]] for said in whole[2:])]
+    assert drawn["values"] == [["-12%"], ["DEX 6, acc 5, 7 left"], ["71 attack, 0 left"], ["clean, average"], ["hover to check"], ["could not read"]]
 
 
 # Pieces that are special (criterion 9)

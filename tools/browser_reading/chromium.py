@@ -55,6 +55,15 @@ def program() -> Path | None:
     return next((path for path in (*_playwright_s(), *_installed()) if path.is_file()), None)
 
 
+def start(chromium: Path, profile: Path, address: str) -> subprocess.Popen[bytes]:
+    """A browser without a window at this address, with a new and empty `profile`. It reaches this computer only."""
+    return subprocess.Popen([
+        str(chromium), "--headless", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-sync",
+        "--use-mock-keychain", "--password-store=basic",  # the profile is thrown away, so the system's store of passwords is not asked
+        "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", address],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 class _Server(ThreadingHTTPServer):
     def handle_error(self, request: object, client_address: object) -> None:
         """A browser that ends in the middle of an answer is no error of this program; `_watch` tells of it."""
@@ -73,11 +82,7 @@ class Browser:
         self._serving.start()
         address = f"http://127.0.0.1:{self._server.server_port}/?worker=/reader/{version}/worker.js"
         try:
-            self._program = subprocess.Popen([
-                str(chromium), "--headless", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-sync",
-                "--use-mock-keychain", "--password-store=basic",  # the profile is thrown away, so the system's store of passwords is not asked
-                "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",  # it reaches this computer only
-                address], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self._program = start(chromium, profile, address)
         except BaseException:
             self._end_server()
             raise

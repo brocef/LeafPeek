@@ -1,46 +1,62 @@
 // What the tabs of one browser tell each other, over a real BroadcastChannel, which Node has too.
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { tellTabs } from "../../app/tabs.ts";
 
-const open: (() => void)[] = [];
-afterEach(() => { for (const close of open.splice(0)) close(); });
+const END = "the end of a test"; // no account: each tab that hears it calls its function once more
 
-/** Opens a page that the server has drawn for this account, and gives what it calls when it hears of another. */
+/** A channel that tells when it has heard the end. Each channel gets its messages by itself, in their order, so what one has heard says nothing of another. */
+class Channel extends BroadcastChannel {
+  static open = new Set<Channel>();
+  readonly ended = Promise.withResolvers<void>();
+  constructor(name: string) {
+    super(name);
+    Channel.open.add(this);
+  }
+  override set onmessage(hears: (event: MessageEvent) => void) {
+    super.onmessage = (event: MessageEvent) => {
+      hears(event);
+      if (event.data === END) this.ended.resolve();
+    };
+  }
+  override close(): void {
+    Channel.open.delete(this);
+    super.close();
+  }
+}
+beforeEach(() => void vi.stubGlobal("BroadcastChannel", Channel));
+afterEach(() => {
+  vi.unstubAllGlobals();
+  for (const channel of Channel.open) channel.close();
+});
+
+/** Opens a page that the server has drawn for this account. Gives what it calls when it hears of another, and what closes it. */
 function tab(account: string | null) {
   const differs = vi.fn();
-  open.push(tellTabs(account, differs));
-  return differs;
+  return { differs, close: tellTabs(account, differs) };
 }
-/** Says once more what a tab knows already, which calls nothing, and waits until that has reached a listener that came after all tabs. By then they have heard
- * all that was said before. */
-async function heard(account: string | null): Promise<void> {
-  const [listener, speaker] = [new BroadcastChannel("leafpeek-account"), new BroadcastChannel("leafpeek-account")];
-  const { promise, resolve } = Promise.withResolvers<void>();
-  listener.onmessage = () => resolve();
-  speaker.postMessage(account);
-  await promise.finally(() => { listener.close(); speaker.close(); });
+/** Waits until every open tab has heard all that was said, and gives how often each of these was called for it. */
+async function calls(...tabs: ReturnType<typeof tab>[]): Promise<number[]> {
+  const ends = [...Channel.open].map(({ ended }) => ended.promise);
+  const speaker = new Channel("leafpeek-account");
+  speaker.postMessage(END);
+  await Promise.all(ends);
+  speaker.close();
+  return tabs.map(({ differs }) => differs.mock.calls.length - 1); // without the end
 }
 
 it.each([["a sign-in", null, "ann"], ["a sign-out", "ann", null], ["a sign-in to another account", "ann", "bob"]])("a tab hears of %s from one that opens later, and once", async (_, before, after) => {
-  const first = tab(before);
-  const second = tab(after);
-  await vi.waitFor(() => expect(first).toHaveBeenCalledTimes(1));
-  await heard(before);
-  expect(first).toHaveBeenCalledTimes(1);
-  expect(second).toHaveBeenCalledTimes(1); // of what was just said, and not of itself
+  const [first, second] = [tab(before), tab(after)];
+  expect(await calls(first, second)).toEqual([1, 0]);
 });
 
 it.each([["the same account", "ann"], ["nobody, as before", null]])("a tab that opens for %s changes nothing", async (_, account) => {
-  const [first, second] = [tab(account), tab(account)];
-  await heard(account);
-  for (const differs of [first, second]) expect(differs).not.toHaveBeenCalled();
+  expect(await calls(tab(account), tab(account))).toEqual([0, 0]);
 });
 
 it("a tab that is closed hears nothing more", async () => {
   const [first, other] = [tab("ann"), tab("ann")];
-  open.shift()!();
+  first.close();
   tab(null);
-  await vi.waitFor(() => expect(other).toHaveBeenCalledTimes(1));
-  await heard("ann");
-  expect(first).not.toHaveBeenCalled();
+  expect(await calls(other)).toEqual([1]);
+  expect(first.differs).not.toHaveBeenCalled();
 });

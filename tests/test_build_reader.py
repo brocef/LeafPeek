@@ -67,12 +67,12 @@ class Made:
     def __init__(self, folder):
         self.tree, self.downloads = folder / "tree", folder / "downloads"
         self.names = [*SOURCES, *NOT_IN, *FOR_DEVELOPERS]  # what Git tracks
-        write(self.tree, SOURCES | NOT_IN | FOR_DEVELOPERS | NOT_TRACKED)
+        write(self.tree, SOURCES | NOT_IN | FOR_DEVELOPERS | NOT_TRACKED | {build_reader.WORKER: b"// the reader\n"})
         self.wheels = {"num": {"num/a.so": b"\0asm num", "num-1.0.dist-info/METADATA": metadata("Num", "1.0")},
                        "open-cv": {"cv/cv.so": b"\0asm cv", "cv/data/face.xml": b"<face/>", "cv/data/__init__.py": b"", "open_cv-2.0.dist-info/METADATA": metadata("Open_CV", "2.0")}}
         self.depends, self.pyodide = {"num": [], "open-cv": ["num"]}, {name: name.encode() for name in build_reader.PYODIDE if name != "pyodide-lock.json"}
         self.locked = {}  # what Pyodide's own list says otherwise than the download is
-        self.packages = [{"name": "Pyodide", "version": "9", "in": [*build_reader.PYODIDE]}, {"name": "LeafPeek", "version": "", "in": ["leafpeek.zip"]},
+        self.packages = [{"name": "Pyodide", "version": "9", "in": [*build_reader.PYODIDE]}, {"name": "LeafPeek", "version": "", "in": ["leafpeek.zip", "worker.js"]},
                          {"name": "num", "version": "1.0", "in": ["num-1.0.whl"]}, {"name": "open-cv", "version": "2.0", "in": ["open_cv-2.0.whl"]}]
 
     def written(self):
@@ -108,7 +108,7 @@ def inside(data):
 
 def test_a_version_holds_these_files_and_no_others(made):
     version, files = made.make()
-    assert set(files) == {*build_reader.PYODIDE, "num-1.0.whl", "open_cv-2.0.whl", "leafpeek.zip", "packages.json"}
+    assert set(files) == {*build_reader.PYODIDE, "num-1.0.whl", "open_cv-2.0.whl", "leafpeek.zip", "worker.js", "packages.json"}
     assert all(re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z._-]*", name) for name in [version, *files])
     assert re.fullmatch(r"1\.2\.3-[0-9a-f]{12}", version)
     assert json.loads(files["packages.json"]) == made.packages
@@ -116,7 +116,8 @@ def test_a_version_holds_these_files_and_no_others(made):
 
 def test_what_was_downloaded_is_given_out_byte_for_byte_as_published(made):
     _, files = made.make()
-    assert {name: data for name, data in files.items() if name not in ("leafpeek.zip", "packages.json")} == made.published
+    assert {name: data for name, data in files.items() if name not in ("leafpeek.zip", "worker.js", "packages.json")} == made.published
+    assert files["worker.js"] == b"// the reader\n"
 
 
 def test_leafpeek_is_packed_without_what_a_browser_does_not_need(made):
@@ -152,6 +153,18 @@ def test_without_git_nothing_is_packed_until_its_list_is_handed_in(made, tmp_pat
     (tmp_path / "list").write_bytes("\n".join(made.names).encode())  # made without -z
     with pytest.raises(build_reader.Stop, match="hand in its list"):
         build_reader.tracked(made.tree, tmp_path / "list")
+
+
+@pytest.mark.parametrize("name", ["leafpeek/a.py", "leafpeek/look"])
+def test_a_link_in_the_place_of_a_tracked_file_or_folder_stops_the_build(made, tmp_path, name):
+    private = tmp_path / "private"
+    (made.tree / name).rename(private)
+    try:
+        (made.tree / name).symlink_to(private, target_is_directory=private.is_dir())
+    except OSError:
+        pytest.skip("this account may not make links")
+    with pytest.raises(build_reader.Stop, match=f"{name} is a link"):
+        build_reader.leafpeek_files(made.tree, made.names)
 
 
 def test_a_tracked_file_that_is_not_there_stops_the_build(made):

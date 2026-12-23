@@ -17,6 +17,7 @@ from leafpeek.plugins.market_analyzer.main import BAD_FULL, BLACK, LETTER, LINE,
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
 from leafpeek.plugins.market_analyzer.visits import Visit
+from on_overlay import on_display
 from test_market_analyzer import AGAIN, Messages, listed, row, shop, sold
 
 NOW = 1_000_000.0
@@ -65,7 +66,7 @@ class Hover:
         if description is not None:
             values["descriptions"] = Value([description], self.now, True)
             areas["descriptions"] = place
-        drawn = list(self.analyzer.rows(State(self.now, values, areas), settings or {}))
+        drawn = on_display(self.analyzer.rows(State(self.now, values, areas), settings or {}))
         self.now += 0.2
         return drawn
 
@@ -121,7 +122,7 @@ def test_no_label_beside_a_row_lies_under_the_verdict(x, text_size):
     for _ in range(2):
         values = {"player_shop": Value(shop(rows, SELLER), game.now, True), "descriptions": Value([{**described(), "place": [x + 6, 212, 224, 250]}], game.now, True)}
         state = State(game.now, values, {"player_shop": window, "descriptions": Area(100, 50, 900, 700, "", 1)}, text_size=text_size)
-        drawn = [d for d in game.analyzer.rows(state, {}) if isinstance(d, Text)]
+        drawn = [d for d in on_display(game.analyzer.rows(state, {})) if isinstance(d, Text)]
         game.now += 0.2
     left = next(d.x for d in drawn if d.text.startswith("Cost"))
     lines = [d for d in drawn if d.x == left]
@@ -143,7 +144,7 @@ def test_a_deal_counts_though_its_percent_gave_way_to_the_verdict(x, text_size):
     for _ in range(2):  # the verdict's lines are drawn from the second picture on
         values = {"player_shop": Value(shop(rows, SELLER), game.now, True), "descriptions": Value([{**described(), "place": [x + 6, 212, 224, 250]}], game.now, True)}
         state = State(game.now, values, {"player_shop": window, "descriptions": Area(100, 50, 900, 700, "", 1)}, text_size=text_size)
-        drawn = list(game.analyzer.rows(state, {}))
+        drawn = on_display(game.analyzer.rows(state, {}))
         said.append(next(line for line in panel(drawn) if "on screen" in line))
         game.now += 0.2
     assert any(d.text.startswith("Cost") for d in drawn if isinstance(d, Text))
@@ -157,7 +158,7 @@ def test_a_percent_that_has_no_room_of_its_own_counts_no_deal():
         sold(store, f"Shop {n}", "Opal", 1000, NOW - 100)
     game = Hover(store)
     state = State(game.now, {"player_shop": Value(shop([at(0, "Opal", 700)], SELLER), game.now, True)}, {"player_shop": Area(100, 50, 250, 400, "", 1)})
-    drawn = list(game.analyzer.rows(state, {}))
+    drawn = on_display(game.analyzer.rows(state, {}))
     assert not any(isinstance(d, Text) for d in drawn) and panel(drawn)[-1] == f"{SELLER}'s shop: 0 good deals, 0 bad deals on screen"
 
 
@@ -256,7 +257,7 @@ def test_no_verdict_is_drawn(case):
         for at_time in (hover.now, hover.now + 0.2):  # two pictures
             own_state = State(at_time, {"player_shop": Value(shop(rows, SELLER), at_time, True), "descriptions": Value([description], at_time, True),
                                         "character_name_folded": Value(SELLER, at_time, True)}, {"player_shop": SHOP_AREA, "descriptions": place})
-            drawn += list(hover.analyzer.rows(own_state, {}))
+            drawn += on_display(hover.analyzer.rows(own_state, {}))
         assert "Your shop" in panel(drawn)
     else:
         drawn = hover.twice(rows, description, place)[1]
@@ -285,7 +286,7 @@ def test_the_verdict_shows_below_the_description_where_the_right_has_no_room():
     worn = {**described(name="Blue Sauna Robe"), "place": [228, 0, 224, 250]}
     for _ in range(2):
         values = {"player_shop": Value(shop(avenger_rows(), SELLER), hover.now, True), "descriptions": Value([described(), worn], hover.now, True)}
-        drawn = list(hover.analyzer.rows(State(hover.now, values, {"player_shop": SHOP_AREA, "descriptions": place}), {}))
+        drawn = on_display(hover.analyzer.rows(State(hover.now, values, {"player_shop": SHOP_AREA, "descriptions": place}), {}))
         hover.now += 0.2
     lines = [t for t in texts(drawn) if t.y >= place.y]
     assert lines and all(t.x == place.x and t.y >= place.y + 252 for t in lines)
@@ -531,7 +532,7 @@ def _drawn(hover, value, description, areas):
     for at_time in (hover.now, hover.now + 0.2):
         values = {"player_shop": Value(value, at_time, True), "descriptions": Value([description], at_time, True)}
         state = State(at_time, values, {"player_shop": areas["player_shop"], "descriptions": areas["descriptions"]})
-        drawn = list(hover.analyzer.rows(state, {}))
+        drawn = on_display(hover.analyzer.rows(state, {}))
     return drawn
 
 

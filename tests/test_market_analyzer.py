@@ -15,6 +15,7 @@ from leafpeek.plugins.market_analyzer.main import Analyzer
 from leafpeek.plugins.market_analyzer.store import SCHEMA as STORE_SCHEMA
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import GONE, IN_PLACE, JOIN, LONGEST, OTHERWISE, SAME, Row, Visits, change, compare, confirmed
+from on_overlay import on_display
 
 DAY = prices.DAY
 
@@ -54,9 +55,9 @@ class Game:
             values["player_shop"] = Value(value, self.now, True)
         return State(self.now, values, {"player_shop": self.area} if value is not None else {})
 
-    def show(self, value, seconds=0.5, settings=None, **context):
-        """`settings` are the plugin's, as the player set them; none given is every default."""
-        drawn = list(self.analyzer.rows(self.state(value, **context), settings or {}))
+    def show(self, value, seconds=0.5, settings=None, shown=None, **context):
+        """`settings` are the plugin's, as the player set them; none given is every default. `shown`: the groups that the display hides or shows."""
+        drawn = on_display(self.analyzer.rows(self.state(value, **context), settings or {}), **(shown or {}))
         self.now += seconds
         return drawn
 

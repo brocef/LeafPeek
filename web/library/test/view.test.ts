@@ -27,7 +27,7 @@ describe("readView", () => {
   });
 
   it("reads the values the host could not write, by owner, leaving out what is not a list of names", () => {
-    expect(readView({ unsaved: { core: ["text_size", 3, null], kills: [], market: "rows" } }).unsaved).toEqual({ core: ["text_size"], kills: [] });
+    expect(readView({ unsaved: { core: ["log_files_kept", 3, null], kills: [], market: "rows" } }).unsaved).toEqual({ core: ["log_files_kept"], kills: [] });
     expect(readView({ unsaved: ["core"] }).unsaved).toEqual({});
   });
 
@@ -40,8 +40,8 @@ describe("readView", () => {
 
   it("reads a well-formed view", () => {
     const entry = {
-      name: "kills", title: "Kill Counter", on: true, problem: "", own_page: false, shown: true, started: true,
-      settings: { started: true, shown: true, kills_counted: 10 }, panel: [{ type: "row", pieces: [{ text: "12" }] }],
+      name: "kills", title: "Kill Counter", on: true, problem: "", own_page: false, started: true,
+      settings: { started: true, kills_counted: 10 }, panel: [{ type: "row", pieces: [{ text: "12" }] }],
     };
     const view = readView({
       plugins: [entry],
@@ -51,13 +51,13 @@ describe("readView", () => {
           restart: true, choices: ["auto", "crossover", "windows"] }],
         kills: [{ name: "kills_counted", type: "integer", default: 10, description: "Kills.", minimum: 1, maximum: 100, restart: false }],
       },
-      settings: { text_size: 1 },
+      settings: { log_files_kept: 1 },
       notices: [{ text: "Hello", tone: "warning" }],
       areas: { hp_text: [1, 2, 3, 4], minimap: [0, 0, 1, 1] },
     });
     expect(view.plugins).toEqual([{
-      name: "kills", title: "Kill Counter", on: true, problem: "", own_page: false, shown: true,
-      settings: { started: true, shown: true, kills_counted: 10 }, entry,
+      name: "kills", title: "Kill Counter", on: true, problem: "", own_page: false,
+      settings: { started: true, kills_counted: 10 }, entry,
       panel: [{ type: "row", pieces: [{ text: "12" }], mono: false, mark: "auto", colour: null, tone: "neutral" }], web_panel: null,
     }]);
     expect(view.reading).toEqual({ state: "reading", reason: null, per_second: 4 });
@@ -67,7 +67,7 @@ describe("readView", () => {
       kills: [{ name: "kills_counted", type: "integer", default: 10, description: "Kills.", minimum: 1, maximum: 100,
         restart: false, choices: null }],
     });
-    expect(view.settings).toEqual({ text_size: 1 });
+    expect(view.settings).toEqual({ log_files_kept: 1 });
     expect(view.notices).toEqual([{ text: "Hello", tone: "warning" }]);
     expect(view.areas).toEqual(["hp_text", "minimap"]);
   });
@@ -82,7 +82,7 @@ describe("readView", () => {
 
   it("leaves out a plugin whose name is not text, and gives a title that is not text the name", () => {
     const view = readView({ plugins: [{ name: 3 }, "x", { name: "a", title: 7, on: "yes", problem: null }] });
-    expect(view.plugins.map((p) => [p.name, p.title, p.on, p.problem, p.own_page, p.shown])).toEqual([["a", "a", false, "", false, false]]);
+    expect(view.plugins.map((p) => [p.name, p.title, p.on, p.problem, p.own_page])).toEqual([["a", "a", false, "", false]]);
     expect(view.plugins[0].settings).toEqual({});
     expect(view.plugins[0].panel).toEqual([]);
   });

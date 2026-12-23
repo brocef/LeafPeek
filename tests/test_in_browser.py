@@ -1,0 +1,195 @@
+"""Python's side of LeafPeek's reader in a web page, in regular Python with made pictures. The worker around it is tested in web/library/test/reader/,
+and both together in tests/test_reader_page_in_browser.py."""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+
+import cv2
+import numpy as np
+import pytest
+from chrome_like import SENDERS
+from parts_pictures import WITH_A_PLAYER_SHOP, scene
+
+from leafpeek.engine import loop
+from leafpeek.host import in_browser
+from leafpeek.host.in_browser import BrowserReader
+
+BAR = 56  # rows of a Mac's title bar on a Retina screen
+
+
+def rgba(pixels):
+    return cv2.cvtColor(pixels, cv2.COLOR_BGR2RGBA)
+
+
+def shared(**more):
+    """A made picture as Chrome on a Mac sends it from a Retina screen, without the title bar."""
+    return SENDERS["mac"](scene(WITH_A_PLAYER_SHOP, **more).repeat(2, 0).repeat(2, 1))
+
+
+def with_a_bar(pixels):
+    return np.vstack([np.full((BAR, *pixels.shape[1:]), 225, np.uint8), pixels])
+
+
+@pytest.fixture
+def reader(tmp_path):
+    said = []
+    made = BrowserReader(str(tmp_path / "page"), lambda how, line: said.append((how, line)))
+    made.said = said
+    made.shared_from("Google Chrome 159 on MacIntel")
+    yield made
+    made.close()
+
+
+def given(reader, pixels):
+    height, width = pixels.shape[:2]
+    return json.loads(reader.picture(rgba(pixels).tobytes(), width, height))
+
+
+def test_a_picture_gives_a_view_with_what_was_read(reader):
+    found = given(reader, shared())
+    view = json.loads(found["view"])
+    assert view["values"]["level"]["value"] == 41 and view["scale"] == 2 and "player_shop" in view["areas"]
+    assert [plugin["name"] for plugin in view["plugins"] if plugin["on"]] == ["debugger", "market_analyzer", "progression_tracker"]
+    assert (found["refused"], found["per_second"]) == (None, 2)
+
+
+def test_a_title_bar_moves_the_places_and_changes_no_value(tmp_path):
+    """Criterion 8: nothing is cut off a picture."""
+    found = []
+    for name, pixels in (("without", shared()), ("with", with_a_bar(shared()))):
+        reader = BrowserReader(str(tmp_path / name), lambda how, line: None)
+        reader.shared_from("Google Chrome 159 on MacIntel")
+        given(reader, pixels)
+        state = reader.host.engine.state
+        found.append(({value: (held.value, held.visible) for value, held in state.snapshot().items()}, {area: (at.x, at.y, at.width, at.height) for area, at in state.areas().items()}))
+        reader.close()
+    (values, areas), (barred, moved) = found
+    assert values == barred and {"level", "map", "inventory", "player_shop"} <= set(values)
+    assert moved == {name: (x, y + BAR, width, height) for name, (x, y, width, height) in areas.items()} and len(areas) > 5
+
+
+def test_the_same_view_is_given_once(reader, monkeypatch):
+    now = time.monotonic()
+    monkeypatch.setattr(time, "monotonic", lambda: now)  # ages stand still
+    reader._frames._clock = time.monotonic
+    given(reader, shared())
+    json.loads(reader.again())
+    assert json.loads(reader.again())["view"] is None and json.loads(reader.step())["view"] is None
+    reader.send('{"type": "setting", "owner": "core", "name": "pictures_per_second", "value": 3}')
+    assert json.loads(json.loads(reader.step())["view"])["settings"]["pictures_per_second"] == 3 and json.loads(reader.step())["view"] is None
+
+
+def test_a_picture_sent_again_is_no_new_look_and_none_is_left_after_the_share(reader):
+    state = reader.host.engine.state
+    given(reader, shared())
+    first = state.new_picture_time
+    reader.again()
+    again = state.picture_time
+    assert again > first == state.new_picture_time
+    reader.share_over()
+    reader.again()
+    assert state.picture_time == again
+    given(reader, shared())
+    reader.shared_from("Google Chrome 159 on Win32")  # another share: the picture before it is not its own
+    seen = state.picture_time
+    reader.again()
+    assert state.picture_time == seen and reader._frames.pictures_from == "windows"
+
+
+def test_a_picture_that_is_too_large_is_refused_with_its_size_and_the_next_one_is_read(reader, monkeypatch):
+    monkeypatch.setattr("leafpeek.engine.inputs.LARGEST", 1000)
+    assert given(reader, shared())["refused"].startswith("LeafPeek did not take a picture of 2560 × 1440: ")
+    monkeypatch.undo()
+    found = given(reader, shared())
+    assert found["refused"] is None and json.loads(found["view"])["values"]["level"]["value"] == 41
+
+
+def test_a_message_is_taken_or_refused_with_the_host_s_reason_and_a_setting_holds_after_the_next_step(reader):
+    reader.step()
+    assert json.loads(reader.send('{"type": "setting", "owner": "core", "name": "pictures_per_second", "value": 9}')) == \
+        "core's pictures_per_second must be a whole number from 1 to 5, not 9"
+    assert reader.send('{"type": "setting", "owner": "core", "name": "pictures_per_second", "value": 5}') == "null"
+    assert json.loads(reader.step())["per_second"] == 5
+
+
+def test_each_line_of_the_core_reaches_the_right_function_of_the_console_once(reader, capfd):
+    """Criterion 11."""
+    for level, text in ((logging.INFO, "all is well"), (logging.WARNING, "look here"), (logging.ERROR, "it broke"), (logging.DEBUG, "nobody asked")):
+        logging.getLogger("leafpeek").log(level, text)
+    assert [(how, line.rsplit(": ", 1)[1]) for how, line in reader.said[-3:]] == [("log", "all is well"), ("warn", "look here"), ("error", "it broke")]
+    assert capfd.readouterr().err == ""
+
+
+def test_what_is_logged_while_the_host_is_made_reaches_the_console_and_nothing_does_after_the_end(tmp_path):
+    settings = tmp_path / "settings"
+    settings.mkdir()
+    (settings / "core.yaml").write_text("pictures_per_second: 9\n", encoding="utf-8")
+    said = []
+    made = BrowserReader(str(tmp_path), lambda how, line: said.append((how, line)))
+    assert [how for how, line in said if "pictures_per_second must be" in line] == ["warn"]
+    made.close()
+    count = len(said)
+    logging.getLogger("leafpeek").error("after the end")
+    assert len(said) == count and not any(isinstance(handler, in_browser.ToConsole) for handler in logging.getLogger().handlers)
+
+
+def test_an_error_while_a_picture_is_read_is_told_and_the_next_picture_takes_it_away(reader, monkeypatch):
+    """The engine catches it, so that one bad picture does not end LeafPeek. The page has to learn of it all the same."""
+    real = loop.analyse
+    monkeypatch.setattr(loop, "analyse", lambda *_: (_ for _ in ()).throw(ValueError("no such letter")))
+    assert given(reader, shared())["error"] == "ValueError: no such letter"
+    assert json.loads(reader.again())["error"] == "ValueError: no such letter"
+    assert [how for how, line in reader.said if "could not handle a picture" in line] == ["error"]
+    assert json.loads(reader.step())["error"] is None  # nothing was read
+    monkeypatch.setattr(loop, "analyse", real)
+    found = given(reader, shared())
+    assert found["error"] is None and json.loads(found["view"])["values"]["level"]["value"] == 41
+
+
+def test_a_reader_that_checks_reads_and_starts_no_plugin_until_begin(tmp_path):
+    reader = BrowserReader(str(tmp_path / "page"), lambda how, line: None, True)
+    reader.shared_from("Google Chrome 159 on MacIntel")
+    view = json.loads(given(reader, shared())["view"])
+    assert view["values"]["level"]["value"] == 41 and not any(plugin["on"] or plugin["panel"] for plugin in view["plugins"])
+    begun = json.loads(json.loads(reader.begin())["view"])
+    assert [plugin["name"] for plugin in begun["plugins"] if plugin["on"]] == ["debugger", "market_analyzer", "progression_tracker"]
+    assert begun["reading"]["state"] == "reading"  # it looked for no picture, so it does not say that they stopped
+    with pytest.raises(ValueError, match="not checking"):
+        reader.begin()
+    reader.close()
+
+
+def test_a_reader_that_does_not_check_cannot_begin(reader):
+    with pytest.raises(ValueError, match="not checking"):
+        reader.begin()
+
+
+def test_the_map_is_in_the_values_as_text(reader):
+    view = json.loads(given(reader, shared())["view"])
+    assert view["values"]["map"] == {"value": reader.host.engine.state.snapshot()["map"].value.name, "age": None}
+    assert isinstance(view["values"]["map"]["value"], str) and view["values"]["map"]["value"]
+
+
+def test_a_click_after_a_long_reading_does_not_say_that_the_pictures_stopped(reader):
+    now = [time.monotonic()]
+    reader._frames._clock = lambda: now[0]
+    given(reader, shared())
+    now[0] += 10  # the reading took so long
+    assert reader.send('{"type": "setting", "owner": "core", "name": "pictures_per_second", "value": 3}') == "null"
+    view = json.loads(json.loads(reader.handle())["view"])
+    assert view["settings"]["pictures_per_second"] == 3 and view["reading"]["state"] == "reading" and view["values"]["level"]["age"] is None
+    reader.step()
+    assert reader.host.view()["reading"]["state"] == "no_picture"  # a step that looks for one does say so
+
+
+def test_a_refused_picture_is_not_followed_by_the_one_before_it(reader, monkeypatch):
+    given(reader, shared())
+    seen = reader.host.engine.state.picture_time
+    monkeypatch.setattr("leafpeek.engine.inputs.LARGEST", 1000)
+    given(reader, shared())
+    monkeypatch.undo()
+    reader.again()
+    assert reader.host.engine.state.picture_time == seen
