@@ -3,7 +3,7 @@
 This is LeafPeek's own site: a web app that players sign in to with Discord, to use LeafPeek in their browser with nothing installed.
 **It is no part of the LeafPeek library**, and nothing in the library uses it.
 
-- **To use it:** open the official site. It has no address yet.
+- **To use it:** open the official site, https://leafpeek.app. It is not open to players yet.
 - **To host it, or to run it on your own computer:** you may do both; read on.
 - **To build a tool of your own, use the library** and not this code: [LeafPeek's README](../README.md) says how to begin, and
   [docs/displays.md](../docs/displays.md) how to show plugins in a web app of your own. This app can change at any time without a word to those
@@ -189,4 +189,5 @@ are missing; it never touches one that is there.
 
 - [.env.example](.env.example): every setting, what it is for and where it belongs. A list to read, and not a file to copy.
 - [docs/design.md](docs/design.md): how the app is built, and why.
+- [docs/official-site.md](docs/official-site.md): only for who runs the official site: setting it up at Vercel and Supabase, and bringing a new version.
 - [docs/development.md](docs/development.md): its commands and tests, and how it takes the library.

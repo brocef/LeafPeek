@@ -49,6 +49,9 @@ Nor does a program read the reader's files there while `test/plain/keep-reader.t
 **A program that a test starts ends with the test**, also when the test's process is killed. Start one that starts others with `runTied` (`test/program.ts`): it and they hold a
 connection to the test, and end when that closes. None of them may wait for the standard input to end instead. They share it, and on Windows one that reads it holds up the others.
 
+**The tests of `npm run site`** (`test/two-builds/deploy.test.ts`, `test/plain/prepare.test.ts`) need only Node and `git`. `test/site/programs.mjs` stands in for `vercel`, `npm` and Python, and the repository is a made-up one,
+so nothing reaches Vercel or Supabase and no `vercel` need be installed. When the command calls `vercel` in a new way, teach the stand-in the same. On Windows they are skipped: the command is made for a Mac.
+
 **What `test:container` does**
 
 - It runs the README's own commands and blocks, so those cannot drift from what works. Change the README and the test together.
