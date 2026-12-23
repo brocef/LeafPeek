@@ -82,8 +82,9 @@ On a Mac the system may ask whether the terminal may record the screen, as `leaf
 - The overlay only with `--overlay`, and without its Capture button. No item icons, no collecting and no reports.
 - The rules for a browser's pictures hold, as with `leafpeek browser-share`: inventory and shops are read only at double interface size (`docs/compatibility.md`).
 - Reading a picture takes about 2.5 to 3.5 times as long. A slow computer reads fewer than two pictures a second.
-- Behind another tab it can be slower. Measured on a Mac with test pictures, not with a real share, whose tab a browser may treat better: 2.0 pictures a second in front (load 10 to 22);
-  hidden 1.8 (load 9 to 16), and 1.3 with gaps of up to 10 seconds while other work kept the Mac very busy (load 18 to 49).
+- **Behind another tab it can be slower.** Measured on a Mac with test pictures; a browser may treat the tab of a real share better. In front: 2.0 pictures a second, also at a load of 26 to 37, with no gap over 0.6 seconds.
+  Hidden: 1.7 to 1.8, and 1.3 while other work kept the Mac very busy (load 18 to 49), with single gaps of up to 10 seconds.
+- **Those gaps come when the computer is busy:** the hidden page then seems to get too little of the processor. Python's clean-up of its memory and growing memory were not the cause. A window of its own for the page, not wholly covered, may help (not tried).
 - It takes much memory: the browser's process for this page held 1.2 to 1.7 GB in tests on a Mac, and did not grow further in 11 minutes.
 - Only one tab can have it open. A second one waits and says so.
 - If the reader fails, the app below says "Reconnecting" and then "LeafPeek is not running. Start it with leafpeek run." Go by the strip on top instead, and load the page again.

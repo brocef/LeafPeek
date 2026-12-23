@@ -5,8 +5,8 @@ const at = (list, part) => {
 };
 const three = (list) => ({ median: at(list, 0.5), p95: at(list, 0.95), most: at(list, 1) });
 const MOST_SLOW = 40;
-/** A reading over a second, or a gap over a second and a half, is told one by one with what the worker did around it. */
-export const slow = (row) => row.whole > 1000 || row.gap > 1500;
+/** A picture that took over a second, or that came over a second and a half after the one before was done, is told one by one with what the worker did around it. */
+const slow = (row, n, rows) => row.whole > 1000 || (n > 0 && row.gap !== null && row.gap - rows[n - 1].whole > 1500);
 
 function about(rows) {
   const gaps = rows.map((row) => row.gap).filter((gap) => gap !== null);
