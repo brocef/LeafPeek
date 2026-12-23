@@ -69,6 +69,15 @@ def test_a_list_that_changed_its_length_while_another_page_was_seen():
     assert shown(slots, rows(8, 13), bar(1, 2)) == numbers(7, 12, "?")  # one of them taken out meanwhile
 
 
+def test_a_shop_of_alike_rows_forgets_nothing_at_a_page_turn():
+    """Alike rows on two pages do not say that the bar moved and not the page (the owner's earrings shop)."""
+    slots, same = ShopSlots(), [rows(1, 1)[0]] * 6
+    for _ in range(2):
+        for page in range(3):
+            found = shown(slots, same, bar(page, 3))
+    assert found == numbers(13, 18) and slots.number == 0 and slots.pages == 3
+
+
 @pytest.mark.parametrize("pages", range(2, 12))
 def test_every_number_of_pages(pages):
     slots = ShopSlots()

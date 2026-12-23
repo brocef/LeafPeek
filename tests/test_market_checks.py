@@ -917,6 +917,69 @@ def test_a_piece_taken_out_of_the_first_page_ends_its_check():
     assert [c.ended for c in checks] == [2.0]
 
 
+def test_a_loosened_check_ends_where_another_slot_showed_such_a_row():
+    """Else the other one would count as checked once it is the only one left."""
+    checks = Checks()
+    checks.see([blue()], False, on("top", 1), 1.0, "top", 4)
+    checks.see([blue()], False, on("62", 1), 2.0, "62", 4)
+    checks.add(check(blue(), read=2.0, spot=("62", 0)))
+    checks.see([blue(5)], False, on("93", 1), 3.0, "93", 3)
+    checks.see([blue(6)], False, on("bottom", 1), 4.0, "bottom", 3)
+    checks.see([blue()], False, on("top", 1), 5.0, "top", 3)
+    assert checks.state(blue(), ("top", 0)) is False and [c.ended for c in checks] == [3.0]
+
+
+def test_two_pages_loosened_at_once_know_of_each_other():
+    checks = Checks()
+    for k, page in enumerate(("62", "124")):
+        checks.see([blue()], False, on(page, 1), 1.0 + k, page, 4)
+        checks.add(check(blue(), read=1.0 + k, spot=(page, 0)))
+    checks.see([blue(5)], False, on("93", 1), 3.0, "93", 3)
+    assert [c.ended for c in checks] == [3.0, 3.0]
+
+
+@pytest.mark.parametrize("before, after, kept", [
+    ([blue(1), blue(2)], [blue(1), blue(2), blue(3)], True),
+    ([blue(1), blue(2, sold=False)], [blue(1), blue(2, sold=True), blue(3)], True),
+    ([blue(1), blue(2)], [blue(1), blue(2), blue(1)], False),  # the new row is alike
+    ([blue(1), blue(2)], [None, blue(2), blue(3)], False),  # one does not read
+    ([blue(1), blue(2)], [blue(4), blue(2), blue(3)], False),
+    ([blue(1), blue(2)], [blue(1), blue(2), *map(blue, range(3, 7))], False),  # full: it can be the page before
+])
+def test_a_row_added_to_the_last_page_leaves_its_checks(before, after, kept):
+    checks = looked(*before, at=0, page="bottom")
+    checks.see(after, False, on("bottom", len(after)), 2.0, "bottom", None, 1)
+    assert [(c.spot, c.ended) for c in checks] == [(("bottom", 0) if kept else None, None)]
+
+
+def test_a_row_added_to_the_last_page_loosens_a_check_with_an_alike_row_elsewhere():
+    checks = Checks()
+    checks.see([blue(1)], False, on("top", 1), 1.0, "top")
+    checks.see([blue(1)], False, on("bottom", 1), 1.5, "bottom")
+    checks.add(check(blue(1), read=1.5, spot=("bottom", 0)))
+    checks.see([blue(1), blue(2)], False, on("bottom", 2), 2.0, "bottom")
+    assert [c.ended for c in checks] == [2.0]
+
+
+def test_a_shop_that_has_one_page_now_has_no_slot_on_another():
+    checks = Checks()
+    checks.see([*map(blue, range(1, 7))], False, on("top", 6), 1.0, "top")
+    checks.see([blue(7)], False, on("bottom", 1), 2.0, "bottom")
+    checks.add(check(blue(7), read=2.0, spot=("bottom", 0)))
+    for now in (3.0, 4.0):  # in the first of the two, the pieces have moved, and how many pages there are is not certain
+        checks.see([*map(blue, range(2, 8))], True, on("top", 6), now, "top", 1, 1)
+    assert [found[0] for found in checks.slots()] == [1, 2, 3, 4, 5, 6]
+    assert checks.state(blue(7), ("top", 5)) is True
+
+
+def test_two_places_of_the_bar_for_one_page_give_each_slot_once():
+    """A thumb read one pixel off: else the visit could not be written."""
+    checks = Checks()
+    checks.see([blue(1)], False, on("93", 1), 1.0, "93", 3)
+    checks.see([blue(2)], False, on("94", 1), 2.0, "94", 3)
+    assert [(n, row.price, when) for n, _, row, when, _ in checks.slots()] == [(7, blue(2).price, 2.0)]
+
+
 def test_another_number_of_pages_makes_the_checks_past_the_first_page_loose():
     checks = Checks()
     checks.see([blue(1)], False, on("top", 1), 1.0, "top", 4)

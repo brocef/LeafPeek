@@ -48,6 +48,11 @@ def _what(row: Any) -> tuple | None:
     return (row.get("name"), row.get("price"), row.get("per_bundle")) if isinstance(row, Mapping) else None
 
 
+def _alone(rows: Mapping[int, tuple]) -> set[tuple]:
+    """The rows that no other row of the page is like."""
+    return {row for row, count in Counter(rows.values()).items() if count == 1}
+
+
 class ShopSlots:
     """Follows the open player's shop, state by state."""
 
@@ -114,10 +119,12 @@ class ShopSlots:
 
     def _another(self, page: str, position: int | None, read: Mapping[int, tuple]) -> bool:
         """Whether the list has another length now: the bar stands where no page of the list known stands, or a page not seen before has mostly the
-        rows of another one, since the bar moved and not the page."""
+        rows of another one, since the bar moved and not the page. Only rows that are the only one of their kind on their page say that: a shop can be
+        full of alike ones."""
         if page not in (TOP, BOTTOM) and self.pages is not None and (self.pages < 3 or _stands(position, self.pages) is None):
             return True
-        return page not in self._rows and any(2 * (Counter(read.values()) & Counter(rows.values())).total() > len(read) for rows in self._rows.values())
+        own = _alone(read)
+        return page not in self._rows and any(2 * len(own & _alone(rows)) > len(own) for rows in self._rows.values())
 
     def _count(self) -> int | None:
         """The fewest pages that have one at every place seen between the ends."""

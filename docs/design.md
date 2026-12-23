@@ -2307,7 +2307,10 @@ is kept with the shop's visit. No price or market value uses it yet.
     agrees, and ends where they do not; the only piece of its kind is taken for itself. A later page says it with its own rows when it is seen again.
   - **A page that is another one now**, since the list has another number of pages or its last page grew or shows other rows: its checks are kept without a slot. A check without
     a slot counts for a row only once every slot of the shop was read and just that one has such a row.
-  - **Known limit:** a piece taken out among alike ones, with an alike one moving up from a page not in sight, changes nothing that can be seen; the check then stays
+    It ends where another slot showed such a row, since nobody could tell the two apart. Rows added to the last page leave its checks, unless the page is full now or a row is alike.
+  - **Known limits:** in a shop of two pages a check without a slot never counts, since nobody can say that no page lies between: no check is better than a wrong one. From five
+    pages on, a page that was skipped can give a wrong number without a question mark. When the bar moves for a list that became shorter and no row of that picture reads, the
+    numbers are those of the page the bar shows. And a piece taken out among alike ones, with an alike one moving up from a page not in sight, changes nothing that can be seen; the check then stays
     with the slot.
 - **Kept** in the table `checks` of the plugin's database, written with the visit, those that ended too, with its slot's number in
   the shop (`slot`, from 1), empty while that is not certain. An older database gets the column when it is opened.
