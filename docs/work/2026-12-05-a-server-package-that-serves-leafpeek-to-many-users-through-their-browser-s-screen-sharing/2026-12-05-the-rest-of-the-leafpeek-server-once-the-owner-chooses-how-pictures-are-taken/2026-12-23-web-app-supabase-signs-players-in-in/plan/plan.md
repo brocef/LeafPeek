@@ -18,12 +18,13 @@ All of it with `supabase/gotrue:v2.200.0`, the sign-in program. Its settings beg
 
 - **Settings that worked:** `API_HOST=0.0.0.0`, `API_PORT=9999`, `API_EXTERNAL_URL` (this one without `GOTRUE_`), `DB_DRIVER=postgres`, `DB_DATABASE_URL` (as `supabase_auth_admin`), `SITE_URL`, `URI_ALLOW_LIST`, `JWT_SECRET`, `JWT_EXP=3600`, `JWT_AUD=authenticated`, `JWT_DEFAULT_GROUP_NAME=authenticated`,
   `EXTERNAL_EMAIL_ENABLED`, `EXTERNAL_DISCORD_ENABLED`, `EXTERNAL_DISCORD_CLIENT_ID`, `EXTERNAL_DISCORD_SECRET`, `EXTERNAL_DISCORD_REDIRECT_URI`, `EXTERNAL_DISCORD_EMAIL_OPTIONAL=true` (Supabase's "Allow users without an email"). `GET /health` says when it is up.
-- **Never set `MAILER_AUTOCONFIRM`,** also not in development or tests: it is "Confirm email" switched off. Nobody needs it, and it would be a hole if addresses were ever asked for.
+- **Never set `MAILER_AUTOCONFIRM`,** also not in development or tests: it is "Confirm email" switched off. Nobody needs it, and with it a stranger gets into the account of a player who has an address stored (the spec's section 3).
 - **It has no first part `/auth/v1`** in its addresses, and Supabase's library writes one. At Supabase their gateway takes it away.
 - **The administrator's key** outside Supabase's cloud is a pass of our own making: HS256 with `JWT_SECRET`, the claims `role: "service_role"` and an `exp`. With it `POST /admin/users` makes an account (`email`, `password`, `email_confirm: true`).
 - **A made-up Discord** is reached when it has the name `discord.com` in the containers' network, https on port 443, and its certificate stands in a file that the program gets as `SSL_CERT_FILE`. It answers `POST /api/oauth2/token` and `GET /api/users/@me`
   (`id`, `username`, `global_name`, `avatar`, `discriminator`, `email`, `verified`). The access token can be the code itself, and the code can hold the player and the scopes, so it need keep nothing. It gives `email` only when the scopes hold `email`, as Discord does. `avatar: null` needs `discriminator: "0"`.
-- **Changing `scope` in Discord's address** is nothing that the program looks at: its `state` alone ties the answer to the attempt.
+- **Changing `scope` in Discord's address** is nothing that the program looks at: its `state` alone ties the answer to the attempt. So a browser can put `email` back. With an address that is not confirmed the program then answers `provider_email_needs_verification`, and `over_email_send_rate_limit` within 60 seconds;
+  Supabase's cloud answers `email_address_not_authorized`, as the program does with `EXTERNAL_EMAIL_AUTHORIZED_ADDRESSES=owner@example.org`. All of them are "failed" to us.
 
 ## Step 1: Supabase's packages come, a commit of its own, seen by the owner before the merge
 
@@ -41,11 +42,11 @@ All of it with `supabase/gotrue:v2.200.0`, the sign-in program. Its settings beg
   - The app gets `SUPABASE_URL=http://auth:9999` and `SUPABASE_SECRET_KEY=not-used-in-docker`, and no longer the secret and Discord's values. The service `settings` still gets all of them.
 - **`Caddyfile`:** `/auth/v1/callback`, and only that, goes to `auth:9999` without `/auth/v1`. Every other address under `/auth/` is a 404, looked at as the rules for `/reader/` do it (as sent, and decoded).
 - **`test/supabase.ts`** (new, in place of `test/one-postgres.ts`; `vitest.config.ts` names it): starts Postgres, the program and the made-up Discord once for a run, under names of its own on free ports, and removes them at the end, also when the run is killed (as `test/keep-postgres.ts` does).
-  E-mail on, for names. `test/discord.mjs` becomes the made-up Discord, in which every player has an address; `test/discord.ts` keeps `newPlayer` and `agree`, which puts the scopes that it was asked for into the code. The certificate is made for each run.
+  E-mail on, for names. `test/discord.mjs` becomes the made-up Discord, in which every player has an address, confirmed or not; `test/discord.ts` keeps `newPlayer` and `agree`, which puts the scopes that it was asked for into the code, or others that a test gives. The certificate is made for each run.
 - Tests that need a database of their own keep `test/database.ts`. The sign-in program has one database for the run, so tests of signing in share it and each make players of their own.
 - **Done when** `test/database/sign-in-program.test.ts` (new) signs a player in by plain requests to the program.
 
-## Step 3: `shared/sign-in.ts` anew (criteria 2 to 8, 10)
+## Step 3: `shared/sign-in.ts` anew (criteria 2 to 8, 10, 12)
 
 - **`shared/sign-in.ts`:** `createServerClient` for each request, with `cookieOptions` (`name: "__Host-leafpeek"`, `httpOnly`, `secure`, `sameSite: "lax"`, `path: "/"`), cookies read from the request's `Headers` and gathered for the answer. Two more lines, and no other handling of our own:
   - a header `sb-forwarded-for` with the player's address (`X-Forwarded-For`, which Vercel writes itself; one function reads it) when `SUPABASE_URL` is https;
@@ -65,7 +66,7 @@ All of it with `supabase/gotrue:v2.200.0`, the sign-in program. Its settings beg
 - **`next.config.mjs`:** the address that `logging` leaves out is now `/sign-in/end`.
 - **`scripts/dev.ts`:** starts `compose.dev.yaml` with `--wait` before `migrate`, gives it Discord's values, and stops it at its own end. Without Docker it says so in one sentence. `.env.development` gets both addresses and the administrator's key of step 2's `JWT_SECRET`, with a line that it opens nothing but this computer's own program.
 - **Tests, in the same commit:**
-  - `test/database/`: `sign-in`, `sign-out`, `attack`, `name-sign-in`, `name-off`, `news`, `logs`, `pages`. `supabase-away.test.ts` (new) takes the place of `database-away.test.ts`: a small server that answers 500 or 503, and a closed port.
+  - `test/database/`: `sign-in`, `sign-out`, `attack` (criterion 12 here), `name-sign-in`, `name-off`, `news`, `logs`, `pages`. `supabase-away.test.ts` (new) takes the place of `database-away.test.ts`: a small server that answers 500 or 503, and a closed port.
   - `test/plain/`: `follow-news`, `settings`, `settings-files`, `example`, `imports` (`@supabase/` only in `shared/sign-in.ts`; no key in a file for the browser), `pages`. `mark.test.ts` goes. `test/reader.ts` and `test/settings.ts` name old addresses and settings.
   - `test/browser/`: `accounts`, `pages`, `dev`.
   - An expired pass is made by changing `expires_at` in the cookie, so no test waits for a clock. Drop what the spec's section 10 names; do not carry a test over only because it is there.
@@ -81,7 +82,7 @@ All of it with `supabase/gotrue:v2.200.0`, the sign-in program. Its settings beg
 
 - `package.json`, `package-lock.json`: without `better-auth`. Nothing uses it after step 3.
 
-## Step 6: the container (criteria 9, 11)
+## Step 6: the container (criteria 9, 11, 12)
 
 - `compose.yaml` and `settings/env.production.local`: the same four values; the redirect in the comments is `https://localhost/auth/v1/callback`. `settings/env.development.local`: `http://localhost:9999/callback`, and no `LEAFPEEK_SECRET`.
 - `test/container/`: `app.ts`, `compose`, `other-user`, `update`.
@@ -110,9 +111,9 @@ All of it with `supabase/gotrue:v2.200.0`, the sign-in program. Its settings beg
 
 | When | Where | Switch | Value |
 |---|---|---|---|
-| **Now** | Authentication > Sign In / Providers > Discord | **Allow users without an email** | **on.** Without it nobody can sign in |
-| Now | the same | Discord enabled; Client ID; Client Secret | as they are |
-| Now | Authentication > Sign In / Providers | Confirm email | on, as it comes. It protects accounts if addresses are ever asked for |
+| **Now** | Authentication > Sign In / Providers | **Confirm email** | **on, and never off.** Off, a stranger can get into the account of a player whose address is stored |
+| done | the same, Discord | Allow users without an email | on. Without it nobody can sign in |
+| done | the same, Discord | Discord enabled; Client ID; Client Secret | as they are |
 | Now | the same, Email | Enable email provider | off. If "Confirm email" can then no longer be seen, look at it first |
 | Now | Authentication > Sign In / Providers | Enable Phone provider; Allow anonymous sign-ins; Allow manual linking | off |
 | Now | the same | Allow new users to sign up | **on:** otherwise no new player can come |

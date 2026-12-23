@@ -88,6 +88,12 @@ A "pass" is its access token: a signed text that names the player and counts for
 | Supabase does not answer | `database` |
 | anything else | `failed` |
 
+**Somebody puts `email` back into the scope.** Discord's address passes through the browser, so they can, for their own sign-in. All of this was tried:
+
+- **A player who signed in the usual way is safe,** with "Confirm email" on or off, and whether the stranger confirmed the address or not: no address is stored to find the account by.
+- **A player who once put `email` back too** has an address stored. With "Confirm email" on, a stranger gets into that account only with the address confirmed as their own, since Supabase joins accounts by it. **With it off, typing the address is enough.** So it stays on.
+- **No sentence about Discord is needed:** a player without a confirmed address gets in like anyone else. Only who put `email` back, with an address that is not confirmed, is turned away, and reads "Sign-in did not work". In Docker that account then stays shut until the address is confirmed.
+
 ### 4. Who asks, and "Sign out everywhere"
 
 - **`currentPlayer` calls `getUser()`.** "[The only way to detect that a session ended](https://supabase.com/docs/guides/auth/server-side/advanced-guide)" is this. Tried: after a sign-out the next question is answered `session_not_found`, though the pass still counts; so it is after the account is deleted.
@@ -122,7 +128,7 @@ Two answers the library does take for an end: 429 (too many requests) and [540 (
 | Discord's id, the name, the picture's address | `auth.users`, `auth.identities`, backups, the sign-in's cookie | the account is deleted |
 | The internet address of each sign-in, only on the official site | `auth.sessions` | signing out, or the account is deleted |
 
-- **No e-mail address** is anywhere: not in the database, the pass, a backup or a log (the first two tried). Child 16 writes the notice from this.
+- **No e-mail address** is anywhere: not in the database, the pass, a backup or a log (the first two tried), but for who changed the link themselves (section 3). Child 16 writes the notice from this.
 
 ### 8. Limits
 
@@ -176,6 +182,7 @@ Two answers the library does take for an end: 429 (too many requests) and [540 (
 9. With Docker, the README's steps lead to a sign-in. From outside `/auth/v1/callback` is the only address of the sign-in program that is not 404. After the README's update and its going back, the same Discord player has the same account id, and everybody is signed out.
 10. With an `https:` address of Supabase each question carries the player's address in `sb-forwarded-for`, with an `http:` one none does.
 11. No output of the app or, in Docker, of the sign-in program holds a cookie, code, token, id or name.
+12. With `email` put back into the scope: with the address of a player who signed in the usual way, confirmed or not, nobody gets into that player's account. With that of a player who has one stored, nobody does without confirming it. Also with the settings of `compose.app.yaml`.
 
 ## Risks
 
