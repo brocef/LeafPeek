@@ -28,7 +28,7 @@ Branch `overlay-settings`, worktree `.claude/worktrees/overlay-settings`. `main`
 ## What the plan or spec got wrong
 
 - **More tests than planned used the three settings as examples** (`tests/test_host_settings.py`, `tests/test_settings.py`, the web page's settings tests). They use other settings now.
-- **The host's `first_values` and the settings file's `first`** had no user left once the core stopped reading `overlay.json`. They are removed, with their three tests.
+- **The host's `first_values` and the settings file's `first`** had no user left once the core stopped reading `overlay.json`. They are removed, with two tests and part of a third.
 - **A file that cannot be written** is tried again each second, which the spec does not say. The player is told only when the second try fails, since on Windows another program
   can hold a file for a moment.
 - **The guess in the spec that groups alone could be enough** for the Market Analyzer was already given up there; nothing new was found while building.
