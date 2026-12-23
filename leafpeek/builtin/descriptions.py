@@ -17,7 +17,7 @@ import cv2
 import numpy as np
 
 from leafpeek.builtin import player_shop, pointer, shop
-from leafpeek.builtin.gain_messages import font, with_capital_i
+from leafpeek.builtin.gain_messages import font, with_capital_i, with_curly
 from leafpeek.engine import colours
 from leafpeek.engine.analysis import corner, interface
 from leafpeek.engine.colours import Ink, within
@@ -144,7 +144,9 @@ def _texts(which: int, ink: bytes, width: int) -> tuple[str, ...]:
     """Every text with this ink, in the bold letters of this size (12 or 14), the small digits (11) or the plain letters (0). Descriptions stay for many pictures, so the last texts are kept."""
     pixels = np.frombuffer(ink, bool).reshape(-1, width)
     letters = {0: font, 11: _changes}.get(which, lambda: _bold(which))()
-    return tuple(letters.texts(pixels[:, int(np.argmax(pixels.any(axis=0))):], limit=40))
+    pixels = pixels[:, int(np.argmax(pixels.any(axis=0))):]
+    found = letters.texts(pixels, limit=40)
+    return tuple(found if found or which != 14 else with_curly(letters).texts(pixels, limit=40))  # a name's apostrophe can be a curly one
 
 
 def _all(which: int, ink: np.ndarray) -> tuple[str, ...]:

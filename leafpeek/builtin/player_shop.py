@@ -79,7 +79,7 @@ from functools import cache
 import numpy as np
 
 from leafpeek.builtin import pointer, shop_rows, slots
-from leafpeek.builtin.gain_messages import font, item_name, with_capital_i
+from leafpeek.builtin.gain_messages import font, item_name, shop_texts, with_capital_i
 from leafpeek.engine import colours
 from leafpeek.engine.colours import within
 from leafpeek.engine.find import Finder
@@ -362,7 +362,7 @@ def _text(ink: np.ndarray) -> tuple[str, int] | None:
     """The only text with this ink (as the font has it, before `with_capital_i`) and the column where its first letter's space
     begins, or None. There must be ink."""
     first = int(np.argmax(ink.any(axis=0)))
-    texts = font().texts(ink[:, first:], limit=2)
+    texts = shop_texts(ink[:, first:])
     if len(texts) != 1:
         return None
     return texts[0], first - font().glyphs[texts[0][0]].before  # a reading never begins with a space
