@@ -161,7 +161,7 @@ class Host:
         return manifests
 
     def _open_settings(self, manifests: list[bridge.Manifest], first: Mapping[str, Any]) -> tuple[dict[str, declared.File], list[str]]:
-        """Makes or reads the core's file and each plugin's. Settings marked `local` are left out unless the host is local, and
+        """Makes or reads the core's file and each plugin's, and tells which of its groups are left out. Settings marked `local` are left out unless the host is local, and
         `item_icons` from a host that has no icons."""
         wanted = lambda found: [s for s in found if self.local or not s.local]  # noqa: E731
         core, problems = declared.core_declarations()
@@ -169,7 +169,7 @@ class Host:
                                      [s for s in wanted(core) if s.name != "item_icons" or self._icons is not None], first, sleep=self._pause)}
         for manifest in manifests:
             own, refused = declared.declarations(manifest.settings, manifest.name)
-            problems += refused
+            problems += [*refused, *manifest.group_problems]
             files[manifest.name] = declared.File(self.settings_folder / "plugins" / f"{manifest.name}.yaml", f"settings/plugins/{manifest.name}.yaml",
                                                  manifest.title, declared.for_plugin(manifest.on, wanted(own)), sleep=self._pause)
         for file in files.values():
@@ -321,7 +321,7 @@ class Host:
         values = self._values[name]
         return {"name": name, "title": plugin.manifest.title, "short_title": plugin.manifest.short_title, "on": plugin.on,
                 "problem": self.for_player(plugin.shown_problem), "started": values["started"], "shown": values["shown"], "settings": dict(values),
-                "own_page": self._has_own_page(name), **drawing.to_json()}
+                "own_page": self._has_own_page(name), "groups": [dataclasses.asdict(group) for group in plugin.manifest.groups], **drawing.to_json()}
 
     def _declarations(self) -> dict[str, list[dict[str, Any]]]:
         """Every setting this host takes from a display, for the core and each plugin in the order of the view's plugins, so that a

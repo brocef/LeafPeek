@@ -277,13 +277,13 @@ def count_checks(monkeypatch, plugins):
     checks = []
     check = host.Drawing.of
 
-    def counted(message):
+    def counted(message, *groups):
         checks.append(1)
         process = plugins.all[0]._process
         if process is not None:
             with process._changed:
                 process._changed.notify_all()
-        return check(message)
+        return check(message, *groups)
 
     monkeypatch.setattr(host.Drawing, "of", counted)
     return checks
@@ -389,7 +389,7 @@ def test_a_collect_between_drawings_is_handled_and_only_the_newest_is_checked(mo
     run, collected, checked = taker(), [], []
     run._on_collect = collected.append
     check = host.Drawing.of
-    monkeypatch.setattr(host.Drawing, "of", lambda message: checked.append(1) or check(message))
+    monkeypatch.setattr(host.Drawing, "of", lambda message, *groups: checked.append(1) or check(message, *groups))
     run.stepped(1.0)
     run._read_line(draw("first"))
     run._read_line(json.dumps({"type": "collect", "kind": "stop"}).encode() + b"\n")

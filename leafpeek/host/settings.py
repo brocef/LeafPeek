@@ -27,6 +27,7 @@ TYPES = ("boolean", "integer", "number", "text")
 KEYS = {"type", "default", "description", "minimum", "maximum", "restart", "local"}
 NAME = re.compile(r"[a-z][a-z0-9_]*")
 LONGEST_NAME, LONGEST_DESCRIPTION = 40, 200  # letters
+MOST_GROUPS, LONGEST_GROUP = 8, 120  # groups of a plugin, which is what the overlay's settings window has room for, and letters of a group's description
 LONGEST_EXCERPT = 100  # letters of a value quoted in a message
 # The deepest a settings file's lists and mappings may be nested, its own top mapping counted: far deeper than any file a
 # player writes, and well under what PyYAML can write back (about 330), however deep in the stack it is written. A fixed
@@ -233,13 +234,29 @@ def problem(label: str, setting: Setting, value: Any) -> str:
     return text
 
 
-def _declaration(name: Any, entry: Any, core: bool) -> Setting:
+def _named(name: Any) -> str:
     if not isinstance(name, str) or name.lower() in YAML_WORDS:
         raise ValueError("its name is a word that YAML reads as true, false or nothing")
-    if name in ADDED:
-        raise ValueError(f"the core gives every plugin a setting called {name}")
     if not NAME.fullmatch(name) or len(name) > LONGEST_NAME:
         raise ValueError(f"a name has lowercase letters, digits and _, starts with a letter, and has at most {LONGEST_NAME} letters")
+    return name
+
+
+def _described(entry: Mapping[Any, Any], longest: int) -> str:
+    description = entry.get("description")
+    if not isinstance(description, str) or not description.strip():
+        raise ValueError("it has no description")
+    if "\n" in description.strip():
+        raise ValueError("its description must be one line")
+    if len(description.strip()) > longest:
+        raise ValueError(f"its description has more than {longest} letters")
+    return description.strip()
+
+
+def _declaration(name: Any, entry: Any, core: bool) -> Setting:
+    if name in ADDED:
+        raise ValueError(f"the core gives every plugin a setting called {name}")
+    _named(name)
     if not isinstance(entry, Mapping):
         raise ValueError("its declaration is not a list of names and values")
     if _too_long(dict(entry)):  # before anything below writes a part of it into a message, or a comment writes a limit
@@ -253,13 +270,7 @@ def _declaration(name: Any, entry: Any, core: bool) -> Setting:
         raise ValueError(f"its type must be one of {', '.join(TYPES)}, not {excerpt(kind)}")
     if "default" not in entry:
         raise ValueError("it has no default")
-    description = entry.get("description")
-    if not isinstance(description, str) or not description.strip():
-        raise ValueError("it has no description")
-    if "\n" in description.strip():
-        raise ValueError("its description must be one line")
-    if len(description.strip()) > LONGEST_DESCRIPTION:
-        raise ValueError(f"its description has more than {LONGEST_DESCRIPTION} letters")
+    description = _described(entry, LONGEST_DESCRIPTION)
     limits = {}
     for limit in ("minimum", "maximum"):
         if limit in entry:
@@ -280,7 +291,7 @@ def _declaration(name: Any, entry: Any, core: bool) -> Setting:
         marks[mark] = entry.get(mark, False)
     if marks["restart"] and not core:
         raise ValueError("only the core's settings may have restart: a plugin is given every change at once")
-    setting = Setting(name, kind, None, description.strip(), limits.get("minimum"), limits.get("maximum"), **marks)
+    setting = Setting(name, kind, None, description, limits.get("minimum"), limits.get("maximum"), **marks)
     fits, default = setting.fit(entry["default"])
     if not fits:
         raise ValueError(f"its default {excerpt(entry['default'])} is not {setting.allowed()}")
@@ -303,6 +314,44 @@ def declarations(block: Any, owner: str, core: bool = False) -> tuple[list[Setti
         except (ValueError, TypeError) as error:  # TypeError: parts Python cannot compare or write, such as dates as names
             problems.append(f"{owner}: the setting {YAML_KEYS.get(name, name) if not isinstance(name, str) else name} is left out: {error}")
     return found, problems
+
+
+@dataclass(frozen=True)
+class Group:
+    """Drawings of a plugin that a display can hide together (docs/plugins.md, "Groups of drawings"). `shown`: whether a display that was not
+    told otherwise shows them."""
+
+    name: str
+    description: str
+    shown: bool = True
+
+
+def groups(block: Any, owner: str) -> tuple[tuple[Group, ...], tuple[str, ...]]:
+    """The groups that a plugin's `groups:` declares, in the order declared, and why any were left out, as `declarations` does for settings."""
+    if not block:
+        return (), ()
+    if not isinstance(block, Mapping):
+        return (), (f"{owner}: its groups are left out: they are not a list of names, each with its declaration",)
+    found, problems = [], []
+    for name, entry in block.items():
+        if _too_long(name):
+            problems.append(f"{owner}: a group is left out: its name is {_digits()}")
+            continue
+        try:
+            _named(name)
+            if not isinstance(entry, Mapping):
+                raise ValueError("its declaration is not a list of names and values")
+            if set(entry) - {"description", "shown"}:
+                raise ValueError("a group has only a description and shown")
+            description = _described(entry, LONGEST_GROUP)
+            if type(entry.get("shown", True)) is not bool:
+                raise ValueError("its shown must be true or false")
+            if len(found) == MOST_GROUPS:
+                raise ValueError(f"a plugin has at most {MOST_GROUPS}")
+            found.append(Group(name, description, entry.get("shown", True)))
+        except (ValueError, TypeError) as error:
+            problems.append(f"{owner}: the group {YAML_KEYS.get(name, name) if not isinstance(name, str) else name} is left out: {error}")
+    return tuple(found), tuple(problems)
 
 
 def core_declarations() -> tuple[list[Setting], list[str]]:
