@@ -257,7 +257,7 @@ A sold row has its price and market value too, light on dark, with no percent an
 Your own shop shows the percent and the two values too, with the percent in black, since cheap is good for a buyer and not for you; the last price you listed is not repeated there.
 While the game asks you for a price, the labels go so that they do not cover its window; beside items with a short name and a price below 10,000 they can stay.
 Equipment that can be scrolled has `hover to check` first, for sale or sold, in your own shop too: hold the mouse on the row for a moment and LeafPeek
-keeps the piece's stats and remaining enhancements with its price. `1 of 2 checked` stands beside rows alike in item and price, and `could not read` means to try again.
+keeps the piece's stats and remaining enhancements with its price. Two pieces alike in item and price each need their own hover, and `could not read` means to try again.
 The panel says when it is not certain which row the mouse is on. Prices are recorded with or without this, and none changes by it yet; `show_checks` turns the marks off.
 Equipment, whose price depends on its stats, and a name that different items share, such as Leaf, get only the recorded price and `market ?`. What is shown beside a row needs `--overlay`.
 

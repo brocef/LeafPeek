@@ -2275,14 +2275,23 @@ is kept with the shop's visit. No price or market value uses it yet.
   - The numbers must fit the item; without a name, exactly one of the rows the mouse can be on.
   - A description covers its row, so the row may be read a little later: within 3 seconds of the description, or, when it was read at that place before and
     reads the same, within 3 seconds of the last description of the list. So a player can go up a list row by row. A row read only before the hover never counts.
-    "At that place" is the scroll bar's place. While the description hides the bar of a longer list, only rows read alike in both of the hover's own pictures count.
+    "At that place" is the page the scroll bar shows. A description hides the bar; the page is then the one before, while every row read is one that page had. Where
+    the page is not known, only rows read alike in both of the hover's own pictures count.
   - No row well above may be unread, since another window may lie over the list then.
-  - All is forgotten with another seller or title, another number of rows, a row that reads otherwise at its place, a list once in sight whole that no longer
-    is, or a shop out of sight.
-- **How long a check holds** (`checks.py`): for the visit, also when the shop is opened again within a minute, and into the next part of the own shop's visit. Rows
-  alike in item, price and bundle are counted (`1 of 2 checked`), not told apart. A single checked row that sells in its place keeps its check as sold; of
-  several alike rows nobody can say which sold, so their checks end. A list in sight whole without the row ends it too.
-- **Kept** in the table `checks` of the plugin's database, written with the visit, those that ended too. An older LeafPeek leaves the table alone.
+  - All is forgotten with another seller or title, another number of rows on a page, a row that reads otherwise at its place, or a shop out of sight.
+- **How long a check holds** (`checks.py`): for the visit, also when the shop is opened again within a minute, and into the next part of the own shop's visit. It
+  belongs to a **slot** of the shop, a page and a row on it, while that shows the same item, price and bundle; when the piece sells there, the check goes with it. Two
+  rows alike in all three are two pieces and each needs its own hover (the owner, 2026-12-22).
+  - **Pages.** The scroll bar of a player's shop moves by whole pages of six rows, unlike an NPC shop's, which moves by rows (the owner). In the pictures kept on
+    the owner's Windows PC it stands at 0 and 186, at 93 between them (three pages), or at 62 and 124 (four pages, one shop); the last page can have fewer than six rows.
+  - **A page turned while the bar is hidden** cannot be seen where two pages look alike. When the bar next shows another page, what was taken in since it was last read
+    is undone, and the checks made since are kept without a slot. Such a check counts for a row only where no other slot is known with one like it.
+  - **A piece taken out** moves the rows below it up, on later pages too. Each check goes along with its piece where one way of moving explains the rows, and ends where
+    several do. A later page says it with its own rows when it is seen again.
+  - **Known limits:** a piece taken out among alike ones, with an alike one moving up from a page not in sight, changes nothing that can be seen; the check then stays
+    with the slot. Two rows taken out at two places between two pictures are not followed: the slots that show something else lose their check.
+- **Kept** in the table `checks` of the plugin's database, written with the visit, those that ended too, with the slot as `page` (`top`, `bottom`, or the bar's
+  position between them; a list without a bar is `top`) and `row` (from 0), both empty when not known. An older LeafPeek leaves the table alone.
 - **Colours:** `canopy` on the look's `unknown`, on its `warning` for `could not read`, and a sold row's own colours on a sold row. The mark is the first label
   of its row and goes under an open description. `show_checks` turns marks and hints off; checks are made all the same.
 - **Known limit:** a window over the hovered row, with every row well above it still read, that showed a piece of the row's name just there: its stats are tied to

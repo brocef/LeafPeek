@@ -109,17 +109,19 @@ class Hover:
 
 
 class Places:
-    """What was read at each place of the list, and the hovers that wait for their row. The place of the list is the scroll bar's; of a
-    list once seen whole there is one, also while the bar is not read. All is forgotten when the list may be another one (rule 5)."""
+    """What was read on each page of the list, and the hovers that wait for their row. The scroll bar says which page is shown: a player's shop
+    turns whole pages of six rows (the owner, 2026-12-22; 12, 18 and 24 slots were seen). All is forgotten when the list may be another one
+    (rule 5)."""
 
     def __init__(self) -> None:
-        self._time = 0  # counts how often all was forgotten, so that no spot from before is taken for one of now
-        self._clear()
+        self.forget()
 
-    def _clear(self) -> None:
+    def forget(self) -> None:
         self._shop: tuple[str, str | None] | None = None
-        self._whole = False
-        self._count: int | None = None
+        self._counts: dict[str, int] = {}  # the number of rows of each page
+        self.page: str | None = None  # the page when the bar was last read, and whether that was in the last picture
+        self.bar_read = False
+        self._read = 0.0
         self._known: dict[Any, dict[int, Row]] = {}
         self._here: dict[int, Row] = {}  # what is known at the last picture's place
         self._hover: Hover | None = None  # the description in the last picture
@@ -128,46 +130,42 @@ class Places:
         self.why: str | None = None  # why the description in the last picture has made no check, once two pictures showed it
         self.where: Any = None  # the place of the list in the last picture, None when not known
 
-    def forget(self) -> None:
-        self._time += 1
-        self._clear()
-
     def spot(self, row: int) -> Spot | None:
-        """What names a row's place in the list as long as nothing is forgotten; None while the place of the list is not known."""
-        return None if self.where is None else (self._time, self.where, row)
+        """The row's slot in the shop; None while the page is not known."""
+        return None if self.where is None else (self.where, row)
 
-    def _place(self, first: bool | None, last: bool | None, position: int | None) -> Any:
-        if self._whole:
-            return "whole"
-        if first is None or last is None:
-            return None
-        return "top" if first else "bottom" if last else position
-
-    def _see(self, shop: tuple[str, str | None], bar: tuple[bool | None, bool | None, int | None], rows: Sequence[Row | None]) -> None:
-        """Takes in the rows read, and first forgets everything when they or the bar say that the list may be another one."""
+    def _see(self, now: float, shop: tuple[str, str | None], bar: tuple[bool | None, bool | None, int | None], rows: Sequence[Row | None]) -> None:
+        """Takes in the rows read, and first forgets everything when they say that the shop or its list may be another one."""
         first, last, position = bar
-        whole, part = first is True and last is True, first is False or last is False
         seller, title = shop
-        if self._shop is not None:
-            old = self._shop
-            other = old[0] != seller or (title and old[1] and old[1] != title)
-            changed = self._count != len(rows) or (self._whole and part) or (whole and not self._whole and bool(self._known))
-            if other or changed:
-                self.forget()
-        self._whole = self._whole or whole
-        where = self._place(first, last, position)
-        known = self._known.get(where, {}) if where is not None else {}
-        if any(row is not None and i in known and kind(known[i]) != kind(row) for i, row in enumerate(rows)):
+        if self._shop is not None and (self._shop[0] != seller or (title and self._shop[1] and self._shop[1] != title)):
             self.forget()
-            self._whole = whole
-            where = self._place(first, last, position)
-        self._shop, self._count, self.where = (seller, title or (self._shop and self._shop[1])), len(rows), where
+        read = {i: row for i, row in enumerate(rows) if row is not None}
+
+        def alike(page: str | None) -> bool:
+            known = self._known.get(page, {})
+            return self._counts.get(page, len(rows)) == len(rows) and all(kind(known[i]) == kind(row) for i, row in read.items() if i in known)
+
+        bar_read = None not in (first, last) and (first or last or position is not None)
+        if not bar_read:
+            # The description hides the bar. The list turns whole pages, so it is still the page before while every row read is that page's
+            where = self.where if read and read.keys() <= self._known.get(self.where, {}).keys() and alike(self.where) else None
+        else:
+            where = "top" if first else "bottom" if last else str(position)
+            if self.page not in (None, where):  # turned: a hover since the bar was last read can be of either page
+                self._waiting = [hover for hover in self._waiting if hover.last <= self._read]
+            if not alike(where):
+                self.forget()
+            self._read = now
+            self._counts[where] = len(rows)
+        self._shop, self.where = (seller, title or (self._shop and self._shop[1])), where
+        self.bar_read, self.page = bar_read, where if bar_read else self.page
 
     def look(self, now: float, shop: tuple[str, str | None], bar: tuple[bool | None, bool | None, int | None], rows: Sequence[Row | None],
              sight: Sight | None) -> list[Tie]:
         """Takes in one new picture of the shop, and gives the hovers that are now known to belong to a row."""
         self._waiting = [hover for hover in self._waiting if not self._over(hover, now)]  # before anything: a later description brings none back
-        self._see(shop, bar, rows)
+        self._see(now, shop, bar, rows)
         read = {i: row for i, row in enumerate(rows) if row is not None}
         unread = frozenset(range(len(rows))) - read.keys()
         # While the place of the list is not known, nothing read is kept, and a hover has only its own two pictures
@@ -207,7 +205,7 @@ class Places:
                 row, numbers = hover.rows[found], hover.sight.numbers
                 if hover.told != (found, row.sold):
                     hover.told = found, row.sold
-                    ties.append(Tie(None if hover.where is None else (self._time, hover.where, found), row, numbers, numbers.fit(row.name)))
+                    ties.append(Tie(None if hover.where is None else (hover.where, found), row, numbers, numbers.fit(row.name)))
         self._waiting = still
         return ties
 
@@ -237,10 +235,10 @@ class Places:
         may_be = needs_hover(numbers.name) if numbers.name else numbers.stats is not None
         return WAITING if hover.where is not None and may_be and any(hover.clear_above(i) for i in hover.looked()) else None
 
-    def concerned(self) -> list[Row]:
-        """The rows known here that the description in the last picture can belong to."""
+    def concerned(self) -> list[tuple[Row, Spot | None]]:
+        """The rows known here, with their slots, that the description in the last picture can belong to."""
         known = self._here
         if self._hover is None:
             return []
         looked = known.keys() if self._hover.sight.at_edge else self._hover.looked() & known.keys()
-        return [known[i] for i in sorted(looked) if self._hover.sight.numbers.may_be(known[i])]
+        return [(known[i], self.spot(i)) for i in sorted(looked) if self._hover.sight.numbers.may_be(known[i])]

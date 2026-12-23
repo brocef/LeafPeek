@@ -25,14 +25,15 @@ create table if not exists sales (visit integer not null references visits(id), 
     category text, each real not null, items integer not null, time real not null);
 create table if not exists checks (visit integer not null references visits(id), name text not null, item_id integer,
     price integer not null, per_bundle integer not null, stats text not null, slots integer not null, improved integer, gender text,
-    type text, read real not null, ended real, sold integer not null);
+    type text, read real not null, ended real, sold integer not null, page text, row integer);
 create index if not exists listings_by_name on listings(name);
 create index if not exists sales_by_name on sales(name);
 create index if not exists checks_by_name on checks(name);
 create index if not exists visits_by_shop on visits(seller, server, finished);
 """
 # Columns added after the first databases were made, with their type: added to an older database when it is opened
-ADDED = {"visits": {"own": "integer"}}  # 1 the player's own shop, 0 another's, null not known
+ADDED = {"visits": {"own": "integer"},  # 1 the player's own shop, 0 another's, null not known
+         "checks": {"page": "text", "row": "integer"}}  # the slot (`checks.Spot`); null not known
 LISTING = """select l.name, l.item_id, l.category, l.price, l.per_bundle, l.count, l.sold, l.rows, l.was, v.id, v.seller, v.title,
     v.server, v.channel, v.map, v.seen, v.own from listings l join visits v on v.id = l.visit"""
 
@@ -248,10 +249,10 @@ class Store:
                                   for r, n in visit.rows.items()])
             self._db.executemany("insert into sales values (?, ?, ?, ?, ?, ?, ?)",
                                  [(visit.number, s.name, s.id, s.category, s.each, s.items, visit.started) for s in sales])
-            self._db.executemany("""insert into checks (visit, name, item_id, price, per_bundle, stats, slots, improved, gender, type, read, ended, sold)
-                                 values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            self._db.executemany("""insert into checks (visit, name, item_id, price, per_bundle, stats, slots, improved, gender, type, read, ended, sold, page, row)
+                                 values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                                  [(visit.number, c.name, c.id, c.price, c.per_bundle, json.dumps(c.stats, ensure_ascii=False), c.slots, c.improved, c.gender,
-                                   c.type, c.read, c.ended, int(c.sold)) for c in visit.checks])
+                                   c.type, c.read, c.ended, int(c.sold), *(c.spot or (None, None))) for c in visit.checks])
         self.changes += 1
 
     def previous(self, visit: Visit) -> Counter | None:

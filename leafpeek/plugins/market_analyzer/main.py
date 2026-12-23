@@ -383,14 +383,15 @@ class Analyzer:
         if marks and (hint := self._hint()) is not None:
             yield Row(hint, colour=GREY)
         counts = [0, 0]
-        for row, place in judged:
+        for number, (row, place) in enumerate(judged):
             if row is None or not place:
                 continue
             market = self._market(row, seller, days)
             p = prices.percent(row.each, market.price) if deals and market is not None and not row.sold else None
             words = prices.value_words(row.each, market and market.price, row.per_bundle > 1) if values else ()
             last = self._own_words(row) if own_prices and not row.sold else ()
-            shown, drawn = self._beside_row(place, p, words, last, good, bad, area, state, boxes, mine, row.sold, self._mark(row) if marks else None)
+            mark = self._mark(row, self._places.spot(number)) if marks else None
+            shown, drawn = self._beside_row(place, p, words, last, good, bad, area, state, boxes, mine, row.sold, mark)
             yield from drawn
             if shown:
                 counts[0] += p < 0 and p <= good
@@ -412,14 +413,15 @@ class Analyzer:
         bar = tuple(value.get(name) for name in ("first_row_visible", "last_row_visible", "scroll_position"))
         ties = self._places.look(looked, (seller, value.get("title") or None), bar, rows, self._sight(state, area, len(rows), looked))
         now = self.clock()
-        visit.checks.see(rows, bar[0] is True and bar[1] is True, [self._places.spot(i) for i in range(len(rows))], now)
+        visit.checks.see(rows, bar[0] is True and bar[1] is True, [self._places.spot(i) for i in range(len(rows))], now,
+                         self._places.where if self._places.bar_read else None)
         for tie in ties:
             row, numbers = tie.row, tie.numbers
             if tie.fits:
                 visit.checks.add(checks.Check(row.name, row.id, row.price, row.per_bundle, numbers.stats, numbers.slots, numbers.improved,
-                                              numbers.gender, numbers.type, now, row.sold), tie.spot)
+                                              numbers.gender, numbers.type, now, row.sold, spot=tie.spot))
             else:
-                visit.checks.tried(row)
+                visit.checks.tried(row, tie.spot)
 
     @staticmethod
     def _sight(state: State, area: Area, rows: int, looked: float) -> hovers.Sight | None:
@@ -434,20 +436,17 @@ class Analyzer:
                             tuple((area.x / area.scale + x, area.y / area.scale + y + k * player_shop.PITCH, width, height) for k in range(rows)),
                             hovers.Numbers.of(hovered), bool(hovered.get("at_edge", True)))
 
-    def _mark(self, row: ShopRow) -> tuple[str, str] | None:
+    def _mark(self, row: ShopRow, spot: checks.Spot | None) -> tuple[str, str] | None:
         """What a row says of its check, and the backing; None when it is checked or needs none."""
         if self.visits.open is None or not checks.needs_hover(row.name):
             return None
-        found = self.visits.open.checks.state(row)
-        if found is None:
-            return NOT_READ, MARK_WARNING
-        checked, alike = found
-        return None if checked >= alike else (f"{checked} of {alike} checked" if checked else TO_CHECK, MARK_UNKNOWN)
+        found = self.visits.open.checks.state(row, spot)
+        return (NOT_READ, MARK_WARNING) if found is None else None if found else (TO_CHECK, MARK_UNKNOWN)
 
     def _hint(self) -> str | None:
         """Why the hover shown now has made no check, unless every row it can be of is checked already."""
         why, rows = self._places.why, self._places.concerned()
-        return HINTS[why] if why is not None and (not rows or any(self._mark(row) for row in rows)) else None
+        return HINTS[why] if why is not None and (not rows or any(self._mark(row, spot) for row, spot in rows)) else None
 
     def _verdict(self, state: State, area: Area, seller: str, rows: list[ShopRow | None], hover: tuple | None, days: int, good: int,
                  bad: int) -> Iterator[Row | Text]:
