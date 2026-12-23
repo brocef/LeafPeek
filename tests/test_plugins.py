@@ -1505,3 +1505,44 @@ def test_an_attribute_error_from_os_link_itself_is_passed_on(tmp_path, monkeypat
     with pytest.raises(AttributeError, match="a fault inside"):
         set_aside(path)
     assert [p.name for p in tmp_path.iterdir()] == ["a.json"]
+
+
+# Another kind of run in place of a program (leafpeek/host/driven.py), with the desktop as it was.
+
+OWNER = """
+import sys, time
+from pathlib import Path
+from leafpeek.engine.subscriptions import Subscriptions
+from leafpeek.host import plugins as host
+host.PATIENCE = 0.3
+plugins = host.Plugins([host.Manifest.read(Path(sys.argv[1]))], Path(sys.argv[2]), Subscriptions().subscribe)
+plugins.step(time.monotonic(), {"time": 1.0, "values": {}, "areas": {}, "scale": 1, "text_size": 1.0})
+print(plugins.all[0]._process._program.pid, flush=True)
+plugins.all[0].turn(False)
+"""
+
+
+def test_a_plugin_turned_off_just_before_the_program_ends_is_still_ended(tmp_path):
+    """As when a player turns a plugin off and stops LeafPeek at once: this plugin does not end when asked, and would run 60 seconds more.
+    Python waits at its end for the thread that ends the plugin, so that thread must not be a daemon."""
+    import subprocess
+    done = subprocess.run([sys.executable, "-c", OWNER, str(FOLDER / "stubborn"), str(tmp_path)], capture_output=True, text=True, encoding="utf-8",
+                          timeout=60, check=True)
+    assert not alive(int(done.stdout)), done.stderr
+    assert "the plugin stubborn was ended forcibly: it did not end within 0.3 seconds" in done.stderr
+
+
+def test_plugins_start_the_kind_of_run_they_are_given(tmp_path):
+    made = []
+
+    class Counted(host._Process):
+        def __init__(self, *args, **more):
+            made.append(self)
+            super().__init__(*args, **more)
+
+    plugins = host.Plugins([host.Manifest.read(FOLDER / "good")], tmp_path, Subscriptions().subscribe, run=Counted)
+    try:
+        until(plugins, lambda: row(plugins.all[0]))
+        assert made == [plugins.all[0]._process]
+    finally:
+        plugins.close()
