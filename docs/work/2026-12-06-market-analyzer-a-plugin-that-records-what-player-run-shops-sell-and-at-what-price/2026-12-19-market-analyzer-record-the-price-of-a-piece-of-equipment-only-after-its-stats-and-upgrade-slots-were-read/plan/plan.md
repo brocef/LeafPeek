@@ -55,7 +55,7 @@ since b511dda4. Names of players in tests are made up. Tests pass after each ste
 6. **The page** (section 7; criteria 11 and 12). `item` in `MA/prices.py` takes a group; `MA/page.py`. Tests first, in `tests/test_market_page.py`.
    - **What is set:** `Page.chosen`, the item's name to a `Group`; in "Shop open now" the slot's number, or the row's place in sight while that is not known. When a place gets its number, its entry moves to the number: a test does
      that. `_page_shop` passes on each row's number and place, and the row's id has it too, so that alike rows open apart. Without an entry the clean, average piece is set, or the piece seen last where there is none.
-     `set_to` counts in `_done`, as `choose` does, so the page is drawn anew. The button `Clean, average` takes the entry out; `search` empties `chosen`; `unfold` leaves it.
+     `set_to` counts in `_done`, as `choose` does, so the page is drawn anew. The button `Back to clean, average` takes the entry out; `search` empties `chosen`; `unfold` leaves it.
    - **"Prices by stats"** and **"Or change one number":** two tables of `Cell(button=Button(…, id=…), note=…)`, the note being the price a button leads to; the first is a `Lines`, so that it is cut as the others are.
      An id names the place it is open in (one item can be open in three) and the group it sets, so that no two are alike and a click on a page not yet drawn anew sets what its button said.
    - **The list:** `_figures` asks for the clean, average group where `checks.needs_hover(name)`, from `prices.pieces` over `look_back`. The search uses the same. The counts are its pieces and shops. "7 days" and

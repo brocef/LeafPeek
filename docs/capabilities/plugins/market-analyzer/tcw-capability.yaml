@@ -28,7 +28,7 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   figure is not called a good deal; the verdict is left out when the two points the
   mouse can be on (with and without a line naming the item''s maker) fall on rows of
   the name at different prices, or on an unread row. Outside "Shop open now" the page''s market values always look back
-  7 days and count every shop, so they can differ from the one beside
+  7 days, or 30 for equipment that can be scrolled, and count every shop, so they can differ from the one beside
   a row. A sold value is a low figure, since what sells was priced low, and an old one goes before a fresh listed one; few items have one, since 3 shops must have been
   seen with it sold. When a sold row was sold is not known, only that it was seen so. A visit that saw only an item''s sold row, with another for sale further down the list, leaves that shop
   out of the listed value, and a row that sells while another player''s shop is open counts as for sale until the next visit. Two equal stacks on different
@@ -84,7 +84,7 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   equipment or another item (such as Leaf). A price changed below the first six rows of my shop''s list is shown together with the old one
   until the shop is recorded again. A visit in which my character''s name was never read does not count, and the prices are not kept apart
   by server. At large text sizes the age beside a row is left out first, then the price itself; the web page always has both.
-  The market value of a name that different items share is never given beside a row, but for a piece of equipment whose stats were read. The web page gives none for equipment yet, not even for what takes no scrolls. A piece in a shop that is
+  The market value of a name that different items share is never given beside a row, but for a piece of equipment whose stats were read. On the web page a stat can be set only to a number that was seen of the item, not typed. A piece in a shop that is
   never opened again counts as listed for 30 days, though it may be gone. On Windows a bow never gets a value, since the "%" of its "Knockback Chance" does not read. At large text sizes the recorded price
   beside a row gives way, then the word "market", then a market value; the web page has all. Beside the rows of my own shop nothing is drawn while three or more of
   them are covered and no description is read, so that no label lies on the game''s window that asks for a price; with two or more short names at

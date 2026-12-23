@@ -2248,12 +2248,12 @@ prices only and always shown with its word. Before, there was one: what shops as
   shop that sold out has no listed price, and before came back with its older one. Both look back `lookback_days`.
 - **Why 3 shops:** in the records from a browser 22 of 197 items have a sold value so. Two shops would give 50, but cannot show which price is the odd one; four would give 12.
 - **The sold value is a low figure by its nature,** since what sells was priced low, and an old one goes before a fresh listed one. So the web page says how old its newest sale is.
-- **"Seen sold"** counts what LeafPeek saw, not pieces, which a sold row does not tell: for each shop and price the most sold rows of one visit, or the noticed sales where they are more. For equipment
-  that needs a hover the pieces of the table "Sold in the last 7 days" (`Store.sold`) take the place of the sold rows, so that the number agrees with the table under it.
+- **"Seen sold"** counts what LeafPeek saw, not pieces, which a sold row does not tell: for each shop and price the most sold rows of one visit, or the noticed sales where they are more. Equipment
+  that needs a hover has the number of its checked pieces and their shops instead ("Price groups of equipment", below).
 - **Two choices, each one function:** `prices.shown` is the value beside a row of another player's shop, and `prices.against` the one that the percent, its colour and the deals compare with. Both take the
   sold value, or the listed one where too few were seen sold. The player's own shop shows both. The verdict and `leafpeek price` ask neither: they take prices of rows for sale.
-- **Equipment that needs a hover has them for each price group,** on the game ("Price groups of equipment", below). On the page equipment has neither yet, nor has a name that needs a hover but is an Etc item too
-  (Hero's Gladius, `prices.by_stats`). The "~" price on its page went, a mix of clean and scrolled pieces. Any other name of different items has no value beside a row, and both on the page with a warning.
+- **Equipment that needs a hover has them for each price group,** on the game and on the page ("Price groups of equipment", below), and so has a name that needs a hover but is an Etc item too
+  (Hero's Gladius). The "~" price on its page went, a mix of clean and scrolled pieces. Any other name of different items has no value beside a row, and both on the page with a warning.
 - **Known limits:** a visit that saw only an item's sold row, with another for sale further down the list, leaves that shop out of the listed value until it is seen again. A row that sells while
   another player's shop is open still counts as for sale until the next visit.
 
@@ -2372,10 +2372,10 @@ is kept with the shop's visit and shown on the web page. It says in which price 
 - **In the player's own shop** a sale on the first page ends one part of the visit and begins the next. The finished part's check says for sale, as its listing does, also of a piece that sold in it on another page, and the
   next one's says sold. Only a piece that was cleared before the part ended stays sold there. A slot nobody hovered says for sale only when it was first seen sold once the next part had begun: of a sale before that, on another
   page, the next part may see nothing. So a sale past the first page has the time its part began, which can be hours before it.
-- **On the web page** (decided 2026-12-23) "Shop open now" has the stats and slots left under each piece's name, or `not checked`. An item in full, where it needs a hover, has a column "Stats" and a table "Sold in the last 7 days".
+- **On the web page** (decided 2026-12-23) "Shop open now" has the stats and enhancements left under each piece's name, or `not checked`. An item in full, where it needs a hover, has a column "Stats" and a table "Sold in the last 30 days", each with the pieces of one price group, and a table "Not checked" with all others.
   - Alike rows of one shop are one listing in the records. Each checked piece gets a line of its own, with its slot where the number is certain, and the others share one line that says how many they are.
     A piece that sold while its shop was open is in the records for sale and sold; the page has it as sold only.
-  - **A sold piece is one line, however many visits saw it** (`sold.py`, `Store.sold`; "Seen sold" of such equipment counts the same pieces). The rule is the fewest sales that explain all that was seen.
+  - **A sold piece is one line, however many visits saw it** (`sold.py`, `Store.sold`). The rule is the fewest sales that explain all that was seen.
     A check is one piece in all visits of its shop. A row that was sold when it was hovered is a piece seen before where an earlier visit has a sold one with the same stats and slots left.
   - **A shop set up anew is another one,** whose sold rows count from nothing: another title or map, or more than 7 days without a visit. One function says so for this and for the checks of earlier visits (`store.same_shop`).
   - **Pieces nobody hovered** are counted: each rise in how many sold rows of one price a shop shows is a sale. Fewer means that rows were cleared only when the visit read the whole list, or as far down as any
@@ -2386,7 +2386,7 @@ is kept with the shop's visit and shown on the web page. It says in which price 
     seen for sale choose first, since the fewest sales can be theirs. A piece that finds none is one more sale, which no later visit counts again.
   - **Where new rows go matters.** A rule that follows every sold row by its slot would lose a third fewer sales in made-up shops, but counts many twice when a seller's new row stands between the others and not last. So sold rows are
     counted, not followed, until play has shown where new rows go.
-  - **How many lines:** a table has at most 10 in the item opened last and 5 in the others. When the page holds more than 18,000 letters or 1,450 entries, it is cut to 5 in all, then 3, with nothing read again, since the host refuses a drawing of more than 20,000 or 1,500 whole.
+  - **How many lines:** a table has at most 10 in the item opened last and 5 in the others. When the page holds more than 18,000 letters or 1,450 entries, it is cut to 5 in all, then 3, then 3 in the last item alone, then to a line in place of each item, with nothing read again, since the host refuses a drawing of more than 20,000 or 1,500 whole.
   - **Known limits:** an open visit is written every 10 seconds, so an item in full says what "Shop open now" says up to 10 seconds later.
 - **Colours:** `canopy` on the look's `unknown`, on its `warning` for `could not read`, and a sold row's own colours on a sold row. The mark is the first label
   of its row and goes under an open description. The row under the mouse keeps its labels, since the box begins below the mouse (asked by the owner, 2026-12-22):
@@ -2416,7 +2416,18 @@ needs a hover counts only among pieces of the same **price group**: the item, th
 - **One check for each row,** found once for each drawing (`Checks.held`), gives name, prices and percent, so that they are never of two groups. A check whose sold piece is gone from its slot is nobody's.
 - **Cosmetic pieces,** which take no scrolls and have no record in the equipment table, need no hover and are priced by their name as any other item, with the own last price. A name that needs a hover goes by its group also where another
   item shares it (Hero's Gladius). Blue Moon, a top and an earring, has its group by what the check read.
-- **The web page** says of equipment what it said before: its part of this follows. The clean price of the verdict and of `leafpeek price` is not from a group either.
+- **On the web page** (`page.py`; decided and built 2026-12-23) the list and the search have one row for each name, with the prices of its clean, average piece alone. **An item's details open on that piece everywhere,** also from a row of
+  "Shop open now" that shows a piece with other stats (the owner: "Only upon clicking an item and tweaking the stats").
+  - **Another piece is set** in one of two tables: "Prices by stats" has a line for each group that was seen, and "Or change one number" the next lower and higher number that was seen of each stat. Below each
+    button stands the price it leads to. A number that was never seen cannot be set.
+  - **Everything there follows:** the figures, the chart, who lists such a piece and which were sold, each with all its stats. Without a checked price there are dashes and a sentence that says so, never a mixed price.
+  - **What is set** (`Page.chosen`) is kept by the item's name; in "Shop open now" by the seller, the item and the slot's number, or the place in sight while that number is not certain, and it goes along when the number is known. The
+    button back, a new search and a new start of LeafPeek undo it.
+  - **"Not checked"** holds the item's other rows, at most 5 of them, and says how many there are and that they count for no price. A row whose stats fit no piece of its name is there too, and says so.
+  - **"Shop open now"** has each row's own group's value and percent, as on the game, or its few prices, or why there is none. "Newest listings" names each row's group.
+  - **Read once:** an item's records are read once for the list and all its pieces (`prices.checked`), until the next write or for a minute, so a click reads none of them. With 1,100 recorded visits a click takes 9 ms and the page after a
+    write 46 ms (12 before this); in a made-up year of 36,500 visits 0.41 and 1.08 seconds (0.44 before), since `Store.sold` reads all visits of a shop for each piece of equipment in the list.
+- **The clean price** of the verdict and of `leafpeek price` is not from a group.
 - **Known limits:** few values at first, and fewest for shields. A piece in a shop that nobody opens again counts as listed for 30 days. While a shop is open its six items are read again after each write,
   every 10 seconds: 24 ms with 1,100 recorded visits, but half a second in a made-up year of 36,500, since `Store.sold` reads all visits of a shop.
 
@@ -3586,4 +3597,5 @@ was then lost, a row that did not read lost its check, and a guessed page became
 looked at since a removal was stored under its old numbers, and a sold piece's check without a slot could go to another one that sold later (section 12.5, "Checks of equipment").
 
 **Price groups of equipment (2026-12-23)**: four reviews of the text. One rule for what sold and what is for sale replaced a second one that the first draft had, and the values take 30 days, since the records showed no group in 3 shops within 7.
-The third found that a sold piece's check could go to another one put up at its price; the build saw that two alike pieces are enough for it (section 12.5, "Price groups of equipment").
+The third found that a sold piece's check could go to another one put up at its price; the build saw that two alike pieces are enough for it (section 12.5, "Price groups of equipment"). The page was built after the labels on the game. Its builder then read the page's pictures as a newcomer would,
+which changed two sentences and the name of the button back.

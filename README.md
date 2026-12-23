@@ -267,10 +267,13 @@ there are: `DEX 6, 7 left` and `2 shops list 320K-410K`. `clean, average` is a p
 Equipment that takes no scrolls is priced by its name, like other items. A name that different items share, such as Leaf, gets only the recorded price and `market ?`, and so does equipment you did not hover. What is shown beside a row needs `--overlay`.
 
 On its page on `leafpeek run`'s web page, "Shop open now" shows the same for each row of the shop open in the game, your own shop too, with how many shops a market value rests on, or why there is none.
-Under the name of equipment that can be scrolled stand the stats and slots left that your hover read, or `not checked`.
-The page has no market value for equipment yet.
+Under the name of equipment that can be scrolled stand the stats and enhancements left that your hover read, or `not checked`.
 Below that it lists every item it has recorded, with its icon, what it sold for and what it is listed for, the lowest price now and how the price went over
-the last 7 days. Click an item in any of these lists, or search for it, to see its price history, your own last price and who lists it now. Equipment that can be scrolled also has the stats of each piece there, and which pieces were seen sold in the last 7 days.
+the last 7 days. Click an item in any of these lists, or search for it, to see its price history, your own last price and who lists it now. 
+For equipment that can be scrolled the list has the prices of a `clean, average` piece, from the pieces you hovered in the last 30 days, and `none checked: hover one` where there are none. Click it to see the prices of pieces with other
+stats: `Show` picks a piece that was seen, and buttons such as `DEX 6` or `0 left` change one number. The figures, the history and the lists of what is for sale and what was sold then show only pieces with those stats.
+Rows that you did not hover stand apart, under "Not checked", and count for no price.
+
 Below the list are the newest listings.
 
 ### Your own

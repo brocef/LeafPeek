@@ -94,7 +94,7 @@ pieces,** as section 3 gives them, and their shops, over the same 30 days. Rows 
 | "7 days" | from its checked pieces of these 7 days | the same | `–` |
 
 **An item's details open on that piece everywhere,** also from a row of "Shop open now", which shows its own stats under its name (the owner: "Only upon clicking an item and tweaking the stats"). In the details the player
-sets another piece in one of two tables, and everything else there follows. A button `Clean, average` goes back to that piece:
+sets another piece in one of two tables, and everything else there follows. A button `Back to clean, average` goes back to that piece:
 1. **"Prices by stats", picking a piece that was seen:** a line for each group with its full name (`DEX 6, Accuracy 5, 7 enhancements left`), Sold, Listed, each a value or the few prices, when last seen, and a button `Show`. Neighbours
    stand beside each other: the enhancements left, most first, then each primary stat; the clean, average line is always first. At most 10 lines: that one, the one shown, then those seen last.
 2. **"Or change one number":** a line for each primary stat that the average piece or a checked one has, and for the enhancements left: the average piece's number, the one shown, and two buttons that name the
@@ -109,7 +109,7 @@ sets another piece in one of two tables, and everything else there follows. A bu
 | "Listed now"; "Sold in the last 30 days" | as today, with only the pieces of what is set and **all** their stats. The percent compares with what is set |
 | "Not checked" | all other lines of these two tables: "12 rows that count for no price, 300K to 4.00M", and the 5 cheapest. The sentence about mixed prices goes for good |
 
-- **What is set stays,** by the item's name; in "Shop open now" by the slot's number, or by the place on the screen while that is not known, and it goes along when the place gets its number. So alike rows are set apart, and it stays
+- **What is set stays,** by the item's name; in "Shop open now" by the seller and the slot's number, or by the place on the screen while that is not known, and it goes along when the place gets its number. So alike rows are set apart, and it stays
   through new shops and updates, when the row is folded and opened again, and when LeafPeek shortened the item. Only the button, a new search and a new start of LeafPeek undo it. Two open pages share what is set, as they share the search.
 - **"Shop open now":** "Market value" is from the row's own group, or its few prices as in the list, or `hover to check`; the percent as on the game. **"Newest listings":** each row's group, or `not checked`.
 - **The page stays within the host's limits as today:** its tables are cut until it has at most 18,000 letters and 1,450 entries, to 10 lines in the item opened last and 5 in the others, then 5 in all, then 3 in all.
@@ -148,7 +148,7 @@ Invented shops, area 512 × 400 at (100, 50), scale 1, text size 1. Prices are l
 11. The page: each cell of section 7's tables, for a name with a value, 2 prices, 1 and none; an item that needs no hover is as before. `Show`, `DEX 7` and `0 left` change figures, chart and listings, and the price
     below a button is the one it leads to. No check: "–", no mixed price. Weapon Def. 150, 151, 154: three lines in that order. 20 groups: 10 lines, the one shown among them. One piece in three visits beside two
     unchecked rows: `1 piece, 1 shop`, and 2 rows "Not checked". Two alike checked rows of "Shop open now" both open on the clean, average piece, and each keeps what is set in it.
-12. What is set stays after a new shop, folding and shortening, and when a place gets its slot's number; `Clean, average`, a search and a new start undo it. The fullest pages take the steps of section 7, and the host accepts them with
+12. What is set stays after a new shop, folding and shortening, and when a place gets its slot's number; `Back to clean, average`, a search and a new start undo it. The fullest pages take the steps of section 7, and the host accepts them with
     the fullest overlay and panel. None is sent stale.
 
 ## Risks
