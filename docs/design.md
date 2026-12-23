@@ -2236,7 +2236,7 @@ are sold (`prices.own_last`). Any of the player's characters counts, it has no a
 at once are both given, the lowest and the highest; a price changed below the list's first six rows looks the same until the shop is
 recorded again, since nothing stored says which is newer. The web page always shows it, or why there is none. On the game it stands beside other
 players' rows on a line below the percent (after it, where two lines do not fit), which never gives way to it, in the look's colour for the player's own, with its age; the setting
-`show_own_prices` turns it off. What may be equipment by the item table gets none, since a shop row does not show stats, and on the game
+`show_own_prices` turns it off. Equipment that needs a hover gets none, since a shop row does not show stats, and on the game
 neither does a name of different items. The prices are not kept apart by server, as no server is read yet. Work item
 2026-12-19-market-analyzer-remember-the-last-price-the-player-listed-an-item-for-and-show-it-on-the-web-page-and-on-the.
 
@@ -2252,8 +2252,8 @@ prices only and always shown with its word. Before, there was one: what shops as
   that needs a hover the pieces of the table "Sold in the last 7 days" (`Store.sold`) take the place of the sold rows, so that the number agrees with the table under it.
 - **Two choices, each one function:** `prices.shown` is the value beside a row of another player's shop, and `prices.against` the one that the percent, its colour and the deals compare with. Both take the
   sold value, or the listed one where too few were seen sold. The player's own shop shows both. The verdict and `leafpeek price` ask neither: they take prices of rows for sale.
-- **Equipment has neither value,** since a price depends on the piece's stats, nor has a name that needs a hover but is an Etc item too (Hero's Gladius,
-  `prices.by_stats`). The "~" price on its page went, a mix of clean and scrolled pieces. Any other name of different items has no value beside a row, and both on the page with a warning.
+- **Equipment that needs a hover has them for each price group,** on the game ("Price groups of equipment", below). On the page equipment has neither yet, nor has a name that needs a hover but is an Etc item too
+  (Hero's Gladius, `prices.by_stats`). The "~" price on its page went, a mix of clean and scrolled pieces. Any other name of different items has no value beside a row, and both on the page with a warning.
 - **Known limits:** a visit that saw only an item's sold row, with another for sale further down the list, leaves that shop out of the listed value until it is seen again. A row that sells while
   another player's shop is open still counts as for sale until the next visit.
 
@@ -2267,7 +2267,7 @@ row's 36 pixels, up to text size 1.32. Above that there is one line, on which ea
 - **The recorded price** is shown as soon as it is read. It can be one that is never stored: in the own shop until two pictures agree, and in
   another player's shop when a row comes into view while the seller's name is covered and the shop then closes.
 - **The market value has its word:** `1,050, market sold 1,190`, or `market listed 450` where too few were seen sold (2026-12-22). "market" goes where text is too large for it.
-- **Not known:** the row says `market ?`. Equipment always does, with its recorded price and no percent, since a row does not show its stats.
+- **Not known:** the row says `market ?`. Equipment that nobody hovered always does, with its recorded price and no percent, since a row does not show its stats.
 - **Prices** are in full below 100,000, like the price in the row, and in three figures from there (`prices.brief`), as UI parts write them.
 - **Widths** are counted from the letters (`main.wide`), since a plugin cannot measure: 0.73 of the text size a letter plus 1.1 for a percent, 0.62
   plus 1.0 for words. The older count was too narrow, so the own price covered the end of the percent. A test on the Mac holds the count to its font.
@@ -2309,7 +2309,7 @@ Work item `2026-12-22-market-analyzer-the-overlay-shows-a-sold-row-s-price-too-i
 
 **Checks of equipment** (asked by the owner and decided 2026-12-22). A shop's row does not show a piece's stats, and its price depends on them. So every row
 of equipment that can be scrolled, sold or not, in every shop, says `hover to check` until its description was read under the mouse. What was read, a *check*,
-is kept with the shop's visit and shown on the web page. No price or market value uses it yet.
+is kept with the shop's visit and shown on the web page. It says in which price group the piece is ("Price groups of equipment", below).
 
 - **Which row a hover belongs to** (`hovers.py`) is decided so that a wrong price is never taken, at the cost of some hovers that count for nothing:
   - When the page or a row changes and the description still says the same, it belongs to no row until it is gone (not only unread in a picture) or says something else: after a turned page the game shows the old
@@ -2350,6 +2350,8 @@ is kept with the shop's visit and shown on the web page. No price or market valu
     other numbers in one place. A sale, and a piece put up at the end, are none. A row gets a check only when every way with so few changes puts that piece there.
   - **A visit in between can only speak against a check:** its slot showed something else, the row can be one of two pieces, the check ended, or the list was seen to its end without the row. A slot
     not seen or not read says nothing. A visit with neither slots nor listings saw the shop empty, and every row asks; one in which nothing read looks the same in the database, which costs hovers only.
+  - **What sold does not come back** (decided 2026-12-23): a check that any later visit had as sold is never given to a row for sale. Before, a shop of two alike pieces, of which one sold, was cleared and had another put up at its
+    price, gave the sold one's check to the new one.
   - **What the open visit itself showed before** speaks against a check by the same code (`Checks.sights`), since a piece can go and one alike be put up while the shop is open. A check that only this speaks
     against is stored as ended: the visit's slots keep only what they showed last, so no later visit could tell.
   - **A last page at `7?`** is tried as each page it can be. Of two equally good places none is taken, and a number found so is never stored as certain. So in a shop of two pages, after a piece was taken out,
@@ -2388,12 +2390,37 @@ is kept with the shop's visit and shown on the web page. No price or market valu
   - **Known limits:** an open visit is written every 10 seconds, so an item in full says what "Shop open now" says up to 10 seconds later.
 - **Colours:** `canopy` on the look's `unknown`, on its `warning` for `could not read`, and a sold row's own colours on a sold row. The mark is the first label
   of its row and goes under an open description. The row under the mouse keeps its labels, since the box begins below the mouse (asked by the owner, 2026-12-22):
-  the line naming an item's maker, which would begin the box higher and is not read, is left out of the box where the row that has the item's name shows
+  the line naming an item's maker, which would begin the box higher and is not read, is left out of the box where the hand's point, or else the row that has the item's name, shows
   that it is not there. `show_checks` turns marks and hints off; checks are made all the same.
 - **Known limit:** a window over the hovered row, with every row well above it still read, that showed a piece of the row's name just there: its stats are tied to
   the row if the window goes within the 3 seconds.
 
 Work item `2026-12-22-market-analyzer-the-overlay-marks-shop-rows-whose-stats-need-a-hover`.
+
+**Price groups of equipment** (asked by the owner on 2026-12-22, decided 2026-12-23). Pieces of one name differ in price by up to 26 times for one point of a stat. So a price of equipment that
+needs a hover counts only among pieces of the same **price group**: the item, the total of each of its primary stats, and the enhancements left (`groups.py`).
+
+- **Primary stats** are on one list in the plugin, by the Type a description shows, as the owner gave it: STR, DEX, INT, LUK, Critical Rate and Critical Damage for all armor; also Speed and Jump for shoes, Accuracy for hats, and
+  Weapon Def. and Accuracy for shields; Magic Attack for wands and staves; Weapon Attack for every other weapon. All other stats change no price. Accuracy on gloves and Evasion on shoes are not on it, though each
+  made a piece about twice as dear, until the owner decides otherwise.
+- **Nothing of a group is stored.** The stats a hover read are, so a changed list regroups everything already read. A stat that a description does not show is 0, since the reader gives numbers only when it read every line.
+- **Every row is still recorded, and only checked ones count.** Not recorded, a price would be lost for good. What sold and what is for sale is decided for the whole item first, by the rule of the page's two
+  tables (`prices.pieces`), and the group only sorts that. So a shop's newest visit that had the item comes before the group: what it showed before, with other stats, is no price any more.
+- **30 days** (`prices.EQUIPMENT_DAYS`), or the player's `lookback_days` where that is more (its setting ends at 30 today): in 7 no group of the first records was seen in 3 shops. So each value says how old its newest price is, from one day on.
+- **Fewer than 3 shops make no value and no percent,** but this is the usual case. So the row shows what there is, with its number: `2 shops list 320K-410K`, `1 shop sold 241K`.
+- **The group's name** stands where the mark stood until the group has a value, so the player sees that the hover worked: the primary totals and what is left, `71 attack, 0 left`. Only the piece with every
+  standard primary stat and all enhancements left is `clean, average`. Where room is short only the totals that are not standard stay (`DEX 6, 7 left`), never less, or two groups would look alike.
+- **A second line** beside any other piece says what a clean, average one goes for: `clean, average: listed 15,000, 3d ago`. A row not checked does not get it, since beside unknown stats it would invite the wrong comparison. In
+  the player's own shop both values of the piece's own group come before it. The percent never stands alone above it, since it would seem to compare with that price.
+- **What gives way** where room is short: the age, the row's own price, the longer name, the name; last the group's prices and the percent. The second line is there only where two lines fit.
+- **One check for each row,** found once for each drawing (`Checks.held`), gives name, prices and percent, so that they are never of two groups. A check whose sold piece is gone from its slot is nobody's.
+- **Cosmetic pieces,** which take no scrolls and have no record in the equipment table, need no hover and are priced by their name as any other item, with the own last price. A name that needs a hover goes by its group also where another
+  item shares it (Hero's Gladius). Blue Moon, a top and an earring, has its group by what the check read.
+- **The web page** says of equipment what it said before: its part of this follows. The clean price of the verdict and of `leafpeek price` is not from a group either.
+- **Known limits:** few values at first, and fewest for shields. A piece in a shop that nobody opens again counts as listed for 30 days. While a shop is open its six items are read again after each write,
+  every 10 seconds: 24 ms with 1,100 recorded visits, but half a second in a made-up year of 36,500, since `Store.sold` reads all visits of a shop.
+
+Work item `2026-12-19-market-analyzer-record-the-price-of-a-piece-of-equipment-only-after-its-stats-and-upgrade-slots-were-read`.
 
 **The Development plugin** (decided 2026-12-10) is for LeafPeek's developers, not players. `leafpeek run` finds it only when started
 with `LEAFPEEK_DEVELOPMENT=1` (read once, at start; another value is warned about in the core's log) and only in a copy of the
@@ -3557,3 +3584,6 @@ pieces went (section 12.5, "Two market values").
 **Checks of equipment in later visits (2026-12-23)**: the first plan stored with each visit what it had worked out, and the next one built on that. Two reviews found that a removal seen on one page only
 was then lost, a row that did not read lost its check, and a guessed page became certain. Each visit now stores only what it saw. The build found two more ways to a wrong check, both closed: a page not
 looked at since a removal was stored under its old numbers, and a sold piece's check without a slot could go to another one that sold later (section 12.5, "Checks of equipment").
+
+**Price groups of equipment (2026-12-23)**: four reviews of the text. One rule for what sold and what is for sale replaced a second one that the first draft had, and the values take 30 days, since the records showed no group in 3 shops within 7.
+The third found that a sold piece's check could go to another one put up at its price; the build saw that two alike pieces are enough for it (section 12.5, "Price groups of equipment").

@@ -4,8 +4,7 @@
   LeafPeek keeps the piece's stats and remaining enhancements with its price. Sold pieces can be hovered too, and those in your own shop.
   - Two pieces alike in item and price each need their own hover. `could not read` asks you to try again, and the panel says so when LeafPeek is not certain
     which row the mouse is on.
-  - Prices are recorded with or without a hover, and none changes by it yet: `market ?` stays beside equipment after a check too. What you hover now is kept
-    for market values by stats, which come later.
+  - Prices are recorded with or without a hover, but only those of pieces that were hovered count for the market values of equipment.
   - When you visit the shop again later, what you hovered before does not ask again, also when it has sold since. This lasts as long as no more than 7 days lie between two visits.
     A piece asks again when its price changed, when the shop has another title or stands on another map, or when LeafPeek cannot tell it from another one of the same item and price, for example after
     one of them was taken out.
