@@ -233,12 +233,13 @@ read from that same picture, for an agent to look into.
   go back to the game and put the mouse in place.
 - **Filing one.** The panel's first row is **Report** (above the tasks, also when there are none). Report, then **Unrecognized
   element**, then what was not recognized: **Item**, **Map**, **Level**, **HP or MP**, **EXP**, **Mesos**, **Job**, **Name**,
-  **Gain message** or **Something else**; **Back** goes up one level. A countdown of 5 seconds follows, with **Cancel**, to put
+  **Gain message** or **Something else**; **Back** goes up one level. Or Report, then **Hover not counted**: a piece in a player's shop
+  that still says `hover to check` after its row was hovered. Keep the mouse on that row, as it was, until the report is saved. A countdown of 5 seconds follows, with **Cancel**, to put
   the mouse where it should be (over an item, so its description shows). Then the panel says `Saving the report…`, and then
   `saved report-<kind>-<time>: N values read, M not read`, or in red why it was refused or failed. With no answer within 60 seconds, the panel stops waiting and says so in red. While a report counts down
   or is being saved, the task's Capture and Start Recording wait; while a task capture counts down, Report does nothing.
 - **Where it is.** `reports/report-<about>-<YYYYMMDD>-<HHMMSS>/` in the data folder (`-2`, `-3` … for more in the same
-  second), `<about>` the kind's id (`item`, `map`, `level`, `hp-mp`, `exp`, `mesos`, `job`, `name`, `gain`, `other`). It is a
+  second), `<about>` the kind's id (`item`, `map`, `level`, `hp-mp`, `exp`, `mesos`, `job`, `name`, `gain`, `other`, or `hover`). It is a
   recording of one picture (notes `report <about>`), which every recording tool reads by its path, with `readings.json` beside
   it. The picture is the newest one LeafPeek read, at most 2 seconds old, without the overlay's drawings; with none that
   recent (the game minimised, say), the report is refused.
@@ -259,6 +260,9 @@ read from that same picture, for an agent to look into.
   folder and handle any report they missed. The session on the computer where the report was made handles it: look at the
   picture and `readings.json`, find why the kind's readers did not read it, note it in the work item that covers that reader
   (`tcw work comment`) or file a new one, cut any crop a test needs (names blurred), then delete the report's folder and say so.
+  A `hover` report says what the shop's and the description's readers gave, and not why the Market Analyzer made no check: give its picture to
+  the analyzer three times, a moment apart, and see `Places.why` (`leafpeek/plugins/market_analyzer/hovers.py`). Where the picture alone makes a check,
+  what came before it mattered, and a recording is needed.
   A report to keep for later is moved into `recordings/` and given a category there instead.
 
 How it works inside (design section 12.5): in development mode the engine keeps its newest picture with what was read from it

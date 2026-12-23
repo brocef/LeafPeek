@@ -524,12 +524,12 @@ def test_the_menu_steps_through_its_levels_with_back(tmp_path):
     """Criterion 2."""
     panel = panel_of(tmp_path, ("b.yaml", CAPTURE))
     press(panel.rows(0.0), "Report").action()
-    assert texts(panel.rows(0.0))[0] == "Report: Unrecognized element Back"
+    assert texts(panel.rows(0.0))[0] == "Report: Unrecognized element Hover not counted Back"
     press(panel.rows(0.0), "Unrecognized element").action()
     rows = panel.rows(0.0)
     assert texts(rows)[:4] == ["What was not recognized? Back", *KIND_ROWS] and all(len(r.parts) <= 4 for r in rows[1:4])
     press(rows, "Back").action()
-    assert texts(panel.rows(0.0))[0] == "Report: Unrecognized element Back"
+    assert texts(panel.rows(0.0))[0] == "Report: Unrecognized element Hover not counted Back"
     press(panel.rows(0.0), "Back").action()
     assert texts(panel.rows(0.0))[0] == "Report"
     assert texts(panel.rows(0.0))[1].startswith("Development: task 1 of 1")
@@ -584,6 +584,21 @@ def test_no_capture_or_recording_button_while_a_report_counts_down_or_saves(tmp_
     press(panel.rows(0.0), "Capture").action()
     press(panel.rows(1.0), "Report").action()
     assert texts(panel.rows(1.0))[0] == "Report" and buttons(panel.rows(1.0)) == ["Report", "Cancel"]
+
+
+def test_a_hover_that_was_not_counted_is_reported_in_two_clicks(tmp_path):
+    sent = []
+    panel = panel_of(tmp_path, ("b.yaml", CAPTURE))
+    panel.send = sent.append
+    press(panel.rows(100.0), "Report").action()
+    panel.tick(100.0)
+    old = press(panel.rows(100.0), "Hover not counted")
+    old.action()
+    assert texts(panel.rows(100.0))[0].startswith("Report (Hover not counted) in 5")
+    panel.tick(102.0)
+    old.action()  # a second click starts no new countdown
+    panel.tick(105.0)
+    assert sent == [{"type": "collect", "kind": "report", "about": "hover", "readers": ["player_shop", "descriptions"]}]
 
 
 @pytest.mark.parametrize(("status", "red"), [("saved", False), ("refused", True), ("failed", True)])

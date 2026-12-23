@@ -2348,7 +2348,7 @@ result is saved during the move and the count a `complete` line reports is never
 both an accidental short recording and one that shows the wrong thing. `leafpeek recording task-folders` lists the folders in
 `<data folder>/tasks/` with the space each would free, and marks those with no task file in the checkout it reads (matched
 without regard to case, as the Mac's and Windows' disks are); the panel counts them in one row.
-Its panel also has a **Report** menu (decided 2026-12-13; docs/recordings.md, "Reports"): Report, Unrecognized element, then
+Its panel also has a **Report** menu (decided 2026-12-13; docs/recordings.md, "Reports"): Report, Unrecognized element (or Hover not counted), then
 what was not recognized, and after a 5-second countdown the plugin sends `collect` with `kind` `report`, `about` (the kind's
 id) and `readers` (the readers it concerns), and no task. The collector saves the engine's newest picture, at most 2 seconds
 old, as a recording of one picture in `<data folder>/reports/`, with `readings.json`: everything read from that same picture,
