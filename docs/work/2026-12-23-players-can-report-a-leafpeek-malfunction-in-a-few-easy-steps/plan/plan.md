@@ -14,28 +14,32 @@ Paths are in `official-web-app/` unless another folder is named. After each step
 
 **Step 2: the table and what is asked of it**
 
-- **New `database/migrations/0004-feedback.sql`,** or the next free number at that time; `NUMBER` in `shared/database.ts`.
-- **New `shared/feedback-store.ts`,** apart from step 1's file since the page must not take in `pg`: `saveFeedback`, `feedbackOf(account)`, `deleteFeedbackOf(account)`, `listFeedback`, `setState`. `saveFeedback` looks at the account's count first, then in one transaction takes the lock,
-  counts again, and inserts with `on conflict (id) do nothing`; a row that is there already counts as saved when it is the same account's, whatever the limit says.
-- **New `test/database/feedback-store.test.ts`:** criteria 6, 7, 12, and 11's rights. The times are set in the rows, not waited for.
-- **Changed `test/database/supabase-postgres.test.ts`:** the app's user can do all of it there (criterion 11). `whatIsOpen` covers the new table by itself.
+- **New `database/migrations/0004-feedback.sql`,** or the next free number at that time; `NUMBER` in `shared/database.ts`. A `do` block looks in `pg_class` for `public.players` and `auth.users`, and makes `players` with or without the reference, or lets Postgres refuse it. `database/migrate.ts` turns that refusal (42501) into the sentence.
+- **`scripts/site/user.ts`:** `makePlayers`, the text for the SQL Editor; `makeUser` ends with it, for a new site. **`npm run site -- players`** prints it for a site that is there already. `prepare` prints all by itself. Run again, the text changes nothing.
+- **New `shared/feedback-store.ts`,** apart from step 1's file since the page must not take in `pg`: `saveFeedback`, `feedbackOf(account)`, `listFeedback`, `oneFeedback(id)`, `setState`. `saveFeedback` goes in the order of the spec's section 4, on one client: `set local lock_timeout = '1s'`, the lock,
+  `players` with `on conflict do nothing`, the insert. After a failure it calls `release(error)`. Postgres's 23503 means that the account is gone.
+- **New `test/database/feedback-store.test.ts`:** criteria 6, 7 and the lock's part of 10. The times are set in the rows, not waited for.
+- **Changed `test/database/supabase-postgres.test.ts`:** criteria 11 and 12, with a deletion as `supabase_auth_admin`. `whatIsOpen` covers the new tables by itself.
 
 **Step 3: the two addresses**
 
 - **`app/form.ts`:** `readForm(request, longest = 1000)`. The other forms keep their 1,000 bytes. `test/plain/form.test.ts` gets the larger limit, also without a stated length.
 - **New `app/feedback/route.ts` and `app/feedback/mine/route.ts`,** both through one function in `app/feedback/answer.ts`: origin, form, sign-in, account, in this order, as `app/sign-out/answer.ts` does.
 - 60,000 bytes hold the worst case: 2,000 letters of 12 bytes each in a form, and 8,000 bytes of details at three times their size. It is below the 100,000 of `app/only-ours.ts`, which stays.
-- **New `test/database/feedback.test.ts`** with the built app: criteria 5, 8, 9 (the list), 10 (the answers) and 14.
+- **New `test/database/feedback.test.ts`** with the built app: criteria 5, 8, 9 (the list), 10 (the answers) and 14. For 14, `test/keep-postgres.ts` gets a kind without its two settings for the log.
+- **`test/database/attack.test.ts`:** both routes in `ROUTES`, or "the list of routes here is whole" fails. This shows only in the full run, so the project `database` runs whole after this step.
+- **`app/only-ours.ts:26`, `docs/design.md:33-34`:** both say that the largest form has 1,000 bytes.
 
 **Step 4: the page and the profile**
 
 - **`app/(player)/pages.ts`:** `#/feedback`. **New `Feedback.tsx`** (the page), **`feedback-words.ts`** (its sentences, and the states' names) and **`send-feedback.ts`** (the two requests, with a limit of 30 seconds, without React).
-- **`sharing.ts`:** `forFeedback()` gives stage, trouble, view, look and lines of the last reader. It takes the view from the reader itself, since the pages get none before Start.
-- **`Shell.tsx`:** the link at the foot; it holds the words, the kind and the id, so that they outlive a change of the page. A new id is made after a send that worked.
-- **`Profile.tsx`:** the card "What you sent". **`app/site.css`:** the form's few rules, with the look's names alone.
+- **`sharing-words.ts`** and the copy of its sentence in `test/browser/share.test.ts:23`.
+- **`sharing.ts`:** `forFeedback()` gives stage, trouble, view, look and lines of the last reader. It takes the view from the reader itself, since the pages get none before Start. `Reader.current()` there names only the look's problem, and gets its numbers too.
+- **`Shell.tsx`:** the link at the foot; it holds the words, the kind and the id, so that they outlive a change of the page. The id is made anew as soon as kind, words or details differ from the last try.
+- **`Profile.tsx`:** the card "What you sent", which asks only when its button is pressed. **`app/site.css`:** the form's few rules, with the look's names alone.
 - **`test/plain/pages.test.ts`,** and new tests of `send-feedback.ts` and `forFeedback()`.
 - **New `test/browser/feedback.test.ts`:** criteria 1, 2, 3 (real reader) and 10. It is a file of its own, so that it runs beside `share.test.ts`. The helpers it shares with that file move to `test/browser/pages.ts`.
-- **`share.test.ts`** is changed only for the moved helpers. Its criterion that no body goes out stays, since it sends no feedback.
+- **`share.test.ts` and `without-server.test.ts`** open the profile and expect that nothing is asked. They stay so, since the list waits for its button. The project `browser` runs whole after this step.
 
 `Profile.tsx`, `Shell.tsx` and `sharing.ts` are changed on `keep-in-browser` too. This step begins when that branch is in `main`, or on top of it.
 
@@ -43,6 +47,7 @@ Paths are in `official-web-app/` unless another folder is named. After each step
 
 - **`scripts/site.ts`** and new **`scripts/site/feedback.ts`:** the four forms of the spec's section 5. The address of the database comes from `readFile()` in `scripts/site/tools.ts`, and the connection from `optionsFor`.
 - It takes the database's address and the place to write to as arguments, as `deploy` takes its helpers, so a test can use a database of its own.
+- It asks `checkNumber` first. The pattern of the address moves out of `deploy.ts:15`, so both use it.
 - **New `test/database/feedback-command.test.ts`:** criterion 13.
 - **By hand, by the operator only:** the first run against the real database.
 
@@ -52,9 +57,10 @@ Paths are in `official-web-app/` unless another folder is named. After each step
 
 | Document | Change |
 |---|---|
-| `docs/design.md` of the app | New section "Feedback": the list of fields and why nothing is searched for names, no foreign key, the limits, the id made by the page. "The pages": the second page of our own |
-| `docs/official-site.md` | The command, what its output is, that it is a stranger's text, and that none of it is committed |
-| `README.md` of the app | What the page sends; the `psql` line for whoever hosts a copy |
+| `docs/design.md` of the app | New section "Feedback": the list of fields and why nothing is searched for names, the limits, the id made by the page, no checks on a player's text. "The database": `players`, to which each table of players points, in place of the line that ours may point to `auth.users.id` (282). "The pages": the second page of our own. Lines 24 and 33-34 |
+| `docs/official-site.md` | Before the version with this: `npm run site -- players`. The command for feedback, that its output is a stranger's text, and that none of it is committed |
+| The privacy notice (`app/privacy/Notice.tsx`) [User-Visible] | What feedback holds, who reads it, how long it stays |
+| `README.md` of the app | Line 15, what the site gets; what the page sends; the `psql` line for whoever hosts a copy |
 | `docs/release-notes/upcoming/<this item's folder>.md` [User-Visible] | For players of the site |
 | `docs/capabilities/`, `docs/taxonomy/` | As `capabilities.yaml` declares |
 | `docs/design.md`, 14.5 [Design-Decision] | One line: what leaves a player's computer with feedback, and that names cannot |
@@ -64,11 +70,12 @@ Paths are in `official-web-app/` unless another folder is named. After each step
 ## Dependencies
 
 - **`keep-in-browser`** (`2026-12-22-plugins-data-saved-in-the-browser-one`): step 4 changes the same files. A blocker of this item. Steps 1 to 3 and 5 need nothing of it.
-- **Deleting an account** needs `deleteFeedbackOf` once both are there. Whichever is merged second adds the call, and its test.
+- **The privacy notice** (`2026-12-20-server-part-10-for-operators-docs`), its first part: a blocker, since this is the first thing that the site keeps of a player's own words.
+- **Deleting an account** (`2026-12-20-server-part-8-kept-between-visits`) needs nothing of this item. Its spec leaves open whether our user may point to `auth.users`; the spec's section 3 answers it.
 - **The limits' item** may change the numbers.
 
 ## Verification: what tests cannot check
 
 - **Whether the details are enough to find a real fault:** the owner sends one of their own while playing, and we try to find the cause with it alone.
-- **The real database:** the operator's first `npm run site -- feedback` after the version is live.
+- **The real database:** the operator runs the text of `npm run site -- players` in the SQL Editor before the version goes up, and `npm run site -- feedback` once it is live.
 - **Whether players understand the page:** the QA plan.
