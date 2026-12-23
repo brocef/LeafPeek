@@ -313,7 +313,7 @@ export const currentPlayer = async (cookie: string | null) => (await readSession
 /** Renews the session if a day has passed since the last time; the cookies then hold it for 7 more days. */
 export const renewSession = (cookie: string | null) => readSession(cookie, true);
 
-const stillSignedIn: Step = { to: "/profile?problem=still_signed_in", cookies: [] };
+const stillSignedIn: Step = { to: "/?problem=still_signed_in#/profile", cookies: [] };
 
 /** Ends the session of these cookies, or all that its account has at this moment. */
 export async function signOut(cookie: string | null, everywhere: boolean): Promise<Step> {

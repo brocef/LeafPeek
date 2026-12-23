@@ -26,7 +26,7 @@ beforeAll(async () => {
   server = await Server.start(database.address);
   session = await startSession(database.address);
   front = new Front({ next: Number(new URL(server.address).port), session: session.port }, server.discord);
-  browser = await startChromium(NAMES, await front.open());
+  browser = await startChromium(NAMES, await front.open(), front.key);
 });
 afterAll(async () => {
   await browser?.close();
@@ -38,7 +38,7 @@ afterAll(async () => {
 beforeEach(async () => {
   server.discord.player = newPlayer();
   front.neighbour = { html: "", cookies: [] };
-  context = await browser.newContext({ ignoreHTTPSErrors: true });
+  context = await browser.newContext();
   context.setDefaultTimeout(10_000);
 });
 afterEach(() => context.close());
@@ -98,12 +98,12 @@ it("after a sign-out the browser's Back button does not bring the name back", as
   await leave(page, "Sign out");
   await page.waitForURL(SIGN_IN);
   await page.goBack();
-  await page.waitForURL(SIGN_IN);
+  await page.waitForURL(`${SIGN_IN}#/profile`); // a browser keeps what stands behind # when it is sent on
   expect(await page.getByText("Signed in as").count()).toBe(0);
 });
 
 it("signing out everywhere takes along the page of another browser", async () => {
-  const other = await browser.newContext({ ignoreHTTPSErrors: true });
+  const other = await browser.newContext();
   try {
     const [here, there] = [await context.newPage(), await other.newPage()];
     await signIn(here);
@@ -139,7 +139,7 @@ it("opening the page renews a session that is due", async () => {
 });
 
 it("a page connects again when the session program is back, and leaves when its session ended in between", async () => {
-  const [stays, leaves] = [await context.newPage(), await (await browser.newContext({ ignoreHTTPSErrors: true })).newPage()];
+  const [stays, leaves] = [await context.newPage(), await (await browser.newContext()).newPage()];
   try {
     await signIn(stays);
     await ourCookies();
@@ -197,8 +197,11 @@ it("a neighbouring host can neither sign a player in to its own account nor use 
   await isSignedIn(page);
 });
 
-/** The library's pages and ours: each address, and its heading. */
-const PAGES = [["/", "Overview"], ["/settings", "Settings"], ["/settings/core", "Settings"], ["/plugins/no%20such%20plugin", "Plugins"], ["/profile", "Profile"]] as const;
+/** The library's pages and ours: what stands behind the address's /, and the heading. */
+const PAGES = [["#/", "Overview"], ["#/settings", "Settings"], ["#/settings/core", "Settings"], ["#/plugin/no%20such%20plugin", "Plugins"], ["#/profile", "Profile"]] as const;
+
+/** Goes to a page as a link to it does, also where there is no link while no game is shared. */
+const goTo = (page: Page, hash: string) => page.evaluate((to) => { location.hash = to; }, hash);
 
 it("a player goes from page to page by click, reload and Back, and stays connected on the way", async () => {
   const page = await context.newPage();
@@ -206,40 +209,108 @@ it("a player goes from page to page by click, reload and Back, and stays connect
   page.on("console", (message) => { if (["error", "warning"].includes(message.type())) wrong.push(message.text()); }).on("pageerror", (error) => wrong.push(String(error)));
   await signIn(page);
   await page.evaluate(() => { document.documentElement.dataset.same = "yes"; }); // gone when the browser loads a page anew
-  const isAt = async (path: string, name: string) => {
-    await heading(page, name);
-    expect(new URL(page.url()).pathname).toBe(path);
-    await isSignedIn(page);
+  const isAt = async (hash: string, name: string, tab = page) => {
+    await expect.poll(() => tab.url()).toBe(HOME + hash);
+    await heading(tab, name);
+    await isSignedIn(tab);
   };
   await page.getByRole("navigation").getByText("No game is shared", { exact: true }).waitFor();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
-  await isAt("/settings", "Settings");
+  await isAt("#/settings", "Settings");
   expect(await page.locator('[aria-current="page"]').allTextContents()).toEqual(["Settings"]);
   await nameOf(page).click();
-  await isAt("/profile", "Profile");
+  await isAt("#/profile", "Profile");
   expect(await page.locator('[aria-current="page"]').allTextContents()).toEqual([server.discord.player.global_name]);
   await says(page, "Discord");
   await page.goBack();
-  await isAt("/settings", "Settings");
+  await isAt("#/settings", "Settings");
   await page.goBack();
-  await isAt("/", "Overview");
+  await isAt("", "Overview");
   await page.goForward();
-  await isAt("/settings", "Settings");
+  await isAt("#/settings", "Settings");
   expect(await page.evaluate(() => document.documentElement.dataset.same)).toBe("yes");
-  for (const [path, name] of PAGES) {
-    await page.goto(`https://play.example${path}`);
-    await isAt(path, name);
-    await page.reload();
-    await isAt(path, name);
+  for (const [hash, name] of PAGES) {
+    const tab = await context.newPage(); // a new tab with the same address
+    await tab.goto(HOME + hash);
+    await isAt(hash, name, tab);
+    await tab.reload();
+    await isAt(hash, name, tab);
+    await tab.close();
   }
   expect(wrong).toEqual([]);
 });
 
-it.each(PAGES)("%s goes to the sign-in page when its session ends", async (path) => {
+it("the server's answer holds the side bar and no page, so that the page behind # is the first that is seen", async () => {
+  const visitor = server.visitor();
+  await visitor.signIn(server.discord);
+  const { html, text } = await visitor.go("/");
+  expect(text).toContain("Signed in as");
+  expect(html.includes("<h1")).toBe(false);
+});
+
+it.each(["MARKER", "database", "still_signed_in&problem=MARKER"])("an address that asks for %s gets no sentence", async (problem) => {
   const page = await context.newPage();
   await signIn(page);
   await ourCookies();
-  await connected(page, SOCKET, () => page.goto(`https://play.example${path}`));
+  await page.goto(`${HOME}?problem=${problem}#/profile`);
+  await expect.poll(() => page.url()).toBe(`${HOME}#/profile`);
+  await heading(page, "Profile");
+  expect(await page.getByRole("main").getByRole("alert").count()).toBe(0);
+});
+
+it.each(["Sign out", "Sign out everywhere"] as const)("%s that fails says so once: not after a reload, and not after another page", async (name) => {
+  const page = await context.newPage();
+  await signIn(page);
+  await ourCookies();
+  const sentence = page.getByText("You are still signed in, because the server cannot reach its database. Try again in a minute.", { exact: true });
+  await database.ask(`create function refuse() returns trigger language plpgsql as $$ begin raise 'no'; end $$;
+    create trigger refuse before delete on sign_in_sessions for each row execute function refuse()`);
+  const fail = async () => {
+    await leave(page, name);
+    await sentence.waitFor();
+    await expect.poll(() => page.url()).toBe(`${HOME}#/profile`);
+  };
+  try {
+    await fail();
+    await page.reload();
+    await heading(page, "Profile");
+    expect(await sentence.count()).toBe(0);
+    await fail();
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await heading(page, "Settings");
+    await page.goBack();
+    await heading(page, "Profile");
+    expect(await sentence.count()).toBe(0);
+  } finally {
+    await database.ask("drop function refuse() cascade");
+  }
+});
+
+it("a page that is loaded while the database is away says so, and Try again leads to the page that was asked for", async () => {
+  const page = await context.newPage();
+  await signIn(page);
+  await ourCookies();
+  await goTo(page, "#/settings");
+  const again = page.getByRole("link", { name: "Try again" });
+  await database.ask("alter table sign_in_sessions rename to away");
+  try {
+    await page.reload();
+    await again.waitFor();
+    await Promise.all([page.waitForEvent("load"), again.click()]);
+    await again.waitFor();
+  } finally {
+    await database.ask("alter table away rename to sign_in_sessions");
+  }
+  await again.click();
+  await heading(page, "Settings");
+  expect(page.url()).toBe(`${HOME}#/settings`);
+});
+
+it.each(PAGES)("%s goes to the sign-in page when its session ends", async (hash) => {
+  const page = await context.newPage();
+  await signIn(page);
+  await ourCookies();
+  await goTo(page, hash);
   await database.ask("delete from sign_in_sessions where account_id = (select id from accounts where name = $1)", [server.discord.player.global_name]);
   await page.waitForURL(SIGN_IN, { timeout: 5000 });
 });
@@ -267,6 +338,7 @@ it("every page can be used with the keyboard alone", async () => {
   await tabTo(server.discord.player.global_name);
   await page.keyboard.press("Enter");
   await heading(page, "Profile");
+  await says(page, "This ends every sign-in of this account that is open now.");
   await tabTo("Sign out");
   await page.keyboard.press("Enter");
   await page.waitForURL(SIGN_IN);
@@ -285,8 +357,9 @@ it("no page scrolls sideways in a narrow window, also with the longest name", as
   }
   await signIn(page);
   await ourCookies();
-  for (const [path] of PAGES) {
-    await page.goto(`https://play.example${path}`);
+  for (const [hash, name] of PAGES) {
+    await goTo(page, hash);
+    await heading(page, name);
     await fits(700);
   }
   await page.goto("https://play.example/nowhere");

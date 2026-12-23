@@ -1,21 +1,23 @@
-import { signedIn } from "../../player.ts";
-import { Away, Problem } from "../../Problem.tsx";
+import { Problem } from "../Problem.tsx";
 
-const WAYS = { discord: "Discord", name: "A name, for local use" };
+/** What the profile shows of an account. */
+export type Account = {
+  name: string;
+  /** How the player signs in to it, in words. They come from the server, so that no file of a site's script mentions signing in with a name alone. */
+  signedInWith: string;
+};
 
-export default async function Profile({ searchParams }: { searchParams: Promise<{ problem?: string | string[] }> }) {
-  const player = await signedIn();
-  const problem = (await searchParams).problem === "still_signed_in" ? "still_signed_in" : undefined;
-  if (player === "away") return <Away problem={problem} />;
+/** @param failed whether a sign-out has just failed */
+export function Profile({ name, signedInWith, failed }: Account & { failed: boolean }) {
   return (
     <>
       <header className="lp-page-head"><h1>Profile</h1></header>
-      {problem && <Problem problem={problem} />}
+      {failed && <Problem problem="still_signed_in" />}
       <section className="lp-card site-profile" aria-label="Account">
         <h2 className="lp-card-title">Account</h2>
         <dl className="lp-pairs">
-          <div className="lp-pair"><dt>Name</dt><dd>{player.name}</dd></div>
-          <div className="lp-pair"><dt>Signed in with</dt><dd>{WAYS[player.by]}</dd></div>
+          <div className="lp-pair"><dt>Name</dt><dd>{name}</dd></div>
+          <div className="lp-pair"><dt>Signed in with</dt><dd>{signedInWith}</dd></div>
         </dl>
       </section>
       <section className="lp-card site-profile" aria-label="Signing out">

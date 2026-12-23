@@ -72,7 +72,7 @@ describe("a table is out of reach", () => {
       for (const path of ["/sign-out", "/sign-out/everywhere"]) {
         const answer = await post(visitor, path);
         expect(answer.cookies).toEqual([]);
-        expect((await visitor.go(answer.to!)).text).toContain(STILL);
+        expect(answer.to).toBe("/?problem=still_signed_in#/profile"); // the page then says it (test/browser/pages.test.ts)
       }
     } finally {
       await database.ask("drop function refuse() cascade");
@@ -82,7 +82,7 @@ describe("a table is out of reach", () => {
 
   it.each(["sign_in_sessions", "accounts"])("%s: the pages, the button and the renewal say so", async (table) => {
     await without(table, async () => {
-      for (const path of ["/", "/settings", "/plugins/any", "/profile"]) await expectSentence(path, AWAY);
+      await expectSentence("/", AWAY);
       await expectSentence("/sign-in", AWAY);
       expect((await post(visitor, "/sign-in/start")).to).toBe("/sign-in?problem=database");
       expect(await post(visitor, "/session/renew")).toMatchObject({ status: 503, cookies: [] });
@@ -126,10 +126,10 @@ async function expectAway(): Promise<void> {
   const began = performance.now();
   const [start, signOut, everywhere, renew, health] = await Promise.all([
     post(other, "/sign-in/start"), post(visitor, "/sign-out"), post(visitor, "/sign-out/everywhere"), post(visitor, "/session/renew"), visitor.go("/health"),
-    expectSentence("/", AWAY), expectSentence("/profile", AWAY), expectSentence("/sign-in", AWAY), expectSentence("/profile?problem=still_signed_in", STILL),
+    expectSentence("/", AWAY), expectSentence("/sign-in", AWAY), expectSentence("/?problem=still_signed_in", STILL),
   ]);
   expect(performance.now() - began).toBeLessThan(10_000);
-  expect([start.to, signOut.to, everywhere.to]).toEqual(["/sign-in?problem=database", "/profile?problem=still_signed_in", "/profile?problem=still_signed_in"]);
+  expect([start.to, signOut.to, everywhere.to]).toEqual(["/sign-in?problem=database", "/?problem=still_signed_in#/profile", "/?problem=still_signed_in#/profile"]);
   expect([renew.status, health.status]).toEqual([503, 503]);
   expect(visitor.cookies.has(SESSION)).toBe(true);
 }

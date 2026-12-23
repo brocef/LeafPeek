@@ -89,13 +89,6 @@ describe("signing out", () => {
       expect(await post(server.visitor(), path)).toMatchObject({ status: 303, to: "/sign-in" });
     }
   });
-
-  it("has its two buttons on the profile, with what the second does", async () => {
-    const page = await visitor.go("/profile");
-    expect(page.html).toMatch(/<form[^>]*action="\/sign-out"[^>]*>/);
-    expect(page.html).toMatch(/<form[^>]*action="\/sign-out\/everywhere"[^>]*>/);
-    expect(page.text).toContain("This ends every sign-in of this account that is open now.");
-  });
 });
 
 describe.each(["/sign-out", "/sign-out/everywhere", "/session/renew"])("%s", (path) => {

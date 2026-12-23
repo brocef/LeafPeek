@@ -85,7 +85,7 @@ it.each(["/ws", "/", "/nowhere", "/_next/hmr"])("Next.js opens no WebSocket at %
   expect(error).toMatchObject({ code: "ECONNRESET" });
 });
 
-const ROUTES = ["/", "/api/auth/callback/discord", "/health", "/plugins/[name]", "/profile", "/session/renew", "/settings", "/settings/[owner]", "/sign-in", "/sign-in/start", "/sign-out", "/sign-out/everywhere"];
+const ROUTES = ["/", "/api/auth/callback/discord", "/health", "/session/renew", "/sign-in", "/sign-in/start", "/sign-out", "/sign-out/everywhere"];
 
 it("the list of routes here is whole", () => {
   const files = readdirSync(new URL("../../app/", import.meta.url), { recursive: true, encoding: "utf8" });

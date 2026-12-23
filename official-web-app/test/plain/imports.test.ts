@@ -43,6 +43,20 @@ it("keeps Next.js out of the session program", () => {
   expect(importers("next").filter((path) => path.startsWith("session/"))).toEqual([]);
 });
 
+/** What would make a change of page ask the server, or load a part of the script later, when the server may be away or have another version. */
+const ASKS = ["next/link", "next/navigation", "next/dynamic"];
+const loadsLater = (text: string) => /\bimport\s*\(/.test(text) || ASKS.some((name) => imports(text, name));
+
+it("a signed-in player's page asks the server for nothing when another is shown, and loads no part of its script later", () => {
+  const files = sources().filter((path) => path.startsWith("app/(player)/"));
+  expect(files).toContain("app/(player)/Shell.tsx");
+  expect(files.filter((path) => loadsLater(readFileSync(join(APP, path), "utf8")))).toEqual([]);
+  for (const line of ['import Link from "next/link"', 'import { useRouter } from "next/navigation"', 'import later from "next/dynamic"', 'await import("./Profile.tsx")', "lazy(() => import ('./x'))"]) {
+    expect(loadsLater(line), line).toBe(true);
+  }
+  expect(loadsLater('import { a } from "./important.ts"')).toBe(false);
+});
+
 /** The parts of a text that name a file by its way from this one: "../x" and "./x", in an import or in `new URL`. */
 const ways = (text: string) => [...text.matchAll(/["'`](\.\.?\/[^"'`]*)["'`]/g)].map(([, way]) => way!);
 
