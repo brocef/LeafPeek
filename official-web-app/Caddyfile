@@ -4,7 +4,7 @@
 	servers {
 		protocols h1 h2
 	}
-	# How long a stop waits for requests under way: a sign-in can wait 15 seconds for Discord, and compose.app.yaml gives 10.
+	# How long a stop waits for requests under way: the end of a sign-in can wait 10 seconds for Discord, and compose.app.yaml gives 10.
 	grace_period 5s
 	skip_install_trust
 	# There is no log of requests. When a request fails, Caddy would still write it down, with the player's address and what Discord
@@ -69,6 +69,24 @@
 		}
 		@sent vars_regexp {http.request.orig_uri} (?i)^/reader/
 		handle @sent {
+			import gone
+		}
+
+		# The one address of the sign-in program that is open to the outside: Discord sends a player back to it.
+		@callback {
+			method GET
+			vars_regexp {http.request.orig_uri} ^/auth/v1/callback(\?|$)
+		}
+		handle @callback {
+			uri strip_prefix /auth/v1
+			reverse_proxy auth:9999
+		}
+		@auth path /auth/*
+		handle @auth {
+			import gone
+		}
+		@sentAuth vars_regexp {http.request.orig_uri} (?i)^/auth/
+		handle @sentAuth {
 			import gone
 		}
 	}

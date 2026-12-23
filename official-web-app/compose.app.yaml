@@ -1,4 +1,4 @@
-# The whole app on one computer: the proxy, the app and its database. compose.yaml takes this file in, together with the settings.
+# The whole app on one computer: the proxy, the app, Supabase's sign-in program and the database of both. compose.yaml takes this file in, together with the settings.
 # Given to Docker by itself, it stops at the first setting.
 services:
   proxy:
@@ -29,7 +29,7 @@ services:
       driver: json-file
       options: { max-size: 10m, max-file: "5" }
 
-  # Looks at the settings and ends. The database, and with it the server, starts only when they are good.
+  # Looks at the settings and ends. The database, and with it all that needs it, starts only when they are good.
   settings:
     build: &server
       context: ..
@@ -37,12 +37,16 @@ services:
       target: server
     command: ["node", "container/settings.ts"]
     network_mode: none
-    environment: &settings
-      # Signing in with a name alone is only for `npm run dev`. No container is given its setting; what stands behind the domain only
-      # stops Compose when a settings file or the environment holds it, so that it is not ignored without a word.
-      LEAFPEEK_ADDRESS: https://${LEAFPEEK_DOMAIN:?it is missing in official-web-app/.env.production}${LEAFPEEK_NAME_SIGN_IN:+${NEVER_IN_DOCKER:?LEAFPEEK_NAME_SIGN_IN works only with npm run dev, never in Docker. Remove it from official-web-app/.env.production.local}}
+    environment:
+      # What the server gets too.
+      <<: &app
+        # Signing in with a name alone is only for `npm run dev`. No container is given its setting; what stands behind the domain only
+        # stops Compose when a settings file or the environment holds it, so that it is not ignored without a word.
+        LEAFPEEK_ADDRESS: https://${LEAFPEEK_DOMAIN:?it is missing in official-web-app/.env.production}${LEAFPEEK_NAME_SIGN_IN:+${NEVER_IN_DOCKER:?LEAFPEEK_NAME_SIGN_IN works only with npm run dev, never in Docker. Remove it from official-web-app/.env.production.local}}
+        LEAFPEEK_DATABASE: postgres://postgres:${LEAFPEEK_DATABASE_PASSWORD:?it is empty in official-web-app/.env.production.local}@database/leafpeek
+        SUPABASE_URL: http://auth:9999
+        SUPABASE_SECRET_KEY: not-used-in-docker # only signing in with a name alone needs it here
       LEAFPEEK_SECRET: ${LEAFPEEK_SECRET:?it is empty in official-web-app/.env.production.local}
-      LEAFPEEK_DATABASE: postgres://leafpeek:${LEAFPEEK_DATABASE_PASSWORD:?it is empty in official-web-app/.env.production.local}@database/leafpeek
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:?it is empty in official-web-app/.env.production.local}
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:?it is empty in official-web-app/.env.production.local}
     logging: *logging
@@ -51,13 +55,15 @@ services:
     build: *server
     init: true
     restart: unless-stopped
-    environment: *settings
+    environment: *app
     networks: [front, back]
     volumes:
       - reader:/var/lib/leafpeek-reader
     stop_grace_period: 10s # container/start.ts needs up to 7
     depends_on:
       database:
+        condition: service_healthy
+      auth:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "container/health.ts"]
@@ -66,17 +72,61 @@ services:
       start_interval: 1s
     logging: *logging
 
+  # Supabase's sign-in program (https://github.com/supabase/auth). The proxy lets one address of it through, to which Discord sends a player back.
+  auth:
+    image: supabase/gotrue:v2.200.0
+    init: true
+    restart: unless-stopped
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: "9999"
+      API_EXTERNAL_URL: https://${LEAFPEEK_DOMAIN:?it is missing in official-web-app/.env.production}/auth/v1
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${LEAFPEEK_DATABASE_PASSWORD:?it is empty in official-web-app/.env.production.local}@database/leafpeek
+      # The one address that it sends a browser to.
+      GOTRUE_SITE_URL: &end https://${LEAFPEEK_DOMAIN:?it is missing in official-web-app/.env.production}/sign-in/end
+      GOTRUE_URI_ALLOW_LIST: *end
+      GOTRUE_JWT_SECRET: ${LEAFPEEK_SECRET:?it is empty in official-web-app/.env.production.local}
+      GOTRUE_JWT_EXP: "3600"
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      # Discord is the one way in. Never set GOTRUE_MAILER_AUTOCONFIRM: whoever types another player's e-mail address at Discord could then get into that account.
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "false"
+      GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
+      GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "false"
+      GOTRUE_EXTERNAL_DISCORD_ENABLED: "true"
+      GOTRUE_EXTERNAL_DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:?it is empty in official-web-app/.env.production.local}
+      GOTRUE_EXTERNAL_DISCORD_SECRET: ${DISCORD_CLIENT_SECRET:?it is empty in official-web-app/.env.production.local}
+      GOTRUE_EXTERNAL_DISCORD_REDIRECT_URI: https://${LEAFPEEK_DOMAIN:?it is missing in official-web-app/.env.production}/auth/v1/callback
+      GOTRUE_EXTERNAL_DISCORD_EMAIL_OPTIONAL: "true" # the server asks Discord for no address
+      # By itself it writes each request down, and each sign-in with the player's id into the database.
+      GOTRUE_LOG_LEVEL: error
+      GOTRUE_AUDIT_LOG_DISABLE_POSTGRES: "true"
+    networks: [front, back]
+    stop_grace_period: 10s
+    depends_on:
+      database:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9999/health"]
+      start_period: 60s
+      start_interval: 1s
+    logging: *logging
+
   database:
-    image: postgres:18.7
+    build:
+      context: ..
+      dockerfile: official-web-app/Dockerfile
+      target: database
     init: true
     restart: unless-stopped
     # Its own log holds no rows and no statements, since they can name a player.
     command: ["postgres", "-c", "log_error_verbosity=terse", "-c", "log_min_error_statement=panic"]
     environment:
-      POSTGRES_USER: leafpeek
       POSTGRES_PASSWORD: ${LEAFPEEK_DATABASE_PASSWORD:?it is empty in official-web-app/.env.production.local}
+      POSTGRES_DB: leafpeek
     volumes:
-      - database:/var/lib/postgresql
+      - postgres:/var/lib/postgresql
     networks: [back]
     stop_grace_period: 30s # so that it can write everything down
     # It keeps the password that it is first started with, so a bad one must be found before.
@@ -85,7 +135,7 @@ services:
         condition: service_completed_successfully
     # Asked by its address: while it is first set up, it listens only on a socket of its own.
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "leafpeek"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
       start_period: 60s
       start_interval: 1s
     logging: *logging
@@ -101,6 +151,6 @@ networks:
     internal: true # no way out
 
 volumes:
-  database:
+  postgres: # the volume `database`, of before 2026-12-23, is not used any more
   proxy: # the certificate and its key
   reader: # the reader's files of the two versions that started last (container/reader.ts)
