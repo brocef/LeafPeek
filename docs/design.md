@@ -2312,10 +2312,31 @@ is kept with the shop's visit. No price or market value uses it yet.
     pages on, a page that was skipped can give a wrong number without a question mark. When the bar moves for a list that became shorter and no row of that picture reads, the
     numbers are those of the page the bar shows. And a piece taken out among alike ones, with an alike one moving up from a page not in sight, changes nothing that can be seen; the check then stays
     with the slot.
+- **A later visit of the same shop** (`later.py`; decided 2026-12-23) asks for no hover again on a piece that was hovered before, for sale or sold since. A check on a wrong piece is worse than a
+  hover too many, so where a row can be one of two pieces it asks.
+  - **Kept is what was seen, never what was concluded.** Each visit stores what its own slots showed and what was hovered in it. The shop now is compared directly with each earlier visit, the newest first.
+    Conclusions kept from visit to visit lost a removal that only one visit saw, and a guessed page became certain.
+  - **Which visits:** that seller's with the same title, and the same map where both were read, back to the first gap of more than 7 days (`Store.earlier`). So a check lasts as long as the shop keeps
+    being visited. A visit in between with another title or map ends them.
+  - **The fewest changes that explain the difference count** (`ways`): a piece taken out, which moves those below it up; another item or price in a slot, or a sold piece for sale again; two hovers that read
+    other numbers in one place. A sale, and a piece put up at the end, are none. A row gets a check only when every way with so few changes puts that piece there.
+  - **A visit in between can only speak against a check:** its slot showed something else, the row can be one of two pieces, the check ended, or the list was seen to its end without the row. A slot
+    not seen or not read says nothing.
+  - **A last page at `7?`** is tried as each page it can be. Of two equally good places none is taken, and a number found so is never stored as certain. So in a shop of two pages, after a piece was taken out,
+    the row that moved up to the first page asks until the last page is seen.
+  - **More changes than a third of the rows known** mean a shop set up anew: a check then goes only to a row that is the one alike to it, then and now. The same holds for a check without a slot, and for a
+    visit from before slots were stored, which speaks by its listings.
+  - It is worked out anew with each row read, so a check that no longer fits is gone, without an end. A hover wins over what was taken over in its slot.
+  - **Measured on made-up shops only** (the item's review round 6): over 4 visits with all kinds of change, 3 to 13 of 100 rows hovered before ask again and up to 1.8 of 100 checks taken over have another
+    piece's numbers; in shops that are often set up anew with every row alike, 11 to 20 of 100. The owner's records on the Mac hold 13 visits of a shop
+    seen before, all from before the first hover.
 - **Kept** in the table `checks` of the plugin's database, written with the visit, those that ended too, with its slot's number in
-  the shop (`slot`, from 1), empty while that is not certain. An older database gets the column when it is opened.
+  the shop (`slot`, from 1), empty while that is not certain. An older database gets the column when it is opened. A check that is taken over is written with the later visit too, with its first time
+  and sold or not as it is then: one piece, read once.
 - **The slots** themselves are kept too, in the table `slots`, every row and not only equipment: for each slot that was in sight what it showed last (name, ID, price, bundle, count, sold; empty where it was never read), when
-  (`seen`), whether its number is `certain`, and the time of the check that holds there (`read`). Nothing reads it yet. Later visits need it, to tell a piece that was taken out from one that sold. An older LeafPeek leaves the table alone.
+  (`seen`), whether its number is `certain`, and the time of the check that holds there (`read`), only of one hovered in that visit. Later visits are compared with it. A page that nobody looked at since a
+  piece before it was taken out is left out, since its rows have moved up under other numbers. An older LeafPeek leaves the table alone.
+- **In the player's own shop** a sale ends one part of the visit and begins the next, and is seen one picture before that. The finished part's check says for sale, as its listing does, and the next one's says sold.
 - **Colours:** `canopy` on the look's `unknown`, on its `warning` for `could not read`, and a sold row's own colours on a sold row. The mark is the first label
   of its row and goes under an open description. The row under the mouse keeps its labels, since the box begins below the mouse (asked by the owner, 2026-12-22):
   the line naming an item's maker, which would begin the box higher and is not read, is left out of the box where the row that has the item's name shows
@@ -3479,3 +3500,7 @@ they were given, within a firm limit of 10 MB for one engine, and the searches o
 before LeafPeek ended, that its test of "no thread" passed while a thread was started, since the host logs such errors and goes on, and that a log that could not be
 written could make the host wait for itself for ever. All three were settled before the build, and have tests (section 12.5). The review of the code found that
 `leafpeek run` itself had left such a plugin running after a click, and that one plugin's logging could silence another's or close that of the program around it.
+
+**Checks of equipment in later visits (2026-12-23)**: the first plan stored with each visit what it had worked out, and the next one built on that. Two reviews found that a removal seen on one page only
+was then lost, a row that did not read lost its check, and a guessed page became certain. Each visit now stores only what it saw. The build found two more ways to a wrong check, both closed: a page not
+looked at since a removal was stored under its old numbers, and a sold piece's check without a slot could go to another one that sold later (section 12.5, "Checks of equipment").

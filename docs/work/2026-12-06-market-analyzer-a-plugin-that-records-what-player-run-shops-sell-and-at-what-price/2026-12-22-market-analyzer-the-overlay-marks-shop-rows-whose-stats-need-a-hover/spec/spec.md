@@ -78,7 +78,7 @@ that visit saw the end of its list, or all of it, without the row. A slot not se
 
 | Case | Decided |
 |---|---|
-| A piece was taken out in between | The page that shows it, and those before it, are certain at once. A later page is settled by its own rows when seen. **Among alike rows** nobody can say which one went: those that could have moved ask again, until a hover on one of them tells |
+| A piece was taken out in between | The page that shows it, and those before it, are certain at once; only in a shop of two pages the row that moved up to the first asks until the last is seen. A later page is settled by its own rows when seen. **Among alike rows** nobody can say which one went: those that could have moved ask again, until a hover on one of them tells |
 | The rows of a last page that says `7?`, then or now | They are tried as each page they can be. The fewest changes decide, rows put up counted too here; of two equally good places none is taken. **A number found so is never stored as certain** |
 | **The shop was set up anew** under the same name: more changes than a third of the rows known, in the visit with fewer | Slots say nothing then. A check goes to a row only where that is the one row alike to it, in that visit and now. **The same for a check without a slot,** and for a visit from before the slots were stored |
 | A visit whose slots say nothing, in between: set up anew, or written by an older LeafPeek | It speaks against a check when it lists the item, and not at that price |
@@ -99,7 +99,7 @@ that visit saw the end of its list, or all of it, without the row. A slot not se
 
 ### 6. What is stored
 - **The table `checks`** (built, `MA/store.py`): each check of the visit, those that ended too, with its `slot`, empty while the number is not certain. `could not read` is not stored.
-- **The table `slots`** (built): each slot in sight in this visit, whether its number is certain, what it showed last (empty where never read), and `read`, the time of the check that holds there. **A check
+- **The table `slots`** (built): each slot in sight in this visit, whether its number is certain, what it showed last (empty where never read), and `read`, the time of the check that holds there. A page not looked at since a piece before it was taken out is left out. **A check
   that is only taken over is never named there,** so a later visit can tell what was hovered from what was concluded. Part 2 adds only an index of `checks` by visit.
 - **A check that is taken over is written to `checks` with the new visit too,** with its first time, and `sold` as it is now. **It is one piece and counts once as sold,** from the first visit that has
   `sold` 1: a seller's checks with the same item, price, bundle, time read and stats are one piece. Only in the records of 22 December can two pieces share all five; they count as one.

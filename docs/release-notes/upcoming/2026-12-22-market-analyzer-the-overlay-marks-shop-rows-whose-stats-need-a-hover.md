@@ -6,7 +6,9 @@
     which row the mouse is on.
   - Prices are recorded with or without a hover, and none changes by it yet: `market ?` stays beside equipment after a check too. What you hover now is kept
     for market values by stats, which come later.
-  - When you visit the shop again later, its equipment asks for a hover again, for now.
+  - When you visit the shop again later, what you hovered before does not ask again, also when it has sold since. This lasts as long as no more than 7 days lie between two visits.
+    A piece asks again when its price changed, when the shop has another title or stands on another map, or when LeafPeek cannot tell it from another one of the same item and price, for example after
+    one of them was taken out.
   - The setting `show_checks` turns the marks off.
 - The Debugger numbers the rows of a player's shop by their true place in it: 7 to 12 on the second page. `7?` is likely but not certain, as at the end of a list whose
   middle was not seen, and `?+1` means that LeafPeek does not know the page.

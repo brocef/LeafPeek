@@ -27,7 +27,7 @@ It finds the checks that part 1 stored, and the table `slots`, which is built al
      - one origin that was read: its check if it has one and nothing differs; if it differs, the row is closed, and older visits are not asked for it. Several origins of which one was read: closed too. Put up since,
        where the earlier list has a last page of fewer than six rows: closed, as it was not there yet. Else open.
      - `origins` gave None, or the visit has no slots: the check of the one row alike to it, then and now. Sold then and for sale now, the item there but not at that price, or not there in a list read to its end: closed.
-     - a loose check: to the one row alike to it, then and now. A visit without a hover that shows the same as a newer one is passed over.
+     - a loose check: to the one row alike to it, then and now; none when two loose ones fit that row (added in the build). A visit without a hover that shows the same as a newer one is passed over.
 
    | Test, one visit before | Before | Now | Expected |
    |---|---|---|---|
@@ -35,7 +35,7 @@ It finds the checks that part 1 stored, and the table `slots`, which is built al
    | taken out | A B B C | B B C | the checks of slots 2, 3 and 4 |
    | one of two alike | A B B C | A B C | slot 2 none, slot 3 the check of 4 |
    | all alike | 12 × B, `7?` | page 1; then 11 in all; then a hover on 5 that reads what 6 had | the same six; none; 6 to 11 those of 7 to 12 |
-   | page 2 later | A to L | A C D E F G; then H to L too | page 1 at once, H to L from slot 7 on |
+   | page 2 later | A to L, certain; the same at `7?` | A C D E F G; then H to L too | page 1 at once, at `7?` without G, which can be the seventh row or the thirteenth; H to L from slot 7 on |
    | `7?` both times | A to H, H | the same, the last sold | all nine |
    | the page between, seen in one of the two | A to N, N, certain; or pages 1 and `7?` | pages 1 and `7?`; or all, certain | M, N and N keep theirs, at 13 to 15 |
    | the shop shrank | 13 different | 12, without the second, last page `7?` | twelve checks, 7 to 12 on the last page |
@@ -62,7 +62,9 @@ It finds the checks that part 1 stored, and the table `slots`, which is built al
 3. **Storing.** `MA/store.py`, `MA/checks.py`, `MA/main.py`.
    - `SCHEMA` gets the index `checks_by_visit`: without it one visit's checks take 5 ms to find in a database of 36,500 visits.
    - `Store.earlier(visit)`: the matching visits (spec 5), newest first, each an `Earlier`, until one was last `seen` more than 7 days before the next one, or this visit, `started`, or the seller's next older visit has another title or map, read in both. A slot's check is the one of that visit
-     that its `read` names. `loose` are checks without an end that no slot names, where the visit has no rows in `slots` or the check no `slot`; one read before that visit's `started` was only taken over, and is left out.
+     that its `read` names. `loose` are checks without an end that no slot names; one read before that visit's `started` was only taken over, and is left out. **Changed in the build:** where the visit has rows in `slots`, a
+     sold one is left out too. Its piece can have been cleared from a slot whose number was not certain, and another one that sold later would get its check.
+   - **Added in the build:** a page that nobody looked at since a piece before it was taken out is not in `slots`, and its checks have no `slot`: under the old numbers a later visit took each alike piece for the one after it.
    - **The own shop:** `Check.sold_since` (not stored): when it was first seen sold. `_at_top` gives the next part its copy first, then `Checks.before(began)` turns each check seen sold from `began` on back to for sale in the
      part before, slots too.
    - Tests: criterion 18's rows in `checks` and `slots`, each also after a visit is written again and the database opened anew; a check only taken over is in no row of `slots`, at a certain slot and at `7?`; two checks
