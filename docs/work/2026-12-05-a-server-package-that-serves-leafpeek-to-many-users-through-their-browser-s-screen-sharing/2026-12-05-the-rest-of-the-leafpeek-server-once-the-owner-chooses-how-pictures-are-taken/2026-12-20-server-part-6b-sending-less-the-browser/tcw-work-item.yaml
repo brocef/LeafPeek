@@ -1,7 +1,7 @@
 tcw-version: 4.4.2
 title: 'Server part 6b: sending less, the browser half: the share kit halves, finds
   the start, skips unchanged areas, within 5 megabits a second'
-stage: request
+stage: discarded
 priority: medium
 parent: leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-05-the-rest-of-the-leafpeek-server-once-the-owner-chooses-how-pictures-are-taken
 blocked-by:
