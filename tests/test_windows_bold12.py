@@ -32,15 +32,14 @@ BOXES = LINES / "descriptions"
 CROPS = json.loads((BOXES / "descriptions.json").read_text(encoding="utf-8"))["crops"]
 # The letters learned so far (2026-12-16: the survey's 15 pictures; 2026-12-19: player shops; "ve" touch): a run that loses one fails here
 LEARNED = set(" +-0123456789ABCDEFGHOPSTWabdefghilmnoprstuwx") | {"ve"}
-# Committed words that hold a letter with one witness so far (the V and y of Very Fast): they read as nothing, never as another
-# word, until another word shows the letter too
-ONE_WITNESS = {"Very Fast"}
+LEARNED |= set("Vy")  # 2026-12-22: from "Very Fast" alone, on a Bazlud and a Sai; no weapon is "Very Slow"
 FAST = next(file for file, entry in LINE_TEXTS.items() if entry["text"] == "Fast")
 # The descriptions that read in full with them; every other one reads no equipment, never a wrong one
 READ_IN_FULL = {"Bone Helm", "Green Hawkeye", "Dark Pilfer", "Bronze Missel", "Silver Sylvia", "Green Napoleon", "Iron Knuckle",
                 "Nakamaki", "Silver Black Stealer", "Steel Pow", "Green Sonata", "Ivory Shouldermail", "Blue China Pants",
                 "Gold Arbion", "Sapphire Fitted Mail", "Blue Calaf", "Black Red-Lined Shoes", "Blue Avenger", "Titan", "Fairy Wand",
-                "Ascetic Path", "Pan Lid", "Blade of Harmony", "Cat's Eye", "Maroon Jangoon Shoes", "Steel Slain", "Iron Truncheon", "Lollipop", "Forked Dagger"}
+                "Ascetic Path", "Pan Lid", "Blade of Harmony", "Cat's Eye", "Maroon Jangoon Shoes", "Steel Slain", "Iron Truncheon", "Lollipop", "Forked Dagger",
+                "Bazlud", "Sai"}
 SHARED_SHA256 = "35f5690953fe43cb422dbb2849b353e46bccb0395ae9b9f580bf728a49dc0cc0"  # bold12.json before this item
 ALLOWED = {d.DOT, d.WHITE, d.ORANGE, d.CREAM, d.CAN, d.CANNOT, d.NOT_NEEDED, d.NOT_MET, d.MORE, d.LESS, (0, 0, 0)}
 
@@ -89,7 +88,7 @@ def test_each_value_line_holds_only_its_white_ink_in_two_colours():
 def test_with_the_windows_letters_each_value_line_reads_as_its_text(windows):
     for file, entry in LINE_TEXTS.items():
         ink = df.ink_of(LINES / file)
-        assert d._all(12, ink) == (() if entry["text"] in ONE_WITNESS else (entry["text"],)), file
+        assert d._all(12, ink) == (entry["text"],), file
 
 
 def test_with_the_shared_letters_no_value_line_reads_as_its_text(crossover):
@@ -323,9 +322,64 @@ def test_a_way_that_contradicts_a_line_already_taken_does_not_count():
     """"Very Fast" also fits "Fast", with an F as wide as "Very F"; the line "Fast" shows the F, so that way does not count."""
     letters, report = df.learn(speed_lines(), size=12)
     assert all(outcome.startswith("taken: ") for _, outcome in report)
-    assert set(letters) == LEARNED  # F has its two texts now; V and y still have one
+    assert set(letters) == LEARNED  # F has its two texts now; V and y have one, on two items
     without, report = df.learn([line for line in speed_lines() if df.ink_of(LINES / FAST).shape != line.ink.shape], size=12)
-    assert "F" not in without and [outcome for _, outcome in report if not outcome.startswith("taken: ")] == ["several fit"]
+    assert "F" not in without and [outcome for _, outcome in report if not outcome.startswith("taken: ")] == ["several fit"] * 3
+
+
+def very_fast(*items):
+    """The committed letters' lines without any "Very Fast", and one such line, as in play labelled by all five speeds, for each item."""
+    rest = [line for line in speed_lines() if line.label not in VERY_FAST]
+    ink = df.ink_of(LINES / next(file for file, entry in LINE_TEXTS.items() if entry["text"] == "Very Fast"))
+    return rest, [df.Line(ink, SPEED, f"very fast {n}", False, item) for n, item in enumerate(items)]
+
+
+VERY_FAST = {f"committed {file}" for file, entry in LINE_TEXTS.items() if entry["text"] == "Very Fast"}
+BAZLUD, SAI = (1332014,), (1332016,)
+
+
+def test_an_attack_speed_s_letters_are_learned_from_one_text_on_two_items_and_the_report_says_so():
+    rest, two = very_fast(BAZLUD, SAI)
+    said = []
+    letters, _ = df.learn([*rest, *two], size=12, one_text=said)
+    assert set(letters) == LEARNED and said == ["learned from one text, the Attack Speed 'Very Fast', on 2 different items: Vy"]
+    said = []
+    df.learn(rest, size=12, one_text=said)
+    assert said == []
+
+
+@pytest.mark.parametrize("items", [(BAZLUD,), (BAZLUD, BAZLUD), (BAZLUD, ()), ((), ())], ids=["one", "the same twice", "one not known", "none known"])
+def test_an_attack_speed_on_one_item_alone_teaches_nothing(items):
+    rest, given = very_fast(*items)
+    letters, report = df.learn([*rest, *given], size=12)
+    assert set(letters) == LEARNED - set("Vy")
+    assert [outcome for _, outcome in report[len(rest):]] == ["taken: Very Fast"] * len(given)
+
+
+def test_two_items_whose_very_fast_differs_in_ink_teach_nothing():
+    rest, (one, other) = very_fast(BAZLUD, SAI)
+    ink = other.ink.copy()
+    ink[4, 0] = not ink[4, 0]  # another V
+    letters, report = df.learn([*rest, one, df.Line(ink, SPEED, "another V", False, SAI)], size=12)
+    assert not set("Vy") & set(letters)
+    assert all("the letter 'V' has 2 inks" in outcome for _, outcome in report[len(rest):])
+
+
+def test_another_line_with_one_text_on_two_items_teaches_nothing():
+    """A changed stat's total is no fixed text, though its line may name its item."""
+    letters, _ = df.learn(lines(("+12", False, BAZLUD), ("+12", False, SAI)), size=12)
+    assert not set("+12") & set(letters)
+
+
+def test_a_speed_that_the_letters_known_leave_open_teaches_nothing():
+    """The text is typed in a committed line, but its ink has to rule out the other four with the letters known, too."""
+    ink = df.ink_of(LINES / FAST)
+    typed = [df.Line(ink, ("Fast",), f"typed {n}", False, item) for n, item in enumerate((BAZLUD, SAI))]
+    assert not set("Fast") & set(df.learn(typed, size=12)[0])  # "Slow" has four letters too
+    letters, _ = df.learn(speed_lines(), size=12)
+    known = {c: np.array([[p == "#" for p in row] for row in letters[c]["rows"]], bool) for c in "Sl"}  # these rule out "Slow"
+    assert df._one_speed(typed[0], {}) is None and df._one_speed(typed[0], known) == "Fast"
+    assert set(df.learn(typed, known, size=12)[0]) == {" ", *"SlFast"}
 
 
 def test_the_order_of_the_lines_changes_nothing():
@@ -475,6 +529,16 @@ def step(running, time, pixels):
     running._value_samples.wait()
 
 
+def unread_sai() -> np.ndarray:
+    """The Sai's description with its Attack Speed's first columns gone, so that it is not read in full."""
+    pixels = frame(next(c for c in CROPS if c["shows"] == "Sai"))
+    (x, y), = d._dot().places(pixels)
+    box = pixels[y - d.DOT_AT[1]:, x - d.DOT_AT[0]:]
+    left, top = next(line.at for line in d.value_lines(box) if line.label == "Attack Speed")
+    box[top:top + d.HEIGHT, left:left + 2] = 0
+    return pixels
+
+
 def test_an_unread_description_keeps_its_labelled_value_lines_once(tmp_path, windows):
     # Its name and its Type's word made unreadable (the windows letters read both): then no Type and no unchanged stat labels itself
     shoes = frame(next(c for c in CROPS if c["shows"] == "Black Red-Lined Shoes"))
@@ -485,14 +549,14 @@ def test_an_unread_description_keeps_its_labelled_value_lines_once(tmp_path, win
     box = shoes[y - d.DOT_AT[1]:, x - d.DOT_AT[0]:]
     left, top = next(line.at for line in d.value_lines(box) if line.label == "Type")
     box[top:top + d.HEIGHT, left:left + 2] = 0
-    sai = frame(next(c for c in CROPS if c["shows"] == "Sai"))  # not read in full: its speed is Very Fast
+    sai = unread_sai()
     running = engine(tmp_path)
     step(running, 0.0, shoes)
     assert kept(tmp_path) == []  # nothing on it labels itself
     step(running, 0.125, sai)
     found = [json.loads(p.read_text(encoding="utf-8")) for p in kept(tmp_path)]
     assert [(f["label"], f["texts"], f["table"], f["item"]) for f in found] == [
-        ("Type", ["Dagger"], True, [1332016]), ("Attack Speed", sorted(d.SPEEDS), False, []),
+        ("Type", ["Dagger"], True, [1332016]), ("Attack Speed", sorted(d.SPEEDS), False, [1332016]),
         ("Weapon Attack", ["+66"], False, [])]
     for path in kept(tmp_path):
         picture = pictures.read(str(path.with_suffix(".png")))
@@ -525,12 +589,12 @@ def test_a_failure_to_keep_value_samples_is_said_once_and_never_stops_the_name_s
 
 
 @pytest.mark.parametrize("how", BLOCKED)
-def test_value_samples_in_a_folder_that_cannot_be_written_are_tried_once_and_said_once(tmp_path, monkeypatch, caplog, request, how):
+def test_value_samples_in_a_folder_that_cannot_be_written_are_tried_once_and_said_once(tmp_path, monkeypatch, caplog, request, how, windows):
     """As for the name samples (test_samples.py): after the first write that fails, no thread is started for later frames."""
     blocked_samples_folder(tmp_path, how, request)
     started = counted_threads(monkeypatch)
     running = engine(tmp_path)
-    sai = frame(next(c for c in CROPS if c["shows"] == "Sai"))
+    sai = unread_sai()
     for i in range(4):
         step(running, i * 0.125, sai)
     running._samples.wait()
@@ -632,4 +696,4 @@ def test_a_description_read_in_full_on_windows_gets_the_market_analyzer_s_verdic
                 scrolled.append(found.name)
             else:
                 assert isinstance(judge(None), verdict.Clean), found.name
-    assert sorted(scrolled) == ["Ascetic Path", "Blue Avenger", "Cat's Eye", "Gold Arbion", "Maroon Jangoon Shoes"]
+    assert sorted(scrolled) == ["Ascetic Path", "Bazlud", "Bazlud", "Blue Avenger", "Cat's Eye", "Gold Arbion", "Maroon Jangoon Shoes"]

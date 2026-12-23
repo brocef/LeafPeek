@@ -380,7 +380,8 @@ does not have.
   --letters bold12`. Each stat line labels itself: its Type from the item's ID (when the name reads), a changed stat's total
   as its base plus its change (the base checked against `equipment.json`), an unchanged stat as the table's standard for the
   named item, the five attack speeds; Remaining Enhancements and Knockback Chance get no label. A letter is kept when lines
-  of two different texts show it, or when two different items show it in a text that came from the tables. Its sources are
+  of two different texts show it, or when two different items show it in a text that came from the tables, or in an
+  Attack Speed that the letters known tell from the other four. Its sources are
   single pictures, folders of pictures (the debug pictures), recordings, task results and `samples\bold12`; the committed
   value lines in `tests/fixtures/windows/bold12/` (`lines.json`) are always read too:
 

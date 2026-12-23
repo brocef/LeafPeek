@@ -1823,7 +1823,10 @@ from artwork alone, so it never depends on the font set.
   "Very Fast" still fitted several ways: it also fits "Fast", with an F as wide as "Very F". Since then a way that contradicts a line
   already taken does not count, which taught `F` (59 of 67). It counts as a contradiction only where the taken line has no other letter
   still unknown, and shows the letter narrower: a wrongly labelled line, whose letter swallowed its neighbour, so never rules out the
-  right way. The rule holds for the names' letters too, and changed none of them. V and y wait for a "Very Slow" weapon.
+  right way. The rule holds for the names' letters too, and changed none of them. V and y have one text only: no weapon in the item data is
+  "Very Slow" (checked 2026-12-22). So an Attack Speed's letters are also learned from one text, when two different items show it with the
+  same ink and the letters known leave only that one of the five fixed texts; the run says so. That taught `V y`, from a Bazlud and a Sai
+  (work item 2026-12-22-windows-descriptions-read-very-fast-by-learning-letters-from-one-fixed-text-on-two-different-items).
 
 The installed game also ships a font of its own (Noto Sans KR Medium, embedded in its interface data) and maps a
 font called Moris9 to Galmuri9 on Mac. Milestone 0 found Arial for names, chat, EXP lines and most other text. The full minimap's title

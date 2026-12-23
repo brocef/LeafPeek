@@ -78,6 +78,11 @@ class Line:
     # committed line, whose N was typed from its picture, may have one; a line kept in play never does
     improved: bool = False
 
+    @property
+    def speed(self) -> bool:
+        """Whether this is an Attack Speed's line: its text is one of five fixed ones (`descriptions.SPEEDS`, none of them a Type)."""
+        return bool(self.candidates) and set(self.candidates) <= descriptions.SPEEDS
+
 
 IMPROVED = re.compile(r" \(\+\d+\)$")  # what an improved item's name ends in
 
@@ -208,11 +213,12 @@ WITH_PAIRS_DISAGREES = "touching letters (taken with two letters as one entry, i
 
 
 def learn(lines: Sequence[Line], letters: Mapping[str, np.ndarray] | None = None,
-          notes: list[str] | None = None, size: int = 14) -> tuple[dict[str, dict], list[tuple[str, str]]]:
+          notes: list[str] | None = None, size: int = 14, one_text: list[str] | None = None) -> tuple[dict[str, dict], list[tuple[str, str]]]:
     """The letters the lines teach, as a letters file of bold letters of this size (14, names; 12, stat values), with the space
     as a letter " ", and what became of each line
     ("taken: NAME" or why not), in order. `letters` are inks known before; `notes`, when given, gets what the report should
-    say about the spacing. Raises `Clash` when the lines disagree.
+    say about the spacing, and `one_text` what it should say about letters learned from one text (`_one_text_letters`).
+    Raises `Clash` when the lines disagree.
 
     The lines are learned first with single letters only. Then the lines left may take two touching letters as one entry
     (the tt of Attack), and what they teach is kept only when it leaves what reading depends on, of everything learned
@@ -277,6 +283,8 @@ def learn(lines: Sequence[Line], letters: Mapping[str, np.ndarray] | None = None
                 written, taken, why, said = more, taken_more, why_more, said_more
     if notes is not None:
         notes += said
+    if one_text is not None and size == 12:
+        one_text += _one_text_letters(lines, taken, set(written) - set(letters or {}) - {" "})
     report = [(line.label, f"taken: {taken[i][0]}" if i in taken else why[i]) for i, line in enumerate(lines)]
     return written, report
 
@@ -359,14 +367,40 @@ def _with_pair(grouping: list[list[Placed]]) -> bool:
     return any(len(c) == 2 for word in grouping for c, _, _ in word)
 
 
+def _one_speed(line: Line, known: Mapping[str, np.ndarray]) -> str | None:
+    """The one of the five Attack Speeds that fits the line's ink with the letters known, in one way; None when several do or
+    one does in several ways. All five are tried also for a committed line, whose text was typed: the ink has to say it."""
+    fitting = [(text, len(ways)) for text in sorted(descriptions.SPEEDS) if (ways := _fits(line.ink, text, known))]
+    return fitting[0][0] if len(fitting) == 1 and fitting[0][1] == 1 else None
+
+
+def _one_text_letters(lines: Sequence[Line], taken: Taken, letters: Iterable[str]) -> list[str]:
+    """What the report says of the letters learned that only one text shows, an Attack Speed's, each time by two items or more."""
+    texts: dict[str, set[str]] = defaultdict(set)
+    shown_by: dict[str, set[tuple[int, ...]]] = defaultdict(set)
+    for i, (name, grouping) in taken.items():
+        for c in {c for word in grouping for c, _, _ in word}:
+            texts[c].add(name)
+        if lines[i].item:
+            shown_by[name].add(lines[i].item)
+    alone: dict[str, set[str]] = defaultdict(set)
+    for c in letters:
+        if len(texts[c]) == 1 and (text := next(iter(texts[c]))) in descriptions.SPEEDS:
+            alone[text].add(c)
+    return [f"learned from one text, the Attack Speed {text!r}, on {len(shown_by[text])} different items: {_shown(found)}"
+            for text, found in sorted(alone.items())]
+
+
 def _agreed(lines: Sequence[Line], taken: Mapping[int, tuple[str, list[list[Placed]]]], known: Mapping[str, np.ndarray],
             size: int = 14) -> dict[str, np.ndarray]:
     """The letters the taken lines agree on: the ink of each letter that lines of two different texts show (or that was known).
     Stat values (bold12) also agree on a letter when descriptions of two different items show it in the same text, and that
     text came from the tables, not from the line's ink (`Line.table`): the two items vouch for the label each on its own.
-    Raises `Clash` when lines show two inks for one letter."""
+    So do two items for an Attack Speed's line, once the letters known leave only one of the five fixed texts (`_one_speed`):
+    no weapon is "Very Slow", so the V and y of "Very Fast" never get a second text. Raises `Clash` when lines show two inks for one letter."""
     shown: dict[str, dict[bytes, tuple[np.ndarray, set[str], list[str]]]] = defaultdict(dict)
     vouched: dict[tuple[str, bytes], dict[str, set[tuple[int, ...]]]] = defaultdict(lambda: defaultdict(set))
+    speeds = {i for i, (name, _) in taken.items() if size == 12 and lines[i].item and lines[i].speed and _one_speed(lines[i], known) == name}
     for i, (name, grouping) in taken.items():
         for c, a, b in (one for word in grouping for one in word):
             ink = lines[i].ink[:, a:b]
@@ -375,7 +409,7 @@ def _agreed(lines: Sequence[Line], taken: Mapping[int, tuple[str, list[list[Plac
             entry[1].add(IMPROVED.sub("", name))  # one item's name with two N is one witness, not two
             if lines[i].label not in entry[2]:
                 entry[2].append(lines[i].label)
-            if size == 12 and lines[i].table and lines[i].item:
+            if size == 12 and lines[i].item and (lines[i].table or i in speeds):
                 vouched[c, key][name].add(lines[i].item)
     agreed = {}
     for c, inks in shown.items():
@@ -768,8 +802,9 @@ def _run(args: argparse.Namespace) -> int:
     size = int(which[4:])
     lines, said = lines_of(args.sources, font_set) if size == 14 else value_lines_from(args.sources, font_set)
     notes: list[str] = []
+    one_text: list[str] = []
     try:
-        letters, report = learn(lines, notes=notes, size=size)
+        letters, report = learn(lines, notes=notes, size=size, one_text=one_text)
     except Clash as clash:
         print(f"nothing was written: {clash}")
         if size == 12 and any(line.label.startswith("sample ") for line in lines):
@@ -783,6 +818,8 @@ def _run(args: argparse.Namespace) -> int:
     print(f"letters: {len(singles)} ({''.join(singles)}); new: {_shown(set(learned) - before) or 'none'}; lost: {lost or 'none'}")
     if len(singles) < len(learned):
         print(f"two letters that touch, learned as one entry: {_shown(set(learned) - set(singles))}")
+    for line in one_text:
+        print(line)
     if " " in letters:
         print(f"space: {letters[' ']['after']} columns" + "".join(f" ({note})" for note in notes))
     predicted = _shown(c for c, entry in letters.items() if entry.get("predicted") and c != " ")

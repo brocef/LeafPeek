@@ -1583,5 +1583,21 @@
   "table": false,
   "item": [],
   "from": "samples/bold12/8 (no item kept) Attack Speed"
+ },
+ "216.png": {
+  "text": "Very Fast",
+  "table": false,
+  "item": [
+   1332014
+  ],
+  "from": "descriptions/08.png at 1052,333 (Bazlud) Attack Speed"
+ },
+ "217.png": {
+  "text": "Very Fast",
+  "table": false,
+  "item": [
+   1332016
+  ],
+  "from": "descriptions/11.png at 608,503 (Sai) Attack Speed"
  }
 }

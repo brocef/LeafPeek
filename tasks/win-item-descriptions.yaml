@@ -5,15 +5,13 @@
 # 2026-12-01-milestone-6-windows/2026-12-13-learn-the-small-bold-letters-bold12-of-equipment-stat-values-from-windows-pictures (equipment types and speeds)
 # 2026-12-01-milestone-6-windows/2026-12-19-windows-read-the-n-behind-an-improved-item-s-name-so-that-scrolled-pieces-get-their-name (the digits behind an improved item's name)
 # Not asked for: a small j. The owner knows of no item in the game now whose name has one (2026-12-22).
-# Already kept on the Windows computer: q, Z, Y, Q and 0 (all done), one (+9) (Blue Starlight). Every equipment type is learned, and every attack speed but Very
-# Fast and Very Slow: one picture of a Very Slow weapon teaches both.
+# Already kept on the Windows computer: q, Z, Y, Q, 0 and 9 (all done). Every equipment type and attack speed is learned; no weapon is Very Slow.
 title: Item descriptions with new letters
 work: leafpeek.work/2026-12-01-milestone-6-windows/2026-12-21-windows-descriptions-learn-the-bold-letters-z-y-q-j-and-q-which-no-two-committed-names-show-yet
 kind: capture          # recording or capture
 platform: windows      # mac, windows or any
-amount: 17             # how many results finish the task
+amount: 15             # how many results finish the task
 delay: 5               # seconds counted down before each picture
 instructions: |
-  Capture hovered items, each a different one, with the pointer off the name and off the blue dot before it. Most useful first:
-  - a weapon with Very Slow attack speed;
-  - a name with (+9), but not a Blue Starlight, or with (+8).
+  Capture hovered items, each a different one, with the pointer off the name and off the blue dot before it.
+  - a name with (+8), on two different items.

@@ -411,7 +411,7 @@ class LabelledLine:
     line: ValueLine
     texts: tuple[str, ...]  # what its value can show; none when `why` says why not
     table: bool  # whether the texts came from the tables (a Type, or an unchanged stat's standard)
-    item: tuple[int, ...]  # the IDs of the item the description names, when `table`
+    item: tuple[int, ...]  # the IDs of the item the description names, when `table` or for an Attack Speed: two items vouch for either
     why: str
 
 
@@ -465,7 +465,7 @@ def value_boxes(pixels: np.ndarray, areas: Mapping[str, Any], font_set: str) -> 
                     continue
             labels = value_labels(name[0] if name else None, name[2] if name else None, lines)
             found.append(ValueBox((x, y), name and name[0], read, tuple(
-                LabelledLine(line, texts, table, item_ids(name[0], name[2]) if table and name else (), why)
+                LabelledLine(line, texts, table, item_ids(name[0], name[2]) if name and (table or line.label == "Attack Speed") else (), why)
                 for line, (texts, table, why) in zip(lines, labels))))
     finally:
         extend._FONT_SET.reset(token)
