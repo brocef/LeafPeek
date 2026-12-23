@@ -8,10 +8,13 @@ from dataclasses import dataclass
 import numpy as np
 import pytest
 
+import leafpeek
 from leafpeek import extend
 from leafpeek.engine import analysis
+from leafpeek.engine.inputs import Observation
 from leafpeek.engine.kept import MOST_BYTES, Kept, kept, remembering
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading
+from leafpeek.platform.base import GameWindow, Rect, Size
 
 worked: list[object] = []  # what the steps below were worked out for
 
@@ -242,3 +245,12 @@ def test_every_reader_runs_on_every_picture_and_only_marked_steps_are_kept():
     assert reader.reads == 3 and len(worked) == 1
     analysis.analyse(picture(size=(8, 8)), extensions)  # no memory was given: none is used
     assert len(worked) == 2
+
+
+def test_an_engine_works_a_step_out_once_for_the_same_picture():
+    """Without its memory every answer would still be right, only as slow as before."""
+    reader, other = Plain(), picture(8, size=(8, 8))
+    engine = leafpeek.Engine(frames=leafpeek.Replay("unused"), extensions=[Extension("plain", panels=[Corner()], readers=[reader])])
+    for time, pixels in enumerate((picture(size=(8, 8)), picture(size=(8, 8)), other, picture(size=(8, 8)))):
+        engine.process(Observation(float(time), GameWindow(1, "MapleStory Worlds", "MapleStory Worlds", Rect(0, 0, 8, 8), Size(8, 8)), pixels, None))
+    assert reader.reads == 4 and len(worked) == 2
