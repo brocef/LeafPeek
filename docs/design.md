@@ -2286,6 +2286,8 @@ of equipment that can be scrolled, sold or not, in every shop, says `hover to ch
 is kept with the shop's visit. No price or market value uses it yet.
 
 - **Which row a hover belongs to** (`hovers.py`) is decided so that a wrong price is never taken, at the cost of some hovers that count for nothing:
+  - When the page or a row changes and the description still says the same, it belongs to no row until it is gone or says something else: after a turned page the game shows the old
+    one for a moment, over a row of the new page. So a hover on a piece with the very same numbers needs the mouse to leave the list for a moment.
   - Two different pictures must show the same description at the same place, with the mouse at the same point.
   - Where the pointer's hand says where the mouse is (`mouse` in `equipment_numbers`), the row under that point is the one, if it can be the item's. The rest of this list is for
     when it does not; then a description that the picture's edge has moved belongs to no row.
