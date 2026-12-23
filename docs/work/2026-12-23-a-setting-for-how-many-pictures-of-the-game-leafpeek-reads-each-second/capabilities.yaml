@@ -1,0 +1,10 @@
+new: []
+changed:
+  - leafpeek.capabilities/host/settings
+  - leafpeek.capabilities/frames/local-capture
+  - leafpeek.capabilities/apps/drive-host
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []
