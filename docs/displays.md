@@ -39,6 +39,54 @@ host.stop()                                      # plugins have 2 seconds to sav
 - `Host(..., hide_computer=True)` is for a player who is not at this computer: the logs and the view do not say where things are on it
   ("What a player's logs hide", below).
 
+### Without threads
+
+`Host` has a thread of its own, so has its engine, and each plugin is a program. Python in a browser can start neither threads nor
+programs. There, a program drives the host itself, step by step, and the plugins run in the same Python:
+
+```python
+from leafpeek import PushInput
+from leafpeek.host.driven import DrivenHost
+
+frames = PushInput(most_waiting=1)               # a newer picture replaces one that waits
+host = DrivenHost(frames, "players/17")
+host.start()                                     # opens the core's log; reads no picture and starts no plugin yet
+
+frames.submit(pixels)
+host.step()                                      # view() now has everything new
+host.send({"type": "click", "plugin": "progression_tracker", "id": "Start session"})
+host.step()                                      # without a picture: the click is answered
+host.stop()                                      # each plugin saves
+```
+
+No page uses it yet, so its names may still change; that is why it is not one of the names of the `leafpeek` package. It is a `Host`
+otherwise: `view`, `send`, `begin`, `page` and the settings are as above.
+
+**One step does, in this order:** the next waiting picture is read, at most one; the messages sent so far; the settings files, at most
+once a second; the engine's news, for the notices and the log; then each plugin gets its events and the state, and its drawing is checked.
+
+**What the program that drives it must do:**
+
+- Call `start`, `step` and `stop` from one thread. `send`, `view` and `submit` may come from any.
+- Hand over a picture just before the step that should read it. A message waits until that picture is read.
+- Step at least once a second while no picture comes. Otherwise the notice about missing pictures, ages, and the restart of a crashed plugin come late.
+- Save files, if it has to, between two calls: nothing of the host runs then.
+- Call `leafpeek.host.early.hold()` before it makes the host, so that what is logged while it is made (a damaged settings file, say) is in
+  the core's log too, as `leafpeek run` does.
+- **Trust the plugins.** They run as the program's own code, and one that never returns stops everything. Give it no folder of plugins from somebody else.
+
+**What a plugin gets when it starts.** It is started at the end of a step. A click for a plugin that has not started yet is lost, so step
+once between `begin()`, or turning a plugin on, and the first click. After `begin()`, a plugin's first events are those of the first
+picture read in a later step; the picture of the same step it sees in the state.
+
+**Errors.** A picture or a message that fails is logged and not tried again. After any other error the next step is tried, and does what
+the failed one had not come to. `step()` raises `RuntimeError` before `start()` and after `stop()`, and `start()` works once. After
+`stop()`, messages and pictures are still checked and taken, but nothing handles them. A Ctrl+C in a plugin's code leaves `step()` at once, and `stop()` only when
+every plugin has saved and the logs are closed.
+
+**Left out:** item icons (names show alone), collecting and reports, and any input but a `PushInput`; the first two would start threads and the others wait.
+A plugin must be `[python, <file>.py]` and use the plugin library (docs/plugins.md, "In the host's own Python").
+
 ## The view and the messages
 
 `view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `notices`, `notice`,

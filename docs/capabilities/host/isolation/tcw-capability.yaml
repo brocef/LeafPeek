@@ -1,7 +1,8 @@
 tcw-version: 4.1.2
 name: Keep plugins from breaking each other
 Status: Partial
-Gaps: Plugins only, not extensions.
+Gaps: Plugins only, not extensions. A plugin that runs in the host's own Python, as
+  in a browser, and never returns stops the host and the other plugins too.
 Subject:
 - leafpeek.taxonomy/extension-isolation
 - leafpeek.taxonomy/app-and-extension-management

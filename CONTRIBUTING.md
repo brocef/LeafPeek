@@ -99,6 +99,9 @@ Other ways to run them:
   `.venv/bin/pytest -n 0 tests/test_inventory.py -k slot`. A run with `-n 0` runs the timing tests it selects too.
   Naming one or two single tests (`file.py::test`) already runs in one process.
 
+A test in `tests/test_plugins.py` that starts plugins with the fixture `start` runs twice: as programs and in the host's own Python. One
+that cannot run the second way carries the mark `needs_a_program("why")`, and is added to the list that a test there checks.
+
 The number of workers is chosen by `tests/conftest.py` (`worker_count`): at most half of the logical processors less 4, so
 that two runs at once still leave 4 free, and never more than 7, the count measured as best on the owner's Mac; none (one process) on a computer with 7 logical processors or fewer, and none for
 live tests; at most 4 for each file when the command names only files. Do not start more than two full runs at once.

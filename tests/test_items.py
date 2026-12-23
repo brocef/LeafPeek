@@ -132,6 +132,15 @@ def test_an_earlier_damaged_list_is_never_replaced(tmp_path):
     assert (tmp_path / "seen-damaged-2.json").read_text(encoding="utf-8") == '{"names": {"Half'
 
 
+def test_a_damaged_list_is_kept_without_os_link(tmp_path, monkeypatch):
+    """As in a browser, whose Python has no `os.link`."""
+    monkeypatch.delattr("os.link")
+    (tmp_path / "seen-damaged.json").write_text("old", encoding="utf-8")
+    (tmp_path / "seen.json").write_text('{"names": {"Half', encoding="utf-8")
+    SeenItems(tmp_path)
+    assert {p.name: p.read_text(encoding="utf-8") for p in tmp_path.iterdir()} == {"seen-damaged.json": "old", "seen-damaged-2.json": '{"names": {"Half'}
+
+
 def test_a_damaged_list_that_cannot_be_moved_aside_is_not_written_over(tmp_path, monkeypatch):
     from leafpeek.tables import seen as module
 

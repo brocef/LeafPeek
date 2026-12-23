@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import errno
+import inspect
 import json
 import os
 import sys
@@ -10,6 +11,7 @@ import threading
 import time
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -17,6 +19,7 @@ import leafpeek
 from leafpeek.engine.state import Event
 from leafpeek.engine.subscriptions import MOST, Subscriptions
 from leafpeek.host import plugins as host
+from leafpeek.host.driven import SamePython
 from leafpeek.overlay import Text
 from leafpeek.plugin import same_name, set_aside
 from leafpeek.platform import posix
@@ -28,8 +31,19 @@ FOLDER = Path(__file__).parent / "plugins"
 STATE = {"time": 1.0, "values": {"level": {"value": 41, "read_at": 1.0, "visible": True}}, "areas": {}, "scale": 1, "text_size": 1.0}
 
 
+def pytest_generate_tests(metafunc):
+    """A test that starts plugins with `start` runs both ways, as programs and in the host's own Python, unless `needs_a_program` says why
+    it cannot run the second way. It is then left out, not skipped. A new test runs both ways until somebody writes a reason."""
+    if "way" not in metafunc.fixturenames:
+        return
+    needs = metafunc.definition.get_closest_marker("needs_a_program")
+    if needs is not None and not (len(needs.args) == 1 and isinstance(needs.args[0], str) and needs.args[0].strip()):
+        raise pytest.UsageError(f"{metafunc.definition.nodeid}: needs_a_program needs the reason, in words")
+    metafunc.parametrize("way", [None] if needs is not None else [None, SamePython], ids=["program"] if needs is not None else ["program", "same python"])
+
+
 @pytest.fixture
-def start(tmp_path):
+def start(tmp_path, way):
     started = []
 
     def start(*names, sizes=None, collector=None, collects=(), changed=None, made=None):
@@ -45,7 +59,7 @@ def start(tmp_path):
                 made.append(subscription)
             return subscription
 
-        plugins = host.Plugins(manifests, tmp_path, subscribe, logs=tmp_path / "logs" / "plugins", sizes=sizes, collector=collector)
+        plugins = host.Plugins(manifests, tmp_path, subscribe, logs=tmp_path / "logs" / "plugins", sizes=sizes, collector=collector, run=way)
         started.append(plugins)
         return plugins, events
 
@@ -160,6 +174,7 @@ def test_a_plugin_gets_values_events_and_clicks_and_saves_at_the_end(start, tmp_
     assert not (tmp_path / "good" / "log.txt").exists()
 
 
+@pytest.mark.needs_a_program("its plugin never returns")
 @pytest.mark.timing
 def test_misbehaving_plugins_do_not_disturb_the_others(start):
     plugins, events = start("crashes", "deaf", "stubborn", "nonsense", "good")
@@ -222,6 +237,7 @@ def test_a_plugin_whose_folder_cannot_be_opened_is_left_out_and_the_log_says_why
     assert str(tmp_path / "closed") in told and "PermissionError: " in told
 
 
+@pytest.mark.needs_a_program("its plugin never returns")
 def test_a_plugin_that_hangs_is_started_again_and_its_drawing_goes_away(start, monkeypatch):
     monkeypatch.setattr(host, "STUCK", 0.3)
     plugins, _ = start("deaf")
@@ -246,6 +262,7 @@ def test_a_command_that_cannot_run_turns_off_only_its_plugin(start):
     assert "could not start" in plugins.all[1].problem
 
 
+@pytest.mark.needs_a_program("its plugin never returns")
 def test_a_failure_in_the_bridge_itself_counts_as_a_crash_of_that_plugin(start, monkeypatch):
     plugins, _ = start("good", "deaf")
     until(plugins, lambda: row(plugins.all[0]))
@@ -272,6 +289,7 @@ def count_checks(monkeypatch, plugins):
     return checks
 
 
+@pytest.mark.needs_a_program("its plugin never returns")
 def test_drawings_sent_without_a_pause_are_held_back(start, monkeypatch):
     """Criterion 4: a plugin that writes drawings without end gets at most two checked between two steps, and reads only as far
     as each renewal allows. Each step's `now` moves 0.1 s, so the share rule always has time on its side and no clock is waited on."""
@@ -322,6 +340,7 @@ def test_no_pause_in_reading_plugin_output():
     assert {"_read", "_read_line", "_check", "_check_once", "stepped"} <= methods.keys()
 
 
+@pytest.mark.needs_a_program("its plugin reads standard input itself")
 def test_a_burst_of_stale_drawings_does_not_delay_the_newest(start, tmp_path, monkeypatch):
     """Criterion 2: 500 drawings and then a newest one, in one write. The newest is shown within two steps of being read; the
     stale ones are dropped unchecked, all but a few."""
@@ -484,6 +503,7 @@ def test_a_refused_check_is_recorded_before_the_run_settles():
     assert run.refused
 
 
+@pytest.mark.needs_a_program("its plugin reads standard input itself")
 def test_a_run_s_threads_end_without_another_step(start, tmp_path, monkeypatch):
     """Criterion 7: a run whose checker waits for a renewal that never comes (no check is allowed at all here) still ends its
     threads when it is turned off, with no further step."""
@@ -503,6 +523,7 @@ def test_a_run_s_threads_end_without_another_step(start, tmp_path, monkeypatch):
     assert not checks and process.checks_left == 0 and not process.drawing.panel  # the checker never checked: it only waited
 
 
+@pytest.mark.needs_a_program("its plugin reads standard input itself")
 def test_a_run_closed_while_its_reader_is_held_says_goodbye(start, tmp_path, monkeypatch):
     """Criterion 8: closed while its reader waits at its limit, with no further step, it still gets its goodbye, saves, and
     stops by itself."""
@@ -738,6 +759,7 @@ def test_what_a_plugin_writes_on_standard_error_is_in_its_log_with_the_time(star
     assert not (tmp_path / "talks" / "log.txt").exists() and talks.on and not talks.problem
 
 
+@pytest.mark.needs_a_program("in the host's own Python, what a plugin prints does hold up the host")
 @pytest.mark.timing
 def test_a_loud_plugin_does_not_hold_up_the_host_and_its_log_keeps_its_size(start, tmp_path, monkeypatch):
     """Criteria 4 (for a plugin's log) and 5."""
@@ -790,6 +812,7 @@ def test_a_plugin_turned_off_after_crashes_says_so_in_both_logs(start, tmp_path,
     assert "turned off after 5 crashes in 10 minutes" in caplog.text
 
 
+@pytest.mark.needs_a_program("its plugin starts programs")
 @pytest.mark.timing
 def test_a_crash_noticed_on_a_step_does_not_wait_for_output_that_never_ends(start, tmp_path):
     """Criterion 6: a program the plugin started keeps its standard error open after it crashed."""
@@ -813,6 +836,7 @@ def test_a_crash_noticed_on_a_step_does_not_wait_for_output_that_never_ends(star
     assert "LeafPeek: crashed: stopped with exit code 4" in log_of(tmp_path, "forks")
 
 
+@pytest.mark.needs_a_program("its plugin never returns")
 def test_a_plugin_that_reads_nothing_and_one_that_does_not_end_say_so(start, tmp_path, monkeypatch):
     """Criterion 7."""
     monkeypatch.setattr(host, "STUCK", 0.3)
@@ -908,6 +932,7 @@ def crash(plugins, tmp_path, name, runs=None):
     return pids
 
 
+@pytest.mark.needs_a_program("its plugin starts programs")
 def test_a_crash_ends_the_programs_the_plugin_started(start, tmp_path):
     """Criteria 1 and 2: both programs would sleep 30 seconds."""
     plugins, _ = start("orphans")
@@ -916,6 +941,7 @@ def test_a_crash_ends_the_programs_the_plugin_started(start, tmp_path):
     wait_for(lambda: not threads_of("orphans"))
 
 
+@pytest.mark.needs_a_program("its plugin starts programs")
 @pytest.mark.parametrize("how", ["turn off", "close"])
 def test_ending_politely_ends_the_programs_too(start, tmp_path, how):
     """Criterion 4."""
@@ -932,6 +958,7 @@ def test_ending_politely_ends_the_programs_too(start, tmp_path, how):
         assert log_of(tmp_path, "orphans").splitlines()[-1].endswith("LeafPeek: ended (shut down)")
 
 
+@pytest.mark.needs_a_program("its plugin starts programs")
 @POSIX_GROUP
 def test_the_group_is_ended_only_while_its_leader_is_unreaped(start, tmp_path, monkeypatch):
     """Criterion 5: the group's number is the run's own only while its program has not been reaped."""
@@ -958,6 +985,7 @@ def test_the_group_is_ended_only_while_its_leader_is_unreaped(start, tmp_path, m
     assert {number for number, _ in calls} == {first, second}
 
 
+@pytest.mark.needs_a_program("it is about the program's own number")
 @POSIX_GROUP
 def test_a_program_collected_behind_the_host_s_back_is_not_signalled(start, monkeypatch, caplog):
     """Plan review 1, edit 1: once something else has reaped the program, its number may be another's, so nothing is signalled."""
@@ -975,6 +1003,7 @@ def test_a_program_collected_behind_the_host_s_back_is_not_signalled(start, monk
     assert any(r.getMessage().startswith("the plugin good had already been collected by something else") for r in caplog.records)
 
 
+@pytest.mark.needs_a_program("its plugin starts programs")
 def test_nothing_follows_leafpeek_s_line_about_a_crash(start, tmp_path):
     """Criterion 3. This proves the group is ended (step 3) more than the silencing (step 4); the `escapes` tests below prove that."""
     plugins, runs = start("orphans")[0], []
@@ -986,6 +1015,7 @@ def test_nothing_follows_leafpeek_s_line_about_a_crash(start, tmp_path):
     assert not [line for line in after_line(text, "LeafPeek: crashed: stopped with exit code 4") if "| child still here" in line]
 
 
+@pytest.mark.needs_a_program("its plugin starts programs")
 def test_a_program_outside_the_group_is_left_alone_and_silent(start, tmp_path, monkeypatch):
     """Criterion 6: its program is in a session of its own, so it is not the plugin's to end; it ends by itself after 30 seconds,
     or when the test asks. OUTPUT_WAIT, for which the line about the crash waits for output that does not end here, is lowered."""
@@ -999,6 +1029,7 @@ def test_a_program_outside_the_group_is_left_alone_and_silent(start, tmp_path, m
     assert not [line for line in after_line(log_of(tmp_path, "escapes"), "LeafPeek: crashed:") if "| child still here" in line]
 
 
+@pytest.mark.needs_a_program("its plugin starts programs")
 @pytest.mark.parametrize("which", [1, 3, 4])
 def test_a_plugin_the_host_could_not_finish_starting_is_ended_with_its_programs(start, tmp_path, monkeypatch, which):
     """The item "end a plugin's program when the host fails to finish starting it", criteria 1 to 5. The `which`-th of the run's
@@ -1058,6 +1089,7 @@ def test_a_plugin_the_host_could_not_finish_starting_is_ended_with_its_programs(
             program.wait(5)
 
 
+@pytest.mark.needs_a_program("its plugin starts programs")
 def test_a_closed_plugin_log_is_not_opened_again(start, tmp_path, monkeypatch):
     """Criterion 7: the program outside the group goes on writing after the plugin was shut down. OUTPUT_WAIT, for which the line
     about the end waits for output that does not end here, is lowered."""
@@ -1077,6 +1109,7 @@ def test_a_closed_plugin_log_is_not_opened_again(start, tmp_path, monkeypatch):
     assert not path.exists()
 
 
+@pytest.mark.needs_a_program("its plugin starts programs")
 def test_a_run_turned_off_is_silenced_once_its_output_had_its_time(start, tmp_path, monkeypatch):
     """Goal 3 for a run turned off, where LeafPeek writes no line about its end: after OUTPUT_WAIT, nothing of that run is added.
     OUTPUT_WAIT is lowered; the run is silenced when it has passed, and the outside program's lines written after are not added."""
@@ -1250,6 +1283,7 @@ def _lines(path):
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
 
 
+@pytest.mark.needs_a_program("only a program can collect")
 def test_only_the_development_plugin_may_ask_to_collect(start, tmp_path, caplog):
     collector = FakeCollector(tmp_path / "tasks")
     plugins, _ = start("collector", collector=collector)
@@ -1263,6 +1297,7 @@ def test_only_the_development_plugin_may_ask_to_collect(start, tmp_path, caplog)
     assert said == ["the plugin collector asked to collect pictures, which only the Development plugin may do"]
 
 
+@pytest.mark.needs_a_program("only a program can collect")
 def test_a_plugin_allowed_to_collect_is_answered_and_told_the_tasks_folder(start, tmp_path):
     collector = FakeCollector(tmp_path / "tasks")
     plugins, _ = start("collector", collector=collector, collects={"collector"})
@@ -1273,12 +1308,14 @@ def test_a_plugin_allowed_to_collect_is_answered_and_told_the_tasks_folder(start
     assert "pictures_from" not in json.loads((tmp_path / "collector" / "hello.json").read_text(encoding="utf-8"))  # the collector's is None
 
 
+@pytest.mark.needs_a_program("only a program can collect")
 def test_a_plugin_allowed_to_collect_is_told_where_the_pictures_come_from(start, tmp_path):
     plugins, _ = start("collector", collector=FakeCollector(tmp_path / "tasks", "windows"), collects={"collector"})
     until(plugins, lambda: (tmp_path / "collector" / "hello.json").exists())
     assert json.loads((tmp_path / "collector" / "hello.json").read_text(encoding="utf-8"))["pictures_from"] == "windows"
 
 
+@pytest.mark.needs_a_program("only a program can collect")
 def test_a_plugin_not_allowed_to_collect_is_not_told_the_tasks_folder(start, tmp_path):
     plugins, _ = start("collector", collector=FakeCollector(tmp_path / "tasks", "windows"))
     until(plugins, lambda: (tmp_path / "collector" / "hello.json").exists())
@@ -1286,6 +1323,7 @@ def test_a_plugin_not_allowed_to_collect_is_not_told_the_tasks_folder(start, tmp
     assert "tasks_folder" not in hello and "pictures_from" not in hello
 
 
+@pytest.mark.needs_a_program("only a program can collect")
 def test_a_plugin_allowed_to_collect_on_a_host_without_a_collector_is_not_told_the_tasks_folder(start, tmp_path, caplog):
     plugins, _ = start("collector", collects={"collector"})
     until(plugins, lambda: (tmp_path / "collector" / "hello.json").exists())
@@ -1298,6 +1336,7 @@ def test_a_yaml_cannot_give_a_plugin_leave_to_collect():
     assert host.Manifest.read(FOLDER / "collector").collects is False
 
 
+@pytest.mark.needs_a_program("only a program can collect")
 def test_turning_the_development_plugin_off_ends_its_task_recording(start, tmp_path):
     collector = FakeCollector(tmp_path / "tasks")
     plugins, _ = start("collector", collector=collector, collects={"collector"})
@@ -1306,6 +1345,7 @@ def test_turning_the_development_plugin_off_ends_its_task_recording(start, tmp_p
     assert collector.ended == 1
 
 
+@pytest.mark.needs_a_program("only a program can collect")
 def test_a_crash_of_the_development_plugin_ends_its_task_recording(start, tmp_path):
     collector = FakeCollector(tmp_path / "tasks")
     plugins, _ = start("collector", collector=collector, collects={"collector"})
@@ -1314,6 +1354,7 @@ def test_a_crash_of_the_development_plugin_ends_its_task_recording(start, tmp_pa
     assert collector.ended == 1
 
 
+@pytest.mark.needs_a_program("only a program can collect")
 def test_another_plugin_ending_ends_no_task_recording(start, tmp_path):
     collector = FakeCollector(tmp_path / "tasks")
     plugins, _ = start("collector", collector=collector)
@@ -1343,6 +1384,7 @@ class _CannotBeWaitedFor:
         self.real.ask_to_stop()
 
 
+@pytest.mark.needs_a_program("its plugin never returns")
 def test_a_plugin_that_cannot_be_ended_is_left_with_one_warning_and_the_host_goes_on(start, monkeypatch, caplog):
     """Spec decision 2: no wait without a limit. Before, the host waited for such a program for ever."""
     caplog.set_level("WARNING", "leafpeek")
@@ -1386,3 +1428,258 @@ def test_a_short_title_for_the_dock_is_read_and_a_wrong_one_ignored_with_one_log
     lines = [r.getMessage() for r in caplog.records]
     assert len(lines) == 3 and all("short_title" in line for line in lines)
     assert {name for name in ("long", "number", "listed") if any(name in line for line in lines)} == {"long", "number", "listed"}
+
+
+# The library's ends and its handover, for a host that runs a plugin in its own Python (the item "host and shipped plugins without
+# threads or programs").
+
+def _failing_plugin():
+    from leafpeek.plugin import Plugin
+    plugin = Plugin()
+    plugin.on_settings(lambda settings: 1 / 0)
+    return plugin
+
+
+def test_two_plugins_in_one_python_count_their_repeated_errors_apart(capsys):
+    """Both fail with the same traceback, one three times and the other twice: each prints it once, and its own count at its end."""
+    first, second = _failing_plugin(), _failing_plugin()
+    for plugin in (first, second, first, second, first):
+        plugin.receive({"type": "settings", "settings": {}})
+    assert capsys.readouterr().err.count("ZeroDivisionError") == 2
+    first.finish()
+    assert capsys.readouterr().err == "the same error again, 2 times\n"
+    second.finish()
+    assert capsys.readouterr().err == "the same error again, 1 times\n"
+
+
+def test_finishing_a_plugin_twice_saves_once(capsys):
+    from leafpeek.plugin import Plugin
+    plugin, saved = Plugin(), []
+    plugin.on_end(lambda: 1 / 0)
+    plugin.on_end(lambda: saved.append("saved"))
+    plugin.finish()
+    plugin.finish()
+    assert saved == ["saved"] and capsys.readouterr().err.count("ZeroDivisionError") == 1
+
+
+def test_run_hands_the_plugin_over_to_a_host_that_is_loading_it_and_reads_nothing(monkeypatch):
+    from leafpeek import plugin as library
+    plugin, taken, ended = library.Plugin(), [], []
+    plugin.on_end(lambda: ended.append(1))
+
+    class Unread:
+        def __iter__(self):
+            raise AssertionError("standard input was read")
+
+    monkeypatch.setattr(sys, "stdin", Unread())
+    monkeypatch.setattr(library, "_take", taken.append)
+    out = sys.stdout
+    plugin.run()
+    assert taken == [plugin] and not ended and sys.stdout is out
+
+
+@pytest.fixture
+def no_link(monkeypatch):
+    """Python without `os.link`, as in a browser, where it does not exist."""
+    monkeypatch.delattr(os, "link")
+
+
+def test_set_aside_without_os_link_takes_the_first_free_name(no_link, tmp_path):
+    path = tmp_path / "s.db"
+    for number, text in enumerate(("one", "two"), 1):
+        path.write_text(text, encoding="utf-8")
+        (tmp_path / "s.db-journal").write_text(f"journal {number}", encoding="utf-8")
+        assert set_aside(path, ("-journal", "-wal")) == tmp_path / ("s-damaged.db" if number == 1 else "s-damaged-2.db")
+    assert {p.name: p.read_text(encoding="utf-8") for p in tmp_path.iterdir()} == {
+        "s-damaged.db": "one", "s-damaged.db-journal": "journal 1", "s-damaged-2.db": "two", "s-damaged-2.db-journal": "journal 2"}
+
+
+def test_set_aside_without_os_link_never_replaces_a_name_taken_after_the_look(no_link, tmp_path, monkeypatch):
+    path, real, made = tmp_path / "a.json", Path.exists, []
+    path.write_text("mine", encoding="utf-8")
+
+    def exists(self, *args, **kwargs):
+        there = real(self, *args, **kwargs)
+        if not there and self.name == "a-damaged.json" and not made:  # made by another program just after it was found free
+            made.append(self.write_text("other", encoding="utf-8"))
+        return there
+
+    monkeypatch.setattr(Path, "exists", exists)
+    assert set_aside(path) == tmp_path / "a-damaged-2.json"
+    assert {p.name: p.read_text(encoding="utf-8") for p in tmp_path.iterdir()} == {"a-damaged.json": "other", "a-damaged-2.json": "mine"}
+
+
+@pytest.mark.parametrize("cleaned", [True, False], ids=["the empty file is removed", "the empty file cannot be removed"])
+def test_a_move_without_os_link_that_fails_leaves_the_file_and_says_why(no_link, tmp_path, monkeypatch, cleaned):
+    """Its new name is closed before the rename, which Windows would otherwise refuse, and the rename's own error is the one raised."""
+    path, opened, closed = tmp_path / "a.json", [], []
+    path.write_text("mine", encoding="utf-8")
+    real_open, real_close = os.open, os.close
+
+    def refuse(source, target):
+        assert opened and set(opened) <= set(closed), "the new file is still open"
+        raise PermissionError(errno.EACCES, "first refusal")
+
+    def unlink(target, *args, **kwargs):
+        raise OSError(errno.EBUSY, "second refusal")
+
+    monkeypatch.setattr(os, "open", lambda *args, **kwargs: opened.append(real_open(*args, **kwargs)) or opened[-1])
+    monkeypatch.setattr(os, "close", lambda number: closed.append(number) or real_close(number))
+    monkeypatch.setattr(os, "replace", refuse)
+    if not cleaned:
+        monkeypatch.setattr(os, "unlink", unlink)
+    with pytest.raises(PermissionError, match="first refusal"):
+        set_aside(path)
+    monkeypatch.undo()
+    assert path.read_text(encoding="utf-8") == "mine"
+    assert (tmp_path / "a-damaged.json").exists() is not cleaned
+
+
+def test_an_attribute_error_from_os_link_itself_is_passed_on(tmp_path, monkeypatch):
+    """Only a Python without `os.link` moves a file the other way, not one whose `os.link` fails with the same kind of error."""
+    path = tmp_path / "a.json"
+    path.write_text("mine", encoding="utf-8")
+
+    def link(source, target):
+        raise AttributeError("a fault inside os.link")
+
+    monkeypatch.setattr(os, "link", link)
+    with pytest.raises(AttributeError, match="a fault inside"):
+        set_aside(path)
+    assert [p.name for p in tmp_path.iterdir()] == ["a.json"]
+
+
+# Another kind of run in place of a program (leafpeek/host/driven.py), and what that settled for programs.
+
+OWNER = """
+import queue, sys
+from pathlib import Path
+import leafpeek, leafpeek.plugins
+from leafpeek.host import plugins as bridge
+from leafpeek.host.host import Host
+data, seen = Path(sys.argv[2]), queue.SimpleQueue()
+leafpeek.plugins.__file__ = str(data / "none" / "__init__.py")  # without the plugins that come with LeafPeek
+
+def told(name, what):
+    real = getattr(bridge.Running, name)
+    def then_tell(self, *given):
+        real(self, *given)
+        if self._process is not None or name == "turn":
+            seen.put(what(self))
+    setattr(bridge.Running, name, then_tell)
+
+told("step", lambda plugin: plugin._process._program.pid)
+told("turn", lambda plugin: "turned")
+host = Host(leafpeek.PushInput(), data / "host", [Path(sys.argv[1])])
+host.start()
+print(seen.get(timeout=30), flush=True)
+host.send({"type": "turn", "plugin": "stubborn", "on": False})
+while seen.get(timeout=30) != "turned":
+    pass
+host.stop()
+"""
+
+
+def test_a_plugin_turned_off_just_before_the_program_ends_is_still_ended(tmp_path):
+    """A player's click turns a plugin off, and LeafPeek stops at once. This plugin does not end when asked, and would run 60 seconds more.
+    Python waits at its end for the thread that ends the plugin only when that thread is no daemon. A new thread is of the kind of the one
+    that makes it, which for a click is the host's own, a daemon: so the click goes through a running host here."""
+    import shutil
+    import subprocess
+    shutil.copytree(FOLDER / "stubborn", tmp_path / "plugins" / "stubborn")
+    manifest = tmp_path / "plugins" / "stubborn" / "plugin.yaml"
+    manifest.write_text(manifest.read_text(encoding="utf-8") + "\non: true\n", encoding="utf-8")
+    done = subprocess.run([sys.executable, "-c", OWNER, str(tmp_path / "plugins"), str(tmp_path)], capture_output=True, text=True, encoding="utf-8",
+                          timeout=60, check=True)
+    assert not alive(int(done.stdout)), done.stderr
+    assert "the plugin stubborn was ended forcibly: it did not end within 2 seconds" in done.stderr
+
+
+def test_python_does_not_wait_at_its_end_for_the_lines_about_a_crash(tmp_path):
+    """They wait for the last output of the plugin's program, on a thread of their own. LeafPeek may end meanwhile, so it is a daemon."""
+    plugins = host.Plugins([host.Manifest.read(FOLDER / "crashes")], tmp_path, Subscriptions().subscribe, logs=tmp_path / "logs" / "plugins")
+    try:
+        until(plugins, lambda: plugins.all[0].problem)
+        assert plugins.all[0]._said.daemon
+    finally:
+        plugins.close()
+
+
+def test_plugins_start_the_kind_of_run_they_are_given(tmp_path):
+    made = []
+
+    class Counted(host._Process):
+        def __init__(self, *args, **more):
+            made.append(self)
+            super().__init__(*args, **more)
+
+    plugins = host.Plugins([host.Manifest.read(FOLDER / "good")], tmp_path, Subscriptions().subscribe, run=Counted)
+    try:
+        until(plugins, lambda: row(plugins.all[0]))
+        assert made == [plugins.all[0]._process]
+    finally:
+        plugins.close()
+
+
+def _ways_of(name, test):
+    """The ways in which pytest is told to run a test, or None for one that starts no plugins with `start`."""
+    if not name.startswith("test_") or not {"start", "way"} & inspect.signature(test).parameters.keys():
+        return None
+    marks, given = {m.name: m for m in getattr(test, "pytestmark", [])}, []
+    pytest_generate_tests(SimpleNamespace(fixturenames=["way"], definition=SimpleNamespace(nodeid=name, get_closest_marker=marks.get),
+                                          parametrize=lambda _, ways, ids: given.extend(ways)))
+    return given
+
+
+def test_the_tests_that_need_a_program_are_the_reviewed_ones():
+    """Criterion 4: the rest runs both ways, so that the two cannot drift apart. A name is added here with the reason on its test, once
+    somebody looked whether it could run in the host's own Python."""
+    ways = {name: found for name, test in list(globals().items()) if inspect.isfunction(test) and (found := _ways_of(name, test)) is not None}
+    needs = {name for name, found in ways.items() if found == [None]}
+    assert needs == {
+        "test_a_burst_of_stale_drawings_does_not_delay_the_newest",
+        "test_a_closed_plugin_log_is_not_opened_again",
+        "test_a_crash_ends_the_programs_the_plugin_started",
+        "test_a_crash_noticed_on_a_step_does_not_wait_for_output_that_never_ends",
+        "test_a_crash_of_the_development_plugin_ends_its_task_recording",
+        "test_a_failure_in_the_bridge_itself_counts_as_a_crash_of_that_plugin",
+        "test_a_loud_plugin_does_not_hold_up_the_host_and_its_log_keeps_its_size",
+        "test_a_plugin_allowed_to_collect_is_answered_and_told_the_tasks_folder",
+        "test_a_plugin_allowed_to_collect_is_told_where_the_pictures_come_from",
+        "test_a_plugin_allowed_to_collect_on_a_host_without_a_collector_is_not_told_the_tasks_folder",
+        "test_a_plugin_not_allowed_to_collect_is_not_told_the_tasks_folder",
+        "test_a_plugin_that_cannot_be_ended_is_left_with_one_warning_and_the_host_goes_on",
+        "test_a_plugin_that_hangs_is_started_again_and_its_drawing_goes_away",
+        "test_a_plugin_that_reads_nothing_and_one_that_does_not_end_say_so",
+        "test_a_plugin_the_host_could_not_finish_starting_is_ended_with_its_programs",
+        "test_a_program_collected_behind_the_host_s_back_is_not_signalled",
+        "test_a_program_outside_the_group_is_left_alone_and_silent",
+        "test_a_run_closed_while_its_reader_is_held_says_goodbye",
+        "test_a_run_s_threads_end_without_another_step",
+        "test_a_run_turned_off_is_silenced_once_its_output_had_its_time",
+        "test_another_plugin_ending_ends_no_task_recording",
+        "test_drawings_sent_without_a_pause_are_held_back",
+        "test_ending_politely_ends_the_programs_too",
+        "test_misbehaving_plugins_do_not_disturb_the_others",
+        "test_nothing_follows_leafpeek_s_line_about_a_crash",
+        "test_only_the_development_plugin_may_ask_to_collect",
+        "test_the_group_is_ended_only_while_its_leader_is_unreaped",
+        "test_turning_the_development_plugin_off_ends_its_task_recording",
+    }
+    both = [name for name, found in ways.items() if found == [None, SamePython]]
+    assert len(both) >= 17 and len(both) + len(needs) == len(ways)
+
+
+def test_a_test_left_to_programs_without_a_reason_stops_the_run():
+    @pytest.mark.needs_a_program(" ")
+    def test_x(start):
+        pass
+
+    with pytest.raises(pytest.UsageError, match="needs the reason"):
+        _ways_of("test_x", test_x)
+
+
+def test_start_starts_the_kind_of_run_that_the_test_is_named_after(way, start):
+    plugins, _ = start("good")
+    until(plugins, lambda: row(plugins.all[0]))
+    assert type(plugins.all[0]._process) is (way or host._Process)

@@ -10,7 +10,7 @@ import queue
 import sys
 import threading
 import time
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
@@ -73,6 +73,11 @@ def font_set_of(value: Any) -> tuple[str, list[str]]:
 class Host:
     """`view()` and `send()` can be called from any thread."""
 
+    # What a host without threads has otherwise (leafpeek.host.driven): how a plugin is run, None for a program of its own; and the
+    # pause between two tries at replacing a settings file.
+    _runs_as: type[bridge._Process] | None = None
+    _pause: Callable[[float], object] = staticmethod(time.sleep)
+
     def __init__(self, frames: FrameInput, folder: str | Path, plugins: Iterable[str | Path] = (), browser: bool = False, *,
                  settings_folder: str | Path | None = None, local: bool = False, first_values: Mapping[str, Any] | None = None,
                  log_file_kb: int | None = None, log_files_kept: int | None = None, development: Path | None = None, collector: Any = None,
@@ -125,7 +130,7 @@ class Host:
             read_from(self.engine)
         self._collector = collector
         self._plugins = bridge.Plugins(manifests, self.folder / "plugin-data", self.engine.subscribe, lambda name: self._values[name],
-                                       logs=self.logs / "plugins", sizes=self.log_sizes, collector=collector, hide=self._hide, held=checking)
+                                       logs=self.logs / "plugins", sizes=self.log_sizes, collector=collector, hide=self._hide, held=checking, run=self._runs_as)
         self._checking, self._begin_lock = checking, threading.Lock()
         self._by_name = {p.manifest.name: p for p in self._plugins.all}
         self._events = self.engine.subscribe(("problem", "capture_resumed", "game_window_found", "game_window_lost"))
@@ -161,12 +166,12 @@ class Host:
         wanted = lambda found: [s for s in found if self.local or not s.local]  # noqa: E731
         core, problems = declared.core_declarations()
         files = {CORE: declared.File(self.settings_folder / "core.yaml", "settings/core.yaml", "LeafPeek's core",
-                                     [s for s in wanted(core) if s.name != "item_icons" or self._icons is not None], first)}
+                                     [s for s in wanted(core) if s.name != "item_icons" or self._icons is not None], first, sleep=self._pause)}
         for manifest in manifests:
             own, refused = declared.declarations(manifest.settings, manifest.name)
             problems += refused
             files[manifest.name] = declared.File(self.settings_folder / "plugins" / f"{manifest.name}.yaml", f"settings/plugins/{manifest.name}.yaml",
-                                                 manifest.title, declared.for_plugin(manifest.on, wanted(own)))
+                                                 manifest.title, declared.for_plugin(manifest.on, wanted(own)), sleep=self._pause)
         for file in files.values():
             problems += file.open()
         return files, problems + self._data_folder_problem(files[CORE].values)
@@ -200,6 +205,9 @@ class Host:
             self._detach = logs.attach(self._log)
         for told in self._told:
             told[2] = time.monotonic() + TOLD  # from when a display can show it
+        self._begin_running()
+
+    def _begin_running(self) -> None:
         self.engine.start()
         self._thread.start()
 
@@ -425,12 +433,15 @@ class Host:
 
     def _run(self) -> None:
         while not self._stopped.is_set():
-            try:
-                self._step(time.monotonic())
-            except Exception:  # nothing may end the host
-                log.exception("the host failed")
+            self._one_step()
             self._changed.wait(INTERVAL)
             self._changed.clear()
+
+    def _one_step(self) -> None:
+        try:
+            self._step(time.monotonic())
+        except Exception:  # nothing may end the host
+            log.exception("the host failed")
 
     def _step(self, now: float) -> None:
         self._handle_messages()
