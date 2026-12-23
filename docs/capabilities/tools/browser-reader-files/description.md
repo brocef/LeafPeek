@@ -1,0 +1,1 @@
+As a developer, I can make with one command the files with which a web page runs LeafPeek's reader: Python for the browser, NumPy, OpenCV, PyYAML and LeafPeek, each of an exact version. Any web server can give them out. I get the same version from the same source on every computer, and a list of every package in the files with its licence and source.
