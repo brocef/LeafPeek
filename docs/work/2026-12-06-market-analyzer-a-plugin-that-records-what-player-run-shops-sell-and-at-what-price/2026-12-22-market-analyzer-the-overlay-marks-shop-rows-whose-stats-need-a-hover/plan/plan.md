@@ -61,7 +61,7 @@ It finds the checks that part 1 stored, and the table `slots`, which is built al
    speed with 150 visits, on this Mac: under 10 ms for 20 rows. The numbers go into the implement round, not into a test.
 3. **Storing.** `MA/store.py`, `MA/checks.py`, `MA/main.py`.
    - `SCHEMA` gets the index `checks_by_visit`: without it one visit's checks take 5 ms to find in a database of 36,500 visits.
-   - `Store.earlier(visit)`: the matching visits (spec 5), newest first, each an `Earlier`, until one was last `seen` more than 7 days before the next one, or this visit, `started`. A slot's check is the one of that visit
+   - `Store.earlier(visit)`: the matching visits (spec 5), newest first, each an `Earlier`, until one was last `seen` more than 7 days before the next one, or this visit, `started`, or the seller's next older visit has another title or map, read in both. A slot's check is the one of that visit
      that its `read` names. `loose` are checks without an end that no slot names, where the visit has no rows in `slots` or the check no `slot`; one read before that visit's `started` was only taken over, and is left out.
    - **The own shop:** `Check.sold_since` (not stored): when it was first seen sold. `_at_top` gives the next part its copy first, then `Checks.before(began)` turns each check seen sold from `began` on back to for sale in the
      part before, slots too.
@@ -72,18 +72,18 @@ It finds the checks that part 1 stored, and the table `slots`, which is built al
    - `taken_over` is asked again when what the slots show, `total` or the own checks have changed. Its answer is kept beside the own checks and never mixed with them, so a check that no longer fits goes by itself.
    - `state` and `slot` ask the own checks first, then the answer. `add`: the same numbers as the check taken over in that slot add nothing; other numbers make an own check, and the one taken over goes without an end.
    - Iterating over `Checks` gives the own ones and those taken over, so that `Store.write` stores both; `slots` names only own ones.
-   - Tests in `tests/test_market_checks.py`, with the analyzer and a store: criteria 13 to 17. Days 1, 5, 10 and 15, and days 1 and 9, by the test's clock. Each condition alone, and beside it the same shop without the
+   - Tests in `tests/test_market_checks.py`, with the analyzer and a store: criteria 13 to 17. Days 1, 5, 10 and 15, and days 1 and 9, by the test's clock. Titles T, U, T, and the same with the map: the third visit asks. Each condition alone, and beside it the same shop without the
      condition, which asks for nothing. The older LeafPeek's visit of criterion 17 is one whose rows in `checks` and `slots` are deleted.
 5. **The web page.** `MA/page.py`, `MA/store.py`, `MA/prices.py`, `MA/main.py`; tests in `tests/test_market_page.py`.
    - `Store.listings` gives each listing the checks of its visit, item, price, bundle and `sold` that have no end, each with its slot. Without the table, none.
    - `prices.item`: one line for each check of a listing and one for its other rows. "Sold in the last 7 days" (price, stats, seller, where, sold): `Store.sold(name)` puts one seller's checks of one `Name` together over
-     all visits, dated by the `started` of the first with `sold` 1, and adds the lines `not checked` (spec 2); only then are those of the last 7 days taken, the newest first.
+     all visits, dated by the `started` of the first with `sold` 1, leaves out a sold row hovered again (spec 6), and adds the lines `not checked` from the rises in the number of sold rows (spec 2); only then are those of the last 7 days taken, the newest first.
    - `Page.item`: the column "Stats" and the sold table for an item that needs a hover, and the sentence of spec 2. `shop_section`: the stats as the note under the item's name, by `_page_shop`, which adds each row's check by its slot.
    - `stats_words(check)`: `DEX 9 (+3), LUK 10 (+10), 0 slots left`; a stat with nothing added has no brackets.
    - **The limits:** `SHOPS` becomes `LINES = ((10, 5), (5, 5), (3, 3))`: the lines of a table in the item opened last and in the others. `Page.parts` counts its parts with `leafpeek.host.ui_parts.check_panel` and a `Count`, and
      takes the first pair with at most 18,000 letters and 1,450 entries. The pair is part of what each section is built from.
    - Tests: criterion 19, and 20 by `Drawing.of` with the fullest overlay and panel, for each of the three pairs; a table's title says the number of lines it has.
-   - Tests of the sold table, by the number of lines drawn: for sale, sold, sold again: one; 8 days after the sale: none; hovered when sold already: one; one sold and cleared since, another sold later: two; two alike,
+   - Tests of the sold table, by the number of lines drawn: for sale, sold, sold again: one; 8 days after the sale: none; hovered when sold already: one; hovered again when sold, same stats: one, others: two; one sold and cleared since, another sold later, both hovered, and neither: two; two alike,
      both checked: two; a visit written again: one; one checked and two not: two, the second with `2 rows`; hovered 8 days ago, sold 3 days ago: one, not two.
 
 ## Documentation Sync

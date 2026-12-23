@@ -42,8 +42,9 @@ It stands first beside the row, in the percent's place, which equipment never ha
 
 - **The details** get a column "Stats" and a table "Sold in the last 7 days". Their sentence (`MA/page.py:292`) becomes `These prices mix clean and scrolled pieces, also pieces that were not checked, and
   no deal is marked.` Which stats are primary, and prices by group, stay with the rule.
-- **A sold piece has one entry,** dated by the first visit that saw it sold: put together over all visits first, then cut at 7 days. Other sold rows are one line `not checked`: as many as the shop's newest
-  visit with such rows shows beyond its entries, dated by the first visit that showed so many.
+- **A sold piece has one entry,** dated by the first visit that saw it sold: put together over all visits first, then cut at 7 days. Other sold rows are lines `not checked`: going
+  through a shop's visits from the oldest, each rise in the number of sold rows of one item, price and bundle is a sale dated by that visit, a fall in a list read to its end is rows cleared, and each entry
+  takes the place of the newest such sale that is not later than it.
 - **Alike rows of one shop** are one listing in the records. Each checked piece gets a line of its own, with `slot 8` where the number is certain, the others one line `not checked`, `2 rows`.
 - **The host refuses a page** of more than 1,500 entries or 20,000 letters, overlay and panel included (`leafpeek/host/plugins.py:58`). So a table has at most 10 lines in the item opened last and 5 in the
   others; when the page counts more than 18,000 letters or 1,450 entries, 5 in all, then 3. The longest texts give 19,283, 16,283 and 12,683 letters.
@@ -67,7 +68,7 @@ edge: move the shop away from it`, `Not sure which row: move up or down within i
 ### 5. The same shop in a later visit (part 2)
 **Kept is what was seen, never what was concluded.** Each visit stores what its own slots showed and what was hovered in it, and the shop now is compared directly with that. **The earlier visits** are that
 seller's with the same title, read in both, and the same map where both read it, going back from now for as long as no two neighbouring ones lie more than 7 days apart. So the 7 days are the longest gap,
-not the age of a hover, and the number of visits has no limit. A check is looked for in the newest one in which that slot was hovered, and what is still missing in the one before.
+not the age of a hover, and the number of visits has no limit. **A visit of that seller in between with another title or map ends the chain:** none before it counts. A check is looked for in the newest one in which that slot was hovered, and what is still missing in the one before.
 
 **One earlier visit and now:** the fewest changes that explain the difference count: a piece taken out, so that the rows below move up; a slot with another item or price, or a sold piece for sale again;
 two hovers that read other numbers in one place. A piece sold, or put up at the end, is none. **A check is taken over, sold or not, by the row in which every way with so few changes puts its piece.**
@@ -102,8 +103,8 @@ that visit saw the end of its list, or all of it, without the row. A slot not se
   that is only taken over is never named there,** so a later visit can tell what was hovered from what was concluded. Part 2 adds only an index of `checks` by visit.
 - **A check that is taken over is written to `checks` with the new visit too,** with its first time, and `sold` as it is now. **It is one piece and counts once as sold,** from the first visit that has
   `sold` 1: a seller's checks with the same item, price, bundle, time read and stats are one piece. Only in the records of 22 December can two pieces share all five; they count as one.
-- **A sold row that is hovered again,** where its check was not taken over, gets a new time, so a second entry on the page. For the rule it is no second sale: a check first read on a sold row is left out
-  when an earlier visit of that shop had a sold one of that item, price, bundle **and stats**. An alike piece with other stats is another piece, and counts.
+- **A sold row that is hovered again,** where its check was not taken over, gets a new time, but is no second sale, neither on the page nor for the rule (`Store.sold` serves both): a check first read on a
+  sold row is left out when an earlier visit of that shop had a sold one of that item, price, bundle **and stats**. An alike piece with other stats is another piece, and counts.
 - **In the own shop** a sale is seen one picture before the visit is cut. The finished part's check says what its listing says, for sale; the one that goes on in the next part says sold.
 - **An older database** gets the empty table when it is opened. Opened for reading only it does not change, and may lack `checks`, `slots` or the column `slot`: its listings are then not checked. **An
   older LeafPeek** leaves the tables alone.
