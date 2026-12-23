@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TLSSocket } from "node:tls";
 import pg from "pg";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { optionsFor } from "../../shared/database.ts";
 import { makeCertificate } from "../certificate.ts";
 
@@ -93,6 +93,16 @@ it("a certificate that Supabase did not sign is refused, before the user is name
 it("a certificate for another name is refused, before the user is named", async () => {
   shown = "elsewhere.example";
   await expect(askTwice(certificate(shown))).rejects.toMatchObject({ code: "ERR_TLS_CERT_ALTNAME_INVALID" });
+  expect(hellos).toEqual([]);
+});
+
+it("no setting of the environment switches the check off", async () => {
+  vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0"); // Node.js then trusts every certificate, where nothing else is asked for
+  try {
+    await expect(askTwice()).rejects.toMatchObject({ code: "DEPTH_ZERO_SELF_SIGNED_CERT" });
+  } finally {
+    vi.unstubAllEnvs();
+  }
   expect(hellos).toEqual([]);
 });
 
