@@ -8,7 +8,11 @@
      counts of deals with sold rows at 10 and at 5,000 against 1,190 (4); the own shop, and its dialog (5); for sale, then sold (6); covered, and
      under a description (7); the three settings (8); text sizes 1, 1.32, 2 and 2.5, and the area's edges (9); the contrast and the look's names (10, with
      `contrast` from `tests/test_look.py`).
-   - Two parts pass without the change and guard it: the counts of deals, and `show_values` off. See each fail by breaking its rule in step 2's code once.
+   - **Tests that nothing is drawn** (the dialog in 5, the description in 7, `show_values` off in 8) first assert that the dark label is there, and then that it goes.
+   - Some parts pass without the change and guard it: the rows for sale beside a sold one (3), the counts of deals (4) and those three. See each fail by breaking
+     its rule in step 2's code once.
+   - `test_rows_with_nothing_to_show_get_no_label_and_the_others_keep_theirs` (`tests/test_market_deals.py:189`) says that a sold row gets no label. It would stay
+     green only because its area is 300 pixels wide and the label does not fit. Take the sold row out of it.
 
 2. **The code,** in `MA/main.py` only:
    - Beside `OWN_TEXT`: `SOLD_TEXT, SOLD_BACKING = look.colour("vellum").hex, look.colour("bark").hex`.
@@ -21,7 +25,7 @@
 3. **The kept drawings.** `test_the_game_s_drawings_and_the_panel_are_as_before_the_page_of_ui_parts` (`tests/test_market_deals.py`) compares with
    `tests/data/market-drawings.json`, which has sold rows in nine of its drawings.
    - Before writing it again, compare old and new: each of the nine gains one shape, `1,000, market 1,000` in the sold colours; no shape is lost and no panel
-     differs. The trial copy gave exactly this.
+     differs. The trial copy gave exactly this: `git diff --numstat` must show 90 lines added and 0 removed for that file.
    - Write it again: `PYTHONPATH=<worktree>:<worktree>/tests /Users/brian/Projects/LeafPeek/.venv/bin/python <worktree>/tests/test_market_deals.py`.
    - Correct the comment at `BEFORE`: the file now also holds this item's sold rows.
 
