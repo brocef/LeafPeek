@@ -8,10 +8,12 @@ Each step is a commit with its tests first and its measured gain in the message.
 3. **Slots and the hand** are marked: `leafpeek/builtin/inventory.py`, `pointer.py`.
 4. **NPC shop rows:** `leafpeek/builtin/shop.py`. A row is cut out with all it is told from, put onto the game's colours, read, and marked.
 5. **Player shop rows:** `leafpeek/builtin/player_shop.py`, in the same way. The seller stays outside.
-6. **The minimap's title:** `leafpeek/builtin/minimap.py`.
+6. **The minimap's title:** `leafpeek/builtin/minimap.py`. Built, measured alone, and taken out again: it gained nothing.
 7. **Descriptions' search:** `leafpeek/builtin/descriptions.py`.
 8. **The interface's size:** `leafpeek/engine/analysis.py`, `leafpeek/builtin/status_bar.py`.
-9. **The proof** (criteria 1 to 3) with scripts outside the repository, then the times (criterion 5).
+9. **Less work in the browser, for the raised goal 2** (added in the implement stage): one look-up for all finders (`leafpeek/engine/find.py`), colour rules that test the channels first
+   (`leafpeek/engine/colours.py`), the dot's corners (`descriptions.py`), counts (`leafpeek/builtin/slots.py`).
+10. **The proof** (criteria 1 to 3) with scripts outside the repository, then the times (criterion 5).
 
 Steps 1, 7 and 8 need no memory; 3 to 6 need step 2. The riskiest, 4 and 5, come after the checking memory exists.
 
@@ -22,5 +24,5 @@ Steps 1, 7 and 8 need no memory; 3 to 6 need step 2. The riskiest, 4 and 5, come
 
 ## Verification
 
-- The scripts and results of step 9 are named in `implement/round-1.md`. They hold checksums and numbers only.
+- The scripts and results of step 10 are named in `implement/round-1.md`. They hold checksums and numbers only.
 - Windows: the orchestrator's run there before the merge, above all the hand's tests.

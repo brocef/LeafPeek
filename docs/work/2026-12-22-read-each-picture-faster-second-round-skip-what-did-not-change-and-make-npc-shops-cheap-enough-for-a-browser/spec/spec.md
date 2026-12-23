@@ -70,8 +70,8 @@ kept with *all the bytes* it was given, and it is asked again only for other byt
 | What a reader takes from other areas | The hand found in another window (own capture) and where the blocks begin are given to the step, so they are in the key. |
 | Learning, samples | They run after the readers, on the whole picture, without the memory. |
 
-**Marked steps:** a slot of the inventory; a row of the NPC shop; a row of the player shop; the search for the hand in one window; the minimap title's letters. **Not marked:** the status bar and
-gain messages (cheap), descriptions (their see-through ground changes; their texts are kept already), titles, tabs and mesos (cheap), the seller.
+**Marked steps:** a slot of the inventory; a row of the NPC shop; a row of the player shop; the search for the hand, in one window and in each of its blocks. **Not marked:** the minimap's title (tried: keeping it
+gained nothing in the browser), the status bar and gain messages (cheap), descriptions (their see-through ground changes; their texts are kept already), titles, tabs and mesos (cheap), the seller.
 
 ### Less work when something did change
 
@@ -80,6 +80,8 @@ gain messages (cheap), descriptions (their see-through ground changes; their tex
 2. **The NPC shop** puts near colours onto the game's only in the parts it reads, not in the whole window.
 3. **Descriptions, in a browser's pictures.** The dot is looked for by colour first, and brightness worked out only at the places left and at the columns the white line is looked for in.
 4. **The interface's size.** Each of the four starts is halved only where the status bar is looked for, and the whole picture once, for the start that is chosen.
+5. **The finders** (added in the implement stage). One look-up of the picture tells for all of them where their first pixels fit, and the exact search is left out where the near one finds nothing.
+6. **Near colours and counts** (added too). Brightness is worked out only where the channels fit, and a count's place once for all ten digits.
 
 ## Acceptance criteria
 
