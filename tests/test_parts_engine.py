@@ -13,6 +13,7 @@ from leafpeek.host.plugins import areas_for_plugins, plain
 from leafpeek.plugin import Area, State, Value
 from parts_pictures import DESCRIPTION_AT, INVENTORY_AT, PANELS, WITH_A_DESCRIPTION, WITH_A_PLAYER_SHOP, only, paste, scene
 from parts_sender import Reads
+from on_overlay import on_display
 from test_learning import inventory_with, made, taught
 from test_market_analyzer import Game
 from test_parts_reading import Corner, Told, each_panel, names_of, scene_with
@@ -76,7 +77,7 @@ class Analyzed:
         values = {name: Value(plain(one.value), one.read_at, one.visible) for name, one in state.snapshot().items()}
         areas = {name: Area(**area) for name, area in areas_for_plugins(state.areas()).items()}
         self.game.now = 1_000_000 + self.reads.now + self.later
-        list(self.game.analyzer.rows(State(self.reads.now, values, areas, picture_time=state.picture_time, new_picture_time=state.new_picture_time), {}))
+        on_display(self.game.analyzer.rows(State(self.reads.now, values, areas, picture_time=state.picture_time, new_picture_time=state.new_picture_time), {}))
 
     def kept(self):
         database = self.game.store._db

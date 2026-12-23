@@ -53,8 +53,10 @@ def _shop(own: bool, k: int, text_size: float, hovered: bool = False) -> list:
     for place, one in enumerate(reads):
         if one is not None:
             game.hover(rows, over(place, rows[place]["name"], **one), seller=seller)
-    return game.hover(rows, mouse(2, at_edge=True, name=HAT, stats=check(HAT).stats, slots=check(HAT).slots), seller=seller, text_size=text_size) if hovered \
-        else game.look(rows, seller=seller, text_size=text_size)
+    edge = mouse(2, at_edge=True, name=HAT, stats=check(HAT).stats, slots=check(HAT).slots) if hovered else None
+    if hovered:
+        game.look(rows, edge, seller=seller)
+    return list(game.analyzer.rows(game.picture(rows, edge, seller=seller, text_size=text_size), {}))
 
 
 def _verdict(text_size: float) -> list:

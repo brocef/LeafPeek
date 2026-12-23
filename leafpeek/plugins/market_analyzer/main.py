@@ -257,7 +257,7 @@ def by_choice(drawn_by: Mapping[tuple[bool, ...], Sequence[Row | Text]]) -> Iter
     for choice, drawn in drawn_by.items():
         for one in drawn:
             found.setdefault(repr(one) if isinstance(one, Text) else repr(one.message()), (one, set()))[1].add(choice)
-    for one, shown_in in found.values():
+    for one, shown_in in sorted(found.values(), key=lambda entry: (entry[0].y, entry[0].x) if isinstance(entry[0], Text) else (0, 0)):  # as they are read
         for condition in conditions(frozenset(shown_in)):
             yield When([one], **condition) if condition else one
 

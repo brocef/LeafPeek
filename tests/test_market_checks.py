@@ -21,6 +21,7 @@ from leafpeek.plugins.market_analyzer.later import Earlier, Shown, follow, name_
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import GONE, JOIN, WRITE_EVERY, Row, Visit
 from leafpeek.tables import equipment
+from on_overlay import on_display
 from test_look import contrast
 from test_market_analyzer import Game, listed, row, shop
 
@@ -72,8 +73,9 @@ class Play(Game):
             state.areas["descriptions"] = Area(100, 50, 900, 700, "", 1)
         return state
 
-    def look(self, rows, hover=None, seconds=LOOK, settings=None, **given):
-        drawn = list(self.analyzer.rows(self.picture(rows, hover, **given), settings or {}))
+    def look(self, rows, hover=None, seconds=LOOK, settings=None, shown=None, **given):
+        """`shown`: the groups that the display hides or shows."""
+        drawn = on_display(self.analyzer.rows(self.picture(rows, hover, **given), settings or {}), **(shown or {}))
         self.now += seconds
         return drawn
 
@@ -162,11 +164,11 @@ def test_one_picture_drawn_or_sent_again_any_number_of_times_makes_no_check():
     game = Play()
     state = game.picture([avenger()], mouse(0))
     for _ in range(5):
-        list(game.analyzer.rows(state, {}))
+        on_display(game.analyzer.rows(state, {}))
     for _ in range(5):  # a browser sends its last picture again: read again, and no second look
         game.now += LOOK
         again = replace(game.picture([avenger()], mouse(0)), new_picture_time=state.time)
-        list(game.analyzer.rows(again, {}))
+        on_display(game.analyzer.rows(again, {}))
     assert game.checks == []
     game.look([avenger()], mouse(0))
     assert len(game.checks) == 1
@@ -409,7 +411,7 @@ def not_seen(game, how, rows, bar):
         del state.areas["descriptions"]
     else:
         state.values["equipment_numbers"] = replace(numbers, read_at=game.now - LOOK)
-    list(game.analyzer.rows(state, {}))
+    on_display(game.analyzer.rows(state, {}))
     game.now += LOOK
 
 
@@ -470,7 +472,7 @@ def test_a_description_older_than_the_shop_s_picture_makes_no_check():
     for _ in range(3):
         state = game.picture([avenger()], mouse(0))
         state.values["equipment_numbers"] = replace(state.values["equipment_numbers"], read_at=old)
-        list(game.analyzer.rows(state, {}))
+        on_display(game.analyzer.rows(state, {}))
         game.now += LOOK
     assert game.checks == []
 
@@ -846,7 +848,7 @@ def test_two_pieces_tied_in_one_picture_have_times_of_their_own():
     state = game.picture(rows)
     ties = [hovers.Tie(("top", k), main.row_of(rows[k]), hovers.Numbers.of(mouse(k)), True) for k in (0, 2)]
     game.analyzer._places.look = lambda *_: ties
-    list(game.analyzer.rows(state, {}))
+    on_display(game.analyzer.rows(state, {}))
     assert len({c.read for c in game.checks}) == 2 == len(game.checks)
 
 
@@ -866,16 +868,15 @@ def test_a_write_by_an_older_leafpeek_leaves_the_slots_alone(tmp_path):
 def test_the_debugger_s_numbers_are_the_checks_slots():
     """The owner checks the numbers on the game, which prove something only while both plugins number alike, picture by picture."""
     from leafpeek.plugins.debugger.main import Remembered, items
-    from on_overlay import left
 
     game, seen = Play(), Remembered()
     pages = {TOP: [opal(700 + k) for k in range(6)], (False, False, 93): [avenger(800 + k) for k in range(6)], (False, True, 186): [opal(900), avenger(901)]}
     for bar in [(False, True, 186), TOP, (False, False, 93), (False, True, 186), HIDDEN, TOP]:
         rows = pages.get(bar, pages[False, True, 186])
         state = game.picture(rows, bar=bar)
-        list(game.analyzer.rows(state, {}))
+        on_display(game.analyzer.rows(state, {}))
         game.now += LOOK
-        numbers = [d.text for d in left(items(state, memory=seen)) if isinstance(d, Text)]
+        numbers = [d.text for d in on_display(items(state, memory=seen)) if isinstance(d, Text)]
         assert numbers == [game.analyzer.slots.text(k) for k in range(len(rows))]
     assert game.analyzer.slots.pages == 3
 
@@ -1423,17 +1424,17 @@ def test_another_hover_that_reads_something_else_replaces_the_check_and_both_are
     assert old.ended is not None and new.ended is None and (old.slots, new.slots) == (0, 10)
 
 
-# The setting, the open descriptions and the panel's hints (criterion 11)
+# The group, the open descriptions and the panel's hints (criterion 11)
 
-def test_the_setting_takes_marks_and_hints_and_the_checks_are_made_all_the_same():
-    game, off = Play(), {"show_checks": False}
-    assert marks(game.look([avenger()], settings={}))[0] == TO_CHECK
-    game.hover([avenger()], mouse(0), settings=off)
-    drawn = Play().look([avenger()], settings=off)
+def test_hiding_the_group_takes_marks_and_hints_and_the_checks_are_made_all_the_same():
+    game, off = Play(), {"checks": False}
+    assert marks(game.look([avenger()]))[0] == TO_CHECK
+    game.hover([avenger()], mouse(0), shown=off)
+    drawn = Play().look([avenger()], shown=off)
     assert [d.text for d in labels(drawn)] == ["-", "1.20M, market -"] and len(game.checks) == 1
-    alone = {"show_deals": False, "show_values": False, "show_own_prices": False}
-    assert [d.text for d in labels(Play().look([avenger()], settings=alone))] == [TO_CHECK]
-    assert labels(Play().look([avenger()], settings={**alone, **off})) == []
+    alone = {"deals": False, "values": False, "own_prices": False}
+    assert [d.text for d in labels(Play().look([avenger()], shown=alone))] == [TO_CHECK]
+    assert labels(Play().look([avenger()], shown={**alone, **off})) == []
 
 
 def test_the_marks_go_under_the_to_sell_dialog():
@@ -1441,7 +1442,7 @@ def test_the_marks_go_under_the_to_sell_dialog():
     assert marks(game.look(rows, seller=ME)) == [TO_CHECK] * 6
     state = game.picture(under(rows, 0, 1, 2), seller=ME)
     state.values["player_shop"].value["covered"] = [True] * 3 + [None] * 3
-    assert labels(list(game.analyzer.rows(state, {}))) == []
+    assert labels(on_display(game.analyzer.rows(state, {}))) == []
 
 
 @pytest.mark.parametrize("name", ["Blue Avenger", None])
@@ -1523,7 +1524,7 @@ def test_the_worn_item_s_box_beside_it_begins_as_high(lower, kept):
     state = game.picture(PIECES_FOR_SALE, piece(2))
     worn = {**mouse(2, name="Red Duke"), "place": [120 + 238, piece(2)["place"][1] + lower, 224, 200]}
     state.values["equipment_numbers"] = Value((piece(2), worn), game.now, True)
-    assert sum((d.y - 206) // 40 == 2 for d in labels(list(game.analyzer.rows(state, {})))) == kept  # the box reaches only the second label of the row
+    assert sum((d.y - 206) // 40 == 2 for d in labels(on_display(game.analyzer.rows(state, {})))) == kept  # the box reaches only the second label of the row
 
 
 @pytest.mark.parametrize("rows, hover, said", [
@@ -1537,7 +1538,7 @@ def test_the_panel_says_why_a_hover_made_no_check(rows, hover, said):
     game.look([r or avenger() for r in rows], bar=TOP if len(rows) == 6 else WHOLE)
     assert said not in panel(game.look(rows, hover, bar=bar))
     assert said in panel(game.look(rows, hover, bar=bar))
-    assert said not in panel(game.look(rows, hover, bar=bar, settings={"show_checks": False}))
+    assert said not in panel(game.look(rows, hover, bar=bar, shown={"checks": False}))
     assert said not in panel(game.look([r or avenger() for r in rows]))
 
 

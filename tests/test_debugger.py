@@ -26,18 +26,18 @@ from leafpeek.plugins.debugger import main
 from test_host import Display, until
 from test_status_bar import frame_with
 from leafpeek.plugins.debugger.main import AREA_GROUPS, ITEMS, LABELS, SAME_PLACE, group_of, last, noticed, plugin
-from on_overlay import left, left_of_sent
+from on_overlay import on_display, sent_on_display
 
 GROUPS = tuple(group.name for group in Manifest.read(Path(main.__file__).parent).groups)
 
 
 def boxes(state):
     """Every box and label, out of their groups."""
-    return left(main.boxes(state))
+    return on_display(main.boxes(state))
 
 
 def items(state, memory=None):
-    return left(main.items(state, memory=memory))
+    return on_display(main.items(state, memory=memory))
 
 
 def test_the_values_are_printed_above_their_places():
@@ -208,7 +208,7 @@ def unread():
 
 def drawn(state, **off):
     """What a display draws of the Debugger, as JSON holds it, with the groups named in `off` shown or hidden as given and the rest shown."""
-    return left_of_sent(json.loads(json.dumps(plugin.drawing(state))), **off)
+    return sent_on_display(json.loads(json.dumps(plugin.drawing(state))), **off)
 
 
 def level_up(time=0.5):
