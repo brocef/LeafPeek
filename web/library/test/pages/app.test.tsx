@@ -2,6 +2,7 @@
 // read (C25).
 import { act, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import type { ConnectionState } from "../../src/connection/connection.js";
 import type { Look } from "../../src/look/look.js";
 import { App } from "../../src/pages/App.js";
 import type { Route } from "../../src/pages/routes.js";
@@ -62,6 +63,49 @@ describe("banners", () => {
     shell(new FakeConnection(view({ notices: [{ text: "Careful.", tone: "warning" }] })), { page: "overview" }, {});
     expect(screen.getByText("Careful.")).toBeTruthy();
     expect(document.querySelector(".lp-banner .lp-mark")?.textContent).toBe("");
+  });
+});
+
+describe("the app's own notices", () => {
+  const notices = [{ text: "There is news.", tone: "info" }, { text: "Take care.", tone: "warning" }] as const;
+  const STATES: ConnectionState[] = ["connecting", "connected", "reconnecting", "lost", "not_shared"];
+  const ROUTES: [string, Route | null][] = [["the Overview", { page: "overview" }], ["Settings", { page: "settings" }],
+    ["a plugin's page", { page: "plugin", name: "kills" }], ["the app's own page", null]];
+  const draw = (connection: FakeConnection, route: Route | null, given?: typeof notices, look: Look | null = realLook()) =>
+    render(<App connection={connection} look={look} route={route} go={() => undefined} notices={given}><h1>About</h1></App>);
+  const first = () => [...screen.getByRole("main").children].slice(0, 2).map((child) => [child.className.split(" ")[0], child.querySelector(".lp-banner-text")?.textContent]);
+  const BANNERS = [["lp-banner", "There is news."], ["lp-banner", "Take care."]];
+
+  for (const state of STATES) {
+    for (const [name, route] of ROUTES) {
+      it(`stand above ${name} while the connection is ${state}, before the first view and after it`, () => {
+        for (const given of [null, threePlugins()]) {
+          const { unmount } = draw(new FakeConnection(given, state), route, notices);
+          expect(first()).toEqual(BANNERS);
+          unmount();
+        }
+      });
+    }
+
+    it(`change nothing while the connection is ${state} and there are none`, () => {
+      for (const [, route] of ROUTES) {
+        const { container, unmount } = draw(new FakeConnection(threePlugins(), state), route);
+        const without = container.innerHTML;
+        expect(without).not.toContain("There is news.");
+        unmount();
+        const none = render(<App connection={new FakeConnection(threePlugins(), state)} look={realLook()} route={route} go={() => undefined} notices={[]}><h1>About</h1></App>);
+        expect(none.container.innerHTML).toBe(without);
+        none.unmount();
+      }
+    });
+  }
+
+  it("stand there before the look has come, and beside the view's own", () => {
+    const { unmount } = draw(new FakeConnection(null), { page: "overview" }, notices, null);
+    expect(first()).toEqual(BANNERS);
+    unmount();
+    draw(new FakeConnection(view({ notices: [{ text: "Saved, but later.", tone: "warning" }] })), { page: "overview" }, notices);
+    expect([...document.querySelectorAll(".lp-banner-text")].map((text) => text.textContent)).toEqual(["There is news.", "Take care.", "Saved, but later."]);
   });
 });
 

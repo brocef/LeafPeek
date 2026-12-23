@@ -1,13 +1,13 @@
 "use client";
-// The app's shell: the sidebar and the page for the route, the connection's banner when it is not reading, and the view's
-// notices. It reads no browser global, so Next.js can draw it on the server; the caller keeps the route and the look. An app can put
+// The app's shell: the sidebar and the page for the route, the app's own notices, the connection's banner when it is not reading, and the
+// view's notices. It reads no browser global, so Next.js can draw it on the server; the caller keeps the route and the look. An app can put
 // pages of its own in the page's place.
 import { useMemo, type ReactNode } from "react";
 import type { Connection } from "../connection/connection.js";
 import type { Look } from "../look/look.js";
 import { LookProvider } from "../look/LookContext.js";
 import { ItemIconsProvider } from "../parts/icons.js";
-import { readView } from "../read/view.js";
+import { readView, type ViewNotice } from "../read/view.js";
 import { Banner } from "./Banner.js";
 import { Missing } from "./Missing.js";
 import { NavigationContext } from "./navigation.js";
@@ -35,11 +35,13 @@ export interface AppProps {
   foot?: ReactNode;
   /** How a game is shared in this app: stands on each of the library's pages while none is (the connection's state `not_shared`). */
   howToShare?: ReactNode;
+  /** What the app itself has to say, such as that a new version of it is out. It stands above every page, whatever the connection does. */
+  notices?: readonly ViewNotice[];
   /** The app's own page, drawn while `route` is null, whatever the connection does. */
   children?: ReactNode;
 }
 
-export function App({ connection, look, route, go, href = hashFromRoute, foot, howToShare, children }: AppProps) {
+export function App({ connection, look, route, go, href = hashFromRoute, foot, howToShare, notices = [], children }: AppProps) {
   const snapshot = useSnapshot(connection);
   const shared = snapshot.state !== "not_shared";
   const view = useMemo(() => readView(snapshot.view), [snapshot.view]);
@@ -47,6 +49,7 @@ export function App({ connection, look, route, go, href = hashFromRoute, foot, h
   const navigation = useMemo(() => ({ go, href }), [go, href]);
   const sentence = connectionSentence(snapshot, look !== null, view.reading);
   const banner = sentence.banner ? <Banner text={sentence.text} tone={sentence.tone} /> : null;
+  const banners = (list: readonly ViewNotice[]) => list.map(({ text, tone }, place) => <Banner key={place} text={text} tone={tone} />);
 
   if (route !== null && (look === null || (shared && snapshot.view === null))) {
     return (
@@ -55,7 +58,7 @@ export function App({ connection, look, route, go, href = hashFromRoute, foot, h
           <nav className="lp-side" aria-label="LeafPeek">
             <Brand /><ConnectionLine sentence={sentence} />{foot !== undefined && <div className="lp-foot">{foot}</div>}
           </nav>
-          <main className="lp-main">{banner}</main>
+          <main className="lp-main">{banners(notices)}{banner}</main>
         </div>
       </LookProvider>
     );
@@ -84,8 +87,9 @@ export function App({ connection, look, route, go, href = hashFromRoute, foot, h
         <div className="lp-app">
           <Sidebar plugins={shared ? view.plugins : null} route={route} sentence={sentence} foot={foot} />
           <main className={`lp-main${live && !usable ? " lp-dimmed" : ""}`}>
+            {banners(notices)}
             {live && banner}
-            {live && view.notices.map((notice, place) => <Banner key={place} text={notice.text} tone={notice.tone} />)}
+            {live && banners(view.notices)}
             {live ? <ItemIconsProvider versions={view.icons} send={send}>{page}</ItemIconsProvider> : page}
           </main>
         </div>
