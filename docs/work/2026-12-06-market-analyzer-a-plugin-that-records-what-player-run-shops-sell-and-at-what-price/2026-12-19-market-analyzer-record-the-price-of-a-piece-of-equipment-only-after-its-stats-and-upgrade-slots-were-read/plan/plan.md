@@ -61,6 +61,8 @@ since b511dda4. Names of players in tests are made up. Tests pass after each ste
    - **The list:** `_figures` asks for the clean, average group where `checks.needs_hover(name)`, from `prices.pieces` over `look_back`. The search uses the same. The counts are its pieces and shops. "7 days" and
      the chart's listed points take the group's `_lines` of every visit. With 15 pieces of equipment in sight `Store.sold` adds 0.5 s to each building in the made-up year, 0.04 with 3,500 visits: see
      `2026-12-23-market-analyzer-the-overlay-waits-while-the-web-page-is-built-longer-with-every-record`.
+   - **What is read again** (after the page's review): `Page.checked` keeps an item until a seller who ever had it is written, and for a minute at most. `Store.written_of` says so, from the names this run wrote, and for
+     earlier runs from the listings, by `listings_by_name`, the checks and the slots.
    - **30 days in words too:** the figures' title and "Sold in the last 30 days" for what needs a hover; every other item keeps 7. Each value has the age of its newest price.
    - **The rest:** "Listed now" and "Sold in the last 30 days" by group, before `MOST_LISTINGS` cuts them; "Not checked", the lines of both without a group; "Shop open now" (`_page_shop`, `shop_section`); "Newest
      listings". `prices.by_stats`, the note `depends on its stats`, `not for equipment` for cosmetic pieces, the sentence about mixed prices, and for equipment "Seen sold", "Seen listed" and both averages go.

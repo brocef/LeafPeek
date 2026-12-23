@@ -2429,8 +2429,10 @@ needs a hover counts only among pieces of the same **price group**: the item, th
     button back, a new search and a new start of LeafPeek undo it.
   - **"Not checked"** holds the item's other rows, at most 5 of them, and says how many there are and that they count for no price. A row whose stats fit no piece of its name is there too, and says so.
   - **"Shop open now"** has each row's own group's value and percent, as on the game, or its few prices, or why there is none. "Newest listings" names each row's group.
-  - **Read once:** an item's records are read once for the list and all its pieces (`prices.checked`), until the next write or for a minute, so a click reads none of them. With 1,100 recorded visits a click takes 9 ms and the page after a
-    write 46 ms (12 before this); in a made-up year of 36,500 visits 0.41 and 1.08 seconds (0.44 before), since `Store.sold` reads all visits of a shop for each piece of equipment in the list.
+  - **Of how many days:** the lowest price has its own age from one day on, the chart's two values are called "Sold, 30 days" and "Listed, 30 days", since its points are of 7, and a line below the list says which prices are of 7 days and which of 30.
+  - **Read once:** an item's records are read once for the list and all its pieces (`prices.checked`), until a seller who ever had the item is written (`Store.written_of`), and for a minute at most. So a click reads none of them, and a
+    shop's write only those of its own items. What the page shows is never older than two minutes: a section stands for a minute too. With 1,100 recorded visits a click takes 9 ms and the page after a write 20 ms; in a made-up year of
+    36,500 visits 0.41 and 0.77 seconds. Once a minute all items in sight are read, which takes 44 ms and 1.04 seconds, since `Store.sold` reads all visits of a shop for each piece of equipment in the list.
 - **The clean price** of the verdict and of `leafpeek price` is not from a group.
 - **Known limits:** few values at first, and fewest for shields. A piece in a shop that nobody opens again counts as listed for 30 days. The six items of a page are read when a shop
   is opened, and again once a minute or when another shop was written: about 25 ms with 1,100 recorded visits, but half a second in a made-up year of 36,500, mostly since `Store.sold` reads all visits of

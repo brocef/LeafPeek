@@ -90,8 +90,10 @@ pieces,** as section 3 gives them, and their shops, over the same 30 days. Rows 
 | | It has a value | 1 or 2 shops | None |
 |---|---|---|---|
 | "Sold", "Listed" | the value, `5 pieces, 3 shops, newest 12 days ago` | `–`, `2 shops list 320K to 410K` or `1 shop sold 120K` | `–`, `none checked: hover one` |
-| "Lowest now" | from its checked pieces alone, 30 days | the same | `–` |
+| "Lowest now" | from its checked pieces alone, 30 days, with its own age from one day on (`seen 29 days ago`) | the same | `–` |
 | "7 days" | from its checked pieces of these 7 days | the same | `–` |
+
+A line below the list says that "Sold", "Listed" and "Lowest now" are of 7 days, and of 30 for equipment that takes scrolls.
 
 **An item's details open on that piece everywhere,** also from a row of "Shop open now", which shows its own stats under its name (the owner: "Only upon clicking an item and tweaking the stats"). In the details the player
 sets another piece in one of two tables, and everything else there follows. A button `Back to clean, average` goes back to that piece:
@@ -105,13 +107,14 @@ sets another piece in one of two tables, and everything else there follows. A bu
 |---|---|
 | The figures, "The last 30 days" | what is set (`clean, average`, below it `DEX 5, Accuracy 5, 7 enhancements left`), and its Sold, Listed, lowest, highest, pieces and shops. "Seen sold", "Seen listed" and both averages go |
 | The line below them | which pieces count. Without a checked price: `No price of a piece with DEX 6, Accuracy 6 and 7 enhancements left was checked in the last 30 days.`, and "–" in all figures: never a mixed price |
-| The chart | its three spans as today, with only the pieces of what is set |
+| The chart | its three spans as today, with only the pieces of what is set. Its two values are of 30 days and say so: `Sold, 30 days`, `Listed, 30 days` |
 | "Listed now"; "Sold in the last 30 days" | as today, with only the pieces of what is set and **all** their stats. The percent compares with what is set |
 | "Not checked" | all other lines of these two tables: "12 rows that count for no price, 300K to 4.00M", and the 5 cheapest. The sentence about mixed prices goes for good |
 
 - **What is set stays,** by the item's name; in "Shop open now" by the seller and the slot's number, or by the place on the screen while that is not known, and it goes along when the place gets its number. So alike rows are set apart, and it stays
   through new shops and updates, when the row is folded and opened again, and when LeafPeek shortened the item. Only the button, a new search and a new start of LeafPeek undo it. Two open pages share what is set, as they share the search.
-- **"Shop open now":** "Market value" is from the row's own group, or its few prices as in the list, or `hover to check`; the percent as on the game. **"Newest listings":** each row's group, or `not checked`.
+- **"Shop open now":** "Market value" is from the row's own group, or its few prices as in the list, or `hover to check`; the percent as on the game. In the own shop `no listed one checked` where only sold ones were, and the other way round. **"Newest listings":** each row's group, or `not checked`; nothing in the
+  line for sale of a piece that sold while its shop was open, since its sold line has the group.
 - **The page stays within the host's limits as today:** its tables are cut until it has at most 18,000 letters and 1,450 entries, to 10 lines in the item opened last and 5 in the others, then 5 in all, then 3 in all.
   "Not checked" has at most 5. **Two steps are new,** since the details hold more: 3 lines in the last, and in the others only `Fold this row and open it again.`; then in every item only `No room to show this item: search for it.`
 - **A closed row** holds `Opening…`; one that was clicked before, the line about folding.
