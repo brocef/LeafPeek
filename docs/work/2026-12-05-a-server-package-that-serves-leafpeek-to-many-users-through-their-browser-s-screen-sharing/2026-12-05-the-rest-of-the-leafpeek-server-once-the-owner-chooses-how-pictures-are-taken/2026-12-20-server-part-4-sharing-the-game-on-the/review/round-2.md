@@ -3,9 +3,9 @@ verdict: accepted
 judges: 1
 ---
 
-# Review round 1
+# Review round 2
 
-23 December 2026. The orchestrating session wrote this round.
+23 December 2026. The orchestrating session wrote this round. It answers the second round of building; the first was no whole and had no review of its own.
 
 ## Who reviewed
 
