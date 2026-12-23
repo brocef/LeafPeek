@@ -5,6 +5,7 @@ import { Gate } from "../Gate.tsx";
 import { whoAsks } from "../player.ts";
 import { Alert, Away } from "../Problem.tsx";
 import { ByName } from "./ByName.tsx";
+import { Tabs } from "./Tabs.tsx";
 
 export default async function SignIn({ searchParams }: { searchParams: Promise<{ problem?: string | string[] }> }) {
   const player = await whoAsks();
@@ -20,6 +21,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
       <h1>Sign in</h1>
       {player === "away" ? <Away /> : (
         <>
+          <Tabs />
           {problem && <Alert text={problem} />}
           {discordId && (
             <form action="/sign-in/start" method="post">

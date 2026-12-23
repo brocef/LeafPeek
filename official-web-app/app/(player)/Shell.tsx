@@ -4,10 +4,10 @@
 import { App, hashFromRoute, readLook } from "@leafpeek/web";
 import look from "@leafpeek/web/look.json";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { followNews } from "./follow-news.ts";
 import { notShared } from "./not-shared.ts";
 import { pageAt, PROFILE } from "./pages.ts";
 import { Profile, type Account } from "./Profile.tsx";
-import { stayConnected } from "./stay-connected.ts";
 
 const LOOK = readLook(look);
 const NEW_VERSION = [{ text: "A new version of LeafPeek is ready. Reload when it suits you.", tone: "info" }] as const;
@@ -17,23 +17,24 @@ function onHashChange(changed: () => void): () => void {
   return () => removeEventListener("hashchange", changed);
 }
 
+/** Straight on the page and not through React, which could draw a moment too late. */
+const cover = (is: boolean) => { document.body.style.visibility = is ? "hidden" : ""; };
+
 type ShellProps = Account & {
   /** Whether the browser was sent here because a sign-out failed. */
   signOutFailed: boolean;
   /** The app's version that this page is of (shared/version.ts). */
   version: string;
-  /** Where the WebSocket is, when that is not `/ws` at the page's own address: only in development. */
-  address: string | undefined;
 };
 
-export function Shell({ name, signedInWith, mark, signOutFailed, version, address }: ShellProps) {
+export function Shell({ name, signedInWith, mark, signOutFailed, version }: ShellProps) {
   const hash = useSyncExternalStore(onHashChange, () => location.hash, () => null); // null on the server, which never learns it
   const page = hash === null ? null : pageAt(hash);
-  const [sites, setSites] = useState(version); // the site's version, as the last welcome named it
+  const [sites, setSites] = useState(version); // the site's version, as the last news named it
   const [failed, setFailed] = useState(signOutFailed);
 
   // The sign-in page leads on to `/` when somebody is signed in, so the page of another account is reached that way too.
-  useEffect(() => stayConnected({ address, account: mark, leave: () => location.replace("/sign-in"), versionIs: setSites }), [address, mark]);
+  useEffect(() => followNews({ account: mark, leave: () => location.replace("/sign-in"), versionIs: setSites, cover }), [mark]);
   // The sentence about a sign-out that failed is said once: not again after a reload, nor after another page was shown.
   useEffect(() => { if (location.search) history.replaceState(null, "", location.pathname + location.hash); }, []);
   const elsewhere = page !== null && page !== "profile";

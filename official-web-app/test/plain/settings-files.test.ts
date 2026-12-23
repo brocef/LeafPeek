@@ -107,7 +107,7 @@ describe("`npm run dev` takes a setting", () => {
     expect(read({ A: "environment", B: "" })).toEqual({ A: "environment", B: "shared", C: "", D: "" });
   });
 
-  it("with no $ in it, wherever it comes from: Next.js would put another text in its place, and the session program would not", () => {
+  it("with no $ in it, wherever it comes from: Next.js would put another text in its place, and the migration would not", () => {
     write("A=own$HOME\nB=own\n", "C=shared\n");
     expect(() => read()).toThrow(/^A must not hold a \$/);
     expect(() => read({ A: "environment", C: "MARKER$HOME" })).toThrow(/^C must not hold a \$(?!.*MARKER)/);
@@ -144,7 +144,7 @@ it("Next.js, which reads the files by itself and again at each change, changes n
 });
 
 describe("`npm run dev` ends and says what to do", () => {
-  const dev = (settings: Record<string, string> = {}) => runFile("scripts/dev.ts", settings, "0", "0", folder);
+  const dev = (settings: Record<string, string> = {}) => runFile("scripts/dev.ts", settings, "0", folder);
 
   it("when a new clone has nothing filled in: the file is there, and is named", async () => {
     await using program = dev();

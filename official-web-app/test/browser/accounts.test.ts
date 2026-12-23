@@ -1,40 +1,32 @@
-// Two accounts in one browser. Ann's page is open and connected, somebody clears the browser's cookies, and Bob signs in in another tab: the
-// browser now sends Bob's cookie with everything that Ann's page asks, while her own session goes on.
+// Two accounts in one browser. Ann's page is open, somebody clears the browser's cookies, and Bob signs in in another tab: the browser now sends
+// Bob's cookie with everything that Ann's page asks, while her own session goes on.
 import type { Browser, BrowserContext, Page } from "@playwright/test";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { serverDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
-import { startSession, type Session } from "../session.ts";
-import { Silent } from "../silent.ts";
-import { connected, startChromium } from "./chromium.ts";
+import { fiveMinutes, hearsNews, startChromium } from "./chromium.ts";
 import { Front, NAMES } from "./front.ts";
 
 const HOME = "https://play.example/";
-const SOCKET = "wss://play.example/ws";
+const SESSION = "__Host-leafpeek.session_token";
 
 let database: Database;
-let silent: Silent; // before the session program alone
 let server: Server;
-let session: Session;
 let front: Front;
 let browser: Browser;
 let context: BrowserContext;
 
 beforeAll(async () => {
   database = await serverDatabase();
-  silent = await Silent.before(database.address);
   server = await Server.start(database.address);
-  session = await startSession(silent.address);
-  front = new Front({ next: Number(new URL(server.address).port), session: session.port }, server.discord);
+  front = new Front(Number(new URL(server.address).port), server.discord);
   browser = await startChromium(NAMES, await front.open(), front.key);
 });
 afterAll(async () => {
   await browser?.close();
   await front?.[Symbol.asyncDispose]();
-  await session?.program.stop();
   await server?.[Symbol.asyncDispose]();
-  await silent?.[Symbol.asyncDispose]();
   await database?.[Symbol.asyncDispose]();
 });
 
@@ -45,26 +37,32 @@ let bobsPage: Page;
 
 const player = (page: Page, name: string) => page.getByRole("navigation").getByRole("link", { name, exact: true });
 const sessions = () => database.ask("select s.* from sign_in_sessions s join accounts a on a.id = s.account_id where a.name = any($1) order by s.id", [[ann, bob]]);
+const cookie = async () => (await context.cookies(HOME)).find(({ name }) => name === SESSION);
 
 async function signIn(page: Page): Promise<void> {
   await page.goto(HOME);
   await page.getByRole("button", { name: "Sign in with Discord" }).click();
-  await connected(page, SOCKET, () => page.getByRole("link", { name: "Authorize" }).click());
+  await hearsNews(page, () => page.getByRole("link", { name: "Authorize" }).click());
 }
 
 beforeEach(async () => {
+  bob = "";
   context = await browser.newContext();
-  context.setDefaultTimeout(10_000);
+  context.setDefaultTimeout(10_000); // much less than the 5 minutes after which a page asks by itself
   [annsPage, bobsPage] = [await context.newPage(), await context.newPage()];
-  await annsPage.clock.install(); // so that a test can let a day pass there
-  const first = newPlayer();
-  server.discord.player = first;
-  ann = first.global_name;
+  await annsPage.clock.install(); // so that a test can let time pass there
+});
+afterEach(async () => {
+  front.holds = () => undefined;
+  await context.close();
+});
+
+async function annSignsIn(): Promise<void> {
+  server.discord.player = newPlayer();
+  ann = server.discord.player.global_name;
   await signIn(annsPage);
   await player(annsPage, ann).waitFor();
-  await annsPage.evaluate(() => { document.documentElement.dataset.same = "yes"; }); // gone when the browser loads a page anew
-});
-afterEach(() => context.close());
+}
 
 async function bobSignsIn(): Promise<void> {
   await context.clearCookies();
@@ -72,65 +70,121 @@ async function bobSignsIn(): Promise<void> {
   bob = server.discord.player.global_name;
   await signIn(bobsPage);
   await player(bobsPage, bob).waitFor();
-  expect(await player(annsPage, ann).count()).toBe(1);
   expect(await sessions()).toHaveLength(2);
 }
 
-it.each<[string, () => Promise<unknown>]>([
-  ["after a day, still connected", () => annsPage.clock.fastForward("24:00:00")],
-  ["when it connects again", async () => {
-    await session.program.stop();
-    session = await startSession(silent.address);
-    front.ports.session = session.port;
-  }],
-])("Ann's page shows Bob at its next renewal: %s", async (_, renews) => {
-  await bobSignsIn();
-  const before = await sessions();
-  await renews();
-  await player(annsPage, bob).waitFor();
-  expect(annsPage.url()).toBe(HOME);
-  expect(await player(annsPage, ann).count()).toBe(0);
-  expect(await sessions()).toEqual(before);
-});
+describe("Ann's page hears of it from Bob's tab,", () => {
+  beforeEach(annSignsIn);
 
-it.each(["Sign out", "Sign out everywhere"])("%s on Ann's page ends nobody's session, and leads to Bob's profile, where it signs Bob out", async (name) => {
-  await bobSignsIn();
-  const [before, cookies] = [await sessions(), await context.cookies(HOME)];
-  const press = () => annsPage.getByRole("button", { name, exact: true }).click();
-  await player(annsPage, ann).click();
-  await press();
-  await player(annsPage, bob).waitFor();
-  await annsPage.getByRole("heading", { level: 1, name: "Profile" }).waitFor();
-  expect(annsPage.url()).toBe(`${HOME}#/profile`);
-  expect(await sessions()).toEqual(before);
-  expect(await context.cookies(HOME)).toEqual(cookies);
+  it("and shows Bob at once", async () => {
+    await bobSignsIn();
+    const before = await sessions();
+    await player(annsPage, bob).waitFor();
+    expect(annsPage.url()).toBe(HOME);
+    expect(await player(annsPage, ann).count()).toBe(0);
+    expect(await sessions()).toEqual(before);
+  });
 
-  await press();
-  await annsPage.waitForURL(`${HOME}sign-in`);
-  expect(await sessions()).toHaveLength(1); // Ann's own, which this browser has no cookie of any more
-});
-
-it("when Ann signs out and in again in another tab, her connected page ends up on her own page again", async () => {
-  await bobsPage.goto(`${HOME}#/profile`); // the other tab; it is Ann's in this test
-  await player(bobsPage, ann).waitFor();
-  bob = "";
-  const [before] = await sessions();
-  // The session program looks every 2 seconds which sessions are good. It hears of the old one's end only when Ann is signed in again.
-  await silent.nextAnswer();
-  silent.silence();
-  try {
+  it("and when it is Ann who signs out there, and in again, her page goes along both times", async () => {
+    await bobsPage.goto(`${HOME}#/profile`); // the other tab; it is Ann's in this test
+    await player(bobsPage, ann).waitFor();
+    const [before] = await sessions();
     await bobsPage.getByRole("button", { name: "Sign out", exact: true }).click();
+    await annsPage.waitForURL(`${HOME}sign-in`);
     await bobsPage.getByRole("button", { name: "Sign in with Discord" }).click();
     await bobsPage.getByRole("link", { name: "Authorize" }).click();
-    await player(bobsPage, ann).waitFor();
-    expect(await annsPage.evaluate(() => document.documentElement.dataset.same)).toBe("yes");
-  } finally {
-    silent.speak();
-  }
-  await connected(annsPage, SOCKET, () => annsPage.waitForFunction(() => document.documentElement.dataset.same === undefined));
-  await player(annsPage, ann).waitFor();
-  expect(annsPage.url()).toBe(HOME);
-  const now = await sessions();
-  expect(now).toHaveLength(1);
-  expect(now[0].id).not.toBe(before.id);
+    await player(annsPage, ann).waitFor();
+    expect(annsPage.url()).toBe(HOME);
+    const now = await sessions();
+    expect(now).toHaveLength(1);
+    expect(now[0].id).not.toBe(before.id);
+  });
+});
+
+/** Bob signs in, and his tab tells nothing, so that Ann's page stays as it is. */
+async function bobSignsInQuietly(): Promise<void> {
+  await bobsPage.addInitScript(() => { BroadcastChannel.prototype.postMessage = () => undefined; });
+  await bobSignsIn();
+  expect(await player(annsPage, ann).count()).toBe(1);
+}
+
+describe("Ann's page has not heard of it,", () => {
+  beforeEach(async () => {
+    await annSignsIn();
+    await bobSignsInQuietly();
+  });
+
+  it("and shows Bob when it asks next, 5 minutes after the last answer", async () => {
+    const before = await sessions();
+    await fiveMinutes(annsPage);
+    await player(annsPage, bob).waitFor();
+    expect(annsPage.url()).toBe(HOME);
+    expect(await sessions()).toEqual(before);
+  });
+
+  it("and comes back after hours in which it stood still: it shows nothing of Ann before the answer, and then Bob", async () => {
+    const turn = (state: string) => annsPage.evaluate((state) => {
+      Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, state);
+    await turn("hidden");
+    await annsPage.clock.setSystemTime(Date.now() + 8 * 60 * 60 * 1000); // no timer of the page runs, as when the browser froze it
+    const [ready, over] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    front.holds = (what) => {
+      if (what !== "POST /news") return undefined;
+      ready.resolve();
+      return over.promise;
+    };
+    expect(await player(annsPage, ann).isVisible()).toBe(true);
+    await turn("visible");
+    expect(await player(annsPage, ann).isVisible()).toBe(false);
+    await ready.promise;
+    expect(await annsPage.getByRole("navigation").isVisible()).toBe(false);
+    over.resolve();
+    await player(annsPage, bob).waitFor();
+    expect(await player(annsPage, ann).count()).toBe(0);
+  });
+
+  it.each(["Sign out", "Sign out everywhere"])("and %s on it ends nobody's session, and leads to Bob's profile, where it signs Bob out", async (name) => {
+    const [before, cookies] = [await sessions(), await context.cookies(HOME)];
+    const press = () => annsPage.getByRole("button", { name, exact: true }).click();
+    await player(annsPage, ann).click();
+    await press();
+    await player(annsPage, bob).waitFor();
+    await annsPage.getByRole("heading", { level: 1, name: "Profile" }).waitFor();
+    expect(annsPage.url()).toBe(`${HOME}#/profile`);
+    expect(await sessions()).toEqual(before);
+    expect(await context.cookies(HOME)).toEqual(cookies);
+
+    await press();
+    await annsPage.waitForURL(`${HOME}sign-in`);
+    expect(await sessions()).toHaveLength(1); // Ann's own, which this browser has no cookie of any more
+  });
+});
+
+it("a renewal of Ann's session whose answer comes only after Bob has signed in leaves his cookie as it is", async () => {
+  await annSignsIn();
+  const [{ id }] = await sessions();
+  await database.ask("update sign_in_sessions set expires_at = now() + interval '5 days' where id = $1", [id]); // due
+  const [ready, over] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  front.holds = (what) => {
+    if (what !== "POST /session/renew") return undefined;
+    front.holds = () => undefined; // only this one
+    ready.resolve();
+    return over.promise;
+  };
+  // Asked for by itself, so that nothing gives it up. The browser takes a cookie from an answer before any script sees it.
+  const { promise: late, resolve } = Promise.withResolvers<number>();
+  await annsPage.exposeFunction("came", resolve);
+  await annsPage.evaluate(() => { void fetch("/session/renew", { method: "POST" }).then(({ status }) => (window as unknown as { came: (status: number) => void }).came(status)); });
+  await ready.promise; // the server has renewed Ann's session and answered
+  const annsCookie = await cookie();
+  await bobSignsInQuietly(); // else Ann's page would leave, and no answer reach it
+  const bobsCookie = await cookie();
+  expect(bobsCookie?.value).not.toBe(annsCookie?.value);
+  over.resolve();
+  expect(await late).toBe(204);
+  expect(await cookie()).toEqual(bobsCookie);
+  await bobsPage.reload();
+  await player(bobsPage, bob).waitFor();
 });

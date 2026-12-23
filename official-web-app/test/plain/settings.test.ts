@@ -22,7 +22,7 @@ describe("good settings", () => {
   it("are read", () => {
     expect(readSettings(GOOD)).toEqual({
       address: GOOD.LEAFPEEK_ADDRESS, secret: GOOD.LEAFPEEK_SECRET, database: GOOD.LEAFPEEK_DATABASE,
-      discordId: GOOD.DISCORD_CLIENT_ID, discordSecret: GOOD.DISCORD_CLIENT_SECRET, sessionAddress: undefined,
+      discordId: GOOD.DISCORD_CLIENT_ID, discordSecret: GOOD.DISCORD_CLIENT_SECRET,
       nameSignIn: false,
     });
   });
@@ -35,8 +35,6 @@ describe("good settings", () => {
     ["LEAFPEEK_DATABASE", "postgresql://leafpeek@localhost:5432/leafpeek"],
     ["LEAFPEEK_DATABASE", "postgres://leafpeek:short@localhost/leafpeek"],
     ["DISCORD_CLIENT_ID", "1".repeat(20)],
-    ["LEAFPEEK_SESSION_ADDRESS", "ws://localhost:3001/ws"],
-    ["LEAFPEEK_SESSION_ADDRESS", ""],
   ])("%s may be %s", (name, value) => {
     expect(sentences({ [name]: value })).toEqual([]);
   });
@@ -87,9 +85,6 @@ describe("a setting that breaks its rule", () => {
     ["DISCORD_CLIENT_ID", "leafpeek-by-discord", "17 to 20 digits"],
     ["DISCORD_CLIENT_SECRET", "x".repeat(19), "20 characters"],
     ["DISCORD_CLIENT_SECRET", `${"x".repeat(12)} ${"x".repeat(12)}`, "20 characters"],
-    ["LEAFPEEK_SESSION_ADDRESS", "ws://play.example:3001/ws", "ws://localhost:3001/ws"],
-    ["LEAFPEEK_SESSION_ADDRESS", "ws://localhost:3001/", "ws://localhost:3001/ws"],
-    ["LEAFPEEK_SESSION_ADDRESS", "http://localhost:3001/ws", "ws://localhost:3001/ws"],
   ])("%s as in case %#", (name, value, says) => {
     const [sentence, ...more] = sentences({ [name]: value });
     expect(sentence.startsWith(name)).toBe(true);
@@ -115,11 +110,11 @@ it("no sentence holds a value, but for the corrected address", () => {
   const secrets = {
     LEAFPEEK_ADDRESS: `https://${marker}:${marker}@play.example`,
     LEAFPEEK_SECRET: marker, LEAFPEEK_DATABASE: `postgres://${marker}:${marker}@${marker}/${marker}`,
-    DISCORD_CLIENT_ID: marker, DISCORD_CLIENT_SECRET: marker, LEAFPEEK_SESSION_ADDRESS: marker, BETTER_AUTH_SECRETS: marker,
+    DISCORD_CLIENT_ID: marker, DISCORD_CLIENT_SECRET: marker, BETTER_AUTH_SECRETS: marker,
   };
   for (const changes of [secrets, { ...secrets, LEAFPEEK_ADDRESS: marker, LEAFPEEK_DATABASE: marker }]) {
     const all = sentences(changes);
-    expect(all).toHaveLength(7);
+    expect(all).toHaveLength(6);
     expect(all.join("\n")).not.toMatch(/marker/i);
   }
 });

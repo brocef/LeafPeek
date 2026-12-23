@@ -74,12 +74,6 @@
 	}
 
 	# Node closes a connection that was idle for 5 seconds. Caddy gives it up before, so that no request meets a closed one.
-	@session path /ws
-	reverse_proxy @session server:3001 {
-		transport http {
-			keepalive 4s
-		}
-	}
 	reverse_proxy server:3000 {
 		transport http {
 			keepalive 4s

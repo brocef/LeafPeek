@@ -12,9 +12,8 @@ import { MadeUpDiscord, newPlayer } from "../discord.ts";
 import { startPostgres, type Postgres } from "../postgres.ts";
 import { Program } from "../program.ts";
 import { Server } from "../server.ts";
-import { askAt, ask, cookieOf, startSession } from "../session.ts";
 import { BY_NAME, GOOD } from "../settings.ts";
-import { nameOn, Visitor } from "../visitor.ts";
+import { cookieOf, nameOn, Visitor } from "../visitor.ts";
 
 const SESSION = "__Host-leafpeek.session_token";
 const FORM = { "content-type": "application/x-www-form-urlencoded" };
@@ -133,25 +132,18 @@ describe("a name account and a Discord account in one database are two", () => {
   });
 });
 
-it("with the setting off, neither program takes the session of a name account, and Discord's still count", async () => {
+it("with the setting off, the session of a name account counts for nothing, and Discord's still count", async () => {
   const named = await signedIn("only-by-name");
   await using server = await Server.start(database.address);
-  const session = await startSession(database.address);
-  try {
-    const player = server.visitor();
-    await player.signIn(server.discord);
-    expect((await player.go("/")).status).toBe(200);
-    const opened = await ask(session.port, { cookie: cookieOf(player) });
-    expect(typeof opened).not.toBe("number");
+  const player = server.visitor();
+  await player.signIn(server.discord);
+  expect((await player.go("/")).status).toBe(200);
+  expect((await player.go("/news", { method: "POST" })).status).toBe(204);
 
-    const same = server.visitor();
-    for (const [name, value] of named.cookies) same.cookies.set(name, value);
-    expect(await same.go("/")).toMatchObject({ status: 307, to: "/sign-in" });
-    expect((await same.go("/session/renew", { method: "POST" })).status).toBe(401);
-    expect(await ask(session.port, { cookie: cookieOf(named) })).toBe(401);
-  } finally {
-    await session.program.stop();
-  }
+  const same = server.visitor();
+  for (const [name, value] of named.cookies) same.cookies.set(name, value);
+  expect(await same.go("/")).toMatchObject({ status: 307, to: "/sign-in" });
+  for (const path of ["/session/renew", "/news"]) expect(await same.go(path, { method: "POST" }), path).toMatchObject({ status: 401, news: { account: null } });
   expect(nameOn(await named.go("/"))).toBe("only-by-name"); // where the setting is on, it is as good as before
 });
 
@@ -161,6 +153,14 @@ async function send(path: string, headers: Record<string, string>, body?: string
     request(`${dev.home}${path}`, { method: body === undefined ? "GET" : "POST", headers }, async (answer) => {
       resolve({ status: answer.statusCode!, html: await text(answer), cookies: answer.headers["set-cookie"] ?? [] });
     }).on("error", reject).end(body);
+  });
+}
+
+/** Whether the WebSocket of Next.js's development tools opens to a request with these headers. */
+async function toolsOpen(headers: Record<string, string>): Promise<boolean> {
+  const asked = request(`${dev.home}/_next/hmr`, { headers: { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13", "sec-websocket-key": `${"A".repeat(22)}==`, ...headers } });
+  return new Promise((resolve) => {
+    asked.on("upgrade", (_, socket) => { socket.destroy(); resolve(true); }).on("response", (answer) => { answer.destroy(); resolve(false); }).on("error", () => resolve(false)).end();
   });
 }
 
@@ -226,7 +226,7 @@ describe("another web site in the same browser", () => {
       await nothingMade(async () => {
         expect(await send("/sign-in/name", { host, origin: dev.home, ...FORM, [header]: "203.0.113.9" }, "name=mallory"), header).toMatchObject({ status: 404, cookies: [] });
       });
-      expect(await askAt(`ws://${host}/_next/hmr`, { headers: { origin: dev.home, [header]: "203.0.113.9" } }).then((opened) => typeof opened !== "number", () => false), header).toBe(false);
+      expect(await toolsOpen({ origin: dev.home, [header]: "203.0.113.9" }), header).toBe(false);
     }
   });
 
@@ -238,21 +238,15 @@ describe("another web site in the same browser", () => {
     }
   });
 
-  it("gets no WebSocket, of the app or of Next.js's development tools", async () => {
-    const who = await signedIn("unheard");
-    const [next, session] = dev.ports;
-    const opens = (address: string, origin: string, host?: string) =>
-      askAt(address, { headers: { origin, cookie: cookieOf(who), ...(host && { host }) } }).then((opened) => typeof opened !== "number", () => false);
-    const [app, tools] = [`ws://localhost:${session}/ws`, `ws://localhost:${next}/_next/hmr`];
-    for (const address of [app, tools]) {
-      expect(await opens(address, dev.home), address).toBe(true); // so the address is right
-      for (const origin of ["https://evil.example", "http://localhost:1", `http://a.localhost:${next}`]) expect(await opens(address, origin), `${address} ${origin}`).toBe(false);
-    }
-    expect(await opens(tools, dev.home, `evil.example:${next}`)).toBe(false);
+  it("gets no WebSocket of Next.js's development tools", async () => {
+    const cookie = cookieOf(await signedIn("unheard"));
+    expect(await toolsOpen({ origin: dev.home, cookie })).toBe(true); // so the address is right
+    for (const origin of ["https://evil.example", "http://localhost:1", `http://a.localhost:${dev.port}`]) expect(await toolsOpen({ origin, cookie }), origin).toBe(false);
+    expect(await toolsOpen({ origin: dev.home, cookie, host: `evil.example:${dev.port}` })).toBe(false);
   });
 });
 
-it("both programs listen on this computer alone", async (test) => {
+it("it listens on this computer alone", async (test) => {
   const outside = Object.values(networkInterfaces()).flat().find((one) => one && !one.internal && one.family === "IPv4")?.address;
   if (!outside) return test.skip("this computer has no address of its own in a network");
   // Only true and false go through expect: the address is nobody's business, also not when this fails.
@@ -261,10 +255,8 @@ it("both programs listen on this computer alone", async (test) => {
     const say = (is: boolean) => { socket.destroy(); resolve(is); };
     socket.on("connect", () => say(true)).on("error", () => say(false)).on("timeout", () => say(false));
   });
-  await Promise.all(dev.ports.map(async (port) => {
-    expect(await answers("localhost", port)).toBe(true);
-    expect(await answers(outside, port)).toBe(false);
-  }));
+  expect(await answers("localhost", dev.port)).toBe(true);
+  expect(await answers(outside, dev.port)).toBe(false);
 });
 
 it("no name is in the output of any program", async () => {
