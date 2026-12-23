@@ -922,6 +922,7 @@ before, and of the inventory's slots 69 to 100%. Whole panels are not (measured 
 - **A marked step cannot use anything else.** While it runs, `_frame()` raises an error, and arrays it gives back cannot be changed. It must not count, log or change anything.
 - **The engine owns the memory** and hands it to `analyse(..., kept=...)`. Without one nothing is kept, and two engines share nothing.
 - **It takes at most 10 MB for one engine** (`MOST_BYTES`), keys and answers of all steps together, counted in bytes. Past that, the answers asked for longest ago leave.
+  When the engine has ended and its last picture is read, all of them leave.
 - **Outside those 10 MB, the finders hold two values** (`leafpeek/engine/find.py`), as long as the program runs and for all engines together. `_last` is the picture searched exactly last with one number for each
   pixel (7 bytes a pixel: 6.5 MB at 1280 × 720, 25.8 at 2560 × 1440). `_fits` is the picture searched nearly last and which ranges of colour each pixel fits (4 bytes a pixel: 3.7 and 14.7 MB). Each holds
   one picture at most. At 1280 × 720 they take 10.1 MB together, or 7.4 when it is the same picture.

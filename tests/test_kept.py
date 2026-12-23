@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import tracemalloc
 from dataclasses import dataclass
 
@@ -11,7 +12,7 @@ import pytest
 import leafpeek
 from leafpeek import extend
 from leafpeek.engine import analysis
-from leafpeek.engine.inputs import Observation
+from leafpeek.engine.inputs import Observation, PushInput
 from leafpeek.engine.kept import MOST_BYTES, Kept, kept, remembering
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading
 from leafpeek.platform.base import GameWindow, Rect, Size
@@ -254,3 +255,39 @@ def test_an_engine_works_a_step_out_once_for_the_same_picture():
     for time, pixels in enumerate((picture(size=(8, 8)), picture(size=(8, 8)), other, picture(size=(8, 8)))):
         engine.process(Observation(float(time), GameWindow(1, "MapleStory Worlds", "MapleStory Worlds", Rect(0, 0, 8, 8), Size(8, 8)), pixels, None))
     assert reader.reads == 4 and len(worked) == 2
+
+
+class Held(Plain):
+    """Its reading lasts until it is let go."""
+
+    def __init__(self):
+        super().__init__()
+        self.reading, self.go = threading.Event(), threading.Event()
+
+    def read(self, area):
+        found = super().read(area)
+        self.reading.set()
+        assert self.go.wait(10)
+        return found
+
+
+@pytest.mark.parametrize("started", [True, False], ids=["with its thread", "without a thread"])
+def test_a_stopped_engine_holds_no_answers_once_its_last_picture_is_read(started):
+    reader, frames = Held(), PushInput()
+    engine = leafpeek.Engine(frames=frames, extensions=[Extension("plain", panels=[Corner()], readers=[reader])])
+    frames.submit(picture(size=(8, 8)))
+    try:
+        if started:
+            engine.start()
+            assert reader.reading.wait(10)
+            engine.stop()  # returns although the picture is still being read
+            assert len(engine._steps) == 1
+        else:
+            reader.go.set()
+            engine.process(frames.next(threading.Event()))
+            assert len(engine._steps) == 1
+            engine.stop()
+    finally:
+        reader.go.set()
+    assert not started or engine.wait(10)
+    assert len(engine._steps) == engine._steps.size == 0

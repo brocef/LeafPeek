@@ -37,9 +37,16 @@ Every colour exactly at a limit was tried, for every ink and both systems' weigh
 | `pointer.py` | Right as it is: its counts are whole numbers, its transforms always have one size, and anything near a limit is asked of the old tests |
 | `player_shop._lines_like` | Not changed by this branch, and always tests whole lines |
 
+## Added after the review: a stopped engine empties its memory
+
+- **Before,** up to 10 MB stayed until the engine itself was dropped. Another review saw 1.5 MB in the host without threads.
+- **Now** the engine's own thread empties the memory as it ends, also at the end of a recording. `stop()` waits only 0.8 seconds for that thread, so a picture may still be being read when it returns.
+  An engine that was never started, as in the host without threads, is emptied by `stop()`.
+- A test holds both cases. Design 6.4 says it. The finders' two values stay, as they belong to the program.
+
 ## The proof again (criteria 1 to 3), on b7f51b0a
 
-Later commits change only comments, documents and scripts.
+Later commits change only comments, documents, scripts, and what happens to the memory when an engine ends. No reading changes, so the proof was not repeated for that.
 
 | Set | Pictures | Values | Differences |
 |---|---|---|---|
@@ -79,6 +86,7 @@ The 504 real pictures that browsers sent, old and new in turn, load 3 to 5. Mill
 ## Tests
 
 - 9,622 passed and 93 skipped in the 130 files that touch the changed modules. 123 timing tests passed, 2 skipped. `check-rules` and `tcw validate` pass.
+- After the memory is emptied at the end of an engine: 3,698 passed and 34 skipped in the 47 files that make an engine or a host, the memory's tests among them.
 - Each new test was seen failing without what it guards. Windows has not run any of this.
 
 ## Scripts added

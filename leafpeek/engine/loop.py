@@ -115,7 +115,7 @@ class Engine:
         self._naming_failed = False
         self._subscriptions = Subscriptions()
         self._stopped = threading.Event()
-        self._thread = threading.Thread(target=self._run, name="leafpeek engine", daemon=True)
+        self._thread = threading.Thread(target=self._run_to_its_end, name="leafpeek engine", daemon=True)
         self._error = ""
         self._failing: float | None = None  # since when
         self._explained = False
@@ -148,6 +148,8 @@ class Engine:
         self._frames.close()
         if self._thread.is_alive():
             self._thread.join(0.8)
+        if self._thread.ident is None:  # never started: its pictures came through `process` (else `_run_to_its_end` empties it)
+            self._steps = Kept()
         self._subscriptions.close(0.8)
         if self._samples is not None:
             self._samples.wait(0.8)  # a sample being written is finished, not cut off
@@ -317,6 +319,12 @@ class Engine:
         self._explained = True
         return self._game.report(seen.time, "No pictures of the game are arriving. Perhaps another program, such as a second LeafPeek, "
                                             "is taking pictures of it; only one can at a time.")
+
+    def _run_to_its_end(self) -> None:
+        try:
+            self._run()
+        finally:  # no picture is being read any more, so the kept answers, up to 10 MB, are let go
+            self._steps = Kept()
 
     def _run(self) -> None:
         last = 0.0
