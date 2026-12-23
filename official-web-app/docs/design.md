@@ -199,6 +199,9 @@ Decided by the owner on 2026-12-23: Supabase signs players in. The more that Sup
   the new cookie.
 - **Every request asks Supabase who is signed in,** since a pass alone does not tell that its sign-in has ended. So an ended one, or a deleted account, is refused at once.
 - **A failure of Supabase means "away", and never "nobody".** Pages then say that the sign-in is not answering, and nobody is signed out. "Sign out" works all the same in this browser.
+- **Only a refusal that is about the player means "nobody",** by its code (`ENDED` in `shared/sign-in.ts`). Any other counts as a failure, as when our key is wrong or there were too many questions. The library
+  alone would remove the cookies then, and so sign out everybody whose pass has run out.
+- **A question to Supabase may take 10 seconds, and all of them for one request 15.** `proxy.ts` tells the page behind it in a header when that time is over.
 - **The cookies** begin with `__Host-leafpeek`, which keeps out those of neighbouring hosts, and no script can read them. A script on our page could else take the sign-in away with it.
 - **The player's address goes along to Supabase** in a header, on the official site alone. Else all players would share the limits of our server's address.
 - **Outside Supabase's cloud the server takes `/auth/v1` off each address,** which their gateway does there.
@@ -294,7 +297,7 @@ Decided by the owner on 2026-12-22.
 - **Caddy writes no player's address and nothing Discord sent into its log.** By itself it would, for each request that fails.
 - **`container/start.ts`** puts the reader's files into their volume, brings the database to this version's number and then runs Next.js. When that ends, the container
   starts again. If it has not stopped after 7 seconds it is ended by force: it would wait for each request, and one can
-  take nearly a minute while the sign-in program is away: the library tries for 25 seconds to renew a pass, once in `proxy.ts` and once for the page.
+  take 15 seconds while the sign-in program is away.
 - **All containers stop within 10 seconds.** So the proxy and the server stop side by side, and `compose.app.yaml` names the time each one has.
 - **The server's image** holds the built app and the packages it runs on: no test, no setting, no secret. Only root can change its files. The server runs as a user of its own, `leafpeek-app`, and
   another user in the container cannot read its settings.

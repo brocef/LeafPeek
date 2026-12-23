@@ -19,7 +19,7 @@ let account: string | undefined; // of the page that the visitor has open
 beforeAll(async () => {
   await between.open();
   database = await serverDatabase();
-  server = await Server.start(database.address, { SUPABASE_URL: between.address });
+  server = await Server.start(database.address, { SUPABASE_URL: between.address, NODE_OPTIONS: `--import ${new URL("../less-time.mjs", import.meta.url)}` });
 });
 afterAll(async () => {
   await server?.[Symbol.asyncDispose]();
@@ -51,6 +51,8 @@ type Way = [string, () => Promise<void> | void, () => Promise<void> | void];
 const WAYS: Way[] = [
   ...[500, 503].map((status) => answers(status, '{"code":"unexpected_failure","message":"MARKER"}')),
   answers(502, "<h1>MARKER</h1>"), // a gateway's own words
+  answers(401, '{"message":"Invalid API key MARKER"}'), // our key is wrong there, or was changed
+  ["never answers", () => { between.instead = () => "nothing"; }, () => { between.instead = () => undefined; }],
   ["refuses connections", () => between.close(), () => between.open()],
 ];
 
@@ -77,7 +79,21 @@ describe.each(WAYS)("Supabase %s:", (_, goAway, comeBack) => {
     expect(nameOn(await visitor.go("/"))).toBe(name);
   });
 
-  it('"Sign out" ends the sign-in in this browser all the same', async () => {
+  it("a pass that has run out is not renewed, no cookie changes, and afterwards it is", async () => {
+    visitor.expire();
+    const before = new Map(visitor.cookies);
+    await goAway();
+    try {
+      expect(await post(visitor, "/news")).toMatchObject({ status: 503, news: undefined, cookies: [] });
+      expect(visitor.cookies).toEqual(before);
+    } finally {
+      await comeBack();
+    }
+    expect(await post(visitor, "/news")).toMatchObject({ status: 204, news: { account } });
+  });
+
+  it.each(["good", "run out"])('"Sign out" ends the sign-in in this browser all the same, with a pass that is %s', async (pass) => {
+    if (pass === "run out") visitor.expire();
     await goAway();
     try {
       expect(await visitor.signOut("/sign-out", account)).toMatchObject({ to: "/sign-in" });
