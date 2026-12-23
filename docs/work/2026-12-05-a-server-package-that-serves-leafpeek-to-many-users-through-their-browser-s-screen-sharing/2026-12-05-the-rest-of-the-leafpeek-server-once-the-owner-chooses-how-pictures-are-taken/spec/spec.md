@@ -1,11 +1,12 @@
 # Spec: the official web app, with the game read in the player's browser
 
-The owner's architecture of 2026-12-23 (comments `20261223T190650Z`, `20261223T191155Z`, `20261223T192203Z`, `20261223T192448Z` and `20261223T193152Z`), worked out. The QA plan is `qa-plan.md`.
+The owner's architecture of 2026-12-23 (comments `20261223T190650Z`, `20261223T191155Z`, `20261223T192203Z`, `20261223T192448Z`, `20261223T193152Z` and `20261223T193520Z`), worked out. The QA plan is `qa-plan.md`.
 
 - **The findings** (`../2026-12-22-could-the-player-s-browser-read-the/spec/findings.md`, and that item's comments) give the speeds and sizes, unless a line says otherwise.
 - **The reader** is LeafPeek's engine, host and plugins, running in a worker (a program of the page with a thread of its own). **The core** is the same thing, wherever it runs.
 - **Assumption** marks what was not checked, with the child that tests it.
 - Children and criteria keep the numbers they had. A missing number is no longer used.
+- **Not worked in yet:** the official site runs on Vercel with Supabase (the newest comment). Sections 2, 8 and 11, children 5, 12, 16 and 30 and criteria 23 and 47 were written for a server with its own proxy, memory and disk.
 
 ## Capability changes
 
@@ -35,7 +36,7 @@ The owner's architecture of 2026-12-23 (comments `20261223T190650Z`, `20261223T1
    kept with the account.
 3. Two pictures a second where the computer can. Where it cannot, fewer, and the player is told.
 4. Settings and history are the same on every computer where the player signs in, and reading never waits for the server.
-5. The site runs on one modest server, at most $50 a month. Others can host it, and any developer can use the reader without it.
+5. The official site runs on Vercel, with Supabase for the database, at most $50 a month. Others can host it, and any developer can use the reader without it.
 6. The full system runs on one computer with one command, before the site opens.
 
 ## Non-goals
@@ -43,7 +44,7 @@ The owner's architecture of 2026-12-23 (comments `20261223T190650Z`, `20261223T1
 - Reading on the official server, and a ready-made server that reads with Python. Others may build one from `leafpeek host-process`.
 - Market prices shared between players; sending pictures to us; item icons on the site; Firefox, Safari and phones.
 - Plugins made by strangers, before a security review.
-- A limit on how many players use the site, and a waiting line. A host without long-lived programs: possible later, not planned.
+- A limit on how many players use the site, and a waiting line.
 - An overlay on another computer than the browser. Bringing what `leafpeek run` has kept into the web app.
 - Making the reader faster, the choice of host, automatic backups.
 
@@ -132,7 +133,7 @@ reader is silent for 20 seconds while pictures come, the page offers "Start the 
 
 1. **Choose how private** (section 12), beside the button. It stands as it was last time.
 2. **Share the game.** The page opens the window chooser at once, and meanwhile loads the reader. Chrome opens it only within 5 seconds of a press.
-3. **Choose the window.** `getDisplayMedia` with `displaySurface: "window"`, no sound, at most 8192 × 8192, 10 pictures a second. The game stays in front.
+3. **Choose the window.** `getDisplayMedia` with `displaySurface: "window"`, no sound, at most 8192 × 8192, 10 pictures a second. LeafPeek's page stays in front.
 4. **Check.** The page shows whether the status bar, the map and the interface's size are read, and what to change if not. **At normal interface size it says that inventory and shops are
    not read, and how to get double size.** No plugin runs before **Start**. A window chosen again in the same page skips the check.
 
