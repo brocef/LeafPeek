@@ -40,6 +40,9 @@ at 2560 × 1440, five pictures of each kind, load 9 to 11:
 
 A quarter less would leave both too slow. If the raised goal cannot be reached with exact answers, the work stops where a further step gains under 2 ms, and the round says by how much it is missed.
 
+**What was reached for them** (round 2, the 504 real browser pictures on this Mac, at the 95th percentile): a picture with a description takes 53% less. A player shop takes 63% less over all its pictures,
+but that needs the inventory to be open beside it (62%). **Alone, a player shop takes 43% less, and misses the half:** 91 ms became 52, where 46 were wanted.
+
 ## Non-goals
 
 - A compiled helper, a new package, our own OpenCV build, anything under `leafpeek/platform/`.
@@ -95,6 +98,15 @@ gain messages (cheap), descriptions (their see-through ground changes; their tex
    It holds eight ranges of colour. A range that is not among them is tested directly, so more than eight never take longer than before.
 6. **Near colours and counts** (added too). Brightness is worked out only where the channels fit, and a count's place once for all ten digits. Brightness is worked out channel by channel and not as a
    matrix product, whose last bit can depend on how many pixels are tested together: a pixel exactly at a limit must get the same colour alone as among others.
+
+**What each part added in the implement stage gains** (criterion 6), in the browser: milliseconds for one picture that the code without it takes longer, at the median. The code against itself differs by 0.3 or less.
+
+| Part | Description | Player shop alone | Player shop and inventory | NPC shop |
+|---|---|---|---|---|
+| One look-up for all finders | 6.4 | 6.4 | 7.7 | 4.3 |
+| Near colours: the channels first | 12.0 | 3.3 | 1.0 | 0.1 |
+| The dot's four corners | 6.2 | 5.4 | 8.5 | -1.2 |
+| A count's place once for all digits | 1.4 | 2.8 | -0.5 | 0.6 |
 
 ## Acceptance criteria
 

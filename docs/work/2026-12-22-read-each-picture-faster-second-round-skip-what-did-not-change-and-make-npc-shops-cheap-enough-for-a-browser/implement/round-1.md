@@ -36,7 +36,9 @@ Milliseconds for one picture, old and new in turn over the same pictures in thei
 
 | Screen | Pictures | Median | P95 | Goal at p95 |
 |---|---|---|---|---|
-| Player shop | 202 | 108 → 45 | 143 → 60 (-58%) | -50%, met |
+| Player shop, all | 202 | 108 → 45 | 143 → 60 (-58%) | -50%, met over all |
+| – with the inventory open too | 107 | 122 → 44 | 146 → 58 (-60%) | met |
+| – alone | 95 | 89 → 48 | 106 → 62 (-42%) | **missed** |
 | Description | 803 | 146 → 55 | 396 → 81 (-80%) | -40%, met |
 | NPC shop | 241 | 318 → 54 | 401 → 79 (-80%) | at most 110 ms, met |
 | Inventory | 205 | 111 → 31 | 134 → 50 (-63%) | -25%, met |
@@ -56,7 +58,9 @@ What to know about these numbers:
 
 - **Real and made pictures.** The player shops, 284 of the descriptions and 14 of the NPC shops are pictures that browsers sent. The rest are the owner's recordings, changed to what Chrome on a Mac sends (`tests/chrome_like.py`).
 - **The real descriptions alone** (all over player shops) went from 171 to 80 ms (-53%) and from 126 to 65 ms (-48%) at p95.
-- **The smaller set of 88 player shop pictures alone** misses the half: its 29 pictures without a description went from 103 to 60 ms at p95 (-42%). The inventory is closed there, so there was less to save.
+- **A player shop alone misses the half** (-42%). None of the 202 pictures has a description open; those count under "Description". What parts them is the inventory: where it is open too, its slots repeat and there is
+  more to save. Both sets of pictures say the same: -41% for the 66 of the larger one, -42% for the 29 of the smaller.
+- **The gain of each part of step 9** is not listed in this round. Round 2 measured each alone; the table is in the spec.
 - **A window just opened** gains least: the one NPC shop picture over 110 ms (131) is such a one.
 - **A slowed processor was not tried,** nor Windows.
 
