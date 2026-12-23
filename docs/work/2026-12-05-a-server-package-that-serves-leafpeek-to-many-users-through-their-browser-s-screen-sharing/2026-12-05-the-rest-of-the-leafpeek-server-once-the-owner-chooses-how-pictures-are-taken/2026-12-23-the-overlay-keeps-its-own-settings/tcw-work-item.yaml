@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: The overlay keeps its own settings, apart from LeafPeek's and the plugins'
+stage: request
+priority: high
+parent: leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-05-the-rest-of-the-leafpeek-server-once-the-owner-chooses-how-pictures-are-taken
