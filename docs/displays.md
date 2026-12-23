@@ -72,7 +72,8 @@ once a second; the engine's news, for the notices and the log; then each plugin 
 - Call `start`, `step` and `stop` from one thread. `send`, `view` and `submit` may come from any.
 - Hand over a picture just before the step that should read it. A message waits until that picture is read.
 - Take at most as many pictures a second as the player chose: `pictures_per_second` in `host.core_settings`, and in the view's `settings`. It is from 1 to 5;
-  without a choice it is 2 with `browser=True`, else 4. Look at it again before each picture, so that a change works at once, and let no pictures wait.
+  without a choice it is 2 with `browser=True`, else 4, and `settings/core.yaml` then says `auto`. To keep a player's settings for another host, keep
+  that file: the view has the number in force and does not say whether it was chosen. Look at it again before each picture, so that a change works at once, and let no pictures wait.
 - Step at least once a second while no picture comes. Otherwise the notice about missing pictures, ages, and the restart of a crashed plugin come late.
 - Save files, if it has to, between two calls: nothing of the host runs then.
 - Call `leafpeek.host.early.hold()` before it makes the host, so that what is logged while it is made (a damaged settings file, say) is in

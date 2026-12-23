@@ -9,7 +9,10 @@ Each step's tests are in the new file `tests/test_picture_rate.py`.
 3. **The setting** (criteria 1, 2, 3 and 5). `leafpeek/host/settings.yaml`: the declaration. `leafpeek/host/host.py`: its default is the host's own, it is left out where nothing
    can keep it, and the input is told at the start and after a change. `leafpeek/host/driven.py`: the usual number of a driven host. `tests/test_settings.py` and
    `tests/test_host_settings.py`: their lists of settings.
-4. **Records:** the three capabilities in `capabilities.yaml`.
+4. **Records:** the capabilities in `capabilities.yaml`.
+
+5. **The review's findings** (round 2; criteria 7 to 11). `leafpeek/helpers/deaths.py`, `leafpeek/plugins/market_analyzer/visits.py`, `leafpeek/host/settings.py` with
+   `host.py` (`auto` in the file), and `leafpeek/tools/following.py`, `read.py` and `events.py`.
 
 ## Documentation Sync
 

@@ -3,6 +3,8 @@ right at the fewest a player can choose (work item 2026-12-23 on this setting)."
 
 from __future__ import annotations
 
+import io
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -15,8 +17,10 @@ from leafpeek.frames import data
 from leafpeek.frames.clips import Clips
 from leafpeek.host import early, settings
 from leafpeek.host.driven import DrivenHost
-from leafpeek.tools import browser_app, run
-from test_helpers import DEATHS, Played, kinds, of
+from leafpeek.plugins.market_analyzer.visits import GONE, LONGEST, Visits
+from leafpeek.tools import browser_app, events, following, read, run
+from test_helpers import DEATHS, Played, deaths_of, kinds, of
+from test_market_analyzer import row, shop
 from test_state import Player
 
 NAME = "pictures_per_second"
@@ -162,3 +166,180 @@ def test_at_one_picture_a_second_a_misread_name_hides_no_death():
     for values in ({"exp": 900, "exp_percent": 45.0}, {}, {}):
         p.see(seconds=SLOW, **values)
     assert of(p.events, *DEATHS) == []
+
+
+def checked(seconds, unread, after=None, **hidden):
+    """HP and EXP seen, then a check at this pace: the name misread once and `unread` times not read, with the values of `hidden`. Then the
+    right name, with EXP 100 lower that stays, and the values of `after`."""
+    p = Played("deaths")
+    p.see(seconds=seconds)
+    p.see(seconds=seconds, character_name="Snov", **hidden)
+    for _ in range(unread):
+        p.see(seconds=seconds, character_name=None)
+    p.see(seconds=seconds, character_name="Snow", exp=900, exp_percent=45.0, **after or {})
+    for _ in range(3):
+        p.see(seconds=seconds)
+    began, ended = of(p.events, "identity_check_started", "identity_check_ended")
+    return p, ended.time - began.time
+
+
+def test_at_one_picture_a_second_a_check_of_two_pictures_hides_no_death():
+    """The name misread, then not read, then right with a misread EXP: the check lasts 2.04 seconds, and nobody died."""
+    p, length = checked(SLOW, 1)
+    assert length == pytest.approx(2.04) and deaths_of(p) == []
+
+
+def test_at_one_picture_a_second_a_death_that_still_shows_after_the_check_is_told():
+    p, _ = checked(SLOW, 1, after={"hp": 0}, hp=0)
+    p.see(seconds=SLOW, hp=50)
+    assert deaths_of(p) == [("died", 100, True), ("revived", None, None)]
+
+
+@pytest.mark.parametrize("seconds, unread", [(SLOW, 2), (0.5, 4), (0.25, 8), (0.2, 10), (0.25, 1)])
+def test_a_death_in_a_longer_check_is_told_at_every_pace(seconds, unread):
+    """HP was 0 in the check and is above it at its end. Only a check of more than 2 seconds can hide that; the last one is short."""
+    p, length = checked(seconds, unread, after={"hp": 100}, hp=0)
+    assert deaths_of(p) == ([("died", 100, True), ("revived", None, None)] if length > 2 else [])
+
+
+def test_two_pictures_far_apart_make_no_short_check_at_a_faster_pace():
+    """At 4 a second, a check of two pictures lasts longer than 2 seconds only when pictures failed to come, and that may hide a death."""
+    p = Played("deaths")
+    p.see()
+    p.see(character_name="Snov")
+    p.see(character_name=None)
+    p.see(seconds=2.0, character_name="Snow", exp=900, exp_percent=45.0)
+    p.settle()
+    assert deaths_of(p) == [("died", 100, True), ("revived", None, None)]
+
+
+# A shop visit of the Market Analyzer. The host sends its state 10 times a second, however few pictures come.
+
+def visited(seconds, *shown, began=0.0):
+    """Shop pictures at this pace, each with the shop in sight or not, as `Visits` sees them: (the visits ended with their time, the `Visits`)."""
+    visits, ended = Visits(), []
+    visits.see(shop([row("Opal", 800, 4)]), {}, began)
+    start = began + LONGEST + 1 if began else 0.0  # a visit that is too old to be continued
+    for tenth in range(round(len(shown) * seconds * 10)):
+        now = start + tenth / 10
+        picture = int(tenth / 10 / seconds)
+        value = shop([row("Opal", 800, 4)]) if shown[picture] else None
+        if value is None or tenth == 0 or int((tenth - 1) / 10 / seconds) != picture:  # `Analyzer.step` takes a picture with the shop once
+            ended += [round(now - start, 6) for _, finished in visits.see(value, {}, now) if finished]
+    return ended, visits
+
+
+def test_at_one_picture_a_second_a_picture_without_the_shop_does_not_end_its_visit():
+    """After 300 seconds a visit is not continued, so its second half would be compared with its own first half."""
+    ended, visits = visited(1.04, True, False, True, True, began=1000.0)
+    assert ended == [] and visits.open.started == 1000.0
+
+
+@pytest.mark.parametrize("seconds, after", [(0.2, GONE), (0.25, GONE), (0.5, GONE), (1.04, 2.4)])
+def test_a_closed_shop_s_visit_ends_as_soon_as_before_at_two_pictures_a_second_or_more(seconds, after):
+    ended, _ = visited(seconds, True, *[False] * round(4 / seconds))
+    assert ended == [after]
+
+
+# Without a choice, the file says so, since the same file may be used by a host with another usual number.
+
+def test_a_settings_folder_made_by_one_host_gives_another_its_own_usual_number(tmp_path):
+    def of_host(browser):
+        frames = PushInput(most_waiting=1) if browser else LocalCapture(fake_platform(FakeGame()))
+        return (DrivenHost if browser else leafpeek.Host)(frames, tmp_path / str(browser), browser=browser, settings_folder=tmp_path / "settings")
+
+    for browser, usual in ((False, 4), (True, 2), (False, 4)):
+        host = of_host(browser)
+        assert host.view()["settings"][NAME] == declared_in(host)["default"] == usual
+        assert yaml.safe_load(host.settings_file("core").read_text(encoding="utf-8"))[NAME] == "auto"
+    choose(host, 4)  # the usual number of this host, and all the same a choice
+    assert of_host(True).view()["settings"][NAME] == 4
+
+
+AUTOMATIC = replace(settings.core_setting(NAME), default=2, automatic=True)
+
+
+def rate_file(folder, **more):
+    return settings.File(folder / "core.yaml", "settings/core.yaml", "LeafPeek's core", [AUTOMATIC, settings.core_setting("text_size")],
+                         sleep=lambda seconds: None, **more)
+
+
+def held(file):
+    return yaml.safe_load(file.path.read_text(encoding="utf-8"))[NAME]
+
+
+def test_the_file_keeps_auto_until_the_player_chooses_and_takes_it_back(tmp_path):
+    file = rate_file(tmp_path)
+    assert file.open() == [] and (held(file), file.values[NAME]) == ("auto", 2)
+    assert "(a whole number from 1 to 5, or auto; default: auto)" in file.path.read_text(encoding="utf-8")
+    file.set("text_size", 1.2)  # another setting's change writes the file again
+    assert held(file) == "auto"
+    assert file.set(NAME, 5) == ({NAME: 5}, []) and held(file) == 5
+    file.path.write_text(f"{NAME}: auto\ntext_size: 1\n", encoding="utf-8")
+    assert file.check(10) == ({}, []) and file.check(20)[0][NAME] == 2
+    file.set("text_size", 1.3)
+    assert held(file) == "auto"
+    file.set(NAME, 5)
+    file.path.unlink()
+    file.check(30), file.check(40)
+    assert (held(file), file.values[NAME]) == ("auto", 2)
+
+
+@pytest.mark.parametrize("written, used", [("auto", 2), (4, 4)])
+def test_what_the_file_says_is_taken_without_a_report_and_kept(tmp_path, written, used):
+    (tmp_path / "core.yaml").write_text(f"{NAME}: {written}\ntext_size: 1\n", encoding="utf-8")
+    file = rate_file(tmp_path)
+    assert file.open() == [] and file.values[NAME] == used
+    file.set("text_size", 1.2)
+    assert held(file) == written
+
+
+def test_a_value_that_does_not_fit_is_told_with_what_the_file_takes(tmp_path):
+    (tmp_path / "core.yaml").write_text(f"{NAME}: 9\ntext_size: 1\n", encoding="utf-8")
+    file = rate_file(tmp_path)
+    assert file.open() == [f"settings/core.yaml: {NAME} must be a whole number from 1 to 5, or auto, not 9; using 2"]
+
+
+def test_first_values_are_a_choice_and_auto_among_them_is_none(tmp_path):
+    for number, (first, written) in enumerate(((3, 3), ("auto", "auto"))):
+        file = rate_file(tmp_path / str(number), first={NAME: first})
+        assert file.open() == [] and held(file) == written
+
+
+def test_without_a_choice_a_failed_write_leaves_the_number_saved(tmp_path):
+    rate_file(tmp_path).open()
+
+    def fails(*_):
+        raise PermissionError("no")
+
+    file = rate_file(tmp_path, replace=fails)
+    file.open()
+    file.set("text_size", 1.2)
+    assert file.unsaved == {"text_size"}
+
+
+# `leafpeek read` and `leafpeek events` follow the setting, as they do `font_set`.
+
+@pytest.mark.parametrize("written, rate", [(None, None), ("2", 2), ("auto", None), ("9", None)])
+def test_the_commands_that_follow_the_game_read_the_chosen_number(tmp_path, monkeypatch, written, rate):
+    monkeypatch.setattr(following.data, "leafpeek_folder", lambda: tmp_path)
+    if written is not None:
+        (tmp_path / "settings").mkdir()
+        (tmp_path / "settings/core.yaml").write_text(f"{NAME}: {written}\n", encoding="utf-8")
+    assert following.rate_setting() == rate
+    for command, follow in ((read, "read_game"), (events, "events_of_game")):
+        given = {}
+        monkeypatch.setattr(command, follow, lambda **more: given.update(more) or 0)
+        parser = following.argparse.ArgumentParser()
+        following.add_arguments(parser)
+        command._run(parser.parse_args([]))
+        assert given["rate"] == rate
+
+
+@pytest.mark.parametrize("follow", [read.read_game, events.events_of_game])
+def test_the_commands_that_follow_the_game_take_that_many_pictures(follow):
+    for rate, grabs in ((None, 9), (2, 5)):  # in 2 seconds, with the one at the start and the one at the end
+        clock = FakeClock()
+        game = FakeGame(clock=clock)
+        follow(fake_platform(game), io.StringIO(), 2.0, clock, clock.sleep, rate=rate)
+        assert game.grabs == grabs

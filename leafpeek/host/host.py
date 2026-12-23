@@ -173,10 +173,11 @@ class Host:
     def _open_settings(self, manifests: list[bridge.Manifest], first: Mapping[str, Any],
                        usual_rate: int | None) -> tuple[dict[str, declared.File], list[str]]:
         """Makes or reads the core's file and each plugin's. Settings marked `local` are left out unless the host is local,
-        `item_icons` from a host that has no icons, and `pictures_per_second` without a `usual_rate`, which is its default here."""
+        `item_icons` from a host that has no icons, and `pictures_per_second` without a `usual_rate`, which is its default here. Until the
+        player chooses, its file says `auto`, since the next host to use the file may have another usual rate."""
         wanted = lambda found: [s for s in found if self.local or not s.local]  # noqa: E731
         core, problems = declared.core_declarations()
-        core = [dataclasses.replace(s, default=usual_rate) if s.name == RATE_SETTING else s
+        core = [dataclasses.replace(s, default=usual_rate, automatic=True) if s.name == RATE_SETTING else s
                 for s in core if s.name != RATE_SETTING or usual_rate is not None]
         files = {CORE: declared.File(self.settings_folder / "core.yaml", "settings/core.yaml", "LeafPeek's core",
                                      [s for s in wanted(core) if s.name != "item_icons" or self._icons is not None], first, sleep=self._pause)}

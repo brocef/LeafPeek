@@ -328,8 +328,8 @@ show names alone. The `leafpeek tables` commands, for developers, also download 
 
 | Command | |
 |---|---|
-| `leafpeek read [NAME]` | Prints the status bar's values as they change, from the game or a recording. |
-| `leafpeek events [NAME]` | Prints every change, from the game or a recording. |
+| `leafpeek read [NAME]` | Prints the status bar's values as they change, from the game (as many pictures a second as chosen in the settings) or a recording. |
+| `leafpeek events [NAME]` | Prints every change, from the game (as many pictures a second as chosen in the settings) or a recording. |
 | `leafpeek record NAME` | Records until Ctrl+C. Type a line and press Return to add a note. |
 | `leafpeek recording ...` | `info`, `list`, `moments`, `cut`, `describe` ([docs/recordings.md](docs/recordings.md)). |
 
