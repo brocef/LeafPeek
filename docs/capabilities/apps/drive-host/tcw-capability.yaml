@@ -3,6 +3,6 @@ name: Drive a host step by step
 Status: Partial
 Subject:
 - leafpeek.taxonomy/engine-embedding
-Gaps: No page uses it yet, so its names may still change. No item icons, collecting
-  or reports, and only pictures that my program hands over. A plugin must be written
-  in Python with LeafPeek's plugin library.
+Gaps: Its names may still change. No item icons, collecting or reports, and only pictures
+  that my program hands over. A plugin must be written in Python with LeafPeek's plugin
+  library.

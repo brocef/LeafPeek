@@ -2299,7 +2299,7 @@ to them, only to the lines of what a scrolled piece costs to make (2026-12-23), 
 - **An open description** and the verdict (what a scrolled piece costs to make), to its right or, where the right has no room, below it, are kept free of the values and the own price. Of an item that is no equipment only the name
   is read, so its box is taken at the largest recorded (`main._boxes`).
 - **The web page** shows the shop open now, from the same market values, for the player's own shop too, whose percent has no colour. The shop goes 2 seconds
-  after it is out of sight, or up to 2.5 at 1 picture a second, where one picture without the shop does not end its visit (`visits.NEXT`). It is not in the plugin's panel, which is drawn on the game too and would repeat what stands beside the rows.
+  after it is out of sight, or longer where pictures come further apart: one picture without the shop does not end its visit, at any pace. It is not in the plugin's panel, which is drawn on the game too and would repeat what stands beside the rows.
 - **On one line** the own last price is left out where a known market value finds no room (decided 2026-12-22): a bundle at 200% text showed the
   percent and `yours 429 each`, and no market value.
 
@@ -2632,6 +2632,18 @@ What it asks of the browser and what it never does stands at the top of `share.t
 - **The page stays in front** after the choice, as in the first trial, because the check of what is read comes next.
 - **Turned down:** a way for browsers without `MediaStreamTrackProcessor` on the page. It would double the code to review, for browsers in which LeafPeek was never seen working.
 
+**LeafPeek's reader in a web page** (`@leafpeek/web/reader`, in `web/library/src/reader/`; decided 2026-12-23) runs `DrivenHost` in a worker of the page, with Python compiled for the browser.
+How a page uses it is in [displays.md](displays.md), and its files are in [browser-reader.md](browser-reader.md).
+
+- **Python's side is small** (`leafpeek/host/in_browser.py`) and runs in regular Python too, where its tests are. Only plain values and JSON text pass between it and the worker, so nothing of Python has to be freed from outside.
+- **The pace:** a picture is due a second divided by `pictures_per_second` after the last one was due, or 1.5 times the median of the last 5 times if that is longer. So the computer rests a third of the time. An arriving picture wakes the reader;
+  a timer alone would not do, since browsers slow the timers of a hidden page.
+- **A slow computer is told by the time for one picture,** not by how many were read. Otherwise a window that stands still would look like one.
+- **The title bar is not cut.** The browser does not say how high it is and the picture's size cannot tell, while the readers find each panel wherever it lies.
+- **Nothing but the player ends a reader that is silent:** it may only have been put to sleep, and what it holds would be lost.
+- **`worker.js` is built and committed** (`npm run build:reader`), so that the reader's files can be made with Python alone. It begins with a checksum of each source and of itself, which a Python test compares.
+- **A shop visit ends by pictures as well as by seconds,** because a browser's pictures come unevenly: 2 seconds without the shop, and a second picture without it, or none at all.
+
 **A host without threads or programs** (decided 2026-12-22, for the web app, whose Python runs in the player's browser): `DrivenHost`
 (`leafpeek/host/driven.py`) is a `Host` whose owner calls `step()`. Its plugins run in the same Python, each through `SamePython`, a second kind of
 run beside `_Process`. `leafpeek run` and `leafpeek host-process` keep their threads and programs. One thread of theirs changed its kind: the one that ends a plugin
@@ -2645,7 +2657,7 @@ turned off by a click is waited for when LeafPeek stops (for about 8 seconds at 
   an ended run leaves behind is freed at once, or its database would stay locked. Not kept apart: time, memory and an endless loop. So only trusted plugins run this way.
 - **A damaged file is moved aside without `os.link`,** which a browser's Python does not have: an empty file takes the new name first, and the damaged one is
   renamed over it. Turned down: to look and then rename, which would not notice a name taken in between; and to ask which system it is.
-- **Not a name of the `leafpeek` package yet:** its first user, the reader in the browser, may still change it.
+- **Not a name of the `leafpeek` package yet:** its first user, the reader in a web page (above), is new and may still change it.
 
 ### 12.6 Writing an extension
 
@@ -3036,7 +3048,7 @@ LeafPeek/
     tools/                 # the command-line tools (section 13), one file each
     tables/                # the fixed game tables: items.json, maps.json and equipment.json (one generation), meowdb.json, pictures
     host/                  # leafpeek run: host.py, plugins.py, settings, logs, the overlay's layout, collecting.py (collection tasks)
-                           # driven.py: a host without threads or programs (12.5)
+                           # driven.py: a host without threads or programs; in_browser.py: that host in a web page (12.5)
       web/app/             # the built web app
     look/                  # the shared look: look.json and what is made from it (12.8)
     plugins/               # debugger, market_analyzer, progression_tracker
