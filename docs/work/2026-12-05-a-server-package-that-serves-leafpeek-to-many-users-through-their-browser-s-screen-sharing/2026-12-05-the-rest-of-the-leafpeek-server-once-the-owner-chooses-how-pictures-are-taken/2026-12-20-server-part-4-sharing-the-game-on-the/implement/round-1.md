@@ -26,6 +26,7 @@ Branch `share-the-game`, worktree `.claude/worktrees/share-the-game`.
 
 Each new test was seen red without what it tests: the policy with inline scripts allowed, the 404 page made at the build, long bodies let in, the version without the policy, each part of the script and of `App`. For
 `sharing.ts`, 24 rules were taken away one at a time; three were not noticed at first and got a test.
+**One was not seen red:** that a page of the image learns the reader's version (`compose.test.ts`), since that takes a build of the image. The same is seen red without an image, in `start.test.ts`.
 
 ## Results, 2026-12-23
 
@@ -38,7 +39,7 @@ Each new test was seen red without what it tests: the policy with inline scripts
 | `test_built_app.py`, `test_official_web_app_apart.py` | 23 passed |
 | `check-rules leafpeek/`, `tcw validate` | no forbidden names; 0 errors |
 
-- **The tests that run `npm run dev` ran out of time three times** (30 and 60 seconds) while other work kept this Mac busy, with a load of 90 to 150. The state before this work was as slow beside it: 110 seconds for a file that else takes 13. No single
+- **The tests that run `npm run dev` ran out of time four times** (30 and 60 seconds) while other work kept this Mac busy, with a load of 90 to 150. The state before this work was as slow beside it: 110 seconds for a file that else takes 13. No single
   step stood still.
 - **Criterion 11, by hand:** in a fresh clone with the downloads there, `npm run dev` made the files, and a signed-in page named their version. Without Python it started and said what is missing, with a version from before
   and with none.
