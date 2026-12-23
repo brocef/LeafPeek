@@ -190,6 +190,15 @@ readers run on the same computer, or with `--network` on another computer on the
 | Firefox | Windows | Untested | Not tried. | |
 | Safari | Mac | Untested | Not tried. | [browser findings][browser-findings] |
 
+**LeafPeek can also read inside the browser itself,** with nothing else running on the computer: in the official web app, and in a web page of a developer's own ([displays.md][displays], "LeafPeek's reader in a page of
+your own"). The readers are the same, and so are their limits below.
+
+| Browser | Host system | Mark | Note | Evidence |
+|---|---|---|---|---|
+| Chrome | Mac or Windows | Untested | Made pictures are read as on the desktop, in Chromium without a window. The site with a real share of the game waits for the owner's check. | [test_reader_in_browser.py][t-reader-in-browser] |
+| Edge | Mac or Windows | Untested | Not tried. | |
+| Firefox, Safari, and any phone | any | Not supported | They lack what the reader needs to take a window's pictures in a worker. The official web app says so in place of its button. | [the share kit][share-kit] |
+
 ### Readers
 
 Read from Chrome on a Mac. **2× interface**: the game draws its interface at double size (UI Size Ideal, 1440 pixels tall or
@@ -265,6 +274,8 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [platform]: ../leafpeek/platform/__init__.py
 [contract]: ../tests/platform_contract/test_contract.py
 [t-browser]: ../tests/test_browser_recordings.py
+[t-reader-in-browser]: ../tests/test_reader_in_browser.py
+[share-kit]: ../web/library/src/share/share.ts
 [t-browser-names]: ../tests/test_browser_names.py
 [t-shop]: ../tests/test_shop.py
 [t-shop-browser]: ../tests/test_player_shop_browser.py

@@ -1,0 +1,10 @@
+tcw-version: 4.4.2
+name: Share the game in the official LeafPeek web app
+Status: Partial
+Subject:
+- leafpeek.taxonomy/official-web-app
+- leafpeek.taxonomy/browser-reader
+Gaps: Nothing is kept after a reload. The app gives no help yet with a slow computer,
+  a reader that hangs or a second tab. Run with Docker, it holds no reader, so no
+  game can be shared there. It was tried with made pictures only, not with a real
+  share of the game.

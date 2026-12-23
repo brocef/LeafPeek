@@ -20,7 +20,7 @@ Decided by the owner on 2026-12-22.
 
 - LeafPeek's rules about the game (section 2 of LeafPeek's design) hold here unchanged.
 - It talks to Discord and to players' browsers, and to nothing else.
-- It will receive only the pictures that a player chooses to share.
+- **It receives no picture of the game, and so far nothing of what is read in one.** The player's browser reads the window that the player chose.
 
 ## The server
 
@@ -35,7 +35,6 @@ Decided by the owner on 2026-12-22: a signed-in player sees LeafPeek's existing 
 - **There is one page, `/`.** The server says who is signed in and draws the side bar. What stands beside it, the script draws.
 - **The interface is the library's `App`,** in `app/(player)/Shell.tsx`. Overview, Settings and each plugin's page are the library's.
 - **The profile is our own page,** drawn beside the side bar. The player's name at the side bar's foot leads to it.
-- **`app/(player)/not-shared.ts` is the connection for now:** it says that no game is shared. The real one will take its place there, and no page changes for it.
 
 **Which page is shown stands behind `#`** (`app/(player)/pages.ts`), as in the local app: `#/settings`, `#/plugin/<name>`, and `#/profile`, which is ours.
 
@@ -89,10 +88,36 @@ another tab says may be old.
 **No renewal sets a cookie.** A browser takes a cookie from an answer before any script sees it, so a late one would replace that of a newer sign-in. The cookie therefore lives for 90 days from the
 sign-in, as long as a session can at most, and the database alone says how long the session counts. A cookie whose session has ended opens nothing.
 
+## Sharing the game
+
+Decided by the owner on 2026-12-22: the game is read in the player's browser, by the library's `BrowserReader`, and not on the server.
+
+**The way** is a state without React, `Sharing` in `app/(player)/sharing.ts`: the press, the browser's chooser, the check, Start, reading, the end. `ShareCard.tsx` and `ShareStrip.tsx` draw it, and every text stands in
+`sharing-words.ts`.
+
+- **It is the connection for the library's `App`,** and says until Start that no game is shared. So no page can draw the game or a plugin before.
+- **The check comes before the plugins:** none starts before Start, and Start is offered only for a window in which a status bar is seen.
+- **The reader loads from the press on,** at the same moment as the chooser opens. Nothing is waited for before the chooser: a browser opens it only shortly after a press. Who does not share loads nothing.
+- **"Share again" needs no check:** the reader and its plugins run on after a share, with what they hold.
+- **A closed chooser and a refusal by macOS are one error for a page,** so the page names both and guesses nothing.
+- **The browser asks before the page is left,** from the check until the reader is gone. A listener that always stood would keep browsers from storing the page.
+- **Signed out elsewhere:** share and reader end first, and then the page goes to `/sign-in`, without a question.
+- **The log is saved only by the player,** as a file on their computer. It can hold names from the game.
+
+## The pages' policy
+
+The browser itself holds each page to its own site (`shared/policy.ts`): it runs no script and sends no request elsewhere, also when a stranger's text gets into a page.
+
+- **`proxy.ts` puts it on every answer** but the build's files and the reader's, since it holds a random text that is another one each time. Next.js writes that text on its own inline scripts, and the browser runs no others.
+- So a page can never be made at the build: its scripts would have no such text.
+- **`npm run dev` has a wider one,** which Next.js's development tools need. A build never does.
+- **Only our own pages may ask to share a window** (`Permissions-Policy` in `next.config.mjs`), and none may use the camera, the microphone or the place.
+- The reader's worker has a policy of its own, below.
+
 ## The reader's files
 
-LeafPeek's reader will run in the player's browser, as a worker. The site gives out its files under `/reader/<version>/<file>`. **There is no real reader yet,** so what stands here was tried
-with made-up files.
+LeafPeek's reader runs in the player's browser, as a worker. The site gives out its files under `/reader/<version>/<file>`. `tools/build_reader.py` of the repository makes them; with `npm run dev` that happens at each start
+(`scripts/reader.ts`). The page is told the version by the server (`LEAFPEEK_READER_VERSION`).
 
 - **A version is a folder with plain files in it,** and `worker.js` is the worker. A changed file needs a new version, since a browser keeps every other file for a year.
 - **For players the proxy gives them out** (`Caddyfile`), compressed beforehand (`container/compress.mjs`). With `npm run dev` a route does it, from the folder `reader/`. No build holds that route.
@@ -105,7 +130,7 @@ with made-up files.
 - **An address with `%2f` or `%5c` in it is refused on the whole site.** Caddy reads `%2f` as a slash and the browser's policy does not, so the worker could else reach `/session/renew`.
 - Under `/reader/`, all that is not exactly the address of a file gets a 404 that no browser keeps, and never reaches Next.js.
 
-**The image takes the files from a build stage of its own,** `reader` in the `Dockerfile`, which is empty so far. Without a version the app runs, and gives out no reader.
+**The image takes the files from a build stage of its own,** `reader` in the `Dockerfile`, which is empty so far. Without a version the app runs, and says in the button's place that no game can be shared.
 
 ## The volume with the reader's files
 
@@ -233,7 +258,7 @@ Decided by the owner on 2026-12-22.
 
 **An open page says when the site has another version than the page itself,** and goes on. It never loads itself anew.
 
-- **The version** (`shared/version.ts`) is 12 characters of a checksum over the script and styles that a browser gets, the pages' headers, and the reader's version and
+- **The version** (`shared/version.ts`) is 12 characters of a checksum over the script and styles that a browser gets, the pages' headers and policy, and the reader's version and
   policy. `container/start.ts` works it out and gives it to Next.js. With `npm run dev` it is `development`.
 - So building the same source again announces nothing. Neither does a text that only the server draws, such as that of the sign-in page.
 - **The news tell it** with each answer.
@@ -248,7 +273,10 @@ Decided by the owner on 2026-12-22.
 
 ## Not yet
 
-A limit on requests (so the app must not be open to the internet), sharing the game, and with it what the interface shows.
+- A limit on requests, so the app must not be open to the internet.
+- LeafPeek's reader in the Docker image, so no game can be shared there.
+- Keeping what was read, and changed settings: both are gone when the page is reloaded.
+- Help with a slow computer, a reader that hangs, or a second tab.
 
 ## What reviews changed
 

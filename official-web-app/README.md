@@ -9,7 +9,10 @@ This is LeafPeek's own site: a web app that players sign in to with Discord, to 
   [docs/displays.md](../docs/displays.md) how to show plugins in a web app of your own. This app can change at any time without a word to those
   who build on it.
 
-So far a player can sign in and out, and sees LeafPeek's web interface with a profile page. **No game can be shared yet**, so the interface has nothing to show and says so.
+A player signs in, shares the game's window from Chrome or Edge on a computer, and uses LeafPeek's web interface. The player's browser reads the game itself, and sends no picture of it to the site. Nothing
+is kept yet when the page is reloaded.
+
+**With Docker no game can be shared yet:** the image does not hold LeafPeek's reader so far, and the page says so. It works [without Docker, for developers](#without-docker-for-developers).
 
 **Do not open it to the internet yet.** It has no limit on requests: a stranger could fill its database, and make it ask Discord so often that
 Discord refuses it. Use the domain `localhost`, on your own computer.
@@ -151,7 +154,7 @@ echo "STOPPED: nothing after the failed line was run. Check the file's name in t
 
 ## Without Docker, for developers
 
-You need git, Node 24.12 or a later 24, Postgres 17 or newer, and Chrome.
+You need git, Node 24.12 or a later 24, Python 3.13 or newer, Postgres 17 or newer, and Chrome.
 
 1. In LeafPeek's folder, install the library's own packages, and then the app's, which hold a copy of the library:
 
@@ -164,8 +167,11 @@ You need git, Node 24.12 or a later 24, Postgres 17 or newer, and Chrome.
 3. Open `.env.development.local`, which step 1 made, and fill in two settings. The others can stay empty:
    - `LEAFPEEK_SECRET`: what `openssl rand -hex 32` writes.
    - `LEAFPEEK_NAME_SIGN_IN`: `yes`. **Never forward this port or put a tunnel in front of it:** strangers could then sign in as anybody.
-4. Run `npm run dev`, and open `http://localhost:3000` in Chrome.
+4. Run `npm run dev`, and open `http://localhost:3000` in Chrome. Each start makes LeafPeek's reader anew out of your clone, which takes a moment. The first one downloads 20 MB for it.
 5. Type any name and press "Sign in with this name". The same name is the same account each time.
+6. Open the game, press "Share the game" and choose the game's window. When the page has seen your level, press "Start".
+
+**If the page says that the site was set up without LeafPeek's reader,** the terminal says why it could not be made. Most often Python 3.13 is missing; the app starts all the same.
 
 **Signing in with a name alone is only for this.** There is no password, so whoever reaches the app can sign in as anybody. It works only with
 `npm run dev`, which only your own computer can reach as long as you forward no port. Everything else refuses to start with the setting, and says why. Docker does
