@@ -26,6 +26,9 @@ create table if not exists sales (visit integer not null references visits(id), 
 create table if not exists checks (visit integer not null references visits(id), name text not null, item_id integer,
     price integer not null, per_bundle integer not null, stats text not null, slots integer not null, improved integer, gender text,
     type text, read real not null, ended real, sold integer not null, slot integer);
+create table if not exists slots (visit integer not null references visits(id), slot integer not null, certain integer not null, name text not null,
+    item_id integer, price integer not null, per_bundle integer not null, count integer not null, sold integer not null, seen real not null, read real,
+    primary key (visit, slot));
 create index if not exists listings_by_name on listings(name);
 create index if not exists sales_by_name on sales(name);
 create index if not exists checks_by_name on checks(name);
@@ -228,7 +231,7 @@ class Store:
             self._usual_wait = None
 
     def write(self, visit: Visit, finished: bool, sales: list[Sale], was: dict[tuple[str, float], float]) -> None:
-        """Writes a visit with its listings, sales and checks (what was read of its equipment under the mouse), replacing what was written of it before. A sale's time is when the
+        """Writes a visit with its listings, sales, checks (what was read of its equipment under the mouse) and slots (what each showed last), replacing what was written of it before. A sale's time is when the
         visit began, the first sight of the shop since the visit it is compared with."""
         if self._read_only:
             raise sqlite3.OperationalError("this store was opened read-only")
@@ -244,6 +247,7 @@ class Store:
                 self._db.execute("delete from listings where visit = ?", (visit.number,))
                 self._db.execute("delete from sales where visit = ?", (visit.number,))
                 self._db.execute("delete from checks where visit = ?", (visit.number,))
+                self._db.execute("delete from slots where visit = ?", (visit.number,))
             self._db.executemany("insert into listings values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                  [(visit.number, r.name, r.id, r.category, r.price, r.per_bundle, r.count, int(r.sold), n, was.get((r.name, r.each)))
                                   for r, n in visit.rows.items()])
@@ -253,6 +257,9 @@ class Store:
                                  values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                                  [(visit.number, c.name, c.id, c.price, c.per_bundle, json.dumps(c.stats, ensure_ascii=False), c.slots, c.improved, c.gender,
                                    c.type, c.read, c.ended, int(c.sold), visit.checks.slot(c)) for c in visit.checks])
+            self._db.executemany("insert into slots values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",  # `read`: of the check that holds there
+                                 [(visit.number, slot, int(certain), r.name, r.id, r.price, r.per_bundle, r.count, int(r.sold), seen, c and c.read)
+                                  for slot, certain, r, seen, c in visit.checks.slots()])
         self.changes += 1
 
     def previous(self, visit: Visit) -> Counter | None:

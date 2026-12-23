@@ -613,6 +613,60 @@ def test_the_slot_is_told_once_the_number_of_pages_is_known():
     assert [checks.slot(c) for c in checks] == [14] == [checks.copy().slot(c) for c in checks]
 
 
+SLOTS = "select slot, certain, name, price, count, sold, read is not null from slots order by visit, slot"
+
+
+def test_every_slot_that_was_read_is_kept_once_with_what_it_showed_last():
+    game = Play()
+    first = [avenger(), opal(500, count=9), None, opal(503), opal(504), opal(505)]
+    game.hover(first, mouse(0), bar=TOP)
+    game.look([opal(506), avenger(7)], bar=(False, True, 186))
+    game.now += WRITE_EVERY
+    game.look([opal(506), avenger(7)], bar=(False, True, 186))
+    kept = lambda: game.store._db.execute(SLOTS).fetchall()  # noqa: E731
+    assert [one[:2] for one in kept()] == [(1, 1), (2, 1), (4, 1), (5, 1), (6, 1), (7, 0), (8, 0)]  # `7?`, and the third was not read
+    game.look([opal(700 + k) for k in range(6)], bar=(False, False, 93))
+    game.look([avenger(sold=True), opal(500, count=4), *first[2:]], bar=TOP)
+    game.show(None, GONE + 1)
+    game.show(None)
+    found = kept()
+    assert [one[:2] for one in found] == [(n, 1) for n in (1, 2, 4, 5, 6, *range(7, 15))]
+    assert found[0] == (1, 1, "Blue Avenger", 1_200_000, found[0][4], 1, 1) and found[1] == (2, 1, "Opal", 500, 4, 0, 0)
+    assert game.store._db.execute("select distinct s.read = c.read from slots s join checks c on c.visit = s.visit and c.slot = s.slot").fetchall() == [(1,)]
+
+
+def test_a_slot_that_a_shorter_list_no_longer_has_is_not_kept():
+    checks = Checks()
+    checks.see([blue(1), blue(2), blue(3)], False, on("top", 3), 1.0, "top", 1)
+    assert [found[0] for found in checks.slots()] == [1, 2, 3]
+    checks.see([blue(1), blue(3)], False, on("top", 2), 2.0, "top", 1)
+    assert [(slot, shown.price, when) for slot, _, shown, when, _ in checks.slots()] == [(1, blue(1).price, 2.0), (2, blue(3).price, 2.0)]
+
+
+def test_two_pieces_tied_in_one_picture_have_times_of_their_own():
+    game = Play()
+    rows = [avenger(), opal(), avenger()]
+    game.look(rows)
+    state = game.picture(rows)
+    ties = [hovers.Tie(("top", k), main.row_of(rows[k]), hovers.Numbers.of(mouse(k)), True) for k in (0, 2)]
+    game.analyzer._places.look = lambda *_: ties
+    list(game.analyzer.rows(state, {}))
+    assert len({c.read for c in game.checks}) == 2 == len(game.checks)
+
+
+def test_a_write_by_an_older_leafpeek_leaves_the_slots_alone(tmp_path):
+    """It knows no such table: a visit of its own has no slots, and those of others stay."""
+    game = Play(Store(tmp_path / "scans.sqlite3"))
+    game.look([avenger()])
+    game.show(None, GONE + 1)
+    game.show(None)
+    before = game.store._db.execute(SLOTS).fetchall()
+    game.store._db.execute("insert into visits (seller, started, seen, finished) values ('Seller E', 1, 1, 1)")
+    game.store._db.commit()
+    assert len(before) == 1 and game.store._db.execute(SLOTS).fetchall() == before
+    assert game.store._db.execute("pragma foreign_key_check").fetchall() == []
+
+
 def test_the_debugger_s_numbers_are_the_checks_slots():
     """The owner checks the numbers on the game, which prove something only while both plugins number alike, picture by picture."""
     from leafpeek.plugins.debugger.main import Remembered, items
@@ -1236,6 +1290,7 @@ def test_an_older_database_gets_the_table_and_keeps_its_rows(tmp_path):
     listed(store, "Seller E", "Opal", 5, 1000.0)
     rows = [store._db.execute(f"select * from {table}").fetchall() for table in ("visits", "listings", "sales")]
     store._db.execute("drop table checks")
+    store._db.execute("drop table slots")
     store._db.commit()
     store.close()
     before = path.read_bytes()
@@ -1244,7 +1299,7 @@ def test_an_older_database_gets_the_table_and_keeps_its_rows(tmp_path):
     reading.close()
     assert path.read_bytes() == before
     store, notice = Store.opened(path)
-    assert notice == "" and store._db.execute("select count(*) from checks").fetchone() == (0,)
+    assert notice == "" and store._db.execute("select count(*) from checks").fetchone() == store._db.execute("select count(*) from slots").fetchone() == (0,)
     assert rows == [store._db.execute(f"select * from {table}").fetchall() for table in ("visits", "listings", "sales")]
     store.close()
 

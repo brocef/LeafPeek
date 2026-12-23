@@ -102,6 +102,7 @@ class Checks:
         self._held: list[Check] = []
         self._tried: set[tuple[Spot | None, tuple[Kind, bool]]] = set()  # hovered, and the numbers did not read or fit
         self._seen: dict[Spot, tuple[Kind, bool]] = {}  # what each slot showed last
+        self._rows: dict[Spot, tuple[Row, float]] = {}  # the whole row, and when
         self._gone: set[Check] = set()  # sold ones whose slot shows something else now: they stay as they are, for no slot
         self._page: str | None = None  # the page when the bar was last read
         self._lengths: dict[str, int] = {}  # how many rows each page had
@@ -112,8 +113,8 @@ class Checks:
         self._bar = False  # whether it was read in the last picture
         self._sure = self._now()
 
-    def _now(self) -> tuple[list[Check], set, dict, set[Check]]:
-        return list(self._held), set(self._tried), dict(self._seen), set(self._gone)
+    def _now(self) -> tuple[list[Check], set, dict, dict, set[Check]]:
+        return list(self._held), set(self._tried), dict(self._seen), dict(self._rows), set(self._gone)
 
     def __iter__(self) -> Iterator[Check]:
         """Every check, those that ended too."""
@@ -141,7 +142,7 @@ class Checks:
         if page is not None and self._page not in (None, page):
             before = {held.read for held in self._sure[0]}
             since = [replace(held, spot=None) for held in self._held if held.read not in before]
-            self._held, self._tried, self._seen, self._gone = self._sure
+            self._held, self._tried, self._seen, self._rows, self._gone = self._sure
             self._held = self._held + since
         self.pages = pages if number != self._number else pages or self.pages
         self._number = number
@@ -158,6 +159,7 @@ class Checks:
             if row is None or spot is None:
                 continue
             key = self._seen[spot] = kind(row), row.sold
+            self._rows[spot] = row, now
             self._tried = {(at, tried) for at, tried in self._tried if at != spot or tried == key}
             for held in self._at(spot):
                 if held.key == (kind(row), False) and row.sold:
@@ -214,6 +216,7 @@ class Checks:
 
     def _forget(self, page: str) -> None:
         self._seen = {spot: key for spot, key in self._seen.items() if spot[0] != page}
+        self._rows = {spot: row for spot, row in self._rows.items() if spot[0] != page}
         self._tried = {(spot, key) for spot, key in self._tried if spot is None or spot[0] != page}
 
     def _loosen(self, page: str, but: Set[int] = frozenset()) -> None:
@@ -272,11 +275,18 @@ class Checks:
         found = slot_of(check.spot, self.pages)
         return found[0] if found is not None and found[1] else None
 
+    def slots(self) -> Iterator[tuple[int, bool, Row, float, Check | None]]:
+        """Each slot of the shop that was read and whose page is known: its number, whether that is certain, what it showed last and when, and the
+        check that holds there."""
+        for spot, (row, when) in sorted(self._rows.items(), key=lambda one: (_order(one[0][0]), one[0][1])):
+            if (found := slot_of(spot, self.pages)) is not None:
+                yield *found, row, when, next(iter(self._at(spot, (kind(row), row.sold))), None)
+
     def copy(self) -> Checks:
         """For the next part of the own shop's visit: what holds, with the time it was read. What ended stays with the part it ended in."""
         new = Checks()
         new._held = [held for held in self._held if held.ended is None]
-        new._tried, new._seen, new._gone = set(self._tried), dict(self._seen), set(self._gone)
+        new._tried, new._seen, new._rows, new._gone = set(self._tried), dict(self._seen), dict(self._rows), set(self._gone)
         new._page, new.pages, new._count, new._number = self._page, self.pages, self._count, self._number
         new._lengths, new._maybe = dict(self._lengths), {page: set(gone) for page, gone in self._maybe.items()}
         new._sure = [held for held in self._sure[0] if held.ended is None], *self._sure[1:]
