@@ -51,7 +51,7 @@ it("opens an item under its row in the open shop once the plugin has sent it, an
   const { then, clicks } = page("a shop opens");
   fireEvent.click(rowOf(SHOP, "Opal"));
   expect(clicks()).toEqual(["shop 1 Opal"]);
-  expect(under(rowOf(SHOP, "Opal"))!.textContent).toContain("Looking this item up.");
+  expect(under(rowOf(SHOP, "Opal"))!.textContent).toBe("Opening…");
   then("its first row is clicked");
   expect(charts(under(rowOf(SHOP, "Opal")))).toBe(1);
   expect(rows(SHOP).filter((row) => under(row) !== null)).toHaveLength(1);
@@ -71,6 +71,23 @@ it("leaves an item of the list open under its own row when a new listing moves t
   expect(names(ITEMS)).not.toEqual(before);
   expect(charts(under(rowOf(ITEMS, "Meat")))).toBe(1);
   expect(rows(ITEMS).filter((row) => under(row) !== null)).toHaveLength(1);
+});
+
+it("sends the button of another piece of equipment, and leaves the item open with that piece's prices", () => {
+  const { then, clicks } = page("equipment is opened");
+  fireEvent.click(rowOf(ITEMS, "Work Gloves"));
+  const details = () => within(under(rowOf(ITEMS, "Work Gloves"))!);
+  expect(details().getAllByText("2.10K").length).toBeGreaterThan(0);
+  expect(details().queryByRole("button", { name: "Clean, average" })).toBeNull();
+  fireEvent.click(details().getByRole("button", { name: "Critical Rate 2" }));
+  expect(clicks()).toHaveLength(2);
+  expect(clicks()[1]).toMatch(/^set item 1 /);
+  then("another piece of it is set");
+  expect(details().getAllByText("Critical Rate 2, 5 enhancements left").length).toBeGreaterThan(0);
+  expect(details().getAllByText("1.20M").length).toBeGreaterThan(0);
+  fireEvent.click(details().getByRole("button", { name: "Clean, average" }));
+  expect(clicks()[2]).toMatch(/^back item 1 /);
+  expect(under(rowOf(ITEMS, "Work Gloves"))).not.toBeNull();
 });
 
 it("keeps the words typed in the search and the open rows while a shop opens and closes", async () => {

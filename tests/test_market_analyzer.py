@@ -79,7 +79,7 @@ class Game:
         self.analyzer.page.search(name)
         section = self.page()[3]
         tables = {tuple(part["columns"][:2]): part for part in section["parts"] if part["type"] == "table"}
-        full = next((t for t in tables.values() if "Average sold" in t["columns"]), None)
+        full = next((t for t in tables.values() if "Highest now" in t["columns"]), None)
         return section["title"], full and dict(zip(full["columns"], full["rows"][0]["cells"])), tables
 
 

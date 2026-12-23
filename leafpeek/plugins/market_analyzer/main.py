@@ -65,6 +65,7 @@ from leafpeek import look
 from leafpeek.builtin import descriptions, player_shop
 from leafpeek.builtin.descriptions import hovered_points
 from leafpeek.helpers import ShopSlots, covered
+from leafpeek.helpers.shop_slots import slot_of
 from leafpeek.plugin import Area, Part, Plugin, Row, State, Text
 from leafpeek.plugins.market_analyzer import checks, groups, hovers, later, prices, verdict
 from leafpeek.plugins.market_analyzer.page import KEPT, Page
@@ -424,7 +425,7 @@ class Analyzer:
         spots = [self.slots.spot(number) for number in range(len(judged))]
         held = [None if row is None else self._held(row, spot) for (row, _), spot in zip(judged, spots)]  # once, so that all that is said of a row is of one check
         if state.picture_time is not None:  # None: no picture of the game arrives, and the values are the last one's
-            self._page = self._page_shop(seller, shop.value.get("title"), mine, [(row, check) for (row, _), check in zip(judged, held)], days)
+            self._page = self._page_shop(seller, shop.value.get("title"), mine, [(row, check, spot) for (row, _), check, spot in zip(judged, held, spots)], days)
         deals, values, own_prices = given["show_deals"], given["show_values"], given["show_own_prices"] and not mine
         marks = given["show_checks"]
         found = state.values.get("descriptions")
@@ -629,20 +630,24 @@ class Analyzer:
         same = any(row in visit.rows or row in visit.last for row in rows) if rows else bool(title)
         return visit.seller if same else None
 
-    def _page_shop(self, seller: str, title: str | None, mine: bool, rows: list[tuple[ShopRow | None, checks.Check | None]], days: int) -> dict[str, Any]:
-        """The open shop for the page, with the same market values as on the game, but for equipment, which has none here yet. A row that is not read is None; the others are the row, its item's
-        values, `sold` and `listed`, which of them another player's shop shows (`market`) and which its price is compared with (`against`), and `why` one
-        that is None is missing: it depends on its "stats", "several" items have its name, or there are too "few" prices. A row that needs a hover has
-        its `check` too, None while it has none. `rows` come with them."""
+    def _page_shop(self, seller: str, title: str | None, mine: bool, rows: list[tuple[ShopRow | None, checks.Check | None, checks.Spot | None]],
+                   days: int) -> dict[str, Any]:
+        """The open shop for the page, with the same prices as on the game. A row that is not read is None; the others are the row, its item's or its price group's
+        values, `sold` and `listed`, which of them another player's shop shows (`market`) and which its price is compared with (`against`), the `few` prices of a
+        group without one, and `why` there is none: "several" items have its name, it was not checked ("check"), what was read fits no piece of its
+        name ("unfit"), no other piece like it was checked ("alone"), or there are too "few" prices. A row that needs a hover has its `check` too, None while it has none. `slot` is its number in the shop, None while that is
+        not certain, `page` where the list stands (`ShopSlots.page`), and `place` which row in sight it is, from 1. `rows` come with their checks and slots."""
         shown: list[dict[str, Any] | None] = []
-        for row, check in rows:
+        for place, (row, check, spot) in enumerate(rows, 1):
             if row is None:
                 shown.append(None)
                 continue
-            known = prices.NO_VALUES if row.category == "Equip" or checks.needs_hover(row.name) else self._prices(row, None, seller, days).values
-            why = "stats" if row.category == "Equip" else "several" if equipment.shared(row.name) == equipment.DIFFERENT else "few"
-            shown.append({"row": row, "market": prices.shown(*known), "against": prices.against(*known), "sold": known.sold, "listed": known.listed, "why": why,
-                          **({"check": check} if checks.needs_hover(row.name) else {})})
+            hover, group = checks.needs_hover(row.name), None if check is None else groups.group_of(row.name, check)
+            known, few = self._prices(row, group, seller, days)
+            why = ("check" if check is None else "unfit" if group is None else "alone") if hover else "several" if equipment.shared(row.name) == equipment.DIFFERENT else "few"
+            slot = slot_of(spot, self.slots.pages)
+            shown.append({"row": row, "market": prices.shown(*known), "against": prices.against(*known), "sold": known.sold, "listed": known.listed, "few": few, "why": why,
+                          "slot": slot[0] if slot is not None and slot[1] else None, "page": spot and spot[0], "place": place, **({"check": check} if hover else {})})
         title = title or (self.visits.open.title if self.visits.open is not None else "")
         return {"open": True, "why": None, "seller": seller, "title": title, "own": mine, "days": days, "rows": shown}
 

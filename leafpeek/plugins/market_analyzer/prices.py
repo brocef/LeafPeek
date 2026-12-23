@@ -7,7 +7,8 @@ Two functions choose between them, `shown` and `against`. Work item:
 2026-12-22-market-analyzer-two-market-values-sold-and-listed-in-place-of-one.
 
 Of equipment that needs a hover each price group (`groups`) has its own two values, from the pieces of it whose stats were read. What was sold
-and what is for sale is decided before that, for the whole item (`pieces`), and the group only sorts what that gives (`by_group`). Work item:
+and what is for sale is decided before that, for the whole item (`pieces`), and the group only sorts what that gives (`by_group`). The page has such an
+item from `checked` and `piece`, and every other one from `item`. Work item:
 2026-12-19-market-analyzer-record-the-price-of-a-piece-of-equipment-only-after-its-stats-and-upgrade-slots-were-read.
 
 The player's own shop's listings and sales count like any other's (they are real); only a shop's own listings and sales are left out of
@@ -20,7 +21,7 @@ from __future__ import annotations
 import math
 from collections import Counter
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from statistics import mean, median
 from typing import Any, NamedTuple
 
@@ -55,10 +56,12 @@ class Values(NamedTuple):
     listed: MarketValue | None
 
 
-class Few(NamedTuple):
+@dataclass(frozen=True)
+class Few:
     """The prices there are where too few shops give a value: one for each shop."""
     prices: tuple[float, ...]
     what: str  # "sold" or "listed", as of a `MarketValue`
+    seen: float | None = field(default=None, compare=False)  # when the newest of them was seen, for the page
 
 
 class FewPrices(NamedTuple):
@@ -80,6 +83,12 @@ class Pieces(NamedTuple):
     """The pieces of an item that needs a hover, each once: those seen sold (`Store.sold`) and those for sale now, a line for each checked one (`_lines`)."""
     sold: list[dict[str, Any]]
     listed: list[dict[str, Any]]
+
+
+class Checked(NamedTuple):
+    """The records of an item that needs a hover, by price group. The key None has the lines that count for no price: not checked, or read and of no group."""
+    groups: dict[Group | None, Pieces]  # what was sold, and what is for sale now
+    history: dict[Group | None, list[dict[str, Any]]]  # its pieces for sale in every visit, the newest first
 
 
 def look_back(name: str, days: int = 7) -> int:
@@ -172,14 +181,17 @@ def of_group(found: Pieces | None, leave_out: str | None = None) -> GroupPrices:
         listed = replace(listed, seen=max(line["time"] for line in found.listed if line["seller"] != leave_out))
     values = Values(sold_from((), found.sold, leave_out), listed)
     shops = _paid_in_shops(found.sold, leave_out), _lowest_of_shops(found.listed, leave_out)
-    return GroupPrices(values, FewPrices(*(Few(tuple(sorted(prices.values())), what) if prices and value is None else None
-                                           for what, value, prices in zip(Values._fields, values, shops))))
+    return GroupPrices(values, FewPrices(*(Few(tuple(sorted(prices.values())), what, max(line["time"] for line in lines if line["seller"] != leave_out))
+                                           if prices and value is None else None for what, value, prices, lines in zip(Values._fields, values, shops, found))))
 
 
-def by_stats(name: str, category: str | None) -> bool:
-    """Whether an item's price depends on stats that a row does not show, so that it has neither market value. The recorded category alone does not
-    tell: a name that is equipment and an Etc item too (Hero's Gladius) is recorded without one."""
-    return category == "Equip" or needs_hover(name)
+def checked(store: Store, name: str, now: float) -> Checked:
+    """An item's records by price group, looking back as far as its prices count, from one reading. The page takes the item's line in the list, its details
+    and all its pieces' prices from it."""
+    since = now - look_back(name) * DAY
+    listings = store.checked_listings(name, since)
+    every = Pieces([], [line for listing in listings if not listing["sold"] for line in _lines(listing)])
+    return Checked(by_group(name, pieces(store, name, since, listings)), {group: found.listed for group, found in by_group(name, every).items()})
 
 
 def shown[Found: (MarketValue, Few)](sold: Found | None, listed: Found | None) -> Found | None:
@@ -212,17 +224,10 @@ def _most_in_a_visit(rows: Iterable[dict[str, Any]]) -> Counted:
     return {key: (time, most[key]) for key, time in first.items()}
 
 
-def seen_sold(listings: Iterable[dict[str, Any]], sales: Iterable[dict[str, Any]], pieces: Iterable[dict[str, Any]] | None = None) -> Counted:
+def seen_sold(listings: Iterable[dict[str, Any]], sales: Iterable[dict[str, Any]]) -> Counted:
     """What LeafPeek saw sold of an item: for each shop and price the most sold rows of one visit, or the noticed sales where they are more. It counts
-    what was seen, not pieces, which nothing stored tells: a noticed sale is one, however many went. The number never falls when a stack sells out.
-    `pieces`, where they are known (`Store.sold`), take the place of the sold rows, so that the number agrees with the page's table of them."""
-    found: Counted = {}
-    if pieces is None:
-        found = _most_in_a_visit(row for row in listings if row["sold"])
-    for piece in pieces or ():
-        key = piece["seller"], piece["each"]
-        time, times = found.get(key, (piece["time"], 0))
-        found[key] = min(time, piece["time"]), times + piece["rows"]
+    what was seen, not pieces, which nothing stored tells: a noticed sale is one, however many went. The number never falls when a stack sells out."""
+    found = _most_in_a_visit(row for row in listings if row["sold"])
     noticed: Counter = Counter()
     for sale in sales:
         key = sale["seller"], sale["each"]
@@ -405,17 +410,27 @@ def _lines(listing: dict[str, Any]) -> list[dict[str, Any]]:
     return [{**listing, "check": check, "slot": slot, "rows": 1} for check, slot in checks] + [{**listing, "check": None, "slot": None, "rows": others}] * (others > 0)
 
 
+def _listed_line(r: dict[str, Any], market: MarketValue | None) -> dict[str, Any]:
+    """What the page's table of who lists an item now shows of a row."""
+    return {"time": r["time"], "seller": r["seller"], "title": r["title"], "map": r["map"], "channel": r["channel"], "count": r["count"],
+            "per_bundle": r["per_bundle"], "each": r["each"], "was": r["was"], "own": r["own"],
+            "check": r.get("check"), "slot": r.get("slot"), "rows": r["rows"],
+            "vs_market": percent(r["each"], market.price) if market else None}
+
+
+def _cheapest_first(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    return sorted(rows, key=lambda r: (r["each"], -r["time"]))
+
+
 def item(store: Store, name: str, now: float) -> dict[str, Any]:
-    """Everything the page shows about an item, from the last 7 days, but for the player's own last price (`own_last`). Of an item that `needs_hover`
-    also what was read of each piece listed, and the pieces seen `sold`. Equipment has neither market value: what a piece is worth depends on its stats."""
-    since, stats = now - WEEK, needs_hover(name)
-    listings, sales = store.checked_listings(name, since) if stats else store.listings(name, since), store.sales(name, since)
-    sold, current = pieces(store, name, since, listings) if stats else ([], _newest_by_shop(listings))
-    current = sorted(current, key=lambda r: (r["each"], -r["time"]))
+    """Everything the page shows about an item that needs no hover (else `piece`), from the last 7 days, but for the player's own last price (`own_last`)."""
+    since = now - WEEK
+    listings, sales = store.listings(name, since), store.sales(name, since)
+    current = _cheapest_first(_newest_by_shop(listings))
     item_id, category = store.identity(name)
-    values = Values(None, None) if by_stats(name, category) else Values(sold_from(listings, sales), listed_from(listings))
+    values = NO_VALUES if needs_hover(name) else Values(sold_from(listings, sales), listed_from(listings))  # never one for all pieces of a name
     market = against(*values)
-    were_sold, were_listed = seen_sold(listings, sales, sold if stats else None), seen_listed(listings)
+    were_sold, were_listed = seen_sold(listings, sales), seen_listed(listings)
     return {
         "name": name, "id": item_id, "category": category,
         "several_items": equipment.shared(name) in (equipment.DIFFERENT, equipment.NOT_KNOWN),  # the prices can be of different items
@@ -423,11 +438,28 @@ def item(store: Store, name: str, now: float) -> dict[str, Any]:
                     "average_sold": mean(each for _, each in were_sold) if were_sold else None, "average_listed": mean(each for _, each in were_listed) if were_listed else None,
                     "lowest_listed": min((r["each"] for r in current), default=None), "highest_listed": max((r["each"] for r in current), default=None),
                     "seen_sold": how_many(were_sold), "seen_listed": how_many(were_listed)},
-        "needs_hover": stats, "sold": sold, "against": market and market.what,
-        "listings": [{"time": r["time"], "seller": r["seller"], "title": r["title"], "map": r["map"], "channel": r["channel"], "count": r["count"],
-                      "per_bundle": r["per_bundle"], "each": r["each"], "was": r["was"], "own": r["own"],
-                      "check": r.get("check"), "slot": r.get("slot"), "rows": r["rows"],
-                      "vs_market": percent(r["each"], market.price) if market else None} for r in current[:MOST_LISTINGS]],
+        "against": market and market.what,
+        "listings": [_listed_line(r, market) for r in current[:MOST_LISTINGS]],
         "history": {"listed": _points([(r["time"], r["each"]) for r in listings if not r["sold"]][::-1], since, now),
                     "sold": _points(sorted((first, each) for (_, each), (first, _) in were_sold.items()), since, now)},
+    }
+
+
+def piece(found: Checked, group: Group | None, now: float) -> dict[str, Any]:
+    """Everything the page shows about the pieces of one price group, of an item that needs a hover: all of it from these pieces alone, but for `unchecked`, the
+    item's lines that count for no price. The history is of the last 7 days, all else of as many as `found` has. No `group`: of an item of which none is known."""
+    own = Pieces([], []) if group is None else found.groups.get(group, Pieces([], []))  # the lines without a group are never a piece's
+    values, few = of_group(own)
+    market = against(*values)
+    since, nobody = now - WEEK, found.groups.get(None, Pieces([], []))
+    seen = [] if group is None else found.history.get(group, [])
+    return {
+        "summary": {"sold": values.sold, "listed": values.listed, "lowest_listed": min((r["each"] for r in own.listed), default=None),
+                    "highest_listed": max((r["each"] for r in own.listed), default=None)},
+        "few": few, "pieces": own, "against": market and market.what,
+        "listings": [_listed_line(r, market) for r in _cheapest_first(own.listed)[:MOST_LISTINGS]],
+        "sold": own.sold,
+        "unchecked": _cheapest_first([*({**r, "sold": True} for r in nobody.sold), *nobody.listed]),
+        "history": {"listed": _points([(r["time"], r["each"]) for r in seen if r["time"] >= since][::-1], since, now),
+                    "sold": _points(sorted((r["time"], r["each"]) for r in own.sold if r["time"] >= since), since, now)},
     }

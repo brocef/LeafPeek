@@ -379,6 +379,9 @@ BELOW = ("Prices are for one item. Market value: the last 7 days, without this s
          "The percent compares with the sold value, or with the listed one where too few were seen sold.")
 
 
+OF_EQUIPMENT = " Equipment that takes scrolls: the last 30 days, only pieces with the same main stats and enhancements left, whose stats a hover read."
+
+
 def shop_of(*rows, seller="Seller D", **given):
     return shop(placed(*rows), seller, **given)
 
@@ -389,12 +392,12 @@ def test_the_page_has_every_kind_of_row():
     found = page(game, shop_of({**row("Opal", 1050), "id": 4004}, row("Mokbi Throwing Stars", 299_999, per_bundle=700), row("Blue Avenger", 1_200_000, category="Equip"),
                                row("Topaz", 900, 0, sold=True), row("Leaf", 5, category=None), None))
     assert found["title"] == "Seller D's shop · Made-up wares" and "tone" not in found
-    assert said(found) == [BELOW]
+    assert said(found) == [BELOW + OF_EQUIPMENT]
     three = "sold in 3 shops, last seen today"
     assert rows_of(found) == [
         [{"text": "Opal", "item": 4004}, {"text": "-12%", "tone": "good", "strength": 3, "mark": "down", "chip": True}, {"price": 1050}, {"price": 1190, "note": three}],
         [{"text": "Mokbi Throwing Stars", "item": "Mokbi Throwing Stars"}, "–", {"price": 299_999 / 700, "note": "700 for 299,999"}, {"text": "–", "note": "too few prices yet"}],
-        [{"text": "Blue Avenger", "item": "Blue Avenger", "note": "not checked"}, "–", {"price": 1_200_000}, {"text": "–", "note": "depends on its stats"}],
+        [{"text": "Blue Avenger", "item": "Blue Avenger", "note": "not checked"}, "–", {"price": 1_200_000}, {"text": "–", "note": "hover to check"}],
         [{"text": "Topaz", "item": "Topaz"}, {"text": "SOLD", "tone": "info", "chip": True}, {"price": 900}, {"price": 1000, "note": three}],
         [{"text": "Leaf", "item": "Leaf"}, "–", {"price": 5}, {"text": "–", "note": "several items have this name"}],
         ["Not read", "–", "–", "–"]]
@@ -537,7 +540,7 @@ def test_the_page_says_nothing_of_an_item_hovered_in_the_own_shop():
     for description in (scrolled(), {**scrolled(), "equipment": None}):
         _, panel, parts = hovering(description, player="Seller X")
         assert parts[2]["title"].startswith("Your shop") and len(parts[2]["parts"][0]["rows"]) == 3
-        assert said(parts[2]) == [BELOW]
+        assert said(parts[2]) == [BELOW + OF_EQUIPMENT]
         assert problems_of(parts) == [] and panel[-1] == "Your shop"
 
 

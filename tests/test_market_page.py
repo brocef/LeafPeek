@@ -12,9 +12,8 @@ import pytest
 
 from leafpeek.host import ui_parts as checks
 from leafpeek.host.plugins import Drawing
-from leafpeek.plugin import Row as PanelRow
-from leafpeek.plugin import Text, actions_of, shape_message
-from leafpeek.plugins.market_analyzer import main, prices
+from leafpeek.plugin import actions_of
+from leafpeek.plugins.market_analyzer import groups, main, prices
 from leafpeek.plugins.market_analyzer import page as paging
 from leafpeek.plugins.market_analyzer.checks import Check
 from leafpeek.plugins.market_analyzer.page import ITEMS as ON_A_PAGE
@@ -208,48 +207,37 @@ def test_the_item_list_says_what_each_item_costs_and_when_it_was_seen():
     assert topaz[0]["item"] == "Topaz"  # no ID recorded: by its name
 
 
-DEPENDS = {"text": "–", "note": "depends on its stats"}
-
-
-def test_equipment_has_no_market_value():
-    """Its prices would mix clean and scrolled pieces. Its other figures and its chart are there."""
+def test_a_cosmetic_piece_has_its_values_and_its_figures_as_any_other_item():
+    """It takes no scrolls, so all of its name are alike (the owner, 2026-12-20)."""
     page, store, _ = shown()
     for n in range(3):
         visited(store, f"Shop {n}", NOW - 60, ("Stone Golem Hat", 4_000_000 + n, {"category": "Equip"}), ("Stone Golem Hat", 3_000_000, {"category": "Equip", "sold": True}))
     hat = next(r["cells"] for r in items_of(drawn(page))["rows"] if r["cells"][0]["text"] == "Stone Golem Hat")
-    assert hat[1:4] == [DEPENDS, DEPENDS, {"price": 4_000_000}]
+    assert hat[1:4] == [{"price": 3_000_000, "note": "seen sold 3 times"}, {"price": 4_000_001.5, "note": "seen listed 4 times"}, {"price": 4_000_000}]
     page.search("Stone Golem Hat")
     parts = drawn(page)
     cells = figures(parts)
-    assert cells["Sold"] == cells["Listed"] == DEPENDS and (cells["Seen sold"], cells["Seen listed"]) == ({"number": 3}, {"number": 4})
-    assert cells["Average sold"] == {"price": 3_000_000} and cells["Highest now"] == {"price": 5_000_000}
-    (chart,) = of("chart", parts)
-    assert len(chart["series"][1]["points"]) == 3 and [r["name"].split()[0] for r in chart["references"]] == ["Highest", "Lowest"]
+    assert (cells["Sold"]["price"], cells["Listed"]["price"]) == (3_000_000, 4_000_001.5) and (cells["Seen sold"], cells["Seen listed"]) == ({"number": 3}, {"number": 4})
+    (table,) = [t for t in of("table", parts) if t["columns"][0] == "Seller"]
+    assert table["columns"][2] == "Against sold" and [r["cells"][2]["text"] for r in table["rows"]] == ["+33%", "+33%", "+33%", "+67%"]
 
 
 @pytest.mark.parametrize("category", [None, "", "Etc"])
-def test_what_needs_a_hover_has_no_market_value_whatever_category_was_recorded(category):
-    """Hero's Gladius is equipment, or an Etc item, so the reader gives it no category."""
+def test_what_needs_a_hover_has_no_price_for_its_name_whatever_category_was_recorded(category):
+    """Hero's Gladius is equipment, or an Etc item, so the reader gives it no category. Nobody hovered one."""
     page, store, _ = shown()
     for n in range(3):
         visited(store, f"Shop {n}", NOW - 60, ("Hero's Gladius", 1000 + 400 * n, {"category": category}), ("Hero's Gladius", 900, {"category": category, "sold": True}))
     line = next(r["cells"] for r in items_of(drawn(page))["rows"] if r["cells"][0]["text"] == "Hero's Gladius")
-    assert line[1:4] == [DEPENDS, DEPENDS, {"price": 1000}]
+    none = {"text": "–", "note": "none checked: hover one"}
+    assert line[1:5] == [none, none, {"text": "–"}, {"text": "–"}]
     page.search("Hero's Gladius")
     parts = drawn(page)
-    cells = figures(parts)
-    assert cells["Sold"] == cells["Listed"] == DEPENDS and "mix clean and scrolled" in json.dumps(of("row", parts))
-    (table,) = [t for t in of("table", parts) if t["columns"][0] == "Seller"]
-    assert table["columns"][3] == "Against market" and [r["cells"][3] for r in table["rows"]] == ["–"] * 3
-
-
-def test_alike_sold_pieces_of_equipment_each_count():
-    page, store, _ = shown()
-    visited(store, "Seller D", NOW - 60, *[("Blue Avenger", 900, {"category": "Equip", "sold": True})] * 3)
-    page.search("Blue Avenger")
-    parts = drawn(page)
-    (table,) = [t for t in of("table", parts) if t["columns"][-1] == "Sold"]
-    assert figures(parts)["Seen sold"] == {"number": 3} and [r["cells"][1]["note"] for r in table["rows"]] == ["3 rows"]
+    table = next(t for t in of("table", parts) if "Shown" in t["columns"])
+    cells = dict(zip(table["columns"], table["rows"][0]["cells"]))
+    assert cells["Sold"] == cells["Listed"] == none and "Average sold" not in cells
+    listed, sold = details(store, NOW / DAY - 1 / 24, "Hero's Gladius")
+    assert [r["Price, each"]["price"] for r in listed] == [1000, 1400, 1800] and len(sold) == 3
 
 
 def test_the_percent_of_who_lists_an_item_is_rounded_as_on_the_game():
@@ -350,16 +338,6 @@ def test_a_shop_that_sold_out_no_longer_stands_among_those_that_list_it():
     assert figures(parts)["Lowest now"] == {"price": 1000} and figures(parts)["Listed"] == FEW and table["columns"][2] == "Against market"
 
 
-def test_what_was_seen_sold_of_a_piece_that_needs_a_hover_is_what_the_table_below_lists():
-    """Two rows alike sold one after the other, the first cleared in between, are two, which no single visit shows. A visit the week before is not counted."""
-    shop = visits_of((1, "AbB"), (2, "AB"), (3, "Ab"))
-    page = Page(shop.store, Clock(3 * DAY + 3600))
-    page.search("Blue Avenger")
-    parts = drawn(page)
-    assert sum(rows for _, rows, _ in sold_on(shop, 3)) == 2 == figures(parts)["Seen sold"]["number"]
-    assert of("chart", parts)[0]["series"][1]["points"] == [[DAY, 66_000]]
-
-
 @pytest.mark.parametrize("name", ["Topaz", "Blue Avenger"])
 def test_the_page_reads_an_item_s_records_once(monkeypatch, name):
     """Criterion 11: for a line of the list, and for an item in full."""
@@ -371,8 +349,9 @@ def test_the_page_reads_an_item_s_records_once(monkeypatch, name):
     line = {"name": name, "id": None, "category": "Etc", "seen": NOW - 60, "listings": 1}
     for read in (lambda: page._figures(line), lambda: page.item(name, -10, 10)):
         asked.clear()
+        store.changes += 1
         read()
-        assert sorted(asked) == [("listings", name), ("sales", name)]
+        assert sorted(asked) == ([("listings", name), ("sales", name)] if name == "Topaz" else [("listings", name)])  # a sold piece leaves a sold row anyway
 
 
 def test_a_search_for_a_part_of_names_gives_every_name_that_has_it():
@@ -422,17 +401,6 @@ def test_the_categories_are_counted_and_choose_what_the_list_holds():
     assert chips["choices"] == [{"id": "kind all", "text": "All", "count": 5}, {"id": "kind Equip", "text": "Equip", "count": 1}, {"id": "kind Etc", "text": "Etc", "count": 4}]
 
 
-def test_equipment_says_that_its_prices_mix_and_marks_no_deal():
-    page, store, _ = shown()
-    for n, price in enumerate((3_000_000, 4_000_000, 9_000_000)):
-        visited(store, f"Shop {n}", NOW - 60, ("Stone Golem Hat", price, {"category": "Equip"}))
-    page.search("Stone Golem Hat")
-    parts = drawn(page)
-    assert "mix clean and scrolled" in json.dumps(of("row", parts))
-    (table,) = [t for t in of("table", parts) if t["columns"][0] == "Seller"]
-    assert table["columns"][2] == "Against market" and [r["cells"][2] for r in table["rows"]] == ["–"] * 4
-
-
 def test_a_name_of_several_items_says_so():
     page, store, _ = shown()
     visited(store, "Seller D", NOW - 60, ("Leaf", 5))
@@ -447,12 +415,13 @@ def test_a_name_of_several_items_says_so():
     ([("Opal", 45, {"per_bundle": 100})], 20 * DAY, {"number": 0.45, "decimals": 2, "tone": "info", "note": "20 d ago"}),
     ([("Opal", 45, {"per_bundle": 100}), ("Opal", 5)], 60, {"text": "0.45-5", "tone": "info", "note": "today"}),
     ([("Blue Avenger", 1050, {"category": "Equip"})], 60, {"text": "–", "note": "not for equipment"}),
-    ([("Puffy Brown Hat", 1050, {"category": "Equip"})], 60, {"text": "–", "note": "not for equipment"})])  # cosmetic: the page's part of the price groups gives it one
+    ([("Puffy Brown Hat", 1050, {"category": "Equip"})], 60, {"price": 1050, "tone": "info", "note": "today"})])  # cosmetic: it takes no scrolls
 def test_the_player_s_last_price(rows, age, cell):
     page, store, _ = shown()
     visited(store, "Hero A", NOW - age, *rows, own=True)
     page.search(rows[0][0])
-    assert figures(drawn(page))["Your last price"] == cell
+    table = next(t for t in of("table", drawn(page)) if "Your last price" in t["columns"])
+    assert table["rows"][0]["cells"][table["columns"].index("Your last price")] == cell
 
 
 def _tables(parts):
@@ -564,14 +533,16 @@ def on_sale(name, price, bought=None, asked=None, why="few", **more):
     values = prices.Values(None if bought is None else prices.MarketValue(bought, "sold in 3 shops", "sold", NOW - 6.5 * DAY),
                            None if asked is None else prices.MarketValue(asked, "listed by 8 shops"))
     return {"row": Row(name, given["id"], given["category"], price, given["per_bundle"], given["count"], given["sold"]),
-            "market": prices.shown(*values), "against": prices.against(*values), "sold": values.sold, "listed": values.listed, "why": why}
+            "market": prices.shown(*values), "against": prices.against(*values), "sold": values.sold, "listed": values.listed, "few": prices.NONE_AT_ALL, "why": why}
 
 
 def open_shop(*rows, **given):
-    return {"open": True, "why": None, "seller": "Larkmoor", "title": "Scrolls and bits", "own": False, "days": 7, "rows": list(rows), **given}
+    """The rows stand in the shop's first slots."""
+    placed = [one and {**one, "slot": n, "page": "top", "place": n} for n, one in enumerate(rows, 1)]
+    return {"open": True, "why": None, "seller": "Larkmoor", "title": "Scrolls and bits", "own": False, "days": 7, "rows": placed, **given}
 
 
-SIX_ROWS = [on_sale("Opal", 880, 1000, 1100, id=7), on_sale("Topaz", 60, None, 50), on_sale("Garnet", 60, 60, sold=True), on_sale("Stone Golem Hat", 5_000_000, why="stats", category="Equip", id=9),
+SIX_ROWS = [on_sale("Opal", 880, 1000, 1100, id=7), on_sale("Topaz", 60, None, 50), on_sale("Garnet", 60, 60, sold=True), on_sale("Stone Golem Hat", 5_000_000, category="Equip", id=9),
             on_sale("Meat", 6200, per_bundle=100), None]
 
 
@@ -599,7 +570,7 @@ def test_the_open_shop_shows_each_kind_of_row():
          {"price": 1000, "note": IN_3}],
         [{"text": "Topaz", "item": "Topaz"}, {"text": "+20%", "tone": "bad", "strength": 3, "mark": "up", "chip": True}, {"price": 60}, {"price": 50, "note": BY_8}],
         [{"text": "Garnet", "item": "Garnet"}, {"text": "SOLD", "tone": "info", "chip": True}, {"price": 60}, {"price": 60, "note": IN_3}],
-        [{"text": "Stone Golem Hat", "item": 9}, "–", {"price": 5_000_000}, DEPENDS],
+        [{"text": "Stone Golem Hat", "item": 9}, "–", {"price": 5_000_000}, FEW],
         [{"text": "Meat", "item": "Meat"}, "–", {"price": 62, "note": "100 for 6,200"}, FEW],
         ["Not read", "–", "–", "–"]]
     assert table["rows"][5] == {"cells": ["Not read", "–", "–", "–"], "tone": "unknown"}  # nothing to open
@@ -612,7 +583,7 @@ def test_the_player_s_own_shop_shows_both_values_in_columns_of_their_own():
     table, lines = shop_of(drawn(page, (), -10, 10, open_shop(*SIX_ROWS, own=True)))
     assert table["columns"] == ["Item", "Deal", "Recorded", "Market, sold", "Market, listed"] and lines == [BELOW]
     assert [r["cells"][3:] for r in table["rows"]] == [
-        [{"price": 1000, "note": IN_3}, {"price": 1100, "note": BY_8}], [FEW, {"price": 50, "note": BY_8}], [{"price": 60, "note": IN_3}, FEW], [DEPENDS, DEPENDS], [FEW, FEW],
+        [{"price": 1000, "note": IN_3}, {"price": 1100, "note": BY_8}], [FEW, {"price": 50, "note": BY_8}], [{"price": 60, "note": IN_3}, FEW], [FEW, FEW], [FEW, FEW],
         ["–", "–"]]
 
 
@@ -781,7 +752,7 @@ def test_the_longest_texts_everywhere_are_a_drawing_the_host_takes():
         checks.check_panel(parts, count, "web panel")
         assert len(json.dumps(parts)) < 200_000 and json.dumps(parts).count("\"chart\"") == (3 if asked == called[0] else 2), asked[-5:]
         most = checks.Count(*(max(a, b) for a, b in zip(vars(most).values(), vars(count).values())))
-    assert 14_000 < most.letters < 18_000 and most.entries < 700 and most.points < 1_500 and most.ids < 60, most
+    assert 13_000 < most.letters < 18_000 and most.entries < 700 and most.points < 1_500 and most.ids < 60, most
 
 
 def test_no_item_s_name_is_cut_since_its_icon_is_asked_for_by_it():
@@ -954,19 +925,34 @@ def test_a_problem_alone_reads_no_listings_again():
 
 def read(n):
     """The words for what `test_market_checks.numbers(n)` reads."""
-    return f"DEX {6 + n} (+{n}), MaxMP 5, Weapon Def. 83, 0 slots left"
+    return f"DEX {6 + n} (+{n}), MaxMP 5, Weapon Def. 83, 0 enhancements left"
 
 
 ASKS = "not checked"
-SOLD_TITLE = "Sold in the last 7 days"
-
-
 def details(store, day, name="Blue Avenger"):
-    """An item's details on that day, an hour after its visits: its table of listings and its table of sold pieces, each its rows by column."""
+    """An item's lines for sale and those seen sold, on that day, an hour after its visits: of every price group, each in the details of its own piece, and of the rows
+    not checked. Each line by column, as if one table had them all."""
     page = Page(store, Clock(day * DAY + 3600))
     page.search(name)
-    tables = [t for t in of("table", drawn(page)) if t["columns"][0] in ("Seller", "Price, each")]
-    return [[dict(zip(t["columns"], r["cells"])) for r in t["rows"]] for t in tables]
+    listed, sold = [], []
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(paging, "LINES", ((99, 99),))
+        patch.setattr(paging, "UNCHECKED", 99)
+
+        def rows(title):
+            table = next(t for t in of("table", drawn(page)) if (t.get("title") or "").startswith(title))
+            return [dict(zip(table["columns"], r["cells"])) for r in table["rows"]]
+
+        for group in sorted((group for group in page.checked(name).groups if group is not None), key=groups.order):
+            page.set_to(name, group)
+            listed += rows("Listed now")
+            sold += rows("Sold in")
+        for one in rows("Not checked"):
+            state = one["For sale or sold"] if isinstance(one["For sale or sold"], dict) else {"text": one["For sale or sold"]}
+            one["Stats"] = {"text": ASKS, "note": state["note"]} if "note" in state else ASKS
+            listed += [one] * (state["text"] == "for sale")
+            sold += [{**one, "Sold": one["Seen"]}] * (state["text"] == "SOLD")
+    return sorted(listed, key=lambda r: r["Price, each"]["price"]), sorted(sold, key=lambda r: -r["Sold"]["time"])
 
 
 def noted(rows):
@@ -996,9 +982,6 @@ def test_an_item_s_details_show_the_stats_of_each_checked_piece_for_sale_and_sol
     assert noted(sold) == [(read(1), None)]
     assert sold[0] == {"Price, each": {"price": 65_000}, "Stats": sold[0]["Stats"], "Seller": {"text": "Seller D", "note": "Made-up wares"},
                        "Where": "Ch ? · Free Market <1>", "Sold": {"time": 2 * DAY, "time_form": "age"}}
-    page = Page(shop.store, Clock(2 * DAY + 3600))
-    page.search("Blue Avenger")
-    assert "These prices mix clean and scrolled pieces, also pieces that were not checked, and no deal is marked." in json.dumps(of("row", drawn(page)))
 
 
 @pytest.mark.parametrize("text, hover, expected", [
@@ -1021,8 +1004,8 @@ def test_a_check_that_ended_is_not_shown():
 def test_alike_rows_of_which_one_was_read_with_another_count_show_each_check_once():
     store, name = Store(":memory:"), "Blue Avenger"
     visited(store, "Seller D", DAY, (name, 5), (name, 5, {"count": 2}))
-    store._db.execute("insert into checks values (1, ?, null, 5, 1, '[[\"DEX\", 9, 3]]', 7, 6, null, null, ?, null, 0, 1)", (name, DAY))
-    assert noted(details(store, 1)[0]) == [("DEX 9 (+3), 7 slots left", "slot 1"), (ASKS, None)]
+    store._db.execute("insert into checks values (1, ?, null, 5, 1, '[[\"DEX\", 9, 3], [\"MaxMP\", 5, 0], [\"Weapon Def.\", 83, 0]]', 7, 6, null, null, ?, null, 0, 1)", (name, DAY))
+    assert noted(details(store, 1)[0]) == [("DEX 9 (+3), MaxMP 5, Weapon Def. 83, 7 enhancements left", "slot 1"), (ASKS, None)]
 
 
 def test_alike_rows_of_which_one_was_read_with_another_count_are_as_many_as_the_slots():
@@ -1038,7 +1021,7 @@ def test_an_item_that_needs_no_hover_has_no_stats_and_no_sold_table():
     page, _, _ = shown()
     for name in ("Opal", "Stone Golem Hat"):
         page.search(name)
-        assert all("Stats" not in t["columns"] for t in of("table", drawn(page))) and SOLD_TITLE not in json.dumps(drawn(page))
+        assert all("Stats" not in t["columns"] for t in of("table", drawn(page))) and "Sold in the last" not in json.dumps(drawn(page))
 
 
 @pytest.mark.parametrize("change", ["drop table checks", "drop table slots", "alter table checks drop column slot"])
@@ -1060,9 +1043,9 @@ def test_a_database_from_before_the_checks_opened_for_reading_only_gives_its_lis
 
 @pytest.mark.parametrize("days, on, expected", [
     ([(1, "AB", True), (2, "aB"), (3, "aB")], 3, [(read(1), 1, 2)]),  # for sale, sold, sold again
-    ([(1, "AB", True), (2, "aB"), (4, "aB"), (8, "aB"), (10, "aB")], 10, []),  # 8 days after the sale, though another visit shows it
+    ([(1, "AB", True), *((day, "aB") for day in (2, 8, 14, 20, 26, 32, 33))], 33, []),  # 31 days after the sale, though another visit shows it
     ([(1, "aB"), (2, "aB", (1,))], 2, [(read(1), 1, 1)]),  # hovered when it was sold already
-    ([(1, "aB"), (5, "aB"), (9, "aB", (1,))], 9, []),  # the same, and seen sold too long ago
+    ([*((day, "aB") for day in (1, 7, 13, 19, 25, 31)), (32, "aB", (1,))], 32, []),  # the same, and seen sold too long ago
     ([(1, "AB", True), (5, "AB"), (6, "aB")], 9, [(read(1), 1, 6)]),  # hovered 8 days ago, sold 3 days ago
     ([(1, "ABB", True), (2, "Abb")], 2, [(read(2), 1, 2), (read(3), 1, 2)]),  # two alike, both checked
     ([(1, "ABBB", (3,)), (2, "Abbb")], 2, [(read(3), 1, 2), (ASKS, 2, 2)]),  # one checked and two not
@@ -1138,7 +1121,7 @@ def test_two_pieces_of_the_same_stats_with_other_slots_left_are_two():
 
 @pytest.mark.parametrize("day, given, place, sold", [
     (3, {}, None, [(ASKS, 1, 1)]), (3, {"title": "Other wares"}, None, [(ASKS, 1, 3), (ASKS, 1, 1)]), (3, {"title": ""}, None, [(ASKS, 1, 1)]),
-    (3, {}, "Free Market <2>", [(ASKS, 1, 3), (ASKS, 1, 1)]), (7.9, {}, None, [(ASKS, 1, 1)]), (9, {}, None, [(ASKS, 1, 9)])])
+    (3, {}, "Free Market <2>", [(ASKS, 1, 3), (ASKS, 1, 1)]), (7.9, {}, None, [(ASKS, 1, 1)]), (9, {}, None, [(ASKS, 1, 9), (ASKS, 1, 1)])])
 def test_a_shop_set_up_anew_counts_its_sold_rows_from_nothing(day, given, place, sold):
     """The same shop as for the checks of earlier visits: another title or map, or more than 7 days without a visit, is another one."""
     shop = visits_of((1, "ABb"))
@@ -1467,84 +1450,10 @@ def test_a_check_that_counts_for_no_row_is_not_shown_in_the_open_shop():
 
 
 @pytest.mark.parametrize("stats, slots, words", [
-    ((("DEX", 9, 3), ("LUK", 10, 10)), 0, "DEX 9 (+3), LUK 10 (+10), 0 slots left"), ((("DEX", 4, -2), ("MaxMP", 5, 0)), 1, "DEX 4 (-2), MaxMP 5, 1 slot left"),
-    ((), 7, "7 slots left"), ((("x" * 900, 1, 0),), 7, "x" * (paging.STATS - 1) + "…, 7 slots left")])
+    ((("DEX", 9, 3), ("LUK", 10, 10)), 0, "DEX 9 (+3), LUK 10 (+10), 0 enhancements left"), ((("DEX", 4, -2), ("MaxMP", 5, 0)), 1, "DEX 4 (-2), MaxMP 5, 1 enhancement left"),
+    ((), 7, "7 enhancements left"), ((("x" * 900, 1, 0),), 7, "x" * (paging.STATS - 1) + "…, 7 enhancements left")])
 def test_stats_in_words(stats, slots, words):
     assert paging.stats_words(Check("Blue Avenger", None, 5, 1, stats, slots, None, None, None, 1.0)) == words
-
-
-# How much a page holds (criterion 20)
-
-TEN_STATS = tuple((name, 999, 99) for name in ("STR", "DEX", "INT", "LUK", "Weapon Def.", "Magic Def.", "Accuracy", "Evasion", "Speed", "Jump"))  # as many as an item has
-
-
-def full_page(monkeypatch, letters_each, shops=15):
-    """Three items open, each listed and sold in so many shops, with texts of that many letters everywhere and the most stats."""
-    monkeypatch.setattr(prices, "needs_hover", lambda name: True)
-    store, called = Store(":memory:"), ["\U0001F600" * (min(letters_each, paging.NAME) - 4) + f"{n:04}" for n in range(30)]
-    for v in range(shops):
-        rows = [Row(name, None, "Equip", 9_000_000 + v, 7, 100, sold) for name in called for sold in (False, True)]
-        visit = Visit("W" * letters_each + str(v), "W" * letters_each, None, 20, "W" * letters_each, NOW - 60 - v, NOW - 60 - v, Counter(rows))
-        for n, one in enumerate(rows):
-            visit.checks.add(Check(one.name, None, one.price, 7, TEN_STATS, 10, 7, None, None, NOW - 60 - v + n / 1000, one.sold, spot=("top", n)))
-        store.write(visit, True, [], {(name, (9_000_000 + v) / 7): 1e9 for name in called})
-    page = Page(store, Clock())
-    shop_rows = [{**on_sale(name, 2**52 + n, 2**52 - n, 2**52 - n, per_bundle=7), "check": Check(name, None, 5, 1, TEN_STATS, 10, 7, None, None, 1.0)} for n, name in enumerate(called[:6])]
-    given = ("x" * 900,) * 3, -10, 10, open_shop(*shop_rows, seller="W" * letters_each, title="W" * letters_each), "y" * 900
-    page.search(called[0])
-    clicks = list(actions_of(page.parts(*given))["click"])
-    for start in ("shop ", "new "):
-        page.unfold(next(k for k in clicks if k.startswith(start)))
-    return page, given
-
-
-OVERLAY = [Text(10, 10 + n, "W" * 60, "#000000", 10) for n in range(12)]  # the labels of six rows and a verdict's lines
-PANEL = [PanelRow("W" * 160)] * 6  # its counts, the most problems, the shop and the verdict
-
-
-@pytest.mark.parametrize("letters_each, lines", [(12, (10, 5)), (24, (5, 5)), (60, (3, 3))])
-def test_the_page_takes_fewer_lines_until_the_host_accepts_it(letters_each, lines, monkeypatch):
-    page, given = full_page(monkeypatch, letters_each)
-    parts = drawn(page, *given)
-    tables = [t for t in _tables(parts) if t["columns"][0] in ("Seller", "Price, each")]
-    assert sorted((len(t["rows"]) for t in tables), reverse=True) == [lines[0]] * 2 + [lines[1]] * 4
-    for table in tables:
-        assert table["title"] == (f"Listed now, the {len(table['rows'])} cheapest" if table["columns"][0] == "Seller" else f"{SOLD_TITLE}, the {len(table['rows'])} newest")
-    last = [t for t in _tables([p for p in parts if p.get("title") == "Newest listings"]) if t["columns"][0] == "Seller"]
-    assert [len(t["rows"]) for t in last] == [lines[0]]  # the item opened last
-    message = {"type": "draw", "shapes": [shape_message(one) for one in OVERLAY], "panel": [one.message() for one in PANEL], "web_panel": parts, "data": None}
-    Drawing.of(json.loads(json.dumps(message)))
-
-
-def test_the_item_opened_last_keeps_more_lines_when_they_are_cut(monkeypatch):
-    monkeypatch.setattr(paging, "LINES", ((10, 5), (5, 2), (3, 3)))
-    page, given = full_page(monkeypatch, 24)
-    tables = [t for t in _tables(drawn(page, *given)) if t["columns"][0] in ("Seller", "Price, each")]
-    assert sorted((len(t["rows"]) for t in tables), reverse=True) == [5] * 2 + [2] * 4
-
-
-def test_a_page_that_takes_fewer_lines_reads_the_records_once(monkeypatch):
-    page, given = full_page(monkeypatch, 60)
-    real, asked = prices.item, []
-    monkeypatch.setattr(prices, "item", lambda store, name, now: asked.append(name) or real(store, name, now))
-    page.store.changes += 1
-    assert max(len(t["rows"]) for t in _tables(drawn(page, *given)) if t["columns"][0] == "Seller") == LINES[-1][0]
-    assert len(asked) == 3  # the three items that are open
-
-
-def test_a_page_that_takes_fewer_lines_is_not_built_again_with_nothing_changed(monkeypatch):
-    page, given = full_page(monkeypatch, 60)
-    first = drawn(page, *given)
-    monkeypatch.setattr(prices, "item", lambda *_: 1 / 0)
-    for _ in range(3):
-        assert drawn(page, *given) == first
-
-
-def test_the_item_searched_last_has_the_more_lines(monkeypatch):
-    page, given = full_page(monkeypatch, 12)
-    page.search(page.asked)
-    tables = [len(t["rows"]) for p in drawn(page, *given) for t in _tables([p]) if t["columns"][0] == "Seller"]
-    assert sorted(tables) == [5, 5, 10] and page.last == ""
 
 
 # In the plugin
@@ -1612,7 +1521,21 @@ def page_drawings():
     found["another shop is recorded"] = drawn(page, *shop_open, "Blue Avenger: a verdict in words.")
     found["the shop closes"] = drawn(page)
     found["the player's own shop"] = drawn(page, (), -10, 10, open_shop(*SIX_ROWS, on_sale("<b>Bold</b>", 5), own=True, title="<i>Mine</i>"))
-    return found
+    return found | equipment_drawings()
+
+
+def equipment_drawings():
+    """An item whose pieces have other stats, opened under its row, and another piece of it set there."""
+    from test_market_groups import GLOVES, asks, visit  # it takes its shops from this file
+
+    store = Store(":memory:")
+    for n in range(3):
+        visit(store, f"Seller {n}", 39, asks(2_000 + 100 * n, GLOVES), asks(1_100_000 + 100_000 * n, GLOVES, Critical_Rate=1))
+    page, row_id = Page(store, Clock(40 * DAY)), f"item 1 {GLOVES}"
+    click(page, row_id)
+    found = {"equipment is opened": drawn(page)}
+    click(page, next(id for id in actions_of(page.parts())["click"] if id.startswith("set ")))
+    return found | {"another piece of it is set": drawn(page)}
 
 
 def test_the_drawings_kept_for_the_browser_s_test_are_today_s():

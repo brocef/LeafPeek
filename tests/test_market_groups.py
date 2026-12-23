@@ -496,9 +496,13 @@ def test_in_made_up_shops_each_line_of_the_page_s_tables_is_in_one_group_or_not_
             rows = [one.lower() if rnd.random() < 0.3 else one for one in rows if one.isupper() or rnd.random() < 0.6] + [rnd.choice("AB") for _ in range(rnd.choice((0, 0, 1)))]
             rows = rows[:6] or ["A"]
             shop.come(day, "".join(rows), [k for k in range(1, len(rows) + 1) if rnd.random() < 0.5])
-        page = prices.item(shop.store, AVENGER, 4.5 * DAY)
-        found = prices.by_group(AVENGER, prices.pieces(shop.store, AVENGER, 4.5 * DAY - prices.WEEK))
-        for which, table in (("sold", page["sold"]), ("listed", page["listings"])):
+        records = prices.checked(shop.store, AVENGER, 4.5 * DAY)
+        found = prices.by_group(AVENGER, prices.pieces(shop.store, AVENGER, 4.5 * DAY - prices.EQUIPMENT_DAYS * DAY))
+        page = {one: prices.piece(records, one, 4.5 * DAY) for one in records.groups if one is not None}
+        nobody = prices.piece(records, None, 4.5 * DAY)
+        assert nobody["listings"] == nobody["sold"] == [] and nobody["summary"]["listed"] is None  # a piece that is not known has none of the lines not checked
+        for which, table in (("sold", [line for one in page.values() for line in one["sold"]] + [line for line in nobody["unchecked"] if line.get("sold")]),
+                             ("listed", [line for one in page.values() for line in one["listings"]] + [line for line in nobody["unchecked"] if not line.get("sold")])):
             lines = [line for one in found.values() for line in getattr(one, which)]
             assert Counter((line["each"], line["time"], line["check"], line["rows"]) for line in lines) == Counter((line["each"], line["time"], line["check"], line["rows"]) for line in table)
             seen[which] += len(table)
@@ -782,22 +786,6 @@ def test_a_cosmetic_piece_is_priced_by_its_name_without_a_hover():
         visit(store, f"Shop {n}", NOW - 2, asks(1_000, COSMETIC, **UNCHECKED))
     game = Play(store, now=NOW * DAY)
     assert words(game.look([kit(880, COSMETIC)]), 1) == [["-12%", "880, market listed 1,000", "yours 700, 3d ago"]]
-
-
-@pytest.mark.parametrize("name", [COSMETIC, HAT])
-def test_the_page_gives_equipment_no_value_until_its_own_part_of_the_price_groups(name):
-    store = market()
-    for n in range(3):
-        visit(store, f"Shop {n}", NOW - 2, asks(1_000, name, **({} if name == HAT else UNCHECKED)))
-    game = Play(store, now=NOW * DAY)
-    rows = [kit(880, name)]
-    if name == HAT:
-        game.hover(rows, over(0))
-    assert words(game.look(rows), 1)[0][0].endswith("%")
-    list(game.analyzer.rows(replace(game.picture(rows), picture_time=game.now), {}))
-    shown, = game.analyzer._page["rows"]
-    assert (shown["market"], shown["against"], shown["sold"], shown["listed"], shown["why"]) == (None, None, None, None, "stats")
-    assert "check" not in shown if name == COSMETIC else shown["check"].name == HAT
 
 
 def test_a_piece_whose_number_of_enhancements_nobody_knows_has_a_group_and_no_second_line():
