@@ -2297,7 +2297,7 @@ is kept with the shop's visit. No price or market value uses it yet.
   rows alike in all three are two pieces and each needs its own hover (the owner, 2026-12-22).
   - **Pages** come from `ShopSlots` (8, "The true place of a row in a player's shop"), which the Debugger numbers the rows by.
   - **A page turned while the bar is hidden** cannot be seen where two pages look alike. When the bar next shows another page, what was taken in since it was last read
-    is undone, and the checks made since are kept without a slot. Such a check counts for a row only where no other slot is known with one like it.
+    is undone, and the checks made since are kept without a slot.
   - **A piece taken out** moves the rows below it up, on later pages too. A check goes along with its piece where every way of taking pieces out that explains the rows
     agrees, and ends where they do not; the only piece of its kind is taken for itself. A later page says it with its own rows when it is seen again.
   - **A page that is another one now**, since the list has another number of pages or its last page grew or shows other rows: its checks are kept without a slot. A check without

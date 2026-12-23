@@ -789,6 +789,26 @@ def test_a_last_page_with_all_other_rows_keeps_no_check():
     assert checks.state(blue(), ("bottom", 2)) is False
 
 
+def test_the_check_of_a_last_page_that_is_another_page_now_does_not_end():
+    checks = looked(blue(1), blue(2), blue(), blue(3), at=2, page="bottom")
+    checks.see([*map(blue, range(11, 17))], False, on("bottom", 6), 2.0, "bottom")
+    assert [(c.spot, c.ended) for c in checks] == [(None, None)]
+
+
+def test_the_last_page_of_a_list_that_became_longer_is_another_page():
+    checks = Checks()
+    checks.see([blue()], False, on("bottom", 1), 1.0, "bottom", 3)
+    checks.add(check(blue(), spot=("bottom", 0)))
+    checks.see([blue()], False, on("bottom", 1), 2.0, "bottom", 4)
+    assert [c.spot for c in checks] == [None]
+
+
+def test_a_piece_taken_out_of_the_first_page_ends_its_check():
+    checks = looked(*map(blue, range(1, 7)), at=0)
+    checks.see([*map(blue, range(2, 8))], False, on("top", 6), 2.0, "top")
+    assert [c.ended for c in checks] == [2.0]
+
+
 def test_another_number_of_pages_makes_the_checks_past_the_first_page_loose():
     checks = Checks()
     checks.see([blue(1)], False, on("top", 1), 1.0, "top", 4)
