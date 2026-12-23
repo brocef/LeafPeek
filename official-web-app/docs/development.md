@@ -7,7 +7,7 @@ Setting it up is in the [README](../README.md), "Without Docker, for developers"
 | Command | What it does | Needs |
 |---|---|---|
 | `npm run library` | builds the library as it is now, installs the app's packages again with a fresh copy of it, and makes missing settings files | the root's packages (`npm ci --ignore-scripts` there) |
-| `npm run dev` | brings a local Postgres up to date and starts the app at `http://localhost:3000`. With `LEAFPEEK_NAME_SIGN_IN=yes` one signs in there by typing a name | Postgres 17 or newer, and `.env.development.local` |
+| `npm run dev` | brings a local Postgres up to date, makes the reader's files and starts the app at `http://localhost:3000`. With `LEAFPEEK_NAME_SIGN_IN=yes` one signs in there by typing a name | Postgres 17 or newer, `.env.development.local`, and Python 3.13 or newer for the reader |
 | `npm run settings` | makes `.env.development.local` and `.env.production.local` where they are missing; `npm run library` does it too | Node only |
 | `npm test` | the plain tests and the type check | Node and `git` |
 | `npm run test:full` | builds the app twice and compares the two builds' versions, then runs the database tests and the browser tests | see below |
@@ -29,7 +29,8 @@ and no `npm run dev` of your own may run in this folder meanwhile.
 
 **`npm run dev` loads open pages anew** when it is started again. Only Next.js's development tools do that; on a real site an open page stays as it is.
 
-**The reader's files** stand in `reader/` with `npm run dev`; [its page](../reader/README.md) says what belongs there. The route that gives them out is `app/reader/[...path]/route.reader.ts`. The ending
+**The reader's files** stand in `reader/` with `npm run dev`, which makes them at each start out of LeafPeek's Python as it is in the clone. After a change in the worker itself
+(`web/library/src/reader/`), run `npm run build:reader` at the repository's root first. [The folder's page](../reader/README.md) says what belongs there. The route that gives them out is `app/reader/[...path]/route.reader.ts`. The ending
 of its name keeps it out of every build. Change its rules in `shared/reader-files.ts` and in the `Caddyfile` together, and run `npm run test:container`, which compares them.
 
 **The news that the server tells an open page** stand word for word in `test/plain/news.test.ts`, since pages of the version before are still open during an update. Add
