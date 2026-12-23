@@ -147,6 +147,7 @@ A click that was sent is answered in any case: when the reader fails or is ended
 - **A picture sent again counts as the second.** The window has not changed, so the shop is still not there.
 - **At 2 a second or more the end stays at 2 seconds,** since the second picture has long come by then. At 1 a second it comes at 2.1 seconds instead of 2.4.
 - A host that tells no `picture_time` goes by the 2 seconds alone.
+- **A picture that could not be taken is no picture without the shop.** The time of the last one then stands on for up to 3 seconds (`FAILING` in `engine/loop.py`). The visit ends when that lasts 2 seconds.
 
 ### 8. The small page
 
