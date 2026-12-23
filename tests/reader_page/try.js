@@ -1,0 +1,52 @@
+// Plays the player on the small page of the reader, for tests/test_reader_page_in_browser.py: a canvas stands in for the game's window, so nothing of a screen is
+// taken. It waits for what the page shows, never for a time, and tells the test's server what it saw.
+const tell = (address, what) => fetch(address, { method: "POST", body: JSON.stringify(what) });
+
+/** Settles once `found` gives something, looked at after each change of the page. */
+const shown = (found) => new Promise((done) => {
+  const look = () => {
+    const what = found();
+    if (!what) return false;
+    watching.disconnect();
+    done(what);
+    return true;
+  };
+  const watching = new MutationObserver(look);
+  if (!look()) watching.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+});
+const text = () => document.body.textContent;
+
+async function canvasOf(address) {
+  const picture = new Image();
+  picture.src = address;
+  await picture.decode();
+  const canvas = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height });
+  const pen = canvas.getContext("2d", { colorSpace: "srgb" });
+  const draw = () => pen.drawImage(picture, 0, 0);
+  draw();
+  setInterval(draw, 100); // drawn anew each time, so the stream gives a picture although nothing changed
+  return canvas;
+}
+
+try {
+  const canvas = await canvasOf("/picture.png");
+  let shares = 0;
+  navigator.mediaDevices.getDisplayMedia = async () => (shares += 1, canvas.captureStream());
+  (await shown(() => document.querySelector("#share:enabled"))).click();
+  await shown(() => /\d pictures a second/.test(text()));
+  const overview = await shown(() => text().includes("244,913") && text());
+  const troubles = [...document.querySelectorAll(".trouble")].map((one) => one.textContent);
+  location.hash = document.querySelector('a[href*="debugger"]').getAttribute("href");
+  const debuggerPage = await shown(() => text().includes("Moon Rock") && text());
+  const numbers = document.querySelector("#numbers").textContent;
+  document.querySelector("#stop:enabled").click();
+  await shown(() => text().includes("The share has ended."));
+  const after = document.querySelector("[role=status]").textContent;
+  document.querySelector("#share:enabled").click();
+  await shown(() => document.querySelector("#stop:enabled") && document.querySelector("#numbers"));
+  document.querySelector("#anew").click();
+  await shown(() => /^(Loading|Ready)/.test(document.querySelector("[role=status]").textContent) && !document.querySelector("#numbers"));
+  await tell("/told", { overview, troubles, debuggerPage, numbers, after, shares });
+} catch (error) {
+  await tell("/failed", String(error?.stack ?? error));
+}
