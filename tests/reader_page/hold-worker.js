@@ -2,6 +2,9 @@
 import { Hold } from "/lib/hold.js";
 
 onmessage = ({ data }) => {
-  if (data === "hang") for (;;);
+  if (data === "hang") {
+    postMessage("hangs");
+    for (;;);
+  }
   new Hold(data, () => postMessage("elsewhere")).take().then(() => postMessage("mine"));
 };

@@ -10,6 +10,9 @@ The reader is the branch `browser-reader` at `576c4538`. **Tried** means: tried 
 - **`Sharing` is made on the server too,** which has no locks. It begins to look in `watch()`, once the page is in the browser.
 - **The sentence about a reader that stopped stays** beside the one about the other tab, since it offers the log.
 
+- **A tab whose chooser was closed keeps the lock,** since its reader stays loaded for the next press. The other tab then says that LeafPeek runs there, though it looks idle. "Use it here" (section 3) brings it over; until then closing that tab does.
+- **Criterion 2** is proved 20 times with the lock alone in a real browser, and once with two whole readers, each of which loads Python.
+
 **It is built in two parts.** Step 1, the lock, comes before child 9, which cannot keep data safely without it. The rest comes after child 9, since "Use it here" needs the other tab to save first.
 
 ## Capability changes

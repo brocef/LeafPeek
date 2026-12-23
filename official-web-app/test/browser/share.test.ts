@@ -328,7 +328,7 @@ describe("two tabs", () => {
   it("that share in the same moment: one reads, and the other gives its window back and says why", async () => {
     const tabs = [await signedIn(), await anotherTab()];
     await Promise.all(tabs.map((page) => there(page, button(page, "Share the game"))));
-    await Promise.all(tabs.map((page) => page.evaluate(() => [...document.querySelectorAll("button")].find(({ textContent }) => textContent === "Share the game")!.click())));
+    await Promise.all(tabs.map((page) => page.evaluate(() => [...document.querySelectorAll("button")].find(({ textContent }) => textContent === "Share the game")?.click()))); // gone when the other was quicker still
     const loser = await Promise.any(tabs.map(async (page) => { await says(page, ELSEWHERE); return page; }));
     const winner = tabs.find((page) => page !== loser)!;
     await canPress(winner, "Start", true);

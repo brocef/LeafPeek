@@ -1,12 +1,12 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
-// 3db12d2a43b31d64ad02d6d6f728e4bc0b629f7be59266da93b2fff558fa0e09 web/library/src/reader/hold.ts
+// 2ca674e2ceb91e45d1b4b69d2a71240446af0cda313f2fda679a0ad1d8cc7f95 web/library/src/reader/hold.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
 // f45c7462f42ec1f78d671627bddaad5a1a2bd1dc6c5e268f7fcef13905fb78e9 web/library/src/reader/reading.ts
 // 227faa3d05b39a1c48c13c64c43f2b5c6a7343f06adda49ec9d6cb06408d9f59 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// 547a34f6df6c1d3175b536224241a58abc2a987c8b6e797ec9a37c78995408af the rest of this file
+// 25a414b6ba4419894d0c343585c00164da91e6a6bb764bf1324c5b2d8e66d16d the rest of this file
 // ../library/src/reader/hold.ts
 /** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
 var PATIENCE = 5e3;
@@ -35,8 +35,12 @@ var Hold = class {
 	/** Settled as soon as it holds the lock, however long that takes. */
 	take() {
 		return new Promise((got, fail) => {
-			const late = setTimeout(this.elsewhere, PATIENCE);
+			let mine = false;
+			const late = setTimeout(() => void heldElsewhere(this.part, this.locks).then((held) => {
+				if (held && !mine) this.elsewhere();
+			}, () => void 0), PATIENCE);
 			this.locks.request(nameOf(this.part), () => {
+				mine = true;
 				clearTimeout(late);
 				const channel = this.channel(nameOf(this.part));
 				channel.postMessage("mine");
@@ -56,6 +60,11 @@ var Hold = class {
 		this.release = null;
 	}
 };
+/** Whether a reader of this browser holds this part now, this page's own too. */
+async function heldElsewhere(part, locks = browsersLocks()) {
+	const { held = [] } = await locks.query();
+	return held.some(({ name, mode }) => name === nameOf(part) && mode === "exclusive");
+}
 // ../library/src/reader/lines.ts
 var HOWS = [
 	"log",

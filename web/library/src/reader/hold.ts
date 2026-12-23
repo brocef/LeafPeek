@@ -29,8 +29,11 @@ export class Hold {
   /** Settled as soon as it holds the lock, however long that takes. */
   take(): Promise<void> {
     return new Promise((got, fail) => {
-      const late = setTimeout(this.elsewhere, PATIENCE);
+      let mine = false;
+      // The lock can have come free while this worker was busy loading. So the browser is asked once more before anybody is told.
+      const late = setTimeout(() => void heldElsewhere(this.part, this.locks).then((held) => { if (held && !mine) this.elsewhere(); }, () => undefined), PATIENCE);
       const asked = this.locks.request(nameOf(this.part), () => {
+        mine = true;
         clearTimeout(late);
         const channel = this.channel(nameOf(this.part));
         channel.postMessage("mine");
@@ -56,7 +59,7 @@ export class Hold {
 /** Whether a reader of this browser holds this part now, this page's own too. */
 export async function heldElsewhere(part: string, locks = browsersLocks()): Promise<boolean> {
   const { held = [] } = await locks.query();
-  return held.some(({ name }) => name === nameOf(part));
+  return held.some(({ name, mode }) => name === nameOf(part) && mode === "exclusive"); // pages that wait share it for a moment (whenFree)
 }
 
 /** Settled as soon as no reader holds this part. The next one can have it a moment later, so look again. When `signal` ends the waiting, it fails. */
