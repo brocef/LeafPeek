@@ -668,15 +668,25 @@ def test_every_slot_that_was_read_is_kept_once_with_what_it_showed_last():
     game.now += WRITE_EVERY
     game.look([opal(506), avenger(7)], bar=(False, True, 186))
     kept = lambda: game.store._db.execute(SLOTS).fetchall()  # noqa: E731
-    assert [one[:2] for one in kept()] == [(1, 1), (2, 1), (4, 1), (5, 1), (6, 1), (7, 0), (8, 0)]  # `7?`, and the third was not read
+    assert [one[:2] for one in kept()] == [*((n, 1) for n in range(1, 7)), (7, 0), (8, 0)]  # `7?`
+    assert kept()[2] == (3, 1, None, None, None, None, 0)  # in sight, and not read
     game.look([opal(700 + k) for k in range(6)], bar=(False, False, 93))
     game.look([avenger(sold=True), opal(500, count=4), *first[2:]], bar=TOP)
     game.show(None, GONE + 1)
     game.show(None)
     found = kept()
-    assert [one[:2] for one in found] == [(n, 1) for n in (1, 2, 4, 5, 6, *range(7, 15))]
+    assert [one[:2] for one in found] == [(n, 1) for n in range(1, 15)]
     assert found[0] == (1, 1, "Blue Avenger", 1_200_000, found[0][4], 1, 1) and found[1] == (2, 1, "Opal", 500, 4, 0, 0)
     assert game.store._db.execute("select distinct s.read = c.read from slots s join checks c on c.visit = s.visit and c.slot = s.slot").fetchall() == [(1,)]
+
+
+def test_a_slot_keeps_what_it_showed_while_it_does_not_read_and_one_never_in_sight_is_not_kept():
+    checks = Checks()
+    checks.see([blue(1), None], False, on("top", 2), 1.0, "top", 2)
+    checks.see([None, None], False, on("top", 2), 2.0, "top", 2)
+    assert [(n, r and r.price, when) for n, _, r, when, _ in checks.slots()] == [(1, blue(1).price, 1.0), (2, None, 2.0)]
+    checks.see([None, blue(2)], False, on("top", 2), 3.0, "top", 2)
+    assert [(n, r and r.price, when) for n, _, r, when, _ in checks.slots()] == [(1, blue(1).price, 1.0), (2, blue(2).price, 3.0)]
 
 
 def test_a_slot_that_a_shorter_list_no_longer_has_is_not_kept():

@@ -26,8 +26,8 @@ create table if not exists sales (visit integer not null references visits(id), 
 create table if not exists checks (visit integer not null references visits(id), name text not null, item_id integer,
     price integer not null, per_bundle integer not null, stats text not null, slots integer not null, improved integer, gender text,
     type text, read real not null, ended real, sold integer not null, slot integer);
-create table if not exists slots (visit integer not null references visits(id), slot integer not null, certain integer not null, name text not null,
-    item_id integer, price integer not null, per_bundle integer not null, count integer not null, sold integer not null, seen real not null, read real,
+create table if not exists slots (visit integer not null references visits(id), slot integer not null, certain integer not null, name text,
+    item_id integer, price integer, per_bundle integer, count integer, sold integer, seen real not null, read real,
     primary key (visit, slot));
 create index if not exists listings_by_name on listings(name);
 create index if not exists sales_by_name on sales(name);
@@ -258,7 +258,7 @@ class Store:
                                  [(visit.number, c.name, c.id, c.price, c.per_bundle, json.dumps(c.stats, ensure_ascii=False), c.slots, c.improved, c.gender,
                                    c.type, c.read, c.ended, int(c.sold), visit.checks.slot(c)) for c in visit.checks])
             self._db.executemany("insert into slots values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",  # `read`: of the check that holds there
-                                 [(visit.number, slot, int(certain), r.name, r.id, r.price, r.per_bundle, r.count, int(r.sold), seen, c and c.read)
+                                 [(visit.number, slot, int(certain), *((r.name, r.id, r.price, r.per_bundle, r.count, int(r.sold)) if r else (None,) * 6), seen, c and c.read)
                                   for slot, certain, r, seen, c in visit.checks.slots()])
         self.changes += 1
 
