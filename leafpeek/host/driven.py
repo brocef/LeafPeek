@@ -1,4 +1,5 @@
-"""Plugins in the host's own Python, for a Python that starts no thread and no program, as in a browser (design section 12.5).
+"""A host that its owner drives step by step, for a Python that starts no thread and no program, as in a browser (design section 12.5;
+docs/displays.md, "Without threads"). Its plugins run in the same Python: `DrivenHost` is the host, `SamePython` one run of a plugin.
 
 A plugin's `main.py` is the same file that runs as a program elsewhere (docs/plugins.md, "In the host's own Python")."""
 
@@ -13,14 +14,16 @@ import runpy
 import sys
 import threading
 import traceback
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
 import leafpeek
 from leafpeek import plugin as library
 from leafpeek.host import plugins as bridge
+from leafpeek.engine.inputs import PushInput
 from leafpeek.host.hide import Hide
+from leafpeek.host.host import Host
 
 
 class _Printed(io.RawIOBase):
@@ -223,3 +226,50 @@ class SamePython(bridge._Process):
         self._over("was ended")
         gc.collect()
         return False
+
+
+class DrivenHost(Host):
+    """A host whose owner does the stepping: `start`, `step` as often as wanted, `stop`, from one thread. Between two calls nothing of it runs.
+    `send`, `view` and the input's `submit` stay as they are, and may come from any thread.
+
+    The owner trusts the plugins as its own code, and one that never returns holds it up. While no picture comes, it steps at least once
+    a second, or notices, ages and the restart of a crashed plugin come late."""
+
+    _runs_as = SamePython
+    _pause = staticmethod(lambda seconds: None)
+
+    def __init__(self, frames: PushInput, folder: str | Path, plugins: Iterable[str | Path] = (), browser: bool = False, **more: Any) -> None:
+        """As `Host`, without `icons`, `collector` and `development`, which start threads (ValueError). `frames` is a `PushInput`: the others
+        wait for their pictures (TypeError). `PushInput(most_waiting=1)` always gives a step the newest picture."""
+        for name in ("icons", "collector", "development"):
+            if more.get(name) is not None:
+                raise ValueError(f"a host without threads takes no {name}, which would start one")
+        if not isinstance(frames, PushInput):
+            raise TypeError(f"a host without threads takes its pictures from a PushInput, not {type(frames).__name__}, which waits for them")
+        self._pictures, self._stage = frames, "made"  # then "started", then "stopped"
+        super().__init__(frames, folder, plugins, browser, **more)
+
+    def start(self) -> None:
+        """Opens the core's log and the input. No picture is read and no plugin started before the first step. RuntimeError a second time."""
+        if self._stage != "made":
+            raise RuntimeError("a host runs only once; make a new one")
+        self._stage = "started"
+        super().start()
+
+    def _begin_running(self) -> None:
+        self._pictures.open()
+
+    def step(self) -> None:
+        """Reads the next waiting picture, if there is one, then handles what displays sent, looks at the settings files, passes on the
+        engine's news, and gives each plugin its events and the state. `view()` then has everything new. An error is logged, and the next
+        step is tried. RuntimeError when the host is not running."""
+        if self._stage != "started":
+            raise RuntimeError("the host is not running: call start() first, once" if self._stage == "made" else "the host has stopped")
+        self.engine._take(self._pictures.poll)
+        self._one_step()
+
+    def stop(self) -> None:
+        """Handles what displays sent before it, lets each plugin save, and closes the logs. A second call does nothing."""
+        if self._stage != "stopped":
+            self._stage = "stopped"
+            super().stop()
