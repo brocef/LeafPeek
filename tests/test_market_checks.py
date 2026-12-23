@@ -710,7 +710,7 @@ def test_a_piece_that_moved_up_unread_leaves_an_alike_one_to_be_hovered():
 def test_only_a_row_that_was_read_speaks_for_a_way_of_moving():
     """Five rows gone at once would fit as well, with nothing read that says so."""
     checks = looked(*map(blue, range(1, 6)), blue(), at=5)
-    checks.see([None, blue(3), None, None, None, None], False, on("top", 6), 2.0, "top")
+    checks.see([None, blue(3), blue(4), None, None, None], False, on("top", 6), 2.0, "top")
     assert [(c.spot, c.ended) for c in checks] == [(("top", 4), None)]
 
 

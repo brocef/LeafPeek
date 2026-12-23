@@ -154,6 +154,8 @@ plugin.run()
   difference, so with the scroll bar unread a scroll whose rows happen to match is not caught: show what comes from it as
   remembered, with its age, as the Debugger does (in violet). A plugin that cannot mark it passes `unknown_differs=True`, so that
   a key field read in one picture only counts as a move; the Market Analyzer does, since its price labels are unmarked.
+- `leafpeek.helpers.ShopSlots` gives each row of the open player's shop its true place in the shop, 7 to 12 on the second page: call `follow(state)` with
+  every state, then `text(k)` or `spot(k)` for row k of the picture, from 0. `7?` is likely only, and `?+1` a row whose page is not known (design section 8).
 - In `state.values["inventory"].value["slots"]`, a slot that is neither `empty` nor named says in `covered` whether the mouse covers it: `True` when
   the pointer's hand is over it, `False` when it is in plain view but LeafPeek could not name its item, and `None` when neither is
   certain (under a description's box, for example). For every other slot it is `None`. `False` does not mean that LeafPeek does not know the
