@@ -6,6 +6,8 @@
   "type": "module",
   "scripts": {
     "build": "npm run build -w @leafpeek/web && vite build && node scripts/record-build.mjs",
+    "build:reader": "vite build -c reader/worker.config.ts",
+    "build:reader-page": "npm run build -w @leafpeek/web && vite build -c reader/page.config.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },

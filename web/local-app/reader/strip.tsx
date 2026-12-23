@@ -1,0 +1,83 @@
+// The strip on top of the small page: the button to share, what the reader does, its numbers, and in words what is wrong.
+import type { BrowserReader, Loading, ReaderState } from "@leafpeek/web/reader";
+import { SLOW } from "@leafpeek/web/reader";
+import { chooseWindow, missing } from "@leafpeek/web/share";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+
+const PARTS: Record<Loading, string> = { python: "Loading Python (1 of 3)…", packages: "Loading OpenCV and NumPy (2 of 3)…", leafpeek: "Loading LeafPeek (3 of 3)…" };
+const SILENT = 20_000; // milliseconds without a word from the reader, after which the page says so
+
+/** What the strip says of the game, from the view. */
+export function aboutTheGame(view: unknown): string | null {
+  const { scale, status_bar: bar } = (view ?? {}) as { scale?: unknown; status_bar?: unknown };
+  if (typeof bar !== "number") return "LeafPeek sees no status bar of the game. Share the game's window, and keep its bottom edge in sight.";
+  if (scale === 1) {
+    return "The game's interface has its normal size. From a browser only the status bar can be read then. For the map, inventory and shops it must be drawn at double size: " +
+      "with UI Size Ideal at 2560 × 1440, or in any window on a Mac's Retina screen.";
+  }
+  return null;
+}
+
+/** What is wrong now, in sentences. */
+export function troubles(state: ReaderState, view: unknown, silent: number): string[] {
+  const found: string[] = [];
+  if (state.stage === "failed") found.push(`The reader has failed: ${state.why} Start a new one.`);
+  if (silent >= SILENT) found.push(`The reader has said nothing for ${Math.round(silent / 1000)} seconds. Wait, or start a new one.`);
+  if (!state.sharing || !state.look) return found;
+  if (state.look.problem) found.push(`The last picture was not read: ${state.look.problem}`);
+  else {
+    const game = aboutTheGame(view);
+    if (game) found.push(game);
+  }
+  if (state.look.slow) found.push(SLOW[state.look.slow]);
+  return found;
+}
+
+export function Strip({ reader, anew }: { reader: BrowserReader; anew(): void }) {
+  const state = useSyncExternalStore(reader.subscribe, useCallback(() => reader.current(), [reader]));
+  const { view } = useSyncExternalStore(reader.connection.subscribe, useCallback(() => reader.connection.current(), [reader]));
+  const [stop, setStop] = useState<(() => void) | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  const [silent, setSilent] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setSilent(reader.silent()), 1000);
+    return () => clearInterval(timer);
+  }, [reader]);
+  const lacking = missing();
+
+  const share = async () => {
+    setChoosing(true);
+    setSaid(null);
+    try {
+      const chosen = await chooseWindow();
+      setStop(() => chosen.stop);
+      const error = await reader.read(chosen);
+      setSaid(error === null ? "The share has ended." : `The share has ended: ${error}`);
+    } catch (error) {
+      setSaid(`Nothing is shared (${(error as Error).message}).`);
+    }
+    setStop(null);
+    setChoosing(false);
+  };
+
+  const { look } = state;
+  const now = state.stage === "loading" ? PARTS[state.loading] : state.stage === "failed" ? "Failed." : state.sharing ? "Reading." : "Ready.";
+  return (
+    <header className="strip">
+      <p>
+        <button className="lp-button" id="share" disabled={choosing || state.sharing || state.stage === "failed" || lacking.length > 0} onClick={() => void share()}>Share the game's window</button>
+        <button className="lp-button" id="stop" disabled={stop === null || !state.sharing} onClick={() => stop?.()}>Stop sharing</button>
+        <button className="lp-button" id="anew" onClick={anew}>End the reader and start a new one</button>
+        <strong role="status">{now}</strong> {said}
+      </p>
+      {look && (
+        <p id="numbers">
+          {look.perSecond.toFixed(1)} pictures a second · {Math.round(look.took)} ms for the last · {look.width} × {look.height}{look.again && " · the window stands still"}
+        </p>
+      )}
+      {lacking.length > 0 && <p className="trouble">LeafPeek reads the game in Chrome or Edge on a computer. This browser has no {lacking.join(" and no ")}.</p>}
+      {troubles(state, view, silent).map((text) => <p className="trouble" key={text}>{text}</p>)}
+    </header>
+  );
+}

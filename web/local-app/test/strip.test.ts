@@ -1,0 +1,29 @@
+// What the small page of the reader says is wrong.
+import { describe, expect, it } from "vitest";
+import type { ReaderState } from "@leafpeek/web/reader";
+import { troubles } from "../reader/strip.js";
+
+const LOOK = { width: 2732, height: 1592, took: 100, perSecond: 2, again: false, slow: null, problem: null };
+const state = (change: Partial<ReaderState> = {}): ReaderState => ({ stage: "ready", loading: "leafpeek", why: null, sharing: true, look: LOOK, ...change });
+const DOUBLE = { scale: 2, status_bar: 1500 };
+
+describe("the strip's sentences", () => {
+  it("says nothing when all is well, and nothing of the game before the first look and after the share", () => {
+    expect(troubles(state(), DOUBLE, 900)).toEqual([]);
+    expect(troubles(state({ look: null }), null, 0)).toEqual([]);
+    expect(troubles(state({ sharing: false }), null, 0)).toEqual([]);
+  });
+
+  it.each([
+    ["normal size", state(), { scale: 1, status_bar: 700 }, 0, "normal size"],
+    ["no status bar", state(), { scale: 2, status_bar: null }, 0, "sees no status bar"],
+    ["a refused picture", state({ look: { ...LOOK, problem: "too large" } }), null, 0, "The last picture was not read: too large"],
+    ["a slow computer", state({ look: { ...LOOK, slow: "fewer" } }), DOUBLE, 0, "some gain messages can be missed"],
+    ["silence", state(), DOUBLE, 25_400, "said nothing for 25 seconds"],
+    ["a failed reader", state({ stage: "failed", why: "Python broke.", sharing: false }), DOUBLE, 0, "The reader has failed: Python broke. Start a new one."],
+  ] as [string, ReaderState, unknown, number, string][])("tells of %s, in one sentence", (_, now, view, silent, words) => {
+    const found = troubles(now, view, silent);
+    expect(found.length).toBe(1);
+    expect(found[0]).toContain(words);
+  });
+});
