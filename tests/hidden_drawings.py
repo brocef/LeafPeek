@@ -41,8 +41,8 @@ def _store():
 def _shop(own: bool, k: int, text_size: float, settings: Mapping[str, Any], hovered: bool = False) -> list:
     """Six rows with every kind of label: a price group with a value, one with few prices (k: also one that could not be read), an unchecked piece, and other items."""
     from test_market_analyzer import row
-    from test_market_checks import Play
-    from test_market_groups import GLADIUS, kit, over
+    from test_market_checks import Play, mouse
+    from test_market_groups import GLADIUS, HAT, check, kit, over
 
     store, now = _store()
     seller, game = ME if own else "Seller D", Play(store, now=now)
@@ -53,7 +53,7 @@ def _shop(own: bool, k: int, text_size: float, settings: Mapping[str, Any], hove
     for place, one in enumerate(reads):
         if one is not None:
             game.hover(rows, over(place, rows[place]["name"], **one), seller=seller)
-    return game.hover(rows, {**over(2), "at_edge": True}, seller=seller, text_size=text_size, settings=settings) if hovered \
+    return game.hover(rows, mouse(2, at_edge=True, name=HAT, stats=check(HAT).stats, slots=check(HAT).slots), seller=seller, text_size=text_size, settings=settings) if hovered \
         else game.look(rows, seller=seller, text_size=text_size, settings=settings)
 
 
