@@ -1,13 +1,29 @@
-// Next.js runs this before our pages and addresses.
+// Next.js calls this before it answers a request. It puts the pages' policy on every answer (shared/policy.ts), and renews the player's sign-in
+// when its pass is about to run out (shared/sign-in.ts). The policy cannot stand in next.config.mjs with the other headers, since it holds
+// another random text each time.
+import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { policyFor } from "./shared/policy.ts";
+import { readerAnswer } from "./shared/reader-files.ts";
 import { renew } from "./shared/sign-in.ts";
 
+/** Addresses where no sign-in is renewed: the health check has none, and the end of a sign-in sets the cookies itself. */
+const NOT_RENEWED = ["/health", "/sign-in/end"];
+
 export async function proxy(request: NextRequest): Promise<NextResponse> {
-  const { headers, cookies } = await renew(request.headers);
+  const policy = policyFor(randomBytes(18).toString("base64"), process.env.NODE_ENV === "development", process.env.SUPABASE_URL);
+  // The address of a file never comes here (the matcher below). So whatever else looks like one of the reader's leads nowhere, and neither does an
+  // address with an encoded slash, which would pass the policy of the reader's worker. In Docker the Caddyfile has refused both before.
+  const gone = readerAnswer(undefined, { url: request.nextUrl.pathname, headers: {} });
+  if (gone) return new NextResponse(null, { status: gone.status, headers: { ...gone.headers, "content-security-policy": policy } });
+  const { headers, cookies } = NOT_RENEWED.includes(request.nextUrl.pathname) ? { headers: new Headers(request.headers), cookies: [] } : await renew(request.headers);
+  headers.set("content-security-policy", policy); // Next.js takes the random text from here, and nowhere else
   const answer = NextResponse.next({ request: { headers } });
+  answer.headers.set("content-security-policy", policy);
   for (const cookie of cookies) answer.headers.append("set-cookie", cookie);
   return answer;
 }
 
-/** All but the built files, the reader's, the health check, and the end of a sign-in, which sets the cookies itself. */
-export const config = { matcher: "/((?!_next/|reader/|health$|sign-in/end$).*)" };
+// Everything but the build's own files and what has the form of a reader's file, which have a policy of their own and need no program of ours. It
+// must stand here as plain text, though the form stands in shared/reader-files.ts too: Next.js reads it at the build, and does not run this file for it.
+export const config = { matcher: "/((?!_next/static/|reader/[0-9A-Za-z][0-9A-Za-z._-]*/[0-9A-Za-z_-][0-9A-Za-z._-]*$).*)" };

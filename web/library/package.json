@@ -13,6 +13,10 @@
       "types": "./dist/share/index.d.ts",
       "default": "./dist/share/index.js"
     },
+    "./reader": {
+      "types": "./dist/reader/index.d.ts",
+      "default": "./dist/reader/index.js"
+    },
     "./styles.css": "./src/styles.css",
     "./look.css": "./look/look.css",
     "./look.json": "./look/look.json",

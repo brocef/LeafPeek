@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone, tzinfo
 from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
@@ -524,10 +524,32 @@ _CHECKS = {"row": _check_row, "pairs": _check_pairs, "stat": _check_stat, "progr
            "table": _check_table, "section": _check_section, "chart": _check_chart, "chips": _check_chips, "input": _check_input}
 
 
-def check_panel(panel: Any, count: Count | None = None, called: str = "panel") -> list[dict]:
+def check_panel(panel: Any, count: Count | None = None, called: str = "panel", groups: Collection[str] | None = None) -> list[dict]:
     """A drawing's `panel`, or its `web_panel`, checked, with today's rows converted and items turned into the IDs of their icons.
-    `called` is the word its places begin with. Raises `Wrong`."""
-    return [_with_icons(check_part(entry, (f"{called} {number}",), count)) for number, entry in enumerate(_list(panel, (), f"the {called}"), 1)]
+    `called` is the word its places begin with. `groups` are the plugin's, which a part's `when` may name; None where no part has a `when`.
+    Raises `Wrong`."""
+    found = []
+    for number, entry in enumerate(_list(panel, (), f"the {called}"), 1):
+        place = (f"{called} {number}",)
+        found.append(check_grouped(entry, place, count, groups, lambda one, place=place: _with_icons(check_part(one, place, count))))
+    return found
+
+
+def check_grouped(entry: Any, place: tuple[str, ...], count: Count | None, groups: Collection[str] | None, check: Callable[[Any], dict]) -> dict:
+    """A shape, or a part at the top of the panel, as `check` gives it, with its `when`: the plugin's groups that must be shown (true) or hidden
+    (false) for a display to draw it. Raises `Wrong` for a group that the plugin does not declare."""
+    if groups is None or not isinstance(entry, dict) or "when" not in entry:
+        return check(entry)
+    when = entry["when"]
+    if not isinstance(when, dict) or not when:
+        _fail(place, "its when does not name a group")
+    for name, shown in when.items():
+        if name not in groups:
+            _fail(place, "its when names a group that the plugin.yaml does not declare")
+        _bool(shown, place, "a group in its when")
+        if count is not None:
+            count.letters += len(name)
+    return check({key: value for key, value in entry.items() if key != "when"}) | {"when": dict(when)}
 
 
 def _with_icons(part: dict) -> dict:
@@ -904,18 +926,32 @@ def read_shape(shape: Any) -> dict | None:
     return found
 
 
-def read(plugin: Any) -> dict[str, list[dict] | None]:
+def groups_of(plugin: Any) -> dict[str, dict[str, Any]]:
+    """The groups that a plugin's part of the view declares, by name: each one's `description` and whether it is `shown` at first. Never raises."""
+    return {g["name"]: {"description": _s(g.get("description")) or "", "shown": _b(g.get("shown"), True)}
+            for g in _dicts(plugin.get("groups") if isinstance(plugin, dict) else None) if isinstance(g.get("name"), str)}
+
+
+def _holds(entry: Any, shown: Mapping[str, bool]) -> bool:
+    """Whether a shape or part is drawn while the plugin's groups are shown or hidden as `shown` says. A group it does not name counts as shown."""
+    when = entry.get("when") if isinstance(entry, dict) else None
+    return not isinstance(when, dict) or all(shown.get(name, True) is _b(wanted, True) for name, wanted in when.items())
+
+
+def read(plugin: Any, chosen: Mapping[str, bool] | None = None) -> dict[str, list[dict] | None]:
     """A plugin's part of the view (its `panel`, `web_panel` and `shapes`), as a display draws it: every part and shape with every field
     filled in, keys it does not know dropped, a part it cannot read as the "Needs a newer LeafPeek" notice, a shape it cannot
     read left out. `web_panel`, the parts for web pages alone, is None when the plugin sends none (or the host is an older one): a page
-    then draws `panel`. Never raises, whatever JSON it is given."""
+    then draws `panel`. What belongs to a hidden group is left out: `chosen` is what the display's player chose, by the group's name, and every other group
+    is as the plugin declares it. Never raises, whatever JSON it is given."""
     if not isinstance(plugin, dict):
         return {"panel": [], "web_panel": None, "shapes": []}
     panel, web_panel = plugin.get("panel"), plugin.get("web_panel")
     shapes = plugin.get("shapes")
-    return {"panel": [read_part(part) for part in panel] if isinstance(panel, list) else [],
+    shown = {name: group["shown"] for name, group in groups_of(plugin).items()} | dict(chosen or {})
+    return {"panel": [read_part(part) for part in panel if _holds(part, shown)] if isinstance(panel, list) else [],
             "web_panel": [read_part(part) for part in web_panel] if isinstance(web_panel, list) else None,
-            "shapes": [s for s in (read_shape(shape) for shape in shapes) if s is not None] if isinstance(shapes, list) else []}
+            "shapes": [s for s in (read_shape(shape) for shape in shapes if _holds(shape, shown)) if s is not None] if isinstance(shapes, list) else []}
 
 
 # ------------------------------------------------------------------------------------------------------------ the formats

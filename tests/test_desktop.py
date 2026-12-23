@@ -68,7 +68,7 @@ def started(monkeypatch):
 def files(tmp_path):
     (tmp_path / "logs").mkdir()
     (tmp_path / "logs" / "core.log").write_text("a line\n", encoding="utf-8")
-    (tmp_path / "core.yaml").write_text("text_size: 1\n", encoding="utf-8")
+    (tmp_path / "core.yaml").write_text("font_set: auto\n", encoding="utf-8")
     return tmp_path
 
 

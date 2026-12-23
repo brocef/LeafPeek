@@ -201,7 +201,7 @@ describe("asking for icons", () => {
         if (at === 60_000) expect(await asked()).toEqual([[RED, BLUE], [RED, BLUE]]);
       }
       expect(await asked()).toEqual([[RED, BLUE], [RED, BLUE], [BLUE], [BLUE]]);
-    });
+    }, 30_000); // it draws the page 900 times, which takes more than the usual 5 seconds on a busy computer
 
     it("asks again when no view changes, in an open section and a row's detail too", async () => {
       vi.useFakeTimers();

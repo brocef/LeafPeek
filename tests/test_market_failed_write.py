@@ -15,6 +15,7 @@ from leafpeek.plugins.market_analyzer import store as storing
 from leafpeek.plugins.market_analyzer.main import RED
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import GONE, JOIN, WRITE_EVERY, Row, Visit
+from on_overlay import on_display
 from test_market_analyzer import Game, row, shop
 
 
@@ -257,7 +258,7 @@ def test_what_waits_is_tried_again_while_the_picture_stands_still(store, sent_ag
     def draw(seconds):
         game.now += seconds
         read = {name: replace(value, read_at=game.now) for name, value in first.values.items()} if sent_again else first.values
-        return red(game.analyzer.rows(replace(first, time=game.now, values=read), {}))
+        return red(on_display(game.analyzer.rows(replace(first, time=game.now, values=read), {})))
 
     with Locked(store):
         for seconds in (0, WRITE_EVERY):

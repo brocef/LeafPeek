@@ -40,7 +40,7 @@ from leafpeek.ui_parts import (TONES, Band, Button, Cell, Chart, Chips, Choice, 
 
 __all__ = ["TONES", "Area", "Band", "Box", "Button", "Cell", "Chart", "Chips", "Choice", "Event", "Input", "Label", "Line", "Notice",
            "Outline", "Pairs", "Plugin", "Progress", "Reference", "Row", "Section", "Series", "Stat", "State", "Table", "TableRow",
-           "Text", "TimeRange", "Value", "same_name", "set_aside"]
+           "Text", "TimeRange", "Value", "When", "same_name", "set_aside"]
 SHAPES = {"box": Box, "line": Line, "text": Text, "outline": Outline, "label": Label}
 AGAIN_EVERY = 60.0  # seconds between two lines counting the same error again
 # Set only while a host loads a plugin's file in its own Python (leafpeek/host/driven.py): `Plugin.run` hands the plugin to it.
@@ -51,6 +51,23 @@ NAMES = {Box: "box", DrawnLine: "line", Text: "text"}
 # part of it: a message holds only these, and a plugin that sets another gets an error rather than a shape drawn otherwise.
 FIELDS = {"box": ("x", "y", "width", "height", "colour"), "line": ("x1", "y1", "x2", "y2", "colour"),
           "text": ("x", "y", "text", "colour", "size", "right", "background")}
+
+
+@dataclass(frozen=True, init=False)
+class When:
+    """Shapes and parts of the panel that a display draws only while groups of the plugin are shown (True) or hidden (False):
+    `When([Row("Garnet: 3")], counts=True)`. The groups are declared under `groups` in plugin.yaml. The player hides and shows them on a display, and the
+    plugin is not told, so it always yields everything. Drawings that depend on several groups name them all:
+    `When([label], deals=True, values=False)`."""
+
+    items: tuple[Any, ...]
+    groups: Mapping[str, bool]
+
+    def __init__(self, items: Iterable[Any], **groups: bool) -> None:
+        if not groups or not all(isinstance(shown, bool) for shown in groups.values()):
+            raise TypeError("When needs at least one of the plugin's groups, each True or False: When(items, name=True)")
+        object.__setattr__(self, "items", tuple(items))
+        object.__setattr__(self, "groups", MappingProxyType(dict(groups)))
 
 
 def shape_message(shape: Box | DrawnLine | Text | Shape) -> dict[str, Any]:
@@ -341,13 +358,16 @@ class Plugin:
         shapes, panel, items, actions, data = [], [], [], {"click": {}, "input": {}, "page": {}}, None
         try:
             data = self._data()
-            items = list(self._draw(state))
+            grouped = [(one, item.groups) if isinstance(item, When) else (one, None)
+                       for item in self._draw(state) for one in (item.items if isinstance(item, When) else (item,))]
+            items = [item for item, _ in grouped]
             actions = actions_of(items)
-            for item in items:
+            for item, groups in grouped:
+                when = {} if groups is None else {"when": dict(groups)}
                 if isinstance(item, Part):
-                    panel.append(item.message())
+                    panel.append(item.message() | when)
                 elif isinstance(item, (Box, DrawnLine, Text, Shape)):
-                    shapes.append(shape_message(item))
+                    shapes.append(shape_message(item) | when)
                 else:
                     raise TypeError(f"{type(item).__name__} is neither a part of the panel nor a shape")
         except Exception as error:  # shown, since the plugin's log is easily missed

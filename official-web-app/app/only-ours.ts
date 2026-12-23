@@ -22,9 +22,17 @@ function isReadable(path: string, shown: string | string[] | undefined): boolean
   }
 }
 
+/** Bytes that a request may bring. Since there is a proxy.ts, Next.js reads the whole of a body into its memory before any route is asked, and
+ * writes a line with the address into the log for one of more than 10 MB. The largest form of ours has 1,000 bytes (form.ts); what
+ * Next.js's development tools send is larger. */
+const MOST = 100_000;
+
+/** Whether its body is larger than that, or of a length that it does not say. */
+const isTooLong = (headers: IncomingMessage["headers"]) => "transfer-encoding" in headers || Number(headers["content-length"] ?? 0) > MOST;
+
 /** Whether Next.js would take the request for one of its "server actions", which this server has none of, or cannot read it. */
 const isOdd = ({ method, url, headers }: IncomingMessage) =>
-  method === "TRACE" || !url?.startsWith("/") || !isReadable(url.split("?")[0]!, headers["next-router-state-tree"]) || "next-action" in headers || /multipart\/form-data/i.test(headers["content-type"] ?? "");
+  method === "TRACE" || isTooLong(headers) || !url?.startsWith("/") || !isReadable(url.split("?")[0]!, headers["next-router-state-tree"]) || "next-action" in headers || /multipart\/form-data/i.test(headers["content-type"] ?? "");
 
 /** With LEAFPEEK_NAME_SIGN_IN, anybody who reaches the app can sign in as anybody. So only this computer may, and only by the app's own
  * address: another site can have its own name lead to this computer (DNS rebinding), and its pages could then read ours. */
@@ -41,6 +49,10 @@ const seen = new WeakSet<Server>();
 export function takeOnlyOurs(): void {
   subscribe("http.server.request.start", (message) => {
     const { request } = message as { request: IncomingMessage };
+    // When a connection is cut off while Next.js reads the body for proxy.ts, it writes the error with its stack into the log. It is silent for
+    // an error with this code alone, which it takes for a page that does not exist; nobody is there any more to get that answer. Node tells
+    // whoever listened first, so the code is there before Next.js looks.
+    request.once("error", (error: NodeJS.ErrnoException) => { error.code = "ENOENT"; });
     if (!isOdd(request) && !(onlyHere() && (!isOurHost(request) || isForwarded(request)))) return;
     // It becomes a request for a page that does not exist, so it is answered 404. Its body is thrown away by Node.
     request.method = "GET";

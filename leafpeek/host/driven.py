@@ -277,13 +277,14 @@ class DrivenHost(Host):
     def _begin_running(self) -> None:
         self._pictures.open()
 
-    def step(self) -> None:
-        """Reads the next waiting picture, if there is one, then handles what displays sent, looks at the settings files, passes on the
+    def step(self, look: bool = True) -> None:
+        """Reads the next waiting picture, if there is one (with `look=False` it does not look for one, nor for whether they stopped), then handles what displays sent, looks at the settings files, passes on the
         engine's news, and gives each plugin its events and the state. `view()` then has everything new. An error is logged, and the next
         step is tried. RuntimeError when the host is not running."""
         if self._stage != "started":
             raise RuntimeError("the host is not running: call start() first, once" if self._stage == "made" else "the host has stopped")
-        self.engine._take(self._pictures.poll)
+        if look:
+            self.engine._take(self._pictures.poll)
         self._one_step()
 
     def stop(self) -> None:

@@ -24,7 +24,7 @@ export function optionsFor(address: string, limit?: number): pg.PoolConfig {
   if (!isPooler(address)) return { ...options, statement_timeout: limit };
   // pg lets what follows a "?" win over the certificate. readSettings refuses it too, but not every caller comes from there.
   if (address.includes("?")) throw new StartProblem('The address of Supabase\'s pooler must end with the database\'s name, with no "?" after it.');
-  return { ...options, ssl: { ca: SUPABASE_ROOT }, max: 1, maxUses: 1 };
+  return { ...options, ssl: { ca: SUPABASE_ROOT, rejectUnauthorized: true }, max: 1, maxUses: 1 };
 }
 
 // A connection that breaks while nobody uses it. Without a handler it would end the program.

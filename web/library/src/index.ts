@@ -33,3 +33,4 @@ export type { Route } from "./pages/routes.js";
 export { Brand } from "./pages/Sidebar.js";
 export { App } from "./pages/App.js";
 export type { AppProps } from "./pages/App.js";
+export type { Sentence } from "./pages/sentence.js";

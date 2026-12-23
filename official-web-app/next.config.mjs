@@ -1,15 +1,16 @@
 // This folder is the app's root. Naming it keeps Next.js from taking the repository's root, one folder up, for the library's
 // lock file there.
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants.js";
+import { FORM, rulesFor } from "./shared/reader-files.ts";
 
 const root = dirname(fileURLToPath(import.meta.url));
 
-// Without https://discord.com in form-action, Chrome blocks the redirect after the sign-in form. With no-referrer, the form's
-// Origin would read "null" and sign-in would be refused.
+// With no-referrer, the sign-in form's Origin would read "null" and sign-in would be refused. Only our own pages may ask to share a window.
+// The pages' policy for scripts and all else that they load is another one for each answer, so proxy.ts adds it.
 const headers = [
-  { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self' https://discord.com" },
+  { key: "Permissions-Policy", value: "display-capture=(self), camera=(), microphone=(), geolocation=()" },
   { key: "Referrer-Policy", value: "same-origin" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Cache-Control", value: "no-store" },
@@ -32,6 +33,8 @@ export default (phase) => ({
   experimental: { agentUpgrade: false },
   // `next dev` prints each request with its whole address. The end of a sign-in holds a one-time code, which belongs in no output.
   logging: { incomingRequests: { ignore: [/^\/sign-in\/end/] } },
-  // Everything but the build's own files, which hold nothing about a player, and in development the reader's, which have headers of their own.
-  headers: async () => [{ source: `/((?!_next/static/${phase === PHASE_DEVELOPMENT_SERVER ? "|reader/" : ""}).*)`, headers }],
+  // Everything but the build's own files, which hold nothing about a player, and the reader's, which have headers of their own: in development from
+  // their route, and on Vercel from the rules that follow here. public/reader/ is there only when the official site is built.
+  headers: async () => (phase === PHASE_DEVELOPMENT_SERVER ? [{ source: "/((?!_next/static/|reader/).*)", headers }]
+    : [{ source: `/((?!_next/static/|${FORM}).*)`, headers }, ...rulesFor(join(root, "public", "reader"), process.env.LEAFPEEK_ADDRESS)]),
 });

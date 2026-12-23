@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import pytest
 
 from leafpeek.host import settings_window as window
+from leafpeek.host.screen import Group
 from leafpeek.host.settings_window import Controls, SettingsWindow
 from leafpeek.overlay import Box, Button, Dialog, Line, Text
 
@@ -21,6 +22,11 @@ class Plugin:
     on: bool = True
     problem: str = ""
     shown: bool = True
+    groups: tuple = ()
+
+
+EIGHT = tuple(Group(name, f"What {name} means. " * 6, number % 2 == 0) for number, name in enumerate(
+    ("inventory", "shops", "player_shops", "descriptions", "gain_messages", "read_areas", "recent_events", "a_very_long_name_of_a_group")))
 
 
 def plugins(count):
@@ -74,7 +80,8 @@ def core_places(dialog):
 def test_the_window_has_a_fixed_size_whatever_the_plugins_and_their_problems(scale):
     """Criterion 3, the layout's half."""
     seen = set()
-    for shown in (plugins(0), plugins(1), plugins(5), plugins(7), [Plugin("a", "A", False, "a short problem")], [Plugin("a", "A", False, LONG)]):
+    for shown in (plugins(0), plugins(1), plugins(5), plugins(7), [Plugin("a", "A", False, "a short problem")], [Plugin("a", "A", False, LONG)],
+                  [Plugin("a", "A", groups=EIGHT[:1])], [Plugin("a", "A", groups=EIGHT)]):
         for size in (0.6, 1.0, 2.5):
             dialog = drawn(SettingsWindow(), shown, scale, text_size=size, capture=True)
             assert inside(dialog) and dialog.width == 300 * scale
@@ -90,14 +97,14 @@ def test_a_long_problem_is_shown_in_three_rows_ending_in_an_ellipsis():
 
 
 def test_the_height_locally_and_remotely():
-    """Departure from the plan's 388 and 368: the notice has three rows, not one (implement round 1)."""
-    assert window.height(True) == 428 and window.height(False) == 408
+    """With room for a plugin's eight groups, it still fits below the dock (36 pixels) in the game's smallest window, 800 x 600."""
+    assert window.height(True) == 536 <= 600 - 36 and window.height(False) == 516
     for count in (0, 7):
         remote = drawn(SettingsWindow(), plugins(count), capture=False)
-        assert remote.height == 408 and inside(remote)
+        assert remote.height == 516 and inside(remote)
         names = [b.text for b in buttons(remote)]
         assert "Capture" not in names and "View screenshots" not in names and names.count("Configure") == 1 + (count > 0)
-        assert drawn(SettingsWindow(), plugins(count), capture=True).height == 428
+        assert drawn(SettingsWindow(), plugins(count), capture=True).height == 536
 
 
 def test_each_plugin_row_says_its_title_at_the_left_and_its_state_at_the_right():
@@ -114,7 +121,7 @@ def test_each_plugin_row_says_its_title_at_the_left_and_its_state_at_the_right()
     dialog = drawn(win, shown)
     assert [r.text for r in buttons(dialog)[2:6]] == ["Alpha", "Beta", "▸ Gamma", "Delta"]
     assert any(t.startswith("Gamma: the game") for t in texts(dialog))  # the chosen one's problem, under the list
-    assert [b.text for b in buttons(dialog)[6:11]] == ["Configure", "Start", "Hide", "Open logs", "Report issue"]
+    assert [b.text for b in buttons(dialog)[6:11]] == ["Configure", "Start", "Open logs", "Report issue", "Show on game"]
 
 
 def test_a_plugin_that_leaves_the_view_gives_the_choice_back_to_the_first():
@@ -175,30 +182,64 @@ def test_a_plugin_without_shown_or_started_is_drawn_from_on():
         problem: str = ""
 
     win, sent = SettingsWindow(), []
-    dialog = win.dialog(0, 0, 1, [Bare("a", "A", True), Bare("b", "B", False)], Controls(setting=lambda *given: sent.append(given)))
+    dialog = win.dialog(0, 0, 1, [Bare("a", "A", True), Bare("b", "B", False)], Controls())
     assert [(b.text, b.detail) for b in buttons(dialog)[2:4]] == [("▸ A", "on"), ("B", "off")]
-    assert [b.text for b in buttons(dialog)[4:7]] == ["Configure", "Stop", "Hide"]
+    assert [b.text for b in buttons(dialog)[4:7]] == ["Configure", "Stop", "Open logs"]
     win.choose("b")
-    dialog = win.dialog(0, 0, 1, [Bare("a", "A", True), Bare("b", "B", False)], Controls(setting=lambda *given: sent.append(given)))
+    dialog = win.dialog(0, 0, 1, [Bare("a", "A", True), Bare("b", "B", False)], Controls(start=lambda *given: sent.append(given), show=lambda *given: sent.append(given)))
     button(dialog, "Start").press()
-    button(dialog, "Hide").press()
-    assert sent == [("b", "started", True), ("b", "shown", False)]
+    button(dialog, "Show on game").press()
+    assert sent == [("b", True), ("b", None, False)]
+
+
+def test_each_group_has_a_switch_whose_meaning_is_shown_once_it_is_pressed():
+    called, win = [], SettingsWindow()
+    shown = [Plugin("a", "A", groups=EIGHT), Plugin("b", "B")]
+    dialog = drawn(win, shown, show=lambda *given: called.append(given))
+    switches = {b.text: b for b in buttons(dialog) if b.detail in ("on", "off")}
+    assert list(switches) == ["▸ A", "B", "Show on game", "Inventory", "Shops", "Player shops", "Descriptions", "Gain messages", "Read areas", "Recent events", "A very long na…"]
+    assert [switches[name].detail for name in ("Show on game", "Inventory", "Shops")] == ["on", "on", "off"]
+    places = [(b.x, b.y) for name, b in switches.items() if name not in ("▸ A", "B", "Show on game")]
+    assert len(set(places)) == 8 and len({x for x, _ in places}) == 2 and all(b.y < button(dialog, "−").y for b in switches.values())
+    assert not any("means" in t for t in texts(dialog))
+    switches["Shops"].press()
+    assert called == [("a", "shops", True)]
+    said = [t for t in texts(drawn(win, shown)) if "means" in t]
+    assert 1 <= len(said) <= window.PROBLEM_ROWS and said[0].startswith("What shops means.")
+    assert any(t.startswith("A: broken") for t in texts(drawn(win, [Plugin("a", "A", problem="broken", groups=EIGHT)])))  # a problem comes first
+    win.choose("a")
+    assert not any("means" in t for t in texts(drawn(win, shown)))
+    button(drawn(win, shown), "Show on game").press()
+    assert " ".join(texts(drawn(win, shown))).count("goes on working") == 1
+
+
+def test_a_plugin_without_groups_has_no_switch_but_show_on_game():
+    assert [b.text for b in buttons(drawn(SettingsWindow(), [Plugin("a", "A")])) if b.detail in ("on", "off")] == ["▸ A", "Show on game"]
+
+
+def test_the_overlay_s_own_things_stand_together_between_the_plugin_s_and_the_core_s():
+    dialog = drawn(SettingsWindow(), [Plugin("a", "A", groups=EIGHT)], capture=True, page=True)
+    at = {s.text: s.y for s in dialog.contents if isinstance(s, Text)}
+    top, bottom = at["On this overlay"], at["LeafPeek"]
+    between = {b.text for b in buttons(dialog) if top <= b.y + 5 < bottom}
+    assert {"Hide all drawings", "Show on game", "Recent events", "−", "+", "Capture", "▾", "0 s", "▴"} <= between and top < at["Text size"] < bottom
+    assert not {"Configure", "Stop", "Open logs", "Report issue", "Shut down", "View screenshots", "Open web UI"} & between
 
 
 def test_the_buttons_call_what_they_were_given():
     called = []
     record = lambda *given: called.append(given)  # noqa: E731
-    controls = dict(setting=record, open=record, resize=record, press_capture=lambda: called.append("capture"), set_delay=record,
+    controls = dict(start=record, show=record, open=record, resize=record, press_capture=lambda: called.append("capture"), set_delay=record,
                     hide_all=lambda: called.append("hide all"), shut_down=lambda: called.append("shut down"), capture=True, delay=3)
     dialog = drawn(SettingsWindow(), [Plugin("a", "A", True, shown=False)], **controls)
-    for text in ("Configure", "Stop", "Show", "Open logs", "Report issue", "−", "+", "Capture", "▾", "3 s", "▴", "View screenshots",
-                 "Hide all drawings", "Shut down"):
+    for text in ("Configure", "Stop", "Show on game", "Open logs", "Report issue", "Hide all drawings", "−", "+", "Capture", "▾", "3 s", "▴", "View screenshots",
+                 "Shut down"):
         button(dialog, text).press()
     core = [b for b in buttons(dialog) if b.text in ("Configure", "Open logs", "Report issue")][3:]
     for b in core:
         b.press()
-    assert called == [("configure", "a"), ("a", "started", False), ("a", "shown", True), ("logs", "a"), ("report", "a"),
-                      (pytest.approx(1 / 1.15),), (1.15,), "capture", (-1,), (None,), (1,), ("screenshots", "core"), "hide all", "shut down",
+    assert called == [("configure", "a"), ("a", False), ("a", None, True), ("logs", "a"), ("report", "a"), "hide all",
+                      (pytest.approx(1 / 1.15),), (1.15,), "capture", (-1,), (None,), (1,), ("screenshots", "core"), "shut down",
                       ("configure", "core"), ("logs", "core"), ("report", "core")]
 
 
@@ -283,11 +324,11 @@ def test_settings_opens_and_closes_the_one_window():
 
 def test_the_window_is_drawn_last_and_does_not_change_with_the_text_size():
     """Criterion 3, the screen's half."""
-    screen = Display([plugin("One", [[("hello",)]], [Box(1, 2, 3, 4)])], follow=False)
+    screen = Display([plugin("One", [[("hello",)]], [Box(1, 2, 3, 4)])])
     screen.press("Settings", SMALL)
     seen = set()
     for size in (0.6, 1.0, 2.5):
-        screen.view["settings"] = {"text_size": size, "capture_delay": 0}
+        screen._own.text_size = size
         shapes = screen.now(picture=SMALL)
         assert isinstance(shapes[-1], Dialog) and inside(shapes[-1])
         seen.add((shapes[-1].x, shapes[-1].y, shapes[-1].width, shapes[-1].height))
@@ -318,33 +359,30 @@ def test_the_title_bar_moves_the_window_which_opens_there_again(tmp_path, scale)
     assert small.x >= 0 and small.y == 0 and small.x + small.width <= 700 * scale
 
 
-def test_stop_hide_start_and_show_send_settings_for_the_chosen_plugin():
+def test_stop_and_start_are_sent_for_the_chosen_plugin_and_show_on_game_is_kept_here(tmp_path):
     """Criterion 7."""
-    screen = Display([plugin("One", []), {**plugin("Two", []), "on": False, "shown": False}])
+    screen = Display([plugin("One", []), {**plugin("Two", []), "on": False}], tmp_path / "overlay.json", chosen={"shown": {"Two": False}})
     screen.press("Stop", SMALL)
     assert screen.sent[0] == {"type": "setting", "owner": "One", "name": "started", "value": False}
     win = screen.window(SMALL)
-    button(win, "Hide").press()  # the window's, for the chosen plugin; the toolbar's Hide is another button
+    button(win, "Show on game").press()
     assert screen.window(SMALL) is not None
     button(win, "Two").press()
     win = screen.window(SMALL)
-    assert {"Start", "Show"} <= {b.text for b in buttons(win)}
     button(win, "Start").press()
-    button(win, "Show").press()
-    assert screen.sent[-3:] == [{"type": "setting", "owner": "One", "name": "shown", "value": False},
-                                {"type": "setting", "owner": "Two", "name": "started", "value": True},
-                                {"type": "setting", "owner": "Two", "name": "shown", "value": True}]
-    assert not any(m["type"] == "turn" for m in screen.sent)
+    button(win, "Show on game").press()
+    assert screen.sent == [{"type": "setting", "owner": "One", "name": "started", "value": False}, {"type": "setting", "owner": "Two", "name": "started", "value": True}]
+    assert json.loads((tmp_path / "overlay.json").read_text(encoding="utf-8"))["settings"]["shown"] == {"One": False, "Two": True}
 
 
 def test_the_text_size_percentage_and_its_limits():
     """Criterion 8."""
     for start, text, sent in ((1.0, "+", 1.15), (2.5, "+", 2.5), (0.6, "−", 0.6)):
-        screen = Display([], settings={"text_size": start}, follow=False)
+        screen = Display([], chosen={"text_size": start})
         screen.press("Settings", SMALL)
         assert f"{round(start * 100)}%" in [s.text for s in flat(screen.now(picture=SMALL)) if isinstance(s, Text)]
         screen.press(text, SMALL)
-        assert screen.sent == [{"type": "setting", "owner": "core", "name": "text_size", "value": pytest.approx(sent)}]
+        assert screen.sent == [{"type": "text_size", "size": sent}] and screen.text_size == sent
 
 
 def test_a_view_that_leaves_things_out_is_drawn_with_the_defaults():
@@ -355,8 +393,8 @@ def test_a_view_that_leaves_things_out_is_drawn_with_the_defaults():
     screen.press("Settings", SMALL)
     shapes = flat(screen.now(picture=SMALL))
     texts_ = [s.text for s in shapes if isinstance(s, (Text, Button))]
-    assert "100%" in texts_ and "0 s" in texts_ and "Stop" in texts_ and "Hide" in texts_
-    assert [(s.text, s.detail) for s in shapes if isinstance(s, Button) and s.detail] == [("▸ On", "on"), ("Off", "off")]
+    assert "100%" in texts_ and "0 s" in texts_ and "Stop" in texts_ and "Show on game" in texts_
+    assert [(s.text, s.detail) for s in shapes if isinstance(s, Button) and s.detail] == [("▸ On", "on"), ("Off", "off"), ("Show on game", "on")]
 
 
 def test_hiding_everything_closes_the_window_and_show_or_settings_bring_it_all_back():

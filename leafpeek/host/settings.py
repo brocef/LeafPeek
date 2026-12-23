@@ -27,6 +27,7 @@ TYPES = ("boolean", "integer", "number", "text")
 KEYS = {"type", "default", "description", "minimum", "maximum", "restart", "local"}
 NAME = re.compile(r"[a-z][a-z0-9_]*")
 LONGEST_NAME, LONGEST_DESCRIPTION = 40, 200  # letters
+MOST_GROUPS, LONGEST_GROUP = 8, 120  # groups of a plugin, which is what the overlay's settings window has room for, and letters of a group's description
 LONGEST_EXCERPT = 100  # letters of a value quoted in a message
 # The deepest a settings file's lists and mappings may be nested, its own top mapping counted: far deeper than any file a
 # player writes, and well under what PyYAML can write back (about 330), however deep in the stack it is written. A fixed
@@ -34,7 +35,8 @@ LONGEST_EXCERPT = 100  # letters of a value quoted in a message
 DEEPEST = 100
 YAML_WORDS = {"y", "n", "yes", "no", "on", "off", "true", "false", "null"}  # YAML reads these as true, false or nothing
 YAML_KEYS = {True: "on, yes or true", False: "off, no or false", None: "null"}  # what such a word arrives as
-ADDED = ("started", "shown")  # the core gives every plugin these two
+ADDED = ("started",)  # the core gives every plugin this one
+KEPT_BACK = ("shown",)  # was one of them until the overlay kept its own settings; no plugin may have it, as old files still hold the overlay's
 CORE_FILE = Path(__file__).with_name("settings.yaml")
 PATIENCE = 1.0  # seconds over which replacing a file is tried, while another program holds it open (Windows)
 CHECKED = 1.0  # seconds between two looks at a file
@@ -232,21 +234,39 @@ def declaration(setting: Setting) -> dict[str, Any]:
 
 
 def problem(label: str, setting: Setting, value: Any) -> str:
-    """Why a value is not used, as the player is told: `settings/core.yaml: capture_delay must be a whole number from 0 to 30,
-    not 99; using 0`."""
+    """Why a value is not used, as the player is told: `settings/core.yaml: log_files_kept must be a whole number from 0 to 20,
+    not 99; using 3`."""
     text = f"{label}: {setting.name} must be {setting.in_file()}, not {excerpt(value)}; using {excerpt(setting.default)}"
     if setting.type == "text" and not isinstance(value, str):  # YAML read it as something else: `no`, `1e3`, a date
         text += " (put it in quotes to make it text)"
     return text
 
 
-def _declaration(name: Any, entry: Any, core: bool) -> Setting:
+def _named(name: Any) -> str:
     if not isinstance(name, str) or name.lower() in YAML_WORDS:
         raise ValueError("its name is a word that YAML reads as true, false or nothing")
-    if name in ADDED:
-        raise ValueError(f"the core gives every plugin a setting called {name}")
     if not NAME.fullmatch(name) or len(name) > LONGEST_NAME:
         raise ValueError(f"a name has lowercase letters, digits and _, starts with a letter, and has at most {LONGEST_NAME} letters")
+    return name
+
+
+def _described(entry: Mapping[Any, Any], longest: int) -> str:
+    description = entry.get("description")
+    if not isinstance(description, str) or not description.strip():
+        raise ValueError("it has no description")
+    if "\n" in description.strip():
+        raise ValueError("its description must be one line")
+    if len(description.strip()) > longest:
+        raise ValueError(f"its description has more than {longest} letters")
+    return description.strip()
+
+
+def _declaration(name: Any, entry: Any, core: bool) -> Setting:
+    if name in ADDED:
+        raise ValueError(f"the core gives every plugin a setting called {name}")
+    if name in KEPT_BACK:
+        raise ValueError(f"no plugin can have a setting called {name}: whether its drawings are shown is chosen on each display")
+    _named(name)
     if not isinstance(entry, Mapping):
         raise ValueError("its declaration is not a list of names and values")
     if _too_long(dict(entry)):  # before anything below writes a part of it into a message, or a comment writes a limit
@@ -260,13 +280,7 @@ def _declaration(name: Any, entry: Any, core: bool) -> Setting:
         raise ValueError(f"its type must be one of {', '.join(TYPES)}, not {excerpt(kind)}")
     if "default" not in entry:
         raise ValueError("it has no default")
-    description = entry.get("description")
-    if not isinstance(description, str) or not description.strip():
-        raise ValueError("it has no description")
-    if "\n" in description.strip():
-        raise ValueError("its description must be one line")
-    if len(description.strip()) > LONGEST_DESCRIPTION:
-        raise ValueError(f"its description has more than {LONGEST_DESCRIPTION} letters")
+    description = _described(entry, LONGEST_DESCRIPTION)
     limits = {}
     for limit in ("minimum", "maximum"):
         if limit in entry:
@@ -287,7 +301,7 @@ def _declaration(name: Any, entry: Any, core: bool) -> Setting:
         marks[mark] = entry.get(mark, False)
     if marks["restart"] and not core:
         raise ValueError("only the core's settings may have restart: a plugin is given every change at once")
-    setting = Setting(name, kind, None, description.strip(), limits.get("minimum"), limits.get("maximum"), **marks)
+    setting = Setting(name, kind, None, description, limits.get("minimum"), limits.get("maximum"), **marks)
     fits, default = setting.fit(entry["default"])
     if not fits:
         raise ValueError(f"its default {excerpt(entry['default'])} is not {setting.allowed()}")
@@ -312,6 +326,44 @@ def declarations(block: Any, owner: str, core: bool = False) -> tuple[list[Setti
     return found, problems
 
 
+@dataclass(frozen=True)
+class Group:
+    """Drawings of a plugin that a display can hide together (docs/plugins.md, "Groups of drawings"). `shown`: whether a display that was not
+    told otherwise shows them."""
+
+    name: str
+    description: str
+    shown: bool = True
+
+
+def groups(block: Any, owner: str) -> tuple[tuple[Group, ...], tuple[str, ...]]:
+    """The groups that a plugin's `groups:` declares, in the order declared, and why any were left out, as `declarations` does for settings."""
+    if not block:
+        return (), ()
+    if not isinstance(block, Mapping):
+        return (), (f"{owner}: its groups are left out: they are not a list of names, each with its declaration",)
+    found, problems = [], []
+    for name, entry in block.items():
+        if _too_long(name):
+            problems.append(f"{owner}: a group is left out: its name is {_digits()}")
+            continue
+        try:
+            _named(name)
+            if not isinstance(entry, Mapping):
+                raise ValueError("its declaration is not a list of names and values")
+            if set(entry) - {"description", "shown"}:
+                raise ValueError("a group has only a description and shown")
+            description = _described(entry, LONGEST_GROUP)
+            if type(entry.get("shown", True)) is not bool:
+                raise ValueError("its shown must be true or false")
+            if len(found) == MOST_GROUPS:
+                raise ValueError(f"a plugin has at most {MOST_GROUPS}")
+            found.append(Group(name, description, entry.get("shown", True)))
+        except (ValueError, TypeError) as error:
+            problems.append(f"{owner}: the group {YAML_KEYS.get(name, name) if not isinstance(name, str) else name} is left out: {error}")
+    return tuple(found), tuple(problems)
+
+
 def core_declarations() -> tuple[list[Setting], list[str]]:
     return declarations(yaml.safe_load(CORE_FILE.read_text(encoding="utf-8")), "core", core=True)
 
@@ -322,9 +374,8 @@ def core_setting(name: str) -> Setting:
 
 
 def for_plugin(on: bool, declared: Iterable[Setting]) -> list[Setting]:
-    """A plugin's settings, after the two every plugin has. `on` is its manifest's."""
-    return [Setting("started", "boolean", on, "Whether LeafPeek starts this plugin."),
-            Setting("shown", "boolean", True, "Whether its drawings on the game are shown. It keeps running when they are not."), *declared]
+    """A plugin's settings, after the one every plugin has. `on` is its manifest's."""
+    return [Setting("started", "boolean", on, "Whether LeafPeek starts this plugin."), *declared]
 
 
 def _short(value: Any, setting: Setting | None = None) -> Any:
@@ -417,24 +468,27 @@ class File:
     written: the file did not hold them after the last write, which failed. Each change is answered with the values that changed
     and the problems to report."""
 
-    def __init__(self, path: Path, label: str, title: str, settings: Iterable[Setting], first: Mapping[str, Any] | None = None,
+    def __init__(self, path: Path, label: str, title: str, settings: Iterable[Setting],
                  replace: Callable[[Path, Path], object] = os.replace, sleep: Callable[[float], object] = time.sleep) -> None:
-        """`label` names the file to the player (`settings/core.yaml`). `first` holds values to write instead of the defaults
-        when the file is made."""
+        """`label` names the file to the player (`settings/core.yaml`)."""
         self.path, self.label, self.title = Path(path), label, title
         self.settings = list(settings)
         self.by_name = {s.name: s for s in self.settings}
         self.values: dict[str, Any] = {s.name: s.default for s in self.settings}
         self.unsaved: frozenset[str] = frozenset()  # replaced whole, so that any thread may read it
         self._automatic = self._every_automatic()  # the settings whose value is this host's own, as nobody chose one
-        self._first = dict(first or {})
         self._extras: dict[Any, Any] = {}
-        self._worked_out: set[str] = set()  # settings whose value came from a display or a first value, so is shortened when written
+        self._worked_out: set[str] = set()  # settings whose value came from a display, so is shortened when written
         self._known: bytes | None = None  # what was last taken in or written; None while there is no file
         self._seen: Any = _NOTHING  # what the last look found, when that differs from `_known`
         self._broken = False  # whether the file holds what cannot be read, and must be kept as a copy before it is written
         self._checked = -math.inf
         self._replace, self._sleep = replace, sleep
+
+    @property
+    def undeclared(self) -> Mapping[Any, Any]:
+        """What the file holds under names that are no setting of this version."""
+        return self._extras
 
     def open(self) -> list[str]:
         """At start: makes a missing file, or reads it and adds what it lacks."""
@@ -442,11 +496,6 @@ class File:
         if error:
             return [f"{self.label} cannot be read ({error}); using the defaults"]
         if data is None:
-            for name, value in self._first.items():
-                if name in self.by_name and (fitting := self.by_name[name].fit(value))[0]:
-                    self.values[name] = fitting[1]
-                    self._worked_out.add(name)
-                    self._automatic.discard(name)
             return self._save()
         self._known = data
         found, why = parse(data)

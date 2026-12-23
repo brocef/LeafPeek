@@ -248,7 +248,7 @@ def test_a_refused_drawing_keeps_the_last_good_one_and_says_why_once(tmp_path, c
     """Criterion 2 through a running plugin, and the final check's too long and not readable. Each check of a drawing is
     counted, so that the test waits for the same mistake to come again instead of a fixed time."""
     checks, real_of = [], bridge.Drawing.of.__func__
-    monkeypatch.setattr(bridge.Drawing, "of", classmethod(lambda cls, message: (checks.append(1), real_of(cls, message))[1]))
+    monkeypatch.setattr(bridge.Drawing, "of", classmethod(lambda cls, message, *groups: (checks.append(1), real_of(cls, message, *groups))[1]))
     marked = next(c for c in REFUSED if c["name"] == "a price below 0")
     good = {"type": "draw", "shapes": [], "panel": [{"type": "notice", "text": "fine"}]}
     folder = _plugin_folder(tmp_path, {"good": good, "bad": marked["message"], "long": "x" * (bridge.LONGEST + 10), "garbled": "{not json"})

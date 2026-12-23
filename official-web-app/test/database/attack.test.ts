@@ -58,6 +58,8 @@ describe("a request that no page of ours makes is answered 404, and writes nothi
     ["with a broken form of files", { method: "POST", headers: { "content-type": "multipart/form-data" }, body: "MARKER" }],
     ["with a word of what the page shows that Next.js cannot read", { method: "GET", headers: { rsc: "1", "next-router-state-tree": "MARKER" } }],
     ["for a name that is no text", { method: "GET", path: "/plugins/%E0%A4%AMARKER" }],
+    ["with a body of more than 100,000 bytes", { method: "POST", path: "/news?MARKER", body: "x".repeat(100_001) }],
+    ["with a body of a length that it does not say", { method: "POST", path: "/news?MARKER", headers: { "transfer-encoding": "chunked" }, body: "x" }],
     ["TRACE at a route", { method: "TRACE", path: "/health" }],
     ["TRACE at a page", { method: "TRACE" }],
     ["for no path", { method: "GET", path: "*" }],

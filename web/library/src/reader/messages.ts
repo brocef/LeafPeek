@@ -1,0 +1,45 @@
+// What a page and LeafPeek's reader in its worker say to each other. A page uses `BrowserReader` (reader.ts), which speaks them for it.
+
+/** What the reader loads, in this order. */
+export type Loading = "python" | "packages" | "leafpeek";
+
+/** How a computer is too slow, once it was so for a minute (pace.ts). */
+export type Slow = "fewer" | "too slow";
+
+/** One look at the shared window. */
+export interface Look {
+  /** Of the picture, its window's title bar included. */
+  width: number;
+  height: number;
+  /** Milliseconds for everything that was done for it: fetching its pixels, reading them, the plugins. */
+  took: number;
+  /** New pictures read each second, over the last 10. */
+  perSecond: number;
+  /** The window did not change, so its last picture was given once more. */
+  again: boolean;
+  slow: Slow | null;
+  /** Why the newest picture was not read, or null. */
+  problem: string | null;
+}
+
+export type ToReader =
+  /** With `checking`, no plugin starts before `begin`. */
+  | { type: "load"; checking: boolean }
+  | { type: "begin" }
+  | { type: "share"; pictures: ReadableStream<VideoFrame>; browser: string }
+  | { type: "send"; ask: number; message: unknown }
+  | { type: "hidden"; hidden: boolean };
+
+export type FromReader =
+  | { type: "loading"; part: Loading }
+  | { type: "ready" }
+  /** The view as JSON text, only when it changed. */
+  | { type: "view"; view: string }
+  /** `reason` is null when the host took the message. */
+  | { type: "answer"; ask: number; reason: string | null }
+  | ({ type: "look" } & Look)
+  /** What was written into the worker's console, by the function `how`. */
+  | { type: "line"; how: "log" | "warn" | "error"; text: string }
+  /** The share's pictures are over, and none is being read any more. */
+  | { type: "ended"; error: string | null }
+  | { type: "failed"; why: string };

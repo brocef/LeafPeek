@@ -9,14 +9,17 @@ export type Postgres = {
   stop: () => Promise<void>;
 };
 
-export async function startPostgres(): Promise<Postgres> {
-  const program = runFile("test/keep-postgres.ts", { DOCKER_HOST: process.env.DOCKER_HOST });
+/** @param kind "supabase" is the Postgres that Supabase runs, with its users and its schema "auth". Its address is that of the user `postgres`,
+ * as whom the SQL Editor works */
+export async function startPostgres(kind: "plain" | "supabase" = "plain"): Promise<Postgres> {
+  const user = kind === "supabase" ? "postgres:only-for-development" : "leafpeek";
+  const program = runFile("test/keep-postgres.ts", { DOCKER_HOST: process.env.DOCKER_HOST }, kind);
   const stop = () => program.endInput();
   try {
     // The image starts Postgres once to set it up, with no port, and then again.
     await program.line(/init process complete[\s\S]*ready to accept connections/);
     const [, port] = await program.line(/^port (\d+)$/m);
-    return { address: (database) => `postgres://leafpeek@localhost:${port}/${database}`, program, stop };
+    return { address: (database) => `postgres://${user}@localhost:${port}/${database}`, program, stop };
   } catch (error) {
     await stop();
     throw error;
