@@ -40,3 +40,8 @@ All six were checked first, and all six were right.
 ## Records
 
 No capability and no taxonomy term changed.
+
+## The owner's answers (2026-12-23)
+
+- The kit may be merged, and the page stays in front after the choice.
+- The rule for `AGENTS.md` that round 1 proposes is approved, and is in the file now.
