@@ -544,6 +544,8 @@ def test_a_hand_between_two_rows_or_on_another_item_ties_nothing(into):
     game.hover([avenger()] * 3, pointed(1, into))
     game.hover([avenger(), opal(), avenger()], pointed(1, 10))
     assert game.checks == []
+    rows = [avenger(), row(PIECES[0], 5, category="Equip"), avenger()]
+    assert marks(game.hover(rows, pointed(1, 10)))[1] in (None, TO_CHECK) and marks(game.look(rows))[1] == TO_CHECK  # nor "could not read"
 
 
 def test_a_hand_that_moves_in_every_picture_ties_nothing_at_the_edge():
