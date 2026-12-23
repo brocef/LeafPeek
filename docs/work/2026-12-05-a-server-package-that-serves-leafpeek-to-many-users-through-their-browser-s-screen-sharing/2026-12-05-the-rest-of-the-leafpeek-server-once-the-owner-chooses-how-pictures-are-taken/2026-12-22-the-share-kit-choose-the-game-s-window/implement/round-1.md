@@ -1,6 +1,54 @@
 # Implement, round 1
 
-Branch `share-kit`, worktree `.claude/worktrees/share-kit`. It answers no rejection. **The owner reviews `web/library/src/share/` before this is merged.** No package was added.
+## For the owner's review
+
+**Nothing is merged before you have read the kit.** This section is all you need. The branch is `share-kit`, in `.claude/worktrees/share-kit`.
+
+**Read these,** in `web/library/src/share/`:
+
+| File | Lines | What it is |
+|---|---|---|
+| `share.ts` | 109 | on the page: opens the browser's chooser, tells when the share has ended |
+| `newest.ts` | 47 | in the worker: holds the newest picture, closes the others |
+| `index.ts` | 4 | names what the two files offer |
+
+**What the kit asks of the browser**
+
+- one window, which the player chooses in the browser's own chooser (they can still choose a screen or a tab, and the kit says which it was);
+- no sound;
+- at most 8192 × 8192, and 10 pictures a second;
+- that the page stays in front after the choice. The request said "the game". The page was kept, as in your trial, because the check of what LeafPeek reads comes next there. The other way is one word: tell us if you want it.
+
+**What it never does, and what holds that**
+
+The tests are in `web/library/test/share/`. `promises.test.ts` looks for names in the source: an early warning, no proof. Your reading is the real check.
+
+| Never | Held by |
+|---|---|
+| takes sound, or asks for anything but the list above | `share.test.ts`, "asks for a window, no sound, …" |
+| sends anything, or stores anything in the browser | `promises.test.ts`, "sends and keeps nothing, …" |
+| keeps a picture it has passed over, or any after the end | `newest.test.ts`, "closes those it passed over" and the tests of the end |
+| leaves a share running after a failure or an end | `share.test.ts`, "ends the share when its pictures cannot be had" and "the end of a share" |
+| leaves the taking of pictures to other code of the web library | `promises.test.ts`, "is the only code of the library that takes pictures" |
+| opens the chooser by itself, copies a picture, changes a share after it began, touches the game | **no test: only reading shows it.** `chooseWindow()` is the one place that opens the chooser. |
+
+**What only a real share answers.** Nobody has tried the kit with one; `../spec/qa-plan.md` has the steps.
+
+1. Does the chooser show windows first and offer no sound, and does the page stay in front?
+2. Does the kit say `window`, `monitor` and `browser` rightly for a window, a screen and a tab?
+3. Do the pictures follow the game's window to another size and another screen, with scale 2 on a Retina screen and 1 on another?
+4. Do "Stop sharing", closing the game and the computer's sleep each reach the page and the worker?
+5. Is nothing shared after the chooser was closed, or after macOS refused the browser?
+6. Do pictures go on for five minutes behind the game?
+7. On Windows: how large is the picture beside the game, in a window and in full screen?
+8. Do Safari and Firefox say what they lack?
+
+**One line for you to add to `AGENTS.md`,** if you agree. It is the agents' own instructions, so no agent changed it. Under "Working here":
+"The owner reviews each change under `web/library/src/share/` (the share kit) before it is merged (design section 2)."
+
+## The rest, for the record
+
+It answers no rejection. No package was added.
 
 ## Done
 
@@ -33,15 +81,9 @@ The whole Python suite was not run: the orchestrator does that. No live test, an
 
 ## What the plan or spec got wrong
 
-- **`AGENTS.md` is not changed.** The request wants the owner's review named there. It is the agents' own instructions, and changing them needs the owner's word. Proposed, under "Working here":
-  "The owner reviews each change under `web/library/src/share/` (the share kit) before it is merged (design section 2)."
+- **`AGENTS.md` is not changed,** though the request wants the owner's review named there. Changing it needs the owner's word; the line is proposed above.
 - **A canvas has no kind and no scale,** so in the browser only `unknown` and "not said" were seen. The other answers are tested with stand-ins alone.
 
 ## Records
 
 No capability and no taxonomy term changed, as declared.
-
-## Left open
-
-- **For the owner:** after the choice the page stays in front, not the game (spec, section 1).
-- **Only a person with a real share can check** what `spec/qa-plan.md` lists.
