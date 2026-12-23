@@ -213,9 +213,11 @@ def no_chance_cleaning():
     gc.enable()
 
 
-def test_a_crash_inside_a_transaction_does_not_lock_the_next_run_out(make, tmp_path, no_chance_cleaning):
+@pytest.mark.parametrize("held", ["", "\n    import logging\n    handler = logging.NullHandler()\n    handler.database = database\n    logging.getLogger().addHandler(handler)"],
+                         ids=["by its own names", "by its logging handler"])
+def test_a_crash_inside_a_transaction_does_not_lock_the_next_run_out(make, tmp_path, no_chance_cleaning, held):
     """Criterion 6."""
-    plugins = make(keeps=START + LOCKED + "def started():\n    write(plugin.data_folder)\n    note('wrote')\nplugin.on_start(started)\n"
+    plugins = make(keeps=START + LOCKED + f"def started():\n    write(plugin.data_folder)\n    note('wrote'){held}\nplugin.on_start(started)\n"
                                           "def clicked(id):\n    raise SystemExit(1)\nplugin.on_click(clicked)\nplugin.run()\n")
     now = later()
     plugins.step(now(), STATE)
@@ -231,3 +233,154 @@ def test_a_file_that_fails_inside_a_transaction_does_not_lock_the_next_run_out(m
                                           "else:\n    plugin.on_start(lambda: note('wrote'))\n    plugin.run()\n")
     until(plugins, lambda: noted(tmp_path, "keeps", "wrote") == 1, now=later())
     assert "locked" not in log_of(tmp_path, "keeps")
+
+
+# Messages, drawings and what a plugin says.
+
+def panel(plugin):
+    return [piece.get("button", piece.get("text")) for part in plugin.drawing.panel for piece in part["pieces"]]
+
+
+DRAWS = START + """clicks = []
+@plugin.draw
+def draw(state):
+    return [Row(f"{state.time} {len(clicks)}", Button("More", lambda: clicks.append(1)))]
+plugin.run()
+"""
+
+
+def test_each_step_s_last_drawing_is_shown_also_when_the_limits_are_not_renewed(make):
+    """A program's drawings wait for the host's next renewal of its limits. Here the last drawing of a step is always checked in it."""
+    plugins = make(draws=DRAWS)
+    draws = plugins.all[0]
+    for number in range(5):
+        draws.click("More")
+        draws.click("More")
+        plugins.step(1.0, {**STATE, "time": float(number)})  # the bridge's own clock stands still, so no share of it is ever free
+        assert panel(draws) == [f"{float(number)} {2 * number}", "More"]
+        assert draws._process.settled and draws._process._box is None
+        draws._process.work = 1.0
+    assert draws._process.renewals == 1
+
+
+def test_a_plugin_cannot_change_the_host_s_values_or_the_next_plugin_s(make):
+    source = START + """
+@plugin.on("exp_received")
+def gained(event):
+    event.data["seen"].append(NAME)
+@plugin.draw
+def draw(state):
+    shop = state.values["shop"].value
+    shop["rows"].append(NAME)
+    return [Row(str(shop["rows"]))]
+plugin.run()
+"""
+    from leafpeek.engine.state import Event
+    plugins = make(events=["exp_received"], one=source.replace("NAME", "'one'"), two=source.replace("NAME", "'two'"))
+    state = {**STATE, "values": {"shop": {"value": {"rows": ("Opal",)}, "read_at": 1.0, "visible": True}}}
+    event = Event("exp_received", 1, 1.0, 1, {"seen": []})
+    for number in (1.0, 2.0):
+        plugins.events.publish([event])
+        plugins.step(number, state)
+        assert [panel(p) for p in plugins.all] == [["['Opal', 'one']"], ["['Opal', 'two']"]]  # a tuple is a list, as for a program
+    assert state["values"]["shop"]["value"]["rows"] == ("Opal",) and event.data == {"seen": []}
+
+
+@WAYS
+def test_what_cannot_be_written_as_json_ends_the_run(make, tmp_path, way):
+    plugins = make(way, odd=START + "plugin.data(lambda: {1, 2})\nplugin.run()\n")
+    until(plugins, lambda: plugins.all[0].problem)
+    crashed_in_log(tmp_path, "odd")
+    assert "| TypeError: Object of type set is not JSON serializable" in said(tmp_path, "odd")
+    assert "LeafPeek: crashed: stopped with exit code 1" in said(tmp_path, "odd")
+
+
+@WAYS
+def test_a_drawing_that_is_too_long_or_wrong_is_refused_both_ways(make, way):
+    """The same checks, and the same words."""
+    plugins = make(way, long=START + "plugin.data(lambda: 'x' * 1_100_000)\nplugin.run()\n", many=START + "plugin.data(lambda: 'x' * 300_000)\nplugin.run()\n")
+    until(plugins, lambda: all(p.refused for p in plugins.all))
+    assert "the drawing was too long" in plugins.all[0].shown_problem and "too much data" in plugins.all[1].shown_problem
+
+
+def test_an_error_in_one_plugin_does_not_reach_the_next(make, tmp_path):
+    plugins = make(bad=START + "@plugin.draw\ndef draw(state):\n    raise SystemExit(5)\nplugin.run()\n", good=DRAWS)
+    plugins.step(1.0, STATE)
+    plugins.step(2.0, STATE)
+    assert plugins.all[0].problem == "bad stopped" and panel(plugins.all[1])[1] == "More" and not plugins.all[1].problem
+
+
+# Python's logging, and logs that cannot be written.
+
+LOGS = START + """import logging
+logging.basicConfig(level="INFO")
+logging.info("NAME begins")
+plugin.on_click(lambda id: sys.exit(1) if id == "crash" else logging.getLogger("own").warning("NAME clicked"))
+plugin.run()
+"""
+
+
+def test_two_plugins_that_use_logging_each_get_their_own_lines_only(make, tmp_path, monkeypatch):
+    """`basicConfig` does nothing when the root logger has a handler, so the first plugin's would take the lines of both, and LeafPeek's."""
+    import logging
+    root = logging.getLogger()
+    monkeypatch.setattr(root, "handlers", [])  # as in a program that set up no logging: pytest puts its own on just before each test
+    monkeypatch.setattr(root, "level", root.level)
+    plugins = make(one=LOGS.replace("NAME", "one"), two=LOGS.replace("NAME", "two"))
+    one, two = plugins.all
+    plugins.step(1.0, STATE)
+    two.click("x")
+    root.warning("the owner's own line")
+    one.click("crash")
+    plugins.step(2.0, STATE)
+    two.click("x")
+    plugins.step(4.0, STATE)  # the first one runs again
+    one.click("x")
+    assert [line for line in said(tmp_path, "one") if line.startswith("|")] == ["| INFO:root:one begins", "| INFO:root:one begins", "| WARNING:own:one clicked"]
+    assert [line for line in said(tmp_path, "two") if line.startswith("|")] == ["| INFO:root:two begins", *["| WARNING:own:two clicked"] * 2]
+    assert root.handlers == []
+
+
+PRINTS = START + "print('it begins')\nplugin.on_click(print)\nplugin.run()\n"
+
+
+@pytest.mark.parametrize("source", [PRINTS, LOGS.replace("NAME", "it")], ids=["print", "logging"])
+def test_a_log_that_cannot_be_written_is_told_once_on_the_real_standard_error(tmp_path, source):
+    """In a program of its own with a time limit, since a fault here is a host that stands still for ever: the line saying that the log
+    fails must not come back to the plugin's output, and so to the lock it was written under."""
+    import subprocess
+    folder = tmp_path / "plugins" / "says"
+    folder.mkdir(parents=True)
+    (folder / "plugin.yaml").write_text("title: says\ncommand: [python, main.py]\n", encoding="utf-8")
+    (folder / "main.py").write_text(source, encoding="utf-8")
+    (tmp_path / "logs").write_text("a file where the logs' folder should be", encoding="utf-8")
+    owner = f"""
+from pathlib import Path
+from leafpeek.engine.subscriptions import Subscriptions
+from leafpeek.host import plugins as bridge
+from leafpeek.host.driven import SamePython
+here = Path({str(tmp_path)!r})
+plugins = bridge.Plugins([bridge.Manifest.read(here / "plugins" / "says")], here / "data", Subscriptions().subscribe, run=SamePython)
+from leafpeek.host.logs import LogFile
+plugins.all[0]._log = LogFile(here / "logs" / "says.log", 10, 1, plain=True)
+plugins.all[0]._say = lambda *lines, after=None: None  # so that the first line to fail is the plugin's own
+plugins.step(1.0, {STATE!r})
+plugins.all[0].click("x")
+print(plugins.all[0]._process.running)
+plugins.close()
+"""
+    done = subprocess.run([sys.executable, "-c", owner], capture_output=True, text=True, encoding="utf-8", timeout=20)
+    assert done.stdout == "True\n", done.stderr
+    assert done.stderr.count("says.log cannot be written") == 1 and "it begins" not in done.stderr
+
+
+def test_leafpeek_s_own_warnings_in_a_plugin_s_code_are_in_its_log_and_the_core_s(make, tmp_path):
+    from leafpeek.host import logs
+    core = logs.LogFile(tmp_path / "core.log", 100, 1)
+    detach = logs.attach(core)
+    try:
+        plugins = make(warns=START + "import logging\nplugin.on_start(lambda: logging.getLogger('leafpeek').warning('from a helper'))\nplugin.run()\n")
+        plugins.step(1.0, STATE)
+    finally:
+        detach()
+    assert "| from a helper" in log_of(tmp_path, "warns") and "from a helper" in (tmp_path / "core.log").read_text(encoding="utf-8")

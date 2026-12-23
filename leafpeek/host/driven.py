@@ -11,6 +11,7 @@ import json
 import logging
 import runpy
 import sys
+import threading
 import traceback
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
@@ -70,6 +71,9 @@ class SamePython(bridge._Process):
         self._out = io.StringIO()  # the plugin's messages, in place of a program's standard output
         self._printed = _Printed(self)
         self._stream = io.TextIOWrapper(self._printed, encoding="utf-8", errors="replace", newline="\n", write_through=True)
+        self._real: tuple[int, Any, Any] | None = None  # while its code runs: on which thread, and the standard output and error of before
+        self._writing: set[int] = set()  # the threads that are writing a line of its output into its log
+        self._handlers: list[logging.Handler] = []  # what its code added to Python's root logger
         file = manifest.command[1]
         started()
         self._call(lambda: self._load(manifest.folder / file))
@@ -96,7 +100,7 @@ class SamePython(bridge._Process):
         if self._how is not None:
             return
         code: Any = None
-        with self._its_streams():
+        with self._its_streams(), self._its_logging():
             try:
                 work()
             except SystemExit as error:
@@ -107,6 +111,11 @@ class SamePython(bridge._Process):
             except Exception:
                 self._print(traceback.format_exc())
                 code = 1
+        written = self._out.getvalue()
+        self._out.seek(0)
+        self._out.truncate()
+        for line in written.split("\n")[:-1]:
+            self._read_line((line.encode() + b"\n")[:bridge.LONGEST])
         if code is not None:
             self._over(f"stopped with exit code {code}")
 
@@ -114,11 +123,46 @@ class SamePython(bridge._Process):
     def _its_streams(self) -> Iterator[None]:
         """While code of the plugin runs, what it prints goes to its log, and there is nothing for it to read."""
         before = sys.stdin, sys.stdout, sys.stderr
+        self._real = threading.get_ident(), sys.stdout, sys.stderr
         sys.stdin, sys.stdout, sys.stderr = io.TextIOWrapper(io.BytesIO()), self._stream, self._stream
         try:
             yield
         finally:
             sys.stdin, sys.stdout, sys.stderr = before
+            self._real = None
+
+    @contextlib.contextmanager
+    def _its_logging(self) -> Iterator[None]:
+        """What the plugin's code adds to Python's root logger is there only while its code runs: one plugin's `logging.basicConfig()` would
+        otherwise take the lines of the others and of LeafPeek."""
+        root = logging.getLogger()
+        others = list(root.handlers)
+        for handler in self._handlers:
+            root.addHandler(handler)
+        try:
+            yield
+        finally:
+            self._handlers = [handler for handler in root.handlers if handler not in others]
+            for handler in self._handlers:
+                root.removeHandler(handler)
+
+    def _their_line(self, chunk: bytes, cut: bool) -> None:
+        """The real standard error is back meanwhile, so that a log that cannot be written is told there. The line saying so can still come
+        back through Python's logging, when the plugin sends that to its own output. It is dropped then: this thread holds the lock."""
+        me = threading.get_ident()
+        if me in self._writing:
+            return
+        self._writing.add(me)
+        now = sys.stdout, sys.stderr
+        real = self._real if self._real is not None and self._real[0] == me else None  # another thread leaves the streams alone
+        try:
+            if real is not None:
+                _, sys.stdout, sys.stderr = real
+            super()._their_line(chunk, cut)
+        finally:
+            self._writing.discard(me)
+            if real is not None:
+                sys.stdout, sys.stderr = now
 
     def _print(self, text: str) -> None:
         """Past the plugin's own stream, which the plugin may have closed."""
@@ -132,6 +176,7 @@ class SamePython(bridge._Process):
         self._how = how
         self._printed.finish()
         self._plugin = None
+        self._handlers = []
         self.output_ended.set()
 
     def aside(self, work: Callable[[], object], name: str | None, daemon: bool) -> None:
@@ -147,6 +192,11 @@ class SamePython(bridge._Process):
         """Never: a plugin that does not return holds up the host too, which cannot tell."""
         return False
 
+    @property
+    def settled(self) -> bool:
+        """Always: between two calls nothing of it goes on."""
+        return True
+
     def how_it_ended(self) -> str:
         return self._how or "still running"
 
@@ -158,7 +208,9 @@ class SamePython(bridge._Process):
         self._call(lambda: self._plugin.receive(json.loads(message)))
 
     def send_state(self, message: bytes) -> None:
+        """The last message of a step. The newest drawing is checked now, whatever is left of the limits, which are for output that comes by itself."""
         self._receive(message)
+        self._check_once(last=True)
 
     def ask_to_end(self) -> None:
         """Its goodbye: it saves now."""
