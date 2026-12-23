@@ -1,29 +1,54 @@
 "use client";
-// LeafPeek's interface, as the library draws it, with the player's name at the side bar's foot.
-import { App, readLook } from "@leafpeek/web";
+// LeafPeek's interface, as the library draws it, with the player's name at the side bar's foot. Every page is here from the start, and
+// going to one changes only the part of the address behind #, so it needs no server.
+import { App, hashFromRoute, readLook } from "@leafpeek/web";
 import look from "@leafpeek/web/look.json";
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { notShared } from "./not-shared.ts";
-import { pathOf, PROFILE, routeOf } from "./routes.ts";
+import { pageAt, PROFILE } from "./pages.ts";
+import { Profile, type Account } from "./Profile.tsx";
+import { stayConnected } from "./stay-connected.ts";
 
 const LOOK = readLook(look);
+const NEW_VERSION = [{ text: "A new version of LeafPeek is ready. Reload when it suits you.", tone: "info" }] as const;
 
-/** @param children the page of our own, which the library draws where the address is none of its pages */
-export function Shell({ name, children }: { name: string; children: ReactNode }) {
-  const path = usePathname();
-  const router = useRouter();
+function onHashChange(changed: () => void): () => void {
+  addEventListener("hashchange", changed);
+  return () => removeEventListener("hashchange", changed);
+}
+
+type ShellProps = Account & {
+  /** Whether the browser was sent here because a sign-out failed. */
+  signOutFailed: boolean;
+  /** The app's version that this page is of (shared/version.ts). */
+  version: string;
+  /** Where the WebSocket is, when that is not `/ws` at the page's own address: only in development. */
+  address: string | undefined;
+};
+
+export function Shell({ name, signedInWith, mark, signOutFailed, version, address }: ShellProps) {
+  const hash = useSyncExternalStore(onHashChange, () => location.hash, () => null); // null on the server, which never learns it
+  const page = hash === null ? null : pageAt(hash);
+  const [sites, setSites] = useState(version); // the site's version, as the last welcome named it
+  const [failed, setFailed] = useState(signOutFailed);
+
+  // The sign-in page leads on to `/` when somebody is signed in, so the page of another account is reached that way too.
+  useEffect(() => stayConnected({ address, account: mark, leave: () => location.replace("/sign-in"), versionIs: setSites }), [address, mark]);
+  // The sentence about a sign-out that failed is said once: not again after a reload, nor after another page was shown.
+  useEffect(() => { if (location.search) history.replaceState(null, "", location.pathname + location.hash); }, []);
+  const elsewhere = page !== null && page !== "profile";
+  useEffect(() => { if (elsewhere) setFailed(false); }, [elsewhere]);
+
   const foot = (
     <>
       <div>Signed in as</div>
-      <Link href={PROFILE} prefetch={false} className="site-player" aria-current={path === PROFILE ? "page" : undefined}>{name}</Link>
+      <a href={PROFILE} className="site-player" aria-current={page === "profile" ? "page" : undefined}>{name}</a>
     </>
   );
   return (
-    <App connection={notShared} look={LOOK} route={routeOf(path)} go={(route) => router.push(pathOf(route))} href={pathOf} foot={foot}
-      howToShare={<p className="lp-card-text">Sharing your game here is not possible yet.</p>}>
-      {children}
+    <App connection={notShared} look={LOOK} route={page === "profile" ? null : page} go={(route) => { location.hash = hashFromRoute(route); }} foot={foot}
+      notices={sites === version ? undefined : NEW_VERSION} howToShare={<p className="lp-card-text">Sharing your game here is not possible yet.</p>}>
+      {page === "profile" && <Profile name={name} signedInWith={signedInWith} mark={mark} failed={failed} />}
     </App>
   );
 }

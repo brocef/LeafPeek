@@ -16,9 +16,9 @@ it("migrates the database, and starts both programs, in which a player signs in 
   // Without its setting the route for names is not there: with the route there, the answer would be 500 or a session.
   expect((await fetch(`${home}/sign-in/name`, { method: "POST", headers: { origin: home }, body: new URLSearchParams({ name: "mallory" }), redirect: "manual" })).status).toBe(404);
   await using front = new Front({}, discord, home); // only for Discord's page
-  const browser = await startChromium(["discord.com"], await front.open());
+  const browser = await startChromium(["discord.com"], await front.open(), front.key);
   try {
-    const page = await browser.newPage({ ignoreHTTPSErrors: true });
+    const page = await browser.newPage();
     await page.goto(`${home}/`);
     await page.getByRole("button", { name: "Sign in with Discord" }).click();
     await connected(page, `ws://localhost:${ports[1]}/ws`, () => page.getByRole("link", { name: "Authorize" }).click());
@@ -29,7 +29,7 @@ it("migrates the database, and starts both programs, in which a player signs in 
     await browser.close();
   }
   await program.stop();
-  expect(await program.ended).toBe(0);
+  expect(await program.ended).toBe(process.platform === "win32" ? null : 0); // Windows has no SIGTERM: a stop there ends it by force
   // Next.js prints every request here, but not the one with Discord's code.
   expect(program.output).toContain("POST /sign-in/start");
   expect([...discord.secrets].filter((secret) => program.output.includes(secret))).toEqual([]);

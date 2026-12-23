@@ -1,19 +1,18 @@
 // The session program as in production, and pages that open a WebSocket to it.
 import { once } from "node:events";
 import { WebSocket, type ClientOptions } from "ws";
-import { runFile, type Program } from "./program.ts";
+import { runTied, type Program } from "./program.ts";
 import { GOOD } from "./settings.ts";
 import type { Visitor } from "./visitor.ts";
 
 export type Session = { program: Program; port: number };
 
 export const runSession = (database: string, changes: Record<string, string> = {}): Program =>
-  runFile("session/main.ts", { ...GOOD, LEAFPEEK_DATABASE: database, NODE_OPTIONS: `--import=${new URL("end-with-test.mjs", import.meta.url)}`, ...changes },
-    "0", "127.0.0.1");
+  runTied("session/main.ts", { ...GOOD, LEAFPEEK_DATABASE: database, ...changes }, "0", "127.0.0.1");
 
 /** @param database its address */
-export async function startSession(database: string): Promise<Session> {
-  const program = runSession(database);
+export async function startSession(database: string, changes: Record<string, string> = {}): Promise<Session> {
+  const program = runSession(database, changes);
   try {
     const [, port] = await program.line(/the session program has started port=(\d+)/);
     return { program, port: Number(port) };
@@ -26,11 +25,14 @@ export async function startSession(database: string): Promise<Session> {
 /** An open WebSocket of a page. The socket is private so that a failing test does not print it: that takes Vitest half a minute. */
 export class Page {
   readonly #socket: WebSocket;
+  /** The first message that it got. */
+  readonly first: Promise<string>;
   /** The code it was closed with, and when. */
   readonly closed: Promise<{ code: number; at: number }>;
 
   constructor(socket: WebSocket) {
     this.#socket = socket;
+    this.first = new Promise((resolve) => { socket.once("message", (data) => resolve(String(data))); });
     this.closed = new Promise((resolve) => { socket.once("close", (code) => resolve({ code, at: performance.now() })); });
   }
 

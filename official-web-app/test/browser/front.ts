@@ -1,6 +1,7 @@
 // What stands before both programs in the browser tests, as Caddy does for players: https at the server's own address, `/ws` to the
 // session program and the rest to Next.js. It also plays the made-up Discord's page, and the page of another host.
 import { execFileSync } from "node:child_process";
+import { createHash, X509Certificate } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { request, type IncomingMessage, type ServerResponse } from "node:http";
@@ -15,7 +16,7 @@ import type { MadeUpDiscord } from "../discord.ts";
 export const NEIGHBOUR = "neighbour.play.example";
 export const NAMES = ["play.example", "discord.com", NEIGHBOUR];
 
-/** A certificate for this run, signed by nobody. The browser is told to take it. */
+/** A certificate for this run, signed by nobody. The browser is told to trust its key. */
 function certificate(): { key: Buffer; cert: Buffer } {
   const folder = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
   try {
@@ -30,20 +31,30 @@ function certificate(): { key: Buffer; cert: Buffer } {
 
 type Ports = { next?: number; session?: number };
 
+/** A request at the server's own address: the method and the path, and all that it holds, with its headers and its body. */
+type Asked = { what: string; whole: string };
+
 export class Front {
   /** Where the two programs listen. A test changes it when it starts one again. */
   readonly ports: Ports;
   /** What the neighbour's page holds, and the cookies it sets. */
   neighbour: { html: string; cookies: string[] } = { html: "", cookies: [] };
+  /** Every request at the server's own address, in order, also those that nobody answered. A test may empty it. */
+  readonly asked: Asked[] = [];
+  /** Names the certificate's key, for the browser that is to trust it. */
+  readonly key: string;
   readonly #discord: MadeUpDiscord;
   readonly #home: string;
-  readonly #server = createServer(certificate(), (from, to) => this.#answer(from, to));
+  readonly #server;
 
   /** @param home the address that the made-up Discord sends a player back to */
   constructor(ports: Ports, discord: MadeUpDiscord, home = "https://play.example") {
     this.ports = ports;
     this.#home = home;
     this.#discord = discord;
+    const made = certificate();
+    this.key = createHash("sha256").update(new X509Certificate(made.cert).publicKey.export({ type: "spki", format: "der" })).digest("base64");
+    this.#server = createServer(made, (from, to) => this.#answer(from, to));
     this.#server.on("upgrade", (from, socket, head) => this.#upgrade(from, socket, head));
   }
 
@@ -51,6 +62,12 @@ export class Front {
     this.#server.listen(0, "127.0.0.1");
     await once(this.#server, "listening");
     return (this.#server.address() as AddressInfo).port;
+  }
+
+  #note(from: IncomingMessage): void {
+    const asked = { what: `${from.method} ${from.url}`, whole: JSON.stringify([from.url, from.rawHeaders]) };
+    this.asked.push(asked);
+    from.on("data", (piece) => { asked.whole += piece; });
   }
 
   #answer(from: IncomingMessage, to: ServerResponse): void {
@@ -64,6 +81,7 @@ export class Front {
       // In latin1, so that a cookie can hold a byte that is no text in UTF-8.
       to.writeHead(200, { "content-type": "text/html", "set-cookie": this.neighbour.cookies }).end(`<!doctype html><h1>Neighbour</h1>${this.neighbour.html}`);
     } else {
+      this.#note(from);
       from.pipe(request({ host: "127.0.0.1", port: this.ports.next, path: url, method, headers }, (answer) => {
         to.writeHead(answer.statusCode!, answer.headers);
         answer.pipe(to);
@@ -75,6 +93,7 @@ export class Front {
     const { url, headers } = from;
     browser.on("error", () => undefined);
     const refuse = (status: number) => void browser.end(`HTTP/1.1 ${status} Refused\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+    if (headers.host === "play.example") this.#note(from);
     if (url !== "/ws" || headers.host !== "play.example") return refuse(404);
     request({ host: "127.0.0.1", port: this.ports.session, path: url, headers })
       .on("upgrade", (answer, program, first) => {

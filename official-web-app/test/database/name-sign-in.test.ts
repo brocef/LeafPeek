@@ -58,10 +58,9 @@ describe("a name", () => {
     const who = await signedIn("first");
     expect([...who.cookies.keys()]).toEqual([SESSION]);
     expect(nameOn(await who.go("/"))).toBe("first");
-    expect((await who.go("/profile")).text).toContain("A name, for local use");
     expect(await who.go("/sign-in")).toMatchObject({ status: 307, to: "/" });
     expect(await type(who, "somebody-else")).toMatchObject({ status: 303, to: "/", cookies: [] });
-    expect(await who.go("/sign-out", { method: "POST" })).toMatchObject({ status: 303, to: "/sign-in" });
+    expect(await who.signOut()).toMatchObject({ status: 303, to: "/sign-in" });
     expect(who.cookies.size).toBe(0);
   });
 
@@ -262,10 +261,10 @@ it("both programs listen on this computer alone", async (test) => {
     const say = (is: boolean) => { socket.destroy(); resolve(is); };
     socket.on("connect", () => say(true)).on("error", () => say(false)).on("timeout", () => say(false));
   });
-  for (const port of dev.ports) {
+  await Promise.all(dev.ports.map(async (port) => {
     expect(await answers("localhost", port)).toBe(true);
     expect(await answers(outside, port)).toBe(false);
-  }
+  }));
 });
 
 it("no name is in the output of any program", async () => {

@@ -45,7 +45,9 @@ it("the run answers at 127.0.0.1 alone", async () => {
   expect(await answers("127.0.0.1")).toBe(true);
   // Only true and false go through expect: the computer's addresses are written nowhere.
   const others = Object.values(networkInterfaces()).flat().filter((one) => one && one.address !== "127.0.0.1" && !one.scopeid).map((one) => one!.address);
-  for (const other of new Set(["::1", ...others])) expect(await answers(other)).toBe(false);
+  // All at once: Windows takes two seconds to say that nobody listens at an address.
+  const said = await Promise.all([...new Set(["::1", ...others])].map(answers));
+  expect(said).not.toContain(true);
 });
 
 it("without the setting nobody is asked", async () => {

@@ -6,14 +6,16 @@ import { json } from "../discord.ts";
 import { startPostgres } from "../postgres.ts";
 import { Server } from "../server.ts";
 import { ask, cookieOf, open, startSession } from "../session.ts";
-import type { Visitor } from "../visitor.ts";
+import { markOn, type Visitor } from "../visitor.ts";
 
 const TABLES = ["accounts", "discord_identities", "sign_in_sessions", "sign_in_attempts"];
 
-/** Asks for every route that reads or writes, with a session or without, and ends a sign-in that began before. */
-async function everyRoute(server: Server, port: number, who: Visitor, back: { visitor: Visitor; address: string }): Promise<void> {
+/** Asks for every route that reads or writes, with a session or without, and ends a sign-in that began before.
+ * @param mark that of a page that `who` has open */
+async function everyRoute(server: Server, port: number, who: Visitor, mark: string | undefined, back: { visitor: Visitor; address: string }): Promise<void> {
   for (const path of ["/", "/sign-in", "/health"]) await who.go(path);
-  for (const path of ["/sign-in/start", "/session/renew", "/sign-out", "/sign-out/everywhere"]) await who.go(path, { method: "POST" });
+  for (const path of ["/sign-in/start", "/session/renew"]) await who.go(path, { method: "POST" });
+  for (const path of ["/sign-out", "/sign-out/everywhere"] as const) await who.signOut(path, mark);
   await server.visitor().go("/sign-in/start", { method: "POST" });
   await back.visitor.go(back.address);
   const opening = await ask(port, { cookie: cookieOf(who) });
@@ -50,10 +52,12 @@ it("no output holds a cookie, a token, a state, a code, a secret, a Discord id o
         return visitor;
       };
 
+      const markOf = async (who: Visitor) => markOn(await who.go("/"));
+
       // All is well, and a sign-out that reaches an open WebSocket.
       const player = await signedIn();
       const page = await open(session.port, player);
-      await everyRoute(server, session.port, player, await beginning());
+      await everyRoute(server, session.port, player, await markOf(player), await beginning());
       expect((await page.closed).code).toBe(4401);
 
       // Refused, by Discord and by the player.
@@ -69,8 +73,9 @@ it("no output holds a cookie, a token, a state, a code, a secret, a Discord id o
       for (const table of TABLES) {
         for (const breaking of [renamed, refusing]) {
           const [who, back] = [await signedIn(), await beginning()];
+          const mark = await markOf(who);
           await database.ask("update sign_in_sessions set expires_at = now() + interval '5 days'"); // due, so that a renewal writes
-          await breaking(database, table, () => everyRoute(server, session.port, who, back));
+          await breaking(database, table, () => everyRoute(server, session.port, who, mark, back));
         }
       }
 

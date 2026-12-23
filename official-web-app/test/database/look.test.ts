@@ -16,7 +16,7 @@ import type { Visitor } from "../visitor.ts";
 const COOKIE = "__Host-leafpeek.session_token";
 const health = async (port: number) => (await fetch(`http://127.0.0.1:${port}/health`)).status;
 
-/** A browser that never confirms a close, and what it is sent. */
+/** A browser that never confirms a close, and what it is sent after the welcome. */
 class Mute {
   heardMore = false;
   /** When it was sent the close, and when it was cut. */
@@ -24,22 +24,25 @@ class Mute {
   readonly cut: Promise<number>;
 
   private constructor(socket: Socket) {
-    this.closed = once(socket, "data").then(([frame]) => {
+    // Not with `once` of node:events, which fails at an error: Windows resets the connection of a program ended by force, and
+    // a test that awaits neither of these would leave that failure unhandled.
+    this.closed = new Promise<Buffer>((heard) => socket.once("data", heard)).then((frame) => {
       const at = performance.now();
       expect(frame[0]).toBe(0x88);
       socket.write(Buffer.from([0x89, 0x80, 0, 0, 0, 0])); // a ping, which an open WebSocket answers
       socket.on("data", () => { this.heardMore = true; });
       return at;
     });
-    this.cut = once(socket, "close").then(() => performance.now());
+    this.cut = new Promise((closed) => socket.once("close", closed)).then(() => performance.now());
   }
 
   static async open(port: number, visitor: Visitor): Promise<Mute> {
     const socket = connect(port, "127.0.0.1").on("error", () => undefined);
     socket.write(["GET /ws HTTP/1.1", "Host: x", "Upgrade: websocket", "Connection: Upgrade", "Sec-WebSocket-Version: 13",
       "Sec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==", `Origin: ${GOOD.LEAFPEEK_ADDRESS}`, `Cookie: ${cookieOf(visitor)}`, "", ""].join("\r\n"));
-    const [answer] = await once(socket, "data");
-    expect(String(answer)).toMatch(/^HTTP\/1\.1 101 /);
+    let heard = "";
+    while (!heard.includes('"}')) heard += String((await once(socket, "data"))[0]); // to the end of the welcome
+    expect(heard).toMatch(/^HTTP\/1\.1 101 /);
     return new Mute(socket);
   }
 
@@ -98,13 +101,13 @@ describe("with both programs", () => {
     const other = await signedIn();
     const [one, two, three] = [await open(session.port, visitor), await open(session.port, visitor), await open(session.port, other)];
     let ended = performance.now();
-    await visitor.go("/sign-out", { method: "POST" });
+    await visitor.signOut();
     await Promise.all([one, two].map((page) => expectClosed(page, 4401, ended)));
     await three.isOpen();
     const again = await signedIn();
     const four = await open(session.port, again);
     ended = performance.now();
-    await again.go("/sign-out/everywhere", { method: "POST" });
+    await again.signOut("/sign-out/everywhere");
     await Promise.all([three, four].map((page) => expectClosed(page, 4401, ended)));
   });
 
@@ -197,7 +200,7 @@ describe("with both programs", () => {
   it("a browser that does not confirm the close is cut, and is sent nothing more", async () => {
     const mute = await Mute.open(session.port, visitor);
     const ended = performance.now();
-    await visitor.go("/sign-out", { method: "POST" });
+    await visitor.signOut();
     await mute.expectCut(ended);
   });
 

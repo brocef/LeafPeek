@@ -1,6 +1,7 @@
 import { LookProvider, Notice, readLook } from "@leafpeek/web";
 import look from "@leafpeek/web/look.json";
 import { PROBLEMS, type Problem as Name } from "../shared/problems.ts";
+import { Again } from "./Again.tsx";
 
 /** A sentence about what went wrong, which a screen reader says at once. */
 export function Alert({ text }: { text: string }) {
@@ -13,5 +14,5 @@ export function Alert({ text }: { text: string }) {
 
 export const Problem = ({ problem }: { problem: Name }) => <Alert text={PROBLEMS[problem]} />;
 
-/** In the place of a page while the database is away. The link leads to the same page, without what follows the `?`. */
-export const Away = ({ problem = "database" }: { problem?: Name }) => <><Problem problem={problem} /><p className="site-again"><a href="?">Try again</a></p></>;
+/** In the place of a page while the database is away. */
+export const Away = ({ problem = "database" }: { problem?: Name }) => <><Problem problem={problem} /><p className="site-again"><Again /></p></>;

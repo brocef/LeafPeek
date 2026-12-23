@@ -1,8 +1,3 @@
-import { isOurOrigin } from "../../shared/origin.ts";
-import { signOut } from "../../shared/sign-in.ts";
-import { sendTo } from "../send.ts";
+import { answerSignOut } from "./answer.ts";
 
-export async function POST({ headers }: Request): Promise<Response> {
-  if (!isOurOrigin(headers.get("origin"))) return new Response(null, { status: 403 });
-  return sendTo(await signOut(headers.get("cookie"), false));
-}
+export const POST = (request: Request): Promise<Response> => answerSignOut(request, false);

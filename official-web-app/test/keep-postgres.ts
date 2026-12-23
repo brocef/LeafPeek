@@ -37,11 +37,20 @@ const port = await freePort();
 process.stdout.write(`port ${port}\n`);
 if (process.argv[2] === "initdb") {
   const folder = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
+  process.stdout.write(`folder ${folder}\n`);
   try {
     execFileSync("initdb", ["-D", folder, "-U", "leafpeek", "--auth=trust", "--encoding=UTF8", "--no-sync"], { stdio: ["ignore", "ignore", "inherit"] });
     const postgres = spawn("postgres", ["-D", folder, "-p", String(port), "-c", "listen_addresses=127.0.0.1", "-c", "unix_socket_directories=", ...SETTINGS],
       { stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, LC_ALL: "C" } });
-    await keep(postgres, () => postgres.kill("SIGQUIT"));
+    await keep(postgres, () => {
+      // Postgres's own way to stop, which works on Windows too. It ends when all of Postgres's programs have ended: Windows removes no file that one of them
+      // holds open, and a signal ends only the first of them there.
+      try {
+        execFileSync("pg_ctl", ["stop", "-D", folder, "-m", "immediate"], { stdio: "ignore" });
+      } catch {
+        postgres.kill("SIGQUIT"); // it was still starting, or has ended by itself
+      }
+    });
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
