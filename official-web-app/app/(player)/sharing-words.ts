@@ -56,9 +56,9 @@ export const CANNOT_SEE = "LeafPeek cannot see the game. Choose the game's own w
 export const NORMAL_SIZE = "The game draws its interface at normal size. From a browser, LeafPeek then reads only the status bar: no map, inventory, shops or descriptions. "
   + "For double size, choose UI Size \"Ideal\" and a game window of 2560 × 1440. On a Mac's Retina screen the size is double already.";
 
-/** What is wrong with the shared window now, for the check and the strip. That one picture failed is told by the strip alone. */
-export const windowWords = ({ stage, blind, seen, problem }: Pick<SharingState, "stage" | "blind" | "seen" | "problem">): string[] =>
-  [...(blind ? [CANNOT_SEE] : []), ...(seen.double === false ? [NORMAL_SIZE] : []), ...(problem === null || stage !== "reading" ? [] : [`The newest picture could not be read: ${withStop(problem)}`])];
+/** What is wrong with the shared window now, for the check and the strip. */
+export const windowWords = ({ blind, seen, problem }: Pick<SharingState, "blind" | "seen" | "problem">): string[] =>
+  [...(blind ? [CANNOT_SEE] : []), ...(seen.double === false ? [NORMAL_SIZE] : []), ...(problem === null ? [] : [`The newest picture could not be read: ${withStop(problem)}`])];
 
 /** The three lines of the check: what each is about, and what was seen of it. */
 export function seenWords({ bar, map, double }: Seen): [string, string][] {
