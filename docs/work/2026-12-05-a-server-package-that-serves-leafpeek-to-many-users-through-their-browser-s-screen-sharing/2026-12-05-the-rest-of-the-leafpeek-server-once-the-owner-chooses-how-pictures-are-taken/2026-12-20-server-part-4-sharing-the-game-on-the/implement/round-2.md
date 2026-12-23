@@ -1,7 +1,7 @@
 # Implement, round 2: the card, the strip and leaving
 
 Step 6 of the plan, and the end of step 5. Step 1 came with the branch `reader-check`, merged here (2d9afc26). Step 7, the browser tests with the real reader, and
-step 8, the documents and capability records, are on the branch `reader-browser-tests` and not merged here. It answers no rejection.
+step 8, the documents and capability records, came with the branch `reader-browser-tests` (bbdfa477) and were joined with this one on `official-site`. It answers no rejection.
 
 Branch `share-the-game`, worktree `.claude/worktrees/share-the-game`.
 
