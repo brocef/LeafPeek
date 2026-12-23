@@ -1,10 +1,33 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
+// 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
-// b6807c51d14ade3af5ab44dfe0b79cecafa97735e97c767911b62e134e6907b7 web/library/src/reader/reading.ts
-// be48f88cf419002472bc5005d972c21918e513335afdd7ade5d5949e27428c04 web/library/src/reader/worker.ts
+// f45c7462f42ec1f78d671627bddaad5a1a2bd1dc6c5e268f7fcef13905fb78e9 web/library/src/reader/reading.ts
+// d5b24b6aa353706e97f2947889365133eaf76cf7b649bbc8f67e568717a8f254 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// eb4b3ab852bbae17b61a91bca974e3827d37782c14799585bc3b808613eff548 the rest of this file
+// a11c20a71d89f55e19dc3f6c9d6b5c1b00bf1502e0c5e7611b8f315aa1340367 the rest of this file
+// ../library/src/reader/lines.ts
+var HOWS = [
+	"log",
+	"warn",
+	"error"
+];
+/** An error's stack begins with its message in Chrome and Edge, the browsers that can share a window. */
+var written = (said) => said instanceof Error ? said.stack ?? String(said) : String(said);
+/** Puts a function around each of the console's three, which calls the real one and then tells the page. */
+function tellLines(to, tell) {
+	for (const how of HOWS) {
+		const real = to[how].bind(to);
+		to[how] = (...said) => {
+			real(...said);
+			tell({
+				type: "line",
+				how,
+				text: said.map(written).join(" ")
+			});
+		};
+	}
+}
 // ../library/src/share/newest.ts
 /** Reads every picture of a share as it comes, keeps the newest and closes the others: pictures left open would make the browser stop giving new ones.
 * When to take one is the reader's affair, so its pace can change during a share. */
@@ -112,6 +135,7 @@ var Reading = class {
 	broken = 0;
 	failed = false;
 	hidden = false;
+	begins = false;
 	turn;
 	quiet;
 	constructor(tell) {
@@ -123,6 +147,7 @@ var Reading = class {
 		this.tell({ type: "ready" });
 		const share = this.share;
 		if (share) this.try(() => core.sharedFrom(share.browser));
+		if (this.begins) this.begin();
 		this.rest();
 		if (share) {
 			share.began = share.minute.since = performance.now();
@@ -179,6 +204,17 @@ var Reading = class {
 			});
 			if (reason === null) this.pass(this.core.handle());
 		});
+	}
+	/** Lets the plugins of a reader that checks start: now, or as soon as Python is there. */
+	begin() {
+		if (this.failed) return;
+		if (!this.core) {
+			this.begins = true;
+			return;
+		}
+		this.try(() => this.pass(this.core.begin()));
+		this.share?.pace.rest(LOADED, performance.now());
+		this.sleep(QUIET);
 	}
 	setHidden(hidden) {
 		this.hidden = hidden;
@@ -329,7 +365,8 @@ var loading = (part) => tell({
 	part
 });
 var reading = new Reading(tell);
-async function load() {
+tellLines(console, tell);
+async function load(checking) {
 	const here = new URL(".", location.href).href;
 	loading("python");
 	const { loadPyodide } = await import(
@@ -358,12 +395,12 @@ async function load() {
 	if (!answer.ok) throw new Error(`leafpeek.zip could not be loaded (${answer.status}).`);
 	python.unpackArchive(await answer.arrayBuffer(), "zip", { extractDir: "/leafpeek" });
 	python.runPython("import sys; sys.path.insert(0, '/leafpeek')");
-	return coreOf(python);
+	return coreOf(python, checking);
 }
-function coreOf(python) {
-	const make = python.runPython("from leafpeek.host.in_browser import BrowserReader; lambda say: BrowserReader('/leafpeek-data', say)");
+function coreOf(python, checking) {
+	const make = python.runPython("from leafpeek.host.in_browser import BrowserReader; lambda say, checking: BrowserReader('/leafpeek-data', say, checking)");
 	const read = python.runPython("lambda reader, pixels, width, height: reader.picture(pixels.to_bytes(), width, height)");
-	const reader = make((how, line) => console[how](line));
+	const reader = make((how, line) => console[how](line), checking);
 	const steps = (text) => JSON.parse(text);
 	let canvas = new OffscreenCanvas(1, 1), pen = null;
 	/** The picture's pixels, whole, with the window's title bar: the browser does not say how high that is, and the readers do not mind it. */
@@ -393,12 +430,14 @@ function coreOf(python) {
 			pen = null;
 			canvas = new OffscreenCanvas(1, 1);
 		},
+		begin: () => steps(reader.begin()),
 		send: (message) => JSON.parse(reader.send(JSON.stringify(message)))
 	};
 }
 page.onmessage = ({ data }) => {
-	if (data.type === "load") load().then((core) => reading.start(core)).catch((error) => reading.fail(error));
+	if (data.type === "load") load(data.checking).then((core) => reading.start(core)).catch((error) => reading.fail(error));
 	else if (data.type === "share") reading.follow(data.pictures, data.browser);
+	else if (data.type === "begin") reading.begin();
 	else if (data.type === "send") reading.send(data.ask, data.message);
 	else reading.setHidden(data.hidden);
 };

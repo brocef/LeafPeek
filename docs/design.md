@@ -2656,6 +2656,8 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
   waited while Python read all arrive. Without it the oldest of them was read next. An arriving picture wakes the reader; a timer alone would not do, since browsers slow the timers of a hidden page.
 - **A slow computer is told by the usual time for a new picture,** not by how many were read. Otherwise a window that stands still would look like one.
 - **The title bar is not cut.** The browser does not say how high it is and the picture's size cannot tell, while the readers find each panel wherever it lies.
+- **A page can check before the plugins start** (`{ checking: true }`, then `begin()`): it is the host's own checking ("check first", above). The view has the map's name for it, beside the status bar's values.
+- **The log reaches the page through the worker's console:** the worker puts a function around `console.log`, `warn` and `error`, so Python's lines and its own come through one place. The page keeps the last 2,000 (`lines()`), also when the reader has failed.
 - **Nothing but the player ends a reader that is silent:** it may only have been put to sleep, and what it holds would be lost.
 - **`worker.js` is built and committed** (`npm run build:reader`), so that the reader's files can be made with Python alone. It begins with a checksum of each source, of its build's configuration and of itself, which a Python test compares. `npm run build:app` builds it first.
 - **An error while a picture is read** is caught and logged by the engine, as on the desktop. The reader hands it on to the page and reads on, however many come in a row: one screen of the game may cause it. Only errors of the step itself, five in a row, end the reader.

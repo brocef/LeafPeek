@@ -1,5 +1,5 @@
 // LeafPeek's reader for a page (`@leafpeek/web/reader`), without React. worker.ts is the reader itself: it is built into one file, web/library/reader/worker.js,
 // which goes with the reader's files (docs/browser-reader.md), and no page imports it.
 export { BrowserReader, SLOW } from "./reader.js";
-export type { ReaderState, ReadShare } from "./reader.js";
+export type { ReaderOptions, ReaderState, ReadShare } from "./reader.js";
 export type { Loading, Look, Slow } from "./messages.js";

@@ -16,8 +16,16 @@ export interface ReaderState {
   look: Look | null;
 }
 
+export interface ReaderOptions {
+  /** Reads the pictures and starts no plugin until `begin()`, so that the player can first see whether the game is read well. */
+  checking?: boolean;
+}
+
 export const NOT_RUNNING = "LeafPeek is not running.";
 export const STILL_LOADING = "LeafPeek is still loading.";
+
+export const NOT_CHECKING = "LeafPeek is not checking.";
+const MOST_LINES = 2000, LONGEST_LINE = 2000; // of the log that is kept; the second in characters
 
 /** What to tell a player whose computer is slow. */
 export const SLOW: Readonly<Record<Slow, string>> = {
@@ -58,10 +66,12 @@ export class BrowserReader {
   private readonly asked = new Map<number, (answer: SendAnswer) => void>();
   private asks = 0;
   private heard = 0; // when the reader last said something
+  private log: string[] = [];
+  private checking: boolean; // until `begin`
   private over: ((error: string | null) => void) | null = null; // settles the `read` under way
 
   /** `address` is that of `worker.js` among the reader's files, on the page's own site. It begins to load at once. `make` is for tests. */
-  constructor(address: string, make = (from: string): Worker => new Worker(from, { type: "module", name: "LeafPeek" })) {
+  constructor(address: string, { checking = false }: ReaderOptions = {}, make = (from: string): Worker => new Worker(from, { type: "module", name: "LeafPeek" })) {
     this.connection = {
       current: () => this.snapshot, subscribe: this.views.subscribe, send: (message) => this.send(message),
       close: () => {
@@ -69,10 +79,11 @@ export class BrowserReader {
         this.views.clear();
       },
     };
+    this.checking = checking;
     this.worker = make(address);
     this.worker.onmessage = ({ data }: MessageEvent<FromReader>) => this.hear(data);
     this.worker.onerror = (event) => this.stop("failed", event.message || `${address} could not be loaded.`);
-    this.post({ type: "load" });
+    this.post({ type: "load", checking });
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", this.tellHidden);
       this.tellHidden();
@@ -108,6 +119,19 @@ export class BrowserReader {
     share.stop();
     await share.ended;
     return error;
+  }
+
+  /** Ends the checking: the plugins start, or do so as soon as the reader is loaded. Throws for a reader that was not made with `checking`, has begun, or runs no more. */
+  begin(): void {
+    if (!this.runs()) throw new Error(NOT_RUNNING);
+    if (!this.checking) throw new Error(NOT_CHECKING);
+    this.checking = false;
+    this.post({ type: "begin" });
+  }
+
+  /** The log: the last 2,000 lines that the reader wrote into the browser's console, each cut at 2,000 characters. Also after its end. They can hold values read from the game. */
+  lines(): string[] {
+    return [...this.log];
   }
 
   /** For how many milliseconds the reader has said nothing although it should: it speaks after each look, at least about once a second. 0 while it is
@@ -158,6 +182,9 @@ export class BrowserReader {
         this.set({ look });
         break;
       }
+      case "line":
+        this.log = [...this.log, ...message.text.split("\n").map((line) => line.slice(0, LONGEST_LINE))].slice(-MOST_LINES);
+        break;
       case "ended":
         this.finish(message.error);
         break;
