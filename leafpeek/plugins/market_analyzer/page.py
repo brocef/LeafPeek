@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import traceback
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, replace
 from statistics import median
 from typing import Any
 
@@ -31,8 +32,8 @@ from leafpeek.tables import straight
 KEPT = 60.0  # seconds what was worked out is kept, even with no write to the store
 RETRY = 5.0  # seconds after which a section that could not be drawn is tried again
 ITEMS, NEWEST = 15, 10  # rows of a page of items, and of a page of the newest listings
-# The most lines of a table in an item in full: of the item opened last, and of the others. The first pair with which the page keeps within MOST_LETTERS
-# and MOST_ENTRIES is taken. The host refuses a drawing of more than 20,000 and 1,500, and the overlay and the panel need some of them
+# The most lines of a table in an item in full: of the item opened last, and of the others. The page is built with the first pair, and cut to the first with
+# which it keeps within MOST_LETTERS and MOST_ENTRIES. The host refuses a drawing of more than 20,000 and 1,500, and the overlay and the panel need some of them
 LINES = ((10, 5), (5, 5), (3, 3))
 MOST_LETTERS, MOST_ENTRIES = 18_000, 1_450
 OPENED = 2  # rows that hold their item in full: the ones clicked last
@@ -137,6 +138,25 @@ def _plain(name: str) -> str:
     return straight(name).lower()
 
 
+@dataclass(frozen=True)
+class Lines(Table):
+    """A table of an item in full, of which the page may have room for some lines only."""
+    last: bool = True  # whether its item is the one opened last
+    cut: str = ""  # its title once lines are left out, with a place for how many it has
+
+
+def _cut(part: Part, most: tuple[int, int]) -> Part:
+    """A part with at most so many lines (a pair of `LINES`) in each table of an item in full."""
+    if isinstance(part, Lines):
+        lines = most[0 if part.last else 1]
+        return part if len(part.rows) <= lines else replace(part, rows=part.rows[:lines], title=part.cut.format(lines))
+    if isinstance(part, Section):
+        return replace(part, parts=[_cut(one, most) for one in part.parts])
+    if isinstance(part, Table) and any(isinstance(one, Lines) for row in part.rows for one in row.detail):
+        return replace(part, rows=[replace(row, detail=[_cut(one, most) for one in row.detail]) for row in part.rows])
+    return part
+
+
 class Page:
     """What the player chose on the page, and its parts."""
 
@@ -148,9 +168,8 @@ class Page:
         self.opened: list[str] = []  # the ids of the rows that hold their item in full, the one clicked last first
         self.last = ""  # of these the one opened last, or "" for the item that was searched
         self._done = 0  # counts what the player did
-        self._lines = LINES[0]  # the pair the page is built with
-        # each section as last built, for each pair of LINES: (what it was built from, when, whether it could be drawn, the part, how much it holds)
-        self._built: dict[tuple[str, tuple[int, int]], tuple[Any, float, bool, Part, Count]] = {}
+        # each section as last built: (what it was built from, when, whether it could be drawn, and for each pair of LINES asked for the part and how much it holds)
+        self._built: dict[str, tuple[Any, float, bool, dict[tuple[int, int], tuple[Part, Count]]]] = {}
         self._told: dict[tuple[str, str], str] = {}  # the last error of each section and item written to the log, until it can be drawn again
 
     # What the player does
@@ -189,24 +208,29 @@ class Page:
         to the store, something the player did, a change of what it is given, or `KEPT` seconds, with as many lines as the page has room for (`LINES`)."""
         problems, now = tuple(problems), (self.store.changes, self._done, good, bad)
         search = Input("search", "Search", self.search, placeholder="Search an item, for example Meat", value=self.asked)
-        for self._lines in LINES:
-            built = [self._section("Recorded so far", (self.store.changes, problems), lambda: self.status(problems)),
-                     self._section("Shop open now", (now, shop, verdict), lambda: self.shop_section(shop, verdict, good, bad)),
-                     self._section("Items recorded", now, lambda: self.items_section(good, bad)),
-                     self._section("Newest listings", now, lambda: self.newest_section(good, bad))]
+        sections = [self._section("Recorded so far", (self.store.changes, problems), lambda: self.status(problems)),
+                    self._section("Shop open now", (now, shop, verdict), lambda: self.shop_section(shop, verdict, good, bad)),
+                    self._section("Items recorded", now, lambda: self.items_section(good, bad)),
+                    self._section("Newest listings", now, lambda: self.newest_section(good, bad))]
+        for most in LINES:
+            for section in sections:
+                if most not in section:
+                    part = _cut(section[LINES[0]][0], most)
+                    section[most] = part, _count(part)
+            built = [section[most] for section in sections]
             counts = [_count(search), *(count for _, count in built)]
             if sum(c.letters for c in counts) <= MOST_LETTERS and sum(c.entries for c in counts) <= MOST_ENTRIES:
                 break
         return [search, *(part for part, _ in built)]
 
-    def _section(self, title: str, given: Any, build: Callable[[], Part]) -> tuple[Part, Count]:
-        now, key = self.clock(), (title, self._lines)
-        kept = self._built.get(key)
+    def _section(self, title: str, given: Any, build: Callable[[], Part]) -> dict[tuple[int, int], tuple[Part, Count]]:
+        now = self.clock()
+        kept = self._built.get(title)
         if kept is None or kept[0] != given or abs(now - kept[1]) >= (KEPT if kept[2] else RETRY):
             drawn, part = self._apart(title, build)
             part = part if drawn else Section(title, [part])
-            kept = self._built[key] = (given, now, drawn, part, _count(part))
-        return kept[3:]
+            kept = self._built[title] = (given, now, drawn, {LINES[0]: (part, _count(part))})
+        return kept[3]
 
     def _apart(self, what: str, build: Callable[[], Any], item: str = "") -> tuple[bool, Any]:
         """What `build` gives, or a line in its place when it raises. The log then has where it happened and the kind of error, once until it can be
@@ -323,16 +347,20 @@ class Page:
         if equipment:
             parts.append(Row("These prices mix clean and scrolled pieces, also pieces that were not checked, and no deal is marked.", tone="neutral", wrap=True))
         parts.append(self._chart(found, now))
-        most, stats = self._lines[0 if key == self.last else 1], found["needs_hover"]
+        last, stats = key == self.last, found["needs_hover"]
+        most = LINES[0][0 if last else 1]
         rows = [[_seller(r), money(r["each"], note=self._was(r)), *([_stats(r)] if stats else []), deal(r["vs_usual"], good, bad, plain=plain or equipment or bool(r["own"])),
                  _stock(r), _where(r), age(r["time"])] for r in found["listings"][:most]]
-        parts.append(Table(["Seller", "Price, each", *(["Stats"] if stats else []), "Against usual", "In stock", "Where", "Seen"], rows, sort=1,
-                           empty="Not listed in the last 7 days.",
-                           title=f"Listed now, the {most} cheapest" if len(found["listings"]) > most else "Listed now, cheapest first"))
+        cut = "Listed now, the {} cheapest"
+        parts.append(Lines(["Seller", "Price, each", *(["Stats"] if stats else []), "Against usual", "In stock", "Where", "Seen"], rows, sort=1,
+                           empty="Not listed in the last 7 days.", last=last, cut=cut,
+                           title=cut.format(most) if len(found["listings"]) > most else "Listed now, cheapest first"))
         if stats:
             rows = [[money(r["each"]), _stats(r), _seller(r), _where(r), age(r["time"])] for r in found["sold"][:most]]
-            parts.append(Table(["Price, each", "Stats", "Seller", "Where", "Sold"], rows, empty="None seen sold.",
-                               title="Sold in the last 7 days" + (f", the {most} newest" if len(found["sold"]) > most else "")))
+            title = "Sold in the last 7 days"
+            cut = title + ", the {} newest"
+            parts.append(Lines(["Price, each", "Stats", "Seller", "Where", "Sold"], rows, empty="None seen sold.", last=last, cut=cut,
+                               title=cut.format(most) if len(found["sold"]) > most else title))
         return parts
 
     @staticmethod
