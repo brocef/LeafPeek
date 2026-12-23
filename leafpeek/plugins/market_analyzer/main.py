@@ -36,7 +36,7 @@ Equipment rows get no percent, market value or own price, since a piece of equip
 name the tables show to be of different items (`equipment.shared`: Leaf is an Etc item and a hat), since the market price can be the other
 item's. Both show their recorded value. While the mouse is on a scrolled piece
 of equipment in another player's shop and its description is read (`descriptions`), the description is paired with the row
-under the mouse (`verdict.pair`, checking both points the mouse can be on) and a verdict is drawn below the description: what
+under the mouse (`verdict.pair`, checking both points the mouse can be on) and a verdict is drawn to the right of the description, or below it where there is no room: what
 it would cost on average to buy a clean one and scroll it to the same stats (`scrolling`, `verdict`), the clean price used,
 the asking price and how far it is from that cost; the panel says the same in words. Work item:
 2026-12-14-market-analyzer-prices-a-scrolled-item-against-the-cost-of-scrolling-a-clean-one-in-the-overlay-and-as-a. The
@@ -88,7 +88,7 @@ DIALOG_COVERS = 3  # rows covered at once, with no description read, that mean t
 # margin above the name, and above that the line naming a piece of equipment's maker, which is not read; the box's end below the last
 # line read, where the stats were; and, where only the name was, the whole box, for equipment and for another item (165 was the tallest)
 ABOVE, MAKER, FOOT, EQUIPMENT_BOX, ITEM_BOX = 13, 24, 6, 265, 170
-BOX_WIDTH, BELOW = 224, 2  # an equipment description's width, and the gap between it and the verdict's first line (interface pixels)
+BOX_WIDTH, BELOW = 224, 2  # an equipment description's width, and the gap between it and the verdict's lines (interface pixels)
 
 
 def _known(state: State, name: str) -> Any:
@@ -482,7 +482,7 @@ class Analyzer:
 
     def _verdict(self, state: State, area: Area, seller: str, rows: list[ShopRow | None], hover: tuple | None, days: int, good: int,
                  bad: int) -> Iterator[Row | Text]:
-        """The verdict on the scrolled item under the mouse, below its description, and its row on the panel; nothing when no
+        """The verdict on the scrolled item under the mouse, beside its description, and its row on the panel; nothing when no
         description is read, it is not equipment, the box is at the picture's edge, or it cannot be paired with one row. It
         is drawn only once two pictures in a row paired the same description with the same row (`hover`); one picture is usually
         drawn more than once, so a picture is known by when its description and its shop were read, and both must be new."""
@@ -533,10 +533,13 @@ class Analyzer:
             yield Row(self._verdict_words)
         size = 10 * box_area.scale * state.text_size
         lines = verdict.lines(judged, max(1, math.floor(BOX_WIDTH / (LETTER * 10 * state.text_size))))
-        left = box_area.x + place[0] * box_area.scale
-        top = box_area.y + (place[1] + place[3] + BELOW) * box_area.scale
+        left = box_area.x + (place[0] + place[2] + BELOW) * box_area.scale
+        top = box_area.y + place[1] * box_area.scale
+        if len(found.value) > 1 or left + max(map(len, lines), default=0) * LETTER * size > box_area.x + box_area.width:
+            left = box_area.x + place[0] * box_area.scale  # the worn item's box stands there, or the picture may end: below the box
+            top += (place[3] + BELOW) * box_area.scale
         if not lines or top + len(lines) * LINE * size > box_area.y + box_area.height:
-            return  # below the area's bottom, where the picture may end: the panel alone says it
+            return  # past the area's bottom, where the picture may end: the panel alone says it
         colour = LINE_GREY if not isinstance(judged, verdict.Priced) else None
         for i, line in enumerate(lines):
             shade = colour or (deal_colour(judged.percent, good, bad) if i > 0 and judged.judgement == "more" else BLACK)

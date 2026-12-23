@@ -2188,7 +2188,7 @@ machine. The pause it replaces (four times as long as each line took, at least 2
 flooding at all, so replies piled up in the pipe behind stale ones.
 
 **The Market Analyzer's verdict on scrolled equipment** (decided 2026-12-14). While the mouse is on a scrolled piece of
-equipment in another player's shop and its description is read whole, the plugin draws below the description what it would
+equipment in another player's shop and its description is read whole, the plugin draws to the right of the description (the owner, 2026-12-22; below it where the worn item's box stands there or the picture ends) what it would
 cost on average to buy a clean one of standard stats and scroll it to at least the same stats, starting again with a clean
 one whenever that can no longer happen (an exact solver, `scrolling.py`), the clean price used, the asking price and how far
 it is from that cost; the panel says the same in words, with a range for how a clean item's stats vary (an assumption,

@@ -257,7 +257,7 @@ def _broken(text: str, width: int) -> list[str]:
 
 
 def lines(v: Verdict, width: int) -> list[str]:
-    """The overlay's lines below the description, broken to `width` letters; none when nothing is shown."""
+    """The overlay's lines beside the description, broken to `width` letters; none when nothing is shown."""
     if isinstance(v, Priced):
         texts = [f"Cost to make: {money(v.figure.expected)} (clean {money(v.clean.price)})"]
         if v.asking is not None:

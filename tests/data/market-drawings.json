@@ -1606,8 +1606,8 @@
   "shapes": [
    {
     "shape": "text",
-    "x": 250,
-    "y": 564.0,
+    "x": 476,
+    "y": 312.0,
     "text": "Cost to make: 2.16M (clean 12k)",
     "colour": "#000000",
     "size": 10.0,
@@ -1616,8 +1616,8 @@
    },
    {
     "shape": "text",
-    "x": 250,
-    "y": 576.0,
+    "x": 476,
+    "y": 324.0,
     "text": "Asking 4.00M: 85% more than making",
     "colour": "#d00000",
     "size": 10.0,
@@ -1626,8 +1626,8 @@
    },
    {
     "shape": "text",
-    "x": 250,
-    "y": 588.0,
+    "x": 476,
+    "y": 336.0,
     "text": "one: a bad deal",
     "colour": "#d00000",
     "size": 10.0,

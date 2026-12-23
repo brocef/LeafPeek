@@ -638,7 +638,7 @@ def test_no_verdict_makes_room_for_itself_in_the_own_shop():
     def drawn(player):
         hover = Hover()
         for _ in range(2):  # the verdict comes with the second picture
-            state = hover_state(hover, shop(rows, "Seller X"), replace(SHOP_AREA, width=512), place, scrolled(height=30))
+            state = hover_state(hover, shop(rows, "Seller X"), replace(SHOP_AREA, width=512), replace(place, width=300), scrolled(height=30))  # no room at the right: the lines are below
             state = replace(state, values={**state.values, "character_name_folded": Value(player, hover.now, True)})
             out = list(hover.analyzer.rows(state, {}))
             hover.now += 0.2

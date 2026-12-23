@@ -5,7 +5,7 @@ cases a and b)."""
 from __future__ import annotations
 
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 
 import pytest
 
@@ -91,16 +91,14 @@ def panel(drawn):
     return [" ".join(p for p in d.parts if isinstance(p, str)) for d in drawn if isinstance(d, Row)]
 
 
-def test_the_verdict_shows_below_the_description_on_the_second_picture():
+def test_the_verdict_shows_to_the_right_of_the_description_on_the_second_picture():
     place = box_area(1, 30)
     first, second = Hover().twice(avenger_rows(), described(), place)
     assert verdict_lines(first, place) == [] and not any("costs" in line for line in panel(first))
     lines = verdict_lines(second, place)
     assert [t.text for t in lines] == ["Cost to make: 2.16M (clean 12k)", "Asking 4.00M: 85% more than making", "one: a bad deal"]
     assert [t.colour for t in lines] == [BLACK, BAD_FULL, BAD_FULL]
-    bottom = place.y + 250
-    assert all(t.y >= bottom + 2 for t in lines) and lines[0].y == bottom + 2
-    assert all(t.x == place.x and len(t.text) * LETTER * t.size <= 224 for t in lines)
+    assert lines[0].y == place.y and all(t.x == place.x + 226 and len(t.text) * LETTER * t.size <= 224 for t in lines)
     hovered = (105, TOP + PITCH, 199, 36)
     assert not any(t.y < hovered[1] + hovered[3] and t.y + LINE * t.size > hovered[1] for t in lines)  # nothing over the hovered row
     assert any(line.startswith("Blue Avenger (+6), DEX +3, LUK +10: costs 2.16M to make from a clean one of standard stats (clean 12k); "
@@ -190,8 +188,26 @@ def test_a_duplicate_name_in_the_next_row_refuses_only_near_the_boundary():
     assert lines[1].text.startswith("Asking 4.00M")  # the hovered row's price, not the other's
 
 
-def test_the_lines_are_dropped_when_the_area_ends_just_below_the_box():
-    place = box_area(1, 30, height=255)
+def test_the_verdict_shows_below_the_description_where_the_right_has_no_room():
+    """The picture ends there, or the worn item's box stands there."""
+    longest = len("Asking 4.00M: 85% more than making")
+    for room, left in ((longest * LETTER * 10 - 1, 0), (longest * LETTER * 10 + 1, 226)):
+        place = replace(box_area(1, 30), width=226 + room)
+        lines = verdict_lines(Hover().twice(avenger_rows(), described(), place)[1], place)
+        assert [t.text for t in lines][0] == "Cost to make: 2.16M (clean 12k)" and all(t.x == place.x + left for t in lines)
+        assert lines[0].y == place.y + (0 if left else 252)
+    place, hover = box_area(1, 30), Hover()
+    worn = {**described(name="Blue Sauna Robe"), "place": [228, 0, 224, 250]}
+    for _ in range(2):
+        values = {"player_shop": Value(shop(avenger_rows(), SELLER), hover.now, True), "descriptions": Value([described(), worn], hover.now, True)}
+        drawn = list(hover.analyzer.rows(State(hover.now, values, {"player_shop": SHOP_AREA, "descriptions": place}), {}))
+        hover.now += 0.2
+    lines = [t for t in texts(drawn) if t.y >= place.y]
+    assert lines and all(t.x == place.x and t.y >= place.y + 252 for t in lines)
+
+
+def test_the_lines_are_dropped_when_there_is_no_room_at_the_right_nor_below():
+    place = replace(box_area(1, 30, height=255), width=300)
     _, drawn = Hover().twice(avenger_rows(), described(), place)
     assert verdict_lines(drawn, place) == [] and any("costs 2.16M" in line for line in panel(drawn))
 
