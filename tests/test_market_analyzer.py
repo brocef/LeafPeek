@@ -148,20 +148,10 @@ def listed(store, seller, name, each, when, count=1):
 
 def traded(store, seller, name, each, when):
     """A shop that has an item for sale and was noticed to sell one, at the same price: three such shops make both of its market values, so that a
-    test says the same whichever of the two is shown or compared with."""
+    test that is not about the difference has a percent, and in the own shop both values."""
     from leafpeek.plugins.market_analyzer.visits import Sale, Visit
     visit = Visit(seller, "t", None, None, None, when, when, Counter({Row(name, None, "Etc", each, 1, 1, False): 1}))
     store.write(visit, True, [Sale(name, None, "Etc", each, 1)], {})
-
-
-CHOICES = [(shown, against) for shown in ("sold or listed", "sold") for against in ("sold or listed", "listed")]
-
-
-def choose(monkeypatch, shown, against):
-    """Makes the two choices between the market values that the owner can still answer otherwise (`prices.shown`, `prices.against`)."""
-    ways = {"sold or listed": lambda sold, listed: sold or listed, "sold": lambda sold, listed: sold, "listed": lambda sold, listed: listed}
-    monkeypatch.setattr(prices, "shown", ways[shown])
-    monkeypatch.setattr(prices, "against", ways[against])
 
 
 def sold(store, seller, name, each, when):
@@ -222,16 +212,17 @@ def test_ten_sales_of_one_shop_make_no_sold_value_and_never_change_the_listed_on
     assert prices.values(store, "Opal", NOW) == (prices.MarketValue(652.25, "sold in 3 shops", "sold", NOW - 50), asked)  # between 704.5 and 600
 
 
-def test_rows_with_a_market_price_get_a_label_and_others_do_not():
+def test_rows_with_a_sold_value_get_a_percent_and_others_do_not():
     game = Game(now=NOW)
     for seller, each in (("Seller A", 1000), ("Seller B", 1000), ("Seller C", 1000)):
-        listed(game.store, seller, "Opal", each, NOW - 100)
-        listed(game.store, seller, "Zard", each, NOW - 100)
+        traded(game.store, seller, "Opal", each, NOW - 100)
+        traded(game.store, seller, "Zard", each, NOW - 100)
+        listed(game.store, seller, "Garnet", each, NOW - 100)
     rows = [row("Opal", 770, place=(10, 20, 200, 36)), row("Opal", 1200, place=(10, 60, 200, 36)), row("Garnet", 1, place=(10, 100, 200, 36)),
             row("Zard", 10, category="Equip", place=(10, 140, 200, 36))]
     drawn = game.show(shop(rows, "Seller D"))
     assert [d for d in drawn if isinstance(d, Box)] == []
-    assert [d.text for d in drawn if isinstance(d, Text)] == ["-23%", "+20%"]
+    assert [d.text for d in drawn if isinstance(d, Text)] == ["-23%", "+20%", "-"]  # Garnet's sign for too few sales; the equipment's mark has no room here
 
 
 def test_the_file_store_keeps_everything_and_the_memory_store_does_not(tmp_path):
@@ -258,7 +249,7 @@ def test_a_search_gives_the_item_matches_or_nothing():
     title, found, tables = game.searched("opal")
     assert title == "Opal" and found["Listed"]["price"] == 800 and found["Seen listed"] == {"number": 3}
     assert [r["cells"][0]["text"] for r in tables[SELLERS]["rows"]] == ["Seller A", "Seller B", "Seller C"]
-    assert tables[SELLERS]["rows"][0]["cells"][2]["text"] == "0%"
+    assert tables[SELLERS]["rows"][0]["cells"][2] == "–"  # none was seen sold
     (chart,) = [part for part in game.page()[3]["parts"] if part["type"] == "chart"]
     assert len(chart["series"][0]["points"]) == 3
     title, found, tables = game.searched("o")

@@ -23,7 +23,9 @@ from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.tables import equipment
 from test_market_analyzer import row
 from test_market_checks import END, ME, TOP, Play, Shop
-from test_market_groups import AVENGER, COSMETIC, GLOVES, HAT, NOW, UNCHECKED, asks, check, group, kit, market, over, visit, went
+from test_market_groups import AVENGER, COSMETIC, GLOVES, HAT, NOW, UNCHECKED, asks, check, group, kit, over, visit, went
+from test_market_groups import for_sale as market
+from test_market_groups import market as seen_sold
 from test_market_page import Clock, _tables, drawn, items_of, of, on_sale, open_shop
 
 DAY = prices.DAY
@@ -211,7 +213,7 @@ def test_an_item_opens_on_its_clean_average_piece():
     assert "30 days" in found.parts[0]["title"] and found.sold["title"].startswith("Sold in the last 30 days")
     said = json.dumps(found.parts)
     assert not any(gone in said for gone in ("Seen sold", "Seen listed", "Average sold", "Average listed", "mix clean and scrolled", "depends on its stats"))
-    assert [r["Seller"]["text"] for r in found.rows("listed")] == ["Clean 0", "Clean 1", "Clean 2"] and [r["Against listed"]["text"] for r in found.rows("listed")] == ["-7%", "0%", "+7%"]
+    assert [r["Seller"]["text"] for r in found.rows("listed")] == ["Clean 0", "Clean 1", "Clean 2"] and [r["Against sold"] for r in found.rows("listed")] == ["–"] * 3
     assert not any("button" in piece for piece in found.line["pieces"])  # nothing to go back to
 
 
@@ -683,13 +685,13 @@ def test_when_a_place_gets_its_number_what_was_set_goes_along(before):
 
 def test_the_open_shop_shows_each_row_s_own_group():
     """Section 7: a value, two prices, one, none, and a row that was not checked."""
-    few = prices.FewPrices(None, prices.Few((320_000.0, 410_000.0), "listed", (NOW - 2.1) * DAY))
-    value = prices.MarketValue(1_000_000, "listed by 3 shops", "listed", (NOW - 12.1) * DAY)
-    rows = [{**hat_row(1), "listed": value, "market": value, "against": value}, {**hat_row(2), "few": few}, hat_row(3), {**hat_row(4), "check": None, "why": "check"}]
+    few = prices.FewPrices(prices.Few((320_000.0, 410_000.0), "sold", (NOW - 2.1) * DAY), None)
+    value = prices.MarketValue(1_000_000, "sold in 3 shops", "sold", (NOW - 12.1) * DAY)
+    rows = [{**hat_row(1), "sold": value}, {**hat_row(2), "few": few}, hat_row(3), {**hat_row(4), "check": None, "why": "check"}]
     parts = drawn(page_of(market()), *given(*rows))
     cells = [r["cells"] for r in parts[2]["parts"][0]["rows"]]
-    assert [c[3] for c in cells] == [{"price": 1_000_000, "note": "listed by 3 shops, last seen 12 days ago"}, {"text": "–", "note": "2 shops list 320K to 410K, newest 2 days ago"},
-                                     {"text": "–", "note": "no other one checked"}, {"text": "–", "note": "hover to check"}]
+    assert [c[3] for c in cells] == [{"price": 1_000_000, "note": "sold in 3 shops, last seen 12 days ago"}, {"text": "–", "note": "2 shops sold 320K to 410K, newest 2 days ago"},
+                                     {"text": "–", "note": "no sold one checked"}, {"text": "–", "note": "hover to check"}]
     assert [c[1] if isinstance(c[1], str) else c[1]["text"] for c in cells] == ["-12%", "–", "–", "–"]
     assert cells[0][0]["note"].startswith("DEX 6 (+1), ") and cells[0][0]["note"].endswith(", 7 enhancements left")  # all its stats
     below = parts[2]["parts"][1]["pieces"][0]["text"]
@@ -718,17 +720,21 @@ def test_the_own_shop_says_which_kind_nobody_checked_where_the_other_one_has_a_v
     assert second["sold"] == second["listed"] == {"text": "–", "note": "no other one checked"}
 
 
-def test_a_value_goes_before_few_prices_of_the_other_kind():
-    """Three shops list such a piece and one sold it: the row has the listed value, as on the game, and not the one sale."""
+def test_the_one_sale_and_never_the_listed_value_stands_in_another_player_s_shop():
+    """Three shops list such a piece and one sold it: the row has the sale, as on the game. The item opened under it has both, since its details are no shop."""
     store = Store(":memory:")
     for n in range(3):
         visit(store, f"Shop {n}", NOW - 2, asks(14_000 + n, HAT))
     visit(store, "Shop 3", NOW - 3, went(9_000, HAT))
     game, rows = Play(store, now=NOW * DAY), [kit(15_000)]
     game.hover(rows, over(0))
+    game.analyzer.page.unfold(f"shop 1 {HAT}")
     section, beside = looked(game, rows)
-    assert section["parts"][0]["rows"][0]["cells"][3] == {"price": 14_001, "note": "listed by 3 shops, last seen 1 day ago"}
-    assert any("market listed 14,001" in text for text in beside) and not any("9,000" in text for text in beside)
+    row_ = section["parts"][0]["rows"][0]
+    assert row_["cells"][1] == "–" and row_["cells"][3] == {"text": "–", "note": "1 shop sold 9.00K, newest 3 days ago"}
+    assert beside == ["clean, average", "15,000, 1 shop sold 9,000"]
+    figures = Details(row_["detail"]).figures
+    assert figures["Listed"]["price"] == 14_001 and figures["Sold"]["note"].startswith("1 shop sold 9.00K")
 
 
 def test_the_sentence_below_the_open_shop_says_the_longer_look_back():
@@ -748,7 +754,7 @@ def looked(game, rows, bar=None, **more):
 
 @pytest.mark.parametrize("seller", ["Seller D", ME])
 def test_the_page_s_row_has_the_percent_and_the_value_of_the_game(seller):
-    game = Play(market(), now=NOW * DAY)
+    game = Play(seen_sold(), now=NOW * DAY)
     rows = [kit(880_000), kit(350_000), kit(12_000), kit(1_200_000), kit(880, COSMETIC), row("Opal", 5)]
     for k, more in enumerate(({"DEX": 2}, {"DEX": 1}, {})):
         game.hover(rows, over(k, **more), seller=seller)
@@ -756,16 +762,38 @@ def test_the_page_s_row_has_the_percent_and_the_value_of_the_game(seller):
     cells = [r["cells"] for r in section["parts"][0]["rows"]]
     said = [c[1] if isinstance(c[1], str) else c[1]["text"] for c in cells]
     assert said == ["-12%", "–", "-20%", "–", "–", "–"] and [t for t in beside if t.endswith("%")] == ["-12%", "-20%"]
-    assert [c[-1].get("price") for c in cells] == [1_000_000, None, 15_000, None, None, None]
-    assert [c[-1]["note"] for c in cells] == ["listed by 3 shops, last seen 12 days ago", "2 shops list 320K to 410K, newest 2 days ago", "listed by 3 shops, last seen 3 days ago",
-                                              "hover to check", "too few prices yet", "too few prices yet"]
+    assert [c[3].get("price") for c in cells] == [1_000_000, None, 15_000, None, None, None]
+    assert [c[3]["note"] for c in cells] == ["sold in 3 shops, last seen 12 days ago", "2 shops sold 320K to 410K, newest 2 days ago", "sold in 3 shops, last seen 3 days ago",
+                                             "hover to check", "too few seen sold", "too few seen sold"]
+
+
+@pytest.mark.parametrize("seller", ["Seller D", ME])
+def test_the_page_s_row_has_no_percent_where_pieces_were_only_seen_for_sale(seller):
+    """As on the game, and another player's shop does not tell what shops ask."""
+    game = Play(market(), now=NOW * DAY)
+    rows = [kit(880_000), kit(350_000), kit(12_000)]
+    for k, more in enumerate(({"DEX": 2}, {"DEX": 1}, {})):
+        game.hover(rows, over(k, **more), seller=seller)
+    section, beside = looked(game, rows, seller=seller)
+    cells = [r["cells"] for r in section["parts"][0]["rows"]]
+    assert [c[1] for c in cells] == ["–"] * 3 == [c[3]["text"] for c in cells] and not any(text.endswith("%") for text in beside)
+    assert [c[3]["note"] for c in cells] == ["no sold one checked"] * 3
+    if seller == ME:
+        assert [c[4].get("price") for c in cells] == [1_000_000, None, 15_000] and cells[1][4]["note"].startswith("2 shops list 320K to 410K")
+    else:
+        assert [len(c) for c in cells] == [4] * 3 and "list" not in json.dumps([cells, beside])
+
+
+def test_each_row_of_the_open_shop_has_its_slot_s_number():
+    game, rows = Play(seen_sold(), now=NOW * DAY), [kit(n) for n in range(1, 7)]
+    section, _ = looked(game, rows)
     assert [r["id"].split()[1] for r in section["parts"][0]["rows"]] == list("123456")
 
 
 @pytest.mark.parametrize("seller", ["Seller D", ME])
 def test_the_page_and_the_game_agree_again_after_one_picture_misread_a_row_as_sold(seller):
     """The sale is taken back (`Checks._take_back`): the row has its own piece's value and percent again in both, and the piece counts as listed and not as sold."""
-    game, rows = Play(market(), now=NOW * DAY), [kit(880_000), kit(12_000)]
+    game, rows = Play(seen_sold(), now=NOW * DAY), [kit(880_000), kit(12_000)]
     for k, more in enumerate(({"DEX": 2}, {})):
         game.hover(rows, over(k, **more), seller=seller)
     before = looked(game, rows, seller=seller)
@@ -779,10 +807,10 @@ def test_the_page_and_the_game_agree_again_after_one_picture_misread_a_row_as_so
     page.search(HAT)
     show(page, "DEX 7, Accuracy 5, 7 enhancements left")
     found = full(page)
-    assert found.figures["Checked"] == "4 pieces, 4 shops" and found.figures["Lowest now"] == {"price": 880_000} and found.rows("sold") == []
+    assert found.figures["Checked"] == "4 pieces, 4 shops" and found.figures["Lowest now"] == {"price": 880_000} and len(found.rows("sold")) == 3
 
 
-@pytest.mark.parametrize("read, note", [(None, "hover to check"), (check(HAT, left=2), "no other one checked"),
+@pytest.mark.parametrize("read, note", [(None, "hover to check"), (check(HAT, left=2), "no sold one checked"),
                                         (replace(check(HAT), stats=(("DEX", 9, 3),)), "its stats fit no such piece")])
 def test_a_row_without_a_price_says_which_reason_it_has(read, note):
     game = Play(Store(":memory:"), now=NOW * DAY)
@@ -795,10 +823,10 @@ def test_the_page_gives_a_cosmetic_piece_its_value_and_percent():
     """Criterion 9."""
     store = Store(":memory:")
     for n in range(3):
-        visit(store, f"Shop {n}", NOW - 2, asks(1_000, COSMETIC, **UNCHECKED))
+        visit(store, f"Shop {n}", NOW - 2, went(1_000, COSMETIC, **UNCHECKED))
     section, _ = looked(Play(store, now=NOW * DAY), [kit(880, COSMETIC)])
     cells = section["parts"][0]["rows"][0]["cells"]
-    assert cells[1]["text"] == "-12%" and cells[3] == {"price": 1_000, "note": "listed by 3 shops"} and "note" not in cells[0]
+    assert cells[1]["text"] == "-12%" and cells[3] == {"price": 1_000, "note": "sold in 3 shops, last seen 1 day ago"} and "note" not in cells[0]
 
 
 def test_a_slot_has_its_number_once_the_shop_s_length_is_known():
@@ -897,7 +925,7 @@ def full_page(monkeypatch, long, opened, shop_rows, seller, title, place, clicke
         store._db.execute("update listings set was = 1000000 where visit = ?", (one.number,))
     visit(store, "Last", 39, *(asks(2_400_100, one, left=6, **stats) for one in names))
     page = page_of(store)
-    few = prices.FewPrices(None, prices.Few((320_000.0, 410_000.0), "listed", 30 * DAY))
+    few = prices.FewPrices(prices.Few((320_000.0, 410_000.0), "sold", 30 * DAY), None)
     rows = [{**hat_row(n + 1, name=names[n % len(names)]), "few": few, "check": check(names[n % len(names)], 6, **stats)} for n in range(shop_rows)]
     shop = (("p" * 300,) * 3 * clicked, -10, 10, {**open_shop(seller="S" * seller, title="t" * title), "rows": rows}, *("v" * 500,) * clicked)
     if opened == 3:

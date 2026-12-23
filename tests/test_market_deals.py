@@ -82,22 +82,21 @@ def test_the_shop_s_own_sales_are_left_out_of_its_market_price():
 
 
 def test_the_page_s_numbers_worked_out_by_hand():
-    """Criterion 16: 7 days, rounded as on the game (12.5 gives 13), and no shop left out. The listings of 5 shops, 800, 800, 800, 900 and 100, give a
-    listed value of 800; 900 against 800 is 12.5%."""
+    """Criterion 16: 7 days, rounded as on the game (40.6 gives 41), and no shop left out. The listings of 5 shops, 800, 800, 800, 900 and 100, give a
+    listed value of 800, with which no price is compared; 900 against the sold value of 640 is 40.625%."""
     store = Store(":memory:")
     for seller in ("Seller A", "Seller B", "Seller C"):
         listed(store, seller, "Opal", 800, NOW - 100)
     listed(store, "Seller D", "Opal", 900, NOW - 50)
     listed(store, "Seller H", "Opal", 100, NOW - 6 * DAY)  # an older visit's listing: newest of its shop, within 7 days
     found = prices.item(store, "Opal", NOW)
-    assert found["summary"]["listed"] == prices.MarketValue(800, "listed by 5 shops") and found["against"] == "listed"
-    assert {(l["seller"], l["vs_market"]) for l in found["listings"]} == {("Seller A", 0), ("Seller B", 0), ("Seller C", 0), ("Seller D", 13),
-                                                                          ("Seller H", -88)}
+    assert found["summary"]["listed"] == prices.MarketValue(800, "listed by 5 shops")
+    assert {(l["seller"], l["vs_sold"]) for l in found["listings"]} == {(f"Seller {one}", None) for one in "ABCDH"}
     for n, seller in enumerate(("Seller B", "Seller C", "Seller D")):
         sold(store, seller, "Opal", 640, NOW - 100 - n)  # its own sales count on the page: with them it is three shops
     found = prices.item(store, "Opal", NOW)
-    assert found["summary"]["sold"] == prices.MarketValue(640, "sold in 3 shops", "sold", NOW - 100) and found["against"] == "sold"
-    assert {(l["seller"], l["vs_market"]) for l in found["listings"]} == {("Seller A", 25), ("Seller B", 25), ("Seller C", 25), ("Seller D", 41),
+    assert found["summary"]["sold"] == prices.MarketValue(640, "sold in 3 shops", "sold", NOW - 100)
+    assert {(l["seller"], l["vs_sold"]) for l in found["listings"]} == {("Seller A", 25), ("Seller B", 25), ("Seller C", 25), ("Seller D", 41),
                                                                           ("Seller H", -84)}
 
 
@@ -180,8 +179,8 @@ def test_no_outline_is_drawn_round_a_row():
     assert labels(drawn) and not [d for d in drawn if isinstance(d, Box)]
 
 
-def test_rows_with_nothing_to_show_get_no_label_and_the_others_keep_theirs():
-    """Criterion 6: an unread row with nothing remembered, a row without a place, an Equip row, and an item
+def test_rows_without_a_sold_value_get_the_sign_for_it_and_unread_ones_nothing():
+    """Criterion 6: an unread row with nothing remembered, a row without a place, an Equip row, whose mark has no room here, and an item
     with 9 sales in one shop and 2 other shops that list it."""
     game = game_with_opal()
     for n in range(9):
@@ -192,7 +191,7 @@ def test_rows_with_nothing_to_show_get_no_label_and_the_others_keep_theirs():
     rows = placed(row("Opal", 900), None, row("Opal", 900), row("Zard", 900, category="Equip"), row("Garnet", 900))
     del rows[2]["place"]
     drawn = labels(game.show(shop(rows, "Seller D")))
-    assert [(d.text, d.y) for d in drawn] == [("-10%", 50 + 156 + 18 - 6)]
+    assert [(d.text, d.y) for d in drawn] == [("-10%", 50 + 156 + 18 - 6), ("-", 50 + 156 + 4 * 40 + 18 - 6)]
 
 
 def test_the_player_s_own_shop_gets_a_black_percent_and_no_count_of_deals():
@@ -232,7 +231,7 @@ def test_the_module_reads_its_settings_at_each_drawing(monkeypatch):
     assert drawn({"show_deals": False}) == ([], "Seller D's shop")
     assert drawn({"show_deals": True}) == (["-10%"], "Seller D's shop: 1 good deal, 0 bad deals on screen")
     changes = game.store.changes
-    assert drawn({"lookback_days": 3}) == ([], "Seller D's shop: 0 good deals, 0 bad deals on screen")
+    assert drawn({"lookback_days": 3}) == (["-"], "Seller D's shop: 0 good deals, 0 bad deals on screen")
     assert drawn({"lookback_days": 7})[0] == ["-10%"]
     assert game.store.changes == changes  # no write in between
 
@@ -255,7 +254,7 @@ def test_the_lookback_changes_the_label_without_a_write_and_not_the_page():
     value = shop(placed(row("Opal", 900)), "Seller D")
     assert [d.text for d in labels(game.show(value, 0, settings={"lookback_days": 7}))] == ["-10%"]  # the visit is written here
     page, changes = prices.item(game.store, "Opal", NOW), game.store.changes
-    assert labels(game.show(value, 0, settings={"lookback_days": 3})) == []
+    assert [d.text for d in labels(game.show(value, 0, settings={"lookback_days": 3}))] == ["-"]
     assert prices.item(game.store, "Opal", NOW) == page and game.store.changes == changes
 
 
@@ -289,10 +288,10 @@ def test_the_declared_settings_load_and_their_defaults_are_the_plugin_s():
 # Whose shop it is, and the row under the mouse (plan step 5)
 
 def test_a_covered_seller_is_the_open_visit_s_while_it_lasts():
-    """Criterion 12. The market price without the shop's own listing is 1500 (1000, 1000, 2000, 2000); with it, 1000."""
+    """Criterion 12. The sold value without the shop's own sale is 1500 (1000, 1000, 2000, 2000); with it, 1000."""
     game = Game(now=NOW)
-    for seller, each in (("Seller E", 1000), ("Seller F", 1000), ("Seller G", 2000), ("Seller H", 2000)):
-        listed(game.store, seller, "Opal", each, NOW - 100)
+    for seller, each in (("Seller D", 900), ("Seller E", 1000), ("Seller F", 1000), ("Seller G", 2000), ("Seller H", 2000)):
+        sold(game.store, seller, "Opal", each, NOW - 100)
     rows = placed(row("Opal", 900))
     drawn = game.show(shop(rows, "Seller D"))  # its listing of 900 is written here
     assert [d.text for d in labels(drawn)] == ["-40%"]
@@ -480,11 +479,12 @@ def drawn_for(name, each=900):
 
 
 @pytest.mark.parametrize("name", sorted(DIFFERENT))
-def test_a_name_of_different_items_gets_no_label_and_is_no_deal(name):
+def test_a_name_of_different_items_gets_no_percent_and_is_no_deal(name):
     """Criteria 1 and 6: the market price can be the other item's."""
     for each in (100, 900, 9000):
         drawn = drawn_for(name, each)
-        assert labels(drawn) == [] and panel(drawn)[-1] == "Seller D's shop: 0 good deals, 0 bad deals on screen"
+        assert [(d.text, d.colour) for d in labels(drawn)] == [("-", main.BLACK)] * (name != "Hero's Gladius")  # equipment, whose mark has no room here
+        assert panel(drawn)[-1] == "Seller D's shop: 0 good deals, 0 bad deals on screen"
 
 
 def test_every_other_shared_name_keeps_its_label():
@@ -516,12 +516,12 @@ def test_the_page_s_data_says_when_the_prices_can_be_of_different_items():
         market(store, name)
         found = prices.item(store, name, NOW)
         assert found["summary"]["sold"].price == found["summary"]["listed"].price == 1000 and found["summary"]["seen_listed"] == 3, name
-        assert len(found["history"]["listed"]) == 3 and [l["vs_market"] for l in found["listings"]] == [0, 0, 0], name
+        assert len(found["history"]["listed"]) == 3 and [l["vs_sold"] for l in found["listings"]] == [0, 0, 0], name
     store = Store(":memory:")
     market(store, "Blue Moon")  # equipment that needs a hover: no value, whatever category was recorded
     found = prices.item(store, "Blue Moon", NOW)
-    assert found["summary"]["sold"] is found["summary"]["listed"] is found["against"] is None and found["summary"]["seen_listed"] == 3
-    assert len(found["history"]["listed"]) == 3 and [l["vs_market"] for l in found["listings"]] == [None] * 3
+    assert found["summary"]["sold"] is found["summary"]["listed"] is None and found["summary"]["seen_listed"] == 3
+    assert len(found["history"]["listed"]) == 3 and [l["vs_sold"] for l in found["listings"]] == [None] * 3
 
 
 def test_the_page_says_so_under_the_market_values():
@@ -567,7 +567,7 @@ def test_labels_kept_by_the_new_rule_do_not_change_the_sales():
 
 # What is drawn on the game and in the panel stays as it was before the page of UI parts (that item's criterion 2)
 
-BEFORE = Path(__file__).with_name("data") / "market-drawings.json"  # made by this file run on the code of commit 815bd44d, which has the own shop's labels and not the page; with sold rows' labels since 2026-12-22, and the two market values since 2026-12-23
+BEFORE = Path(__file__).with_name("data") / "market-drawings.json"  # made by this file run on the code of commit 815bd44d, which has the own shop's labels and not the page; with sold rows' labels since 2026-12-22, and the two market values and the sign for too few sales since 2026-12-23
 
 
 def drawings():

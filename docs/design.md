@@ -2250,8 +2250,10 @@ prices only and always shown with its word. Before, there was one: what shops as
 - **The sold value is a low figure by its nature,** since what sells was priced low, and an old one goes before a fresh listed one. So the web page says how old its newest sale is.
 - **"Seen sold"** counts what LeafPeek saw, not pieces, which a sold row does not tell: for each shop and price the most sold rows of one visit, or the noticed sales where they are more. Equipment
   that needs a hover has the number of its checked pieces and their shops instead ("Price groups of equipment", below).
-- **Two choices, each one function:** `prices.shown` is the value beside a row of another player's shop, and `prices.against` the one that the percent, its colour and the deals compare with. Both take the
-  sold value, or the listed one where too few were seen sold. The player's own shop shows both. The verdict and `leafpeek price` ask neither: they take prices of rows for sale.
+- **The percent, its colour and the deals compare with the sold value alone,** on the game and on the page (the owner, 2026-12-23: "Sale price or "-" if not enough sales data"). Where there is none, `-` stands in the
+  percent's place, in black on white, unless a mark or the name of a price group stands there, which says more. It is the first label to give way, and a sold row, which has no percent, does not get it.
+- **Another player's shop shows the sold value alone,** its few prices too, and the player's own shop shows both (the owner, 2026-12-22; `GroupPrices.beside`). The page's list and an item's details, which are no shop, have
+  both everywhere. The verdict and `leafpeek price` go by prices of rows for sale all the same.
 - **Equipment that needs a hover has them for each price group,** on the game and on the page ("Price groups of equipment", below), and so has a name that needs a hover but is an Etc item too
   (Hero's Gladius). The "~" price on its page went, a mix of clean and scrolled pieces. Any other name of different items has no value beside a row, and both on the page with a warning.
 - **Known limits:** a visit that saw only an item's sold row, with another for sale further down the list, leaves that shop out of the listed value until it is seen again. A row that sells while
@@ -2266,8 +2268,8 @@ row's 36 pixels, up to text size 1.32. Above that there is one line, on which ea
 
 - **The recorded price** is shown as soon as it is read. It can be one that is never stored: in the own shop until two pictures agree, and in
   another player's shop when a row comes into view while the seller's name is covered and the shop then closes.
-- **The market value has its word:** `1,050, market sold 1,190`, or `market listed 450` where too few were seen sold (2026-12-22). "market" goes where text is too large for it.
-- **Not known:** the row says `market ?`. Equipment that nobody hovered always does, with its recorded price and no percent, since a row does not show its stats.
+- **The market value has its word:** `1,050, market sold 1,190` (2026-12-22). "market" goes where text is too large for it.
+- **Not known:** the row says `market -`, with the sign that stands for a missing percent (`prices.UNKNOWN`; `?` until 2026-12-23). Equipment that nobody hovered always does, with its recorded price, since a row does not show its stats.
 - **Prices** are in full below 100,000, like the price in the row, and in three figures from there (`prices.brief`), as UI parts write them.
 - **Widths** are counted from the letters (`main.wide`), since a plugin cannot measure: 0.73 of the text size a letter plus 1.1 for a percent, 0.62
   plus 1.0 for words. The older count was too narrow, so the own price covered the end of the percent. A test on the Mac holds the count to its font.
@@ -2283,9 +2285,9 @@ Work item `2026-12-21-market-analyzer-shows-each-shop-row-s-recorded-value-and-m
 **The same in the player's own shop** (asked by the owner and decided 2026-12-22). Its rows show the percent, the recorded price and the market
 value on the game by the same rules, with these differences:
 
-- **Both market values** (the owner, 2026-12-22) stand on a line below the recorded price: `market sold 1,190, listed 1,300`, with `?` for one that is not known. So both stay up to text size 1.32. Wherever the two
+- **Both market values** (the owner, 2026-12-22) stand on a line below the recorded price: `market sold 1,190, listed 1,300`, with `-` for one that is not known. So both stay up to text size 1.32. Wherever the two
   lines do not both fit, above that size or beside an open description, there is one line: the recorded price gives way, then "market", then the percent before one of the two values. The value that is
-  left alone is the one the percent compares with (`prices.against`).
+  left alone is the sold one, which the percent compares with, or the listed one where no sold one is known.
 - **The percent is black,** as the web page keeps it without colour: cheap is good for a buyer and not for the seller. The panel counts no deals.
 - **The own last price is never drawn there.** The open shop is itself recorded, so that price would differ from the row only until the shop is
   written, about 10 seconds, and then vanish, or, for an item standing there at two prices, repeat the rows.
@@ -2409,11 +2411,11 @@ needs a hover counts only among pieces of the same **price group**: the item, th
 - **Every row is still recorded, and only checked ones count.** Not recorded, a price would be lost for good. What sold and what is for sale is decided for the whole item first, by the rule of the page's two
   tables (`prices.pieces`), and the group only sorts that. So a shop's newest visit that had the item comes before the group: what it showed before, with other stats, is no price any more.
 - **30 days** (`prices.EQUIPMENT_DAYS`), or the player's `lookback_days` where that is more (its setting ends at 30 today): in 7 no group of the first records was seen in 3 shops. So each value says how old its newest price is, from one day on.
-- **Fewer than 3 shops make no value and no percent,** but this is the usual case. So the row shows what there is, with its number: `2 shops list 320K-410K`, `1 shop sold 241K`.
-- **The group's name** stands where the mark stood until the group has a value, so the player sees that the hover worked: the primary totals and what is left, `71 attack, 0 left`. Only the piece with every
+- **Fewer than 3 shops make no value and no percent,** but this is the usual case. So the row shows what there is, with its number: `1 shop sold 241K`, and in the player's own shop also `2 shops list 320K-410K`.
+- **The group's name** stands where the mark stood until the group has a value that this shop shows, so the player sees that the hover worked: the primary totals and what is left, `71 attack, 0 left`. Only the piece with every
   standard primary stat and all enhancements left is `clean, average`. Where room is short only the totals that are not standard stay (`DEX 6, 7 left`), never less, or two groups would look alike. A piece whose standard one
   has no primary stat is `average, 0 left`, since `0 left` alone would read as the shop's stock.
-- **A second line** beside any other piece says what a clean, average one goes for: `clean, average: listed 15,000, 3d ago`. A row not checked does not get it, since beside unknown stats it would invite the wrong comparison. In
+- **A second line** beside any other piece says what a clean, average one goes for: `clean, average: sold 15,000, 3d ago`. A row not checked does not get it, since beside unknown stats it would invite the wrong comparison. In
   the player's own shop both values of the piece's own group come before it. The percent never stands alone above it, since it would seem to compare with that price.
 - **What gives way** where room is short: the age, the row's own price, the longer name, the name; last the group's prices and the percent. A name that is shorter than the
   group's prices stands alone where they do not fit. The second line is there only where two lines fit.
@@ -3598,6 +3600,9 @@ written could make the host wait for itself for ever. All three were settled bef
 **Two market values (2026-12-22)**: the first draft called the owner's open answers one line of code each. The review counted 60 more tests that would change, so the tests now make both values. A second
 review found a fault that was there before: a shop that sold out got its older price back as listed. It also asked for the count to say "seen sold", since the records cannot tell how many
 pieces went (section 12.5, "Two market values").
+
+**What a price is compared with (2026-12-23)**: until the owner answered, both the percent and another player's shop took the listed value where too few were seen sold. The owner's answer, "Sale price or "-" if not enough
+sales data", ended that: a percent means one thing everywhere, at the price of far fewer percents at first (section 12.5, "Two market values").
 
 **Checks of equipment in later visits (2026-12-23)**: the first plan stored with each visit what it had worked out, and the next one built on that. Two reviews found that a removal seen on one page only
 was then lost, a row that did not read lost its check, and a guessed page became certain. Each visit now stores only what it saw. The build found two more ways to a wrong check, both closed: a page not

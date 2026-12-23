@@ -41,8 +41,8 @@ def test_a_price_beside_a_row_is_whole_below_100_000_and_three_figures_above(eac
     (1_050, 1_190, False, ("1,050, market sold 1,190", "market sold 1,190", "sold 1,190")),
     (1_050_000, 1_200_000, False, ("1.05M, market sold 1.20M", "market sold 1.20M", "sold 1.20M")),
     (299_999 / 700, 435, True, ("429 each, market sold 435", "market sold 435 each", "sold 435 each")),
-    (1_050, None, False, ("1,050, market ?",)),
-    (299_999 / 700, None, True, ("429 each, market ?",))])
+    (1_050, None, False, ("1,050, market -",)),
+    (299_999 / 700, None, True, ("429 each, market -",))])
 def test_the_words_of_a_row_s_value_and_its_market_value_the_fullest_first(each, market, bundled, expected):
     """The own shop's words, and the listed value's, are in tests/test_market_two_values.py."""
     sold = None if market is None else prices.MarketValue(market, "sold in 3 shops", "sold", NOW)
@@ -53,9 +53,9 @@ def test_the_words_of_a_row_s_value_and_its_market_value_the_fullest_first(each,
 
 FIGURES = ["0.45", "7", "88.88", "999", "1,050", "1,190", "88,888", "99,999", "100K", "888K", "1.05M", "1.20M", "88.8M", "888M", "1.23B", "<0.01"]
 EACH = ("", " each")
-VALUES = [f"{a}{e}, market {b}" for a in FIGURES for e in EACH for b in ["?", *(f"{what} {b}" for what in ("sold", "listed") for b in FIGURES)]]
-VALUES += [f"{market}{what} {b}{e}" for market in ("market ", "") for what in ("sold", "listed") for b in FIGURES + ["?"] for e in EACH]
-VALUES += [f"{market}sold {a}, listed {b}{e}" for market in ("market ", "") for a in FIGURES + ["?"] for b in FIGURES + ["?"] for e in EACH]
+VALUES = [f"{a}{e}, market {b}" for a in FIGURES for e in EACH for b in ["-", *(f"{what} {b}" for what in ("sold", "listed") for b in FIGURES)]]
+VALUES += [f"{market}{what} {b}{e}" for market in ("market ", "") for what in ("sold", "listed") for b in FIGURES + ["-"] for e in EACH]
+VALUES += [f"{market}sold {a}, listed {b}{e}" for market in ("market ", "") for a in FIGURES + ["-"] for b in FIGURES + ["-"] for e in EACH]
 OWN = [f"yours {a}{e}{age}" for a in FIGURES + ["900-1,200", "1,050,000", "900,000-1,200,000"] for e in EACH for age in ("", ", 3d ago", ", 13d ago")]
 BRIEF = [f for f in FIGURES if f != "<0.01"]
 GROUPS = [f"{a}, market {what} {b}, {days}d ago" for a in FIGURES for what in ("sold", "listed") for b in BRIEF for days in (1, 12, 365)]
@@ -65,7 +65,7 @@ GROUPS += [f"clean, average: {what} {a}{age}" for what in ("sold", "listed") for
 GROUPS += [f"market sold {a}, 3d ago, listed {b}, 12d ago" for a in BRIEF for b in BRIEF]
 GROUPS += ["clean, average"] + [f"{stats}{left} left" for left in range(11) for stats in (
     "", "71 attack, ", "112 magic, ", "DEX 6, ", "DEX 6, acc 5, ", "STR 12, DEX 6, INT 11, LUK 10, crit 1, crit dmg 10, ", "crit 2, ", "def 154, acc 12, ", "speed 12, jump 7, ")]
-PERCENTS = [f"{p:+d}%" if p else "0%" for p in range(-100, 1100)]
+PERCENTS = ["-"] + [f"{p:+d}%" if p else "0%" for p in range(-100, 1100)]
 
 
 def boxes(texts, measure):
@@ -140,10 +140,11 @@ def told(drawn):
 
 
 @pytest.mark.parametrize("text_size, name, expected", [
-    (1, "Opal", [("-12%", 339, 224 - 150 / 11), ("yours 1,050", 339, 224)]), (1, "Garnet", [("-12%", 339, 258)]), (1, "Topaz", [("yours 77", 339, 298)]),
-    (1, "Ruby", []), (2.5, "Opal", [("-12%", 339, 209)]), (2.5, "Garnet", [("-12%", 339, 249)]), (2.5, "Topaz", [("yours 77", 339, 289)]), (2.5, "Ruby", [])])
+    (1, "Opal", [("-12%", 339, 224 - 150 / 11), ("yours 1,050", 339, 224)]), (1, "Garnet", [("-12%", 339, 258)]), (1, "Topaz", [("-", 339, 304 - 150 / 11), ("yours 77", 339, 304)]),
+    (1, "Ruby", [("-", 339, 338)]), (2.5, "Opal", [("-12%", 339, 209)]), (2.5, "Garnet", [("-12%", 339, 249)]), (2.5, "Topaz", [("-", 339, 289), ("yours 77", 399.75, 289)]),
+    (2.5, "Ruby", [("-", 339, 329)])])
 def test_where_the_percent_and_the_own_price_stand_without_the_values(text_size, name, expected):
-    """A percent and an own price, each alone, and neither."""
+    """A percent or the sign for too few sales, each with an own price and alone."""
     game = game_with(row("Opal", 1050), row("Topaz", 77), prices_of=(("Opal", 1000), ("Garnet", 1000)))
     names = ["Opal", "Garnet", "Topaz", "Ruby"]
     drawn = labels(drawn_at(game, *(row(n, 880) for n in names), text_size=text_size, show_values=False))
@@ -179,7 +180,9 @@ def test_without_a_market_value_the_row_says_so_and_is_no_deal():
     """Criteria 4 and 5, and a name that different items share."""
     game = game_with()
     drawn = drawn_at(game, row("Garnet", 1050), row("Mokbi Throwing Stars", 299_999, per_bundle=700), row("Leaf", 5, category=None))
-    assert [(d.text, d.x) for d in labels(drawn)] == [("1,050, market ?", FIRST), ("429 each, market ?", FIRST), ("5, market ?", FIRST)]
+    after = FIRST + (main.wide("-", True) + main.GAP) * 10
+    assert [(d.text, d.x) for d in labels(drawn)] == [one for said in ("1,050, market -", "429 each, market -", "5, market -") for one in (("-", FIRST), (said, after))]
+    assert {(d.colour, d.background, d.y - 218) for d in labels(drawn)} == {("#000000", "#ffffff", 40 * n) for n in range(3)}  # no colour of a deal
     assert "Seller D's shop: 0 good deals, 0 bad deals on screen" in [" ".join(r.parts) for r in drawn if isinstance(r, PanelRow)]
 
 
@@ -187,7 +190,7 @@ def test_equipment_shows_its_recorded_value_and_no_percent():
     """Criterion 4: also when other shops list equipment of the same name, whose stats a row does not show. The mark of tests/test_market_checks.py is before it."""
     game = game_with(row("Blue Avenger", 9, category="Equip"), prices_of=(("Blue Avenger", 1_000_000),))
     drawn = drawn_at(game, row("Blue Avenger", 1_200_000, category="Equip"))
-    assert labels(drawn)[1:] == [Text(labels(drawn)[1].x, 218, "1.20M, market ?", size=10, **BLACK_ON_WHITE)] and told(drawn)[0] == "hover to check"
+    assert labels(drawn)[1:] == [Text(labels(drawn)[1].x, 218, "1.20M, market -", size=10, **BLACK_ON_WHITE)] and told(drawn)[0] == "hover to check"
     assert "Seller D's shop: 0 good deals, 0 bad deals on screen" in [" ".join(r.parts) for r in drawn if isinstance(r, PanelRow)]
 
 
@@ -232,9 +235,9 @@ def test_two_lines_at_the_game_s_double_size():
 def test_on_one_line_the_own_price_comes_before_a_market_value_that_is_not_known():
     """Criterion 8."""
     game = game_with(row("Garnet", 1100))
-    assert told(drawn_at(game, row("Garnet", 1050), text_size=1.4)) == ["yours 1,100", "1,050, market ?"]
-    assert told(drawn_at(game, row("Garnet", 1050), text_size=2)) == ["yours 1,100"]
-    assert told(drawn_at(game, row("Garnet", 1050))) == ["1,050, market ?", "yours 1,100"]  # two lines: the row's values above
+    assert told(drawn_at(game, row("Garnet", 1050), text_size=1.4)) == ["yours 1,100", "1,050, market -"]
+    assert told(drawn_at(game, row("Garnet", 1050), text_size=2)) == ["-", "yours 1,100"]
+    assert told(drawn_at(game, row("Garnet", 1050))) == ["-", "1,050, market -", "yours 1,100"]  # two lines: the row's values above
 
 
 @pytest.mark.parametrize("text_size", [0.6, 1, 1.32, 1.5, 2, 2.5])
@@ -271,7 +274,7 @@ def test_the_setting_is_declared_after_the_deals_and_on_at_the_start():
     assert {name: given["default"] for name, given in declared.items()} == main.DEFAULTS and main.DEFAULTS["show_values"] is True
     assert list(declared)[:2] == ["show_deals", "show_values"]
     assert declared["show_values"]["description"] == \
-        "Show beside each row of a player's shop its price and the item's market value, \"sold\", or \"listed\" where too few sold; in your own shop both. " \
+        "Show beside each row of a player's shop its price and what the item sold for (\"-\": too few sold); in your own shop also what shops ask for it. " \
         "For hovered equipment, the prices of pieces like it."
 
 
@@ -376,7 +379,7 @@ def empty(section):
 NONE_IN_SIGHT = "No player shop in sight. Open one in the game, and its rows show here with their market value."
 NOT_READ = "The seller's name is not read, so nothing is recorded."
 BELOW = ("Prices are for one item. Market value: the last 7 days, without this shop's own prices. "
-         "The percent compares with the sold value, or with the listed one where too few were seen sold.")
+         "The percent compares with the sold value; it is “–” where too few were seen sold.")
 
 
 OF_EQUIPMENT = (" Equipment that takes scrolls: the last 30 days, only pieces whose stats were read under the mouse, with the same enhancements left and the same stats "
@@ -397,7 +400,7 @@ def test_the_page_has_every_kind_of_row():
     three = "sold in 3 shops, last seen today"
     assert rows_of(found) == [
         [{"text": "Opal", "item": 4004}, {"text": "-12%", "tone": "good", "strength": 3, "mark": "down", "chip": True}, {"price": 1050}, {"price": 1190, "note": three}],
-        [{"text": "Mokbi Throwing Stars", "item": "Mokbi Throwing Stars"}, "–", {"price": 299_999 / 700, "note": "700 for 299,999"}, {"text": "–", "note": "too few prices yet"}],
+        [{"text": "Mokbi Throwing Stars", "item": "Mokbi Throwing Stars"}, "–", {"price": 299_999 / 700, "note": "700 for 299,999"}, {"text": "–", "note": "too few seen sold"}],
         [{"text": "Blue Avenger", "item": "Blue Avenger", "note": "not checked"}, "–", {"price": 1_200_000}, {"text": "–", "note": "hover to check"}],
         [{"text": "Topaz", "item": "Topaz"}, {"text": "SOLD", "tone": "info", "chip": True}, {"price": 900}, {"price": 1000, "note": three}],
         [{"text": "Leaf", "item": "Leaf"}, "–", {"price": 5}, {"text": "–", "note": "several items have this name"}],
@@ -573,7 +576,7 @@ def test_the_own_shop_s_rows_with_no_market_value_and_a_bundle():
     game = game_with(prices_of=(("Mokbi Throwing Stars", 435), ("Blue Avenger", 9), ("Leaf", 9)))
     drawn = in_mine(game, row("Garnet", 1050), row("Blue Avenger", 1_200_000, category="Equip"), row("Leaf", 5, category=None),
                     row("Mokbi Throwing Stars", 299_999, per_bundle=700))
-    assert told(drawn) == ["1,050, market ?", "hover to check", "1.20M, market ?", "5, market ?", "-1%", "429 each", "market sold 435, listed 435 each"]
+    assert told(drawn) == ["-", "1,050, market -", "hover to check", "1.20M, market -", "-", "5, market -", "-1%", "429 each", "market sold 435, listed 435 each"]
 
 
 def test_the_own_shop_s_earlier_prices_make_no_market_value():
@@ -581,9 +584,9 @@ def test_the_own_shop_s_earlier_prices_make_no_market_value():
     game = game_with(row("Garnet", 10), days=1, prices_of=())
     for seller in ("Seller E", "Seller F"):
         listed(game.store, seller, "Garnet", 1000, NOW - 100)
-    assert told(in_mine(game, row("Garnet", 1050))) == ["1,050, market ?"]
+    assert told(in_mine(game, row("Garnet", 1050))) == ["-", "1,050, market -"]
     listed(game.store, "Seller G", "Garnet", 1000, NOW - 100)
-    assert told(in_mine(game, row("Garnet", 1050))) == ["+5%", "1,050", "market sold ?, listed 1,000"]
+    assert told(in_mine(game, row("Garnet", 1050))) == ["-", "1,050", "market sold -, listed 1,000"]
 
 
 @pytest.mark.parametrize("last", [1050, 1100])
@@ -650,7 +653,7 @@ def test_on_one_line_the_own_price_never_stands_without_a_known_market_value():
     assert told(drawn_at(dear, row("Opal", 106_560_000), text_size=2.5)) == ["+20%"]
     assert told(drawn_at(dear, row("Opal", 106_560_000), text_size=2.5, show_values=False)) == ["+20%", "yours 5"]
     assert told(drawn_at(game, bundle)) == ["-1%", "429 each, market sold 435", "yours 429 each"]
-    assert told(drawn_at(game_with(bundle, prices_of=()), bundle, text_size=2)) == ["yours 429 each"]
+    assert told(drawn_at(game_with(bundle, prices_of=()), bundle, text_size=2)) == ["-", "yours 429 each"]
 
 
 def test_no_verdict_makes_room_for_itself_in_the_own_shop():
@@ -699,7 +702,7 @@ def test_a_sold_row_with_no_market_value_and_a_bundle():
     game = game_with(prices_of=(("Blue Avenger", 9), ("Leaf", 9)))
     drawn = labels(drawn_at(game, sold("Garnet"), sold("Blue Avenger", 1_200_000, category="Equip"), sold("Leaf", 5, category=None),
                             sold("Mokbi Throwing Stars", 299_999, per_bundle=700)))
-    assert [d.text for d in drawn] == ["1,050, market ?", "hover to check", "1.20M, market ?", "5, market ?", "429 each, market ?"]
+    assert [d.text for d in drawn] == ["1,050, market -", "hover to check", "1.20M, market -", "5, market -", "429 each, market -"]
     assert {(d.colour, d.background) for d in drawn} == {(VELLUM, BARK)} and [d.x == FIRST for d in drawn] == [True, True, False, True, True]
 
 

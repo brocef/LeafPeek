@@ -120,7 +120,7 @@ def test_a_row_that_needs_a_hover_has_the_mark_before_its_values(own, sold):
     drawn = labels(Play().look([avenger(sold=sold)], seller=ME if own else "Seller D"))
     words, backing, value = (VELLUM, BARK, BARK) if sold else (CANOPY, UNKNOWN, "#ffffff")
     assert drawn[0] == Text(339, 218, TO_CHECK, words, 10, background=backing)
-    assert drawn[1:] == [Text(drawn[1].x, 218, "1.20M, market ?", VELLUM if sold else "#000000", 10, background=value)]
+    assert drawn[1:] == [Text(drawn[1].x, 218, "1.20M, market -", VELLUM if sold else "#000000", 10, background=value)]
     assert drawn[1].x == pytest.approx(339 + (main.wide(TO_CHECK) + main.GAP) * 10)
 
 
@@ -155,7 +155,7 @@ def test_two_pictures_that_agree_make_a_check_and_the_mark_goes():
     game.hover(rows, mouse(0))
     check, = game.checks
     assert (check.name, check.price, check.stats, check.slots, check.improved, check.sold, check.ended) == ("Blue Avenger", 1_200_000, SCROLLED, 0, 6, False, None)
-    assert [d.text for d in labels(game.look(rows))][:2] == ["DEX 9, LUK 10, 0 left", "1.20M, market ?"]  # the values stay, behind what the piece is
+    assert [d.text for d in labels(game.look(rows))][:2] == ["DEX 9, LUK 10, 0 left", "1.20M, market -"]  # the values stay, behind what the piece is
 
 
 def test_one_picture_drawn_or_sent_again_any_number_of_times_makes_no_check():
@@ -1319,7 +1319,7 @@ def test_a_later_visit_does_not_ask_again():
     game.show(None, GONE + 1)
     game.show(None, JOIN + 1)
     drawn = game.look([avenger(), avenger(900_000)])
-    assert marks(drawn)[:2] == [None, TO_CHECK] and [d.text for d in labels(drawn)][:2] == ["DEX 9, LUK 10, 0 left", "1.20M, market ?"]
+    assert marks(drawn)[:2] == [None, TO_CHECK] and [d.text for d in labels(drawn)][:2] == ["DEX 9, LUK 10, 0 left", "1.20M, market -"]
 
 
 def test_another_price_in_the_slot_asks_again_and_ends_the_check():
@@ -1429,7 +1429,7 @@ def test_the_setting_takes_marks_and_hints_and_the_checks_are_made_all_the_same(
     assert marks(game.look([avenger()], settings={}))[0] == TO_CHECK
     game.hover([avenger()], mouse(0), settings=off)
     drawn = Play().look([avenger()], settings=off)
-    assert [d.text for d in labels(drawn)] == ["1.20M, market ?"] and len(game.checks) == 1
+    assert [d.text for d in labels(drawn)] == ["-", "1.20M, market -"] and len(game.checks) == 1
     alone = {"show_deals": False, "show_values": False, "show_own_prices": False}
     assert [d.text for d in labels(Play().look([avenger()], settings=alone))] == [TO_CHECK]
     assert labels(Play().look([avenger()], settings={**alone, **off})) == []

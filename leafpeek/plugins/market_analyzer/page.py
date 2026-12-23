@@ -55,8 +55,8 @@ NO_ROOM, SEARCH_AGAIN = "No room to show this item: search for it.", "No room to
 EVERY_ITEM = "all items"  # the id of the button that ends a search
 NONE, NOT_CHECKED, UNFIT = "–", "not checked", "its stats fit no such piece"
 SOLD = Cell("SOLD", tone="info", chip=True)
-NO_MARKET_VALUE = {"few": "too few prices yet", "several": "several items have this name", "check": "hover to check", "unfit": UNFIT,
-                   "alone": "no other one checked", "no sold": "no sold one checked", "no listed": "no listed one checked"}
+NO_MARKET_VALUE = {"few sold": "too few seen sold", "few listed": "too few prices yet", "several": "several items have this name", "check": "hover to check", "unfit": UNFIT,
+                   "alone": "no other one checked", "alone sold": "no sold one checked", "alone listed": "no listed one checked"}
 NONE_CHECKED, NO_AVERAGE = "none checked: hover one", "open it for its stats"
 LEFT = "Enhancements left"
 NO_SHOP = {"none in sight": "No player shop in sight. Open one in the game, and its rows show here with their market value.",
@@ -97,7 +97,7 @@ def percent(each: Any, against: Any) -> int | None:
 
 
 def deal(p: int | None, good: int, bad: int, plain: bool = False) -> Cell | str:
-    """How far a price is from the market value it is compared with, as a chip: ▼ in the tone for good below it and ▲ in the tone for bad above it, at
+    """How far a price is from the sold value, as a chip, or "–" where there is none: ▼ in the tone for good below it and ▲ in the tone for bad above it, at
     full strength from the player's threshold on, and at two thirds from half of it. `plain` marks no deal: the percent alone."""
     if p is None:
         return NONE
@@ -157,9 +157,10 @@ def _lowest(listed: Sequence[Mapping[str, Any]], now: float) -> Cell:
 
 
 def _leads_to(found: prices.Pieces, now: float) -> str:
-    """What the pieces of a price group cost, in few words: below a button that sets it. The same of its two values as beside a row on the game."""
+    """What the pieces of a price group cost, in few words: below a button that sets it. What they sold for, or else what shops ask, always with its word: an
+    item's details are no shop, and there both stand in the figures."""
     values, few = prices.of_group(found)
-    value, some = prices.shown(*values), prices.shown(*few)
+    value, some = values.sold or values.listed, few.sold or few.listed
     if value is not None:
         return f"{value.what} {_short(value.price)}{f', newest {_ago(value.seen, now)}' if now - value.seen >= prices.DAY else ''}"
     return NONE_CHECKED if some is None else _few(some, now)
@@ -424,7 +425,8 @@ class Page:
         """The shop open now, its rows as they stand in the game. In the player's own shop no deal is marked, nor in an item opened there,
         since good and bad are the buyer's view. Its title has no tone: a web page would write the tone's word before "Your shop"."""
         shown, title, rows, below, now = shop is not None and shop["open"], "Shop open now", [], [], self.clock()
-        columns = ["Item", "Deal", "Recorded", *(("Market, sold", "Market, listed") if shown and shop["own"] else ("Market value",))]
+        both = shown and shop["own"]  # another player's shop shows nothing of what shops ask
+        columns = ["Item", "Deal", "Recorded", *(("Market, sold", "Market, listed") if both else ("Market value",))]
         if shown:
             title = "Your shop" if shop["own"] else f"{words(shop['seller'], SELLER)}'s shop"
             title += f" · {words(shop['title'], TITLE)}" if shop["title"] else ""
@@ -432,19 +434,19 @@ class Page:
                 if one is None:
                     rows.append(TableRow(["Not read", *[NONE] * (len(columns) - 1)], tone="unknown"))
                     continue
-                row, against = one["row"], one["against"]
-                few = [prices.shown(*one["few"])] if not shop["own"] else one["few"]
-                other = shop["own"] and one["why"] == "alone" and any((one["sold"], one["listed"], *one["few"]))  # pieces of the other kind were checked
-                values = [_value(one[which], f"no {which}" if other else one["why"], now) if some is None or one[which] is not None else Cell(NONE, note=_few(some, now))
-                          for which, some in zip(("sold", "listed") if shop["own"] else ("market",), few)]
+                row, sold = one["row"], one["sold"]
+                # Which kind is missing: always told but where no piece of either kind was checked, which only the own shop can say
+                kind = one["why"] == "few" or (one["why"] == "alone" and (not both or any((sold, one["listed"], *one["few"]))))
+                values = [_value(one[which], f"{one['why']} {which}" if kind else one["why"], now) if some is None or one[which] is not None else Cell(NONE, note=_few(some, now))
+                          for which, some in zip(prices.Values._fields if both else ("sold",), one["few"])]
                 note = stats_words(one["check"]) if "check" in one else None
                 where = self._settle(shop["seller"], one)
-                cells = [named(row.name, row.id, note), SOLD if row.sold else deal(percent(row.each, against and against.price), good, bad, plain=shop["own"]),
+                cells = [named(row.name, row.id, note), SOLD if row.sold else deal(percent(row.each, sold and sold.price), good, bad, plain=shop["own"]),
                          money(row.each, note=prices.bundle_words(row.price, row.per_bundle)), *values]
                 rows.append(self._row(f"shop {where[2]} {words(row.name)}", row.name, cells, good, bad, plain=shop["own"], where=where))
             days = "day" if shop["days"] == 1 else f"{shop['days']} days"
             below = [*([verdict] if verdict else []), f"Prices are for one item. Market value: the last {days}, without this shop's own prices. "
-                     "The percent compares with the sold value, or with the listed one where too few were seen sold."
+                     f"The percent compares with the sold value; it is “{NONE}” where too few were seen sold."
                      + f" Equipment that takes scrolls: the last {max(shop['days'], prices.EQUIPMENT_DAYS)} days, only pieces whose stats were read under the mouse, "
                        "with the same enhancements left and the same stats that count for the price. “Shown” in its details names those stats."
                        * any(one is not None and "check" in one for one in shop["rows"])]
@@ -542,7 +544,7 @@ class Page:
         now = self.clock()
         found = prices.item(self.store, name, now)
         summary = found["summary"]
-        cells = {"Sold": _value(summary["sold"], "few", now), "Listed": _value(summary["listed"], "few", now), "Your last price": self._own_last(name, now),
+        cells = {"Sold": _value(summary["sold"], "few sold", now), "Listed": _value(summary["listed"], "few listed", now), "Your last price": self._own_last(name, now),
                  "Lowest now": money(summary["lowest_listed"]), "Highest now": money(summary["highest_listed"]), "Average sold": money(summary["average_sold"]),
                  "Average listed": money(summary["average_listed"]), "Seen sold": figure(summary["seen_sold"]), "Seen listed": figure(summary["seen_listed"])}
         if titled:
@@ -557,11 +559,11 @@ class Page:
     def _listings(self, found: dict[str, Any], good: int, bad: int, plain: bool, last: bool, title: str, empty: str, stats: bool = False) -> Lines:
         """Who lists an item now, the cheapest first."""
         def row(r: Mapping[str, Any]) -> list[Any]:
-            return [_seller(r), money(r["each"], note=self._was(r)), *([_stats(r)] if stats else []), deal(r["vs_market"], good, bad, plain=plain or bool(r["own"])),
+            return [_seller(r), money(r["each"], note=self._was(r)), *([_stats(r)] if stats else []), deal(r["vs_sold"], good, bad, plain=plain or bool(r["own"])),
                     _stock(r), _where(r), age(r["time"])]
 
         return _in_full(f"{title}, cheapest first", found["listings"], row, LINES[0][0 if last else 1], f"{title}, the {{}} cheapest", sort=1, empty=empty, last=last,
-                        columns=["Seller", "Price, each", *(["Stats"] if stats else []), f"Against {found['against'] or 'market'}", "In stock", "Where", "Seen"])
+                        columns=["Seller", "Price, each", *(["Stats"] if stats else []), "Against sold", "In stock", "Where", "Seen"])
 
     def _equipment(self, name: str, good: int, bad: int, item_id: int | None, titled: bool, plain: bool, key: str, where: Hashable) -> list[Part]:
         """A piece of equipment that takes scrolls, in full: the one that is set, by its price group, or the clean, average one. Its figures, which pieces count,

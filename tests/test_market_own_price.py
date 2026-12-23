@@ -188,14 +188,15 @@ def shown(game, *rows, settings=None, **given):
     return game.show(shop(placed(*rows), "Seller D"), 0, settings={"show_values": False, **(settings or {})}, **given)
 
 
-def test_the_own_price_stands_below_the_percent_or_in_its_place():
+def test_the_own_price_stands_below_the_percent_or_the_sign_for_too_few_sales():
     """Criterion 5, and the colours of criterion 6. On a line of its own since the item that shows each row's recorded value."""
     game = game_with(row("Opal", 1050), row("Garnet", 77))
     before = labels(shown(game, row("Opal", 900), row("Garnet", 80), settings={"show_own_prices": False}))
-    assert before == [Text(339, 218, "-10%", "#008a00", 10, background="#ffffff")]
+    assert before == [Text(339, 218, "-10%", "#008a00", 10, background="#ffffff"), Text(339, 258, "-", "#000000", 10, background="#ffffff")]
     drawn = labels(shown(game, row("Opal", 900), row("Garnet", 80)))
     colours = {"colour": look.colour("canopy").hex, "size": 10, "background": look.colour("lantern").hex}
-    assert drawn == [replace(before[0], y=224 - main.TALL * 10), Text(339, 224, "yours 1,050", **colours), Text(339, 258, "yours 77", **colours)]
+    assert drawn == [replace(before[0], y=224 - main.TALL * 10), Text(339, 224, "yours 1,050", **colours),
+                     replace(before[1], y=264 - main.TALL * 10), Text(339, 264, "yours 77", **colours)]
 
 
 @pytest.mark.parametrize("own_rows, days, per_bundle, expected", [
@@ -209,7 +210,7 @@ def test_the_own_price_stands_below_the_percent_or_in_its_place():
 def test_the_words_on_the_game(own_rows, days, per_bundle, expected):
     """Criterion 6."""
     game = game_with(*own_rows, days=days, market=())
-    assert [d.text for d in labels(shown(game, row("Opal", 1000 * per_bundle, per_bundle=per_bundle)))] == [expected]
+    assert [d.text for d in labels(shown(game, row("Opal", 1000 * per_bundle, per_bundle=per_bundle)))] == ["-", expected]
 
 
 def test_the_age_gives_way_first_then_the_own_price_and_never_the_percent():
@@ -228,13 +229,13 @@ def test_an_own_price_that_would_leave_the_window_below_is_not_drawn():
     bottom = 156 + 18 - 6 + main.TALL * 10
     for height, expected in ((bottom + 0.01, 1), (bottom - 1, 0)):
         game.area = Area(100, 50, 512, height, "", 1)
-        assert len(labels(shown(game, row("Opal", 900)))) == expected
+        assert len(labels(shown(game, row("Opal", 900), settings={"show_deals": False}))) == expected
 
 
 def test_the_label_grows_with_the_game_and_the_text_size():
     game = game_with(row("Opal", 1050), market=())
     game.area = Area(100, 50, 1024, 800, "", 2)
-    (drawn,) = labels(shown(game, row("Opal", 900)))
+    (drawn,) = labels(shown(game, row("Opal", 900), settings={"show_deals": False}))
     assert (drawn.x, drawn.y, drawn.size) == (100 + 239 * 2, 50 + 174 * 2 - 12, 20)
 
 
@@ -247,7 +248,7 @@ def test_rows_that_get_no_own_price():
         closed(game)
     for name in names + ["Blue Moon"]:
         found = items.named(name)
-        assert [d.text for d in labels(shown(game, row(name, 5, category=found.category if found else None))) if d.text != "hover to check"] == [], name
+        assert [d.text for d in labels(shown(game, row(name, 5, category=found.category if found else None))) if d.text not in ("hover to check", "-")] == [], name
     assert labels(shown(game, row("Opal", 900, sold=True))) == []
     drawn = game.show(shop(placed(row("Opal", 900)), ME), 0, player=ME)
     assert not any(d.text.startswith("yours") for d in labels(drawn)) and panel(drawn)[-1] == "Your shop"
@@ -281,7 +282,7 @@ def test_a_covered_row_keeps_its_own_price():
     game = game_with(row("Opal", 1050), market=())
     rows = [row("Opal", 900 + n) for n in range(6)]
     before = labels(shown(game, *rows))
-    assert len(before) == 6 and labels(shown(game, None, *rows[1:])) == before
+    assert [d.text for d in before] == ["-", "yours 1,050"] * 6 and labels(shown(game, None, *rows[1:])) == before
 
 
 def test_each_name_is_asked_once_between_writes(monkeypatch):
