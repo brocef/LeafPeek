@@ -74,17 +74,22 @@ not the age of a hover, and the number of visits has no limit. **A visit whose t
 two hovers that read other numbers in one place. A piece sold, or put up at the end, is none. **A check is taken over, sold or not, by the row in which every way with so few changes puts its piece.**
 
 **A visit in between can only speak against a check:** the row's slot showed another item or price then, or two pieces of then can be the one in the row, or the check ended, or the row was not there yet:
-that visit saw the end of its list, or all of it, without the row. A slot not seen, or not read, says nothing.
+that visit saw the end of its list, or all of it, without the row. A slot not seen, or not read, says nothing. After a check that ended, an older one of the same piece is not looked for either.
+
+**What the open visit itself showed before** speaks in the same way, once a slot shows another piece or a row was put up. A check that only this speaks against is stored as ended, since no later visit could tell.
 
 | Case | Decided |
 |---|---|
 | A piece was taken out in between | The page that shows it, and those before it, are certain at once; only in a shop of two pages the row that moved up to the first asks until the last is seen. A later page is settled by its own rows when seen. **Among alike rows** nobody can say which one went: those that could have moved ask again, until a hover on one of them tells |
 | The rows of a last page that says `7?`, then or now | They are tried as each page they can be. The fewest changes decide, rows put up counted too here; of two equally good places none is taken. **A number found so is never stored as certain** |
-| **The shop was set up anew** under the same name: more changes than a third of the rows known, in the visit with fewer | Slots say nothing then. A check goes to a row only where that is the one row alike to it, in that visit and now. **The same for a check without a slot,** and for a visit from before the slots were stored |
+| **The shop was set up anew** under the same name: more changes than a third of the rows known, in the visit with fewer | Slots say nothing then. A check goes to a row only where that is the one row alike to it, in that visit and now |
+| **A check without a slot** can be of a piece on a page not seen | It goes to the one row alike to it, and only where every page was seen, in that visit and now: so never in a shop of two pages, nor after a visit whose last page was full. Of a visit from before the slots were stored nobody knows what it saw: there the shop now must be seen whole, and that visit list just one such row |
 | A visit whose slots say nothing, in between: set up anew, or written by an older LeafPeek | It speaks against a check when it lists the item, and not at that price |
+| A visit with neither slots nor listings | The shop was empty, and every row asks. The database cannot tell it from a visit in which nothing read, which then costs hovers only. Within a visit a picture can tell |
 
 - **It is worked out again with each row read.** A check that no longer fits goes, without an end: twelve alike rows of which the last page shows eleven all ask again.
-- **A hover always wins** over what was taken over in its slot. If it reads the same, the older check stays and nothing is added; else that one is dropped here, and not ended.
+- **A hover always wins** over what was taken over in its slot. If it reads the same, the older check stays and nothing is added; else that one is dropped here, and not ended. So a row whose hover agreed can
+  ask once more after a removal: it is rare, and left so.
 - **What still ends a check** of an unchanged piece: over 7 days without a visit, another title or map, a doubt among alike rows, and, unless it is the only one alike, over a third of the list changed.
 - **It stays fast:** a shop of 20 rows (the most in the records) seen 150 times in 30 days is read once in 4 ms, and a picture with new rows takes 4 ms; with 96 rows 13 and 171.
 
@@ -99,13 +104,14 @@ that visit saw the end of its list, or all of it, without the row. A slot not se
 
 ### 6. What is stored
 - **The table `checks`** (built, `MA/store.py`): each check of the visit, those that ended too, with its `slot`, empty while the number is not certain. `could not read` is not stored.
-- **The table `slots`** (built): each slot in sight in this visit, whether its number is certain, what it showed last (empty where never read), and `read`, the time of the check that holds there. A page not looked at since a piece before it was taken out is left out. **A check
+- **The table `slots`** (built): each slot in sight in this visit, whether its number is certain, what it showed last (empty where never read), and `read`, the time of the check that holds there. A page not looked at since a piece before it was taken out, or since a later page's rows moved up, is left out. **A check
   that is only taken over is never named there,** so a later visit can tell what was hovered from what was concluded. Part 2 adds only an index of `checks` by visit.
 - **A check that is taken over is written to `checks` with the new visit too,** with its first time, and `sold` as it is now. **It is one piece and counts once as sold,** from the first visit that has
   `sold` 1: a seller's checks with the same item, price, bundle, time read and stats are one piece. Only in the records of 22 December can two pieces share all five; they count as one.
 - **A sold row that is hovered again,** where its check was not taken over, gets a new time, but is no second sale, neither on the page nor for the rule (`Store.sold` serves both): a check first read on a
   sold row is left out when an earlier visit of that shop had a sold one of that item, price, bundle **and stats**. An alike piece with other stats is another piece, and counts.
-- **In the own shop** a sale is seen one picture before the visit is cut. The finished part's check says what its listing says, for sale; the one that goes on in the next part says sold.
+- **In the own shop** a part lists what sold in it as for sale, on whichever page. When the next part begins, the finished one's check says what its listing says, for sale; the one that goes on says sold. A piece
+  that sold and was cleared in the same part stays sold there, since no later part would say it.
 - **An older database** gets the empty table when it is opened. Opened for reading only it does not change, and may lack `checks`, `slots` or the column `slot`: its listings are then not checked. **An
   older LeafPeek** leaves the tables alone.
 
@@ -128,13 +134,14 @@ With invented shops. Area 512 × 400 at (100, 50), scale 1, text size 1, unless 
     check. It asks again for another or unread title, another map, a new price, a check that ended in a later part; not for a title misread in the first picture only. **Hovered on day 1 and seen unchanged
     on days 5, 10 and 15:** no row asks on day 15. Seen on day 1 and then on day 9: all ask.
 14. **Not certain:** in a shop of two pages, `7?` both times, row 2 of the last page keeps its check; also when the page between was seen in only one of two visits of three pages. A check without a slot
-    goes to the one row alike to it; with two such rows, now or then, all ask. A database with checks and no `slots` gives the same.
+    goes to the one row alike to it, in a shop seen whole; with two such rows, now or then, or a page not seen, all ask. A database with checks and no `slots` gives the same.
 15. **Taken out:** of `A B B C` with both B checked, without A: no mark. Without a B: that slot asks, C does not. Of 12 alike rows with 11 now: no mark on page 1 until page 2 is read, then all ask, and no
     check has an end; a hover on slot 5 that reads what slot 6 had gives 6 to 11 their checks.
 16. **Set up anew:** six different pieces, checked, in another order: no mark. With two alike among them, both ask, the others do not. Other pieces: all ask. **`A B C D E F`, then `A C D E F B`:** B asks.
 17. **Three visits.** The second without a hover, with page 1 only, with a row it could not read, or written by an older LeafPeek: the third asks for nothing hovered in the first. `A` to `L` without B, the
     second showing page 1 only: in the third each of the eleven has its own check. A list of 14 that grew to 20, the second showing pages 1 and `7?`: in the third 13 and 14 keep theirs, 15 to 20 ask, and
-    `slots` of the second has no certain number past 6. The second shows B at another price, written by this or an older LeafPeek: B asks in the third. `A C B`, then `A C`, then `A C B`: B asks.
+    `slots` of the second has no certain number past 6. The second shows B at another price, written by this or an older LeafPeek: B asks in the third. `A C B`, then `A C`, then `A C B`: B asks,
+    also when the last two, or an empty shop between them, are seen in one visit, and on the day after.
 18. **One piece:** checked, seen for sale in a second visit, sold in a third and fourth: four rows in `checks`, one time read, `sold` 0, 0, 1, 1, and one entry on the page, dated by the third, also once
     the fourth is written again; 8 days after the third none, though a fifth shows it. When a checked row of the own shop sells, the finished part has `sold` 0, as its listing, and the next 1. A hover that
     reads other numbers than the check taken over leaves that one without an end; the same numbers add none.
