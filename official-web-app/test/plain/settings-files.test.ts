@@ -4,7 +4,7 @@ import { chmodSync, existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, st
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseEnv } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ENVIRONMENTS, makeLocalFiles, readFiles } from "../../scripts/settings.ts";
@@ -127,7 +127,7 @@ it("Next.js, which reads the files by itself and again at each change, changes n
   writeFileSync(shared, "LEAFPEEK_DATABASE=shared\nLEAFPEEK_SECRET=shared\n");
   writeFileSync(join(folder, "look.mjs"), `
     import { appendFileSync } from "node:fs";
-    import next from ${JSON.stringify(createRequire(import.meta.url).resolve("@next/env"))};
+    import next from ${JSON.stringify(pathToFileURL(createRequire(import.meta.url).resolve("@next/env")).href)};
     import { readFiles } from ${JSON.stringify(new URL("../../scripts/settings.ts", import.meta.url).href)};
     const ours = () => JSON.stringify(Object.entries(process.env).filter(([name, value]) => /^(LEAFPEEK|DISCORD)_/.test(name) && value !== "").sort());
     readFiles(${JSON.stringify(folder)}, process.env);
