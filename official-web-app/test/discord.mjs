@@ -1,34 +1,20 @@
-// Loaded into the Next.js of a test with NODE_OPTIONS=--import, before anything else: what the server asks Discord goes to the
-// test's made-up Discord (discord.ts) instead. Nothing here is part of the server that people run.
-const madeUp = process.env.LEAFPEEK_TEST_DISCORD;
-const realFetch = globalThis.fetch;
+// The made-up Discord that the sign-in program asks in a test. It runs in a container of its own that has the name discord.com there, with a certificate that only the
+// sign-in program trusts (supabase.ts). The code that a player brings holds the player and what was allowed (discord.ts), and is the access token too, so nothing is kept here.
+import { readFileSync } from "node:fs";
+import { createServer } from "node:https";
+import { text } from "node:stream/consumers";
 
-globalThis.fetch = async (input, init) => {
-  const address = String(input?.url ?? input);
-  if (address.startsWith("http://localhost:")) return realFetch(input, init); // the container's health check asks the server itself
-  if (!address.startsWith("https://discord.com/")) {
-    process.stdout.write("a test's server asked an outside address\n");
-    throw new TypeError("no outside address in a test");
+createServer({ key: readFileSync("/certificate/key.pem"), cert: readFileSync("/certificate/cert.pem") }, async (request, response) => {
+  const answer = (status, body) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+  const sent = await text(request);
+  const read = (code) => JSON.parse(Buffer.from(code, "base64url"));
+  if (request.url === "/api/oauth2/token") {
+    const code = new URLSearchParams(sent).get("code");
+    if (read(code).silent) return console.log("it does not answer");
+    return answer(200, { access_token: code, token_type: "Bearer", expires_in: 604800 });
   }
-  return realFetch(address.replace("https://discord.com", madeUp), init);
-};
-
-// The 15 seconds a sign-in may take are over when the test says so: each such timer asks the made-up Discord, which answers then.
-const { setTimeout: realSetTimeout, clearTimeout: realClearTimeout } = globalThis;
-const stopped = new WeakSet();
-const ours = (work, delay, ...rest) => {
-  const timer = realSetTimeout(work, delay, ...rest);
-  if (delay === 15_000) {
-    realFetch(`${madeUp}/limit`).then(() => {
-      if (stopped.has(timer)) return;
-      realClearTimeout(timer);
-      work(...rest);
-    }, () => undefined);
-  }
-  return timer;
-};
-globalThis.setTimeout = Object.defineProperties(ours, Object.getOwnPropertyDescriptors(realSetTimeout));
-globalThis.clearTimeout = (timer) => {
-  if (typeof timer === "object" && timer) stopped.add(timer);
-  realClearTimeout(timer);
-};
+  if (request.url !== "/api/users/@me") return answer(404, {});
+  const { player: { email, verified, ...player }, scope } = read(request.headers.authorization.slice("Bearer ".length));
+  answer(200, scope.split(" ").includes("email") ? { ...player, email, verified } : player);
+}).listen(443);
+process.once("SIGTERM", () => process.exit(0));

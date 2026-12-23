@@ -28,11 +28,11 @@ export const REFUSED = [
   "/reader/v1/worker.js.br", "/reader/v1/worker.js.br?x", "/reader/v1/worker.js.b%72", "/reader/v1/worker.js%2ebr",
   "/reader/v1/w%6frker.js", "/reader/%76%31/worker.js", "/%72eader/v1/worker.js", "/reader/v1/b+c.whl", "/reader/v1/b%20c.whl", "/reader/v1/caf%C3%A9.js", "/reader/v1/%FF",
   "/reader/v1/../v2/worker.js", "/reader/v1/./worker.js", "/reader/v1/%2e%2e/v2/worker.js", "/reader/v1/%2E./v2/worker.js", "/x/../reader/v1/worker.js",
-  "/reader/v1//worker.js", "//reader/v1/worker.js", "/reader//v1/worker.js", "/READER/v1/worker.js", "/reader/../", "/reader/../session/renew", "/reader/v1/../../session/renew",
-  "/reader/v1/..%2fv2/worker.js", "/reader/v1/..%2Fv2/worker.js", "/reader/v1/..%5cv2/worker.js", "/reader/v1/..%5Cv2/worker.js", "/reader%2fv1/worker.js",
-  "/reader/v1/..%2f..%2fsession/renew", "/%72eader/v1/..%2fv2/worker.js", "/%72eader/v1/..%2f..%2fsession/renew", "/session%2frenew", "/a%5cb",
+  "/reader/v1//worker.js", "//reader/v1/worker.js", "/reader//v1/worker.js", "/READER/v1/worker.js", "/reader/../", "/reader/../sign-out", "/reader/v1/../../sign-out",
+  "/reader/v1/..%2fv2/worker.js", "/reader/v1/..%2Fv2/worker.js", "/reader/v1/..%5cv2/worker.js", "/reader/v1/..%5Cv2/worker.js", "/reader%2fv1/worker.js", "/reader/v1/a%2fb", "/reader/v1/a%5cb",
+  "/reader/v1/..%2f..%2fsign-out", "/%72eader/v1/..%2fv2/worker.js", "/%72eader/v1/..%2f..%2fsign-out", "/sign-out%2feverywhere", "/a%5cb",
 ];
 
 /** Addresses that are none of the reader's: Next.js answers them. */
 export const NOT_THE_READERS = ["/", "/sign-in", "/reader", "/reader?x=/reader/v1/", "/readers/v1/worker.js", "/x/reader/v1/worker.js", "/caf%C3%A9", "/%E0%A4%A",
-  "/api/auth/callback/discord?state=a%2fb%5cc"];
+  "/sign-in/end?code=a%2fb%5cc"];

@@ -11,13 +11,17 @@ const PAGES: Record<Route["page"], [string, string]> = {
   plugin: ["Plugins", "Here you see a plugin's own page, while a game is shared."],
 };
 
-export function NotShared({ page, howToShare }: { page: Route["page"]; howToShare?: ReactNode }) {
+export function NotShared({ page, title, howToShare }: {
+  page: Route["page"];
+  /** The sentence that the sidebar says too. */
+  title: string; howToShare?: ReactNode;
+}) {
   const [heading, sentence] = PAGES[page];
   return (
     <>
       <header className="lp-page-head"><h1>{heading}</h1></header>
-      <section className="lp-card" aria-label="No game is shared">
-        <h2 className="lp-card-title">No game is shared</h2>
+      <section className="lp-card" aria-label={title}>
+        <h2 className="lp-card-title">{title}</h2>
         <p className="lp-card-text">{sentence}</p>
         {howToShare}
       </section>

@@ -108,9 +108,9 @@ its `started` setting, `settings`, `own_page`, `groups`, and what the plugin sen
   row. A `timed_out` or `failed` picture changes nothing until LeafPeek's own notice "No pictures of the game are
   arriving" is due, 3 seconds later, so one slow picture does not show as "no picture". `picture` stays the size of the last
   picture; `reading` is what says whether pictures still arrive. (In Python the same is `engine.state.reading`.)
-- `values` holds what was read from the status bar, whichever plugins are on: `{name: {"value", "age"}}`, with the names
+- `values` holds what was read from the status bar, and the map, whichever plugins are on: `{name: {"value", "age"}}`, with the names
   `level`, `exp`, `exp_percent`, `hp`, `hp_max`, `mp`, `mp_max`, `character_name`, `character_name_folded` (the name with
-  every capital I written as l, read even where `character_name` is not) and `job`. `value` is a number or a text, the last
+  every capital I written as l, read even where `character_name` is not), `job` and `map` (the map's name, from the minimap). `value` is a number or a text, the last
   one LeafPeek accepted. `age` is `null` when it was accepted from the newest picture, and otherwise how many whole seconds
   ago it was last accepted, counted on the host's clock. Show a value with an age as an old one: it may even be the character's
   before this one. A value not read since this character's play began is left out, and before any picture `values` is
@@ -298,6 +298,9 @@ Send the file with the header `Content-Security-Policy: sandbox allow-scripts`. 
   The classes `lp-page-head` (around the `h1`), `lp-card`, `lp-card-title`, `lp-card-text` and `lp-button` give it LeafPeek's look.
 - **What your app itself has to say,** such as that a new version of it is out, goes into `notices`, a list of texts with a tone:
   `[{ text: "There is news.", tone: "info" }]`. They stand above every page, yours too, whatever the connection does.
+- **For buttons of your own above every page,** such as one that stops a share, give them as `top`. They stand above the notices, and are never dimmed when the values below are old.
+- **When the library's sentence about the connection does not fit your app,** give your own as `says`: `{ text: "Checking the window", tone: "neutral", banner: false }`. It takes that sentence's place in the
+  sidebar, as the heading of the pages while no game is shared, and, with `banner: true`, above every page. Without it, or with null, the library's own stands there.
 - **For a page outside `App`,** `Brand` draws LeafPeek's leaf and name, with the link to its source on GitHub.
 
 ```tsx
@@ -395,15 +398,19 @@ async function share() {                                         // called in th
 | `reader.connection` | The `Connection` for the library's `App`. `not_shared` before the first share. After a share the values stay, with their age. |
 | `reader.current()`, `reader.subscribe(listener)` | Loading, ready, failed or ended, and why; and the numbers of the last look at the window: its picture's size, milliseconds, pictures a second, why a picture was not read. |
 | `reader.read(share)` | Reads one share at a time, also one that began while the reader still loads. It is settled when nothing of the share is read any more, so then the game's window may change. It stops the share if the reading ends first. |
+| `reader.begin()` | For a reader made with `{ checking: true }`: lets the plugins start ("Checking first", below). |
+| `reader.lines()` | The log as a list: the last 2,000 lines that the reader wrote into the browser's console, each cut at 2,000 characters. Also after the reader has failed or ended. |
 | `reader.silent()` | For how many milliseconds the reader has said nothing although it should. |
 | `reader.end()` | Ends it at once. Make a new `BrowserReader` to go on. |
 
+- **Checking first:** `new BrowserReader(address, { checking: true })` reads the game and starts no plugin until `reader.begin()`, so that the player can first see in the view whether the game is read well. `begin()` may come while the reader still loads. It throws for a reader
+  that was not made with `checking`, has begun already, or no longer runs. A later share of the same reader is not checked again.
 - **The pace** is the setting "Pictures per second", 2 without a choice, and always the newest picture. A slow computer reads fewer, since the reader rests after each picture for half the time that it took. After a minute of that,
   `current().look.slow` says so, and `SLOW` has a sentence for the player.
 - **The places in the view are places in the picture,** its window's title bar included.
 - **A picture that could not be read** is told in `look.problem`, and the next one is tried. That never ends the reader, however many come in a row. Only when Python itself breaks, five times in a row, has it failed.
 - **A reader that says nothing** for 20 seconds or more hangs, or the browser has put it to sleep. Tell the player, and let them decide: ending it loses what is not saved.
-- **The log** goes to the browser's console, with one line a minute on how the reading goes. It can hold values read from the game.
+- **The log** goes to the browser's console, with one line a minute on how the reading goes, and `reader.lines()` gives it to the page. It can hold values read from the game.
 - **A policy** for `worker.js` that lets it load nothing but the files beside it stands in [browser-reader.md](browser-reader.md), "Giving them out". The browser takes the policy that `worker.js` itself is sent with, not the page's.
 
 **To try it with the game,** in Chrome or Edge. The first run downloads 20 MB:

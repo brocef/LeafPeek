@@ -40,8 +40,8 @@ async function isGoingOn(run: string): Promise<boolean> {
 }
 
 /** The settings, for the start of a program: beside what readSettings looks at, it asks the run that the settings name. */
-export async function startSettings(environment: Record<string, string | undefined>): Promise<Settings> {
-  const settings = readSettings(environment);
+export async function startSettings(...[environment, more]: Parameters<typeof readSettings>): Promise<Settings> {
+  const settings = readSettings(environment, more);
   if (settings.nameSignIn && !await isGoingOn(environment.LEAFPEEK_DEVELOPMENT_RUN!)) throw new StartProblem(nameSignInRefused([NOT_STARTED_BY_DEV]));
   return settings;
 }

@@ -22,6 +22,8 @@ updates:
     ignore:
       - dependency-name: node
         update-types: ["version-update:semver-major"]
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker-compose
     directory: /official-web-app
     schedule:

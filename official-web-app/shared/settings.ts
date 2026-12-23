@@ -3,12 +3,16 @@ import { StartProblem } from "./start.ts";
 
 export type Settings = {
   address: string; // equal to its own origin, so it can be compared with a browser's Origin
-  secret: string;
   database: string;
-  discordId: string | undefined; // neither is needed when one can sign in with a name alone
-  discordSecret: string | undefined;
+  supabaseUrl: string;
+  supabaseKey: string;
+  discord: boolean; // whether one signs in with Discord: not in local development without its settings
   nameSignIn: boolean; // whether one signs in by typing any name: only in local development
 };
+
+type Environment = Record<string, string | undefined>;
+/** Reads one setting, and notes a sentence when it is wrong. */
+type Read = (name: string, whatToDo: string, problem: (value: string) => string | undefined) => string;
 
 const MAKE_ONE = "Make one with: openssl rand -hex 32";
 
@@ -24,14 +28,19 @@ function addressProblem(address: string): string | undefined {
   }
 }
 
-function databaseProblem(database: string, secret: string | undefined): string | undefined {
+function databaseProblem(database: string): string | undefined {
   const url = URL.parse(database);
   if (!url || !["postgres:", "postgresql:"].includes(url.protocol)) return "must be an address that begins with postgres://.";
   // pg lets what follows a "?" win over the host, the password and the limits that we give it.
   if (url.search) return 'must end with the database\'s name, with no "?" after it.';
   if (url.hostname === "localhost") return;
   if (!strong(url.password)) return `needs a password of 64 hexadecimal digits. In Docker it comes from LEAFPEEK_DATABASE_PASSWORD. ${MAKE_ONE}`;
-  if (url.password.toLowerCase() === secret?.toLowerCase()) return `has the same password as LEAFPEEK_SECRET. Use two different ones. ${MAKE_ONE}`;
+}
+
+function supabaseProblem(address: string): string | undefined {
+  const url = URL.parse(address);
+  const isRight = url?.origin === address && (url.protocol === "https:" || (url.protocol === "http:" && ["localhost", "auth"].includes(url.hostname)));
+  return isRight ? undefined : "must be your project's address, https://<its word>.supabase.co, with nothing after it. Only a sign-in program on localhost, or that of Docker, may do without https.";
 }
 
 export const NOT_STARTED_BY_DEV = "it was not started by `npm run dev`";
@@ -41,7 +50,7 @@ export const nameSignInRefused = (reasons: string[]) =>
 
 /** What keeps signing in with a name alone from being on, or nothing. Whether the run is really there is asked at the start of a
  * program (development.ts). */
-function nameSignInProblem(environment: Record<string, string | undefined>): string | undefined {
+function nameSignInProblem(environment: Environment): string | undefined {
   if (environment.LEAFPEEK_NAME_SIGN_IN !== "yes") return "LEAFPEEK_NAME_SIGN_IN must be yes, or not be there at all. It is only for `npm run dev`.";
   const url = URL.parse(environment.LEAFPEEK_ADDRESS ?? "");
   const reasons = [
@@ -50,38 +59,52 @@ function nameSignInProblem(environment: Record<string, string | undefined>): str
     !environment.LEAFPEEK_DEVELOPMENT_RUN && NOT_STARTED_BY_DEV,
     !(url?.protocol === "http:" && url.hostname === "localhost") && "LEAFPEEK_ADDRESS does not begin with http://localhost",
     URL.parse(environment.LEAFPEEK_DATABASE ?? "")?.hostname !== "localhost" && "LEAFPEEK_DATABASE is not on localhost",
+    URL.parse(environment.SUPABASE_URL ?? "")?.hostname !== "localhost" && "SUPABASE_URL is not on localhost",
   ].filter((reason) => reason !== false);
   if (reasons.length > 0) return nameSignInRefused(reasons);
 }
 
-/** The settings, or a StartProblem with a sentence for each setting that is wrong. No sentence holds a secret. */
-export function readSettings(environment: Record<string, string | undefined>): Settings {
+const FROM_PORTAL = "Copy it from your application in Discord's developer portal.";
+
+/** Discord's two values, which the app itself never gets: they are for the sign-in program that runs beside it. */
+export function discordSettings(read: Read, environment: Environment): void {
+  // With signing in by a name neither is needed. One of them alone is a mistake.
+  if (environment.LEAFPEEK_NAME_SIGN_IN && !environment.DISCORD_CLIENT_ID && !environment.DISCORD_CLIENT_SECRET) return;
+  read("DISCORD_CLIENT_ID", FROM_PORTAL, (value) => (/^\d{17,20}$/.test(value) ? undefined : `must be 17 to 20 digits. ${FROM_PORTAL}`));
+  read("DISCORD_CLIENT_SECRET", FROM_PORTAL, (value) => (/^\S{20,}$/.test(value) ? undefined : `must be at least 20 characters with no space. ${FROM_PORTAL}`));
+}
+
+/** What else is set where the sign-in program runs in Docker beside the app. */
+export function dockerSettings(read: Read, environment: Environment): void {
+  read("LEAFPEEK_SECRET", MAKE_ONE, (secret) => {
+    if (!strong(secret)) return `must be 64 hexadecimal digits, at least 8 of them different. ${MAKE_ONE}`;
+    const password = URL.parse(environment.LEAFPEEK_DATABASE ?? "")?.password;
+    return password?.toLowerCase() === secret.toLowerCase() ? `is the same as LEAFPEEK_DATABASE_PASSWORD. Use two different ones. ${MAKE_ONE}` : undefined;
+  });
+  discordSettings(read, environment);
+}
+
+/** The app's settings, or a StartProblem with a sentence for each setting that is wrong. No sentence holds a secret.
+ * @param more looks at settings that the app does not get, for the step that comes before it */
+export function readSettings(environment: Environment, more?: typeof dockerSettings): Settings {
   const problems: string[] = [];
-  const read = (name: string, whatToDo: string, problem: (value: string) => string | undefined): string => {
+  const read: Read = (name, whatToDo, problem) => {
     const value = environment[name] ?? "";
     const wrong = value === "" ? `is missing. ${whatToDo}` : problem(value);
     if (wrong) problems.push(`${name} ${wrong}`);
     return value;
   };
-  const fromPortal = "Copy it from your application in Discord's developer portal.";
 
   const address = read("LEAFPEEK_ADDRESS", "Set it to the address players open, such as https://play.example.", addressProblem);
-  const secret = read("LEAFPEEK_SECRET", MAKE_ONE, (value) =>
-    strong(value) ? undefined : `must be 64 hexadecimal digits, at least 8 of them different. ${MAKE_ONE}`);
-  const database = read("LEAFPEEK_DATABASE", "Set it to the address of the Postgres database.", (value) => databaseProblem(value, secret));
+  const database = read("LEAFPEEK_DATABASE", "Set it to the address of the Postgres database.", databaseProblem);
+  const supabaseUrl = read("SUPABASE_URL", "Set it to your project's address, https://<its word>.supabase.co.", supabaseProblem);
+  const supabaseKey = read("SUPABASE_SECRET_KEY", 'Copy a secret key from your project at Supabase, "API Keys".', (key) =>
+    supabaseUrl.startsWith("https:") && !key.startsWith("sb_secret_") ? "must be a secret key of your project, which begins with sb_secret_. No other kind makes Supabase count each player by themselves." : undefined);
   const nameSignIn = Boolean(environment.LEAFPEEK_NAME_SIGN_IN);
   const nameProblem = nameSignIn && nameSignInProblem(environment);
   if (nameProblem) problems.push(nameProblem);
-  // One of them alone is a mistake, so it is still looked at.
-  const withDiscord = !nameSignIn || Boolean(environment.DISCORD_CLIENT_ID || environment.DISCORD_CLIENT_SECRET);
-  const discordId = !withDiscord ? undefined : read("DISCORD_CLIENT_ID", fromPortal, (value) =>
-    /^\d{17,20}$/.test(value) ? undefined : `must be 17 to 20 digits. ${fromPortal}`);
-  const discordSecret = !withDiscord ? undefined : read("DISCORD_CLIENT_SECRET", fromPortal, (value) =>
-    /^\S{20,}$/.test(value) ? undefined : `must be at least 20 characters with no space. ${fromPortal}`);
-  for (const name of Object.keys(environment).filter((name) => name.startsWith("BETTER_AUTH_"))) {
-    problems.push(`${name} must not be set, because it would change how sign-in works. Remove it.`);
-  }
+  more?.(read, environment);
 
   if (problems.length > 0) throw new StartProblem(problems.join("\n"));
-  return { address, secret, database, discordId, discordSecret, nameSignIn };
+  return { address, database, supabaseUrl, supabaseKey, discord: !nameSignIn || Boolean(environment.DISCORD_CLIENT_ID), nameSignIn };
 }

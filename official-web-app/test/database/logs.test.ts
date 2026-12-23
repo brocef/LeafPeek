@@ -1,85 +1,41 @@
-// What the server and Postgres write while players sign in and out, are refused, and meet a database error at every route: nothing of
-// a player and no secret (the spec's criterion 28).
+// What the app and Postgres write while players sign in and out, are refused, and their sessions end midway: nothing of a player and no secret. What the sign-in program writes in Docker,
+// test/container/compose.test.ts looks at.
 import { expect, it } from "vitest";
-import { serverDatabase, type Database } from "../database.ts";
-import { json } from "../discord.ts";
-import { startPostgres } from "../postgres.ts";
+import { serverDatabase, signInDatabase } from "../database.ts";
+import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
-import { markOn, type Visitor } from "../visitor.ts";
+import { accountOn } from "../visitor.ts";
 
-const TABLES = ["accounts", "discord_identities", "sign_in_sessions", "sign_in_attempts"];
-
-/** Asks for every route that reads or writes, with a session or without, and ends a sign-in that began before.
- * @param mark that of a page that `who` has open */
-async function everyRoute(server: Server, who: Visitor, mark: string | undefined, back: { visitor: Visitor; address: string }): Promise<void> {
-  for (const path of ["/", "/sign-in", "/health"]) await who.go(path);
-  for (const path of ["/sign-in/start", "/session/renew", "/news"]) await who.go(path, { method: "POST" });
-  for (const path of ["/sign-out", "/sign-out/everywhere"] as const) await who.signOut(path, mark);
-  await server.visitor().go("/sign-in/start", { method: "POST" });
-  await back.visitor.go(back.address);
-}
-
-/** Runs the work while every row that is written to this table is refused by an error that holds the row, where Postgres's own errors hold it. */
-async function refusing(database: Database, table: string, work: () => Promise<void>): Promise<void> {
-  await database.ask(`create function refuse() returns trigger language plpgsql as $$ begin raise 'refused' using detail = coalesce(new, old)::text; end $$;
-    create trigger refuse before insert or update or delete on ${table} for each row execute function refuse()`);
-  await work().finally(() => database.ask("drop function refuse() cascade"));
-}
-
-async function renamed(database: Database, table: string, work: () => Promise<void>): Promise<void> {
-  await database.ask(`alter table ${table} rename to away`);
-  await work().finally(() => database.ask(`alter table away rename to ${table}`));
-}
-
-it("no output holds a cookie, a token, a state, a code, a secret, a Discord id or a name", async () => {
-  const postgres = await startPostgres();
-  try {
-    await using database = await serverDatabase(postgres.address("postgres"));
-    await using server = await Server.start(database.address);
-    const { discord } = server;
-    const beginning = async () => {
-      const visitor = server.visitor();
-      return { visitor, address: discord.agree(await visitor.start()) };
-    };
-    const signedIn = async () => {
-      const visitor = server.visitor();
-      await visitor.signIn(discord);
-      return visitor;
-    };
-
-    const markOf = async (who: Visitor) => markOn(await who.go("/"));
-
-    // All is well.
-    const player = await signedIn();
-    await everyRoute(server, player, await markOf(player), await beginning());
-
-    // Refused, by Discord and by the player.
-    for (const answer of [json(400, { error: "invalid_client" }), json(400, { error: "invalid_grant" }), json(500, {})]) {
-      discord.token = answer;
-      const { visitor, address } = await beginning();
-      await visitor.go(address);
-    }
-    discord.token = undefined;
-    const cancelled = server.visitor();
-    await cancelled.go(discord.agree(await cancelled.start(), { error: "access_denied", error_description: "MARKER" }));
-
-    for (const table of TABLES) {
-      for (const breaking of [renamed, refusing]) {
-        const [who, back] = [await signedIn(), await beginning()];
-        const mark = await markOf(who);
-        await database.ask("update sign_in_sessions set expires_at = now() + interval '5 days'"); // due, so that a renewal writes
-        await breaking(database, table, () => everyRoute(server, who, mark, back));
+it("no output holds a cookie, a token, a state, a code, a secret, an id or a name", async () => {
+  await using database = await serverDatabase();
+  await using accounts = signInDatabase();
+  await using server = await Server.start(database.address);
+  const { discord } = server;
+  for (const ending of ["none", "sessions", "users"] as const) {
+    discord.player = newPlayer();
+    const [who, starting, cancelling] = [server.visitor(), server.visitor(), server.visitor()];
+    await who.signIn(discord);
+    const account = accountOn(await who.go("/"));
+    const { session } = who;
+    if (ending !== "none") await accounts.ask(`delete from auth.${ending} where ${ending === "users" ? "id" : "user_id"} = $1`, [account]);
+    for (const expired of [false, true]) {
+      for (const path of ["/", "/sign-in", "/health", "/nowhere"]) {
+        who.session = session;
+        if (expired) who.expire();
+        await who.go(path);
+      }
+      for (const path of ["/sign-in/start", "/news"]) await who.go(path, { method: "POST" });
+      for (const path of ["/sign-out", "/sign-out/everywhere"] as const) {
+        who.session = session;
+        if (expired) who.expire();
+        await who.signOut(path, account);
       }
     }
-
-    // Both did write what happened, so the search below has something to search.
-    for (const reason of ["cancelled", "setup", "refused", "discord", "database"]) expect(server.next.output).toContain(`reason=${reason}`);
-    expect(server.next.output).toMatch(/INTERNAL_SERVER_ERROR.*error=error code=42P01/);
-    expect(server.next.output).toMatch(/a session could not be ended.*error=error code=P0001/);
-    await postgres.program.line(/relation "\w+" does not exist/);
-    expect(discord.secrets.size).toBeGreaterThan(40);
-    for (const program of [server.next, postgres.program]) expect(server.leaks(program.output)).toEqual([]);
-  } finally {
-    await postgres.stop();
+    await cancelling.go(await discord.agree(await cancelling.start(), { cancel: true }));
+    const back = await discord.agree(await starting.start());
+    await starting.go(back);
+    await starting.go(back);
   }
+  for (const reason of ["cancelled", "expired"]) expect(server.next.output).toContain(`reason=${reason}`); // so there is something to search
+  expect(server.leaks()).toEqual([]);
 }, 60_000);

@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { numberOf, wrongNumber } from "../shared/database.ts";
+import { numberOf, optionsFor, wrongNumber } from "../shared/database.ts";
 import { startSettings } from "../shared/development.ts";
 import { log } from "../shared/log.ts";
 import { orStop } from "../shared/start.ts";
@@ -16,10 +16,11 @@ export async function migrate(address: string, folder = FOLDER): Promise<void> {
   const files = readdirSync(folder).filter((name) => /^\d{4}-.+\.sql$/.test(name)).sort()
     .map((name) => ({ number: Number(name.slice(0, 4)), sql: readFileSync(join(folder, name), "utf8") }));
   const last = files.at(-1)!.number;
-  const client = new pg.Client({ connectionString: address }); // with no limit on time: a migration may be slow
+  const client = new pg.Client(optionsFor(address)); // with no limit on time: a migration may be slow
   client.on("error", () => undefined); // the question under way fails with the same error
   await client.connect();
   try {
+    await client.query("set statement_timeout = 0"); // at Supabase the database's user has a limit, and the lock may take longer
     await client.query("select pg_advisory_lock($1)", [LOCK]); // freed when the connection ends, however it ends
     const at = await numberOf(client);
     if (at > last) throw wrongNumber(at, last);
@@ -33,9 +34,6 @@ export async function migrate(address: string, folder = FOLDER): Promise<void> {
         log("a migration failed, and the database is as it was", { migration: number, error });
         throw error;
       }
-    }
-    for (const table of ["sign_in_attempts", "sign_in_sessions"]) {
-      await client.query(`delete from public.${table} where expires_at < now() - interval '1 day'`);
     }
     await client.query("commit");
     for (const { number } of pending) log("migration applied", { migration: number });

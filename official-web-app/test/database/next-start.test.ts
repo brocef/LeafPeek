@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NUMBER } from "../../shared/database.ts";
-import { emptyDatabase, serverDatabase, type Database } from "../database.ts";
+import { serverDatabase, type Database } from "../database.ts";
 import { startPostgres } from "../postgres.ts";
 import { runNext, type Program } from "../program.ts";
 import { BROKEN, GOOD, holdsASecret } from "../settings.ts";
@@ -30,8 +30,9 @@ describe("Next.js ends at its start and answers nothing", () => {
   });
 
   it("when the database is one number behind", async () => {
-    await using empty = await emptyDatabase();
-    await using program = start(empty.address);
+    await using behind = await serverDatabase();
+    await behind.ask("delete from migrations where number = $1", [NUMBER]);
+    await using program = start(behind.address);
     expect(await endsUnanswered(program)).toBe(2);
     expect(program.output).toContain(`The database is at ${NUMBER - 1}, this program expects ${NUMBER}.`);
   });
@@ -44,12 +45,19 @@ describe("Next.js ends at its start and answers nothing", () => {
     expect(program.output).toContain(`The database is at ${NUMBER + 1}, this program expects ${NUMBER}.`);
   });
 
-  it("when there is no such database", async () => {
-    await using program = start(`${database.address}_not_there`);
-    expect(await endsUnanswered(program)).toBe(1);
-    expect(program.output).toContain("the start failed error=error code=3D000");
-    expect(program.output).not.toContain("not_there");
-  });
+});
+
+it.each([
+  ["nothing answers at its address", () => "postgres://localhost:9/leafpeek", "ECONNREFUSED"],
+  ["there is no such database", () => `${database.address}_not_there`, "3D000"],
+])("Next.js starts without the database: the sign-in page opens and /health answers 503, when %s", async (_, address, code) => {
+  await using program = start(address());
+  const [site] = await program.line(ADDRESS);
+  const page = await fetch(`${site}/sign-in`);
+  expect([page.status, await page.text()]).toEqual([200, expect.stringContaining("Sign in with Discord")]);
+  expect((await fetch(`${site}/health`)).status).toBe(503);
+  expect(program.output).toMatch(new RegExp(`the database does not answer error=\\w+ code=${code}$`, "m"));
+  expect(program.output).not.toContain("not_there");
 });
 
 it("/health answers ok, and 503 once Postgres has stopped", async () => {

@@ -40,13 +40,13 @@ class BrowserReader:
     when nothing changed; `refused`, why a picture was not taken, or null; `error`, with which reading it ended, or null; and `per_second`, the most
     pictures a second that the player wants now."""
 
-    def __init__(self, folder: str, say: Callable[[str, str], object]) -> None:
-        """Everything it writes goes in `folder`. No plugin has started before the first step."""
+    def __init__(self, folder: str, say: Callable[[str, str], object], checking: bool = False) -> None:
+        """Everything it writes goes in `folder`. No plugin has started before the first step, and with `checking` none does before `begin`."""
         self._console = ToConsole(say)
         logging.getLogger().addHandler(self._console)
         early.hold(echo=False)  # what is logged while the host is made reaches its log too
         self._frames = PushInput()  # none ever waits: each is read by the call that brings it
-        self.host = DrivenHost(self._frames, folder, browser=True)
+        self.host = DrivenHost(self._frames, folder, browser=True, checking=checking)
         self.host.start()
         self._last: np.ndarray | None = None  # the share's last picture, for while its window does not change
         self._told = ""
@@ -85,6 +85,11 @@ class BrowserReader:
         """What was sent is handled at once, without looking for a picture: after a long reading that would find none, though the share goes on."""
         self.host.step(look=False)
         return self._news()
+
+    def begin(self) -> str:
+        """Ends the checking: the plugins start now. ValueError when it is not checking, or no longer."""
+        self.host.begin()
+        return self.handle()
 
     def _read(self) -> str:
         """The step that reads the picture just handed over. The engine catches an error in it and logs it, and goes on with the next picture."""

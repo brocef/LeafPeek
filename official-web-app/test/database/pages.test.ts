@@ -1,27 +1,28 @@
 // The one page of a signed-in player: who may see it, and what it sends to the browser. What it shows is drawn there (test/browser/).
 import { readdirSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { serverDatabase, type Database } from "../database.ts";
+import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
-import { nameOn, type Visitor } from "../visitor.ts";
+import { cookieOf, nameOn, type Visitor } from "../visitor.ts";
 
-const SESSION = "__Host-leafpeek.session_token";
 /** The pages behind the sign-in. Each has to ask by itself who is signed in. */
 const PAGES: Record<string, string> = { "page.tsx": "/" };
 
 let database: Database;
+let accounts: Database;
 let server: Server;
 let visitor: Visitor;
 let name: string;
 
 beforeAll(async () => {
-  database = await serverDatabase();
+  [database, accounts] = [await serverDatabase(), signInDatabase()];
   server = await Server.start(database.address);
 });
 afterAll(async () => {
   await server?.[Symbol.asyncDispose]();
   await database?.[Symbol.asyncDispose]();
+  await accounts?.[Symbol.asyncDispose]();
 });
 beforeEach(async () => {
   server.discord.player = newPlayer();
@@ -30,7 +31,7 @@ beforeEach(async () => {
   await visitor.signIn(server.discord);
 });
 
-const endSessions = () => database.ask("delete from sign_in_sessions where account_id = (select id from accounts where name = $1)", [name]);
+const endSessions = () => accounts.ask("delete from auth.sessions where user_id = $1", [visitor.session!.user.id]);
 
 it("the list of pages here is whole", () => {
   const files = readdirSync(new URL("../../app/(player)/", import.meta.url), { recursive: true, encoding: "utf8" }).map((file) => file.replaceAll("\\", "/"));
@@ -46,11 +47,10 @@ describe.each(Object.values(PAGES))("%s", (path) => {
     expect(page.html).toMatch(/<a [^>]*href="#\/profile"/);
   });
 
-  it("sends nothing of the session or the account but the name", async () => {
-    const [token] = decodeURIComponent(visitor.cookies.get(SESSION)!).split(".");
-    const [row] = await database.ask("select id, account_id from sign_in_sessions where token = $1", [token]);
+  it("sends nothing of the player but the name and the account's id", async () => {
+    const { access_token, refresh_token } = visitor.session!;
     const { html } = await visitor.go(path);
-    for (const secret of [token, row.id, row.account_id, server.discord.player.id, "discord.invalid", "cdn.discordapp.com"]) expect(html.includes(secret), secret).toBe(false);
+    for (const secret of [access_token, refresh_token, server.discord.player.id, server.discord.player.username, "cdn.discordapp.com"]) expect(html.includes(secret), secret).toBe(false);
   });
 
   it("leads to the sign-in page when nobody is signed in", async () => {
@@ -85,7 +85,7 @@ it("a name in the address that is no text, or a long one, writes nothing into th
   const before = server.next.output.length;
   const statuses = [];
   for (const path of ["/plugins/%E0%A4%AMARKER", "/settings/%FFMARKER", "/plugins/%25E0%25A4%25AMARKER", `/plugins/MARKER${"x".repeat(2000)}`]) {
-    statuses.push(await fetch(server.address + path, { headers: { cookie: `${SESSION}=${visitor.cookies.get(SESSION)}` } }).then((answer) => answer.status));
+    statuses.push(await fetch(server.address + path, { headers: { cookie: cookieOf(visitor) } }).then((answer) => answer.status));
   }
   await visitor.go("/sign-out", { method: "POST", origin: null }); // writes one line, after whatever the others wrote
   await expect.poll(() => server.next.output.slice(before)).toContain("was refused");

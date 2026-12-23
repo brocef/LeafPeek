@@ -1,7 +1,7 @@
 // The one way the server writes to its output: one line each, a fixed text and named facts (the spec's section 7).
 import type { Problem } from "./problems.ts";
 
-/** The facts a line may hold. None is a cookie, a token, a secret, a Discord id or name, an address or a query. */
+/** The facts a line may hold. None is a cookie, a token, a secret, the id or name of a player, an address or a query. */
 type Facts = {
   error?: unknown; // only its name and code are written
   migration?: number;

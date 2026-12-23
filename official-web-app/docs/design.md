@@ -4,6 +4,7 @@ This describes the app alone. The library that it uses is described in [LeafPeek
 
 "The spec" in the code's comments is the spec of the work item that built the app's first part: `spec/spec.md` in the folder
 `2026-12-20-server-part-2-the-server-s-skeleton` under `docs/work/`. It was written when the app was called the LeafPeek server and its folder was `server/`.
+In the files about sharing the game it is the spec of `2026-12-20-server-part-4-sharing-the-game-on-the`.
 
 ## Apart from the library
 
@@ -19,14 +20,18 @@ Decided by the owner on 2026-12-22.
 ## What it may do
 
 - LeafPeek's rules about the game (section 2 of LeafPeek's design) hold here unchanged.
-- It talks to Discord and to players' browsers, and to nothing else.
-- It will receive only the pictures that a player chooses to share.
+- It talks to Supabase, to Discord and to players' browsers, and to nothing else.
+- **It receives no picture of the game, and so far nothing of what is read.** The player's own browser reads the window that the player chose.
 
 ## The server
 
-- **One program, and Postgres.** Next.js serves the pages, the sign-in and the news. Nothing stays open between a page and the server: a page asks, and gets an answer. So the
+- **One program, Postgres, and Supabase for signing in.** Next.js serves the pages and the news, and stands between the page and Supabase.
+  Nothing stays open between a page and the server: a page asks, and gets an answer. So the
   app can also run where no standing connection is possible.
 - **What Next.js handles badly never reaches it** (`app/only-ours.ts`): requests that would fill the log or keep a connection for ever.
+- **A request may bring 100,000 bytes at most, and must say how many it brings.** Any other is answered 404. Since there is a `proxy.ts`, Next.js reads the whole of a body into its memory before
+  a route is asked, and writes to the log about one of more than 10 MB. The largest form of ours has 1,000 bytes.
+  On Vercel a body may come without its length, since nothing says whether Vercel hands the length on. `app/form.ts` reads a form only up to 1,000 bytes, whatever its length is said to be.
 
 ## The pages
 
@@ -35,7 +40,7 @@ Decided by the owner on 2026-12-22: a signed-in player sees LeafPeek's existing 
 - **There is one page, `/`.** The server says who is signed in and draws the side bar. What stands beside it, the script draws.
 - **The interface is the library's `App`,** in `app/(player)/Shell.tsx`. Overview, Settings and each plugin's page are the library's.
 - **The profile is our own page,** drawn beside the side bar. The player's name at the side bar's foot leads to it.
-- **`app/(player)/not-shared.ts` is the connection for now:** it says that no game is shared. The real one will take its place there, and no page changes for it.
+- **What the pages show comes from `app/(player)/sharing.ts`;** see "Sharing the game".
 
 **Which page is shown stands behind `#`** (`app/(player)/pages.ts`), as in the local app: `#/settings`, `#/plugin/<name>`, and `#/profile`, which is ours.
 
@@ -48,37 +53,75 @@ Decided by the owner on 2026-12-22: a signed-in player sees LeafPeek's existing 
 **An open page shows the account that this browser is signed in with** (`app/(player)/follow-news.ts`). It goes to `/sign-in` when nobody is signed in any more, or another account. That page
 leads on to `/` when somebody is signed in. How the page learns of it stands below, in "The news".
 
-- **The account is named by a mark** (`shared/mark.ts`): 22 characters of a checksum of its id, made with `LEAFPEEK_SECRET`. It gives away neither the id nor the session.
-- The page gets its mark when it is drawn, and compares it with the one in the news.
-- **Both sign-out forms hold the page's mark.** When the cookie is another account's, no session ends and no cookie changes, and the browser gets that account's profile.
+- **The account is named by its id at Supabase,** which opens nothing. The page gets it when it is drawn, and compares it with the one in the news.
+- **Both sign-out forms hold it.** When the cookie is another account's, no session ends and no cookie changes, and the browser gets that account's profile.
 - **"Sign out everywhere" without a session ends nothing,** since the cookie alone says which account is meant. The sign-in page then says that other devices may still be signed in.
 - **Not promised:** a page on another computer may show the account for 5 minutes after "Sign out everywhere", and longer while that computer sleeps. The server refuses what it asks at once. And a
   late answer to a sign-out can still clear a newer cookie.
-- **The browser gets the player's name, how they sign in and the mark, and nothing else of the account:** what `Shell` is given is sent to it.
+- **The browser gets the player's name, how they sign in and the account's id, and nothing else of the account:** what `Shell` is given is sent to it.
 
 **Around them**
 
-- **Pages outside the interface** (signing in, the database being away, an unknown address) are one card, `app/Gate.tsx`.
+- **Pages outside the interface** (signing in, Supabase being away, an unknown address) are one card, `app/Gate.tsx`.
 - **`app/site.css` holds the few styles of our own.** It takes every colour and size from the library's look, which has one theme, dark.
+
+## Sharing the game
+
+Decided by the owner on 2026-12-22: the player's browser reads the game. LeafPeek's reader runs in a worker of the page (`@leafpeek/web/reader`), and the library's share kit opens the browser's chooser.
+
+**The way of the player** is one state, the class `Sharing` in `app/(player)/sharing.ts`, without React. Its texts are in `sharing-words.ts`.
+
+| Where the player is | What stands there |
+|---|---|
+| Before sharing, and while the reader loads | The card (`ShareCard.tsx`), on each of the library's pages |
+| The check | The card says what LeafPeek sees in the window, and offers Start |
+| Reading, and after the share has ended | The strip (`ShareStrip.tsx`), above every page, the profile too |
+
+- **No plugin runs before Start, and no page draws the game.** The reader is made with `checking`, and `Sharing` tells the pages that no game is shared until then.
+- **Start is off until a status bar was seen** in this share, and off again when none has been seen for 5 seconds. In the check a value counts only when it is of the newest picture.
+- **The reader is made in the press, and the chooser opens in the same moment,** with no wait in between: a browser opens it only within a press. Whoever does not press loads nothing of the reader.
+- **"Choose another window" ends the old share only when a new one was chosen,** so closing the chooser changes nothing.
+- **"Share again" has no check,** since the plugins run already and keep what they hold.
+- **After a failure the next press makes a new reader,** and the window is checked anew.
+- **A closed chooser and a refusal by macOS are the same error for a page.** So on a Mac one text covers both.
+
+**Leaving.** What was read is kept nowhere yet.
+
+- From the check until the reader is gone, the browser asks before the page is closed or loaded again. The page listens for that only then, since a listener that always stands keeps browsers from storing the page.
+- When the account changes or is signed out elsewhere, share and reader end first, and nothing is asked.
+- Reading needs neither the server nor the database once the page is open, and it goes on when the site has a new version.
+
+**The log** is saved as a file on the player's computer and sent nowhere. It holds the browser's name, how long the start took, and the reader's last 2,000 lines.
+
+## The pages' policy
+
+**The browser itself holds a page to its own site** (`shared/policy.ts`, the header `Content-Security-Policy`). A script that came in from elsewhere could otherwise send away what is read.
+
+- **Scripts, styles, workers and connections come from the site alone.** Pictures may also stand in the page itself (`data:`).
+- **An inline script runs only with the random text of that one answer.** So the policy cannot stand in `next.config.mjs`, and `proxy.ts` puts it on each answer. Next.js writes the text on its own scripts.
+- **The page for unknown addresses is drawn for each request,** since one made at the build could not have that text.
+- **`npm run dev` also allows `'unsafe-eval'` and inline styles,** which Next.js's development tools need. A build never does.
+- **`Permissions-Policy`** (`next.config.mjs`) lets the site alone ask for a window, and nobody for camera, microphone or place.
+- **Not covered by it:** the build's own files, and the reader's, which have a policy of their own ("The reader's files").
 
 ## The news
 
 Decided by the owner on 2026-12-23: a page asks the server only when there is a reason. Before that it held a WebSocket, for which a second program ran.
 
-**The news** (`shared/news.ts`) say which account the browser's cookie is of, by its mark, or that nobody is signed in, and which version the site has.
+**The news** (`shared/news.ts`) say which account the browser's cookie is of, by its id, or that nobody is signed in, and which version the site has.
 
 - **They are a header, `leafpeek-news`, that any answer can hold.** So each request that a page makes for something else can bring them along.
-- **No header means that nothing was learned,** and not that nobody is signed in. So a page stays while the database is away, or while the proxy answers for a server that is down.
-- **Two addresses answer with the news alone** (`app/answer-who.ts`). `POST /news` changes nothing. `POST /session/renew` also renews the session, if a day has passed since the last time.
-- **Both are a `POST`,** so that a browser names the page that asks in `Origin`, and no cache keeps the answer.
+- **No header means that nothing was learned,** and not that nobody is signed in. So a page stays while Supabase is away, or while the proxy answers for a server that is down.
+- **One address answers with the news alone,** `/news` (`app/news/route.ts`).
+- **It is a `POST`,** so that a browser names the page that asks in `Origin`, and no cache keeps the answer.
 - **Pages of the version before can read them:** a field never changes its meaning, new ones are only added, and a page passes over what it does not know. `test/plain/news.test.ts` holds
   the header word for word. A line may go only two versions after the server stopped sending it.
 
 **When a page asks**
 
-- When it opens, for a renewal. Its answer holds the news too, so one request is enough.
+- When it opens.
 - When the player comes back to its tab, when the browser is online again, and when another tab was drawn for somebody else.
-- Otherwise 5 minutes after the last answer, and for a renewal in its place once a day.
+- Otherwise 5 minutes after the last answer.
 - Without news it stays, and asks again after 1 second, then after twice as long each time, up to a minute. After 10 seconds it no longer waits for an answer.
 - **A page that stood still for more than 5 minutes** (the browser froze the tab, or the computer slept) is hidden when the player comes back, until that question has ended. By then the browser can be another
   account's.
@@ -86,23 +129,33 @@ Decided by the owner on 2026-12-23: a page asks the server only when there is a 
 **Tabs of one browser** (`app/tabs.ts`) tell each other when they open for whom the server drew them, over a `BroadcastChannel`. A tab that hears of somebody else asks the server, since what
 another tab says may be old.
 
-**No renewal sets a cookie.** A browser takes a cookie from an answer before any script sees it, so a late one would replace that of a newer sign-in. The cookie therefore lives for 90 days from the
-sign-in, as long as a session can at most, and the database alone says how long the session counts. A cookie whose session has ended opens nothing.
+**Any answer can bring a new cookie, once an hour** ("Signing in", below). A browser takes it from an answer before any script sees it, so a late one could replace that of a newer sign-in. A page
+gives its question up when another tab signs out or in, so such an answer does not arrive. If one did, the player would have to sign in again, and nobody would be in another's account.
 
 ## The reader's files
 
-LeafPeek's reader will run in the player's browser, as a worker. The site gives out its files under `/reader/<version>/<file>`. **There is no real reader yet,** so what stands here was tried
-with made-up files.
+LeafPeek's reader runs in the player's browser, as a worker. The site gives out its files under `/reader/<version>/<file>`. LeafPeek's tool `tools/build_reader.py` makes them.
+
+- **`npm run dev` runs that tool at each start** (`scripts/reader.ts`). **The Docker image holds no reader yet,** so its rules below were tried with made-up files.
+- **The server tells the page which version it has** (`LEAFPEEK_READER_VERSION`, set by `scripts/dev.ts`, `container/start.ts` and `scripts/site/deploy.ts`). Without one the card says that no game can be shared there.
 
 - **A version is a folder with plain files in it,** and `worker.js` is the worker. A changed file needs a new version, since a browser keeps every other file for a year.
 - **For players the proxy gives them out** (`Caddyfile`), compressed beforehand (`container/compress.mjs`). With `npm run dev` a route does it, from the folder `reader/`. No build holds that route.
 - **The rules stand twice,** in the `Caddyfile` and in `shared/reader-files.ts`. `test/container/compose.test.ts` asks both for the same addresses and compares the answers.
 
+**On Vercel there is no Caddy**
+
+- **The files lie in `public/reader/`** of the clone that `npm run site` builds, and Vercel gives them out. No program of ours runs for them.
+- **Their headers are rules of `next.config.mjs`,** made by `rulesFor` in `shared/reader-files.ts`: one for each file by its name. A rule for the whole folder would also let a browser keep a 404 for a year.
+- The host in the policy is that of `LEAFPEEK_ADDRESS` at the build, which fails without it.
+- **`proxy.ts` refuses the odd addresses.** Only an address with the exact form of a file passes it by. Next.js itself sends an address with a slash too much on to the one without it.
+- `test/two-builds/site.test.ts` compares such a build with `shared/reader-files.ts`.
+
 **What the worker may do**
 
 - Its policy lets it load and run its own version's files, and nothing else: no page, no session, no other version, no other site and no WebSocket.
 - **The policy comes with `worker.js`,** so the browser asks for that file each time. A tighter policy then reaches it without a new version. No other file may be started as a worker.
-- **An address with `%2f` or `%5c` in it is refused on the whole site.** Caddy reads `%2f` as a slash and the browser's policy does not, so the worker could else reach `/session/renew`.
+- **An address with `%2f` or `%5c` in it is refused on the whole site.** Caddy reads `%2f` as a slash and the browser's policy does not, so the worker could else reach `/sign-out`.
 - Under `/reader/`, all that is not exactly the address of a file gets a 404 that no browser keeps, and never reaches Next.js.
 
 **The image takes the files from a build stage of its own,** `reader` in the `Dockerfile`, which is empty so far. Without a version the app runs, and gives out no reader.
@@ -135,9 +188,25 @@ can only read it.
 
 ## Signing in
 
-- **With Discord, through Better Auth,** which only `shared/sign-in.ts` names. None of Better Auth's own addresses is served.
-- **Of a player the app keeps** the Discord id, the name and the picture's address.
-- **A session** lasts 7 days from the last visit, and 90 days at the longest, which a rule in the database holds.
+Decided by the owner on 2026-12-23: Supabase signs players in. The more that Supabase and Vercel do, the better; a part of our own stays only where it prevents a real harm.
+
+- **With Discord, through [Supabase Auth](https://supabase.com/docs/guides/auth).** The official site uses the one that Supabase runs. In Docker, with `npm run dev` and in the tests the same
+  program runs beside Postgres ([`supabase/auth`](https://github.com/supabase/auth)). So nobody needs an account at Supabase for a copy.
+- **Only the server talks to it,** in `shared/sign-in.ts`, the one file that imports Supabase's packages. No page loads its library or gets a key.
+- **Of a player Supabase keeps** the Discord id, the name and the picture's address, and on the official site the internet address of each sign-in. No table of ours holds a player.
+- **No e-mail address:** the server sets what Discord is asked for to `identify`. Supabase must allow players without an address, and "Confirm email" must stay on: else whoever types another player's
+  address at Discord gets into that account, if it has one stored.
+- **A sign-in lasts until signing out.** Its pass, a signed text that names the player, counts for an hour. `proxy.ts` runs before our pages and addresses, renews the pass when it runs out, and sets
+  the new cookie.
+- **Every request asks Supabase who is signed in,** since a pass alone does not tell that its sign-in has ended. So an ended one, or a deleted account, is refused at once.
+- **A failure of Supabase means "away", and never "nobody".** Pages then say that the sign-in is not answering, and nobody is signed out. "Sign out" works all the same in this browser.
+- **Only a refusal that is about the player means "nobody",** by its code (`ENDED` in `shared/sign-in.ts`). Any other counts as a failure, as when our key is wrong or there were too many questions. The library
+  alone would remove the cookies then, and so sign out everybody whose pass has run out.
+- **A question to Supabase may take 10 seconds, and all of them for one request 15.** `proxy.ts` tells the page behind it in a header when that time is over.
+- **The cookies** begin with `__Host-leafpeek`, which keeps out those of neighbouring hosts, and no script can read them. A script on our page could else take the sign-in away with it.
+- **The player's address goes along to Supabase** in a header, on the official site alone. Else all players would share the limits of our server's address.
+- **Outside Supabase's cloud the server takes `/auth/v1` off each address,** which their gateway does there.
+- **Supabase's library writes into the log by itself** when a sign-in has ended or a cookie is none: an error with its stack. It holds nothing of a player.
 
 ## Signing in with a name alone
 
@@ -146,8 +215,8 @@ There is no password, so it must never be on for a real site.
 
 **What keeps it off**
 
-- **Its setting, `LEAFPEEK_NAME_SIGN_IN=yes`, stops every program** unless `npm run dev` started it, it is not production mode, and the app's address and its
-  database are on `localhost`. It is never ignored without a word.
+- **Its setting, `LEAFPEEK_NAME_SIGN_IN=yes`, stops every program** unless `npm run dev` started it, it is not production mode, and the app's address, its
+  database and the sign-in program are on `localhost`. It is never ignored without a word.
 - **How a program knows that `npm run dev` started it** (`shared/development.ts`): `scripts/dev.ts` answers on a port of this computer with a random text
   of this one run, and each program asks at its start. A value kept in a settings file names a run that is over. Only a value copied from a run that is
   going on, on the same computer, would pass.
@@ -168,12 +237,11 @@ There is no password, so it must never be on for a real site.
 
 **The accounts**
 
-- A Discord account has a row in `discord_identities` and the made-up address `<id>@discord.invalid`; a name account has no such row, and
-  `name.<name>@discord.invalid`. One begins with a digit and the other with a letter, so neither is ever taken for the other.
-- With the setting off, only sessions of Discord accounts count.
+- **A name account is one of e-mail and password** at the sign-in program, both made up by the server: `<name>@name.invalid` and the same password for all. A Discord account has no address, so neither is
+  ever taken for the other.
+- With the setting off, only players who came by Discord count, as the sign-in program itself notes it. Sign-in by e-mail is switched off there too, but with `npm run dev`.
 - A name is 1 to 20 of the letters a to z, digits, `-` and `_`; capitals become small letters. No other alphabet is let in, so no two names look alike.
-- The session is made by Better Auth, through a plugin of our own that has no address. Its own plugins `anonymous` and `username` do not fit: they add
-  routes, and a new account each time or a password.
+- Supabase's own sign-in for guests does not fit: it makes a new account each time.
 
 ## Settings files
 
@@ -183,6 +251,7 @@ Decided by the owner on 2026-12-22.
 |---|---|---|
 | `.env.development`, `.env.production` | yes | what is the same for everybody, and never a secret |
 | `.env.development.local`, `.env.production.local` | no, ignored | this computer's own values and secrets |
+| `.env.site.local` | no, ignored | what `npm run site` needs ("The official site"). Only who runs that site has it |
 
 - **`.env.example`, also tracked, lists every setting:** what it is for, how to get a value, who uses it and in which file it belongs. It is a list to read; no program
   reads it, and nobody copies it. The patterns in `settings/` are kept apart from it, so that each shows only what a person must fill in.
@@ -210,31 +279,75 @@ Decided by the owner on 2026-12-22.
 - The files in `database/migrations/` are applied in order, all in one transaction. Next.js starts only at the number it expects.
 - The files are numbered 1, 2, 3 and so on with no gap, which a test checks: a number left out and merged later would never be applied. A file is
   never edited once it is merged.
+- **Supabase's sign-in program makes its own tables,** in the schema `auth`. Of these only the id of a player, `auth.users.id`, is promised to stay, so a table of ours may point to that alone.
+- A backup holds that schema too. Without it the same player would get a new id.
+- **Each new table gets row level security in the file that makes it,** with no policy and no grant. Supabase has a web access of its own to every table in the schema `public`, and it must give nothing of
+  ours. The app owns its tables, and an owner is not held back. `test/database/supabase-postgres.test.ts` fails for a table without it.
+- **A program ends when the database has another number, and not when the database does not answer** (`instrumentation.ts`). Else every page would fail while only the database is away.
 
 ## The container
 
-- **Three containers, started by Compose:** the proxy (Caddy), which also gives out the reader's files; the server (Next.js); and the database (Postgres).
-- **Before them, a fourth looks at the settings and ends** (`container/settings.ts`). Postgres keeps the password it is first started with, so a bad one must
+- **Four containers, started by Compose:** the proxy (Caddy), which also gives out the reader's files; the server (Next.js); Supabase's sign-in program; and the database of both (Postgres).
+- **Before them, a fifth looks at the settings and ends** (`container/settings.ts`), also at those of the sign-in program. Postgres keeps the password it is first started with, so a bad one must
   be refused before the database is made.
 - **Caddy's rules are inside the proxy's image**, and Caddy looks at them during the build. So every start with `--build` brings in changed rules, and rules
   that Caddy refuses stop an update while the site still runs.
 - **Only the proxy's ports 80 and 443 are open to the outside.** It holds the certificate, and gives all but the reader's files to Next.js.
-- **Two networks.** The proxy and the server share one, the server and the database the other, which has no way out. The proxy cannot reach the database.
+- **Of the sign-in program one address is open to the outside,** `/auth/v1/callback`, to which Discord sends a player back. The proxy answers every other one under `/auth/` with 404.
+- **Two networks.** The proxy shares one with the server and the sign-in program. These two share the other with the database, and it has no way out. The proxy cannot reach the database.
+- **`LEAFPEEK_SECRET` signs the passes** of the sign-in program. The app itself has no secret but the database's password.
+- **Its database user is `postgres`,** as at Supabase, since the program's own steps ask for that. `database/sign-in-program.sql` prepares a new database for it.
 - **The proxy has a fixed address**, 172.31.250.2, so that the app will know whose word about a player's address to take. No part reads it yet. A person whose
   computer uses these addresses for something else changes them with `LEAFPEEK_NETWORK`.
 - **Caddy writes no player's address and nothing Discord sent into its log.** By itself it would, for each request that fails.
 - **`container/start.ts`** puts the reader's files into their volume, brings the database to this version's number and then runs Next.js. When that ends, the container
-  starts again. If it has not stopped after 7 seconds it is ended by force: it would wait up to 18 for a sign-in that waits for Discord.
+  starts again. If it has not stopped after 7 seconds it is ended by force: it would wait for each request, and one can
+  take 15 seconds while the sign-in program is away.
 - **All containers stop within 10 seconds.** So the proxy and the server stop side by side, and `compose.app.yaml` names the time each one has.
 - **The server's image** holds the built app and the packages it runs on: no test, no setting, no secret. Only root can change its files. The server runs as a user of its own, `leafpeek-app`, and
   another user in the container cannot read its settings.
+
+## The official site
+
+It runs at Vercel and Supabase, and none of the containers is there. [official-site.md](official-site.md) says how it is set up and how a new version comes. This section says why it is so.
+
+**Built on the operator's computer, and sent ready-made** (`scripts/site/deploy.ts`)
+
+- What was looked at is what goes up, byte for byte. Vercel gets none of our source, and need not know of the library outside the app's folder.
+- **The build is made in a fresh clone of a commit on `main`.** Vercel's build program puts every file whose name begins with `.env` into the result, and a clone holds none of this computer's own.
+- **The result is looked at before it is sent,** also the files outside its folder that it only names: no settings file of this computer, and no program part made for a Mac. `sharp`, Next.js's program for resizing pictures, is such a part. The app does not use it, so the clone loses it before the build.
+
+**The database is reached through Supabase's pooler,** a program that lends out its connections (`shared/database.ts`)
+
+- The app knows it by its name, `….pooler.supabase.com`, and needs no setting for it.
+- **A process has one connection, and closes it after each use.** Vercel can freeze a process, which would later ask over a connection that has died.
+- **The certificate must be signed by Supabase's own root,** which stands in `shared/supabase-root.ts`, since no system knows it. It ends in April 2031.
+- **Time limits belong to the database's user,** since a pooler keeps no setting of a connection. A migration takes them off for itself, and uses port 5432, where it has a connection to itself.
+
+**The app has a user of its own there,** `leafpeek_app` (`scripts/site/user.ts`)
+
+- It owns our tables, and cannot read players' sign-ins or make users.
+- The same user changes the tables. A second one would protect little: whoever has the app's rights can read and delete every row anyway.
+- The text that makes it holds only a checksum of its password, since Supabase keeps what is run in its SQL Editor.
+
+**The domain moves last**
+
+- Until then a failure leaves the domain at the version before. A migration that went through stays, though, and that version may not work with it.
+- **Whether strangers get in is asked before the database is touched,** and again after the switch. Until the opening Vercel's own sign-in stands before every address, and a switch at Vercel could take it away.
+- After each migration `scripts/site/closed.ts` looks in the real database for a table that is open to Supabase's web access. One stops the command.
+- After the switch, ending the command undoes nothing. So it says that the new version is live, and prints the line that goes back.
+
+**Secrets**
+
+- `prepare` gives them to Vercel through standard input. They stand in no argument, where other programs of the computer could read them, and in no output.
+- What `vercel` answers can hold secrets too. So the command shows nothing of such an answer, not even when it cannot be read.
 
 ## New versions
 
 **An open page says when the site has another version than the page itself,** and goes on. It never loads itself anew.
 
 - **The version** (`shared/version.ts`) is 12 characters of a checksum over the script and styles that a browser gets, the pages' headers, and the reader's version and
-  policy. `container/start.ts` works it out and gives it to Next.js. With `npm run dev` it is `development`.
+  policy. `container/start.ts` works it out and gives it to Next.js, and for the official site `scripts/site/deploy.ts`. With `npm run dev` it is `development`.
 - So building the same source again announces nothing. Neither does a text that only the server draws, such as that of the sign-in page.
 - **The news tell it** with each answer.
 
@@ -248,9 +361,17 @@ Decided by the owner on 2026-12-22.
 
 ## Not yet
 
-A limit on requests (so the app must not be open to the internet), sharing the game, and with it what the interface shows.
+- A limit on requests, so the app must not be open to the internet.
+- The reader in the Docker image.
+- Keeping what was read, and the settings, when the page is closed or loaded again.
+- Help with a slow computer, with a reader that says nothing, and with a second tab that shares the game too.
 
 ## What reviews changed
+
+- **The official site (2026-12-23).** The reviews found that strangers were asked for only after the database had been changed, that a failure after the switch was told as if the site were as before, and that `prepare`
+  went on without Supabase's key.
+- **Supabase in place of Better Auth (2026-12-23).** The owner decided that as much as possible is done by Vercel and Supabase. The reviews of the spec found that Supabase asks Discord for the
+  e-mail address and keeps it, that with "Confirm email" off a stranger gets into an account by typing its address, and that all players would share the limits of our server's address.
 
 - **The reader's files (2026-12-22).** The reviews of the spec found that a changed policy would not reach a browser for a year, that an encoded slash passes both the policy and a rule for
   `/reader/` alone, and that a lock in Postgres lets two starts work on the volume at once.

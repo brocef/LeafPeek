@@ -1,34 +1,47 @@
 // Made-up settings that pass every rule. None of them is anybody's.
+import { readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
+
+const PASSWORD = "fedcba9876543210".repeat(4);
+
+/** The app's own. */
 export const GOOD = {
   LEAFPEEK_ADDRESS: "https://play.example",
+  LEAFPEEK_DATABASE: `postgres://postgres:${PASSWORD}@database/leafpeek`,
+  SUPABASE_URL: "https://made-up.supabase.co",
+  SUPABASE_SECRET_KEY: "sb_secret_made-up-and-of-nobody",
+};
+
+/** Those of the sign-in program beside it. */
+export const BESIDE = {
   LEAFPEEK_SECRET: "0123456789abcdef".repeat(4),
-  LEAFPEEK_DATABASE: `postgres://leafpeek:${"fedcba9876543210".repeat(4)}@database/leafpeek`,
   DISCORD_CLIENT_ID: "100000000000000000",
   DISCORD_CLIENT_SECRET: "made-up-client-secret-of-nobody",
 };
 
-/** One setting broken for each rule of the spec's section 3: the setting's name, and what to change. */
+/** One of the app's settings broken for each rule: the setting's name, and what to change. */
 export const BROKEN: [string, Record<string, string>][] = [
   ["LEAFPEEK_ADDRESS", { LEAFPEEK_ADDRESS: "" }],
   ["LEAFPEEK_ADDRESS", { LEAFPEEK_ADDRESS: "http://play.example" }],
   ["LEAFPEEK_ADDRESS", { LEAFPEEK_ADDRESS: "https://Play.Example" }],
-  ["LEAFPEEK_SECRET", { LEAFPEEK_SECRET: "MARKERmarker" }],
-  ["LEAFPEEK_DATABASE", { LEAFPEEK_DATABASE: "postgres://leafpeek:MARKERmarker@database/leafpeek" }],
-  ["LEAFPEEK_DATABASE", { LEAFPEEK_DATABASE: `postgres://leafpeek:${GOOD.LEAFPEEK_SECRET}@database/leafpeek` }],
-  ["DISCORD_CLIENT_ID", { DISCORD_CLIENT_ID: "MARKERmarker" }],
-  ["DISCORD_CLIENT_SECRET", { DISCORD_CLIENT_SECRET: "MARKERmarker" }],
-  ["BETTER_AUTH_SECRETS", { BETTER_AUTH_SECRETS: "1:MARKERmarker" }],
+  ["LEAFPEEK_DATABASE", { LEAFPEEK_DATABASE: "postgres://postgres:MARKERmarker@database/leafpeek" }],
+  ["SUPABASE_URL", { SUPABASE_URL: "http://MARKER.example" }],
+  ["SUPABASE_SECRET_KEY", { SUPABASE_SECRET_KEY: "MARKERmarker" }],
 ];
 
-/** Whether an output holds a secret of these made-up settings. */
+/** The administrator's key of the sign-in program of compose.dev.yaml, which the tests run. */
+export const { SUPABASE_SECRET_KEY: DEVELOPMENT_KEY } = parseEnv(readFileSync(new URL("../.env.development", import.meta.url), "utf8")) as Record<string, string>;
+
+/** Whether an output holds a secret of these settings. */
 export const holdsASecret = (output: string) =>
-  /MARKER/i.test(output) || [GOOD.LEAFPEEK_SECRET, "fedcba9876543210", GOOD.DISCORD_CLIENT_SECRET].some((secret) => output.includes(secret));
+  /MARKER/i.test(output) || [PASSWORD, GOOD.SUPABASE_SECRET_KEY, DEVELOPMENT_KEY!, BESIDE.LEAFPEEK_SECRET, BESIDE.DISCORD_CLIENT_SECRET].some((secret) => output.includes(secret));
 
 /** Made-up settings with which one signs in by a name alone. The run that LEAFPEEK_DEVELOPMENT_RUN names was never there. */
 export const BY_NAME = {
   LEAFPEEK_ADDRESS: "http://localhost:3000",
-  LEAFPEEK_SECRET: GOOD.LEAFPEEK_SECRET,
   LEAFPEEK_DATABASE: "postgres://localhost/leafpeek",
+  SUPABASE_URL: "http://localhost:9",
+  SUPABASE_SECRET_KEY: DEVELOPMENT_KEY!,
   LEAFPEEK_NAME_SIGN_IN: "yes",
   LEAFPEEK_DEVELOPMENT_RUN: `9/${"0123456789abcdef".repeat(4)}`,
 };

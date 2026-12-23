@@ -1,0 +1,89 @@
+# The official site
+
+For who runs https://leafpeek.app. Nobody else needs this page: to host a copy of your own, see the [README](../README.md).
+
+Until the opening only the owner can open the site. Vercel asks everybody for a sign-in of its own first.
+
+## What runs where
+
+| Part | Where |
+|---|---|
+| Pages, and the reader's files | Vercel, in Portland |
+| Players' accounts, and the database | Supabase, in Oregon |
+| Building, and changing the database | this computer, by `npm run site -- deploy` |
+| Settings and secrets | Vercel. A copy of the database's password is in `official-web-app/.env.site.local`, which Git ignores |
+
+## Setting it up, once
+
+Do these in order, on this computer in `official-web-app/`, in a terminal window. **Never paste a secret into a chat, a file or a command.** Only step 2 asks for one, and it does not show it.
+
+| | Where | What to do |
+|---|---|---|
+| 1 | this computer | `npm install -g vercel@latest`, then `vercel login` |
+| 2 | this computer | `npm run site -- prepare`. It asks for a new secret key: Supabase > Project Settings > API Keys. It begins with `sb_secret_` |
+| 3 | Supabase > SQL Editor | paste the text that step 2 printed, and press Run |
+| 4 | this computer | `npm run site -- deploy` |
+| 5 | https://leafpeek.app | sign in once |
+| 6 | Supabase > Authentication > Sign In / Providers | "Allow new users to sign up": off, until the opening |
+
+**What step 2 does**
+
+- It makes `.env.site.local`, and in it a password for `leafpeek_app`, the app's own user in the database.
+- It hands `LEAFPEEK_DATABASE` and `SUPABASE_SECRET_KEY` to Vercel, for Production alone. They are stored as "Secret", so nobody can read them there again.
+- It can be run again. Once Vercel has a key, Enter alone leaves that one.
+
+**Done already, on 2026-12-23, so nobody has to do it again**
+
+- **Vercel:** `SUPABASE_URL` and `LEAFPEEK_ADDRESS` for Production; the toolbar off; "Vercel Authentication" on All Deployments.
+- **Supabase:** SSL enforced for the database; the sign-in's switches, addresses and IP address forwarding.
+
+## Bringing a new version
+
+`npm run site -- deploy`, with `main` checked out and no change that is in no commit. It takes these steps, and stops at the first that fails:
+
+1. Look at the settings, at `vercel`, at the commit, and that Vercel lets no stranger in.
+2. Build from a fresh clone, and look for anything in the result that must not go up.
+3. Send it up, without the domain. Then ask for it as a stranger, who must get nothing.
+4. Change the database, and look that Supabase's own web access reaches no table.
+5. Ask the new version for its pages and for each of the reader's files.
+6. Move the domain to it.
+7. Ask the same at https://leafpeek.app, also as a stranger.
+
+**A commit that has no reader for the browser** goes up without one, and the command says so.
+
+**When it fails, the last lines say how things stand:**
+
+- **Up to step 3** the site is as it was.
+- **In step 4 or 5** the domain is as it was. A change of the database stays, and an older version may not work with it. Put right what failed, and run the command again.
+- **After step 6** the new version is live, and the command does not undo that. It prints the one line that goes back (`vercel rollback`), or, when there is no version before, the one that takes the site offline.
+
+**Ctrl+C** stops it at the end of the step. A second one stops it at once, and may leave a folder `leafpeek-site-…` among the temporary files.
+
+## What its messages mean
+
+| Message | What to do |
+|---|---|
+| `vercel` is missing, too old, or not signed in | step 1 of the setup |
+| The database refused, with the code 28P01 | The password is wrong. **Do not simply try again:** after two wrong ones Supabase shuts this computer out for 30 minutes. Was the text of `prepare` run in the SQL Editor? |
+| The database refused, with another code | [Postgres's list](https://www.postgresql.org/docs/17/errcodes-appendix.html) says what it means. A code such as `ENOTFOUND` or `ETIMEDOUT` means that there was no way to it |
+| The result holds a settings file, or a program part | Nothing was sent. The build has changed; a developer has to look |
+| `/health` answers 503 | The new version does not reach the database. Run `prepare` again, then `deploy` |
+| `/news` does not name the new version | Vercel did not hand over the settings of the version |
+| `/sign-out` answers 404 or 413 | No form reaches the app, so nobody could sign in or out. Vercel hands a body on without its length, and the app refused it; a developer has to look |
+| **A stranger gets an answer** | Look at once at Vercel > the project > Settings > Deployment Protection. "Vercel Authentication" must be on, for All Deployments |
+| The project is not closed to strangers | The same. Nothing was sent |
+
+## Another password or key
+
+- **The database's password:** `npm run site -- prepare --new-password`, run the text that it prints in the SQL Editor, then `npm run site -- deploy`. Until that has ended, the site does not reach its database.
+- **Supabase's key:** make a new one there, `npm run site -- prepare`, then `npm run site -- deploy`. Only then delete the old key.
+
+## Limits of the free plans
+
+- **Vercel:** 100 GB of traffic, 1 million requests and 4 hours of computing a month. Past one of them the site can be paused, and does not come back by itself.
+- **Supabase:** 500 MB of data. After a week with little use it sends a mail, and about a week later it pauses the project until the owner presses "Resume project".
+- **One version sent up** may have 100 MB. The command stops at 90.
+
+## Not there yet
+
+There are no backups, no command of our own that goes back a version, and no overview. They come before the opening.

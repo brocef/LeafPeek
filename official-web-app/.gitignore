@@ -5,3 +5,6 @@ next-env.d.ts
 # The reader's files for `npm run dev`, which are made elsewhere.
 /reader/*
 !/reader/README.md
+
+# The reader's files for the official site, which `npm run site` puts into a clone of its own (shared/reader-files.ts).
+/public/reader/

@@ -1,5 +1,5 @@
 // The whole app in Docker, as a person who hosts it runs it: with the commands of the README, under a Compose project of the
-// test's own, on free ports, with a made-up Discord on this computer, and in a copy of the repository with settings files of its own: the
+// test's own, on free ports, with a made-up Discord in a container more, and in a copy of the repository with settings files of its own: the
 // ones in the repository are the person's at this computer.
 import { execFile, execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -17,6 +17,7 @@ import { gunzipSync } from "node:zlib";
 import { MadeUpDiscord, newPlayer } from "../discord.ts";
 import { Program, runFile } from "../program.ts";
 import { makeVersion } from "../reader.ts";
+import { discordFor } from "../supabase.ts";
 import { nameOn, Visitor } from "../visitor.ts";
 
 export const REPOSITORY = fileURLToPath(new URL("../../../", import.meta.url));
@@ -26,7 +27,6 @@ export const ORIGIN = "https://localhost";
 export const UP = "docker compose -f official-web-app/compose.yaml up -d --build --wait";
 export const LOGS = "docker compose -f official-web-app/compose.yaml logs settings server";
 
-const TEST = fileURLToPath(new URL("../", import.meta.url));
 const COMPOSE = "docker compose -f official-web-app/compose.yaml";
 
 export const readme = (folder = REPOSITORY) => readFileSync(join(folder, "official-web-app/README.md"), "utf8");
@@ -63,26 +63,17 @@ export class App {
   /** A folder outside the repository, thrown away at the end. It is also the home folder of the commands. */
   readonly home = realpathSync(mkdtempSync(join(tmpdir(), "leafpeek-test-")));
   readonly settings = newSettings();
-  readonly discord: MadeUpDiscord;
+  readonly discord = new MadeUpDiscord((path) => this.send(`${ORIGIN}/auth/v1${path}`));
   readonly #port: number;
   readonly #keeper: Program;
   /** The folder that the commands run in: a copy of the repository. */
   folder = join(this.home, "copy");
 
-  private constructor(discord: MadeUpDiscord, port: number, plainPort: number) {
-    this.discord = discord;
+  private constructor(port: number, plainPort: number) {
     this.#port = port;
     this.#keeper = runFile("test/container/keep.ts", { DOCKER_HOST: process.env.DOCKER_HOST }, this.project, this.home);
     copyRepository(this.folder);
-    this.write("extra.json", JSON.stringify({
-      services: {
-        server: {
-          environment: { NODE_OPTIONS: "--import=/test/discord.mjs", LEAFPEEK_TEST_DISCORD: `http://host.docker.internal:${discord.port}` },
-          extra_hosts: ["host.docker.internal:host-gateway"],
-          volumes: [`${TEST}discord.mjs:/test/discord.mjs:ro`, `${TEST}container/headers.mjs:/test/headers.mjs:ro`],
-        },
-      },
-    }));
+    this.write("extra.json", JSON.stringify(discordFor(this.home, ["front", "back"])));
     // JSON has no way to say that these ports take the place of the others.
     this.write("ports.yaml", `services:\n  proxy:\n    ports: !override ["127.0.0.1:${port}:443", "127.0.0.1:${plainPort}:80"]\n`);
     // Stands before the real `docker`, and adds the test's files to each command of the README, which stays as it is written.
@@ -98,9 +89,7 @@ exec docker compose -f "$file" -f "$HOME/extra.json" -f "$HOME/ports.yaml" \${TE
   }
 
   static async open(): Promise<App> {
-    // Docker Desktop leads a container to what listens on this computer alone; on Linux it must listen for the container too.
-    const discord = await MadeUpDiscord.open(process.platform === "linux" ? "0.0.0.0" : undefined);
-    return new App(discord, await freePort(), await freePort());
+    return new App(await freePort(), await freePort());
   }
 
   /** Writes a file into the test's folder, and gives its path. */
@@ -201,7 +190,7 @@ exec docker compose -f "$file" -f "$HOME/extra.json" -f "$HOME/ports.yaml" \${TE
   readonly knows = async (visitor: Visitor) => nameOn(await visitor.go("/")) !== undefined;
 
   /** Asks the database, as its own container may. Gives the rows as text. */
-  readonly sql = async (question: string) => (await this.compose(`exec -T database psql -U leafpeek -d leafpeek -qAt -c "${question}"`)).trim();
+  readonly sql = async (question: string) => (await this.compose(`exec -T database psql -U postgres -d leafpeek -qAt -c "${question}"`)).trim();
 
   /** Which kinds of secret a text holds; never the secrets themselves. */
   secretsIn(text: string): string[] {
@@ -213,7 +202,6 @@ exec docker compose -f "$file" -f "$HOME/extra.json" -f "$HOME/ports.yaml" \${TE
 
   async [Symbol.asyncDispose](): Promise<void> {
     await this.#keeper.endInput();
-    await this.discord[Symbol.asyncDispose]();
     if (this.#keeper.output) throw new Error(`not all could be removed:\n${this.#keeper.output}`);
   }
 }

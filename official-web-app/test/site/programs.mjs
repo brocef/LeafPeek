@@ -1,0 +1,75 @@
+// A stand-in for `vercel`, `npm` and Python, for the tests of `npm run site`. It writes down each call, does what the real one leaves behind on the disk, and
+// fails or misbehaves where the test's plan.json says so. It never asks anything of another computer.
+import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { readerAnswer } from "../../shared/reader-files.ts";
+
+const [program, ...args] = process.argv.slice(2);
+const place = process.env.STAND_IN;
+const plan = JSON.parse(readFileSync(join(place, "plan.json"), "utf8"));
+const step = program !== "vercel" ? program : args[0] === "api" ? `api ${args[1].match(/\/(domains|env)\?/)?.[1] ?? args[1].split("/")[2]}` : args[0];
+const after = (name) => args[args.indexOf(name) + 1];
+const put = (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
+
+if (program === "python" && args[0] === "-c") process.exit(0);
+const input = args[0] === "env" ? readFileSync(0, "utf8") : undefined;
+const settings = Object.keys(process.env).filter((name) => /^(LEAFPEEK|SUPABASE|DISCORD)_/.test(name));
+appendFileSync(join(place, "calls"), `${JSON.stringify({ step, args, input, settings })}\n`);
+if (plan.failAt === step) {
+  process.stderr.write(`made-up failure of ${step}\n`);
+  process.exit(3);
+}
+
+/** What the real one sends: the result, and the files that its functions name. */
+function sendUp() {
+  cpSync(".vercel/output", join(place, "up"), { recursive: true });
+  const { filePathMap } = JSON.parse(readFileSync(".vercel/output/functions/index.func/.vc-config.json", "utf8"));
+  for (const path of Object.values(filePathMap)) copyFileSync(path, join(place, "up", basename(path)));
+}
+
+/** The answer to one request, as the app gives it. */
+function answer(address) {
+  const path = address.slice(new URL(address).origin.length);
+  if (plan.answers?.[path]) return plan.answers[path];
+  const version = readFileSync(join(place, "version"), "utf8");
+  if (path === "/health") return { status: 200, body: "ok" };
+  if (path === "/news") return { status: 401, headers: { "leafpeek-news": JSON.stringify({ account: null, version }) } };
+  if (path === "/sign-out") return args.includes("account=x") && args.includes("Origin: https://leafpeek.app") ? { status: 303, headers: { location: "/sign-in" } } : { status: 403 };
+  if (path === "/sign-in") return { status: 200, headers: { "content-security-policy": "frame-ancestors 'none'", "cache-control": "no-store" }, body: "page" };
+  const { status, headers, file } = readerAnswer("public/reader", { url: path, headers: { host: "leafpeek.app" } });
+  return { status, headers: { ...headers, etag: "another" }, body: file && readFileSync(file) };
+}
+
+const does = {
+  python: () => { for (const [name, text] of Object.entries({ ...(plan.noWorker ? {} : { "worker.js": "work" }), "python.wasm": "wasm" })) put(join(after("--to"), "v1", name), text); },
+  "--version": () => console.log(plan.version ?? "69.9.0"),
+  pull: () => {
+    put(".vercel/project.json", JSON.stringify({ settings: { rootDirectory: plan.rootDirectory ?? null } }));
+    put(".vercel/.env.production.local", "SUPABASE_SECRET_KEY=MARKER\n");
+  },
+  build: () => {
+    for (const [name, text] of Object.entries({ BUILD_ID: "random", "static/a.js": "a", "routes-manifest.json": '{"headers":[]}' })) put(join(".next", name), text);
+    cpSync("public", ".vercel/output/static", { recursive: true });
+    for (const name of plan.alsoThere ?? []) put(name, "MARKER");
+    // As the real one does: every file whose name begins with .env goes into each function.
+    const files = readdirSync(".").filter((name) => name.startsWith(".env") || plan.alsoThere?.includes(name));
+    put(".vercel/output/functions/index.func/.vc-config.json", JSON.stringify({ filePathMap: Object.fromEntries(files.map((name) => [name, name])) }));
+  },
+  deploy: () => {
+    sendUp();
+    writeFileSync(join(place, "version"), args.find((one) => one.startsWith("LEAFPEEK_VERSION=")).split("=")[1]);
+    console.log(JSON.stringify({ url: "https://new-one.vercel.app", inspectorUrl: "https://vercel.com/x" }));
+  },
+  curl: () => {
+    const { status, headers = {}, body = "" } = answer(args[1]);
+    writeFileSync(after("--dump-header"), `HTTP/2 ${status} \r\n${Object.entries(headers).map(([name, value]) => `${name}: ${value}\r\n`).join("")}\r\n`);
+    writeFileSync(after("--output"), body);
+    process.stderr.write("MARKER: the secret of vercel curl\n");
+  },
+  "api projects": () => console.log(plan.project ?? JSON.stringify({ ssoProtection: { deploymentType: plan.protection ?? "all" }, protectionBypass: { MARKER: {} } })),
+  "api domains": () => console.log(JSON.stringify({ domains: ["www.leafpeek.app", "leafpeek.app", "leafpeek-site.vercel.app"].map((name) => ({ name })) })),
+  "api env": () => console.log(JSON.stringify({ envs: (plan.atVercel ?? ["SUPABASE_URL"]).map((key) => ({ key, target: ["production"], value: "MARKER" })) })),
+  "api deployments": () => console.log(JSON.stringify({ url: "old-one.vercel.app" })),
+};
+if (program === "npm" && !existsSync("package.json")) process.exit(4);
+does[step]?.();

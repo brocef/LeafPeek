@@ -1,4 +1,5 @@
-// Next.js as in production, with a made-up Discord, for the tests that sign in.
+// Next.js as in production, with the run's sign-in program (supabase.ts), for the tests that sign in.
+import { inject } from "vitest";
 import { MadeUpDiscord } from "./discord.ts";
 import { runNext, type Program } from "./program.ts";
 import { GOOD, holdsASecret } from "./settings.ts";
@@ -16,8 +17,8 @@ export class Server {
 
   /** @param database its address */
   static async start(database: string, changes: Record<string, string> = {}): Promise<Server> {
-    const discord = await MadeUpDiscord.open();
-    const server = new Server(runNext({ ...GOOD, LEAFPEEK_DATABASE: database, ...discord.variables, ...changes }), discord);
+    const auth = inject("auth");
+    const server = new Server(runNext({ ...GOOD, LEAFPEEK_DATABASE: database, SUPABASE_URL: auth, ...changes }), new MadeUpDiscord(auth));
     try {
       await server.next.line(/Next\.js has started/);
       [server.address] = await server.next.line(/http:\/\/127\.0\.0\.1:\d+/) as [string];
@@ -31,15 +32,16 @@ export class Server {
   visitor = () => new Visitor(this.address);
 
   /** What an output, that of Next.js if no other is given, holds and must not: a cookie, code, state, token, id or name, a
-   * setting's secret, the stack of an error. */
+   * setting's secret, the stack of an error. Two write a stack by themselves, which holds nothing of a player: Supabase's library when a sign-in has ended or its cookie is none,
+   * and Next.js when a form is cut off. */
   leaks(output = this.next.output): string[] {
     const found = [...this.discord.secrets, ...Visitor.secrets].filter((secret) => output.includes(secret));
     if (holdsASecret(output)) found.push("a secret of the settings");
-    return [...found, ...output.match(/.*(MARKER|outside address).*|^\s+at .*/gm) ?? []];
+    const ours = output.replace(/^(\w+ \[Auth\w+\]: |@supabase\/ssr: |Error: aborted$).*(\n\s+at .*)*/gm, "");
+    return [...found, ...output.match(/.*MARKER.*/g) ?? [], ...ours.match(/^\s+at .*/gm) ?? []];
   }
 
   async [Symbol.asyncDispose](): Promise<void> {
     await this.next.stop();
-    await this.discord[Symbol.asyncDispose]();
   }
 }

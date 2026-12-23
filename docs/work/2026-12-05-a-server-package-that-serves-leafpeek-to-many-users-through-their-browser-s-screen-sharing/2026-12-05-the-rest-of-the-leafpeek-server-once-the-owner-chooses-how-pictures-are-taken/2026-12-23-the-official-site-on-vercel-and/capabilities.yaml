@@ -1,0 +1,10 @@
+# Stop 1 changes no capability: it is the same app at an address that only the owner can open.
+# Stop 2 adds backups and the overview to the record that child 23 makes.
+new: []
+changed:
+  - leafpeek.capabilities/official-web-app/self-host
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

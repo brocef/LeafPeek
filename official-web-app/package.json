@@ -12,6 +12,7 @@
     "settings": "node scripts/settings.ts",
     "build": "node scripts/build.mjs",
     "dev": "node scripts/dev.ts",
+    "site": "node scripts/site.ts",
     "test": "vitest run --project plain && npm run typecheck",
     "test:full": "npm run build && vitest run --project build && vitest run --project database && vitest run --project browser",
     "test:container": "vitest run --project container --no-file-parallelism",
@@ -19,7 +20,8 @@
   },
   "dependencies": {
     "@leafpeek/web": "file:../web/library",
-    "better-auth": "1.7.31",
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.121.0",
     "next": "16.5.3",
     "pg": "8.23.1",
     "react": "19.3.1",

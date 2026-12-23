@@ -1,13 +1,14 @@
-import { existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { expect, it } from "vitest";
-import { serverDatabase } from "../database.ts";
+import { emptyDatabase, serverDatabase } from "../database.ts";
 import { startPostgres } from "../postgres.ts";
 
 it("Postgres's own log holds no row and no statement", async () => {
   const postgres = await startPostgres();
   try {
-    await using database = await serverDatabase(postgres.address("postgres"));
-    await expect(database.ask("insert into accounts (name, email) values ('MARKER', 'MARKER')")).rejects.toMatchObject({ detail: expect.stringContaining("MARKER") });
+    await using database = await emptyDatabase(postgres.address("postgres"));
+    await database.ask("create table players (name text check (name = ''))");
+    await expect(database.ask("insert into players values ('MARKER')")).rejects.toMatchObject({ detail: expect.stringContaining("MARKER") });
     await postgres.program.line(/violates check constraint/);
     expect(postgres.program.output).not.toContain("MARKER");
   } finally {
@@ -15,15 +16,16 @@ it("Postgres's own log holds no row and no statement", async () => {
   }
 });
 
-it("a Postgres of a test leaves no folder behind, also when a program is still connected to it", async () => {
+it("a Postgres of a test leaves no container behind, also when a program is still connected to it", async () => {
   const { address, program, stop } = await startPostgres();
   try {
     await using _connected = await serverDatabase(address("postgres"));
-    const [, folder] = program.output.match(/^folder (.+?)\r?$/m) ?? []; // none in Docker
-    if (folder) expect(existsSync(folder)).toBe(true);
+    const [, name] = await program.line(/^container (\S+)$/m);
+    const list = () => execFileSync("docker", ["ps", "--all", "--filter", `name=${name}`, "--format", "{{.Names}}"], { encoding: "utf8" }).trim();
+    expect(list()).toBe(name);
     await stop();
     expect(await program.ended, program.output).toBe(0);
-    if (folder) expect(existsSync(folder)).toBe(false);
+    expect(list()).toBe("");
   } finally {
     await stop();
   }

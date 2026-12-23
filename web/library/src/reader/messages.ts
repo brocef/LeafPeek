@@ -23,7 +23,9 @@ export interface Look {
 }
 
 export type ToReader =
-  | { type: "load" }
+  /** With `checking`, no plugin starts before `begin`. */
+  | { type: "load"; checking: boolean }
+  | { type: "begin" }
   | { type: "share"; pictures: ReadableStream<VideoFrame>; browser: string }
   | { type: "send"; ask: number; message: unknown }
   | { type: "hidden"; hidden: boolean };
@@ -36,6 +38,8 @@ export type FromReader =
   /** `reason` is null when the host took the message. */
   | { type: "answer"; ask: number; reason: string | null }
   | ({ type: "look" } & Look)
+  /** What was written into the worker's console, by the function `how`. */
+  | { type: "line"; how: "log" | "warn" | "error"; text: string }
   /** The share's pictures are over, and none is being read any more. */
   | { type: "ended"; error: string | null }
   | { type: "failed"; why: string };

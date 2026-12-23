@@ -1,26 +1,33 @@
 // The pages in a real browser, at an https address, with Next.js as in production (the spec's criterion 3).
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
-import { serverDatabase, type Database } from "../database.ts";
+import { Between } from "../between.ts";
+import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
 import { Visitor } from "../visitor.ts";
-import { fiveMinutes, hearsNews, startChromium } from "./chromium.ts";
+import { expire, fiveMinutes, hearsNews, ourCookies as cookiesOf, startChromium, visitorOf } from "./chromium.ts";
 import { Front, NAMES, NEIGHBOUR } from "./front.ts";
 
 const HOME = "https://play.example/";
 const SIGN_IN = "https://play.example/sign-in";
-const SESSION = "__Host-leafpeek.session_token";
+const AWAY = "The sign-in is not answering. Try again in a minute.";
+const STILL = "You are still signed in, because the sign-in is not answering. Try again in a minute.";
+const between = new Between();
+/** Supabase answers 503 to each question whose path begins so. */
+const away = (path = "/") => { between.instead = (asked) => (asked.startsWith(path) ? { status: 503, body: "{}" } : undefined); };
 
 let database: Database;
+let program: Database; // the sign-in program's
 let server: Server;
 let front: Front;
 let browser: Browser;
 let context: BrowserContext;
 
 beforeAll(async () => {
-  database = await serverDatabase();
-  server = await Server.start(database.address);
+  await between.open();
+  [database, program] = [await serverDatabase(), signInDatabase()];
+  server = await Server.start(database.address, { SUPABASE_URL: between.address });
   front = new Front(Number(new URL(server.address).port), server.discord);
   browser = await startChromium(NAMES, await front.open(), front.key);
 });
@@ -29,8 +36,11 @@ afterAll(async () => {
   await front?.[Symbol.asyncDispose]();
   await server?.[Symbol.asyncDispose]();
   await database?.[Symbol.asyncDispose]();
+  await program?.[Symbol.asyncDispose]();
+  await between.close();
 });
 beforeEach(async () => {
+  between.instead = () => undefined;
   server.discord.player = newPlayer();
   front.neighbour = { html: "", cookies: [] };
   context = await browser.newContext();
@@ -63,16 +73,27 @@ async function signIn(page: Page): Promise<void> {
 }
 
 const ourCookies = async () => {
-  const cookies = (await context.cookies(HOME)).filter(({ name }) => name.includes("leafpeek"));
-  for (const { value } of cookies) Visitor.secrets.add(value).add(decodeURIComponent(value).split(".")[0]!);
+  const cookies = await cookiesOf(context);
+  const { session } = await visitorOf(context);
+  for (const secret of [...cookies.map(({ value }) => value), session?.access_token, session?.refresh_token, session?.user.id]) if (secret) Visitor.secrets.add(secret);
   return cookies;
 };
+
+/** No script and no neighbouring host reaches any of our cookies. */
+async function expectClosed(): Promise<void> {
+  const cookies = await ourCookies();
+  expect(cookies.length).toBeGreaterThan(0);
+  for (const cookie of cookies) expect(cookie).toMatchObject({ name: expect.stringMatching(/^__Host-leafpeek/), domain: "play.example", path: "/", httpOnly: true, secure: true, sameSite: "Lax" });
+}
+
+/** Ends the player's sign-ins at Supabase, with no word to the browser. */
+const endSession = () => program.ask("delete from auth.sessions s using auth.identities i where i.user_id = s.user_id and i.provider_id = $1", [server.discord.player.id]);
 
 it("a player signs in, sees the name in a second tab too, and signing out in the first takes the second along at once, and signing in again too", async () => {
   const [first, second] = [await context.newPage(), await context.newPage()];
   await signIn(first);
   expect(first.url()).toBe(HOME);
-  expect(await ourCookies()).toEqual([expect.objectContaining({ name: SESSION, domain: "play.example", path: "/", httpOnly: true, secure: true, sameSite: "Lax" })]);
+  await expectClosed();
   expect(await first.evaluate(() => document.cookie)).toBe("");
   await hearsNews(second, () => second.goto(HOME));
   await isSignedIn(second);
@@ -121,29 +142,27 @@ it("a player who presses Cancel at Discord is told so", async () => {
   await button(page, "Sign in with Discord");
   await page.getByRole("link", { name: "Cancel" }).click();
   await says(page, "You did not finish at Discord, so you are not signed in.");
-  expect(page.url()).toBe(`${SIGN_IN}?problem=cancelled`);
+  expect(page.url().split("#")[0]).toBe(`${SIGN_IN}?problem=cancelled`); // behind it stands what the sign-in program said, which no page of ours reads
 });
 
-it("opening the page renews a session that is due", async () => {
+it("opening the page renews a pass that has run out, and the new cookie is as closed as the first", async () => {
   const page = await context.newPage();
   await signIn(page);
-  const [before] = await ourCookies();
-  await database.ask("update sign_in_sessions set expires_at = now() + interval '5 days' where token = $1", [decodeURIComponent(before!.value).split(".")[0]]);
-  const answer = await hearsNews(page, () => page.reload());
-  expect(answer.url()).toBe(`${HOME}session/renew`);
-  expect(await answer.allHeaders()).not.toHaveProperty("set-cookie");
-  const [{ left }] = await database.ask("select extract(epoch from expires_at - now())::float8 / 86400 as left from sign_in_sessions where token = $1", [decodeURIComponent(before!.value).split(".")[0]]);
-  expect(left).toBeCloseTo(7, 2);
-  expect(await ourCookies()).toEqual([before]);
+  await expire(context);
+  const before = (await visitorOf(context)).session!;
+  await page.reload();
+  await isSignedIn(page);
+  expect((await visitorOf(context)).session!.refresh_token).not.toBe(before.refresh_token);
+  await expectClosed();
 });
 
-it.each([["the proxy cannot reach the server", 502], ["the server cannot reach its database", 503]])("while %s an open page stays, and when all is well again it leaves if its session ended meanwhile", async (_, status) => {
+it.each([["the proxy cannot reach the server", 502], ["Supabase is away", 503]])("while %s an open page stays, and when all is well again it leaves if its session ended meanwhile", async (_, status) => {
   const page = await context.newPage();
   await signIn(page);
   await ourCookies();
   const { port } = front;
   if (status === 502) front.port = 9; // nobody listens there
-  else await database.ask("alter table accounts rename to away");
+  else away();
   const answers = (wanted: number) => page.waitForResponse((answer) => answer.url() === `${HOME}news` && answer.status() === wanted);
   try {
     await Promise.all([answers(status), fiveMinutes(page)]);
@@ -152,11 +171,11 @@ it.each([["the proxy cannot reach the server", 502], ["the server cannot reach i
     expect(page.url()).toBe(HOME);
   } finally {
     front.port = port;
-    if (status === 503) await database.ask("alter table away rename to accounts");
+    between.instead = () => undefined;
   }
   await Promise.all([answers(204), page.clock.fastForward("01:00")]);
   await isSignedIn(page);
-  await database.ask("delete from sign_in_sessions where account_id = (select id from accounts where name = $1)", [server.discord.player.global_name]);
+  await endSession();
   await fiveMinutes(page);
   await page.waitForURL(SIGN_IN);
 });
@@ -167,8 +186,8 @@ it("a neighbouring host can neither sign a player in to its own account nor use 
   const page = await context.newPage();
 
   // Its own session, planted for the server's address too, under names that a browser lets it set.
-  front.neighbour.cookies = ["\xA0__Host-", "__Host-", "__HOST-"]
-    .map((start) => `${start}leafpeek.session_token=${attacker.cookies.get(SESSION)}; Domain=play.example; Path=/; Secure`);
+  front.neighbour.cookies = ["\xA0__Host-", "__Host-", "__HOST-"].flatMap((start) =>
+    [...attacker.cookies].map(([name, value]) => `${name.replace("__Host-", start)}=${value}; Domain=play.example; Path=/; Secure`));
   await page.goto(`https://${NEIGHBOUR}/`);
   expect((await context.cookies(HOME)).length).toBeGreaterThan(0); // the browser took some
   await page.goto(HOME);
@@ -187,7 +206,7 @@ it("a neighbouring host can neither sign a player in to its own account nor use 
   expect([news.status(), "leafpeek-news" in news.headers(), read]).toEqual([403, false, [0]]); // and its page is not even told that it was refused
   const [answer] = await Promise.all([other.waitForResponse("**/sign-out/everywhere"), button(other, "Win a prize")]);
   expect(answer.status()).toBe(403);
-  expect((await answer.request().allHeaders()).cookie).toContain(SESSION);
+  expect((await answer.request().allHeaders()).cookie).toMatch(/__Host-leafpeek(\.0)?=/);
   await page.reload();
   await isSignedIn(page);
 });
@@ -253,32 +272,27 @@ it.each(["MARKER", "database", "still_signed_in&problem=MARKER"])("an address th
   expect(await page.getByRole("main").getByRole("alert").count()).toBe(0);
 });
 
-it.each(["Sign out", "Sign out everywhere"] as const)("%s that fails says so once: not after a reload, and not after another page", async (name) => {
+it("a sign-out everywhere that fails says so once: not after a reload, and not after another page", async () => {
   const page = await context.newPage();
   await signIn(page);
   await ourCookies();
-  const sentence = page.getByText("You are still signed in, because the server cannot reach its database. Try again in a minute.", { exact: true });
-  await database.ask(`create function refuse() returns trigger language plpgsql as $$ begin raise 'no'; end $$;
-    create trigger refuse before delete on sign_in_sessions for each row execute function refuse()`);
+  const sentence = page.getByText(STILL, { exact: true });
+  away("/logout");
   const fail = async () => {
-    await leave(page, name);
+    await leave(page, "Sign out everywhere");
     await sentence.waitFor();
     await expect.poll(() => page.url()).toBe(`${HOME}#/profile`);
   };
-  try {
-    await fail();
-    await page.reload();
-    await heading(page, "Profile");
-    expect(await sentence.count()).toBe(0);
-    await fail();
-    await page.getByRole("link", { name: "Settings", exact: true }).click();
-    await heading(page, "Settings");
-    await page.goBack();
-    await heading(page, "Profile");
-    expect(await sentence.count()).toBe(0);
-  } finally {
-    await database.ask("drop function refuse() cascade");
-  }
+  await fail();
+  await page.reload();
+  await heading(page, "Profile");
+  expect(await sentence.count()).toBe(0);
+  await fail();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await heading(page, "Settings");
+  await page.goBack();
+  await heading(page, "Profile");
+  expect(await sentence.count()).toBe(0);
 });
 
 it("signing out everywhere on a page whose cookie is gone says that other devices may still be signed in", async () => {
@@ -292,25 +306,22 @@ it("signing out everywhere on a page whose cookie is gone says that other device
 });
 
 it.each([
-  ["", "The server cannot reach its database. Try again in a minute."],
-  ["?problem=still_signed_in", "You are still signed in, because the server cannot reach its database. Try again in a minute."],
-])("a page that is loaded at /%s while the database is away says so, and Try again leads to the page that was asked for", async (query, sentence) => {
+  ["", AWAY],
+  ["?problem=still_signed_in", STILL],
+])("a page that is loaded at /%s while Supabase is away says so, and Try again leads to the page that was asked for", async (query, sentence) => {
   const page = await context.newPage();
   await signIn(page);
   await ourCookies();
   await goTo(page, "#/settings");
   const again = page.getByRole("link", { name: "Try again" });
-  await database.ask("alter table sign_in_sessions rename to away");
-  try {
-    await page.evaluate((query) => history.replaceState(null, "", `/${query}#/settings`), query);
-    await page.reload();
-    await says(page, sentence);
-    await Promise.all([page.waitForEvent("load"), again.click()]);
-    await says(page, "The server cannot reach its database. Try again in a minute."); // what the ? named was said once
-    expect(page.url()).toBe(`${HOME}#/settings`);
-  } finally {
-    await database.ask("alter table away rename to sign_in_sessions");
-  }
+  away();
+  await page.evaluate((query) => history.replaceState(null, "", `/${query}#/settings`), query);
+  await page.reload();
+  await says(page, sentence);
+  await Promise.all([page.waitForEvent("load"), again.click()]);
+  await says(page, AWAY); // what the ? named was said once
+  expect(page.url()).toBe(`${HOME}#/settings`);
+  between.instead = () => undefined;
   await again.click();
   await heading(page, "Settings");
   expect(page.url()).toBe(`${HOME}#/settings`);
@@ -321,7 +332,7 @@ it.each(PAGES)("%s goes to the sign-in page when its session has ended", async (
   await signIn(page);
   await ourCookies();
   await goTo(page, hash);
-  await database.ask("delete from sign_in_sessions where account_id = (select id from accounts where name = $1)", [server.discord.player.global_name]);
+  await endSession();
   await fiveMinutes(page);
   await page.waitForURL(SIGN_IN);
 });
@@ -362,7 +373,7 @@ it("no page scrolls sideways in a narrow window, also with the longest name", as
     await page.setViewportSize({ width, height: 700 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${page.url()} at ${width}`).toBe(0);
   };
-  for (const problem of ["", "?problem=setup"]) {
+  for (const problem of ["", "?problem=already_signed_out"]) {
     await page.goto(SIGN_IN + problem);
     await fits(360);
   }

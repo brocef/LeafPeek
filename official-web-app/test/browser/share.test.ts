@@ -1,0 +1,500 @@
+// Sharing the game in a real browser, on a build, with LeafPeek's real reader: from the press to every page, and all that can go wrong on the way.
+// A canvas stands in for the game's window (canvas.ts), so nothing of a screen is taken. The texts stand here as the player reads them.
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Browser, BrowserContext, Dialog, Locator, Page } from "@playwright/test";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import { serverDatabase, signInDatabase, type Database } from "../database.ts";
+import { newPlayer } from "../discord.ts";
+import { makeRealReader, whySkipped } from "../real-reader.ts";
+import { Server } from "../server.ts";
+import { Silent } from "../silent.ts";
+import { set, standIn } from "./canvas.ts";
+import { hearsNews, startChromium, startChromiumIn } from "./chromium.ts";
+import { Front, NAMES } from "./front.ts";
+
+const HOME = "https://play.example/";
+const SIGN_IN = "https://play.example/sign-in";
+/** For whatever waits for the reader, which loads Python first: about 5 seconds, more beside other programs. */
+const LIMIT = 20_000;
+
+const NO_PICTURE_LEAVES = "Your browser reads the game itself, on this computer. No picture of the game is sent to the site.";
+const NOTHING_IS_KEPT = "So far the site gets nothing of what is read, and nothing is kept: when you reload or close this page, it is gone, and so are changes in Settings.";
+const CANNOT_SEE = "LeafPeek cannot see the game. Choose the game's own window, not a tab or the whole screen. It must not be minimised, and your character must be in the game.";
+const NORMAL_SIZE = "The game draws its interface at normal size. From a browser, LeafPeek then reads only the status bar: no map, inventory, shops or descriptions. "
+  + "For double size, choose UI Size \"Ideal\" and a game window of 2560 × 1440. On a Mac's Retina screen the size is double already.";
+const NO_WINDOW = "No window was shared. Press the button to choose one.";
+const MAC_REFUSES = "Did no list of windows open? Then macOS does not let this browser record the screen. "
+  + "Allow it in System Settings, under Privacy & Security, Screen & System Audio Recording, and open the browser again.";
+const LEVEL = "Level 41 · HP 1,381 of 1,381";
+const DOUBLE = "Double size: everything can be read";
+const THE_CHECK = "What LeafPeek sees in this window";
+const ENDED = "Sharing has ended. The last values stay.";
+const PLUGINS = ["Debugger", "Market Analyzer", "Progression Tracker"];
+
+const skipped = whySkipped();
+let folder: string;
+let version: string;
+let database: Database;
+let silent: Silent;
+let server: Server;
+let front: Front;
+let frontPort: number;
+let browser: Browser;
+let context: BrowserContext;
+/** Each rule of the pages' policy that a page of the test broke. */
+let broken: string[];
+
+beforeAll(async () => {
+  if (skipped) return;
+  folder = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
+  mkdirSync(join(folder, "empty"));
+  version = makeRealReader(join(folder, "reader"));
+  database = await serverDatabase();
+  silent = await Silent.before(database.address);
+  server = await Server.start(silent.address, { LEAFPEEK_READER_VERSION: version });
+  front = new Front(Number(new URL(server.address).port), server.discord);
+  frontPort = await front.open();
+  browser = await startChromium(NAMES, frontPort, front.key);
+}, 90_000);
+afterAll(async () => {
+  await browser?.close();
+  await front?.[Symbol.asyncDispose]();
+  await server?.[Symbol.asyncDispose]();
+  await silent?.[Symbol.asyncDispose]();
+  await database?.[Symbol.asyncDispose]();
+  if (folder) rmSync(folder, { recursive: true, force: true });
+});
+
+/** What every page of this context has: the canvas, a limit, and an ear for broken rules. */
+async function prepare(context: BrowserContext, options?: Parameters<typeof standIn>[1]): Promise<void> {
+  context.setDefaultTimeout(LIMIT);
+  await context.exposeFunction("noteBroken", (rule: string) => { broken.push(rule); });
+  await context.addInitScript(() => addEventListener("securitypolicyviolation", ({ effectiveDirective, blockedURI }) =>
+    void (window as unknown as { noteBroken: (rule: string) => void }).noteBroken(`${effectiveDirective} ${blockedURI}`)));
+  await standIn(context, options);
+}
+
+beforeEach(async (test) => {
+  test.skip(skipped !== null, skipped ?? "");
+  server.discord.player = newPlayer();
+  front.reader = join(folder, "reader");
+  broken = [];
+  context = await browser.newContext();
+});
+afterEach(async () => {
+  await context?.close();
+  expect(broken ?? []).toEqual([]);
+});
+
+/** Waits for this, and says what the page shows if it does not come. */
+async function there(page: Page, what: Locator, state: "visible" | "hidden" = "visible"): Promise<void> {
+  await what.waitFor({ state }).catch(async (error: Error) => {
+    const shown = await page.locator("body").innerText({ timeout: 1000 }).catch(() => "nothing that can be read");
+    throw new Error(`${error.message}\n${page.url()} shows:\n${shown}`);
+  });
+}
+const text = (page: Page, sentence: string | RegExp) => page.getByText(sentence, { exact: true });
+const says = (page: Page, sentence: string | RegExp) => there(page, text(page, sentence));
+const saysNoMore = (page: Page, sentence: string | RegExp) => there(page, text(page, sentence), "hidden");
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const press = async (page: Page, name: string) => { await there(page, button(page, name)); await button(page, name).click(); };
+const sideBar = (page: Page) => page.getByRole("navigation", { name: "LeafPeek", exact: true });
+const sideBarSays = (page: Page, sentence: string | RegExp) => there(page, sideBar(page).getByText(sentence, { exact: true }));
+const heading = (page: Page, name: string) => there(page, page.getByRole("heading", { level: 1, name, exact: true }));
+const canPress = (page: Page, name: string, can: boolean) => expect.poll(() => button(page, name).isEnabled(), { timeout: LIMIT, message: `whether ${name} can be pressed` }).toBe(can);
+/** Goes to a page as a link to it does, also where there is no link before Start. */
+const goTo = (page: Page, hash: string) => page.evaluate((to) => { location.hash = to; }, hash);
+const running = (page: Page) => page.evaluate(() => window.stand.running());
+const calls = (page: Page) => page.evaluate(() => window.stand.calls);
+const askedReader = () => front.asked.map(({ what }) => what).filter((what) => what.includes("/reader/"));
+
+async function signIn(page: Page): Promise<void> {
+  await page.goto(HOME);
+  await button(page, "Sign in with Discord").click();
+  await hearsNews(page, () => page.getByRole("link", { name: "Authorize" }).click());
+  await heading(page, "Overview");
+}
+
+/** A page on which a player has just signed in. */
+async function signedIn(options?: Parameters<typeof standIn>[1]): Promise<Page> {
+  await prepare(context, options);
+  const page = await context.newPage();
+  await signIn(page);
+  return page;
+}
+
+/** Shares the game and waits until it was seen. */
+async function toTheCheck(page: Page): Promise<void> {
+  await press(page, "Share the game");
+  await says(page, THE_CHECK);
+  await canPress(page, "Start", true);
+}
+
+async function toReading(page: Page): Promise<void> {
+  await toTheCheck(page);
+  await press(page, "Start");
+  await sideBarSays(page, /^Reading/);
+}
+
+/** Which plugins the reader says are running, whatever the page draws. */
+const pluginsRun = (page: Page) => page.evaluate(() => window.stand.view!.plugins.map(({ on }) => on));
+/** They start one after another, a moment after Start. */
+const allPluginsRun = (page: Page) => expect.poll(() => pluginsRun(page), { timeout: LIMIT, message: "whether each plugin runs" }).toEqual([true, true, true]);
+
+/** The Overview's card with the values of the status bar shows the level. */
+async function showsTheLevel(page: Page): Promise<void> {
+  const card = page.getByRole("region", { name: "Status bar", exact: true });
+  await there(page, card.getByText("1,381 / 1,381"));
+  await there(page, card.getByText("41", { exact: true }));
+}
+
+it("a player shares the game, sees that it is read, starts, and uses every page, and the site learns nothing of it", async () => {
+  const page = await signedIn();
+  const elsewhere: string[] = [];
+  page.on("request", (request) => { if (!/^(https:\/\/play\.example\/|data:|blob:)/.test(request.url())) elsewhere.push(request.url()); });
+  page.on("websocket", (socket) => elsewhere.push(socket.url()));
+  front.asked.length = 0;
+  await page.reload(); // so that what follows is the whole of a visit
+  await sideBarSays(page, "No game is shared");
+  await says(page, NO_PICTURE_LEAVES);
+  await says(page, NOTHING_IS_KEPT);
+  expect(askedReader()).toEqual([]); // whoever only looks loads nothing
+
+  await toTheCheck(page);
+  await sideBarSays(page, "Checking the window");
+  for (const line of [LEVEL, "Kerning City", DOUBLE]) await says(page, line);
+  // No plugin runs before Start, and no page draws one.
+  expect(await pluginsRun(page)).toEqual([false, false, false]);
+  for (const [hash, name] of [["#/plugin/debugger", "Plugins"], ["#/settings", "Settings"], ["#/", "Overview"]] as const) {
+    await goTo(page, hash);
+    await heading(page, name);
+    await says(page, THE_CHECK);
+    for (const title of PLUGINS) expect(await page.getByText(title).count(), `${title} at ${hash}`).toBe(0);
+  }
+
+  await press(page, "Start");
+  await sideBarSays(page, /^Reading/);
+  await showsTheLevel(page);
+  await allPluginsRun(page);
+  for (const title of PLUGINS) {
+    await sideBar(page).getByRole("link", { name: new RegExp(`^${title}`) }).click();
+    await heading(page, title);
+    await there(page, button(page, "Stop sharing"));
+  }
+  await goTo(page, "#/plugin/debugger");
+  await there(page, page.getByRole("main").getByText("Moon Rock").first()); // from the shop in the picture
+  await goTo(page, "#/settings/market_analyzer");
+  const days = page.getByLabel("Lookback days");
+  await days.fill("14");
+  await days.press("Enter");
+  await says(page, "Saved");
+  await goTo(page, "#/profile");
+  await heading(page, "Profile");
+  await there(page, button(page, "Stop sharing"));
+  await goTo(page, "#/settings/market_analyzer");
+  await expect.poll(() => days.inputValue()).toBe("14");
+
+  expect(elsewhere).toEqual([]);
+  const allowed = new RegExp(`^(GET /(\\?.*)?|GET /favicon\\.ico|GET /_next/static/\\S+|GET /reader/${version.replaceAll(".", "\\.")}/\\S+|POST /news|POST /session/renew)$`);
+  expect(front.asked.map(({ what }) => what).filter((what) => !allowed.test(what))).toEqual([]);
+  expect(front.asked.filter(({ body }) => body !== "")).toEqual([]);
+  expect(askedReader().length).toBeGreaterThan(5);
+}, 120_000);
+
+it("where no game is seen Start stays off and the page says what to do, and another window is checked from the beginning", async () => {
+  const page = await signedIn({ shows: "plain" });
+  await press(page, "Share the game");
+  await says(page, THE_CHECK);
+  await canPress(page, "Start", false);
+  await says(page, CANNOT_SEE);
+  await canPress(page, "Start", false);
+  await says(page, "Not seen. The minimap may be closed; LeafPeek works without it.");
+
+  // The chooser is closed: the window that is shared stays.
+  await set(page, { chooser: "closed" });
+  await press(page, "Choose another window");
+  await says(page, NO_WINDOW);
+  await says(page, THE_CHECK);
+  expect(await running(page)).toBe(1);
+
+  await set(page, { chooser: "canvas", shows: "double" });
+  await press(page, "Choose another window");
+  await says(page, LEVEL);
+  await canPress(page, "Start", true);
+  await saysNoMore(page, CANNOT_SEE);
+  await saysNoMore(page, NO_WINDOW);
+  expect(await running(page)).toBe(1); // the one before has ended
+  expect(await calls(page)).toEqual([1, 2, 3].map(() => ({ inPress: true, readers: 1 })));
+
+  // While the chooser is open Start is off, since the window chosen there would be read without a check.
+  await set(page, { chooser: "waits" });
+  await press(page, "Choose another window");
+  await canPress(page, "Start", false);
+  await page.evaluate(() => window.stand.choose("closed"));
+  await canPress(page, "Start", true);
+
+  // A picture that was not read does not count as seen, though the values of the one before still stand there.
+  await set(page, { problem: "it is too large" });
+  await says(page, "The newest picture could not be read: it is too large.");
+  await canPress(page, "Start", false);
+  await set(page, { problem: null });
+  await canPress(page, "Start", true);
+
+  await set(page, { shows: "plain" });
+  await canPress(page, "Start", false);
+  await says(page, CANNOT_SEE);
+}, 120_000);
+
+it("the chooser opens within the press however slowly the reader loads, which goes on when the chooser is closed", async () => {
+  const page = await signedIn();
+  /** Holds back the files whose names hold this, until the test lets them go. */
+  const held = ["worker.js", "numpy", "leafpeek.zip"].map((name) => ({ name, ...Promise.withResolvers<void>() }));
+  front.holds = (what) => held.find(({ name }) => what.includes("/reader/") && what.includes(name))?.promise;
+  try {
+    await set(page, { chooser: "waits" });
+    await press(page, "Share the game");
+    // The reader is made first, so that it loads while the player chooses.
+    expect(await calls(page)).toEqual([{ inPress: true, readers: 1 }]);
+    await canPress(page, "Share the game", false);
+    await page.evaluate(() => window.stand.choose("closed"));
+    await says(page, NO_WINDOW);
+    await sideBarSays(page, "No game is shared");
+    await set(page, { chooser: "canvas" });
+    await press(page, "Share the game");
+    expect(await calls(page)).toEqual([1, 2].map(() => ({ inPress: true, readers: 1 }))); // the same reader
+    await sideBarSays(page, "LeafPeek is loading");
+    for (const [place, part] of ["Python (1 of 3)", "its packages (2 of 3)", "LeafPeek itself (3 of 3)"].entries()) {
+      await says(page, `LeafPeek is loading: ${part}`);
+      held[place]!.resolve();
+    }
+    await says(page, LEVEL);
+    await canPress(page, "Start", true);
+  } finally {
+    for (const { resolve } of held) resolve();
+    front.holds = () => undefined;
+  }
+}, 120_000);
+
+it("a game at normal size is told in the check and after Start, and so is a picture that was not read", async () => {
+  const page = await signedIn({ shows: "normal" });
+  await toTheCheck(page);
+  await says(page, LEVEL);
+  await says(page, "Normal size");
+  await says(page, NORMAL_SIZE);
+  await press(page, "Start");
+  await sideBarSays(page, /^Reading/);
+  await showsTheLevel(page);
+  await says(page, NORMAL_SIZE);
+
+  await set(page, { problem: "it is too large" });
+  await says(page, "The newest picture could not be read: it is too large.");
+  await set(page, { problem: null, shows: "double" });
+  await saysNoMore(page, "The newest picture could not be read: it is too large.");
+  await saysNoMore(page, NORMAL_SIZE);
+}, 120_000);
+
+it("a second visit in the same browser loads no file of the reader again but worker.js, about which it asks", async () => {
+  const kept = await startChromiumIn(join(folder, "profile"), NAMES, frontPort, front.key);
+  try {
+    await prepare(kept);
+    const page = kept.pages()[0] ?? await kept.newPage();
+    await signIn(page);
+    front.asked.length = 0;
+    await toTheCheck(page);
+    expect(askedReader().length).toBeGreaterThan(5);
+    page.once("dialog", (dialog) => void dialog.accept());
+    await page.reload();
+    front.asked.length = 0;
+    await toTheCheck(page);
+    expect(askedReader()).toEqual([`GET /reader/${version}/worker.js`]);
+  } finally {
+    await kept.close();
+  }
+}, 120_000);
+
+it.each(["getDisplayMedia", "MediaStreamTrackProcessor"] as const)("a browser without %s is told which one can, and loads nothing", async (without) => {
+  front.asked.length = 0;
+  const page = await signedIn({ without });
+  await says(page, "LeafPeek reads the game in Chrome or Edge on a computer.");
+  expect(await button(page, "Share the game").count()).toBe(0);
+  expect(askedReader()).toEqual([]);
+}, 90_000);
+
+it("a site without the reader says so", async () => {
+  await using without = await Server.start(silent.address);
+  const { port } = front;
+  const page = await signedIn();
+  front.port = Number(new URL(without.address).port);
+  try {
+    await page.reload();
+    await says(page, "This site was set up without LeafPeek's reader, so no game can be shared here.");
+    expect(await button(page, "Share the game").count()).toBe(0);
+  } finally {
+    front.port = port;
+  }
+}, 90_000);
+
+it.each([["MacIntel", 1], ["Win32", 0]] as const)("on %s the page says what to do when no window was chosen, and what else the chooser says", async (platform, macs) => {
+  const page = await signedIn({ platform });
+  await set(page, { chooser: "closed" });
+  await press(page, "Share the game");
+  await says(page, NO_WINDOW);
+  expect(await text(page, MAC_REFUSES).count()).toBe(macs);
+  await set(page, { chooser: "broken" });
+  await press(page, "Share the game");
+  await says(page, "The browser could not share the window: Could not start video source.");
+  expect(await text(page, NO_WINDOW).count()).toBe(0);
+}, 90_000);
+
+it("a reader that cannot be loaded is told with what to do, and the next press makes another", async () => {
+  const page = await signedIn();
+  front.reader = join(folder, "empty");
+  await press(page, "Share the game");
+  await says(page, /^LeafPeek could not be loaded: .+ Reload the page and try again\.$/);
+  await expect.poll(() => running(page)).toBe(0);
+  front.reader = join(folder, "reader");
+  await toTheCheck(page);
+  expect(await calls(page)).toEqual([{ inPress: true, readers: 1 }, { inPress: true, readers: 2 }]);
+}, 90_000);
+
+it("a reader that stops later is told with its reason, its log can be saved, and the next one is checked anew", async () => {
+  const page = await signedIn();
+  await toReading(page);
+  await page.evaluate(() => window.stand.failReader("out of memory"));
+  await says(page, "LeafPeek's reader has stopped, and what it held is gone: out of memory. Share the game to start it again.");
+  await sideBarSays(page, "No game is shared");
+  await expect.poll(() => running(page)).toBe(0);
+  await there(page, button(page, "Save the log"));
+  await toTheCheck(page);
+  expect((await calls(page)).map(({ readers }) => readers)).toEqual([1, 2]);
+}, 120_000);
+
+it.each(["the button", "the browser"])("a share that %s ends leads back to the first card before Start, and after it keeps the values, and sharing again needs no check", async (by) => {
+  const page = await signedIn();
+  const end = () => (by === "the button" ? press(page, "Stop sharing") : page.evaluate(() => window.stand.endShare()));
+  await toTheCheck(page);
+  await end();
+  await says(page, "Sharing has ended. Share the game again.");
+  await sideBarSays(page, "No game is shared");
+  expect(await running(page)).toBe(0);
+
+  await toReading(page);
+  await end();
+  await says(page, ENDED);
+  await sideBarSays(page, "Sharing has ended");
+  await showsTheLevel(page);
+  await there(page, page.getByText(/last known/).first());
+  await there(page, button(page, "Save the log"));
+  expect(await running(page)).toBe(0);
+
+  // The chooser is closed: the values stay, and so does the button.
+  await set(page, { chooser: "closed" });
+  await press(page, "Share again");
+  await says(page, NO_WINDOW);
+  await set(page, { chooser: "canvas", shows: "plain" });
+  await press(page, "Share again");
+  await sideBarSays(page, /^Reading/);
+  await saysNoMore(page, ENDED);
+  expect(await text(page, THE_CHECK).count()).toBe(0);
+  await says(page, CANNOT_SEE); // on a wrong window the strip says so
+  await set(page, { shows: "double" });
+  await saysNoMore(page, CANNOT_SEE);
+  expect((await calls(page)).every(({ inPress, readers }) => inPress && readers === 1)).toBe(true); // one reader all along
+}, 120_000);
+
+it("the browser asks before the page is left from the check on, and signing out says that reading ends", async () => {
+  const page = await signedIn();
+  const asked: string[] = [];
+  let answer = (dialog: Dialog) => dialog.dismiss();
+  page.on("dialog", (dialog) => { asked.push(dialog.type()); void answer(dialog); });
+  const tryToReload = () => Promise.all([page.waitForEvent("dialog"), page.evaluate(() => { setTimeout(() => location.reload()); })]);
+  await page.reload();
+  await says(page, NO_PICTURE_LEAVES);
+  expect(asked).toEqual([]); // nothing would be lost yet
+
+  await toTheCheck(page);
+  await tryToReload();
+  await says(page, THE_CHECK);
+  await press(page, "Start");
+  await sideBarSays(page, /^Reading/);
+  await tryToReload();
+  await showsTheLevel(page);
+  expect(asked).toEqual(["beforeunload", "beforeunload"]);
+
+  await goTo(page, "#/profile");
+  await says(page, "Reading the game ends too, and what was read is gone.");
+  answer = (dialog) => dialog.accept();
+  await press(page, "Sign out");
+  await page.waitForURL(SIGN_IN);
+  expect(asked).toHaveLength(3);
+}, 120_000);
+
+it("a player who was signed out elsewhere is led away without a question, though a share runs", async () => {
+  const page = await signedIn();
+  const asked: string[] = [];
+  page.on("dialog", (dialog) => { asked.push(dialog.type()); void dialog.accept(); });
+  await toReading(page);
+  await using accounts = signInDatabase();
+  await accounts.ask("delete from auth.sessions s using auth.identities i where i.user_id = s.user_id and i.provider_id = $1", [server.discord.player.id]);
+  await page.evaluate(() => dispatchEvent(new Event("online"))); // it asks for the news then
+  await page.waitForURL(SIGN_IN);
+  expect(asked).toEqual([]);
+}, 120_000);
+
+it("reading goes on when the site has a new version, and while server and database are away", async () => {
+  const page = await signedIn();
+  await toReading(page);
+  await page.evaluate(() => { document.documentElement.dataset.same = "yes"; }); // gone when the browser loads a page anew
+  const { port } = front;
+  /** Has the page ask for the news now, and waits for an answer with this status. */
+  const asks = (status: number) => Promise.all([page.waitForResponse((answer) => answer.url() === `${HOME}news` && answer.status() === status),
+    page.evaluate(() => dispatchEvent(new Event("online")))]);
+  const readsOn = async () => {
+    await set(page, { shows: "plain" });
+    await says(page, CANNOT_SEE);
+    await set(page, { shows: "double" });
+    await saysNoMore(page, CANNOT_SEE);
+    await sideBarSays(page, /^Reading/);
+  };
+  try {
+    {
+      await using newer = await Server.start(silent.address, { LEAFPEEK_READER_VERSION: version, LEAFPEEK_VERSION: "another" });
+      front.port = Number(new URL(newer.address).port);
+      await asks(204);
+      await says(page, "A new version of LeafPeek is ready. Reload when it suits you.");
+      await readsOn();
+    }
+    // That server has stopped now, and so does the way to the database.
+    await silent.stop();
+    await asks(502);
+    await readsOn();
+    for (const [hash, name] of [["#/settings", "Settings"], ["#/settings/debugger", "Settings"], ["#/plugin/debugger", "Debugger"], ["#/plugin/market_analyzer", "Market Analyzer"],
+      ["#/plugin/progression_tracker", "Progression Tracker"], ["#/profile", "Profile"], ["#/", "Overview"]] as const) {
+      await goTo(page, hash);
+      await heading(page, name);
+      await there(page, button(page, "Stop sharing"));
+    }
+    await showsTheLevel(page);
+    expect(await page.evaluate(() => document.documentElement.dataset.same)).toBe("yes");
+  } finally {
+    front.port = port;
+    await silent.start();
+  }
+}, 120_000);
+
+it("the saved log holds how long the start took and what the reader wrote, and is sent nowhere", async () => {
+  const page = await signedIn();
+  await toReading(page);
+  await allPluginsRun(page);
+  await says(page, "It can hold names from the game. It is saved on your computer and sent nowhere.");
+  front.asked.length = 0;
+  const [file] = await Promise.all([page.waitForEvent("download"), press(page, "Save the log")]);
+  expect(file.suggestedFilename()).toMatch(/^leafpeek-log-\d{4}-\d\d-\d\d-\d{6}\.txt$/);
+  const lines = readFileSync(await file.path(), "utf8").split("\n");
+  expect(lines[0]).toBe(await page.evaluate(() => navigator.userAgent));
+  expect(lines[1]).toMatch(/^First values \d+\.\d s after the press; window chosen after \d+\.\d s, LeafPeek loaded after \d+\.\d s\.$/);
+  expect(lines.filter((line) => /the plugin \w+ started|the game's picture is 2560×1440/.test(line))).toHaveLength(4);
+  expect(front.asked).toEqual([]);
+}, 120_000);

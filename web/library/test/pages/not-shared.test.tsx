@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { App } from "../../src/pages/App.js";
 import type { Route } from "../../src/pages/routes.js";
+import type { Sentence } from "../../src/pages/sentence.js";
 import { realLook } from "../helpers.js";
 import { FakeConnection } from "./fake-connection.js";
 import { threePlugins } from "./views.js";
@@ -15,9 +16,9 @@ const PAGES: [string, Route, string, RegExp][] = [
   ["a plugin's page", { page: "plugin", name: "Your password is wrong" }, "Plugins", /plugin.*while a game is shared/i],
 ];
 
-function shell(route: Route, view: unknown = null, howToShare?: ReactNode) {
+function shell(route: Route, view: unknown = null, howToShare?: ReactNode, says?: Sentence) {
   const connection = new FakeConnection(view, "not_shared");
-  render(<App connection={connection} look={realLook()} route={route} go={() => undefined} foot="The foot" howToShare={howToShare} />);
+  render(<App connection={connection} look={realLook()} route={route} go={() => undefined} foot="The foot" howToShare={howToShare} says={says} />);
   return connection;
 }
 
@@ -48,6 +49,17 @@ describe("while no game is shared", () => {
       expect(within(screen.getByRole("main")).getByRole("button", { name: "Share the game" })).toBeTruthy();
     });
   }
+
+  it("the app's own sentence stands in the sidebar and heads the card, in place of the library's", () => {
+    shell({ page: "overview" }, null, <button>Start</button>, { text: "Checking the window", tone: "info", banner: false });
+    expect(line().textContent).toBe("Checking the window");
+    expect(line().classList.contains("lp-tone-info")).toBe(true);
+    const card = within(screen.getByRole("region", { name: "Checking the window" }));
+    expect(card.getByRole("heading", { level: 2 }).textContent).toBe("Checking the window");
+    expect(card.getByRole("button", { name: "Start" })).toBeTruthy();
+    expect(screen.queryByText("No game is shared")).toBeNull();
+    expect(document.querySelector(".lp-banner")).toBeNull();
+  });
 
   it("a view from before is not drawn, and one that comes is", () => {
     const connection = shell({ page: "overview" }, threePlugins(), <p>How to</p>);

@@ -1,0 +1,56 @@
+# What `npm run dev` needs beside Next.js, on a developer's own computer: Postgres, and Supabase's sign-in program (https://github.com/supabase/auth). scripts/dev.ts starts and stops them.
+# Both listen to this computer alone. The password and the secret below open nothing but these two programs, so everybody may know them. Never use this file for a real site.
+name: leafpeek-development
+
+services:
+  database:
+    image: postgres:18.7
+    init: true
+    ports: ["127.0.0.1:54329:5432"]
+    environment:
+      POSTGRES_PASSWORD: only-for-development
+      POSTGRES_DB: leafpeek
+    volumes:
+      - database:/var/lib/postgresql
+      - ./database/sign-in-program.sql:/docker-entrypoint-initdb.d/sign-in-program.sql:ro
+    # Asked by its address: while it is first set up, it listens only on a socket of its own.
+    healthcheck: &healthcheck
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      start_period: 60s
+      start_interval: 1s
+
+  auth:
+    image: supabase/gotrue:v2.200.0
+    init: true
+    ports: ["127.0.0.1:9999:9999"]
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: "9999"
+      API_EXTERNAL_URL: http://localhost:9999
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:only-for-development@database/leafpeek
+      # Where it may send a browser. `npm run dev` may be given another port.
+      GOTRUE_SITE_URL: http://localhost:3000/sign-in/end
+      GOTRUE_URI_ALLOW_LIST: http://localhost:*/sign-in/end
+      # .env.development holds the administrator's key that is signed with it.
+      GOTRUE_JWT_SECRET: the-secret-of-every-developers-own-computer
+      GOTRUE_JWT_EXP: "3600"
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      # For signing in with a name alone. Never set GOTRUE_MAILER_AUTOCONFIRM, not even here: whoever types another player's e-mail address at Discord could then get into that account.
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      # Without the two values the page has no button for it.
+      GOTRUE_EXTERNAL_DISCORD_ENABLED: "true"
+      GOTRUE_EXTERNAL_DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
+      GOTRUE_EXTERNAL_DISCORD_SECRET: ${DISCORD_CLIENT_SECRET:-}
+      GOTRUE_EXTERNAL_DISCORD_REDIRECT_URI: http://localhost:9999/callback
+      GOTRUE_EXTERNAL_DISCORD_EMAIL_OPTIONAL: "true"
+    depends_on:
+      database:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9999/health"]
+
+volumes:
+  database:

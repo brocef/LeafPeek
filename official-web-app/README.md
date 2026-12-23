@@ -3,13 +3,17 @@
 This is LeafPeek's own site: a web app that players sign in to with Discord, to use LeafPeek in their browser with nothing installed.
 **It is no part of the LeafPeek library**, and nothing in the library uses it.
 
-- **To use it:** open the official site. It has no address yet.
+- **To use it:** open the official site, https://leafpeek.app. It is not open to players yet.
 - **To host it, or to run it on your own computer:** you may do both; read on.
 - **To build a tool of your own, use the library** and not this code: [LeafPeek's README](../README.md) says how to begin, and
   [docs/displays.md](../docs/displays.md) how to show plugins in a web app of your own. This app can change at any time without a word to those
   who build on it.
 
-So far a player can sign in and out, and sees LeafPeek's web interface with a profile page. **No game can be shared yet**, so the interface has nothing to show and says so.
+A player can sign in and out, and sees LeafPeek's web interface with a profile page.
+
+- **With `npm run dev`** (below, "Without Docker, for developers") a player shares the game's window in Chrome or Edge, and sees on the site what LeafPeek reads. The browser reads the game itself:
+  no picture of it is sent to the site. Nothing is kept yet when the page is closed or loaded again.
+- **With Docker no game can be shared yet:** the image does not hold LeafPeek's reader so far. The site says so in the place of the button.
 
 **Do not open it to the internet yet.** It has no limit on requests: a stranger could fill its database, and make it ask Discord so often that
 Discord refuses it. Use the domain `localhost`, on your own computer.
@@ -28,7 +32,7 @@ comes with git. (It was tried on a Mac.)
    ```
 3. Make an application of your own at Discord, which costs nothing:
    - Open [Discord's developer portal](https://discord.com/developers/applications), press "New Application" and give it any name.
-   - Under "OAuth2", add this redirect, exactly as it stands here, and save: `https://localhost/api/auth/callback/discord`
+   - Under "OAuth2", add this redirect, exactly as it stands here, and save: `https://localhost/auth/v1/callback`
    - The same page shows the "Client ID" and, after "Reset Secret", the "Client Secret". You need both in step 5.
 4. Make the file for your own settings. This never replaces one that is there:
 
@@ -78,13 +82,14 @@ with these differences:
 
 - **A computer** that is always on, with Docker installed the usual way: "rootless" Docker cannot open ports 80 and 443. The app is made for few players.
 - **A domain** that points to that computer, and its ports 80 and 443 open to the internet. No other port needs to be open.
-- **In step 3**, the redirect is `https://<your domain>/api/auth/callback/discord`.
+- **In step 3**, the redirect is `https://<your domain>/auth/v1/callback`.
 - **In step 5**, take away the `#` before `LEAFPEEK_DOMAIN` as well, and write your domain there, in small letters and nothing else.
 - **In step 8**, open `https://<your domain>/`. The app gets a real certificate by itself, from Let's Encrypt or ZeroSSL, and renews it. That can take a minute
   the first time. If the browser still warns after that, `docker compose -f official-web-app/compose.yaml logs proxy` says what is wrong; most often the
   domain does not point to the computer yet, or port 80 or 443 is closed.
 
-You are then the one who keeps players' Discord ids and names. Keep the computer and the backups safe, and take new versions soon.
+You are then the one who keeps players' Discord ids, names and the addresses of their pictures. They are in the database, also of players who signed in once, and in the backups. E-mail addresses are not asked for.
+Keep the computer and the backups safe, and take new versions soon.
 
 ## Learn of a new version
 
@@ -105,7 +110,7 @@ NEW=v1.2.0
 ! git show-ref -q --verify "refs/heads/$NEW" &&
 BACKUP=~/leafpeek-backups/$(date +%Y-%m-%d-%H%M%S)_$(git describe --tags --always).sql &&
 mkdir -p ~/leafpeek-backups && chmod 700 ~/leafpeek-backups &&
-docker compose -f official-web-app/compose.yaml exec -T database pg_dump -U leafpeek leafpeek > "$BACKUP.unfinished" &&
+docker compose -f official-web-app/compose.yaml exec -T database pg_dump -U postgres leafpeek > "$BACKUP.unfinished" &&
 mv "$BACKUP.unfinished" "$BACKUP" &&
 echo "The backup is $BACKUP" &&
 git fetch --tags &&
@@ -120,7 +125,7 @@ echo "STOPPED: if a line above says 'The backup is', go back with the next block
 - The first line takes a version, such as `v1.2.0`. A branch, such as `main`, is refused: your computer's copy of it may be old.
 - The last line says how it ended. After a failure nothing more is run.
 - Players stay signed in, and open pages go on. When something that players see has changed, those pages say within 5 minutes that a new version is ready, and players reload when it suits them.
-- The app keeps the files of LeafPeek's reader for two versions, for pages that are still open. The disk needs room for a third during an update. So far there are no such files.
+- The app keeps the files of LeafPeek's reader for two versions, for pages that are still open. The disk needs room for a third during an update. So far the image holds no such files.
 - The backups hold Discord ids and names. Keep them as safe as the app itself, and delete them after 30 days.
 - **Once a month, run the block even with no new version**, with the version you have now. It brings fixes to the systems that the app runs on.
 
@@ -134,9 +139,9 @@ grep -q "PostgreSQL database dump complete" "$BACKUP" &&
 OLD=$(basename "$BACKUP" .sql) &&
 git checkout -q "${OLD#*_}" &&
 docker compose -f official-web-app/compose.yaml build &&
-docker compose -f official-web-app/compose.yaml stop server &&
+docker compose -f official-web-app/compose.yaml stop server auth &&
 docker compose -f official-web-app/compose.yaml up -d --wait database &&
-{ cat "$BACKUP" && echo "create table public.all_arrived ();"; } | docker compose -f official-web-app/compose.yaml exec -T database psql -U leafpeek -d leafpeek -q -1 -v ON_ERROR_STOP=1 -c "drop schema public cascade; create schema public" -f - -c "drop table public.all_arrived" -c "delete from public.sign_in_sessions" &&
+{ cat "$BACKUP" && echo "create table public.all_arrived ();"; } | docker compose -f official-web-app/compose.yaml exec -T database psql -U postgres -d leafpeek -q -1 -v ON_ERROR_STOP=1 -c "drop schema public, auth cascade; create schema public" -f - -c "drop table public.all_arrived" -c "delete from auth.sessions" &&
 docker compose -f official-web-app/compose.yaml up -d --wait &&
 echo "DONE: the server is ${OLD#*_} again" ||
 echo "STOPPED: nothing after the failed line was run. Check the file's name in the first line and paste the block again."
@@ -149,9 +154,9 @@ echo "STOPPED: nothing after the failed line was run. Check the file's name in t
 - **If going back stops too**, the app may stand still, but its data are as they were. Try an older backup, or start the version that you had before you
   pasted the block: `git checkout v1.2.0`, with that version's name, and then step 6.
 
-## Without Docker, for developers
+## For developers
 
-You need git, Node 24.12 or a later 24, Postgres 17 or newer, and Chrome.
+You need git, Node 24.12 or a later 24, Docker, which must run, Python 3.13 or newer, and Chrome or Edge.
 
 1. In LeafPeek's folder, install the library's own packages, and then the app's, which hold a copy of the library:
 
@@ -160,19 +165,22 @@ You need git, Node 24.12 or a later 24, Postgres 17 or newer, and Chrome.
    cd official-web-app
    npm run library
    ```
-2. Make an empty database, once: `createdb leafpeek`.
-3. Open `.env.development.local`, which step 1 made, and fill in two settings. The others can stay empty:
-   - `LEAFPEEK_SECRET`: what `openssl rand -hex 32` writes.
-   - `LEAFPEEK_NAME_SIGN_IN`: `yes`. **Never forward this port or put a tunnel in front of it:** strangers could then sign in as anybody.
-4. Run `npm run dev`, and open `http://localhost:3000` in Chrome.
-5. Type any name and press "Sign in with this name". The same name is the same account each time.
+2. Open `.env.development.local`, which step 1 made, and write `yes` behind `LEAFPEEK_NAME_SIGN_IN=`. The others can stay empty.
+   **Never forward this port or put a tunnel in front of it:** strangers could then sign in as anybody.
+3. Run `npm run dev`, and open `http://localhost:3000` in Chrome or Edge. It starts a database and Supabase's sign-in program in Docker, which only your own computer reaches, and stops both when you
+   end it. You need no account at Supabase. Each start makes the files of LeafPeek's reader. The first one downloads 20 MB for them, and keeps them for later.
+   Without Python 3.13 the app starts all the same, and the terminal says what is missing; no game can be shared then.
+4. Type any name and press "Sign in with this name". The same name is the same account each time.
+5. Press "Share the game", and choose the game's window. The page shows what LeafPeek sees in it. When that is right, press "Start".
 
 **Signing in with a name alone is only for this.** There is no password, so whoever reaches the app can sign in as anybody. It works only with
 `npm run dev`, which only your own computer can reach as long as you forward no port. Everything else refuses to start with the setting, and says why. Docker does
 not read `.env.development.local`, so you can leave the setting there.
 
 **To try the sign-in with Discord as well,** make an application there as step 3 of "Run it on your own computer" says, with the redirect
-`http://localhost:3000/api/auth/callback/discord`, and fill in both Discord settings. The page then shows both ways.
+`http://localhost:9999/callback`, and fill in both Discord settings. The page then shows both ways.
+
+What you store stays until you remove it: `docker compose -f compose.dev.yaml down --volumes`, in `official-web-app`.
 
 If a setting is missing or wrong, the app does not start, and says which one and what to do. `npm run settings` makes the settings files again when they
 are missing; it never touches one that is there.
@@ -181,4 +189,5 @@ are missing; it never touches one that is there.
 
 - [.env.example](.env.example): every setting, what it is for and where it belongs. A list to read, and not a file to copy.
 - [docs/design.md](docs/design.md): how the app is built, and why.
+- [docs/official-site.md](docs/official-site.md): only for who runs the official site: setting it up at Vercel and Supabase, and bringing a new version.
 - [docs/development.md](docs/development.md): its commands and tests, and how it takes the library.

@@ -1,5 +1,5 @@
-# The app's two images, which compose.app.yaml builds: the proxy, and the server, that is Next.js, which container/start.ts
-# runs. They are built from the repository's root, since the app takes the library as a copy;
+# The app's three images, which compose.app.yaml builds: the proxy; the server, that is Next.js, which container/start.ts
+# runs; and the database. They are built from the repository's root, since the app takes the library as a copy;
 # Dockerfile.dockerignore says which files are let in.
 
 # What changes rarely stands in stages of its own, so that a new version of the app leaves little behind in Docker's cache.
@@ -43,6 +43,10 @@ RUN node container/compress.mjs reader && chmod -R u=rwX,go=rX reader
 FROM caddy:2.11.9 AS proxy
 COPY official-web-app/Caddyfile /etc/caddy/Caddyfile
 RUN LEAFPEEK_DOMAIN=localhost XDG_DATA_HOME=/tmp/look caddy validate --config /etc/caddy/Caddyfile && rm -r /tmp/look
+
+# Postgres with what the sign-in program needs, inside for the same reason as Caddy's rules, and because Postgres's own user may not be allowed to read the clone.
+FROM postgres:18.7 AS database
+COPY --chmod=644 official-web-app/database/sign-in-program.sql /docker-entrypoint-initdb.d/
 
 FROM node:24.24.0-trixie-slim AS server
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1

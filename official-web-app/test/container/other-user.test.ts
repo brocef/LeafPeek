@@ -50,14 +50,14 @@ it("cannot use Postgres without the password", async () => {
     import pg from "/app/node_modules/pg/esm/index.mjs";
     // Postgres's first answer to somebody who names no password: R and 10 ask for one, R and 0 would let them in.
     const socket = connect(5432, "database");
-    const text = Buffer.from("user\\0leafpeek\\0database\\0leafpeek\\0\\0");
+    const text = Buffer.from("user\\0postgres\\0database\\0leafpeek\\0\\0");
     const start = Buffer.alloc(8);
     start.writeInt32BE(text.length + 8, 0);
     start.writeInt32BE(196608, 4);
     socket.write(Buffer.concat([start, text]));
     const [answer] = await once(socket, "data");
     socket.destroy();
-    const client = new pg.Client({ host: "database", user: "leafpeek", database: "leafpeek", password: "a-guess" });
+    const client = new pg.Client({ host: "database", user: "postgres", database: "leafpeek", password: "a-guess" });
     const guess = await client.connect().then(() => "let in", (error) => error.code);
     console.log(JSON.stringify({ first: String.fromCharCode(answer[0]) + answer.readInt32BE(5), guess }));`);
   expect(found).toEqual({ first: "R10", guess: "28P01" });
@@ -66,14 +66,14 @@ it("cannot use Postgres without the password", async () => {
 it("ends no session by any request to the server", async () => {
   const statuses = await as("nobody", `
     const found = {};
-    for (const path of ["/", "/sign-out", "/sign-out/everywhere", "/session/renew", "/news", "/health"]) {
+    for (const path of ["/", "/sign-out", "/sign-out/everywhere", "/news", "/health"]) {
       for (const method of ["GET", "POST", "DELETE"]) {
         const { status } = await fetch("http://127.0.0.1:3000" + path, { method, headers: { origin: "${ORIGIN}" }, redirect: "manual" });
         found[method + " " + path] = status;
       }
     }
     console.log(JSON.stringify(found));`);
-  expect(statuses).toMatchObject({ "GET /health": 200, "POST /session/renew": 401, "POST /news": 401 }); // so it did reach them
-  expect(await app.sql("select count(*) from sign_in_sessions")).toBe("1");
+  expect(statuses).toMatchObject({ "GET /health": 200, "POST /news": 401 }); // so it did reach them
+  expect(await app.sql("select count(*) from auth.sessions")).toBe("1");
   expect(await app.knows(visitor)).toBe(true);
 });

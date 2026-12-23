@@ -1,4 +1,4 @@
-// What an open page does while its player is signed in: it renews the session, and asks for the news (shared/news.ts). So it learns that the session has
+// What an open page does while its player is signed in: it asks for the news (shared/news.ts). So it learns that the sign-in has
 // ended, that another account has signed in in this browser, and that the site has a new version. It asks only when there is a reason.
 import { readNews } from "../../shared/news.ts";
 import { tellTabs } from "../tabs.ts";
@@ -10,11 +10,9 @@ const LIMIT = 10 * SECOND; // for an answer
 const LONGEST = 60 * SECOND; // between two questions while there is no answer
 /** Without a question for this long, a page has stood still. Browsers slow a hidden page's clock, so up to 6 minutes pass between two in one that did not. */
 const STOOD_STILL = 2 * EVERY;
-/** Between two questions for a renewal. Whether one is due, the server decides (shared/sign-in.ts). */
-const DAY = 24 * 60 * 60 * SECOND;
 
 type Follow = {
-  /** The mark of the account that the page was drawn for. */
+  /** The account that the page was drawn for. */
   account: string;
   /** Is called once, when nobody is signed in any more, or another account. */
   leave: () => void;
@@ -30,7 +28,6 @@ export function followNews({ account, leave, versionIs, cover }: Follow): () => 
   let next: ReturnType<typeof setTimeout> | undefined; // the next question, or the end of this one's time
   let wait = SECOND;
   let askedAt = Date.now(); // when the last question that has ended was asked, with an answer or without. The server has just drawn the page
-  let renewedAt = -Infinity;
   let coveredAt = -Infinity;
 
   /** Asks now. A question that is under way is given up for it: its answer may be from before the computer slept. */
@@ -40,8 +37,7 @@ export function followNews({ account, leave, versionIs, cover }: Follow): () => 
     const ours = question = new AbortController();
     next = setTimeout(() => ours.abort(), LIMIT);
     const now = Date.now();
-    const renews = now - renewedAt >= DAY;
-    const answer = await fetch(renews ? "/session/renew" : "/news", { method: "POST", signal: ours.signal }).catch(() => undefined);
+    const answer = await fetch("/news", { method: "POST", signal: ours.signal }).catch(() => undefined);
     if (question !== ours) return;
     clearTimeout(next);
     askedAt = now; // and not the time of its end: it can have waited with the page for hours
@@ -53,7 +49,6 @@ export function followNews({ account, leave, versionIs, cover }: Follow): () => 
     // After a sleep the network is often not there yet: a question that failed at once does not show the page.
     if (news || Date.now() - coveredAt >= LIMIT) cover(false);
     if (news) {
-      if (renews) renewedAt = Date.now();
       wait = SECOND;
       next = setTimeout(ask, EVERY);
       versionIs(news.version);

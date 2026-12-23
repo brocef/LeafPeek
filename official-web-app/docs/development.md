@@ -1,16 +1,16 @@
 # Working on the official web app
 
-Setting it up is in the [README](../README.md), "Without Docker, for developers". Run every command below in this folder, `official-web-app/`.
+Setting it up is in the [README](../README.md), "For developers". Run every command below in this folder, `official-web-app/`.
 
 ## Commands
 
 | Command | What it does | Needs |
 |---|---|---|
 | `npm run library` | builds the library as it is now, installs the app's packages again with a fresh copy of it, and makes missing settings files | the root's packages (`npm ci --ignore-scripts` there) |
-| `npm run dev` | brings a local Postgres up to date and starts the app at `http://localhost:3000`. With `LEAFPEEK_NAME_SIGN_IN=yes` one signs in there by typing a name | Postgres 17 or newer, and `.env.development.local` |
+| `npm run dev` | starts Postgres and Supabase's sign-in program (`compose.dev.yaml`), brings the database up to date, makes the reader's files and starts the app at `http://localhost:3000`. With `LEAFPEEK_NAME_SIGN_IN=yes` one signs in there by typing a name | Docker, `.env.development.local`, and Python 3.13 or newer for the reader |
 | `npm run settings` | makes `.env.development.local` and `.env.production.local` where they are missing; `npm run library` does it too | Node only |
 | `npm test` | the plain tests and the type check | Node and `git` |
-| `npm run test:full` | builds the app twice and compares the two builds' versions, then runs the database tests and the browser tests | see below |
+| `npm run test:full` | builds the app twice, the second time as the official site with made-up reader's files, compares the two versions and asks for these files, then runs the database tests and the browser tests | see below |
 | `npm run test:container` | builds the image and runs the container's tests; some minutes | Docker, and `git` |
 | `npm run build` | builds the app's pages | Node only |
 
@@ -19,18 +19,25 @@ After any change here, run `npm test` and `npm run test:full`. After a change to
 
 **What `test:full` needs**
 
-- Postgres 17 or newer (on a Mac: `brew install postgresql@17`, with its `bin` folder on the `PATH`), or Docker running.
+- Docker running. `test/supabase.ts` starts Postgres, the sign-in program and a made-up Discord once for the database tests and once for the browser's, on free ports and under names that begin with
+  `leafpeek-test-`. They are removed at the end, also when the run is stopped.
 - `openssl`, and Playwright's own Chromium (`npx playwright install chromium`, once).
-- Without one of them it fails and says what is missing. It starts a Postgres of its own and throws it away.
-- The browser has no window and is not your own, and no request leaves the computer: Discord is a made-up one.
+- Without one of them it fails and says what is missing.
+- The browser has no window and is not your own, and no request leaves the computer: Discord is a made-up one, whose certificate only the sign-in program trusts.
+- **All test files share the one sign-in program,** so each makes players of its own (`test/discord.ts`). Tables of ours are in a database of each test's own.
+- One test needs the ports 54329 and 9999, and is skipped while `npm run dev` has them.
+- **For the tests of sharing** (`test/browser/share.test.ts`): Python 3.13 or newer, and the reader's downloads, fetched once with `python tools/build_reader.py --download-only` at the repository's root. Without the
+  downloads these tests are skipped and name that command. With `LEAFPEEK_READER_DOWNLOADS` set they fail in place of that.
+- **No test shares a real window.** `test/browser/canvas.ts` takes the browser's `getDisplayMedia` away before the page loads, and puts a canvas with a made picture in its place. A test that shares goes through it.
 
 **Next.js allows one `next dev` in a folder at a time.** So only `test/database/name-sign-in.test.ts` may run it among the database tests, which run side by side,
 and no `npm run dev` of your own may run in this folder meanwhile.
 
 **`npm run dev` loads open pages anew** when it is started again. Only Next.js's development tools do that; on a real site an open page stays as it is.
 
-**The reader's files** stand in `reader/` with `npm run dev`; [its page](../reader/README.md) says what belongs there. The route that gives them out is `app/reader/[...path]/route.reader.ts`. The ending
-of its name keeps it out of every build. Change its rules in `shared/reader-files.ts` and in the `Caddyfile` together, and run `npm run test:container`, which compares them.
+**The reader's files** stand in `reader/` with `npm run dev`, which makes them at each start out of LeafPeek's Python as it is in the clone. After a change in the worker itself
+(`web/library/src/reader/`), run `npm run build:reader` at the repository's root first. [The folder's page](../reader/README.md) says what belongs there. The route that gives them out is `app/reader/[...path]/route.reader.ts`. The ending
+of its name keeps it out of every build. Change its rules in `shared/reader-files.ts` and in the `Caddyfile` together, and run `npm run test:container`, which compares them. `npm run test:full` compares them with the build of the official site (`rulesFor`, `proxy.ts`).
 
 **The news that the server tells an open page** stand word for word in `test/plain/news.test.ts`, since pages of the version before are still open during an update. Add
 lines there, and change none; see [design.md](design.md), "The news".
@@ -41,6 +48,9 @@ Nor does a program read the reader's files there while `test/plain/keep-reader.t
 
 **A program that a test starts ends with the test**, also when the test's process is killed. Start one that starts others with `runTied` (`test/program.ts`): it and they hold a
 connection to the test, and end when that closes. None of them may wait for the standard input to end instead. They share it, and on Windows one that reads it holds up the others.
+
+**The tests of `npm run site`** (`test/two-builds/deploy.test.ts`, `test/plain/prepare.test.ts`) need only Node and `git`. `test/site/programs.mjs` stands in for `vercel`, `npm` and Python, and the repository is a made-up one,
+so nothing reaches Vercel or Supabase and no `vercel` need be installed. When the command calls `vercel` in a new way, teach the stand-in the same. On Windows they are skipped: the command is made for a Mac.
 
 **What `test:container` does**
 
@@ -78,7 +88,8 @@ large database, raise the server's `start_period` in `compose.app.yaml` in the s
 
 Versions are written exactly for all packages that the app runs on. A new package, or a newer version, is reviewed by a person before it is merged.
 
-**The images** are named by version in `Dockerfile` (`node`, three times, and `caddy`) and `compose.app.yaml` (`postgres`). `test/keep-postgres.ts` names the same `postgres`.
+**The images** are named by version in `Dockerfile` (`node`, three times, `caddy` and `postgres`), and in `compose.app.yaml` (`supabase/gotrue`, the sign-in program). `compose.dev.yaml` names the same `postgres` and `supabase/gotrue`, and
+`test/keep-postgres.ts` the same `postgres`: change them together.
 
 **When Dependabot opens a pull request**
 

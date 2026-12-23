@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { readerAnswer, versionsIn } from "../../shared/reader-files.ts";
+import { latestIn, readerAnswer, rulesFor, versionsIn } from "../../shared/reader-files.ts";
 import { makeVersion, NOT_THE_READERS, oneOfEach, REFUSED } from "../reader.ts";
 
 let folder: string;
@@ -78,8 +78,47 @@ describe("a 404 that nobody keeps", () => {
   });
 });
 
+describe("the rules of next.config.mjs", () => {
+  const rules = () => rulesFor(folder, "https://play.example");
+  const headers = (source: string) => Object.fromEntries(rules().find((rule) => rule.source === source)!.headers.map(({ key, value }) => [key, value]));
+
+  it("are one for each file that is given out, by its name, with the headers of the answer above", () => {
+    const names = Object.keys(oneOfEach("v1")).map((name) => `/reader/v1/${name}`);
+    expect(rules().map(({ source }) => source).filter((source) => source.startsWith("/reader/v1/")).sort()).toEqual(names.sort());
+    for (const source of ["/reader/v1/worker.js", "/reader/v1/code.wasm", "/reader/1.0.0-beta_2/worker.js"]) {
+      const { etag: _, ...ours } = ask(source)!.headers;
+      expect(headers(source), source).toEqual(ours);
+    }
+  });
+
+  it("name a type also where nobody here knows one", () => {
+    expect(headers("/reader/v1/numpy-2.0-cp313.whl")["content-type"]).toBe("application/octet-stream");
+  });
+
+  it("are none without files, and need the site's address with them", () => {
+    expect(rulesFor(join(folder, "nowhere"), undefined)).toEqual([]);
+    expect(() => rulesFor(folder, undefined)).toThrow("LEAFPEEK_ADDRESS");
+  });
+});
+
 it.each(NOT_THE_READERS)("%s is left to Next.js", (url) => expect(ask(url)).toBeUndefined());
 
 it("the versions of a folder are its folders with such a name", () => {
   expect(versionsIn(folder)).toEqual(["1.0.0-beta_2", "v1", "v2"]);
+});
+
+it("the latest version is the one that was made last, whatever its name, and none where there is no folder", () => {
+  const own = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
+  try {
+    expect(latestIn(own)).toBeUndefined();
+    expect(latestIn(join(own, "nowhere"))).toBeUndefined();
+    for (const [name, second] of [["v1", 20], ["v2", 30], ["v3", 10], [".new", 40]] as const) {
+      makeVersion(own, name, { "worker.js": "x" });
+      utimesSync(join(own, name), second, second);
+    }
+    writeFileSync(join(own, "README.md"), "x");
+    expect(latestIn(own)).toBe("v2");
+  } finally {
+    rmSync(own, { recursive: true, force: true });
+  }
 });

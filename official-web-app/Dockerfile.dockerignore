@@ -17,3 +17,5 @@ official-web-app/docs
 
 # The reader's files of `npm run dev`. The image has those of its own stage.
 official-web-app/reader
+# Those of the official site on Vercel. In Docker the proxy gives them out.
+official-web-app/public/reader

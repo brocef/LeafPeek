@@ -1,0 +1,29 @@
+// Makes the reader's files for `npm run dev` out of LeafPeek as it stands in this clone, with the repository's own tools/build_reader.py. That
+// takes a moment; the first time it downloads 20 MB and says so.
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { latestIn } from "../shared/reader-files.ts";
+
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+
+/** How a Python may be called here: a program, and what stands behind its name. That of the repository comes first. */
+const PYTHONS: string[][] = process.platform === "win32"
+  ? [[join(ROOT, ".venv", "Scripts", "python.exe")], ["python3.14"], ["python3.13"], ["python3"], ["py", "-3"]]
+  : [[join(ROOT, ".venv", "bin", "python")], ["python3.14"], ["python3.13"], ["python3"]];
+
+const IS_NEW_ENOUGH = "import sys; sys.exit(sys.version_info < (3, 13))";
+
+/** Whether a program ran and ended well. One that is not there ends badly too. */
+const wentWell = ([program, ...first]: string[], more: string[], stdio: "ignore" | "inherit") => spawnSync(program!, [...first, ...more], { stdio }).status === 0;
+
+/** Puts the reader's files into this folder. When that fails it says why, and what was made there before stays: the app can start all the same.
+ * @param pythons the ways to call a Python, of which the first that is new enough is taken */
+export function makeReader(folder: string, pythons = PYTHONS): void {
+  const python = pythons.find((one) => wentWell(one, ["-c", IS_NEW_ENOUGH], "ignore"));
+  if (python && wentWell(python, [join(ROOT, "tools", "build_reader.py"), "--to", folder], "inherit")) return;
+  const why = python ? "LeafPeek's reader could not be made; the reason stands above."
+    : "LeafPeek's reader could not be made: that needs Python 3.13 or newer, and none was found in .venv or on the PATH.";
+  const old = latestIn(folder);
+  process.stderr.write(`${why}\n${old ? `The app starts with the one that was made before, ${old}.` : "The app starts without one, so no game can be shared."}\n`);
+}

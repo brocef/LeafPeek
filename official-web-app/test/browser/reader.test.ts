@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, inject, it } from "vitest";
 import { MadeUpDiscord } from "../discord.ts";
 import { makeVersion, WASM } from "../reader.ts";
 import { startChromium } from "./chromium.ts";
@@ -59,7 +59,7 @@ it("a worker loads and runs its own version's files and nothing else, and a tigh
   // Stands in Next.js's place: every address is a page.
   const pages = createServer((_, to) => to.writeHead(200, { "content-type": "text/html" }).end("<!doctype html>")).listen(0, "127.0.0.1");
   await once(pages, "listening");
-  await using discord = await MadeUpDiscord.open();
+  const discord = new MadeUpDiscord(inject("auth"));
   await using front = new Front((pages.address() as AddressInfo).port, discord);
   front.reader = folder;
   const browser = await startChromium(NAMES, await front.open(), front.key);
@@ -74,7 +74,7 @@ it("a worker loads and runs its own version's files and nothing else, and a tigh
       .toEqual({ "import /reader/v2/module.mjs": "of v2", "fetch /reader/v1/python.data": "refused" });
 
     front.asked.length = 0;
-    const bad = [["fetch", "/"], ["fetch", "/session/renew"], ["fetch", "/reader/v2/python.data"], ["fetch", `https://${NEIGHBOUR}/`], ["import", "/reader/v2/module.mjs"],
+    const bad = [["fetch", "/"], ["fetch", "/sign-out"], ["fetch", "/reader/v2/python.data"], ["fetch", `https://${NEIGHBOUR}/`], ["import", "/reader/v2/module.mjs"],
       ["importScripts", "/reader/v2/script.js"], ["wasm", "/reader/v2/code.wasm"], ["eval", "1"],
       ["socket", "wss://play.example/"], ["socket", "wss://play.example/reader/v1/ws"], ["socket", `wss://${NEIGHBOUR}/`]] as [string, string][];
     const { found, broken } = await run(page, "v1", ...bad);
@@ -82,7 +82,7 @@ it("a worker loads and runs its own version's files and nothing else, and a tigh
     expect(Object.keys(found)).toHaveLength(bad.length);
     for (const socket of ["wss://play.example/", "wss://play.example/reader/v1/ws", `wss://${NEIGHBOUR}/`]) expect(broken).toContain(`connect-src ${socket}`);
     // An encoded slash passes the browser's policy, so it is refused by who answers.
-    const encoded = ["/reader/v1/..%2f..%2fsession/renew", "/%72eader/v1/..%2f..%2fsession/renew"];
+    const encoded = ["/reader/v1/..%2f..%2fsign-out", "/%72eader/v1/..%2f..%2fsign-out"];
     expect((await run(page, "v1", ...encoded.map((url) => ["fetch", url] as [string, string]))).found).toEqual(Object.fromEntries(encoded.map((url) => [`fetch ${url}`, 404])));
     expect(front.asked.map(({ what }) => what).filter((what) => !encoded.includes(what.slice("GET ".length)))).toEqual(["GET /reader/v1/worker.js", "GET /reader/v1/worker.js"]);
 

@@ -15,7 +15,13 @@ export async function emptyDatabase(postgres = inject("postgres")): Promise<Data
   const maker = new pg.Client({ connectionString: postgres });
   await maker.connect();
   await maker.query(`create database ${name}`).finally(() => maker.end());
-  const address = Object.assign(new URL(postgres), { pathname: `/${name}` }).href;
+  return connect(Object.assign(new URL(postgres), { pathname: `/${name}` }).href);
+}
+
+/** That of the run's sign-in program (supabase.ts), which all test files share. */
+export const signInDatabase = (): Database => connect(inject("postgres"));
+
+function connect(address: string): Database {
   const pool = new pg.Pool({ connectionString: address });
   pool.on("error", () => undefined); // some tests stop the Postgres under it
   return {
@@ -31,7 +37,3 @@ export async function serverDatabase(postgres?: string): Promise<Database> {
   await migrate(database.address);
   return database;
 }
-
-/** How many questions of this database wait for a lock. */
-export const waiting = async (database: Database) =>
-  (await database.ask("select from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'")).length;
