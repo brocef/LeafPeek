@@ -1,0 +1,158 @@
+// The trial's own part of the page: the strip on top, the share, and the answers to the app's two questions (/view and /send), which come from the worker in
+// this page and never reach the server. The app below the strip is the one that `leafpeek run` serves, unchanged.
+const appAddress = document.querySelector("script[data-app]").dataset.app;
+const settings = await (await fetch("/trial/settings.json")).json();
+
+const strip = document.createElement("header");
+strip.id = "trial";
+strip.innerHTML = `<button id="trial-share" disabled></button><button id="trial-stop" hidden>Stop sharing</button>
+  <span id="trial-say" role="status"></span><span id="trial-numbers"></span><span id="trial-python"></span><p id="trial-problem" role="alert" hidden></p>`;
+document.body.prepend(strip);
+const at = (name) => document.getElementById(`trial-${name}`);
+const say = (text) => (at("say").textContent = text);
+const problem = (text) => {
+  at("problem").textContent = text ?? "";
+  at("problem").hidden = !text;
+};
+
+const testing = settings.pictures > 0;
+const SHARE = testing ? "Read the test pictures" : "Share the game's window";
+at("share").textContent = SHARE;
+
+// ---- the reader's worker
+
+const worker = new Worker("/trial/worker.js", { type: "module" });
+let view = null, broken = false, track = null, asked = 0, allRows = null;
+const answers = new Map();
+
+const browserName = (() => { // the same words as the page of `leafpeek browser-share`: the host reads the system at the end
+  const known = navigator.userAgentData?.brands?.find((b) => !/Not.A.Brand|Chromium/.test(b.brand));
+  const system = settings.letters ? { windows: "Win32", mac: "MacIntel" }[settings.letters] : navigator.platform;
+  return `${known ? `${known.brand} ${known.version}` : navigator.userAgent} on ${system}`;
+})();
+
+function failed(why) {
+  broken = true;
+  track?.stop();
+  for (const answer of answers.values()) answer(null);
+  answers.clear();
+  at("share").disabled = true;
+  at("share").hidden = false;
+  at("stop").hidden = true;
+  at("numbers").textContent = "";
+  say("LeafPeek's reader has stopped. Load the page again to start it anew.");
+  problem(`What went wrong: ${why}`);
+}
+worker.onerror = (event) => failed(event.message || "the worker could not be started");
+worker.onmessage = ({ data: m }) => {
+  if (m.view !== undefined) view = m.view;
+  else if (m.answer !== undefined) {
+    answers.get(m.answer)?.(m);
+    answers.delete(m.answer);
+  } else if (m.numbers) showNumbers(m.numbers);
+  else if (m.problem !== undefined) problem(m.problem);
+  else if (m.progress) say(m.progress);
+  else if (m.ready) ready(m);
+  else if (m.ended) ended(m.why);
+  else if (m.saved === false) problem(`What LeafPeek keeps could not be saved in this browser: ${m.why}`);
+  else if (m.rows) allRows?.(m.rows);
+  else if (m.failed) failed(m.failed);
+};
+
+// ---- the app's two questions
+
+const fromServer = window.fetch.bind(window);
+window.fetch = async (address, options) => {
+  if (address === "/view") {
+    if (broken || view === null) throw new TypeError("the reader does not answer");
+    return new Response(view, { headers: { "Content-Type": "application/json" } });
+  }
+  if (address === "/send") {
+    if (broken) throw new TypeError("the reader does not answer");
+    const ask = (asked += 1);
+    const answer = await new Promise((done) => {
+      answers.set(ask, done);
+      worker.postMessage({ send: options.body, ask });
+    });
+    if (answer === null) throw new TypeError("the reader does not answer");
+    return answer.taken ? new Response(null, { status: 204 }) : new Response(answer.reason, { status: 400 });
+  }
+  return fromServer(address, options);
+};
+
+// ---- the strip
+
+async function ready({ ready: versions, ms }) {
+  at("python").textContent = `Reading in this browser (Python ${versions.python} on WebAssembly)`;
+  at("python").title = `NumPy ${versions.numpy}, OpenCV ${versions.opencv}. Started in ${(ms / 1000).toFixed(1)} seconds.`;
+  say(testing ? "Test: pictures from a folder, no game." : "Ready. Press the button and choose the game's window.");
+  at("share").disabled = false;
+  await import(appAddress);
+}
+
+function showNumbers({ count, perSecond, median, slowest, size, still }) {
+  const pace = perSecond === null ? "" : `${perSecond.toFixed(1)} pictures a second · `;
+  at("numbers").textContent = `${pace}reading takes ${Math.round(median)} ms, at most ${Math.round(slowest)} ms · ${size}${still ? " · the window is not changing" : ""}`;
+  at("numbers").title = `The last 60 of ${count} pictures. The plugins' time is not in it.`;
+}
+
+function ended(why) {
+  track?.stop();
+  track = null;
+  at("numbers").textContent = "";
+  at("stop").hidden = true;
+  at("share").hidden = false;
+  at("share").textContent = testing ? SHARE : "Share again";
+  say(why ? `Sharing ended: ${why}` : "Sharing has ended. The last values stay. Share again to go on; nothing is loaded anew.");
+}
+
+/** Follows a stream of pictures, wherever it comes from. */
+function follow(stream) {
+  track = stream.getVideoTracks()[0];
+  track.contentHint = "detail";
+  const readable = new MediaStreamTrackProcessor({ track, maxBufferSize: 1 }).readable;
+  worker.postMessage({ follow: readable, browser: browserName }, [readable]);
+  problem(null);
+  say(testing ? "Reading the test pictures." : "Reading. You can go back to the game; leave this tab open.");
+  at("share").hidden = true;
+  at("stop").hidden = false;
+}
+
+async function chosenWindow() {
+  const controller = new CaptureController();
+  controller.setFocusBehavior("no-focus-change"); // the browser would otherwise bring the chosen window to the front
+  return navigator.mediaDevices.getDisplayMedia({ controller, video: { displaySurface: "window", frameRate: 10, width: { max: 8192 }, height: { max: 8192 } }, audio: false });
+}
+
+at("share").addEventListener("click", async () => {
+  at("share").disabled = true;
+  try {
+    follow(testing ? await (await import("/trial/test-pictures.js")).drawn(settings.pictures) : await chosenWindow());
+  } catch (error) {
+    say(error.name === "NotAllowedError" ? "No window was shared. Press the button to choose one." : `Sharing could not be started: ${error.message}`);
+  } finally {
+    at("share").disabled = broken;
+  }
+});
+at("stop").addEventListener("click", () => track?.stop());
+
+addEventListener("visibilitychange", () => worker.postMessage({ hidden: document.hidden }));
+/** For a developer at the browser's console: the times of every picture so far. No value and no picture is in it. */
+window.trialRows = () => new Promise((done) => {
+  allRows = done;
+  worker.postMessage({ rows: true });
+});
+
+// ---- the start
+
+if (typeof MediaStreamTrackProcessor !== "function" || (!testing && typeof CaptureController !== "function")) {
+  say("This browser cannot do it. Open the page in Chrome or Edge on a computer.");
+} else {
+  say("Another tab has LeafPeek open. Close that one, and this one goes on.");
+  // Two tabs would overwrite what the other keeps. The lock is given back when the page goes.
+  navigator.locks.request("leafpeek-trial", () => {
+    navigator.storage?.persist?.().catch(() => {});
+    worker.postMessage({ start: { python: settings.python, browser: browserName } });
+    return new Promise(() => {});
+  });
+}

@@ -1,0 +1,16 @@
+#trial { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s6); padding: var(--s4) var(--s6);
+  background: var(--understory); color: var(--vellum); border-bottom: var(--border) solid var(--bark);
+  font: var(--type-small-weight) var(--type-small-size)/var(--type-small-line) var(--face); }
+#trial button { font: var(--type-label-weight) var(--type-label-size)/var(--type-label-line) var(--face); padding: var(--s3) var(--s6); cursor: pointer;
+  color: var(--canopy); background: var(--lantern); border: 0; border-radius: var(--leaf-btn); }
+#trial #trial-stop { color: var(--vellum); background: var(--canopy); border: var(--border) solid var(--moss); }
+#trial button:disabled { opacity: var(--dimmed); cursor: default; }
+#trial button:focus-visible { outline: var(--focus-width) solid var(--lantern); outline-offset: var(--focus-offset); }
+#trial [hidden] { display: none; }
+#trial-numbers { font-variant-numeric: tabular-nums; }
+#trial-python { margin-left: auto; color: var(--lichen); }
+#trial-problem { flex-basis: 100%; margin: 0; color: var(--bad); }
+/* The app is made as tall as the window; here it gets what the strip leaves. */
+body { display: flex; flex-direction: column; min-height: 100vh; background: var(--loam); }
+#app { display: grid; flex: 1; }
+#app .lp-app { min-height: 0; }

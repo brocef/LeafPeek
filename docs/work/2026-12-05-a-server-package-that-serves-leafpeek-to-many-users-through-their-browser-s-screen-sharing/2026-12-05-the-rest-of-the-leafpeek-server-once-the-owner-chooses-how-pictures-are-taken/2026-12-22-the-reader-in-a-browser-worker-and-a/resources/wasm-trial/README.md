@@ -1,0 +1,73 @@
+# LeafPeek wholly in the browser: a trial to play with
+
+Your browser reads the game itself. The program you start only hands the page its files. Throw-away code, for trying out how it feels.
+
+## Start it
+
+From the repository's top folder, in a terminal.
+
+**Mac**
+
+```sh
+.venv/bin/python docs/work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-05-the-rest-of-the-leafpeek-server-once-the-owner-chooses-how-pictures-are-taken/2026-12-22-the-reader-in-a-browser-worker-and-a/resources/wasm-trial/run.py --open
+```
+
+**Windows** (PowerShell)
+
+```powershell
+.venv\Scripts\python docs\work\2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing\2026-12-05-the-rest-of-the-leafpeek-server-once-the-owner-chooses-how-pictures-are-taken\2026-12-22-the-reader-in-a-browser-worker-and-a\resources\wasm-trial\run.py --open
+```
+
+- The first start downloads about 19 MB and says so. Later starts download nothing.
+- `--open` opens the page in your usual browser. It must be Chrome or Edge; else open <http://127.0.0.1:8775> there yourself.
+- Ctrl+C in the terminal ends the program. A page that is already loaded reads on without it.
+- No Node and no build is needed.
+
+## Play
+
+1. Wait a few seconds until the strip on top says "Ready".
+2. Press **Share the game's window**, choose the game's window, and press Share. On a Mac the system may ask whether the browser may record the screen.
+3. Go back to the game. Leave the tab open; it may be behind the game or behind another tab.
+
+**The strip shows** the pictures read a second, the usual and the longest reading time of the last 60 pictures, and what went wrong, if something did.
+
+**When the sharing ends,** the button is there again. Sharing again goes on at once, with the same sessions and values.
+
+**What LeafPeek keeps** (settings, sessions, prices, learned items) stays in this browser, saved every 5 seconds, and is there after a reload. After a reload you must choose the window again.
+Your own `LeafPeekData` folder is neither read nor changed.
+
+**To forget it all,** delete the site data of `127.0.0.1` in the browser's settings.
+
+## What differs from `leafpeek run`
+
+- It starts with nothing: no prices, sessions or learned items from your computer.
+- No overlay on the game, no item icons, no collecting and no reports.
+- The rules for a browser's pictures hold, as with `leafpeek browser-share`: inventory and shops are read only at double interface size (`docs/compatibility.md`).
+- Reading a picture takes about 2.5 to 3.5 times as long. A slow computer reads fewer than two pictures a second.
+- Only one tab can have it open. A second one waits and says so.
+- If the reader fails, the app below says "Reconnecting" and then "LeafPeek is not running. Start it with leafpeek run." Go by the strip on top instead, and load the page again.
+
+## See for yourself that nothing is sent
+
+- Open the browser's developer tools (F12), then Network: after the page is ready, nothing more is asked for, also while it reads.
+- `run.py` answers only requests for files (`GET`), from a fixed list. It has no address that takes anything, and refuses anything after a `?`.
+- The page and the worker carry a policy (`Content-Security-Policy`) by which the browser lets them reach this address only.
+
+## How it is made
+
+| File | What it does |
+|---|---|
+| `run.py` | downloads and checks Python for the browser, packs LeafPeek from this tree, and gives out the files |
+| `worker.js` | the one worker: starts Python, takes the pictures from the share, keeps the pace, saves |
+| `reader.py` | drives `DrivenHost` with the three plugins, step by step |
+| `page.js`, `page.css` | the strip, the share, and the app's two questions |
+| `test-pictures.js`, `test-clock.js` | the test mode |
+
+- **The pages are the built app of `leafpeek run`, unchanged** (`leafpeek/host/web/app/`). It asks for `/view` and sends to `/send`; `page.js` answers both inside the page, from the worker.
+- **The pace:** the newest picture every half second, or every 1.5 times the usual reading time if that is longer.
+- **Downloads** go into the system's temporary folder (`--downloads` for another). Their SHA-256 is compared at every start: Pyodide 314.0.8, NumPy 2.4.6, OpenCV 4.11.0.86 and PyYAML 6.0.3.
+
+## Test mode, without a share
+
+`run.py --pictures FOLDER --letters mac` draws the folder's PNG pictures on a canvas and reads that. From the stream on it is the same code. `--letters` names the computer that the pictures come from.
+`--port` takes another port, which also has its own store in the browser.
