@@ -12,6 +12,8 @@ class MadeUpReader implements Reader {
   #shared = false;
   #over: ((error: string | null) => void) | undefined;
   #share: Share | undefined;
+  /** Whether a share that was stopped is read on until the test calls `finish`, as the real reader does for a moment. */
+  lingers = false;
   readonly #changes = new Set<() => void>();
   readonly #views = new Set<() => void>();
   readonly begin = vi.fn();
@@ -40,7 +42,7 @@ class MadeUpReader implements Reader {
     this.#shared = true;
     this.#share = share;
     const over = new Promise<string | null>((settle) => { this.#over = settle; });
-    void share.ended.then(() => this.finish(null)); // the worker hears of it a moment later
+    void share.ended.then(() => { if (!this.lingers) this.finish(null); }); // the worker hears of it a moment later
     this.set({ sharing: true, look: null });
     const error = await over;
     share.stop();
@@ -255,12 +257,21 @@ describe("loading and the check", () => {
     expect(seenWords(sharing.current().seen).map(([, seen]) => seen)).toEqual(["Not seen", expect.stringContaining("Not seen"), "Not seen"]);
   });
 
-  it("a picture that could not be read is told from Start on, and not in the check", async () => {
+  it("a picture that could not be read is told in the check and after Start", async () => {
     await check();
     reader().looks(GAME, "it is too large.");
-    expect(windowWords(sharing.current())).toEqual([]);
+    expect(windowWords(sharing.current())).toEqual(["The newest picture could not be read: it is too large."]);
     sharing.begin();
     expect(windowWords(sharing.current())).toEqual(["The newest picture could not be read: it is too large."]);
+  });
+
+  it("a picture that could not be read shows nothing of the window: the view beside it is of the one before", async () => {
+    await check();
+    await choose();
+    for (let second = 0; second < 5; second++) { reader().looks(GAME, "it is too large"); await pass(1); }
+    expect(sharing.current()).toMatchObject({ stage: "checking", canBegin: false, blind: true, seen: { bar: null, map: null, double: null } });
+    reader().looks(GAME);
+    expect(sharing.current()).toMatchObject({ canBegin: true, blind: false });
   });
 
   it("without a status bar the game cannot be seen after 5 seconds, counted from when the reader could look", async () => {
@@ -304,6 +315,41 @@ describe("loading and the check", () => {
     reader().looks(GAME);
     expect(sharing.current().canBegin).toBe(true);
     expect(readers).toHaveLength(1);
+  });
+
+  it("Start is off while the chooser for another window is open, so the window chosen there is never read without a check", async () => {
+    await check();
+    void sharing.share();
+    expect(sharing.current()).toMatchObject({ stage: "checking", choosing: true, canBegin: false });
+    sharing.begin();
+    expect(reader().begin).not.toHaveBeenCalled();
+    reader().lingers = true;
+    chooser.give(madeUpShare());
+    await settled();
+    sharing.begin(); // the old window is still read, and the new one waits
+    expect(reader().begin).not.toHaveBeenCalled();
+    reader().finish(null);
+    await settled();
+    expect(sharing.current()).toMatchObject({ stage: "checking", choosing: false, canBegin: false });
+    expect(sharing.connection.current().state).toBe("not_shared");
+    reader().looks(GAME);
+    expect(sharing.current().canBegin).toBe(true);
+  });
+
+  it.each([["Stop", () => sharing.stop()], ["leaving", () => sharing.leave()]])("%s while another window takes the old one's place ends both at once", async (how, end) => {
+    const [first, second] = [await check(), madeUpShare()];
+    reader().lingers = true;
+    void sharing.share();
+    chooser.give(second);
+    await settled();
+    expect(first.stop).toHaveBeenCalled();
+    expect(second.stop).not.toHaveBeenCalled();
+    end();
+    expect(second.stop).toHaveBeenCalled();
+    reader().finish(null);
+    await settled();
+    expect(reader().reads).toBeUndefined();
+    expect(sharing.current()).toMatchObject({ stage: "before", choosing: false, trouble: how === "Stop" ? { what: "ended before Start" } : null });
   });
 
   it.each<[string, (share: Share) => void]>([["by the button", () => sharing.stop()], ["by the browser", (share) => share.stop()]])("a share that ends before Start, %s, leads back to the first card", async (_, end) => {

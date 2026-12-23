@@ -47,6 +47,7 @@ export type SharingState = {
   seen: Seen;
   /** Whether no status bar has been seen for 5 seconds, or no picture came. */
   blind: boolean;
+  /** Whether Start can be pressed. Not while the chooser is open: the window chosen there would then be read without a check. */
   canBegin: boolean;
   /** Why the newest picture was not read. */
   problem: string | null;
@@ -130,7 +131,7 @@ export class Sharing {
   #state: SharingState;
   #run: Run | null = null; // the last one, also after it has failed
   #read: Read | null = null;
-  #swapping = false; // whether another window takes the place of the one that is read
+  #next: Share | null = null; // the window that takes the place of the one that is read, until nothing of that is read any more
   #choosing = false;
   #trouble: Trouble | null = null;
   #left = false;
@@ -183,14 +184,15 @@ export class Sharing {
       return this.#update();
     }
     const chosenAt = this.#given.now();
+    this.#next = share;
     if (this.#read) {
-      this.#swapping = true;
       this.#read.share.stop();
       await this.#read.over;
-      this.#swapping = false;
     }
+    const wanted = this.#next === share; // the player can have pressed Stop meanwhile
+    this.#next = null;
     this.#choosing = false;
-    if (run.gone) share.stop(); // it failed meanwhile, or the player left
+    if (run.gone || !wanted) share.stop(); // gone: it failed meanwhile, or the player left
     else {
       this.#trouble = null;
       this.#follow(run, share, pressedAt, chosenAt);
@@ -208,6 +210,8 @@ export class Sharing {
 
   /** Ends the share. The reader stays, with what it has read. */
   stop(): void {
+    this.#next?.stop();
+    this.#next = null;
     this.#read?.share.stop();
   }
 
@@ -226,7 +230,7 @@ export class Sharing {
   leave(): void {
     if (this.#left) return;
     this.#left = true;
-    this.#read?.share.stop();
+    this.stop();
     if (this.#run && !this.#run.gone) {
       this.#run.gone = true;
       this.#run.reader.end();
@@ -259,7 +263,7 @@ export class Sharing {
     }).then((error) => {
       this.#read = null;
       if (error !== null) run.broken.push(`A share ended with an error: ${error}`);
-      if (!run.gone && !run.began && !this.#swapping) this.#trouble = { what: "ended before Start" };
+      if (!run.gone && !run.began && !this.#next) this.#trouble = { what: "ended before Start" };
       this.#update();
     });
   }
@@ -278,9 +282,12 @@ export class Sharing {
     }
     // The view comes before the look that it belongs to. A view alone can still be of the share before, or of no picture at all.
     if (this.#read && look !== null && look !== this.#read.look) {
-      const seen = seenIn(run.reader.connection.current().view);
-      Object.assign(this.#read, { look, seen, ...(seen.bar && { seenAt: now }) });
-      if (seen.bar) {
+      this.#read.look = look;
+      // Beside a picture that could not be read stands the view of the one before, which can be of another window.
+      const seen = look.problem === null ? seenIn(run.reader.connection.current().view) : null;
+      if (seen) this.#read.seen = seen;
+      if (seen?.bar) {
+        this.#read.seenAt = now;
         const { pressedAt, chosenAt } = this.#read;
         run.start ??= `First values ${seconds(now - pressedAt)} after the press; window chosen after ${seconds(chosenAt - pressedAt)}, LeafPeek loaded after ${seconds(run.readyAt! - pressedAt)}.`;
       }
@@ -299,10 +306,10 @@ export class Sharing {
     const read = run && this.#read;
     const left = run && this.#untilBlind();
     const blind = left !== null && left <= 0;
-    const stage = !run ? "before" : run.began ? (read || this.#swapping ? "reading" : "ended") : !(read || this.#swapping) ? "before" : run.readyAt === null ? "loading" : "checking";
+    const stage = !run ? "before" : run.began ? (read || this.#next ? "reading" : "ended") : !(read || this.#next) ? "before" : run.readyAt === null ? "loading" : "checking";
     return {
       stage, cannot: this.#cannot, choosing: this.#choosing, loading: run?.reader.current().loading ?? "python", trouble: this.#trouble,
-      seen: read?.seen ?? NOTHING_SEEN, blind, canBegin: stage === "checking" && read !== null && read.seenAt !== null && !blind,
+      seen: read?.seen ?? NOTHING_SEEN, blind, canBegin: stage === "checking" && !this.#choosing && read !== null && read.seenAt !== null && !blind,
       problem: (read && run.reader.current().look?.problem) ?? null, hasLog: this.#run !== null,
     };
   }
