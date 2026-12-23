@@ -97,3 +97,11 @@ places in `tests/test_market_two_values.py`; the kept drawings are written again
 - **The picture:** draw the made-up shop with the finished code, in memory, at text sizes 0.6, 1, 1.3 and 1.5, and compare it with the one the spec was judged by. Not committed. The Windows session does
   the same with Windows' own text.
 - **In the game,** the owner, by the QA plan.
+
+## Corrected while building (23 December 2026)
+
+- **Step 2** renames `Usual` in two test files it did not name: `tests/test_scroll_verdict.py` and `tests/test_windows_bold12.py`.
+- **Step 4** also changes the labels' tests of `tests/test_market_row_values.py`, which step 6 had, since they fail from that step on.
+- **Step 5:** for equipment that needs a hover, "Seen sold", "Average sold" and the chart's sold points come from `Store.sold`, which is newer than this plan. Otherwise the number could contradict
+  the table "Sold in the last 7 days" under it.
+- **Step 7:** the host leaves out a setting whose description has more than 200 letters, so the descriptions of `show_deals` and `show_values` are shorter than first written.
