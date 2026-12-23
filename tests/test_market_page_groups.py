@@ -224,7 +224,7 @@ def test_the_chart_s_two_values_say_that_they_are_of_30_days():
     page = page_of(store)
     page.search(HAT)
     assert [(one["name"], one["value"]) for one in full(page).chart["references"]] == [
-        ("Highest 9.00K", 9_000), ("Sold, 30 days: 5.00K", 5_000), ("Listed, 30 days: 7.00K", 7_000), ("Lowest 9.00K", 9_000)]
+        ("Highest 9.00K", 9_000), ("Sold, 30 days 5.00K", 5_000), ("Listed, 30 days 7.00K", 7_000), ("Lowest 9.00K", 9_000)]
 
 
 def test_the_prices_by_stats_name_every_group_that_was_seen():
@@ -1000,6 +1000,7 @@ def test_a_page_that_takes_fewer_lines_reads_the_records_once_and_is_not_built_a
     asked, real = [], prices.checked
     monkeypatch.setattr(prices, "checked", lambda store, name, now: asked.append(name) or real(store, name, now))
     page.store.changes += 1
+    page._read.clear()
     first = drawn(page, *shop)
     assert max(max(one) for one in lines_of(first)) == 3 and sorted(asked) == sorted(set(asked)) and len(asked) == 3
     monkeypatch.setattr(prices, "piece", lambda *_: 1 / 0)
@@ -1026,6 +1027,133 @@ def test_a_click_reads_no_records_of_equipment_again_and_a_write_or_a_minute_doe
     page.clock.now += KEPT
     drawn(page)
     assert asked.count(HAT) == 3
+
+
+def reads(monkeypatch):
+    """The items whose records the page reads, as it reads them."""
+    asked, real = [], prices.checked
+    monkeypatch.setattr(prices, "checked", lambda store, name, now: asked.append(name) or real(store, name, now))
+    return asked
+
+
+def test_a_write_reads_only_the_items_that_its_seller_ever_had(monkeypatch):
+    store = Store(":memory:")
+    visit(store, "Shop 0", 5, asks(1_000, HAT))  # longer ago than its prices count: its next visit can still change what sold
+    visit(store, "Shop 1", 39, asks(2_000, HAT), asks(3_000, GLOVES))
+    visit(store, "Shop 2", 39, asks(5, "Opal", **UNCHECKED))
+    page, asked = page_of(store), reads(monkeypatch)
+
+    def after(seller, *rows):
+        """The items read again once this shop was written."""
+        drawn(page)
+        asked.clear()
+        visit(store, seller, 39.5, *rows)
+        drawn(page)
+        drawn(page)
+        return sorted(asked)
+
+    drawn(page)
+    assert sorted(asked) == [HAT, GLOVES]
+    assert after("Shop 2", asks(6, "Opal", **UNCHECKED)) == [] == after("New shop", asks(6, "Opal", **UNCHECKED))
+    assert after("Shop 0", asks(6, "Opal", **UNCHECKED)) == [HAT] and after("Shop 1", asks(6, "Opal", **UNCHECKED)) == [HAT, GLOVES]
+    assert after("Shop 2", asks(9_000, GLOVES)) == [GLOVES] == after("Shop 2", asks(6, "Opal", **UNCHECKED))
+
+
+def test_a_row_that_a_later_picture_corrects_goes_from_the_page():
+    """The visit is written again without it, so that nothing stored says any more that its seller had the item."""
+    store = Store(":memory:")
+    visit(store, "Shop 0", 39, asks(2_000, HAT))
+    wrong = visit(store, "Shop 1", 39, asks(1_000, HAT))
+    page = page_of(store)
+    assert line_of(page, HAT)["Lowest now"] == {"price": 1_000}
+    right = visit(Store(":memory:"), "Shop 1", 39, asks(5, "Opal", **UNCHECKED))
+    wrong.rows, wrong.checks = right.rows, right.checks
+    store.write(wrong, False, [], {})
+    assert line_of(page, HAT)["Lowest now"] == {"price": 2_000}
+
+
+@pytest.mark.parametrize("had", ["rows", "checks"])
+def test_what_a_visit_had_only_in_its_rows_or_its_checks_is_remembered_once_it_is_gone(had):
+    store, one, empty = Store(":memory:"), *(visit(Store(":memory:"), "Shop 1", 39, *rows) for rows in ([asks(1_000, HAT)], []))
+    one.number = None
+    setattr(one, {"rows": "checks", "checks": "rows"}[had], getattr(empty, {"rows": "checks", "checks": "rows"}[had]))
+    store.write(one, False, [], {})
+    before, one.rows, one.checks = store.changes, empty.rows, empty.checks
+    store.write(one, False, [], {})
+    assert store.written_of(HAT, before) and not store._had("Shop 1", HAT)
+
+
+@pytest.mark.parametrize("table", ["listings", "checks", "slots"])
+def test_an_item_that_only_one_of_the_tables_has_of_a_seller_is_read_again(table, tmp_path):
+    """A part of the own shop's visit lists only the rows that two pictures read alike, while its slots and checks can have more. Of what this run wrote the store
+    knows the names; of what an earlier run wrote it asks each table."""
+    store = Store(tmp_path / "scans.sqlite3")
+    visit(store, "Shop 0", 39, asks(1_000, HAT))
+    with store._db:
+        for other in {"listings", "checks", "slots"} - {table}:
+            store._db.execute(f"delete from {other}")
+    store.close()
+    store = Store(tmp_path / "scans.sqlite3")
+    try:
+        visit(store, "Shop 1", 39, asks(1_000, HAT))
+        before = store.changes
+        visit(store, "Shop 2", 39, asks(5, "Opal", **UNCHECKED))
+        assert not store.written_of(HAT, before) and store.written_of(HAT, 0)
+        visit(store, "Shop 0", 39.5, asks(5, "Opal", **UNCHECKED))
+        assert store.written_of(HAT, before) and not store.written_of(GLOVES, 0) and not store.written_of(HAT, store.changes)
+    finally:
+        store.close()
+
+
+def test_what_a_write_leaves_is_read_again_after_a_minute_all_the_same(monkeypatch):
+    """Each item by itself, from when it was read: with time alone its visits leave the 30 days."""
+    store = market()
+    page, asked = page_of(store), reads(monkeypatch)
+    drawn(page)
+    asked.clear()
+    for _ in range(5):
+        page.clock.now += KEPT / 5
+        visit(store, "Shop 9", NOW - 1, asks(5, "Opal", **UNCHECKED))
+        assert asked == []
+        drawn(page)
+    assert sorted(asked) == [HAT, "Hero's Gladius"] and len(page._read) == 2
+    page.clock.now += KEPT
+    page.search("Opal")
+    drawn(page)
+    page.checked(GLOVES)
+    assert list(page._read) == [GLOVES]  # what nobody asks for any more is let go of
+
+
+def test_the_page_is_the_same_as_one_that_reads_everything_after_each_write():
+    """In made-up shops that come back, sell, change their rows, and are written several times while they are open."""
+    rnd, seen = random.Random(5), Counter()
+    for world in range(6):
+        store = Store(":memory:")
+        page, names, open_ones = page_of(store, 30), [HAT, GLOVES, "Skull Shield", "Blue Moon", "Opal", COSMETIC], []
+
+        def rows():
+            return [(went if rnd.random() < 0.3 else asks)(rnd.randint(1, 9) * 1_000, name, **(UNCHECKED if name in ("Opal", COSMETIC) or rnd.random() < 0.4 else
+                    {"kind": rnd.choice((103, 104))} if name == "Blue Moon" else {"left": rnd.randint(0, 2)})) for name in rnd.sample(names, rnd.randint(1, 3))]
+
+        for step in range(40):
+            if open_ones and rnd.random() < 0.4:  # the same visit once more, with other rows
+                one = rnd.choice(open_ones)
+                other = visit(Store(":memory:"), one.seller, one.started / DAY, *rows())
+                one.rows, one.checks = other.rows, other.checks
+                store.write(one, False, [], {})
+            else:
+                open_ones = [*open_ones, visit(store, f"Shop {rnd.randint(0, 7)}", page.clock.now / DAY - rnd.choice((0, 0, 0.5, 40)) - 0.05, *rows())][-3:]
+            page.clock.now += rnd.choice((1, 10))
+            if step % 10 == 0:
+                page.search(rnd.choice([*names[:4], ""]))
+            fresh = page_of(store)
+            fresh.clock = page.clock
+            fresh.asked, fresh.opened, fresh.last, fresh.clicked, fresh.chosen = page.asked, page.opened, page.last, page.clicked, page.chosen
+            kept = {name: id(found) for name, (_, _, found) in page._read.items()}
+            assert drawn(page) == drawn(fresh), (world, step)
+            seen["kept"] += sum(id(page._read[name][2]) == was for name, was in kept.items() if name in page._read)
+            seen["read"] += len(page._read)
+    assert 100 < seen["kept"] < seen["read"] - 100
 
 
 def test_an_item_that_was_seen_long_ago_goes_out_of_its_prices_with_time():

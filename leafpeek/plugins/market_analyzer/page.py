@@ -289,7 +289,7 @@ class Page:
         self.clicked: set[str] = set()  # the ids of every row that was clicked: one let go of can still be open in the browser
         # The piece of equipment the player set, by the item's name; of a row of the open shop by the seller, the name and the slot (`_settle`)
         self.chosen: dict[Hashable, Group] = {}
-        self._read: tuple[int, float, dict[str, prices.Checked]] = (-1, 0.0, {})  # the records of equipment, until the next write or for `KEPT` seconds
+        self._read: dict[str, tuple[int, float, prices.Checked]] = {}  # the records of equipment (`checked`), with the store's writes and the time they are of
         self._done = 0  # counts what the player did
         # each section as last built: (what it was built from, when, whether it could be drawn, and for each pair of LINES asked for the part and how much it holds)
         self._built: dict[str, tuple[Any, float, bool, dict[tuple[int, int], tuple[Part, Count]]]] = {}
@@ -339,14 +339,16 @@ class Page:
     # What the records say of equipment
 
     def checked(self, name: str) -> prices.Checked:
-        """An item's records by price group, read once until the next write or for `KEPT` seconds, so that a click reads none of them again."""
-        now = self.clock()
-        if self._read[0] != self.store.changes or abs(now - self._read[1]) >= KEPT:
-            self._read = self.store.changes, now, {}
-        kept = self._read[2]
-        if name not in kept:
-            kept[name] = prices.checked(self.store, name, now)
-        return kept[name]
+        """An item's records by price group, read once until a seller who ever had it is written (`Store.written_of`). So a click reads none of them again, and a
+        shop's write only those of its own items. They are kept for `KEPT` seconds at most, since with time alone visits leave the days that count; a section
+        drawn from them stands for as long again, so what the page shows is never older than twice that."""
+        now, changes = self.clock(), self.store.changes
+        self._read = {one: kept for one, kept in self._read.items() if abs(now - kept[1]) < KEPT}
+        kept = self._read.get(name)
+        if kept is None or self.store.written_of(name, kept[0]):
+            kept = changes, now, prices.checked(self.store, name, now)
+        self._read[name] = changes, *kept[1:]
+        return kept[2]
 
     def _shown(self, name: str, where: Hashable) -> tuple[Group | None, Group | None]:
         """Which piece of an item its details show, and which when nothing is set: the clean, average one, or, where nobody can say what that is, the piece seen last
@@ -677,7 +679,7 @@ class Page:
         listed, sold = ([(t, p) for t, p in found["history"][which] if is_number(t) and is_number(p)] for which in ("listed", "sold"))
         every = [p for _, p in listed + sold]
         values, middle = [found["summary"][which] for which in ("sold", "listed")], median(every) if every else 0
-        market = [(f"{value.what.capitalize()}{f', {days} days:' if days else ''}", value.price) for value in values if value is not None and is_number(value.price)]
+        market = [(f"{value.what.capitalize()}{f', {days} days' if days else ''}", value.price) for value in values if value is not None and is_number(value.price)]
         lines = [("Highest", max(every)), *market, ("Lowest", min(every))] if every else []
         clip = (middle / prices.JOKE, middle * prices.JOKE)
         return Chart([Series("Listed", listed, style="dots"), Series("Sold", sold, style="dots", tone="info", mark="up")], title=title, kind="price",

@@ -350,6 +350,7 @@ def test_the_page_reads_an_item_s_records_once(monkeypatch, name):
     for read in (lambda: page._figures(line), lambda: page.item(name, -10, 10)):
         asked.clear()
         store.changes += 1
+        page._read.clear()
         read()
         assert sorted(asked) == ([("listings", name), ("sales", name)] if name == "Topaz" else [("listings", name)])  # a sold piece leaves a sold row anyway
 

@@ -157,6 +157,8 @@ class Store:
             raise
         self.changes = 0  # counts writes, so that what is built from the store can tell when to build it again
         self._written: Counter = Counter()  # and how many of them were of each seller
+        self._last: dict[str, int] = {}  # which write was each seller's last, the newest at the end
+        self._names: defaultdict[str, set[str]] = defaultdict(set)  # the items each seller was ever written with in this run, those of rows since corrected too
         self._listing, self._read_only, self._marked, self._checked = LISTING, False, True, True
 
     @classmethod
@@ -181,7 +183,7 @@ class Store:
             raise NotRollbackMode(f"{path.name} is in a mode this command does not read")
         store = cls.__new__(cls)
         store._db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, check_same_thread=False)
-        store.changes, store._written, store._read_only = 0, Counter(), True
+        store.changes, store._written, store._last, store._names, store._read_only = 0, Counter(), {}, defaultdict(set), True
         try:
             tables = {name for (name,) in store._db.execute("select name from sqlite_master where type = 'table'")}
             for table, columns in REQUIRED.items():
@@ -290,10 +292,32 @@ class Store:
                                   for slot, certain, r, seen, c in visit.checks.slots()])
         self.changes += 1
         self._written[visit.seller] += 1
+        self._last.pop(visit.seller, None)
+        self._last[visit.seller] = self.changes
+        self._names[visit.seller].update(r.name for r in (*visit.rows, *visit.checks, *(r for _, _, r, _, _ in visit.checks.slots() if r is not None)))
 
     def changes_of_others(self, seller: str | None) -> int:
         """The writes of all sellers but this one: what is built without a seller's own rows stays as it is while only that one's shop is written."""
         return self.changes - self._written[seller]
+
+    def written_of(self, name: str, changes: int) -> bool:
+        """Whether, since there were so many `changes`, a seller was written who ever had this item. Else the item's records are as they were: what sold is worked
+        out from all visits of the sellers who had it, also from those without it. A visit written again can have lost its row of the item, so what this run
+        wrote is remembered, and only of earlier runs the tables are asked."""
+        for seller, last in reversed(self._last.items()):
+            if last <= changes:
+                return False
+            if name in self._names[seller] or self._had(seller, name):
+                return True
+        return False
+
+    def _had(self, seller: str, name: str) -> bool:
+        """Whether any stored visit of a seller has this item, in its listings, its checks or its slots: each can have one that the others lack. The listings are
+        asked by the item, since they have no index by visit."""
+        return bool(self._db.execute("""select exists (select 1 from visits v cross join slots s on s.visit = v.id where v.seller = :seller and s.name = :name)
+                                        or exists (select 1 from checks c cross join visits v on v.id = c.visit where c.name = :name and v.seller = :seller)
+                                        or exists (select 1 from listings l cross join visits v on v.id = l.visit where l.name = :name and v.seller = :seller)""",
+                                     {"seller": seller, "name": name}).fetchone()[0])
 
     def previous(self, visit: Visit) -> Counter | None:
         """The rows of the same shop's newest finished visit before this one, or None when there is none."""
