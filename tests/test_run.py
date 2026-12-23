@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import logging
 import os
@@ -624,3 +625,37 @@ def test_a_port_out_of_range_is_one_line_and_starts_nothing(without_overlay, mon
     lines = printed.err.strip().splitlines()
     assert len(lines) == 1 and port in lines[0] and "65535" in lines[0] and "Traceback" not in printed.err
     assert not starts and "Running with" not in printed.out
+
+
+def test_the_overlay_s_open_web_ui_opens_the_page_this_run_serves(leafpeek, monkeypatch, capsys):
+    """Criterion 4 of 2026-12-22-the-overlay-s-settings-window-has-a-button-that-opens-the-web-page: the port the server really has, and the address that is printed."""
+    from leafpeek.host import web_page
+    from leafpeek.overlay import Button, Dialog
+
+    opened, ports = [], []
+    listen = web_page.listen
+    monkeypatch.setattr(web_page, "listen", lambda port: ports.append(listen(0)) or ports[-1])
+    monkeypatch.setattr("leafpeek.desktop.open", lambda target, report: opened.append(target.where))
+    monkeypatch.setattr(run, "LocalCapture", PushInput)
+    monkeypatch.setattr(run.platform, "stop_requests", FakeStopRequests)
+
+    class Pressing:
+        def __init__(self, shapes):
+            self.shapes = shapes
+
+        def measure(self, text, size, *, face, weight):
+            return len(text) * 0.6 * size
+
+        def pointer(self):
+            return None
+
+        def run(self, until):
+            for text in ("Settings", "Open web UI"):
+                shapes = [b for s in self.shapes() for b in (s.contents if isinstance(s, Dialog) else (s,))]
+                next(b for b in shapes if isinstance(b, Button) and b.text == text).press()
+
+    monkeypatch.setattr(run, "Overlay", Pressing)
+    parser = argparse.ArgumentParser()
+    run._arguments(parser)
+    assert run._run(parser.parse_args(["--overlay"])) == 0
+    assert opened == [f"http://127.0.0.1:{ports[0].server_port}"] and opened[0] in capsys.readouterr().out

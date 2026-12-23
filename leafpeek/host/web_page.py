@@ -189,12 +189,17 @@ def listen(port: int, peers: tuple[str, ...] = ()) -> ThreadingHTTPServer:
     return quiet_server.bound(port, Handler, peers)
 
 
+def address(server: ThreadingHTTPServer) -> str:
+    """Where a browser on this computer finds the page."""
+    return f"http://127.0.0.1:{server.server_port}"
+
+
 def start(server: ThreadingHTTPServer, host: Host) -> None:
     """Starts answering for `host`, on a thread of its own, and says where the app is, and who else it is for."""
     server.host = host
     Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_port
-    print(f"The plugins are at http://127.0.0.1:{port}")
+    print(f"The plugins are at {address(server)}")
     peers = getattr(server, "peers", ())
     if peers:
         found = quiet_server.network_address()

@@ -60,17 +60,18 @@ def _development(clips: Clips, folder: Path) -> dict[str, object]:
     return {"development": DEVELOPMENT, "collector": TaskCollector(clips, folder / "tasks")}
 
 
-def build(clips: Clips, record: bool, leafpeek: Path, folder: Path, font_set: str | None = None) -> tuple[Host, Watcher, Screen]:
+def build(clips: Clips, record: bool, leafpeek: Path, folder: Path, font_set: str | None = None,
+          page: str = "") -> tuple[Host, Watcher, Screen]:
     """The host, the watcher of what is saved by itself, and what the overlay shows. The settings, `overlay.json` and the player's own
     plugins are in the LeafPeek folder; everything collected is in the data folder `folder`. `font_set` (`--font-set`), when
-    given, is used instead of the `font_set` setting."""
+    given, is used instead of the `font_set` setting. `page` is the address of the web page, for the settings window's button."""
     icons = ItemIcons(folder / "item-icons")
     host = Host(clips, folder, [leafpeek / "plugins"], settings_folder=leafpeek / "settings", local=True,
                 first_values=old_values(leafpeek / "overlay.json"), font_set=font_set,
                 icons=icons, **_development(clips, folder))
     clips.kept = lambda: host.core_settings.get("screenshots_kept", keeping.default("screenshots_kept"))  # asked after each capture
     return host, Watcher(host.engine, clips, record, lambda: host.core_settings), Screen(host.send, leafpeek / "overlay.json", clips.capture,
-                                                                                            targets=LocalTargets(host), pixels=icons.pixels)
+                                                                                            targets=LocalTargets(host, page), pixels=icons.pixels)
 
 
 def tidy(host: Host) -> None:
@@ -110,13 +111,13 @@ def watch(watcher: Watcher, until: Callable[[], bool]) -> None:
 
 
 def play(record: bool = False, started: Callable[[Host], object] = lambda host: None, font_set: str | None = None,
-         overlay: bool = True) -> int:
+         overlay: bool = True, page: str = "") -> int:
     """Runs everything until Ctrl+C, or the overlay's button for shutting down. `started` is called with the running host, for more displays.
-    `font_set` is `--font-set`. With `overlay`, what the plugins draw is drawn on top of the game; without it, nothing is, and the
+    `font_set` is `--font-set`. `page` is the address `started` serves the web page at; with it the settings window has Open web UI. With `overlay`, what the plugins draw is drawn on top of the game; without it, nothing is, and the
     program's own loop steps the Watcher, which saves what is saved by itself. Returns an exit code."""
     early.hold()  # what is logged before the core's log opens is kept for it
     logs.catch_uncaught()
-    host, watcher, screen = build(Clips(LocalCapture()), record, data.leafpeek_folder(), data.data_folder(), font_set)
+    host, watcher, screen = build(Clips(LocalCapture()), record, data.leafpeek_folder(), data.data_folder(), font_set, page)
     try:
         if overlay:
             drawn = Overlay(lambda: screen.shapes(host.view(), [watcher.notice]))
@@ -165,7 +166,7 @@ def _run(args: argparse.Namespace) -> int:
         web_page.start(server, host)  # which says where
         serving.append(True)
     try:
-        return play(args.record, started, args.font_set, overlay=args.overlay)
+        return play(args.record, started, args.font_set, overlay=args.overlay, page=web_page.address(server))
     finally:
         if serving:  # shutdown waits for the server's loop, which never began if the host did not start
             server.shutdown()

@@ -224,7 +224,7 @@ level, EXP, HP and MP, a card for each plugin and what LeafPeek is reading; a pa
 Each plugin can be turned on and off there, and its buttons work. `--port` picks another port. LeafPeek does not start on a port that another program, or another LeafPeek, already serves; it says so in one line.
 
 `leafpeek run --overlay` also draws the plugins on top of the game, with **Settings** and **Hide** buttons at its top. The
-settings window starts, stops, shows and hides each plugin, saves the picture on screen (**Capture**) and shuts LeafPeek down
+settings window starts, stops, shows and hides each plugin, saves the picture on screen (**Capture**), opens the web page (**Open web UI**) and shuts LeafPeek down
 ([docs/plugins.md](docs/plugins.md)).
 
 ### On Windows

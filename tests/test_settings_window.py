@@ -460,3 +460,34 @@ def test_the_opener_s_report_reaches_the_notice_through_the_queue(monkeypatch):
     end = time.monotonic() + 10
     while "The file /x does not exist." not in [s.text for s in screen.window(SMALL).contents if isinstance(s, Text)]:
         assert time.monotonic() < end
+
+
+# Open web UI (work item 2026-12-22-the-overlay-s-settings-window-has-a-button-that-opens-the-web-page; its criteria)
+
+@pytest.mark.parametrize("scale", [1, 2])
+@pytest.mark.parametrize("capture", [False, True])
+def test_open_web_ui_stands_on_a_line_that_was_free_and_moves_nothing(scale, capture):
+    """Criterion 1."""
+    without, dialog = (drawn(SettingsWindow(), plugins(7), scale, capture=capture, page=page) for page in (False, True))
+    new = button(dialog, "Open web UI")
+    assert inside(dialog) and dialog.height == without.height
+    places = [[(b.text, b.x, b.y, b.width, b.height) for b in buttons(d) if b.text != "Open web UI"] for d in (without, dialog)]
+    assert places[0] == places[1] and len(buttons(dialog)) == len(buttons(without)) + 1
+    for other in dialog.contents:
+        if other is not new and not isinstance(other, Line):
+            right, bottom = right_and_bottom(other)
+            assert right <= new.x or new.x + new.width <= other.x or bottom <= new.y or new.y + new.height <= other.y, other
+
+
+def test_open_web_ui_opens_the_page_once_and_is_not_there_without_an_address():
+    """Criteria 2 and 3."""
+    from leafpeek.desktop import Target
+    host = type("Host", (), {})()
+    screen = Display([plugin("One", [])], targets=LocalTargets(host, "http://127.0.0.1:8770"))
+    screen.press("Settings", SMALL)
+    button(screen.window(SMALL), "Open web UI").press()
+    assert screen.opened == [Target("web", "http://127.0.0.1:8770")] and screen.sent == []
+    for targets in (LocalTargets(host), RemoteTargets()):
+        screen = Display([plugin("One", [])], targets=targets)
+        screen.press("Settings", SMALL)
+        assert "Open web UI" not in [b.text for b in buttons(screen.window(SMALL))]
