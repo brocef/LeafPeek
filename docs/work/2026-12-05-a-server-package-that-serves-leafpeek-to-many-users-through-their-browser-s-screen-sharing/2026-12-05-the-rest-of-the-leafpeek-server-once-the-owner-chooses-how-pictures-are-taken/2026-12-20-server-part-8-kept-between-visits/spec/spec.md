@@ -94,9 +94,9 @@ Paths are in `official-web-app/` unless they say otherwise. **Tried** means: tri
 
 **For later tables of ours**
 
-- Each that belongs to a player has `references auth.users (id) on delete cascade`. So the one call takes them along, and there is no order of steps that a crash could break. The state "deleting" that the old request wanted is not needed.
+- Each that belongs to a player has `references players (id) on delete cascade`, and `players` points to `auth.users (id)` in the same way. So the one call takes them along, and there is no order of steps that a crash could break. The state "deleting" that the old request wanted is not needed.
 - Players' reports (`2026-12-23-players-can-report-a-leafpeek-malfunction-in-a-few-easy-steps`) go the same way.
-- *Not tried:* whether the site's own database user, `leafpeek_app`, may make such a reference at Supabase. The first item with a table finds out.
+- **Why `players` stands between:** the site's own database user, `leafpeek_app`, may not point to `auth.users` at Supabase *(tried for the item of the players' reports, on Supabase's own Postgres image: 42501)*. So the operator makes `players` once, in Supabase's SQL Editor. That item (`2026-12-23-players-can-report-a-leafpeek-malfunction-in-a-few-easy-steps`, section 3 of its spec) brings the table and the text for it. Deleting the account needs neither.
 
 ### 4. The browser's part
 
