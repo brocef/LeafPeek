@@ -21,7 +21,7 @@ from typing import Any
 import leafpeek
 from leafpeek import plugin as library
 from leafpeek.host import plugins as bridge
-from leafpeek.engine.inputs import PushInput
+from leafpeek.engine.inputs import BROWSER_RATE, RATE, FrameInput, PushInput
 from leafpeek.host.hide import Hide
 from leafpeek.host.host import Host
 
@@ -244,10 +244,17 @@ class DrivenHost(Host):
     `send`, `view` and the input's `submit` stay as they are, and may come from any thread.
 
     The owner trusts the plugins as its own code, and one that never returns holds it up. While no picture comes, it steps at least once
-    a second, or notices, ages and the restart of a crashed plugin come late."""
+    a second, or notices, ages and the restart of a crashed plugin come late.
+
+    The owner also takes the pictures, so the pace is its own to keep: at most `pictures_per_second` of `core_settings`, which the view's
+    `settings` have too, looked at again before each picture."""
 
     _runs_as = SamePython
     _pause = staticmethod(lambda seconds: None)
+
+    @staticmethod
+    def _usual_rate(frames: FrameInput, browser: bool) -> int | None:
+        return BROWSER_RATE if browser else RATE
 
     def __init__(self, frames: PushInput, folder: str | Path, plugins: Iterable[str | Path] = (), browser: bool = False, **more: Any) -> None:
         """As `Host`, without `icons`, `collector` and `development`, which start threads (ValueError). `frames` is a `PushInput`: the others

@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from leafpeek.builtin.exp_need import LOWER, NEED_FELL, relation
-from leafpeek.engine.state import GAP
+from leafpeek.engine.state import IN_A_ROW
 from leafpeek.helpers import Helper
 from leafpeek.helpers.exp import ExpProgress
 
 PATIENCE = 3  # looks at an HP of 0 for which a death waits for the EXP loss
 # Seconds. An identity check this short that finds the same character hid no death: a death and its revival take longer (HP
-# stays 0 until the death dialog is answered, then the move to town). Twice GAP on purpose (design 8.3).
+# stays 0 until the death dialog is answered, then the move to town). Twice `state.GAP` on purpose (design 8.3).
 SHORT_CHECK = 2.0
 
 
@@ -40,7 +40,7 @@ class Deaths(Helper):
                 # Measured from the check's first frame, as at the usual rate the frame before it showed HP (8.3); after frames
                 # far apart, from the last frame that showed HP, since nothing was seen in between either.
                 seen_at = self._hp_seen_at
-                self._check_began = (e.time if seen_at is None or e.time - seen_at <= GAP else seen_at, self._hp_unseen)
+                self._check_began = (e.time if seen_at is None or e.time - seen_at <= IN_A_ROW else seen_at, self._hp_unseen)
             elif e.kind == "identity_check_ended":
                 began = self._check_began
                 if e.data["outcome"] == "same_character" and began is not None and e.time - began[0] <= SHORT_CHECK:

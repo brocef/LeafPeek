@@ -39,6 +39,7 @@ SIZES = (declared.core_setting("text_size").minimum, declared.core_setting("text
 MOST_DELAY = declared.core_setting("capture_delay").maximum  # seconds the Capture button can wait, from settings.yaml
 PANEL = Path(__file__).with_name("web") / "panel.html"
 CORE = bridge.CORE
+RATE_SETTING = "pictures_per_second"
 TOLD = 10.0  # seconds for which the view's notice shows a problem with the settings
 ADDED = declared.ADDED  # the two settings the core gives every plugin
 _BEGIN = object()  # among the messages, where `begin` was called; no display can send it
@@ -78,6 +79,12 @@ class Host:
     _runs_as: type[bridge._Process] | None = None
     _pause: Callable[[float], object] = staticmethod(time.sleep)
 
+    @staticmethod
+    def _usual_rate(frames: FrameInput, browser: bool) -> int | None:
+        """The pictures a second without a choice, which is the default of `pictures_per_second`; None where neither this host nor a program
+        that follows its settings sets the pace, and the setting then does not exist."""
+        return frames.usual_rate
+
     def __init__(self, frames: FrameInput, folder: str | Path, plugins: Iterable[str | Path] = (), browser: bool = False, *,
                  settings_folder: str | Path | None = None, local: bool = False, first_values: Mapping[str, Any] | None = None,
                  log_file_kb: int | None = None, log_files_kept: int | None = None, development: Path | None = None, collector: Any = None,
@@ -111,13 +118,16 @@ class Host:
         self._told: list[list[Any]] = []  # each report as [text, its log level, until when a display shows it]
         self._log: logging.Handler | None = None
         self._detach: Any = None  # what takes the core's log off the `leafpeek` logger
-        self._files, problems = self._open_settings(manifests, first_values or {})
+        self._files, problems = self._open_settings(manifests, first_values or {}, self._usual_rate(frames, browser))
         self._values = {owner: MappingProxyType(dict(file.values)) for owner, file in self._files.items()}
         kb, kept = logs.sizes(self._values[CORE])
         self.log_sizes = (kb if log_file_kb is None else log_file_kb, kept if log_files_kept is None else log_files_kept)
         self.logs = self.folder / "logs"
         if icons is not None:
             icons.turn(self._values[CORE]["item_icons"])
+        self._frames = frames
+        if RATE_SETTING in self._values[CORE]:
+            frames.set_rate(self._values[CORE][RATE_SETTING])
         chosen, problem = font_set_of(self._values[CORE].get("font_set", "auto"))
         problems += problem
         # The newest picture is kept only for development mode's reports, which only a collector saves; so are the samples of
@@ -160,11 +170,14 @@ class Host:
             log.warning("development mode is on, but this copy of LeafPeek has no Development plugin")
         return manifests
 
-    def _open_settings(self, manifests: list[bridge.Manifest], first: Mapping[str, Any]) -> tuple[dict[str, declared.File], list[str]]:
-        """Makes or reads the core's file and each plugin's. Settings marked `local` are left out unless the host is local, and
-        `item_icons` from a host that has no icons."""
+    def _open_settings(self, manifests: list[bridge.Manifest], first: Mapping[str, Any],
+                       usual_rate: int | None) -> tuple[dict[str, declared.File], list[str]]:
+        """Makes or reads the core's file and each plugin's. Settings marked `local` are left out unless the host is local,
+        `item_icons` from a host that has no icons, and `pictures_per_second` without a `usual_rate`, which is its default here."""
         wanted = lambda found: [s for s in found if self.local or not s.local]  # noqa: E731
         core, problems = declared.core_declarations()
+        core = [dataclasses.replace(s, default=usual_rate) if s.name == RATE_SETTING else s
+                for s in core if s.name != RATE_SETTING or usual_rate is not None]
         files = {CORE: declared.File(self.settings_folder / "core.yaml", "settings/core.yaml", "LeafPeek's core",
                                      [s for s in wanted(core) if s.name != "item_icons" or self._icons is not None], first, sleep=self._pause)}
         for manifest in manifests:
@@ -514,6 +527,8 @@ class Host:
                 self._report(self._data_folder_problem(self._files[CORE].values))
             if "item_icons" in changed and self._icons is not None:
                 self._icons.turn(changed["item_icons"])
+            if RATE_SETTING in changed:
+                self._frames.set_rate(changed[RATE_SETTING])
             return
         plugin = self._by_name[owner]
         if "started" in changed:

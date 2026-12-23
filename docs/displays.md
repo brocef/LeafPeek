@@ -29,6 +29,8 @@ host.stop()                                      # plugins have 2 seconds to sav
   what is in them), made with the defaults when missing. `Host(..., settings_folder=...)` puts them elsewhere. Settings marked `local`
   (the data folder, the Capture delay, and whether recordings and debug pictures are saved) exist only with `local=True`, which
   `leafpeek run` passes on the player's own computer.
+- The setting `pictures_per_second` exists only where LeafPeek takes the pictures itself (`LocalCapture()`), and on a host without threads
+  (below). With a `PushInput`, your program sets the pace. `LocalCapture(rate=3)` decides it too, and the setting is then left out.
 - `host.engine` gives the values and events themselves (design section 12.2).
 - `frames.submit()` returns the pixels it took. Handed over again with `again=True`, they need no second unpacking.
 - `PushInput(pictures_from="windows")`, or `"mac"`, says which computer the pictures come from, so that the game's text is read with that
@@ -69,6 +71,8 @@ once a second; the engine's news, for the notices and the log; then each plugin 
 
 - Call `start`, `step` and `stop` from one thread. `send`, `view` and `submit` may come from any.
 - Hand over a picture just before the step that should read it. A message waits until that picture is read.
+- Take at most as many pictures a second as the player chose: `pictures_per_second` in `host.core_settings`, and in the view's `settings`. It is from 1 to 5;
+  without a choice it is 2 with `browser=True`, else 4. Look at it again before each picture, so that a change works at once, and let no pictures wait.
 - Step at least once a second while no picture comes. Otherwise the notice about missing pictures, ages, and the restart of a crashed plugin come late.
 - Save files, if it has to, between two calls: nothing of the host runs then.
 - Call `leafpeek.host.early.hold()` before it makes the host, so that what is logged while it is made (a damaged settings file, say) is in
