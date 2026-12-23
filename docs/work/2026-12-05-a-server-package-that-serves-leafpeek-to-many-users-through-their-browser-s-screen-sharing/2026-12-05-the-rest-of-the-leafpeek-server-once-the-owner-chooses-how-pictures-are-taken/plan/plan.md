@@ -18,7 +18,7 @@ For the spec of 2026-12-23. **This item writes no code.** Its children do. Each 
 | 34 | Supabase signs players in | `2026-12-23-web-app-supabase-signs-players-in-in` | 57; 54 in part | 30 |
 | 7 | "Share the game" | part 4, changed | 3, 4, 6; 5, 10, 24 in part | 4, 5, 6, 34 |
 | 31 | Two tabs, slow computers, a stuck reader | **new** | 9; 13 without saving | 7 |
-| 23 | The full system with one command | **new** | 43 | 7 |
+| 23 | The full system with one command | **new** | 43 | 7, 34 |
 | 9 | Saving in the browser | request, changed | 12, 13; 11, 14, 24 in part | 31 |
 | | **Stop 1: the owner plays,** without overlay and Development plugin (QA plan, 1 to 3) | | | |
 | 24 | The overlay's own settings | `2026-12-23-the-overlay-keeps-its-own-settings` | 41 | none |
@@ -60,7 +60,7 @@ For the spec of 2026-12-23. **This item writes no code.** Its children do. Each 
 | 12 | Only the limits of section 8, with the one for the whole database. They are counted in Postgres; the limit on all requests of an address is a part that Docker and Vercel each fill (section 16). One function gives the player's address. The record of shares, ending a share from the server and counting pictures go |
 | 15 | Also deletes one session, a plugin's history and all history. Deleting an account takes what Supabase's sign-in keeps with it |
 | 16 | The notice names other players' names, Privacy Mode, Vercel and Supabase with what they keep, and what an operator does when somebody asks to be removed |
-| 22 | The page connects to the overlay directly, with no server between. Its first step is the test of Chrome's question, on the Windows PC |
+| 22 | The page connects to the overlay directly, with no server between. Its first step is the test of Chrome's question, on the Windows PC: Chrome and Edge started with `--ip-address-space-overrides=127.0.0.1:<port>=public` treat a local page as a public one. From the page and from a dedicated worker: who asks, and what does each get after yes, no and closing the question? [Edge says](https://learn.microsoft.com/deployedge/ms-edge-local-network-access) that a dedicated worker's question shows in its window |
 
 **What children before 33 mind,** so that nothing is built twice (section 16)
 
@@ -145,5 +145,5 @@ Each child changes these in the same change. "App" is `official-web-app/`.
 
 - **On the owner's Windows PC with the real game:** criteria 4 and 6, and the QA plan.
 - **By hand, by whoever brings a new Pyodide or OpenCV:** the 1,305 kept pictures of criterion 1.
-- **In the owner's accounts at Vercel and Supabase:** criterion 56, and the checks from outside in 53 and 54. The owner makes the projects and gives the word for the first deployment.
+- **In the owner's accounts at Vercel and Supabase:** criterion 56, and the checks from outside in 53 and 54. The Vercel project exists, with nothing online and not connected to GitHub, since each push would then go online. The owner gives the word for the Supabase project and the first deployment.
 - **Never by an agent on the owner's Mac:** a real share, or Chrome's question. Tests take pictures from files or a canvas.
