@@ -6,3 +6,4 @@ parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-play
 blocked-by:
 - leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price/2026-12-22-market-analyzer-the-overlay-shows-a-sold-row-s-price-too-in-a-darker-label
 - leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price/2026-12-22-market-analyzer-the-overlay-marks-shop-rows-whose-stats-need-a-hover
+- leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price/2026-12-22-market-analyzer-the-hovered-row-keeps-its-values-and-the-cost-to-make-stands-right-of-the-description

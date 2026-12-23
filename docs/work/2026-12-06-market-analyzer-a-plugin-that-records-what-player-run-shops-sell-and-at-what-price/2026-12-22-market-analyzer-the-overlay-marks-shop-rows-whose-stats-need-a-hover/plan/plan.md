@@ -1,119 +1,109 @@
 # Plan: a mark beside shop rows whose stats need a hover
 
-"Criterion N" is the spec's. `MA` stands for `leafpeek/plugins/market_analyzer`. Work in the worktree `hover-mark`, after the code of the sold rows' item is merged into it.
-Names of players in tests are made up.
+"Criterion N" is the spec's. `MA` stands for `leafpeek/plugins/market_analyzer`. Names of players in tests are made up.
 
-**Two parts, each reviewed and merged by itself.** Part 1 gives the owner the marks, the tie, the panel's hint, the storing and the setting. Until part 2, a later visit asks
-again. Part 2 finds the checks part 1 stored, so no hover is lost by the order, and brings the web page.
+**Two parts, each reviewed and merged by itself.** Part 1 is built. Part 2 brings later visits and the web page, on top of part 1.
+It finds the checks that part 1 stored, and the table `slots`, which is built already (e060496a).
 
-## Part 1: the mark
+## Part 1: built (branch `checks-by-slot`)
+- **`leafpeek/helpers/shop_slots.py`:** `ShopSlots`, the true place of each row, for the Debugger's numbers and the checks alike.
+- **`MA/checks.py`:** `needs_hover`, `Check`, `Checks` (each check in its slot; `see`, `add`, `tried`, `state`, `slot`, `copy`) and `moves`, the ways a page can have moved up.
+- **`MA/hovers.py`:** `Places` and `Hover`, which row a hover belongs to. **`MA/main.py`:** `_check`, `_mark`, `_hint`, `_boxes`. **`MA/visits.py`:** `Visit.checks`. **`MA/store.py`:** the table `checks`.
+- **Tests:** `tests/test_market_checks.py`, `tests/test_shop_slots.py` (criteria 1 to 12). Two of them change in part 2: `test_a_later_visit_asks_again` and
+  `test_the_check_of_a_row_that_sells_goes_into_the_next_part_of_the_own_shop_s_visit`.
 
-1. **Tests first, seen failing:** `tests/test_market_checks.py`, new, with the stand-ins of `test_market_analyzer.py` and `test_market_scroll_overlay.py`.
-   - The mark's words, place and colours, and which rows have one (criteria 1, 2, 10); the contrast with `contrast` from `tests/test_look.py`.
-   - The tie: two pictures, repeats, no name, alike rows (3, 4, 8). Every height, the hovered row for sale and sold (5), and those of the list that grew (7), through `Analyzer.rows`, not
-     `pair` alone. Rules 5 and 6 (criteria 6 and 7) as the table below says.
-   - Section 4's table (9, without the later visits), the setting, open descriptions and hints (11), the database and the refused write (12).
-   - **Tests that something is absent** first assert that it is there, or have a partner that differs in one thing and shows it.
+## Part 2: later visits and the web page (each step's tests are written first, seen failing, and pass at its end)
+1. **Comparing lists:** `MA/later.py`, new, with no database and no drawing. Tests in `tests/test_market_later.py`, new.
+   - `Name`: item, price, bundle, time read and stats of a check. `Shown`, frozen: what a slot showed (None: not read), whether its number is certain, and the check hovered there or None.
+   - `Earlier`, frozen, one earlier visit: `slots` (number to `Shown`), `loose` (checks without a slot), `listings` (how many rows of each item, price and bundle) and `ended` (the names of checks that ended in it).
+   - `ways(before, now, total, most)`: the fewest changes between two lists by slot, and for each slot now the slots it can come from in a way with so few; None when they are more than `most`. 1 each: a row taken out; a slot
+     with another item, price or bundle, a sold piece for sale again, or two checks with other stats. 0: a sale, a row put up after the last known one, a slot not read. `total` is the last slot when the last page was seen,
+     else None. Nothing differs: no table. Else one of the rows before by the rows taken out so far, filled from both ends; it begins with 2 taken out and doubles that until the changes found are no more.
+   - `origins(earlier, now, total)`: the same for one `Earlier`; `most` is a third of the rows known in the shorter list, and None says set up anew. Where a last page is not certain it tries each page from 2 to one more than
+     the other list has (both not certain: 2 and 2, 2 and 3, 3 and 2), and takes the fewest changes and rows put up together. Of equally good ones it gives every origin, so that none is taken. It begins with the page that
+     fits the number of rows.
+   - `taken_over(earlier, now, total, own)`: gives slots now their checks, going through the visits from the newest to the oldest that has a check, while a row that needs a hover is without one. `own` are the names of the visit's own
+     checks, ended ones too: they are left out, as are those that ended in this earlier visit or a later one, and those given already. For each row still open:
+     - one origin that was read: its check if it has one and nothing differs; if it differs, the row is closed, and older visits are not asked for it. Several origins of which one was read: closed too. Put up since,
+       where the earlier list has a last page of fewer than six rows: closed, as it was not there yet. Else open.
+     - `origins` gave None, or the visit has no slots: the check of the one row alike to it, then and now. Sold then and for sale now, the item there but not at that price, or not there in a list read to its end: closed.
+     - a loose check: to the one row alike to it, then and now. A visit without a hover that shows the same as a newer one is passed over.
 
-   | Rule | The test's case | Fails without the rule, since |
-   |---|---|---|
-   | read again, not only before | rows read, then covered in both hover pictures, never read again: no check; the partner reads them again | the row read before would make one |
-   | the wait's end | never read before: read after 3.0 and after 3.1 seconds, by the test's clock, other rows hovered meanwhile | 3.1 would make one |
-   | the longer wait | lists of six and of eight, every row read, then hovered from the bottom up without a maker's line, 3 seconds each, and the mouse leaves: six checks. The partner: row 6 not read before, five checks | only the last hover counts |
-   | the longer wait's end | the same row 6, read again 3.0 and 3.1 seconds after the list's last description | 3.1 would make one |
-   | only the list's descriptions prolong it | rows 1 and 2 read, a window over the others with a Blue Avenger over row 3; then for 4 seconds another of its pieces, once on row 3, once on row 5 with that row's name; the window goes: no check | the window's piece is tied to row 3 (tried: it is) |
-   | the same place of the list | a list of eight, row 6 never read: hovered at the top, then scrolled by two, where that place shows it at 900,000: no check; scrolled back within 3 seconds: a check | the wait would end on 900,000 |
-   | another price since | read at 1,200,000, covered, read again at 900,000: no check, soon after the hover and after other rows were hovered for 10 seconds | 900,000 would get one |
-   | forget when a list once whole is not | Blue Avenger ×3 at 1,200,000, then at 900,000, and two others: seen whole with rows 1 and 2 read. A seventh is added; row 3 is hovered with the bar unread; the list goes down one, the bar and rows 1 to 3 are read | the wait would end on 900,000 (tried: it does) |
-   | forget at a new seller, a new title | the hover in shop A on a row never read, then shop B, alike in the rows read, with a Blue Avenger at that place; the same with only the title new | the wait would end on B's row |
-   | no unread row well above | all six rows covered, a Blue Avenger hovered over row 3, all read again a second later: no check; the partner has rows 1 and 2 read | the wait would end on row 3 |
-   | `needs_hover` in `pair` | Hero's Gladius, given without a category: a check | `pair` gives no row |
-   | a sold row is a row like any other | Blue Avenger sold, hovered: a check with `sold` 1; beside one for sale at the same price: its own, at the heights that give one | `pair` gives no row |
-   | sold in place | the checked row, single, turns sold at the same place: the same check, `sold` 1, no mark; the same after the own shop's visit went into its next part | it is ended, or the mark is there |
-   | never to an alike row, near | two alike rows in sight, one checked, either turns sold: ended | the check goes to the sold one |
-   | never to an alike row, far | a list of 12, row 1 checked, then scrolled to row 12, alike and sold: ended. The partner's row 12 is another item; scrolled back, row 1 turns sold: holds | the check goes to row 12 (it does in a model of the rule) |
-   | a sold row's check stays | it leaves a list in sight whole; an alike row sells: no end, then `1 of 2 checked` | it has an end |
-   | ended, not deleted | a second row of the item and price turns sold; the price is lowered: `checks` keeps the row, with its end only for the sale | the row is gone, or has no end |
-   | a replaced check | a second hover on a single row reads other stats: `checks` has both, the older with its end | the older is gone, or has no end |
-   | one voice on the panel | Bazlud with `equipment` None in `descriptions` and numbers in `equipment_numbers` | "its stats were not read" is there |
+   | Test, one visit before | Before | Now | Expected |
+   |---|---|---|---|
+   | same place | A B B | A b B (small: sold) | all three keep theirs, the second as sold |
+   | taken out | A B B C | B B C | the checks of slots 2, 3 and 4 |
+   | one of two alike | A B B C | A B C | slot 2 none, slot 3 the check of 4 |
+   | all alike | 12 × B, `7?` | page 1; then 11 in all; then a hover on 5 that reads what 6 had | the same six; none; 6 to 11 those of 7 to 12 |
+   | page 2 later | A to L | A C D E F G; then H to L too | page 1 at once, H to L from slot 7 on |
+   | `7?` both times | A to H, H | the same, the last sold | all nine |
+   | the page between, seen in one of the two | A to N, N, certain; or pages 1 and `7?` | pages 1 and `7?`; or all, certain | M, N and N keep theirs, at 13 to 15 |
+   | the shop shrank | 13 different | 12, without the second, last page `7?` | twelve checks, 7 to 12 on the last page |
+   | new price | A B C D | A B C' D | slot 3 none, the others theirs |
+   | set up anew | A B C D E E | E D B E A C | A to D theirs, both E none |
+   | a new one for the old | A B C D E F | A C D E F B | B none, the others theirs |
+   | another shop's rows | A to F | U to Z | none |
+   | loose, or no slots | a check of B; one B, or two | one B; two B | it; none, also with two before |
 
-2. **`MA/checks.py`, new,** which knows nothing of drawing. Tested by itself in the same file.
-   - `needs_hover(name)`: any piece of `equipment.of(name)` with `slots != 0`.
-   - `Check`, frozen: `stats` as (name, total, added), `slots`, `improved`, `gender`, `type`, `read`, `ended`, `sold`. A key is (name, price, per_bundle), and whether the row is sold.
-   - `Places`: what was read at each place of the list, by the bar's position, or for the whole list once it was in sight whole; `see(bar, rows)` says whether all was forgotten.
-     "Not whole" forgets only in a list once seen whole, as a list of more than six rows always says it.
-   - `Hover`: the two pictures' points, numbers, the rows read in them and what was read there before. `Places` keeps those that wait, one for each place hovered, and gives them
-     each later picture. `WAIT = 3.0` seconds count for each row by itself: from the hover's last picture, or, for a row read before, from the last picture with a description of the list
-     (spec 3, rule 5). A tie whose time is over is dropped before the picture is looked at, so a later description does not bring it back.
-   - `tie(hover)`: gives `pair` every row as not sold. The row's number and whether the numbers fit, or why there is no row: "edge", "not certain" or "waiting".
-   - `Checks`: the checks, the tried rows, how many alike and how many sold were seen of each key. `see(rows, whole, place)`, `add(key, check, spot)`, `state(key)` and `copy()`.
-     Beside counts it keeps for each check the one place of the list where it was hovered, until `Places` forgets. More sold rows of a key: a single row's check whose place now reads
-     sold gets `sold`; every other check for sale of that key ends, as counts cannot tell a row sold now from an alike one sold long ago. A check with `sold` ends only when replaced.
-   - **In the own shop** a sale is seen one picture before the visit is cut, so the part before may have the check as sold too. It is one piece, known by its item, price, bundle and time read.
+   | Test, three visits | First, all hovered | Second, no hover | Third | Expected |
+   |---|---|---|---|---|
+   | a page not seen | A to L | A C D E F G | A C to L | each of the eleven its own |
+   | the same, all alike | 12 × B | page 1 | 11 × B | none |
+   | a row not read | A B C; B B B | A ? C; B ? B | as the first | all three |
+   | the last page guessed | A to L, B B | A to F, B B at `7?` | A to L, B B, M N O P B B | 1 to 14 theirs, 15 to 20 none |
+   | another price, by slots; by listings alone | A B C D | B at another price; the same price | as the first | B none; all |
+   | sold in between | A B C D | A b C D | as the first | B none |
+   | not there yet | A C B | A C; as the first | as the first | B none; all |
+   | an end | A B C | the check of B ended; not ended | as the first | B none; all |
 
-3. **Storing.**
-   - `MA/visits.py`: `Visit.checks`, a `Checks`; `_at_top` gives the next part a copy.
-   - `MA/store.py`: the table `checks` and an index on its name in `SCHEMA`; `Store.write` deletes and writes a visit's checks with its listings, naming the columns, those that
-     ended too. `stats` is JSON text, `sold` 0 or 1. `REQUIRED` stays as it is, so that a database without the table is still whole.
-   - The refused write: `begin immediate` on a second connection, as `tests/test_market_failed_write.py` does it, a hover meanwhile, then the lock let go.
+   Every row of both tables is also run with the rule it tests taken out, and must then fail.
+2. **Measure at once, before anything uses it.** `later.py` in the model of round 6 (`later9.py`, `run9.py`) in place of the model's own rule: asks and wrong must be the round's within chance, over 4 and 30 visits. Its
+   speed with 150 visits, on this Mac: under 10 ms for 20 rows. The numbers go into the implement round, not into a test.
+3. **Storing.** `MA/store.py`, `MA/checks.py`, `MA/main.py`.
+   - `SCHEMA` gets the index `checks_by_visit`: without it one visit's checks take 5 ms to find in a database of 36,500 visits.
+   - `Store.earlier(visit)`: the matching visits (spec 5), newest first, each an `Earlier`, until one was last `seen` more than 7 days before the next one, or this visit, `started`, or the seller's next older visit has another title or map, read in both. A slot's check is the one of that visit
+     that its `read` names. `loose` are checks without an end that no slot names, where the visit has no rows in `slots` or the check no `slot`; one read before that visit's `started` was only taken over, and is left out.
+   - **The own shop:** `Check.sold_since` (not stored): when it was first seen sold. `_at_top` gives the next part its copy first, then `Checks.before(began)` turns each check seen sold from `began` on back to for sale in the
+     part before, slots too.
+   - Tests: criterion 18's rows in `checks` and `slots`, each also after a visit is written again and the database opened anew; a check only taken over is in no row of `slots`, at a certain slot and at `7?`; two checks
+     of one time and other stats stay two; an older database opened for writing, and for reading only without `checks`, `slots` or the column `slot`, its bytes unchanged.
+4. **Later visits in play.** `MA/checks.py`, `MA/main.py`.
+   - `Checks.earlier`: what `Store.earlier` gave. `_check` asks for it when a visit or its next part has a title, and again whenever title or map changes.
+   - `taken_over` is asked again when what the slots show, `total` or the own checks have changed. Its answer is kept beside the own checks and never mixed with them, so a check that no longer fits goes by itself.
+   - `state` and `slot` ask the own checks first, then the answer. `add`: the same numbers as the check taken over in that slot add nothing; other numbers make an own check, and the one taken over goes without an end.
+   - Iterating over `Checks` gives the own ones and those taken over, so that `Store.write` stores both; `slots` names only own ones.
+   - Tests in `tests/test_market_checks.py`, with the analyzer and a store: criteria 13 to 17. Days 1, 5, 10 and 15, and days 1 and 9, by the test's clock. Titles T, U, T, and the same with the map: the third visit asks. Each condition alone, and beside it the same shop without the
+     condition, which asks for nothing. The older LeafPeek's visit of criterion 17 is one whose rows in `checks` and `slots` are deleted.
+5. **The web page.** `MA/page.py`, `MA/store.py`, `MA/prices.py`, `MA/main.py`; tests in `tests/test_market_page.py`.
+   - `Store.listings` gives each listing the checks of its visit, item, price, bundle and `sold` that have no end, each with its slot. Without the table, none.
+   - `prices.item`: one line for each check of a listing and one for its other rows. "Sold in the last 7 days" (price, stats, seller, where, sold): `Store.sold(name)` puts one seller's checks of one `Name` together over
+     all visits, dated by the `started` of the first with `sold` 1, leaves out a sold row hovered again (spec 6), and adds the lines `not checked` from the rises in the number of sold rows (spec 2); only then are those of the last 7 days taken, the newest first.
+   - `Page.item`: the column "Stats" and the sold table for an item that needs a hover, and the sentence of spec 2. `shop_section`: the stats as the note under the item's name, by `_page_shop`, which adds each row's check by its slot.
+   - `stats_words(check)`: `DEX 9 (+3), LUK 10 (+10), 0 slots left`; a stat with nothing added has no brackets.
+   - **The limits:** `SHOPS` becomes `LINES = ((10, 5), (5, 5), (3, 3))`: the lines of a table in the item opened last and in the others. `Page.parts` counts its parts with `leafpeek.host.ui_parts.check_panel` and a `Count`, and
+     takes the first pair with at most 18,000 letters and 1,450 entries. The pair is part of what each section is built from.
+   - Tests: criterion 19, and 20 by `Drawing.of` with the fullest overlay and panel, for each of the three pairs; a table's title says the number of lines it has.
+   - Tests of the sold table, by the number of lines drawn: for sale, sold, sold again: one; 8 days after the sale: none; hovered when sold already: one; hovered again when sold, same stats: one, others: two; one sold and cleared since, another sold later, both hovered, and neither: two; two alike,
+     both checked: two; a visit written again: one; one checked and two not: two, the second with `2 rows`; hovered 8 days ago, sold 3 days ago: one, not two.
 
-4. **The plugin,** `MA/main.py`.
-   - `_check(state, area, value)`, called in `rows` once the seller is known and before any early return: it feeds `Places` and `Checks` once for each new look, and keeps the last
-     hover until a second look agrees. `Places` is dropped where `_memory` is, and at a new title. The verdict's own pairing is not touched.
-   - `_verdict`: where `descriptions` has no `equipment` but `equipment_numbers` has stats at the same place, the sentence is the spec's other one.
-   - `MARKS`, the colours by the look's names; a sold row's mark has `SOLD_TEXT` on `SOLD_BACKING`.
-   - `_beside_row` takes `mark` and draws it before the values, on one line. It gives way to `boxes`; the percent still does not.
-   - `rows`: the early return also asks `show_checks`; the "To sell" dialog turns marks off too. The hint is a grey row on the panel.
-   - `_boxes` takes the places from `equipment_numbers` when `descriptions` is not read, at the largest size where the numbers are not read either.
-   - `plugin.yaml` and `DEFAULTS`: `show_checks`. Its text: "Show beside each row of a player's shop, sold or not, your own too, whether LeafPeek still has to read the stats of its
-     equipment: hold the mouse on the row. Prices are recorded either way."
-
-5. **Tests that change, and why.** Tried in a copy of the sold rows' code (627948df) outside the repository: these five and the drawings' test fail, the
-   other 570 market tests pass. They assert equipment's labels, which now begin with a mark.
-   - `tests/test_market_row_values.py`: `test_equipment_shows_its_recorded_value_and_no_percent`, `test_a_row_under_the_mouse_keeps_its_values_while_the_list_has_not_moved`,
-     `test_the_own_shop_s_rows_with_no_market_value_and_a_bundle`, and for sold rows `test_a_sold_row_with_no_market_value_and_a_bundle`.
-   - `tests/test_market_own_price.py`: `test_rows_that_get_no_own_price`.
-   - `tests/data/market-drawings.json`: 11 of the 28 drawings gain one `hover to check` each and none loses a text; the values beside it move right. Compare old and new first, then
-     write it again as the sold rows' plan says.
-
-## Part 2: the same shop in a later visit
-
-6. **Tests first, seen failing,** in the same file: criterion 13, each condition alone: a title not read in one visit; two shops of one seller, the older one matching; an ended
-   check, which is not taken over; one that ended in the second part of the own shop's visit, while the first part matches and has it without an end; a sold row's check, which goes only to a sold row; a visit without checks in between, as an older LeafPeek writes; the title read only later in the visit; the own shop. The page (14).
-
-7. **The code.** `Store.visits_before(visit, since)`: the visits of that seller and server, newest first, with title, map, item names, sold rows and all checks.
-   `checks.same_shop(...)` decides, with no database, and the first that matches gives the checks, except those whose item, price, bundle and time read have an end in any of these visits, for sale or sold. `Analyzer._check` asks once for each new key of a visit, and only once the
-   title was read. If the title or map is read only later and differs, the checks taken over go.
-
-8. **The page,** `MA/page.py`: `_page_shop` adds each row's checks and state, and the hint. `shop_section` shows the stats as the note under the item's name, the state as the
-   note in "Market value", and the hint below the table.
-   - **An item's details** (`item`, `prices.item`), where the item needs a hover: the column "Stats" in the table of listings; below it a table "Sold in the last 7 days" (price, stats,
-     seller, where, seen), each shop's newest visit that shows them, the 15 seen last; and the sentence of spec 2. `Store.listings` gives each listing the checks of its visit, item,
-     price, bundle and `sold` that have no end. Tests: a listing for sale and a sold one, each checked and not; an ended check; the sentence; no "Stats" for an item that needs no hover.
-
-9. **Measure again:** run the finished code over copies of the two databases and the recorded pictures, and compare with the spec's counts. Say in the round what differs.
-
-## Documentation Sync, with each part what it changes
-
-- **[Public-API]** `README.md`, "Market Analyzer": the marks, `show_checks`; in part 2 the stats on the page, in an item's details too.
+## Documentation Sync
+- **[Public-API]** `README.md`, "Market Analyzer": a later visit asks for no hover again; the stats on the page, in an item's details too.
 - **`docs/plugins.md`,** the Market Analyzer's row of the table.
-- **[Design-Decision]** `docs/design.md`, after "Sold rows": the marks, the tie and its memory, how long a check holds, the table. The words "Sold rows" come with the item before.
-- **[Compatibility]** `docs/compatibility.md`: a row for the marks on Windows (untested) and from a browser (nothing shown until part 2, then the page only; 33 of 88 recorded
-  hovers count with one good picture).
-- **[User-Visible]** `docs/release-notes/upcoming/2026-12-22-market-analyzer-the-overlay-marks-shop-rows-whose-stats-need-a-hover.md`, for players. Part 1's says that
-  prices do not change yet, that sold pieces can be hovered too, that `market ?` stays after a check, and that a later visit asks again until the next part.
+- **[Design-Decision]** `docs/design.md`, "Checks of equipment": later visits, the fewest changes and why, the table `slots`, the own shop's finished part, the page's lines.
+- **[Compatibility]** `docs/compatibility.md`: the marks' row from a browser, now with the page.
+- **[User-Visible]** `docs/release-notes/upcoming/2026-12-22-market-analyzer-the-overlay-marks-shop-rows-whose-stats-need-a-hover.md`: takes out "its equipment asks for a hover again, for now", and says what asks again.
 - **Records:** the capability `plugins/market-analyzer` (description and Gaps), and the term `equipment-check`.
 - Not fired: commands, the Python interface, the examples, displays, game data, item pictures, recordings, contributing and agent rules. `look.json` does not change.
 
-## Checks and verification
-
-- **Each part:** `tests/test_market_*.py`, `tests/test_look.py`, `tests/test_web_panel.py`; `check-rules leafpeek/`; `tcw validate`. Each new rule broken once, and a test seen failing.
-  The orchestrator runs the full suite, and the Windows session runs it there before the merge.
-- **No test can say** whether the mark looks right: draw the made-up shop with the finished code and compare it with the picture the spec was judged by. It is not committed.
-- **An older LeafPeek,** by hand, with a copy of a database that has checks and two folders outside the repository. The counts must be those of the new code. A trial of it passed.
+## Verification
+- **Checks:** `tests/test_market_*.py`, `tests/test_shop_slots.py`, `tests/test_debugger.py`, `tests/test_web_panel.py`; `check-rules leafpeek/`; `tcw validate`. The full suite, here and on Windows: the orchestrator.
+- **An older LeafPeek,** by hand, on a copy of a database that part 2 wrote, with two folders outside the repository. It must write a visit, not only open the store. Then the new code opens the copy: the new visit's
+  listings are there, `checks` and `slots` are as before, and a checked piece that the older one saw at another price asks. The older code is taken from bb8ec8c1, before the table `checks`.
 
   ```bash
   git archive bb8ec8c1 leafpeek | tar -x -C <old code>
-  PYTHONPATH=<old code> <main tree>/.venv/bin/python -c 'import sys, leafpeek; from leafpeek.plugins.market_analyzer.store import Store; s = Store(sys.argv[1]); print(leafpeek.__file__, s.counts())' <copy>
+  PYTHONPATH=<old code> <main tree>/.venv/bin/python <script> <copy>
   ```
-- **In the game,** the owner, by the QA plan. How many hovers count there is the first thing to learn.
+
+  The script makes a `Visit` with two rows, one of them that piece, writes it with `Store.write` as open and again as finished, and prints `leafpeek.__file__` and `counts()`.
+- **In the game,** the owner, by the QA plan. How often a shop is set up anew, and whether a removed piece moves the others up as the model has it, only play can say.

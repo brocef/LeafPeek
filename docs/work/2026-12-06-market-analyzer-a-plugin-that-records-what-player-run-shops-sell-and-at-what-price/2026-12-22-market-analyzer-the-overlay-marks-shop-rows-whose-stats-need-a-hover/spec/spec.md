@@ -1,168 +1,161 @@
 # Spec: a mark beside shop rows whose stats need a hover
 
-`MA` stands for `leafpeek/plugins/market_analyzer`; line numbers are of commit bb8ec8c1. The item on a sold row's price is built first. "The rule" is
-`2026-12-19-market-analyzer-record-the-price-of-a-piece-of-equipment-only-after-…`; its spec of 2026-12-22 is meant.
+`MA` stands for `leafpeek/plugins/market_analyzer`. **Part 1 is built** (branch `checks-by-slot`; line numbers are of its commit 8a3655b0), and so is the table `slots` of section 6 (e060496a). "The rule"
+is `2026-12-19-market-analyzer-record-the-price-of-a-piece-of-equipment-only-after-…`; its spec of 2026-12-22 is meant.
 
 - **Check:** LeafPeek read a piece's stats and remaining upgrade slots under the mouse, and tied them to one row of the shop, for sale or sold.
-- **Needs a hover:** the item table has a piece of that name whose `slots` is not 0. The seven without a number count, by the owner's answer.
-- **Part 1** is the marks, the tie, the panel's hint, the storing and the setting. **Part 2** is a later visit (section 4) and the web page (section 2).
+- **Slot:** a row's true place in the shop's whole list, from 1. **A piece is known by its slot** (the owner, 2026-12-22): rows alike in item, price and bundle are different pieces.
+- **Needs a hover:** the item table has a piece of that name whose `slots` is not 0. The seven without a number count (the owner).
+- **Part 2** is a later visit (section 5) and the web page (section 2).
 
 ## Capability changes
-
 - Changed: `leafpeek.capabilities/plugins/market-analyzer`: rows that need a hover are marked, what it read is kept, and (part 2) shown on the page. New term: `leafpeek.taxonomy/equipment-check`.
 
 ## Problem
-
-The owner asked twice for the overlay to show which rows wait for a hover. Today nothing does. A hovered piece's stats serve the verdict on a scrolled piece in
-another player's shop (`MA/main.py:381`) and are then forgotten. **A sold row can be hovered too:** in the recorded pictures the game opens its description. The owner wants to know
-what pieces sold for, by their stats, and of 116 sold pieces in the records on this Mac only 1 had been seen for sale before. **In copies of these records** 678 rows would be marked,
-556 for sale and 122 sold, in 157 of 193 visits. The middle such visit has 3, the largest 18.
+The owner asked twice for the overlay to show which rows wait for a hover, and wants to know what pieces sold for, by their stats. A sold row can be hovered too. **In copies of the records** 678 rows would
+be marked, 122 of them sold, in 157 of 193 visits. **Since part 1** every later visit asks for all of them again, and the web page shows nothing of what was read.
 
 ## Goals
-
-- The player sees which rows, for sale or sold, need a hover, and which were tried and not read. Where it is not certain which row was hovered, there is no check.
-- What was read is stored, so that the rule can use it later without a new hover. Nothing recorded so far changes.
+- The player sees which rows, for sale or sold, need a hover, and which were tried and not read. Where it is not certain which was hovered, there is no check. What was read is stored.
+- A piece hovered in an earlier visit asks for no hover again while the shop keeps being visited, also when it has sold (the owner). The web page shows each piece's stats.
 
 ## Non-goals
-
-- The rule: which prices are recorded, price groups, primary stats, the market value of equipment. **Until then every price is recorded as today, hovered or not.**
-- The verdict on a scrolled piece, the readers, how visits are joined, and anything under `leafpeek/platform/`.
+- The verdict on a scrolled piece, the readers, how visits are joined, `leafpeek/platform/`, and the rule: which prices count, and values. **Until then every price is recorded as today, hovered or not.**
 
 ## Design
-
 ### 1. The mark
-
-It stands first beside the row, in the percent's place, which equipment never has. The recorded price and `market ?` follow it, also after a check.
+It stands first beside the row, in the percent's place, which equipment never has. The recorded price and `market ?` follow it, also after a check. A row that is checked, or needs no hover, has none.
 
 | The row | Words | Colours, all in the look |
 |---|---|---|
 | not checked | `hover to check` (the owner agreed to these words) | `canopy` on the tone `unknown`, 6.1 to 1 |
 | hovered, not read | `could not read` | `canopy` on the tone `warning`, 9.8 to 1 |
-| one of two alike checked (same item, price and bundle, both for sale or both sold) | `1 of 2 checked`, beside both | as not checked |
-| checked, or needs no hover | no mark | |
 
-- **A sold row** has the same marks (the owner, 2026-12-22), in its label's dark colours, `vellum` on `bark` (8.1 to 1). This replaces the sold rows' item, which gave it none.
-- **An open description** is kept clear of marks, also one whose name does not read: `_boxes` (`MA/main.py:126`) then takes its place from `equipment_numbers`.
-- **`could not read`** stays until a later hover works, the row sells, or the visit ends. It needs a certain row too.
-- **The player's own shop** has the same marks, as the owner's first words include it. Under the "To sell" dialog they go with the other labels.
-- **A setting,** `show_checks`, on at the start, turns the marks and the panel's hint off. Checks are made and stored either way.
+- **Each row speaks for its own slot:** of two alike rows each asks until it was hovered itself. **A sold row** has the same marks (the owner), in its label's dark colours, `vellum` on `bark`.
+- **An open description** is kept clear of marks, also one whose name does not read (`_boxes`, `MA/main.py:154`). The row under the mouse keeps its labels, since the box begins below the mouse.
+- **`could not read`** stays until a later hover works, the slot shows something else, or the visit ends. **The player's own shop** has the same marks; under the "To sell" dialog they go.
+- **A setting,** `show_checks`, on at the start, turns marks and hint off; checks are stored either way.
 
 ### 2. What the player gets from it now
+**Until part 2, little:** the mark goes, and LeafPeek keeps what it read for the rule. No price or market value changes, as the setting's text and the release note say. From a browser nothing is seen.
+**Part 2, the web page:** "Shop open now" and an item's details show each piece's stats and slots left as read, `DEX 9 (+3), LUK 10 (+10), 0 slots left`, or `not checked`, also where a check ended.
 
-**Honestly: little.** The mark goes, and LeafPeek keeps what it read for the rule. No price or market value changes, as the setting's text and the release note say.
-A player who shares from a browser sees nothing of it until part 2; their checks are stored.
-**Part 2, the web page:** "Shop open now" and an item's details show each listing's stats and slots left as read, `DEX 9 (+3), LUK 10 (+10), 0 slots left`, or `not checked`, also where a
-check ended. The details get a column "Stats" and a table of the last 7 days' sold rows. Their sentence (`MA/page.py:292`) becomes `These prices mix clean and scrolled pieces,
-also pieces that were not checked, and no deal is marked.` Which stats are primary, and prices by group, stay with the rule.
+- **The details** get a column "Stats" and a table "Sold in the last 7 days". Their sentence (`MA/page.py:292`) becomes `These prices mix clean and scrolled pieces, also pieces that were not checked, and
+  no deal is marked.` Which stats are primary, and prices by group, stay with the rule.
+- **A sold piece has one entry,** dated by the first visit that saw it sold: put together over all visits first, then cut at 7 days. Other sold rows are lines `not checked`: going
+  through a shop's visits from the oldest, each rise in the number of sold rows of one item, price and bundle is a sale dated by that visit, a fall in a list read to its end is rows cleared, and each entry
+  takes the place of the newest such sale that is not later than it.
+- **Alike rows of one shop** are one listing in the records. Each checked piece gets a line of its own, with `slot 8` where the number is certain, the others one line `not checked`, `2 rows`.
+- **The host refuses a page** of more than 1,500 entries or 20,000 letters, overlay and panel included (`leafpeek/host/plugins.py:58`). So a table has at most 10 lines in the item opened last and 5 in the
+  others; when the page counts more than 18,000 letters or 1,450 entries, 5 in all, then 3. The longest texts give 19,283, 16,283 and 12,683 letters.
 
 ### 3. Tying a hover to its row
+Built in `MA/hovers.py`; the rules are in `docs/design.md`, "Checks of equipment". Of 22 recorded hovers over a row that needs one, 9 count. When one makes no check, the panel says why: `At the screen's
+edge: move the shop away from it`, `Not sure which row: move up or down within it`, `Move the mouse off the list to read the row`.
 
-A check needs all of these:
-
-1. **Two different pictures** show the same numbers at the same place over the same row (`State.looked_at`, for the shop and the description).
-2. **The hovered description is not `at_edge`.** A box that the picture's edge moved gives the wrong price in 2,682 of 5,760 tries.
-3. **`verdict.pair` gives one row.** It is asked with the row's number in place of its price, so that two alike rows are told apart too, with "needs a hover" in place of the
-   category "Equip", which Hero's Gladius does not have, and with no row called sold: for the tie a sold row is a row like any other. `pair` and the verdict do not change.
-4. **The numbers fit the item** (`verdict.misfit`). Without a name, the rows at the two points that fit are tried, and exactly one must remain.
-5. **Each row that `pair` looked at was read in the hover's own two pictures, or is read soon after them** with the list at the same place. One read only before never makes a check.
-   - **A row never read there before the hover:** within 3 seconds after the hovered description's last picture.
-   - **A row read there before:** read alike (item, price, bundle; it may have sold) within 3 seconds after the last picture with any description of the list. So the mouse can go up it.
-   - **A description is the list's** when it meets rule 6 and has the name of a row known at its place. A window's piece seldom does, so hovering more of them does not prolong the wait.
-6. **No row well above is unread:** one that ends more than 24 interface pixels above both the description and the hovered row. Another window may lie over the list then.
-
-**The same place of the list** is the scroll bar at the same position. In a list once seen whole it is also a bar not read. **What was read earlier, and every waiting tie, are
-forgotten** when another seller or title is read, a list once seen whole now says "not whole", the number of rows changes, a row read contradicts them, the shop goes out of sight, or its seller is not told.
-
-**Why rule 5.** The description covers its row. In 20,000 made-up lists that change in 1 of 33 pictures, 70 of 110,812 ties are wrong with this rule, and 311 of 116,931 where a row read
-only before the hover is enough. In lists that never change, none is.
-
-**Recorded hovers** over a row that needs one: with one good picture 33 of 88 count (25 for sale, 8 sold), with two, as rule 1 asks, 9 of 22 (6 and 3), after at most 2 pictures of waiting.
-**The other 55:** 25 rows not read in time, 18 near two rows of the name or the description a picture late, 11 at the edge, 1 without numbers. **Live play is not measured.**
-
-**Sold rows are faded, but read as well as others,** so the same rules hold. Above an open description 86 of 97 readings worked (for sale 316 of 366), in the first picture after it
-77 of 78 (312 of 321). At none of 719 places did a row change between sold and for sale, and no sold row made LeafPeek forget the list.
-
-**The hint.** When two pictures show such a description over the list and no check is made, the panel says why:
-
-- at the edge: `The description is at the picture's edge: move the shop's window away from it`
-- near two rows that could be it: `Not sure which row the mouse is on: move up or down within the row`
-- while a tie waits for its row: `Move the mouse off the list, so that the row under it can be read`
-- **Its other sentence,** `Can't price Bazlud: its stats were not read` (`MA/main.py:395`), ends in `its description was not read in full` where `equipment_numbers` did read them.
-
-### 4. How long a check holds
-
-A check belongs to an item, its price and its bundle in one shop, and to a row for sale or a sold one. **"Ended" stops the check from then on: the mark is back, and no later visit takes it over.**
+### 4. How long a check holds in a visit
+**A player's shop turns whole pages of six** (the owner). At the end of a list of which nothing between was seen, a row's number is likely only, `7?`: so always in a shop of two pages.
 
 | What happens | The check |
 |---|---|
-| The list scrolls, the mouse leaves, another row sells or changes its price; the own shop's visit goes into its next part (`MA/visits.py:357`); the shop is seen again within 60 seconds and its visit goes on (`MA/visits.py:299`), also under a new title | holds |
-| The row's own price changes | the new price needs a hover |
-| Checked for sale; now the place of the list where it was hovered shows it sold, nothing was forgotten since (section 3), and no picture showed two rows of that item and price | **holds, now as sold** |
-| Checked for sale; more rows of that item and price are sold than before in any other way, also when the list scrolls to an alike row sold long ago | ended |
-| Checked for sale; a list in sight whole, every row read, does not show it | ended |
-| Checked as sold; the row leaves the list, or an alike row sells | holds: the price stays true |
-| A second hover reads something else on a single row | the newer holds, the older is ended |
-| Two alike rows are hovered: their numbers differ, or they were different rows with the list at the same place | two checks |
+| The page turns, the mouse leaves, another row sells; the own shop's visit goes into its next part (`MA/visits.py:360`); the shop is seen again within 60 seconds | holds |
+| Its slot shows the same piece sold | holds, now as sold, whatever alike rows show |
+| Its slot shows another item or price | ended, for good; one of a sold piece stays as it is, but counts for no row |
+| A piece is taken out, and the rows below it move up | goes along with its piece where one way of moving explains the rows, also on later pages; else ended |
+| Another hover in the slot reads something else | the newer holds, the older is ended |
+| Its page was not known, or the bar showed another page after the hover | holds without a slot: it counts for a row only where that is the one slot known with such a row |
 
-**Why the place:** the rule's section 4 asks only for the single row. In made-up lists that gave the check to another row in 591 of 7,637 sales; with the place, in 0 of 6,209.
+### 5. The same shop in a later visit (part 2)
+**Kept is what was seen, never what was concluded.** Each visit stores what its own slots showed and what was hovered in it, and the shop now is compared directly with that. **The earlier visits** are that
+seller's with the same title, read in both, and the same map where both read it, going back from now for as long as no two neighbouring ones lie more than 7 days apart. So the 7 days are the longest gap,
+not the age of a hover, and the number of visits has no limit. **A visit of that seller in between with another title or map ends the chain:** none before it counts. A check is looked for in the newest one in which that slot was hovered, and what is still missing in the one before.
 
-**The same shop in a later visit** (part 2; the owner, 2026-12-22). When a row is first read, the visits of that seller in the last 7 days are looked through, the newest
-first. The first one that matches gives its checks of the row, but none that has an end in any visit of that seller. A check keeps the time it was read in every part of a
-visit, so an end in a later part of the own shop's visit counts for the earlier parts too. A visit matches when all of this is true:
+**One earlier visit and now:** the fewest changes that explain the difference count: a piece taken out, so that the rows below move up; a slot with another item or price, or a sold piece for sale again;
+two hovers that read other numbers in one place. A piece sold, or put up at the end, is none. **A check is taken over, sold or not, by the row in which every way with so few changes puts its piece.**
 
-- **The title** was read in both visits and is the same. **The map** is the same where both read it.
-- **The list:** of the visit with fewer different items, at least half are in the other. For one or two items this says little (3 of 49 visits, 13 of 106 from a browser).
-- **Not sold meanwhile:** no later visit, nor this one, shows more sold rows of that item and price. A sold row takes over only a sold row's check; one sold between two visits is the rule's part 2.
+**A visit in between can only speak against a check:** the row's slot showed another item or price then, or two pieces of then can be the one in the row, or the check ended, or the row was not there yet:
+that visit saw the end of its list, or all of it, without the row. A slot not seen, or not read, says nothing.
 
-**The evidence is thin.** Rows for sale, own capture: 22 stood in a later visit, 19 would hold (14 within a minute), 2 ask again, 1 is new. Browser: of 36, 2 hold, 6 ask again (a new title), 28 are new.
+| Case | Decided |
+|---|---|
+| A piece was taken out in between | The page that shows it, and those before it, are certain at once. A later page is settled by its own rows when seen. **Among alike rows** nobody can say which one went: those that could have moved ask again, until a hover on one of them tells |
+| The rows of a last page that says `7?`, then or now | They are tried as each page they can be. The fewest changes decide, rows put up counted too here; of two equally good places none is taken. **A number found so is never stored as certain** |
+| **The shop was set up anew** under the same name: more changes than a third of the rows known, in the visit with fewer | Slots say nothing then. A check goes to a row only where that is the one row alike to it, in that visit and now. **The same for a check without a slot,** and for a visit from before the slots were stored |
+| A visit whose slots say nothing, in between: set up anew, or written by an older LeafPeek | It speaks against a check when it lists the item, and not at that price |
 
-### 5. What is stored
+- **It is worked out again with each row read.** A check that no longer fits goes, without an end: twelve alike rows of which the last page shows eleven all ask again.
+- **A hover always wins** over what was taken over in its slot. If it reads the same, the older check stays and nothing is added; else that one is dropped here, and not ended.
+- **What still ends a check** of an unchanged piece: over 7 days without a visit, another title or map, a doubt among alike rows, and, unless it is the only one alike, over a third of the list changed.
+- **It stays fast:** a shop of 20 rows (the most in the records) seen 150 times in 30 days is read once in 4 ms, and a picture with new rows takes 4 ms; with 96 rows 13 and 171.
 
-One new table, `checks`: the visit, item, price, bundle, stats as read (name, total, added), slots left, the (+N), gender and Type where read,
-when read, when ended (empty while it holds), and `sold`: 1 for a check of a sold row, also of one that sold after its hover.
+**In made-up shops,** of 100 rows hovered before those that ask again, and of 100 checks taken over those that went to a piece with other numbers (review round 6):
 
-- **What is stored stays with its visit,** as its listing does, also when it ended. An ended check does not tell which of several alike rows it was, and equal checks may be one piece.
-- **Written with the visit,** in the same transaction, and replaced with it, as listings are (`MA/store.py:224`). A refused write waits with its visit.
-  In part 2 a check that is taken over is written with the new visit too, with its first time. `could not read` is not stored.
-- **An older database** gets the empty table when it is opened; opened for reading only, it does not change. **An older LeafPeek** does not see the table and works on.
+| Between the visits | Ask again, 4 visits | 30 visits | Wrong, 4 visits | 30 visits |
+|---|---|---|---|---|
+| all changes; alike rows rare, common, every row | 2.8, 4.8, 12.9 | 5.1, 6.9, 16.9 | 0.01, 0.2, 1.5 | 0.4, 0.9, 4.2 |
+| 1 in 5 set up anew, every row alike | 23.7 | 24.2 | **11.2** | **19.1** |
+| 1 in 5 changes swaps a piece for one alike, alike rows rare | 3.1 | 5.5 | 1.1 | 4.8 |
+| 1 in 5 changes puts a new row between the others, alike rows common | 18.1 | 18.6 | 1.6 | 3.3 |
+
+### 6. What is stored
+- **The table `checks`** (built, `MA/store.py`): each check of the visit, those that ended too, with its `slot`, empty while the number is not certain. `could not read` is not stored.
+- **The table `slots`** (built): each slot in sight in this visit, whether its number is certain, what it showed last (empty where never read), and `read`, the time of the check that holds there. **A check
+  that is only taken over is never named there,** so a later visit can tell what was hovered from what was concluded. Part 2 adds only an index of `checks` by visit.
+- **A check that is taken over is written to `checks` with the new visit too,** with its first time, and `sold` as it is now. **It is one piece and counts once as sold,** from the first visit that has
+  `sold` 1: a seller's checks with the same item, price, bundle, time read and stats are one piece. Only in the records of 22 December can two pieces share all five; they count as one.
+- **A sold row that is hovered again,** where its check was not taken over, gets a new time, but is no second sale, neither on the page nor for the rule (`Store.sold` serves both): a check first read on a
+  sold row is left out when an earlier visit of that shop had a sold one of that item, price, bundle **and stats**. An alike piece with other stats is another piece, and counts.
+- **In the own shop** a sale is seen one picture before the visit is cut. The finished part's check says what its listing says, for sale; the one that goes on in the next part says sold.
+- **An older database** gets the empty table when it is opened. Opened for reading only it does not change, and may lack `checks`, `slots` or the column `slot`: its listings are then not checked. **An
+  older LeafPeek** leaves the tables alone.
 
 ## Acceptance criteria
+With invented shops. Area 512 × 400 at (100, 50), scale 1, text size 1, unless said. 13 to 20 are part 2. **Each row that asks in 13 to 17 is tried beside the same shop without that condition.**
 
-With invented shops. Area 512 × 400 at (100, 50), scale 1, text size 1, unless said. 13 and 14 are part 2.
-
-1. Blue Avenger for sale at 1,200,000: `hover to check` at (339, 218), size 10, `canopy` on `unknown`, then `1.20M, market ?` at x 441.8. The same in the own shop.
-   The same row sold: the same words at the same places, all `vellum` on `bark`, and a hover checks it.
+1. Blue Avenger for sale at 1,200,000: `hover to check` at (339, 218), size 10, `canopy` on `unknown`, then `1.20M, market ?` at x 441.8; sold: all `vellum` on `bark`. Also in the own shop.
 2. No mark beside an Etc item, a cosmetic piece or an unread row. Every name that needs a hover has one, and a hover checks it, Hero's Gladius included.
 3. After two different pictures that tie it, the mark is gone and `checks` holds every stat and the slots. After one, drawn or sent again any number of times, neither.
 4. Numbers that do not read, or do not fit, under a name that does: `could not read` after two pictures. A later good hover removes it. No name: a check when one row fits, none when both do.
-5. A row for sale or sold, at all 36 heights, with and without the maker's line, by each neighbour (another item; the same name at another price, alike, sold, unread): its check, or none.
-6. In lists of six and of eight: a covered row never read before gets a check when read at the same place 3.0 seconds after its description, none at 3.1. One read before: the same after
-   the list's last description, none at another price or when not read again. Six rows read, then hovered upward, 3 seconds each: six checks once the mouse leaves. None with `at_edge`.
-7. No wrong check: a list of 6 that grew to 7 (144 heights: none before the rows are read again, 80 right after); the next shop with as many rows, by seller and by title;
-   a window over the whole list with the mouse on row 3, also once it goes; one over the hovered row and those below, while it stays, or once it goes after 4 seconds on another of its pieces.
-8. Two alike rows, both for sale or both sold: `1 of 2 checked` beside both after one, no mark after both; the same row hovered twice counts once. One sold, one for sale: each has its own.
-9. Each line of section 4's table, `sold` included; a check never goes to an alike row, near or far in the list. One that ended is still in `checks` with its listing, and has its end.
+5. A row for sale or sold, at all 36 heights, by each neighbour (another item; the same name at another price, alike, sold, unread): its check, or none.
+6. A covered row gets a check when read 3.0 seconds after, none at 3.1. Six rows read, then hovered upward, 3 seconds each: six checks. None at the picture's edge.
+7. No wrong check: a list that grew under the description; the next shop; a window over the whole list or over the hovered row and those below, while it stays and once it goes.
+8. Two alike rows, for sale or sold, on one page or two: each says `hover to check` until its own slot was hovered; the same row hovered twice counts once.
+9. Each line of section 4's table, `sold` included, for another's shop and the own. One that ended stays in `checks`, with its end. `slot` is 8 for row 2 of page 2 of 3, and empty at `7?`.
 10. Criterion 1's row at text sizes 0.6, 1, 1.32, 1.33 and 2.5: the mark is there, nothing passes the area's edges, and the price is there up to 1.32.
-11. `show_checks` off: no mark and no hint, and the check is stored. No mark lies on an open description, its name read or not. Each hint appears in its case, and "its stats
-    were not read" never beside numbers that read.
+11. `show_checks` off: no mark and no hint, and the check is stored. No mark lies on an open description, its name read or not. Each hint appears in its case.
 12. Listings, sales, usual prices and verdicts are the same with and without hovers. An older database keeps every row. After a write that a lock refused, the next stores each check once.
-13. A later visit holds its checks, but asks again for another or unread title, another map or list, a sale meanwhile, 8 days, or an end in a later part. Of a seller's two shops, the matching one counts.
-14. "Shop open now" and an item's details show the stats and slots of a checked row, for sale and sold, and `not checked` for others; the details have the new sentence.
+13. **A later visit,** more than 60 seconds after: a checked piece has no mark in the same slot, for sale, or sold since with `sold` 1. Of two alike rows with other numbers, one sold: each keeps its own
+    check. It asks again for another or unread title, another map, a new price, a check that ended in a later part; not for a title misread in the first picture only. **Hovered on day 1 and seen unchanged
+    on days 5, 10 and 15:** no row asks on day 15. Seen on day 1 and then on day 9: all ask.
+14. **Not certain:** in a shop of two pages, `7?` both times, row 2 of the last page keeps its check; also when the page between was seen in only one of two visits of three pages. A check without a slot
+    goes to the one row alike to it; with two such rows, now or then, all ask. A database with checks and no `slots` gives the same.
+15. **Taken out:** of `A B B C` with both B checked, without A: no mark. Without a B: that slot asks, C does not. Of 12 alike rows with 11 now: no mark on page 1 until page 2 is read, then all ask, and no
+    check has an end; a hover on slot 5 that reads what slot 6 had gives 6 to 11 their checks.
+16. **Set up anew:** six different pieces, checked, in another order: no mark. With two alike among them, both ask, the others do not. Other pieces: all ask. **`A B C D E F`, then `A C D E F B`:** B asks.
+17. **Three visits.** The second without a hover, with page 1 only, with a row it could not read, or written by an older LeafPeek: the third asks for nothing hovered in the first. `A` to `L` without B, the
+    second showing page 1 only: in the third each of the eleven has its own check. A list of 14 that grew to 20, the second showing pages 1 and `7?`: in the third 13 and 14 keep theirs, 15 to 20 ask, and
+    `slots` of the second has no certain number past 6. The second shows B at another price, written by this or an older LeafPeek: B asks in the third. `A C B`, then `A C`, then `A C B`: B asks.
+18. **One piece:** checked, seen for sale in a second visit, sold in a third and fourth: four rows in `checks`, one time read, `sold` 0, 0, 1, 1, and one entry on the page, dated by the third, also once
+    the fourth is written again; 8 days after the third none, though a fifth shows it. When a checked row of the own shop sells, the finished part has `sold` 0, as its listing, and the next 1. A hover that
+    reads other numbers than the check taken over leaves that one without an end; the same numbers add none.
+19. **The page:** "Shop open now" and an item's details show the stats and slots left of a checked row, for sale and sold, `not checked` for others, and the new sentence. Two alike rows of one shop with
+    other numbers: two lines, each with its slot; one checked and two not: a line with stats and one `not checked`, `2 rows`. A database without `checks`, opened for reading only, gives listings.
+20. **The host accepts the page** with three items open, 15 shops for each, the longest names, sellers, titles, maps and stats, and the fullest overlay and panel.
 
 ## Risks
-
-- **Many hovers will not count** (section 3). Beside the same name at another price only 8 or 32 of 36 heights work. The next step would be reading more rows, not a looser rule.
-- **A price or list that changes while covered** can still give a wrong tie: 12 of the 70 in the made-up lists are another piece.
-- **A window over the hovered row, with no unread row well above it,** that showed a piece of the row's name just there, whose numbers fit: its stats are tied to the row if it goes
-  within rule 5's 3 seconds. Rows of the list hovered meanwhile prolong them. `2026-12-22-player-shop-reader-tell-when-a-window-of-the-game-lies-over-the-shop-such-as-to-sell` would end this.
-- **Alike rows more than six places apart** count as one row, and one check clears both. **A piece swapped at the same price,** also a sold one, keeps the old check, as the owner accepted.
+- **Many hovers will not count** (section 3): two different pictures are needed. Beside the same name at another price only 8 or 32 of 36 heights work.
+- **A wrong tie** can still come from a list that changes while covered, or from a window over the hovered row that showed a piece of its name just there and goes within 3 seconds.
+- **A piece swapped for one alike** in the same place, or in a shop of few rows or set up anew, keeps the old check (the owner accepted it). **One picture that misreads a row as sold** makes it ask again.
 - **Always `could not read`:** a bow on Windows, whose "%" is not learned, and the Cash Shop twins of five names, which show no stats.
-- **Not tried on the running game.** A sold row's description was seen in other players' shops only, not in the own one. From a browser only double size reads (Chrome on Windows; from a Mac only in simulated pictures).
+- **New rows may not always stand last,** as the model has it. With 1 in 5 changes a new row between the others, 18 in 100 rows ask again where alike rows are common, in place of 5.
+- **A list that grew by a whole page,** with only its first and last page seen, can give alike pieces of the last page an old check, until the page between is seen.
+- **Part 2 is tried on made-up shops only:** the records show no sale between two visits yet (round 4).
 
 ## For the QA plan (the orchestrator posts it as a comment)
-
 QA plan. Needed: `leafpeek run --overlay`, a player's shop with equipment, and your own shop with a piece. Not tested: which prices are recorded, which does not change yet.
 
 1. **Open a shop with equipment.** Pieces that take scrolls say `hover to check`, sold ones in dark colours; other items do not. Is it readable, and not too much?
-2. **Hold the mouse on one for a second, then move off the list.** Its mark is gone; if not, does the panel say why? The same on a sold piece, and in your own shop. With `show_checks` off the marks go.
-3. **With the second part:** look at the shop again after two minutes. The checked piece has no mark, and "Shop open now" on the web page shows its stats and slots.
+2. **Hold the mouse on one for a second, then move off the list.** Its mark is gone; if not, does the panel say why? The same on a sold piece, and in your own shop.
+3. **With the second part:** look at the shop again after two minutes, or once a checked piece has sold. No mark on what you hovered, also among pieces of one kind and price, and "Shop open now" on the web
+   page shows the stats of each.
+4. **When a shop has put up something new:** does it stand last in the list, or between the others? Do the pieces you hovered before still have no mark?
