@@ -2661,6 +2661,15 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
 - **One reader of a browser holds a player's data** (`keep`, `hold.ts`). The reader's worker holds a Web Lock for as long as it lives, so whatever ends the worker frees the lock, and no page has to tidy up. The host is made only once the lock is held.
   - **Nobody takes the lock by force** (the browser's `steal`): the reader that lost it would go on, and write over what the new one saves.
   - **A reader waits 5 seconds before it says that another one has the lock,** since a worker that is ended in the middle of an endless loop frees it only after 2 (measured in Chromium on a Mac and in Edge on Windows).
+- **What it keeps** (`keeping.ts`, `store.ts`; decided 2026-12-23): Python's files lie in memory, and the reader copies them into IndexedDB between two steps of the host. Then no plugin runs, so the files fit together.
+  - **One save is one transaction,** with the changed files and a list of all files and their sizes. It counts as done only when the browser says so (`strict`, which writes to the disk). So a killed browser leaves one whole save. A test kills one 20 times.
+  - **Why not Pyodide's own `syncfs`:** it leaves out files that the browser refuses without a word, and it reads and compares everything each time.
+  - **The list tells damage.** A file that is missing, unreadable or of another size is named to the player, and nothing is changed before their answer. Files without a list count as damaged too, never as an empty start.
+  - **Changed is another size or time than at the last confirmed save.** A failed save is therefore tried again whole.
+  - **A store that the browser takes away while LeafPeek runs is not written back.** The player may have cleared the site's data on purpose. The page says that nothing is kept any more.
+  - **The format's number** (`KEPT_FORMAT` in `in_browser.py`) is raised when an older LeafPeek could no longer read what a newer one keeps, also when that is one of our plugins. An older reader then opens nothing. A plugin that only adds what an older one
+    passes over does not raise it.
+  - **The logs are not kept:** they are for a fault that is there now, and the page can save them as a file.
 - **Nothing but the player ends a reader that is silent:** it may only have been put to sleep, and what it holds would be lost.
 - **`worker.js` is built and committed** (`npm run build:reader`), so that the reader's files can be made with Python alone. It begins with a checksum of each source, of its build's configuration and of itself, which a Python test compares. `npm run build:app` builds it first.
 - **An error while a picture is read** is caught and logged by the engine, as on the desktop. The reader hands it on to the page and reads on, however many come in a row: one screen of the game may cause it. Only errors of the step itself, five in a row, end the reader.

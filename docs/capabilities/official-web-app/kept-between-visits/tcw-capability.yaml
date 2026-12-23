@@ -1,0 +1,9 @@
+tcw-version: 4.4.2
+name: Find my data again in the official LeafPeek web app
+Status: Partial
+Subject:
+- leafpeek.taxonomy/official-web-app
+- leafpeek.taxonomy/browser-reader
+Gaps: 'Not on another computer or in another browser. I cannot save a copy as a file,
+  and no button removes it: for that I clear the site''s data in the browser. It was
+  tried with made-up pictures in Chromium only, not yet with the game.'

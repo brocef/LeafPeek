@@ -1,0 +1,3 @@
+As a player who has signed in to the official LeafPeek web app, I find my settings, shop visits and sessions again when I come back in the same browser, also after a reload, a crash of the browser or a new version of the site. They are kept in my browser, for my account alone; the site gets nothing of them. When I sign out they stay for the next time.
+
+When something cannot be saved, the page says why, and the browser asks me before I leave. When some of my data cannot be read, or the browser has deleted them, the page says so. Nothing that is left is changed before I have chosen how to go on.
