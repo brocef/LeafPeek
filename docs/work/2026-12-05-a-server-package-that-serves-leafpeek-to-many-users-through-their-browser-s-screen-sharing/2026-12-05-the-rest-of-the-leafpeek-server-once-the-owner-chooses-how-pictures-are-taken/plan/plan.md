@@ -12,11 +12,11 @@ For the spec of 2026-12-23. **This item writes no code.** Its children do. Each 
 | 2 | Host without threads | at qa | 2 | none |
 | 5 | Giving out the reader | at qa | 24 in part | none |
 | 30 | Plain requests in place of the WebSocket | `2026-12-23-web-app-plain-requests-in-place-of-the` | 46, 47; 5 in part | none |
-| 34 | Supabase signs players in | `2026-12-23-web-app-supabase-signs-players-in-in` | 57; 54 in part | 30 |
 | 3 | The reader's files | request | 1 | none |
 | 4 | The reader's worker, a small page | request | 7, 8, 29; 26 for the reader | 2, 3 |
 | 6 | The share kit | its commit is in main | 10 in part | none |
-| 7 | "Share the game" | part 4, changed | 3, 4, 6; 5, 10, 24 in part | 4, 5, 6 |
+| 34 | Supabase signs players in | `2026-12-23-web-app-supabase-signs-players-in-in` | 57; 54 in part | 30 |
+| 7 | "Share the game" | part 4, changed | 3, 4, 6; 5, 10, 24 in part | 4, 5, 6, 34 |
 | 31 | Two tabs, slow computers, a stuck reader | **new** | 9; 13 without saving | 7 |
 | 23 | The full system with one command | **new** | 43 | 7 |
 | 9 | Saving in the browser | request, changed | 12, 13; 11, 14, 24 in part | 31 |
@@ -58,7 +58,7 @@ For the spec of 2026-12-23. **This item writes no code.** Its children do. Each 
 | 10 | Loses "Save this picture" to 25. Waits for 29, since it brings back records that the account lists as deleted |
 | 11 | Settings alone; the overlay's are not among them. It builds what 29 uses: the address, the account's number and stamp, the browser's id, and the check of whose data they are. It adds number and stamp to "news", and the news to each answer. Only settings are numbered |
 | 12 | Only the limits of section 8, with the one for the whole database. They are counted in Postgres; the limit on all requests of an address is a part that Docker and Vercel each fill (section 16). One function gives the player's address. The record of shares, ending a share from the server and counting pictures go |
-| 15 | Also deletes one session, a plugin's history and all history |
+| 15 | Also deletes one session, a plugin's history and all history. Deleting an account takes what Supabase's sign-in keeps with it |
 | 16 | The notice names other players' names, Privacy Mode, Vercel and Supabase with what they keep, and what an operator does when somebody asks to be removed |
 | 22 | The page connects to the overlay directly, with no server between. Its first step is the test of Chrome's question, on the Windows PC |
 
@@ -71,7 +71,7 @@ For the spec of 2026-12-23. **This item writes no code.** Its children do. Each 
 | 7, 22 | The pages' policy is made by the app |
 | 3 | `packages.json` or a list beside it names each file with its checksum, so that a later build can fetch the version |
 | 11, 29 | A request is at most 1 MB; Vercel takes 4.5 |
-| 23 | Comes after 34 in the order, so that it starts Supabase's sign-in program from the beginning |
+| 23 | Starts what the sign-in needs on one's own computer, as 34 settles it |
 | 32 | The new stamp is one command, which 33's backups then use |
 
 **For the request of 31:** its spec settles what a page does that must leave (section 5) while its reader is silent.
@@ -90,7 +90,7 @@ For the spec of 2026-12-23. **This item writes no code.** Its children do. Each 
 - **Also touched:** the tests of start, logs, attacks, signing in by name, the container and the browser, wherever they start the second program or open a WebSocket.
 - **What players lose:** a sign-out elsewhere shows when they come back to the page, or after 5 minutes at most, not after 5 seconds. The capability `sign-in` says "within 5 seconds" and changes with it.
 - **At the update itself,** a page of the version before finds no WebSocket. It goes on and learns of no new version until it is reloaded. The site is not public, so nothing is done about it.
-- **It goes first,** but blocks only 34, which changes the same files.
+- **It goes first,** and blocks 34, which changes the same files.
 
 ## Step 2: the other items
 
