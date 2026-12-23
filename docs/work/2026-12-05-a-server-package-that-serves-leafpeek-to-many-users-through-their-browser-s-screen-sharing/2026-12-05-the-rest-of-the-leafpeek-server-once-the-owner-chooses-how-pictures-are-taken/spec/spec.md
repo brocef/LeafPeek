@@ -192,7 +192,7 @@ Plugins and the core ask for data in two ways, and never learn where it lies (ch
 
 **A plugin's folder stays,** for plugins that want files of their own, an SQLite file too.
 
-- **Python's files are a copy in memory.** They are loaded from IndexedDB at the start, and reach it only when the reader calls [`syncfs`](https://emscripten.org/docs/api_reference/Filesystem-API.html).
+- **Python's files are a copy in memory.** They are loaded from IndexedDB at the start, and the reader's worker saves the changed ones itself, all in one transaction (child 9). Pyodide's own way, `syncfs`, would store half a save when one file is refused.
   The option by which they would save themselves (`autoPersist`) stays off, and a test holds that.
 - LeafPeek's plugins keep their folders until child 27.
 
@@ -201,7 +201,7 @@ Plugins and the core ask for data in two ways, and never learn where it lies (ch
 | **When** | After a change, and before the reader stops. The next save waits at least a second, and at least ten times as long as the last one took. What came after the last save can be lost. |
 | **One save is one moment** | Nothing else is handled during it, and it is one IndexedDB transaction. No plugin keeps an SQLite transaction open from one message to the next. If a single file is refused, the page says that it cannot save, and tries again. |
 | **Limit** | At most 200 MB and 2,000 files for an account in a browser, with a warning at three quarters. Past that nothing more is saved, and the page says so. |
-| **Deleted by the browser** | It may do so when the disk is nearly full. The page asks it not to (`navigator.storage.persist`). If this account's mark is there and its data are not, the page says so, and gets back what the account has. Assumption (child 9): Chrome keeps cookies then. |
+| **Deleted by the browser** | It may do so when the disk is nearly full. The page asks it not to (`navigator.storage.persist`). If this account's mark is there and its data are not, the page says so, and gets back what the account has. The mark lies in the browser's `localStorage`, which Chrome does not clear then (child 9). |
 
 **One page at a time.** Before loading data the reader takes a Web Lock, which the browser gives to one holder at a time, and keeps it until its last save is confirmed. With
 "Use it here" the other tab saves, stops and lets go. If it does not answer within 10 seconds, the page asks the player to close it.
@@ -209,7 +209,7 @@ The lock is never taken by force. Deleting data and "Bring data back" stop the r
 
 **The data of an account in a browser**
 
-- **Whose they are:** each account has a part of its own. The server makes its name from what stays the same for a player over a new account (the Discord id; at home the name), and a random key kept in the database. Whoever uses
+- **Whose they are:** each account has a part of its own. The server makes its name, a checksum, from what stays the same for a player over a new account (the Discord id; at home the name). No key of the database goes in, since a new database would then lose what a browser holds (child 9). Whoever uses
   the same browser profile can reach it.
 - **A file of everything:** "Save my data to a file" and "Bring data back", which replaces what this browser holds, after a warning. A file is read as a stranger's: the limits, no path out of its
   folder, a known format, checked before anything changes. Private records keep their mark in it. Its settings count as changed at that moment, and what the account has comes in again.
