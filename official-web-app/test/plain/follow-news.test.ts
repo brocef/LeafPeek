@@ -255,6 +255,19 @@ describe("a page that comes back after hours in which it stood still", () => {
   });
 });
 
+it.each([["answered", async () => says(ANN)], ["given up", async () => { throw new TypeError("Failed to fetch"); }]])("a question from before the hours, which is %s only when the page comes back, does not count: the page is covered", async (_, ends) => {
+  const old = Promise.withResolvers<Response>();
+  answer = () => old.promise;
+  await pass(5 * MINUTE);
+  turn("hidden");
+  sleep(8 * 60 * MINUTE);
+  old.resolve(ends());
+  await settled();
+  cover.mockClear();
+  turn("visible");
+  expect(cover.mock.calls[0]).toEqual([true]);
+});
+
 it("a page that comes back within 5 minutes is not covered", async () => {
   turn("hidden");
   sleep(4 * MINUTE);

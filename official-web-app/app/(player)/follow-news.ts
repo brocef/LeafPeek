@@ -27,7 +27,7 @@ export function followNews({ account, leave, versionIs, cover }: Follow): () => 
   let question: AbortController | undefined; // the one that is under way, or the last
   let next: ReturnType<typeof setTimeout> | undefined; // the next question, or the end of this one's time
   let wait = SECOND;
-  let endedAt = Date.now(); // when the last question had its answer, or was given up. The server has just drawn the page
+  let askedAt = Date.now(); // when the last question that has ended was asked, with an answer or without. The server has just drawn the page
   let renewedAt = -Infinity;
 
   /** Asks now. A question that is under way is given up for it: its answer may be from before the computer slept. */
@@ -36,11 +36,12 @@ export function followNews({ account, leave, versionIs, cover }: Follow): () => 
     question?.abort();
     const ours = question = new AbortController();
     next = setTimeout(() => ours.abort(), LIMIT);
-    const renews = Date.now() - renewedAt >= DAY;
+    const now = Date.now();
+    const renews = now - renewedAt >= DAY;
     const answer = await fetch(renews ? "/session/renew" : "/news", { method: "POST", signal: ours.signal }).catch(() => undefined);
     if (question !== ours) return;
     clearTimeout(next);
-    endedAt = Date.now();
+    askedAt = now; // and not the time of its end: it can have waited with the page for hours
     const news = answer && readNews(answer);
     if (news && news.account !== account) {
       stop();
@@ -48,7 +49,7 @@ export function followNews({ account, leave, versionIs, cover }: Follow): () => 
     }
     cover(false);
     if (news) {
-      if (renews) renewedAt = endedAt;
+      if (renews) renewedAt = Date.now();
       wait = SECOND;
       next = setTimeout(ask, EVERY);
       versionIs(news.version);
@@ -62,7 +63,7 @@ export function followNews({ account, leave, versionIs, cover }: Follow): () => 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     // It stood still: the browser had frozen the tab, or the computer slept. By now this browser can be another account's.
-    if (Date.now() - endedAt > EVERY) cover(true);
+    if (Date.now() - askedAt > EVERY) cover(true);
     void ask();
   }, listening);
   addEventListener("online", () => void ask(), listening);
