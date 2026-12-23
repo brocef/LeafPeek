@@ -4,6 +4,5 @@ Status: Partial
 Subject:
 - leafpeek.taxonomy/official-web-app
 - leafpeek.taxonomy/web-library
-Gaps: What was read and the settings that I change are gone when the page is reloaded.
-  There are no item icons and no overlay. Run with Docker, no game can be shared,
-  so no page shows anything that was read.
+Gaps: Changes in Settings, and what the plugins gathered, are gone when the page is
+  closed or loaded again. There are no item icons and no overlay.

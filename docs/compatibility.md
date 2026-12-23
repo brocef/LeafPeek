@@ -190,15 +190,6 @@ readers run on the same computer, or with `--network` on another computer on the
 | Firefox | Windows | Untested | Not tried. | |
 | Safari | Mac | Untested | Not tried. | [browser findings][browser-findings] |
 
-**LeafPeek can also read inside the browser itself,** with nothing else running on the computer: in the official web app, and in a web page of a developer's own ([displays.md][displays], "LeafPeek's reader in a page of
-your own"). The readers are the same, and so are their limits below.
-
-| Browser | Host system | Mark | Note | Evidence |
-|---|---|---|---|---|
-| Chrome | Mac or Windows | Untested | Made pictures are read as on the desktop, in Chromium without a window. The site with a real share of the game waits for the owner's check. | [test_reader_in_browser.py][t-reader-in-browser] |
-| Edge | Mac or Windows | Untested | Not tried. | |
-| Firefox, Safari, and any phone | any | Not supported | They lack what the reader needs to take a window's pictures in a worker. The official web app says so in place of its button. | [the share kit][share-kit] |
-
 ### Readers
 
 Read from Chrome on a Mac. **2× interface**: the game draws its interface at double size (UI Size Ideal, 1440 pixels tall or
@@ -228,6 +219,17 @@ Untested from Chrome on Windows.
 | Map name from the minimap | Not supported | Untested | Read in recorded titles sent as Chrome on Windows sends them. The 495 real pictures all show the small minimap without a name: there it is known that no name is shown, and where the minimap ends ([task][task-minimap]). Only titles whose letters are learned, as in LeafPeek's own capture. | [minimap][cap-minimap], [map name from a browser][b-map], [test_minimap_browser.py][t-minimap-browser] |
 | Item names in descriptions | Not supported | Supported | Measured on 338 descriptions in pictures from Chrome 159 at 2560 × 1440. 326 names read (counted again on 2026-12-22), none wrongly. An improved item's "(+N)" is read for 1, 2, 3, 4, 6 and 7, as in LeafPeek's own capture. Not read, of the first count's 28: 12, among them names with "(+10)" or a "q", and some partly under the pointer. A name on two lines is not read. Since 2026-12-21 the 5 and the "-" are learned too, so "(+1)" to "(+7)" read. Since 2026-12-22 also the "q", the "Z", the "Y" and the "Q": with the first two, in 2 more of the pictures the name reads, and the other readings are the same. The 0 is learned too, so "(+10)" reads (in 28 more of the pictures), and the 9; "(+8)" does not yet. | [item descriptions][cap-descriptions], [from a browser][b-descriptions], [the "(+N)" on Windows][w-plus-n], [the "(+5)"][w-plus-5], [the "-"][w-hyphen], [test_descriptions_browser.py][t-descriptions-browser] |
 | Equipment stats in descriptions | Not supported | Supported | In the same pictures the stats, remaining enhancements, requirements and jobs of 200 of about 205 pieces read, none wrongly. For 22 of them the name does not read: then `equipment_numbers` gives the stats and enhancements, and `descriptions` gives nothing. Counted again on 2026-12-22, with the letters learned that day: the Type of 201 pieces reads (57 different ones, each compared with its picture), and the Attack Speed of all 14 that show one, since the same day also Very Fast. A stat with a "%" does not read. | [item descriptions][cap-descriptions], [from a browser][b-descriptions], [test_descriptions_browser.py][t-descriptions-browser] |
+
+### Read inside the player's browser
+
+LeafPeek's readers can also run in the browser that shares the game, in a web page ([displays.md][displays], "LeafPeek's reader in a page of your own"). The official web app reads the game this
+way. They are the same readers, so the limits in the tables above hold here too.
+
+| Browser | Host system | Mark | Note | Evidence |
+|---|---|---|---|---|
+| Chrome | Mac or Windows | Untested | Tried with made-up pictures only, in Chromium without a window: they read as on the desktop. The owner's check with the game is still to come. | [test_reader_in_browser.py][t-reader-in-browser] |
+| Edge | Mac or Windows | Untested | Not tried on either. | |
+| Firefox, Safari | Mac or Windows | Not supported | The page needs `MediaStreamTrackProcessor`, which they do not offer to a page. The official web app then names Chrome and Edge in the place of its button. Not tried in either. | [the share kit][share-kit] |
 
 ### Learning items, the overlay and plugins
 
