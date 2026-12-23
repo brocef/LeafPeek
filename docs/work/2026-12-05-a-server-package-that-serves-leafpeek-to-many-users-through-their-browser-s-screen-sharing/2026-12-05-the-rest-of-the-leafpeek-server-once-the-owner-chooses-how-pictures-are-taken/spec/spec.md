@@ -1,12 +1,11 @@
 # Spec: the official web app, with the game read in the player's browser
 
-The owner's architecture of 2026-12-23 (comments `20261223T190650Z`, `20261223T191155Z`, `20261223T192203Z`, `20261223T192448Z`, `20261223T193152Z` and `20261223T193520Z`), worked out. The QA plan is `qa-plan.md`.
+The owner's architecture of 2026-12-23 (comments `20261223T190650Z`, `20261223T191155Z`, `20261223T192203Z`, `20261223T192448Z`, `20261223T193152Z`, `20261223T193520Z` and `20261223T194225Z`), worked out. The QA plan is `qa-plan.md`.
 
 - **The findings** (`../2026-12-22-could-the-player-s-browser-read-the/spec/findings.md`, and that item's comments) give the speeds and sizes, unless a line says otherwise.
 - **The reader** is LeafPeek's engine, host and plugins, running in a worker (a program of the page with a thread of its own). **The core** is the same thing, wherever it runs.
 - **Assumption** marks what was not checked, with the child that tests it.
 - Children and criteria keep the numbers they had. A missing number is no longer used.
-- **Not worked in yet:** the official site runs on Vercel with Supabase (the newest comment). Sections 2, 8 and 11, children 5, 12, 16 and 30 and criteria 23 and 47 were written for a server with its own proxy, memory and disk.
 
 ## Capability changes
 
@@ -36,7 +35,7 @@ The owner's architecture of 2026-12-23 (comments `20261223T190650Z`, `20261223T1
    kept with the account.
 3. Two pictures a second where the computer can. Where it cannot, fewer, and the player is told.
 4. Settings and history are the same on every computer where the player signs in, and reading never waits for the server.
-5. The official site runs on Vercel, with Supabase for the database, at most $50 a month. Others can host it, and any developer can use the reader without it.
+5. The official site runs on Vercel, with Supabase for the database and the sign-in, at most $50 a month. Others can host it, and any developer can use the reader without it.
 6. The full system runs on one computer with one command, before the site opens.
 
 ## Non-goals
@@ -54,13 +53,13 @@ The owner's architecture of 2026-12-23 (comments `20261223T190650Z`, `20261223T1
 
 | Data | Browser | Server | How long on the server |
 |---|---|---|---|
-| Discord id and name | the name | yes | until the account is deleted |
+| Discord id, name and picture's address | the name | yes, with Supabase's sign-in (section 16) | until the account is deleted |
 | Sign-in sessions, with the day of the last renewal | a cookie | yes | 7 days from the last visit, 90 at most |
 | Settings of LeafPeek and its own plugins, with the time of each change; a made-up id for each browser | yes | yes | until the account is deleted |
 | **History:** shop visits with prices, the shops' titles and **their sellers' names**; sessions with EXP, mesos and items | yes | **yes, except in Privacy Mode** | visits 90 days, sessions until deleted |
 | The ids of deleted records, without their content | no | yes | 90 days |
 | Backups of all of these | no | the operator's computer | at most 30 days, so deleted data can be in one for that long |
-| Internet address | – | in memory, to limit requests | at most 1 day |
+| Internet address | – | as a checksum, to limit sign-ins; with each sign-in session, as Supabase keeps it (child 34) | at most 1 day; as long as the session |
 | Pictures, chat, the values on the screen now | in memory | **never** | – |
 | Privacy Mode's choice; font set; the session that has not ended | yes | **never** | – |
 | Logs, which can hold values read from the game (section 7) | in the console and in memory | **never** | – |
@@ -68,7 +67,7 @@ The owner's architecture of 2026-12-23 (comments `20261223T190650Z`, `20261223T1
 | For each account used in this browser, a mark that it has data here | a cookie | comes with each request, unused | – |
 
 - **The notice also says:** names of other players are in shop records; only the account's owner sees them on the site, though the operator could; Privacy Mode keeps them in the browser,
-  and the server then still learns that the account has a page open, of which it keeps only the day of the last renewal; Discord learns of the sign-in; how another player asks the operator to remove their name.
+  and the server then still learns that the account has a page open, of which it keeps only the day of the last renewal; Discord learns of the sign-in; Vercel and Supabase run the official site, and Vercel's own log notes each request for an hour; how another player asks the operator to remove their name.
 - **The player deletes** one session, everything of one plugin, or all history, in the profile or on the plugin's page. It goes from the server at once, and from other browsers when they
   next connect. Deleting the account removes everything on the server.
 - **History sent before Privacy Mode was on stays with the account** until it is deleted. The choice says so.
@@ -82,7 +81,7 @@ the page (Next.js, the library's App)      draws, asks for the share, talks to t
   ├─ closed frame, one worker per plugin   a player's own plugins (section 9)
   └─ service worker                        keeps LeafPeek's files, nothing else
 the overlay, optional                      a program on the same computer (section 13)
-the server: Next.js, Postgres, a proxy     pages, sign-in, second copy of the data, files
+the server: Next.js, Postgres, sign-in     pages, second copy of the data, files (section 16)
 ```
 
 - **The reader belongs to the library:** Python in `leafpeek/host/`; the worker, the taking of pictures (the "share kit"), the `Connection` and the browser's storage in `web/library/`.
@@ -121,7 +120,7 @@ reader is silent for 20 seconds while pictures come, the page offers "Start the 
 |---|---|
 | **"Is there news?"** | One small request, which changes nothing and sets no cookie. The answer: which account is signed in, or nobody; the site's version; the number at which the account's data stand, and their stamp (section 11). **Each answer of the data's address says the same,** so it takes the place of the question. |
 | **When the page asks** | When it opens, when the player comes back to its tab, and otherwise 5 minutes after the last answer, hidden or not. A browser may delay that by up to a minute in a hidden page. |
-| **The session's renewal** | At each opening of a page, as today, and then once a day, by the address that exists (`/session/renew`). It stays apart, since its answer sets a cookie, and a late one could replace that of a newer sign-in. |
+| **The session's renewal** | At each opening of a page, as today, and then once a day, by the address that exists (`/session/renew`). It stays apart, since "news" changes nothing. Child 30's own spec, and then child 34's, say how a late answer cannot change a newer sign-in. |
 | **The data's address** | Takes and gives settings and records (section 11), at most 1 MB each time, and only what LeafPeek's own plugins declare. |
 | **Whose data** | Each request names, by its mark, the account that the page was drawn for, and each answer the one that it is from. If another account has signed in in this browser since, the server refuses, as signing out does today (`shared/sign-in.ts`, `signOut`). The reader saves into the first account's part, where what was not sent waits, and the page leaves. |
 | **The server is away** | Reading goes on, the page says so, and what is new is marked as not sent. It asks again after 1 second, then after twice as long each time, up to a minute. |
@@ -162,22 +161,22 @@ reader is silent for 20 seconds while pictures come, the page offers "Start the 
 
 | One player | Requests | Bytes | Rows |
 |---|---|---|---|
-| **First visit,** and after each new reader version | the reader's files, from the proxy alone | 15.1 MB | an account, a session |
+| **First visit,** and after each new reader version | the reader's files, which none of our code gives out | 15.1 MB | an account, a session |
 | **An hour of reading** | about 15 with a visit or session, at most 12 times "news" | about 0.1 MB (estimate) | about 15 |
 | **90 days of history,** ordinary player | – | 5 MB | about 1,500 |
 
 - **1,000 players reading at once** ask about 8 times a second, each at least a look at one row by its key. A small server does that easily (assumption; child 30 measures it).
-- **What can run out is the disk** (section 11) and, on the day of a new reader version, the traffic: 1,000 players fetch 15 GB.
+- **What can run out is the database** (section 16) and, on the day of a new reader version, the traffic: 1,000 players fetch 15 GB.
 
 | Protection (child 12) | What it holds back |
 |---|---|
-| **Limits for each internet address:** sign-ins begun, new accounts, requests | A stranger with a script. Counted in memory, forgotten after a day at most |
+| **Limits for each internet address:** sign-ins begun, new accounts, requests | A stranger with a script. Forgotten after a day at most |
 | **Limits for each account:** requests, size of a record, 30 MB in all | One account that sends without end |
-| **A limit for the whole database,** a setting, at first 40 GB | Many accounts together. Past it the server takes no new records and tells the operator in its log; reading, sign-in and settings go on, and browsers keep what is not sent |
-| **At most 10 questions a second to Discord** | Being shut out by Discord |
-| **The reader's files come from the proxy,** and stay in the browser | Load on the app and the database |
+| **A limit for the whole database,** a setting: 400 MB on Supabase's free plan, 40 GB on a disk of 80 | Many accounts together. Past it the server takes no new records and tells the operator (section 16); reading, sign-in and settings go on, and browsers keep what is not sent |
+| **At most 10 sign-ins a second** in all | Being shut out by Discord or Supabase |
+| **The reader's files come from the proxy or from Vercel's delivery,** and stay in the browser | Load on the app and the database |
 
-A flood of connections from many computers is for the hosting company to stop; nothing here can. The guide says so.
+A flood of connections from many computers is for the hosting company to stop, as Vercel does; nothing here can. The guide says so.
 
 ### 9. The storage layer, and data in the browser
 
@@ -214,7 +213,7 @@ The lock is never taken by force. Deleting data and "Bring data back" stop the r
 
 **The data of an account in a browser**
 
-- **Whose they are:** each account has a part of its own. The server makes its name from the account's made-up address and a random key kept in the database. Whoever uses
+- **Whose they are:** each account has a part of its own. The server makes its name from the player's Discord id, or at home the name, and a random key kept in the database. Whoever uses
   the same browser profile can reach it.
 - **A file of everything:** "Save my data to a file" and "Bring data back", which replaces what this browser holds, after a warning. A file is read as a stranger's: the limits, no path out of its
   folder, a known format, checked before anything changes. Private records keep their mark in it. Its settings count as changed at that moment, and what the account has comes in again.
@@ -396,7 +395,7 @@ picture. Back come clicks, "Capture" and "Report", and the text size. `leafpeek 
 
 ### 14. The full system on one computer
 
-One command, `npm run local` in `official-web-app/`, starts Postgres in Docker with a volume of its own, the app with the reader's files made with `--development`, and the overlay if this computer's LeafPeek has one. It opens the page,
+One command, `npm run local` in `official-web-app/`, starts Postgres and Supabase's sign-in program in Docker with a volume of their own, the app with the reader's files made with `--development`, and the overlay if this computer's LeafPeek has one. It opens the page,
 and Ctrl+C ends all it started. It answers on `localhost` only, so another computer cannot use it.
 
 - **Development mode by default:** signing in by name, the Development plugin, and the disk. `npm run local -- --plain` leaves out the last two.
@@ -425,6 +424,73 @@ Today the plugin reads the task files and counts results on the disk itself (`ta
 - **Report and Capture first,** recording last: that is 300 MB a minute.
 - **On the official site** there are no tasks. "Save this picture" and "Save a report" are downloads. A picture shows other players' names, and the page says so.
 
+### 16. Where it runs: Vercel with Supabase, or Docker
+
+The official site runs on Vercel, with Supabase for the database and the sign-in. The Docker set-up stays, for the full system on one computer and for other people's servers. **It is one app;** only its settings and the way it is brought up differ. Child 33 builds this, child 34 the sign-in. The facts are from the two companies' documentation of 2026-12-23.
+
+**On Vercel no program stands by.** Each request may meet a fresh process, and several can run at once.
+
+| What rests on a standing program today | On Vercel | In Docker |
+|---|---|---|
+| Looking at the settings and the database's number at the start | at the start of each process | as today |
+| Sign-ins under way, held in memory (`shared/sign-in.ts`, `underWay`) | gone with Better Auth (child 34) | the same |
+| Removing old rows, done only with a migration (`migrate.ts`) | once a day, by [Vercel's schedule](https://vercel.com/docs/schedules) | the same work once a day, by the app |
+| Working out the app's version (`container/start.ts`); health (`container/health.ts`) | at the build; asked before a new version is switched to | as today |
+| Headers and rules of the proxy (`Caddyfile`) | in the app's own configuration | Caddy |
+| Turning away odd requests before Next.js sees them (`app/only-ours.ts`) | assumption, tried by child 33: Vercel does so, or it works there too | as today |
+| Logs | kept for one hour on the free plan. So what the operator must learn stands in the database, and a command shows it | as today, and the command |
+
+**Limits hold across processes.** Postgres counts sign-ins and new accounts for each address, and what an account sends, in the transaction that locks the account anyway. So "news" still writes no row. All requests of one address are limited by [Vercel's firewall](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting), whose free plan has one such rule, and in Docker in the memory of the one program.
+
+**The player's address** is the header `X-Forwarded-For`. Vercel overwrites what a stranger wrote there, as Caddy does. One function reads it, and our tables hold only a checksum of it, for a day at most.
+
+**The database**
+
+- **Requests** go through [Supabase's pooler in transaction mode](https://supabase.com/docs/guides/database/connecting-to-postgres), which lends a connection for one transaction. So no lock, setting or named statement may outlast one. Each process keeps few connections, the time limits belong to the database's role, and the certificate is checked.
+- **Migrations and backups** use the pooler's session mode, since `migrate.ts` holds a lock for its whole session. A direct connection needs IPv6 on the free plan.
+- **Supabase has Postgres 17** and `compose.app.yaml` 18.7, so the tests run on both.
+
+**A new version comes by one command of the operator:** build; put it up [without the domain](https://vercel.com/docs/cli/deploy); migrate; ask its health and the check below; switch the domain to it.
+
+- **The old version answers until the switch,** already on the new database. So a migration leaves the version before it working, and says which is the oldest that still can. A program starts when the database is at its number, or ahead and says so; today it refuses (`checkNumber`). A step back works the same way.
+- **An old page** asks the new version, which takes the formats of the version before (section 11).
+- **Only the domain is open.** Vercel's protection closes every other address of a deployment, and trial deployments get no address of the database.
+
+**The reader's files** are plain files of the deployment, so none of our code runs for them. Vercel's own protection for old pages is not in the free plan. So each build holds two versions: its own, and that of the live site, fetched from there and compared by checksum. If it cannot get that one, it stops.
+
+- **Compression is open** (child 33, first step). Vercel's list of what it compresses does not name packages (`.whl`, `.zip`). If they go out as they are, a first visit is about 47 MB, not 15.1. Then child 3's other way is taken, about 18 MB on any host.
+
+**Supabase's own doors.** By default anybody can reach the tables in `public` with a key that is no secret.
+
+- **Closed twice:** the Data API is switched off. Besides, each table of ours has row level security without a rule, and no grant for Supabase's roles `anon`, `authenticated` and `service_role`. The app has a role of its own, which owns the tables.
+- **Proved twice:** a test looks at every table after all migrations, and the operator's command asks both addresses (REST and GraphQL) from outside with the public key, and stops if one gives a table.
+- **Of the rest only the sign-in is on,** with Discord alone: no e-mail, password or guest.
+
+**The sign-in by Supabase.** The browser gives nothing but the sign-in itself to Supabase; all else goes through our server. Child 34's own spec settles:
+
+- **An ended sign-in ends at once.** Supabase's pass counts until it runs out. So the server looks up the session's row (`auth.sessions`) with each request, as today with ours. Assumption, tried first: the app's role can be given the right to read it.
+- **7 and 90 days.** Supabase ends sessions by time only on paid plans, so the server judges by the row.
+- **The player's address goes along** (`Sb-Forwarded-For`), or all players would share Vercel's in Supabase's limits.
+- **What Supabase keeps besides:** the address and browser of each session, and the e-mail address if Discord is asked for it. What cannot be switched off or emptied stands in the notice.
+- **At home** Supabase's sign-in program runs in Docker, with a name alone and no account anywhere.
+
+**What the free plans carry in a month** (a player's numbers are estimates: 33 hours of reading, about 1,000 requests)
+
+| Limit | A player | Enough for |
+|---|---|---|
+| **500 MB of data,** about 50 of them Supabase's own | 5 MB after 90 days | **about 80 ordinary players:** reached first |
+| 5 GB out of the database | 2 MB, and 5 MB for a browser that starts empty | about 700, without backups |
+| 1 million requests | 1,000 | 1,000 |
+| 4 hours of computing | 1,000 requests | 1,000, if one takes 14 ms |
+| 100 GB of traffic | 15.1 MB for each version of the reader | 6,600 downloads; 2,100 at 47 MB |
+
+- **The limit for the whole database** is 400 MB there. Above 500 MB, as a month's average, Supabase can shut the project off.
+- **The first to upgrade is Supabase:** $25 a month for 8 GB, about 1,500 players. With Vercel at $20 it is $45. Over a limit Vercel can switch the site off for 30 days; reading goes on in pages that are open.
+- **After a week with little use Supabase pauses a free project,** until the owner starts it by hand. Assumption: the daily clean-up is use enough.
+- **Speed is measured in Docker,** since Vercel's rules forbid load tests.
+
+**Backups** are ours to make on the free plan. A command writes all tables, the sign-in's too, encrypted into a folder on the operator's computer, and removes those older than 30 days. Once a week, since each takes its whole size out of the 5 GB. What is lost after the last one, browsers send again (section 11).
+
 ## Acceptance criteria
 
 Pictures come from files or a canvas and names are made up, unless a line names the owner's PC.
@@ -449,7 +515,7 @@ Pictures come from files or a canvas and names are made up, unless a line names 
 | 16 | 11 | Two browsers, the second without a connection: X is changed in the second, then Y in the first. Once both have connected, both have both changes. If both changed X, the later change stands, whichever arrives first, also when the second browser's clock is 3 days wrong and its change waited for 3 months. When both hold a value from before and the account none, that of the first to connect stands. |
 | 19 | 29 | Two computers of one account read at the same time for 10 minutes. Neither stops the other, and both hold both histories afterwards. |
 | 22 | 15 | Deleting an account leaves no row that names it, also after a crash in the middle, and its open pages leave as criterion 46 says. "Remove my data from this browser" leaves nothing there, also while another tab reads. A new account is sent nothing old before the player says so. |
-| 23 | 12, 29 | **Limits,** all settings: from one internet address 10 sign-ins begun in 10 minutes and 20 new accounts a day; for an account 60 requests a minute, 64 KB a record and 30 MB in all; for the database 40 GB. Discord is asked at most 10 times a second. What is over a limit is refused with a sentence, loses nothing in the browser, and holds up nobody else. |
+| 23 | 12, 29 | **Limits,** all settings: from one internet address 10 sign-ins begun in 10 minutes and 20 new accounts a day; for an account 60 requests a minute, 64 KB a record and 30 MB in all; for the database what its plan carries. At most 10 sign-ins a second begin. The limits hold over several processes, and a made-up `X-Forwarded-For` changes nothing. What is over a limit is refused with a sentence, loses nothing in the browser, and holds up nobody else. |
 | 24 | 5, 7, 9 | When a new version is out, an open page says so and reads on. While server and database are stopped, reading goes on for 5 minutes, every page opens, and the page connects again by itself. A new version opens the old data. |
 | 25 | 16 | `/licences` names every file given out; a test fails when a package is not named, or `meowdb.json` is there. |
 | 26 | 4, 19 | In the reader's worker, requests to `/`, the data's address, the overlay and another site fail. In the closed frame, from a plugin's worker and one that it starts, `fetch`, scripts, WebSockets, IndexedDB and cookies fail. |
@@ -473,18 +539,25 @@ Pictures come from files or a canvas and names are made up, unless a line names 
 | 44 | 25 | With `LEAFPEEK_DISK` set, the built app and Compose refuse to start, and so does the command when the database is not on `localhost`. The built app answers 404 at the disk's addresses. A page cannot choose a name or a path. |
 | 45 | 25 | One kept picture gives the same report by `leafpeek run`, the local server and a download, but for its time and `pictures`. A task for exact pictures is not offered in a browser. |
 | 46 | 30, 11 | A sign-out elsewhere, a deleted account, another account in the same browser and a new version each reach an open page when the player comes back to it, with its next answer, and otherwise within 6 minutes, also when hidden. A sign-out reaches the browser's other tabs within a second. A page left alone asks at most 12 times an hour, and one that gets other answers in time not at all. 10,000 answers to "news" set no cookie and change no row. |
-| 47 | 30 | The container runs one program of ours. On the size of server that the site will have, 50 "news" a second are answered within 100 ms each at the median. |
+| 47 | 30 | The container runs one program of ours. In Docker on one core, 50 "news" a second are answered within 100 ms each at the median. |
 | 48 | 28 | Privacy Mode and isolation are the same after a reload and a restart of the browser. With the choice deleted or damaged, the page asks before sharing, and nothing is sent before. A new browser starts in Normal, and so does a second account in a browser whose first is in Privacy Mode. |
 | 49 | 32 | After an older backup is put back, browsers and account hold the same again and no record is lost: with the guide's command, and without it when one of two browsers is ahead of the server. |
 | 50 | 11, 29 | While A's page reads, B signs in in another tab of the browser. Neither account ever gets anything of the other. A's page leaves, and what it had not sent goes once A signs in there again. |
 | 51 | 27, 29 | A shop looked at again after 50 seconds is one visit, sent once, when it can no longer go on. After a killed browser an open visit is a finished one, private if it was. Private visits in between change nothing in the sent records but random ids and times. |
+| 52 | 33 | With a fresh process for each request, and a pooler that changes the connection after each transaction, signing in, "news", settings and history work as in Docker, on Postgres 17 and 18. |
+| 53 | 33 | The operator's command over a version with a migration: the version before works until the switch, also in a process that starts after the migration, and again after a step back. A failed step leaves the site as it was. An open page then still gets each file of its reader. |
+| 54 | 33, 34 | Every table of ours has row level security and no grant for `anon`, `authenticated` and `service_role`; a new one without them fails the test. From outside, with the public key, REST and GraphQL give no table, and nobody can sign up by e-mail, password or as a guest. |
+| 55 | 33 | A backup made by the command and put back into an empty database gives the same accounts, settings and history, and players can sign in. With the database at its limit, records are refused, and settings and deletions go through. The overview shows size, limits reached and the last backup's age. |
+| 56 | 33 | On the site as deployed, a first visit loads at most 20 MB, and no request for a reader's file runs our code. In Docker, a "news" and a sent record take at most 14 ms of computing each at the median. |
+| 57 | 34 | The criteria of its own spec. After "Sign out everywhere" the server refuses the next request, though the pass has not run out. A sign-in ends after 7 days without a visit and after 90 in all. At home a name is enough, without an account anywhere. |
 
 ## Risks
 
 | Risk | What is done |
 |---|---|
 | **Child 27 changes how the Market Analyzer works out sales,** on the desktop too | Its answers are compared before and after, over the owner's own records |
-| **More players than the disk or the traffic holds,** since nothing limits them | The limit for the database; a larger server, or fewer days kept |
+| **More players than the database or the traffic holds,** since nothing limits them. The free plans keep the history of about 80 | The limit for the database; a paid plan, or fewer days kept |
+| **Vercel's free plan is for personal, non-commercial use** | To be checked before the opening, also for donations (the public server item) |
 | **Privacy rests on every way out being known** | Criteria 5, 32 and 34 record everything. One review of child 28 looks for ways out alone |
 | **Other players' names on a server** may bring legal duties | Somebody who knows looks at the notice before the opening |
 | **Slow computers, and 1080p screens,** where the interface has normal size and only the status bar is read | An ordinary laptop is tried at stop 1. Reading normal size is an item of its own, to be looked at before the opening |
@@ -498,6 +571,7 @@ Pictures come from files or a canvas and names are made up, unless a line names 
 | | **First: the owner plays with the full system at home** | | |
 | 1, 2, 5 | Finder repair; host without threads; giving out the reader | 1 is in main (`ecf590b7`); 2 and 5 are at qa | none |
 | 30 | Plain requests in place of the WebSocket | *Operator:* one program less to run | none |
+| 34 | Supabase signs players in | *Operator:* less to look after. *Player:* signs in as before | 30 |
 | 3 | The reader's files | *Developer:* LeafPeek's reader as files for any page | none |
 | 4 | The reader's worker, and a small page | *Developer:* a page that reads the game | 2, 3 |
 | 6 | The share kit | *Developer:* choosing the game's window | none |
@@ -514,14 +588,15 @@ Pictures come from files or a canvas and names are made up, unless a line names 
 | 18 | Values and records, in all places | *Developer:* plugin data in any place | 8, 9 |
 | 27 | **new:** the shipped plugins keep records | *Player:* a list of earlier sessions | 18 |
 | 28 | **new:** Privacy Mode and Isolation | *Player:* decides what stays on this computer | 27 |
-| 11 | Settings with the account | *Player:* the same settings everywhere | 18, 24, 30 |
-| 12 | Limits on requests | *Operator:* a stranger cannot fill the server | 30 |
+| 11 | Settings with the account | *Player:* the same settings everywhere | 18, 24, 34 |
+| 12 | Limits on requests | *Operator:* a stranger cannot fill the server | 34 |
+| 33 | **new:** the official site on Vercel and Supabase | *Player:* finds the site at its address. *Operator:* brings a new version with one command | 7, 12 |
 | 29 | **new:** history with the account, kept in step | *Player:* the same prices and sessions everywhere | 11, 12, 28 |
 | 32 | **new:** the first upload, and restored databases | *Player:* earlier history comes along. *Operator:* can put a backup back | 29 |
 | 10 | Data to a file and back | *Player:* a copy of their own | 29 |
 | | **Stop 2: the owner tries two browser profiles and Privacy Mode** | | |
 | 15 | Deleting the account and data | *Player:* can leave, and nothing stays | 10, 32 |
-| 16 | Notice, licences, guide | *Operator:* can host it | 15 |
+| 16 | Notice, licences, guide | *Operator:* can host it | 15, 33 |
 | | **The site can open here** | | |
 | 17, 21 | Our own OpenCV; the service worker | *Player:* a faster start and reading (assumption) | 3; 3, 5 |
 | 19 | A player's own plugins | *Player:* tries a plugin without installing | 5, 18, 28 |

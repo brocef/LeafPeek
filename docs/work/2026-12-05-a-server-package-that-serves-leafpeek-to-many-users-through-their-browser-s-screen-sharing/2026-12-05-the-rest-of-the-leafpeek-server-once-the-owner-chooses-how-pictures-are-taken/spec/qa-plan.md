@@ -19,10 +19,11 @@ For the project owner: the Windows PC with the game, an ordinary laptop, a Disco
 
 7. **Your data.** Save them to a file, delete a session, and bring them back: the page asks before it sends, and the session is there again. Delete them in this browser, then delete the account: signing in makes an empty one.
 8. **The notice.** Read it as a player would.
-9. **Host it yourself.** Follow the README on a server, take a new version, and go back. Then do step 6 with two real computers, also both at the same time.
+9. **The official site.** Bring it up with the command, take a new version while a page is open, and go back. Look at the overview and make a backup. Then do step 6 with two real computers, also both at the same time.
+10. **Host it yourself.** Follow the README with Docker on another computer.
 
 **After the opening**
 
-10. **Your own plugin.** Load the example's folder, change a text, see the change.
+11. **Your own plugin.** Load the example's folder, change a text, see the change.
 
 Not tested by hand: attacks, crashes, two hours of reading.
