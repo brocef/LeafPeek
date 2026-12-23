@@ -1,0 +1,171 @@
+"""LeafPeek's reader reads the same in a browser as on the desktop, with the files that a web page gets (tools/build_reader.py).
+
+This needs the build step's downloads and a Chromium on this computer, and fetches neither: where one is missing the comparison is skipped, and
+the reason says what to do."""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+import cv2
+import pytest
+from chrome_like import SENDERS, moved
+from parts_pictures import PANELS, WITH_A_DESCRIPTION, WITH_A_PLAYER_SHOP, WITH_AN_NPC_SHOP, scene
+
+TREE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TREE / "tools"))
+
+import build_reader  # noqa: E402
+from browser_reading import chromium, reading  # noqa: E402
+
+SCENES = {
+    "a player shop": scene(WITH_A_PLAYER_SHOP, exp="244,913[75.53%]"),
+    "an NPC shop": scene(WITH_AN_NPC_SHOP, exp="244,913[75.53%]"),
+    "a description": scene(WITH_A_DESCRIPTION, exp="245,013[75.56%]"),
+    "a player shop again": scene(WITH_A_PLAYER_SHOP, exp="245,013[75.56%]", messages=("You received EXP (+100)",)),
+}
+# How the pictures are sent, by what the engine is told of them: whether a browser shares them, and whose letters they show.
+WAYS = {
+    "as they are": (False, "mac", lambda pixels: pixels),
+    "doubled": (False, "mac", lambda pixels: pixels.repeat(2, 0).repeat(2, 1)),
+    "from Chrome on a Mac, a row off": (True, "mac", lambda pixels: SENDERS["mac"](moved(pixels.repeat(2, 0).repeat(2, 1), 1, 0))),
+    "from Chrome on Windows": (True, "windows", lambda pixels: SENDERS["windows"](pixels.repeat(2, 0).repeat(2, 1))),
+}
+
+
+def png(pixels):
+    well, data = cv2.imencode(".png", pixels, [cv2.IMWRITE_PNG_COMPRESSION, 1])
+    assert well
+    return data.tobytes()
+
+
+def files_or_skip():
+    listed, folder = build_reader.the_list(), build_reader.downloads_folder()
+    if build_reader.missing(listed["downloads"], folder):
+        pytest.skip(f"the reader's downloads are not in {folder}. To fetch them once (20 MB): python tools/build_reader.py --download-only")
+    return build_reader.make(TREE, listed, folder)
+
+
+def chromium_or_skip():
+    if (found := chromium.program()) is None:
+        pytest.skip("there is no Chromium, Chrome or Edge on this computer. LEAFPEEK_CHROMIUM can name one.")
+    return found
+
+
+def test_the_browser_reads_what_the_desktop_reads(tmp_path):
+    """Every kind of panel, sent in four ways, to one browser: starting it takes the longest. Values, reasons, areas, accepted values and events."""
+    (version, files), program = files_or_skip(), chromium_or_skip()
+    listed = {package["name"]: package["version"] for package in build_reader.the_list()["packages"]}
+    wrong = []
+    with chromium.Browser(program, version, files, tmp_path / "profile") as browser:
+        assert browser.versions == {"Python": listed["Python"], "NumPy": listed["numpy"], "OpenCV": listed["opencv-python"].rsplit(".", 1)[0], "PyYAML": listed["pyyaml"]}
+        assert browser.plugins == {"debugger": "", "market_analyzer": "", "progression_tracker": ""}, "leafpeek.zip lacks something that the host or a plugin needs"
+        for way, (shared, computer, sent) in WAYS.items():
+            desktop, seen, events = reading.Reader(shared, computer), set(), ""
+            for n, (name, pixels) in enumerate(SCENES.items()):
+                picture = png(sent(pixels))
+                ours, theirs = desktop.read(picture), browser.read(picture, shared, computer, new=n == 0)
+                wrong += [f"{name}, {way}: {what} is {ours.get(what)} on the desktop and {theirs.get(what)} in the browser" for what in reading.differences(ours, theirs)]
+                seen |= {what.removeprefix("value ") for what, text in ours.items() if what.startswith("value ") and text != "None"}
+                events += ours["events"]
+            if computer == "mac":  # whose letters the made pictures hold
+                assert set(PANELS.values()) <= seen and "exp_progress" in events, f"{way}: something was not read at all, so nothing was compared of it"
+    assert not wrong, "\n".join(wrong)
+
+
+def test_one_other_value_is_found_and_named():
+    ours = reading.Reader(False, "mac").read(png(SCENES["a player shop"]))
+    theirs = dict(ours)
+    assert reading.differences(ours, theirs) == []
+    theirs["value exp"] = theirs["value exp"].replace("244913", "244918")
+    del theirs["area exp_text"]
+    assert reading.differences(ours, theirs) == ["area exp_text", "value exp"]
+
+
+def test_without_the_downloads_the_reason_names_the_command(monkeypatch, tmp_path):
+    monkeypatch.setenv("LEAFPEEK_READER_DOWNLOADS", str(tmp_path))
+    with pytest.raises(pytest.skip.Exception, match="python tools/build_reader.py --download-only"):
+        files_or_skip()
+
+
+def test_without_a_chromium_the_reason_names_the_variable(monkeypatch):
+    monkeypatch.delenv("LEAFPEEK_CHROMIUM", raising=False)
+    monkeypatch.setattr(chromium, "_playwright_s", list)
+    monkeypatch.setattr(chromium, "_installed", lambda: [Path("/not/there")])
+    with pytest.raises(pytest.skip.Exception, match="LEAFPEEK_CHROMIUM can name one"):
+        chromium_or_skip()
+
+
+def test_a_named_chromium_that_is_not_there_is_an_error(monkeypatch, tmp_path):
+    monkeypatch.setenv("LEAFPEEK_CHROMIUM", str(tmp_path / "chrome"))
+    with pytest.raises(chromium.Failed, match="which does not exist"):
+        chromium.program()
+
+
+def test_playwright_s_newest_browser_without_a_window_comes_first(monkeypatch, tmp_path):
+    monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", str(tmp_path))
+    monkeypatch.delenv("LEAFPEEK_CHROMIUM", raising=False)
+    wanted = ["chromium_headless_shell-1255/chrome-headless-shell-mac-arm64/chrome-headless-shell", "chromium_headless_shell-987/chrome-headless-shell-win64/chrome-headless-shell.exe",
+              "chromium-1300/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing", "chromium-1255/chrome-linux/chrome"]
+    for name in (*wanted, "firefox-1572/firefox/firefox", "chromium-1255/chrome-linux/chrome_crashpad_handler"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).touch()
+    assert [path.relative_to(tmp_path).as_posix() for path in chromium._playwright_s()] == wanted
+    assert chromium.program() == tmp_path / wanted[0]
+
+
+def test_a_browser_that_ends_is_told_at_once(tmp_path):
+    """Python stands in for a browser: it does not know the first option, and ends."""
+    with pytest.raises(chromium.Failed, match="the browser ended with exit code"):
+        chromium.Browser(Path(sys.executable), "1-0", {}, tmp_path)
+
+
+def test_a_browser_that_says_nothing_fails_after_the_limit(tmp_path):
+    """A program that waits for ever stands in for a browser."""
+    silent = tmp_path / ("silent.cmd" if os.name == "nt" else "silent")
+    silent.write_text(f'@"{sys.executable}" -c "import threading; threading.Event().wait()"\n' if os.name == "nt" else
+                      f'#!/bin/sh\nexec "{sys.executable}" -c "import threading; threading.Event().wait()"\n', encoding="utf-8")
+    silent.chmod(0o755)
+    with pytest.raises(chromium.Failed, match="did not answer within 0.2 seconds"):
+        chromium.Browser(silent, "1-0", {}, tmp_path / "profile", limit=0.2)
+
+
+def test_the_kept_pictures_are_compared_and_only_counts_are_told(tmp_path, monkeypatch):
+    """A made-up data folder: a share from a Mac, one from Windows, a folder that no browser made, and two recordings. One value, one area and the events
+    are changed on the browser's side."""
+    monkeypatch.syspath_prepend(str(TREE / "tools"))
+    import compare_reader as tool
+
+    picture = png(SCENES["a player shop"])
+    for folder, says in (("browser-check/one", {"about.json": '{"browser": "Google Chrome 158 on MacIntel"}'}), ("browser-check/two", {"pictures.jsonl": '{"about": {"browser": "Edge 159 on Win32"}}\n{}\n'}),
+                         ("browser-check/own", {}), ("recordings/Secretname", {"recording.jsonl": '{"type": "header", "platform": "windows"}\n'}), ("recordings/other", {"recording.jsonl": "{}"})):
+        pictures = tmp_path / folder / ("frames" if "recordings" in folder else "")
+        pictures.mkdir(parents=True)
+        for name in ("Secretname-1.png", "Secretname-2.png"):
+            (pictures / name).write_bytes(picture)
+        for name, text in says.items():
+            (tmp_path / folder / name).write_text(text, encoding="utf-8")
+    shared, recorded, again = tool.kept_pictures(tmp_path)
+    assert [(path.parent.name, computer) for path, computer in shared.pictures] == [("one", "mac")] * 2 + [("two", "windows")] * 2
+    assert sorted(computer for _, computer in recorded.pictures) == ["mac", "mac", "windows", "windows"] and again.pictures == recorded.pictures
+    assert (shared.browser, recorded.browser, again.browser) == (True, False, True)
+    assert [path.name for path, _ in tool.kept_pictures(tmp_path, most=2)[1].pictures] == ["Secretname-1.png", "Secretname-1.png"], "spread over all"
+
+    engines, given = [], []
+
+    def in_browser(data, browser, computer, new):
+        given.append((browser, computer, new))
+        if new:
+            engines.append(reading.Reader(browser, computer))
+        found = engines[-1].read(data)
+        return found | {"value exp": "Secretname", "events": "Secretname"} | ({"area exp_text": "Secretname"} if len(given) == 1 else {})
+
+    counts = tool.compare(recorded, in_browser)
+    assert given == [(False, computer, new) for _, computer in recorded.pictures[::2] for new in (True, False)]
+    told = list(tool.lines(recorded.name, counts))
+    values = [text for computer in ("mac", "windows") for name, text in reading.Reader(False, computer).read(picture).items() if name.startswith("value ") and text != "None"]
+    assert told[0] == f"recorded: 4 pictures, {2 * len(values)} values read" and len(values) > 10
+    assert told[1:] == ["  different, value: 4 (exp 4)", "  different, reason: 0", "  different, area: 1 (exp_text 1)", "  different, accepted: 0", "  different, events: 4"]
+    assert "Secretname" not in "\n".join(told)
