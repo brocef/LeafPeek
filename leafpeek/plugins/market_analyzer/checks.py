@@ -3,11 +3,13 @@ one and how long one holds; `hovers` says which row a hover belongs to. Work ite
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass, replace
+from itertools import combinations
 from typing import TYPE_CHECKING
 
-from leafpeek.helpers.shop_slots import Spot, slot_of
+from leafpeek.helpers.shop_slots import BOTTOM, TOP, Spot, slot_of
 from leafpeek.tables import equipment
 
 if TYPE_CHECKING:
@@ -29,31 +31,32 @@ def _order(page: str) -> float:
     return {"top": -1.0, "bottom": float("inf")}.get(page) or float(page)
 
 
-def moves(before: Mapping[int, tuple[Kind, bool]], length: int, rows: Sequence[Row | None], maybe: Set[int] = frozenset()) -> list[tuple[int, dict[int, int]]]:
-    """Every way a page of `length` rows can have come from what it showed before (`before`): how many rows were taken out, and where each of the
-    others stands now, below 0 on the page before. No way when none fits. `maybe`: how many rows may have been taken out on an earlier page."""
+def moves(before: Mapping[int, tuple[Kind, bool]], length: int, rows: Sequence[Row | None], maybe: Set[int] = frozenset()) -> list[dict[int, int]]:
+    """Every way a page of `length` rows can have come from what it showed before (`before`): where each row that is still there stands now, below 0 on
+    the page before. No way when none fits: the page is another one. `maybe`: how many rows may have been taken out on an earlier page."""
 
     def fits(old: int, new: int) -> bool:
         was, row = before.get(old), rows[new] if 0 <= new < len(rows) else None
         return was is None or row is None or (was[0] == kind(row) and not (was[1] and not row.sold))
 
-    def without(first: int, gone: int) -> dict[int, int]:
-        return {k: k if k < first else k - gone for k in range(length) if not first <= k < first + gone}
+    def without(gone: Sequence[int]) -> dict[int, int]:
+        left = [k for k in range(length) if k not in gone]
+        places = {k: now for now, k in enumerate(left)}
+        return {k: k - len(gone) for k in range(length)} if list(gone) == list(range(len(gone))) else places
 
     others = [k for k in before if k >= len(rows) or not fits(k, k)]
     ways = []
     if len(rows) >= length and len(others) < 2:  # nothing moved; one row can be another piece, or have a new price
-        ways.append((0, {k: k for k in range(length) if k not in others}))
+        ways.append({k: k for k in range(length) if k not in others})
     if ways and not others:
-        taken = [(0, gone) for gone in maybe if gone < length]
+        taken: list[Sequence[int]] = [range(gone) for gone in maybe if gone < length]
     else:  # after a full page more rows can follow, and move up into it
-        taken = [(first, gone) for gone in range(1, length + 1) for first in range(length - gone + 1)
-                 if len(rows) == length - gone or (length == PAGE and len(rows) > length - gone > 0)]
-    for first, gone in taken:
-        places = without(first, gone)
-        seen = any(k in before and 0 <= now < len(rows) and rows[now] is not None for k, now in places.items())  # else nothing speaks for it
-        if seen and all(fits(k, now) for k, now in places.items()):
-            ways.append((gone, {k: k - gone for k in range(length)} | places if first == 0 else places))
+        taken = [gone for many in range(1, length + 1) for gone in combinations(range(length), many)
+                 if len(rows) == length - many or (length == PAGE and len(rows) > length - many > 0)]
+    for gone in taken:
+        places = without(gone)
+        if all(fits(k, now) for k, now in places.items()):
+            ways.append(places)
     return ways
 
 
@@ -90,7 +93,7 @@ class Checks:
     """The checks of one visit, each for the slot of the shop it was hovered in. Two rows alike in item and price are two pieces, since they are
     in different slots (the owner, 2026-12-22). A player's shop turns whole pages, so a slot stays where it is. A check holds while its slot
     shows the same item, price and bundle, and goes with the piece when that sells. One whose page was not known when it was read is *loose*: it
-    counts for a slot only where that is the one slot seen with such a row.
+    counts for a slot only once every page was seen and that is the one slot with such a row.
 
     A description can hide the scroll bar, and the page is then taken to be the one before. When the bar next shows another page, what was taken in
     since the bar was last read is undone, and the checks made since are kept as loose ones: their page is not certain."""
@@ -104,6 +107,8 @@ class Checks:
         self._lengths: dict[str, int] = {}  # how many rows each page had
         self._maybe: dict[str, set[int]] = {}  # how many rows may have been taken out before a page that was not seen since
         self.pages: int | None = None  # how many the shop has, when known
+        self._count: int | None = None  # and when that was last known
+        self._number: int | None = None  # `ShopSlots.number`
         self._bar = False  # whether it was read in the last picture
         self._sure = self._now()
 
@@ -125,19 +130,28 @@ class Checks:
         return [held for held in self._held if held.ended is None and held not in self._gone]
 
     def _only(self, key: tuple[Kind, bool]) -> bool:
-        """Whether no two slots are known with such a row."""
-        return sum(shown == key for shown in self._seen.values()) < 2
+        """Whether every slot of the shop was seen, and just one has such a row."""
+        lengths = self._lengths
+        return self.pages == len(lengths) and len(self._seen) == sum(lengths.values()) and sum(shown == key for shown in self._seen.values()) == 1
 
     def see(self, rows: Sequence[Row | None], whole: bool, spots: Sequence[Spot | None], now: float, page: str | None = None,
-            pages: int | None = None) -> None:
+            pages: int | None = None, number: int | None = None) -> None:
         """The rows of a new picture, with each one's slot. `whole`: the list is in sight whole. `page`: the page, when the bar was read.
-        `pages`: how many the shop has, when known."""
-        self.pages = pages or self.pages
+        `pages`: how many the shop has, when known. `number`: another one says that the list may be another (`ShopSlots.number`)."""
         if page is not None and self._page not in (None, page):
             before = {held.read for held in self._sure[0]}
             since = [replace(held, spot=None) for held in self._held if held.read not in before]
             self._held, self._tried, self._seen, self._gone = self._sure
             self._held = self._held + since
+        self.pages = pages if number != self._number else pages or self.pages
+        self._number = number
+        if pages is not None:
+            if self._count not in (None, pages):  # past the first page, a place of the bar is another page now
+                for other in {at for at in self._lengths if at not in (TOP, page)}:
+                    self._loosen(other)
+                if page != TOP:
+                    self._loosen(page)
+            self._count = pages
         if page is not None:
             self._move(page, rows, now)
         for row, spot in zip(rows, spots):
@@ -166,24 +180,50 @@ class Checks:
         nobody can say where that is."""
         before = {k: key for (at, k), key in self._seen.items() if at == page}
         length, self._lengths[page] = self._lengths.get(page, len(rows)), len(rows)
-        ways = moves(before, length, rows, self._maybe.pop(page, set()))
-        if all(gone == 0 for gone, _ in ways):  # nothing moved, or the page is another altogether: `see` compares row by row
+        maybe = self._maybe.pop(page, set())
+        ways = moves(before, length, rows, maybe)
+        if before and (not ways or (page == BOTTOM and len(rows) > length)):  # another page; the last one grows also by a list that became shorter
+            # On the first page it is no other page, but pieces that went and came: `see` ends those whose slot shows another
+            changed = {k for k, key in before.items() if k >= len(rows) or (rows[k] is not None and (kind(rows[k]), rows[k].sold) != key)}
+            self._loosen(page, changed if page == TOP else frozenset())
+            self._lengths[page] = len(rows)
             return
+        if all(k == at for way in ways for k, at in way.items()) and len(rows) >= length:  # nothing moved
+            return
+        gone = maybe | {length - len(rows)} if length > len(rows) else maybe | set(range(1, length))
         for other in {at for at, _ in self._seen if _order(at) > _order(page)}:
-            self._maybe.setdefault(other, set()).update(gone for gone, _ in ways if gone)
+            self._maybe.setdefault(other, set()).update(gone - {0})
         self.pages = None  # it can have one page fewer now
-        to = {k: found.pop() if len(found := {places.get(k) for _, places in ways}) == 1 else None for k in range(length)}
+        kinds = Counter(key for key, _ in before.values())
+        to = {}
+        for k in range(length):
+            found = {way.get(k) for way in ways}
+            if k in before and kinds[before[k][0]] == 1 and len(found) > 1:  # the only one of its kind is itself, where it still can be there
+                found.discard(None)
+            to[k] = found.pop() if len(found) == 1 else None
         for held in self._live():
             if held.spot is not None and held.spot[0] == page:
                 place = to.get(held.spot[1])
-                if place is not None:
+                if place is not None and (place >= 0 or page != TOP):
                     self._change(held, spot=(page, place) if place >= 0 else None)  # on the page before: which row, nobody saw
                 elif held.sold:
                     self._gone.add(held)
                 else:
                     self._change(held, ended=now)
+        self._forget(page)
+
+    def _forget(self, page: str) -> None:
         self._seen = {spot: key for spot, key in self._seen.items() if spot[0] != page}
         self._tried = {(spot, key) for spot, key in self._tried if spot is None or spot[0] != page}
+
+    def _loosen(self, page: str, but: Set[int] = frozenset()) -> None:
+        """The place of the bar shows other slots now: its checks are kept, without a slot, `but` for these rows."""
+        for held in self._live():
+            if held.spot is not None and held.spot[0] == page and held.spot[1] not in but:
+                self._change(held, spot=None)
+        self._forget(page)
+        self._lengths.pop(page, None)
+        self._maybe.pop(page, None)
 
     def _keep(self) -> None:
         """While the bar is read, what is known is certain."""
@@ -208,7 +248,7 @@ class Checks:
         if any(held.spot == spot or spot is None for held in same):
             return
         loose = next((held for held in same if held.spot is None), None)
-        for held in self._at(spot, key) + (self._at(None, key) if self._only(key) and loose is None else []):
+        for held in [] if spot is None else self._at(spot, key) + (self._at(None, key) if self._only(key) and loose is None else []):
             self._change(held, ended=check.read)
         if loose is not None:
             self._change(loose, spot=spot)
@@ -237,7 +277,7 @@ class Checks:
         new = Checks()
         new._held = [held for held in self._held if held.ended is None]
         new._tried, new._seen, new._gone = set(self._tried), dict(self._seen), set(self._gone)
-        new._page, new.pages = self._page, self.pages
+        new._page, new.pages, new._count, new._number = self._page, self.pages, self._count, self._number
         new._lengths, new._maybe = dict(self._lengths), {page: set(gone) for page, gone in self._maybe.items()}
         new._sure = [held for held in self._sure[0] if held.ended is None], *self._sure[1:]
         return new

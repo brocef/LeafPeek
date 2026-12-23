@@ -1702,6 +1702,8 @@ on the second page. The Debugger shows these numbers and the Market Analyzer kee
 
 - The thumb of page k (from 0) of P pages stands at 186 x k / (P - 1). In 2,434 pictures kept on the owner's Windows PC it stood at 0, 62, 93, 124 and 186
   only: 93 between the ends says three pages, 62 and 124 four (one shop). The last page is not filled up with rows of the page before. No limit of pages is built in.
+- The list can change its length while it is open. All is forgotten when the bar stands where no page of the known number stands, or when a page not seen before has mostly the
+  rows of another: then the bar moved, and not the page.
 - 186 is the last page of any list, so until a place between was seen the number is a likely one, `7?`, as for two pages. Where the page is not known at all, the
   rows are `?+1` to `?+6`.
 - A description hides the bar. The page is then the one before, while every row read is one that page had. **Known limit:** a page turned meanwhile to one that looks
@@ -2300,11 +2302,13 @@ is kept with the shop's visit. No price or market value uses it yet.
   rows alike in all three are two pieces and each needs its own hover (the owner, 2026-12-22).
   - **Pages** come from `ShopSlots` (8, "The true place of a row in a player's shop"), which the Debugger numbers the rows by.
   - **A page turned while the bar is hidden** cannot be seen where two pages look alike. When the bar next shows another page, what was taken in since it was last read
-    is undone, and the checks made since are kept without a slot. Such a check counts for a row only where no other slot is known with one like it.
-  - **A piece taken out** moves the rows below it up, on later pages too. Each check goes along with its piece where one way of moving explains the rows, and ends where
-    several do. A later page says it with its own rows when it is seen again.
-  - **Known limits:** a piece taken out among alike ones, with an alike one moving up from a page not in sight, changes nothing that can be seen; the check then stays
-    with the slot. Two rows taken out at two places between two pictures are not followed: the slots that show something else lose their check.
+    is undone, and the checks made since are kept without a slot.
+  - **A piece taken out** moves the rows below it up, on later pages too. A check goes along with its piece where every way of taking pieces out that explains the rows
+    agrees, and ends where they do not; the only piece of its kind is taken for itself. A later page says it with its own rows when it is seen again.
+  - **A page that is another one now**, since the list has another number of pages or its last page grew or shows other rows: its checks are kept without a slot. A check without
+    a slot counts for a row only once every slot of the shop was read and just that one has such a row.
+  - **Known limit:** a piece taken out among alike ones, with an alike one moving up from a page not in sight, changes nothing that can be seen; the check then stays
+    with the slot.
 - **Kept** in the table `checks` of the plugin's database, written with the visit, those that ended too, with its slot's number in
   the shop (`slot`, from 1), empty while that is not certain. An older database gets the column when it is opened. An older LeafPeek leaves the table alone.
 - **Colours:** `canopy` on the look's `unknown`, on its `warning` for `could not read`, and a sold row's own colours on a sold row. The mark is the first label

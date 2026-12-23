@@ -144,11 +144,15 @@ def _no_maker(one: Mapping[str, Any], area: Area, shop: Area, rows: Sequence[tup
 
     def under(point: tuple[float, float]) -> int | None:
         x, y = (area.x + point[0] * area.scale - shop.x) / shop.scale, (area.y + point[1] * area.scale - shop.y) / shop.scale
-        return next((i for i, (row, place) in enumerate(rows) if row is not None and place and place[0] <= x < place[0] + place[2] and place[1] <= y < place[1] + place[3]
-                     and (verdict.shows(row.name, numbers.name) if numbers.name else numbers.may_be(row))), None)
+        left, top, width, height = player_shop.ROW_PLACE
+        i = int((y - top) // player_shop.PITCH)
+        if not (0 <= i < len(rows) and left <= x < left + width and (y - top) % player_shop.PITCH < height):
+            return None
+        row = rows[i][0]  # one that is not read can be the item's
+        return i if row is None or (verdict.shows(row.name, numbers.name) if numbers.name else numbers.may_be(row)) else None
 
     without, with_line = (under(point) for point in hovered_points(_Placed(one["place"])))
-    return without is not None and with_line in (None, without)
+    return without is not None and rows[without][0] is not None and with_line in (None, without)
 
 
 def _boxes(state: State, shop: Area, rows: Sequence[tuple[ShopRow | None, Any]]) -> list[Edges]:
@@ -439,7 +443,8 @@ class Analyzer:
         ties = self._places.look(looked, rows, self._sight(state, area, len(rows), looked))
         now = self.clock()
         slots = self.slots
-        visit.checks.see(rows, slots.pages == 1, [slots.spot(i) for i in range(len(rows))], now, slots.page if slots.read else None, slots.pages)
+        visit.checks.see(rows, slots.pages == 1, [slots.spot(i) for i in range(len(rows))], now, slots.page if slots.read else None, slots.pages,
+                         slots.number)
         for tie in ties:
             row, numbers = tie.row, tie.numbers
             if tie.fits:

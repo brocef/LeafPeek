@@ -576,7 +576,8 @@ def test_alike_rows_with_the_same_numbers_are_pieces_of_their_own(second):
 
 
 def test_a_check_without_a_slot_counts_only_where_one_slot_has_such_a_row():
-    checks, one = seen([A])
+    checks, one = Checks(), blue()
+    checks.see([one], True, [A], 1.0, "top", 1)
     checks.add(check(one))
     assert checks.state(one, A) is True
     checks.see([one, one], False, [A, FAR], 2.0)
@@ -761,13 +762,6 @@ def test_a_slot_on_the_last_page_is_not_certain_after_a_removal():
     assert [checks.slot(c) for c in checks] == [None]
 
 
-def test_only_a_row_that_was_read_speaks_for_a_way_of_moving():
-    """Five rows gone at once would fit as well, with nothing read that says so."""
-    checks = looked(*map(blue, range(1, 6)), blue(), at=5)
-    checks.see([None, blue(3), blue(4), None, None, None], False, on("top", 6), 2.0, "top")
-    assert [(c.spot, c.ended) for c in checks] == [(("top", 4), None)]
-
-
 def test_a_shorter_page_says_that_a_row_went_also_when_that_row_was_never_read():
     checks = Checks()
     checks.see([blue(), blue(), None], True, on("top", 3), 1.0, "top")
@@ -813,6 +807,127 @@ def test_the_next_part_of_a_visit_knows_the_pages():
     later = checks.copy()
     later.see([blue()] * 6, False, on("bottom", 6), 4.0, "bottom")
     assert [c.ended for c in later] == [4.0]
+
+
+# The review of the slots (2026-12-23)
+
+def test_two_hovers_with_other_numbers_on_an_unknown_page_are_two_checks():
+    checks, one = seen([None, None])
+    checks.add(check(one))
+    checks.add(check(one, slots=4, read=2.0))
+    assert [(c.slots, c.spot, c.ended) for c in checks] == [(0, None, None), (4, None, None)]
+
+
+def test_the_last_page_that_became_another_gives_its_check_to_no_other_piece():
+    """13 rows with 7 and 13 alike, and 13 checked. One of 8 to 12 is taken out, and the last page shows 7 to 12."""
+    checks = looked(blue(), at=0, page="bottom")
+    checks.see([blue(), *map(blue, range(11, 16))], False, on("bottom", 6), 2.0, "bottom")
+    assert checks.state(blue(), ("bottom", 0)) is False and [(c.spot, c.ended) for c in checks] == [(None, None)]
+
+
+def test_a_last_page_with_all_other_rows_keeps_no_check():
+    checks = looked(blue(1), blue(2), blue(), blue(3), at=2, page="bottom")
+    checks.see([blue(7), blue(8), blue(), blue(9)], False, on("bottom", 4), 2.0, "bottom")
+    assert checks.state(blue(), ("bottom", 2)) is False
+
+
+def test_the_check_of_a_last_page_that_is_another_page_now_does_not_end():
+    checks = looked(blue(1), blue(2), blue(), blue(3), at=2, page="bottom")
+    checks.see([*map(blue, range(11, 17))], False, on("bottom", 6), 2.0, "bottom")
+    assert [(c.spot, c.ended) for c in checks] == [(None, None)]
+
+
+def test_the_last_page_of_a_list_that_became_longer_is_another_page():
+    checks = Checks()
+    checks.see([blue()], False, on("bottom", 1), 1.0, "bottom", 3)
+    checks.add(check(blue(), spot=("bottom", 0)))
+    checks.see([blue()], False, on("bottom", 1), 2.0, "bottom", 4)
+    assert [c.spot for c in checks] == [None]
+
+
+def test_a_piece_taken_out_of_the_first_page_ends_its_check():
+    checks = looked(*map(blue, range(1, 7)), at=0)
+    checks.see([*map(blue, range(2, 8))], False, on("top", 6), 2.0, "top")
+    assert [c.ended for c in checks] == [2.0]
+
+
+def test_another_number_of_pages_makes_the_checks_past_the_first_page_loose():
+    checks = Checks()
+    checks.see([blue(1)], False, on("top", 1), 1.0, "top", 4)
+    checks.add(check(blue(1), spot=("top", 0)))
+    checks.see([blue()], False, on("62", 1), 2.0, "62", 4)
+    checks.add(check(blue(), read=2.0, spot=("62", 0)))
+    checks.see([blue(9)], False, on("93", 1), 3.0, "93", 3)
+    assert [c.spot for c in checks] == [("top", 0), None]
+
+
+def test_a_shop_opened_again_has_an_unknown_number_of_pages():
+    checks = Checks()
+    checks.see([blue()], False, on("bottom", 1), 1.0, "bottom", 3, 0)
+    checks.add(check(blue(), spot=("bottom", 0)))
+    assert [checks.slot(c) for c in checks] == [13]
+    checks.see([blue(1)], False, on("top", 1), 2.0, "top", None, 1)
+    assert [checks.slot(c) for c in checks] == [None]
+
+
+def test_a_check_without_a_slot_counts_only_once_every_page_was_seen():
+    checks = Checks()
+    checks.see([blue()], False, [None], 1.0)
+    checks.add(check(blue()))
+    checks.see([blue()], False, on("top", 1), 2.0, "top")
+    assert checks.state(blue(), ("top", 0)) is False
+    checks.see([blue()], False, on("top", 1), 2.0, "top", 2)
+    checks.see([None], False, on("bottom", 1), 3.0, "bottom", 2)
+    assert checks.state(blue(), ("top", 0)) is False  # a row there is not read
+    checks.see([blue(7)], False, on("bottom", 1), 4.0, "bottom", 2)
+    assert checks.state(blue(), ("top", 0)) is True
+
+
+@pytest.mark.parametrize("before, at, after, left", [
+    ([blue(), blue(), blue(3), blue()], 0, [blue(), blue()], []),  # two out at two places: any of the alike ones
+    ([blue(1), blue(), blue(3), blue(4)], 1, [blue(), blue(4)], [("top", 0)]),  # the only one of its kind is itself
+    ([blue(), blue(3)], 0, [blue(3)], []),  # taken out, with no page before the first
+])
+def test_a_check_after_pieces_were_taken_out_out_of_sight(before, at, after, left):
+    checks = looked(*before, at=at)
+    checks.see(after, True, on("top", len(after)), 2.0, "top")
+    assert [c.spot for c in checks if c.ended is None] == left
+
+
+def test_one_changed_row_among_alike_ones_can_be_a_removal():
+    checks = looked(blue(1), *[blue()] * 5, at=2)
+    checks.see([blue()] * 6, False, on("top", 6), 2.0, "top")
+    assert [c.ended for c in checks] == [2.0]
+
+
+def test_an_earlier_page_does_not_move_for_a_removal_on_a_later_one():
+    checks = Checks()
+    checks.see([blue()] * 6, False, on("top", 6), 1.0, "top")
+    checks.add(check(blue(), spot=("top", 2)))
+    checks.see([*map(blue, range(11, 15))], False, on("bottom", 4), 2.0, "bottom")
+    checks.see([*map(blue, range(12, 15))], False, on("bottom", 3), 3.0, "bottom")
+    checks.see([blue()] * 6, False, on("top", 6), 4.0, "top")
+    assert [(c.spot, c.ended) for c in checks] == [(("top", 2), None)]
+
+
+def test_a_sold_check_without_a_slot_stays_when_its_row_goes():
+    checks = Checks()
+    checks.see([blue(sold=True)], True, [None], 1.0)
+    checks.add(check(blue(sold=True)))
+    checks.see([blue(3)], True, [None], 2.0)
+    assert [c.ended for c in checks] == [None]
+
+
+def test_an_unread_row_where_the_mouse_would_be_with_the_maker_s_line_hides_the_labels():
+    rows = [opal(), None, avenger(), opal()]
+    drawn = labels(Play().look(rows, mouse(2, 4)))
+    game = Play()
+    assert marks(drawn)[2] is None and marks(game.look([opal(), opal(), avenger(), opal()], mouse(2, 4)))[2] == TO_CHECK
+
+
+def test_an_unread_row_under_the_mouse_does_not_say_that_there_is_no_maker_s_line():
+    assert 1 in with_labels(Play().look([opal(), opal(), avenger(), opal()], mouse(2, 4)))
+    assert 1 not in with_labels(Play().look([opal(), opal(), None, opal()], mouse(2, 4)))
 
 
 def test_hovers_change_nothing_else():

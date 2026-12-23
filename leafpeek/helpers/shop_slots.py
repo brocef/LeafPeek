@@ -13,6 +13,7 @@ that the numbers on the game show what the checks go by. Work item 2026-12-22-ma
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping
 from typing import Any
 
@@ -95,7 +96,7 @@ class ShopSlots:
         bar = None not in (first, last) and bool(first or last or position is not None)
         if bar:
             page = TOP if first else BOTTOM if last else str(position)
-            if not alike(page):
+            if not alike(page) or self._another(page, position, read):
                 shop = self._shop
                 self.forget()
                 self._shop = shop
@@ -110,6 +111,13 @@ class ShopSlots:
             page = self.page if read and read.keys() <= self._rows.get(self.page, {}).keys() and alike(self.page) else None
         self.page, self.read = page, bar
         self._shop = now[0] or self._shop[0], now[1] or self._shop[1]
+
+    def _another(self, page: str, position: int | None, read: Mapping[int, tuple]) -> bool:
+        """Whether the list has another length now: the bar stands where no page of the list known stands, or a page not seen before has mostly the
+        rows of another one, since the bar moved and not the page."""
+        if page not in (TOP, BOTTOM) and self.pages is not None and (self.pages < 3 or _stands(position, self.pages) is None):
+            return True
+        return page not in self._rows and any(2 * (Counter(read.values()) & Counter(rows.values())).total() > len(read) for rows in self._rows.values())
 
     def _count(self) -> int | None:
         """The fewest pages that have one at every place seen between the ends."""
