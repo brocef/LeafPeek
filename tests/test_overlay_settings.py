@@ -118,6 +118,38 @@ def test_the_text_size_reaches_the_plugins_and_reaches_a_new_host_without_a_clic
     assert sent == []  # another overlay said its own: the last one counts
 
 
+def test_the_text_size_of_an_overlay_that_went_gives_way_to_that_of_the_one_that_stays(folder):
+    host, now, sent = host_in(folder / "host"), [NOW], []
+
+    def overlay(name, size):
+        screen = Screen(lambda message: (sent.append((name, message["size"])), host.send(message)), folder / name, clock=lambda: now[0])
+        screen._own.text_size = size
+        return screen
+
+    def seconds(count, *screens):
+        for _ in range(count):
+            for screen in screens:
+                screen.shapes(host.view())
+                host._handle_messages()
+            now[0] += 1
+
+    stays, goes = overlay("stays", 1.2), overlay("goes", 2.5)
+    seconds(100, stays, goes)
+    assert sent == [("stays", 1.2), ("goes", 2.5)] and host.view()["text_size"] == 2.5  # neither talks against the other
+    goes.leave()
+    host._handle_messages()
+    assert host.view()["text_size"] is None
+    seconds(100, stays)
+    assert sent[2:] == [("goes", None), ("stays", 1.2)] and host.view()["text_size"] == 1.2
+
+
+def test_an_overlay_that_never_said_its_text_size_says_nothing_when_it_goes():
+    screen = Display([plugin("One", [])])  # its view is an older host's, which does not know the text size
+    screen.now()
+    screen.leave()
+    assert screen.sent == []
+
+
 # Earlier choices (criterion 6)
 
 EARLIER = {"text_size": 1.3, "capture_delay": 5, "shown": {"progression_tracker": False}, "groups": {"debugger": {"shops": False}}}
@@ -210,6 +242,51 @@ def test_choices_for_a_plugin_that_is_not_there_are_kept(tmp_path):
     (tmp_path / "overlay.json").write_text(json.dumps(given), encoding="utf-8")
     Display([plugin("One", [])], tmp_path / "overlay.json").press("+")
     assert kept(tmp_path) == {**given["settings"], "text_size": 1.15}
+
+
+def test_names_that_this_version_does_not_know_are_kept(tmp_path):
+    later = {"from_later": {"a": [1, None]}, "another": False}
+    (tmp_path / "overlay.json").write_text(json.dumps({"places": {}, "settings": {**later, "text_size": 1.0}}), encoding="utf-8")
+    Display([plugin("One", [])], tmp_path / "overlay.json").press("+")
+    assert kept(tmp_path) == {**later, "text_size": 1.15}
+
+
+def test_two_overlays_that_save_at_the_same_moment_each_write_a_whole_file(tmp_path, monkeypatch):
+    first, second = (OverlaySettings(tmp_path / "overlay.json", lambda text: pytest.fail(text)) for _ in range(2))
+    first.text_size, second.text_size, real, between = 1.2, 1.4, os.replace, [True]
+
+    def replace_after_the_other(source, target):
+        if between:
+            between.clear()
+            second.save(NOW)  # the other one writes and replaces the file while this one's is written and not yet in its place
+            assert kept(tmp_path) == {"text_size": 1.4}
+        real(source, target)
+
+    monkeypatch.setattr(os, "replace", replace_after_the_other)
+    first.save(NOW)
+    assert kept(tmp_path) == {"text_size": 1.2} and first._failed is None and [p.name for p in tmp_path.iterdir()] == ["overlay.json"]
+
+
+def test_a_folder_that_cannot_be_written_is_told_and_logged_once_for_each_run_of_failures(tmp_path, monkeypatch, caplog):
+    told, real = [], os.replace
+    own = OverlaySettings(tmp_path / "overlay.json", told.append)
+
+    def refuse(source, target):
+        raise PermissionError(13, "in use")
+
+    def a_minute_of_failures(start):
+        monkeypatch.setattr(os, "replace", refuse)
+        for second in range(60):
+            own.save(start + second)  # the player goes on choosing
+            own.keep_trying(start + second + 1)
+
+    a_minute_of_failures(NOW)
+    assert len(told) == 1 and caplog.text.count("could not be saved") == 1 and not list(tmp_path.iterdir())  # nor is anything left of the tries
+    monkeypatch.setattr(os, "replace", real)
+    own.keep_trying(NOW + 61)
+    assert (tmp_path / "overlay.json").exists()
+    a_minute_of_failures(NOW + 100)
+    assert len(told) == 2 and caplog.text.count("could not be saved") == 2
 
 
 def test_a_file_that_cannot_be_written_keeps_the_old_one_whole_and_is_tried_again(tmp_path, monkeypatch):

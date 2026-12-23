@@ -14,4 +14,5 @@
 - A plugin can put its drawings in groups that the player can hide on the overlay: `groups` in `plugin.yaml`, and `When` in the code (docs/plugins.md, "Groups
   of drawings"). Settings of your own named `show_...` go on working.
 - The view that displays read no longer has a plugin's `shown`, nor the core's `text_size` and `capture_delay` settings. It has `groups`, `text_size` and
-  `earlier` (docs/displays.md).
+  `earlier` (docs/displays.md). A display of your own must follow `when` on shapes and parts of the panel, or it draws the Market Analyzer's labels on top of each other.
+- An overlay tells the host its text size with a `text_size` message, and that it goes with the size `null`.

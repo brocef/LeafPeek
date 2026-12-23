@@ -137,7 +137,8 @@ its `started` setting, `settings`, `own_page`, `groups`, and what the plugin sen
   the top of `panel`, may have `when`, such as `{"recent_events": true, "details": false}`: draw it only while `recent_events` is shown and `details` is
   hidden. Keep the player's choices in the display; without one, a group is as its `shown` says. In Python, `read(plugin, chosen)` does it, with
   `chosen` a mapping from a group's name to whether it is shown. A plugin's own page gets the entry as it is, so it does this itself.
-- `text_size` is the size that an overlay said last (the message `text_size`), or `null` when none has since this host started.
+- `text_size` is the size that an overlay said last (the message `text_size`), or `null` when none has since this host started, or since one said
+  that it goes. An overlay that sees `null` says its own, at most once a second.
 - `earlier` is what the player chose about the overlay before it kept its own settings, by owner, from names left in the settings files:
   `{"core": {"text_size": 1.2, "capture_delay": 3}, "debugger": {"shown": false, "show_shops": false}}`. `show_<group>` is given for the plugin's groups
   only. A display takes it over where it has no choice of its own. It is `{}` when there is nothing.
@@ -148,7 +149,8 @@ its `started` setting, `settings`, `own_page`, `groups`, and what the plugin sen
   `minimap` area is wider than the minimap itself, so a display that keeps clear of the minimap uses this edge.
 - `notices` are `[{"text", "tone"}]`: the core's problem as a `warning`, and each report from the settings as `warning` or `info`.
   `notice` is the same texts joined, kept for older displays; a display that finds no `notices` shows `notice` as one warning.
-Places are in pixels of the picture. A view is plain JSON; ignore what you do not know, since there may be more later.
+Places are in pixels of the picture. A view is plain JSON; ignore what you do not know, since there may be more later. A few keys must be
+known, though ("Keys that a display must know", below).
 
 **`panel` is UI parts** and **`shapes` are `outline`, `label` and `line`**, as docs/plugins.md ("UI parts") describes them.
 The host has checked them, and has turned the forms from before UI parts into these: a plugin's old row is a `row` part with
@@ -177,6 +179,17 @@ or else with its own `colour`. A converted row keeps `colour` only in that case;
 - `web_panel` is `null` when it is missing or not a list;
 - a value's `item` is given only when it is a whole number from 1 beside a text or a button, and left out otherwise.
 
+**Keys that a display must know.** Ignoring most keys only leaves something out. Without these, a display shows something wrong:
+
+| Key | What a display that ignores it shows |
+|---|---|
+| `when` on a shape or a part of `panel`, with the plugin's `groups` | drawings that are meant instead of one another, all at once: the Market Analyzer's labels lie on top of each other. What is hidden at first is shown too |
+| the tone `remembered`, and `age` in `values` | what was read before, as if it were read now |
+| `problem` | a plugin's last good drawing, as if it were a new one |
+| `reading` or `notices` | the last values, as if pictures of the game still arrived |
+
+`read` in Python and `readView` in the web library handle `when`. The view has no second form for a display that does not know it.
+
 A reader in another language passes the same cases: `tests/ui_parts/display.json` (what `read` gives for each view) and
 `tests/ui_parts/formats.json` (how numbers, prices, ages and clock times are written). Count letters as Unicode code points.
 
@@ -194,7 +207,7 @@ A display can send:
 | `{"type": "setting", "owner": "core", "name": "font_set", "value": "windows"}` | change a setting, of the core (`core`) or of a plugin (its name), and write it to its file |
 | `{"type": "turn", "plugin": …, "on": true}` | turn a plugin on or off; also writes its `started` setting |
 | `{"type": "icons", "ids": [2000000, 2000003]}` | "I show these items and have no icon for them": 1 to 500 IDs. A host without icons takes it and does nothing |
-| `{"type": "text_size", "size": 1.2}` | said by an overlay, for the labels that plugins place on the game. The host only remembers it while it runs, and writes it nowhere. With two overlays, the size said last counts |
+| `{"type": "text_size", "size": 1.2}` | said by an overlay, for the labels that plugins place on the game. The host only remembers it while it runs, and writes it nowhere. With two overlays, the size said last counts. `"size": null` says that an overlay goes: the host forgets the size, and one that stays says its own |
 
 A `setting` for an unknown owner or name, with a value its declaration does not allow (`7.0` or `true` for a whole number), or for a
 `local` setting on a host made without `local=True`, raises `ValueError` and changes nothing. So does a `click`, `input` or `page`
@@ -782,17 +795,21 @@ dragged and the folded cards. The core never reads that file, and the overlay ch
 
 - A value it cannot use costs only itself, with a line in the log. A file that is not JSON is kept beside the new one as `overlay-damaged.json`, and one
   that cannot be opened is left as it is.
-- A file that cannot be written is tried again each second, and the overlay says so. Choices for a plugin that is not there now are kept.
+- A file that cannot be written is tried again each second. The overlay says so once, and again only when it could be written in between.
+- Choices for a plugin that is not there now are kept, and so are names under `settings` that this version does not know.
+- **Two overlays with the same folder** each write the whole file, so the last one to save wins: what the other one chose since its start is gone
+  from the file. Neither ever leaves half a file.
 - **Earlier choices.** At first start it takes over what an older LeafPeek kept in the settings files (the view's `earlier`), and says nothing more about it.
   The old names stay in those files, under "Not a setting of this version". Who deletes `overlay.json` gets them again.
-- **The text size** is the only one of these that the host is told, since plugins place their labels by it.
+- **The text size** is the only one of these that the host is told, since plugins place their labels by it. `leafpeek overlay` also tells it when it goes,
+  after Close overlay or Ctrl+C.
 
 ## The overlay for a host somewhere else
 
 `leafpeek overlay` runs on the computer with the game. It reads views on standard input and writes messages on standard output, one JSON object per line. Connect those to your server in any way you like.
 
 The mouse pointer's place, which fades a card only while the pointer is not over it, is read on this computer, only read, and
-never sent anywhere. Its settings window works as `leafpeek run`'s does, except where the core's computer is needed. Configure says "The settings are on the computer that runs LeafPeek's core." and Open logs "The logs are on the computer that runs LeafPeek's core.", for the core and every plugin; no path of that computer ever reaches the overlay. There is no Capture or View screenshots, since no pictures are at hand, and no Open web UI, since the web page is on the computer that runs the core. Report issue opens the issues page in this computer's browser, and nothing the browser prints reaches standard output. Start and Stop send `setting` messages on standard output, as every display does, and the text size a `text_size` message; the overlay's own settings stay on this computer. The last button reads Close overlay and, after a second click, ends only this program; the core keeps running. When a place cannot be opened, the window says why and the reason is written to `overlay.log`.
+never sent anywhere. Its settings window works as `leafpeek run`'s does, except where the core's computer is needed. Configure says "The settings are on the computer that runs LeafPeek's core." and Open logs "The logs are on the computer that runs LeafPeek's core.", for the core and every plugin; no path of that computer ever reaches the overlay. There is no Capture or View screenshots, since no pictures are at hand, and no Open web UI, since the web page is on the computer that runs the core. Report issue opens the issues page in this computer's browser, and nothing the browser prints reaches standard output. Start and Stop send `setting` messages on standard output, as every display does, and the text size a `text_size` message, also at the first view and, with `null`, when the overlay goes; the overlay's own settings stay on this computer. An overlay that is stopped by force, or whose connection is lost, cannot say that it goes, so when others stay, send `{"type": "text_size", "size": null}` to the host for it. The last button reads Close overlay and, after a second click, ends only this program; the core keeps running. When a place cannot be opened, the window says why and the reason is written to `overlay.log`.
 
 Its own log is `logs/overlay.log` in the data folder of the computer it runs on (`~/LeafPeekData/logs/overlay.log` unless the core's
 `data_folder` setting names another), kept to the logs' default sizes. The core's and the plugins' logs are on the computer that runs the

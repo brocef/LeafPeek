@@ -145,7 +145,7 @@ class Host:
         self._unread: dict[str, str] = {}  # why each plugin's page could not be found or read, as the log last said it
         self._unread_lock = threading.Lock()  # the views and a request for a page come from different threads
         self._notice, self._scale = "", 1
-        self._text_size: float | None = None  # what an overlay said last; only remembered, as it is the overlay's own setting
+        self._text_size: float | None = None  # what an overlay said last, None again when one goes; only remembered, as it is the overlay's own setting
         self._seen: tuple[Any, int] | None = None  # the game's picture's size and scale, as the log last said them
         self._messages: queue.SimpleQueue[Any] = queue.SimpleQueue()
         self._changed, self._stopped = threading.Event(), threading.Event()
@@ -371,7 +371,7 @@ class Host:
     def send(self, message: Mapping[str, Any]) -> None:
         """What somebody did at a display: `click` with `plugin` and `id`, `input` with `plugin`, `id` and `text` (typed in an
         `input` part), `page` with `plugin`, `id` and `offset` (a paged table's), `turn` with `plugin` and `on`, `text_size` with
-        `size`, which an overlay says for the labels that plugins place on the game, `setting` with `owner`, `name` and `value`, or `icons` with `ids`: 1 to 500 items it shows and has no icon for, which a
+        `size`, which an overlay says for the labels that plugins place on the game (None when it goes), `setting` with `owner`, `name` and `value`, or `icons` with `ids`: 1 to 500 items it shows and has no icon for, which a
         host without icons takes and passes over. ValueError for anything else."""
         kind = message.get("type") if isinstance(message, Mapping) else None
         if kind == "setting":
@@ -389,7 +389,7 @@ class Host:
                     and (kind != "input" or _sendable(message.get("text"), LONGEST_TYPED))
                     and (kind != "page" or isinstance(offset, int) and not isinstance(offset, bool) and 0 <= offset <= BIGGEST)
                     or kind == "turn" and isinstance(message.get("on"), bool)
-                    or kind == "text_size" and isinstance(size, (int, float)) and 0 < size < 1000):
+                    or kind == "text_size" and (isinstance(size, (int, float)) and 0 < size < 1000 or size is None and "size" in message)):
                 raise ValueError(f"a display cannot send {message!r}")
         self._messages.put(dict(message))
         self._changed.set()
@@ -513,7 +513,7 @@ class Host:
                     if self._icons is not None:
                         self._icons.want(message["ids"])
                 else:
-                    self._text_size = float(min(max(message["size"], SIZES[0]), SIZES[1]))
+                    self._text_size = None if message["size"] is None else float(min(max(message["size"], SIZES[0]), SIZES[1]))
             except Exception:  # nothing may end the host
                 log.exception("a message from a display could not be handled")
 

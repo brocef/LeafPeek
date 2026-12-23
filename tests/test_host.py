@@ -235,7 +235,7 @@ def test_a_host_without_an_overlay_or_a_game(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("message", [None, [], {}, {"type": "click", "plugin": "nobody", "id": "x"}, {"type": "click", "plugin": "debugger"}, {"type": "turn", "plugin": "debugger", "on": 1},
-                                     {"type": "text_size", "size": float("nan")}, {"type": "text_size", "size": "big"}, {"type": "text_size", "size": 10 ** 400}, {"type": "click", "plugin": "debugger", "id": "x" * 10_000}, {"type": "turn", "plugin": ["debugger"], "on": True},
+                                     {"type": "text_size", "size": float("nan")}, {"type": "text_size", "size": "big"}, {"type": "text_size"}, {"type": "text_size", "size": 10 ** 400}, {"type": "click", "plugin": "debugger", "id": "x" * 10_000}, {"type": "turn", "plugin": ["debugger"], "on": True},
                                      {"type": "setting", "owner": "core", "name": "font_set", "value": 9}, {"type": "setting", "owner": "core", "name": "font_set"},
                                      {"type": "setting", "owner": "core", "name": "text_size", "value": 1}, {"type": "setting", "owner": "debugger", "name": "shown", "value": False},
                                      {"type": "setting", "owner": ["core"], "name": "font_set", "value": "auto"}, {"type": "setting", "owner": "debugger", "name": "started", "value": "yes"},

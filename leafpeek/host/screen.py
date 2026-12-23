@@ -154,6 +154,12 @@ class Screen:
             self._said = now
             self._send({"type": "text_size", "size": self.text_size})
 
+    def leave(self) -> None:
+        """For an overlay that ends while its host goes on: the host forgets the text size, and an overlay that stays then says its own.
+        Without this, the plugins would go on placing their labels by the size of the one that went."""
+        if self._said is not None:
+            self._send({"type": "text_size", "size": None})
+
     # what the buttons do
 
     def _dragged(self, group: str, x: float, y: float) -> Callable[[float, float, bool], None]:

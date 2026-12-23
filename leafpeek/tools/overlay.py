@@ -6,6 +6,7 @@ It reads views on standard input and writes what the player clicks on standard o
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import logging
 import sys
@@ -58,6 +59,9 @@ class Connected:
         try:
             threading.Thread(target=self.read, daemon=True).start()
             self.overlay.run(until=lambda: self._ended or self._screen.shut_down)
+            if not self._ended:  # else the program at the other end stopped, and nobody reads what is written
+                with contextlib.suppress(OSError):
+                    self._screen.leave()
         finally:
             log.info("LeafPeek's overlay ended")
             detach()

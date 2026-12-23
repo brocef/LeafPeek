@@ -89,6 +89,8 @@ A plugin places its labels by the text size: whether two lines fit beside a row,
 - It changes nothing on the web page, which draws no labels on the game.
 - **Its limit:** with two overlays on one host at the same time, the labels that plugins place on the game follow the size said last. Each overlay's cards, dock and window
   keep their own.
+- **An overlay that goes says so,** with the size `null`. The host then forgets the size, and an overlay that stays says its own. Two that stay never answer each other. One that is
+  stopped by force says nothing, so its size stays until another is said.
 
 ### What else is the overlay's
 
@@ -102,8 +104,9 @@ A plugin places its labels by the text size: whether two lines fit beside a row,
 ```
 
 - A wrong value in `settings` costs only itself, with a line in the log. A damaged file is set aside, and one that cannot be opened is left alone, as today.
-- It is written through a temporary file beside it that then replaces it. The overlay says so on the game when it cannot be written.
-- Choices for plugins that are not there now are kept.
+- It is written through a temporary file beside it that then replaces it, with a name of its own for each overlay. Of two overlays on one folder, the last to save wins.
+- A file that cannot be written is tried again each second. The overlay says so on the game once for each run of failures.
+- Choices for plugins that are not there now are kept, and so are names in `settings` that this version does not know.
 
 ### Earlier choices
 
@@ -138,7 +141,10 @@ same name gets the player's earlier choice taken over in the same way.
 ### Older and newer LeafPeek together
 
 - A new overlay with an older host: it takes over `text_size`, `capture_delay` and `shown` from the older view once, and hides by its own from then on.
-- An older overlay with a new host shows everything at the usual size, and its Hide and text size are refused. Both come in one package, so this is not worked around.
+- **An older overlay with a new host draws wrongly.** It ignores `when`, a key it does not know, so it draws the Market Analyzer's alternatives on top of each other,
+  and shows every group. It draws at the usual size, and its Hide and text size are refused.
+- This is not worked around, and the view has no second field for it: LeafPeek is not released, and every display in the repository is changed together.
+  `docs/displays.md` names the keys that a display must know, `when` among them.
 
 ## Acceptance criteria
 

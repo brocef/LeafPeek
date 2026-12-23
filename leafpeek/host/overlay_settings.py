@@ -7,9 +7,11 @@ text size, which `Screen` tells the host.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
+import secrets
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
@@ -20,6 +22,7 @@ from leafpeek.plugin import set_aside
 log = logging.getLogger("leafpeek")
 MOST_DELAY = 30  # seconds the Capture button can wait
 AGAIN = 1.0  # seconds after which a file that could not be written is tried again
+KNOWN = ("text_size", "capture_delay", "shown", "groups")  # what this version keeps under `settings`
 Places = dict[str, dict[str, tuple[float, float]]]
 
 
@@ -48,9 +51,12 @@ class OverlaySettings:
         self.delay: int | None = None
         self.shown: dict[str, bool] = {}  # by plugin; also those that are not there now
         self.groups: dict[str, dict[str, bool]] = {}  # by plugin, then by group
+        self._unknown: dict[str, Any] = {}  # what a later LeafPeek kept under `settings`, saved again as it was
         self._before: Mapping[str, Any] = {}  # what an older LeafPeek kept at the top of the file, until the first view
         self._writes = True  # False when the file could not be opened, or was damaged and could not be moved aside, so it must not be written over
         self._failed: float | None = None  # when the file could last not be written
+        self._told = False  # whether the player was told so since it could last be written
+        self._mark = secrets.token_hex(4)  # in the temporary file's name, so that two overlays on one folder never write the same one
         self._read()
 
     # the file
@@ -94,6 +100,7 @@ class OverlaySettings:
         settings = saved.get("settings", {})
         if not isinstance(settings, dict):
             return self._wrong("settings", "a list of names and values")
+        self._unknown = {name: value for name, value in settings.items() if name not in KNOWN}
         if "text_size" in settings and (size := _size(settings["text_size"])) is None:
             self._wrong("text_size", f"a number from {SIZES[0]} to {SIZES[1]}")
         elif "text_size" in settings:
@@ -128,13 +135,13 @@ class OverlaySettings:
 
     def save(self, now: float) -> None:
         """Through a temporary file that then replaces the old one, so that a crash never leaves half a file. One that could not be
-        written is tried again by `keep_trying`."""
+        written is tried again by `keep_trying`; that is logged once, and told once, until the file can be written again."""
         if self._file is None or not self._writes:  # never over a file that could not be read and was not moved aside
             return
-        settings = {"text_size": self.text_size, "capture_delay": self.delay, "shown": self.shown, "groups": self.groups}
+        settings = dict(zip(KNOWN, (self.text_size, self.delay, self.shown, self.groups), strict=True))
         text = json.dumps({"places": {size: groups for size, groups in self.places.items() if groups}, "folded": sorted(self.folded),
-                           "settings": {name: value for name, value in settings.items() if value not in (None, {})}})
-        temporary = self._file.with_name(f".{self._file.name}.tmp")
+                           "settings": {**self._unknown, **{name: value for name, value in settings.items() if value not in (None, {})}}})
+        temporary = self._file.with_name(f".{self._file.name}.{self._mark}.tmp")
         try:
             self._file.parent.mkdir(parents=True, exist_ok=True)
             temporary.write_text(text, encoding="utf-8")
@@ -142,11 +149,14 @@ class OverlaySettings:
         except OSError as error:
             if self._failed is None:  # on Windows another program may hold the file open for a moment, so the player is told only when it fails again
                 log.warning("the overlay's places and settings could not be saved: %s", error)
-            else:
+            elif not self._told:
+                self._told = True
                 self._tell(f"{self._file.name} could not be saved ({error.strerror or error}); what you choose on the overlay holds until it ends")
             self._failed = now
+            with contextlib.suppress(OSError):
+                temporary.unlink(missing_ok=True)
         else:
-            self._failed = None
+            self._failed, self._told = None, False
 
     def keep_trying(self, now: float) -> None:
         """At each drawing: writes the file again a second after it could not be written."""
