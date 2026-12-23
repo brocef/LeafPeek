@@ -74,18 +74,21 @@ part, running plugins in the host's Python, so stands on parts that are tested a
   unless somebody writes down why not.
 - *Proof:* a test counts the tests that run both ways (17 or more) and compares the marked ones with a list of their names.
 
-**8. The host is driven.** `leafpeek/host/driven.py` (`DrivenHost`), `leafpeek/host/host.py`; new `tests/test_driven_host.py` and `tests/like_a_browser.py`.
+**8. The host is driven.** `leafpeek/host/driven.py` (`DrivenHost`), `leafpeek/host/host.py`; new `tests/test_driven_host.py`, `tests/like_a_browser.py` and
+`tests/driven_walk.py`.
 
 - `Host`: the last two lines of `start()` become `_begin_running()`; the guarded step of `_run` becomes `_one_step()`; the kind of run, and the `sleep` given to each settings
   `File`, come from attributes of the class.
 - `DrivenHost`: `_begin_running()` opens the picture input; `step()`; the `RuntimeError`s, and a second `stop()` that does nothing; refuses `icons`, `collector`, `development`
   (`ValueError`), and any input but a `PushInput` (`TypeError`). It is not exported by `leafpeek/__init__.py`.
 - `tests/like_a_browser.py`: the fixture `like_a_browser` makes `Thread.start`, `Thread.join`, `Condition.wait`, `time.sleep` and `subprocess.Popen` raise on the test's own thread, and removes `os.link`.
-  **It writes down each refused call with its stack, and fails the test at its end if there was one.**
+  **It writes down each refused call with its stack, and fails the test at its end if there was one.** Sleeps, threads and programs are noticed through what Python itself reports (an audit hook), since
+  `settings.py` keeps `time.sleep` under a name of its own.
+- The walk of C1 is a file of its own without pytest, `driven_walk.py`, so that Pyodide runs the same one by hand.
 - *Proof:* C1 with that fixture: the three plugins run, each interaction changes what it should, and no log holds an unexpected error. The fixture is shown to catch an ordinary `Host.start()`, and a thread
   started inside a step, where the host catches the error. C5: one test for each row of sections 1 and 2, with generated pictures. Unchanged: `test_host.py`, `test_host_settings.py`, `test_settings.py`.
 
-**9. The same drawings.** New `tests/test_same_drawings.py` and `tests/moved_clock/sitecustomize.py`.
+**9. The same drawings.** New `tests/test_same_drawings.py`, `tests/both_ways.py` (what the by-hand comparison uses too) and `tests/moved_clock/sitecustomize.py`.
 
 - A made-up sequence of 40 steps or more, as C2 names it, built with the shops of `tests/test_market_analyzer.py`. No picture and no real name is in it.
 - **When a program has answered:** each state is answered by one drawing, and so is each click once a state was given. After each step the test waits, on the run's own condition and for a limited time, until that
