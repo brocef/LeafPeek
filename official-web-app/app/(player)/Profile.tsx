@@ -1,4 +1,5 @@
 import { Problem } from "../Problem.tsx";
+import { SIGNING_OUT_ENDS_IT } from "./sharing-words.ts";
 
 /** What the profile shows of an account. */
 export type Account = {
@@ -12,8 +13,9 @@ export type Account = {
 /** Signs out only when the browser's cookie is still of the account that this page shows. */
 const MarkField = ({ mark }: Pick<Account, "mark">) => <input type="hidden" name="account" value={mark} />;
 
-/** @param failed whether a sign-out has just failed */
-export function Profile({ name, signedInWith, mark, failed }: Account & { failed: boolean }) {
+/** @param failed whether a sign-out has just failed
+ * @param losesReading whether the page holds something of the game, which goes with it */
+export function Profile({ name, signedInWith, mark, failed, losesReading }: Account & { failed: boolean; losesReading: boolean }) {
   return (
     <>
       <header className="lp-page-head"><h1>Profile</h1></header>
@@ -27,6 +29,7 @@ export function Profile({ name, signedInWith, mark, failed }: Account & { failed
       </section>
       <section className="lp-card site-profile" aria-label="Signing out">
         <h2 className="lp-card-title">Signing out</h2>
+        {losesReading && <p className="site-promise">{SIGNING_OUT_ENDS_IT}</p>}
         <form action="/sign-out" method="post">
           <MarkField mark={mark} />
           <button className="lp-button">Sign out</button>

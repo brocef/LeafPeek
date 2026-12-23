@@ -77,7 +77,7 @@ class MadeUpReader implements Reader {
   }
 }
 
-const value = (what: unknown) => ({ value: what, age: null });
+const value = (what: unknown, age: number | null = null) => ({ value: what, age });
 const GAME = { status_bar: 700, scale: 2, areas: { minimap: [0, 0, 9, 9] }, values: { level: value(41), hp: value(1381), hp_max: value(1381), map: value("Kerning City") } };
 const NOTHING = { status_bar: null, scale: 1, areas: {}, values: {} };
 
@@ -236,6 +236,9 @@ describe("loading and the check", () => {
   it("a map without a name, no minimap and values that were not read are told, and never hold up Start", async () => {
     await check();
     reader().looks({ ...GAME, values: {} });
+    expect(seenWords(sharing.current().seen).map(([, seen]) => seen)).toEqual(["Seen", "Seen, without a name", "Double size: everything can be read"]);
+    const old = Object.fromEntries(Object.entries(GAME.values).map(([name, { value: what }]) => [name, value(what, 3)])); // kept from a picture before
+    reader().looks({ ...GAME, values: old });
     expect(seenWords(sharing.current().seen).map(([, seen]) => seen)).toEqual(["Seen", "Seen, without a name", "Double size: everything can be read"]);
     reader().looks({ ...GAME, areas: {} }); // the values still hold the name from before
     expect(seenWords(sharing.current().seen)[1]![1]).toBe("Not seen. The minimap may be closed; LeafPeek works without it.");

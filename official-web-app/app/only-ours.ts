@@ -53,6 +53,10 @@ export function takeOnlyOurs(): void {
     // an error with this code alone, which it takes for a page that does not exist; nobody is there any more to get that answer. Node tells
     // whoever listened first, so the code is there before Next.js looks.
     request.once("error", (error: NodeJS.ErrnoException) => { error.code = "ENOENT"; });
+    // Once it has read the body, Next.js puts the functions of another stream over the request's own. With the other `_destroy`, a sender who leaves
+    // before a route listens is an error that nobody catches. Node's own passes over it when nobody listens, so it stays.
+    const ofNode = request._destroy;
+    Object.defineProperty(request, "_destroy", { configurable: true, enumerable: true, get: () => ofNode, set: () => undefined });
     if (!isOdd(request) && !(onlyHere() && (!isOurHost(request) || isForwarded(request)))) return;
     // It becomes a request for a page that does not exist, so it is answered 404. Its body is thrown away by Node.
     request.method = "GET";
