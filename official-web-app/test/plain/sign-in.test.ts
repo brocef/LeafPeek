@@ -30,3 +30,15 @@ it.each([["https://made-up.supabase.co", "https://made-up.supabase.co/auth/v1/",
       }
     }
   });
+
+// On the official site proxy.ts looks only at the signature of a pass, and does not ask, so an ended sign-in must be found here.
+it.each([[403, "session_not_found", "nobody"], [403, "user_not_found", "nobody"], [401, "bad_jwt", "nobody"], [429, "over_request_rate_limit", "away"], [500, "unexpected_failure", "away"]])(
+  "a pass that still counts, to which Supabase answers %d %s, is %s", async (status, code, player) => {
+    for (const [name, value] of Object.entries(GOOD)) vi.stubEnv(name, value);
+    for (const way of ["log", "warn", "error"] as const) vi.spyOn(console, way).mockReturnValue(undefined);
+    const ask = vi.fn(async (_: URL) => Response.json({ code, message: "no" }, { status }));
+    vi.stubGlobal("fetch", ask);
+    const good = `__Host-leafpeek=base64-${stringToBase64URL(JSON.stringify({ ...session, expires_at: Date.now() / 1000 + 3000 }))}`;
+    expect(await currentPlayer(new Headers({ cookie: good }))).toBe(player);
+    expect(ask.mock.calls.map(([to]) => String(to))).toEqual(["https://made-up.supabase.co/auth/v1/user"]);
+  });
