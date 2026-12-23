@@ -14,7 +14,7 @@ import { withReader } from "./reader.ts";
 
 const [port = "3000", volume] = process.argv.slice(2);
 
-/** Milliseconds that Next.js has to stop. It waits for every request it is answering, and one can wait 30 seconds for the
+/** Milliseconds that Next.js has to stop. It waits for every request it is answering, and one can wait nearly a minute for the
  * sign-in program. compose.app.yaml gives the container 10 seconds. */
 const STOP_LIMIT = 7000;
 
