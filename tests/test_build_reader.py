@@ -155,6 +155,18 @@ def test_without_git_nothing_is_packed_until_its_list_is_handed_in(made, tmp_pat
         build_reader.tracked(made.tree, tmp_path / "list")
 
 
+@pytest.mark.parametrize("name", ["leafpeek/a.py", "leafpeek/look"])
+def test_a_link_in_the_place_of_a_tracked_file_or_folder_stops_the_build(made, tmp_path, name):
+    private = tmp_path / "private"
+    (made.tree / name).rename(private)
+    try:
+        (made.tree / name).symlink_to(private, target_is_directory=private.is_dir())
+    except OSError:
+        pytest.skip("this account may not make links")
+    with pytest.raises(build_reader.Stop, match=f"{name} is a link"):
+        build_reader.leafpeek_files(made.tree, made.names)
+
+
 def test_a_tracked_file_that_is_not_there_stops_the_build(made):
     (made.tree / "leafpeek/B.py").unlink()
     assert "Git tracks leafpeek/B.py, but it is not in" in stopped(made)

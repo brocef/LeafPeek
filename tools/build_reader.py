@@ -148,6 +148,8 @@ def leafpeek_files(tree: Path, names: Iterable[str], development: bool = False) 
     for name in names:
         if not _goes_in(name, development):
             continue
+        if link := next((part for part in (name, *map(str, PurePosixPath(name).parents[:-1])) if (tree / part).is_symlink()), None):
+            raise Stop(f"{link} is a link to another place, and what lies there may be private. Only files that lie in {tree} themselves are packed.")
         try:
             data = (tree / name).read_bytes()
         except FileNotFoundError:
