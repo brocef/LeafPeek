@@ -12,6 +12,7 @@
     "settings": "node scripts/settings.ts",
     "build": "node scripts/build.mjs",
     "dev": "node scripts/dev.ts",
+    "site": "node scripts/site.ts",
     "test": "vitest run --project plain && npm run typecheck",
     "test:full": "npm run build && vitest run --project build && vitest run --project database && vitest run --project browser",
     "test:container": "vitest run --project container --no-file-parallelism",
