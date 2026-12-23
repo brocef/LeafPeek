@@ -1,3 +1,4 @@
+import type { FormEvent } from "react";
 import { Problem } from "../Problem.tsx";
 import { SIGNING_OUT_ENDS_IT } from "./sharing-words.ts";
 
@@ -14,8 +15,16 @@ export type Account = {
 const AccountField = ({ account }: Pick<Account, "account">) => <input type="hidden" name="account" value={account} />;
 
 /** @param failed whether a sign-out has just failed
- * @param losesReading whether the page holds something of the game, which goes with it */
-export function Profile({ name, signedInWith, account, failed, losesReading }: Account & { failed: boolean; losesReading: boolean }) {
+ * @param endsReading whether LeafPeek runs on this page
+ * @param leave ends it, and is settled when all is saved */
+export function Profile({ name, signedInWith, account, failed, endsReading, leave }: Account & { failed: boolean; endsReading: boolean; leave: () => Promise<void> }) {
+  /** The form is sent once LeafPeek has saved. Without LeafPeek, or without a script, it is sent as any other. */
+  const afterSaving = (event: FormEvent<HTMLFormElement>) => {
+    if (!endsReading) return;
+    event.preventDefault();
+    const form = event.currentTarget;
+    void leave().then(() => form.submit());
+  };
   return (
     <>
       <header className="lp-page-head"><h1>Profile</h1></header>
@@ -29,13 +38,13 @@ export function Profile({ name, signedInWith, account, failed, losesReading }: A
       </section>
       <section className="lp-card site-profile" aria-label="Signing out">
         <h2 className="lp-card-title">Signing out</h2>
-        {losesReading && <p className="site-promise">{SIGNING_OUT_ENDS_IT}</p>}
-        <form action="/sign-out" method="post">
+        {endsReading && <p className="site-promise">{SIGNING_OUT_ENDS_IT}</p>}
+        <form action="/sign-out" method="post" onSubmit={afterSaving}>
           <AccountField account={account} />
           <button className="lp-button">Sign out</button>
           <p className="lp-card-text">This ends your sign-in in this browser.</p>
         </form>
-        <form action="/sign-out/everywhere" method="post">
+        <form action="/sign-out/everywhere" method="post" onSubmit={afterSaving}>
           <AccountField account={account} />
           <button className="lp-button">Sign out everywhere</button>
           <p className="lp-card-text">This ends every sign-in of this account that is open now.</p>

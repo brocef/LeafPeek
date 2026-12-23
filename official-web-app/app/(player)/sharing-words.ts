@@ -1,9 +1,10 @@
 // Every text about sharing the game that a player reads, apart from the parts that draw them.
 import { numberText, type Sentence } from "@leafpeek/web";
+import { MOST_KEPT } from "@leafpeek/web/reader";
 import type { Loading, Seen, SharingState, Trouble } from "./sharing.ts";
 
 export const NO_PICTURE_LEAVES = "Your browser reads the game itself, on this computer. No picture of the game is sent to the site.";
-export const NOTHING_IS_KEPT = "So far the site gets nothing of what is read, and nothing is kept: when you reload or close this page, it is gone, and so are changes in Settings.";
+export const WHAT_IS_KEPT = "The site gets nothing of what is read. Settings, shop visits and sessions are kept in this browser, for this account. A private window forgets them when it is closed.";
 
 export const SHARE = "Share the game";
 export const BEFORE_THE_PRESS = "You choose the game's window, and this page stays in front. The first time, about 20 MB are loaded.";
@@ -16,7 +17,7 @@ export const ABOUT_THE_LOG = "It can hold names from the game. It is saved on yo
 export const WHAT_IT_SEES = "What LeafPeek sees in this window";
 export const HAS_ENDED = "Sharing has ended. The last values stay.";
 /** Beside the profile's buttons, while something is read. */
-export const SIGNING_OUT_ENDS_IT = "Reading the game ends too, and what was read is gone.";
+export const SIGNING_OUT_ENDS_IT = "Reading the game ends too. What LeafPeek keeps for you stays in this browser.";
 
 /** What stands in the button's place where no game can be shared. */
 export const CANNOT: Record<"browser" | "site", string> = {
@@ -31,7 +32,8 @@ const LOADS: Record<Loading, string> = { python: "Python (1 of 3)", packages: "i
 export const loadingWords = (loading: Loading): string => `LeafPeek is loading: ${LOADS[loading]}`;
 
 /** What the side bar says in place of the library's own sentence; null where that one is right. */
-export function sideBarSays({ stage }: Pick<SharingState, "stage">): Sentence | null {
+export function sideBarSays({ stage, leaving }: Pick<SharingState, "stage" | "leaving">): Sentence | null {
+  if (leaving) return { text: SAVING, tone: "info", banner: false };
   switch (stage) {
     case "loading": return { text: "LeafPeek is loading", tone: "info", banner: false };
     case "checking": return { text: "Checking the window", tone: "info", banner: false };
@@ -51,7 +53,43 @@ export function troubleWords(trouble: Trouble, onMac: boolean): string[] {
     case "ended before Start": return ["Sharing has ended. Share the game again."];
     case "not shared": return [`The browser could not share the window: ${withStop(trouble.why)}`];
     case "not loaded": return [`LeafPeek could not be loaded: ${withStop(trouble.why)} Reload the page and try again.`];
-    case "reader stopped": return [`LeafPeek's reader has stopped, and what it held is gone: ${withStop(trouble.why)} Share the game to start it again.`];
+    case "reader stopped": return [`LeafPeek's reader has stopped: ${withStop(trouble.why)} What it had saved is kept. Share the game to start it again.`];
+  }
+}
+
+export const SAVING = "LeafPeek is saving";
+export const TRY_AGAIN = "Try again";
+export const LEAVE_UNSAVED = "Leave without saving";
+export const RELOAD = "Reload";
+export const KEEP_NOTHING = "Go on, and keep nothing";
+export const GO_ON_WITHOUT = "Go on without them";
+export const SEEN = "OK";
+export const DELETED = "This browser has deleted what LeafPeek kept here. It begins with nothing.";
+
+/** Before the page is left, when the last save did not work. */
+export const notSaved = (why: string | null): string => (why === null ? "LeafPeek has not finished saving. A plugin may be stuck." : `LeafPeek could not save what is new: ${withStop(why)}`);
+
+/** What the player has to decide about what is kept, before LeafPeek runs; null when there is nothing to. */
+export function keptQuestion(keeping: SharingState["keeping"]): string | null {
+  if (keeping?.state === "newer") return "What is kept here is from a newer LeafPeek. Reload this page.";
+  if (keeping?.state !== "damaged") return null;
+  const { lost, files } = keeping, more = lost.length - 5;
+  return `LeafPeek cannot read ${numberText(lost.length)} of the ${numberText(files)} files that it keeps here: ${lost.slice(0, 5).join(", ")}${more > 0 ? ` and ${numberText(more)} more` : ""}.`;
+}
+
+/** What is wrong with what LeafPeek keeps in this browser. */
+export function keepingWords(keeping: SharingState["keeping"]): string[] {
+  if (!keeping) return [];
+  const { state, why, files, bytes } = keeping;
+  // Whichever is nearer to its limit is told.
+  const byFiles = files / MOST_KEPT.files > bytes / MOST_KEPT.bytes, share = Math.max(files / MOST_KEPT.files, bytes / MOST_KEPT.bytes);
+  const much = byFiles ? `${numberText(files)} files` : `${numberText(Math.round(bytes / 1e6))} MB`, most = numberText(byFiles ? MOST_KEPT.files : MOST_KEPT.bytes / 1e6);
+  switch (state) {
+    case "failing": return [`LeafPeek cannot save: ${withStop(why ?? "")} What is new is lost when this page closes. Free some space on the disk.`];
+    case "full": return [`LeafPeek keeps at most ${most}${byFiles ? " files" : " MB"} in this browser, and there are ${much} now. Nothing new is kept.`];
+    case "off": return [`LeafPeek keeps nothing in this browser now: ${withStop(why ?? "")}`];
+    case "on": return share >= 0.75 ? [`LeafPeek keeps ${much} in this browser. At ${most} it can save no more.`] : [];
+    default: return [];
   }
 }
 

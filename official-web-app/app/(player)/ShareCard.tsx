@@ -3,17 +3,54 @@ import type { ReactNode } from "react";
 import { Alert } from "../Problem.tsx";
 import { SaveLog } from "./SaveLog.tsx";
 import type { Sharing, SharingState } from "./sharing.ts";
-import { ANOTHER_WINDOW, BEFORE_THE_PRESS, CANNOT, ELSEWHERE, loadingWords, NO_PICTURE_LEAVES, NOTHING_IS_KEPT, seenWords, SHARE, START, STOP, troubleWords, WHAT_IT_SEES, windowWords } from "./sharing-words.ts";
+import { ANOTHER_WINDOW, BEFORE_THE_PRESS, CANNOT, DELETED, ELSEWHERE, GO_ON_WITHOUT, KEEP_NOTHING, keepingWords, keptQuestion, LEAVE_UNSAVED, loadingWords, NO_PICTURE_LEAVES, notSaved, RELOAD, SAVING, SEEN,
+  seenWords, SHARE, START, STOP, troubleWords, TRY_AGAIN, WHAT_IS_KEPT, WHAT_IT_SEES, windowWords } from "./sharing-words.ts";
 
 /** Each text about what is wrong, as an element of its own. */
 export function Wrong({ state }: { state: SharingState }): ReactNode {
   const trouble = state.trouble === null ? [] : troubleWords(state.trouble, navigator.platform.startsWith("Mac"));
-  return [...trouble, ...windowWords(state)].map((text) => <Alert key={text} text={text} />);
+  return [...trouble, ...windowWords(state), ...keepingWords(state.keeping)].map((text) => <Alert key={text} text={text} />);
+}
+
+/** That the browser deleted what was kept, until the player has read it. */
+export const Deleted = ({ sharing, state }: { sharing: Sharing; state: SharingState }) => state.deleted && (
+  <div className="site-buttons">
+    <Alert text={DELETED} />
+    <button type="button" className="lp-button" onClick={() => sharing.seenDeleted()}>{SEEN}</button>
+  </div>
+);
+
+/** In the strip's place on every page while the last save is made, before the page is left. */
+export function LeaveCard({ sharing, leaving }: { sharing: Sharing; leaving: NonNullable<SharingState["leaving"]> }) {
+  if (!leaving.asks) return <section className="site-strip" aria-label="Saving"><span role="status">{SAVING}</span></section>;
+  return (
+    <section className="site-strip" aria-label="Saving">
+      <Alert text={notSaved(leaving.why)} />
+      <div className="site-buttons">
+        {leaving.why !== null && <button type="button" className="lp-button" onClick={() => sharing.save()}>{TRY_AGAIN}</button>}
+        <button type="button" className="lp-button" onClick={() => sharing.leaveNow()}>{LEAVE_UNSAVED}</button>
+      </div>
+    </section>
+  );
 }
 
 export function ShareCard({ sharing, state }: { sharing: Sharing; state: SharingState }) {
   const { stage, cannot, elsewhere, choosing, trouble } = state;
   const share = () => void sharing.share();
+  if (state.leaving) return null;
+  const question = keptQuestion(state.keeping);
+  if (question !== null) {
+    const newer = state.keeping!.state === "newer";
+    return (
+      <div className="site-share">
+        <Alert text={question} />
+        <div className="site-buttons">
+          <button type="button" className="lp-button" disabled={choosing} onClick={() => (newer ? location.reload() : void sharing.again())}>{newer ? RELOAD : TRY_AGAIN}</button>
+          <button type="button" className="lp-button" onClick={() => sharing.goOn(newer ? "keep nothing" : "without the lost files")}>{newer ? KEEP_NOTHING : GO_ON_WITHOUT}</button>
+        </div>
+      </div>
+    );
+  }
   if (stage === "loading") return <p className="lp-card-text" role="status">{loadingWords(state.loading)}</p>;
   if (stage === "checking") {
     return (
@@ -22,6 +59,7 @@ export function ShareCard({ sharing, state }: { sharing: Sharing; state: Sharing
         <dl className="site-seen">
           {seenWords(state.seen).map(([about, seen]) => <div key={about}><dt>{about}</dt><dd>{seen}</dd></div>)}
         </dl>
+        <Deleted sharing={sharing} state={state} />
         <Wrong state={state} />
         <div className="site-buttons">
           <button type="button" className="lp-button" disabled={!state.canBegin} onClick={() => sharing.begin()}>{START}</button>
@@ -34,7 +72,7 @@ export function ShareCard({ sharing, state }: { sharing: Sharing; state: Sharing
   return (
     <div className="site-share">
       <p className="site-promise">{NO_PICTURE_LEAVES}</p>
-      <p className="lp-card-text">{NOTHING_IS_KEPT}</p>
+      <p className="lp-card-text">{WHAT_IS_KEPT}</p>
       <Wrong state={state} />
       {cannot || elsewhere ? <p className="site-promise" role="status">{cannot ? CANNOT[cannot] : ELSEWHERE}</p> : (
         <>

@@ -7,9 +7,10 @@ import { BrowserReader, heldElsewhere, onTaken, whenFree } from "@leafpeek/web/r
 import { chooseWindow, missing } from "@leafpeek/web/share";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { followNews } from "./follow-news.ts";
+import { markIsThere, setMark } from "./mark-of-data.ts";
 import { pageAt, PROFILE } from "./pages.ts";
 import { Profile, type Account } from "./Profile.tsx";
-import { ShareCard } from "./ShareCard.tsx";
+import { LeaveCard, ShareCard } from "./ShareCard.tsx";
 import { ShareStrip } from "./ShareStrip.tsx";
 import { sideBarSays } from "./sharing-words.ts";
 import { Sharing } from "./sharing.ts";
@@ -42,14 +43,17 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, versio
   const [sites, setSites] = useState(version); // the site's version, as the last news named it
   const [failed, setFailed] = useState(signOutFailed);
   const [sharing] = useState(() => new Sharing({
-    version: reader, part, tabs: { heldElsewhere, whenFree, onTaken }, make: (address, options) => new BrowserReader(address, options), choose: chooseWindow, missing,
+    version: reader, part, mark: { isThere: markIsThere, set: setMark }, tabs: { heldElsewhere, whenFree, onTaken }, make: (address, options) => new BrowserReader(address, options), choose: chooseWindow, missing,
   }));
   const state = useSyncExternalStore(sharing.subscribe, sharing.current, sharing.current);
-  const { stage } = state;
+  const { stage, leaving } = state;
 
   useEffect(() => sharing.watch(), [sharing]);
   // The sign-in page leads on to `/` when somebody is signed in, so the page of another account is reached that way too.
-  useEffect(() => followNews({ account, leave: () => { sharing.leave(); location.replace("/sign-in"); }, versionIs: setSites, cover }), [account, sharing]);
+  useEffect(() => followNews({ account, leave: () => void sharing.leave().then(() => location.replace("/sign-in")), versionIs: setSites, cover }), [account, sharing]);
+  // The page can be covered, as another account's. It draws nothing of the game any more, and what it asks must be seen.
+  const asks = leaving?.asks ?? false;
+  useEffect(() => { if (asks) cover(false); }, [asks]);
   // The sentence about a sign-out that failed is said once: not again after a reload, nor after another page was shown.
   useEffect(() => { if (location.search) history.replaceState(null, "", location.pathname + location.hash); }, []);
   const elsewhere = page !== null && page !== "profile";
@@ -64,8 +68,8 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, versio
   return (
     <App connection={sharing.connection} look={LOOK} route={page === "profile" ? null : page} go={(route) => { location.hash = hashFromRoute(route); }} foot={foot}
       notices={sites === version ? undefined : NEW_VERSION} says={sideBarSays(state)} howToShare={<ShareCard sharing={sharing} state={state} />}
-      top={stage === "reading" || stage === "ended" ? <ShareStrip sharing={sharing} state={state} /> : undefined}>
-      {page === "profile" && <Profile name={name} signedInWith={signedInWith} account={account} failed={failed} losesReading={stage !== "before" && stage !== "loading"} />}
+      top={leaving ? <LeaveCard sharing={sharing} leaving={leaving} /> : stage === "reading" || stage === "ended" ? <ShareStrip sharing={sharing} state={state} /> : undefined}>
+      {page === "profile" && <Profile name={name} signedInWith={signedInWith} account={account} failed={failed} endsReading={stage !== "before" && stage !== "loading"} leave={() => sharing.leave()} />}
     </App>
   );
 }

@@ -1,9 +1,9 @@
 // Sharing the game in a real browser, on a build, with LeafPeek's real reader: from the press to every page, and all that can go wrong on the way.
 // A canvas stands in for the game's window (canvas.ts), so nothing of a screen is taken. The texts stand here as the player reads them.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Browser, BrowserContext, Dialog, Locator, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
@@ -20,7 +20,7 @@ const SIGN_IN = "https://play.example/sign-in";
 const LIMIT = 20_000;
 
 const NO_PICTURE_LEAVES = "Your browser reads the game itself, on this computer. No picture of the game is sent to the site.";
-const NOTHING_IS_KEPT = "So far the site gets nothing of what is read, and nothing is kept: when you reload or close this page, it is gone, and so are changes in Settings.";
+const WHAT_IS_KEPT = "The site gets nothing of what is read. Settings, shop visits and sessions are kept in this browser, for this account. A private window forgets them when it is closed.";
 const CANNOT_SEE = "LeafPeek cannot see the game. Choose the game's own window, not a tab or the whole screen. It must not be minimised, and your character must be in the game.";
 const NORMAL_SIZE = "The game draws its interface at normal size. From a browser, LeafPeek then reads only the status bar: no map, inventory, shops or descriptions. "
   + "For double size, choose UI Size \"Ideal\" and a game window of 2560 × 1440. On a Mac's Retina screen the size is double already.";
@@ -144,6 +144,19 @@ const pluginsRun = (page: Page) => page.evaluate(() => window.stand.view!.plugin
 /** They start one after another, a moment after Start. */
 const allPluginsRun = (page: Page) => expect.poll(() => pluginsRun(page), { timeout: LIMIT, message: "whether each plugin runs" }).toEqual([true, true, true]);
 
+/** A setting of the Market Analyzer, which every LeafPeek has. */
+const daysOf = (page: Page) => page.getByLabel("Lookback days");
+async function setDays(page: Page, days: string): Promise<void> {
+  await goTo(page, "#/settings/market_analyzer");
+  await daysOf(page).fill(days);
+  await daysOf(page).press("Enter");
+  await says(page, "Saved");
+}
+async function hasDays(page: Page, days: string): Promise<void> {
+  await goTo(page, "#/settings/market_analyzer");
+  await expect.poll(() => daysOf(page).inputValue(), { timeout: LIMIT }).toBe(days);
+}
+
 /** The Overview's card with the values of the status bar shows the level. */
 async function showsTheLevel(page: Page): Promise<void> {
   const card = page.getByRole("region", { name: "Status bar", exact: true });
@@ -160,7 +173,7 @@ it("a player shares the game, sees that it is read, starts, and uses every page,
   await page.reload(); // so that what follows is the whole of a visit
   await sideBarSays(page, "No game is shared");
   await says(page, NO_PICTURE_LEAVES);
-  await says(page, NOTHING_IS_KEPT);
+  await says(page, WHAT_IS_KEPT);
   expect(askedReader()).toEqual([]); // whoever only looks loads nothing
 
   await toTheCheck(page);
@@ -186,16 +199,12 @@ it("a player shares the game, sees that it is read, starts, and uses every page,
   }
   await goTo(page, "#/plugin/debugger");
   await there(page, page.getByRole("main").getByText("Moon Rock").first()); // from the shop in the picture
-  await goTo(page, "#/settings/market_analyzer");
-  const days = page.getByLabel("Lookback days");
-  await days.fill("14");
-  await days.press("Enter");
-  await says(page, "Saved");
+  await setDays(page, "14");
   await goTo(page, "#/profile");
   await heading(page, "Profile");
   await there(page, button(page, "Stop sharing"));
   await goTo(page, "#/settings/market_analyzer");
-  await expect.poll(() => days.inputValue()).toBe("14");
+  await expect.poll(() => daysOf(page).inputValue()).toBe("14");
 
   expect(elsewhere).toEqual([]);
   const allowed = new RegExp(`^(GET /(\\?.*)?|GET /favicon\\.ico|GET /_next/static/\\S+|GET /reader/${version.replaceAll(".", "\\.")}/\\S+|POST /news|POST /session/renew)$`);
@@ -309,7 +318,6 @@ describe("two tabs", () => {
     await says(second, ELSEWHERE);
     expect(await readers(second)).toBe(0);
 
-    first.once("dialog", (dialog) => void dialog.accept());
     await first.reload();
     await there(second, button(second, "Share the game"));
     await saysNoMore(second, ELSEWHERE);
@@ -366,7 +374,6 @@ it("a second visit in the same browser loads no file of the reader again but wor
     front.asked.length = 0;
     await toTheCheck(page);
     expect(askedReader().length).toBeGreaterThan(5);
-    page.once("dialog", (dialog) => void dialog.accept());
     await page.reload();
     front.asked.length = 0;
     await toTheCheck(page);
@@ -425,7 +432,7 @@ it("a reader that stops later is told with its reason, its log can be saved, and
   const page = await signedIn();
   await toReading(page);
   await page.evaluate(() => window.stand.failReader("out of memory"));
-  await says(page, "LeafPeek's reader has stopped, and what it held is gone: out of memory. Share the game to start it again.");
+  await says(page, "LeafPeek's reader has stopped: out of memory. What it had saved is kept. Share the game to start it again.");
   await sideBarSays(page, "No game is shared");
   await expect.poll(() => running(page)).toBe(0);
   await there(page, button(page, "Save the log"));
@@ -466,32 +473,193 @@ it.each(["the button", "the browser"])("a share that %s ends leads back to the f
   expect((await calls(page)).every(({ inPress, readers }) => inPress && readers === 1)).toBe(true); // one reader all along
 }, 120_000);
 
-it("the browser asks before the page is left from the check on, and signing out says that reading ends", async () => {
-  const page = await signedIn();
-  const asked: string[] = [];
-  let answer = (dialog: Dialog) => dialog.dismiss();
-  page.on("dialog", (dialog) => { asked.push(dialog.type()); void answer(dialog); });
-  const tryToReload = () => Promise.all([page.waitForEvent("dialog"), page.evaluate(() => { setTimeout(() => location.reload()); })]);
-  await page.reload();
-  await says(page, NO_PICTURE_LEAVES);
-  expect(asked).toEqual([]); // nothing would be lost yet
+describe("what LeafPeek keeps in this browser", () => {
+  /** The types of the questions that the browser asked. Each is answered so that the page is left. */
+  function questions(page: Page): string[] {
+    const asked: string[] = [];
+    page.on("dialog", (dialog) => { asked.push(dialog.type()); void dialog.accept(); });
+    return asked;
+  }
+  async function signOut(page: Page): Promise<void> {
+    await goTo(page, "#/profile");
+    await press(page, "Sign out");
+    await page.waitForURL(SIGN_IN);
+  }
+  /** Changes the one database that is there, as the page's own scripts could. The reader's worker must have ended. */
+  const inTheDatabase = (page: Page, how: "newer" | "a file less" | "nothing") => page.evaluate(async (how) => {
+    const [{ name }] = await indexedDB.databases() as [{ name: string }];
+    const settled = <T>(asked: IDBRequest<T>) => new Promise<T>((done, fail) => { asked.onsuccess = () => done(asked.result); asked.onerror = () => fail(asked.error); });
+    const database = await settled(indexedDB.open(name));
+    const change = database.transaction("files", "readwrite"), files = change.objectStore("files");
+    const over = new Promise((done) => { change.oncomplete = done; });
+    const list = await settled(files.get("/list"));
+    if (how === "newer") files.put({ ...list, format: list.format + 1 }, "/list");
+    if (how === "a file less") files.delete("settings/plugins/market_analyzer.yaml");
+    await over;
+    // A reader that kept nothing must have changed nothing.
+    const held = JSON.stringify(list);
+    database.close();
+    return held;
+  }, how);
+  /** As when the browser deletes a site's data by itself. The mark in localStorage stays then. */
+  const deleteTheDatabase = (page: Page) => page.evaluate(async () => {
+    const [{ name }] = await indexedDB.databases() as [{ name: string }];
+    await new Promise((done) => { indexedDB.deleteDatabase(name).onsuccess = done; });
+  });
 
-  await toTheCheck(page);
-  await tryToReload();
-  await says(page, THE_CHECK);
-  await press(page, "Start");
-  await sideBarSays(page, /^Reading/);
-  await tryToReload();
-  await showsTheLevel(page);
-  expect(asked).toEqual(["beforeunload", "beforeunload"]);
+  it("a setting changed just before signing out is there for the same account, and not for another one in between", async () => {
+    const page = await signedIn();
+    const asked = questions(page);
+    const first = server.discord.player;
+    await toReading(page);
+    await allPluginsRun(page);
+    await setDays(page, "14");
+    await goTo(page, "#/profile");
+    await says(page, "Reading the game ends too. What LeafPeek keeps for you stays in this browser.");
+    await signOut(page);
 
-  await goTo(page, "#/profile");
-  await says(page, "Reading the game ends too, and what was read is gone.");
-  answer = (dialog) => dialog.accept();
-  await press(page, "Sign out");
-  await page.waitForURL(SIGN_IN);
-  expect(asked).toHaveLength(3);
-}, 120_000);
+    server.discord.player = newPlayer();
+    await signIn(page);
+    await toReading(page);
+    await hasDays(page, "7");
+    await setDays(page, "21");
+    await signOut(page);
+
+    server.discord.player = first;
+    await signIn(page);
+    await toReading(page);
+    await hasDays(page, "14");
+    expect(await page.evaluate(async () => (await indexedDB.databases()).length)).toBe(2);
+    expect(asked).toEqual([]);
+  }, 180_000);
+
+  it("a reload asks nothing and loses nothing while all is saved; without room the page says so and the browser asks, until there is room again", async () => {
+    const page = await signedIn();
+    const asked = questions(page);
+    await toReading(page);
+    await allPluginsRun(page);
+    await setDays(page, "14");
+    // Until the save that follows the change, which is due a second later at most.
+    await expect.poll(() => page.evaluate(async () => {
+      const [{ name }] = await indexedDB.databases() as [{ name: string }];
+      const settled = <T>(asked: IDBRequest<T>) => new Promise<T>((done, fail) => { asked.onsuccess = () => done(asked.result); asked.onerror = () => fail(asked.error); });
+      const database = await settled(indexedDB.open(name));
+      const bytes = await settled(database.transaction("files").objectStore("files").get("settings/plugins/market_analyzer.yaml"));
+      database.close();
+      return new TextDecoder().decode(bytes);
+    }), { timeout: LIMIT }).toMatch(/lookback_days: 14/);
+    await page.reload();
+    await toReading(page);
+    await hasDays(page, "14");
+    expect(asked).toEqual([]);
+
+    const devtools = await context.newCDPSession(page);
+    const room = (quotaSize?: number) => devtools.send("Storage.overrideQuotaForOrigin", { origin: HOME, ...(quotaSize !== undefined && { quotaSize }) });
+    await room(1000);
+    await setDays(page, "21");
+    const FAILS = /^LeafPeek cannot save: .+ What is new is lost when this page closes\. Free some space on the disk\.$/;
+    await says(page, FAILS);
+    await room();
+    await saysNoMore(page, FAILS); // it tries again by itself
+    await page.reload();
+    expect(asked).toEqual([]);
+    await toReading(page);
+    await hasDays(page, "21");
+
+    await room(1000);
+    await setDays(page, "28");
+    await says(page, FAILS);
+    await page.reload();
+    expect(asked).toEqual(["beforeunload"]);
+
+    // Signing out: the save fails, and only the player's press leaves without it.
+    await toReading(page);
+    await setDays(page, "28");
+    await goTo(page, "#/profile");
+    await press(page, "Sign out");
+    await says(page, /^LeafPeek could not save what is new: /);
+    await press(page, "Try again");
+    await says(page, /^LeafPeek could not save what is new: /);
+    expect(page.url()).toContain("#/profile");
+    await room();
+    await press(page, "Try again");
+    await page.waitForURL(SIGN_IN);
+    expect(asked).toEqual(["beforeunload"]);
+    await signIn(page);
+    await toReading(page);
+    await hasDays(page, "28");
+  }, 240_000);
+
+  it("data of a newer LeafPeek, damaged ones and deleted ones are told, and nothing changes before a press", async () => {
+    const page = await signedIn();
+    await toReading(page);
+    await allPluginsRun(page);
+    await setDays(page, "14");
+    const anew = async (how: () => Promise<unknown>) => { await signOut(page); await how(); await signIn(page); };
+
+    await anew(() => inTheDatabase(page, "a file less"));
+    const lost = /^LeafPeek cannot read 1 of the \d+ files that it keeps here: settings\/plugins\/market_analyzer\.yaml\.$/;
+    await press(page, "Share the game");
+    await says(page, lost);
+    const before = await inTheDatabase(page, "nothing");
+    await press(page, "Try again");
+    await saysNoMore(page, lost);
+    await says(page, lost); // it looked once more, with another reader
+    expect(await page.evaluate(() => window.stand.readers.length)).toBe(2);
+    expect(await inTheDatabase(page, "nothing")).toBe(before);
+    await press(page, "Go on without them");
+    await says(page, THE_CHECK);
+    await canPress(page, "Start", true);
+    await press(page, "Start");
+    await hasDays(page, "7");
+    await setDays(page, "14");
+
+    let newer = "";
+    await anew(async () => { await inTheDatabase(page, "newer"); newer = await inTheDatabase(page, "nothing"); });
+    await press(page, "Share the game");
+    await says(page, "What is kept here is from a newer LeafPeek. Reload this page.");
+    await there(page, button(page, "Reload"));
+    await press(page, "Go on, and keep nothing");
+    await says(page, THE_CHECK);
+    await canPress(page, "Start", true);
+    await press(page, "Start");
+    await says(page, /^LeafPeek keeps nothing in this browser now: /);
+    await setDays(page, "21");
+    await signOut(page);
+    expect(await inTheDatabase(page, "nothing")).toBe(newer);
+
+    await deleteTheDatabase(page);
+    await signIn(page);
+    await toTheCheck(page);
+    const DELETED = "This browser has deleted what LeafPeek kept here. It begins with nothing.";
+    await says(page, DELETED);
+    await press(page, "OK");
+    await saysNoMore(page, DELETED);
+  }, 240_000);
+
+  it("a reader that gives no answer is asked about after 10 seconds, and only the player ends it", async () => {
+    const page = await signedIn();
+    // A reader that says it is ready, and then nothing any more.
+    mkdirSync(join(folder, "silent", version), { recursive: true });
+    writeFileSync(join(folder, "silent", version, "worker.js"),
+      `postMessage({ type: "keeping", state: "on", why: null, lost: [], empty: false, files: 1, bytes: 1, savedAt: 1 }); postMessage({ type: "ready" });`);
+    front.reader = join(folder, "silent");
+    await press(page, "Share the game");
+    await says(page, THE_CHECK);
+    await goTo(page, "#/profile");
+    await page.clock.install();
+    await press(page, "Sign out");
+    await sideBarSays(page, "LeafPeek is saving");
+    expect(await text(page, THE_CHECK).count()).toBe(0);
+    const STUCK = "LeafPeek has not finished saving. A plugin may be stuck.";
+    expect(await text(page, STUCK).count()).toBe(0);
+    await page.clock.runFor(10_100);
+    await says(page, STUCK);
+    expect(await button(page, "Try again").count()).toBe(0);
+    await press(page, "Leave without saving");
+    await page.waitForURL(SIGN_IN);
+  }, 90_000);
+});
 
 it("a player who was signed out elsewhere is led away without a question, though a share runs", async () => {
   const page = await signedIn();
