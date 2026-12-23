@@ -40,6 +40,16 @@ Your own `LeafPeekData` folder is neither read nor changed.
 
 **To forget it all,** delete the site data of `127.0.0.1` in the browser's settings.
 
+## Leave a report
+
+**Copy a report**, at the right of the strip, puts numbers about speed on the clipboard; paste them wherever you like. It is sent nowhere.
+
+- **In it:** the browser and system, how long, pictures a second in front and hidden, reading times, the longest gap, memory, the picture's size, and how many shares began and ended.
+- **Each reading over a second** is told with its time of day and what the reader did around it: fetching the picture, reading, plugins, Python's clean-up of its memory, memory growing, saving. The "yardstick" is a small calculation that is always
+  the same: when it takes much longer than usual, the computer or the browser held the reader back.
+- **Never in it:** a value, a name, an item or a picture.
+- The newest report is kept in the browser each minute and at the end of a share, so it can still be copied after the page was closed.
+
 ## With the overlay: `--overlay`
 
 Add `--overlay` to the command. When you share the game's window, LeafPeek's overlay appears on the game, with its buttons and settings working.
@@ -96,6 +106,7 @@ This is for the trial without `--overlay`. With it, the values go to one more ad
 | `overlay_program.py` | with `--overlay`: runs `leafpeek overlay`, gives it the newest view, and brings back what you click |
 | `page.js`, `page.css` | the strip, the share, and the app's two questions |
 | `title-bar.js` | tells the title bar's rows from a picture's size |
+| `report.js` | makes the report |
 | `test-pictures.js`, `test-clock.js` | the test mode |
 
 - **The pages are the built app of `leafpeek run`, unchanged** (`leafpeek/host/web/app/`). It asks for `/view` and sends to `/send`; `page.js` answers both inside the page, from the worker.

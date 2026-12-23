@@ -1,5 +1,6 @@
 // LeafPeek in the browser: Python on WebAssembly, the host and its plugins, in one dedicated worker.
-// From the page: {start}, {follow}, {send}, {rows}. To the page: {progress}, {ready}, {view}, {answer}, {numbers}, {problem}, {ended}, {rows}, {failed}, {overlay}.
+// From the page: {start}, {follow}, {send}, {rows}. To the page: {progress}, {ready}, {view}, {answer}, {numbers}, {problem}, {ended}, {rows}, {report}, {failed}, {overlay}.
+import { report } from "/trial/report.js";
 import { titleBar } from "/trial/title-bar.js";
 
 const PACE = 500;        // milliseconds between two pictures, or 1.5 times the usual reading time when that is longer
@@ -18,6 +19,16 @@ let barByHand = null;    // rows, from `--title-bar`
 let share = null;        // what is followed now
 let lastGiven = 0;       // when the host was last given a picture or a step
 let savedAt = 0, unsaved = false;
+let saving = 0;          // milliseconds spent on saving since the last picture
+
+/** The same small calculation each time. When it takes much longer than usual, the computer or the browser gives this worker less of the processor. */
+function yardstick() {
+  const began = performance.now();
+  let sum = 0;
+  for (let i = 0; i < 300_000; i++) sum = (sum * 31 + i) | 0;
+  yardstick.kept = sum; // so that the loop is not left out as useless
+  return performance.now() - began;
+}
 
 // Python runs one call at a time by itself; saving does not, so everything that touches Python or its files waits its turn here.
 let turns = Promise.resolve();
@@ -57,6 +68,7 @@ async function save() {
     unsaved = true;
     postMessage({ saved: false, why: String(error?.message ?? error) });
   }
+  saving += performance.now() - savedAt;
 }
 
 async function start({ python, browser, titleBar: rows }) {
@@ -230,6 +242,7 @@ function take(mine) {
     const frame = mine.newest;
     if (!frame || share !== mine) return;
     mine.newest = null;
+    const before = yardstick(), heap = py._module.HEAPU8.length;
     const began = performance.now(), gap = mine.taken ? began - mine.lastTaken : null;
     mine.lastTaken = began;
     let data;
@@ -247,9 +260,12 @@ function take(mine) {
     } finally {
       frame.close();
     }
+    const fetch = performance.now() - began;
     const found = JSON.parse(readPicture(reader, data, width, height - bar.rows));
     mine.taken += 1;
-    rows.push({ at: began, read: found.ms, whole: performance.now() - began, gap, hidden, size: `${width}×${height}`, bar: bar.rows, known: bar.known, heap: py._module.HEAPU8.length });
+    const whole = performance.now() - began;
+    rows.push({ at: began, clock: new Date().toTimeString().slice(0, 8), fetch, read: found.ms, plugins: found.plugins, gc: found.gc, whole, before, after: yardstick(), saving, gap, hidden, size: `${width}×${height}`, bar: bar.rows, known: bar.known, heap: py._module.HEAPU8.length, grew: py._module.HEAPU8.length - heap });
+    saving = 0;
     tell(found);
     postMessage({ problem: found.problem });
     numbers(false);
@@ -281,4 +297,5 @@ onmessage = ({ data: message }) => {
     }).catch(fail);
   } else if (message.hidden !== undefined) hidden = message.hidden;
   else if (message.rows) postMessage({ rows });
+  else if (message.report) postMessage({ report: report(rows) });
 };

@@ -95,7 +95,7 @@ def everything(repository: Path, downloads: Path, pictures: list[Path], letters:
     app, look = repository / "leafpeek" / "host" / "web" / "app", repository / "leafpeek" / "look"
     files = {f"/assets/{path.name}": path.read_bytes() for path in (app / "assets").iterdir()}
     files |= {f"/{name}": (look / name).read_bytes() for name in ("look.css", "look.json", "mark.svg")}
-    files |= {f"/trial/{name}": (HERE / name).read_bytes() for name in ("page.js", "page.css", "worker.js", "title-bar.js", "test-pictures.js", "test-clock.js")}
+    files |= {f"/trial/{name}": (HERE / name).read_bytes() for name in ("page.js", "page.css", "worker.js", "title-bar.js", "report.js", "test-pictures.js", "test-clock.js")}
     files["/index.html"] = front_page((app / "index.html").read_text(encoding="utf-8")).encode()
     files["/trial/leafpeek.zip"] = packed(repository)
     files["/trial/settings.json"] = json.dumps({"python": PY, "pictures": len(pictures), "letters": letters, "overlay": token and f"/overlay/{token}/", "titleBar": title_bar}).encode()

@@ -1,4 +1,5 @@
 """LeafPeek's whole host with its three plugins, driven one step at a time by worker.js. It runs the same in regular Python, which the comparison uses."""
+import gc
 import json
 import logging
 import platform
@@ -21,6 +22,8 @@ class Reader:
         self.host = DrivenHost(self.frames, folder, browser=True)
         self._last: np.ndarray | None = None  # the last picture, for when the shared window does not change
         self._told, self._read_ms = "", 0.0
+        self._gc_ms, self._gc_began = 0.0, 0.0
+        gc.callbacks.append(self._cleaning)  # how long Python cleans up its memory
         take = self.host.engine._take
 
         def timed(find):
@@ -33,6 +36,12 @@ class Reader:
         self.host.engine._take = timed  # the time to read a picture, without the plugins
         self.host.start()
         self.host.step()
+
+    def _cleaning(self, phase: str, info: dict) -> None:
+        if phase == "start":
+            self._gc_began = time.perf_counter()
+        else:
+            self._gc_ms += (time.perf_counter() - self._gc_began) * 1000
 
     def shared_from(self, browser: str) -> None:
         """What the page says about the browser, which ends with " on " and its system: the letters of the game are that system's."""
@@ -55,10 +64,14 @@ class Reader:
 
     def step(self, problem: str | None = None) -> str:
         """One step of the host. The view is given only when it changed."""
+        began = time.perf_counter()
+        self._read_ms = 0.0
         self.host.step()
+        plugins = (time.perf_counter() - began) * 1000 - self._read_ms
         view = json.dumps(self.host.view(), allow_nan=False)
         new, self._told = view != self._told, view
-        return json.dumps({"ms": self._read_ms, "problem": problem, "view": view if new else None})
+        cleaned, self._gc_ms = self._gc_ms, 0.0
+        return json.dumps({"ms": self._read_ms, "plugins": plugins, "gc": cleaned, "problem": problem, "view": view if new else None})
 
     def send(self, message: str) -> str:
         """What was clicked or typed on the page, answered as `leafpeek run` answers it."""

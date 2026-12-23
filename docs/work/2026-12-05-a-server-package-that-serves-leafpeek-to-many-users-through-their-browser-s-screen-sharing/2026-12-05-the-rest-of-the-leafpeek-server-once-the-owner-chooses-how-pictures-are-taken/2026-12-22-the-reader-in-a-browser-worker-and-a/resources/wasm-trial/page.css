@@ -6,6 +6,8 @@
 #trial #trial-stop { color: var(--vellum); background: var(--canopy); border: var(--border) solid var(--moss); }
 #trial button:disabled { opacity: var(--dimmed); cursor: default; }
 #trial button:focus-visible { outline: var(--focus-width) solid var(--lantern); outline-offset: var(--focus-offset); }
+#trial #trial-report { color: var(--vellum); background: var(--canopy); border: var(--border) solid var(--moss); }
+#trial-text { flex-basis: 100%; height: 12em; font: var(--type-small-size) var(--mono); color: var(--vellum); background: var(--loam); }
 #trial [hidden] { display: none; }
 #trial-numbers { font-variant-numeric: tabular-nums; }
 #trial-python { margin-left: auto; color: var(--lichen); }

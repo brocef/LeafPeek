@@ -6,7 +6,8 @@ const settings = await (await fetch("/trial/settings.json")).json();
 const strip = document.createElement("header");
 strip.id = "trial";
 strip.innerHTML = `<button id="trial-share" disabled></button><button id="trial-stop" hidden>Stop sharing</button>
-  <span id="trial-say" role="status"></span><span id="trial-numbers"></span><span id="trial-python"></span><p id="trial-problem" role="alert" hidden></p>`;
+  <span id="trial-say" role="status"></span><span id="trial-numbers"></span><span id="trial-python"></span><button id="trial-report" hidden>Copy a report</button><p id="trial-problem" role="alert" hidden></p>
+  <textarea id="trial-text" aria-label="The report" readonly hidden></textarea>`;
 document.body.prepend(strip);
 const at = (name) => document.getElementById(`trial-${name}`);
 const say = (text) => (at("say").textContent = text);
@@ -29,7 +30,7 @@ at("share").textContent = SHARE;
 
 const worker = new Worker("/trial/worker.js", { type: "module" });
 let following = false; // whether the overlay goes with this share
-let view = null, broken = false, track = null, asked = 0, allRows = null;
+let view = null, broken = false, track = null, asked = 0, allRows = null, newReport = null;
 const answers = new Map();
 
 const browserName = (() => { // the same words as the page of `leafpeek browser-share`: the host reads the system at the end
@@ -49,6 +50,7 @@ function failed(why) {
   at("numbers").textContent = "";
   say("LeafPeek's reader has stopped. Load the page again to start it anew.");
   problem(`What went wrong: ${why}`);
+  keepReport();
 }
 worker.onerror = (event) => failed(event.message || "the worker could not be started");
 worker.onmessage = ({ data: m }) => {
@@ -64,6 +66,7 @@ worker.onmessage = ({ data: m }) => {
   else if (m.overlay) following = false, note("The overlay is closed. It comes back when you share again. If you did not close it, the terminal may say why.");
   else if (m.saved === false) problem(`What LeafPeek keeps could not be saved in this browser: ${m.why}`);
   else if (m.rows) allRows?.(m.rows);
+  else if (m.report) newReport?.(m.report);
   else if (m.failed) failed(m.failed);
 };
 
@@ -109,6 +112,8 @@ function showNumbers({ count, perSecond, median, slowest, size, bar, known, stil
 function ended(why) {
   track?.stop();
   track = null;
+  shares.ended += 1;
+  keepReport();
   note(null);
   at("numbers").textContent = "";
   at("stop").hidden = true;
@@ -125,7 +130,11 @@ function follow(stream) {
   const surface = testing ? "window" : track.getSettings().displaySurface; // in a picture of the whole screen the overlay would be read too
   const overlay = surface === "window" ? settings.overlay : null;
   following = Boolean(overlay);
+  shares.started += 1;
+  shares.overlay ||= following;
+  at("report").hidden = false;
   worker.postMessage({ follow: readable, browser: browserName, overlay }, [readable]);
+  at("report").textContent = "Copy a report";
   problem(null);
   note(settings.overlay && !overlay ? "The overlay needs a share of the game's window, not of a screen or a tab. Stop sharing and choose the window to have it." : null);
   say(testing ? "Reading the test pictures." : "Reading. You can go back to the game; leave this tab open.");
@@ -150,6 +159,45 @@ at("share").addEventListener("click", async () => {
   }
 });
 at("stop").addEventListener("click", () => track?.stop());
+
+// ---- the report: numbers about speed, for whoever looks after this trial. Nothing read from the game is in it (report.js), and it goes nowhere but to the clipboard.
+// The newest one is kept in this browser, so that there is still one after the page was closed or the reader failed.
+const shares = { started: 0, ended: 0, overlay: false };
+const KEPT = "leafpeek-trial-report";
+const system = browserName;
+let lastReport = null;
+async function makeReport() {
+  if (shares.started) { // also after a failure: the worker still holds its numbers, unless it is gone
+    const numbers = await Promise.race([new Promise((done) => {
+      newReport = done;
+      worker.postMessage({ report: true });
+    }), new Promise((done) => setTimeout(done, 10_000, null))]); // a reader that hangs gives none
+    if (numbers) lastReport = numbers;
+  }
+  return { browser: system, "test pictures": testing, shares: { ...shares, "sharing now": track !== null }, "reader failed": broken, ...lastReport };
+}
+async function keepReport() {
+  try {
+    localStorage.setItem(KEPT, JSON.stringify(await makeReport()));
+  } catch {
+    // without it, only the report of a loaded page can be copied
+  }
+}
+setInterval(() => shares.started && !broken && keepReport(), 60_000);
+at("report").hidden = localStorage.getItem(KEPT) === null;
+at("report").addEventListener("click", async () => {
+  const text = shares.started ? JSON.stringify(await makeReport(), null, 1) : JSON.stringify({ "from an earlier page": JSON.parse(localStorage.getItem(KEPT)) }, null, 1);
+  at("text").value = text;
+  try {
+    await navigator.clipboard.writeText(text);
+    at("report").textContent = "Copied";
+    at("text").hidden = true;
+  } catch { // the browser refused: it is shown, to be copied by hand
+    at("report").textContent = "Copy a report";
+    at("text").hidden = false;
+    at("text").select();
+  }
+});
 
 if (settings.overlay) addEventListener("pagehide", () => navigator.sendBeacon(`${settings.overlay}end`)); // so that nothing stays on the game
 addEventListener("visibilitychange", () => worker.postMessage({ hidden: document.hidden }));
