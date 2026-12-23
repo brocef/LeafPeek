@@ -298,9 +298,6 @@ Send the file with the header `Content-Security-Policy: sandbox allow-scripts`. 
   The classes `lp-page-head` (around the `h1`), `lp-card`, `lp-card-title`, `lp-card-text` and `lp-button` give it LeafPeek's look.
 - **What your app itself has to say,** such as that a new version of it is out, goes into `notices`, a list of texts with a tone:
   `[{ text: "There is news.", tone: "info" }]`. They stand above every page, yours too, whatever the connection does.
-- **For buttons of your own above every page,** such as one that stops a share, give them as `top`. They stand above the notices, and are never dimmed when the values below are old.
-- **When the library's sentence about the connection does not fit your app,** give your own as `says`: `{ text: "Checking the window", tone: "neutral", banner: false }`. It takes that sentence's place in the
-  sidebar, as the heading of the pages while no game is shared, and, with `banner: true`, above every page. Without it, or with null, the library's own stands there.
 - **For a page outside `App`,** `Brand` draws LeafPeek's leaf and name, with the link to its source on GitHub.
 
 ```tsx
