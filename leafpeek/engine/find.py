@@ -50,9 +50,10 @@ def fitting(pixels: np.ndarray, colours: Colours, piece: tuple[slice, slice] = n
     """Which pixels of this piece of the picture fit these colours, as `cv2.inRange` tells: 255 where they do and 0 elsewhere.
 
     Every picture is searched for the same few colours, by several readers. One look-up for each channel tells for all of them at once which
-    pixels fit, in less time than one `cv2.inRange` takes (in a browser 1.2 ms against 1.6, at 1280 x 720). So the colours looked for last are
-    kept, and a picture that cannot change is looked up once, when it is first asked about. Colours that were not known by then are tested
-    directly, and are in the look-up of the next picture. Any order of asking gives the same answers."""
+    pixels fit: in a browser, at 1280 x 720, 4 ranges take 3.7 ms and 8 take 5.5, where `cv2.inRange` takes 1.5 for each (one range alone
+    takes 2.2). So the colours looked for last are kept, and a picture that cannot change is looked up once, when it is first asked about.
+    Colours that were not known by then are tested directly, and are in the look-up of the next picture. Any order of asking gives the same
+    answers."""
     global _looked_for, _fits
     if pixels.flags.writeable or pixels.shape[0] * pixels.shape[1] < WHOLE:
         return cv2.inRange(np.ascontiguousarray(pixels[piece]), *colours)

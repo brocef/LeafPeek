@@ -815,15 +815,17 @@ would change which of two equally fitting hands is kept, or save nothing while t
 was made for the player's browser, where Python runs as WebAssembly and reading takes 2.5 to 3.5 times as long as on the desktop. Besides the kept answers of section 6.4:
 
 - **One look-up for all finders.** Every picture is searched for the same few colours. `find.fitting` tells for up to eight ranges of colour at once which pixels
-  fit, with one table look-up for each channel. That takes less time than one `cv2.inRange` over the picture. Only the ranges are remembered from one picture to the next, and any
-  order of asking gives the same answers. Where the near search finds nothing, the exact search is left out (`Finder.places_or_near`), since an exact copy is near too.
-- **The pointer's hand** (`pointer._by_counting`). One Fourier transform of two masks of the area serves every form, and one more for each form gives both its counts at every place. Counts are whole numbers and are
+  fit, with one table look-up for each channel. In a browser that takes 2.2 ms for one range and 5.5 for eight at 1280 × 720, where `cv2.inRange` takes 1.5 for each. Only the ranges are remembered from one picture to the next, and any
+  order of asking gives the same answers. A range that was not known when the picture was looked up is tested directly. Where the near search finds nothing, the exact search is left out (`Finder.places_or_near`), since an exact copy is near too.
+- **The pointer's hand** (`pointer._by_counting`). Two masks of the area are transformed once each (Fourier), which serves every form, and one transform back for each of the 7 forms gives both its counts at every
+  place: 9 transforms for each block of the area. Counts are whole numbers and are
   rounded to them; the few places left are counted pixel by pixel. Counting decides only where it is more than 0.125 of a pixel clear of every limit, far more than a correlation's
   error (6e-5 measured on Windows). At an exact tie the tests of before are asked, over the same boxes, so the hands found are the same on any computer. The area is worked in blocks of 144 pixels.
 - **The description's dot** is looked for on every third pixel of every third row first. A place whose four corners look like the dot too is no dot, which rules out a blue sky or roof at once. Only a picture
   with more than 6,000 such pixels is tested whole.
 - **The interface's size.** Of the four halved pictures only the pieces in which the status bar is looked for are made, and the whole of the one that is chosen.
-- **Near colours** (`colours.restored`, `in_inks`): the channels are tested first, and brightness is worked out only for the pixels left.
+- **Near colours** (`colours.restored`, `in_inks`): the channels are tested first, and brightness is worked out only for the pixels left. It is worked out channel by channel (`colours._bright`), never as a matrix
+  product: NumPy can round the last bit of that otherwise for one pixel than for many, and a pixel exactly at a limit would then get its colour by how many others are tested with it.
 
 Learning is left out for such pictures, but items learned from the game's own pictures can name items in them (section 6.5, "Learning"). With nothing open, the tolerant searches add 4 to 5 ms to a picture (4.2 to 4.75 ms measured on the nine Chrome pictures, against a limit of 5 ms; most of it is the title's and the coin's searches); looking for other panels
 only in the halved picture, once the status bar is found only there, saves more than that. The interface at normal size, where
@@ -920,6 +922,9 @@ before, and of the inventory's slots 69 to 100%. Whole panels are not (measured 
 - **A marked step cannot use anything else.** While it runs, `_frame()` raises an error, and arrays it gives back cannot be changed. It must not count, log or change anything.
 - **The engine owns the memory** and hands it to `analyse(..., kept=...)`. Without one nothing is kept, and two engines share nothing.
 - **It takes at most 10 MB for one engine** (`MOST_BYTES`), keys and answers of all steps together, counted in bytes. Past that, the answers asked for longest ago leave.
+- **Outside those 10 MB, the finders hold two values** (`leafpeek/engine/find.py`), as long as the program runs and for all engines together. `_last` is the picture searched exactly last with one number for each
+  pixel (7 bytes a pixel: 6.5 MB at 1280 × 720, 25.8 at 2560 × 1440). `_fits` is the picture searched nearly last and which ranges of colour each pixel fits (4 bytes a pixel: 3.7 and 14.7 MB). Each holds
+  one picture at most. At 1280 × 720 they take 10.1 MB together, or 7.4 when it is the same picture.
 
 Marked are a slot of the inventory, a row of the NPC shop, a row of the player shop, the search for the pointer's hand, in a window and in each of its blocks, and the letters of the minimap's
 title: skipping those was not worth it on the desktop (0.8 to 1.4 ms, measured on 2026-12-19), but a full title takes 10 ms in a browser. The seller of a player shop is not, because refused names

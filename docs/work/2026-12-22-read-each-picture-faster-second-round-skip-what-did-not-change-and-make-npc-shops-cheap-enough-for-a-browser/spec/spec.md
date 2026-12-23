@@ -60,6 +60,16 @@ kept with *all the bytes* it was given, and it is asked again only for other byt
 - **Bounded in bytes.** All steps together, the hand's search among them, hold at most 10 MB (10,000,000 bytes) for one engine, keys and answers counted together. Before an answer
   is added that would pass the limit, those asked for longest ago leave. A step also keeps no more than its latest `most` answers, so that one step cannot fill the memory. A page in
   Edge was seen to grow from 273 to 327 MB in 7 minutes, so whatever keeps answers needs a firm limit with a test.
+- **Two values of the finders are held outside the 10 MB** (`leafpeek/engine/find.py`). They belong to the program, not to an engine, and stay after one ends. Each holds one picture at most,
+  with a test. A larger picture takes more:
+
+  | Value | Holds | At 1280 × 720 | At 2560 × 1440 |
+  |---|---|---|---|
+  | `_last` | the picture searched exactly last, and one number for each pixel: 7 bytes a pixel | 6.5 MB | 25.8 MB |
+  | `_fits` | the picture searched nearly last, and which of the last eight ranges of colour each pixel fits: 4 bytes a pixel | 3.7 MB | 14.7 MB |
+
+  In a browser they often hold two different pictures, since the exact search is left out where nothing is near. Then they take 10.1 MB together at 1280 × 720. With the same picture they take 7.4,
+  as it counts once. A doubled interface is searched in the halved picture.
 
 | What needed care | How it is settled |
 |---|---|
@@ -75,13 +85,16 @@ gain messages (cheap), descriptions (their see-through ground changes; their tex
 
 ### Less work when something did change
 
-1. **The hand, in a browser's pictures.** One Fourier transform of the two masks serves every form, and one more for each form gives both its counts at once: 8 transforms in place of 14 correlations. The counts are
-   whole numbers and are rounded to them; the few placements left are counted directly.
+1. **The hand, in a browser's pictures.** The area is worked in blocks of 144 × 144 pixels. In each block the two masks are transformed once (Fourier), which serves every form, and one transform back
+   for each of the 7 forms gives both its counts at once: 9 transforms for a block. Before, it took 14 correlations over the area, each of which transforms the area and back. The forms' own masks
+   are transformed once for as long as the program runs. The counts are whole numbers and are rounded to them; the few placements left are counted directly.
 2. **The NPC shop** puts near colours onto the game's only in the parts it reads, not in the whole window.
 3. **Descriptions, in a browser's pictures.** The dot is looked for by colour first, and brightness worked out only at the places left and at the columns the white line is looked for in.
 4. **The interface's size.** Each of the four starts is halved only where the status bar is looked for, and the whole picture once, for the start that is chosen.
 5. **The finders** (added in the implement stage). One look-up of the picture tells for all of them where their first pixels fit, and the exact search is left out where the near one finds nothing.
-6. **Near colours and counts** (added too). Brightness is worked out only where the channels fit, and a count's place once for all ten digits.
+   It holds eight ranges of colour. A range that is not among them is tested directly, so more than eight never take longer than before.
+6. **Near colours and counts** (added too). Brightness is worked out only where the channels fit, and a count's place once for all ten digits. Brightness is worked out channel by channel and not as a
+   matrix product, whose last bit can depend on how many pixels are tested together: a pixel exactly at a limit must get the same colour alone as among others.
 
 ## Acceptance criteria
 
