@@ -1,7 +1,7 @@
 // What the small page of the reader says is wrong.
 import { describe, expect, it } from "vitest";
 import type { ReaderState } from "@leafpeek/web/reader";
-import { troubles } from "../reader/strip.js";
+import { troubles, written } from "../reader/strip.js";
 
 const LOOK = { width: 2732, height: 1592, took: 100, perSecond: 2, again: false, slow: null, problem: null };
 const state = (change: Partial<ReaderState> = {}): ReaderState => ({ stage: "ready", loading: "leafpeek", why: null, sharing: true, look: LOOK, ...change });
@@ -26,4 +26,10 @@ describe("the strip's sentences", () => {
     expect(found.length).toBe(1);
     expect(found[0]).toContain(words);
   });
+});
+
+it("lists what each plugin writes on the game, and leaves out one that writes nothing", () => {
+  const plugins = [{ title: "Debugger", shapes: [{ shape: "outline" }, { shape: "label", text: "Victoria Road: Kerning City" }, { shape: "text", text: "41" }] }, { title: "Another", shapes: [{ shape: "outline" }] }];
+  expect(written({ plugins })).toEqual([["Debugger", ["Victoria Road: Kerning City", "41"]]]);
+  expect(written(null)).toEqual([]);
 });

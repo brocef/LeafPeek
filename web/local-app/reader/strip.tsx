@@ -33,6 +33,12 @@ export function troubles(state: ReaderState, view: unknown, silent: number): str
   return found;
 }
 
+/** What each plugin writes on the game where there is an overlay, such as the Debugger's name of the map: the pages below show it nowhere. */
+export function written(view: unknown): [plugin: string, texts: string[]][] {
+  const { plugins } = (view ?? {}) as { plugins?: { title: string; shapes?: { shape: string; text?: string }[] }[] };
+  return (plugins ?? []).map(({ title, shapes }): [string, string[]] => [title, (shapes ?? []).flatMap(({ text }) => (text ? [text] : []))]).filter(([, texts]) => texts.length > 0);
+}
+
 export function Strip({ reader, anew }: { reader: BrowserReader; anew(): void }) {
   const state = useSyncExternalStore(reader.subscribe, useCallback(() => reader.current(), [reader]));
   const { view } = useSyncExternalStore(reader.connection.subscribe, useCallback(() => reader.connection.current(), [reader]));
@@ -78,6 +84,12 @@ export function Strip({ reader, anew }: { reader: BrowserReader; anew(): void })
       )}
       {lacking.length > 0 && <p className="trouble">LeafPeek reads the game in Chrome or Edge on a computer. This browser has no {lacking.join(" and no ")}.</p>}
       {troubles(state, view, silent).map((text) => <p className="trouble" key={text}>{text}</p>)}
+      {state.look && (
+        <details open>
+          <summary>What an overlay would write on the game</summary>
+          {written(view).map(([plugin, texts]) => <p key={plugin}>{plugin}: {texts.join(" · ")}</p>)}
+        </details>
+      )}
     </header>
   );
 }
