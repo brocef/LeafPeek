@@ -13,6 +13,7 @@ import pytest
 from chrome_like import SENDERS
 from parts_pictures import WITH_A_PLAYER_SHOP, scene
 
+from leafpeek.engine import loop
 from leafpeek.host import in_browser
 from leafpeek.host.in_browser import BrowserReader
 
@@ -133,3 +134,38 @@ def test_what_is_logged_while_the_host_is_made_reaches_the_console_and_nothing_d
     count = len(said)
     logging.getLogger("leafpeek").error("after the end")
     assert len(said) == count and not any(isinstance(handler, in_browser.ToConsole) for handler in logging.getLogger().handlers)
+
+
+def test_an_error_while_a_picture_is_read_is_told_and_the_next_picture_takes_it_away(reader, monkeypatch):
+    """The engine catches it, so that one bad picture does not end LeafPeek. The page has to learn of it all the same."""
+    real = loop.analyse
+    monkeypatch.setattr(loop, "analyse", lambda *_: (_ for _ in ()).throw(ValueError("no such letter")))
+    assert given(reader, shared())["error"] == "ValueError: no such letter"
+    assert json.loads(reader.again())["error"] == "ValueError: no such letter"
+    assert [how for how, line in reader.said if "could not handle a picture" in line] == ["error"]
+    assert json.loads(reader.step())["error"] is None  # nothing was read
+    monkeypatch.setattr(loop, "analyse", real)
+    found = given(reader, shared())
+    assert found["error"] is None and json.loads(found["view"])["values"]["level"]["value"] == 41
+
+
+def test_a_click_after_a_long_reading_does_not_say_that_the_pictures_stopped(reader):
+    now = [time.monotonic()]
+    reader._frames._clock = lambda: now[0]
+    given(reader, shared())
+    now[0] += 10  # the reading took so long
+    assert reader.send('{"type": "setting", "owner": "core", "name": "text_size", "value": 2}') == "null"
+    view = json.loads(json.loads(reader.handle())["view"])
+    assert view["settings"]["text_size"] == 2 and view["reading"]["state"] == "reading" and view["values"]["level"]["age"] is None
+    reader.step()
+    assert reader.host.view()["reading"]["state"] == "no_picture"  # a step that looks for one does say so
+
+
+def test_a_refused_picture_is_not_followed_by_the_one_before_it(reader, monkeypatch):
+    given(reader, shared())
+    seen = reader.host.engine.state.picture_time
+    monkeypatch.setattr("leafpeek.engine.inputs.LARGEST", 1000)
+    given(reader, shared())
+    monkeypatch.undo()
+    reader.again()
+    assert reader.host.engine.state.picture_time == seen

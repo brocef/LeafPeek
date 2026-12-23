@@ -14,6 +14,7 @@ interface InPython {
   shared_from(browser: string): void;
   again(): string;
   step(): string;
+  handle(): string;
   share_over(): void;
   send(message: string): string;
 }
@@ -69,6 +70,7 @@ function coreOf(python: Python): Core {
     },
     again: () => steps(reader.again()),
     step: () => steps(reader.step()),
+    handle: () => steps(reader.handle()),
     shareOver() {
       reader.share_over();
       pen = null; // and with it the last picture

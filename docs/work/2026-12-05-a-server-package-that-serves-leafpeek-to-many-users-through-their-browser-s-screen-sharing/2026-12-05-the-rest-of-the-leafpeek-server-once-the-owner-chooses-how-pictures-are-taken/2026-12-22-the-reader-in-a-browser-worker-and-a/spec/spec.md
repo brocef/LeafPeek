@@ -51,8 +51,8 @@ Written on 2026-12-23, on the code of `aaa5ea35`. Child 4 of the official web ap
 | The page's side | `BrowserReader`, in `@leafpeek/web/reader`: an entry of its own, without React, like the share kit |
 | The small page | `web/local-app/reader/`, where the library's build tool (Vite) already is. So no new package or workspace. |
 
-**`worker.js` is one file, built and committed** (`web/library/reader/worker.js`, by `npm run build:reader`), as the local app is. The build step of the reader's files needs nothing but Python, so it cannot build it. The file's first line holds a checksum of
-its sources and of itself, and a test without Node compares it.
+**`worker.js` is one file, built and committed** (`web/library/reader/worker.js`, by `npm run build:reader`), as the local app is. The build step of the reader's files needs nothing but Python, so it cannot build it. The file begins with a checksum of
+each source, of the build's configuration and of itself, and a test without Node compares it.
 
 ### 2. The messages
 
@@ -92,15 +92,17 @@ reader.end()                              // ends the worker at once
 
 ### 3. The pace
 
-**A picture is due** a second divided by `pictures_per_second` after the last one was due, or 1.5 times the usual time for one picture if that is longer. The usual time is the median of the last 5.
+**A picture is due** a second divided by `pictures_per_second` after the last one was due, but not before the reader has rested for half the time of its last look.
 
 - **The time is that of everything done for a picture:** fetching it, reading, plugins. The computer is busy with all of it, so the host need not tell reading apart.
 - **Counted from when the last was due, not taken.** Pictures come about every 100 ms, so counting from the taking would give 2.5 a second where the player chose 3. A reader that is late by more than one turn begins to count anew.
+- **The rest also brings the newest picture.** While Python reads, pictures wait in the stream, and the first to arrive is the oldest. They all arrive during the rest. For the same reason the first picture is taken a quarter of a second after
+  Python's last step of loading.
 - **What wakes the reader is an arriving picture.** A timer of the worker is set as well, for the picture that came shortly before the window stopped changing. If a browser slows that timer, the next picture wakes the reader all the same.
-- **The setting is read after each step,** and a changed setting is a step of its own. So it holds from the next picture on.
+- **The setting is read after each step,** and a changed setting is handled at once. So it holds from the next picture on.
 - **While nothing new comes for a second** (or for a quarter of a second past a slower pace), the last picture is given again (`again=True`), as the desktop's share does. Without a share the host makes a step alone. So ages, notices and clicks go on.
 
-**A slow computer** is told by the time for one picture, not by counting pictures. A window that stands still, or a player who chose 1 a second, would otherwise look slow.
+**A slow computer** is told by the usual time for a new picture, the median of the last 5, not by counting pictures. Looks at the last picture again do not count. A window that stands still, or a player who chose 1 a second, would otherwise look slow.
 
 | For a whole minute, 1.5 times the usual time allows | `slow` | Sentence |
 |---|---|---|
@@ -123,12 +125,14 @@ reader.end()                              // ends the worker at once
 |---|---|
 | **A file cannot be loaded,** or the worker's own does not start | `failed` with the reason. The page can make a new `BrowserReader`. |
 | **One picture is refused or throws** | The `look` says why, the whole error goes to the console, and the next picture is tried. A new picture that is read takes the problem away. |
-| **Five in a row throw** | `failed`: Python itself is broken then. A refused picture (too large) does not count. |
+| **Reading a picture ends with an error,** which the engine catches | The same: the `look` says why, and the engine has logged it. |
+| **Five in a row throw** or end with an error | `failed`: Python itself is broken then. A refused picture (too large) does not count. |
 | **A plugin fails** | As on the desktop: the host says so in the view. |
 | **The reader is silent** | It says something at least once a second while a share is read. `silent()` tells for how long it did not. Nothing ends it but the player. |
 | **The share ends** | `ended`, once the reading under way is finished. The reader stays, and another share goes on with the same sessions. The last picture is forgotten. |
 
-A click that was sent is answered in any case: when the reader fails or is ended, with "LeafPeek is not running."
+A click that was sent is answered in any case: when Python breaks over it, with the error; when the reader fails or is ended, with "LeafPeek is not running." It is handled without looking for a picture
+(`DrivenHost.step(look=False)`): after a reading of more than 3 seconds that would find none, and say that the pictures stopped.
 
 **Memory:** Python's memory never shrinks. Nothing here keeps more than one picture, and the logs in Python's files keep their limits (`log_file_kb`, `log_files_kept`).
 
@@ -180,4 +184,4 @@ A click that was sent is answered in any case: when the reader fails or is ended
 | **A canvas is not a share** | The owner tries the page with the game (QA plan). The trial used the same way with the real game. |
 | **`reader-pack` is not merged yet** | Its build step gets `worker.js` once it is in main. Until then this item's browser tests wait for it. |
 | **A hidden page gets less of the processor** (the trial saw gaps of up to 10 seconds) | The pace does not rest on timers, and the log's line tells of gaps. Criterion 6 of the parent decides on the owner's PC. |
-| **The committed `worker.js` and the app's record change with each change of the library** | Two commands, `build:reader` and then `build:app`; each test names its command. |
+| **The committed `worker.js` and the app's record change with each change of the library** | One command, `build:app`, builds both; each test names it. |

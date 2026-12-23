@@ -2636,12 +2636,13 @@ What it asks of the browser and what it never does stands at the top of `share.t
 How a page uses it is in [displays.md](displays.md), and its files are in [browser-reader.md](browser-reader.md).
 
 - **Python's side is small** (`leafpeek/host/in_browser.py`) and runs in regular Python too, where its tests are. Only plain values and JSON text pass between it and the worker, so nothing of Python has to be freed from outside.
-- **The pace:** a picture is due a second divided by `pictures_per_second` after the last one was due, or 1.5 times the median of the last 5 times if that is longer. So the computer rests a third of the time. An arriving picture wakes the reader;
-  a timer alone would not do, since browsers slow the timers of a hidden page.
-- **A slow computer is told by the time for one picture,** not by how many were read. Otherwise a window that stands still would look like one.
+- **The pace:** a picture is due a second divided by `pictures_per_second` after the last one was due, but not before the reader has rested for half the time of its last look. The rest leaves the computer some time, and during it the pictures that
+  waited while Python read all arrive. Without it the oldest of them was read next. An arriving picture wakes the reader; a timer alone would not do, since browsers slow the timers of a hidden page.
+- **A slow computer is told by the usual time for a new picture,** not by how many were read. Otherwise a window that stands still would look like one.
 - **The title bar is not cut.** The browser does not say how high it is and the picture's size cannot tell, while the readers find each panel wherever it lies.
 - **Nothing but the player ends a reader that is silent:** it may only have been put to sleep, and what it holds would be lost.
-- **`worker.js` is built and committed** (`npm run build:reader`), so that the reader's files can be made with Python alone. It begins with a checksum of each source and of itself, which a Python test compares.
+- **`worker.js` is built and committed** (`npm run build:reader`), so that the reader's files can be made with Python alone. It begins with a checksum of each source, of its build's configuration and of itself, which a Python test compares. `npm run build:app` builds it first.
+- **An error while a picture is read** is caught and logged by the engine, as on the desktop. The reader hands it on to the page, and after five in a row it has failed.
 - **A shop visit ends by pictures as well as by seconds,** because a browser's pictures come unevenly: 2 seconds without the shop, and a second picture without it, or none at all.
 
 **A host without threads or programs** (decided 2026-12-22, for the web app, whose Python runs in the player's browser): `DrivenHost`

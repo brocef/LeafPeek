@@ -74,6 +74,31 @@ describe("BrowserReader", () => {
     expect(await another).toBeNull();
   });
 
+  it("is settled only when the browser takes no more pictures either", async () => {
+    const { reader, tell } = started();
+    const window = share();
+    window.stop.mockImplementation(() => undefined); // the browser takes its time
+    const over = reader.read(window);
+    tell({ type: "ready" }, { type: "ended", error: null });
+    expect(await settled(over)).toBe(false);
+    window.byTheBrowser();
+    expect(await over).toBeNull();
+  });
+
+  it("stops a share that cannot be handed to the worker, and can read another one", async () => {
+    const { reader, worker, tell } = started();
+    const window = share();
+    worker.postMessage.mockImplementationOnce(() => {
+      throw new DOMException("the stream is locked", "DataCloneError");
+    });
+    await expect(reader.read(window)).rejects.toThrow("the stream is locked");
+    expect(window.stop).toHaveBeenCalled();
+    expect([reader.current().sharing, reader.connection.current().state]).toEqual([false, "not_shared"]);
+    const another = reader.read(share());
+    tell({ type: "ended", error: null });
+    expect(await another).toBeNull();
+  });
+
   it.each([
     ["the reader says that it failed", "Python broke", ({ tell }: ReturnType<typeof started>) => tell({ type: "failed", why: "Python broke" })],
     ["the worker breaks", "it broke", ({ breaks }: ReturnType<typeof started>) => breaks("it broke")],

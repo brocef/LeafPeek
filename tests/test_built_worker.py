@@ -1,5 +1,5 @@
 """web/library/reader/worker.js, LeafPeek's reader for a web page, is built from its sources as they are now. Checked with no Node: the file begins with the
-checksum of each source that the build put in it, and of the rest of itself (web/local-app/reader/worker.config.ts)."""
+checksum of the build's configuration (web/local-app/reader/worker.config.ts), of each source that the build put in it, and of the rest of itself."""
 
 from __future__ import annotations
 
@@ -32,10 +32,11 @@ def _source(name: str) -> str:
 def test_the_worker_is_built_from_its_sources_as_they_are_now():
     built = WORKER.read_text(encoding="utf-8")
     assert f" {ITSELF}\n" in built and " web/library/src/reader/worker.ts\n" in built and " web/library/src/share/newest.ts\n" in built
-    assert differences(built, _source) == [], "run npm run build:reader, and then npm run build:app"
+    assert " web/local-app/reader/worker.config.ts\n" in built
+    assert differences(built, _source) == [], "run npm run build:app, which builds the worker first (npm run build:reader)"
 
 
-@pytest.mark.parametrize("name", ["web/library/src/reader/pace.ts", "web/library/src/share/newest.ts"])
+@pytest.mark.parametrize("name", ["web/library/src/reader/pace.ts", "web/library/src/share/newest.ts", "web/local-app/reader/worker.config.ts"])
 def test_a_changed_source_is_found(name):
     assert differences(WORKER.read_text(encoding="utf-8"), lambda path: _source(path) + ("//" if path == name else "")) == [name]
 

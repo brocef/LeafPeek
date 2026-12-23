@@ -10,6 +10,8 @@ export interface Step {
   view: string | null;
   /** Why the picture was not taken, or null. */
   refused: string | null;
+  /** The error with which reading the picture ended, or null. LeafPeek has logged it. */
+  error: string | null;
   /** The most pictures a second that the player wants. */
   per_second: number;
 }
@@ -19,7 +21,10 @@ export interface Core {
   sharedFrom(browser: string): void;
   picture(picture: VideoFrame): Step;
   again(): Step;
+  /** A step without a picture. When none came for some seconds, the view says so. */
   step(): Step;
+  /** Handles what was sent, and looks for no picture. */
+  handle(): Step;
   shareOver(): void;
   /** Null when the host took the message, else its reason. */
   send(message: unknown): string | null;
@@ -27,6 +32,7 @@ export interface Core {
 
 const QUIET = 1000; // milliseconds without a look after which the last picture is given again, or the host makes a step alone
 const LATE = 250; // more than a turn, before a picture that should have come counts as none
+const LOADED = 250; // milliseconds after Python's last long step of loading, in which the pictures of that time arrive
 const WINDOW = 10_000; // over which pictures a second are counted
 const MINUTE = 60_000;
 const BROKEN = 5; // looks in a row that threw, after which Python itself is taken to be broken
@@ -50,7 +56,6 @@ interface Share {
 export class Reading {
   private core: Core | null = null;
   private share: Share | null = null;
-  private perSecond = 2;
   private broken = 0;
   private failed = false;
   private hidden = false;
@@ -64,21 +69,20 @@ export class Reading {
     this.core = core;
     this.tell({ type: "ready" });
     const share = this.share;
+    if (share) this.try(() => core.sharedFrom(share.browser));
+    this.rest();
     if (share) {
       share.began = share.minute.since = performance.now(); // the time to load is no slow reading
-      this.try(() => core.sharedFrom(share.browser));
+      share.pace.rest(LOADED, share.began);
     }
-    this.rest();
     this.wake();
   }
 
   /** Reads a share until it ends. A page hands over one at a time. */
   follow(pictures: ReadableStream<VideoFrame>, browser: string): void {
     const now = performance.now();
-    const pace = new Pace();
-    pace.perSecond = this.perSecond;
     const newest = new NewestPicture(pictures, { arrived: () => this.wake(), ended: (error) => this.over(error) });
-    this.share = { newest, browser, pace, began: now, taken: [], width: 0, height: 0, problem: null,
+    this.share = { newest, browser, pace: new Pace(), began: now, taken: [], width: 0, height: 0, problem: null,
       minute: { since: now, count: 0, looked: null, gap: 0, took: [], hidden: this.hidden } };
     if (this.core) this.try(() => this.core!.sharedFrom(browser));
   }
@@ -86,9 +90,15 @@ export class Reading {
   send(ask: number, message: unknown): void {
     if (!this.core || this.failed) return; // the page answers for a reader that does not run
     this.try(() => {
-      const reason = this.core!.send(message);
+      let reason: string | null;
+      try {
+        reason = this.core!.send(message);
+      } catch (error) {
+        this.tell({ type: "answer", ask, reason: words(error) });
+        throw error;
+      }
       this.tell({ type: "answer", ask, reason });
-      if (reason === null) this.pass(this.core!.step()); // also a new pace, by which the next picture that comes is taken
+      if (reason === null) this.pass(this.core!.handle()); // also a new pace, by which the next picture that comes is taken
     });
   }
 
@@ -105,7 +115,7 @@ export class Reading {
     clearTimeout(this.quiet);
     this.share?.newest.stop();
     this.share = null;
-    console.error(error);
+    console.error("LeafPeek's reader has failed.", error);
     this.tell({ type: "failed", why: words(error) });
   }
 
@@ -133,21 +143,22 @@ export class Reading {
     }
     try {
       const step = picture ? this.core!.picture(picture) : this.core!.again();
-      share.problem = step.refused ?? share.problem;
-      this.broken = 0;
       this.pass(step);
+      share.problem = step.error?.trim() ?? step.refused ?? share.problem;
+      if (step.error === null) this.broken = 0;
+      else if (this.isBroken(step.error)) return;
     } catch (error) {
       share.problem = words(error);
+      console.error(error);
       if (this.isBroken(error)) return;
     } finally {
       picture?.close();
     }
     const now = performance.now(), took = now - began;
-    share.pace.took(took, now);
-    share.pace.perSecond = this.perSecond;
-    this.tell({ type: "look", width: share.width, height: share.height, took, perSecond: this.rate(share, now), again: picture === null, slow: share.pace.slow(now), problem: share.problem });
+    share.pace.took(took, now, picture === null);
+    this.tell({ type: "look", width: share.width, height: share.height, took, perSecond: this.rate(share, now), again: picture === null, slow: share.pace.slow, problem: share.problem });
     this.line(share, began, took, now);
-    this.sleep(Math.max(QUIET, share.pace.interval() + LATE));
+    this.sleep(Math.max(QUIET, share.pace.wait(now) + LATE));
   }
 
   /** Nothing new came: ages, notices and what was sent go on all the same. */
@@ -176,7 +187,6 @@ export class Reading {
   }
 
   private pass(step: Step): void {
-    this.perSecond = step.per_second;
     if (this.share) this.share.pace.perSecond = step.per_second;
     if (step.view !== null) this.tell({ type: "view", view: step.view });
   }
@@ -186,6 +196,7 @@ export class Reading {
       work();
       this.broken = 0;
     } catch (error) {
+      console.error(error);
       this.isBroken(error);
     }
   }
@@ -193,7 +204,6 @@ export class Reading {
   private isBroken(error: unknown): boolean {
     this.broken += 1;
     if (this.broken >= BROKEN) this.fail(error);
-    else console.error(error);
     return this.failed;
   }
 

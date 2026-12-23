@@ -74,6 +74,7 @@ once a second; the engine's news, for the notices and the log; then each plugin 
 - Take at most as many pictures a second as the player chose: `pictures_per_second` in `host.core_settings`, and in the view's `settings`. It is from 1 to 5;
   without a choice it is 2 with `browser=True`, else 4, and `settings/core.yaml` then says `auto`. To keep a player's settings for another host, keep
   that file: the view has the number in force and does not say whether it was chosen. Look at it again before each picture, so that a change works at once, and let no pictures wait.
+- `host.step(look=False)` handles messages without looking for a picture. Use it for a message that comes while reading takes long: after 3 seconds without a picture, a step that looks for one tells the plugins that the pictures stopped.
 - Step at least once a second while no picture comes. Otherwise the notice about missing pictures, ages, and the restart of a crashed plugin come late.
 - Save files, if it has to, between two calls: nothing of the host runs then.
 - Call `leafpeek.host.early.hold()` before it makes the host, so that what is logged while it is made (a damaged settings file, say) is in
@@ -378,10 +379,10 @@ async function share() {                                         // called in th
 | `reader.silent()` | For how many milliseconds the reader has said nothing although it should. |
 | `reader.end()` | Ends it at once. Make a new `BrowserReader` to go on. |
 
-- **The pace** is the setting "Pictures per second", 2 without a choice, and always the newest picture. A slow computer reads fewer: the next picture is taken after 1.5 times the usual time for one. After a minute of that,
+- **The pace** is the setting "Pictures per second", 2 without a choice, and always the newest picture. A slow computer reads fewer, since the reader rests after each picture for half the time that it took. After a minute of that,
   `current().look.slow` says so, and `SLOW` has a sentence for the player.
 - **The places in the view are places in the picture,** its window's title bar included.
-- **One picture that fails** is told in `look.problem`, and the next one is tried. After five errors in a row the reader has failed.
+- **A picture that could not be read** is told in `look.problem`, and the next one is tried. After five errors in a row the reader has failed. A picture that is too large is no error.
 - **A reader that says nothing** for 20 seconds or more hangs, or the browser has put it to sleep. Tell the player, and let them decide: ending it loses what is not saved.
 - **The log** goes to the browser's console, with one line a minute on how the reading goes. It can hold values read from the game.
 - **A policy** for `worker.js` that lets it load nothing but the files beside it stands in [browser-reader.md](browser-reader.md), "Giving them out". The browser takes the policy that `worker.js` itself is sent with, not the page's.

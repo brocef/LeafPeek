@@ -1,13 +1,14 @@
 // Builds LeafPeek's reader for a web page, web/library/src/reader/worker.ts, into the one file web/library/reader/worker.js. It is committed, since
-// the step that makes the reader's files (docs/browser-reader.md) needs no Node. The file begins with a checksum of each source in it and of the
+// the step that makes the reader's files (docs/browser-reader.md) needs no Node. The file begins with a checksum of this file, of each source in it and of the
 // rest of itself, by which tests/test_built_worker.py finds one that is older than its sources, or changed by hand.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { relative, sep } from "node:path";
+import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+const THIS = join(ROOT, "web/local-app/reader/worker.config.ts");
 const checksum = (text: string): string => createHash("sha256").update(text.replaceAll("\r\n", "\n")).digest("hex");
 
 function saysWhatItIsMadeOf(): Plugin {
@@ -16,7 +17,7 @@ function saysWhatItIsMadeOf(): Plugin {
     generateBundle(_, bundle) {
       for (const file of Object.values(bundle)) {
         if (file.type !== "chunk") continue;
-        const sources = file.moduleIds.filter((id) => !id.startsWith("\0")).map((id) => [relative(ROOT, id).split(sep).join("/"), checksum(readFileSync(id, "utf-8"))]).sort();
+        const sources = [THIS, ...file.moduleIds.filter((id) => !id.startsWith("\0"))].map((id) => [relative(ROOT, id).split(sep).join("/"), checksum(readFileSync(id, "utf-8"))]).sort();
         file.code = ["// LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.",
           ...sources.map(([path, sum]) => `// ${sum} ${path}`), `// ${checksum(file.code)} the rest of this file`, file.code].join("\n");
       }

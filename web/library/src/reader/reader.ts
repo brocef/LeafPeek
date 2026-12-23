@@ -93,10 +93,15 @@ export class BrowserReader {
       share.stop();
       throw new Error(this.runs() ? "LeafPeek already reads a share." : NOT_RUNNING);
     }
+    try {
+      this.post({ type: "share", pictures: share.pictures, browser: share.browser }, [share.pictures]);
+    } catch (error) {
+      share.stop();
+      throw error;
+    }
     const over = new Promise<string | null>((settle) => (this.over = settle));
     this.shared = true;
     this.heard = performance.now();
-    this.post({ type: "share", pictures: share.pictures, browser: share.browser }, [share.pictures]);
     this.set({ sharing: true, look: null });
     this.show();
     const error = await over;

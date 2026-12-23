@@ -1,9 +1,10 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
-// 416e5ebdac48f380c375b6df4dcb88076098a0cd02b6b56be5734e5457e42d22 web/library/src/reader/pace.ts
-// ed379bd47a958762ccb01c0e503549b68d79dd2d9c73b483820ca4299adf6961 web/library/src/reader/reading.ts
-// dff75e68096417a491a98b5283e596e243bd4d1857fd418b55692c42d6104173 web/library/src/reader/worker.ts
+// d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
+// a4978b0b709462520cb3db5913aa7c05b9e8fda89ae9b442661810d5d44cd564 web/library/src/reader/reading.ts
+// be48f88cf419002472bc5005d972c21918e513335afdd7ade5d5949e27428c04 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
-// 22aa27d123983891684c61454adfff7aae143c85d22657452989d410a7e0edaa the rest of this file
+// f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
+// 4a30aaf1dbc08643575f0533bc8f965934b3b38d6b067a47f69c4eb24b08d8f4 the rest of this file
 // ../library/src/share/newest.ts
 /** Reads every picture of a share as it comes, keeps the newest and closes the others: pictures left open would make the browser stop giving new ones.
 * When to take one is the reader's affair, so its pace can change during a share. */
@@ -50,9 +51,9 @@ var NewestPicture = class {
 	}
 };
 // ../library/src/reader/pace.ts
-var REST = 1.5;
+var REST = .5;
 var MINUTE$1 = 6e4;
-/** The milliseconds between two pictures from which a computer is slow, when it stays so for a minute: fewer than 1.5 a second, and than 0.5. */
+/** The milliseconds from one picture to the next from which a computer is slow, when it stays so for a minute: fewer than 1.5 a second, and than 0.5. */
 var FEWER = 1e3 / 1.5;
 var TOO_SLOW = 2e3;
 function median(list) {
@@ -62,43 +63,44 @@ function median(list) {
 var Pace = class {
 	/** The most pictures a second that the player wants. It may change at any time and holds at once. */
 	perSecond = 2;
+	/** Told by the time for a new picture, not by counting them: a window that stands still gives few on every computer. */
+	slow = null;
 	last = -1e400;
+	free = -1e400;
 	recent = [];
 	fewerSince = null;
 	tooSlowSince = null;
-	/** From one picture to the next. */
-	interval() {
-		return Math.max(1e3 / this.perSecond, this.possible());
-	}
 	/** How long until the next picture is due; 0 when it is. */
 	wait(now) {
-		return Math.max(0, this.last + this.interval() - now);
+		return Math.max(0, this.last + 1e3 / this.perSecond - now, this.free - now);
 	}
 	/** A picture is taken now. The next is counted from when this one was due, so that waiting for one to arrive slows nothing down in the mean;
 	* from now, when this one is late by a whole turn. */
 	take(now) {
-		const due = this.last + this.interval();
-		this.last = now - due < this.interval() ? due : now;
+		const turn = 1e3 / this.perSecond, due = this.last + turn;
+		this.last = now - due < turn ? due : now;
 	}
-	/** A look took so long. */
-	took(milliseconds, now) {
+	/** Nothing else ran for a while, so the pictures of that time still wait in the stream, and the first to arrive is the oldest. For so long none is
+	* due: they all arrive meanwhile, and the newest is left. */
+	rest(milliseconds, now) {
+		this.free = now + milliseconds;
+	}
+	/** A look took so long: at a new picture, or at the last one again, which is often quicker and says nothing of how slow the computer is. */
+	took(milliseconds, now, again) {
+		this.rest(REST * milliseconds, now);
+		if (again) return;
 		this.recent = [...this.recent, milliseconds].slice(-5);
-		const possible = this.possible();
+		const possible = 1.5 * median(this.recent);
 		this.fewerSince = possible > Math.max(FEWER, 1e3 / this.perSecond) ? this.fewerSince ?? now : null;
 		this.tooSlowSince = possible > TOO_SLOW ? this.tooSlowSince ?? now : null;
-	}
-	/** Told by the time for a look, not by counting them: a window that stands still gives few pictures on every computer. */
-	slow(now) {
 		const long = (since) => since !== null && now - since >= MINUTE$1;
-		return long(this.tooSlowSince) ? "too slow" : long(this.fewerSince) ? "fewer" : null;
-	}
-	possible() {
-		return REST * median(this.recent);
+		this.slow = long(this.tooSlowSince) ? "too slow" : long(this.fewerSince) ? "fewer" : null;
 	}
 };
 // ../library/src/reader/reading.ts
 var QUIET = 1e3;
 var LATE = 250;
+var LOADED = 250;
 var WINDOW = 1e4;
 var MINUTE = 6e4;
 var BROKEN = 5;
@@ -107,7 +109,6 @@ var Reading = class {
 	tell;
 	core = null;
 	share = null;
-	perSecond = 2;
 	broken = 0;
 	failed = false;
 	hidden = false;
@@ -121,18 +122,17 @@ var Reading = class {
 		this.core = core;
 		this.tell({ type: "ready" });
 		const share = this.share;
+		if (share) this.try(() => core.sharedFrom(share.browser));
+		this.rest();
 		if (share) {
 			share.began = share.minute.since = performance.now();
-			this.try(() => core.sharedFrom(share.browser));
+			share.pace.rest(LOADED, share.began);
 		}
-		this.rest();
 		this.wake();
 	}
 	/** Reads a share until it ends. A page hands over one at a time. */
 	follow(pictures, browser) {
 		const now = performance.now();
-		const pace = new Pace();
-		pace.perSecond = this.perSecond;
 		const newest = new NewestPicture(pictures, {
 			arrived: () => this.wake(),
 			ended: (error) => this.over(error)
@@ -140,7 +140,7 @@ var Reading = class {
 		this.share = {
 			newest,
 			browser,
-			pace,
+			pace: new Pace(),
 			began: now,
 			taken: [],
 			width: 0,
@@ -160,13 +160,23 @@ var Reading = class {
 	send(ask, message) {
 		if (!this.core || this.failed) return;
 		this.try(() => {
-			const reason = this.core.send(message);
+			let reason;
+			try {
+				reason = this.core.send(message);
+			} catch (error) {
+				this.tell({
+					type: "answer",
+					ask,
+					reason: words(error)
+				});
+				throw error;
+			}
 			this.tell({
 				type: "answer",
 				ask,
 				reason
 			});
-			if (reason === null) this.pass(this.core.step());
+			if (reason === null) this.pass(this.core.handle());
 		});
 	}
 	setHidden(hidden) {
@@ -181,7 +191,7 @@ var Reading = class {
 		clearTimeout(this.quiet);
 		this.share?.newest.stop();
 		this.share = null;
-		console.error(error);
+		console.error("LeafPeek's reader has failed.", error);
 		this.tell({
 			type: "failed",
 			why: words(error)
@@ -214,18 +224,19 @@ var Reading = class {
 		}
 		try {
 			const step = picture ? this.core.picture(picture) : this.core.again();
-			share.problem = step.refused ?? share.problem;
-			this.broken = 0;
 			this.pass(step);
+			share.problem = step.error?.trim() ?? step.refused ?? share.problem;
+			if (step.error === null) this.broken = 0;
+			else if (this.isBroken(step.error)) return;
 		} catch (error) {
 			share.problem = words(error);
+			console.error(error);
 			if (this.isBroken(error)) return;
 		} finally {
 			picture?.close();
 		}
 		const now = performance.now(), took = now - began;
-		share.pace.took(took, now);
-		share.pace.perSecond = this.perSecond;
+		share.pace.took(took, now, picture === null);
 		this.tell({
 			type: "look",
 			width: share.width,
@@ -233,11 +244,11 @@ var Reading = class {
 			took,
 			perSecond: this.rate(share, now),
 			again: picture === null,
-			slow: share.pace.slow(now),
+			slow: share.pace.slow,
 			problem: share.problem
 		});
 		this.line(share, began, took, now);
-		this.sleep(Math.max(QUIET, share.pace.interval() + LATE));
+		this.sleep(Math.max(QUIET, share.pace.wait(now) + LATE));
 	}
 	/** Nothing new came: ages, notices and what was sent go on all the same. */
 	rest() {
@@ -265,7 +276,6 @@ var Reading = class {
 		});
 	}
 	pass(step) {
-		this.perSecond = step.per_second;
 		if (this.share) this.share.pace.perSecond = step.per_second;
 		if (step.view !== null) this.tell({
 			type: "view",
@@ -277,13 +287,13 @@ var Reading = class {
 			work();
 			this.broken = 0;
 		} catch (error) {
+			console.error(error);
 			this.isBroken(error);
 		}
 	}
 	isBroken(error) {
 		this.broken += 1;
 		if (this.broken >= BROKEN) this.fail(error);
-		else console.error(error);
 		return this.failed;
 	}
 	rate(share, now) {
@@ -376,6 +386,7 @@ function coreOf(python) {
 		},
 		again: () => steps(reader.again()),
 		step: () => steps(reader.step()),
+		handle: () => steps(reader.handle()),
 		shareOver() {
 			reader.share_over();
 			pen = null;
