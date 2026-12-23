@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import cv2
 import numpy as np
 
@@ -33,6 +35,42 @@ def _packed(pixels: np.ndarray) -> np.ndarray:
     return packed
 
 
+Colours = tuple[tuple[int, int, int], tuple[int, int, int]]  # the least and the most a pixel may have in blue, green and red
+WHOLE = 100_000  # a picture of fewer pixels is tested directly by `fitting`
+# The colours looked for last, at most eight, and for the last picture which of them each pixel fits: one bit for each, in their order
+_looked_for: tuple[Colours, ...] = ()
+_fits: tuple[np.ndarray, tuple[Colours, ...], np.ndarray] | None = None
+
+
+def fitting(pixels: np.ndarray, colours: Colours, piece: tuple[slice, slice] = np.s_[:, :]) -> np.ndarray:
+    """Which pixels of this piece of the picture fit these colours, as `cv2.inRange` tells: 255 where they do and 0 elsewhere.
+
+    Every picture is searched for the same few colours, by several readers. One look-up for each channel tells for all of them at once which
+    pixels fit, in less time than one `cv2.inRange` takes (in a browser 1.2 ms against 1.6, at 1280 x 720). So the colours looked for last are
+    kept, and a picture that cannot change is looked up once. Any order of asking gives the same answers."""
+    global _looked_for, _fits
+    if pixels.flags.writeable or pixels.shape[0] * pixels.shape[1] < WHOLE:
+        return cv2.inRange(np.ascontiguousarray(pixels[piece]), *colours)
+    last = _fits
+    if last is None or last[0] is not pixels or colours not in last[1]:
+        known = _looked_for
+        if colours not in known:
+            known = _looked_for = (*known, colours)[-8:]
+        bits = None
+        for channel, plane in enumerate(cv2.split(pixels)):
+            one = cv2.LUT(plane, _bits_by_value(known, channel))
+            bits = one if bits is None else cv2.bitwise_and(bits, one)
+        last = _fits = pixels, known, bits
+    return cv2.compare(cv2.bitwise_and(np.ascontiguousarray(last[2][piece]), 1 << last[1].index(colours)), 0, cv2.CMP_NE)
+
+
+@lru_cache(maxsize=64)
+def _bits_by_value(known: tuple[Colours, ...], channel: int) -> np.ndarray:
+    """For each value of this channel, the bits of the colours that allow it."""
+    value = np.arange(256)
+    return sum(((low[channel] <= value) & (value <= high[channel])).astype(np.uint8) << n for n, (low, high) in enumerate(known)).astype(np.uint8)
+
+
 def _listed(mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """The rows and columns where a mask (of 0 and 255, or a boolean one seen as bytes) is not 0, as `np.nonzero` gives them: row by
     row, left to right. OpenCV's listing is several times faster on a large mask (the large-frames item), but gives (x, y) points,
@@ -60,6 +98,7 @@ class Finder:
         start = points[0]
         points.sort(key=lambda n: n != start and self._picture.flat[n] == self._picture.flat[start])
         self._points = [divmod(n, width) for n in points]
+        self._colours: dict[int | tuple[int, int, int], list[Colours]] = {}  # `_rough_colours`, by how far off
 
     def places(self, pixels: np.ndarray) -> list[tuple[int, int]]:
         """The left and top of every place where the picture appears exactly."""
@@ -102,12 +141,11 @@ class Finder:
         pixels = np.ascontiguousarray(pixels)
         tops, lefts = self._by_first_pixels(pixels, rows, columns, rough)
         flat = pixels.reshape(-1, 3)
-        for y, x in self._points:
+        for (y, x), colours in zip(self._points, self._rough_colours(rough)):
             if not len(tops):
                 return []
-            colour = self._bgr[y, x].astype(int)
             there = flat.take((tops + y) * pixels.shape[1] + lefts + x, axis=0)[:, None]
-            fits = cv2.inRange(there, np.clip(colour - rough, 0, 255), np.clip(colour + rough, 0, 255))[:, 0] > 0
+            fits = cv2.inRange(there, *colours)[:, 0] > 0
             tops, lefts = tops[fits], lefts[fits]
         if len(tops) > MOST:  # a picture full of its colours: nothing in it can be told apart
             return None
@@ -122,6 +160,13 @@ class Finder:
         near = [(score, int(x), int(y)) for score, y, x in zip(scores, tops, lefts) if score < limit]
         return [min(near)[1:]] if near else []
 
+    def _rough_colours(self, rough: int | tuple[int, int, int]) -> list[Colours]:
+        """For each of `_points`, the colours at most `rough` off."""
+        if rough not in self._colours:
+            found = (self._bgr[y, x].astype(int) + np.array([[-1], [1]]) * rough for y, x in self._points)
+            self._colours[rough] = [tuple(map(tuple, np.clip(one, 0, 255).tolist())) for one in found]
+        return self._colours[rough]
+
     def _by_first_pixels(self, pixels: np.ndarray, rows: int, columns: int, rough: int | tuple[int, int, int]) -> tuple[np.ndarray, np.ndarray]:
         """The places left after testing the first of `_points` over the whole picture."""
         possible = None
@@ -129,11 +174,10 @@ class Finder:
         # While many places are left, the next pixel is tested over the whole picture too (`MANY`). Every pixel is tested at every
         # place listed all the same, so the places left are the same whatever the order of the tests.
         first = 1 if len(set(self._bgr[self._points[0]].tolist())) > 1 else 2
-        for n, (y, x) in enumerate(self._points):
+        for n, ((y, x), colours) in enumerate(zip(self._points, self._rough_colours(rough))):
             if n >= first and cv2.countNonZero(possible) <= MANY:
                 break
-            colour = self._bgr[y, x].astype(int)
-            fits = cv2.inRange(pixels[y:y + rows, x:x + columns], np.clip(colour - rough, 0, 255), np.clip(colour + rough, 0, 255))
+            fits = fitting(pixels, colours, np.s_[y:y + rows, x:x + columns])
             possible = fits if possible is None else cv2.bitwise_and(possible, fits)
         return _listed(possible)
 

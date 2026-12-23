@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import cv2
 import numpy as np
 import pytest
 
@@ -91,3 +92,42 @@ def test_the_exact_search_is_left_out_only_where_it_would_find_nothing(monkeypat
         assert finder.places_or_near(pixels, 400) == (places(finder, pixels) or finder.near(pixels, 400))
     assert len(searched) == 3  # not where nothing is near, nor in a picture smaller than what is looked for
     assert len(Finder(full[:4, :4]).places_or_near(full, 400)) == (120 - 3) * (160 - 3)
+
+
+def test_every_colour_looked_for_fits_as_in_range_tells_however_many_there_are(monkeypatch):
+    """More colours than the look-up holds at once, asked for in any order, over two pictures in turn, and over pieces of them."""
+    monkeypatch.setattr(find, "WHOLE", 1000)
+    random = np.random.default_rng(8)
+    pictures = [random.integers(0, 256, (60, 80, 3), np.uint8) for _ in range(2)]
+    for picture in pictures:
+        picture.flags.writeable = False
+    ranges = []
+    for low, high in random.integers(0, 256, (11, 2, 3)).tolist():
+        ranges.append((tuple(map(min, low, high)), tuple(map(max, low, high))))
+    ranges += [((0, 0, 0), (255, 255, 255)), ((255, 0, 255), (255, 0, 255))]
+    pieces = np.s_[:, :], np.s_[3:50, 7:71], np.s_[::3, ::3]
+    for n in random.integers(0, 2 * len(ranges) * len(pieces), 400).tolist():
+        picture, colours, piece = pictures[n % 2], ranges[n // 2 % len(ranges)], pieces[n // 2 // len(ranges)]
+        assert (find.fitting(picture, colours, piece) == cv2.inRange(np.ascontiguousarray(picture[piece]), *colours)).all()
+
+
+def test_a_picture_that_can_change_is_looked_up_again(monkeypatch):
+    monkeypatch.setattr(find, "WHOLE", 1000)
+    picture, colours = np.zeros((60, 80, 3), np.uint8), ((5, 5, 5), (9, 9, 9))
+    assert not find.fitting(picture, colours).any()
+    picture[:] = 7
+    assert find.fitting(picture, colours).all()
+
+
+def test_a_picture_is_looked_up_once_for_all_its_colours(monkeypatch):
+    monkeypatch.setattr(find, "WHOLE", 1000)
+    first, second = (np.full((60, 80, 3), value, np.uint8) for value in (7, 8))
+    first.flags.writeable = second.flags.writeable = False
+    ranges = [((n, 0, 0), (n + 5, 255, 255)) for n in range(4)]
+    for colours in ranges:
+        find.fitting(first, colours)
+    split, times = cv2.split, []
+    monkeypatch.setattr(cv2, "split", lambda pixels: times.append(1) or split(pixels))
+    for colours in ranges:
+        find.fitting(second, colours)
+    assert len(times) == 1
