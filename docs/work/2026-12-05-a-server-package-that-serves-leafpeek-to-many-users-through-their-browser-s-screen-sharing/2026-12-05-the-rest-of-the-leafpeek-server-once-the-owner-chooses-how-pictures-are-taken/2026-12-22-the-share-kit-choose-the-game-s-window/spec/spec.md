@@ -87,7 +87,8 @@ interface Share {
   2. the worker's `ended` (section 4): no more pictures reach the reader;
   3. the reading under way has finished. `ended` can come while a picture that was taken is still being read, and the kit cannot know when that is done: the reader says it.
 - **A worker that has died sends nothing,** so waiting for 2 and 3 would never end. The page then ends the worker itself (`terminate()`), and that is the reader's end: it stands for both. It does so on the
-  worker's `error` event, or when the reader's end has not come within a time that the page sets (child 7), since not every death is told.
+  worker's `error` event. Not every death is told, so where the reader's end does not come, the page offers the player a button that ends it (child 7). It never does so by itself: a working
+  reader in a hidden page was silent for up to 9.9 seconds.
 
 ### 4. In the worker: `newest.ts`
 

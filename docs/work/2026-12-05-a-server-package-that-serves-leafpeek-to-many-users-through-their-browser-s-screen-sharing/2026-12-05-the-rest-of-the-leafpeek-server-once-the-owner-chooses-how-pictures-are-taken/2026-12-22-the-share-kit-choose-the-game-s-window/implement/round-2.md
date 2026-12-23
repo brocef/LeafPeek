@@ -35,7 +35,7 @@ All six were checked first, and all six were right.
 
 - **Criterion 3** promised an end for a share that had already ended. Chrome gives no such share.
 - **Section 3** let Privacy Mode unlock on two ends. It takes three things.
-- **Added to the spec, for child 7 to settle:** not every death of a worker is told, so the page also needs a time after which it ends a silent worker itself.
+- **Added to the spec, for child 7 to settle:** not every death of a worker is told, so the page also needs a button that ends a silent one. The page never does it by itself.
 
 ## Records
 
