@@ -68,6 +68,13 @@ def test_remotely_only_report_issue_opens_anything_and_no_answer_holds_a_path(ho
             assert isinstance(answer, str) and "/" not in answer and str(tmp_path) not in answer
 
 
+def test_the_web_page_opens_at_the_address_it_is_served_at_and_is_unknown_elsewhere(host):
+    assert LocalTargets(host, "http://127.0.0.1:9000").where("page", "core") == Target("web", "http://127.0.0.1:9000")
+    assert LocalTargets(host).page == RemoteTargets().page == ""
+    for targets in (LocalTargets(host), RemoteTargets()):
+        assert targets.where("page", "core") == "LeafPeek's web page is not on this computer."
+
+
 def test_an_unknown_button_is_a_mistake(host):
     with pytest.raises(ValueError):
         LocalTargets(host).where("delete", "core")
