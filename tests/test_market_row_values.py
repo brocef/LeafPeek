@@ -57,6 +57,14 @@ VALUES = [f"{a}{e}, market {b}" for a in FIGURES for e in EACH for b in ["?", *(
 VALUES += [f"{market}{what} {b}{e}" for market in ("market ", "") for what in ("sold", "listed") for b in FIGURES + ["?"] for e in EACH]
 VALUES += [f"{market}sold {a}, listed {b}{e}" for market in ("market ", "") for a in FIGURES + ["?"] for b in FIGURES + ["?"] for e in EACH]
 OWN = [f"yours {a}{e}{age}" for a in FIGURES + ["900-1,200", "1,050,000", "900,000-1,200,000"] for e in EACH for age in ("", ", 3d ago", ", 13d ago")]
+BRIEF = [f for f in FIGURES if f != "<0.01"]
+GROUPS = [f"{a}, market {what} {b}, {days}d ago" for a in FIGURES for what in ("sold", "listed") for b in BRIEF for days in (1, 12, 365)]
+GROUPS += [f"{a}{few} {b}{c}" for a in ("", *(f"{f}, " for f in BRIEF)) for few in ("1 shop sold", "1 shop lists", "2 shops sold", "2 shops list") for b in BRIEF
+           for c in ("", "-410K", "-99,999")]
+GROUPS += [f"clean, average: {what} {a}{age}" for what in ("sold", "listed") for a in BRIEF for age in ("", ", 3d ago", ", 12d ago")]
+GROUPS += [f"market sold {a}, 3d ago, listed {b}, 12d ago" for a in BRIEF for b in BRIEF]
+GROUPS += ["clean, average"] + [f"{stats}{left} left" for left in range(11) for stats in (
+    "", "71 attack, ", "112 magic, ", "DEX 6, ", "DEX 6, acc 5, ", "STR 12, DEX 6, INT 11, LUK 10, crit 1, crit dmg 10, ", "crit 2, ", "def 154, acc 12, ", "speed 12, jump 7, ")]
 PERCENTS = [f"{p:+d}%" if p else "0%" for p in range(-100, 1100)]
 
 
@@ -75,7 +83,7 @@ def test_no_text_is_wider_than_the_plugin_counts(size):
     def measure(text, size, face, weight):
         return appkit(text, face, weight, size)
 
-    for percent, texts in ((True, PERCENTS), (False, VALUES + OWN)):
+    for percent, texts in ((True, PERCENTS), (False, VALUES + OWN + GROUPS)):
         drawn = boxes([Text(0, 0, text, "#000000", size, background="#ffffff") for text in texts], measure)
         assert [t for t, box in zip(texts, drawn) if box.width > main.wide(t, percent) * size or box.height > main.TALL * size + 1e-9] == []
 

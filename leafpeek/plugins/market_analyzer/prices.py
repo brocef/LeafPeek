@@ -26,7 +26,7 @@ from typing import Any, NamedTuple
 
 from leafpeek.host.ui_parts import short_price
 from leafpeek.plugins.market_analyzer.checks import needs_hover
-from leafpeek.plugins.market_analyzer.groups import Group, group_of
+from leafpeek.plugins.market_analyzer.groups import CLEAN_AVERAGE, Group, group_of
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.tables import equipment, items
 
@@ -72,7 +72,8 @@ class GroupPrices(NamedTuple):
     few: FewPrices
 
 
-NO_VALUES, NO_PRICES = Values(None, None), GroupPrices(Values(None, None), FewPrices(None, None))
+NO_VALUES, NONE_AT_ALL = Values(None, None), FewPrices(None, None)
+NO_PRICES = GroupPrices(NO_VALUES, NONE_AT_ALL)
 
 
 class Pieces(NamedTuple):
@@ -181,9 +182,9 @@ def by_stats(name: str, category: str | None) -> bool:
     return category == "Equip" or needs_hover(name)
 
 
-def shown(sold: MarketValue | None, listed: MarketValue | None) -> MarketValue | None:
-    """The value beside a row of another player's shop. The owner has not said yet what a row without enough sales shows: until then the listed
-    value, plainly named. To show nothing there: `return sold`."""
+def shown[Found: (MarketValue, Few)](sold: Found | None, listed: Found | None) -> Found | None:
+    """The value beside a row of another player's shop, or, where a price group has none, which of its few prices. The owner has not said yet what a row without
+    enough sales shows: until then the listed value, plainly named. To show nothing there: `return sold`."""
     return sold or listed
 
 
@@ -325,23 +326,45 @@ class Words(NamedTuple):
     shared: tuple[str, ...] = ()  # there too: the upper and the lower of two lines that have one value each, where the lower has no room for both
 
 
-def value_words(each: float, values: Values, bundled: bool, own: bool = False, sold: bool = False) -> Words:
+def _with_age(words: str, value: MarketValue, now: float | None) -> tuple[str, ...]:
+    """The words with the age of the value's newest price in whole days, when that is a day old or more, and without. No `now`: the age is not told."""
+    days = int((now - value.seen) // DAY) if now is not None and value.seen is not None else 0
+    return (f"{words}, {days}d ago", words) if days >= 1 else (words,)
+
+
+def _few_words(few: Few) -> str:
+    """ "2 shops list 320K-410K", or "1 shop sold 241K"."""
+    low, high, shops = brief(few.prices[0]), brief(few.prices[-1]), len(few.prices)
+    does = "sold" if few.what == "sold" else "list" if shops > 1 else "lists"
+    return f"{shops} shop{'s' * (shops > 1)} {does} {low if low == high else f'{low}-{high}'}"
+
+
+def average_words(value: MarketValue, now: float) -> tuple[str, ...]:
+    """What an item's clean, average piece goes for, beside another piece of it, the fullest first."""
+    return _with_age(f"{CLEAN_AVERAGE}: {value.what} {brief(value.price)}", value, now)
+
+
+def value_words(each: float, values: Values, bundled: bool, own: bool = False, sold: bool = False, few: FewPrices = NONE_AT_ALL, now: float | None = None) -> Words:
     """What to say of a row's recorded value and the item's market values. In another player's shop that is one of the two (`shown`); in the
     player's `own` both, "?" for one that is not known. `bundled` says that all are for one item of a row that sells several.
     Where only one value has room in the own shop, it is the one the percent compares with (`against`), or the known one where there is no percent.
     The recorded value gives way first, since the row itself shows its price, and then the word "market". Beside a `sold` row that word stays, since
-    "sold 1,190" would read as what this row went for."""
+    "sold 1,190" would read as what this row went for.
+    Of a price group, `few` are the prices there are where it has no value, and `now` asks for the age of a value, which gives way before all else."""
     recorded, unit = f"{brief(each)}{' each' * bundled}", " each" * bundled
     value = (against(*values) or values.sold or values.listed) if own else shown(*values)
     if value is None:
-        return Words((f"{recorded}, market ?",))
+        some = shown(*few)
+        return Words((f"{recorded}, market ?",) if some is None else (f"{recorded}, {_few_words(some)}", _few_words(some)))
     said = f"{value.what} {brief(value.price)}"
     one = f"market {said}{unit}", recorded if sold else f"{said}{unit}"
     if not own:
-        return Words((f"{recorded}, market {said}", *one))
+        return Words((*_with_age(f"{recorded}, market {said}", value, now), *one))
     buyers, sellers = (f"{what} {brief(found.price) if found else '?'}" for what, found in zip(values._fields, values))
+    old_buyers, old_sellers = (_with_age(said, found, now)[0] if found else said for said, found in ((buyers, values.sold), (sellers, values.listed)))
+    aged = (f"market {old_buyers}, {old_sellers}",) if (old_buyers, old_sellers) != (buyers, sellers) else ()
     both = f"market {buyers}, {sellers}{unit}", f"{buyers}, {sellers}{unit}"
-    return Words((recorded,), both[:1] if sold else both, one, (f"{recorded}, market {buyers}", f"market {sellers}{unit}"))
+    return Words((recorded,), aged + (both[:1] if sold else both), one, (f"{recorded}, market {buyers}", f"market {sellers}{unit}"))
 
 
 def own_price(last: OwnLast) -> str:

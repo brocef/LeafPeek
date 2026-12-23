@@ -8,19 +8,23 @@ import random
 import sqlite3
 from collections import Counter
 from dataclasses import replace
+from itertools import groupby
 
 import pytest
 
-from leafpeek.plugins.market_analyzer import groups, prices
+from leafpeek.plugins.market_analyzer import groups, main, prices
 from leafpeek.plugins.market_analyzer.checks import Check
 from leafpeek.plugins.market_analyzer.later import name_of
 from leafpeek.plugins.market_analyzer.store import Store
-from leafpeek.plugins.market_analyzer.visits import Row, Visit
+from leafpeek.plugins.market_analyzer.visits import JOIN, Row, Visit
 from leafpeek.tables import equipment
 from test_equipment_numbers import CROPS_BY_NAME, line_tops, numbers
-from test_market_checks import Play, Shop, labels, mouse, row
+from test_market_analyzer import listed
+from test_market_checks import Play, Shop, labels, mouse, pointed, row
 from test_market_checks import numbers as numbers_of
 from test_market_page import visits_of
+from test_market_scroll_overlay import REQUEST as SCROLLS
+from test_market_scroll_overlay import described
 from test_market_two_values import SCHEMA_BEFORE, database
 from test_windows_bold12 import frame
 
@@ -503,3 +507,339 @@ def test_in_made_up_shops_each_line_of_the_page_s_tables_is_in_one_group_or_not_
         names = [name_of(line["check"]) for one in found.values() for line in [*one.sold, *one.listed] if line["check"]]
         assert len(names) == len(set(names)), "a piece is for sale twice, or for sale and sold"
     assert min(seen.values()) > 40
+
+
+# The words beside a row (section 6)
+
+LONG_AGO, NEWER = prices.MarketValue(1_000_000, "listed by 3 shops", "listed", 28 * DAY), prices.MarketValue(1_200_000, "sold in 3 shops", "sold", 37 * DAY)
+NOBODY = prices.FewPrices(None, None)
+
+
+@pytest.mark.parametrize("values, few, own, sold, expected", [
+    ((None, LONG_AGO), NOBODY, False, False, prices.Words(("880K, market listed 1.00M, 12d ago", "880K, market listed 1.00M", "market listed 1.00M", "listed 1.00M"))),
+    ((NEWER, LONG_AGO), NOBODY, False, True, prices.Words(("880K, market sold 1.20M, 3d ago", "880K, market sold 1.20M", "market sold 1.20M", "880K"))),
+    ((NEWER, LONG_AGO), NOBODY, True, False, prices.Words(("880K",), (
+        "market sold 1.20M, 3d ago, listed 1.00M, 12d ago", "market sold 1.20M, listed 1.00M", "sold 1.20M, listed 1.00M"), ("market sold 1.20M", "sold 1.20M"),
+        ("880K, market sold 1.20M", "market listed 1.00M"))),
+    ((None, None), prices.FewPrices(None, prices.Few((320_000, 410_000), "listed")), False, False, prices.Words(("880K, 2 shops list 320K-410K", "2 shops list 320K-410K"))),
+    ((None, None), prices.FewPrices(prices.Few((241_000,), "sold"), prices.Few((5,), "listed")), True, True, prices.Words(("880K, 1 shop sold 241K", "1 shop sold 241K"))),
+    ((None, None), prices.FewPrices(None, prices.Few((5, 5), "listed")), False, False, prices.Words(("880K, 2 shops list 5", "2 shops list 5"))),
+    ((None, None), prices.FewPrices(None, prices.Few((5,), "listed")), False, False, prices.Words(("880K, 1 shop lists 5", "1 shop lists 5"))),
+    ((None, None), NOBODY, False, False, prices.Words(("880K, market ?",)))])
+def test_the_words_of_a_group_s_prices(values, few, own, sold, expected):
+    assert prices.value_words(880_000, prices.Values(*values), False, own, sold, few, 40 * DAY) == expected
+
+
+@pytest.mark.parametrize("hours, age", [(23.9, ""), (24, ", 1d ago"), (47.9, ", 1d ago"), (48, ", 2d ago")])
+def test_an_age_is_said_from_one_day_on(hours, age):
+    value = replace(LONG_AGO, seen=40 * DAY - hours * 3600)
+    assert prices.value_words(5, prices.Values(None, value), False, now=40 * DAY).beside[0] == f"5, market listed 1.00M{age}"
+    assert prices.value_words(5, prices.Values(None, value), False).beside[0] == "5, market listed 1.00M"  # every other item's has none
+    assert prices.average_words(value, 40 * DAY) == ((f"clean, average: listed 1.00M{age}",) if age else ()) + ("clean, average: listed 1.00M",)
+
+
+# On the game (criteria 6, 9 and 10). Bronze Crusader Helm: clean and average, DEX 7 and DEX 8 have values, DEX 6 has two shops' prices; Hero's Gladius with 71 attack sold once
+
+GLADIUS, ME = "Hero's Gladius", "Hero A"
+DEX_7 = ["-12%", "880K, market listed 1.00M, 12d ago", "clean, average: listed 15,000, 3d ago"]
+DEX_6 = ["DEX 6, 7 left", "2 shops list 320K-410K", "clean, average: listed 15,000, 3d ago"]
+
+
+def market():
+    store = Store(":memory:")
+    for seller, ago, *rows in (
+            *((f"Clean {n}", 3.1, asks(14_000 + 1000 * n, HAT)) for n in range(3)), *((f"Dear {n}", 12.1, asks(900_000 + 100_000 * n, HAT, DEX=2)) for n in range(3)),
+            *((f"Both {n}", 4.1, asks(2_000_000, HAT, DEX=3), went(1_900_000, HAT, DEX=3)) for n in range(3)),
+            ("Few 1", 2.1, asks(320_000, HAT, DEX=1)), ("Few 2", 2.1, asks(410_000, HAT, DEX=1)), ("Few 3", 5.1, went(241_000, GLADIUS, left=0, Weapon_Attack=9))):
+        visit(store, seller, NOW - ago, *rows)
+    return store
+
+
+def over(k, name=HAT, left=None, into=10, unread=False, maker=False, **added):
+    """The description of a piece while the hand is on row k; `maker`: with the line that names who made it."""
+    one = check(name, left, **added)
+    return pointed(k, into, name=name, stats=None if unread else one.stats, slots=one.slots, maker=maker)
+
+
+def kit(price, name=HAT, sold=False):
+    return row(name, price, 0 if sold else 1, sold=sold, category="Equip")
+
+
+def shop_with(*pieces, store=None, seller="Seller D", **given):
+    """A shop whose rows were each hovered, and its rows. A piece is a row and what its hover reads, None for one that was not hovered."""
+    game = Play(store or market(), now=NOW * DAY)
+    rows = [one for one, _ in pieces]
+    for k, (one, reads) in enumerate(pieces):
+        if reads is not None:
+            game.hover(rows, over(k, one["name"], **reads), seller=seller, **given)
+    return game, rows
+
+
+def beside(drawn, k):
+    return [d for d in labels(drawn) if 206 + 40 * k <= d.y < 242 + 40 * k]
+
+
+def words(drawn, rows):
+    return [[d.text for d in beside(drawn, k)] for k in range(rows)]
+
+
+EVERY = ((kit(880_000), {"DEX": 2}), (kit(350_000), {"DEX": 1}), (kit(230_000, GLADIUS), {"left": 0, "Weapon_Attack": 9}), (kit(60_000, GLOVES), {}),
+         (kit(1_200_000), None), (kit(1_200_001), {"unread": True}))
+
+
+@pytest.mark.parametrize("own", [False, True])
+@pytest.mark.parametrize("sold", [False, True])
+def test_every_line_of_the_table(own, sold):
+    """Criterion 6."""
+    seller = ME if own else "Seller D"
+    game, rows = shop_with(*((kit(one["price"], one["name"], sold), reads) for one, reads in EVERY), seller=seller)
+    drawn = game.look(rows, seller=seller)
+    assert words(drawn, 6) == [DEX_7[sold:], DEX_6, ["71 attack, 0 left", "230K, 1 shop sold 241K"], ["clean, average", "60,000, market ?"],
+                               ["hover to check", "1.20M, market ?"], ["could not read", "1.20M, market ?"]]
+    for k in range(6):
+        found, two = beside(drawn, k), k < 2
+        assert [round(d.y - 40 * k, 1) for d in found] == ([210.4] * (len(found) - 1) + [224] if two else [218] * len(found))
+        assert min(d.x for d in found) == found[0].x == 339 and (not two or found[-1].x == 339)
+    dark = (main.SOLD_TEXT, main.SOLD_BACKING)
+    for k in range(4):
+        shown = [(d.colour, d.background) for d in beside(drawn, k) if not d.text.endswith("%")]
+        assert set(shown) == ({dark} if sold else {(main.BLACK, main.WHITE)})
+    if not sold:
+        assert beside(drawn, 0)[0].colour == (main.BLACK if own else main.GOOD_FULL)
+
+
+@pytest.mark.parametrize("own, reads, price, expected", [
+    (False, {}, 12_000, ["-20%", "12,000, market listed 15,000"]), (True, {}, 12_000, ["-20%", "12,000", "market sold ?, listed 15,000, 3d ago"]),
+    (False, {"DEX": 3}, 950_000, ["-50%", "950K, market sold 1.90M, 4d ago", "clean, average: listed 15,000, 3d ago"]),
+    (True, {"DEX": 3}, 950_000, ["-50%", "950K", "market sold 1.90M, listed 2.00M"]),
+    (False, {"DEX": 4}, 950_000, ["DEX 9, acc 5, 7 left", "950K, market ?", "clean, average: listed 15,000, 3d ago"])])
+def test_a_clean_average_piece_and_uneven_ones_in_both_shops(own, reads, price, expected):
+    seller = ME if own else "Seller D"
+    game, rows = shop_with((kit(price), reads), seller=seller)
+    assert words(game.look(rows, seller=seller), 1) == [expected]
+
+
+def test_without_a_value_of_the_clean_average_piece_an_uneven_one_stands_as_any_item_does():
+    store = Store(":memory:")
+    for n in range(3):
+        visit(store, f"Dear {n}", NOW - 12.1, asks(1_000_000, HAT, DEX=2))
+    for own, expected in ((False, DEX_7[:2]), (True, ["-12%", "880K", "market sold ?, listed 1.00M, 12d ago"])):
+        seller = ME if own else "Seller D"
+        game, rows = shop_with((kit(880_000), {"DEX": 2}), store=store, seller=seller)
+        assert words(game.look(rows, seller=seller), 1) == [expected]
+
+
+def test_two_shops_make_no_percent_and_the_shop_s_own_price_is_in_neither():
+    """Criterion 5, on the game."""
+    game, rows = shop_with((kit(350_000), {"DEX": 1}), seller="Few 1")
+    assert words(game.look(rows, seller="Few 1"), 1) == [["DEX 6, 7 left", "350K, 1 shop lists 410K", DEX_6[2]]]
+    game, rows = shop_with((kit(12_000), {}), seller="Clean 0")
+    assert words(game.look(rows, seller="Clean 0"), 1) == [["12,000, 2 shops list 15,000-16,000"]]
+
+
+def test_the_days_of_the_player_s_setting_count_only_where_they_are_more():
+    game, rows = shop_with((kit(880_000), {"DEX": 2}))
+    assert [words(game.look(rows, settings={"lookback_days": days}), 1)[0] for days in (1, 7, 30, 60)] == [DEX_7] * 4
+    game.now += 25 * DAY  # 37 days old, and that of the clean one 28
+    game.hover(rows, over(0, DEX=2))
+    assert words(game.look(rows), 1)[0] == ["DEX 7, acc 5, 7 left", "880K, market ?", "clean, average: listed 15,000, 28d ago"]
+    assert words(game.look(rows, settings={"lookback_days": 45}), 1)[0][1] == "880K, market listed 1.00M, 37d ago"
+
+
+# With no write in between, one check and one group for each row
+
+def test_a_check_that_is_made_changes_and_ends_changes_all_the_words_at_once():
+    game = Play(market(), now=NOW * DAY)
+    rows, asks_ = [kit(880_000), kit(350_000)], ["hover to check", "880K, market ?"]
+    first, changes = words(game.look(rows), 2), game.store.changes
+    game.hover(rows, over(0, DEX=1))
+    second = words(game.look(rows), 2)
+    game.hover(rows, over(0, DEX=2))
+    third = words(game.look(rows), 2)
+    game.look([kit(870_000), rows[1]])
+    fourth = words(game.look([kit(870_000), rows[1]]), 2)
+    fifth = words(game.look(rows), 2)
+    assert game.store.changes == changes
+    assert [found[0] for found in (first, second, third, fourth, fifth)] == [
+        asks_, DEX_6, DEX_7, ["hover to check", "870K, market ?"], asks_]
+    assert {tuple(found[1]) for found in (first, second, third, fourth, fifth)} == {("hover to check", "350K, market ?")}
+
+
+def test_a_check_taken_over_gives_the_words_of_its_group():
+    game, rows = shop_with((kit(880_000), {"DEX": 2}))
+    game.show(None, 3)
+    game.show(None, JOIN + 1)
+    before, changes = words(game.look(rows, title=""), 1), game.store.changes
+    assert before == [["hover to check", "880K, market ?"]] and words(game.look(rows), 1) == [DEX_7] and game.store.changes == changes
+
+
+def test_alike_rows_have_the_words_of_their_own_checks():
+    """Criterion 7."""
+    game, rows = Play(market(), now=NOW * DAY), [kit(880_000)] * 3
+    game.look(rows)
+    changes = game.store.changes
+    game.hover(rows, over(0, DEX=2))
+    assert words(game.look(rows), 3) == [DEX_7, *[["hover to check", "880K, market ?"]] * 2]
+    game.hover(rows, over(1, DEX=1))
+    game.hover(rows, over(2))
+    drawn = game.look(rows)
+    assert words(drawn, 3) == [DEX_7, DEX_6, ["+5767%", "880K, market listed 15,000"]] and game.store.changes == changes
+    selling = [rows[0], kit(880_000, sold=True), rows[2]]
+    assert words(game.look(selling), 3) == [DEX_7, DEX_6, words(drawn, 3)[2]]
+
+
+def test_a_check_of_what_sold_here_is_not_given_to_the_piece_that_stands_there_now():
+    game, rows = shop_with((kit(880_000, sold=True), {"DEX": 2}))
+    game.look([kit(5)])
+    drawn = game.look([kit(880_000, sold=True)])
+    assert words(drawn, 1) == [["hover to check", "880K, market ?"]]
+
+
+# The mouse, the text's size and the settings (criteria 6 and 10)
+
+def by_height(reads, price, own):
+    """What the second of three rows of one item says while the mouse is on it, by how far down that row it is: (from, to, the texts)."""
+    found = []
+    for down in range(36):
+        game, seller = Play(market(), now=NOW * DAY), ME if own else "Seller D"
+        rows = [kit(1), kit(price), kit(2)]
+        drawn = game.hover(rows, over(1, into=down, **reads), pictures=3, seller=seller)
+        found.append((down, words(drawn, 3)[1]))
+    return [(some[0][0], some[-1][0], said) for said, some in ((said, list(some)) for said, some in groupby(found, key=lambda one: one[1]))]
+
+
+@pytest.mark.parametrize("own", [False, True])
+@pytest.mark.parametrize("maker", [False, True])
+def test_the_hovered_row_says_at_once_what_the_hover_was_good_for(own, maker):
+    """Also between alike rows, where only the hand's point says whether the box begins with its maker's line."""
+    assert by_height({"DEX": 2, "maker": maker}, 880_000, own) == [(0, 2, ["-12%"]), (3, 8, DEX_7[:2]), (9, 35, DEX_7)]
+    assert by_height({"DEX": 1, "maker": maker}, 350_000, own) == [(0, 2, []), (3, 8, DEX_6[:2]), (9, 35, DEX_6)]
+
+
+def test_both_lines_stay_while_the_cost_to_make_is_beside_the_description():
+    store = Store(":memory:")
+    for n in range(3):
+        visit(store, f"Clean {n}", NOW - 1.1, asks(11_000 + n, AVENGER))
+    game = Play(store, now=NOW * DAY)
+    for name, each in SCROLLS.items():
+        for n in range(3):
+            listed(store, f"Scrolls {n}", name, each, NOW * DAY - 100)
+    rows, place = [kit(1), kit(1_200_000, AVENGER), kit(2)], [120, 156 + 40 + 9 + 36, 224, 200]
+    one = {**pointed(1, 9), "gender": "F", "type": "Outfit"}
+    for _ in range(4):
+        drawn = game.look(rows, one, whole=({**described(), "place": place},))
+    assert words(drawn, 3)[1] == ["DEX 9, LUK 10, 0 left", "1.20M, market ?", "clean, average: listed 11,001, 1d ago"]
+    cost, = [d for d in labels(drawn) if d.text.startswith("Cost to make")]
+    assert cost.y == 50 + place[1] and cost.x > 100 + place[0] + 224
+
+
+def test_nothing_passes_the_area_s_edges_and_the_prices_stay_up_to_a_text_size_of_132_percent():
+    """Criterion 10."""
+    for sold in (False, True):
+        for seller in ("Seller D", ME):
+            game, rows = shop_with(*((kit(one["price"], one["name"], sold), reads) for one, reads in EVERY), seller=seller)
+            for text_size in [0.6 + 0.04 * n for n in range(18)] + [1.32, 1.33, 1.5, 2, 2.5]:
+                drawn = game.look(rows, seller=seller, text_size=text_size, seconds=0)
+                for d in labels(drawn):
+                    assert d.x + main.wide(d.text, d.text.endswith("%")) * d.size <= 612 + 1e-9 and d.y + main.TALL * d.size <= 450 + 1e-9
+                found = [" ".join(one) for one in words(drawn, 6)]
+                if text_size <= 1.32:
+                    assert "listed 1.00M" in found[0] and "2 shops list 320K-410K" in found[1] and "1 shop sold 241K" in found[2], (text_size, found)
+                    assert all("clean, average: listed 15,000" in one for one in found[:2]) and (sold or "-12%" in found[0])
+                else:
+                    assert not any("clean, average:" in one for one in found)
+
+
+@pytest.mark.parametrize("text_size, expected", [
+    (0.8, [["-12%", "880K, market listed 1.00M, 12d ago"], ["DEX 6, acc 5, 7 left", "350K, 2 shops list 320K-410K"], ["71 attack, 0 left", "230K, 1 shop sold 241K"]]),
+    (1.1, [["-12%", "880K, market listed 1.00M"], ["DEX 6, 7 left", "2 shops list 320K-410K"], ["71 attack, 0 left", "1 shop sold 241K"]]),
+    (1.3, [["-12%", "market listed 1.00M"], ["350K, 2 shops list 320K-410K"], ["230K, 1 shop sold 241K"]]),
+    (1.9, [["-12%", "listed 1.00M"], [], ["1 shop sold 241K"]])])
+def test_what_gives_way_first_where_the_text_is_large(text_size, expected):
+    game, rows = shop_with(*EVERY)
+    second = [DEX_7[2]] if text_size < 1.2 else [DEX_7[2][:-8]] if text_size < 1.32 else []
+    found = words(game.look(rows, text_size=text_size), 3)
+    assert found == [expected[0] + second, expected[1] + second, expected[2]]
+
+
+def test_each_setting_takes_only_its_own_words_away():
+    game, rows = shop_with(*EVERY)
+    drawn = {name: words(game.look(rows, settings={name: False}, seconds=0), 6) for name in ("show_checks", "show_values", "show_deals", "show_own_prices")}
+    whole = words(game.look(rows), 6)
+    assert drawn["show_own_prices"] == whole and drawn["show_deals"] == [whole[0][1:], *whole[1:]]
+    assert drawn["show_checks"] == [whole[0], ["350K, 2 shops list 320K-410K", DEX_6[2]], whole[2][1:], whole[3][1:], whole[4][1:], whole[5][1:]]
+    assert drawn["show_values"] == [["-12%"], ["DEX 6, acc 5, 7 left"], ["71 attack, 0 left"], ["clean, average"], ["hover to check"], ["could not read"]]
+
+
+# Pieces that are special (criterion 9)
+
+def test_a_cosmetic_piece_is_priced_by_its_name_without_a_hover():
+    store = Store(":memory:")
+    own = Visit(ME, "Mine", None, 4, "Free Market <1>", 36 * DAY, 36 * DAY + 60, Counter([Row(COSMETIC, None, "Equip", 700, 1, 1, False)]))
+    own.player = ME
+    store.write(own, True, [], {})
+    for n in range(3):
+        visit(store, f"Shop {n}", NOW - 2, asks(1_000, COSMETIC, **UNCHECKED))
+    game = Play(store, now=NOW * DAY)
+    assert words(game.look([kit(880, COSMETIC)]), 1) == [["-12%", "880, market listed 1,000", "yours 700, 3d ago"]]
+
+
+@pytest.mark.parametrize("name", [COSMETIC, HAT])
+def test_the_page_gives_equipment_no_value_until_its_own_part_of_the_price_groups(name):
+    store = market()
+    for n in range(3):
+        visit(store, f"Shop {n}", NOW - 2, asks(1_000, name, **({} if name == HAT else UNCHECKED)))
+    game = Play(store, now=NOW * DAY)
+    rows = [kit(880, name)]
+    if name == HAT:
+        game.hover(rows, over(0))
+    assert words(game.look(rows), 1)[0][0].endswith("%")
+    list(game.analyzer.rows(replace(game.picture(rows), picture_time=game.now), {}))
+    shown, = game.analyzer._page["rows"]
+    assert (shown["market"], shown["against"], shown["sold"], shown["listed"], shown["why"]) == (None, None, None, None, "stats")
+    assert "check" not in shown if name == COSMETIC else shown["check"].name == HAT
+
+
+def test_a_piece_whose_number_of_enhancements_nobody_knows_has_a_group_and_no_second_line():
+    game, rows = shop_with((kit(500, "Old Gladius"), {"left": 7}))
+    assert words(game.look(rows), 1) == [["10 attack, 7 left", "500, market ?"]]
+
+
+def test_the_two_blue_moons_never_share_a_value():
+    store = Store(":memory:")
+    for n in range(3):
+        visit(store, f"Shop {n}", NOW - 0.5, asks(1_000, "Blue Moon", kind=104))
+    game, rows = Play(store, now=NOW * DAY), [kit(880, "Blue Moon"), kit(881, "Blue Moon")]
+    for k, kind in enumerate((103, 104)):
+        one = check("Blue Moon", kind=kind)
+        game.hover(rows, pointed(k, 10, name="Blue Moon", stats=one.stats, slots=one.slots))
+    first, second = words(game.look(rows), 2)
+    assert first[1:] == ["880, market ?"] and second == ["-12%", "881, market listed 1,000"]
+
+
+def test_the_records_of_an_item_are_read_once_for_all_its_groups_and_not_again_until_a_write(monkeypatch):
+    game, rows = shop_with(*EVERY[:2], (kit(12_000), {}))
+    asked, real = [], prices.pieces
+    monkeypatch.setattr(prices, "pieces", lambda store, name, *given: asked.append(name) or real(store, name, *given))
+    game.now += 100  # past the minute for which prices are kept
+    for _ in range(20):
+        game.look(rows, seconds=0.1)
+    assert asked == [HAT]
+
+
+def test_other_items_tell_no_age():
+    store = Store(":memory:")
+    for n in range(3):
+        visit(store, f"Shop {n}", NOW - 3, went(1_000, "Opal", **UNCHECKED))
+    game = Play(store, now=NOW * DAY)
+    assert words(game.look([row("Opal", 880)]), 1) == [["-12%", "880, market sold 1,000"]]
+
+
+@pytest.mark.parametrize("bottom, expected", [
+    (200, DEX_7), (212, ["-12%", DEX_7[1]]), (220, ["-12%"]), (240, ["-12%"])])
+def test_a_percent_never_stands_alone_above_the_price_of_the_clean_average_piece(bottom, expected):
+    """A description of a row above that ends within this one covers its upper line first; the percent gives way to none."""
+    game, rows = shop_with((kit(880_000), {"DEX": 2}))
+    _, drawn = game.analyzer._beside_row([5, 156, 199, 36], -12, prices.Words((DEX_7[1],)), (), -10, 10, game.area, game.picture(rows), [(380, 100, 900, bottom)],
+                                         second=(DEX_7[2],))
+    assert [d.text for d in drawn] == expected

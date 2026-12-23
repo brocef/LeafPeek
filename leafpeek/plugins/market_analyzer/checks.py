@@ -5,7 +5,7 @@ Work item: 2026-12-22-market-analyzer-the-overlay-marks-shop-rows-whose-stats-ne
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Iterator, Mapping, Sequence, Set
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass, replace
 from itertools import combinations
 from typing import TYPE_CHECKING
@@ -327,16 +327,25 @@ class Checks:
         else:
             self._held.append(check)
 
+    def _here(self, key: tuple[Kind, bool], spot: Spot | None) -> Callable[[Spot | None], bool]:
+        """Whether what was read in some slot is of the row in this one. Where either is not known, only when no other row of the shop is alike."""
+        only = self._only(key)
+        return lambda at: at == spot if None not in (at, spot) else only
+
+    def held(self, row: Row, spot: Spot | None) -> Check | None:
+        """The check of the piece in this slot, made in this visit or taken over; None where it counts as not checked. One of this very slot comes before a loose
+        one, and then the one read last."""
+        key = kind(row), row.sold
+        here = self._here(key, spot)
+        return max((held for held in [*self._live(), *self.over.values()] if held.key == key and here(held.spot)),
+                   key=lambda held: (held.spot == spot, held.read), default=None)
+
     def state(self, row: Row, spot: Spot | None) -> bool | None:
         """Whether the piece in this slot is checked; None when it is not, and was hovered in vain."""
-        key = kind(row), row.sold
-        only = self._only(key)
-
-        def here(at: Spot | None) -> bool:
-            return at == spot if None not in (at, spot) else only
-
-        if any(held.key == key and here(held.spot) for held in [*self._live(), *self.over.values()]):
+        if self.held(row, spot) is not None:
             return True
+        key = kind(row), row.sold
+        here = self._here(key, spot)
         return None if any(tried == key and here(at) for at, tried in self._tried) else False
 
     def slot(self, check: Check) -> int | None:

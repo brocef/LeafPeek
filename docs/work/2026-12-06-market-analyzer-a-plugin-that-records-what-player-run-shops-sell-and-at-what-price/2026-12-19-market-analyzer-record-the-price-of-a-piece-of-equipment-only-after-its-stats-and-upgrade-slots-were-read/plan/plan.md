@@ -28,9 +28,9 @@ since b511dda4. Names of players in tests are made up. Tests pass after each ste
    - **The newest visit first, then the group,** since `listed_from` looks for that visit among the rows it is given. A group's values are `sold_from((), its sold, leave_out)` and `listed_from(its lines, leave_out)`,
      with both functions as they are, and the time of the newest price behind each (`MarketValue.seen`). `Store.sales` is not asked.
    - `prices.EQUIPMENT_DAYS = 30`, and `look_back(name, days)`: the longer of the two for a name that needs a hover, else `days`.
-   - `prices.few(…)`: each shop's one price, sold and listed, where there is no value, by the same code as in those two functions. `prices.groups(…)`: the item's groups with their values, few prices, pieces, shops and
-     when last seen, from one reading of the lines.
-   - `own_last` gives the last price of cosmetic pieces too.
+   - `prices.Few`: each shop's one price, sold and listed, where there is no value, by the same code as in those two functions. `prices.by_group(name, pieces)`: the lines of each group and those not checked, from one
+     reading; the page counts a group's pieces and shops from them. `prices.of_group(pieces, leave_out)`: a group's values and few prices.
+   - `own_last` gives the last price of cosmetic pieces too. The page's cell says `not for equipment` of them until step 6 (`Page._own_last`, its `equipment`).
 
 4. **A sold piece and later visits** (sections 3 and 4): tests only, with the analyzer and a store. `tests/test_market_page.py` holds what counts as sold already. New is what groups add: every case of criterion 8; the
    shop's newest visit with another group of the item only; two alike sold pieces with other stats, hovered in two visits, are two; one piece in three visits is one piece, one shop; and in random made-up shops each line is in one group or not checked.
@@ -42,11 +42,13 @@ since b511dda4. Names of players in tests are made up. Tests pass after each ste
    - `Analyzer._values`: a name that `needs_hover` by the group of its check, no longer by its category, so that cosmetic pieces are priced by name; a name of different items (Leaf) still has no value.
    - `_beside_row` takes the group's name, full and short, as its `mark` until the group has a value, so that a row with both values still has no mark; the words of the few prices; and the second line where the own last
      price stands, which equipment that needs a hover never has. Order of giving way as section 6 says.
-   - The hovered row keeps its labels already (`_boxes`). New there is equipment's second line: test it at all 36 heights of the mouse, with the cost to make beside the description.
-   - `_page_shop` keeps what it gives for equipment until step 6, so that the page does not change in part 1a.
+   - The hovered row keeps its labels already (`_boxes`), but not between rows of the same item, where the box was taken with its maker's line, 24 pixels higher: there the hand's point (`mouse`) says whether
+     it has one. New is equipment's second line: test it at all 36 heights of the mouse, between alike rows, and with the cost to make beside the description.
+   - `_page_shop` keeps what it gives for equipment, cosmetic pieces too, until step 6, so that the page does not change in part 1a.
    - Tests to change here, tried: `test_two_pictures_that_agree_make_a_check_and_the_mark_goes`, `test_hovers_change_nothing_else` and `test_a_later_visit_does_not_ask_again` in `tests/test_market_checks.py`, which read a
-     checked row. None on the game names a cosmetic piece. `tests/data/market-drawings.json`: compare first; only equipment's labels may differ. Then write it again as the two values' plan says.
-   - **Measured:** a drawing with six rows of equipment in which nothing changed, on the made-up year and on about 1,100 visits, before and after: at most 5 ms slower.
+     checked row. None on the game names a cosmetic piece. `tests/data/market-drawings.json` stays as it is: no row in it was hovered.
+   - **Measured** (2026-12-23), a drawing with six checked rows of equipment in which nothing changed: 8.74 ms after and 8.76 before on the made-up year, 0.34 and 0.25 on 1,100 visits. The first drawing after a write,
+     every 10 seconds while a shop is open, reads the six items again: 24 ms on 1,100 visits, 510 on the made-up year, nearly all of it in `Store.sold`.
 
 ## Part 1b: the page
 
@@ -61,7 +63,7 @@ since b511dda4. Names of players in tests are made up. Tests pass after each ste
      `2026-12-23-market-analyzer-the-overlay-waits-while-the-web-page-is-built-longer-with-every-record`.
    - **30 days in words too:** the figures' title and "Sold in the last 30 days" for what needs a hover; every other item keeps 7. Each value has the age of its newest price.
    - **The rest:** "Listed now" and "Sold in the last 30 days" by group, before `MOST_LISTINGS` cuts them; "Not checked", the lines of both without a group; "Shop open now" (`_page_shop`, `shop_section`); "Newest
-     listings". `prices.by_stats`, the note `depends on its stats`, the sentence about mixed prices, and for equipment "Seen sold", "Seen listed" and both averages go.
+     listings". `prices.by_stats`, the note `depends on its stats`, `not for equipment` for cosmetic pieces, the sentence about mixed prices, and for equipment "Seen sold", "Seen listed" and both averages go.
    - **The limits:** built (`LINES`, `Lines`, `_cut`). `LINES` gets `(3, 0)` and `(0, 0)`; at 0 `_cut` puts the line in place of the item's parts, in a row's `detail` and for the item searched.
    - **Its tests:** three pages, each at its step: ordinary ones (2 items open, 12 rows in the shop), the longest names and stats (3 and 24), and the worst, also with the longest sellers, titles and places and every row clicked before;
      the worst with the fullest overlay and panel through `Drawing.of`. `sync/steps.py` and `revise/whole.py` of the scratch folder have these pages, and `page/parts.py` made the picture `page.png`: not to be copied. Ids are short:

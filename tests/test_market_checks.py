@@ -155,7 +155,7 @@ def test_two_pictures_that_agree_make_a_check_and_the_mark_goes():
     game.hover(rows, mouse(0))
     check, = game.checks
     assert (check.name, check.price, check.stats, check.slots, check.improved, check.sold, check.ended) == ("Blue Avenger", 1_200_000, SCROLLED, 0, 6, False, None)
-    assert [d.text for d in labels(game.look(rows))][0] == "1.20M, market ?"  # the values stay, and stand first
+    assert [d.text for d in labels(game.look(rows))][:2] == ["DEX 9, LUK 10, 0 left", "1.20M, market ?"]  # the values stay, behind what the piece is
 
 
 def test_one_picture_drawn_or_sent_again_any_number_of_times_makes_no_check():
@@ -1190,8 +1190,8 @@ def test_an_unread_row_where_the_mouse_would_be_with_the_maker_s_line_hides_the_
 
 
 def test_hovers_change_nothing_else():
-    """Criterion 12: the same pictures of the shop with and without hovers give the same listings, sales, market values and labels, also
-    over a part of the own shop's visit."""
+    """Criterion 12: the same pictures of the shop with and without hovers give the same listings, sales, market values and labels, but for those of the
+    equipment itself, which has the prices of what was checked; also over a part of the own shop's visit."""
     scenes = [("Seller D", [avenger(), opal(500, count=9), avenger()]), ("Seller D", [avenger(sold=True), opal(500, count=4), avenger()]),
               (ME, [avenger(), opal(480), avenger(900_000)]), (ME, [avenger(sold=True), opal(480), avenger(900_000)]), (ME, [opal(480), avenger(900_000)])]
     told = []
@@ -1201,13 +1201,14 @@ def test_hovers_change_nothing_else():
             for k in (0, 0, 0, 2, 2, 2):
                 game.hover(rows, mouse(k) if hovers_too and k < len(rows) else None, seller=seller)
                 made += len(game.checks)
-                drawn.append([d.text for d in labels(game.look(rows, seller=seller)) if not d.text.startswith(("hover", "could"))])
+                others = [k for k, one in enumerate(rows) if one["name"] == "Opal"]
+                drawn.append([d for d in labels(game.look(rows, seller=seller)) if (d.y - 206) // 40 in others])
         game.show(None, GONE + 1)
         game.show(None)
         tables = [game.store._db.execute(f"select * from {table} order by rowid").fetchall() for table in ("visits", "listings", "sales")]
         told.append((drawn, tables))
         assert bool(made) is hovers_too
-    assert told[0] == told[1] and len(told[0][1][0]) > 2 and told[0][1][2]
+    assert told[0] == told[1] and all(told[0][0]) and len(told[0][1][0]) > 2 and told[0][1][2]
 
 
 def test_the_middle_of_the_list_without_its_place_is_no_page():
@@ -1310,7 +1311,7 @@ def test_a_later_visit_does_not_ask_again():
     game.show(None, GONE + 1)
     game.show(None, JOIN + 1)
     drawn = game.look([avenger(), avenger(900_000)])
-    assert marks(drawn)[:2] == [None, TO_CHECK] and labels(drawn)[0].text == "1.20M, market ?"
+    assert marks(drawn)[:2] == [None, TO_CHECK] and [d.text for d in labels(drawn)][:2] == ["DEX 9, LUK 10, 0 left", "1.20M, market ?"]
 
 
 def test_another_price_in_the_slot_asks_again_and_ends_the_check():
