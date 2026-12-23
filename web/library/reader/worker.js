@@ -1,14 +1,14 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
 // 2ca674e2ceb91e45d1b4b69d2a71240446af0cda313f2fda679a0ad1d8cc7f95 web/library/src/reader/hold.ts
-// 0b2c8aa2a4ca692ac6bdd897d0816d7b8d5e759f2ce4b08c5b30c81646a9510f web/library/src/reader/keeping.ts
+// 7c333efd1387e7421f702012034f6e0b5688b4c5925294e9e2eb135ff5923ad4 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
 // 85068117923b750fa635b647e1da76cde0f0ce2b3ee20c4b4828d89dd9db49fe web/library/src/reader/reading.ts
-// 82a717dde54eb443a5274d5299f63f160af710e6d31cd8df955b1993621e7666 web/library/src/reader/store.ts
-// f0cfe3f5600f721dc6ad16aab01e447572eb525ba8fa46892197071bd090dbf3 web/library/src/reader/worker.ts
+// 69ba76780a297bcd9370281483e00d80a08321be9aab9271b9225bab4248e8fb web/library/src/reader/store.ts
+// 36d4f30a791040dd4060036aa23042396a7bd0321baa167897496ca3f34c5796 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// 599063405de0f8cf226cd259a9fd958a93f19378ebebf7a31c43d225d942b10a the rest of this file
+// 8e8b8653b273967d2e9373e16fe8ea4d6100f254e2d70279b11478664c7119b9 the rest of this file
 // ../library/src/reader/hold.ts
 /** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
 var PATIENCE = 5e3;
@@ -84,16 +84,17 @@ var OPENING = {
 };
 var EVERY = 1e3;
 var TIMES = 10;
+var LONGEST = 3e4;
+var STUCK = 3e4;
 var AGAIN = 1e4;
 var LEFT_OUT = "logs/";
 var words$1 = (error) => {
 	const { name, message } = error ?? {};
 	return message || name || String(error);
 };
-/** When the browser let the store go under us. */
 var TAKEN_AWAY = "the browser has deleted what was kept, or lost it";
 var Keeping = class {
-	open;
+	stores;
 	folder;
 	format;
 	tell;
@@ -103,14 +104,22 @@ var Keeping = class {
 	told = OPENING;
 	/** What the store holds, as the folder's files were then. Null for one of which only the path is known, so that it is written anew or taken away. */
 	saved = /* @__PURE__ */ new Map();
+	/** The save, or the search for a store that was lost, that is under way. */
 	saving = null;
+	began = 0;
 	due = 0;
+	/** When a lost store may be looked for. */
+	searchDue = 0;
+	/** The time in the list of the newest save that was begun. One that failed for us can have reached the disk all the same. */
+	tried = null;
+	/** Why the last save was not made, when nothing can be kept any more. */
+	missed = null;
 	answer = null;
-	/** @param open opens the store, once the lock is held
+	/** @param stores is used once the lock is held
 	* @param format the number of what this LeafPeek keeps
 	* @param tell is called with each change */
-	constructor(open, folder, format, tell, clock = () => performance.now(), date = Date.now) {
-		this.open = open;
+	constructor(stores, folder, format, tell, clock = () => performance.now(), date = Date.now) {
+		this.stores = stores;
 		this.folder = folder;
 		this.format = format;
 		this.tell = tell;
@@ -121,7 +130,7 @@ var Keeping = class {
 	async load() {
 		let list, paths;
 		try {
-			this.store = await this.open();
+			this.store = await this.stores.open();
 			list = await this.store.list();
 			if (list && !(list.format <= this.format)) {
 				await this.ask({ state: "newer" });
@@ -133,7 +142,7 @@ var Keeping = class {
 			return this.stop(words$1(error));
 		}
 		const listed = list?.files ?? /* @__PURE__ */ new Map(), whole = /* @__PURE__ */ new Map();
-		const lost = list ? [] : [...paths];
+		const lost = paths.filter((path) => !listed.has(path)), all = listed.size + lost.length;
 		for (const [path, size] of listed) {
 			const bytes = await this.store.read(path).catch(() => void 0);
 			if (bytes instanceof Uint8Array && bytes.length === size) whole.set(path, bytes);
@@ -143,7 +152,7 @@ var Keeping = class {
 			if (await this.ask({
 				state: "damaged",
 				lost,
-				files: Math.max(listed.size, lost.length)
+				files: all
 			}) === "keep nothing") return this.stop("you chose so");
 		}
 		try {
@@ -169,15 +178,31 @@ var Keeping = class {
 	}
 	/** Call it between two steps of LeafPeek, as often as you like. It begins a save when something changed and one is due, and does not wait for it. */
 	look() {
-		if (this.saves && !this.saving && this.clock() >= this.due) this.save();
+		if (!this.saves) return;
+		if (this.saving) {
+			if (this.clock() - this.began >= STUCK) this.say({
+				state: "failing",
+				why: "the browser has not finished the last save"
+			});
+			return;
+		}
+		if (this.store.lost()) {
+			if (this.clock() >= this.searchDue) this.search();
+		} else if (this.clock() >= this.due) this.save();
 	}
-	/** Saves whatever is not saved yet, for the last time: LeafPeek must have ended. Null when nothing is left to save, else why it could not be. Then it can be called again. */
+	/** Saves whatever is not saved yet, for the last time: LeafPeek must have ended. Null when nothing is left to save, also when nothing was kept before this call, as the page has said then.
+	* Else why it could not be. Then it can be called again. */
 	async last() {
+		if (!this.saves) return this.missed;
 		await this.saving;
-		if (!this.saves) return null;
-		this.save();
+		if (this.store?.lost()) {
+			this.search();
+			await this.saving;
+		}
+		if (this.store && !this.store.lost()) this.save();
 		await this.saving;
-		return this.told.state === "on" || !this.saves ? null : this.told.why;
+		if (!this.saves) this.missed = this.told.why;
+		return this.told.state === "on" ? null : this.told.why;
 	}
 	close() {
 		this.store?.close();
@@ -191,7 +216,7 @@ var Keeping = class {
 		].includes(this.told.state);
 	}
 	save() {
-		const began = this.clock(), now = this.date();
+		const began = this.began = this.clock(), now = this.date();
 		try {
 			const found = this.kept(), size = sum(found.map((file) => file.size));
 			if (size.bytes > MOST_KEPT.bytes || size.files > MOST_KEPT.files) {
@@ -215,12 +240,15 @@ var Keeping = class {
 				savedAt: now,
 				files: new Map(found.map((file) => [file.path, copies.get(file.path)?.length ?? file.size]))
 			};
+			this.tried = now;
 			this.saving = this.store.save(copies, gone, list).then(() => {
 				this.saved = new Map(found.map((file) => [file.path, surely(file, now)]));
-				this.due = began + Math.max(EVERY, TIMES * (this.clock() - began));
+				const ended = this.clock();
+				this.due = Math.max(began + EVERY, Math.min(began + TIMES * (ended - began), ended + LONGEST));
 				this.say({
 					state: "on",
 					why: null,
+					empty: false,
 					savedAt: now,
 					...size
 				});
@@ -231,12 +259,46 @@ var Keeping = class {
 	}
 	/** The state before stays in the store, whole. */
 	failed(error) {
-		if (this.store?.lost()) return this.stop(TAKEN_AWAY);
 		this.due = this.clock() + AGAIN;
 		this.say({
 			state: "failing",
 			why: words$1(error)
 		});
+	}
+	/** The store is lost. If its data are still there, it goes on with them. If they were deleted, nothing is written back: clearing the site's data is how a player removes them. */
+	search() {
+		if (this.store.lost() === "deleted") return this.stop(TAKEN_AWAY);
+		this.began = this.clock();
+		this.saving = this.found().then((found) => {
+			if (!found) this.stop(TAKEN_AWAY);
+		}).catch((error) => {
+			this.searchDue = this.clock() + AGAIN;
+			this.failed(error);
+		}).then(() => void (this.saving = null));
+	}
+	/** Whether the store is there and holds the newest save. Then it takes the place of the lost one. */
+	async found() {
+		const store = await this.stores.find();
+		if (!store) return false;
+		try {
+			const savedAt = (await store.list())?.savedAt ?? null;
+			if (savedAt !== this.told.savedAt) {
+				if (savedAt === null || savedAt !== this.tried) {
+					store.close();
+					return false;
+				}
+				this.saved = new Map((await store.paths()).map((path) => [path, null]));
+				this.say({
+					empty: false,
+					savedAt
+				});
+			}
+		} catch (error) {
+			store.close();
+			throw error;
+		}
+		this.store = store;
+		return true;
 	}
 	kept() {
 		return this.folder.walk().filter(({ path }) => !path.startsWith(LEFT_OUT));
@@ -650,19 +712,31 @@ var Reading = class {
 var FILES = "files";
 var LIST = "/list";
 /** Opens a part's database, and makes it when there is none. */
-function openStore(part, browsers = indexedDB) {
+async function openStore(part, browsers = indexedDB) {
+	return await opened(part, true, browsers);
+}
+/** Opens a part's database, and gives null when there is none. It makes none. */
+function findStore(part, browsers = indexedDB) {
+	return opened(part, false, browsers);
+}
+function opened(part, make, browsers) {
 	return new Promise((done, fail) => {
+		let none = false;
 		const opening = browsers.open(`leafpeek:${part}`, 1);
-		opening.onupgradeneeded = () => void opening.result.createObjectStore(FILES);
-		opening.onerror = () => fail(opening.error);
+		opening.onupgradeneeded = () => {
+			if (make) return void opening.result.createObjectStore(FILES);
+			none = true;
+			opening.transaction.abort();
+		};
+		opening.onerror = () => none ? done(null) : fail(opening.error);
 		opening.onsuccess = () => done(storeOf(opening.result));
 	});
 }
 function storeOf(database) {
-	let lost = false;
-	database.onclose = () => lost = true;
+	let lost = null;
+	database.onclose = () => lost = "closed";
 	database.onversionchange = () => {
-		lost = true;
+		lost = "deleted";
 		database.close();
 	};
 	const asked = (ask) => new Promise((done, fail) => {
@@ -724,7 +798,10 @@ async function load(checking, keep) {
 	const [python] = await Promise.all([loadPython(), keep === void 0 ? void 0 : taken(keep)]);
 	if (keep !== void 0) {
 		const format = python.runPython("from leafpeek.host.in_browser import KEPT_FORMAT; KEPT_FORMAT");
-		keeping = new Keeping(() => openStore(keep), folderOf(python.FS), format, (told) => tell({
+		keeping = new Keeping({
+			open: () => openStore(keep),
+			find: () => findStore(keep)
+		}, folderOf(python.FS), format, (told) => tell({
 			type: "keeping",
 			...told
 		}));
