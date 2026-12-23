@@ -6,10 +6,13 @@ faded, sold rows. The owner wants to know what pieces sold for by their stats, a
 | What | Decided | Changed |
 |---|---|---|
 | The tie refused sold rows | A sold row is a row like any other; `pair` is told of none that is sold, and does not change | Spec 3, rule 3; criterion 5 |
-| Sold rows had no mark | The same words in the sold rows' dark colours. One constant, `MARK_SOLD`, takes them away and leaves the checks, since the owner is still being asked | Spec 1; criteria 1 and 2 |
+| Sold rows had no mark | The same words in the sold rows' dark colours: the owner's decision of 2026-12-22 | Spec 1; criteria 1 and 2 |
 | Which checks are of sold pieces | A column `sold`. Alike rows are alike only when both are for sale or both sold | Spec 1 and 5; criterion 8 |
 | A checked row that sells | It keeps its check, now as sold, if it was the only row of that item and price **and** it reads sold at the place of the list where it was hovered; otherwise the check ends | Spec 4; criterion 9 |
 | A sold row's check | Ends only when another hover replaces it | Spec 4 |
+
+**Added to part 2** (the owner, 2026-12-22): an item's details on the web page show each listing's stats as read and slots left, sold ones too, or `not checked`, and their
+sentence about mixed prices is brought up to date (spec 2; criterion 14; plan, step 8).
 
 ## Why the place, which the rule's section 4 does not ask for
 

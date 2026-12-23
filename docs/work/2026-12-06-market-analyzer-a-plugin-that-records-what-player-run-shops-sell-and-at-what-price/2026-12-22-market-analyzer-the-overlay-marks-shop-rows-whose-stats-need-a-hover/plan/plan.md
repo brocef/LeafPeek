@@ -61,7 +61,7 @@ again. Part 2 finds the checks part 1 stored, so no hover is lost by the order, 
    - `_check(state, area, value)`, called in `rows` once the seller is known and before any early return: it feeds `Places` and `Checks` once for each new look, and keeps the last
      hover until a second look agrees. `Places` is dropped where `_memory` is, and at a new title. The verdict's own pairing is not touched.
    - `_verdict`: where `descriptions` has no `equipment` but `equipment_numbers` has stats at the same place, the sentence is the spec's other one.
-   - `MARKS`, the colours by the look's names; a sold row's mark has `SOLD_TEXT` on `SOLD_BACKING`. `MARK_SOLD = True` is asked in one place, where `rows` chooses a row's mark.
+   - `MARKS`, the colours by the look's names; a sold row's mark has `SOLD_TEXT` on `SOLD_BACKING`.
    - `_beside_row` takes `mark` and draws it before the values, on one line. It gives way to `boxes`; the percent still does not.
    - `rows`: the early return also asks `show_checks`; the "To sell" dialog turns marks off too. The hint is a grey row on the panel.
    - `_boxes` takes the places from `equipment_numbers` when `descriptions` is not read, at the largest size where the numbers are not read either.
@@ -71,7 +71,7 @@ again. Part 2 finds the checks part 1 stored, so no hover is lost by the order, 
 5. **Tests that change, and why.** Tried in a copy of the sold rows' code (627948df) outside the repository: these five and the drawings' test fail, the
    other 570 market tests pass. They assert equipment's labels, which now begin with a mark.
    - `tests/test_market_row_values.py`: `test_equipment_shows_its_recorded_value_and_no_percent`, `test_a_row_under_the_mouse_keeps_its_values_while_the_list_has_not_moved`,
-     `test_the_own_shop_s_rows_with_no_market_value_and_a_bundle`, and for sold rows `test_a_sold_row_with_no_market_value_and_a_bundle` (not with `MARK_SOLD` off).
+     `test_the_own_shop_s_rows_with_no_market_value_and_a_bundle`, and for sold rows `test_a_sold_row_with_no_market_value_and_a_bundle`.
    - `tests/test_market_own_price.py`: `test_rows_that_get_no_own_price`.
    - `tests/data/market-drawings.json`: 11 of the 28 drawings gain one `hover to check` each and none loses a text; the values beside it move right. Compare old and new first, then
      write it again as the sold rows' plan says.
@@ -87,12 +87,15 @@ again. Part 2 finds the checks part 1 stored, so no hover is lost by the order, 
 
 8. **The page,** `MA/page.py`: `_page_shop` adds each row's checks and state, and the hint. `shop_section` shows the stats as the note under the item's name, the state as the
    note in "Market value", and the hint below the table.
+   - **An item's details** (`item`, `prices.item`), where the item needs a hover: the column "Stats" in the table of listings; below it a table "Sold in the last 7 days" (price, stats,
+     seller, where, seen), each shop's newest visit that shows them, the 15 seen last; and the sentence of spec 2. `Store.listings` gives each listing the checks of its visit, item,
+     price, bundle and `sold` that have no end. Tests: a listing for sale and a sold one, each checked and not; an ended check; the sentence; no "Stats" for an item that needs no hover.
 
 9. **Measure again:** run the finished code over copies of the two databases and the recorded pictures, and compare with the spec's counts. Say in the round what differs.
 
 ## Documentation Sync, with each part what it changes
 
-- **[Public-API]** `README.md`, "Market Analyzer": the marks, `show_checks`; in part 2 the stats on the page.
+- **[Public-API]** `README.md`, "Market Analyzer": the marks, `show_checks`; in part 2 the stats on the page, in an item's details too.
 - **`docs/plugins.md`,** the Market Analyzer's row of the table.
 - **[Design-Decision]** `docs/design.md`, after "Sold rows": the marks, the tie and its memory, how long a check holds, the table. The words "Sold rows" come with the item before.
 - **[Compatibility]** `docs/compatibility.md`: a row for the marks on Windows (untested) and from a browser (nothing shown until part 2, then the page only; 33 of 88 recorded
