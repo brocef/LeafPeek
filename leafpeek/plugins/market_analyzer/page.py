@@ -355,7 +355,7 @@ class Page:
         found = prices.item(self.store, name, now)
         summary, equipment = found["summary"], prices.by_stats(name, found["category"])
         why = "stats" if equipment else "few"
-        cells = {"Sold": _value(summary["sold"], why, now), "Listed": _value(summary["listed"], why, now), "Your last price": self._own_last(name, now),
+        cells = {"Sold": _value(summary["sold"], why, now), "Listed": _value(summary["listed"], why, now), "Your last price": self._own_last(name, now, equipment),
                  "Lowest now": money(summary["lowest_listed"]), "Highest now": money(summary["highest_listed"]), "Average sold": money(summary["average_sold"]),
                  "Average listed": money(summary["average_listed"]), "Seen sold": figure(summary["seen_sold"]), "Seen listed": figure(summary["seen_listed"])}
         if titled:
@@ -389,9 +389,9 @@ class Page:
         was, each = row["was"], row["each"]
         return f"{'down' if was > each else 'up'} from {_short(was)}" if is_number(was) and was > 0 and is_number(each) and was != each else None
 
-    def _own_last(self, name: str, now: float) -> Cell:
+    def _own_last(self, name: str, now: float, equipment: bool) -> Cell:
         last = prices.own_last(self.store, name)
-        if last is None or last.low is None:
+        if last is None or last.low is None or equipment:
             return Cell(NONE, note="not seen in your shop" if last is None else "not for equipment")
         days = int((now - last.time) // prices.DAY)
         note = f"{days} d ago" if days >= 1 else "today"

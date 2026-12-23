@@ -4,15 +4,24 @@ Every seller and title here is invented, never a real player's."""
 
 from __future__ import annotations
 
+import random
+import sqlite3
+from collections import Counter
 from dataclasses import replace
 
 import pytest
 
-from leafpeek.plugins.market_analyzer import groups
+from leafpeek.plugins.market_analyzer import groups, prices
 from leafpeek.plugins.market_analyzer.checks import Check
+from leafpeek.plugins.market_analyzer.later import name_of
+from leafpeek.plugins.market_analyzer.store import Store
+from leafpeek.plugins.market_analyzer.visits import Row, Visit
 from leafpeek.tables import equipment
 from test_equipment_numbers import CROPS_BY_NAME, line_tops, numbers
-from test_market_checks import Play, labels, mouse, row
+from test_market_checks import Play, Shop, labels, mouse, row
+from test_market_checks import numbers as numbers_of
+from test_market_page import visits_of
+from test_market_two_values import SCHEMA_BEFORE, database
 from test_windows_bold12 import frame
 
 TYPE_OF = {kind: name for name, kind in equipment.TYPE_KINDS.items()}
@@ -205,3 +214,188 @@ def test_a_hover_whose_numbers_did_not_read_has_no_group():
     rows = [row("Bazlud", 60_000, category="Equip")]
     game.hover(rows, mouse(0, name="Bazlud", stats=None))
     assert game.checks == [] and [d.text for d in labels(game.look(rows))] == ["could not read", "60,000, market ?"]
+
+
+# A group's prices (criteria 1, 3, 5, 7 and 8). Every visit is written by the real store and read back
+
+DAY = prices.DAY
+GLOVES, HAT = "Work Gloves", "Bronze Crusader Helm"
+COSMETIC = "Puffy Brown Hat"  # it takes no scrolls
+
+
+def visit(store, seller, day, *rows, title="Made-up wares"):
+    """A shop seen for an hour on that day. A row is (its price, sold, what a hover read of it: the arguments of `check`, or None)."""
+    began = day * DAY
+    one = Visit(seller, title, None, 4, "Free Market <1>", began, began + 3600)
+    shown = [Row(name, None, "Equip" if equipment.of(name) else "Etc", price, 1, 0 if sold else 1, sold) for name, price, sold, _ in rows]
+    for number in range(0, max(len(shown), 1), 6):
+        page = shown[number:number + 6]
+        place = "top" if number == 0 else "bottom" if number + 6 >= len(shown) else str(number)
+        spots = [(place, k) for k in range(len(page))]
+        one.checks.see(page, len(shown) <= 6, spots, began, place, -(-len(shown) // 6), 1)
+        for k, (row_, (name, price, sold, given)) in enumerate(zip(page, rows[number:number + 6])):
+            if given is not None:
+                one.checks.add(replace(check(name, read=began + number + k + 1, price=price, sold=sold, **given), spot=spots[k]))
+    one.add(Counter(shown))
+    store.write(one, True, [], {})
+    return one
+
+
+def asks(price, name=GLOVES, given=None, **read):
+    """A row for sale; `given`: True for one that nobody hovered."""
+    return name, price, False, None if given else read
+
+
+def went(price, name=GLOVES, given=None, **read):
+    return name, price, True, None if given else read
+
+
+UNCHECKED = {"given": True}
+NOW = 40.0  # days
+
+
+def of(store, which, now=NOW, leave_out=None, days=7):
+    """A group's prices as (sold, listed), each a value as (price, how, day of its newest price) or the few prices there are."""
+    name = which.name
+    found = prices.of_group(prices.by_group(name, prices.pieces(store, name, now * DAY - prices.look_back(name, days) * DAY)).get(which), leave_out)
+    return tuple((value.price, value.how, round(value.seen / DAY)) if value else few and few.prices for value, few in zip(found.values, found.few))
+
+
+def test_the_owner_s_work_gloves_have_two_values():
+    """Criterion 1."""
+    store = Store(":memory:")
+    for n, (cheap, dear) in enumerate(((2_000, 1_100_000), (2_200, 1_200_000), (2_400, 1_300_000))):
+        visit(store, f"Shop {n}", 38 + n / 2, asks(cheap, Weapon_Def_=n - 1))
+        visit(store, f"Shop {n + 3}", 39, asks(dear, Critical_Rate=1, Weapon_Def_=1 - n))
+    assert of(store, group(GLOVES)) == (None, (2_200, "listed by 3 shops", 39)) and of(store, group(GLOVES, Critical_Rate=1)) == (None, (1_200_000, "listed by 3 shops", 39))
+    assert of(store, group(GLOVES), leave_out="Shop 0") == (None, (2_200, 2_400)) and of(store, group(GLOVES, 4)) == (None, None)
+
+
+def test_there_are_few_prices_only_where_there_is_no_value():
+    store = Store(":memory:")
+    for n in range(3):
+        visit(store, f"Shop {n}", 39, asks(2_000 + n), *([went(1_000)] if n < 2 else []))
+    found = prices.of_group(prices.by_group(GLOVES, prices.pieces(store, GLOVES, 0))[group(GLOVES)])
+    assert found.values.sold is None and found.values.listed.price == 2_001 and found.few == (prices.Few((1_000.0, 1_000.0), "sold"), None)
+
+
+def test_a_row_without_a_check_changes_no_value_and_is_recorded_all_the_same():
+    """Criterion 3."""
+    store = Store(":memory:")
+    for n in range(3):
+        visit(store, f"Shop {n}", 39, asks(2_000 + n))
+    before = of(store, group(GLOVES))
+    for n in range(4):
+        visit(store, f"Other {n}", 39, asks(5, **UNCHECKED), went(6, **UNCHECKED))
+    visit(store, "Shop 0", 39.1, asks(1, **UNCHECKED), asks(2_000))
+    assert before == (None, (2_001, "listed by 3 shops", 39)) == of(store, group(GLOVES))
+    assert sorted(line["price"] for line in store.listings(GLOVES)) == [1, *[5] * 4, *[6] * 4, 2_000, 2_000, 2_001, 2_002]
+    assert set(prices.by_group(GLOVES, prices.pieces(store, GLOVES, 0))) == {None, group(GLOVES)}
+
+
+def test_a_database_from_before_the_checks_keeps_every_row_and_has_no_group(tmp_path):
+    """Criterion 3."""
+    path = tmp_path / "scans.sqlite3"
+    database(path, SCHEMA_BEFORE)
+    db = sqlite3.connect(path)
+    with db:
+        db.execute("update listings set name = ?, category = 'Equip'", (GLOVES,))
+    db.close()
+    for opening in (Store.read_only, Store):
+        store = opening(path)
+        try:
+            found = prices.pieces(store, GLOVES, 0)
+            assert set(prices.by_group(GLOVES, found)) == {None} and len(found.listed) == len(found.sold) == 3
+        finally:
+            store.close()
+
+
+def test_the_list_in_the_plugin_regroups_what_is_stored(monkeypatch):
+    """Criterion 4."""
+    store = Store(":memory:")
+    for n in range(3):
+        visit(store, f"Shop {n}", 39, asks(1_000 + n, HAT, Accuracy=n - 1))
+    changes = store._db.total_changes
+    assert of(store, group(HAT)) == (None, (1_001,))
+    monkeypatch.setitem(groups.PRIMARY, "Hat", ARMOR)
+    assert of(store, group(HAT)) == (None, (1_001, "listed by 3 shops", 39)) and store._db.total_changes == changes
+
+
+def test_two_shops_make_no_value_and_the_judged_shop_is_left_out():
+    """Criterion 5."""
+    store = Store(":memory:")
+    for seller, price in (("Shop A", 410_000), ("Shop B", 320_000), ("Shop B", 500_000)):
+        visit(store, seller, 39, *(asks(p, HAT, DEX=1) for p in ((320_000, 500_000) if seller == "Shop B" else (price,))))
+    assert of(store, group(HAT, DEX=1)) == (None, (320_000, 410_000))  # a shop has one price, its lowest
+    visit(store, "Shop C", 39, asks(350_000, HAT, DEX=1))
+    assert of(store, group(HAT, DEX=1), leave_out="Shop C") == (None, (320_000, 410_000))
+    assert of(store, group(HAT, DEX=1)) == (None, (350_000, "listed by 3 shops", 39))
+
+
+@pytest.mark.parametrize("later", [False, True])
+def test_a_check_that_ended_does_not_count(later):
+    """Criterion 5: in its own visit, or in a later one that had taken it over."""
+    store = Store(":memory:")
+    first = visit(store, "Shop A", 39, asks(2_000))
+    one, = first.checks
+    if later:
+        second = visit(store, "Shop A", 39.5, asks(2_000, **UNCHECKED))
+        second.checks.end(one, 39.6 * DAY)
+        store.write(second, True, [], {})
+    else:
+        first.checks._held[0] = replace(one, ended=39.02 * DAY)
+        store.write(first, True, [], {})
+    assert of(store, group(GLOVES)) == (None, None)
+
+
+@pytest.mark.parametrize("ago, counts", [(29, True), (30.02, True), (31, False)])  # a visit is as old as its end, an hour after it began
+def test_equipment_that_needs_a_hover_counts_for_thirty_days(ago, counts):
+    """Criterion 5. A longer look-back of the player's goes on counting, and every other item keeps its days."""
+    store = Store(":memory:")
+    for n in range(3):
+        visit(store, f"Shop {n}", NOW - ago, asks(2_000 + n))
+    assert (of(store, group(GLOVES))[1] is not None) is counts and of(store, group(GLOVES), days=45)[1] is not None
+    assert [prices.look_back(GLOVES, days) for days in (1, 7, 30, 45)] == [30, 30, 30, 45] and [prices.look_back("Opal", days) for days in (1, 7, 30)] == [1, 7, 30]
+
+
+def test_each_value_knows_its_newest_price():
+    store = Store(":memory:")
+    for n, day in enumerate((12, 30, 25)):
+        visit(store, f"Shop {n}", day, asks(2_000 + n), went(1_000 + n))
+    assert of(store, group(GLOVES)) == ((1_001, "sold in 3 shops", 30), (2_001, "listed by 3 shops", 30))
+    visit(store, "Shop 3", 35, asks(2_003))
+    assert of(store, group(GLOVES), leave_out="Shop 3") == ((1_001, "sold in 3 shops", 30), (2_001, "listed by 3 shops", 30)) and of(store, group(GLOVES))[1][2] == 35
+
+
+def test_the_shop_s_newest_visit_comes_before_the_group():
+    """DEX 6 on one day; on the next the shop has that item with other stats only."""
+    store = Store(":memory:")
+    visit(store, "Shop A", 38, asks(350_000, HAT, DEX=1))
+    assert of(store, group(HAT, DEX=1)) == (None, (350_000,))
+    visit(store, "Shop A", 39, asks(15_000, HAT))
+    assert of(store, group(HAT, DEX=1)) == (None, None) and of(store, group(HAT)) == (None, (15_000,))
+
+
+def test_a_sold_piece_counts_as_sold_for_its_group_and_in_no_listed_value():
+    """Criterion 7."""
+    store = Store(":memory:")
+    visit(store, "Shop A", 39, went(230_000, HAT, DEX=1), asks(350_000, HAT, DEX=1), went(9, HAT, **UNCHECKED))
+    assert of(store, group(HAT, DEX=1)) == ((230_000,), (350_000,)) and of(store, group(HAT)) == (None, None)
+
+
+def test_two_alike_rows_with_other_stats_count_in_their_own_groups():
+    """Criterion 7."""
+    store = Store(":memory:")
+    visit(store, "Shop A", 39, asks(20_000, HAT), asks(20_000, HAT, DEX=1), asks(20_000, HAT, **UNCHECKED))
+    found = prices.by_group(HAT, prices.pieces(store, HAT, 0))
+    assert {which and groups.named(which): sum(line["rows"] for line in lines.listed) for which, lines in found.items()} == {"clean, average": 1, "DEX 6, acc 5, 7 left": 1, None: 1}
+
+
+# The last own price (section 8)
+
+def test_a_cosmetic_piece_has_the_last_own_price_and_equipment_that_needs_a_hover_has_none():
+    store, cosmetic = Store(":memory:"), COSMETIC
+    own = Visit("Hero A", "Mine", None, 4, "Free Market <1>", DAY, DAY + 60, Counter(Row(name, None, "Equip", 700, 1, 1, False) for name in (cosmetic, GLOVES, "Leaf")))
+    own.player = "Hero A"
+    store.write(own, True, [], {})
+    assert [(last.low, last.high) for last in (prices.own_last(store, name) for name in (cosmetic, GLOVES, "Leaf"))] == [(700, 700), (None, None), (None, None)]

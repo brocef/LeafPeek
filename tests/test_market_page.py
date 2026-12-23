@@ -446,11 +446,12 @@ def test_a_name_of_several_items_says_so():
     ([("Opal", 1050), ("Opal", 1200)], 3 * DAY, {"price_range": [1050, 1200], "tone": "info", "note": "3 d ago"}),
     ([("Opal", 45, {"per_bundle": 100})], 20 * DAY, {"number": 0.45, "decimals": 2, "tone": "info", "note": "20 d ago"}),
     ([("Opal", 45, {"per_bundle": 100}), ("Opal", 5)], 60, {"text": "0.45-5", "tone": "info", "note": "today"}),
-    ([("Opal", 1050, {"category": "Equip"})], 60, {"text": "–", "note": "not for equipment"})])
+    ([("Blue Avenger", 1050, {"category": "Equip"})], 60, {"text": "–", "note": "not for equipment"}),
+    ([("Puffy Brown Hat", 1050, {"category": "Equip"})], 60, {"text": "–", "note": "not for equipment"})])  # cosmetic: the page's part of the price groups gives it one
 def test_the_player_s_last_price(rows, age, cell):
     page, store, _ = shown()
     visited(store, "Hero A", NOW - age, *rows, own=True)
-    page.search("Opal")
+    page.search(rows[0][0])
     assert figures(drawn(page))["Your last price"] == cell
 
 

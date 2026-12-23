@@ -15,6 +15,7 @@ from leafpeek import look
 from leafpeek.plugin import Area, Text
 from leafpeek.plugin import Row as PanelRow
 from leafpeek.plugins.market_analyzer import main, prices
+from leafpeek.plugins.market_analyzer.checks import needs_hover
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.tables import equipment, items
 from test_game_tables import DIFFERENT
@@ -323,8 +324,9 @@ def test_a_name_of_different_items_that_is_no_equipment_keeps_its_price_and_the_
     assert prices.item(game.store, "Snowman", NOW)["several_items"] and "Several of the game's items" in str(game.page()[3])
 
 
-def test_no_price_for_any_name_that_may_be_equipment():
-    """Criterion 11: with the category the reader gives, and with none, which it gives for a name in two categories."""
+def test_no_price_for_equipment_that_needs_a_hover_nor_for_a_name_of_two_categories():
+    """Criterion 11: with the category the reader gives, and with none, which it gives for a name in two categories. A cosmetic piece, whose price depends on
+    nothing that a row does not show, has one (2026-12-23)."""
     names = {item.name for item in items.table() if item.category == "Equip"}
     assert len(names) > 3900 and MAY_BE_EQUIPMENT <= names
     assert {n for n in names if equipment.shared(n) == equipment.DIFFERENT and items.named(n) is None} == MAY_BE_EQUIPMENT
@@ -334,8 +336,8 @@ def test_no_price_for_any_name_that_may_be_equipment():
             store._db.execute("insert into visits values (1, ?, null, null, null, 't', 1, 2, 1, 1)", (ME,))
             store._db.executemany("insert into listings values (1, ?, null, ?, 7, 1, 1, 0, 1, null)", [(name, category) for name in names])
         for name in names:
-            found = prices.own_last(store, name)
-            assert found is not None and found.low is None and found.high is None and found.bundle is None, (name, category)
+            found, none = prices.own_last(store, name), needs_hover(name) or name in MAY_BE_EQUIPMENT
+            assert found is not None and (found.low, found.high, found.bundle) == ((None,) * 3 if none else (7, 7, (7, 1))), (name, category)
 
 
 # An older database (criterion 12)
