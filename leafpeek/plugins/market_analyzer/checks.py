@@ -186,7 +186,7 @@ class Checks:
         maybe = self._maybe.pop(page, set())
         ways = moves(before, length, rows, maybe)
         grown = page == BOTTOM and len(rows) > length
-        if grown and not maybe and len(rows) < PAGE and self._added(before, rows):
+        if grown and len(rows) < PAGE and self._added(before, rows):
             return
         if before and (not ways or grown):  # another page; the last one grows also by a list that became shorter
             # On the first page it is no other page, but pieces that went and came: `see` ends those whose slot shows another

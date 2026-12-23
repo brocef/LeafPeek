@@ -943,6 +943,7 @@ def test_two_pages_loosened_at_once_know_of_each_other():
     ([blue(1), blue(2, sold=False)], [blue(1), blue(2, sold=True), blue(3)], True),
     ([blue(1), blue(2)], [blue(1), blue(2), blue(1)], False),  # the new row is alike
     ([blue(1), blue(2)], [None, blue(2), blue(3)], False),  # one does not read
+    ([blue(1), blue(2, sold=True)], [blue(1), blue(2), blue(3)], False),  # what sold does not come back
     ([blue(1), blue(2)], [blue(4), blue(2), blue(3)], False),
     ([blue(1), blue(2)], [blue(1), blue(2), *map(blue, range(3, 7))], False),  # full: it can be the page before
 ])
