@@ -74,9 +74,10 @@ OWN_TEXT, OWN_BACKING = look.colour("canopy").hex, look.colour("lantern").hex  #
 SOLD_TEXT, SOLD_BACKING = look.colour("vellum").hex, look.colour("bark").hex  # a sold row's values: light on dark, told apart at a glance
 MARK_TEXT, MARK_UNKNOWN, MARK_WARNING = look.colour("canopy").hex, look.tone("unknown").fill.hex, look.tone("warning").fill.hex  # a mark, and its backing
 TO_CHECK, NOT_READ = "hover to check", "could not read"
-HINTS = {hovers.EDGE: "The description is at the picture's edge: move the shop's window away from it",
-         hovers.NOT_CERTAIN: "Not sure which row the mouse is on: move up or down within the row",
-         hovers.WAITING: "Move the mouse off the list, so that the row under it can be read"}
+HINTS = {  # at most 48 letters, or the panel cuts them
+    hovers.EDGE: "At the screen's edge: move the shop away from it",
+    hovers.NOT_CERTAIN: "Not sure which row: move up or down within it",
+    hovers.WAITING: "Move the mouse off the list to read the row"}
 CHAT = 35  # interface pixels from a row's right edge to the chat box beside the list's scroll bar
 LETTER, LINE = 0.6, 1.2  # a monospaced font's letter width and line height, for its size: for the verdict's lines, and LETTER for placing one line beside a row
 TALL = 15 / 11  # the height of a label's box beside a row, for its size: the look's chip line (docs/look.md)
@@ -133,9 +134,28 @@ def _deals(n: int, kind: str) -> str:
 Edges = tuple[float, float, float, float]  # a rectangle's left, top, right and bottom, in the picture's pixels
 
 
-def _boxes(state: State) -> list[Edges]:
+def _no_maker(one: Mapping[str, Any], area: Area, shop: Area, rows: Sequence[tuple[ShopRow | None, Any]]) -> bool:
+    """Whether the hovered item's box need not be taken with the line naming its maker, which is not read. The mouse is a fixed way above the
+    box, so it is lower in the list without that line (the first of `hovered_points`): the row there must be the item's, and no other row the
+    item's with the line. Where both points are on one row, the box is below that row's labels either way."""
+    if one.get("at_edge", True):
+        return False
+    numbers = hovers.Numbers.of(one)
+
+    def under(point: tuple[float, float]) -> int | None:
+        x, y = (area.x + point[0] * area.scale - shop.x) / shop.scale, (area.y + point[1] * area.scale - shop.y) / shop.scale
+        return next((i for i, (row, place) in enumerate(rows) if row is not None and place and place[0] <= x < place[0] + place[2] and place[1] <= y < place[1] + place[3]
+                     and (verdict.shows(row.name, numbers.name) if numbers.name else numbers.may_be(row))), None)
+
+    without, with_line = (under(point) for point in hovered_points(_Placed(one["place"])))
+    return without is not None and with_line in (None, without)
+
+
+def _boxes(state: State, shop: Area, rows: Sequence[tuple[ShopRow | None, Any]]) -> list[Edges]:
     """Where the boxes of the descriptions read now lie, or a little more: what is not known of one is taken at its largest. Where a name
-    does not read, `descriptions` has no value and `equipment_numbers` still says where they are."""
+    does not read, `descriptions` has no value and `equipment_numbers` still says where they are. `rows` are the shop's, with their places in
+    its area `shop`: they mostly tell whether the hovered item's box has the line naming its maker (`_no_maker`). The worn item's box beside it
+    begins as high, so its name is as low, or lower by that line."""
     whole, numbers, area = state.values.get("descriptions"), state.values.get("equipment_numbers"), state.areas.get("descriptions")
     if area is None:
         return []
@@ -143,16 +163,20 @@ def _boxes(state: State) -> list[Edges]:
     if not found and numbers is not None and numbers.visible:
         found = [{**one, "equipment": one.get("stats")} for one in numbers.value or () if isinstance(one, Mapping)]
     boxes = []
-    for one in found or ():
+    top = None  # the name of the hovered item, where its box has no line above
+    for number, one in enumerate(found or ()):
         if not isinstance(one, Mapping) or not one.get("place"):
             continue
         x, y, width, height = one["place"]
+        if number == 0 and _no_maker(one, area, shop, rows):
+            top = y
+        above = y - top if top is not None and y - top in (0, MAKER) else MAKER
         name, stats = one.get("name") or "", one.get("equipment") is not None
         worn = stats or not name or prices.may_be_equipment(name)
         right = x + (descriptions.NARROWEST if stats else max(descriptions.WIDEST, width + descriptions.GAP))
         bottom = y + (height + FOOT if stats else EQUIPMENT_BOX if worn else ITEM_BOX)
         boxes.append(tuple(start + at * area.scale for start, at in
-                           ((area.x, x), (area.y, y - ABOVE - MAKER * worn), (area.x, right), (area.y, bottom))))
+                           ((area.x, x), (area.y, y - ABOVE - above * worn), (area.x, right), (area.y, bottom))))
     return boxes
 
 
@@ -381,7 +405,7 @@ class Analyzer:
         strict = memory is not None and None not in key and tuple(memory.key) == key
         rows = [row for row, _, _, _ in merged] if strict else [row for row, _ in picture]
         told = list(self._verdict(state, area, seller, rows, hover, days, good, bad)) if deals and not mine else []
-        boxes = _boxes(state) + [(t.x, t.y, t.x + wide(t.text) * t.size, t.y + TALL * t.size) for t in told if isinstance(t, Text)]
+        boxes = _boxes(state, area, judged) + [(t.x, t.y, t.x + wide(t.text) * t.size, t.y + TALL * t.size) for t in told if isinstance(t, Text)]
         if marks and (hint := self._hint()) is not None:
             yield Row(hint, colour=GREY)
         counts = [0, 0]

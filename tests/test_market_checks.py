@@ -242,6 +242,10 @@ def test_every_height_of_the_mouse_ties_its_own_row_or_none(kind, side, maker, s
     assert found == (36 if kind == "another item" else 32 if (side == -1) == maker else 8)
 
 
+PIECES = ["Blue Avenger", "Work Gloves", "Steel Shield", "Bazlud", "Red Headband", "Hero's Gladius"]
+PIECES_FOR_SALE = [row(name, 1_000_000 + n, category="Equip") for n, name in enumerate(PIECES)]
+
+
 # A row that is read only later (criteria 6 and 7; the plan's table)
 
 LONG = {"six": (WHOLE, 6), "eight": (TOP, 6)}  # a list in sight whole, and one that goes on below
@@ -297,9 +301,6 @@ def test_rows_read_before_can_be_hovered_one_after_another_upward(bar, unknown, 
     assert game.checks == []
     game.look(names, bar=bar)
     assert sorted(prices(game.checks)) == [1_000_000 + n for n in range(6) if n not in unknown] and len(game.checks) == found
-
-
-PIECES = ["Blue Avenger", "Work Gloves", "Steel Shield", "Bazlud", "Red Headband", "Hero's Gladius"]
 
 
 def piece(k, into=10):
@@ -1000,11 +1001,54 @@ def test_a_box_without_a_name_is_taken_with_the_line_of_its_maker():
     assert marks(drawn)[:3] == [TO_CHECK, TO_CHECK, None]
 
 
+def with_labels(drawn):
+    """The places of the rows that have a label."""
+    return sorted({(d.y - 206) // 40 for d in labels(drawn)})
+
+
+@pytest.mark.parametrize("named", [True, False])
+@pytest.mark.parametrize("k", range(6))
+def test_the_row_under_the_mouse_keeps_its_labels_since_the_box_is_below_the_mouse(k, named):
+    """Asked by the owner on 2026-12-22. Only the first three pixels of a row are too near the box, and the rows below are under it."""
+    rows = PIECES_FOR_SALE
+    for into in range(36):
+        hover = {**piece(k, into), **({} if named else {"name": None})}
+        assert with_labels(Play().look(rows, hover)) == list(range(k + (into >= 3))), into
+    game = Play()
+    game.look(rows)
+    assert with_labels(game.look(under(rows, k), piece(k))) == list(range(k + 1))  # the hand covers the row, which is remembered
+
+
+@pytest.mark.parametrize("into", [0, 10, 11, 12, 35])
+def test_a_box_with_the_line_of_its_maker_hides_no_more_than_it_covers(into):
+    rows = PIECES_FOR_SALE
+    drawn = Play().look(rows, {**piece(2, into), "place": [120, 156 + 80 + into + 60, 224, 200]})
+    assert with_labels(drawn) == [0, 1, 2] if into else [0, 1]
+
+
+def test_where_the_line_of_the_maker_cannot_be_ruled_out_the_box_is_taken_with_it():
+    alike = [avenger(1_000_000 + n) for n in range(6)]
+    assert with_labels(Play().look(alike, mouse(2, 10))) == [0, 1]  # the row above has the same name, and the mouse can be on it
+    assert with_labels(Play().look(alike, mouse(2, 30))) == [0, 1, 2]  # on row 3 either way
+    assert with_labels(Play().look(PIECES_FOR_SALE, {**piece(2), "at_edge": True})) == [0, 1]  # the edge has moved the box
+    assert with_labels(Play().look(PIECES_FOR_SALE, mouse(2, 10, name="Red Duke"))) == [0, 1]  # of no row here
+
+
+@pytest.mark.parametrize("lower, kept", [(0, 2), (24, 2), (7, 1)])
+def test_the_worn_item_s_box_beside_it_begins_as_high(lower, kept):
+    """Its name is 24 pixels lower with a line of its maker's. At another height nothing is known of it."""
+    game = Play()
+    state = game.picture(PIECES_FOR_SALE, piece(2))
+    worn = {**mouse(2, name="Red Duke"), "place": [120 + 238, piece(2)["place"][1] + lower, 224, 200]}
+    state.values["equipment_numbers"] = Value((piece(2), worn), game.now, True)
+    assert sum((d.y - 206) // 40 == 2 for d in labels(list(game.analyzer.rows(state, {})))) == kept  # the box reaches only the second label of the row
+
+
 @pytest.mark.parametrize("rows, hover, said", [
-    ([avenger()], mouse(0, at_edge=True), "The description is at the picture's edge: move the shop's window away from it"),
-    ([avenger(), avenger(900_000)], mouse(0, 34), "Not sure which row the mouse is on: move up or down within the row"),
-    ([avenger(), avenger(900_000), *OTHERS[:4]], mouse(0, 34), "Not sure which row the mouse is on: move up or down within the row"),
-    ([None], mouse(0), "Move the mouse off the list, so that the row under it can be read")])
+    ([avenger()], mouse(0, at_edge=True), "At the screen's edge: move the shop away from it"),
+    ([avenger(), avenger(900_000)], mouse(0, 34), "Not sure which row: move up or down within it"),
+    ([avenger(), avenger(900_000), *OTHERS[:4]], mouse(0, 34), "Not sure which row: move up or down within it"),
+    ([None], mouse(0), "Move the mouse off the list to read the row")])
 def test_the_panel_says_why_a_hover_made_no_check(rows, hover, said):
     game = Play()
     bar = HIDDEN if len(rows) == 6 else WHOLE
@@ -1018,6 +1062,7 @@ def test_the_panel_says_why_a_hover_made_no_check(rows, hover, said):
 def test_no_hint_for_another_item_or_a_row_that_is_checked():
     game = Play()
     hints = set(main.HINTS.values())
+    assert max(map(len, hints)) <= 48  # what the panel has room for
     assert not hints & set(panel(game.hover([None, opal()], mouse(0, name="Opal", stats=None))))
     game = checked()
     assert not hints & set(panel(game.hover([None, *OTHERS[:2]], mouse(0))))
