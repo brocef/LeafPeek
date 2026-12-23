@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 
 from leafpeek.plugins.market_analyzer import verdict as v
-from leafpeek.plugins.market_analyzer.prices import Usual
+from leafpeek.plugins.market_analyzer.prices import MarketValue
 from leafpeek.plugins.market_analyzer.scrolling import Cost, Unreachable
 from leafpeek.tables import equipment, items
 
@@ -17,8 +17,8 @@ AVENGER = [("DEX", 9, 3), ("LUK", 10, 10), ("MaxMP", 5, 0), ("Weapon Def.", 83, 
 
 
 def priced(prices=PRICES, clean=12_000):
-    return (lambda name: Usual(prices[name], "sold") if name in prices else None,
-            lambda name: Usual(clean, "lowest quarter of 5 shops") if clean is not None else None)
+    return (lambda name: MarketValue(prices[name], "sold") if name in prices else None,
+            lambda name: MarketValue(clean, "lowest quarter of 5 shops") if clean is not None else None)
 
 
 def avenger(asking=3_999_999, stats=AVENGER, prices=PRICES, clean=12_000, improved=6, enhancements=0, gender="F"):
@@ -109,7 +109,7 @@ def scrolled_one(record, asked=None):
     def price(name):
         if asked is not None:
             asked.append(name)
-        return Usual(50_000, "listed by 3 shops")
+        return MarketValue(50_000, "listed by 3 shops")
 
     scroll = next(s for s in equipment.scrolls_for(record.kind) if s.destroy == 0)
     stats = [(stat, record.stats.get(stat, 0) + scroll.adds.get(stat, 0), scroll.adds.get(stat, 0)) for stat in {**record.stats, **scroll.adds}]

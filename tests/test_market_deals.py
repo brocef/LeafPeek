@@ -20,7 +20,7 @@ from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import JOIN
 from leafpeek.tables import items
 from test_game_tables import DIFFERENT, ONE_ITEM, shared_names
-from test_market_analyzer import Game, listed, row, shop, sold
+from test_market_analyzer import Game, listed, row, shop, sold, traded
 
 DAY = prices.DAY
 NOW = 10_000_000.0
@@ -48,31 +48,27 @@ def _three_shops(store, when, each=1000):
 def test_listings_five_days_old_count_at_seven_days_and_not_at_three():
     store = Store(":memory:")
     _three_shops(store, NOW - 5 * DAY)
-    assert prices.usual(store, "Opal", NOW, days=7) == prices.Usual(1000, "listed by 3 shops")
-    assert prices.usual(store, "Opal", NOW, days=3) is None
-    assert prices.usual(store, "Opal", NOW) == prices.Usual(1000, "listed by 3 shops")  # 7 days unless told
+    assert prices.values(store, "Opal", NOW, days=7).listed == prices.MarketValue(1000, "listed by 3 shops")
+    assert prices.values(store, "Opal", NOW, days=3).listed is None
+    assert prices.values(store, "Opal", NOW).listed == prices.MarketValue(1000, "listed by 3 shops")  # 7 days unless told
 
 
 def test_sales_over_twenty_days_count_at_thirty_days_and_not_at_seven():
     store = Store(":memory:")
     for n in range(10):
-        sold(store, "Seller X", "Opal", 700, NOW - (2 + 2 * n) * DAY)  # 2 to 20 days ago: 3 of them in the last week
-    assert prices.usual(store, "Opal", NOW, days=30) == prices.Usual(700, "sold, last 30 days")
-    assert prices.usual(store, "Opal", NOW, days=7) is None
+        sold(store, f"Seller {n % 5}", "Opal", 700, NOW - (4 + 2 * n) * DAY)  # 4 to 22 days ago: 2 of them in the last week
+    assert prices.values(store, "Opal", NOW, days=30).sold == prices.MarketValue(700, "sold in 5 shops", "sold", NOW - 4 * DAY)
+    assert prices.values(store, "Opal", NOW, days=7).sold is None
 
 
-@pytest.mark.parametrize("days, windows", [(7, (1, 3, 7)), (2, (1, 2)), (30, (1, 3, 7, 30)), (1, (1,))])
-def test_the_windows_tried_end_with_the_lookback(days, windows):
-    for window in windows:
-        store = Store(":memory:")
-        before = ([0] + list(windows))[windows.index(window)]  # the window before this one
-        for n in range(10):  # all inside this window, none inside the one before
-            sold(store, "Seller X", "Opal", 700, NOW - (before + (window - before) / 2) * DAY - n)
-        assert prices.usual(store, "Opal", NOW, days=days).how == f"sold, last {window} day{'s' * (window > 1)}"
+@pytest.mark.parametrize("days", [1, 2, 7, 30])
+def test_every_sale_of_the_look_back_counts_alike_and_none_before_it(days):
+    """There was a search for a shorter time that held 10 sales; now the whole look-back counts."""
     store = Store(":memory:")
-    for n in range(10):  # just past the lookback
-        sold(store, "Seller X", "Opal", 700, NOW - days * DAY - 100 - n)
-    assert prices.usual(store, "Opal", NOW, days=days) is None
+    for seller, each, ago in (("Seller X", 700, 0), ("Seller Y", 800, days / 2), ("Seller Z", 900, days)):
+        sold(store, seller, "Opal", each, NOW - ago * DAY)
+    assert prices.values(store, "Opal", NOW, days=days).sold == prices.MarketValue(800, "sold in 3 shops", "sold", NOW)
+    assert prices.values(store, "Opal", NOW + 1, days=days).sold is None  # the oldest is just past it
 
 
 def test_the_shop_s_own_sales_are_left_out_of_its_market_price():
@@ -81,38 +77,36 @@ def test_the_shop_s_own_sales_are_left_out_of_its_market_price():
         sold(store, "Seller A", "Opal", 1000, NOW - 100 - n)
     for seller in ("Seller C", "Seller C", "Seller D", "Seller D"):
         sold(store, seller, "Opal", 1000, NOW - 200)
-    listed(store, "Seller E", "Opal", 1000, NOW - 100)
-    listed(store, "Seller F", "Opal", 1000, NOW - 100)
-    assert prices.usual(store, "Opal", NOW, leave_out="Seller A") is None  # 4 sales are too few, and 2 shops
-    assert prices.usual(store, "Opal", NOW, leave_out="Seller B") == prices.Usual(1000, "sold, last 1 day")  # Seller B has none
+    assert prices.values(store, "Opal", NOW, leave_out="Seller A").sold is None  # two other shops are too few
+    assert prices.values(store, "Opal", NOW, leave_out="Seller B").sold == prices.MarketValue(1000, "sold in 3 shops", "sold", NOW - 100)  # Seller B has none
 
 
-def test_the_page_s_numbers_are_as_before():
-    """Criterion 16: 7 days, Python's round (12.5 gives 12), and no sales left out. Worked out by hand: the listings of 4
-    shops, 800, 800, 800 and 900, give a usual price of 800; 900 against 800 is 12.5%."""
+def test_the_page_s_numbers_worked_out_by_hand():
+    """Criterion 16: 7 days, rounded as on the game (12.5 gives 13), and no shop left out. The listings of 5 shops, 800, 800, 800, 900 and 100, give a
+    listed value of 800; 900 against 800 is 12.5%."""
     store = Store(":memory:")
     for seller in ("Seller A", "Seller B", "Seller C"):
         listed(store, seller, "Opal", 800, NOW - 100)
     listed(store, "Seller D", "Opal", 900, NOW - 50)
     listed(store, "Seller H", "Opal", 100, NOW - 6 * DAY)  # an older visit's listing: newest of its shop, within 7 days
     found = prices.item(store, "Opal", NOW)
-    assert (found["summary"]["usual"], found["summary"]["usual_how"]) == (800, "listed by 5 shops")
-    assert {(l["seller"], l["vs_usual"]) for l in found["listings"]} == {("Seller A", 0), ("Seller B", 0), ("Seller C", 0), ("Seller D", 12),
+    assert found["summary"]["listed"] == prices.MarketValue(800, "listed by 5 shops") and found["against"] == "listed"
+    assert {(l["seller"], l["vs_market"]) for l in found["listings"]} == {("Seller A", 0), ("Seller B", 0), ("Seller C", 0), ("Seller D", 13),
                                                                           ("Seller H", -88)}
-    for n in range(10):
-        sold(store, "Seller D", "Opal", 640, NOW - 100 - n)  # its own sales count on the page: 10 of them give the price
+    for n, seller in enumerate(("Seller B", "Seller C", "Seller D")):
+        sold(store, seller, "Opal", 640, NOW - 100 - n)  # its own sales count on the page: with them it is three shops
     found = prices.item(store, "Opal", NOW)
-    assert (found["summary"]["usual"], found["summary"]["usual_how"]) == (640, "sold, last 1 day")
-    assert {(l["seller"], l["vs_usual"]) for l in found["listings"]} == {("Seller A", 25), ("Seller B", 25), ("Seller C", 25), ("Seller D", 41),
+    assert found["summary"]["sold"] == prices.MarketValue(640, "sold in 3 shops", "sold", NOW - 100) and found["against"] == "sold"
+    assert {(l["seller"], l["vs_market"]) for l in found["listings"]} == {("Seller A", 25), ("Seller B", 25), ("Seller C", 25), ("Seller D", 41),
                                                                           ("Seller H", -84)}
 
 
 # The labels, their colour, the settings and the panel (plan step 4)
 
 def market(store, name="Opal", each=1000, when=NOW - 100, sellers=("Seller E", "Seller F", "Seller G")):
-    """A market price of `each` for `name`, from the listings of three other shops."""
+    """Both market values of `name` at `each`, from three other shops that list it and sold one."""
     for seller in sellers:
-        listed(store, seller, name, each, when)
+        traded(store, seller, name, each, when)
 
 
 def placed(*rows):
@@ -187,14 +181,15 @@ def test_no_outline_is_drawn_round_a_row():
 
 
 def test_rows_with_nothing_to_show_get_no_label_and_the_others_keep_theirs():
-    """Criterion 6: an unread row with nothing remembered, a row without a place, a sold row, an Equip row, and an item
-    with 9 sales and 2 other shops."""
+    """Criterion 6: an unread row with nothing remembered, a row without a place, an Equip row, and an item
+    with 9 sales in one shop and 2 other shops that list it."""
     game = game_with_opal()
     for n in range(9):
         sold(game.store, "Seller X", "Garnet", 1000, NOW - 100 - n)
-    market(game.store, "Garnet", sellers=("Seller E", "Seller F"))
+    for seller in ("Seller E", "Seller F"):
+        listed(game.store, seller, "Garnet", 1000, NOW - 100)
     market(game.store, "Zard")
-    rows = placed(row("Opal", 900), None, row("Opal", 900), row("Opal", 900, sold=True), row("Zard", 900, category="Equip"), row("Garnet", 900))
+    rows = placed(row("Opal", 900), None, row("Opal", 900), row("Zard", 900, category="Equip"), row("Garnet", 900))
     del rows[2]["place"]
     drawn = labels(game.show(shop(rows, "Seller D")))
     assert [(d.text, d.y) for d in drawn] == [("-10%", 50 + 156 + 18 - 6)]
@@ -286,9 +281,9 @@ def test_the_declared_settings_load_and_their_defaults_are_the_plugin_s():
     block = yaml.safe_load((Path(main.__file__).parent / "plugin.yaml").read_text(encoding="utf-8"))["settings"]
     found, problems = declared.declarations(block, "market_analyzer")
     assert problems == []
-    assert [s.name for s in found] == ["show_deals", "show_values", "show_own_prices", "good_deal_percent", "bad_deal_percent", "lookback_days"]
+    assert [s.name for s in found] == ["show_deals", "show_values", "show_own_prices", "show_checks", "good_deal_percent", "bad_deal_percent", "lookback_days"]
     assert {s.name: s.default for s in found} == DEFAULTS
-    assert [(s.minimum, s.maximum) for s in found] == [(None, None)] * 3 + [(-100, 0), (0, 1000), (1, 30)]
+    assert [(s.minimum, s.maximum) for s in found] == [(None, None)] * 4 + [(-100, 0), (0, 1000), (1, 30)]
 
 
 # Whose shop it is, and the row under the mouse (plan step 5)
@@ -461,12 +456,12 @@ def test_a_single_covered_place_keeps_no_label():
     assert labels(game.show(_value([None]))) == []
 
 
-def test_the_page_says_its_usual_price_is_from_the_last_7_days():
-    """Criterion 16's label, so that it is not taken for the market price beside a row, which can look back otherwise."""
+def test_the_page_says_its_market_values_are_from_the_last_7_days():
+    """Criterion 16's label, so that they are not taken for the value beside a row, which can look back otherwise."""
     game = game_with_opal()
     game.searched("Opal")
     figures = game.page({"lookback_days": 3})[3]["parts"][0]
-    assert figures["title"] == "The last 7 days, prices for one" and "Usual price" in figures["columns"]
+    assert figures["title"] == "The last 7 days, every shop's prices, for one" and figures["columns"][1:3] == ["Sold", "Listed"]
 
 
 # A name that several of the game's items have (work item
@@ -516,21 +511,26 @@ def test_the_page_s_data_says_when_the_prices_can_be_of_different_items():
     said = {name for name in equipment_alone | others | {"Opal"} if prices.item(Store(":memory:"), name, NOW)["several_items"]}
     assert said == (equipment_alone | others) - ONE_ITEM and len(said) == 91
     assert {"Lemon", "Nependeath Seed", "Leaf", "Blue Moon"} <= said and not {"Red Potion", "Blue Potion", "Elixir"} & said
-    for name in ("Leaf", "Red Potion", "Blue Moon", "Opal", "Gloves Attack Scroll: Lesser"):
+    for name in ("Leaf", "Red Potion", "Opal", "Gloves Attack Scroll: Lesser"):
         store = Store(":memory:")
         market(store, name)
         found = prices.item(store, name, NOW)
-        assert found["summary"]["usual"] == 1000 and found["summary"]["listings"] == 3, name
-        assert len(found["history"]["listed"]) == 3 and [l["vs_usual"] for l in found["listings"]] == [0, 0, 0], name
+        assert found["summary"]["sold"].price == found["summary"]["listed"].price == 1000 and found["summary"]["seen_listed"] == 3, name
+        assert len(found["history"]["listed"]) == 3 and [l["vs_market"] for l in found["listings"]] == [0, 0, 0], name
+    store = Store(":memory:")
+    market(store, "Blue Moon")  # equipment that needs a hover: no value, whatever category was recorded
+    found = prices.item(store, "Blue Moon", NOW)
+    assert found["summary"]["sold"] is found["summary"]["listed"] is found["against"] is None and found["summary"]["seen_listed"] == 3
+    assert len(found["history"]["listed"]) == 3 and [l["vs_market"] for l in found["listings"]] == [None] * 3
 
 
-def test_the_page_says_so_under_the_usual_price():
+def test_the_page_says_so_under_the_market_values():
     """Criterion 8."""
     game = Game(now=NOW)
     market(game.store, "Leaf")
     game.searched("Leaf")
     figures, said, chart = game.page()[3]["parts"][:3]
-    assert "Usual price" in figures["columns"] and chart["type"] == "chart"
+    assert figures["columns"][1:3] == ["Sold", "Listed"] and chart["type"] == "chart"
     assert said["pieces"] == [{"text": "Several of the game's items have this name, and a shop does not say which one it sells, so these prices can be of different items."}]
 
 
@@ -567,7 +567,7 @@ def test_labels_kept_by_the_new_rule_do_not_change_the_sales():
 
 # What is drawn on the game and in the panel stays as it was before the page of UI parts (that item's criterion 2)
 
-BEFORE = Path(__file__).with_name("data") / "market-drawings.json"  # made by this file run on the code of commit 815bd44d, which has the own shop's labels and not the page
+BEFORE = Path(__file__).with_name("data") / "market-drawings.json"  # made by this file run on the code of commit 815bd44d, which has the own shop's labels and not the page; with sold rows' labels since 2026-12-22, and the two market values since 2026-12-23
 
 
 def drawings():
@@ -637,8 +637,8 @@ def test_the_game_s_drawings_and_the_panel_are_as_before_the_page_of_ui_parts():
     assert list(now) == list(before)
     for what in before:
         assert now[what] == before[what], what
-    assert len([w for w in before if before[w]["shapes"]]) == 13 and any("costs" in json.dumps(before[w]["panel"]) for w in before)
+    assert len([w for w in before if before[w]["shapes"]]) == 15 and any("costs" in json.dumps(before[w]["panel"]) for w in before)
 
 
 if __name__ == "__main__":
-    BEFORE.write_text(json.dumps(drawings(), indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    BEFORE.write_text(json.dumps(drawings(), indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")

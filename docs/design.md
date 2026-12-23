@@ -477,11 +477,13 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
   - Each window keeps its picture and draws again only the part whose shapes changed, handing Windows that part (`prcDirty`).
   - Neither window is ever activated (`WS_EX_NOACTIVATE`, `MA_NOACTIVATE`), and the game keeps the keyboard.
   - **Stacking**: topmost when nothing covers the game. When another window covers it, the two lie directly above the game,
-    beneath the first window above it that is not ours, so that what covers the game covers them too. When that window is
+    beneath the first visible window above it that is not ours, so that what covers the game covers them too. (Hidden windows are
+    passed over: the real game's own hidden text-input windows lie directly above it, and Windows refuses, with access denied, to
+    place ours beneath them, which left ours above every window, or behind the game; measured 2026-12-21.) When that window is
     topmost (an always-on-top program, or the taskbar), ours are placed beneath it, which makes them topmost, and then made not
     topmost, which puts them at the top of the windows that are not: above the game even once a click raised it there, and
     still beneath the topmost window. (`HWND_NOTOPMOST` does nothing to a window already not topmost, and `HWND_TOP`, measured,
-    did not move a window of a program not in the foreground.) Whether a window is topmost is read for hidden ones too. Over a
+    did not move a window of a program not in the foreground.) Over a
     game that is itself topmost, ours lie directly beneath that window, topmost too. A walk up the windows that does not reach
     the top (1000 windows, one met twice, or one gone meanwhile) keeps the placement before it, and is logged once, and a placement
     Windows refuses (the window above the game gone meanwhile) is made again at the next drawing. The game's window is only
@@ -808,14 +810,25 @@ from 256 pixels, and keeps the way before on smaller areas, where it is quicker.
 colours takes 12 ms instead of 62, and a browser frame with a shop open about 99 ms instead of 147 at 2560 × 1440. Most of the
 rest is the search for the pointer's hand over the shop's pale background; the ways to make that cheaper that were measured
 would change which of two equally fitting hands is kept, or save nothing while the hand is over the shop (work item
-`2026-12-18-read-an-open-shop-in-a-browser-s-picture-in-less-time`). Since then a quick test comes first in a browser's pictures
-(`pointer._may_pass_by_outline`): the hand's outline over the whole area, then the other tests counted pixel by pixel at the few
-places left. It only rules out a form whose every place falls short of a test by more than 0.125 of a pixel, far more than a
-correlation's error from a whole count (6e-5 measured on Windows), and every form it does not rule out goes through the tests as
-before, with the same correlations over the same boxes, so the hands found are the same on any computer. Once a form passes it,
-the search's other forms skip it, as they mostly fit the same hand. A player shop's counts take 2.9 ms instead of 6.6, the
-inventory a sixth less and an NPC shop a quarter less, and a picture with the hand over the inventory 4% to 7% more (work item
-`2026-12-21-find-the-pointer-s-hand-faster-in-browser-pictures`).
+`2026-12-18-read-an-open-shop-in-a-browser-s-picture-in-less-time`). The search for the hand was then changed twice (work items
+`2026-12-21-find-the-pointer-s-hand-faster-in-browser-pictures` and the second round, below); how it works now is described there.
+
+**The second round of 2026-12-22** (work item `2026-12-22-read-each-picture-faster-second-round-skip-what-did-not-change-and-make-npc-shops-cheap-enough-for-a-browser`)
+was made for the player's browser, where Python runs as WebAssembly and reading takes 2.5 to 3.5 times as long as on the desktop. Besides the kept answers of section 6.4:
+
+- **One look-up for all finders.** Every picture is searched for the same few colours. `find.fitting` tells for up to eight ranges of colour at once which pixels
+  fit, with one table look-up for each channel. In a browser that takes 2.2 ms for one range and 5.5 for eight at 1280 × 720, where `cv2.inRange` takes 1.5 for each. Only the ranges are remembered from one picture to the next, and any
+  order of asking gives the same answers. A range that was not known when the picture was looked up is tested directly. Where the near search finds nothing, the exact search is left out (`Finder.places_or_near`), since an exact copy is near too.
+- **The pointer's hand** (`pointer._by_counting`). Two masks of the area are transformed once each (Fourier), which serves every form, and one transform back for each of the 7 forms gives both its counts at every
+  place: 9 transforms for each block of the area. Counts are whole numbers and are
+  rounded to them; the few places left are counted pixel by pixel. Counting decides only where it is more than 0.125 of a pixel clear of every limit, far more than a correlation's
+  error (6e-5 measured on Windows). At an exact tie the tests of before are asked, over the same boxes, so the hands found are the same on any computer. The area is worked in blocks of 144 pixels.
+- **The description's dot** is looked for on every third pixel of every third row first. A place whose four corners look like the dot too is no dot, which rules out a blue sky or roof at once. Only a picture
+  with more than 6,000 such pixels is tested whole.
+- **The interface's size.** Of the four halved pictures only the pieces in which the status bar is looked for are made, and the whole of the one that is chosen.
+- **Near colours** (`colours.restored`, `in_inks`): the channels are tested first, and brightness is worked out only for the pixels left. It is worked out channel by channel (`colours._bright`), never as a matrix
+  product: NumPy can round the last bit of that otherwise for one pixel than for many, and a pixel exactly at a limit would then get its colour by how many others are tested with it.
+
 Learning is left out for such pictures, but items learned from the game's own pictures can name items in them (section 6.5, "Learning"). With nothing open, the tolerant searches add 4 to 5 ms to a picture (4.2 to 4.75 ms measured on the nine Chrome pictures, against a limit of 5 ms; most of it is the title's and the coin's searches); looking for other panels
 only in the halved picture, once the status bar is found only there, saves more than that. The interface at normal size, where
 these windows' one-pixel text loses its colour, is its own work item.
@@ -901,14 +914,25 @@ whole hand picture that is not the pointer, in a window searched first, would hi
 known to draw one, and the replay of every Mac recording changed no reading (work item
 2026-12-14-one-pointer-finder-per-frame-shared-by-slots-shop-rows-descriptions-covered-dot-and-the-level-reader).
 
-**Every reader runs on every pass.** No check skips a reader whose area did not change. One was measured for the minimap's title
-on 2026-12-19 and left out: reading the title usually takes about 0.8 ms a pass (full) or 1.4 ms (minimized), so skipping it would
-save about 0.6% of one processor core at most in usual play. A reader whose letters take long may keep the last texts by their exact
-ink, as the NPC shop and the descriptions do: the same ink always gives the same text, so rule 4 holds (work item
-2026-12-06-read-the-minimap-title-only-when-it-changes). On 2026-12-21 the costly panels were measured not to repeat pixel for
-pixel in consecutive pictures (player shop: 0 of 99 browser pictures; NPC shop: 0 of 107 Mac pictures), so reusing a whole
-panel's readings was set aside again; the search for texts was made faster instead (work item
-2026-12-21-read-each-picture-faster-measure-where-the-time-goes-then-cut-the-costly-parts-for-the-server-first).
+**Every reader runs on every pass, and slow steps keep their answers** (work item `2026-12-22-read-each-picture-faster-second-round-skip-what-did-not-change-and-make-npc-shops-cheap-enough-for-a-browser`). No reader is ever skipped. But much of what readers look at is the same as before: of an NPC shop's rows 73 to 97% are the same as in the picture
+before, and of the inventory's slots 69 to 100%. Whole panels are not (measured on 2026-12-21: 0 of 99 and 0 of 107 repeated). So a step inside a built-in reader can be marked with `@kept`
+(`leafpeek/engine/kept.py`), and is then worked out once for exactly what it is given:
+
+- **The key is everything the step is given:** all the bytes of its pixels, their shape, its other arguments, whether the picture is a browser's, and the font set. Python compares the whole key, so two different
+  pictures are never taken for one.
+- **Rule 4 holds.** The same pixels always give the same answer, whatever came before; only the time differs.
+- **A marked step cannot use anything else.** While it runs, `_frame()` raises an error, and arrays it gives back cannot be changed. It must not count, log or change anything.
+- **The engine owns the memory** and hands it to `analyse(..., kept=...)`. Without one nothing is kept, and two engines share nothing.
+- **It takes at most 10 MB for one engine** (`MOST_BYTES`), keys and answers of all steps together, counted in bytes. Past that, the answers asked for longest ago leave.
+  When the engine has ended and its last picture is read, all of them leave.
+- **Outside those 10 MB, the finders hold two values** (`leafpeek/engine/find.py`), as long as the program runs and for all engines together. `_last` is the picture searched exactly last with one number for each
+  pixel (7 bytes a pixel: 6.5 MB at 1280 × 720, 25.8 at 2560 × 1440). `_fits` is the picture searched nearly last and which ranges of colour each pixel fits (4 bytes a pixel: 3.7 and 14.7 MB). Each holds
+  one picture at most. At 1280 × 720 they take 10.1 MB together, or 7.4 when it is the same picture.
+
+Marked are a slot of the inventory, a row of the NPC shop, a row of the player shop, the search for the pointer's hand, in a window and in each of its blocks, and the letters of the minimap's
+title: skipping those was not worth it on the desktop (0.8 to 1.4 ms, measured on 2026-12-19), but a full title takes 10 ms in a browser. The seller of a player shop is not, because refused names
+are counted at every picture. A reader whose letters take long may still keep the last
+texts by their exact ink, as the NPC shop and the descriptions do (work item 2026-12-06-read-the-minimap-title-only-when-it-changes).
 
 ### 6.5 Built-in panels and readers
 
@@ -961,6 +985,9 @@ These ship with the framework and are added through the same extension interface
   2026-12-19-descriptions-the-end-of-the-reader-s-own-area-is-taken-for-the-picture-s-edge-so-two-descriptions-side-by). The background is see-through, so only pixels with exactly a text's colour count. So is one column of the box's border (column 228 of equipment, 280 of another item, from the white line's left end), and a long name can end right against it: where that whole column has the name's colour, as before a white window, the name's line ends there. Equipment is read completely or not at all, because a missing line would look like a missing stat. An equipment description whose dot the pointer covers (near the screen's bottom edge the game moves the box up, under the pointer) is found by its white line, its jobs row and its first stat's mark (searched mark first, since a white area holds thousands of white rows), and the whole reading is `covered`, even when another description's dot shows; nothing is read from it. The search is bounded on any picture: when more than 64 places look like a box's line and mark, or more than 8 boxes are found (the game draws two at most), it gives up and the reading is `covered` too, since one of them could be the box under the pointer. A description of another item whose dot is covered is `not_open`.
   On Windows the name is read with the windows set's own bold letters (section 9), and only a name the item table has is taken; a name with a letter not learned yet gives `unreadable`, never another name. The equipment's stat values (bold12) read only where their letters are learned (section 9); otherwise the description is given without its stats.
   A second value, `equipment_numbers`, not announced, has one entry for each of the same descriptions, in the same order: the stats and remaining enhancements, given also when the item's name or the word after Type or Attack Speed does not read, and the name and Type where they do.
+  Its first entry also says where the mouse points (`mouse`), from the pointer's hand (decided 2026-12-22). The box follows the mouse at a fixed distance, 24 pixels further down with the line
+  naming the item's maker, which is not read; the hand tells the two apart. In 260 pictures of the owner's Windows PC with a hovered description away from the edges, each form of the hand stood at one of the two, within a
+  pixel. A hand anywhere else is of another moment than the box and says nothing. Where an edge of the picture has moved the box away, the hand alone says it. From a browser's pictures it is always none.
   Everything else must read (each stat's name and number, the remaining enhancements, the requirements and the jobs), or the entry has no numbers, because an unread part can mean that something covers the box. It is a value of its own so that `descriptions` stays whole: the learning of letters
   takes its `unreadable` as the sign to keep a sample. (2026-12-19, work item 2026-12-19-market-analyzer-record-the-price-of-a-piece-of-equipment-only-after-its-stats-and-upgrade-slots-were-read, its first part)
   From a browser's pictures at double size the same rules read each description on a copy in exact colours (2026-12-19, work item `2026-12-19-item-descriptions-read-them-from-a-browser-s-screen-sharing-at-double-size`). The box is see-through but its text is not, and a browser sends brightness for every pixel. So each part of the copy takes
@@ -1669,6 +1696,19 @@ it in violet. The Market Analyzer draws its price labels unmarked, so it passes 
 one picture only counts as a move; what it keeps then needs the bar read and unchanged in both pictures, the case the scroll bar
 thumb's rule (a later item) addresses. Since 2026-12-19 the bar is read more often, from its thumb alone, whatever covers the rest.
 
+**The true place of a row in a player's shop** (`leafpeek/helpers/shop_slots.py`, asked by the owner 2026-12-22). A player's shop shows six slots at a time, and its scroll
+bar turns whole pages, unlike an NPC shop's, which moves by rows (the owner). `ShopSlots` follows the states and gives each row its number in the shop: 7 to 12
+on the second page. The Debugger shows these numbers and the Market Analyzer keeps its checks by them, so that what the owner sees is what the checks go by.
+
+- The thumb of page k (from 0) of P pages stands at 186 x k / (P - 1). In 2,434 pictures kept on the owner's Windows PC it stood at 0, 62, 93, 124 and 186
+  only: 93 between the ends says three pages, 62 and 124 four (one shop). The last page is not filled up with rows of the page before. No limit of pages is built in.
+- The list can change its length while it is open. All is forgotten when the bar stands where no page of the known number stands, or when a page not seen before has mostly the
+  rows of another: then the bar moved, and not the page.
+- 186 is the last page of any list, so until a place between was seen the number is a likely one, `7?`, as for two pages. Where the page is not known at all, the
+  rows are `?+1` to `?+6`.
+- A description hides the bar. The page is then the one before, while every row read is one that page had. **Known limit:** a page turned meanwhile to one that looks
+  the same is noticed only when the bar is read again.
+
 ## 9. Two kinds of text in the game
 
 This matters for every text reader. It was found by looking at the installed Mac version.
@@ -1707,6 +1747,8 @@ from artwork alone, so it never depends on the font set.
   `--font-set`, and on Windows refuse without it. `minimap-font` writes an overlay for any set but `crossover`.
   The last two learn a name the table writes with a curly apostrophe as if it had the straight one: learned as a letter of
   its own, the curly one would have the same ink, and every name with an apostrophe would have two readings.
+  In a shop's row and in a description's name the curly one has one more empty column after it (seen on Windows, 2026-12-22). These readers try it only where the straight one
+  reads nothing (`gain_messages.with_curly`), so no text gets a second reading. How gain messages draw it has not been measured: they still take the straight one's width.
   `description-font` writes only another set's overlay (the shared bold letters are not rewritten from pictures; `--dry-run`
   works for any set). `build_letters.py` refuses `windows`
   (decided 2026-12-13): it draws with FreeType, which draws Windows' Arial like the shared letters, so its overlay would only
@@ -1801,7 +1843,10 @@ from artwork alone, so it never depends on the font set.
   "Very Fast" still fitted several ways: it also fits "Fast", with an F as wide as "Very F". Since then a way that contradicts a line
   already taken does not count, which taught `F` (59 of 67). It counts as a contradiction only where the taken line has no other letter
   still unknown, and shows the letter narrower: a wrongly labelled line, whose letter swallowed its neighbour, so never rules out the
-  right way. The rule holds for the names' letters too, and changed none of them. V and y wait for a "Very Slow" weapon.
+  right way. The rule holds for the names' letters too, and changed none of them. V and y have one text only: no weapon in the item data is
+  "Very Slow" (checked 2026-12-22). So an Attack Speed's letters are also learned from one text, when two different items show it with the
+  same ink and the letters known leave only that one of the five fixed texts; the run says so. That taught `V y`, from a Bazlud and a Sai
+  (work item 2026-12-22-windows-descriptions-read-very-fast-by-learning-letters-from-one-fixed-text-on-two-different-items).
 
 The installed game also ships a font of its own (Noto Sans KR Medium, embedded in its interface data) and maps a
 font called Moris9 to Galmuri9 on Mac. Milestone 0 found Arial for names, chat, EXP lines and most other text. The full minimap's title
@@ -2145,12 +2190,12 @@ machine. The pause it replaces (four times as long as each line took, at least 2
 flooding at all, so replies piled up in the pipe behind stale ones.
 
 **The Market Analyzer's verdict on scrolled equipment** (decided 2026-12-14). While the mouse is on a scrolled piece of
-equipment in another player's shop and its description is read whole, the plugin draws below the description what it would
+equipment in another player's shop and its description is read whole, the plugin draws to the right of the description (the owner, 2026-12-22; below it where the worn item's box stands there or the picture ends) what it would
 cost on average to buy a clean one of standard stats and scroll it to at least the same stats, starting again with a clean
 one whenever that can no longer happen (an exact solver, `scrolling.py`), the clean price used, the asking price and how far
 it is from that cost; the panel says the same in words, with a range for how a clean item's stats vary (an assumption,
 section 11). A price far above the cost is a bad deal; one below it is never called a good deal, since every known error in
-the cost raises it. Every price is the Market Analyzer's own from its scans over the look-back: a scroll's usual price, and
+the cost raises it. Every price is the Market Analyzer's own from its scans over the look-back: a scroll's listed value, since one buys from what is for sale ("Two market values", below), and
 for the clean item the lower quartile of the shops' newest listings, since shop rows do not show stats and listings of one
 name mix clean and scrolled items. A missing price gives no figure and is named. A name that several of the game's items share
 (18 names of equipment: Blue Moon is a top and an earring, Dark Shadow has a male and a female version, Lollipop is also a Cash
@@ -2191,9 +2236,28 @@ are sold (`prices.own_last`). Any of the player's characters counts, it has no a
 at once are both given, the lowest and the highest; a price changed below the list's first six rows looks the same until the shop is
 recorded again, since nothing stored says which is newer. The web page always shows it, or why there is none. On the game it stands beside other
 players' rows on a line below the percent (after it, where two lines do not fit), which never gives way to it, in the look's colour for the player's own, with its age; the setting
-`show_own_prices` turns it off. What may be equipment by the item table gets none, since a shop row does not show stats, and on the game
+`show_own_prices` turns it off. Equipment that needs a hover gets none, since a shop row does not show stats, and on the game
 neither does a name of different items. The prices are not kept apart by server, as no server is read yet. Work item
 2026-12-19-market-analyzer-remember-the-last-price-the-player-listed-an-item-for-and-show-it-on-the-web-page-and-on-the.
+
+**Two market values** (asked by the owner and decided 2026-12-22). Every item has a **sold value**, what buyers paid, and a **listed value**, what shops ask. Each is made from its own
+prices only and always shown with its word. Before, there was one: what shops ask, or the middle of 10 noticed sales, which the records never held.
+
+- **How they are made** (`prices.sold_from`, `prices.listed_from`): the middle of what 3 or more shops give, one price for each shop, without joke prices. For the sold value a shop gives the middle of the
+  different prices it sold at, from rows that were sold when scanned and sales noticed between two visits. For the listed value it gives its lowest price in its newest visit that had the item, **sold or not**: a
+  shop that sold out has no listed price, and before came back with its older one. Both look back `lookback_days`.
+- **Why 3 shops:** in the records from a browser 22 of 197 items have a sold value so. Two shops would give 50, but cannot show which price is the odd one; four would give 12.
+- **The sold value is a low figure by its nature,** since what sells was priced low, and an old one goes before a fresh listed one. So the web page says how old its newest sale is.
+- **"Seen sold"** counts what LeafPeek saw, not pieces, which a sold row does not tell: for each shop and price the most sold rows of one visit, or the noticed sales where they are more. Equipment
+  that needs a hover has the number of its checked pieces and their shops instead ("Price groups of equipment", below).
+- **Two choices, each one function:** `prices.shown` is the value beside a row of another player's shop, and `prices.against` the one that the percent, its colour and the deals compare with. Both take the
+  sold value, or the listed one where too few were seen sold. The player's own shop shows both. The verdict and `leafpeek price` ask neither: they take prices of rows for sale.
+- **Equipment that needs a hover has them for each price group,** on the game and on the page ("Price groups of equipment", below), and so has a name that needs a hover but is an Etc item too
+  (Hero's Gladius). The "~" price on its page went, a mix of clean and scrolled pieces. Any other name of different items has no value beside a row, and both on the page with a warning.
+- **Known limits:** a visit that saw only an item's sold row, with another for sale further down the list, leaves that shop out of the listed value until it is seen again. A row that sells while
+  another player's shop is open still counts as for sale until the next visit.
+
+Work item `2026-12-22-market-analyzer-two-market-values-sold-and-listed-in-place-of-one`.
 
 **Each row's recorded value and market value** (decided 2026-12-21). Beside a row of another player's shop stand the percent, then the price
 recorded and the market value, both for one item; the own last price is on a second line. One line for all was not taken: at text size 1 it does
@@ -2202,7 +2266,8 @@ row's 36 pixels, up to text size 1.32. Above that there is one line, on which ea
 
 - **The recorded price** is shown as soon as it is read. It can be one that is never stored: in the own shop until two pictures agree, and in
   another player's shop when a row comes into view while the seller's name is covered and the shop then closes.
-- **Not known:** the row says `market ?`. Equipment always does, with its recorded price and no percent, since a row does not show its stats.
+- **The market value has its word:** `1,050, market sold 1,190`, or `market listed 450` where too few were seen sold (2026-12-22). "market" goes where text is too large for it.
+- **Not known:** the row says `market ?`. Equipment that nobody hovered always does, with its recorded price and no percent, since a row does not show its stats.
 - **Prices** are in full below 100,000, like the price in the row, and in three figures from there (`prices.brief`), as UI parts write them.
 - **Widths** are counted from the letters (`main.wide`), since a plugin cannot measure: 0.73 of the text size a letter plus 1.1 for a percent, 0.62
   plus 1.0 for words. The older count was too narrow, so the own price covered the end of the percent. A test on the Mac holds the count to its font.
@@ -2218,6 +2283,9 @@ Work item `2026-12-21-market-analyzer-shows-each-shop-row-s-recorded-value-and-m
 **The same in the player's own shop** (asked by the owner and decided 2026-12-22). Its rows show the percent, the recorded price and the market
 value on the game by the same rules, with these differences:
 
+- **Both market values** (the owner, 2026-12-22) stand on a line below the recorded price: `market sold 1,190, listed 1,300`, with `?` for one that is not known. So both stay up to text size 1.32. Wherever the two
+  lines do not both fit, above that size or beside an open description, there is one line: the recorded price gives way, then "market", then the percent before one of the two values. The value that is
+  left alone is the one the percent compares with (`prices.against`).
 - **The percent is black,** as the web page keeps it without colour: cheap is good for a buyer and not for the seller. The panel counts no deals.
 - **The own last price is never drawn there.** The open shop is itself recorded, so that price would differ from the row only until the shop is
   written, about 10 seconds, and then vanish, or, for an item standing there at two prices, repeat the rows.
@@ -2227,6 +2295,150 @@ value on the game by the same rules, with these differences:
   Only the reader could see the dialog for certain.
 
 Work item `2026-12-22-market-analyzer-in-the-player-s-own-shop-show-each-row-s-recorded-value-and-market-value-on-the-game-too`.
+
+**Sold rows** (asked by the owner and decided 2026-12-22) show their recorded price and market value too, in every shop, by the same rules, on one label
+that is light on dark: the look's `vellum` on its `bark`. So the price of every row that is read stands beside it, and a sold one is told apart at a glance.
+
+- **"market" always stays** beside the word: `880, sold 1,190` would read as this row's own price. In the own shop, where the lower line is too short for both values, the sold one moves up beside the recorded price.
+- **No percent and no own last price.** Both help to judge an offer, and a sold row is none. The panel counts it as no deal.
+- **Why these colours:** the text is 8.1 to 1 on its fill, the fill 10 to 1 on the white chat box. `canopy` is nearly black and draws the eye more than
+  the rows for sale do; `lichen` as a fill is too light beside white.
+- The known limit under the "To sell" dialog, above, holds for sold rows too.
+
+Work item `2026-12-22-market-analyzer-the-overlay-shows-a-sold-row-s-price-too-in-a-darker-label`.
+
+**Checks of equipment** (asked by the owner and decided 2026-12-22). A shop's row does not show a piece's stats, and its price depends on them. So every row
+of equipment that can be scrolled, sold or not, in every shop, says `hover to check` until its description was read under the mouse. What was read, a *check*,
+is kept with the shop's visit and shown on the web page. It says in which price group the piece is ("Price groups of equipment", below).
+
+- **Which row a hover belongs to** (`hovers.py`) is decided so that a wrong price is never taken, at the cost of some hovers that count for nothing:
+  - When the page or a row changes and the description still says the same, it belongs to no row until it is gone (not only unread in a picture) or says something else: after a turned page the game shows the old
+    one for a moment, over a row of the new page. So a hover on a piece with the very same numbers needs the mouse to leave the list for a moment.
+  - Two different pictures must show the same description at the same place, with the mouse at the same point.
+  - Where the pointer's hand says where the mouse is (`mouse` in `equipment_numbers`), the row under that point is the one, if it can be the item's. The rest of this list is for
+    when it does not; then a description that the picture's edge has moved belongs to no row.
+  - The verdict's own rule (`verdict.pair`) must name one row, with the rows told apart by their place and not by their price.
+  - The numbers must fit the item; without a name, exactly one of the rows the mouse can be on.
+  - A description covers its row, so the row may be read a little later: within 3 seconds of the description, or, when it was read at that place before and
+    reads the same, within 3 seconds of the last description of the list. So a player can go up a list row by row. A row read only before the hover never counts.
+    "At that place" is the page the scroll bar shows. A description hides the bar; the page is then the one before, while every row read is one that page had. Where
+    the page is not known, only rows read alike in both of the hover's own pictures count.
+  - No row well above may be unread, since another window may lie over the list then.
+  - All is forgotten with another seller or title, another number of rows on a page, a row that reads otherwise at its place, or a shop out of sight.
+- **How long a check holds** (`checks.py`): for the visit, also when the shop is opened again within a minute, and into the next part of the own shop's visit. It
+  belongs to a **slot** of the shop, a page and a row on it, while that shows the same item, price and bundle; when the piece sells there, the check goes with it. Two
+  rows alike in all three are two pieces and each needs its own hover (the owner, 2026-12-22).
+  - **A sale that one picture alone showed is taken back** when the next picture that reads the slot has the same row for sale again: that picture was misread (2026-12-23). Before, its check was sold for good. The
+    sale counts from its first picture all the same, since the shop can close or the row be cleared right after. It stays when another page was looked at since, or the page has another number of rows: the piece can have gone then.
+  - **Pages** come from `ShopSlots` (8, "The true place of a row in a player's shop"), which the Debugger numbers the rows by.
+  - **A page turned while the bar is hidden** cannot be seen where two pages look alike. When the bar next shows another page, what was taken in since it was last read
+    is undone, and the checks made since are kept without a slot.
+  - **A piece taken out** moves the rows below it up, on later pages too. A check goes along with its piece where every way of taking pieces out that explains the rows
+    agrees, and ends where they do not; the only piece of its kind is taken for itself. A later page says it with its own rows when it is seen again.
+  - **A page that is another one now**, since the list has another number of pages or its last page grew or shows other rows: its checks are kept without a slot. A check without
+    a slot counts for a row only once every slot of the shop was read and just that one has such a row.
+    It ends where another slot showed such a row, since nobody could tell the two apart. Rows added to the last page leave its checks, unless the page is full now or a row is alike.
+  - **Known limits:** in a shop of two pages a check without a slot never counts, since nobody can say that no page lies between: no check is better than a wrong one. From five
+    pages on, a page that was skipped can give a wrong number without a question mark. When the bar moves for a list that became shorter and no row of that picture reads, the
+    numbers are those of the page the bar shows. And a piece taken out among alike ones, with an alike one moving up from a page not in sight, changes nothing that can be seen; the check then stays
+    with the slot.
+- **A later visit of the same shop** (`later.py`; decided 2026-12-23) asks for no hover again on a piece that was hovered before, for sale or sold since. A check on a wrong piece is worse than a
+  hover too many, so where a row can be one of two pieces it asks.
+  - **Kept is what was seen, never what was concluded.** Each visit stores what its own slots showed and what was hovered in it. The shop now is compared directly with each earlier visit, the newest first.
+    Conclusions kept from visit to visit lost a removal that only one visit saw, and a guessed page became certain.
+  - **Which visits:** that seller's with the same title, and the same map where both were read, back to the first gap of more than 7 days (`Store.earlier`). So a check lasts as long as the shop keeps
+    being visited. A visit in between with another title or map ends them. One whose title was never read can be of the same shop: it speaks against a check, gives none, and does not count for the gap.
+  - **The fewest changes that explain the difference count** (`ways`): a piece taken out, which moves those below it up; another item or price in a slot, or a sold piece for sale again; two hovers that read
+    other numbers in one place. A sale, and a piece put up at the end, are none. A row gets a check only when every way with so few changes puts that piece there.
+  - **A visit in between can only speak against a check:** its slot showed something else, the row can be one of two pieces, the check ended, or the list was seen to its end without the row. A slot
+    not seen or not read says nothing. A visit with neither slots nor listings saw the shop empty, and every row asks; one in which nothing read looks the same in the database, which costs hovers only.
+  - **What sold does not come back** (decided 2026-12-23): a check that any later visit had as sold is never given to a row for sale. Before, a shop of two alike pieces, of which one sold, was cleared and had another put up at its
+    price, gave the sold one's check to the new one.
+  - **What the open visit itself showed before** speaks against a check by the same code (`Checks.sights`), since a piece can go and one alike be put up while the shop is open. A check that only this speaks
+    against is stored as ended: the visit's slots keep only what they showed last, so no later visit could tell.
+  - **A last page at `7?`** is tried as each page it can be. Of two equally good places none is taken, and a number found so is never stored as certain. So in a shop of two pages, after a piece was taken out,
+    the row that moved up to the first page asks until the last page is seen.
+  - **More changes than a third of the rows known** mean a shop set up anew: a check then goes only to a row that is the one alike to it, then and now. A check without a slot
+    needs that too, and that every page was seen, then and now, since its piece can be on one that was not. A visit from before slots were stored speaks by its listings.
+  - It is worked out anew with each row read, so a check that no longer fits is gone, without an end. A hover wins over what was taken over in its slot.
+  - **Measured on made-up shops only** (the item's review round 6): over 4 visits with all kinds of change, 3 to 13 of 100 rows hovered before ask again and up to 1.8 of 100 checks taken over have another
+    piece's numbers; in shops that are often set up anew with every row alike, 11 to 20 of 100. The owner's records on the Mac hold 13 visits of a shop
+    seen before, all from before the first hover.
+- **Kept** in the table `checks` of the plugin's database, written with the visit, those that ended too, with its slot's number in
+  the shop (`slot`, from 1), empty while that is not certain. An older database gets the column when it is opened. A check that is taken over is written with the later visit too, with its first time
+  and sold or not as it is then: one piece, read once.
+- **The slots** themselves are kept too, in the table `slots`, every row and not only equipment: for each slot that was in sight what it showed last (name, ID, price, bundle, count, sold; empty where it was never read), when
+  (`seen`), whether its number is `certain`, and the time of the check that holds there (`read`), only of one hovered in that visit. Later visits are compared with it. A page that nobody looked at since a
+  piece before it was taken out is left out, since its rows have moved up under other numbers, and so is one before a page whose rows moved up from its top: the piece can have been taken out there. An older
+  LeafPeek leaves the table alone.
+- **In the player's own shop** a sale on the first page ends one part of the visit and begins the next. The finished part's check says for sale, as its listing does, also of a piece that sold in it on another page, and the
+  next one's says sold. Only a piece that was cleared before the part ended stays sold there. A slot nobody hovered says for sale only when it was first seen sold once the next part had begun: of a sale before that, on another
+  page, the next part may see nothing. So a sale past the first page has the time its part began, which can be hours before it.
+- **On the web page** (decided 2026-12-23) "Shop open now" has the stats and enhancements left under each piece's name, or `not checked`. An item in full, where it needs a hover, has a column "Stats" and a table "Sold in the last 30 days", each with the pieces of one price group, and a table "Not checked" with all others.
+  - Alike rows of one shop are one listing in the records. Each checked piece gets a line of its own, with its slot where the number is certain, and the others share one line that says how many they are.
+    A piece that sold while its shop was open is in the records for sale and sold; the page has it as sold only.
+  - **A sold piece is one line, however many visits saw it** (`sold.py`, `Store.sold`). The rule is the fewest sales that explain all that was seen.
+    A check is one piece in all visits of its shop. A row that was sold when it was hovered is a piece seen before where an earlier visit has a sold one with the same stats and slots left.
+  - **A shop set up anew is another one,** whose sold rows count from nothing: another title or map, or more than 7 days without a visit. One function says so for this and for the checks of earlier visits (`store.same_shop`).
+  - **Pieces nobody hovered** are counted: each rise in how many sold rows of one price a shop shows is a sale. Fewer means that rows were cleared only when the visit read the whole list, or as far down as any
+    visit before it, since rows only move up. Otherwise a page not looked at would make the same row a second sale when it is seen again. A last page whose number is not certain (`7?`) counts as the second, but says nothing where a
+    visit before or after it shows that the shop had three pages.
+  - **A checked piece takes the place of one such sale:** the newest that is not later than the first visit with its check as sold, and later than the last with it for sale. It has that sale's time, so a piece that was seen sold
+    ten days ago and hovered today is not shown as sold today. Where the check's slot is certain, that slot says more: the first visit that shows the piece sold there, while the item's rows stand where they stood. The pieces last
+    seen for sale choose first, since the fewest sales can be theirs. A piece that finds none is one more sale, which no later visit counts again.
+  - **Where new rows go matters.** A rule that follows every sold row by its slot would lose a third fewer sales in made-up shops, but counts many twice when a seller's new row stands between the others and not last. So sold rows are
+    counted, not followed, until play has shown where new rows go.
+  - **How many lines:** a table has at most 10 in the item opened last and 5 in the others. When the page holds more than 18,000 letters or 1,450 entries, it is cut to 5 in all, then 3, then 3 in the last item alone, then to a line in place of each item, with nothing read again, since the host refuses a drawing of more than 20,000 or 1,500 whole.
+  - **Known limits:** an open visit is written every 10 seconds, so an item in full says what "Shop open now" says up to 10 seconds later.
+- **Colours:** `canopy` on the look's `unknown`, on its `warning` for `could not read`, and a sold row's own colours on a sold row. The mark is the first label
+  of its row and goes under an open description. The row under the mouse keeps its labels, since the box begins below the mouse (asked by the owner, 2026-12-22):
+  the line naming an item's maker, which would begin the box higher and is not read, is left out of the box where the hand's point, or else the row that has the item's name, shows
+  that it is not there. `show_checks` turns marks and hints off; checks are made all the same.
+- **Known limit:** a window over the hovered row, with every row well above it still read, that showed a piece of the row's name just there: its stats are tied to
+  the row if the window goes within the 3 seconds.
+
+Work item `2026-12-22-market-analyzer-the-overlay-marks-shop-rows-whose-stats-need-a-hover`.
+
+**Price groups of equipment** (asked by the owner on 2026-12-22, decided 2026-12-23). Pieces of one name differ in price by up to 26 times for one point of a stat. So a price of equipment that
+needs a hover counts only among pieces of the same **price group**: the item, the total of each of its primary stats, and the enhancements left (`groups.py`).
+
+- **Primary stats** are on one list in the plugin, by the Type a description shows, as the owner gave it: STR, DEX, INT, LUK, Critical Rate and Critical Damage for all armor; also Speed and Jump for shoes, Accuracy for hats, and
+  Weapon Def. and Accuracy for shields; Magic Attack for wands and staves; Weapon Attack for every other weapon. All other stats change no price. Accuracy on gloves and Evasion on shoes are not on it, though each
+  made a piece about twice as dear, until the owner decides otherwise.
+- **Nothing of a group is stored.** The stats a hover read are, so a changed list regroups everything already read. A stat that a description does not show is 0, since the reader gives numbers only when it read every line.
+- **Every row is still recorded, and only checked ones count.** Not recorded, a price would be lost for good. What sold and what is for sale is decided for the whole item first, by the rule of the page's two
+  tables (`prices.pieces`), and the group only sorts that. So a shop's newest visit that had the item comes before the group: what it showed before, with other stats, is no price any more.
+- **30 days** (`prices.EQUIPMENT_DAYS`), or the player's `lookback_days` where that is more (its setting ends at 30 today): in 7 no group of the first records was seen in 3 shops. So each value says how old its newest price is, from one day on.
+- **Fewer than 3 shops make no value and no percent,** but this is the usual case. So the row shows what there is, with its number: `2 shops list 320K-410K`, `1 shop sold 241K`.
+- **The group's name** stands where the mark stood until the group has a value, so the player sees that the hover worked: the primary totals and what is left, `71 attack, 0 left`. Only the piece with every
+  standard primary stat and all enhancements left is `clean, average`. Where room is short only the totals that are not standard stay (`DEX 6, 7 left`), never less, or two groups would look alike. A piece whose standard one
+  has no primary stat is `average, 0 left`, since `0 left` alone would read as the shop's stock.
+- **A second line** beside any other piece says what a clean, average one goes for: `clean, average: listed 15,000, 3d ago`. A row not checked does not get it, since beside unknown stats it would invite the wrong comparison. In
+  the player's own shop both values of the piece's own group come before it. The percent never stands alone above it, since it would seem to compare with that price.
+- **What gives way** where room is short: the age, the row's own price, the longer name, the name; last the group's prices and the percent. A name that is shorter than the
+  group's prices stands alone where they do not fit. The second line is there only where two lines fit.
+- **One check for each row,** found once for each drawing (`Checks.held`), gives name, prices and percent, so that they are never of two groups. A check whose sold piece is gone from its slot is nobody's.
+- **Cosmetic pieces,** which take no scrolls and have no record in the equipment table, need no hover and are priced by their name as any other item, with the own last price. A name that needs a hover goes by its group also where another
+  item shares it (Hero's Gladius). Blue Moon, a top and an earring, has its group by what the check read.
+- **On the web page** (`page.py`; decided and built 2026-12-23) the list and the search have one row for each name, with the prices of its clean, average piece alone. **An item's details open on that piece everywhere,** also from a row of
+  "Shop open now" that shows a piece with other stats (the owner: "Only upon clicking an item and tweaking the stats").
+  - **Another piece is set** in one of two tables: "Prices by stats" has a line for each group that was seen, and "Or change one number" the next lower and higher number that was seen of each stat. Below each
+    button stands the price it leads to. A number that was never seen cannot be set.
+  - **Everything there follows:** the figures, the chart, who lists such a piece and which were sold, each with all its stats. Without a checked price there are dashes and a sentence that says so, never a mixed price.
+  - **What is set** (`Page.chosen`) is kept by the item's name; in "Shop open now" by the seller, the item and the slot's number, or the place in sight while that number is not certain, and it goes along when the number is known. The
+    button back, a new search and a new start of LeafPeek undo it.
+  - **"Not checked"** holds the item's other rows, at most 5 of them, and says how many there are and that they count for no price. A row whose stats fit no piece of its name is there too, and says so.
+  - **"Shop open now"** has each row's own group's value and percent, as on the game, or its few prices, or why there is none. "Newest listings" names each row's group.
+  - **Of how many days:** the lowest price has its own age from one day on, the chart's two values are called "Sold, 30 days" and "Listed, 30 days", since its points are of 7, and a line below the list says which prices are of 7 days and which of 30.
+  - **Read once:** an item's records are read once for the list and all its pieces (`prices.checked`), until a seller who ever had the item is written (`Store.written_of`), and for a minute at most. So a click reads none of them, and a
+    shop's write only those of its own items. What the page shows is never older than two minutes: a section stands for a minute too. With 1,100 recorded visits a click takes 9 ms and the page after a write 20 ms; in a made-up year of
+    36,500 visits 0.41 and 0.77 seconds. Once a minute all items in sight are read, which takes 44 ms and 1.04 seconds, since `Store.sold` reads all visits of a shop for each piece of equipment in the list.
+- **The clean price** of the verdict and of `leafpeek price` is not from a group.
+- **Known limits:** few values at first, and fewest for shields. A piece in a shop that nobody opens again counts as listed for 30 days. The six items of a page are read when a shop
+  is opened, and again once a minute or when another shop was written: about 25 ms with 1,100 recorded visits, but half a second in a made-up year of 36,500, mostly since `Store.sold` reads all visits of
+  the item's sellers. The writes of the open shop itself, every 10 seconds, ask for no new reading, since its own prices are left out beside its rows.
+
+Work item `2026-12-19-market-analyzer-record-the-price-of-a-piece-of-equipment-only-after-its-stats-and-upgrade-slots-were-read`.
 
 **The Development plugin** (decided 2026-12-10) is for LeafPeek's developers, not players. `leafpeek run` finds it only when started
 with `LEAFPEEK_DEVELOPMENT=1` (read once, at start; another value is warned about in the core's log) and only in a copy of the
@@ -2265,7 +2477,7 @@ result is saved during the move and the count a `complete` line reports is never
 both an accidental short recording and one that shows the wrong thing. `leafpeek recording task-folders` lists the folders in
 `<data folder>/tasks/` with the space each would free, and marks those with no task file in the checkout it reads (matched
 without regard to case, as the Mac's and Windows' disks are); the panel counts them in one row.
-Its panel also has a **Report** menu (decided 2026-12-13; docs/recordings.md, "Reports"): Report, Unrecognized element, then
+Its panel also has a **Report** menu (decided 2026-12-13; docs/recordings.md, "Reports"): Report, Unrecognized element (or Hover not counted), then
 what was not recognized, and after a 5-second countdown the plugin sends `collect` with `kind` `report`, `about` (the kind's
 id) and `readers` (the readers it concerns), and no task. The collector saves the engine's newest picture, at most 2 seconds
 old, as a recording of one picture in `<data folder>/reports/`, with `readings.json`: everything read from that same picture,
@@ -2369,6 +2581,21 @@ sidebar. The local app uses neither ([displays.md](displays.md) says how).
 `web/next-check/`, a Next.js application of one page, proves Next.js builds a page that imports the library
 (`npm run check:next`). Playing and the Python tests need no Node. The narrowest window the pages are meant for is 700 px wide
 (decided 2026-12-18): at that width no page scrolls sideways.
+
+**A host without threads or programs** (decided 2026-12-22, for the web app, whose Python runs in the player's browser): `DrivenHost`
+(`leafpeek/host/driven.py`) is a `Host` whose owner calls `step()`. Its plugins run in the same Python, each through `SamePython`, a second kind of
+run beside `_Process`. `leafpeek run` and `leafpeek host-process` keep their threads and programs. One thread of theirs changed its kind: the one that ends a plugin
+turned off by a click is waited for when LeafPeek stops (for about 8 seconds at the very most), so a plugin that ignores its goodbye does not outlive LeafPeek.
+
+- **The same code** reads, checks and refuses a drawing in both ways, and every message goes through JSON in both, so a plugin can never change the host's
+  values. `SamePython` is a subclass of `_Process`. Turned down: a common base class, which would have changed tests of the bridge that had to pass as they were.
+- **One set of tests** holds the two together: the tests of the bridge run both ways, unless a mark says why one needs a program, and the three plugins are compared
+  over a made-up sequence (`tests/test_same_drawings.py`).
+- **Kept apart in one Python:** the main files' names, standard input, output and error, the level and handlers of Python's root logger, and the counts of repeated errors. What
+  an ended run leaves behind is freed at once, or its database would stay locked. Not kept apart: time, memory and an endless loop. So only trusted plugins run this way.
+- **A damaged file is moved aside without `os.link`,** which a browser's Python does not have: an empty file takes the new name first, and the damaged one is
+  renamed over it. Turned down: to look and then rename, which would not notice a name taken in between; and to ask which system it is.
+- **Not a name of the `leafpeek` package yet:** its first user, the reader in the browser, may still change it.
 
 ### 12.6 Writing an extension
 
@@ -2528,7 +2755,7 @@ text), and the local web app reads `/look.css` and `/look.json` each time it loa
 
 **Keep-out areas.** The dock, the cards and the notices are placed clear of what LeafPeek reads: the view's `areas` (the readers' own rectangles, grown by 4 interface pixels), the minimap cut at its real edge, and a band across the whole width from 24 interface pixels above the status bar. A column over the chat box (its first 500 interface pixels) also ends 150 interface pixels higher, since the chat box is not read. An area counts once it has been there for half a second and is held for 3 seconds after it goes, a card goes back to an earlier column only once it has fitted there for 3 seconds (and 3 seconds after it last changed column), and a card's size grows at once but shrinks only after 3 seconds, so that nothing jumps with a window that flickers. A card is never kept in a column past that column's end: when it no longer fits there, it moves on at once (decided 2026-12-16, the mid-column line cap item's code review). A closed card's held size never carries it past its column's end either: it is cut back to that end, so it keeps a steady height there; a card with "N more" open reaches past that end, down to the band, on purpose. Nor does a held size carry a card onto what lies below it: it is cut back to 8 interface pixels above that thing, in the same way (decided 2026-12-16, the column-hold item). A card with no free place open is folded to its title bar (decided 2026-12-15, the layout's first review), which usually finds one; it unfolds again once it has fitted open for 3 seconds, and the player can unfold it at once, when it is placed open anyway. The title bar keeps its column by the same rule as an open card, so it does not go back and forth between columns (the column-hold item); on the picture where the card folds for want of room, or opens again, it takes its natural place, so its title bar never keeps the room a later card would open in. A title bar fits in a column where its top lies before the column's end, and the cards in a column never move its end down, so at most one title bar reaches past it, by less than its height, unless no column has room before its end: a title bar then goes past a chat-box column's end, over the chat box, rather than being drawn dimmed (decided 2026-12-16, the item after the column-hold item). A title bar that lies past its column's end stays there for 3 seconds before it goes to a place before a column's end, in an earlier or a later column, as long as it still fits where it is (decided 2026-12-18, the dimmed card item). A card that went back to an earlier column, behind the card above, is held there by the same rule too. A card with no place at all is drawn dimmed in the column it is held in, or, when it has none, in the column of the card before it, and counts in that column's width; the cards after it go on from there. While it is dimmed its height is held like any other: it keeps no height from while it had a place, and a held height is cut back only by what it would newly lie on. A card shows fewer lines, never fewer than 4, to stay above a read area or another item in the middle of its column, rather than going below it (decided 2026-12-16, the mid-column line cap item): going down its column, it takes the first place where its fewest lines (4, or all it has) fit, and the room above something it meets counts as a place, ending 8 interface pixels above that thing or at the column's end, whichever comes first. The column's end follows the same rule (decided in that item's code review): where nothing is in the way, the room ends at the column's end. Whether a card fits in its room is judged by its fewest-lines height, held like its other sizes so that it does not come and go; how many lines it shows, by their heights now. So when the room shrinks, because an area opens over the middle of the column or a card above grows, the card gets shorter in place, and it is folded only when not even its fewest lines fit. When a card meets two things at once it moves past the one that ends highest, so no free place is skipped. Opening "N more" keeps a card where it is and shows the lines that fit below it, down to the band or the first thing under it; above an area that is no more lines than the card shows closed, since the card already ends just above the area. When even those are not all its lines, the card **scrolls** (decided 2026-12-16, the Development panel item): at the same height, it shows a window of whole lines from a position the host keeps per card while it runs (never saved; back to the first line when "Fewer" closes it, and never past the last full window when the card loses lines), and its foot holds "Fewer ▴", "Lines a–b of n" (left out where the card is too narrow for it) and LeafPeek's own Up and Down, which move a line and are not among the 30 buttons; a plugin's button outside the window is neither drawn nor counted. Over its body lies a `ScrollArea`, LeafPeek's own shape: it takes every click and drag that is not on a button, and the wheel where the system gives it to the overlay, a whole step a line, smaller steps added up. Only this state takes the mouse, so every other card, and every closed one, lets clicks and the wheel through as before. A plugin's `row` part may ask to be **wrapped** (`wrap`): when it does not fit on one line it is drawn on as many as it needs, broken at spaces (a word longer than a line between letters; a button never split but moved to the next line), with no "…", each line counting toward the 14, and the card is then as wide as a card may be. Rows that do not ask are cut with "…" as before, since plugins line columns up with spaces. Where even a title bar has no free place, or where the player dragged something over a read area, it is drawn at 40% until the pointer is over it; an item description, which follows the mouse, fades what it meets instead of moving it. The places the player dragged things to are kept per picture size, and the folded cards for every size, in `overlay.json`. What is not read (the chat box, the minimap's picture, game windows no reader knows) is not kept clear.
 
-Settings opens the **settings window**, a `Dialog` shape: a rectangle with its own boxes, lines, texts and buttons, which a canvas draws above every other shape, buttons included (its background, then its boxes, lines and texts, then its buttons), and which takes every click and drag inside it, and on a Mac every wheel turn, so none reaches the game or a button beneath it (a scrolling card's body takes them the same way, through a window of its own on the Mac ordered above the drawing and below every button, which hands the wheel to the card: see "The dock, the cards and the notices"); it never takes the keyboard. (On Windows a wheel turn goes to the window with the keyboard focus, which is the game: section 5.3a.) Only one is drawn at a time; it is LeafPeek's own and no plugin can send one. On the Mac it is one more window that takes the mouse, ordered above every button window at each drawing, on the overlay's level, so that whatever covers the game covers it too. The window can be moved by its title bar, keeps its size whatever the text size, and lists the plugins with Configure, Start or Stop, Show or Hide, Open logs and Report issue for the one chosen; for LeafPeek itself it holds the text size, Capture with its delay, View screenshots, Configure, Open logs, Report issue, Hide all drawings and Shut down. Configure, Open logs, View screenshots and Report issue start the player's own programs (a text editor, Finder or Explorer, the browser), on the player's click, with nothing sent to the game and none of the game's files touched (section 2); Report issue opens a fixed address and sends nothing with it. With the core on another computer, the window says where the settings and logs are instead.
+Settings opens the **settings window**, a `Dialog` shape: a rectangle with its own boxes, lines, texts and buttons, which a canvas draws above every other shape, buttons included (its background, then its boxes, lines and texts, then its buttons), and which takes every click and drag inside it, and on a Mac every wheel turn, so none reaches the game or a button beneath it (a scrolling card's body takes them the same way, through a window of its own on the Mac ordered above the drawing and below every button, which hands the wheel to the card: see "The dock, the cards and the notices"); it never takes the keyboard. (On Windows a wheel turn goes to the window with the keyboard focus, which is the game: section 5.3a.) Only one is drawn at a time; it is LeafPeek's own and no plugin can send one. On the Mac it is one more window that takes the mouse, ordered above every button window at each drawing, on the overlay's level, so that whatever covers the game covers it too. The window can be moved by its title bar, keeps its size whatever the text size, and lists the plugins with Configure, Start or Stop, Show or Hide, Open logs and Report issue for the one chosen; for LeafPeek itself it holds the text size, Capture with its delay, View screenshots, Configure, Open logs, Report issue, Hide all drawings and Shut down, and, at the right end of its first line, Open web UI, which opens LeafPeek's own web page at the address `leafpeek run` prints (decided 2026-12-22; not there where the page is not on this computer). Configure, Open logs, View screenshots, Report issue and Open web UI start the player's own programs (a text editor, Finder or Explorer, the browser), on the player's click, with nothing sent to the game and none of the game's files touched (section 2); Report issue opens a fixed address and sends nothing with it. With the core on another computer, the window says where the settings and logs are instead.
 
 ## 13. Tools for program and extension authors
 
@@ -2759,6 +2986,7 @@ LeafPeek/
     tools/                 # the command-line tools (section 13), one file each
     tables/                # the fixed game tables: items.json, maps.json and equipment.json (one generation), meowdb.json, pictures
     host/                  # leafpeek run: host.py, plugins.py, settings, logs, the overlay's layout, collecting.py (collection tasks)
+                           # driven.py: a host without threads or programs (12.5)
       web/app/             # the built web app
     look/                  # the shared look: look.json and what is made from it (12.8)
     plugins/               # debugger, market_analyzer, progression_tracker
@@ -3358,3 +3586,23 @@ number, and such a change asks for one full-size picture (section 5.5).
 **Item icons fetched when first shown (2026-12-22)**: the first plan shipped all icons in one packed file, since fetching them would have broken
 section 2's "contacts no internet service on its own". OSMS Data Explorer's maker then allowed the fetching, and the owner decided for it: section 2 has
 its one exception, and section 11 says what an icon is and is not. No icon is in the repository.
+
+**Slow steps keep their answers (2026-12-22)**: section 6.4 had set aside reusing readings, since whole panels do not repeat. Their rows and slots do. The steps that read those now keep their answers by all the bytes
+they were given, within a firm limit of 10 MB for one engine, and the searches of section 6.2 do less work in a browser's pictures. Every reading stayed the same.
+
+**A host without threads or programs (2026-12-22)**: the review of the plan ran the prototype and found that it left a plugin running that was turned off just
+before LeafPeek ended, that its test of "no thread" passed while a thread was started, since the host logs such errors and goes on, and that a log that could not be
+written could make the host wait for itself for ever. All three were settled before the build, and have tests (section 12.5). The review of the code found that
+`leafpeek run` itself had left such a plugin running after a click, and that one plugin's logging could silence another's or close that of the program around it.
+
+**Two market values (2026-12-22)**: the first draft called the owner's open answers one line of code each. The review counted 60 more tests that would change, so the tests now make both values. A second
+review found a fault that was there before: a shop that sold out got its older price back as listed. It also asked for the count to say "seen sold", since the records cannot tell how many
+pieces went (section 12.5, "Two market values").
+
+**Checks of equipment in later visits (2026-12-23)**: the first plan stored with each visit what it had worked out, and the next one built on that. Two reviews found that a removal seen on one page only
+was then lost, a row that did not read lost its check, and a guessed page became certain. Each visit now stores only what it saw. The build found two more ways to a wrong check, both closed: a page not
+looked at since a removal was stored under its old numbers, and a sold piece's check without a slot could go to another one that sold later (section 12.5, "Checks of equipment").
+
+**Price groups of equipment (2026-12-23)**: four reviews of the text. One rule for what sold and what is for sale replaced a second one that the first draft had, and the values take 30 days, since the records showed no group in 3 shops within 7.
+The third found that a sold piece's check could go to another one put up at its price; the build saw that two alike pieces are enough for it (section 12.5, "Price groups of equipment"). The page was built after the labels on the game. Its builder then read the page's pictures as a newcomer would,
+which changed two sentences and the name of the button back.

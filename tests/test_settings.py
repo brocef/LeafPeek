@@ -750,6 +750,17 @@ def test_a_broken_file_is_kept_under_the_next_name_when_one_appears_before_the_m
     assert on_disk(file)["lookback_days"] == 4
 
 
+def test_a_broken_file_is_kept_without_os_link(tmp_path, monkeypatch):
+    """As in a browser, whose Python has no `os.link`."""
+    monkeypatch.delattr("os.link")
+    file = plugin_file(tmp_path)
+    write(file, "lookback_days: 3\nstarted: [\n")
+    file.open()
+    assert file.set("lookback_days", 4) == ({"lookback_days": 4}, [])
+    (kept,) = file.path.parent.glob("tester.broken-*.yaml")
+    assert kept.read_text(encoding="utf-8") == "lookback_days: 3\nstarted: [\n" and on_disk(file)["lookback_days"] == 4
+
+
 def test_a_broken_file_on_a_disk_without_hard_links_is_left_where_it_is_and_not_written_over(tmp_path, monkeypatch):
     from leafpeek import plugin as library
     file = plugin_file(tmp_path)

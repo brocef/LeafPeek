@@ -8,7 +8,7 @@ A browser's pictures have no exact colours. At double size the same rules read a
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import cache
 from typing import Any
@@ -17,11 +17,11 @@ import cv2
 import numpy as np
 
 from leafpeek.builtin import player_shop, pointer, shop
-from leafpeek.builtin.gain_messages import font, with_capital_i
+from leafpeek.builtin.gain_messages import font, with_capital_i, with_curly
 from leafpeek.engine import colours
 from leafpeek.engine.analysis import corner, interface
-from leafpeek.engine.colours import Ink
-from leafpeek.engine.find import Finder, _listed, _packed
+from leafpeek.engine.colours import Ink, within
+from leafpeek.engine.find import Finder, _listed, _packed, fitting
 from leafpeek.engine.glyphs import Font, Glyph, columns, overlaid, per_set
 from leafpeek import extend
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
@@ -100,6 +100,9 @@ class EquipmentNumbers:
     gender: str | None
     place: tuple[int, int, int, int]  # as `Description.place`; as narrow as what was read
     at_edge: bool  # as `Description.at_edge`; also True when neither the name nor the stats say where the box ends
+    # Where the mouse points, x and y in the reader's area in pixels of the interface, from the pointer's hand (`_mouse`), for the item under the
+    # mouse alone. None when the hand is not found where this description puts it, and in a browser's pictures
+    mouse: tuple[int, int] | None = None
 
 
 DOT_SHAPE = np.array([[abs(x - 2) + abs(y - 2) <= 2 for x in range(5)] for y in range(5)])
@@ -132,8 +135,11 @@ def _digits() -> dict[bytes, str]:
     return {shape[:, shape.any(axis=0)].tobytes(): digit for digit, shape in shapes.items()}
 
 
-def _is(area: np.ndarray, *colours: tuple[int, int, int]) -> np.ndarray:
-    return np.any([(area == colour).all(axis=-1) for colour in colours], axis=0)
+def _is(area: np.ndarray, *its: tuple[int, int, int]) -> np.ndarray:
+    found = np.zeros(area.shape[:-1], bool)
+    for colour in its:
+        found |= within(area, colour)
+    return found
 
 
 @per_set(maxsize=256)
@@ -141,7 +147,9 @@ def _texts(which: int, ink: bytes, width: int) -> tuple[str, ...]:
     """Every text with this ink, in the bold letters of this size (12 or 14), the small digits (11) or the plain letters (0). Descriptions stay for many pictures, so the last texts are kept."""
     pixels = np.frombuffer(ink, bool).reshape(-1, width)
     letters = {0: font, 11: _changes}.get(which, lambda: _bold(which))()
-    return tuple(letters.texts(pixels[:, int(np.argmax(pixels.any(axis=0))):], limit=40))
+    pixels = pixels[:, int(np.argmax(pixels.any(axis=0))):]
+    found = letters.texts(pixels, limit=40)
+    return tuple(found if found or which != 14 else with_curly(letters).texts(pixels, limit=40))  # a name's apostrophe can be a curly one
 
 
 def _all(which: int, ink: np.ndarray) -> tuple[str, ...]:
@@ -408,7 +416,7 @@ class LabelledLine:
     line: ValueLine
     texts: tuple[str, ...]  # what its value can show; none when `why` says why not
     table: bool  # whether the texts came from the tables (a Type, or an unchanged stat's standard)
-    item: tuple[int, ...]  # the IDs of the item the description names, when `table`
+    item: tuple[int, ...]  # the IDs of the item the description names, when `table` or for an Attack Speed: two items vouch for either
     why: str
 
 
@@ -462,7 +470,7 @@ def value_boxes(pixels: np.ndarray, areas: Mapping[str, Any], font_set: str) -> 
                     continue
             labels = value_labels(name[0] if name else None, name[2] if name else None, lines)
             found.append(ValueBox((x, y), name and name[0], read, tuple(
-                LabelledLine(line, texts, table, item_ids(name[0], name[2]) if table and name else (), why)
+                LabelledLine(line, texts, table, item_ids(name[0], name[2]) if name and (table or line.label == "Attack Speed") else (), why)
                 for line, (texts, table, why) in zip(lines, labels))))
     finally:
         extend._FONT_SET.reset(token)
@@ -540,6 +548,7 @@ RED_LIGHT = 3
 SENDER_LIGHT = 2.5  # how near a job's orange is to its brightness by the sender's own weights; by the other system's it is farther
 N_DOT = Ink(DOT, 4, 110)
 DOT_BLUER = 30  # how much more blue than red each pixel of the dot has at least
+MOST_COLOURED = 6000  # of every ninth pixel, how many may be the dot's before the whole picture is tested instead (`_may_have_dots`)
 AROUND_DOT, FEWEST_AROUND = 12, 9  # of the 12 pixels beside the dot in its 5 x 5, how many are at least that far from it in brightness
 DOT_MARGIN, DOT_TINT = (6, 90), 0.3  # the rows below the dot in which the box's left margin must have its tint, and the least part of them
 NEAR_TINT = 6  # how much wider `TINTED` is for a browser's picture, where the box's margin and its edge are looked for
@@ -588,28 +597,92 @@ def _sender(jobs: np.ndarray) -> np.ndarray | None:
 
 
 def _light(pixels: np.ndarray) -> np.ndarray:
-    """Each pixel's brightness by both systems' weights, to the nearest whole number. The two searches over a whole picture share it."""
+    """Each pixel's brightness by both systems' weights, to the nearest whole number. It is the same for a pixel whatever stands beside it."""
     return cv2.transform(pixels, np.array(colours.SENDERS))
 
 
-def _near_dots(pixels: np.ndarray, light: np.ndarray) -> list[tuple[int, int]]:
-    """Where a description's dot is, by near colours. Whole numbers over the picture rule out nearly every place (with a margin of 1 for
-    their rounding); the few that are left are looked at exactly, with what is around them: no pixel beside the dot has its
-    brightness, and the box's own colour runs down its left margin."""
-    low, high = (np.clip(np.array(DOT) + sign * N_DOT.channel, 0, 255).tolist() for sign in (-1, 1))
-    may_be = cv2.inRange(pixels, tuple(low), tuple(high))
-    lights = cv2.split(light)  # each system's brightness on its own, in one pass
-    for n, weights in enumerate(colours.SENDERS):
+DOT_COLOURS = tuple(tuple(np.clip(np.array(DOT) + sign * N_DOT.channel, 0, 255).tolist()) for sign in (-1, 1))
+
+
+def _may_be_dot(pixels: np.ndarray) -> np.ndarray:
+    """Which pixels may be the dot's, as a mask of 0 and 255: near its colour, and nearly as bright by either system's weights (with a
+    margin of 1 for the whole numbers)."""
+    either = None
+    for light, weights in zip(cv2.split(_light(pixels)), colours.SENDERS):
         middle = float(np.array(DOT) @ weights)
-        fits = cv2.inRange(lights[n], middle - N_DOT.light - 1, middle + N_DOT.light + 1)
-        either = fits if n == 0 else cv2.bitwise_or(either, fits)
-    may_be = cv2.erode(cv2.bitwise_and(may_be, either), DOT_SHAPE.astype(np.uint8), borderType=cv2.BORDER_CONSTANT, borderValue=0) > 0
-    # Two places side by side are no dots: the shape of one covers 4 of the 12 pixels beside the other. So an even area, such as a sky of
-    # the dot's colour, is gone at once.
-    alone = may_be.copy()
-    alone[:, 1:] &= ~may_be[:, :-1]
-    alone[:, :-1] &= ~may_be[:, 1:]
-    ys, xs = (at - 2 for at in _listed(alone.view(np.uint8)))  # as NumPy lists them, several times faster on a whole picture
+        fits = cv2.inRange(light, middle - N_DOT.light - 1, middle + N_DOT.light + 1)
+        either = fits if either is None else cv2.bitwise_or(either, fits)
+    return cv2.bitwise_and(cv2.inRange(pixels, *DOT_COLOURS), either)
+
+
+def _shapes_may_be_dots(pixels: np.ndarray, ys: np.ndarray, xs: np.ndarray, alone: bool = False) -> np.ndarray:
+    """Whether every pixel of DOT_SHAPE may be the dot's (`_may_be_dot`), with its middle at each of these rows and columns; with `alone`,
+    also whether one of the four corners of its 5 x 5 may not. The picture's pixels must lie side by side in memory."""
+    left = np.flatnonzero((ys >= 2) & (ys < pixels.shape[0] - 2) & (xs >= 2) & (xs < pixels.shape[1] - 2))
+    down, right = (at - 2 for at in np.nonzero(DOT_SHAPE))
+    ends = np.abs(down) + np.abs(right) == 2
+
+    def may_be(down: np.ndarray, right: np.ndarray) -> np.ndarray:
+        at = (ys[left] * pixels.shape[1] + xs[left])[:, None] + down * pixels.shape[1] + right
+        return _may_be_dot(pixels.reshape(-1, 3).take(at, axis=0)) > 0
+
+    if alone and len(left):  # in an even area this leaves nothing
+        left = left[~may_be(np.array([-2, -2, 2, 2]), np.array([-2, 2, -2, 2])).all(axis=1)]
+    for some in (ends, ~ends):  # its 8 outermost pixels rule out most places
+        if len(left):
+            left = left[may_be(down[some], right[some]).all(axis=1)]
+    fits = np.zeros(len(ys), bool)
+    fits[left] = True
+    return fits
+
+
+def _may_have_dots(pixels: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The rows and columns of the middle of every place that may be a dot by whole numbers, row by row: its whole shape may be the dot's
+    (`_may_be_dot`), and no such shape stands right beside it. Two places side by side are no dots: the shape of one covers 4 of the 12
+    pixels beside the other. So an even area, such as a sky of the dot's colour, is gone at once.
+
+    Only every third pixel of every third row is tested at first, also for having more blue than red as each pixel of a dot has: the 3 x 3
+    pixels in the middle of any place hold exactly one of them. Then the places round those left are tested, and those whose four corners
+    may be the dot's too are left out: `_near_dots` lets at most 3 of the 12 pixels beside a dot be nearly as bright. In a picture full of
+    the dot's colours (`MOST_COLOURED`) every pixel is tested instead, as that takes less time there."""
+    pixels = np.ascontiguousarray(pixels)
+    flat, across = pixels.reshape(-1, 3), pixels.shape[1]
+
+    def left(ys: np.ndarray, xs: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        if not len(ys):
+            return ys, xs
+        there = flat.take(ys * across + xs, axis=0)[:, None]
+        fits = cv2.bitwise_and(_may_be_dot(there), _bluer(there))[:, 0] > 0
+        return ys[fits], xs[fits]
+
+    ys, xs = left(*(3 * at for at in _listed(fitting(pixels, DOT_COLOURS, np.s_[::3, ::3]))))
+    if len(ys) > MOST_COLOURED:
+        may_be = cv2.erode(_may_be_dot(pixels), DOT_SHAPE.astype(np.uint8), borderType=cv2.BORDER_CONSTANT, borderValue=0) > 0
+        alone = may_be.copy()
+        alone[:, 1:] &= ~may_be[:, :-1]
+        alone[:, :-1] &= ~may_be[:, 1:]
+        return _listed(alone.view(np.uint8))
+    around = np.repeat(np.arange(-1, 2), 3), np.tile(np.arange(-1, 2), 3)
+    ys, xs = ((at[:, None] + off).ravel() for at, off in zip((ys, xs), around))
+    inside = (ys < pixels.shape[0]) & (xs < pixels.shape[1]) & (ys >= 0) & (xs >= 0)
+    ys, xs = left(ys[inside], xs[inside])  # the middle alone rules most of them out
+    fits = _shapes_may_be_dots(pixels, ys, xs, alone=True)
+    ys, xs = ys[fits], xs[fits]
+    alone = ~(_shapes_may_be_dots(pixels, ys, xs - 1) | _shapes_may_be_dots(pixels, ys, xs + 1))
+    order = np.argsort(ys[alone] * pixels.shape[1] + xs[alone])
+    return ys[alone][order], xs[alone][order]
+
+
+def _bluer(pixels: np.ndarray) -> np.ndarray:
+    """Which pixels have as much more blue than red as every pixel of a dot, as a mask of 0 and 255."""
+    return cv2.inRange(cv2.subtract(cv2.extractChannel(pixels, 0), cv2.extractChannel(pixels, 2)), DOT_BLUER, 255)
+
+
+def _near_dots(pixels: np.ndarray) -> list[tuple[int, int]]:
+    """Where a description's dot is, by near colours. Whole numbers rule out nearly every place (`_may_have_dots`); the few that are left
+    are looked at exactly, with what is around them: no pixel beside the dot has its brightness, and the box's own colour runs down its
+    left margin."""
+    ys, xs = (at - 2 for at in _may_have_dots(pixels))
     # A box has a margin left of its dot, and a name that the picture cuts is not read.
     inside = (xs >= DOT_AT[0]) & (ys >= DOT_AT[1]) & (ys - DOT_AT[1] + NAME_HEIGHT <= pixels.shape[0])
     ys, xs = ys[inside], xs[inside]
@@ -621,17 +694,37 @@ def _near_dots(pixels: np.ndarray, light: np.ndarray) -> list[tuple[int, int]]:
             if _tinted(pixels[y + DOT_MARGIN[0]:y + DOT_MARGIN[1], x - DOT_AT[0]:x - DOT_AT[0] + 2], NEAR_TINT).mean() >= DOT_TINT]
 
 
-def _near_line_boxes(pixels: np.ndarray, light: np.ndarray) -> list[tuple[int, int]] | None:
+def _as_white_as_the_line(area: np.ndarray) -> np.ndarray:
+    """Where `colours.in_inks` gives N_LINE's white, for wide rows. Whole numbers say it for nearly every pixel (they are at most a half
+    off); only those near the limit are compared exactly."""
+    white = np.zeros(area.shape[:2], bool)
+    if area.size:
+        light, limit = _light(area).max(axis=-1), 255 - N_LINE.light
+        white = light > limit + 1
+        near = (light >= limit - 1) & ~white
+        white &= area.min(axis=-1) >= 255 - N_LINE.channel
+        white[near] = _is(colours.in_inks(area[near][None], (N_LINE,)), WHITE)[0]
+    return white
+
+
+def _near_line_boxes(pixels: np.ndarray) -> list[tuple[int, int]] | None:
     """`_white_line_boxes` by near colours. A line of `WIDTH` pixels crosses two neighbours of the columns that stand half as far apart, so
     only rows that are white in two such neighbours are looked at, and not those that are white just above both, as inside a white window."""
     height, width = pixels.shape[:2]
     half = WIDTH // 2
-    columns = np.concatenate([np.zeros((1, len(range(0, width, half))), bool), (light[:, ::half] >= 255 - N_LINE.light - 1).any(axis=-1)])
+    light = _light(np.ascontiguousarray(pixels[:, ::half]))
+    columns = np.concatenate([np.zeros((1, light.shape[1]), bool), (light >= 255 - N_LINE.light - 1).any(axis=-1)])
     here, above = columns[1:, :-1] & columns[1:, 1:], columns[:-1, :-1] & columns[:-1, 1:]
     rows = np.flatnonzero((here & ~above).any(axis=1))
     rows = rows[(rows >= -JOB_ROWS[0]) & (rows + STATS + MARK[0] < height)]
+    # The line covers two neighbours of those columns and all between them, so rows without as many white pixels there are left out before
+    # the exact comparison: 17 pixels tell, at both columns and between.
+    between = np.arange(0, width - half, half)[:, None] + np.arange(0, half + 1, half // 16)
+    if len(rows) and between.size:
+        some = _light(pixels[rows[:, None], between.ravel()]) >= 255 - N_LINE.light - 1
+        rows = rows[some.any(axis=-1).reshape(len(rows), *between.shape).all(axis=-1).any(axis=-1)]
     white = np.zeros((len(rows), width + 2), np.int32)  # with a column that is not white at either end
-    white[:, 1:-1] = _is(colours.in_inks(pixels[rows], (N_LINE,)), WHITE)
+    white[:, 1:-1] = _as_white_as_the_line(pixels[rows])
     before = np.cumsum(white, axis=1)  # how many white pixels each row has up to each column
     run = (before[:, WIDTH:-1] - before[:, :-WIDTH - 1] == WIDTH) & (white[:, :-WIDTH - 1] == 0) & (white[:, WIDTH + 1:] == 0)
     places = [(int(x), int(rows[n])) for n, x in np.argwhere(run)]
@@ -648,7 +741,7 @@ def _near_line_boxes(pixels: np.ndarray, light: np.ndarray) -> list[tuple[int, i
 
 def _dots(area: np.ndarray) -> list[tuple[int, int]]:
     """Where the dots of the descriptions are, from left to right."""
-    return sorted(_near_dots(area, _light(area)) if extend.from_browser() else _dot().places(area))
+    return sorted(_near_dots(area) if extend.from_browser() else _dot().places(area))
 
 
 def _has_its_dot(x: int, y: int, dots: list[tuple[int, int]]) -> bool:
@@ -692,8 +785,7 @@ class DescriptionPanel(PanelDefinition):
 
     def locate(self, pixels: np.ndarray) -> PanelPlace | Reading:
         if extend.from_browser():
-            light = _light(pixels)
-            found, boxes = _near_dots(pixels, light), _near_line_boxes(pixels, light)
+            found, boxes = _near_dots(pixels), _near_line_boxes(pixels)
         else:
             found, boxes = _dot().places(pixels), _white_line_boxes(pixels)
         if boxes is None or any(not _has_its_dot(x, y, found) for x, y in boxes):  # a box whose dot the pointer covers, or a search that gave up
@@ -727,6 +819,29 @@ def _numbers(picture: np.ndarray, x: int, y: int, name: tuple[str, int, str | No
                             (left, top, width, bottom), at_edge)
 
 
+def _mouse(area: np.ndarray, one: EquipmentNumbers) -> tuple[int, int] | None:
+    """Where the mouse points, by the pointer's hand. The box follows the mouse at a fixed distance, or `OWNER` lower with a line naming the item's
+    maker, so away from the picture's edges the hand must be at one of the two, else the box is of another moment than the hand; the answer is then
+    exactly that point, which stays the same while both move. At an edge the box stays behind, and any hand near it is taken: a caller must see
+    the same twice."""
+    frame = extend._frame()
+    at = None if frame is None else frame.place(area)
+    if at is None or extend.from_browser():
+        return None
+    x, y, width, _ = one.place
+    above, left = max(0, at[0] + y - HAND_ABOVE), max(0, at[1] + x - HAND_LEFT)
+    down, right = (at[0] + y + HAND_BELOW, at[1] + x + WIDEST + HAND_LEFT) if one.at_edge else (at[0] + y, at[1] + x + HAND_LEFT)
+    found = pointer.finds(frame.pixels[above:down, left:right])
+    if len(found) != 1 or found[0][0] not in TIPS:
+        return None
+    form, top, start = found[0]
+    here = left + start + TIPS[form][0] - at[1], above + top + TIPS[form][1] - at[0]
+    for point in _points(one.place):
+        if abs(here[0] - point[0]) <= HAND_OFF and abs(here[1] - point[1]) <= HAND_OFF:
+            return point
+    return here if one.at_edge else None
+
+
 class DescriptionReader(Reader):
     """`descriptions` gives every description whole or not at all, apart from the stats of equipment. `equipment_numbers` gives beside it
     the stats and slots of equipment whose name or words do not read (the equipment hover item's spec, section 5). It has a value
@@ -749,6 +864,8 @@ class DescriptionReader(Reader):
         moved = bool(boxes) and _worn_box_at_edge(area, *boxes[0][:2], {box[:2]: one.at_edge for box, one in zip(boxes[1:], numbers[1:])})
         if moved:
             numbers[0] = replace(numbers[0], at_edge=True)
+        if numbers:
+            numbers[0] = replace(numbers[0], mouse=_mouse(area, numbers[0]))
         if any(name is None for _, _, name, _ in boxes):
             return {"descriptions": Reading.none("unreadable"), "equipment_numbers": Reading.of(tuple(numbers))}
         found = [self._description(*box, one.at_edge) for box, one in zip(boxes, numbers)]
@@ -773,6 +890,12 @@ class DescriptionReader(Reader):
 # development mode). Measured on the owner's Windows pictures of 2026-12-12 and -13: the mouse's point is this far from the
 # dot's corner, and the box is see-through, each colour of it about 0.3 of what is behind plus a dark blue.
 HOVERED = (-9, -38)
+# Where the mouse points in each form of the hand, from the form's left and top: measured against `HOVERED` on 247 of the owner's Windows pictures
+# with a description away from the edges (2026-12-22), where it was the same within a pixel for each form.
+TIPS = {"pointing": (5, 3), "open": (8, 6), "closed": (12, 9), "closed-thumb-out": (10, 8)}
+HAND_OFF = 2  # how far from that the hand may be
+HAND_ABOVE, HAND_LEFT = 80, 40  # the hand is at most this far above the name and left of it, and as wide right of it
+HAND_BELOW = 400  # below the name's top where the bottom edge has pushed the box up: no box is as high
 TINTED = ((50, 136), (0, 92), (0, 90))  # the box's colours: blue, green and red at least and at most this
 # A box this near the frame's right or bottom edge may have been pushed there, away from the mouse. A box the game pushed
 # ended 1 column from the right edge (a Mac recording) and 5 rows above the bottom (the owner's task picture
@@ -795,7 +918,11 @@ def hovered_points(description: Description) -> tuple[tuple[int, int], tuple[int
     above the name naming the player who made or first owned the item, which begins the box that much higher. `HOVERED` is
     measured from the box's top (the owner's Mac captures of 2026-12-14); the line is not read, so a caller that pairs the
     description with a row checks both (the scrolled-item price item's spec, decision 1). With `at_edge` neither point holds."""
-    x, y = description.place[0] + DOT_AT[0] + HOVERED[0], description.place[1] + DOT_AT[1] + HOVERED[1]
+    return _points(description.place)
+
+
+def _points(place: Sequence[int]) -> tuple[tuple[int, int], tuple[int, int]]:
+    x, y = place[0] + DOT_AT[0] + HOVERED[0], place[1] + DOT_AT[1] + HOVERED[1]
     return (x, y), (x, y - OWNER)
 
 

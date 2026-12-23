@@ -224,18 +224,7 @@ class _Process:
         to collect, is in its `hello`, and so is `pictures_from` with it when it is "mac" or "windows" (the computer the game's
         pictures come from); each `collect` it sends is passed to `on_collect`, on this run's reading thread, with no lock of the
         run held. `hide` writes the folders LeafPeek knows by name in the texts of the panel and of the web panel, as in the plugin's log."""
-        self._on_collect = on_collect
-        data_folder.mkdir(parents=True, exist_ok=True)
-        self._fresh_state()
-        self._hide = hide
-        self._writing_since: float | None = None
-        self._waiting: deque[bytes] = deque()
-        self._state: bytes | None = None
-        self._name, self._title = manifest.name, manifest.title
-        self._log = log_file
-        self.output_ended = threading.Event()  # its standard error has closed: everything it wrote is in its log
-        self._quiet = False  # silenced: nothing more it writes reaches its log
-        self._quiet_lock = threading.Lock()
+        self._prepare(manifest, data_folder, log_file, on_collect, hide)
         # In a group of its own (a process group on POSIX, a job object on Windows), so that Ctrl+C reaches only the host, which
         # then says goodbye, and every program it starts ends with it. PYTHONUTF8: a Python plugin writes UTF-8 on Windows too.
         self._unended = False  # ended, and still running ENDED_WAIT seconds later
@@ -258,6 +247,29 @@ class _Process:
             # on unchanged. Otherwise it would be left running with no way to reach it.
             self.end(0.0)
             raise
+
+    def _prepare(self, manifest: Manifest, data_folder: Path, log_file: logging.Handler | None,
+                 on_collect: Callable[[dict[str, Any]], object], hide: Hide | None) -> None:
+        """What a run needs before anything of the plugin runs."""
+        self._on_collect = on_collect
+        data_folder.mkdir(parents=True, exist_ok=True)
+        self._fresh_state()
+        self._hide = hide
+        self._writing_since: float | None = None
+        self._waiting: deque[bytes] = deque()
+        self._state: bytes | None = None
+        self._name, self._title = manifest.name, manifest.title
+        self._log = log_file
+        self.output_ended = threading.Event()  # its standard error has closed: everything it wrote is in its log
+        self._quiet = False  # silenced: nothing more it writes reaches its log
+        self._quiet_lock = threading.Lock()
+
+    def aside(self, work: Callable[[], object], name: str | None, daemon: bool) -> threading.Thread | None:
+        """Does work that has to wait for this run, so that the host's step does not wait. The thread that does it; None when it is done
+        already. Python waits for a thread that is no `daemon` before it exits."""
+        thread = threading.Thread(target=work, name=name, daemon=daemon)
+        thread.start()
+        return thread
 
     def _fresh_state(self) -> None:
         """What the reading and checking threads share, as a run starts. Everything below is read and written under `_changed`."""
@@ -487,16 +499,20 @@ class _Process:
                 longer = cut = len(chunk) == LINE_BYTES and not chunk.endswith(b"\n")
                 while longer and (rest := pipe.readline(LINE_BYTES)):  # the rest of a longer line is read and dropped
                     longer = not rest.endswith(b"\n")
-                text = chunk.decode("utf-8", errors="replace").rstrip("\r\n")
-                with self._quiet_lock:
-                    if not self._quiet and self._log is not None:
-                        self._log.handle(logs.line(f"| {text}", theirs=True, cut=cut))
+                self._their_line(chunk, cut)
         except (OSError, ValueError):
             pass
         finally:
             self.output_ended.set()
             with contextlib.suppress(OSError):
                 pipe.close()
+
+    def _their_line(self, chunk: bytes, cut: bool) -> None:
+        """One line that the plugin wrote, into its log. `cut`: it was longer, and this is its start."""
+        text = chunk.decode("utf-8", errors="replace").rstrip("\r\n")
+        with self._quiet_lock:
+            if not self._quiet and self._log is not None:
+                self._log.handle(logs.line(f"| {text}", theirs=True, cut=cut))
 
     def silence(self) -> None:
         """From now on nothing this run writes reaches its log. What it writes is still read, so no program waits on a full pipe."""
@@ -556,11 +572,12 @@ class Running:
 
     def __init__(self, manifest: Manifest, data_folder: Path, subscribe: Callable[[Iterable[str]], Subscription],
                  settings: Callable[[], Mapping[str, Any]] = dict, log_file: logs.LogFile | None = None, collector: Any = None,
-                 hide: Hide | None = None, held: bool = False) -> None:
+                 hide: Hide | None = None, held: bool = False, run: type[_Process] | None = None) -> None:
         """While `held`, it is off and stays off, whatever its settings say, until `release`. `hide` cleans the text of a `problem` event, which a plugin may show to a player who is not at this computer, and the texts of its panel and web panel. `settings` gives its current settings, with `started` and `shown`. `log_file` is its log, shared by every run, so that
         what each run writes and LeafPeek's own lines go through one lock. `collector` (leafpeek.host.collecting.TaskCollector) does
-        what a plugin allowed to collect asks; every other plugin's requests are dropped."""
-        self._collector, self._hide = collector, hide
+        what a plugin allowed to collect asks; every other plugin's requests are dropped. `run` is the kind of run it is started as; None
+        is a program of its own."""
+        self._collector, self._hide, self._run = collector, hide, run
         self._refused = False  # the core's log has said that this plugin may not collect
         self._settings = settings
         self._log = log_file
@@ -629,8 +646,12 @@ class Running:
             for text in lines:
                 handler.handle(logs.line(f"LeafPeek: {text}"))
 
-        self._said = threading.Thread(target=say, name=f"leafpeek log {self.manifest.name}", daemon=True)
-        self._said.start()
+        name = f"leafpeek log {self.manifest.name}"
+        if after is not None:
+            self._said = after.aside(say, name, daemon=True)
+        else:
+            self._said = threading.Thread(target=say, name=name, daemon=True)
+            self._said.start()
 
     def ended(self, process: _Process, forced: bool, why: str = "ended (shut down)") -> None:
         """Says in both logs how a run that was asked to end ended."""
@@ -668,7 +689,8 @@ class Running:
                 process.output_ended.wait(OUTPUT_WAIT)
                 process.silence()
 
-            threading.Thread(target=end).start()  # the overlay must not wait for it
+            # The overlay must not wait for it; Python does before it exits, so that a plugin turned off just before is ended too.
+            process.aside(end, None, daemon=False)
 
     def own_settings(self) -> dict[str, Any]:
         """Its declared settings, without the two the core adds."""
@@ -733,9 +755,9 @@ class Running:
                 if self._events is None:  # before its program is started, so that what comes meanwhile waits for it
                     self._events = self._subscribe(self.manifest.events)
                 allowed = self.manifest.collects and self._collector is not None
-                self._process = _Process(self.manifest, self._folder, self.own_settings(), self._log, self._started,
-                                         self._collector.folder if allowed else None, self._collect,
-                                         pictures_from=getattr(self._collector, "pictures_from", None) if allowed else None, hide=self._hide)
+                self._process = (self._run or _Process)(
+                    self.manifest, self._folder, self.own_settings(), self._log, self._started, self._collector.folder if allowed else None, self._collect,
+                    pictures_from=getattr(self._collector, "pictures_from", None) if allowed else None, hide=self._hide)
                 self._started_at = now
             except Exception as error:  # whatever is wrong with its command must not end the host
                 self.crashed(now, f"could not start: {error}")
@@ -798,13 +820,15 @@ class Running:
 class Plugins:
     def __init__(self, manifests: Iterable[Manifest], data_folder: Path, subscribe: Callable[[Iterable[str]], Any],
                  settings: Callable[[str], Mapping[str, Any]] = lambda name: {}, *, logs: Path | None = None,
-                 sizes: tuple[int, int] | None = None, collector: Any = None, hide: Hide | None = None, held: bool = False) -> None:
+                 sizes: tuple[int, int] | None = None, collector: Any = None, hide: Hide | None = None, held: bool = False,
+                 run: type[_Process] | None = None) -> None:
         """While `held`, no plugin runs, until `release`. `hide` cleans the logs, the `problem` events and the panels (Running). `collector` does what a plugin allowed to collect asks (Running). `subscribe` is the engine's. `settings` gives a plugin's current settings, by its name. `logs` is the folder of the plugins'
-        logs, `<name>.log` each, of `sizes` (`log_file_kb` and `log_files_kept`); without it, what they write is read and dropped."""
+        logs, `<name>.log` each, of `sizes` (`log_file_kb` and `log_files_kept`); without it, what they write is read and dropped.
+        `run` is the kind of run they are started as (Running)."""
         kb, kept = sizes or logs_of({})
         self.all = [Running(m, data_folder / m.name, subscribe, lambda name=m.name: settings(name),
                             LogFile(logs / f"{m.name}.log", kb, kept, plain=True, group=logs.parent, hide=hide) if logs is not None else None,
-                            collector, hide, held) for m in manifests]
+                            collector, hide, held, run) for m in manifests]
         self._closed = False
 
     def release(self) -> None:

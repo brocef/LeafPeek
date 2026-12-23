@@ -12,19 +12,23 @@ from leafpeek.desktop import Target
 from leafpeek.host import logs
 
 ISSUES = "https://github.com/brocef/LeafPeek/issues"  # every Report issue, for the core and for every plugin
-WHAT = ("configure", "logs", "screenshots", "report")
+WHAT = ("configure", "logs", "screenshots", "report", "page")
 SETTINGS_ELSEWHERE = "The settings are on the computer that runs LeafPeek's core."
 CAPTURES_ELSEWHERE = "The captures are on the computer that runs LeafPeek's core."
+NO_PAGE = "LeafPeek's web page is not on this computer."  # said only if asked: without an address the window has no button for it
 
 
 class Targets:
     local = False
+    page = ""  # the address of LeafPeek's web page on this computer, where there is one
 
     def where(self, what: str, owner: str) -> Target | str:
-        """For `what` ("configure", "logs", "screenshots" or "report") of `owner` ("core" or a plugin's name): what to open, or a
+        """For `what` ("configure", "logs", "screenshots", "report" or "page") of `owner` ("core" or a plugin's name): what to open, or a
         sentence to show instead."""
         if what not in WHAT:
             raise ValueError(f"there is no button {what!r}")
+        if what == "page":
+            return Target("web", self.page) if self.page else NO_PAGE
         return Target("web", ISSUES) if what == "report" else self._where(what, owner)
 
     def _where(self, what: str, owner: str) -> Target | str:
@@ -32,12 +36,13 @@ class Targets:
 
 
 class LocalTargets(Targets):
-    """The core runs in this program: its host gives the settings files, the logs and the data folder."""
+    """The core runs in this program: its host gives the settings files, the logs and the data folder. `page` is the address its
+    web page is served at, when it is."""
 
     local = True
 
-    def __init__(self, host: Any) -> None:
-        self._host = host
+    def __init__(self, host: Any, page: str = "") -> None:
+        self._host, self.page = host, page
 
     def _where(self, what: str, owner: str) -> Target | str:
         if what == "configure":

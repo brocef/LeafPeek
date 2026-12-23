@@ -1,6 +1,7 @@
 {
  "5-o-clock-shadow.png": "5 O'Clock Shadow",
  "adamantium-knuckle.png": "Adamantium Knuckle",
+ "aquamarine.png": "Aquamarine",
  "ascetic-path-1.png": "Ascetic Path (+1)",
  "axe-pole-arm.png": "Axe Pole Arm",
  "bazlud-7.png": "Bazlud (+7)",
@@ -10,8 +11,12 @@
  "blue-avenger-1.png": "Blue Avenger (+1)",
  "blue-avenger-6.png": "Blue Avenger (+6)",
  "blue-avenger.png": "Blue Avenger",
+ "blue-calaf-10.png": "Blue Calaf (+10)",
  "blue-calaf.png": "Blue Calaf",
  "blue-duke.png": "Blue Duke",
+ "blue-qi-pao.png": "Blue Qi Pao",
+ "blue-sauna-robe-9.png": "Blue Sauna Robe (+9)",
+ "blue-starlight-9.png": "Blue Starlight (+9)",
  "bottomwear-def-scroll-chaos.png": "Bottomwear DEF Scroll: Chaos",
  "bottomwear-def-scroll-greater.png": "Bottomwear DEF Scroll: Greater",
  "bronze-chain-boots.png": "Bronze Chain Boots",
@@ -75,6 +80,7 @@
  "piece-of-ice.png": "Piece of Ice",
  "processed-leather.png": "Processed Leather",
  "pure-water.png": "Pure Water",
+ "race-queen-boots.png": "Race Queen Boots",
  "red-avenger-1.png": "Red Avenger (+1)",
  "red-avenger.png": "Red Avenger",
  "red-china.png": "Red China",
@@ -88,6 +94,7 @@
  "skull-shield.png": "Skull Shield",
  "snowball.png": "Snowball",
  "sprout-antennae.png": "Sprout Antennae",
+ "square-hammer.png": "Square Hammer",
  "stone-golem-rubble.png": "Stone Golem Rubble",
  "the-nine-dragons-1.png": "The Nine Dragons (+1)",
  "titan.png": "Titan",
@@ -98,5 +105,8 @@
  "white-potion.png": "White Potion",
  "wooden-board.png": "Wooden Board",
  "wooden-top.png": "Wooden Top",
- "zard-5.png": "Zard (+5)"
+ "yellow-duke.png": "Yellow Duke",
+ "yo-yo.png": "Yo Yo",
+ "zard-5.png": "Zard (+5)",
+ "zeco.png": "Zeco"
 }

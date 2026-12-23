@@ -1,0 +1,9 @@
+new: []
+changed:
+  - leafpeek.capabilities/plugins/market-analyzer
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/market-value
+  changed: []
+  removed: []

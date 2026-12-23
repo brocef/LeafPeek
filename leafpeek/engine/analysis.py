@@ -11,6 +11,7 @@ import numpy as np
 
 from leafpeek import extend
 from leafpeek.engine.glyphs import FONT_SETS
+from leafpeek.engine.kept import Kept, remembering
 from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, PanelPlace, Reader, Reading
 from leafpeek.frames.parts import Parts, Place
 
@@ -95,8 +96,30 @@ def _spread(pixels: np.ndarray, top: int, left: int, down: int, across: int) -> 
     return k / 4 / area.size
 
 
-def _doubled(pixels: np.ndarray, panel: PanelDefinition) -> tuple[np.ndarray, tuple[int, int]] | None:
-    """The picture with each 2 x 2 block averaged into one pixel, and where the blocks start, when the status bar is found in it; or None.
+class _Halved:
+    """The picture `_halved` gives for a start, of which only the pieces asked for are made. The status bar is looked for in a few corners
+    of the picture, at each of the four starts, and only the picture of one start is read."""
+
+    def __init__(self, pixels: np.ndarray, down: int, across: int) -> None:
+        self._pixels, self._down, self._across = pixels, down, across
+        self.shape = (pixels.shape[0] - down) // 2, (pixels.shape[1] - across) // 2, *pixels.shape[2:]
+
+    def __getitem__(self, piece: tuple[slice, slice]) -> np.ndarray:
+        (top, bottom, _), (left, right, _) = (along.indices(length) for along, length in zip(piece, self.shape))
+        if bottom <= top or right <= left:
+            return np.zeros((max(0, bottom - top), max(0, right - left), *self.shape[2:]), self._pixels.dtype)
+        down, across = self._down, self._across
+        return _halved(self._pixels[down + 2 * top:down + 2 * bottom, across + 2 * left:across + 2 * right], 0, 0)
+
+    def whole(self) -> np.ndarray:
+        found = _halved(self._pixels, self._down, self._across)
+        found.flags.writeable = False
+        return found
+
+
+def _doubled(pixels: np.ndarray, panel: PanelDefinition) -> tuple[np.ndarray, tuple[int, int], PanelPlace] | None:
+    """The picture with each 2 x 2 block averaged into one pixel, where the blocks start, and where the status bar is in it, when it is
+    found; or None.
     A browser's pictures are near copies only, and one can be a row lower than the next. Finding the status bar cannot tell where the blocks
     start, as its artwork is found at either row; how much the pixels around it differ inside the blocks tells clearly (about 1.3 at the right
     start in Chrome's pictures, 9 or more at the others). Whether the picture is doubled is decided by the status bar being found, not by that
@@ -105,16 +128,15 @@ def _doubled(pixels: np.ndarray, panel: PanelDefinition) -> tuple[np.ndarray, tu
         return None
     found = []
     for start in STARTS:
-        halved = _halved(pixels, *start)
-        halved.flags.writeable = False
-        place = _locate(panel, halved)
+        halved = _Halved(pixels, *start)
+        place = _locate(panel, halved if getattr(panel, "_asks_for_pieces", False) else halved.whole())
         if isinstance(place, PanelPlace):
             found.append((start, halved, place))
     if not found:
         return None
-    place = found[0][2]
-    start, halved, _ = min(found, key=lambda one: _spread(pixels, place.y, place.x, *one[0]))
-    return halved, start
+    first = found[0][2]
+    start, halved, place = min(found, key=lambda one: _spread(pixels, first.y, first.x, *one[0]))
+    return halved.whole(), start, place
 
 
 def _halved(pixels: np.ndarray, down: int, across: int) -> np.ndarray:
@@ -145,7 +167,7 @@ def decided_start(pixels: np.ndarray, status_bar: PanelDefinition | None) -> Dec
     # The status bar first: when it is found only in the halved picture, the other panels are looked for there alone.
     bar = _locate(status_bar, normal)
     doubled = None if isinstance(bar, PanelPlace) else _doubled(pixels, status_bar)  # perhaps near copies, as a browser sends them
-    return Decided(normal, None, False, bar) if doubled is None else Decided(*doubled, False, None)
+    return Decided(normal, None, False, bar) if doubled is None else Decided(*doubled[:2], False, doubled[2])
 
 
 @dataclass(frozen=True)
@@ -204,17 +226,18 @@ def panels_by_name(extensions: Iterable[Extension]) -> dict[str, PanelDefinition
 
 def analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str, ReadArea] | None = None, browser: bool = False,
             font_set: str = "crossover", parts: Parts | None = None, unseen: set[str] | None = None,
-            lost: set[str] | None = None) -> dict[str, Reading]:
+            lost: set[str] | None = None, kept: Kept | None = None) -> dict[str, Reading]:
     """Every value the extensions produce. All of them describe this one frame. `areas` is filled with where each reader looked, when its panel was found.
     Extensions always see the interface at its normal size. The areas are at the given picture's own coordinates. `browser` says that the
     picture came through a browser's screen sharing; extensions can ask `leafpeek.extend.from_browser()` while they read it. `font_set`
     is the letters of the text the operating system draws there (design section 9); extensions ask `leafpeek.extend.font_set()`.
     `parts` is how the picture was made, when it was sent in parts: the interface's size is then not searched for, and only the panels it
     names are looked for, each in its place. `unseen` is filled with the values of the other panels, which were not looked for (their reason
-    is `not_looked_for`), and `lost` with the named panels that were not found in their places."""
+    is `not_looked_for`), and `lost` with the named panels that were not found in their places. `kept` is the memory of an engine that reads one picture after
+    another (`leafpeek.engine.kept`): with it the answers are the same, and come sooner where the pixels are."""
     if font_set not in FONT_SETS:
         raise ValueError(f"unknown font set {font_set!r}; known: {', '.join(FONT_SETS)}")
-    with extend._reading_as(browser, font_set):
+    with extend._reading_as(browser, font_set), remembering(kept):
         return _analyse(pixels, extensions, areas, browser, parts, set() if unseen is None else unseen, set() if lost is None else lost)
 
 

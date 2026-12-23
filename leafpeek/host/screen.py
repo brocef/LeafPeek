@@ -102,7 +102,7 @@ class Screen:
         """`send` passes messages to the host. `file` keeps where the player put things and which cards are folded. `capture`, where
         the pictures are at hand, saves the newest one; the settings window then has a button for it. The text size and the Capture
         delay are the core's settings, read from each view, and changed with `setting` messages. `targets` says what the window's
-        Configure, Open logs, View screenshots and Report issue open (by default what is safe with the core elsewhere: no paths), and
+        Configure, Open logs, View screenshots, Report issue and Open web UI open (by default what is safe with the core elsewhere: no paths), and
         whether Shut down shuts LeafPeek down or closes only this overlay; `opener` opens them (`leafpeek.desktop.open`). `clock`
         gives the time for the layout's waits (tests move it). `pixels` gives the pixels of an item's icon that the view's `icons` names,
         from memory and at once (`ItemIcons.pixels`); without it, tables show names alone and no icon is asked for.
@@ -546,7 +546,7 @@ class Screen:
         else:
             shut_down = "Click again to close" if asked else "Close overlay"
         capture = self._capture is not None
-        controls = Controls(text_size=self.text_size, delay=self.delay, capture=capture, capture_text="Cancel capture" if self._due is not None else "Capture",
+        controls = Controls(text_size=self.text_size, delay=self.delay, capture=capture, page=bool(self._targets.page), capture_text="Cancel capture" if self._due is not None else "Capture",
                             shut_down_text=shut_down, notice=report, drag=self._dragged(WINDOW, rect.x, rect.y), setting=self._plugin_setting, open=self._open,
                             resize=self._resize, press_capture=self._press_capture, set_delay=self._set_delay, hide_all=self._hide_all,
                             shut_down=self._shut_down)

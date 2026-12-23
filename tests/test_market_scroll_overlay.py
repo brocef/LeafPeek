@@ -5,16 +5,19 @@ cases a and b)."""
 from __future__ import annotations
 
 import json
-from dataclasses import asdict
+from collections import Counter
+from dataclasses import asdict, replace
 
 import pytest
 
 from leafpeek.host.plugins import areas_for_plugins, plain
 from leafpeek.plugin import Area, Row, State, Text, Value
 from leafpeek.plugins.market_analyzer import prices
-from leafpeek.plugins.market_analyzer.main import BAD_FULL, BLACK, LETTER, LINE, LINE_GREY, Analyzer
+from leafpeek.plugins.market_analyzer.main import BAD_FULL, BLACK, LETTER, LINE, LINE_GREY, Analyzer, _boxes
 from leafpeek.plugins.market_analyzer.store import Store
-from test_market_analyzer import AGAIN, Messages, listed, row, shop
+from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
+from leafpeek.plugins.market_analyzer.visits import Visit
+from test_market_analyzer import AGAIN, CHOICES, Messages, choose, listed, row, shop, sold
 
 NOW = 1_000_000.0
 SELLER = "Seller X"
@@ -91,16 +94,14 @@ def panel(drawn):
     return [" ".join(p for p in d.parts if isinstance(p, str)) for d in drawn if isinstance(d, Row)]
 
 
-def test_the_verdict_shows_below_the_description_on_the_second_picture():
+def test_the_verdict_shows_to_the_right_of_the_description_on_the_second_picture():
     place = box_area(1, 30)
     first, second = Hover().twice(avenger_rows(), described(), place)
     assert verdict_lines(first, place) == [] and not any("costs" in line for line in panel(first))
     lines = verdict_lines(second, place)
     assert [t.text for t in lines] == ["Cost to make: 2.16M (clean 12k)", "Asking 4.00M: 85% more than making", "one: a bad deal"]
     assert [t.colour for t in lines] == [BLACK, BAD_FULL, BAD_FULL]
-    bottom = place.y + 250
-    assert all(t.y >= bottom + 2 for t in lines) and lines[0].y == bottom + 2
-    assert all(t.x == place.x and len(t.text) * LETTER * t.size <= 224 for t in lines)
+    assert lines[0].y == place.y and all(t.x == place.x + 232 and len(t.text) * LETTER * t.size <= 224 for t in lines)
     hovered = (105, TOP + PITCH, 199, 36)
     assert not any(t.y < hovered[1] + hovered[3] and t.y + LINE * t.size > hovered[1] for t in lines)  # nothing over the hovered row
     assert any(line.startswith("Blue Avenger (+6), DEX +3, LUK +10: costs 2.16M to make from a clean one of standard stats (clean 12k); "
@@ -132,6 +133,36 @@ def test_an_unpriced_chaos_scroll_is_said_on_the_panel_and_the_clean_price_is_th
     _, drawn = Hover().twice(avenger_rows(), described(), place)
     assert verdict_lines(drawn, place)[0].text == "Cost to make: 2.16M (clean 12k)"  # 11k, 12k, 13k, 500k and 2M: 12k
     assert any(line.endswith("(Chaos scrolls not counted: no price seen)") for line in panel(drawn))
+
+
+LESSER = "Overall Armor DEX Scroll: Lesser"
+
+
+def _bought(store, name=LESSER, each=5):
+    """What buyers paid for a scroll: 10 sales noticed in one shop, and a sold row in each of three others."""
+    for n in range(10):
+        sold(store, "Shop S", name, each, NOW - 90 + n)
+    for seller in ("Shop T", "Shop U", "Shop V"):
+        store.write(Visit(seller, "t", None, None, None, NOW - 80, NOW - 80, Counter({ShopRow(name, None, "Use", each, 1, 0, True): 1})), True, [], {})
+    return store
+
+
+@pytest.mark.parametrize("shown, against", CHOICES)
+def test_what_buyers_paid_for_a_scroll_does_not_change_the_cost_to_make(monkeypatch, shown, against):
+    """One buys from the rows for sale, whichever value a shop's rows show or are compared with (the two market values' item, criterion 9)."""
+    choose(monkeypatch, shown, against)
+    place, store = box_area(1, 30), _bought(store_with())
+    _, drawn = Hover(store).twice(avenger_rows(), described(), place)
+    assert prices.values(store, LESSER, NOW).sold.price == 5
+    assert [t.text for t in verdict_lines(drawn, place)] == ["Cost to make: 2.16M (clean 12k)", "Asking 4.00M: 85% more than making", "one: a bad deal"]
+
+
+@pytest.mark.parametrize("shown, against", CHOICES)
+def test_a_scroll_seen_sold_and_never_for_sale_has_no_price(monkeypatch, shown, against):
+    choose(monkeypatch, shown, against)
+    place, store = box_area(1, 30), _bought(store_with({k: p for k, p in REQUEST.items() if k != LESSER}))
+    _, drawn = Hover(store).twice(avenger_rows(), described(), place)
+    assert f"Blue Avenger (+6): no price seen yet for {LESSER}." in panel(drawn)
 
 
 def _nothing(drawn, place):
@@ -190,8 +221,34 @@ def test_a_duplicate_name_in_the_next_row_refuses_only_near_the_boundary():
     assert lines[1].text.startswith("Asking 4.00M")  # the hovered row's price, not the other's
 
 
-def test_the_lines_are_dropped_when_the_area_ends_just_below_the_box():
-    place = box_area(1, 30, height=255)
+def test_the_verdict_shows_below_the_description_where_the_right_has_no_room():
+    """The picture ends there, or the worn item's box stands there."""
+    longest = len("Asking 4.00M: 85% more than making")
+    for room, left in ((longest * LETTER * 10 - 1, 0), (longest * LETTER * 10 + 1, 232)):
+        place = replace(box_area(1, 30), width=232 + room)
+        lines = verdict_lines(Hover().twice(avenger_rows(), described(), place)[1], place)
+        assert [t.text for t in lines][0] == "Cost to make: 2.16M (clean 12k)" and all(t.x == place.x + left for t in lines)
+        assert lines[0].y == place.y + (0 if left else 252)
+    place, hover = box_area(1, 30), Hover()
+    worn = {**described(name="Blue Sauna Robe"), "place": [228, 0, 224, 250]}
+    for _ in range(2):
+        values = {"player_shop": Value(shop(avenger_rows(), SELLER), hover.now, True), "descriptions": Value([described(), worn], hover.now, True)}
+        drawn = list(hover.analyzer.rows(State(hover.now, values, {"player_shop": SHOP_AREA, "descriptions": place}), {}))
+        hover.now += 0.2
+    lines = [t for t in texts(drawn) if t.y >= place.y]
+    assert lines and all(t.x == place.x and t.y >= place.y + 252 for t in lines)
+
+
+def test_the_lines_do_not_touch_the_description_s_box():
+    place, hover = box_area(1, 30), Hover()
+    _, drawn = hover.twice(avenger_rows(), described(), place)
+    state = State(hover.now, {"descriptions": Value([described()], hover.now, True)}, {"descriptions": place})
+    (_, _, right, _), = _boxes(state, SHOP_AREA, [])
+    assert all(t.x >= right + 2 for t in verdict_lines(drawn, place))
+
+
+def test_the_lines_are_dropped_when_there_is_no_room_at_the_right_nor_below():
+    place = replace(box_area(1, 30, height=255), width=300)
     _, drawn = Hover().twice(avenger_rows(), described(), place)
     assert verdict_lines(drawn, place) == [] and any("costs 2.16M" in line for line in panel(drawn))
 
@@ -368,15 +425,15 @@ def test_a_point_on_an_unread_row_gives_none():
 def test_a_kept_price_is_worked_out_again_after_a_minute_with_no_write():
     hover = Hover()
     analyzer = hover.analyzer
-    first = analyzer.usual("Overall Armor DEX Scroll: Lesser", SELLER)
-    assert first.price == 65_000
+    first = analyzer.values("Overall Armor DEX Scroll: Lesser", SELLER)
+    assert first.listed.price == 65_000
     for seller in ("Shop D", "Shop E", "Shop F", "Shop G"):  # written past the store's count of writes
         analyzer.store._db.execute("insert into visits (seller, started, seen, finished) values (?, ?, ?, 1)", (seller, NOW - 50, NOW - 50))
         analyzer.store._db.execute("insert into listings values (last_insert_rowid(), 'Overall Armor DEX Scroll: Lesser', null, 'Use', 1000, 1, 1, 0, 1, null)")
     hover.now += 59
-    assert analyzer.usual("Overall Armor DEX Scroll: Lesser", SELLER) == first
+    assert analyzer.values("Overall Armor DEX Scroll: Lesser", SELLER) == first
     hover.now += 2
-    assert analyzer.usual("Overall Armor DEX Scroll: Lesser", SELLER).price != first.price
+    assert analyzer.values("Overall Armor DEX Scroll: Lesser", SELLER).listed.price != first.listed.price
 
 
 def test_a_clock_stepping_back_does_not_keep_a_price_longer(monkeypatch):
@@ -385,13 +442,13 @@ def test_a_clock_stepping_back_does_not_keep_a_price_longer(monkeypatch):
     hover = Hover()
     analyzer = hover.analyzer
     worked = []
-    real = prices.usual
-    monkeypatch.setattr(prices, "usual", lambda *args, **kwargs: worked.append(args[1]) or real(*args, **kwargs))
-    analyzer.usual("Overall Armor DEX Scroll: Lesser", SELLER)
-    analyzer.usual("Overall Armor DEX Scroll: Lesser", SELLER)
+    real = prices.values
+    monkeypatch.setattr(prices, "values", lambda *args, **kwargs: worked.append(args[1]) or real(*args, **kwargs))
+    analyzer.values("Overall Armor DEX Scroll: Lesser", SELLER)
+    analyzer.values("Overall Armor DEX Scroll: Lesser", SELLER)
     assert len(worked) == 1
     hover.now -= 3600
-    analyzer.usual("Overall Armor DEX Scroll: Lesser", SELLER)
+    analyzer.values("Overall Armor DEX Scroll: Lesser", SELLER)
     assert len(worked) == 2
 
 

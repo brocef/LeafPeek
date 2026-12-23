@@ -1,1 +1,1 @@
-The expected mesos to buy a clean piece of equipment of standard stats and scroll it until it has at least a given item's stats, starting again with a clean one whenever that can no longer happen, from the Market Analyzer's own prices.
+The expected mesos to buy a clean piece of equipment of standard stats and scroll it until it has at least a given item's stats, starting again with a clean one whenever that can no longer happen, from the Market Analyzer's own listed prices.

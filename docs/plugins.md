@@ -5,19 +5,19 @@ LeafPeek's core reads the game. Everything that does something with it is a plug
 `.venv/bin/leafpeek run` starts the core and every plugin, and shows them on a web page at http://127.0.0.1:8770 (below). `.venv/bin/leafpeek run --overlay` also draws them on the game, as follows. At the top of the game, just right of the minimap, is the **dock**: LeafPeek's mark (drag it to move the dock), a chip for each plugin with a card, a problem or off (its dot says which; a click folds or unfolds its card, or opens the settings window at a plugin with a problem or off), a quiet "Capture in N" while a delayed capture counts down, and the Settings and Hide buttons. Hide hides every drawing at once and leaves only the mark and Show. Each plugin's panel is a **card** in a column on the left under the minimap: one surface with its title bar (click it to fold the card to its title, drag it to move the card) and at most 14 lines, then "N more", which shows the rest. Problems and reports are **notices** under the dock, one line each with its colour and mark, the worst first; past three, "N more in Settings" opens the settings window. The dock, the cards and the notices keep clear of what LeafPeek reads (the status bar, the shops, the inventory, the gain messages and the rest of the areas it reads, and the minimap up to its right edge) and of a fixed allowance for the chat box; a card whose room shrinks, at the bottom of its column or above something in the middle of it, shows fewer lines (at least 4) where it is, a card with no free place is folded to its title (click the title to open it anyway), "N more" shows the lines that fit below the card where it is (when even those are not all of them, the card scrolls: its foot
 says which lines it shows, Up and Down move it a line, and so does the mouse wheel over the card on the Mac, and on Windows
 where Windows gives the overlay the wheel; while it scrolls, the card's body takes the mouse, so clicks there do not reach the
-game until "Fewer" closes it), and anything with no free place even so, or dragged over something read, is drawn faint until the mouse is over it. An item description that follows the mouse fades what it meets rather than moving it. Settings opens the settings window, which can be moved by its title bar and is kept where it was left. It lists every plugin (on, on but hidden, or off with its problem); for the one chosen, Configure opens its settings file in a text editor, Start or Stop starts or stops it, Show or Hide shows or hides its drawings while it keeps running, Open logs shows its log in Finder, and Report issue opens LeafPeek's issues page. For LeafPeek itself the window changes the text size, saves the game's picture as it is now (Capture: a recording of one picture, `capture-` and the time, in the recordings folder; see `docs/recordings.md`; ▾ and ▴ beside it set a delay of up to 30 seconds, counted down on the game, so that the mouse can be put on an item first; a delayed capture closes the window), opens the captures' folder (View screenshots), `settings/core.yaml` (Configure) and the core's log (Open logs), reports an issue, hides every drawing, and shuts LeafPeek down (after a second click). Clicks on the window never reach the game. The text size and the Capture delay are the core's settings (below); the places the player dragged things to are remembered for each resolution of the game, and the folded cards for every resolution, in `~/LeafPeekData/overlay.json`.
+game until "Fewer" closes it), and anything with no free place even so, or dragged over something read, is drawn faint until the mouse is over it. An item description that follows the mouse fades what it meets rather than moving it. Settings opens the settings window, which can be moved by its title bar and is kept where it was left. It lists every plugin (on, on but hidden, or off with its problem); for the one chosen, Configure opens its settings file in a text editor, Start or Stop starts or stops it, Show or Hide shows or hides its drawings while it keeps running, Open logs shows its log in Finder, and Report issue opens LeafPeek's issues page. For LeafPeek itself the window changes the text size, saves the game's picture as it is now (Capture: a recording of one picture, `capture-` and the time, in the recordings folder; see `docs/recordings.md`; ▾ and ▴ beside it set a delay of up to 30 seconds, counted down on the game, so that the mouse can be put on an item first; a delayed capture closes the window), opens the captures' folder (View screenshots), `settings/core.yaml` (Configure) and the core's log (Open logs), reports an issue, opens the web page in the browser (Open web UI), hides every drawing, and shuts LeafPeek down (after a second click). Clicks on the window never reach the game. The text size and the Capture delay are the core's settings (below); the places the player dragged things to are remembered for each resolution of the game, and the folded cards for every resolution, in `~/LeafPeekData/overlay.json`.
 
 | Comes with LeafPeek | |
 |---|---|
 | Debugger | everything that is read and where, with each item outlined and described, and what was noticed last; and what was read before, in violet with its age, where the mouse covers it now; each kind of drawing can be hidden with a setting of its own (below) |
 | Progression Tracker | EXP, mesos and items in sessions that you start, pause and end, in a panel of its own and nothing else on the game; its `shown` setting (below) hides the panel, and it keeps tracking and saving the session while hidden; it counts EXP even while the level is not read, and says when EXP waits because the level is not read |
-| Market Analyzer | what player shops offer and sell, and at what price; beside each row of another player's shop, on the game, how far it is from the market price, green for good deals and red for bad ones, the price read there and the market value, and the last price you listed that item for in your own shop; beside the rows of your own shop the same without that last price, and with a black percent; a web page that shows the same for the shop open now, lists every recorded item with its icon, its usual price and how that went over 7 days, opens an item under its row or by a search (your last price, its usual price, history and who lists it now), and shows the newest listings. Below a hovered scrolled item's description, what it would cost on average to make from a clean one, and how far the asking price is from that (`leafpeek price` gives the same by hand) |
+| Market Analyzer | what player shops offer and sell, and at what price; beside each row of another player's shop, on the game, how far it is from the item's market value, green for good deals and red for bad ones, the price read there and that market value, which is what the item sold for or, where too few were seen sold, what shops ask, and the last price you listed that item for in your own shop; beside the rows of your own shop the same with both market values, without that last price, and with a black percent; beside a sold row only its price and market value, light on dark; beside equipment that can be scrolled, that a hover has still to read its stats, which are then kept with its price, and for later visits of the shop, and once they are read the market value of pieces with the same main stats and enhancements left, or the few prices there are, and what a clean, average one goes for; a web page that shows the same for the shop open now, with the stats read, lists every recorded item with its icon, what it sold for, what it is listed for and how its price went over 7 days, for equipment that can be scrolled those of a clean, average piece, opens an item under its row or by a search (both market values, your last price, history and who lists it now, and for equipment that can be scrolled the same for pieces with other stats, picked by buttons, with each piece's stats and what was sold in the last 30 days), and shows the newest listings. Below a hovered scrolled item's description, what it would cost on average to make from a clean one, and how far the asking price is from that (`leafpeek price` gives the same by hand) |
 
 `leafpeek price` takes the equipment's name and what its description shows as added, for example
 `leafpeek price "Blue Avenger" --stats LUK+10 DEX+3 --asking 3999999`; `leafpeek price --help` lists the rest.
 Neither it nor the Market Analyzer prices equipment whose name several of the game's items share (Blue Moon is a top and an earring),
 because a shop's list does not say which one is sold. For the same reason the Market Analyzer shows no percent beside a row whose name is
-known to be of different items (Leaf is an Etc item and a hat), and its web page says when a name's prices can be of different items.
+known to be of different items (Leaf is an Etc item and a hat), unless a hover read which piece of equipment it is, and its web page says when a name's prices can be of different items.
 
 Your own plugins go in `~/LeafPeekData/plugins`. Each plugin's files are in `plugin-data/<name>` in the data folder (`~/LeafPeekData` unless the core's `data_folder` setting names another), and its log is `logs/plugins/<name>.log` there (see "Logs" below).
 
@@ -154,6 +154,8 @@ plugin.run()
   difference, so with the scroll bar unread a scroll whose rows happen to match is not caught: show what comes from it as
   remembered, with its age, as the Debugger does (in violet). A plugin that cannot mark it passes `unknown_differs=True`, so that
   a key field read in one picture only counts as a move; the Market Analyzer does, since its price labels are unmarked.
+- `leafpeek.helpers.ShopSlots` gives each row of the open player's shop its true place in the shop, 7 to 12 on the second page: call `follow(state)` with
+  every state, then `text(k)` or `spot(k)` for row k of the picture, from 0. `7?` is likely only, and `?+1` a row whose page is not known (design section 8).
 - In `state.values["inventory"].value["slots"]`, a slot that is neither `empty` nor named says in `covered` whether the mouse covers it: `True` when
   the pointer's hand is over it, `False` when it is in plain view but LeafPeek could not name its item, and `None` when neither is
   certain (under a description's box, for example). For every other slot it is `None`. `False` does not mean that LeafPeek does not know the
@@ -163,6 +165,8 @@ plugin.run()
   item's name, or the word after Type or Attack Speed, could not be read, where `descriptions` gives no stats or nothing at all; `name`,
   `improved`, `gender` and `type` are then `None`. `stats` is `None` when any number did not read, and for an item without stats. So check
   `stats` before using an entry, and use `descriptions` when you need to know the item.
+- In `equipment_numbers`, `mouse` of the first entry is where the mouse points, x and y in the reader's area in pixels of the interface, or `None` when the
+  pointer's hand was not found where the description puts it, and always from a browser's pictures. Missing from an older LeafPeek.
 - In both `descriptions` and `equipment_numbers`, `at_edge` is `True` when the game may have moved the description away from the mouse,
   because its box, or the worn item's box beside it, reaches near the picture's right or bottom edge. Do not work out where the mouse is from
   its `place` then. The worn item's own entry says it of its own box alone.
@@ -170,7 +174,7 @@ plugin.run()
   one entry for each row: for `player_shop` those of `rows`, for `shop` those of `stock` and then those of `own`. `True` means that something
   (the pointer's hand, a description, another window) certainly lies over the row, `False` that the row is certainly in plain view but LeafPeek
   could not read it, and `None` that neither is certain, or that the row was read. A value from an older LeafPeek has no `covered`.
-- `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went; `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
+- `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went (in a browser's Python, which has no `os.link`, too); `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
 
 ## UI parts
 
@@ -524,6 +528,31 @@ LeafPeek's core has its own, `logs/core.log`. On a server, each player's logs ar
 
 The core does the same: when a plugin draws something that cannot be drawn, its problem line and the core's log name the place and
 the kind of value (`panel 2, notice: text is a list, not text`), never the value itself. LeafPeek cannot check what another author's plugin writes; it can only ask.
+
+## In the host's own Python
+
+In a browser, Python can start no programs, so a program there can run plugins inside its own Python (docs/displays.md, "Without threads").
+LeafPeek's three plugins run both ways, and the same `main.py` works for both when its command is `[python, main.py]` and it calls
+`plugin.run()`. `leafpeek run` always starts programs, and nothing below concerns it.
+
+**What is different there:**
+
+- **Code after `plugin.run()` runs at the start,** since `run()` only hands the plugin over and returns. Close and save in `on_end`.
+  A file may call `run()` once.
+- **Files beside `main.py` cannot be imported** (`import helper`), as the plugin's folder is not on Python's import path.
+- **The working folder is the host's.** Use `plugin.data_folder` for your files, and `Path(__file__).parent` for what comes with the plugin.
+- **A class of `main.py` cannot be pickled,** because Python looks for it in `__main__`, which is another file.
+- **Standard input is empty.** `print`, standard error and `logging.basicConfig()` go to the plugin's own log. Each plugin has its own level and handlers on
+  Python's root logger. Do not use `logging.config.dictConfig` or `fileConfig`: they close every log there is, LeafPeek's too.
+- **`sys.exit` and errors** end the plugin's run with the same words in its log as for a program. The number is written as you gave it, where a system may keep only a
+  part of a program's: `sys.exit(-1)` is 255 on a Mac. A file may end with `sys.exit(plugin.run())`: without a number, or with 0, that exit does nothing here.
+- **`on_end` has no limit of 2 seconds,** but everything waits for it, as for every other function of the plugin.
+
+Each run begins with nothing remembered, and what the last one held is freed, an open database too.
+
+**Not kept apart from the host and the other plugins:** time and memory; an endless loop, which stops everything; changes to LeafPeek's or Python's own
+modules (a plugin that hangs its data on one keeps it, and its open files, after its end; one that changes `sys.path` is on its own); and what is
+written to `sys.__stderr__`, which goes past the log. Where there are threads, what another one prints or logs while the plugin runs goes to the plugin's log.
 
 ## In another language
 

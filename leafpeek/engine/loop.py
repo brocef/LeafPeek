@@ -19,6 +19,7 @@ from leafpeek.engine.asking import Asking
 from leafpeek.engine.glyphs import choose_set
 from leafpeek.engine.helping import Running
 from leafpeek.engine.inputs import FrameInput, LocalCapture, Observation
+from leafpeek.engine.kept import Kept
 from leafpeek.engine.learning import Learner, name_learned
 from leafpeek.engine.reading_status import WAITING, PictureRate, ReadingStatus
 from leafpeek.engine.samples import Samples, ValueSamples
@@ -101,6 +102,7 @@ class Engine:
         panels_by_name(self._extensions)  # refuses two panels with one name now, not at the first picture
         self._game = GameState(self._extensions)
         self._helpers = Running(self._game, helpers)
+        self._steps = Kept()  # the answers of the readers' slow steps
         self._letters = ""  # the font set the last picture was read with
         self._learner: Learner | None = None
         self._learning_failed = False
@@ -113,8 +115,9 @@ class Engine:
         self._naming_failed = False
         self._subscriptions = Subscriptions()
         self._stopped = threading.Event()
-        self._thread = threading.Thread(target=self._run, name="leafpeek engine", daemon=True)
+        self._thread = threading.Thread(target=self._run_to_its_end, name="leafpeek engine", daemon=True)
         self._error = ""
+        self._last_time = 0.0  # when the newest observation was made, for the event about an error
         self._failing: float | None = None  # since when
         self._explained = False
         self._rate = PictureRate()
@@ -146,6 +149,8 @@ class Engine:
         self._frames.close()
         if self._thread.is_alive():
             self._thread.join(0.8)
+        if self._thread.ident is None:  # never started: its pictures came through `process` (else `_run_to_its_end` empties it)
+            self._steps = Kept()
         self._subscriptions.close(0.8)
         if self._samples is not None:
             self._samples.wait(0.8)  # a sample being written is finished, not cut off
@@ -202,7 +207,7 @@ class Engine:
             self._letters = used
             unseen: set[str] = set()
             lost: set[str] = set()
-            readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, used, seen.parts, unseen, lost)
+            readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, used, seen.parts, unseen, lost, self._steps)
             readings, new = self._learn(lambda learner: learner.complete(seen.pixels, readings_seen, areas)) or (readings_seen, [])
             readings = self._name(seen.pixels, readings, areas, used)
             self._keep_sample(seen.pixels, readings_seen, areas, used)
@@ -316,20 +321,34 @@ class Engine:
         return self._game.report(seen.time, "No pictures of the game are arriving. Perhaps another program, such as a second LeafPeek, "
                                             "is taking pictures of it; only one can at a time.")
 
+    def _run_to_its_end(self) -> None:
+        try:
+            self._run()
+        finally:  # no picture is being read any more, so the kept answers, up to 10 MB, are let go
+            self._steps = Kept()
+
     def _run(self) -> None:
-        last = 0.0
         while not self._stopped.is_set():
-            try:
-                seen = self._frames.next(self._stopped)
-                if seen is None or self._stopped.is_set():  # stopping ends a waiting capture with a failure that means nothing
-                    return
-                last = seen.time
-                self.process(seen)
-                self._error = ""
-            except Exception as error:  # one bad picture must not end the engine
-                text = f"{type(error).__name__}: {error}"
-                if text != self._error:  # say it once, not four times a second
-                    log.exception("the engine could not handle a picture")
-                    self._subscriptions.publish(self._game.report(last, text))
-                self._error = text
+            handled = self._take(lambda: self._frames.next(self._stopped))
+            if handled is None:
+                return
+            if not handled:
                 self._stopped.wait(0.1)
+
+    def _take(self, find: Callable[[], Observation | None]) -> bool | None:
+        """Handles the observation that `find` gives. Whether it could be handled, or None when there is none or the engine has stopped."""
+        try:
+            seen = find()
+            if seen is None or self._stopped.is_set():  # stopping ends a waiting capture with a failure that means nothing
+                return None
+            self._last_time = seen.time
+            self.process(seen)
+            self._error = ""
+            return True
+        except Exception as error:  # one bad picture must not end the engine
+            text = f"{type(error).__name__}: {error}"
+            if text != self._error:  # say it once, not four times a second
+                log.exception("the engine could not handle a picture")
+                self._subscriptions.publish(self._game.report(self._last_time, text))
+            self._error = text
+            return False

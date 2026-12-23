@@ -19,10 +19,11 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 
 from leafpeek.plugins.market_analyzer import scrolling
-from leafpeek.plugins.market_analyzer.prices import Usual, percent
+from leafpeek.plugins.market_analyzer.groups import LEFT_OUT, variation
+from leafpeek.plugins.market_analyzer.prices import MarketValue, percent
 from leafpeek.tables import equipment, items
 
-Price = Callable[[str], "Usual | None"]
+Price = Callable[[str], "MarketValue | None"]
 
 
 @dataclass(frozen=True)
@@ -30,20 +31,20 @@ class Priced:
     figure: scrolling.Cost  # from a clean one of standard stats
     lucky: scrolling.Cost | scrolling.Unreachable | scrolling.TooMany  # from a clean one that rolled R more on each wanted stat
     unlucky: scrolling.Cost | scrolling.Unreachable | scrolling.TooMany  # R less
-    clean: Usual
+    clean: MarketValue
     asking: float | None
     percent: int | None
     judgement: str | None  # "more" (a bad deal), "less" or "about"; None without an asking price
     chaos_left_out: bool  # a Chaos scroll had no price and was left out, which can only raise the figure
     wanted: tuple[tuple[str, int], ...]  # the figure's target: each stat to add, and how much
     ends: tuple[tuple[int, ...], tuple[int, ...]]  # the lucky and the unlucky end's targets, in the order of `wanted`
-    used: tuple[tuple[str, Usual | None, bool], ...] = field(default=())  # each price looked up, and whether it was counted
+    used: tuple[tuple[str, MarketValue | None, bool], ...] = field(default=())  # each price looked up, and whether it was counted
 
 
 @dataclass(frozen=True)
 class Missing:
     names: tuple[str, ...]  # the needed prices not seen in the look-back, sorted
-    used: tuple[tuple[str, Usual | None, bool], ...] = ()
+    used: tuple[tuple[str, MarketValue | None, bool], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -76,29 +77,6 @@ UNKNOWN_SCROLLS = "can't be made from a clean one with known scrolls"
 NOT_STANDARD = "can't be made from a clean one of standard stats"
 NO_SCROLL_WORKED = "it shows (+0), but its stats are beyond what a clean one can have"
 SHARED_NAME = "can't be priced, since several items share its name"
-# Description lines that the equipment table leaves out on purpose (`NOT_STATS` in leafpeek/tools/tables.py), as the game
-# names them: a bow's "Knockback Chance: 20%". No scroll changes them, so `judge` skips them when nothing was added; with
-# something added they still don't match. "Attack Speed" never reaches `judge` (the descriptions reader keeps it apart).
-LEFT_OUT = frozenset({"Knockback Chance"})
-
-
-def variation(standard: int) -> int:
-    """How far a clean item's stat can differ from its standard, by the assumed drop rule."""
-    return min(math.ceil(standard / 10), 5) if standard > 0 else 0
-
-
-def misfit(record: equipment.Equipment, stats: Iterable[tuple[str, int, int]], left: int) -> str | None:
-    """Why a description's numbers, its stats as (name, total, added) and its remaining slots, cannot be this piece of equipment's; None
-    when they can (the equipment hover item's spec, section 2, rule 5). Each stat less what was added is the standard one, and a
-    standard stat may be missing only when a clean one's can have fallen to 0, as `variation` assumes."""
-    shown = {stat: total - added for stat, total, added in stats if not (stat in LEFT_OUT and added == 0)}
-    for stat, standard in shown.items():
-        if standard != record.stats.get(stat, 0):
-            return f"{stat} is not the item's"
-    for stat, standard in record.stats.items():
-        if stat not in shown and variation(standard) < standard:
-            return f"{stat} is missing"
-    return "more slots than the item has" if record.slots is not None and left > record.slots else None
 
 
 def scrolled(added: int, standard: int, scrollable: bool) -> tuple[int, int, int] | None:
@@ -169,7 +147,7 @@ def judge(name: str, gender: str | None, type: str | None, improved: int | None,
     unlucky_target = tuple(amounts[stat][2] for stat in order)
 
     clean = clean_price(found.name)
-    used: list[tuple[str, Usual | None, bool]] = [(found.name, clean, True)]
+    used: list[tuple[str, MarketValue | None, bool]] = [(found.name, clean, True)]
     missing = [] if clean is not None else [found.name]
     choices, chaos_left_out = [], False
     usable, unpriced_chaos = [], []  # every scroll that adds a wanted stat, priced or not; the Chaos ones with no price
@@ -257,7 +235,7 @@ def _broken(text: str, width: int) -> list[str]:
 
 
 def lines(v: Verdict, width: int) -> list[str]:
-    """The overlay's lines below the description, broken to `width` letters; none when nothing is shown."""
+    """The overlay's lines beside the description, broken to `width` letters; none when nothing is shown."""
     if isinstance(v, Priced):
         texts = [f"Cost to make: {money(v.figure.expected)} (clean {money(v.clean.price)})"]
         if v.asking is not None:
@@ -336,9 +314,13 @@ class Place:
         return self.name is not None
 
 
-def _matches(place: Place, name: str) -> bool:
-    shown = place.name or ""
+def shows(shown: str, name: str) -> bool:
+    """Whether a row's name is this one, whole or shortened."""
     return shown == name or (shown.endswith("...") and name.startswith(shown[:-3]))
+
+
+def _matches(place: Place, name: str) -> bool:
+    return shows(place.name or "", name)
 
 
 def kind_of_place(place: Place, name: str) -> str:
@@ -349,9 +331,13 @@ def kind_of_place(place: Place, name: str) -> str:
     return OTHER
 
 
-def _holding(point: tuple[float, float], places: Sequence[Place]) -> Place | None:
+def holds(place: Place, point: tuple[float, float]) -> bool:
     x, y = point
-    return next((p for p in places if p.x <= x < p.x + p.width and p.y <= y < p.y + p.height), None)
+    return place.x <= x < place.x + place.width and place.y <= y < place.y + place.height
+
+
+def _holding(point: tuple[float, float], places: Sequence[Place]) -> Place | None:
+    return next((p for p in places if holds(p, point)), None)
 
 
 def _near(point: tuple[float, float], places: Sequence[Place]) -> list[Place]:
@@ -370,6 +356,12 @@ def _near(point: tuple[float, float], places: Sequence[Place]) -> list[Place]:
         if above is not None and above.y + above.height <= y < p.y:
             return [above, p]
     return []
+
+
+def looked_at(point: tuple[float, float], places: Sequence[Place]) -> list[Place]:
+    """The row places that decide what `pair` says of a point; it asks nothing of the others."""
+    holding = _holding(point, places)
+    return _near(point, places) + ([holding] if holding is not None else [])
 
 
 def pair(points: Sequence[tuple[float, float]], places: Sequence[Place], name: str) -> Place | None:

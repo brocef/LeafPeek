@@ -565,14 +565,14 @@ class WinCanvas(Canvas):
     # Stacking (spec decision 3)
 
     def _read(self, handle: int) -> stacking.Above:
-        """A window above the game, from questions only. Whether it is topmost is read for every window, since a hidden one can be
-        the window ours are placed beneath (`stacking.reference`); the rest only when it is visible."""
+        """A window above the game, from questions only. Of a hidden one nothing more is read: it covers nothing, and ours are never
+        placed beneath it (`stacking.reference`)."""
         from ctypes import wintypes
 
         user, dwm = self._sys.user, self._sys.dwm
-        style = user.GetWindowLongPtrW(handle, GWL_EXSTYLE) or 0
         if not user.IsWindowVisible(handle):
-            return stacking.Above(handle, visible=False, topmost=bool(style & WS_EX_TOPMOST))
+            return stacking.Above(handle, visible=False)
+        style = user.GetWindowLongPtrW(handle, GWL_EXSTYLE) or 0
         cloaked = wintypes.DWORD(0)
         if dwm.DwmGetWindowAttribute(handle, 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked)) != 0:  # DWMWA_CLOAKED
             cloaked.value = 0
@@ -603,7 +603,9 @@ class WinCanvas(Canvas):
             self._act("place", drawing_window, HWND_TOPMOST, 0, 0, 0, 0, PLACE)
             self._act("place", controls_window, HWND_TOPMOST, 0, 0, 0, 0, PLACE)  # the last placed lies highest
             return
-        if stacking.in_place(above, drawing_window, controls_window, self._topmost(controls_window), placed):
+        hidden = {record.handle for record in records if not record.visible}
+        shown = [handle for handle in above if handle not in hidden]
+        if stacking.in_place(shown, drawing_window, controls_window, self._topmost(controls_window), placed):
             return
         # Directly beneath R, and topmost or not as R is: a topmost window of ours placed beneath an ordinary one becomes
         # ordinary (measured, implement round 3), so nothing is needed first.

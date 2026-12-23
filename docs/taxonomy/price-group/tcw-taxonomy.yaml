@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+name: Price group
+kind: Vocabulary
+relatesTo:
+- leafpeek.taxonomy/equipment-check
+- leafpeek.taxonomy/market-value

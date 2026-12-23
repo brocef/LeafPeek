@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import cv2
@@ -15,7 +16,7 @@ from leafpeek.builtin import descriptions as d
 from leafpeek.builtin.descriptions import Stat
 from leafpeek.engine.analysis import analyse
 from leafpeek.frames import data
-from leafpeek.plugins.market_analyzer import verdict
+from leafpeek.plugins.market_analyzer import groups
 from leafpeek.tables import equipment
 from fakes import hand, pasted
 from test_descriptions import MAIN, SEEN, covered_dot, picture
@@ -218,6 +219,84 @@ def test_a_box_whose_end_is_not_known_counts_as_at_the_picture_s_edge():
     assert (found.name, found.stats, found.at_edge) == (None, None, True)
 
 
+# Where the mouse points, from the pointer's hand
+
+def with_hand(form, tip, at=(300, 200)):
+    """A description whose corner is at `at`, and the hand drawn over it with its tip this far from there. What `mouse` says, from the same corner."""
+    crop = CROPS_BY_NAME["Bone Helm"]
+    x, y = corner(crop)
+    pixels = np.zeros((720, 1280, 3), np.uint8)
+    box = frame(crop)[y - 2:y + 260, x - 2:x + d.WIDTH + 2]
+    left, top = at[0] - 2, at[1] - 2
+    pixels[top:top + box.shape[0], left:left + box.shape[1]] = box[:720 - top]
+    _, solid, colours, *_ = next(one for one in d.pointer._forms()[0] if one[0] == form)
+    row, column = at[1] + tip[1] - d.TIPS[form][1], at[0] + tip[0] - d.TIPS[form][0]
+    pixels[row:row + 32, column:column + 32][solid] = colours[solid]
+    found, = numbers(pixels)
+    # the reader's area begins at the description's corner, as `place` does
+    return found if found.mouse is None else replace(found, mouse=(found.mouse[0] - found.place[0], found.mouse[1] - found.place[1]))
+
+
+LOWER, HIGHER = (-6, -36), (-6, -60)  # without and with a line naming the item's maker
+
+
+@pytest.mark.parametrize("form", sorted(d.TIPS))
+@pytest.mark.parametrize("point", [LOWER, HIGHER])
+@pytest.mark.parametrize("off", [(0, 0), (1, -1), (-2, 2)])
+def test_the_hand_says_which_of_the_two_points_the_mouse_is_on(form, point, off):
+    found = with_hand(form, (point[0] + off[0], point[1] + off[1]))
+    assert found.mouse == point and not found.at_edge
+
+
+@pytest.mark.parametrize("tip", [(-6, -46), (4, -36), (-6, -75)])
+def test_a_hand_that_is_not_where_the_box_puts_it_says_nothing(tip):
+    """The box follows the mouse a picture late."""
+    assert with_hand("pointing", tip).mouse is None
+
+
+def test_at_the_picture_s_edge_the_hand_alone_says_where_the_mouse_is():
+    found = with_hand("pointing", (-6, 60), at=(300, 520))
+    assert found.at_edge and found.mouse == (-6, 60)
+
+
+@pytest.mark.parametrize("tip, at", [
+    ((-60, 60), (300, 520)),  # far left of the box, which the bottom edge pushed up
+    ((290, 60), (300, 520)),  # and far right of it
+    ((-6, 380), (1050, 300)),  # far below the top of one at the right edge
+])
+def test_at_the_picture_s_edge_the_hand_is_found_far_from_the_box(tip, at):
+    found = with_hand("pointing", tip, at=at)
+    assert found.at_edge and found.mouse == tip
+
+
+def test_a_hand_in_a_browser_s_picture_or_of_a_form_without_a_known_tip_or_one_of_two_says_nothing(monkeypatch):
+    assert with_hand("pointing", LOWER).mouse == LOWER
+    finds = d.pointer.finds
+    for change in (lambda found: found * 2, lambda found: [("another form", *found[0][1:])], lambda found: []):
+        with monkeypatch.context() as patch:
+            patch.setattr(d.pointer, "finds", lambda area, change=change: change(finds(area)))
+            assert with_hand("pointing", LOWER).mouse is None
+    said = []
+    whole = d._mouse
+
+    def in_a_browser(area, one):
+        said.append(whole(area, one))
+        with monkeypatch.context() as patch:
+            patch.setattr(d.extend, "from_browser", lambda: True)
+            said.append(whole(area, one))
+        return said[0]
+
+    monkeypatch.setattr(d, "_mouse", in_a_browser)
+    with_hand("pointing", LOWER)
+    assert said[0] is not None and said[1] is None
+
+
+def test_without_the_hand_or_the_whole_picture_nothing_is_said():
+    crop = CROPS_BY_NAME["Bone Helm"]
+    found, = numbers(frame(crop))
+    assert found.mouse is None and d._mouse(frame(crop), found) is None
+
+
 # The owner's recording
 
 @pytest.mark.owner_data  # reads the owner's recordings
@@ -244,7 +323,7 @@ def test_the_numbers_of_every_windows_description_fit_its_item():
         name, gender = d.re.fullmatch(r"(.+?)(?: \(([FM])\))?(?: \(\+\d+\))?", crop["shows"]).groups()
         record, = equipment.of(name, gender)
         stats, left = expected(crop)
-        assert verdict.misfit(record, [(s.name, s.total, s.added) for s in stats], left) is None, crop["file"]
+        assert groups.misfit(record, [(s.name, s.total, s.added) for s in stats], left) is None, crop["file"]
 
 
 @pytest.mark.parametrize("stats, left, why", [
@@ -259,18 +338,18 @@ def test_the_numbers_of_every_windows_description_fit_its_item():
     ((*HELM_STATS, ("Knockback Chance", 20, 0)), 7, None),  # the table leaves this line out
 ])
 def test_what_does_not_fit_is_named(stats, left, why):
-    assert verdict.misfit(HELM, stats, left) == why
+    assert groups.misfit(HELM, stats, left) == why
 
 
 def test_a_standard_stat_small_enough_to_have_fallen_to_0_may_be_missing():
     record = equipment.Equipment(1, "Piece", None, 7, {"Accuracy": 1, "Weapon Def.": 50})
-    assert verdict.misfit(record, [("Weapon Def.", 50, 0)], 7) is None
-    assert verdict.misfit(record, [("Accuracy", 1, 0)], 7) == "Weapon Def. is missing"
+    assert groups.misfit(record, [("Weapon Def.", 50, 0)], 7) is None
+    assert groups.misfit(record, [("Accuracy", 1, 0)], 7) == "Weapon Def. is missing"
 
 
 def test_an_item_whose_slots_the_table_lacks_fits_by_its_stats():
     record = equipment.Equipment(1, "Piece", None, None, {"Weapon Def.": 50})
-    assert verdict.misfit(record, [("Weapon Def.", 50, 0)], 7) is None
+    assert groups.misfit(record, [("Weapon Def.", 50, 0)], 7) is None
 
 
 # The tool that counts them in a folder

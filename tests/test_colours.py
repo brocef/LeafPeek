@@ -118,3 +118,81 @@ def test_what_the_fast_way_cannot_hold_is_done_as_before():
     same(area, palette, 255)  # a limit the 8-bit cap cannot hold
     same(area, palette, 400)
     same(area.astype(np.int16), palette, 12)  # not 8-bit
+
+
+def _restored_pixel_by_pixel(area, its, light):
+    """`restored` as its rule reads, with every pixel's brightness and channels worked out. The brightness channel by channel, in 32 bits: a
+    matrix product can round it otherwise, which would show at the limits of these made-up colours."""
+    def bright(pixels):
+        return sum(np.float32(pixels[..., n]) * colours.LIGHT[n] for n in range(3))
+
+    out = np.full_like(area, colours.NO_COLOUR)
+    for colour, limit in its:
+        fits = (np.abs(bright(area) - bright(np.array(colour))) <= light) & (np.abs(area.astype(int) - colour).max(-1) <= limit)
+        out[fits] = colour
+    return out
+
+
+def _in_inks_pixel_by_pixel(area, inks, sender):
+    out, nearest = np.full_like(area, colours.NO_COLOUR), np.full(area.shape[:2], 256)
+    for ink in inks:
+        channel = np.abs(area.astype(int) - ink.colour).max(-1)
+        fits = (channel <= ink.channel) & (channel < nearest) & (colours.light_off(area, ink.colour, sender) <= ink.light)
+        if ink.redder:
+            fits &= area[..., 2] > area[..., 0]
+        out[fits], nearest[fits] = ink.colour, channel[fits]
+    return out
+
+
+def test_testing_the_channels_first_changes_no_pixel():
+    """Pixels at and round every limit, pieces cut out of a picture, colours that overlap, and areas of no pixels."""
+    rng = np.random.default_rng(4)
+    inks = [colours.Ink((0, 102, 255), 3, 140, redder=True), colours.Ink((85, 102, 119), 3, 38), colours.Ink((90, 100, 125), 6, 60), colours.Ink((255,) * 3, 9, 60)]
+    found = 0
+    for turn in range(120):
+        near = np.array(inks[turn % 4].colour) + rng.integers(-(4, 12, 60, 150)[turn // 4 % 4], (5, 13, 61, 151)[turn // 4 % 4], (17, 43, 3))
+        area = np.clip(near, 0, 255).astype(np.uint8)[turn % 3:, turn % 5:]
+        for sender in (None, *colours.SENDERS):
+            got = colours.in_inks(area, inks, sender)
+            assert np.array_equal(got, _in_inks_pixel_by_pixel(area, inks, sender))
+            found += int((got != colours.NO_COLOUR).any(-1).sum())
+        its = [(ink.colour, ink.channel) for ink in inks]
+        assert np.array_equal(colours.restored(area, its, 4), _restored_pixel_by_pixel(area, its, 4))
+        for limit in (0, 12):
+            expected = np.any([np.abs(area.astype(int) - ink.colour).max(-1) <= limit for ink in inks], axis=0)
+            assert np.array_equal(colours.near(area, [ink.colour for ink in inks], limit), expected)
+    assert found > 10_000
+    nothing = np.zeros((0, 5, 3), np.uint8)
+    assert colours.in_inks(nothing, inks).shape == colours.restored(nothing, [((0, 0, 0), 3)], 4).shape == (0, 5, 3)
+    assert colours.within(nothing, (0, 0, 0)).shape == (0, 5)
+
+
+# Pixels whose brightness is exactly 3 from ORANGE's: by the weights of Chrome on Windows (LIGHT) and on a Mac. Worked out as a matrix product,
+# each fitted alone and not among others, or the other way round (on a Mac, with Apple's Accelerate).
+ORANGE = colours.Ink((0, 170, 255), 3, 170)
+AT_THE_LIMIT = [((9, 208, 187), colours.LIGHT, False), ((37, 172, 247), colours.LIGHT, False), ((16, 199, 202), colours.LIGHT, True),
+                ((42, 251, 90), colours.LIGHT, True), ((167, 154, 238), colours.LIGHT_MAC, False), ((75, 180, 210), colours.LIGHT_MAC, True)]
+
+
+def _alone_and_among_others(pixel):
+    """The pixel alone, and at one place of larger areas: the only one in them whose channels fit, and among others like it."""
+    for shape in ((1, 1), (1, 2), (2, 1), (1, 7), (11, 40)):
+        for others in ((255, 0, 0), pixel):
+            area = np.full((*shape, 3), others, np.uint8)
+            at = shape[0] // 2, shape[1] // 2
+            area[at] = pixel
+            yield area, at
+
+
+@pytest.mark.parametrize("pixel, sender, fits", AT_THE_LIMIT)
+def test_a_pixel_exactly_at_a_limit_is_told_the_same_alone_and_among_others(pixel, sender, fits):
+    expected = list(ORANGE.colour if fits else colours.NO_COLOUR)
+    for area, at in _alone_and_among_others(pixel):
+        assert colours.in_inks(area, (ORANGE,), sender)[at].tolist() == expected, area.shape
+        assert bool(colours.light_off(area, ORANGE.colour, sender)[at] <= ORANGE.light) is fits, area.shape
+
+
+@pytest.mark.parametrize("pixel", [(43, 236, 99), (83, 241, 94), (118, 225, 92)])
+def test_a_pixel_exactly_at_a_limit_is_restored_the_same_alone_and_among_others(pixel):
+    for area, at in _alone_and_among_others(pixel):
+        assert colours.restored(area, [(ORANGE.colour, ORANGE.channel)], ORANGE.light)[at].tolist() == list(colours.NO_COLOUR), area.shape

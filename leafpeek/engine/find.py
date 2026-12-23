@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import cv2
 import numpy as np
 
 
+# The picture searched exactly last, and its pixels as one number each (`_packed`). This and `_fits` stay as long as the program runs, outside
+# the 10 MB of an engine's memory (`leafpeek.engine.kept`), and each holds one picture at most: here 7 bytes for each of its pixels, the
+# picture's own 3 among them, and 4 in `_fits`. At 1280 x 720 that is 6.5 and 3.7 MB, and 2.8 less when both hold the same picture.
 _last: tuple[np.ndarray, np.ndarray] | None = None
 ROUGH = 40  # `Finder.near`: how far each of the few first pixels may be off, in every channel; then the whole picture decides
 MOST = 2000  # `Finder.near`: places left after those pixels, beyond which the picture is taken to have nothing to find
@@ -31,6 +36,46 @@ def _packed(pixels: np.ndarray) -> np.ndarray:
     if not pixels.flags.writeable:  # otherwise it could change in place
         _last = pixels, packed
     return packed
+
+
+Colours = tuple[tuple[int, int, int], tuple[int, int, int]]  # the least and the most a pixel may have in blue, green and red
+WHOLE = 100_000  # a picture of fewer pixels is tested directly by `fitting`
+# The colours looked for last, at most eight, and for the last picture which of them each pixel fits: one bit for each, in their order.
+# What they hold is told at `_last`.
+_looked_for: tuple[Colours, ...] = ()
+_fits: tuple[np.ndarray, tuple[Colours, ...], np.ndarray] | None = None
+
+
+def fitting(pixels: np.ndarray, colours: Colours, piece: tuple[slice, slice] = np.s_[:, :]) -> np.ndarray:
+    """Which pixels of this piece of the picture fit these colours, as `cv2.inRange` tells: 255 where they do and 0 elsewhere.
+
+    Every picture is searched for the same few colours, by several readers. One look-up for each channel tells for all of them at once which
+    pixels fit: in a browser, at 1280 x 720, 4 ranges take 3.7 ms and 8 take 5.5, where `cv2.inRange` takes 1.5 for each (one range alone
+    takes 2.2). So the colours looked for last are kept, and a picture that cannot change is looked up once, when it is first asked about.
+    Colours that were not known by then are tested directly, and are in the look-up of the next picture. Any order of asking gives the same
+    answers."""
+    global _looked_for, _fits
+    if pixels.flags.writeable or pixels.shape[0] * pixels.shape[1] < WHOLE:
+        return cv2.inRange(np.ascontiguousarray(pixels[piece]), *colours)
+    known, last = _looked_for, _fits
+    if colours not in known:
+        known = _looked_for = (*known, colours)[-8:]
+    if last is None or last[0] is not pixels:
+        bits = None
+        for channel, plane in enumerate(cv2.split(pixels)):
+            one = cv2.LUT(plane, _bits_by_value(known, channel))
+            bits = one if bits is None else cv2.bitwise_and(bits, one)
+        last = _fits = pixels, known, bits
+    elif colours not in last[1]:
+        return cv2.inRange(np.ascontiguousarray(pixels[piece]), *colours)
+    return cv2.compare(cv2.bitwise_and(np.ascontiguousarray(last[2][piece]), 1 << last[1].index(colours)), 0, cv2.CMP_NE)
+
+
+@lru_cache(maxsize=64)
+def _bits_by_value(known: tuple[Colours, ...], channel: int) -> np.ndarray:
+    """For each value of this channel, the bits of the colours that allow it."""
+    value = np.arange(256)
+    return sum(((low[channel] <= value) & (value <= high[channel])).astype(np.uint8) << n for n, (low, high) in enumerate(known)).astype(np.uint8)
 
 
 def _listed(mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -60,6 +105,7 @@ class Finder:
         start = points[0]
         points.sort(key=lambda n: n != start and self._picture.flat[n] == self._picture.flat[start])
         self._points = [divmod(n, width) for n in points]
+        self._colours: dict[int | tuple[int, int, int], list[Colours]] = {}  # `_rough_colours`, by how far off
 
     def places(self, pixels: np.ndarray) -> list[tuple[int, int]]:
         """The left and top of every place where the picture appears exactly."""
@@ -85,48 +131,76 @@ class Finder:
         game's but never exact; or no place. Near means a mean squared difference per value under `limit`. The same few pixels that
         `places` checks first, each allowed to be up to `rough` off in every channel (or so much in blue, green and red), rule out
         nearly every place quickly; the rest are scored in full."""
+        return self._near(pixels, limit, rough) or []
+
+    def places_or_near(self, pixels: np.ndarray, limit: float, rough: int | tuple[int, int, int] = ROUGH) -> list[tuple[int, int]]:
+        """`places`, and where it finds none, `near`. A place where the picture appears exactly is near too, with a score of 0, so the exact
+        search is left out when the near one finds nothing, as for a window that is closed."""
+        near = self._near(pixels, limit, rough)
+        return near if near == [] else self.places(pixels) or near or []
+
+    def _near(self, pixels: np.ndarray, limit: float, rough: int | tuple[int, int, int]) -> list[tuple[int, int]] | None:
+        """`near`; None when it gave up since too many places were left (`MOST`)."""
         height, width = self._bgr.shape[:2]
         rows, columns = pixels.shape[0] - height + 1, pixels.shape[1] - width + 1
         if rows <= 0 or columns <= 0:
             return []
         pixels = np.ascontiguousarray(pixels)
-        possible = None
-        # One pixel rules out nearly every place, unless it is grey, black or white, as much of the game is; then a second one too.
-        # While many places are left, the next pixel is tested over the whole picture too (`MANY`). Every pixel is tested at every
-        # place listed below all the same, so the places left are the same whatever the order of the tests.
-        first = 1 if len(set(self._bgr[self._points[0]].tolist())) > 1 else 2
-        for n, (y, x) in enumerate(self._points):
-            if n >= first and cv2.countNonZero(possible) <= MANY:
-                break
-            colour = self._bgr[y, x].astype(int)
-            fits = cv2.inRange(pixels[y:y + rows, x:x + columns], np.clip(colour - rough, 0, 255), np.clip(colour + rough, 0, 255))
-            possible = fits if possible is None else cv2.bitwise_and(possible, fits)
-        tops, lefts = _listed(possible)
-        for y, x in self._points:
-            fits = (np.abs(pixels[tops + y, lefts + x].astype(np.int16) - self._bgr[y, x]) <= rough).all(axis=-1)
+        tops, lefts = self._by_first_pixels(pixels, rows, columns, rough)
+        flat = pixels.reshape(-1, 3)
+        for (y, x), colours in zip(self._points, self._rough_colours(rough)):
+            if not len(tops):
+                return []
+            there = flat.take((tops + y) * pixels.shape[1] + lefts + x, axis=0)[:, None]
+            fits = cv2.inRange(there, *colours)[:, 0] > 0
             tops, lefts = tops[fits], lefts[fits]
         if len(tops) > MOST:  # a picture full of its colours: nothing in it can be told apart
-            return []
+            return None
         # Each place's score is its sum of squared differences, a whole number, over the number of values that count. A sample of
         # the pixels first (`SAMPLE`): its sum is at most the whole sum, so a place whose sample already scores at or over the limit
         # would score so in full too. Whole numbers are exact in any order, so the sums, and the scores, are those of one place at a time.
         count = self._only.sum() * 3
-        windows = np.lib.stride_tricks.sliding_window_view(pixels, (height, width), axis=(0, 1))  # each place: colour, row, column
         template, only = self._bgr.astype(np.int32), self._only[..., None]
-        step = np.s_[::SAMPLE[0], ::SAMPLE[1]]
-        kept = _sums(windows[:, :, :, step[0], step[1]], template[step], only[step], tops, lefts) / count < limit
+        kept = _sums(pixels, template, only, tops, lefts, SAMPLE) / count < limit
         tops, lefts = tops[kept], lefts[kept]
-        scores = [float(total) / count for total in _sums(windows, template, only, tops, lefts).tolist()]
+        scores = [float(total) / count for total in _sums(pixels, template, only, tops, lefts).tolist()]
         near = [(score, int(x), int(y)) for score, y, x in zip(scores, tops, lefts) if score < limit]
         return [min(near)[1:]] if near else []
 
+    def _rough_colours(self, rough: int | tuple[int, int, int]) -> list[Colours]:
+        """For each of `_points`, the colours at most `rough` off."""
+        if rough not in self._colours:
+            found = (self._bgr[y, x].astype(int) + np.array([[-1], [1]]) * rough for y, x in self._points)
+            self._colours[rough] = [tuple(map(tuple, np.clip(one, 0, 255).tolist())) for one in found]
+        return self._colours[rough]
 
-def _sums(windows: np.ndarray, template: np.ndarray, only: np.ndarray, tops: np.ndarray, lefts: np.ndarray) -> np.ndarray:
+    def _by_first_pixels(self, pixels: np.ndarray, rows: int, columns: int, rough: int | tuple[int, int, int]) -> tuple[np.ndarray, np.ndarray]:
+        """The places left after testing the first of `_points` over the whole picture."""
+        possible = None
+        # One pixel rules out nearly every place, unless it is grey, black or white, as much of the game is; then a second one too.
+        # While many places are left, the next pixel is tested over the whole picture too (`MANY`). Every pixel is tested at every
+        # place listed all the same, so the places left are the same whatever the order of the tests.
+        first = 1 if len(set(self._bgr[self._points[0]].tolist())) > 1 else 2
+        for n, ((y, x), colours) in enumerate(zip(self._points, self._rough_colours(rough))):
+            if n >= first and cv2.countNonZero(possible) <= MANY:
+                break
+            fits = fitting(pixels, colours, np.s_[y:y + rows, x:x + columns])
+            possible = fits if possible is None else cv2.bitwise_and(possible, fits)
+        return _listed(possible)
+
+
+def _sums(pixels: np.ndarray, template: np.ndarray, only: np.ndarray, tops: np.ndarray, lefts: np.ndarray,
+          every: tuple[int, int] = (1, 1)) -> np.ndarray:
     """Each place's sum of squared differences from the template (rows, columns, colour, as 32-bit whole numbers), over the pixels
-    that count (`only`, with a last axis of 1). `windows` is the picture's window at each place, as `sliding_window_view` gives it."""
+    that count (`only`, with a last axis of 1), or over those of every so many rows and columns. The places' pixels are taken by their
+    numbers, row by row, and not through a view of every window of the picture: that view takes no memory, but in name it is over 2 GB on
+    a large picture, which NumPy refuses where memory is counted in 32 bits, as in a browser's WebAssembly."""
+    step = np.s_[::every[0], ::every[1]]
+    across = pixels.shape[1]
+    within = (np.arange(template.shape[0])[:, None] * across + np.arange(template.shape[1]))[step]  # from a place's first pixel to each of its others
+    template, only, firsts, pixels = template[step], only[step], tops * across + lefts, pixels.reshape(-1, 3)
     sums = np.zeros(len(tops), np.int64)
     for start in range(0, len(tops), CHUNK):
-        places = np.s_[start:start + CHUNK]
-        patches = windows[tops[places], lefts[places]].transpose(0, 2, 3, 1).astype(np.int32)
-        sums[places] = (((patches - template) ** 2) * only).sum(axis=(1, 2, 3), dtype=np.int64)
+        patches = pixels.take(firsts[start:start + CHUNK, None, None] + within, axis=0).astype(np.int32)
+        sums[start:start + CHUNK] = (((patches - template) ** 2) * only).sum(axis=(1, 2, 3), dtype=np.int64)
     return sums

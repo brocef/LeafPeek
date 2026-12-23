@@ -11,7 +11,7 @@ from dataclasses import replace
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import Any
 
-from leafpeek.helpers import covered
+from leafpeek.helpers import ShopSlots, covered
 from leafpeek.plugin import Area, Box, Event, Plugin, Row, State, Text, Value, same_name
 
 GREEN, RED, OWN = "#00ff00", "#ff5050", "#60c0ff"  # OWN: the player's own shop
@@ -45,6 +45,7 @@ class Remembered:
 
     def __init__(self) -> None:
         self.memories: dict[str, covered.Memory] = {}
+        self.slots = ShopSlots()  # numbers the rows of a player's shop by their true place in it, as the Market Analyzer's checks do
 
     def keep(self, name: str, key: tuple, picture: list, read_at: float, shifts: Iterable[int] | None = None) -> list[covered.Kept]:
         self.memories[name], kept = covered.remember(self.memories.get(name), key, picture, read_at, _same, _complete, shifts)
@@ -57,6 +58,7 @@ class Remembered:
 
     def clear(self) -> None:
         self.memories.clear()
+        self.slots = ShopSlots()
 
 
 def _fields(entry: Mapping[str, Any]) -> dict[str, Any]:
@@ -90,7 +92,7 @@ def _as_read(raw: list) -> list[covered.Kept]:
     return [(entry, entry.get("place") if entry else None, 0.0, False) for entry in raw]
 
 
-def _outline(area: Area, place: tuple[int, int, int, int], colour: str, number: int | None = None) -> Iterator[Box | Text]:
+def _outline(area: Area, place: tuple[int, int, int, int], colour: str, number: int | str | None = None) -> Iterator[Box | Text]:
     x, y, width, height = (n * area.scale for n in place)
     yield Box(area.x + x, area.y + y, width, height, colour)
     if number is not None:
@@ -160,8 +162,8 @@ PART_SHOWN = {(True, True): "start and end of the list shown", (True, False): "s
 
 
 def player_shop(area: Area, value: Mapping[str, Any], player: str | None = None, kept: list[covered.Kept] | None = None,
-                now: float = 0.0) -> Iterator[Box | Text | Row]:
-    """Rows that cannot be read have a number and no outline. The player's own shop (its seller is `player`, the character's
+                now: float = 0.0, slots: ShopSlots | None = None) -> Iterator[Box | Text | Row]:
+    """Rows that cannot be read have a number and no outline. Each row's number is its slot in the shop (`slots.text`). The player's own shop (its seller is `player`, the character's
     name as `character_name_folded` gives it, every capital I written as a lowercase l) says so, and its rows are in another
     colour. The seller and `player` are compared by `same_name`, the rule the Market Analyzer uses."""
     part = PART_SHOWN.get((value.get("first_row_visible"), value.get("last_row_visible")), "part of the list unknown")
@@ -171,14 +173,18 @@ def player_shop(area: Area, value: Mapping[str, Any], player: str | None = None,
     colour = OWN if mine else GREEN
     yield Row(f"{'your shop' if mine else 'player shop'}: {value['title'] or '?'} by {value['seller'] or '?'}, {part}", colour=colour)
     rows = value["rows"]
-    for number, (raw, (row, place, read_at, remembered), over) in enumerate(zip(rows, kept or _as_read(rows), _covered(value, len(rows))), 1):
+    if slots is None:
+        slots = ShopSlots()
+        slots.take(value)
+    for k, (raw, (row, place, read_at, remembered), over) in enumerate(zip(rows, kept or _as_read(rows), _covered(value, len(rows)))):
+        number = slots.text(k)
         if row is None:
-            yield Row(f"{number:3}. {UNREAD[over]}", colour=RED)
+            yield Row(f"{number:>3}. {UNREAD[over]}", colour=RED)
         else:
             shown = REMEMBERED if remembered else colour
             yield from _outline(area, place, shown, number)
             state = "sold" if row["sold"] else f"{row['count']} left"
-            yield Row(f"{number:3}. {row['name']}" + (f" #{row['id']}" if row["id"] is not None else "")
+            yield Row(f"{number:>3}. {row['name']}" + (f" #{row['id']}" if row["id"] is not None else "")
                       + f", {row['per_bundle']} for {row['price']:,} mesos, {state}" + (_since(raw, row, now, read_at) if remembered else ""), colour=shown)
 
 
@@ -239,6 +245,8 @@ def items(state: State, *, shown: frozenset[str] = frozenset(SETTINGS), memory: 
     """An outline around each item, and what is known about it in the panel; only the kinds whose setting is in `shown`. With
     `memory`, a place the mouse covers is drawn as it was read before while its list has surely not moved, in `REMEMBERED`
     with its age; a value not drawn is forgotten."""
+    if memory is not None:
+        memory.slots.follow(state)
     for name, show in ITEMS.items():
         if not (AREA_SETTINGS[name] in shown and name in state.areas and not state.areas[name].reason and name in state.values
                 and state.time - state.values[name].read_at < OLD):
@@ -254,6 +262,8 @@ def items(state: State, *, shown: frozenset[str] = frozenset(SETTINGS), memory: 
             # the last name read, also while the status bar is hidden: it changes only with the character, and the core
             # forgets it then. The Market Analyzer takes it the same way, so the two agree.
             me = state.values.get("character_name_folded")
+            if memory is not None:
+                given["slots"] = memory.slots
             drawn = show(state.areas[name], found.value, me.value if me is not None else None, **given)
         else:
             drawn = show(state.areas[name], found.value, **given)
