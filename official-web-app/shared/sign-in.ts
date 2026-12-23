@@ -1,7 +1,7 @@
 // Signing in with Discord, or in local development with a name alone, through Supabase Auth, which keeps the accounts and the sign-ins. The only file that imports Supabase's packages: everything
 // else asks the functions here. This server stands between the page and Supabase, so no script of a page ever sees a token.
 import { createServerClient, parseCookieHeader, serializeCookieHeader } from "@supabase/ssr";
-import { isAuthRetryableFetchError, isAuthSessionMissingError } from "@supabase/supabase-js";
+import { isAuthApiError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import { log } from "./log.ts";
 import { nameFrom } from "./names.ts";
 import type { Problem } from "./problems.ts";
@@ -9,6 +9,17 @@ import { readSettings } from "./settings.ts";
 
 /** The front of every cookie's name. Browsers take a cookie named __Host-… only from this host, over https, for the whole site. */
 const PREFIX = "__Host-leafpeek";
+const MARKS = { httpOnly: true, secure: true, sameSite: "lax", path: "/" } as const;
+
+/** Milliseconds that one question to Supabase may take, and all of them together for one request of a player. The library alone would try for 25 seconds, in proxy.ts and again for the page. */
+const QUESTION_LIMIT = 10_000;
+const REQUEST_LIMIT = 15_000;
+
+/** The header in which proxy.ts tells the page or address behind it when the request's time is over. One that a browser sent does not count. */
+const UNTIL = "leafpeek-until";
+
+/** Ends after so many milliseconds, or has ended already when none are left. */
+const limit = (milliseconds: number) => (milliseconds > 0 ? AbortSignal.timeout(milliseconds) : AbortSignal.abort());
 
 /** Where to send the browser next, with the cookies to set. */
 export type Step = { to: string; cookies: string[] };
@@ -16,8 +27,19 @@ export type Step = { to: string; cookies: string[] };
 /** The internet address of the player who asks. What stands before the app writes this header itself: Vercel, or Caddy. */
 const addressOf = (request: Headers) => request.get("x-forwarded-for");
 
-/** Asks Supabase, for this request of a player. */
-const asker = (request: Headers) => (to: string | URL | Request, options: RequestInit = {}): Promise<Response> => {
+/** Supabase's words for a sign-in that has ended, or a pass or renewal token that is none. `validation_failed` is said of a renewal token that cannot be one. */
+const ENDED = new Set(["bad_jwt", "no_authorization", "refresh_token_already_used", "refresh_token_not_found", "session_expired", "session_not_found", "user_banned", "user_not_found",
+  "validation_failed"]);
+
+/** The library takes nearly every refusal for the end of the sign-in, and removes the cookies. One that says nothing of the player, as when our key is wrong or there were too many questions,
+ * becomes a failure here, after which it keeps them. */
+async function refusalOfPlayer(answer: Response): Promise<Response> {
+  const { code, error_code } = (await answer.clone().json().catch(() => undefined)) ?? {};
+  return ENDED.has(code) || ENDED.has(error_code) ? answer : new Response(null, { status: 503 });
+}
+
+/** Asks Supabase, for this request of a player, whose time is over at `until`. */
+const asker = (request: Headers, until: number) => async (to: string | URL | Request, options: RequestInit = {}): Promise<Response> => {
   const address = new URL(String(to));
   const headers = new Headers(options.headers);
   const player = addressOf(request);
@@ -25,7 +47,10 @@ const asker = (request: Headers) => (to: string | URL | Request, options: Reques
   if (address.protocol === "https:") { if (player) headers.set("sb-forwarded-for", player); }
   // Supabase's gateway takes this part away. Outside their cloud there is none.
   else address.pathname = address.pathname.replace(/^\/auth\/v1\//, "/");
-  return fetch(address, { ...options, headers, cache: "no-store" });
+  const signal = AbortSignal.any([limit(Math.min(QUESTION_LIMIT, until - Date.now())), ...(options.signal ? [options.signal] : [])]);
+  const answer = await fetch(address, { ...options, headers, signal, cache: "no-store" });
+  const whetherSignedIn = address.pathname.endsWith("/user") || address.searchParams.get("grant_type") === "refresh_token";
+  return whetherSignedIn && !answer.ok ? refusalOfPlayer(answer) : answer;
 };
 
 /** Supabase's library for one request: it reads the request's cookies, and gathers those to set. */
@@ -33,9 +58,10 @@ function open(request: Headers) {
   const { supabaseUrl, supabaseKey } = readSettings(process.env);
   const held = new Map(parseCookieHeader(request.get("cookie") ?? "").filter(({ name }) => name.startsWith(PREFIX)).map(({ name, value }) => [name, value]));
   const changed = new Map<string, string>();
-  const ask = asker(request);
+  const until = Math.min(Number(request.get(UNTIL)) || Infinity, Date.now() + REQUEST_LIMIT);
+  const ask = asker(request, until);
   const { auth } = createServerClient(supabaseUrl, supabaseKey, {
-    cookieOptions: { name: PREFIX, httpOnly: true, secure: true, sameSite: "lax", path: "/" },
+    cookieOptions: { name: PREFIX, ...MARKS },
     cookies: {
       getAll: () => [...held].map(([name, value]) => ({ name, value })),
       setAll: (cookies) => {
@@ -48,7 +74,22 @@ function open(request: Headers) {
     },
     global: { fetch: ask },
   });
-  return { auth, ask, held, cookies: () => [...changed.values()] };
+  return {
+    auth, ask, held, until,
+    cookies: () => [...changed.values()],
+    /** Waits for this until the request's time is over, and fails then. The library waits between its tries, which no signal ends. */
+    inTime<T>(answer: Promise<T>): Promise<T> {
+      const over = limit(until - Date.now());
+      return Promise.race([answer, new Promise<never>((_, fail) => {
+        if (over.aborted) fail(over.reason);
+        over.addEventListener("abort", () => fail(over.reason));
+      })]);
+    },
+    /** Removes every cookie of ours that the browser still has. */
+    forget() {
+      for (const name of held.keys()) changed.set(name, serializeCookieHeader(name, "", { ...MARKS, maxAge: 0 }));
+    },
+  };
 }
 
 const failed = (problem: Problem, cookies: string[] = []): Step => ({ to: `/sign-in?problem=${problem}`, cookies });
@@ -97,7 +138,7 @@ export async function finishSignIn(request: Headers, query: URLSearchParams): Pr
   if (!error) return { to: "/", cookies: cookies() };
   if (isOver(error.code)) return refused("expired", cookies());
   log("a sign-in broke off", { error });
-  return refused(isAuthRetryableFetchError(error) ? "database" : "failed", cookies());
+  return refused(error.code ? "failed" : "database", cookies()); // without a code it says nothing of this attempt
 }
 
 /** The sign-in program knows a name account by an e-mail address and a password. Both are made up: who may use them is decided by the setting alone. */
@@ -126,9 +167,10 @@ const text = (value: unknown) => (typeof value === "string" && value !== "" ? va
  * what a page throws. */
 export async function currentPlayer(request: Headers): Promise<Player | "nobody" | "away"> {
   try {
-    const { data: { user }, error } = await open(request).auth.getUser();
+    const { auth, inTime } = open(request);
+    const { data: { user }, error } = await inTime(auth.getUser());
     if (!user) {
-      if (isAuthSessionMissingError(error) || error?.status === 401 || error?.status === 403) return "nobody";
+      if (isAuthSessionMissingError(error) || isAuthApiError(error)) return "nobody"; // `refusalOfPlayer` lets no other refusal through
       log("the sign-in is not answering", { error });
       return "away";
     }
@@ -142,12 +184,14 @@ export async function currentPlayer(request: Headers): Promise<Player | "nobody"
   }
 }
 
-/** Renews the sign-in of a request when its pass is about to run out, for proxy.ts. Gives the request's headers with the new cookies, for all that comes after, and the cookies
- * for the browser. */
+/** Renews the sign-in of a request when its pass is about to run out, for proxy.ts. Gives the request's headers with the new cookies and the end of its time, for all that comes
+ * after, and the cookies for the browser. */
 export async function renew(request: Headers): Promise<{ headers: Headers; cookies: string[] }> {
-  const { auth, held, cookies } = open(request);
-  await auth.getClaims().catch(() => undefined); // a cookie that is none of ours. Whoever asks who is signed in hears of it
   const headers = new Headers(request);
+  headers.delete(UNTIL); // a browser's own
+  const { auth, held, until, cookies, inTime } = open(headers);
+  await inTime(auth.getClaims()).catch(() => undefined); // a cookie that is none of ours, or no time left. Whoever asks who is signed in hears of it
+  headers.set(UNTIL, String(until));
   if (cookies().length > 0) headers.set("cookie", [...held].map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join("; "));
   return { headers, cookies: cookies() };
 }
@@ -161,11 +205,12 @@ export async function signOut(request: Headers, asked: string | null, everywhere
   const player = await currentPlayer(request);
   if (typeof player === "object" && player.account !== asked) return { to: "/#/profile", cookies: [] };
   if (everywhere && player === "away") return stillSignedIn;
-  const { auth, cookies } = open(request);
-  const { error } = await auth.signOut({ scope: everywhere ? "global" : "local" }).catch((error) => ({ error }));
+  const { auth, cookies, inTime, forget } = open(request);
+  const { error } = await inTime(auth.signOut({ scope: everywhere ? "global" : "local" })).catch((error) => ({ error }));
   if (error) {
     log("a sign-in could not be ended", { error });
-    if (everywhere) return stillSignedIn; // in this browser alone the library ends it all the same
+    if (everywhere) return stillSignedIn;
+    forget(); // in this browser it ends all the same
   }
   return everywhere && player === "nobody" ? failed("already_signed_out", cookies()) : { to: "/sign-in", cookies: cookies() };
 }

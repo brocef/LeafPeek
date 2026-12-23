@@ -99,7 +99,7 @@ A "pass" is its access token: a signed text that names the player and counts for
 - **`currentPlayer` calls `getUser()`.** "[The only way to detect that a session ended](https://supabase.com/docs/guides/auth/server-side/advanced-guide)" is this. Tried: after a sign-out the next question is answered `session_not_found`, though the pass still counts; so it is after the account is deleted.
 - **Cost:** one request to Supabase for each of ours, 20 to 40 ms here. A page asks 12 times an hour. The program [sets no limit](https://github.com/supabase/auth/blob/master/internal/api/api.go) on this question.
 - **Not in the transaction of the request's work, as the parent asks.** A request that is under way while the player signs out is still carried out, as if it had come a moment earlier. Nothing can be stored for a deleted account: our tables point to `auth.users`, so Postgres refuses it. The other way, a look into `auth.sessions`, was tried. It needs a function of our own over tables that "[may change at any time](https://supabase.com/docs/guides/auth/managing-user-data)", and without it everybody seems signed out.
-- **A failure is "away", never "nobody".** Only the answers 401 and 403, or no cookie, mean that nobody is signed in.
+- **A failure is "away", never "nobody".** Only no cookie, or a refusal whose code is about the player (such as `session_not_found` or `refresh_token_not_found`), means that nobody is signed in. A wrong key of ours signs nobody out.
 - **"Sign out"** is `signOut({ scope: "local" })`, **"everywhere"** `"global"`. The library does the first in this browser also while Supabase is away. The second then says "You are still signed in", as today.
 - **The form's mark stays:** a page of another account signs nobody out. It is the account's id itself from now on, which opens nothing. So `shared/mark.ts` and the secret go.
 
@@ -112,10 +112,10 @@ A "pass" is its access token: a signed text that names the player and counts for
 
 - **`proxy.ts`, as [Supabase's guide](https://supabase.com/docs/guides/auth/server-side/creating-a-client) has it,** runs before our pages and addresses, and calls `getClaims()`. When the pass has less than 90 seconds left, it is renewed and the answer brings the new cookie. That is once an hour while a page is open. **`/session/renew` goes,** and so does the daily renewal in `app/(player)/follow-news.ts`. An open page asks `/news` alone.
 - **Two tabs at once** get the same new pass (tried): Supabase allows an old token [for 10 seconds, and the last one before](https://supabase.com/docs/guides/auth/sessions).
-- **A late answer** can put back only a session that has been signed out, since nobody signs in while signed in. The server refuses it, so the browser is never the wrong account; at worst the player signs in again. In practice it does not arrive: a tab gives up its question when another tab signs out (`follow-news.ts`, `ask`). The item about late answers can then be closed.
+- **A late answer** can put back only a session that has been signed out, since nobody signs in while signed in. The server refuses it, so the browser is never the wrong account; at worst the player signs in again. From an open page of ours it does not arrive: a tab gives up its question when another tab signs out (`follow-news.ts`, `ask`). The item about late answers can then be closed.
 
-**When Supabase is away** pages say that the sign-in is not answering, and nobody is signed out: the library tries again for up to 30 seconds and keeps the cookie. An open page gives its question up earlier by itself (`follow-news.ts`, `LIMIT`).
-Two answers the library does take for an end: 429 (too many requests) and [540 (project paused)](https://supabase.com/docs/guides/platform/http-status-codes). Whose pass has run out then signs in again, with one press. Their data are safe, so nothing of ours stands against it.
+**When Supabase is away** pages say that the sign-in is not answering, and nobody is signed out: the library tries again and keeps the cookie. One question may take 10 seconds, and all for one request of a player 15. An open page gives its question up earlier by itself (`follow-news.ts`, `LIMIT`).
+The library alone takes more refusals for an end, such as 401 for a wrong key, 429 (too many requests) and [540 (project paused)](https://supabase.com/docs/guides/platform/http-status-codes). `shared/sign-in.ts` makes a failure of each whose code is not about the player.
 
 ### 7. Our tables, and what the notice must say
 
@@ -156,7 +156,7 @@ Two answers the library does take for an end: 429 (too many requests) and [540 (
 | 15 seconds for Discord, causes told apart; made-up addresses; an account that is being deleted; settings named `BETTER_AUTH_…` | they served Better Auth |
 | No token of Discord's is stored | Supabase [does not store it](https://supabase.com/docs/guides/auth/social-sign-in) but for the moments of a sign-in. It lies in the HttpOnly cookie for the first hour, and can only read who the player is |
 | No internet address with a session; 7 and 90 days | sections 7 and 8 |
-| Planned at first: 429 and 540 turned into 503; a limit of 4 seconds; the oldest version for each migration; closing each table at every run of `migrate.ts` | Section 6: no real harm in the first two. The others are child 33's: no table of ours holds a player yet, no version runs beside another, and the owner switches "Enable Data API" off |
+| Planned at first: the oldest version for each migration; closing each table at every run of `migrate.ts` | They are child 33's: no table of ours holds a player yet, no version runs beside another, and the owner switches "Enable Data API" off |
 
 ### 10. Tests
 
@@ -176,8 +176,8 @@ Two answers the library does take for an end: 429 (too many requests) and [540 (
 3. Every cookie is named `__Host-leafpeek…` and is `HttpOnly; Secure; SameSite=Lax; Path=/`. In a browser `document.cookie` is empty.
 4. Cancelling, a code used twice, another browser's code and a made-up error each lead to `/sign-in` with a sentence of ours, and make no session.
 5. After "Sign out" the old cookie, and after "Sign out everywhere" each cookie of the account, gets news with `"account": null` at the next request, within the pass's hour. Other accounts stay signed in.
-6. With Supabase answering 500 or 503, or refusing connections, `/news` answers 503 without news and no cookie changes. Afterwards the player is signed in as before.
-7. With an expired pass, a page and `/news` each bring a new cookie. With a good pass no answer sets a cookie. In a browser: an answer to `/news` that is held back until another account has signed in leaves that account signed in.
+6. With Supabase answering 500, 503, or 401 without a code about the player, refusing connections, or never answering, `/news` answers 503 without news and no cookie changes, with a good pass and with an expired one. No request waits longer than 15 seconds for Supabase. Afterwards the player is signed in as before.
+7. With an expired pass, a page and `/news` each bring a new cookie. With a good pass no answer sets a cookie. In a browser: an open page that waits for an answer to `/news` gives it up when another account signs in in another tab, and that account stays signed in. Any other late answer can put back only a session that has ended: at worst the player signs in again.
 8. An account made with e-mail and password at the sign-in program itself is nobody to the app when names are off. By names, the same name is the same account. A build has no such route, and refuses the setting; `npm run dev` does so when `SUPABASE_URL` is not on `localhost`.
 9. With Docker, the README's steps lead to a sign-in. From outside `/auth/v1/callback` is the only address of the sign-in program that is not 404. After the README's update and its going back, the same Discord player has the same account id, and everybody is signed out.
 10. With an `https:` address of Supabase each question carries the player's address in `sb-forwarded-for`, with an `http:` one none does.

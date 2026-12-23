@@ -49,13 +49,30 @@ A test failed for each of these:
 
 ## What the spec and plan did not know
 
-- **A page can wait 51 seconds** when Supabase is away and the pass has run out: the library tries for 25 seconds in `proxy.ts`, and again for the page. With a good pass the answer came after 37 ms. An open page gives up after
-  10 seconds by itself. The spec speaks of 30, and leaves out a limit of our own, so none was added.
+- **A page could wait 51 seconds** (mended, see below) when Supabase is away and the pass has run out: the library tries for 25 seconds in `proxy.ts`, and again for the page. With a good pass the answer came after 37 ms. An open page gives up after
+  10 seconds by itself.
 - **The library writes an error with its stack into the log** when a sign-in has ended or a cookie is none of ours, several times for a request. It holds nothing of a player. So does Next.js, since `proxy.ts` is there, when a form
   is cut off. Neither can be switched off. A stranger can fill the log with them, as with the lines there were before, but faster.
 - **An unconfirmed address that another player has stored** gives the stranger an account of their own, with no address, and no refusal. Nobody gets into the other's account, which is what criterion 12 asks.
 - **After "Cancel" the sign-in program's own words stay behind `#`** in the address of the sign-in page. No page of ours reads them.
 - Players who had cookies of the old sign-in keep them until they run out. Nothing reads them.
+
+## After the two reviews
+
+- **Limits of time:** 10 seconds for a question to Supabase, 15 for all of one request. `proxy.ts` hands on the end of that time in the header `leafpeek-until`; one that a browser sent is taken away.
+- **A refusal means "nobody" only with a code about the player.** Any other, such as 401 for a wrong key, 429 or 540, counts as "away", and no cookie changes. A sign-in that ends in an answer without a code
+  now says that the sign-in is not answering.
+- **"Sign out" removes the cookies of this browser by itself** when the time is over, since the library may not have come to it.
+- **Criterion 7 put right:** the test shows it for an open page of ours, which gives its question up. Any other late answer can put back only a session that has ended.
+- **Tests:** a Supabase that never answers, and one that answers 401 without a code, each with a good and an expired pass; each was seen failing before. In the tests of the database the limits are a fifth as long
+  (`test/less-time.mjs`), and the 15 seconds themselves are checked with a clock that jumps.
+- **Run on this code:** `npm test` 384, database 232, `pages` and `accounts` of the browser 33, all passed. The container's tests were not run again.
+
+**For later**
+
+- All worktrees share one Compose project of `npm run dev`.
+- The library's stacks in the log, as said above.
+- With a wrong key the log says only that the sign-in is not answering, and not that the key was refused.
 
 ## Not done
 
