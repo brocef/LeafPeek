@@ -19,7 +19,8 @@ from leafpeek.frames.parts import Parts
 from leafpeek.platform import Platform, here
 from leafpeek.platform.base import CaptureReason, GameWindow, Rect, Size
 
-RATE = 4  # pictures per second
+RATE = 4  # pictures per second, unless the player chose (the setting `pictures_per_second`)
+BROWSER_RATE = 2  # the same, where a page in a browser takes the pictures and reads them there
 SEARCH = 2.0  # seconds between searches for the game window
 MOST_WAITING = 4  # pictures that were handed over
 LOST = 3.0  # seconds without one
@@ -66,6 +67,12 @@ class FrameInput(ABC):
     # Development plugin shows only the collection tasks for it (docs/recordings.md, "Collection tasks"), and the engine reads
     # them with that computer's letters (design section 9).
     pictures_from: str | None = None
+    # How many pictures a second this input takes itself while the player chose nothing, or None when something else sets the pace: a
+    # program that hands pictures over, or a recording. Only with a number does a host have the setting `pictures_per_second`.
+    usual_rate: int | None = None
+
+    def set_rate(self, rate: float) -> None:
+        """The most pictures a second from now on, from any thread. Nothing, for an input whose pace is not its own."""
 
     def open(self) -> None:
         """Called once, before the first observation. Raises an error that explains what is missing."""
@@ -86,14 +93,22 @@ class FrameInput(ABC):
 class LocalCapture(FrameInput):
     """The game running on this computer."""
 
-    def __init__(self, platform: Platform | None = None, rate: float = RATE, clock: Callable[[], float] = time.monotonic) -> None:
-        self._platform, self._interval, self._clock = platform, 1 / rate, clock
+    def __init__(self, platform: Platform | None = None, rate: float | None = None, clock: Callable[[], float] = time.monotonic) -> None:
+        """`rate`: pictures a second, for a program that decides this itself; without it, `RATE` until `set_rate`, which a host calls
+        with the player's choice."""
+        self._platform, self._interval, self._clock = platform, 1 / (RATE if rate is None else rate), clock
+        self.usual_rate = RATE if rate is None else None
         self._window: GameWindow | None = None
         self._due: float | None = None
 
     @property
     def pictures_from(self) -> str | None:
         return here()  # the game is captured on this computer
+
+    def set_rate(self, rate: float) -> None:
+        """Holds from the next picture on, so a slower pace before it can delay it by at most that pace's own wait. A picture is taken only
+        when the engine asks for one: an engine that cannot keep up gets fewer, each new, and none waits."""
+        self._interval = 1 / rate
 
     def now(self) -> float:
         return self._clock()

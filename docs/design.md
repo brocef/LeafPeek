@@ -622,9 +622,24 @@ The engine sends the agent only these instructions: **which areas to send** (a l
 frames"), **send a whole frame now**, **the interval between whole frames**, and **the frame rate**. Frame
 inputs that cannot take instructions (pushed frames, replay) are simply used as they arrive.
 
-**Frame rates.** LeafPeek is meant for 1 to 10 frames per second (4 by default). Rules in this document that count passes or
+**Frame rates.** LeafPeek is meant for 1 to 5 frames per second. Rules in this document that count passes or
 observations assume at least 1 per second; below that, an engine still runs, but events may be late or missed, and nothing
-says so. Milestone 4 measures how low hosted services can usefully go.
+says so. Above 5 the rules that ask for a second look at the game, and the counting of gain messages, have not been tried: two looks are then
+less than 0.2 seconds apart. Milestone 4 measures how low hosted services can usefully go.
+
+**The player chooses the rate** (2026-12-23) with the core's setting `pictures_per_second`, from 1 to 5. Without a choice it is 4 from LeafPeek's own
+capture and 2 where a page in a browser takes the pictures and reads them there.
+
+- **It is a most.** The engine asks for a picture when it is done with the last one, so a slow computer reads fewer, each new, and none waits.
+- **A change holds from the next picture on,** without a restart.
+- **It exists only where it can be kept:** on a host whose input sets its own pace (`FrameInput.usual_rate`, `set_rate`), and on a `DrivenHost`, whose
+  program takes the pictures and reads the number from `core_settings` or the view. Not for a recording, `leafpeek host-process` or
+  `leafpeek browser-app`, where the sender sets the pace. So a server's player cannot raise it there.
+- **The default is each host's own number,** so that every page shows the one that holds. Until the player chooses, the file says `auto`: a host with another usual
+  number may use the same file later. A number chosen on a page is written as that number, also when it is the usual one.
+- `leafpeek read` and `leafpeek events` follow a number chosen in the file too, from when they start.
+- **At 1 a second more is missed:** on a recording of busy hunting, 431 of the 604 EXP messages read at 4 a second, and 590 at 2. The EXP counted from the
+  status bar was 4,718 of 4,730.
 
 **When pictures stop coming.** If no pushed picture arrives for 3 seconds, the engine records the capture reason
 `stream_lost` (section 5.2): a gap, with the stint kept. The usual rules then apply, including the identity check after 10
@@ -665,7 +680,7 @@ One background thread in each engine runs a loop:
 5. Run every reader whose panel was found.
 6. Build the observation (section 6.6) and hand it to the game state.
 
-The target is about 4 passes per second, configurable. If a pass overruns, the next one starts late rather than
+The target is about 4 passes per second, which the player can change (`pictures_per_second`, section 5.5). If a pass overruns, the next one starts late rather than
 piling up.
 
 Every reader runs on this thread, on every pass. A worker for slow readers or analyzers is not built.
@@ -1296,8 +1311,9 @@ section 8.4): the game state cannot tell which parts are "the same row" from one
 unreadable one, and filling covered rows in would change what every program receives, such as the sales the Market Analyzer counts
 from rows actually read.
 
-A **gap** is recorded for a value whenever its area is not seen for a while, either because capture failed
-(section 5.2) or because the area was covered or its panel was absent. The game state keeps only that there was one;
+A **gap** is recorded for a value whenever its area is not seen for a while (more than 1 second, `GAP`), either because capture failed
+(section 5.2) or because the area was covered or its panel was absent. Two pictures in a row that both show the value may be up to 1.25 seconds
+apart (`IN_A_ROW`), since at 1 picture a second they always come a little more than 1 second apart and nothing was out of sight. The game state keeps only that there was one;
 recording when each gap started and ended is **planned, not built** (no work item yet). Change events that cross a gap carry
 `across_gap = True`, so a program knows things may have happened that could not be seen.
 
@@ -1560,10 +1576,13 @@ anything being announced, and returns to alive without `revived`.
   reading, after which a change counts as crossing a gap, 7.3): a fall after a check of 1 to 2 seconds is marked
   `across_gap`, but is still taken as a misread. Given up: a death and its revival inside 2 seconds, and a level-up and a
   death in the same check or gap, where only the net gain is seen.
+- **At 1 picture a second,** two pictures without the name make a check of a little more than 2 seconds. Where the picture before the check came more than 1 and
+  at most 1.25 seconds earlier, a check of at most two pictures and 2.5 seconds counts as short too (`SHORT_LOOKS`), unless HP was 0 just before it or is 0 at its end. Given up there, and where pictures
+  come unevenly: a death and its revival inside about 3 seconds, up to 3.4 where they come unevenly. A limit that stays: after a check of three pictures, an EXP misread that stays is still told as a death.
 - **Frames that arrive far apart** count the same way. More than 2 seconds between two frames that show HP, with no frame
   between them, counts as HP out of sight, so a fall in that time is a death (`across_gap` is then true, since it is more than
   `GAP`); 1 to 2 seconds is still a misread, as for a check. A check is measured from its first frame, as above, when the
-  frame before it showed HP within `GAP`. After a longer time with no frame, it is measured from the last frame that showed
+  frame before it showed HP at most 1.25 seconds earlier (`IN_A_ROW`, 7.3). After a longer time with no frame, it is measured from the last frame that showed
   HP instead, since nothing was seen in between either. The helper takes these times from HP's `read_at`, as it is given no
   clock. `GAP` was not taken as the limit for the gap, as first suggested: a fall after 1 to 2 seconds is a misread for a
   check on purpose, and the browser share sends a picture about once a second while the game stands still, so many of its
@@ -2107,7 +2126,7 @@ checks every value, notices a player's change to a file within about 3 seconds, 
 setting, such as one a newer LeafPeek added, is saved again at start with valid values for all of them, so a value it cannot use
 is reset to its default then. Every plugin has
 `started` (whether it starts with LeafPeek, written only when the player turns it on or off) and `shown`. The text size and the
-Capture delay are the core's settings, and so are `record_moments` and `debug_pictures`, which say whether `leafpeek run` saves
+Capture delay are the core's settings, and so are `pictures_per_second` (section 5.5; `auto` in the file until the player chooses), `record_moments` and `debug_pictures`, which say whether `leafpeek run` saves
 recordings and debug pictures by itself, and `font_set`, which chooses the letters for the text the operating system draws
 (section 9). The core's `data_folder` setting can put the data folder (what is collected) somewhere
 other than the LeafPeek folder (`LEAFPEEK_DATA` or `~/LeafPeekData`), which keeps the settings, `overlay.json` and the player's own
@@ -2278,7 +2297,7 @@ to them, only to the lines of what a scrolled piece costs to make (2026-12-23), 
 - **An open description** and the verdict (what a scrolled piece costs to make), to its right or, where the right has no room, below it, are kept free of the values and the own price. Of an item that is no equipment only the name
   is read, so its box is taken at the largest recorded (`main._boxes`).
 - **The web page** shows the shop open now, from the same market values, for the player's own shop too, whose percent has no colour. The shop goes 2 seconds
-  after it is out of sight. It is not in the plugin's panel, which is drawn on the game too and would repeat what stands beside the rows.
+  after it is out of sight, or up to 2.5 at 1 picture a second, where one picture without the shop does not end its visit (`visits.NEXT`). It is not in the plugin's panel, which is drawn on the game too and would repeat what stands beside the rows.
 - **On one line** the own last price is left out where a known market value finds no room (decided 2026-12-22): a bundle at 200% text showed the
   percent and `yours 429 each`, and no market value.
 
@@ -3199,7 +3218,7 @@ list; what else it named, except chat, is read by now (section 6.5).
    Explorer's CC BY 4.0 credit (`docs/game-data.md`), which does not cover the items' icons (© Nexon, not shipped); any tables copied from meowdb.com, if NiaDB agrees, carry the
    credit they ask for.
 2. **Frame rate and resource use.** Is 4 passes per second the right default? Milestones 0 and 1 measure the
-   cost.
+   cost. The player can choose 1 to 5 since 2026-12-23 (section 5.5).
 3. **Several game windows.** The first version follows the largest game window only. Is more than one needed?
 4. **Python version.** Settled (2026-12-13): 3.13 is the minimum, on both computers. 3.11, the first guess, fails on the Mac:
    the platform layer's `os.waitid` (posix.py, which keeps a program's number ours until we collect it) exists on macOS only
@@ -3626,3 +3645,7 @@ looked at since a removal was stored under its old numbers, and a sold piece's c
 **Price groups of equipment (2026-12-23)**: four reviews of the text. One rule for what sold and what is for sale replaced a second one that the first draft had, and the values take 30 days, since the records showed no group in 3 shops within 7.
 The third found that a sold piece's check could go to another one put up at its price; the build saw that two alike pieces are enough for it (section 12.5, "Price groups of equipment"). The page was built after the labels on the game. Its builder then read the page's pictures as a newcomer would,
 which changed two sentences and the name of the button back.
+
+**The pictures-a-second setting, code review (2026-12-23)**: two rules by seconds were still a little too short for 1 picture a second: a check of two pictures could end in a
+false death (8.3), and one picture without a shop could end its visit (section 12.5). Both now wait for one more picture there, and do as before at 2 a second or more. The settings file
+held a host's own number as if the player had chosen it; it now says `auto` (section 5.5).
