@@ -9,6 +9,9 @@ import { policyOf, versionsIn } from "./reader-files.ts";
 /** The version of this running app. container/start.ts works it out; with `npm run dev` there is none. */
 export const ourVersion = (): string => process.env.LEAFPEEK_VERSION || "development";
 
+/** The version of the reader's files that a page is to load, or null when this site has none. container/start.ts and scripts/dev.ts say it. */
+export const readerVersion = (): string | null => process.env.LEAFPEEK_READER_VERSION || null;
+
 /** The version of a build: the first 12 characters of a checksum over the browser's files, the pages' headers and policy, and the reader's version and policy.
  * @param build the folder `.next`
  * @param reader the folder that holds the reader's version, or nothing yet */

@@ -360,6 +360,10 @@ describe("the reader's files", () => {
     for (const url of NOT_THE_READERS.filter((url) => url !== "/%E0%A4%A")) expect((await app.send(`https://localhost${url}`)).headers.get("referrer-policy"), url).toBe("same-origin");
   });
 
+  it("a page learns the version that the image holds", async () => {
+    expect((await (await app.signedIn()).go("/")).html).toContain('\\"reader\\":\\"v1\\"');
+  });
+
   it("the server's own user, whose number never changes, writes to the volume, and the proxy can only read it", async () => {
     const [server, proxy] = [await app.container("server"), await app.container("proxy")];
     expect((await docker("exec", server, "sh", "-c", "id -u; stat -c %u /var/lib/leafpeek-reader /var/lib/leafpeek-reader/.started")).trim().split("\n")).toEqual(["10001", "10001", "10001"]);

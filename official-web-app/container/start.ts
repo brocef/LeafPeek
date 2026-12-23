@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { migrate } from "../database/migrate.ts";
 import { startSettings } from "../shared/development.ts";
 import { log } from "../shared/log.ts";
+import { latestIn } from "../shared/reader-files.ts";
 import { orStop } from "../shared/start.ts";
 import { versionOf } from "../shared/version.ts";
 import { withReader } from "./reader.ts";
@@ -24,6 +25,7 @@ const reader = join(folder, "reader"); // the image's own version
 await orStop(async () => {
   const { database } = await startSettings(process.env);
   process.env.LEAFPEEK_VERSION = versionOf(join(folder, ".next"), reader); // Next.js gets this program's environment
+  process.env.LEAFPEEK_READER_VERSION = latestIn(reader) ?? "";
   const change = () => migrate(database);
   await (volume ? withReader(reader, volume, change) : change());
 });

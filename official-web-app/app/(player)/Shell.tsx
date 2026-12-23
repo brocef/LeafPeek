@@ -25,6 +25,8 @@ type ShellProps = Account & {
   signOutFailed: boolean;
   /** The app's version that this page is of (shared/version.ts). */
   version: string;
+  /** The version of the reader's files that the site gives out, or null when it has none. Nothing here loads them yet. */
+  reader: string | null;
 };
 
 export function Shell({ name, signedInWith, mark, signOutFailed, version }: ShellProps) {

@@ -1,6 +1,6 @@
 // For a developer: `npm run dev` brings a local Postgres to this version's number, and starts Next.js at
 // http://localhost:3000. Another port may be given as an argument, and another folder that holds the settings files
-// and the reader's files.
+// and the reader's files. In this folder it makes the reader's files first (reader.ts); in another one it takes those that are there.
 //
 // Settings come from the environment, else from .env.development.local, else from .env.development (settings.ts).
 import { spawn } from "node:child_process";
@@ -9,7 +9,9 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { migrate } from "../database/migrate.ts";
 import { openRun, startSettings } from "../shared/development.ts";
+import { latestIn } from "../shared/reader-files.ts";
 import { orStop, StartProblem } from "../shared/start.ts";
+import { makeReader } from "./reader.ts";
 import { makeLocalFiles, readFiles, refuseOldFiles } from "./settings.ts";
 
 const here = fileURLToPath(new URL("../", import.meta.url));
@@ -21,7 +23,8 @@ await orStop(() => {
   readFiles(folder, process.env);
 });
 process.env.LEAFPEEK_ADDRESS = `http://localhost:${port}`;
-process.env.LEAFPEEK_READER = resolve(folder, "reader");
+const reader = resolve(folder, "reader");
+process.env.LEAFPEEK_READER = reader;
 process.env.NEXT_TELEMETRY_DISABLED = "1";
 
 await orStop(async () => {
@@ -33,6 +36,9 @@ await orStop(async () => {
   });
   await migrate(database);
 });
+
+if (folder === here) makeReader(reader);
+process.env.LEAFPEEK_READER_VERSION = latestIn(reader) ?? "";
 
 const next = createRequire(import.meta.url).resolve("next/dist/bin/next");
 const program = spawn(process.execPath, [next, "dev", "-H", "localhost", "-p", port], { cwd: here, stdio: "inherit" });

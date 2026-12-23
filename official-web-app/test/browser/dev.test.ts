@@ -39,6 +39,9 @@ it("migrates the database, and starts the app, in which a player signs in and ou
     await page.getByRole("button", { name: "Sign in with Discord" }).click();
     await hearsNews(page, () => page.getByRole("link", { name: "Authorize" }).click());
     await page.getByRole("link", { name: discord.player.global_name, exact: true }).waitFor();
+    // The page learns the version of the files that are there. In a folder that was given nothing else is made.
+    expect(await page.content()).toContain('\\"reader\\":\\"v1\\"');
+    expect(program.output).not.toMatch(/download|reader could not be made|files, \d+ MB/);
     expect(await page.evaluate(() => new Promise((resolve) => { new Worker("/reader/v1/worker.js").onmessage = ({ data }) => resolve(data); }))).toBe("it runs");
     await database.ask("delete from sign_in_sessions");
     await fiveMinutes(page);

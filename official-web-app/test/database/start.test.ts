@@ -1,6 +1,7 @@
 // What the container runs, without a container: the migration step, then Next.js, with which it ends (the spec's section 9).
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { latestIn } from "../../shared/reader-files.ts";
 import { versionOf } from "../../shared/version.ts";
 import { emptyDatabase, type Database } from "../database.ts";
 import { MadeUpDiscord, nothing } from "../discord.ts";
@@ -48,13 +49,16 @@ it("brings an empty database to this version's number, and starts Next.js", asyn
   expect((await fetch(`${next}/health`)).status).toBe(200);
 });
 
-it("tells Next.js the version of the build, whatever the environment says", async () => {
-  await using program = start({ LEAFPEEK_VERSION: "of-somebody" });
+it("tells Next.js the versions of the build and of the reader, whatever the environment says", async () => {
+  await using program = start({ LEAFPEEK_VERSION: "of-somebody", LEAFPEEK_READER_VERSION: "of-somebody" });
   const next = await started(program);
-  const version = versionOf(...[".next", "reader"].map((folder) => fileURLToPath(new URL(`../../${folder}`, import.meta.url))) as [string, string]);
+  const [build, reader] = [".next", "reader"].map((folder) => fileURLToPath(new URL(`../../${folder}`, import.meta.url))) as [string, string];
+  const version = versionOf(build, reader);
   const visitor = new Visitor(next);
   await visitor.signIn(discord);
-  expect((await visitor.go("/")).html).toContain(`\\"version\\":\\"${version}\\"`);
+  const { html } = await visitor.go("/");
+  expect(html).toContain(`\\"version\\":\\"${version}\\"`);
+  expect(html).toContain(`\\"reader\\":${JSON.stringify(latestIn(reader) ?? null).replaceAll('"', '\\"')}`);
   expect((await visitor.go("/news", { method: "POST" })).news?.version).toBe(version);
 });
 
