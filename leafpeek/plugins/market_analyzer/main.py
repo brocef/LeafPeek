@@ -55,7 +55,7 @@ from leafpeek.builtin import descriptions, player_shop
 from leafpeek.builtin.descriptions import hovered_points
 from leafpeek.helpers import ShopSlots, covered
 from leafpeek.plugin import Area, Part, Plugin, Row, State, Text
-from leafpeek.plugins.market_analyzer import checks, hovers, prices, verdict
+from leafpeek.plugins.market_analyzer import checks, hovers, later, prices, verdict
 from leafpeek.plugins.market_analyzer.page import KEPT, Page
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
@@ -445,6 +445,8 @@ class Analyzer:
         slots = self.slots
         visit.checks.see(rows, slots.pages == 1, [slots.spot(i) for i in range(len(rows))], now, slots.page if slots.read else None, slots.pages,
                          slots.number)
+        self._remember(visit)
+        later.follow(visit.checks, now)
         for number, tie in enumerate(ties):
             row, numbers = tie.row, tie.numbers
             if tie.fits:
@@ -452,6 +454,14 @@ class Analyzer:
                                               numbers.gender, numbers.type, now + number / 1000, row.sold, spot=tie.spot))  # its time names a piece: no two are the same
             else:
                 visit.checks.tried(row, tie.spot)
+        later.follow(visit.checks, now)  # a new check says more of the other rows too
+
+    def _remember(self, visit: Visit) -> None:
+        """Asks the store what the shop's earlier visits saw: once, and again when the title or the map reads otherwise. Not while a visit that has ended
+        waits to be written, since it can be one of them and speak against a check."""
+        shop = visit.title, visit.map
+        if visit.title and visit.checks.earlier_of != shop and not any(finished for _, finished in self._waiting):
+            visit.checks.earlier, visit.checks.earlier_of, visit.checks.asked = self.store.earlier(visit), shop, None
 
     @staticmethod
     def _sight(state: State, area: Area, rows: int, looked: float) -> hovers.Sight | None:

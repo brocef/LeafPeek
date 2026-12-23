@@ -12,7 +12,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence, Set
 from dataclasses import dataclass, field, replace
 
-from leafpeek.plugins.market_analyzer.checks import PAGE, Check, Kind, needs_hover
+from leafpeek.plugins.market_analyzer.checks import PAGE, Check, Checks, Kind, kind, needs_hover
 
 NEW, UNSEEN = 0, -1  # where a row can come from when it is no slot of then: put up since, or a slot that was not in sight
 TOO_MANY = 10**6  # more changes than any list has rows
@@ -212,3 +212,20 @@ def taken_over(earlier: Sequence[Earlier], now: Mapping[int, Shown], total: int 
                 given[slot] = replace(check, sold=now[slot].what[1])
         waiting = [slot for slot in waiting if slot not in given and slot not in closed]
     return given
+
+
+def follow(checks: Checks, now: float) -> None:
+    """Gives a visit's checks those of the earlier visits, worked out anew when what its slots show or its own checks have changed."""
+    shown: dict[int, Shown] = {}
+    spots = {}
+    for spot, slot, certain, row, _, held in checks.spots():
+        shown[slot], spots[slot] = Shown(None if row is None else (kind(row), row.sold), certain, held), spot
+    asked = shown, checks.last_slot(), frozenset(map(name_of, checks.own))
+    if (asked, spots) == checks.asked:
+        return
+    before = {name_of(check): check for check in checks.over.values()}
+    checks.asked, checks.over = (asked, spots), {}
+    for slot, check in taken_over(checks.earlier, *asked).items():
+        same = before.get(name_of(check))
+        since = None if same is None or not check.sold else same.sold_since if same.sold else now
+        checks.over[spots[slot]] = replace(check, spot=spots[slot], sold_since=since)

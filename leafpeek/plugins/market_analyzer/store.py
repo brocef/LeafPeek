@@ -299,14 +299,18 @@ class Store:
         named = {(name, price, bundle, read) for _, _, name, price, bundle, _, read in rows if read is not None}
         held: dict[tuple, Check] = {}
         loose, ended = [], set()
-        for name, item, price, bundle, stats, slots, improved, gender, kind, read, end, sold, slot in self._db.execute(
-                "select name, item_id, price, per_bundle, stats, slots, improved, gender, type, read, ended, sold, slot from checks where visit = ?", (number,)):
+        for name, item, price, bundle, stats, slots, improved, gender, kind, read, end, sold in self._db.execute(
+                "select name, item_id, price, per_bundle, stats, slots, improved, gender, type, read, ended, sold from checks where visit = ?", (number,)):
+            at = name, price, bundle, read
+            here = end is None and at in named and at not in held
+            if end is None and not here and (read < started or (rows and sold)):
+                continue
             check = Check(name, item, price, bundle, tuple(tuple(stat) for stat in json.loads(stats)), slots, improved, gender, kind, read, bool(sold))
             if end is not None:
                 ended.add(name_of(check))
-            elif (at := (name, price, bundle, read)) in named and at not in held:
+            elif here:
                 held[at] = check
-            elif read >= started and (not rows or (slot is None and not sold)):
+            else:
                 loose.append(check)
         shown = {slot: Shown(None if name is None else ((name, price, bundle), bool(sold)), bool(certain), held.get((name, price, bundle, read)))
                  for slot, certain, name, price, bundle, sold, read in rows}

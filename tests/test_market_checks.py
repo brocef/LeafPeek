@@ -5,6 +5,7 @@ Every seller and title here is invented."""
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections import Counter
 from dataclasses import replace
@@ -16,7 +17,7 @@ from leafpeek.plugin import Area, Text, Value
 from leafpeek.plugin import Row as PanelRow
 from leafpeek.plugins.market_analyzer import hovers, main
 from leafpeek.plugins.market_analyzer.checks import Check, Checks, needs_hover
-from leafpeek.plugins.market_analyzer.later import Earlier, Shown, name_of
+from leafpeek.plugins.market_analyzer.later import Earlier, Shown, follow, name_of
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import GONE, JOIN, WRITE_EVERY, Row, Visit
 from leafpeek.tables import equipment
@@ -697,11 +698,26 @@ def test_a_page_not_looked_at_since_a_piece_was_taken_out_before_it_is_not_kept(
     checks.see(top, False, on("top", 6), 1.0, "top", 2)
     checks.see([blue(), blue()], False, on("bottom", 2), 2.0, "bottom", 2)
     checks.add(check(blue(), read=2.0, spot=("bottom", 1)))
-    assert [found[0] for found in checks.slots()] == [*range(1, 9)]
+    assert [found[0] for found in checks.slots()] == [*range(1, 9)] and checks.last_slot() == 8
     checks.see([*top[1:], blue()], False, on("top", 6), 3.0, "top", 2)
     assert [found[0] for found in checks.slots()] == [*range(1, 7)] and [checks.slot(c) for c in checks] == [None]
+    assert checks.last_slot() is None
     checks.see([blue()], False, on("bottom", 1), 4.0, "bottom", 2)
-    assert [found[0] for found in checks.slots()] == [*range(1, 8)]
+    assert [found[0] for found in checks.slots()] == [*range(1, 8)] and checks.last_slot() == 7
+
+
+def test_a_check_on_a_page_not_looked_at_since_a_removal_has_no_certain_number():
+    """Three pages. The first two are seen again, which tells how many pages there are, and not yet what the last one shows now."""
+    checks, rows = Checks(), [*map(blue, range(11, 24))]
+    pages = (("top", 0), ("93", 6), ("bottom", 12))
+    for now, (page, start) in enumerate(pages, 1):
+        checks.see(rows[start:start + 6], False, on(page, len(rows[start:start + 6])), now, page, 3)
+    checks.add(check(rows[12], read=3.0, spot=("bottom", 0)))
+    assert [checks.slot(c) for c in checks] == [13]
+    del rows[1]
+    for now, (page, start) in enumerate((pages[0], pages[1], pages[1]), 4):
+        checks.see(rows[start:start + 6], False, on(page, 6), now, page, None if page == "top" else 3, 1)
+    assert checks.pages == 3 and [checks.slot(c) for c in checks] == [None]
 
 
 def test_a_slot_that_a_shorter_list_no_longer_has_is_not_kept():
@@ -1186,11 +1202,12 @@ def test_a_check_holds_while_other_rows_change_and_for_the_shop_seen_again_withi
     assert marks(game.look([avenger(), opal(400)], title="Another title"))[0] is None and len(game.holding) == 1
 
 
-def test_a_later_visit_asks_again():
+def test_a_later_visit_does_not_ask_again():
     game = checked()
     game.show(None, GONE + 1)
     game.show(None, JOIN + 1)
-    assert marks(game.look([avenger()]))[0] == TO_CHECK
+    drawn = game.look([avenger(), avenger(900_000)])
+    assert marks(drawn)[:2] == [None, TO_CHECK] and labels(drawn)[0].text == "1.20M, market ?"
 
 
 def test_another_price_in_the_slot_asks_again_and_ends_the_check():
@@ -1547,10 +1564,10 @@ def test_a_check_that_the_earlier_visit_only_took_over_is_not_its_own():
 
 
 def test_a_visit_from_before_slots_were_stored_says_what_it_listed():
-    store = kept(visited(1, ("top", [blue(), blue(), blue(7, sold=True)], (0,))))
+    store = kept(visited(1, ("top", [blue(), blue(), blue(7, sold=True)], (0, 2))))
     store._db.execute("delete from slots")
     found, = store.earlier(visited(2))
-    assert (found.slots, dict(found.listings), len(found.loose)) == ({}, {(blue().name, 5, 1): 2, (blue().name, 7, 1): 1}, 1)
+    assert (found.slots, dict(found.listings), len(found.loose)) == ({}, {(blue().name, 5, 1): 2, (blue().name, 7, 1): 1}, 2)
 
 
 def test_the_earlier_visits_go_back_while_no_two_lie_more_than_seven_days_apart():
@@ -1626,3 +1643,325 @@ def test_an_older_database_opened_for_reading_only_does_not_change(change, tmp_p
     found, = store.earlier(visited(2))
     assert found.slots or found.listings
     store.close()
+
+
+# Later visits of the same shop (criteria 13 to 18)
+
+MIDDLE, END = (False, False, 93), (False, True, 186)
+
+
+def numbers(n):
+    """Stats that fit a Blue Avenger, and say which hover read them."""
+    return (("DEX", 6 + n, n), *CLEAN[1:])
+
+
+def letters(text):
+    """Each letter is a Blue Avenger at a price of its own; a small one is sold, and `.` does not read."""
+    return [None if one == "." else avenger(ord(one.upper()) * 1000, sold=one.islower()) for one in text]
+
+
+def paged(text):
+    """The pages of a shop with their scroll bars: `AB` is in sight whole, `ABCDEF GH` is its first and its last page, `ABCDEF|GHIJKL|MN` has one more
+    between, and an empty part is a page not looked at."""
+    parts = re.split("[ |]", text)
+    bars = (WHOLE,) if len(parts) == 1 else (TOP, END) if " " in text else (TOP, MIDDLE, END)
+    return [(bar, letters(part)) for bar, part in zip(bars, parts, strict=True) if part]
+
+
+class Shop(Play):
+    """One shop, visited on several days."""
+    place = "Free Market <1>"
+
+    def __init__(self, store=None):
+        super().__init__(store, now=0.0)
+
+    def state(self, value, **given):
+        return super().state(value, map_name=self.place, **given)
+
+    def come(self, day, text, hover=(), stay=False, first=None, **given):
+        """A visit on that day, in which these rows are hovered (their places in `text` from 1; True: every one), each reading its place as its numbers.
+        Gives what each row's check read, None for a row that asks. `first`: what the first picture shows otherwise."""
+        self.now = max(self.now, day * DAY)  # a second call for a day goes on with its visit
+        if first is not None:
+            bar, rows = paged(text)[0]
+            self.look(rows, bar=bar, **{**given, **first})
+        self.see(text, hover, **given)
+        found = self.see(text, **given)
+        if not stay:
+            self.leave()
+        return found
+
+    def see(self, text, hover=(), read=None, **given):
+        """Each page once; `read` is what a hover reads in place of the row's place."""
+        found, place = [], 0
+        for bar, rows in paged(text):
+            drawn = marks(self.look(rows, bar=bar, **given))
+            for k, row in enumerate(rows):
+                place += 1
+                if hover is True or place in hover:
+                    self.hover(rows, pointed(k, 10, stats=numbers(read or place)), bar=bar, **given)
+                spot = self.analyzer.slots.spot(k)
+                held = [c.stats[0][2] for c in self.checks if c.ended is None and c.spot == spot and row and c.key == ((row["name"], row["price"], 1), row["sold"])]
+                assert row is None or hover or (drawn[k] is None) is (len(held) == 1), (text, place, held)
+                found.append(held[0] if held else None)
+        return found
+
+    def leave(self):
+        self.show(None, GONE + 1)
+        self.show(None)
+
+    def rows_of(self, query):
+        return self.store._db.execute(query).fetchall()
+
+
+def two(then, now, days=(1, 2), **given):
+    """What the rows of the second visit have from the first, in which every row was hovered."""
+    shop = Shop()
+    shop.come(days[0], then, True)
+    return shop.come(days[1], now, **given)
+
+
+NOBODY = [None]
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_a_piece_checked_in_an_earlier_visit_keeps_its_check_for_sale_and_sold(own):
+    shop, seller = Shop(), {"seller": ME} if own else {}
+    for _ in range(2):
+        shop.come(1, "ABB", stay=True, **seller)
+    assert shop.come(1, "ABB", True, **seller) == [1, 2, 3]
+    assert shop.come(2, "AbB", **seller) == [1, 2, 3]  # the first of two alike ones sold: each keeps its own
+    assert shop.rows_of("select stats, sold from checks where visit = (select max(id) from visits) order by slot") == [
+        (json.dumps(numbers(n)), int(n == 2)) for n in (1, 2, 3)]
+
+
+@pytest.mark.parametrize("given, expected", [
+    ({"title": "Other wares"}, NOBODY * 3), ({"title": ""}, NOBODY * 3), ({}, [1, 2, 3]),
+    ({"first": {"title": "Made-up wores"}}, [1, 2, 3]), ({"first": {"title": ""}}, [1, 2, 3]),
+])
+def test_another_title_or_one_that_never_reads_asks_again_and_one_misread_at_first_does_not(given, expected):
+    assert two("ABC", "ABC", **given) == expected
+
+
+@pytest.mark.parametrize("way", ["title", "map", "same"])
+def test_another_title_or_map_between_two_visits_asks_again(way):
+    """The shop with another title can have lost a piece, and the new one put up in its place looks the same."""
+    shop = Shop()
+    shop.come(1, "ABC", True)
+    shop.place = "Free Market <2>" if way == "map" else shop.place
+    asked = shop.come(2, "ABC", **({"title": "Other wares"} if way == "title" else {}))
+    shop.place = Shop.place
+    assert asked == ([1, 2, 3] if way == "same" else NOBODY * 3) == shop.come(3, "ABC")
+
+
+def test_a_new_price_asks_again_and_the_other_rows_do_not():
+    assert two("ABCD", "ABXD") == [1, 2, None, 4]
+
+
+@pytest.mark.parametrize("between", ["GHI", "GXI"])
+def test_a_check_that_ended_in_a_later_part_of_the_own_shop_s_visit_does_not_come_back(between):
+    """A sells, which begins the later part. There H has another price for a moment, so that its check ends, and in the end the slot shows H again."""
+    shop = Shop()
+    for hover in ((), (), True):
+        shop.come(1, "ABCDEF GHI", hover, stay=True, seller=ME)
+    for _ in range(3):
+        shop.look(letters("aBCDEF"), bar=TOP, seller=ME)
+    for text in (between, "GHI"):
+        shop.look(letters(text), bar=END, seller=ME)
+    shop.leave()
+    assert shop.rows_of("select count(distinct visit) from checks") == [(2,)]
+    assert shop.come(2, "aBCDEF GHI", seller=ME) == [*range(1, 8), 8 if between == "GHI" else None, 9]
+
+
+def test_a_shop_that_keeps_being_visited_keeps_its_checks_for_longer_than_seven_days():
+    shop = Shop()
+    shop.come(1, "ABC", True)
+    assert [shop.come(day, "ABC") for day in (5, 10, 15)] == [[1, 2, 3]] * 3
+    assert two("ABC", "ABC", days=(1, 9)) == NOBODY * 3 and two("ABC", "ABC", days=(1, 7.9)) == [1, 2, 3]
+
+
+SURE = "ABCDEF|GHIJKL|MNN"
+
+
+@pytest.mark.parametrize("first, second, expected", [
+    ("ABCDEF GHH", "ABCDEF GHh", [*range(1, 10)]),
+    (SURE, "ABCDEF MNN", [*range(1, 7), 13, 14, 15]),
+    ("ABCDEF MNN", SURE, [*range(1, 7), *NOBODY * 6, 7, 8, 9]),
+])
+def test_the_last_page_keeps_its_checks_where_its_number_is_not_certain(first, second, expected):
+    assert two(first, second) == expected
+
+
+@pytest.mark.parametrize("then, now, expected", [("ABC", "ABC", [None, 2, None]), ("ABC", "ABB", NOBODY * 3), ("ABB", "ABC", NOBODY * 3)])
+@pytest.mark.parametrize("slots", [True, False])
+def test_a_check_whose_slot_was_not_known_goes_to_the_only_row_alike_to_it(then, now, expected, slots):
+    shop = Shop()
+    shop.now = DAY
+    shop.hover(letters(then), pointed(1, 10, stats=numbers(2)), bar=HIDDEN)
+    assert [c.spot for c in shop.checks] == [None]
+    shop.look(letters(then))
+    shop.leave()
+    if not slots:  # as an older LeafPeek wrote it
+        shop.store._db.execute("delete from slots")
+    assert shop.come(2, now) == expected
+
+
+def test_after_a_piece_was_taken_out_the_others_keep_their_checks_and_alike_ones_ask():
+    assert two("ABBC", "BBC") == [2, 3, 4] and two("ABBC", "ABC") == [1, None, 4]
+
+
+def test_of_twelve_alike_rows_with_one_gone_all_ask_once_the_last_page_shows_it():
+    shop = Shop()
+    shop.come(1, "BBBBBB BBBBBB", True)
+    assert shop.come(2, "BBBBBB ", stay=True) == [*range(1, 7)]
+    shop.see("BBBBBB BBBBB")
+    assert shop.see("BBBBBB BBBBB") == NOBODY * 11
+    assert shop.checks == [] and shop.rows_of("select count(*) from checks where ended is not null") == [(0,)]
+    shop.see("BBBBBB ", hover=(5,), read=6)
+    shop.see("BBBBBB BBBBB")
+    assert shop.see("BBBBBB BBBBB") == [*NOBODY * 4, 6, *range(7, 13)]
+
+
+@pytest.mark.parametrize("first, second, expected", [
+    ("ABCDEF", "FDBACE", [6, 4, 2, 1, 3, 5]), ("ABCDEE", "EDBEAC", [None, 4, 2, None, 1, 3]), ("ABCDEF", "UVWXYZ", NOBODY * 6), ("ABCDEF", "ACDEFB", [1, 3, 4, 5, 6, None]),
+])
+def test_a_shop_set_up_anew(first, second, expected):
+    assert two(first, second) == expected
+
+
+AL = "ABCDEF|GHIJKL|"
+WITHOUT_B = "ACDEFG HIJKL"
+
+
+@pytest.mark.parametrize("first, second, third, expected", [
+    ("ABCDEF GHI", "ABCDEF GHI", "ABCDEF GHI", [*range(1, 10)]),
+    ("ABCDEF GHI", "ABCDEF ", "ABCDEF GHI", [*range(1, 10)]),
+    ("ABC", "A.C", "ABC", [1, 2, 3]),
+    ("ABCDEF GHIJKL", "ACDEFG ", WITHOUT_B, [1, *range(3, 13)]),
+    (AL + "BB", "ABCDEF BB", "ABCDEF|GHIJKL|BB", [*range(1, 15)]),
+    ("ABCD", "AXCD", "ABCD", [1, None, 3, 4]),
+    ("ACB", "AC", "ACB", [1, 2, None]),
+    ("ACB", "ACB", "ACB", [1, 2, 3]),
+])
+def test_a_visit_in_between_without_a_hover(first, second, third, expected):
+    shop = Shop()
+    shop.come(1, first, True)
+    shop.come(2, second)
+    assert shop.come(3, third) == expected
+
+
+def test_a_list_that_grew_gives_no_check_to_the_rows_put_up_and_a_guessed_page_is_never_kept_as_certain():
+    shop = Shop()
+    shop.come(1, AL + "BB", True)
+    shop.come(2, "ABCDEF BB")
+    assert shop.rows_of("select slot, certain from slots where visit = 2") == [*((n, 1) for n in range(1, 7)), (7, 0), (8, 0)]
+    assert shop.rows_of("select count(*) from checks where visit = 2 and slot > 6") == [(0,)]
+    shop.now = 3 * DAY
+    pages = [(TOP, "ABCDEF"), ((False, False, 62), "GHIJKL"), ((False, False, 124), "BBMNOP"), (END, "BB")]
+    for bar, text in pages + pages:
+        found = {bar: marks(shop.look(letters(text), bar=bar))[:len(text)] for bar, text in pages}
+    assert found == {TOP: NOBODY * 6, (False, False, 62): NOBODY * 6, (False, False, 124): [None, None, *[TO_CHECK] * 4], END: [TO_CHECK] * 2}
+
+
+@pytest.mark.parametrize("between, expected", [("ABCD", [1, 2, 3, 4]), ("AXCD", [1, None, 3, 4])])
+def test_a_visit_written_by_an_older_leafpeek_speaks_by_its_listings(between, expected):
+    shop = Shop()
+    shop.come(1, "ABCD", True)
+    shop.come(2, between)
+    shop.store._db.execute("delete from checks where visit = 2")
+    shop.store._db.execute("delete from slots where visit = 2")
+    assert shop.come(3, "ABCD") == expected
+
+
+def test_a_check_taken_over_is_written_with_each_visit_with_its_first_time_and_no_slot_names_it():
+    shop = Shop()
+    shop.come(1, "AB CD", True)
+    for day, text in ((2, "AB CD"), (3, "aB CD"), (4, "aB Cd")):
+        shop.come(day, text)
+    kept = "select visit, sold from checks where price = 65000 order by visit"
+    assert shop.rows_of(kept) == [(1, 0), (2, 0), (3, 1), (4, 1)]
+    assert shop.rows_of("select count(distinct read), count(*) from checks") == [(4, 16)]
+    assert shop.rows_of("select visit, slot, certain from slots where read is not null") == [(1, 1, 1), (1, 2, 1), (1, 7, 0), (1, 8, 0)]
+    assert shop.rows_of("select distinct slot from checks where price > 66000") == [(None,)]  # `7?`: the number is not certain
+    before = shop.rows_of("select * from checks order by visit, read")
+    shop.store.write(shop.analyzer.visits.ended["Seller D", None], True, [], {})
+    assert shop.rows_of("select * from checks order by visit, read") == before
+
+
+@pytest.mark.parametrize("read, slots", [(1, 0), (9, 1)])
+def test_a_hover_wins_over_a_check_taken_over_and_the_same_numbers_add_nothing(read, slots):
+    shop = Shop()
+    shop.come(1, "ABC", True)
+    shop.come(2, "ABC", stay=True)
+    shop.see("ABC", hover=(1,), read=read)
+    assert shop.see("ABC") == [read, 2, 3] and len(shop.checks) == 3
+    assert len([c for c in shop.checks if c.read >= 2 * DAY]) == slots
+    shop.leave()
+    assert shop.rows_of("select count(*) from checks where ended is not null") == [(0,)]
+    assert shop.come(3, "ABC") == [read, 2, 3]
+
+
+def test_a_shop_that_closes_right_after_a_hover_is_written_without_the_check_that_the_hover_replaced():
+    shop = Shop()
+    shop.come(1, "ABC", True)
+    shop.come(2, "ABC", stay=True)
+    shop.hover(letters("ABC"), pointed(0, 10, stats=numbers(9)))
+    shop.leave()
+    assert shop.rows_of("select slot, stats from checks where visit = 2 order by slot") == [(n, json.dumps(numbers(9 if n == 1 else n))) for n in (1, 2, 3)]
+
+
+def test_a_check_taken_over_in_the_own_shop_is_for_sale_in_the_part_that_ends_and_sold_in_the_next():
+    shop = Shop()
+    for _ in range(2):
+        shop.come(1, "ABC", stay=True, seller=ME)
+    shop.come(1, "ABC", True, seller=ME)
+    shop.come(2, "ABC", stay=True, seller=ME)
+    for _ in range(3):
+        shop.look(letters("aBC"), seller=ME)
+    assert [c.sold for c in shop.checks] == [True, False, False]
+    shop.leave()
+    assert shop.rows_of("select visit, sold from checks where price = 65000 order by visit") == [(1, 0), (2, 0), (3, 1)]
+    assert shop.rows_of("select visit, sold from slots where slot = 1 order by visit") == [(1, 0), (2, 0), (3, 1)]
+
+
+def test_on_a_page_not_known_a_check_taken_over_counts_where_one_slot_has_such_a_row():
+    shop = Shop()
+    shop.come(1, "ABB", True)
+    shop.come(2, "ABB", stay=True)
+    checks, (a, b, _) = shop.analyzer.visits.open.checks, map(main.row_of, letters("ABB"))
+    assert (checks.state(a, None), checks.state(b, None)) == (True, False)
+    again = check(a, read=9.0)
+    checks.add(replace(again, stats=numbers(1), slots=0))
+    assert len(list(checks)) == 3
+
+
+def test_a_check_taken_over_stays_with_its_slot_when_the_bar_is_read_a_pixel_off():
+    checks, one = Checks(), check(blue(), read=0.5)
+    checks.earlier = [Earlier({7: Shown(one.key, True, one)})]
+    for now, page in enumerate(("93", "94"), 1):
+        checks.see([blue()], False, on(page, 1), now, page, 3)
+        follow(checks, now)
+        assert checks.state(blue(), (page, 0)) is True
+
+
+def test_an_earlier_visit_that_the_database_has_not_taken_yet_is_waited_for(tmp_path):
+    """The newest visit shows that B went, and until it is written nothing is taken over."""
+    shop, path = Shop(Store(tmp_path / "scans.sqlite3")), tmp_path / "scans.sqlite3"
+    shop.store._db.execute("pragma busy_timeout = 0")
+    shop.come(1, "ABCD", True)
+    shop.come(2, "AXCD", stay=True)
+    other = sqlite3.connect(path, isolation_level=None)
+    other.execute("begin immediate")
+    shop.show(None, GONE + 1)
+    with pytest.raises(sqlite3.OperationalError):
+        shop.show(None)
+    shop.now += JOIN
+    with pytest.raises(sqlite3.OperationalError):
+        shop.look(letters("ABCD"))
+    assert marks(shop.look(letters("ABCD")))[:4] == [TO_CHECK] * 4
+    other.execute("rollback")
+    other.close()
+    shop.now += WRITE_EVERY
+    shop.look(letters("ABCD"))
+    assert marks(shop.look(letters("ABCD")))[:4] == [None, TO_CHECK, None, None]
+    shop.analyzer.close()

@@ -1,5 +1,6 @@
 """Checks: a piece of equipment's stats and remaining enhancements, read under the mouse in a player's shop. This module says which rows need
-one and how long one holds; `hovers` says which row a hover belongs to. Work item: 2026-12-22-market-analyzer-the-overlay-marks-shop-rows-whose-stats-need-a-hover."""
+one and how long one holds; `hovers` says which row a hover belongs to, and `later` which checks of earlier visits still count.
+Work item: 2026-12-22-market-analyzer-the-overlay-marks-shop-rows-whose-stats-need-a-hover."""
 
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from leafpeek.helpers.shop_slots import BOTTOM, TOP, Spot, slot_of
 from leafpeek.tables import equipment
 
 if TYPE_CHECKING:
+    from leafpeek.plugins.market_analyzer.later import Earlier
     from leafpeek.plugins.market_analyzer.visits import Row
 
 Kind = tuple[str, int, int]  # an item, its price and its bundle: rows alike in these are not told apart
@@ -96,6 +98,9 @@ class Checks:
     shows the same item, price and bundle, and goes with the piece when that sells. One whose page was not known when it was read is *loose*: it
     counts for a slot only once every page was seen and that is the one slot with such a row.
 
+    Beside these, the visit's own, stand those taken over from earlier visits (`later.follow`). They are worked out anew whenever what the slots show
+    changes, so one that no longer fits is gone without an end.
+
     A description can hide the scroll bar, and the page is then taken to be the one before. When the bar next shows another page, what was taken in
     since the bar was last read is undone, and the checks made since are kept as loose ones: their page is not certain."""
 
@@ -113,13 +118,22 @@ class Checks:
         self._number: int | None = None  # `ShopSlots.number`
         self._bar = False  # whether it was read in the last picture
         self._sure = self._now()
+        self.earlier: Sequence[Earlier] = ()  # what the shop's earlier visits saw, the newest first
+        self.earlier_of: tuple[str, str | None] | None = None  # the title and map they were asked for with
+        self.over: dict[Spot, Check] = {}  # the checks taken over from them, by the slot in which their piece stands now
+        self.asked: object = None  # what that was worked out from
 
     def _now(self) -> tuple[list[Check], set, dict, dict, set[Check]]:
         return list(self._held), set(self._tried), dict(self._seen), dict(self._rows), set(self._gone)
 
     def __iter__(self) -> Iterator[Check]:
-        """Every check, those that ended too."""
-        return iter(self._held)
+        """Every check, those that ended and those taken over too."""
+        return iter([*self._held, *self.over.values()])
+
+    @property
+    def own(self) -> list[Check]:
+        """The checks made by a hover in this visit, or in the part of the own shop's visit before it, those that ended too."""
+        return list(self._held)
 
     def _change(self, check: Check, **changes: object) -> None:
         self._held[next(i for i, held in enumerate(self._held) if held is check)] = replace(check, **changes)
@@ -269,7 +283,7 @@ class Checks:
         for the same piece, hovered again."""
         key, spot = check.key, check.spot
         self._tried -= {(spot, key), (None, key)}
-        same = [held for held in self._live() if held.key == key and held.shows() == check.shows()]
+        same = [held for held in [*self._live(), *self.over.values()] if held.key == key and held.shows() == check.shows()]
         if any(held.spot == spot or spot is None for held in same):
             return
         loose = next((held for held in same if held.spot is None), None)
@@ -288,37 +302,52 @@ class Checks:
         def here(at: Spot | None) -> bool:
             return at == spot if None not in (at, spot) else only
 
-        if any(held.key == key and here(held.spot) for held in self._live()):
+        if any(held.key == key and here(held.spot) for held in [*self._live(), *self.over.values()]):
             return True
         return None if any(tried == key and here(at) for at, tried in self._tried) else False
 
     def slot(self, check: Check) -> int | None:
         """The number of the check's slot in the shop, from 1; None while it is not certain."""
-        found = slot_of(check.spot, self.pages)
+        found = None if check.spot is None or check.spot[0] in self._maybe else slot_of(check.spot, self.pages)
         return found[0] if found is not None and found[1] else None
 
+    def last_slot(self) -> int | None:
+        """The number of the list's last slot; None while its last page was not seen as it is now. At `7?` it is as likely as the others there."""
+        page = TOP if self.pages == 1 else BOTTOM
+        found = slot_of((page, self._lengths[page] - 1), self.pages) if self._lengths.get(page) and page not in self._maybe else None
+        return found and found[0]
+
     def slots(self) -> Iterator[tuple[int, bool, Row | None, float, Check | None]]:
-        """Each slot that was in sight and whose page is known: its number, whether that is certain, what it showed last (None: it was never read) and
-        when, and the check that holds there. Each number once: of two places of the bar that give the same, what was seen last. A page not looked at
-        since a piece was taken out before it is left out: its rows have moved up since, and nobody saw them there."""
+        """As `spots`, without where the slot is."""
+        for _, *found in self.spots():
+            yield tuple(found)
+
+    def spots(self) -> Iterator[tuple[Spot, int, bool, Row | None, float, Check | None]]:
+        """Each slot that was in sight and whose page is known: where it is, its number, whether that is certain, what it showed last (None: it was never
+        read) and when, and the visit's own check that holds there. Each number once: of two places of the bar that give the same, what was seen last.
+        A page not looked at since a piece was taken out before it is left out: its rows have moved up since, and nobody saw them there."""
         newest = {}
         for spot, (row, when) in sorted(self._rows.items(), key=lambda one: one[1][1]):
             if spot[0] not in self._maybe and (found := slot_of(spot, self.pages)) is not None:
                 newest[found[0]] = spot, found, row, when
         for _, (spot, found, row, when) in sorted(newest.items()):
-            yield *found, row, when, next(iter(self._at(spot) if row is None else self._at(spot, (kind(row), row.sold))), None)
+            yield spot, *found, row, when, next(iter(self._at(spot) if row is None else self._at(spot, (kind(row), row.sold))), None)
 
     def before(self, began: float) -> None:
         """For a part of the own shop's visit that ended when the next one began: what was seen sold from then on is for sale in this part, as in its
         listings, since the sale is what began the next one."""
-        for held in [held for held in self._held if held.sold_since is not None and held.sold_since >= began]:
-            self._change(held, sold=False, sold_since=None)
+        for held in [held for held in self if held.sold_since is not None and held.sold_since >= began]:
+            if self.over.get(held.spot) is held:
+                self.over[held.spot] = replace(held, sold=False, sold_since=None)
+            else:
+                self._change(held, sold=False, sold_since=None)
             row, when = self._rows.get(held.spot, (None, began))
             if row is not None and row.sold:
                 self._rows[held.spot] = replace(row, sold=False), when
 
     def copy(self) -> Checks:
-        """For the next part of the own shop's visit: what holds, with the time it was read. What ended stays with the part it ended in."""
+        """For the next part of the own shop's visit: what holds, with the time it was read. What ended stays with the part it ended in. What the earlier
+        visits saw is asked for again, since that part is one of them now."""
         new = Checks()
         new._held = [held for held in self._held if held.ended is None]
         new._tried, new._seen, new._rows, new._gone = set(self._tried), dict(self._seen), dict(self._rows), set(self._gone)
