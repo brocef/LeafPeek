@@ -2664,9 +2664,12 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
 - **What it keeps** (`keeping.ts`, `store.ts`; decided 2026-12-23): Python's files lie in memory, and the reader copies them into IndexedDB between two steps of the host. Then no plugin runs, so the files fit together.
   - **One save is one transaction,** with the changed files and a list of all files and their sizes. It counts as done only when the browser says so (`strict`, which writes to the disk). So a killed browser leaves one whole save. A test kills one 20 times.
   - **Why not Pyodide's own `syncfs`:** it leaves out files that the browser refuses without a word, and it reads and compares everything each time.
-  - **The list tells damage.** A file that is missing, unreadable or of another size is named to the player, and nothing is changed before their answer. Files without a list count as damaged too, never as an empty start.
+  - **The list tells damage.** A file that is missing, unreadable, of another size or not in the list is named to the player, and nothing is changed before their answer. Files without a list count as damaged too, never as an empty start.
   - **Changed is another size or time than at the last confirmed save.** A failed save is therefore tried again whole.
-  - **A store that the browser takes away while LeafPeek runs is not written back.** The player may have cleared the site's data on purpose. The page says that nothing is kept any more.
+  - **Data that are deleted while LeafPeek runs are not written back.** The player may have cleared the site's data on purpose. The page says that nothing is kept any more.
+  - **A connection that the browser closes does not prove that:** it also does so after one failed write of its own. So the reader opens the database again, without making one, and goes on if the newest save is still there. It looks for
+    this after each step, so it does not wait for a file to change.
+  - **The pause after a save is ten times its length, and 30 seconds at most,** since a computer that sleeps in the middle of a save makes it seem to have taken hours.
   - **The format's number** (`KEPT_FORMAT` in `in_browser.py`) is raised when an older LeafPeek could no longer read what a newer one keeps, also when that is one of our plugins. An older reader then opens nothing. A plugin that only adds what an older one
     passes over does not raise it.
   - **The logs are not kept:** they are for a fault that is there now, and the page can save them as a file.
@@ -3724,3 +3727,6 @@ view gets no second field for it, and `docs/displays.md` names the keys a displa
 
 **The reader's files for a browser, code review (2026-12-23)**: the build step packed files that Git ignores or does not know, though what it makes is public; now only what Git tracks goes in. The packages were packed again without
 compression, so a web server that does not compress them would have sent 48 MB. They now stay as published: 20 MB at best and 23 where only script and WebAssembly are compressed (section 15).
+
+**What the reader keeps in the browser, code review (2026-12-23)**: one failed write of the browser's own closes the connection, and this was taken for data that the player had deleted, so nothing was kept for the rest of the visit. Now the reader
+looks whether the newest save is still there. The pause after a save has a bound, and a file that is not in the list waits for the player in place of being deleted (section 12.5).
