@@ -30,7 +30,9 @@ describe("a site", () => {
     for (const [method, body] of [["GET"], ["POST", "name=mallory"], ["PUT", "name=mallory"]] as const) {
       const [ours, unknown] = await Promise.all(["/sign-in/name", "/sign-in/nome"].map((path) => visitor.go(path, { method, body, headers: body ? FORM : {} })));
       expect(ours!.status, method).toBe(404);
-      expect({ ...ours, html: ours!.html.replaceAll("nome", "name") }, method).toEqual({ ...unknown, html: unknown!.html.replaceAll("nome", "name") });
+      // But for the address in them, and the random text of each answer's policy.
+      const compared = (answer: typeof ours) => ({ ...answer, html: answer!.html.replaceAll("nome", "name").replace(/(nonce(?:=|\\":\\)")[^"\\]*/g, "$1") });
+      expect(compared(ours), method).toEqual(compared(unknown));
     }
     expect(await database.ask("select from accounts")).toEqual([]);
   });
@@ -61,7 +63,7 @@ describe("a site", () => {
 it("a build holds no route for the reader's files, which only development needs", async () => {
   expect(readFileSync(join(BUILD, "app-path-routes-manifest.json"), "utf8")).not.toContain("/reader");
   expect(readdirSync(join(BUILD, "server/app"), { recursive: true, encoding: "utf8" }).filter((path) => /reader/.test(path))).toEqual([]);
-  expect((await server.visitor().go("/reader/v1/worker.js")).status).toBe(404);
+  expect((await fetch(`${server.address}/reader/v1/worker.js`)).status).toBe(404); // the proxy answers these addresses for players, so proxy.ts leaves them out
 });
 
 describe("with the setting, every program ends and says why", () => {

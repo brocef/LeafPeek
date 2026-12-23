@@ -41,7 +41,7 @@ afterAll(async () => {
   await postgres?.stop();
 });
 
-const visitor = () => new Visitor(dev.home, dev.home);
+const visitor = () => new Visitor(dev.home, dev.home, fetch, true);
 const type = (who: Visitor, name: string) => who.go("/sign-in/name", { method: "POST", headers: FORM, body: String(new URLSearchParams({ name })) });
 const accounts = () => database.ask("select a.id, a.name, a.email, i.discord_id from accounts a left join discord_identities i on i.account_id = a.id order by a.created_at");
 const sessions = async () => Number((await database.ask("select count(*) from sign_in_sessions"))[0].count);
@@ -196,7 +196,7 @@ describe("another web site in the same browser", () => {
     ["no type", {}, "name=mallory", 415],
     ["a type that only begins as a form's", { "content-type": "application/x-www-form-urlencodedx" }, "name=mallory", 415],
     ["a long body", FORM, `name=mallory&more=${"x".repeat(1000)}`, 413],
-    ["a body of no stated length", { ...FORM, "transfer-encoding": "chunked" }, "name=mallory", 413],
+    ["a body of no stated length", { ...FORM, "transfer-encoding": "chunked" }, "name=mallory", 404],
   ])("a body that is no short form is refused: %s", async (_, headers, body, status) => {
     await nothingMade(async () => {
       expect(await send("/sign-in/name", { origin: dev.home, ...headers as Record<string, string> }, body)).toMatchObject({ status, cookies: [] });

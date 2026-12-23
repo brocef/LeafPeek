@@ -3,10 +3,12 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import * as policy from "../../shared/policy.ts";
 import * as readerFiles from "../../shared/reader-files.ts";
 import { ourVersion, versionOf } from "../../shared/version.ts";
 import { makeVersion } from "../reader.ts";
 
+vi.mock(import("../../shared/policy.ts"), { spy: true });
 vi.mock(import("../../shared/reader-files.ts"), { spy: true });
 
 let home: string;
@@ -32,6 +34,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   rmSync(home, { recursive: true, force: true });
+  vi.mocked(policy.policyFor).mockReset();
   vi.mocked(readerFiles.policyOf).mockReset();
   vi.unstubAllEnvs();
 });
@@ -47,6 +50,7 @@ it.each<[string, () => void]>([
   ["one file more, also an empty one", () => write("static/media/mark.svg", "")],
   ["a word that went from one file to the next", () => { write("static/chunks/a.js", "a word on a player's"); write("static/chunks/deep/b.css", " pagea style"); }],
   ["another header of the pages", () => write("routes-manifest.json", routes("base-uri 'self'"))],
+  ["another policy of the pages", () => vi.mocked(policy.policyFor).mockImplementation((once) => `script-src 'nonce-${once}'`)],
   ["another version of the reader", () => renameSync(join(reader, "v1"), join(reader, "v2"))],
   ["no reader any more", () => rmSync(join(reader, "v1"), { recursive: true })],
   ["another policy of the reader", () => vi.mocked(readerFiles.policyOf).mockImplementation((host, version) => `default-src 'none'; script-src ${host}/reader/${version}/`)],

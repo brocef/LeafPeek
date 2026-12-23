@@ -2,14 +2,24 @@
 // every answer of every route: the cookies' names and marks (the spec's criterion 4), and that nothing is kept (criterion 12).
 import { expect } from "vitest";
 import { readNews, type News } from "../shared/news.ts";
+import { policyFor } from "../shared/policy.ts";
 import type { MadeUpDiscord } from "./discord.ts";
 import { GOOD } from "./settings.ts";
 
 const PAGE_HEADERS = {
-  "content-security-policy": "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self' https://discord.com",
+  "permissions-policy": "display-capture=(self), camera=(), microphone=(), geolocation=()",
   "referrer-policy": "same-origin",
   "x-content-type-options": "nosniff",
 };
+
+/** The policy of an answer with its random text replaced, which must be another one each time. */
+const policies = new Set<string>();
+function policyWithoutRandom(response: Response): string {
+  const policy = response.headers.get("content-security-policy") ?? "";
+  expect(policies.has(policy), `a policy came twice: ${policy}`).toBe(false);
+  policies.add(policy);
+  return policy.replace(/'nonce-[A-Za-z0-9+/]{24}'/, "'nonce-once'");
+}
 
 const ENTITIES: Record<string, string> = { "&#x27;": "'", "&quot;": '"', "&lt;": "<", "&gt;": ">", "&amp;": "&" };
 
@@ -58,13 +68,16 @@ export class Visitor {
   readonly #address: string;
   readonly #origin: string;
   readonly #send: typeof fetch;
+  readonly #development: boolean;
 
   /** @param address where Next.js listens; the server's public address, `origin`, is another
-   * @param send sends the requests; fetch, unless they need another way */
-  constructor(address: string, origin: string = GOOD.LEAFPEEK_ADDRESS, send: typeof fetch = fetch) {
+   * @param send sends the requests; fetch, unless they need another way
+   * @param development whether `npm run dev` answers, whose pages have a wider policy */
+  constructor(address: string, origin: string = GOOD.LEAFPEEK_ADDRESS, send: typeof fetch = fetch, development = false) {
     this.#address = address;
     this.#origin = origin;
     this.#send = send;
+    this.#development = development;
   }
 
   async go(path: string, { method = "GET", origin = method === "GET" ? null : this.#origin, headers = {}, body }: Request = {}): Promise<Answer> {
@@ -77,6 +90,7 @@ export class Visitor {
     for (const line of cookies) this.#keep(line);
     expect(response.headers.get("cache-control"), path).toContain("no-store");
     expect(Object.fromEntries(Object.keys(PAGE_HEADERS).map((name) => [name, response.headers.get(name)])), path).toEqual(PAGE_HEADERS);
+    expect(policyWithoutRandom(response), path).toBe(policyFor("once", this.#development));
     const html = await response.text();
     // No answer holds the token of a session but the session's own cookie.
     const told = html + [...response.headers].filter(([name]) => name !== "set-cookie").join("\n");
