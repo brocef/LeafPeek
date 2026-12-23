@@ -36,6 +36,7 @@ LEARNED |= {"Z"}  # 2026-12-22: "Zard (+5)" and "Zeco"
 LEARNED |= {"Y"}  # 2026-12-22: "Yo Yo" and "Yellow Duke"
 LEARNED |= {"Q"}  # 2026-12-22: "Blue Qi Pao" and "Race Queen Boots"
 LEARNED |= {"0"}  # 2026-12-22: "Dark Avenger (+10)" and "Blue Calaf (+10)"
+LEARNED |= {"+9"}  # 2026-12-22: "Blue Starlight (+9)" and "Blue Sauna Robe (+9)"; the "+" touches the 9
 SAME_AS_THE_MAC = set("EHIU")  # learned, and the same as the Mac's, so the overlay does not repeat them
 # every committed name but these reads; put a name here whose letters are not all learned yet
 UNREAD: set[str] = set()
