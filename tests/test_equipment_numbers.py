@@ -260,7 +260,7 @@ def test_at_the_picture_s_edge_the_hand_alone_says_where_the_mouse_is():
 
 
 @pytest.mark.parametrize("tip, at", [
-    ((-38, 60), (300, 520)),  # far left of the box, which the bottom edge pushed up
+    ((-60, 60), (300, 520)),  # far left of the box, which the bottom edge pushed up
     ((290, 60), (300, 520)),  # and far right of it
     ((-6, 380), (1050, 300)),  # far below the top of one at the right edge
 ])
