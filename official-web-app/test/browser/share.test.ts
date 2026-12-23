@@ -138,6 +138,11 @@ async function toReading(page: Page): Promise<void> {
   await sideBarSays(page, /^Reading/);
 }
 
+/** Which plugins the reader says are running, whatever the page draws. */
+const pluginsRun = (page: Page) => page.evaluate(() => window.stand.view!.plugins.map(({ on }) => on));
+/** They start one after another, a moment after Start. */
+const allPluginsRun = (page: Page) => expect.poll(() => pluginsRun(page), { timeout: LIMIT, message: "whether each plugin runs" }).toEqual([true, true, true]);
+
 /** The Overview's card with the values of the status bar shows the level. */
 async function showsTheLevel(page: Page): Promise<void> {
   const card = page.getByRole("region", { name: "Status bar", exact: true });
@@ -161,7 +166,7 @@ it("a player shares the game, sees that it is read, starts, and uses every page,
   await sideBarSays(page, "Checking the window");
   for (const line of [LEVEL, "Kerning City", DOUBLE]) await says(page, line);
   // No plugin runs before Start, and no page draws one.
-  expect(await page.evaluate(() => window.stand.view!.plugins.map(({ on }) => on))).toEqual([false, false, false]);
+  expect(await pluginsRun(page)).toEqual([false, false, false]);
   for (const [hash, name] of [["#/plugin/debugger", "Plugins"], ["#/settings", "Settings"], ["#/", "Overview"]] as const) {
     await goTo(page, hash);
     await heading(page, name);
@@ -172,7 +177,7 @@ it("a player shares the game, sees that it is read, starts, and uses every page,
   await press(page, "Start");
   await sideBarSays(page, /^Reading/);
   await showsTheLevel(page);
-  await expect.poll(() => page.evaluate(() => window.stand.view!.plugins.map(({ on }) => on)), { timeout: LIMIT }).toEqual([true, true, true]);
+  await allPluginsRun(page);
   for (const title of PLUGINS) {
     await sideBar(page).getByRole("link", { name: new RegExp(`^${title}`) }).click();
     await heading(page, title);
@@ -467,6 +472,7 @@ it("reading goes on when the site has a new version, and while server and databa
 it("the saved log holds how long the start took and what the reader wrote, and is sent nowhere", async () => {
   const page = await signedIn();
   await toReading(page);
+  await allPluginsRun(page);
   await says(page, "It can hold names from the game. It is saved on your computer and sent nowhere.");
   front.asked.length = 0;
   const [file] = await Promise.all([page.waitForEvent("download"), press(page, "Save the log")]);
