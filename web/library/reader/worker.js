@@ -1,10 +1,10 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
 // d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
-// a4978b0b709462520cb3db5913aa7c05b9e8fda89ae9b442661810d5d44cd564 web/library/src/reader/reading.ts
+// b6807c51d14ade3af5ab44dfe0b79cecafa97735e97c767911b62e134e6907b7 web/library/src/reader/reading.ts
 // be48f88cf419002472bc5005d972c21918e513335afdd7ade5d5949e27428c04 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// 4a30aaf1dbc08643575f0533bc8f965934b3b38d6b067a47f69c4eb24b08d8f4 the rest of this file
+// eb4b3ab852bbae17b61a91bca974e3827d37782c14799585bc3b808613eff548 the rest of this file
 // ../library/src/share/newest.ts
 /** Reads every picture of a share as it comes, keeps the newest and closes the others: pictures left open would make the browser stop giving new ones.
 * When to take one is the reader's affair, so its pace can change during a share. */
@@ -146,6 +146,7 @@ var Reading = class {
 			width: 0,
 			height: 0,
 			problem: null,
+			caught: false,
 			minute: {
 				since: now,
 				count: 0,
@@ -225,9 +226,9 @@ var Reading = class {
 		try {
 			const step = picture ? this.core.picture(picture) : this.core.again();
 			this.pass(step);
-			share.problem = step.error?.trim() ?? step.refused ?? share.problem;
-			if (step.error === null) this.broken = 0;
-			else if (this.isBroken(step.error)) return;
+			share.problem = step.error ?? step.refused ?? (share.caught ? null : share.problem);
+			share.caught = step.error !== null;
+			this.broken = 0;
 		} catch (error) {
 			share.problem = words(error);
 			console.error(error);
