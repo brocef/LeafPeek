@@ -2,7 +2,7 @@
 // "LeafPeek's reader in a page of your own").
 import type { Connection, ConnectionState, SendAnswer, Snapshot } from "../connection/connection.js";
 import type { Share } from "../share/share.js";
-import type { FromReader, Loading, Look, Slow, ToReader } from "./messages.js";
+import type { FromReader, Keeping, Loading, Look, Slow, ToReader } from "./messages.js";
 
 export interface ReaderState {
   /** `failed`: it cannot go on, and `why` says so. `ended`: by `end()`. Make a new reader after either. */
@@ -12,6 +12,8 @@ export interface ReaderState {
   why: string | null;
   /** Whether a share is being read, or waits for the reader to be loaded. */
   sharing: boolean;
+  /** Null for a reader made without `keep`. */
+  keeping: Keeping | null;
   /** The last look at the shared window, also after the share; null before the first. */
   look: Look | null;
 }
@@ -19,6 +21,9 @@ export interface ReaderState {
 export interface ReaderOptions {
   /** Reads the pictures and starts no plugin until `begin()`, so that the player can first see whether the game is read well. */
   checking?: boolean;
+  /** The part of the browser's storage that is this player's: a name that the site chooses, the same for the same player and another one for every other. No two readers of a browser that
+   * name the same part run at once. The second one waits, and `current().keeping` says so. */
+  keep?: string;
 }
 
 export const NOT_RUNNING = "LeafPeek is not running.";
@@ -57,7 +62,7 @@ export class BrowserReader {
   /** For the library's `App`. Closing it ends the reader. */
   readonly connection: Connection;
   private readonly worker: Worker;
-  private state: ReaderState = { stage: "loading", loading: "python", why: null, sharing: false, look: null };
+  private state: ReaderState = { stage: "loading", loading: "python", why: null, sharing: false, keeping: null, look: null };
   private snapshot: Snapshot = { view: null, state: "not_shared", failures: 0 };
   private newest: unknown = null; // the newest view, also while no share has begun and the pages do not get it
   private shared = false; // whether a share was ever handed over
@@ -71,7 +76,7 @@ export class BrowserReader {
   private over: ((error: string | null) => void) | null = null; // settles the `read` under way
 
   /** `address` is that of `worker.js` among the reader's files, on the page's own site. It begins to load at once. `make` is for tests. */
-  constructor(address: string, { checking = false }: ReaderOptions = {}, make = (from: string): Worker => new Worker(from, { type: "module", name: "LeafPeek" })) {
+  constructor(address: string, { checking = false, keep }: ReaderOptions = {}, make = (from: string): Worker => new Worker(from, { type: "module", name: "LeafPeek" })) {
     this.connection = {
       current: () => this.snapshot, subscribe: this.views.subscribe, send: (message) => this.send(message),
       close: () => {
@@ -80,10 +85,11 @@ export class BrowserReader {
       },
     };
     this.checking = checking;
+    if (keep !== undefined) this.state = { ...this.state, keeping: { state: "opening" } };
     this.worker = make(address);
     this.worker.onmessage = ({ data }: MessageEvent<FromReader>) => this.hear(data);
     this.worker.onerror = (event) => this.stop("failed", event.message || `${address} could not be loaded.`);
-    this.post({ type: "load", checking });
+    this.post({ type: "load", checking, ...(keep !== undefined && { keep }) });
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", this.tellHidden);
       this.tellHidden();
@@ -165,6 +171,11 @@ export class BrowserReader {
       case "loading":
         this.set({ loading: message.part });
         break;
+      case "keeping": {
+        const { type: _, ...keeping } = message;
+        this.set({ keeping });
+        break;
+      }
       case "ready":
         this.set({ stage: "ready" });
         this.show();

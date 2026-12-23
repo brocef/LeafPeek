@@ -31,10 +31,20 @@ describe("BrowserReader", () => {
     expect(sent("load")).toEqual([{ type: "load", checking: false }]);
     expect(sent("hidden")).toEqual([{ type: "hidden", hidden: false }]);
     tell({ type: "loading", part: "packages" });
-    expect(reader.current()).toEqual({ stage: "loading", loading: "packages", why: null, sharing: false, look: null });
+    expect(reader.current()).toEqual({ stage: "loading", loading: "packages", why: null, sharing: false, keeping: null, look: null });
     tell({ type: "ready" }, { type: "view", view: '{"plugins": []}' });
     expect([reader.current().stage, reader.connection.current()]).toEqual(["ready", { view: null, state: "not_shared", failures: 0 }]);
     expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it("with a part of the browser's storage says how it stands with that, and goes on loading meanwhile", () => {
+    const { reader, tell, sent } = started({ keep: "a-part" });
+    expect(sent("load")).toEqual([{ type: "load", checking: false, keep: "a-part" }]);
+    expect(reader.current().keeping).toEqual({ state: "opening" });
+    tell({ type: "keeping", state: "elsewhere" }, { type: "loading", part: "leafpeek" });
+    expect(reader.current()).toMatchObject({ stage: "loading", loading: "leafpeek", keeping: { state: "elsewhere" } });
+    tell({ type: "keeping", state: "on" }, { type: "ready" });
+    expect(reader.current()).toMatchObject({ stage: "ready", keeping: { state: "on" } });
   });
 
   it("gives the pages the view from the first share on, and keeps it after the end", async () => {

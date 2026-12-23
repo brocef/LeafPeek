@@ -22,9 +22,14 @@ export interface Look {
   problem: string | null;
 }
 
+/** How it stands with the part of the browser's storage that a reader was given: it waits for it, another reader has it and this one waits on, or it holds it. */
+export interface Keeping {
+  state: "opening" | "elsewhere" | "on";
+}
+
 export type ToReader =
-  /** With `checking`, no plugin starts before `begin`. */
-  | { type: "load"; checking: boolean }
+  /** With `checking`, no plugin starts before `begin`. With `keep`, no two readers of a browser that name the same part run at once. */
+  | { type: "load"; checking: boolean; keep?: string }
   | { type: "begin" }
   | { type: "share"; pictures: ReadableStream<VideoFrame>; browser: string }
   | { type: "send"; ask: number; message: unknown }
@@ -32,6 +37,7 @@ export type ToReader =
 
 export type FromReader =
   | { type: "loading"; part: Loading }
+  | ({ type: "keeping" } & Keeping)
   | { type: "ready" }
   /** The view as JSON text, only when it changed. */
   | { type: "view"; view: string }

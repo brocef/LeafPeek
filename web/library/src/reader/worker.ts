@@ -1,4 +1,5 @@
 // LeafPeek's reader as a worker of a page: loads Python and LeafPeek from the folder that this file lies in, and nothing from anywhere else.
+import { Hold } from "./hold.js";
 import { tellLines } from "./lines.js";
 import type { FromReader, Loading, ToReader } from "./messages.js";
 import { type Core, Reading, type Step } from "./reading.js";
@@ -27,7 +28,19 @@ const loading = (part: Loading): void => tell({ type: "loading", part });
 const reading = new Reading(tell);
 tellLines(console, tell); // before anything is loaded, so that Python's lines come through it too
 
-async function load(checking: boolean): Promise<Core> {
+/** Settled when no other reader of this browser has the part, and none can get it while this worker lives. */
+async function hold(part: string): Promise<void> {
+  await new Hold(part, () => tell({ type: "keeping", state: "elsewhere" })).take();
+  tell({ type: "keeping", state: "on" });
+}
+
+/** The core is made only once the part is held: it is what will read and write there. */
+async function load(checking: boolean, keep?: string): Promise<Core> {
+  const [python] = await Promise.all([loadPython(), keep === undefined ? undefined : hold(keep)]);
+  return coreOf(python, checking);
+}
+
+async function loadPython(): Promise<Python> {
   const here = new URL(".", location.href).href;
   loading("python");
   const { loadPyodide } = await import(/* @vite-ignore */ `${here}pyodide.mjs`);
@@ -44,7 +57,7 @@ async function load(checking: boolean): Promise<Core> {
   if (!answer.ok) throw new Error(`leafpeek.zip could not be loaded (${answer.status}).`);
   python.unpackArchive(await answer.arrayBuffer(), "zip", { extractDir: "/leafpeek" });
   python.runPython("import sys; sys.path.insert(0, '/leafpeek')");
-  return coreOf(python, checking);
+  return python;
 }
 
 function coreOf(python: Python, checking: boolean): Core {
@@ -85,7 +98,7 @@ function coreOf(python: Python, checking: boolean): Core {
 }
 
 page.onmessage = ({ data }) => {
-  if (data.type === "load") load(data.checking).then((core) => reading.start(core)).catch((error: unknown) => reading.fail(error));
+  if (data.type === "load") load(data.checking, data.keep).then((core) => reading.start(core)).catch((error: unknown) => reading.fail(error));
   else if (data.type === "share") reading.follow(data.pictures, data.browser);
   else if (data.type === "begin") reading.begin();
   else if (data.type === "send") reading.send(data.ask, data.message);
