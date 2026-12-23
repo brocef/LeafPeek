@@ -70,4 +70,4 @@ def test_a_browser_killed_while_it_saves_holds_one_whole_save_and_none_before_th
     assert confirmed > KILLS
     first = {"savedAt": 1, "files": [["a", "one"], ["b", "two"]]}
     assert refusals == {"before": first, "why": "DataCloneError", "after": first, "later": {"savedAt": 3, "files": [["b", "two"], ["c", "three"]]},
-                        "heldBefore": False, "lost": True, "closed": "InvalidStateError"}
+                        "heldBefore": None, "found": 3, "lost": "deleted", "closed": "InvalidStateError", "none": None, "made": False}

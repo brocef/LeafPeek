@@ -20,28 +20,43 @@ export interface Store {
   read(path: string): Promise<Uint8Array | undefined>;
   /** Puts these files and the list there and takes the others away, all or nothing. Settled only once the disk has it, or nothing of it was done. */
   save(changed: ReadonlyMap<string, Uint8Array>, gone: readonly string[], list: List): Promise<void>;
-  /** Whether the browser took the database away while it was open, as when the player clears the site's data. Nothing can be read or saved any more. */
-  lost(): boolean;
+  /** Why nothing can be read or saved through this one any more, or null. `deleted`: somebody deletes the database. `closed`: the browser ended the connection, because it deleted the data, or
+   * because one write of its own failed. Then the data are still there, and `findStore` tells the two apart. */
+  lost(): "deleted" | "closed" | null;
   close(): void;
 }
 
 const FILES = "files", LIST = "/list"; // no file's path begins with a stroke
 
 /** Opens a part's database, and makes it when there is none. */
-export function openStore(part: string, browsers: IDBFactory = indexedDB): Promise<Store> {
+export async function openStore(part: string, browsers: IDBFactory = indexedDB): Promise<Store> {
+  return (await opened(part, true, browsers))!;
+}
+
+/** Opens a part's database, and gives null when there is none. It makes none. */
+export function findStore(part: string, browsers: IDBFactory = indexedDB): Promise<Store | null> {
+  return opened(part, false, browsers);
+}
+
+function opened(part: string, make: boolean, browsers: IDBFactory): Promise<Store | null> {
   return new Promise((done, fail) => {
+    let none = false;
     const opening = browsers.open(`leafpeek:${part}`, 1);
-    opening.onupgradeneeded = () => void opening.result.createObjectStore(FILES);
-    opening.onerror = () => fail(opening.error);
+    opening.onupgradeneeded = () => { // there was none
+      if (make) return void opening.result.createObjectStore(FILES);
+      none = true;
+      opening.transaction!.abort(); // and with it goes the new one
+    };
+    opening.onerror = () => (none ? done(null) : fail(opening.error));
     opening.onsuccess = () => done(storeOf(opening.result));
   });
 }
 
 function storeOf(database: IDBDatabase): Store {
-  let lost = false;
-  database.onclose = () => (lost = true);
+  let lost: ReturnType<Store["lost"]> = null;
+  database.onclose = () => (lost = "closed");
   database.onversionchange = () => { // somebody deletes it: let them
-    lost = true;
+    lost = "deleted";
     database.close();
   };
 

@@ -18,6 +18,14 @@ export interface Folder {
   write(path: string, bytes: Uint8Array): void;
 }
 
+/** How the store is reached. */
+export interface Stores {
+  /** Makes an empty one when there is none. */
+  open(): Promise<Store>;
+  /** Null when there is none. */
+  find(): Promise<Store | null>;
+}
+
 /** The most that is kept for one player (section 9 of the official web app's spec). A page can say so before it is reached. */
 export const MOST_KEPT = { bytes: 200_000_000, files: 2000 };
 
@@ -32,7 +40,6 @@ const words = (error: unknown): string => {
   const { name, message } = (error ?? {}) as Partial<Error>;
   return message || name || String(error);
 };
-/** When the browser let the store go under us. */
 const TAKEN_AWAY = "the browser has deleted what was kept, or lost it";
 
 export type Answer = "without the lost files" | "keep nothing";
@@ -42,21 +49,26 @@ export class Keeping {
   private told = OPENING;
   /** What the store holds, as the folder's files were then. Null for one of which only the path is known, so that it is written anew or taken away. */
   private saved = new Map<string, Found | null>();
+  /** The save, or the search for a store that was lost, that is under way. */
   private saving: Promise<void> | null = null;
   private due = 0;
+  /** When a lost store may be looked for. */
+  private searchDue = 0;
+  /** The time in the list of the newest save that was begun. One that failed for us can have reached the disk all the same. */
+  private tried: number | null = null;
   private answer: ((answer: Answer) => void) | null = null;
 
-  /** @param open opens the store, once the lock is held
+  /** @param stores is used once the lock is held
    * @param format the number of what this LeafPeek keeps
    * @param tell is called with each change */
-  constructor(private readonly open: () => Promise<Store>, private readonly folder: Folder, private readonly format: number, private readonly tell: (told: Told) => void,
+  constructor(private readonly stores: Stores, private readonly folder: Folder, private readonly format: number, private readonly tell: (told: Told) => void,
     private readonly clock: () => number = () => performance.now(), private readonly date: () => number = Date.now) {}
 
   /** Puts what was kept into the folder. Until it is settled nothing may use the folder. It waits for the player's answer when it must not decide by itself, and never fails. */
   async load(): Promise<void> {
     let list: List | null, paths: string[];
     try {
-      this.store = await this.open();
+      this.store = await this.stores.open();
       list = await this.store.list();
       if (list && !(list.format <= this.format)) {
         await this.ask({ state: "newer" });
@@ -98,14 +110,21 @@ export class Keeping {
 
   /** Call it between two steps of LeafPeek, as often as you like. It begins a save when something changed and one is due, and does not wait for it. */
   look(): void {
-    if (this.saves && !this.saving && this.clock() >= this.due) this.save();
+    if (!this.saves || this.saving) return;
+    if (this.store!.lost()) {
+      if (this.clock() >= this.searchDue) this.search();
+    } else if (this.clock() >= this.due) this.save();
   }
 
   /** Saves whatever is not saved yet, for the last time: LeafPeek must have ended. Null when nothing is left to save, else why it could not be. Then it can be called again. */
   async last(): Promise<string | null> {
     await this.saving;
     if (!this.saves) return null; // the page has said that nothing is kept
-    this.save();
+    if (this.store!.lost()) {
+      this.search();
+      await this.saving;
+    }
+    if (this.saves && !this.store!.lost()) this.save();
     await this.saving;
     return this.told.state === "on" || !this.saves ? null : this.told.why;
   }
@@ -132,6 +151,7 @@ export class Keeping {
       if (changed.length === 0 && gone.length === 0) return this.say({ state: "on", why: null, ...size });
       const copies = new Map(changed.map(({ path }) => [path, this.folder.read(path)]));
       const list: List = { format: this.format, savedAt: now, files: new Map(found.map((file) => [file.path, copies.get(file.path)?.length ?? file.size])) };
+      this.tried = now;
       this.saving = this.store!.save(copies, gone, list).then(() => {
         this.saved = new Map(found.map((file) => [file.path, surely(file, now)]));
         this.due = began + Math.max(EVERY, TIMES * (this.clock() - began));
@@ -144,9 +164,40 @@ export class Keeping {
 
   /** The state before stays in the store, whole. */
   private failed(error: unknown): void {
-    if (this.store?.lost()) return this.stop(TAKEN_AWAY); // nothing is written back: clearing the site's data is how a player removes them
     this.due = this.clock() + AGAIN;
     this.say({ state: "failing", why: words(error) });
+  }
+
+  /** The store is lost. If its data are still there, it goes on with them. If they were deleted, nothing is written back: clearing the site's data is how a player removes them. */
+  private search(): void {
+    if (this.store!.lost() === "deleted") return this.stop(TAKEN_AWAY);
+    this.saving = this.found().then((found) => { if (!found) this.stop(TAKEN_AWAY); }).catch((error: unknown) => {
+      this.searchDue = this.clock() + AGAIN;
+      this.failed(error);
+    }).then(() => void (this.saving = null));
+  }
+
+  /** Whether the store is there and holds the newest save. Then it takes the place of the lost one. */
+  private async found(): Promise<boolean> {
+    const store = await this.stores.find();
+    if (!store) return false;
+    try {
+      const savedAt = (await store.list())?.savedAt ?? null;
+      if (savedAt !== this.told.savedAt) {
+        if (savedAt === null || savedAt !== this.tried) {
+          store.close();
+          return false;
+        }
+        // The save that failed for us is there, whole. What its files were like is not known any more, so all are written anew.
+        this.saved = new Map((await store.paths()).map((path) => [path, null]));
+        this.say({ savedAt });
+      }
+    } catch (error) {
+      store.close();
+      throw error;
+    }
+    this.store = store;
+    return true;
   }
 
   private kept(): Found[] {

@@ -1,5 +1,5 @@
 // Says what the last save left, and then saves without a pause: three files of 2 MB, each filled with the save's number, so that a mixture of two saves shows at once.
-import { openStore } from "/lib/store.js";
+import { findStore, openStore } from "/lib/store.js";
 
 const post = (path, what) => fetch(path, { method: "POST", body: JSON.stringify(what) });
 const PATHS = ["a", "folder/b", "folder/c"];
@@ -26,9 +26,12 @@ async function refusals() {
   await store.save(new Map([["c", bytes("three")]]), ["a"], list(3, { b: 3, c: 5 }));
   const later = await now();
   const heldBefore = store.lost();
+  const another = await findStore("refusals"), found = (await another.list()).savedAt;
+  another.close();
   await new Promise((done, fail) => Object.assign(indexedDB.deleteDatabase("leafpeek:refusals"), { onsuccess: done, onerror: fail, onblocked: fail }));
   const closed = await store.save(new Map(), [], list(4, {})).then(() => null, ({ name }) => name);
-  return { before, why, after, later, heldBefore, lost: store.lost(), closed };
+  const none = await findStore("refusals"), names = (await indexedDB.databases()).map(({ name }) => name);
+  return { before, why, after, later, heldBefore, found, lost: store.lost(), closed, none, made: names.includes("leafpeek:refusals") };
 }
 
 try {

@@ -4,7 +4,7 @@ import { type Folder, type Found, Keeping, OPENING } from "./keeping.js";
 import { tellLines } from "./lines.js";
 import type { FromReader, Loading, ToReader } from "./messages.js";
 import { type Core, Reading, type Step } from "./reading.js";
-import { openStore } from "./store.js";
+import { findStore, openStore } from "./store.js";
 
 /** What is used of Pyodide, which is Python for the browser. */
 interface Python {
@@ -59,7 +59,7 @@ async function load(checking: boolean, keep?: string): Promise<Core> {
   const [python] = await Promise.all([loadPython(), keep === undefined ? undefined : taken(keep)]);
   if (keep !== undefined) {
     const format = python.runPython("from leafpeek.host.in_browser import KEPT_FORMAT; KEPT_FORMAT") as number;
-    keeping = new Keeping(() => openStore(keep), folderOf(python.FS), format, (told) => tell({ type: "keeping", ...told }));
+    keeping = new Keeping({ open: () => openStore(keep), find: () => findStore(keep) }, folderOf(python.FS), format, (told) => tell({ type: "keeping", ...told }));
     await keeping.load();
   }
   return coreOf(python, checking);
