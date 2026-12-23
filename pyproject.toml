@@ -63,5 +63,6 @@ addopts = ["-p", "pytester", "-n", "auto", "--dist", "worksteal"]
 markers = [
     "live: needs the game running and LEAFPEEK_LIVE=1",
     "owner_data: reads the owner's data folder; the guard refuses any write to it",
+    "needs_a_program(why): a test of plugins (tests/test_plugins.py) that cannot also run them in the host's own Python, and why",
     "timing: its result depends on how fast the computer is; left out of a run with workers, run in one process (tools/test.py)",
 ]
