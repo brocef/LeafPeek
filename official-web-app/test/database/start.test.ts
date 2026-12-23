@@ -1,11 +1,10 @@
 // What the container runs, without a container: the migration step, then both programs, which end together (the spec's section 9).
-import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { versionOf } from "../../shared/version.ts";
 import { emptyDatabase, type Database } from "../database.ts";
 import { MadeUpDiscord, nothing } from "../discord.ts";
-import { runFile, type Program } from "../program.ts";
+import { needsSigterm, runTied, type Program } from "../program.ts";
 import { open } from "../session.ts";
 import { GOOD } from "../settings.ts";
 import { Visitor } from "../visitor.ts";
@@ -22,10 +21,7 @@ afterAll(async () => {
 });
 
 function start(changes: Record<string, string> = {}): Program {
-  const { NODE_OPTIONS, ...variables } = discord.variables;
-  const endWithTest = `--import=${new URL("../end-with-test.mjs", import.meta.url)}`;
-  return runFile("container/start.ts", { ...GOOD, LEAFPEEK_DATABASE: database.address, ...variables, NODE_OPTIONS: `${NODE_OPTIONS} ${endWithTest}`, ...changes },
-    "0", "0");
+  return runTied("container/start.ts", { ...GOOD, LEAFPEEK_DATABASE: database.address, ...discord.variables, ...changes }, "0", "0");
 }
 
 type Both = { next: string; port: number };
@@ -39,11 +35,8 @@ async function started(program: Program): Promise<Both> {
 }
 
 /** The two programs that it runs: their process numbers. */
-function children(program: Program): Record<"next" | "session", number> {
-  const lines = execFileSync("ps", ["-A", "-o", "pid=,ppid=,command="], { encoding: "utf8" }).split("\n").map((line) => line.trim().split(/\s+/))
-    .filter(([, parent]) => Number(parent) === program.pid);
-  const find = (named: RegExp) => Number(lines.find((line) => named.test(line.slice(2).join(" ")))![0]);
-  return { next: find(/next/), session: find(/session\/main\.ts/) };
+async function children(program: Program): Promise<Record<"next" | "session", number>> {
+  return { next: await program.started(/[\\/]bin[\\/]next$/), session: await program.started(/[\\/]session[\\/]main\.ts$/) };
 }
 
 function isThere(pid: number): boolean {
@@ -79,15 +72,16 @@ it("starts nothing when a setting is wrong", async () => {
 });
 
 describe("when one program ends, the other is stopped", () => {
-  it.each([
+  it.for([
     ["next", "SIGTERM", 143, "session"],
     ["next", "SIGKILL", 1, "session"],
     ["session", "SIGTERM", 0, "next"],
     ["session", "SIGKILL", 1, "next"],
-  ] as const)("%s by %s: the code is %d", async (which, signal, code, other) => {
+  ] as const)("%s by %s: the code is %d", async ([which, signal, code, other], test) => {
+    if (signal === "SIGTERM") needsSigterm(test);
     await using program = start();
     await started(program);
-    const pids = children(program);
+    const pids = await children(program);
     process.kill(pids[which], signal);
     expect(await program.ended).toBe(code);
     expect(isThere(pids[other])).toBe(false);
@@ -95,10 +89,11 @@ describe("when one program ends, the other is stopped", () => {
   });
 });
 
-it("a stop reaches both programs, and an open WebSocket is told", async () => {
+it("a stop reaches both programs, and an open WebSocket is told", async (test) => {
+  needsSigterm(test);
   await using program = start();
   const { next, port } = await started(program);
-  const pids = children(program);
+  const pids = await children(program);
   const visitor = new Visitor(next);
   await visitor.signIn(discord);
   const page = await open(port, visitor);
@@ -109,10 +104,11 @@ it("a stop reaches both programs, and an open WebSocket is told", async () => {
   expect(program.output).not.toContain("by force");
 });
 
-it("a sign-in that waits for Discord does not hold up a stop", async () => {
+it("a sign-in that waits for Discord does not hold up a stop", async (test) => {
+  needsSigterm(test);
   await using program = start();
   const { next } = await started(program);
-  const pids = children(program);
+  const pids = await children(program);
   const visitor = new Visitor(next);
   const back = discord.agree(await visitor.start());
   discord.token = nothing;

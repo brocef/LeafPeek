@@ -32,7 +32,11 @@ and no `npm run dev` of your own may run in this folder meanwhile.
 **The messages between the session program and a page** stand word for word in `test/plain/messages.test.ts`, since pages of the version before are still open during an update. Add
 lines there, and change none; see [design.md](design.md), "New versions".
 
-**On Windows** the tests that stop a program with SIGTERM cannot pass, because Windows has no such signal. The app itself runs in Linux containers there too.
+**On Windows** the tests of what a program does when it is asked to stop are skipped, and say so: Windows has no SIGTERM, and `kill` ends a program there before it can do anything.
+The app itself runs in Linux containers there too.
+
+**A program that a test starts ends with the test**, also when the test's process is killed. Start one that starts others with `runTied` (`test/program.ts`): it and they hold a
+connection to the test, and end when that closes. None of them may wait for the standard input to end instead. They share it, and on Windows one that reads it holds up the others.
 
 **What `test:container` does**
 

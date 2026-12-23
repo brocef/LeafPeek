@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished }
 import { NUMBER } from "../../shared/database.ts";
 import { emptyDatabase, serverDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
+import { needsSigterm } from "../program.ts";
 import { Server } from "../server.ts";
 import { ask, cookieOf, open, runSession, startSession, type Session } from "../session.ts";
 import { BROKEN, GOOD, holdsASecret } from "../settings.ts";
@@ -172,7 +173,8 @@ it.each(["/", "/ws", "/anything"])("an ordinary request for %s is answered 404",
   for (const method of ["GET", "POST"]) expect((await fetch(`http://127.0.0.1:${session.port}${path}`, { method })).status).toBe(404);
 });
 
-it("closes every WebSocket with 1001 when it is stopped, and ends with code 0", async () => {
+it("closes every WebSocket with 1001 when it is stopped, and ends with code 0", async (test) => {
+  needsSigterm(test);
   const own = await startSession(database.address);
   try {
     const pages = [await open(own.port, visitor), await open(own.port, visitor)];
@@ -188,7 +190,7 @@ it("closes every WebSocket with 1001 when it is stopped, and ends with code 0", 
 it("ends by itself in a test whose process is gone, so that no run leaves one behind", async () => {
   const own = await startSession(database.address);
   onTestFinished(() => own.program.stop());
-  await own.program.endInput();
+  await own.program.cutTie();
   expect(await own.program.ended).toBe(1);
 });
 
