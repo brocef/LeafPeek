@@ -263,7 +263,8 @@ def test_the_setting_is_declared_after_the_deals_and_on_at_the_start():
     assert {name: given["default"] for name, given in declared.items()} == main.DEFAULTS and main.DEFAULTS["show_values"] is True
     assert list(declared)[:2] == ["show_deals", "show_values"]
     assert declared["show_values"]["description"] == \
-        "Show beside each row of a player's shop, your own too, its recorded price and its market value, for one item."
+        "Show beside each row of a player's shop its price and the item's market value, for one item: \"sold\", or \"listed\" where too few were seen sold. " \
+        "In your own shop, both."
 
 
 # Keeping clear of a description (criterion 11)
@@ -470,8 +471,8 @@ def test_names_and_titles_with_html_in_them_stay_as_they_are():
 
 def test_the_look_back_s_description_says_what_the_page_uses():
     declared = yaml.safe_load((Path(main.__file__).parent / "plugin.yaml").read_text(encoding="utf-8"))["settings"]["lookback_days"]
-    assert declared["description"] == ("Days of prices used to work out an item's market value beside a shop's rows, on the game and in \"Shop open now\" on "
-                                       "the web page (the rest of the page always uses 7).")
+    assert declared["description"] == ("Days of sales and listings used to work out an item's two market values beside a shop's rows, on the game and in "
+                                       "\"Shop open now\" on the web page (the rest of the page always uses 7).")
 
 
 # What the panel says of a hovered item, on the page (the orchestrator's decision of 2026-12-22)

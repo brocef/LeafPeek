@@ -4,11 +4,15 @@ Every seller and title here is invented, never a real player's."""
 
 from __future__ import annotations
 
+import sqlite3
 from dataclasses import replace
 from itertools import groupby
+from pathlib import Path
 
 import pytest
+import yaml
 
+from leafpeek.host import settings as declared
 from leafpeek.plugin import Area
 from leafpeek.plugins.market_analyzer import main, prices
 from leafpeek.plugins.market_analyzer.prices import MarketValue, Values, value_words
@@ -408,3 +412,87 @@ def test_the_records_of_an_item_are_read_once_until_a_write_or_for_a_minute(monk
     game.analyzer._kept = (game.analyzer._kept[0], game.now - 60, *game.analyzer._kept[2:])  # a minute has passed
     drawings()
     assert sorted(asked) == sorted(once * 3)
+
+
+# What was there before (criterion 10): no setting is lost, and nothing more is stored
+
+SCHEMA_BEFORE = """
+create table if not exists visits (id integer primary key, seller text not null, server text, channel integer, map text,
+    title text, started real not null, seen real not null, finished integer not null, own integer);
+create table if not exists listings (visit integer not null references visits(id), name text not null, item_id integer,
+    category text, price integer not null, per_bundle integer not null, count integer not null, sold integer not null,
+    rows integer not null, was real);
+create table if not exists sales (visit integer not null references visits(id), name text not null, item_id integer,
+    category text, each real not null, items integer not null, time real not null);
+create table if not exists checks (visit integer not null references visits(id), name text not null, item_id integer,
+    price integer not null, per_bundle integer not null, stats text not null, slots integer not null, improved integer, gender text,
+    type text, read real not null, ended real, sold integer not null, slot integer);
+create table if not exists slots (visit integer not null references visits(id), slot integer not null, certain integer not null, name text,
+    item_id integer, price integer, per_bundle integer, count integer, sold integer, seen real not null, read real,
+    primary key (visit, slot));
+create index if not exists listings_by_name on listings(name);
+create index if not exists sales_by_name on sales(name);
+create index if not exists checks_by_name on checks(name);
+create index if not exists checks_by_visit on checks(visit);
+create index if not exists visits_by_shop on visits(seller, server, finished);
+"""  # as the code just before this item made them
+FIRST_SCHEMA = """
+create table visits (id integer primary key, seller text not null, server text, channel integer, map text, title text, started real not null, seen real not null,
+    finished integer not null);
+create table listings (visit integer not null references visits(id), name text not null, item_id integer, category text, price integer not null, per_bundle integer not null,
+    count integer not null, sold integer not null, rows integer not null, was real);
+create table sales (visit integer not null references visits(id), name text not null, item_id integer, category text, each real not null, items integer not null, time real not null);
+"""  # as the first Market Analyzer made them
+
+
+def database(path, schema):
+    """Three shops that each have an item for sale at 900 and sold one at 800."""
+    db = sqlite3.connect(path)
+    with db:
+        db.executescript(schema)
+        for n in (1, 2, 3):
+            db.execute("insert into visits (id, seller, title, started, seen, finished) values (?, ?, 't', ?, ?, 1)", (n, f"Shop {n}", NOW - 100, NOW - 100))
+            for price, sold in ((900, 0), (800, 1)):
+                db.execute("insert into listings values (?, 'Opal', null, 'Etc', ?, 1, 1, ?, 1, null)", (n, price, sold))
+    db.close()
+
+
+def tables(path):
+    db = sqlite3.connect(path)
+    try:
+        return db.execute("select type, name, sql from sqlite_master order by name").fetchall()
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize("opening", [Store, Store.read_only])
+@pytest.mark.parametrize("schema", [SCHEMA_BEFORE, FIRST_SCHEMA])
+def test_an_older_database_gives_both_values_and_gets_no_table_or_column_for_them(tmp_path, schema, opening):
+    path = tmp_path / "scans.sqlite3"
+    database(path, schema)
+    before = tables(path)
+    store = opening(path)
+    try:
+        assert values(store) == ((800, "sold in 3 shops"), (900, "listed by 3 shops"))
+    finally:
+        store.close()
+    if schema is SCHEMA_BEFORE or opening == Store.read_only:
+        assert tables(path) == before
+    else:  # only what earlier items add
+        db = sqlite3.connect(path)
+        added = {table: [column[1] for column in db.execute(f"pragma table_info({table})")][count:] for table, count in (("visits", 9), ("listings", 10), ("sales", 7))}
+        db.close()
+        assert added == {"visits": ["own"], "listings": [], "sales": []}
+        assert {name for kind, name, _ in tables(path) if kind == "table"} == {"visits", "listings", "sales", "checks", "slots"}
+
+
+def test_a_settings_file_from_before_keeps_every_value(tmp_path):
+    """Each with another value than its default."""
+    kept = {"show_deals": False, "show_values": False, "show_own_prices": False, "show_checks": False, "good_deal_percent": -25, "bad_deal_percent": 40, "lookback_days": 30}
+    path = tmp_path / "market_analyzer.yaml"
+    path.write_text(yaml.safe_dump(kept), encoding="utf-8")
+    block = yaml.safe_load((Path(main.__file__).parent / "plugin.yaml").read_text(encoding="utf-8"))["settings"]
+    found, problems = declared.declarations(block, "market_analyzer")
+    file = declared.File(path, "settings/market_analyzer.yaml", "Market Analyzer", found)
+    assert problems == [] == file.open() and file.values == kept and set(kept) == set(main.DEFAULTS)
+    assert all(kept[name] != default for name, default in main.DEFAULTS.items())
