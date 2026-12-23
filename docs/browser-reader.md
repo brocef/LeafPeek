@@ -80,7 +80,7 @@ The browser has an older OpenCV, NumPy and Python than the desktop. So a test, `
 - **It needs the downloads and a Chromium,** and fetches neither. Without the downloads it is skipped, and the reason names the command: `python tools/build_reader.py --download-only`. Where `LEAFPEEK_READER_DOWNLOADS` names a folder without them, it fails.
 - **It uses** the newest Chromium that Playwright keeps on the computer, else an installed Chromium, Chrome or Edge, without a window and with an empty profile of its own. `LEAFPEEK_CHROMIUM` can name another.
 
-**The kept pictures** in the data folder are compared by hand, before a new version is taken. They show other players' names, so the command prints only counts:
+**The kept pictures** in the data folder are compared by hand, before a new version is taken. They show other players' names, so the command prints only counts. It ends with an error when anything differs, or when nothing was read:
 
 ```sh
 nice python tools/compare_reader.py
@@ -88,7 +88,7 @@ nice python tools/compare_reader.py
 
 | Date | Files | Pictures | Values read | Different values, areas and events | Different reasons |
 |---|---|---|---|---|---|
-| 2026-12-23 | `0.1.0-9fed7cf1b1dd` | 545 that Chrome shared | 8,752 | 0 | 0 |
+| 2026-12-23 | `0.1.0-99e8c1a0afa3` | 545 that Chrome shared | 8,752 | 0 | 0 |
 | 2026-12-23 | the same | 760 recorded | 10,537 | 0 | 0 |
 | 2026-12-23 | the same | the same 760, by the rules for a browser's pictures | 10,509 | 0 | 0 |
 
@@ -97,7 +97,7 @@ The desktop had Python 3.14.10, NumPy 2.5.5, OpenCV 5.1.0 and PyYAML 6.0.4, on a
 ## Taking a new version
 
 1. **Look at what changed** in Pyodide's release notes and in the recipes of its packages. The tag of `pyodide/pyodide-recipes` stands in Pyodide's `Makefile.envs`, as `PYODIDE_PREBUILT_PACKAGES_BASE`.
-2. **Change `tools/reader-packages.json`:** the downloads, and then every part. Python's parts are in its `Misc/sbom.spdx.json`, Pyodide's in its `cpython/Makefile`, OpenCV's in its recipe and in what `cv2.getBuildInformation()` says.
+2. **Change `tools/reader-packages.json`:** the downloads, and then every part. Python's parts are in its `Misc/sbom.spdx.json`, Pyodide's in its `cpython/Makefile` and `src/js/vendor/`, OpenCV's in its recipe and in what `cv2.getBuildInformation()` says.
 3. **Change the first table on this page.** A test compares it with the list.
 4. **Run the test and the comparison** of the kept pictures, and add a line to the table above.
 5. **The owner approves** before it is merged.
