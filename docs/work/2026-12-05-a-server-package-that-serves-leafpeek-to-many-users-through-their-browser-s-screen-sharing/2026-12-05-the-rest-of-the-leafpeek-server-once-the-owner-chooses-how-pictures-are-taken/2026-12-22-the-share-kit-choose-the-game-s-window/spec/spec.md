@@ -136,7 +136,8 @@ class NewestPicture {
 ### 8. Documents
 
 - `docs/displays.md`: how a page of one's own uses the kit.
-- `docs/design.md` section 2 and `AGENTS.md`: **the owner reviews each change under `web/library/src/share/` before it is merged.** Section 12.5: the decisions above.
+- `docs/design.md` section 2: **the owner reviews each change under `web/library/src/share/` before it is merged.** Section 12.5: the decisions above.
+- `AGENTS.md` should say the same in a line. It is the agents' own instructions, which an agent does not change by itself: the line is proposed in `implement/round-1.md`, for the owner.
 - No release note: a player and a plugin author notice nothing. `docs/compatibility.md` stays: no browser's mark changes.
 
 ## Acceptance criteria

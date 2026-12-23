@@ -30,7 +30,7 @@ No package is added. **Nothing here calls the real `getDisplayMedia`.**
 
 - `docs/displays.md` [Public-Display-API]: "Choosing the game's window in a page of your own", after "On a web page": the two halves, an example, the two ends, and how to open the plain page.
 - `docs/design.md` [Design-Decision]: section 2 (who reviews the kit, and where it is), section 12.5 (the decisions), section 15 (nothing: the folder list names `library/` as a whole).
-- `AGENTS.md` [Agent-Rules]: one line, that the owner reviews each change of the kit before it is merged.
+- `AGENTS.md` [Agent-Rules]: the line is proposed in `implement/round-1.md`, for the owner to add.
 - **Not touched:** README, `examples/`, `docs/plugins.md`, `CONTRIBUTING.md`, `docs/compatibility.md` (no browser's mark changes), and no release note (nothing a player or plugin author notices).
 - `npm run build:app`, with what it writes in `leafpeek/host/web/app/`. Last, since every file under `web/library/` counts.
 - **Done when** criterion 9's Python tests, `check-rules` and `tcw validate` pass.

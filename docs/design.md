@@ -168,7 +168,9 @@ reviewed by a person like the platform layer.
   folder. A package or command not on the list, a name built at run time, `ps` as the first item of a tuple, or an import
   split over two lines slips past it.
 - Every change to the platform layer (section 5) or to the list of dependencies is reviewed by a person against
-  these rules before it is merged.
+  these rules before it is merged. So is every change to the share kit (`web/library/src/share/`, section 12.5), the only code of
+  the web library that touches a shared window: the owner reviews it (2026-12-23). A test finds in it the names of the browser's usual ways to
+  send or keep something, and finds code outside it that takes pictures. It too is an early warning, not proof.
 - **The Windows overlay changes only its own windows.** The functions that make or change a window are declared only in
   `platform/win/_own_windows.py`, apart from `_system.py`, whose functions only ask. Six are called only through one method,
   `WinCanvas._act`: `CreateWindowExW`, `SetWindowPos`, `ShowWindow`, `UpdateLayeredWindowIndirect`, `DestroyWindow` and
@@ -2598,6 +2600,18 @@ sidebar. The local app uses neither ([displays.md](displays.md) says how).
 `web/next-check/`, a Next.js application of one page, proves Next.js builds a page that imports the library
 (`npm run check:next`). Playing and the Python tests need no Node. The narrowest window the pages are meant for is 700 px wide
 (decided 2026-12-18): at that width no page scrolls sideways.
+
+**The share kit** (`@leafpeek/web/share`, in `web/library/src/share/`; decided 2026-12-23) lets a page in the browser get the pictures of a window that the player chooses.
+What it asks of the browser and what it never does stands at the top of `share.ts`; how a page uses it, in [displays.md](displays.md).
+
+- **Two halves:** `chooseWindow` on the page, and `NewestPicture` in the worker, which reads every picture and keeps the newest. So all code that reads the shared stream is in the kit.
+- **An entry of its own,** without React, so a worker can import it.
+- **The end is a promise** that is settled once, whatever ended the share, so a page cannot miss it. The browser does not say whether the player stopped the share or the window was closed.
+- **It says what it knows and guesses nothing:** each picture's size, the kind of share, and the screen's scale if the browser tells it. All three can change during a share.
+  A window's picture holds its title bar; the kit neither cuts nor mentions it.
+- **The pace is the reader's.** The kit always asks for 10 pictures a second, since Chrome gave 1.5 when asked for two.
+- **The page stays in front** after the choice, as in the first trial, because the check of what is read comes next.
+- **Turned down:** a way for browsers without `MediaStreamTrackProcessor` on the page. It would double the code to review, for browsers in which LeafPeek was never seen working.
 
 **A host without threads or programs** (decided 2026-12-22, for the web app, whose Python runs in the player's browser): `DrivenHost`
 (`leafpeek/host/driven.py`) is a `Host` whose owner calls `step()`. Its plugins run in the same Python, each through `SamePython`, a second kind of

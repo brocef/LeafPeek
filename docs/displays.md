@@ -298,6 +298,52 @@ already serves at 127.0.0.1 or, with `--network`, at the computer's home-network
 `browser-app` both use 8770 unless told otherwise, so to run both on one computer, give one of them `--port`. In a program of your
 own, `web_page.serve` and `web_page.listen` raise `OSError` for such a port.
 
+## Choosing the game's window in a page of your own
+
+The share kit, `@leafpeek/web/share`, opens the browser's window chooser and gives your page the pictures of the window that the player chose. It takes no sound, sends nothing and
+keeps nothing. Reading the pictures is not its part. It works in Chrome, and should in Edge, on a computer (`docs/compatibility.md`), on a page at `https` or on `127.0.0.1`.
+
+**On the page.** Call `chooseWindow()` in the player's press and wait for nothing before it, since the browser opens its chooser only shortly after a press.
+
+```ts
+import { chooseWindow, missing, type Share } from "@leafpeek/web/share";
+
+const lacking = missing();                    // ["MediaStreamTrackProcessor"], say; [] when it can share
+
+async function share(worker: Worker) {
+  let share: Share;
+  try {
+    share = await chooseWindow();
+  } catch {
+    return;                                   // nothing is shared; NotAllowedError: the chooser was closed, or the system refused
+  }
+  worker.postMessage({ pictures: share.pictures }, [share.pictures]);
+  await share.ended;                          // "page" after share.stop(), else "browser"
+}
+```
+
+**In the worker,** `NewestPicture` holds the newest picture until you take it. Close each one that you take, or the browser stops giving new ones.
+
+```ts
+import { NewestPicture } from "@leafpeek/web/share";
+
+const newest = new NewestPicture(pictures, { arrived, ended }); // arrived() after each new picture, ended(error) once
+const picture = newest.take();                                  // a VideoFrame, or null
+picture?.close();
+```
+
+- **The pace is yours.** About 10 pictures a second come while the window changes, and none while it stands still.
+- **The size can change during a share,** when the window is made larger or goes to another screen. Each picture says its own: `displayWidth` and `displayHeight`.
+- **A window's picture holds its title bar.** The kit does not say where the game begins in it.
+- **`share.source()`** gives the kind of share (`window`, `monitor`, `browser` for a tab, or `unknown`) and the scale of the shared screen, 2 on a Retina screen, or null. Ask again when the size changed.
+- **`share.browser`** is the text that the message `B` of `leafpeek host-process` takes (below): it names the browser, and at its end the system.
+- **A share has two ends.** After `share.ended` the browser takes no more pictures, but your worker may still be reading the last one. What must not change while the game is read
+  waits for the worker's `ended`, and for the reading that was under way.
+- **If your worker fails,** the share goes on. Call `share.stop()`.
+
+**To try it,** run `npm run build` at the repository's root, then `python3 -m http.server 8790 --bind 127.0.0.1 --directory web/library`, and open
+<http://127.0.0.1:8790/try/share.html>. "Use a made-up picture" needs no share.
+
 ## A host in a process of its own
 
 A program that is not written in Python, such as a web server in Node, can run each player's host as a process of its own:
