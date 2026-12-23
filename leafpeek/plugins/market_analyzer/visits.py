@@ -358,7 +358,7 @@ class Visits:
         out.append((visit, True))
         part = Visit(visit.seller, visit.title, visit.server, visit.channel, visit.map, began, now, player=visit.player,
                      top=view, compared=found == IN_PLACE, parted=True, checks=visit.checks.copy())
-        visit.checks.before(began)
+        visit.checks.before(visit.rows)
         self.open = part
         return part, self._rows(view)
 
