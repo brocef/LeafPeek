@@ -23,6 +23,9 @@ Written on 23 December 2026, on branch `after-reviews-1223` (worktree `.claude/w
 - **A true gap within a time of wrong dates** can be taken for two.
 - **A wrong date within 7 days of one across a true gap** hides that gap, and a sale after it can be missed.
 - **A sale on a wrong date just before a true gap** keeps the wrong date.
+- **A clock that was wrong and set right again** can hide up to 7 days each time. Together they can pass 7, and a sale counts twice: days 101, 77, 83, 84, 90, 123. So "none was split" below holds for smaller steps only.
+- **A sale whose corrected date is inside the days looked back on** is missed where every right visit is older than that: `Store.sold` picks the sellers by the dates as written. `main` missed it too.
+- **Time** grows quickly with the true gaps of one seller: 356 ms for 200 visits, each 8 days after the last. That is four years of records.
 
 ## Tests
 
