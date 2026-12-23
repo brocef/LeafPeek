@@ -16,7 +16,7 @@ was hovered in it. A check is looked for in the visit in which it was hovered, t
 | Codex 7 | Missing tests | In the plan, with the number of sold lines drawn |
 | Reviewer 1 | `A B C D E F`, then `A C D E F B`: the new B gets the old one's check | "The only one of its kind" is asked only without a slot, or past the third |
 | Reviewer 2 | New hovers are not used as evidence | Two hovers with other numbers in one place are a change. A check taken over wrongly is dropped, not ended |
-| Reviewer 3 | A sold row hovered again counts as a second sale | Said in spec 6, with what the pricing rule leaves out |
+| Reviewer 3 | A sold row hovered again counts as a second sale | Said in spec 6. The pricing rule leaves it out when the stats are the same too; an alike piece with other stats counts |
 | Reviewer 4 | An ended check comes back | The visit's own checks are left out, ended ones too |
 | Reviewer 5 | A title misread in the first picture | The earlier visits are asked for again when title or map changes |
 | Reviewer 6, 7 | Measured too late; criteria that pass with nothing built | Step 2 of the plan; each row that asks is tried beside the same shop without the condition |

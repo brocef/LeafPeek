@@ -102,8 +102,8 @@ says nothing.
   that is only taken over is never named there,** so a later visit can tell what was hovered from what was concluded. Part 2 adds only an index of `checks` by visit.
 - **A check that is taken over is written to `checks` with the new visit too,** with its first time, and `sold` as it is now. **It is one piece and counts once as sold,** from the first visit that has
   `sold` 1: a seller's checks with the same item, price, bundle, time read and stats are one piece. Only in the records of 22 December can two pieces share all five; they count as one.
-- **A sold row hovered again,** where its check was not taken over, gets a new time and counts as a second sale. The rule leaves out a check first read on a sold row when an earlier visit of that shop had
-  a sold check of that item, price and bundle.
+- **A sold row that is hovered again,** where its check was not taken over, gets a new time, so a second entry on the page. For the rule it is no second sale: a check first read on a sold row is left out
+  when an earlier visit of that shop had a sold one of that item, price, bundle **and stats**. An alike piece with other stats is another piece, and counts.
 - **In the own shop** a sale is seen one picture before the visit is cut. The finished part's check says what its listing says, for sale; the one that goes on in the next part says sold.
 - **An older database** gets the empty table when it is opened. Opened for reading only it does not change, and may lack `checks`, `slots` or the column `slot`: its listings are then not checked. **An
   older LeafPeek** leaves the tables alone.
