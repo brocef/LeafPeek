@@ -117,7 +117,7 @@ echo "STOPPED: if a line above says 'The backup is', go back with the next block
 
 - The first line takes a version, such as `v1.2.0`. A branch, such as `main`, is refused: your computer's copy of it may be old.
 - The last line says how it ended. After a failure nothing more is run.
-- Players stay signed in, and open pages connect again.
+- Players stay signed in, and open pages connect again. When something that players see has changed, those pages say that a new version is ready, and players reload when it suits them.
 - The backups hold Discord ids and names. Keep them as safe as the app itself, and delete them after 30 days.
 - **Once a month, run the block even with no new version**, with the version you have now. It brings fixes to the systems that the app runs on.
 

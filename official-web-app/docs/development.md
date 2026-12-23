@@ -10,7 +10,7 @@ Setting it up is in the [README](../README.md), "Without Docker, for developers"
 | `npm run dev` | brings a local Postgres up to date and starts both programs, at `http://localhost:3000` and port 3001. With `LEAFPEEK_NAME_SIGN_IN=yes` one signs in there by typing a name | Postgres 17 or newer, and `.env.development.local` |
 | `npm run settings` | makes `.env.development.local` and `.env.production.local` where they are missing; `npm run library` does it too | Node only |
 | `npm test` | the plain tests and the type check | Node and `git` |
-| `npm run test:full` | builds the app, then runs the database tests and the browser tests | see below |
+| `npm run test:full` | builds the app twice and compares the two builds' versions, then runs the database tests and the browser tests | see below |
 | `npm run test:container` | builds the image and runs the container's tests; some minutes | Docker, and `git` |
 | `npm run build` | builds the app's pages | Node only |
 
@@ -26,6 +26,11 @@ After any change here, run `npm test` and `npm run test:full`. After a change to
 
 **Next.js allows one `next dev` in a folder at a time.** So only `test/database/name-sign-in.test.ts` may run it among the database tests, which run side by side,
 and no `npm run dev` of your own may run in this folder meanwhile.
+
+**`npm run dev` loads open pages anew** when it is started again. Only Next.js's development tools do that; on a real site an open page stays as it is.
+
+**The messages between the session program and a page** stand word for word in `test/plain/messages.test.ts`, since pages of the version before are still open during an update. Add
+lines there, and change none; see [design.md](design.md), "New versions".
 
 **On Windows** the tests that stop a program with SIGTERM cannot pass, because Windows has no such signal. The app itself runs in Linux containers there too.
 

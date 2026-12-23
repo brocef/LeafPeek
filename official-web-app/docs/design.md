@@ -34,12 +34,30 @@ Decided by the owner on 2026-12-22.
 
 Decided by the owner on 2026-12-22: a signed-in player sees LeafPeek's existing web interface, with signing in and a profile added. There is no second design.
 
-- **The interface is the library's `App`,** in `app/(player)/Shell.tsx`. Overview, Settings and each plugin's page are the library's; their addresses are in `routes.ts` beside it.
+- **There is one page, `/`.** The server says who is signed in and draws the side bar. What stands beside it, the script draws.
+- **The interface is the library's `App`,** in `app/(player)/Shell.tsx`. Overview, Settings and each plugin's page are the library's.
+- **The profile is our own page,** drawn beside the side bar. The player's name at the side bar's foot leads to it.
 - **`app/(player)/not-shared.ts` is the connection for now:** it says that no game is shared. The real one will take its place there, and no page changes for it.
-- **The profile is our own page.** The server draws it, and the library shows it beside the side bar. The player's name at the side bar's foot leads to it.
-- **The layout around these pages stays** while a player goes from one to another, and with it the page's WebSocket. Next.js then does not draw it again, so **every
-  page asks by itself who is signed in** (`app/player.ts`). A test asks each page, and fails when one is missing from its list.
-- **The browser gets the player's name and nothing else of the account:** what `Shell` is given is sent to it.
+
+**Which page is shown stands behind `#`** (`app/(player)/pages.ts`), as in the local app: `#/settings`, `#/plugin/<name>`, and `#/profile`, which is ours.
+
+- A browser never sends that part. So going to a page asks the server for nothing, works while the site cannot be reached, and tells the server nothing.
+- **All of the script is loaded with the page,** and no part of it later, so an open page needs none of its old files after an update. `test/plain/imports.test.ts` refuses
+  `next/link`, `next/navigation`, `next/dynamic` and `import()` in `app/(player)/`.
+- Back and Forward need nothing around Next.js, which leaves history entries that it did not write alone. `test/browser/without-server.test.ts` would show a version that does not.
+- The old addresses, such as `/settings`, are unknown pages.
+
+**An open page shows the account that it is connected as** (`app/(player)/stay-connected.ts`). It renews the session before each connecting and every 24 hours, and goes to `/sign-in` when
+the session has ended or is another account's. That page leads on to `/` when somebody is signed in.
+
+- **The account is named by a mark** (`shared/mark.ts`): 22 characters of a checksum of its id, made with `LEAFPEEK_SECRET`. It gives away neither the id nor the session.
+- The page gets its mark when it is drawn. The answer to a renewal, in the header `leafpeek-account`, and the first message of the WebSocket name the mark of the cookie's account.
+- **Both sign-out forms hold the page's mark.** When the cookie is another account's, no session ends and no cookie changes, and the browser gets that account's profile.
+- **Not promised:** while connected, a page may show the account of before for up to 24 hours more. And a late answer to its renewal or sign-out can still replace or clear a new cookie.
+- **The browser gets the player's name, how they sign in and the mark, and nothing else of the account:** what `Shell` is given is sent to it.
+
+**Around them**
+
 - **Pages outside the interface** (signing in, the database being away, an unknown address) are one card, `app/Gate.tsx`.
 - **`app/site.css` holds the few styles of our own.** It takes every colour and size from the library's look, which has one theme, dark.
 
@@ -141,6 +159,17 @@ Decided by the owner on 2026-12-22.
 
 ## New versions
 
+**An open page says when the site has another version than the page itself,** and goes on. It never loads itself anew.
+
+- **The version** (`shared/version.ts`) is 12 characters of a checksum over the script and styles that a browser gets, and the pages' headers. `container/start.ts` works it out and gives it
+  to both programs. With `npm run dev` it is `development`.
+- So building the same source again announces nothing. Neither does a text that only the server draws, such as that of the sign-in page.
+- **The session program tells it** in the first message after a WebSocket opens, the welcome (`shared/messages.ts`).
+- **Messages stay readable to the version before,** whose pages are still open. A type and its fields never change their meaning, new ones are only added, and a page passes over what it does not
+  know. `test/plain/messages.test.ts` holds each message word for word. A line may go only two versions after the server stopped sending it.
+
+**For the person who hosts the app**
+
 - **The app never asks for one by itself.** That would tell GitHub of everybody who hosts it. A person who hosts it hears from GitHub, by e-mail or feed.
 - **An update makes a backup first**, and all migrations of an update are one step: all of them or none.
 - **Going back** puts the backup in the place of the database in one step, and signs everybody out: else a sign-in that was ended after the backup would be good
@@ -152,6 +181,9 @@ Decided by the owner on 2026-12-22.
 A limit on requests (so the app must not be open to the internet), sharing the game, and with it what the interface shows.
 
 ## What reviews changed
+
+- **Pages behind `#` (2026-12-22).** The reviews of the spec found that a page can stay open under the name of one account while the browser's cookie is another's, and then renews and signs out
+  that one. Hence the mark of the account.
 
 - **The interface (2026-12-22).** Its tests found two more ways for a stranger to fill the log, by about 3.5 KB a request: a name in the address that is no text, and a made-up
   `next-router-state-tree`, the header in which a page says what it shows already. `app/only-ours.ts` now refuses both. For the second it asks a function of Next.js's own.
