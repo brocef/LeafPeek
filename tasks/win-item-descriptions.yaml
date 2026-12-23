@@ -15,5 +15,5 @@ delay: 5               # seconds counted down before each picture
 instructions: |
   Capture hovered items, each a different one, with the pointer off the name and off the blue dot before it. Most useful first:
   - a weapon with Very Slow attack speed;
-  - a name with (+8), (+9) or (+10);
+  - a name with (+8), (+9) or (+10), but not a Dark Avenger;
   - a name with a capital Y (not Yo Yo), a capital Q or a small j, such as Yellow Umbrella.
