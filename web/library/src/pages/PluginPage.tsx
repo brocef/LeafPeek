@@ -1,5 +1,5 @@
 "use client";
-// A plugin's page: its title with Run and Show on game, its problem as a banner, its parts on the 12-column grid (its parts for
+// A plugin's page: its title with Run, its problem as a banner, its parts on the 12-column grid (its parts for
 // web pages alone where it sends them, else its panel), and its own page in a card where it has one. Every group is drawn in the
 // plugin's one PartsContext, each part keyed by its place among the top-level parts, so what a part keeps (open rows, a sort, a
 // range, typed text) survives the next view.
@@ -14,16 +14,10 @@ import { OwnPage } from "./OwnPage.js";
 import { forParts, type Sender } from "./send.js";
 import { Switch } from "./Switch.js";
 
-/** Run and Show on game, which send what the plugin page and the settings form both send. */
-export function PluginSwitches({ plugin, send }: { plugin: ViewPlugin; send: Sender | null }) {
+/** Run, on the plugin's page and in its settings form. */
+export function RunSwitch({ plugin, send }: { plugin: ViewPlugin; send: Sender | null }) {
   const run = send ? (on: boolean) => void send({ type: "turn", plugin: plugin.name, on }) : null;
-  const show = send ? (value: boolean) => void send({ type: "setting", owner: plugin.name, name: "shown", value }) : null;
-  return (
-    <>
-      <Switch label="Run" on={plugin.on} change={run} />
-      <Switch label="Show on game" on={plugin.shown} change={show} />
-    </>
-  );
+  return <Switch label="Run" on={plugin.on} change={run} />;
 }
 
 function drawn(group: Group) {
@@ -45,7 +39,7 @@ export function PluginPage({ plugin, send }: { plugin: ViewPlugin; send: Sender 
     <>
       <header className="lp-page-head">
         <h1>{plugin.title}</h1>
-        <div className="lp-page-actions"><PluginSwitches plugin={plugin} send={send} /></div>
+        <div className="lp-page-actions"><RunSwitch plugin={plugin} send={send} /></div>
       </header>
       {plugin.problem !== "" && <Banner text={plugin.problem} tone="bad" />}
       <PartsContext.Provider value={{ plugin: plugin.name, send: partsSend }}>

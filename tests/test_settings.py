@@ -98,17 +98,17 @@ def test_restart_is_allowed_for_the_core_only():
     assert declared(block)[0] == []
 
 
-@pytest.mark.parametrize("name", ["on", "no", "started", "Shown", "2x", "a" * 41, "yes", "null"])
+@pytest.mark.parametrize("name", ["on", "no", "started", "shown", "Shown", "2x", "a" * 41, "yes", "null"])
 def test_names_that_yaml_or_the_core_would_take_are_refused(name):
     block = yaml.safe_load(f"{name}:\n  type: boolean\n  default: true\n  description: A setting.\nfine:\n  type: boolean\n  default: true\n  description: Fine.")
     names, problems = declared(block)
     assert names == ["fine"] and len(problems) == 1 and "tester" in problems[0]
 
 
-def test_every_plugin_gets_started_and_shown_first():
+def test_every_plugin_gets_started_first():
     found, _ = settings.declarations(GOOD, "tester")
     every = settings.for_plugin(False, found)
-    assert [(s.name, s.default) for s in every[:2]] == [("started", False), ("shown", True)] and len(every) == 6
+    assert [(s.name, s.default) for s in every[:1]] == [("started", False)] and len(every) == 5
 
 
 def setting(name="shown_rows"):
@@ -155,18 +155,17 @@ def core():
 
 def test_the_core_s_declarations_read_without_problems():
     every = core()
-    assert list(every) == ["data_folder", "text_size", "capture_delay", "font_set", "record_moments", "debug_pictures", "log_file_kb", "log_files_kept",
+    assert list(every) == ["data_folder", "font_set", "record_moments", "debug_pictures", "log_file_kb", "log_files_kept",
                            "screenshots_kept", "debug_pictures_kept", "item_icons"]
-    assert every["data_folder"].restart and every["data_folder"].local and not every["text_size"].local
+    assert every["data_folder"].restart and every["data_folder"].local
     assert every["font_set"].restart and not every["font_set"].local  # a host fed by a browser may need to force it most
     assert all(every[name].restart and every[name].local for name in ("log_file_kb", "log_files_kept"))
     assert (every["log_file_kb"].default, every["log_file_kb"].minimum, every["log_file_kb"].maximum) == (1024, 10, 102400)
     assert (every["log_files_kept"].default, every["log_files_kept"].minimum, every["log_files_kept"].maximum) == (3, 0, 20)
     for name, limits in (("screenshots_kept", (1000, 1, 100000)), ("debug_pictures_kept", (100, 1, 10000))):  # the screenshot limit's
         assert (every[name].default, every[name].minimum, every[name].maximum) == limits and every[name].local and not every[name].restart
-    capture_delay, text_size = every["capture_delay"], every["text_size"]
-    assert settings.problem("settings/core.yaml", capture_delay, 99) == "settings/core.yaml: capture_delay must be a whole number from 0 to 30, not 99; using 0"
-    assert settings.problem("settings/core.yaml", text_size, "big") == 'settings/core.yaml: text_size must be a number from 0.6 to 2.5, not "big"; using 1.0'
+    assert settings.problem("settings/core.yaml", every["log_files_kept"], 99) == "settings/core.yaml: log_files_kept must be a whole number from 0 to 20, not 99; using 3"
+    assert settings.problem("settings/core.yaml", setting("scale"), "big") == 'settings/core.yaml: scale must be a number of at least 0.5, not "big"; using 1.5'
 
 
 def test_the_written_text_has_a_comment_above_each_setting_and_reads_back_as_the_values():
@@ -241,7 +240,7 @@ def on_disk(file):
 def test_a_missing_file_is_written_with_the_defaults(tmp_path):
     file = plugin_file(tmp_path)
     assert file.open() == []
-    assert on_disk(file) == file.values == {"started": True, "shown": True, "shown_rows": 7, "scale": 1.5, "enabled": True, "greeting": "", "lookback_days": 7, "show_deals": True}
+    assert on_disk(file) == file.values == {"started": True, "shown_rows": 7, "scale": 1.5, "enabled": True, "greeting": "", "lookback_days": 7, "show_deals": True}
 
 
 def test_first_values_are_used_only_when_the_file_is_made(tmp_path):
@@ -263,7 +262,7 @@ def test_a_missing_setting_is_added_and_the_others_kept(tmp_path):
     file = plugin_file(tmp_path)
     write(file, "started: false\nlookback_days: 3\n")
     assert file.open() == []
-    assert on_disk(file)["shown"] is True and on_disk(file)["started"] is False and on_disk(file)["lookback_days"] == 3
+    assert on_disk(file)["enabled"] is True and on_disk(file)["started"] is False and on_disk(file)["lookback_days"] == 3
 
 
 def test_a_name_that_is_not_declared_is_kept(tmp_path):
@@ -305,7 +304,7 @@ def test_a_value_yaml_cannot_build_makes_the_file_unreadable(tmp_path, text):
     assert len(problems) == 1
     assert problems[0].startswith("settings/plugins/tester.yaml cannot be read: it has a value that cannot be read (")
     assert problems[0].endswith("; using the defaults")
-    assert file.values == {"started": True, "shown": True, "shown_rows": 7, "scale": 1.5, "enabled": True, "greeting": "", "lookback_days": 7, "show_deals": True}
+    assert file.values == {"started": True, "shown_rows": 7, "scale": 1.5, "enabled": True, "greeting": "", "lookback_days": 7, "show_deals": True}
     assert settings.read_values(file.path) == {}
 
 
@@ -332,7 +331,7 @@ def test_a_whole_number_too_long_to_write_makes_the_file_unreadable(tmp_path, te
     file = plugin_file(tmp_path)
     write(file, text)
     assert file.open() == [f"settings/plugins/tester.yaml cannot be read: {UNWRITABLE}; using the defaults"]
-    assert file.values == {"started": True, "shown": True, "shown_rows": 7, "scale": 1.5, "enabled": True, "greeting": "", "lookback_days": 7, "show_deals": True}
+    assert file.values == {"started": True, "shown_rows": 7, "scale": 1.5, "enabled": True, "greeting": "", "lookback_days": 7, "show_deals": True}
     assert file.path.read_text(encoding="utf-8") == text  # kept as the player wrote it
     assert settings.read_values(file.path) == {}
 
@@ -358,7 +357,7 @@ def test_a_whole_number_too_long_to_write_while_running_keeps_the_values_it_had(
 # PyYAML gives up on the first past about 490 levels, its writer past about 330, and `json.dumps` on the second at once.
 TOO_DEEP = "it has a value that cannot be read (lists or mappings nested more than 100 deep)"
 ITSELF = "it has a value that cannot be read (a list or mapping that holds itself)"
-DEFAULTS = {"started": True, "shown": True, "shown_rows": 7, "scale": 1.5, "enabled": True, "greeting": "", "lookback_days": 7, "show_deals": True}
+DEFAULTS = {"started": True, "shown_rows": 7, "scale": 1.5, "enabled": True, "greeting": "", "lookback_days": 7, "show_deals": True}
 
 
 def nested(n):
@@ -835,9 +834,9 @@ def test_a_setting_s_declaration_as_a_display_reads_it():
         declaration = settings.declaration(setting)
         assert list(declaration) == ["name", "type", "default", "description", "minimum", "maximum", "restart"]
         json.dumps(declaration, allow_nan=False)
-    delay = settings.core_setting("capture_delay")
-    assert settings.declaration(delay) == {"name": "capture_delay", "type": "integer", "default": 0, "description": delay.description,
-                                           "minimum": 0, "maximum": 30, "restart": False}
+    kept = settings.core_setting("screenshots_kept")
+    assert settings.declaration(kept) == {"name": "screenshots_kept", "type": "integer", "default": 1000, "description": kept.description,
+                                          "minimum": 1, "maximum": 100000, "restart": False}
     assert settings.declaration(settings.core_setting("data_folder"))["minimum"] is None
 
 

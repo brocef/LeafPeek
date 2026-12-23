@@ -1716,7 +1716,7 @@ def message(items):
 
 def entry(name, drawing, short_title=None, **more):
     """A plugin's part of the view, as the host makes it."""
-    return {"name": name, "title": name, "short_title": short_title, "on": True, "problem": "", "shown": True,
+    return {"name": name, "title": name, "short_title": short_title, "on": True, "problem": "",
             **Drawing.of(drawing).to_json(), **more}
 
 

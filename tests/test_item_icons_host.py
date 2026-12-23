@@ -131,7 +131,7 @@ def test_nothing_waits_while_every_download_is_held_back(started, server):
     server.until(lambda: server.open == 2)
     assert ask(started.port, "/view")[0] == 200 and ask(started.port, f"/item-icons/{RED}-00000000.png")[0] == 404
     assert post(started.port, b'{"type": "text_size", "size": 1.5}')[0] == 204
-    _until(lambda: started.view()["settings"]["text_size"] == 1.5)  # the host's own step runs
+    _until(lambda: started.view()["text_size"] == 1.5)  # the host's own step runs
     begun = time.monotonic()
     started.stop()
     assert time.monotonic() - begun < STOP_WAIT and started.icons._closed and server.open == 2 and server.asked in ([RED, BLUE], [BLUE, RED])

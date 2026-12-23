@@ -39,8 +39,13 @@ def tables(parts):
 
 
 def shows_exp(host):
-    """Whether the Debugger writes the EXP beside it, as it does with its setting `show_read_areas`."""
-    return any("75.53%" in shape.get("text", "") for shape in plugin(host, "debugger")["shapes"])
+    """Whether the Debugger writes the EXP beside it."""
+    return bool(exp_sizes(host))
+
+
+def exp_sizes(host):
+    """How large the Debugger writes the EXP."""
+    return [shape["size"] for shape in plugin(host, "debugger")["shapes"] if "75.53%" in shape.get("text", "")]
 
 
 def all_run(host):
@@ -100,9 +105,11 @@ def walk(folder: Path, level_40: np.ndarray, level_41: np.ndarray) -> DrivenHost
     step()
     assert all_run(host) and shows_exp(host)
 
-    host.send({"type": "setting", "owner": "debugger", "name": "show_read_areas", "value": False})
+    (before,) = exp_sizes(host)
+    host.send({"type": "text_size", "size": 2})
+    host.send({"type": "setting", "owner": "market_analyzer", "name": "good_deal_percent", "value": -20})
     step(level_41)
-    assert not shows_exp(host) and "show_read_areas: false" in host.settings_file("debugger").read_text(encoding="utf-8")
+    assert exp_sizes(host) == [2 * before] and "good_deal_percent: -20" in host.settings_file("market_analyzer").read_text(encoding="utf-8")
 
     tries = []
 
@@ -144,13 +151,13 @@ def damaged(folder: Path, picture: np.ndarray) -> list[str]:
     host.start()
     frames.submit(picture)
     host.step()
-    host.send({"type": "text_size", "size": 1.2})
+    host.send({"type": "setting", "owner": "core", "name": "font_set", "value": "windows"})
     host.send({"type": "click", "plugin": "progression_tracker", "id": "Start session"})
     host.step()
     assert all_run(host) and buttons(plugin(host, "progression_tracker")) == ["Pause", "End"]
     host.stop()
     kept = [next(p for p in folder.rglob("*") if p.is_file() and p.name != Path(name).name and p.read_bytes() == text.encode()) for name, text in DAMAGED.items()]
-    assert "text_size: 1.2" in (folder / "settings" / "core.yaml").read_text(encoding="utf-8")
+    assert "font_set: windows" in (folder / "settings" / "core.yaml").read_text(encoding="utf-8")
     json.loads((folder / "plugin-data" / "progression_tracker" / "current.json").read_text(encoding="utf-8"))
     store = Store(folder / "plugin-data" / "market_analyzer" / "scans.sqlite3")
     assert store.counts() == (0, 0)

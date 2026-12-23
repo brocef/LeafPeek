@@ -32,7 +32,7 @@ describe("the keyboard", () => {
     }
     expect(reached).toEqual(expected);
     const names = (selector: string) => expected.filter((e) => e.matches(selector)).map((e) => e.getAttribute("aria-label") ?? e.textContent?.trim());
-    expect(names("[role=switch]")).toEqual(["Run", "Show on game"]);
+    expect(names("[role=switch]")).toEqual(["Run"]);
     expect(names(".lp-choice[aria-pressed]")).toEqual(expect.arrayContaining(["✓All3", "Hats1", "1 hour", "All"]));
     expect(names(".lp-sort")).toEqual(["Name", "Kills"]);
     expect(names(".lp-pager .lp-button")).toEqual(["Earlier", "Later"]);
