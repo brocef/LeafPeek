@@ -57,8 +57,8 @@ describe("in Git", () => {
   });
 });
 
-it("the pattern of .env.site.local holds no secret: only which project is the site, and that it is closed", () => {
-  expect({ ...parseEnv(template("site")) }).toEqual({ SUPABASE_POOLER: "", LEAFPEEK_DATABASE: "", LEAFPEEK_SITE_CLOSED: "yes",
+it("the pattern of .env.site.local holds no secret: only which projects are the site, and that it is closed", () => {
+  expect({ ...parseEnv(template("site")) }).toEqual({ SUPABASE_POOLER: expect.stringMatching(/^postgres:\/\/postgres\.\w+@[\w.-]+:6543\/postgres$/), LEAFPEEK_DATABASE: "", LEAFPEEK_SITE_CLOSED: "yes",
     VERCEL_PROJECT_ID: expect.stringMatching(/^prj_\w+$/), VERCEL_ORG_ID: expect.stringMatching(/^team_\w+$/) });
 });
 

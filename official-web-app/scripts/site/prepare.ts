@@ -1,13 +1,10 @@
-// `npm run site -- prepare`: asks for the two things that only the owner can get, makes the password of the app's own user in the database, hands
-// the settings to Vercel, and prints the text that makes the user. A secret never stands in an argument or in the output.
-import { createInterface } from "node:readline/promises";
+// `npm run site -- prepare`: asks for the key that only the owner can get, makes the password of the app's own user in the database, hands both
+// to Vercel, and prints the text that makes the user. A secret never stands in an argument or in the output.
 import { StartProblem } from "../../shared/start.ts";
-import { APP, makeFile, readFile, SITE, vercelFor, writeSetting, type Environment } from "./tools.ts";
+import { APP, makeFile, readFile, vercelFor, writeSetting, type Environment } from "./tools.ts";
 import { changePassword, makeUser, newPassword, USER } from "./user.ts";
 
-const POOLER = /^postgres(?:ql)?:\/\/postgres\.([a-z0-9]+)(?::.*)?@(aws-\d+-[a-z0-9-]+\.pooler\.supabase\.com):\d+\/postgres(?:\?.*)?$/;
-
-export type Questions = { plain: (question: string) => Promise<string>; hidden: (question: string) => Promise<string> };
+const POOLER = /^postgres(?:ql)?:\/\/postgres\.([a-z0-9]+)@(aws-\d+-[a-z0-9-]+\.pooler\.supabase\.com):6543\/postgres$/;
 
 type Input = Pick<NodeJS.ReadStream, "isTTY" | "setRawMode" | "setEncoding" | "on" | "off" | "resume" | "pause">;
 
@@ -38,29 +35,16 @@ export function askHidden(question: string, input: Input = process.stdin, output
   });
 }
 
-async function askPlain(question: string): Promise<string> {
-  const lines = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    return (await lines.question(question)).trim();
-  } finally {
-    lines.close();
-  }
-}
-
-export async function prepare({ folder = APP, environment = process.env as Environment, renew = false, questions = { plain: askPlain, hidden: askHidden } } = {}): Promise<void> {
-  if (questions.hidden === askHidden && !process.stdin.isTTY) throw new StartProblem("This asks for a secret, so run it yourself, in a terminal window.");
+export async function prepare({ folder = APP, environment = process.env as Environment, renew = false, ask = askHidden as (question: string) => Promise<string> } = {}): Promise<void> {
+  if (ask === askHidden && !process.stdin.isTTY) throw new StartProblem("This asks for a secret, so run it yourself, in a terminal window.");
   const say = (text: string) => process.stdout.write(`${text}\n`);
   makeFile(folder);
   const settings = readFile(folder);
+  const [, project, host] = settings.SUPABASE_POOLER?.match(POOLER) ?? [];
+  if (!project || !host) throw new StartProblem("SUPABASE_POOLER is missing or wrong in official-web-app/.env.site.local. It stands in official-web-app/settings/env.site.local, without a password.");
   const vercel = vercelFor(environment, settings);
 
-  const address = settings.SUPABASE_POOLER || await questions.plain("Supabase > Connect > Transaction pooler: paste the address as it stands there, with [YOUR-PASSWORD] in it.\n> ");
-  const [, project, host] = address.match(POOLER) ?? [];
-  if (!project || !host) throw new StartProblem("That is not the address of the pooler. It looks like postgresql://postgres.<word>:[YOUR-PASSWORD]@aws-<number>-<region>.pooler.supabase.com:6543/postgres");
-  // Written anew, so that a password that somebody put in does not get into the file.
-  writeSetting(folder, "SUPABASE_POOLER", `postgresql://postgres.${project}:[YOUR-PASSWORD]@${host}:6543/postgres`);
-
-  const key = await questions.hidden("Supabase > Project Settings > API Keys: make a new secret key, and paste it here. It is not shown. Enter alone leaves the one that Vercel has.\n> ");
+  const key = await ask("Supabase > Project Settings > API Keys: make a new secret key, and paste it here. It is not shown. Enter alone leaves the one that Vercel has.\n> ");
   if (key && !/^sb_secret_[\w-]+$/.test(key)) throw new StartProblem("That is not a secret key: one begins with sb_secret_. Nothing was handed to Vercel.");
 
   const old = settings.LEAFPEEK_DATABASE?.match(/:([0-9a-f]{64})@/)?.[1];
@@ -68,13 +52,12 @@ export async function prepare({ folder = APP, environment = process.env as Envir
   const database = `postgres://${USER}.${project}:${password}@${host}:6543/postgres`;
   writeSetting(folder, "LEAFPEEK_DATABASE", database);
 
-  const hand = (name: string, value: string, type: "--sensitive" | "--no-sensitive") => {
-    vercel(["env", "add", name, "--environment", "production", type, "--force", "--yes"], { cwd: folder, input: value, silent: true });
+  const hand = (name: string, value: string) => {
+    vercel(["env", "add", name, "--environment", "production", "--sensitive", "--force", "--yes"], { cwd: folder, input: value, silent: true });
     say(`Vercel has ${name}.`);
   };
-  hand("LEAFPEEK_DATABASE", database, "--sensitive");
-  if (key) hand("SUPABASE_SECRET_KEY", key, "--sensitive");
-  hand("LEAFPEEK_ADDRESS", SITE, "--no-sensitive");
+  hand("LEAFPEEK_DATABASE", database);
+  if (key) hand("SUPABASE_SECRET_KEY", key);
 
   say(`\nNow open Supabase > SQL Editor, paste the lines between the two rules, and press Run. They hold no password.${renew ? "" : ` If it says that ${USER} is there already, all is well.`}\n`);
   say(`${"-".repeat(72)}\n${(renew ? changePassword : makeUser)(password).trimEnd()}\n${"-".repeat(72)}\n`);

@@ -15,46 +15,47 @@ Until the opening only the owner can open the site. Vercel asks everybody for a 
 
 ## Setting it up, once
 
-Do these in order. **Never paste a secret into a chat, a file or a command.** Only step 5 asks for one, and it does not show it.
+Do these in order, on this computer in `official-web-app/`, in a terminal window. **Never paste a secret into a chat, a file or a command.** Only step 2 asks for one, and it does not show it.
 
 | | Where | What to do |
 |---|---|---|
-| 1 | Supabase | "Confirm email" seen on, then the e-mail provider off; Data API off; Site URL and Redirect URLs both `https://leafpeek.app/sign-in/end`; IP address forwarding on |
-| 2 | Supabase > Database Settings > SSL Configuration | "Enforce SSL on incoming connections": on |
-| 3 | this computer | `npm install -g vercel@latest`, then `vercel login` |
-| 4 | Vercel > the project > Settings > General > Vercel Toolbar | Off, for Pre-Production and for Production |
-| 5 | this computer, in `official-web-app/`, in a terminal window | `npm run site -- prepare`. It asks for two things, below |
-| 6 | Supabase > SQL Editor | paste the text that step 5 printed, and press Run |
-| 7 | this computer | `npm run site -- deploy` |
-| 8 | https://leafpeek.app | sign in once |
-| 9 | Supabase > Authentication > Sign In / Providers | "Allow new users to sign up": off, until the opening |
+| 1 | this computer | `npm install -g vercel@latest`, then `vercel login` |
+| 2 | this computer | `npm run site -- prepare`. It asks for a new secret key: Supabase > Project Settings > API Keys. It begins with `sb_secret_` |
+| 3 | Supabase > SQL Editor | paste the text that step 2 printed, and press Run |
+| 4 | this computer | `npm run site -- deploy` |
+| 5 | https://leafpeek.app | sign in once |
+| 6 | Supabase > Authentication > Sign In / Providers | "Allow new users to sign up": off, until the opening |
 
-**What step 5 asks for**
-
-- **The pooler's address:** Supabase > Connect > Transaction pooler. Copy it as it stands, with `[YOUR-PASSWORD]` in it.
-- **A new secret key:** Supabase > Project Settings > API Keys. It begins with `sb_secret_`.
-
-**What step 5 does by itself**
+**What step 2 does**
 
 - It makes `.env.site.local`, and in it a password for `leafpeek_app`, the app's own user in the database.
-- It hands `LEAFPEEK_DATABASE`, `SUPABASE_SECRET_KEY` and `LEAFPEEK_ADDRESS` to Vercel, for Production alone. The first two are stored as "Secret", so nobody can read them there again.
+- It hands `LEAFPEEK_DATABASE` and `SUPABASE_SECRET_KEY` to Vercel, for Production alone. They are stored as "Secret", so nobody can read them there again.
 - It can be run again. Press Enter at the key to leave the one that Vercel has.
 
-`SUPABASE_URL` and the sign-in in front of all addresses are set at Vercel already.
+**Set already, on 2026-12-23**
+
+- **Vercel:** `SUPABASE_URL` and `LEAFPEEK_ADDRESS` for Production; the toolbar off; "Vercel Authentication" on All Deployments.
+- **Supabase:** SSL enforced for the database; the sign-in's switches, addresses and IP address forwarding.
 
 ## Bringing a new version
 
 `npm run site -- deploy`, with `main` checked out and no change that is in no commit. It takes these steps, and stops at the first that fails:
 
-1. Look at the settings, at `vercel`, and at the commit.
+1. Look at the settings, at `vercel`, at the commit, and that Vercel lets no stranger in.
 2. Build from a fresh clone, and look for anything in the result that must not go up.
-3. Send it up, without the domain.
+3. Send it up, without the domain. Then ask for it as a stranger, who must get nothing.
 4. Change the database, and look that Supabase's own web access reaches no table.
-5. Ask the new version for its pages and for each of the reader's files. Then ask as a stranger, who must get nothing.
+5. Ask the new version for its pages and for each of the reader's files.
 6. Move the domain to it.
-7. Ask the same at https://leafpeek.app.
+7. Ask the same at https://leafpeek.app, also as a stranger.
 
-**Up to step 5 a failure leaves the site as it was.** After step 4 the database may already be changed. The last line of the output says how things stand.
+**Another branch:** `npm run site -- deploy --from <branch>`, with that branch checked out, in its own folder. `.env.site.local` must be in that same folder, so run `prepare` there. A commit that has no reader for the browser goes up without one, and the command says so.
+
+**When it fails, the last lines say how things stand:**
+
+- **Up to step 3** the site is as it was.
+- **In step 4 or 5** the domain still shows the version before. A change of the database stays, and the version before may not work with it. Put right what failed, and run the command again.
+- **After step 6** the new version is live, and the command does not undo that. It prints the one line that goes back (`vercel rollback`), or, when there is no version before, the one that takes the site offline.
 
 **Ctrl+C** stops it at the end of the step. A second one stops it at once, and may leave a folder `leafpeek-site-…` among the temporary files.
 
@@ -62,13 +63,14 @@ Do these in order. **Never paste a secret into a chat, a file or a command.** On
 
 | Message | What to do |
 |---|---|
-| `vercel` is missing, too old, or not signed in | step 3 of the setup |
+| `vercel` is missing, too old, or not signed in | step 1 of the setup |
 | The database refused, with the code 28P01 | The password is wrong. **Do not simply try again:** after two wrong ones Supabase shuts this computer out for 30 minutes. Was the text of `prepare` run in the SQL Editor? |
 | The database refused, with another code | [Postgres's list](https://www.postgresql.org/docs/17/errcodes-appendix.html) says what it means. A code such as `ENOTFOUND` or `ETIMEDOUT` means that there was no way to it |
 | The result holds a settings file, or a program part | Nothing was sent. The build has changed; a developer has to look |
 | `/health` answers 503 | The new version does not reach the database. Run `prepare` again, then `deploy` |
 | `/news` does not name the new version | Vercel did not hand over the settings of the version |
 | **A stranger gets an answer** | Look at once at Vercel > the project > Settings > Deployment Protection. "Vercel Authentication" must be on, for All Deployments |
+| The project is not closed to strangers | The same. Nothing was sent |
 
 ## Another password or key
 
@@ -83,4 +85,4 @@ Do these in order. **Never paste a secret into a chat, a file or a command.** On
 
 ## Not there yet
 
-There are no backups, no command that goes back a version, and no overview. They come before the opening.
+There are no backups, no command of our own that goes back a version, and no overview. They come before the opening.

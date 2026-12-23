@@ -7,6 +7,7 @@ import { HOST, PASSWORD, Place } from "../site/place.ts";
 
 const NEW = "https://new-one.vercel.app";
 const SITE = "https://leafpeek.app";
+const OWN = "https://leafpeek-site.vercel.app";
 const settings = (more = "") => `VERCEL_PROJECT_ID=prj_x\nVERCEL_ORG_ID=team_x\nLEAFPEEK_DATABASE=postgres://leafpeek_app.word:${PASSWORD}@${HOST}:6543/postgres\n${more}`;
 
 let place: Place;
@@ -16,12 +17,12 @@ beforeEach(() => {
 });
 afterEach(() => place.remove());
 
-type Changes = { migrate?: () => Promise<void>; open?: string[]; stranger?: (address: string) => Response };
+type Changes = { migrate?: () => Promise<void>; open?: string[]; stranger?: (address: string) => Response; from?: string };
 /** Runs the command. What the stand-ins for the database and a stranger's requests see goes into the same list as the programs' calls. */
-function run({ migrate, open = [], stranger = () => new Response(null, { status: 401 }) }: Changes = {}): Promise<void> {
+function run({ migrate, open = [], stranger = () => new Response(null, { status: 401 }), from }: Changes = {}): Promise<void> {
   const note = (step: string, ...args: string[]) => appendFileSync(join(place.folder, "calls"), `${JSON.stringify({ step, args, settings: [] })}\n`);
   return deploy({
-    folder: place.app, environment: place.environment,
+    folder: place.app, environment: place.environment, from,
     migrate: async (address: string) => { note("migrate", new URL(address).port); await migrate?.(); },
     whatIsOpen: async (address: string) => { note("look", new URL(address).port); return open; },
     send: (async (address: string) => { note("stranger", address); return stranger(address); }) as unknown as typeof fetch,
@@ -30,10 +31,10 @@ function run({ migrate, open = [], stranger = () => new Response(null, { status:
 const noFolderLeft = () => expect(readdirSync(join(place.folder, "tmp"))).toEqual([]);
 
 describe.skipIf(process.platform === "win32")("bringing a version online (the command is made for a Mac)", () => {
-  it("keeps the order: build, send without the domain, database, ask, move the domain, ask again", async () => {
+  it("keeps the order: build, send without the domain, ask as a stranger, database, ask, move the domain, ask again", async () => {
     await run();
-    expect(place.steps().filter((step, at, all) => step !== all[at - 1])).toEqual(["--version", "whoami", "npm", "python", "pull", "build", "deploy", "migrate", "look",
-      "curl", "stranger", "promote", "inspect", "stranger", "curl"]);
+    expect(place.steps().filter((step, at, all) => step !== all[at - 1])).toEqual(["--version", "whoami", "api projects", "npm", "python", "pull", "build", "deploy", "api domains", "stranger",
+      "migrate", "look", "curl", "api deployments", "promote", "stranger", "curl"]);
     const of = (step: string) => place.calls.filter((call) => call.step === step).map(({ args }) => args);
     expect(of("deploy")).toEqual([["deploy", "--prebuilt", "--prod", "--skip-domain", "--yes", "--json", "--env", expect.stringMatching(/^LEAFPEEK_VERSION=[0-9a-f]{12}$/), "--env", "LEAFPEEK_READER_VERSION=v1"]]);
     expect(of("promote")).toEqual([["promote", NEW, "--yes"]]);
@@ -43,12 +44,12 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
     expect(asked(NEW)).toEqual(all);
     expect(asked(SITE)).toEqual(["/news", ...all]);
     const paths = ["/", "/sign-in", "/health", "/reader/v1/worker.js"];
-    expect(of("stranger").flat().sort()).toEqual([NEW, NEW, "https://leafpeek-site.vercel.app", SITE].flatMap((address) => paths.map((path) => address + path)).sort());
+    expect(of("stranger").flat().sort()).toEqual([NEW, NEW, OWN, OWN, SITE].flatMap((address) => paths.map((path) => address + path)).sort());
     expect(place.output).toContain(`${SITE} shows version `);
     noFolderLeft();
   });
 
-  it.each(["npm", "python", "pull", "build", "deploy", "curl"])("a failure of %s leaves the domain where it was", async (failAt) => {
+  it.each(["api projects", "npm", "python", "pull", "build", "deploy", "api domains", "curl"])("a failure of %s leaves the domain where it was", async (failAt) => {
     place.plan({ failAt });
     expect(await place.stops(run())).toMatch(/STOPPED\. .*failed \(code 3\)\.\n.*(as it was|version before)/);
     expect(place.steps()).toContain(failAt);
@@ -60,9 +61,6 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
     ["the database refuses the password", { migrate: () => Promise.reject(Object.assign(new Error("MARKER"), { code: "28P01" })) }, /code 28P01.*30 minutes/],
     ["a migration fails", { migrate: () => Promise.reject(Object.assign(new Error("MARKER"), { code: "42601" })) }, /code 42601\.\n/],
     ["a table is open", { open: ["anon has the right SELECT on players."] }, /anon has the right/],
-    ["a stranger gets a page", { stranger: () => new Response("page") }, /A stranger gets an answer \(200\) at https:\/\/new-one/],
-    ["a stranger is sent to our own sign-in", { stranger: () => new Response(null, { status: 307, headers: { location: `${NEW}/sign-in` } }) }, /A stranger gets an answer \(307\)/],
-    ["a stranger's request has no answer", { stranger: () => { throw new Error("MARKER"); } }, /could not be seen/],
   ])("when %s, the domain stays where it was", async (_, changes, sentence) => {
     const said = await place.stops(run(changes));
     expect(said).toMatch(sentence);
@@ -70,6 +68,25 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
     expect(place.steps().filter((step) => step === "migrate")).toHaveLength(1);
     expect(place.steps()).not.toContain("promote");
     noFolderLeft();
+  });
+
+  it.each<[string, (address: string) => Response, RegExp]>([
+    ["a page of the new version", (address) => new Response("page", { status: address.startsWith(NEW) ? 200 : 401 }), /A stranger gets an answer \(200\) at https:\/\/new-one/],
+    ["a page at the project's own address", (address) => new Response("page", { status: address.startsWith(OWN) ? 200 : 401 }), /A stranger gets an answer \(200\) at https:\/\/leafpeek-site/],
+    ["our own sign-in", () => new Response(null, { status: 307, headers: { location: `${NEW}/sign-in` } }), /A stranger gets an answer \(307\)/],
+    ["our own page for what is not there", () => new Response(null, { status: 404 }), /A stranger gets an answer \(404\)/],
+    ["no answer", () => { throw new Error("MARKER"); }, /could not be seen/],
+  ])("when a stranger gets %s, neither the database nor the domain is touched", async (_, stranger, sentence) => {
+    const said = await place.stops(run({ stranger }));
+    expect(said).toMatch(sentence);
+    expect(said).toContain("The site is as it was.");
+    expect(said + place.output).not.toMatch(/MARKER/);
+    for (const step of ["migrate", "promote"]) expect(place.steps()).not.toContain(step);
+  });
+
+  it("takes Vercel's own word that an address has no version yet, as before the first one", async () => {
+    await run({ stranger: (address) => address.startsWith(OWN) ? new Response(null, { status: 404, headers: { "x-vercel-error": "DEPLOYMENT_NOT_FOUND" } }) : new Response(null, { status: 401 }) });
+    expect(place.steps()).toContain("promote");
   });
 
   it.each<[string, object, RegExp]>([
@@ -96,12 +113,40 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
 
   it("says that the domain has moved when a stranger gets the site after that, and what to look at", async () => {
     const said = await place.stops(run({ stranger: (address) => new Response(null, { status: address.startsWith(SITE) ? 200 : 401 }) }));
-    expect(said).toMatch(/A stranger gets an answer \(200\) at https:\/\/leafpeek\.app\/(.|\n)*Deployment Protection(.|\n)*already shows the new version/);
+    expect(said).toMatch(/A stranger gets an answer \(200\) at https:\/\/leafpeek\.app\/(.|\n)*Deployment Protection(.|\n)*THE NEW VERSION IS LIVE/);
+    expect(said).toContain("VERCEL_ORG_ID=team_x VERCEL_PROJECT_ID=prj_x vercel rollback https://old-one.vercel.app --yes");
   });
 
-  it("lets strangers see the site alone once the settings say so", async () => {
+  it("after the first version there is none to go back to, and it says how the site is taken offline", async () => {
+    place.plan({ failAt: "api deployments" });
+    const said = await place.stops(run({ stranger: (address) => new Response(null, { status: address.startsWith(SITE) ? 200 : 401 }) }));
+    expect(said).toMatch(/THE NEW VERSION IS LIVE(.|\n)*vercel project pause$/);
+  });
+
+  it("sends another branch when asked to, and says so", async () => {
+    place.git("switch", "--quiet", "--create", "other");
+    place.commit();
+    await run({ from: "other" });
+    expect(place.output).toContain("This is the branch other, and not main.");
+  });
+
+  it.each<[string, () => void]>([
+    ["its tool makes no worker", () => place.plan({ noWorker: true })],
+    ["there is no tool for it", () => { place.git("rm", "--quiet", "tools/build_reader.py"); place.commit(); }],
+  ])("goes without the reader when %s, and says so", async (_, change) => {
+    change();
+    await run();
+    expect(place.output).toContain("has no reader for the browser");
+    expect(existsSync(join(place.folder, "up/static/reader/v1"))).toBe(false);
+    expect(JSON.stringify(place.calls)).not.toMatch(/READER_VERSION|\/reader\/v1/);
+  });
+
+  it("lets strangers see the site once the settings say so, and still not the version's own address", async () => {
+    place.plan({ protection: "all_except_custom_domains" });
     place.write("official-web-app/.env.site.local", settings("LEAFPEEK_SITE_CLOSED=no\n"));
     await run({ stranger: (address) => new Response(null, { status: address.startsWith(SITE) ? 200 : 401 }) });
+    expect(place.steps()).not.toContain("api domains");
+    expect(await place.stops(run({ stranger: () => new Response(null, { status: 200 }) }))).toMatch(/at https:\/\/new-one/);
   });
 
   it("does not know whether the domain moved when that step fails", async () => {
@@ -134,6 +179,14 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
       place.git("switch", "--quiet", "--create", "other");
       place.commit();
       await stopsAtOnce(/not on main/);
+    });
+    it.each([["another scope", { protection: "all_except_custom_domains" }], ["none", { project: '{"ssoProtection":null}' }]])("with a protection at Vercel of %s", async (_, plan) => {
+      place.plan(plan);
+      await stopsAtOnce(/not closed to strangers/);
+    });
+    it("with an answer about the protection that cannot be read, of which it shows nothing", async () => {
+      place.plan({ project: "MARKER" });
+      await stopsAtOnce(/^\nSTOPPED\. The answer of `vercel api` could not be read\.\nThe site is as it was\.$/);
     });
     it("without the settings", async () => {
       place.write("official-web-app/.env.site.local", "VERCEL_PROJECT_ID=prj_x\n");

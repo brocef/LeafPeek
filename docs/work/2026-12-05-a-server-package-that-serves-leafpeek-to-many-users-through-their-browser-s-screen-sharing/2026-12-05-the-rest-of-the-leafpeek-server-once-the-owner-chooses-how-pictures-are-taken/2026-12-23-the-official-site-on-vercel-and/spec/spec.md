@@ -28,7 +28,7 @@ Bringing a new version to Vercel is for the official site alone, so it is no cap
 
 1. The owner opens https://leafpeek.app, signs in with Discord, and uses all that the app can do at that time.
 2. Nobody else gets a page, a file or an answer of the app.
-3. One command brings a version there. If any part fails, the site stays as it was.
+3. One command brings a version there. If any part fails before the switch, the domain stays where it was; a migration that went through stays. After the switch the command says that the new version is live, what failed, and the one line that goes back.
 
 **Stop 2, before players come** (the parent's criteria 52 to 56)
 
@@ -164,15 +164,19 @@ They go into `public/reader/<version>/` of the clone, so they are plain files of
 
 `npm run site -- deploy`, in this order. Each step ends the command when it fails.
 
-1. Look at the settings, the version of `vercel`, and that the commit is on `main` with nothing uncommitted.
+1. Look at the settings, the version of `vercel`, that the commit is on `main` (or on the branch that `--from` names) with nothing uncommitted, and that Vercel Authentication stands on all deployments.
 2. Clone, install, build the library, the reader's files and the app. Refuse a result that holds a settings file of this computer or a program part for a Mac.
-3. Send it up **without the domain** (`--prod --skip-domain`).
+3. Send it up **without the domain** (`--prod --skip-domain`). Then ask **as a stranger**, who must get nothing of ours, at its own address and at the project's `vercel.app` address.
 4. Migrate, then look at the tables' rights.
 5. Ask the new deployment: health, version, sign-in page, each reader's file with its headers and checksum, an address with `%2f`.
 6. Move the domain to it (`vercel promote`).
 7. Ask the domain the same, **and once as a stranger**, who must get nothing of ours.
 
-**Until step 6 the site answers as before.** At stop 1 a page of the old version may fail between steps 4 and 6, when a process starts there; only the owner could notice.
+**Until step 6 the domain stays where it was, but a migration that went through stays.** At stop 1 a page of the old version may fail between steps 4 and 6, when a process starts there; only the owner could notice.
+
+**After step 6 ending undoes nothing.** The command then says that the new version is live, what failed, and the line with `vercel rollback` that goes back. When there is no version before, it gives the line that takes the site offline.
+
+**A commit without the reader's worker** goes up without the reader, and the command says so. So the first deployment need not wait for "share the game".
 
 **Stop 2 adds** (the parent's section 16)
 
@@ -209,19 +213,16 @@ Nothing was found on whether a schedule gets past Vercel Authentication (assumpt
 
 | | Where | What | Value |
 |---|---|---|---|
-| 1 | Supabase | the rows "Now" of the sign-in's plan, at its end | as there: "Confirm email" seen on, then e-mail off; Data API off; Site URL and Redirect URLs; IP address forwarding on |
-| 2 | Supabase > Database Settings > SSL Configuration | Enforce SSL on incoming connections | on |
-| 3 | this computer | `npm install -g vercel@latest`, then `vercel login` | – |
-| 4 | Vercel > the project > Settings > General > Vercel Toolbar | Pre-Production and Production Deployments | **Off** |
-| 5 | this computer | `npm run site -- prepare` | it asks for the pooler's address (Supabase > Connect > Transaction pooler) and, without showing it, for a new secret key (Supabase > Project Settings > API Keys) |
-| 6 | Supabase > SQL Editor | paste the text that step 5 printed, **Run** | makes `leafpeek_app` |
-| 7 | this computer | `npm run site -- deploy` | the first deployment |
-| 8 | https://leafpeek.app | sign in once | – |
-| 9 | Supabase > Authentication > Sign In / Providers | Allow new users to sign up | **off** |
+| 1 | this computer | `npm install -g vercel@latest`, then `vercel login` | – |
+| 2 | this computer | `npm run site -- prepare` | makes `.env.site.local`, and asks, without showing it, for a new secret key (Supabase > Project Settings > API Keys) |
+| 3 | Supabase > SQL Editor | paste the text that step 2 printed, **Run** | makes `leafpeek_app` |
+| 4 | this computer | `npm run site -- deploy` | the first deployment |
+| 5 | https://leafpeek.app | sign in once | – |
+| 6 | Supabase > Authentication > Sign In / Providers | Allow new users to sign up | **off** |
 
-**Step 5 hands the settings to Vercel itself,** with `vercel env add`: `LEAFPEEK_DATABASE` and `SUPABASE_SECRET_KEY` as Secret, `LEAFPEEK_ADDRESS` as Config. A value goes to its standard input, so it stands in no argument and in no list of programs. The two numbers of the project and the team stand in the pattern of `.env.site.local`.
+**Step 2 hands the two secrets to Vercel itself,** with `vercel env add`: `LEAFPEEK_DATABASE` and `SUPABASE_SECRET_KEY`. A value goes to its standard input, so it stands in no argument and in no list of programs. The pooler's address and the numbers of project and team stand in the pattern of `.env.site.local`: none is a secret.
 
-**Set already, on 2026-12-23:** `SUPABASE_URL`, the domain, and Vercel Authentication on All Deployments.
+**Set already, on 2026-12-23:** at Vercel `SUPABASE_URL`, `LEAFPEEK_ADDRESS`, the domain, the toolbar off, and Vercel Authentication on All Deployments; at Supabase the rows "Now" of the sign-in's plan, and SSL enforced.
 
 **Stop 2**
 
@@ -260,7 +261,7 @@ Nothing was found on whether a schedule gets past Vercel Authentication (assumpt
 4. On Supabase's own Postgres 17, the text of `prepare` makes a user as whom all migrations run, also one that takes longer than the user's limit. It cannot read `auth.users`. The text holds no password.
 5. After all migrations every table in `public` has row level security, and `anon`, `authenticated` and `service_role` have no right on any. A made-up migration without them fails the test.
 6. With the database away the sign-in page opens, and `/health` says 503. With a wrong number no page is given.
-7. `deploy`, tried with a stand-in for `vercel`, keeps the order of section 9. A failure at each step leaves the domain where it was. With a file `.env.production.local` in the working folder, none of its values is in the result.
+7. `deploy`, tried with a stand-in for `vercel`, keeps the order of section 9. A failure at each step before the switch leaves the domain where it was, and a gap for strangers is found before the database is touched. After the switch a failure says that the new version is live, and how to go back. With a file `.env.production.local` in the working folder, none of its values is in the result.
 8. **On the real site:** a stranger's request for `/`, `/sign-in`, `/health` and `worker.js` gets nothing of ours, on the domain, on the project's own `vercel.app` address and on that of the deployment.
 9. **On the real site:** the owner signs in with Discord, stays signed in over a reload, and signs out. If sharing the game is built by then, they share it, and the reader starts.
 
@@ -278,7 +279,7 @@ Nothing was found on whether a schedule gets past Vercel Authentication (assumpt
 
 | Risk | What is done |
 |---|---|
-| **A switch at Vercel opens the site before its time** | Step 7 of the command asks as a stranger; new accounts are off at Supabase |
+| **A switch at Vercel opens the site before its time** | Step 1 of the command looks at the switch, steps 3 and 7 ask as a stranger; new accounts are off at Supabase |
 | **The first deployment meets something that no page says** | Every assumption here is settled by it, with only the owner there |
 | **Vercel's build program changes** | The command looks at the result, and the site stays as it was when that fails |
 | **Supabase changes its root certificate** | The app then refuses the database, and the command says so before the switch. The file is replaced |

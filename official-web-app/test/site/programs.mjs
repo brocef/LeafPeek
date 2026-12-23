@@ -7,7 +7,7 @@ import { readerAnswer } from "../../shared/reader-files.ts";
 const [program, ...args] = process.argv.slice(2);
 const place = process.env.STAND_IN;
 const plan = JSON.parse(readFileSync(join(place, "plan.json"), "utf8"));
-const step = program === "vercel" ? args[0] : program;
+const step = program !== "vercel" ? program : args[0] === "api" ? `api ${args[1].split("/")[args[1].includes("/domains") ? 4 : 2].split("?")[0]}` : args[0];
 const after = (name) => args[args.indexOf(name) + 1];
 const put = (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
 
@@ -40,7 +40,7 @@ function answer(address) {
 }
 
 const does = {
-  python: () => { for (const [name, text] of Object.entries({ "worker.js": "work", "python.wasm": "wasm" })) put(join(after("--to"), "v1", name), text); },
+  python: () => { for (const [name, text] of Object.entries({ ...(plan.noWorker ? {} : { "worker.js": "work" }), "python.wasm": "wasm" })) put(join(after("--to"), "v1", name), text); },
   "--version": () => console.log(plan.version ?? "69.9.0"),
   pull: () => {
     put(".vercel/project.json", JSON.stringify({ settings: { rootDirectory: plan.rootDirectory ?? null } }));
@@ -65,7 +65,9 @@ const does = {
     writeFileSync(after("--output"), body);
     process.stderr.write("MARKER: the secret of vercel curl\n");
   },
-  inspect: () => console.log(JSON.stringify({ aliases: ["leafpeek.app", "leafpeek-site.vercel.app"] })),
+  "api projects": () => console.log(plan.project ?? JSON.stringify({ ssoProtection: { deploymentType: plan.protection ?? "all" }, protectionBypass: { MARKER: {} } })),
+  "api domains": () => console.log(JSON.stringify({ domains: ["www.leafpeek.app", "leafpeek.app", "leafpeek-site.vercel.app"].map((name) => ({ name })) })),
+  "api deployments": () => console.log(JSON.stringify({ url: "old-one.vercel.app" })),
 };
 if (program === "npm" && !existsSync("package.json")) process.exit(4);
 does[step]?.();

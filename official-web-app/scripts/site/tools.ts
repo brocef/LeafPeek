@@ -65,6 +65,16 @@ export const forOthers = (environment: Environment): Environment =>
 
 export type Vercel = (args: string[], options?: Omit<Options, "env"> & { env?: Environment }) => string;
 
+/** Asks Vercel something about the project. The answer can hold secrets, so nothing of it is shown, not even when it cannot be read. */
+export function askVercel(vercel: Vercel, args: string[]): unknown {
+  const said = vercel(args, { silent: true });
+  try {
+    return JSON.parse(said);
+  } catch {
+    throw new StartProblem(`The answer of \`vercel ${args[0]}\` could not be read.`);
+  }
+}
+
 const OLDEST = [65, 12]; // from here on `vercel curl` never hands its secret on to another site
 
 /** The program `vercel`, for the site's own project. Fails when it is missing, too old, or signed in nowhere. */

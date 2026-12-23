@@ -9,7 +9,7 @@ import { SITE, type Vercel } from "./tools.ts";
 export type Expected = {
   version: string; // the app's
   folder: string; // holds the reader's version
-  reader: string; // the reader's version
+  reader: string | undefined; // the reader's version, when there is one
 };
 
 type Answer = { status: number; headers: Headers; body: Buffer };
@@ -49,7 +49,7 @@ export function whatIsWrong(vercel: Vercel, address: string, scratch: string, { 
   if (!page.get("content-security-policy")?.includes("frame-ancestors 'none'")) wrong.push("/sign-in comes without its policy.");
   if (!page.get("cache-control")?.includes("no-store")) wrong.push("/sign-in may be kept by a browser.");
 
-  for (const name of readdirSync(join(folder, reader))) {
+  for (const name of reader ? readdirSync(join(folder, reader)) : []) {
     const path = `/reader/${reader}/${name}`;
     const expected = readerAnswer(folder, { url: path, headers: { host: new URL(SITE).host } })!;
     const { status, headers, body } = get(path, expected.status);
@@ -63,15 +63,17 @@ export function whatIsWrong(vercel: Vercel, address: string, scratch: string, { 
   return wrong;
 }
 
-/** Asks this address as somebody whom Vercel does not know, and gives a sentence for each path that shows anything but Vercel's own refusal. */
+/** Asks this address as somebody whom Vercel does not know, and gives a sentence for each path that shows anything but Vercel's own refusal, or its
+ * own word that no version is there yet. */
 export async function whatAStrangerGets(send: typeof fetch, address: string, { reader }: Pick<Expected, "reader">): Promise<string[]> {
   const got: string[] = [];
-  for (const path of ["/", "/sign-in", "/health", `/reader/${reader}/worker.js`]) {
+  for (const path of ["/", "/sign-in", "/health", ...(reader ? [`/reader/${reader}/worker.js`] : [])]) {
     try {
       const { status, headers, body } = await send(address + path, { redirect: "manual", signal: AbortSignal.timeout(30_000) });
       await body?.cancel();
       const toVercel = status >= 300 && status < 400 && URL.parse(headers.get("location") ?? "")?.origin === "https://vercel.com";
-      if (!(status === 401 || status === 403 || toVercel) || headers.has("leafpeek-news")) got.push(`A stranger gets an answer (${status}) at ${address}${path}.`);
+      const isNothingThere = status === 404 && headers.get("x-vercel-error") === "DEPLOYMENT_NOT_FOUND";
+      if (!(status === 401 || status === 403 || toVercel || isNothingThere) || headers.has("leafpeek-news")) got.push(`A stranger gets an answer (${status}) at ${address}${path}.`);
     } catch {
       got.push(`Whether a stranger gets anything at ${address}${path} could not be seen: there was no answer.`);
     }

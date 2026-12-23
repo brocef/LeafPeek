@@ -35,6 +35,7 @@ export class Place {
     this.write(".gitignore", ".env.*.local*\n.vercel/\n");
     this.write("package.json", "{}");
     this.write("official-web-app/package.json", "{}");
+    this.write("tools/build_reader.py", "");
     this.write("official-web-app/.env.production", "LEAFPEEK_DOMAIN=localhost\n");
     this.git("init", "--quiet", "--initial-branch=main");
     this.commit();
