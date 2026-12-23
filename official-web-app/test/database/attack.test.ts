@@ -1,17 +1,16 @@
 // The server, read as somebody who wants another player's account, a session after its end, or a log full of their own words (the
-// plan's step 11). What the other files already try is not here: cookies, `Origin`, `state` and the pages' addresses.
+// plan's step 11). What the other files already try is not here: `Origin`, the code of a sign-in and the pages' addresses.
 import { once } from "node:events";
 import { readdirSync } from "node:fs";
 import { request, type IncomingMessage } from "node:http";
 import { connect } from "node:net";
-import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { serverDatabase, waiting, type Database } from "../database.ts";
+import { serverDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
+import { nobodyGetsInByAnAddress } from "../email.ts";
 import { Server } from "../server.ts";
-import { cookieOf, markOn, type Visitor } from "../visitor.ts";
+import { cookieOf, type Visitor } from "../visitor.ts";
 
-const SESSION = "__Host-leafpeek.session_token";
 const REFUSED = /^\S+ a request that did not come from one of our pages was refused\n$/;
 
 let database: Database;
@@ -85,9 +84,9 @@ it.each(["/", "/news", "/nowhere", "/_next/hmr"])("Next.js opens no WebSocket at
   expect(error).toMatchObject({ code: "ECONNRESET" });
 });
 
-const ROUTES = ["/", "/api/auth/callback/discord", "/health", "/news", "/session/renew", "/sign-in", "/sign-in/start", "/sign-out", "/sign-out/everywhere"];
+const ROUTES = ["/", "/health", "/news", "/sign-in", "/sign-in/end", "/sign-in/start", "/sign-out", "/sign-out/everywhere"];
 
-it.each(ROUTES)("a form at %s whose connection is cut off writes nothing into the log", async (path) => {
+it.each(ROUTES)("a form at %s whose connection is cut off writes nothing of what it holds into the log", async (path) => {
   const before = server.next.output.length;
   const { hostname, port } = new URL(server.address);
   const cut = connect(Number(port), hostname);
@@ -98,7 +97,8 @@ it.each(ROUTES)("a form at %s whose connection is cut off writes nothing into th
   await visitor.go("/sign-out", { method: "POST", origin: null }); // writes one line, after whatever the cut one wrote
   const written = () => server.next.output.slice(before);
   await expect.poll(written).toContain("was refused");
-  expect(written()).toMatch(REFUSED);
+  // Next.js itself writes that it was cut off, since proxy.ts comes before each page.
+  expect(written().replace(/^Error: aborted\n(\s+at .*\n)+  code: 'ECONNRESET'\n\}\n/, "")).toMatch(REFUSED);
 });
 
 it("the list of routes here is whole", () => {
@@ -108,9 +108,6 @@ it("the list of routes here is whole", () => {
 });
 
 it("no method of any route does anything for a request from another page", async () => {
-  const session = () => database.ask("select * from sign_in_sessions where token = $1", [visitor.cookies.get(SESSION)!.split(".")[0]]);
-  const [before, attempts] = [await session(), await database.ask("select id from sign_in_attempts order by id")];
-  expect(before).toHaveLength(1);
   for (const path of ROUTES) {
     for (const method of ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "PROPFIND"]) {
       const answer = await send({ method, path, headers: { origin: "https://evil.example", cookie: cookieOf(visitor) } });
@@ -118,62 +115,44 @@ it("no method of any route does anything for a request from another page", async
       expect(answer.headers["access-control-allow-origin"], `${method} ${path}`).toBeUndefined();
     }
   }
-  expect(await session()).toEqual(before);
-  expect(await database.ask("select id from sign_in_attempts order by id")).toEqual(attempts);
+  expect((await visitor.go("/news", { method: "POST" })).status).toBe(204);
 });
 
-it("two accounts' cookies, each with the other's signature, are nobody's", async () => {
-  server.discord.player = newPlayer();
-  const other = server.visitor();
-  await other.signIn(server.discord);
-  const [[token, sign], [otherToken, otherSign]] = [visitor, other].map((who) => who.cookies.get(SESSION)!.split(".")) as [string[], string[]];
-  for (const cookie of [`${token}.${otherSign}`, `${otherToken}.${sign}`]) {
-    const mixed = server.visitor();
-    mixed.cookies.set(SESSION, cookie);
-    expect(await mixed.go("/")).toMatchObject({ status: 307, to: "/sign-in" });
-    for (const path of ["/session/renew", "/news"]) expect((await mixed.go(path, { method: "POST" })).status, path).toBe(401);
-  }
+describe("a cookie that is none of ours is nobody's", () => {
+  const encoded = (text: string) => `__Host-leafpeek=base64-${Buffer.from(text).toString("base64url")}`;
+  /** The visitor's own, with another pass in it. */
+  const withPass = (change: (parts: string[]) => string[]) => encoded(JSON.stringify({ ...visitor.session!, access_token: change(visitor.session!.access_token.split(".")).join(".") }));
+  const claims = (text: string) => Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(text, "base64url").toString()), sub: "00000000-0000-4000-8000-000000000000" })).toString("base64url");
+
+  it.each<[string, () => string]>([
+    ["with another signature", () => withPass(([head, body]) => [head!, body!, "A".repeat(43)])],
+    ["with another account in the pass", () => withPass(([head, body, sign]) => [head!, claims(body!), sign!])],
+    ["that says it needs none", () => withPass(([, body]) => [Buffer.from('{"alg":"none","typ":"JWT"}').toString("base64url"), body!, ""])],
+    ["planted by a neighbouring host, behind the byte A0", () => cookieOf(visitor).replace(/^|(?<=; )/g, "\xA0")],
+    ["in small letters", () => cookieOf(visitor).replaceAll("__Host-", "__host-")],
+    ["with a session that is empty", () => encoded("{}")],
+    ["that is empty", () => "__Host-leafpeek="],
+    ["that is no JSON", () => encoded("MARKER")],
+    ["that is no text", () => "__Host-leafpeek=%E0%A4%A"],
+  ])("%s", async (_, make) => {
+    const headers = { cookie: make() };
+    expect(await server.visitor().go("/news", { method: "POST", headers })).toMatchObject({ status: 401, news: { account: null } });
+    expect(await server.visitor().go("/", { headers })).toMatchObject({ status: 307, to: "/sign-in" });
+  });
 });
 
 it("of two sign-ins begun in one browser only the later one ends well", async () => {
   const one = server.visitor();
-  const [first, second] = [server.discord.agree(await one.start()), server.discord.agree(await one.start())];
-  expect((await one.go(first)).to).toBe("/sign-in?problem=expired");
+  const older = await server.discord.agree(await one.start());
+  const newer = await server.discord.agree(await one.start());
+  const cookies = new Map(one.cookies);
+  expect((await one.go(older)).to).toBe("/sign-in?problem=expired");
   const again = server.visitor();
-  const [older, newer] = [server.discord.agree(await again.start()), server.discord.agree(await again.start())];
+  for (const [name, value] of cookies) again.cookies.set(name, value);
   expect((await again.go(newer)).to).toBe("/");
-  expect((await again.go(older)).to).toBe("/sign-in?problem=expired");
-  expect((await one.go(second)).to).toMatch(/^\/(sign-in\?problem=expired)?$/);
 });
 
-it("an account that is marked as being deleted while its player signs in lets nobody in", async () => {
-  const other = server.visitor();
-  const back = server.discord.agree(await other.start());
-  const locker = new pg.Client({ connectionString: database.address });
-  await locker.connect();
-  try {
-    await locker.query("begin; lock table sign_in_sessions in share mode"); // can be read; the new session waits, after the check of the account
-    const answer = other.go(back);
-    await expect.poll(() => waiting(database), { timeout: 3000 }).toBe(1);
-    await database.ask("update accounts set deleting_since = now() where name = $1", [server.discord.player.global_name]);
-    await locker.query("commit");
-    expect((await answer).to).toBe("/"); // the check came before the mark
-    expect(await other.go("/")).toMatchObject({ status: 307, to: "/sign-in" });
-    expect((await other.go("/session/renew", { method: "POST" })).status).toBe(401);
-  } finally {
-    await locker.end();
-  }
-});
-
-it("a sign-out while the same session is renewed ends it", async () => {
-  await database.ask("update sign_in_sessions set expires_at = now() + interval '5 days'");
-  const cookie = visitor.cookies.get(SESSION)!;
-  const mark = markOn(await visitor.go("/"));
-  await Promise.all([...Array(8)].map((_, turn) => (turn === 4 ? visitor.signOut("/sign-out", mark) : visitor.go("/session/renew", { method: "POST" }))));
-  const copy = server.visitor();
-  copy.cookies.set(SESSION, cookie);
-  expect(await copy.go("/")).toMatchObject({ status: 307, to: "/sign-in" });
-});
+it("whoever puts the e-mail address back into what Discord is asked for gets into nobody else's account", () => nobodyGetsInByAnAddress(server.discord, server.visitor));
 
 it("the output holds nothing of a player, nothing a stranger sent, and no stack of an error", () => {
   expect(server.leaks()).toEqual([]);

@@ -5,7 +5,7 @@
 const NAME = "leafpeek-news";
 
 export type News = {
-  /** The mark (mark.ts) of the account that the request's cookie is of, or null when nobody is signed in. */
+  /** The id of the account that the request's cookie is of, or null when nobody is signed in. */
   account: string | null;
   /** The app's version (version.ts). */
   version: string;
@@ -13,7 +13,7 @@ export type News = {
 
 export const newsHeader = ({ account, version }: News): Record<string, string> => ({ [NAME]: JSON.stringify({ account, version }) });
 
-/** The news in this answer. There is none while the database is away, nor when another program than ours answers, as the proxy does for a server that is down:
+/** The news in this answer. There is none while Supabase is away, nor when another program than ours answers, as the proxy does for a server that is down:
  * so none does not mean that nobody is signed in. */
 export function readNews({ headers }: { headers: Headers }): News | undefined {
   let read: Partial<Record<string, unknown>> | null;

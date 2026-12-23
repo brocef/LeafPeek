@@ -5,46 +5,43 @@ import { request } from "node:http";
 import { networkInterfaces } from "node:os";
 import { createRequire } from "node:module";
 import { text } from "node:stream/consumers";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { serverDatabase, type Database } from "../database.ts";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { startDev, type Dev } from "../dev.ts";
 import { MadeUpDiscord, newPlayer } from "../discord.ts";
-import { startPostgres, type Postgres } from "../postgres.ts";
 import { Program } from "../program.ts";
 import { Server } from "../server.ts";
-import { BY_NAME, GOOD } from "../settings.ts";
-import { cookieOf, nameOn, Visitor } from "../visitor.ts";
+import { BESIDE, BY_NAME, DEVELOPMENT_KEY } from "../settings.ts";
+import { accountOn, cookieOf, nameOn, Visitor } from "../visitor.ts";
 
-const SESSION = "__Host-leafpeek.session_token";
 const FORM = { "content-type": "application/x-www-form-urlencoded" };
 const RULE = "A name is 1 to 20 of the letters a to z, digits, - and _.";
 const LOCAL = "Only for local use, on your own computer.";
 
-let postgres: Postgres; // of its own, for its log
 let database: Database;
+let program: Database; // the sign-in program's
 let discord: MadeUpDiscord;
 let dev: Dev;
 beforeAll(async () => {
-  postgres = await startPostgres();
-  database = await serverDatabase(postgres.address("postgres"));
-  discord = await MadeUpDiscord.open();
+  [database, program] = [await serverDatabase(), signInDatabase()];
+  discord = new MadeUpDiscord(inject("auth"));
   dev = await startDev({
-    LEAFPEEK_SECRET: GOOD.LEAFPEEK_SECRET, LEAFPEEK_DATABASE: database.address, LEAFPEEK_NAME_SIGN_IN: "yes", ...discord.variables,
-    DISCORD_CLIENT_ID: GOOD.DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET: GOOD.DISCORD_CLIENT_SECRET,
+    LEAFPEEK_DATABASE: database.address, SUPABASE_URL: inject("auth"), SUPABASE_SECRET_KEY: DEVELOPMENT_KEY!, LEAFPEEK_NAME_SIGN_IN: "yes",
+    DISCORD_CLIENT_ID: BESIDE.DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET: BESIDE.DISCORD_CLIENT_SECRET,
     LEAFPEEK_DEVELOPMENT_RUN: BY_NAME.LEAFPEEK_DEVELOPMENT_RUN, // as from a settings file that kept an old one
   });
 }, 60_000);
 afterAll(async () => {
   await dev?.program.stop();
-  await discord?.[Symbol.asyncDispose]();
   await database?.[Symbol.asyncDispose]();
-  await postgres?.stop();
+  await program?.[Symbol.asyncDispose]();
 });
 
 const visitor = () => new Visitor(dev.home, dev.home);
 const type = (who: Visitor, name: string) => who.go("/sign-in/name", { method: "POST", headers: FORM, body: String(new URLSearchParams({ name })) });
-const accounts = () => database.ask("select a.id, a.name, a.email, i.discord_id from accounts a left join discord_identities i on i.account_id = a.id order by a.created_at");
-const sessions = async () => Number((await database.ask("select count(*) from sign_in_sessions"))[0].count);
+/** The names that have an account. No other test file makes one of a name alone. */
+const accounts = async () => (await program.ask("select email from auth.users where email like '%@name.invalid' order by created_at")).map(({ email }) => email.split("@")[0]);
+const sessions = async () => Number((await program.ask("select count(*) from auth.sessions s join auth.users u on u.id = s.user_id where u.email like '%@name.invalid'"))[0].count);
 
 async function signedIn(name: string): Promise<Visitor> {
   const who = visitor();
@@ -55,7 +52,7 @@ async function signedIn(name: string): Promise<Visitor> {
 describe("a name", () => {
   it("signs in, with the cookie of any other sign-in, and out again", async () => {
     const who = await signedIn("first");
-    expect([...who.cookies.keys()]).toEqual([SESSION]);
+    expect(who.session).toBeDefined();
     expect(nameOn(await who.go("/"))).toBe("first");
     expect(await who.go("/sign-in")).toMatchObject({ status: 307, to: "/" });
     expect(await type(who, "somebody-else")).toMatchObject({ status: 303, to: "/", cookies: [] });
@@ -66,14 +63,17 @@ describe("a name", () => {
   it("is the same account each time, also in capitals and between spaces, and another name is another", async () => {
     for (const name of ["alex", "Alex", "  ALEX "]) await signedIn(name);
     await signedIn("alexa");
-    const names = (await accounts()).map(({ name }) => name).filter((name) => name.startsWith("alex"));
-    expect(names).toEqual(["alex", "alexa"]);
+    expect((await accounts()).filter((name) => name.startsWith("alex"))).toEqual(["alex", "alexa"]);
+  });
+
+  it("may be any that the rule allows, also of signs alone", async () => {
+    for (const name of ["-", "_", "--a", "a-", "7", "x".repeat(20)]) expect(nameOn(await (await signedIn(name)).go("/"))).toBe(name);
   });
 
   it("that is new and comes eight times at the same moment makes one account and eight sessions", async () => {
     const before = await sessions();
     await Promise.all(Array.from({ length: 8 }, () => signedIn("eight")));
-    expect((await accounts()).filter(({ name }) => name === "eight")).toHaveLength(1);
+    expect((await accounts()).filter((name) => name === "eight")).toHaveLength(1);
     expect(await sessions()).toBe(before + 8);
   });
 
@@ -86,12 +86,6 @@ describe("a name", () => {
     expect(page.text).toContain(RULE);
     expect(page.html).not.toContain("MARKER");
     expect((await accounts()).length).toBe(before);
-  });
-
-  it("whose account is being deleted is refused", async () => {
-    await signedIn("leaving");
-    await database.ask("update accounts set deleting_since = now() where name = 'leaving'");
-    expect(await type(visitor(), "leaving")).toMatchObject({ status: 303, to: "/sign-in?problem=deleting", cookies: [] });
   });
 });
 
@@ -109,26 +103,22 @@ describe("a name account and a Discord account in one database are two", () => {
     await who.signIn(discord);
     return who;
   };
-  const both = async (id: string) => (await accounts()).filter(({ name, discord_id }) => name === id || discord_id === id);
+  const both = async (name: Visitor, player: Visitor) => [nameOn(await name.go("/")), nameOn(await player.go("/")), accountOn(await name.go("/")) === accountOn(await player.go("/"))];
 
   it("when the name is the player's Discord id, and comes first", async () => {
     const { id } = newPlayer();
-    await signedIn(id);
-    await inDiscord({ ...newPlayer("Made-up name one"), id });
-    expect((await both(id)).map(({ name, discord_id }) => [name, discord_id])).toEqual([[id, null], ["Made-up name one", id]]);
+    const name = await signedIn(id);
+    expect(await both(name, await inDiscord({ ...newPlayer("Made-up name one"), id }))).toEqual([id, "Made-up name one", false]);
   });
 
   it("when the Discord player comes first", async () => {
     const { id } = newPlayer();
-    await inDiscord({ ...newPlayer("Made-up name two"), id });
-    expect(nameOn(await (await signedIn(id)).go("/"))).toBe(id);
-    expect((await both(id)).map(({ name, discord_id }) => [name, discord_id])).toEqual([["Made-up name two", id], [id, null]]);
+    const player = await inDiscord({ ...newPlayer("Made-up name two"), id });
+    expect(await both(await signedIn(id), player)).toEqual([id, "Made-up name two", false]);
   });
 
   it("when a player at Discord is called as a name account", async () => {
-    await signedIn("namesake");
-    await inDiscord(newPlayer("namesake"));
-    expect((await accounts()).filter(({ name }) => name === "namesake").map(({ discord_id }) => discord_id === null)).toEqual([true, false]);
+    expect(await both(await signedIn("namesake"), await inDiscord(newPlayer("namesake")))).toEqual(["namesake", "namesake", false]);
   });
 });
 
@@ -143,7 +133,7 @@ it("with the setting off, the session of a name account counts for nothing, and 
   const same = server.visitor();
   for (const [name, value] of named.cookies) same.cookies.set(name, value);
   expect(await same.go("/")).toMatchObject({ status: 307, to: "/sign-in" });
-  for (const path of ["/session/renew", "/news"]) expect(await same.go(path, { method: "POST" }), path).toMatchObject({ status: 401, news: { account: null } });
+  expect(await same.go("/news", { method: "POST" })).toMatchObject({ status: 401, news: { account: null } });
   expect(nameOn(await named.go("/"))).toBe("only-by-name"); // where the setting is on, it is as good as before
 });
 
@@ -260,14 +250,11 @@ it("it listens on this computer alone", async (test) => {
 });
 
 it("no name is in the output of any program", async () => {
-  const names = (await accounts()).map(({ name }) => name);
-  expect(names.length).toBeGreaterThan(8);
+  expect((await accounts()).length).toBeGreaterThan(8);
   const written = dev.program.output;
   expect(written).toContain("/sign-in/name"); // Next.js writes a line for each request in development
   // "first" and the like are ordinary words; these are not.
   for (const name of ["alexa", "only-by-name", "rebound", "unheard", "namesake", "mallory", "MARKER"]) expect(written).not.toContain(name);
-  // A developer's Postgres writes the row beside each error, so there must be none.
-  expect(postgres.program.output).not.toMatch(/ERROR/);
 });
 
 it("`next dev` by hand does not start with the setting, whatever stands in the place of the run", async () => {

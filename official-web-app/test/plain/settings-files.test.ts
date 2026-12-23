@@ -1,5 +1,6 @@
 // The settings files: which are tracked by Git and hold no secret, which are this computer's own, and how `npm run dev` reads them.
 import { execFileSync } from "node:child_process";
+import { createHmac } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -9,7 +10,6 @@ import { parseEnv } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ENVIRONMENTS, makeLocalFiles, readFiles } from "../../scripts/settings.ts";
 import { Program, runFile } from "../program.ts";
-import { GOOD } from "../settings.ts";
 
 const REPOSITORY = fileURLToPath(new URL("../../../", import.meta.url));
 const APP = join(REPOSITORY, "official-web-app");
@@ -23,15 +23,24 @@ afterEach(() => rmSync(folder, { recursive: true, force: true }));
 
 describe("in Git", () => {
   it("are only the files without a secret: each holds these settings and no other", () => {
-    const names = Object.fromEntries(tracked().map((path) => [path, Object.keys(parseEnv(readFileSync(join(REPOSITORY, path), "utf8")))]));
+    const names = Object.fromEntries(tracked().map((path) => [path, Object.keys(parseEnv(readFileSync(join(REPOSITORY, path), "utf8"))).sort()]));
     expect(names).toEqual({
-      "official-web-app/.env.development": ["LEAFPEEK_DATABASE"],
+      "official-web-app/.env.development": ["LEAFPEEK_DATABASE", "SUPABASE_SECRET_KEY", "SUPABASE_URL"],
       "official-web-app/.env.production": ["LEAFPEEK_DOMAIN", "LEAFPEEK_NETWORK"],
       "official-web-app/.env.example": expect.any(Array), // the list of all settings: example.test.ts holds it to having no secret
     });
-    const { LEAFPEEK_DATABASE } = parseEnv(readFileSync(join(APP, ".env.development"), "utf8"));
-    expect(new URL(LEAFPEEK_DATABASE!)).toMatchObject({ hostname: "localhost", username: "", password: "" });
     for (const path of tracked()) expect(readFileSync(join(REPOSITORY, path), "utf8"), path).not.toMatch(/[0-9a-f]{32}/i);
+  });
+
+  it("what .env.development holds opens nothing but the two programs that compose.dev.yaml opens to this computer alone", () => {
+    const { LEAFPEEK_DATABASE, SUPABASE_URL, SUPABASE_SECRET_KEY } = parseEnv(readFileSync(join(APP, ".env.development"), "utf8"));
+    const compose = readFileSync(join(APP, "compose.dev.yaml"), "utf8");
+    const [, password] = compose.match(/POSTGRES_PASSWORD: (\S+)/)!;
+    const [, secret] = compose.match(/GOTRUE_JWT_SECRET: (\S+)/)!;
+    expect([...compose.matchAll(/^ *(?:ports: \[|- )"([\d.:]+:\d+)"/gm)].map(([, port]) => port)).toEqual(["127.0.0.1:54329:5432", "127.0.0.1:9999:9999"]);
+    expect([LEAFPEEK_DATABASE, SUPABASE_URL]).toEqual([`postgres://postgres:${password}@localhost:54329/leafpeek`, "http://localhost:9999"]);
+    const [head, body, sign] = SUPABASE_SECRET_KEY!.split(".");
+    expect(sign).toBe(createHmac("sha256", secret!).update(`${head}.${body}`).digest("base64url"));
   });
 
   it("is no file of this computer's own, and Git ignores each of them in any folder", () => {
@@ -43,7 +52,7 @@ describe("in Git", () => {
 
   it.each(ENVIRONMENTS)("the pattern of .env.%s.local names what a person must fill in, and every setting is empty", (environment) => {
     const settings = parseEnv(template(environment));
-    expect(Object.keys(settings)).toEqual(expect.arrayContaining(["LEAFPEEK_SECRET", "DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET"]));
+    expect(Object.keys(settings).sort()).toEqual(["DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", ...(environment === "development" ? ["LEAFPEEK_NAME_SIGN_IN"] : ["LEAFPEEK_DATABASE_PASSWORD", "LEAFPEEK_SECRET"])]);
     expect(Object.values(settings).filter(Boolean)).toEqual([]);
   });
 });
@@ -149,14 +158,15 @@ describe("`npm run dev` ends and says what to do", () => {
   it("when a new clone has nothing filled in: the file is there, and is named", async () => {
     await using program = dev();
     expect(await program.ended).toBe(2);
-    expect(program.output).toContain("LEAFPEEK_SECRET is missing. Make one with: openssl rand -hex 32");
+    expect(program.output).toContain("DISCORD_CLIENT_ID is missing. Copy it from");
+    expect(program.output).toContain("LEAFPEEK_NAME_SIGN_IN=yes there is enough");
     expect(program.output).toContain("official-web-app/.env.development.local");
     expect(readFileSync(join(folder, ".env.development.local"), "utf8")).toBe(template("development"));
   });
 
   it.each([".env", ".env.local"])("when a file of the old way is left, %s, and shows nothing of it", async (name) => {
     writeFileSync(join(folder, name), "LEAFPEEK_SECRET=MARKER\n");
-    await using program = dev({ LEAFPEEK_SECRET: GOOD.LEAFPEEK_SECRET });
+    await using program = dev();
     expect(await program.ended).toBe(2);
     expect(program.output).toContain(`official-web-app/${name} is not used any more. Move`);
     expect(program.output).not.toContain("MARKER");

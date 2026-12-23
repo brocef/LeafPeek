@@ -1,6 +1,5 @@
 // What stands before Next.js in the browser tests, as Caddy does for players: https at the server's own address, the reader's files under
-// /reader/, and the rest to Next.js. It also plays the made-up Discord's page, and the page of another host.
-import { execFileSync } from "node:child_process";
+// /reader/, the sign-in program's one address, and the rest to Next.js. It also plays the made-up Discord's page, and the page of another host.
 import { createHash, X509Certificate } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -9,7 +8,9 @@ import { createServer } from "node:https";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { inject } from "vitest";
 import { readerAnswer } from "../../shared/reader-files.ts";
+import { makeCertificate } from "../certificate.ts";
 import type { MadeUpDiscord } from "../discord.ts";
 
 /** A host beside the server's own, whose pages belong to somebody else. A browser counts both as one site, but not as one origin. */
@@ -20,10 +21,8 @@ export const NAMES = ["play.example", "discord.com", NEIGHBOUR];
 function certificate(): { key: Buffer; cert: Buffer } {
   const folder = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
   try {
-    const [key, cert] = [join(folder, "key.pem"), join(folder, "cert.pem")];
-    execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=play.example", "-keyout", key, "-out", cert],
-      { stdio: "pipe" });
-    return { key: readFileSync(key), cert: readFileSync(cert) };
+    makeCertificate("play.example", folder);
+    return { key: readFileSync(join(folder, "key.pem")), cert: readFileSync(join(folder, "cert.pem")) };
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -48,13 +47,10 @@ export class Front {
   /** Names the certificate's key, for the browser that is to trust it. */
   readonly key: string;
   readonly #discord: MadeUpDiscord;
-  readonly #home: string;
   readonly #server;
 
-  /** @param home the address that the made-up Discord sends a player back to */
-  constructor(port: number | undefined, discord: MadeUpDiscord, home = "https://play.example") {
+  constructor(port: number | undefined, discord: MadeUpDiscord) {
     this.port = port;
-    this.#home = home;
     this.#discord = discord;
     const made = certificate();
     this.key = createHash("sha256").update(new X509Certificate(made.cert).publicKey.export({ type: "spki", format: "der" })).digest("base64");
@@ -76,10 +72,8 @@ export class Front {
   #answer(from: IncomingMessage, to: ServerResponse): void {
     const { url, method, headers } = from;
     if (headers.host === "discord.com") {
-      const link = (text: string, answer?: Record<string, string>) =>
-        `<a href="${this.#home}${this.#discord.agree(`https://discord.com${url}`, answer).replaceAll("&", "&amp;")}">${text}</a>`;
-      const cancelled = { error: "access_denied", error_description: "The resource owner or authorization server denied the request", iss: "https://discord.com" };
-      to.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><h1>Made-up Discord</h1>${link("Authorize")} ${link("Cancel", cancelled)}`);
+      const link = (text: string, cancel: boolean) => `<a href="${this.#discord.back(`https://discord.com${url}`, { cancel }).replaceAll("&", "&amp;")}">${text}</a>`;
+      to.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><h1>Made-up Discord</h1>${link("Authorize", false)} ${link("Cancel", true)}`);
     } else if (headers.host === NEIGHBOUR) {
       // In latin1, so that a cookie can hold a byte that is no text in UTF-8.
       to.writeHead(200, { "content-type": "text/html", "set-cookie": this.neighbour.cookies }).end(`<!doctype html><h1>Neighbour</h1>${this.neighbour.html}`);
@@ -91,7 +85,9 @@ export class Front {
         if (policy) reader.headers["content-security-policy"] = this.tighter(policy);
         return void to.writeHead(reader.status, reader.headers).end(reader.file && readFileSync(reader.file));
       }
-      from.pipe(request({ host: "127.0.0.1", port: this.port, path: url, method, headers }, async (answer) => {
+      const isCallback = url!.startsWith("/auth/v1/callback?");
+      const [port, path] = isCallback ? [new URL(inject("auth")).port, url!.replace("/auth/v1", "")] : [this.port, url];
+      from.pipe(request({ host: "127.0.0.1", port, path, method, headers }, async (answer) => {
         await this.holds(`${method} ${url}`);
         to.writeHead(answer.statusCode!, answer.headers);
         answer.pipe(to);

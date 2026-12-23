@@ -26,5 +26,5 @@ it("no name at all is none", () => {
 
 it("without the setting nobody signs in with a name, also if something asked for it", async () => {
   for (const [name, value] of Object.entries({ ...GOOD, LEAFPEEK_NAME_SIGN_IN: "" })) vi.stubEnv(name, value);
-  await expect(signInByName("alex")).rejects.toThrow("nobody signs in with a name alone here");
+  await expect(signInByName(new Headers(), "alex")).rejects.toThrow("nobody signs in with a name alone here");
 });

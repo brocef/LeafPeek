@@ -85,8 +85,8 @@ const backups = () => readdirSync(join(app.home, "leafpeek-backups")).sort();
 const version = () => git(app.folder, "describe", "--tags");
 const number = async () => Number(await app.sql("select max(number) from migrations"));
 const tables = async (name: string) => Number(await app.sql(`select count(*) from pg_tables where tablename = '${name}'`));
-const accounts = async () => Number(await app.sql("select count(*) from accounts"));
-const rules = () => app.sql("select count(*) from pg_constraint where connamespace = 'public'::regnamespace");
+const accounts = async () => Number(await app.sql("select count(*) from auth.users"));
+const rules = () => app.sql("select count(*) from pg_constraint where connamespace in ('public'::regnamespace, 'auth'::regnamespace)");
 
 beforeAll(async () => {
   app = await App.open();
@@ -228,7 +228,7 @@ it("with the database stopped: the update ends with STOPPED before it changed an
 });
 
 it.each([
-  ["with a line that is no SQL", (text: string) => text.replace(/^CREATE TABLE public\.sign_in_sessions/m, "DAMAGED")],
+  ["with a line that is no SQL", (text: string) => text.replace(/^CREATE TABLE auth\.sessions/m, "DAMAGED")],
   ["cut off in the middle of its rows", (text: string) => text.slice(0, text.search(/^\\\.$/m) - 20)],
   ["cut off after its rows, without its rules", (text: string) => text.slice(0, text.lastIndexOf("\\.\n") + 3)],
 ])("going back with a damaged backup, %s: it ends with STOPPED, and the accounts and their rules are still there", async (_, damage) => {
@@ -245,12 +245,12 @@ it("going back while the terminal is closed midway: the accounts and their rules
   const before = await rules();
   const whole = readFileSync(join(app.home, "leafpeek-backups", first), "utf8");
   // In its middle the backup waits for a lock that the test holds. Behind it stands more than Docker takes in beforehand.
-  const middle = whole.search(/^ALTER TABLE ONLY public\.\w+\n +ADD CONSTRAINT/m);
+  const middle = whole.search(/^ALTER TABLE ONLY auth\.\w+\n +ADD CONSTRAINT/m);
   expect(middle).toBeGreaterThan(0);
   writeFileSync(join(app.home, "leafpeek-backups/slow_v1.0.0.sql"),
     `${whole.slice(0, middle)}select pg_catalog.pg_advisory_lock(1);\n${`-- ${"x".repeat(1000)}\n`.repeat(100_000)}${whole.slice(middle)}`);
   const count = (question: string) => app.sql(`select count(*) from ${question}`);
-  await using holder = new Program("docker", ["exec", "-i", await app.container("database"), "psql", "-U", "leafpeek", "-d", "leafpeek",
+  await using holder = new Program("docker", ["exec", "-i", await app.container("database"), "psql", "-U", "postgres", "-d", "leafpeek",
     "-c", "select pg_advisory_lock(1)", "-c", "\\echo it is held", "-f", "-"]);
   await holder.line(/it is held/);
   await using terminal = app.start(block("BACKUP", "~/leafpeek-backups/slow_v1.0.0.sql"));

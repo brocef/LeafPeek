@@ -10,7 +10,7 @@ import { Tabs } from "./Tabs.tsx";
 export default async function SignIn({ searchParams }: { searchParams: Promise<{ problem?: string | string[] }> }) {
   const player = await whoAsks();
   if (typeof player === "object") redirect("/");
-  const { nameSignIn, discordId } = readSettings(process.env);
+  const { nameSignIn, discord } = readSettings(process.env);
   const { problem: named } = await searchParams;
   // `next build` writes "production" in the place of NODE_ENV, and leaves out what can then never be drawn.
   const byName = process.env.NODE_ENV !== "production" && nameSignIn;
@@ -23,7 +23,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
         <>
           <Tabs />
           {problem && <Alert text={problem} />}
-          {discordId && (
+          {discord && (
             <form action="/sign-in/start" method="post">
               <p className="lp-card-text">Sign in to LeafPeek with your Discord account.</p>
               <button className="lp-button">Sign in with Discord</button>

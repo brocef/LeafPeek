@@ -5,15 +5,15 @@ export type Account = {
   name: string;
   /** How the player signs in to it, in words. They come from the server, so that no file of a site's script mentions signing in with a name alone. */
   signedInWith: string;
-  /** Its mark (shared/mark.ts). */
-  mark: string;
+  /** Its id at Supabase, which opens nothing. */
+  account: string;
 };
 
 /** Signs out only when the browser's cookie is still of the account that this page shows. */
-const MarkField = ({ mark }: Pick<Account, "mark">) => <input type="hidden" name="account" value={mark} />;
+const AccountField = ({ account }: Pick<Account, "account">) => <input type="hidden" name="account" value={account} />;
 
 /** @param failed whether a sign-out has just failed */
-export function Profile({ name, signedInWith, mark, failed }: Account & { failed: boolean }) {
+export function Profile({ name, signedInWith, account, failed }: Account & { failed: boolean }) {
   return (
     <>
       <header className="lp-page-head"><h1>Profile</h1></header>
@@ -28,12 +28,12 @@ export function Profile({ name, signedInWith, mark, failed }: Account & { failed
       <section className="lp-card site-profile" aria-label="Signing out">
         <h2 className="lp-card-title">Signing out</h2>
         <form action="/sign-out" method="post">
-          <MarkField mark={mark} />
+          <AccountField account={account} />
           <button className="lp-button">Sign out</button>
           <p className="lp-card-text">This ends your sign-in in this browser.</p>
         </form>
         <form action="/sign-out/everywhere" method="post">
-          <MarkField mark={mark} />
+          <AccountField account={account} />
           <button className="lp-button">Sign out everywhere</button>
           <p className="lp-card-text">This ends every sign-in of this account that is open now.</p>
         </form>

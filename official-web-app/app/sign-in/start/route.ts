@@ -4,7 +4,7 @@ import { sendTo } from "../../send.ts";
 
 export async function POST({ headers }: Request): Promise<Response> {
   if (!isOurOrigin(headers.get("origin"))) return new Response(null, { status: 403 });
-  const player = await currentPlayer(headers.get("cookie"));
+  const player = await currentPlayer(headers);
   if (player === "away") return sendTo({ to: "/sign-in?problem=database", cookies: [] });
-  return sendTo(player === "nobody" ? await startSignIn() : { to: "/", cookies: [] });
+  return sendTo(player === "nobody" ? await startSignIn(headers) : { to: "/", cookies: [] });
 }

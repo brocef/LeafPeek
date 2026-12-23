@@ -10,8 +10,8 @@ export async function POST(request: Request): Promise<Response> {
   if (!isOurOrigin(headers.get("origin"))) return new Response(null, { status: 403 });
   const form = await readForm(request);
   if (form instanceof Response) return form;
-  const player = await currentPlayer(headers.get("cookie"));
+  const player = await currentPlayer(headers);
   if (player === "away") return sendTo({ to: "/sign-in?problem=database", cookies: [] });
   if (player !== "nobody") return sendTo({ to: "/", cookies: [] });
-  return sendTo(await signInByName(form.get("name")));
+  return sendTo(await signInByName(headers, form.get("name")));
 }

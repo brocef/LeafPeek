@@ -40,7 +40,7 @@ it("knows an import in each of its forms", () => {
 });
 
 it("imports the sign-in library in one file only", () => {
-  expect(importers("better-auth").filter((path) => path !== "shared/sign-in.ts")).toEqual([]);
+  expect(importers("@supabase")).toEqual(["shared/sign-in.ts"]);
 });
 
 /** What would make a change of page ask the server, or load a part of the script later, when the server may be away or have another version. */

@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { readSettings } from "../../shared/settings.ts";
+import { discordSettings, dockerSettings, readSettings } from "../../shared/settings.ts";
 import { StartProblem } from "../../shared/start.ts";
-import { BY_NAME, GOOD } from "../settings.ts";
+import { BESIDE, BY_NAME, GOOD } from "../settings.ts";
 
-/** The sentences the settings give, one for each problem; none when they are good. */
-function sentences(changes: Record<string, string | undefined>): string[] {
+/** The sentences that the settings give in Docker, where all are looked at, one for each problem; none when they are good. */
+const sentences = (changes: Record<string, string | undefined>) => sentencesOf({ ...GOOD, ...BESIDE, ...changes }, dockerSettings);
+
+function sentencesOf(...settings: Parameters<typeof readSettings>): string[] {
   try {
-    readSettings({ ...GOOD, ...changes });
+    readSettings(...settings);
     return [];
   } catch (error) {
     if (!(error instanceof StartProblem)) throw error;
@@ -21,9 +23,7 @@ const ADDRESS = (right: string) => `LEAFPEEK_ADDRESS must be written as ${right}
 describe("good settings", () => {
   it("are read", () => {
     expect(readSettings(GOOD)).toEqual({
-      address: GOOD.LEAFPEEK_ADDRESS, secret: GOOD.LEAFPEEK_SECRET, database: GOOD.LEAFPEEK_DATABASE,
-      discordId: GOOD.DISCORD_CLIENT_ID, discordSecret: GOOD.DISCORD_CLIENT_SECRET,
-      nameSignIn: false,
+      address: GOOD.LEAFPEEK_ADDRESS, database: GOOD.LEAFPEEK_DATABASE, supabaseUrl: GOOD.SUPABASE_URL, supabaseKey: GOOD.SUPABASE_SECRET_KEY, discord: true, nameSignIn: false,
     });
   });
 
@@ -31,9 +31,11 @@ describe("good settings", () => {
     ["LEAFPEEK_ADDRESS", "http://localhost:3000"],
     ["LEAFPEEK_ADDRESS", "https://localhost"],
     ["LEAFPEEK_ADDRESS", "https://play.example:8443"],
-    ["LEAFPEEK_SECRET", GOOD.LEAFPEEK_SECRET.toUpperCase()],
+    ["LEAFPEEK_SECRET", BESIDE.LEAFPEEK_SECRET.toUpperCase()],
     ["LEAFPEEK_DATABASE", "postgresql://leafpeek@localhost:5432/leafpeek"],
     ["LEAFPEEK_DATABASE", "postgres://leafpeek:short@localhost/leafpeek"],
+    ["SUPABASE_URL", "http://auth:9999"],
+    ["SUPABASE_URL", "http://localhost:9999"],
     ["DISCORD_CLIENT_ID", "1".repeat(20)],
   ])("%s may be %s", (name, value) => {
     expect(sentences({ [name]: value })).toEqual([]);
@@ -41,7 +43,7 @@ describe("good settings", () => {
 });
 
 describe("a setting that breaks its rule", () => {
-  it.each(Object.keys(GOOD))("%s missing or empty", (name) => {
+  it.each(Object.keys({ ...GOOD, ...BESIDE }))("%s missing or empty", (name) => {
     for (const value of [undefined, ""]) {
       const [sentence, ...more] = sentences({ [name]: value });
       expect(sentence).toContain(`${name} is missing. `);
@@ -65,10 +67,10 @@ describe("a setting that breaks its rule", () => {
     ["LEAFPEEK_ADDRESS", "http://127.0.0.1:3000", "https://"],
     ["LEAFPEEK_ADDRESS", "play.example", "https://"],
     ["LEAFPEEK_ADDRESS", "ftp://play.example", "https://"],
-    ["LEAFPEEK_SECRET", GOOD.LEAFPEEK_SECRET.slice(1), HEX],
-    ["LEAFPEEK_SECRET", `${GOOD.LEAFPEEK_SECRET}0`, HEX],
-    ["LEAFPEEK_SECRET", `${GOOD.LEAFPEEK_SECRET}\n`, HEX],
-    ["LEAFPEEK_SECRET", `g${GOOD.LEAFPEEK_SECRET.slice(1)}`, HEX],
+    ["LEAFPEEK_SECRET", BESIDE.LEAFPEEK_SECRET.slice(1), HEX],
+    ["LEAFPEEK_SECRET", `${BESIDE.LEAFPEEK_SECRET}0`, HEX],
+    ["LEAFPEEK_SECRET", `${BESIDE.LEAFPEEK_SECRET}\n`, HEX],
+    ["LEAFPEEK_SECRET", `g${BESIDE.LEAFPEEK_SECRET.slice(1)}`, HEX],
     ["LEAFPEEK_SECRET", "0123456".repeat(10).slice(0, 64), HEX],
     ["LEAFPEEK_SECRET", "abcdefABCDEF1".repeat(5).slice(0, 64), HEX],
     ["LEAFPEEK_DATABASE", "not an address", "postgres://"],
@@ -77,9 +79,14 @@ describe("a setting that breaks its rule", () => {
     ["LEAFPEEK_DATABASE", "postgres://leafpeek:short@database/leafpeek", HEX],
     ["LEAFPEEK_DATABASE", "postgres://leafpeek:short@localhost.play.example/leafpeek", HEX],
     ["LEAFPEEK_DATABASE", "postgres://leafpeek:%zz@database/leafpeek", HEX],
-    ["LEAFPEEK_DATABASE", `postgres://leafpeek:${GOOD.LEAFPEEK_SECRET}@database/leafpeek`, "LEAFPEEK_SECRET"],
-    ["LEAFPEEK_DATABASE", `postgres://leafpeek:${GOOD.LEAFPEEK_SECRET.toUpperCase()}@database/leafpeek`, "LEAFPEEK_SECRET"],
     ["LEAFPEEK_DATABASE", "postgres://leafpeek@localhost/leafpeek?host=database", "?"],
+    ["SUPABASE_URL", "made-up.supabase.co", "https://"],
+    ["SUPABASE_URL", "https://made-up.supabase.co/", "nothing after it"],
+    ["SUPABASE_URL", "https://made-up.supabase.co/auth/v1", "nothing after it"],
+    ["SUPABASE_URL", "http://made-up.supabase.co", "https://"],
+    ["SUPABASE_URL", "http://127.0.0.1:9999", "https://"],
+    ["SUPABASE_SECRET_KEY", "sb_publishable_made-up", "sb_secret_"],
+    ["SUPABASE_SECRET_KEY", "e30.e30.e30", "sb_secret_"],
     ["DISCORD_CLIENT_ID", "1".repeat(16), "17 to 20 digits"],
     ["DISCORD_CLIENT_ID", "1".repeat(21), "17 to 20 digits"],
     ["DISCORD_CLIENT_ID", "leafpeek-by-discord", "17 to 20 digits"],
@@ -92,11 +99,8 @@ describe("a setting that breaks its rule", () => {
     expect(more).toEqual([]);
   });
 
-  it("a variable that the sign-in library reads by itself", () => {
-    const [sentence, ...more] = sentences({ BETTER_AUTH_TRUSTED_ORIGINS: "https://evil.example" });
-    expect(sentence).toContain("BETTER_AUTH_TRUSTED_ORIGINS");
-    expect(sentence).not.toContain("evil");
-    expect(more).toEqual([]);
+  it.each([BESIDE.LEAFPEEK_SECRET, BESIDE.LEAFPEEK_SECRET.toUpperCase()])("the secret that is the database's password too, as in case %#", (password) => {
+    expect(sentences({ LEAFPEEK_DATABASE: `postgres://postgres:${password}@database/leafpeek` })).toEqual([expect.stringMatching(/^LEAFPEEK_SECRET is the same as LEAFPEEK_DATABASE_PASSWORD/)]);
   });
 
   it("two at once give two sentences", () => {
@@ -109,8 +113,8 @@ it("no sentence holds a value, but for the corrected address", () => {
   const marker = "MARKERmarker";
   const secrets = {
     LEAFPEEK_ADDRESS: `https://${marker}:${marker}@play.example`,
-    LEAFPEEK_SECRET: marker, LEAFPEEK_DATABASE: `postgres://${marker}:${marker}@${marker}/${marker}`,
-    DISCORD_CLIENT_ID: marker, DISCORD_CLIENT_SECRET: marker, BETTER_AUTH_SECRETS: marker,
+    LEAFPEEK_SECRET: marker, SUPABASE_URL: marker, LEAFPEEK_DATABASE: `postgres://${marker}:${marker}@${marker}/${marker}`,
+    DISCORD_CLIENT_ID: marker, DISCORD_CLIENT_SECRET: marker,
   };
   for (const changes of [secrets, { ...secrets, LEAFPEEK_ADDRESS: marker, LEAFPEEK_DATABASE: marker }]) {
     const all = sentences(changes);
@@ -120,17 +124,16 @@ it("no sentence holds a value, but for the corrected address", () => {
 });
 
 describe("signing in with a name alone", () => {
-  const { DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET } = GOOD;
-  const without = { DISCORD_CLIENT_ID: undefined, DISCORD_CLIENT_SECRET: undefined };
-  const byName = (changes: Record<string, string | undefined> = {}) => sentences({ ...without, ...BY_NAME, ...changes });
+  const { DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET } = BESIDE;
+  const byName = (changes: Record<string, string | undefined> = {}) => sentencesOf({ ...BY_NAME, ...changes }, discordSettings);
 
   it("is on when it is asked for and everything is local, and needs no Discord", () => {
-    expect(readSettings(BY_NAME)).toMatchObject({ nameSignIn: true, discordId: undefined, discordSecret: undefined });
-    expect(readSettings({ ...BY_NAME, DISCORD_CLIENT_ID: "", DISCORD_CLIENT_SECRET: "" })).toMatchObject({ nameSignIn: true, discordId: undefined });
+    expect(readSettings(BY_NAME)).toMatchObject({ nameSignIn: true, discord: false });
+    expect(readSettings({ ...BY_NAME, DISCORD_CLIENT_ID: "", DISCORD_CLIENT_SECRET: "" })).toMatchObject({ nameSignIn: true, discord: false });
   });
 
   it("goes together with Discord, whose settings must then be whole and right", () => {
-    expect(readSettings({ ...BY_NAME, DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET })).toMatchObject({ nameSignIn: true, discordId: DISCORD_CLIENT_ID });
+    expect(readSettings({ ...BY_NAME, DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET })).toMatchObject({ nameSignIn: true, discord: true });
     expect(byName({ DISCORD_CLIENT_ID })).toEqual([expect.stringContaining("DISCORD_CLIENT_SECRET is missing")]);
     expect(byName({ DISCORD_CLIENT_SECRET })).toEqual([expect.stringContaining("DISCORD_CLIENT_ID is missing")]);
     expect(byName({ DISCORD_CLIENT_ID: "letters", DISCORD_CLIENT_SECRET })).toEqual([expect.stringContaining("17 to 20 digits")]);
@@ -156,6 +159,8 @@ describe("signing in with a name alone", () => {
     ["it is production mode", { NODE_ENV: "production" }, "production mode"],
     ["`npm run dev` did not start it", { LEAFPEEK_DEVELOPMENT_RUN: undefined }, "it was not started by `npm run dev`"],
     ["the database is elsewhere", { LEAFPEEK_DATABASE: GOOD.LEAFPEEK_DATABASE }, "LEAFPEEK_DATABASE is not on localhost"],
+    ["Supabase is elsewhere", { SUPABASE_URL: GOOD.SUPABASE_URL, SUPABASE_SECRET_KEY: GOOD.SUPABASE_SECRET_KEY }, "SUPABASE_URL is not on localhost"],
+    ["the sign-in program is Docker's", { SUPABASE_URL: "http://auth:9999" }, "SUPABASE_URL is not on localhost"],
   ])("stops the start when %s", (_, changes, why) => {
     const [sentence, ...more] = byName(changes);
     expect(sentence).toMatch(/^LEAFPEEK_NAME_SIGN_IN lets anybody sign in as anybody/);
@@ -166,7 +171,7 @@ describe("signing in with a name alone", () => {
 
   it("stops the start of a real site, with all reasons in one sentence", () => {
     const [sentence, ...more] = sentences({ LEAFPEEK_NAME_SIGN_IN: "yes" });
-    for (const why of ["LEAFPEEK_ADDRESS", "npm run dev", "LEAFPEEK_DATABASE"]) expect(sentence).toContain(why);
+    for (const why of ["LEAFPEEK_ADDRESS", "npm run dev", "LEAFPEEK_DATABASE", "SUPABASE_URL"]) expect(sentence).toContain(why);
     expect(more).toEqual([]);
   });
 });

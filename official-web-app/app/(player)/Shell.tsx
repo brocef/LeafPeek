@@ -27,14 +27,14 @@ type ShellProps = Account & {
   version: string;
 };
 
-export function Shell({ name, signedInWith, mark, signOutFailed, version }: ShellProps) {
+export function Shell({ name, signedInWith, account, signOutFailed, version }: ShellProps) {
   const hash = useSyncExternalStore(onHashChange, () => location.hash, () => null); // null on the server, which never learns it
   const page = hash === null ? null : pageAt(hash);
   const [sites, setSites] = useState(version); // the site's version, as the last news named it
   const [failed, setFailed] = useState(signOutFailed);
 
   // The sign-in page leads on to `/` when somebody is signed in, so the page of another account is reached that way too.
-  useEffect(() => followNews({ account: mark, leave: () => location.replace("/sign-in"), versionIs: setSites, cover }), [mark]);
+  useEffect(() => followNews({ account, leave: () => location.replace("/sign-in"), versionIs: setSites, cover }), [account]);
   // The sentence about a sign-out that failed is said once: not again after a reload, nor after another page was shown.
   useEffect(() => { if (location.search) history.replaceState(null, "", location.pathname + location.hash); }, []);
   const elsewhere = page !== null && page !== "profile";
@@ -49,7 +49,7 @@ export function Shell({ name, signedInWith, mark, signOutFailed, version }: Shel
   return (
     <App connection={notShared} look={LOOK} route={page === "profile" ? null : page} go={(route) => { location.hash = hashFromRoute(route); }} foot={foot}
       notices={sites === version ? undefined : NEW_VERSION} howToShare={<p className="lp-card-text">Sharing your game here is not possible yet.</p>}>
-      {page === "profile" && <Profile name={name} signedInWith={signedInWith} mark={mark} failed={failed} />}
+      {page === "profile" && <Profile name={name} signedInWith={signedInWith} account={account} failed={failed} />}
     </App>
   );
 }

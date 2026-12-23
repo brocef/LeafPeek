@@ -4,12 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { followNews } from "../../app/(player)/follow-news.ts";
 import { newsHeader } from "../../shared/news.ts";
 
-const ANN = "the-mark-of-Ann";
-const BOB = "the-mark-of-Bob";
+const ANN = "the-account-of-Ann";
+const BOB = "the-account-of-Bob";
 const VERSION = "0123456789ab";
 const MINUTE = 60; // seconds
 const DAY = 24 * 60 * MINUTE;
-const RENEWAL = "/session/renew";
 const NEWS = "/news";
 
 type Asked = { path: string; signal: AbortSignal };
@@ -92,8 +91,8 @@ async function expectSilence(): Promise<void> {
 }
 
 describe("a page asks", () => {
-  it("when it opens, for a renewal, whose answer tells the news too: one request", () => {
-    expect(paths()).toEqual([RENEWAL]);
+  it("when it opens", () => {
+    expect(paths()).toEqual([NEWS]);
     expect(versionIs.mock.calls).toEqual([[VERSION]]);
     expect(leave).not.toHaveBeenCalled();
     expect(cover).not.toHaveBeenCalledWith(true);
@@ -106,12 +105,6 @@ describe("a page asks", () => {
     await expectAskAfter(4 + 5 * MINUTE); // from the answer, not from the question
   });
 
-  it("for a renewal in the place of the news once a day has passed since the last one", async () => {
-    await pass(3 * DAY - 1);
-    const days = paths().map((path, at) => (path === RENEWAL ? at : -1)).filter((at) => at >= 0);
-    expect(days).toEqual([0, DAY / 300, (2 * DAY) / 300]);
-  });
-
   it("when the player comes back to the tab, and 5 minutes after that answer; not when they go", async () => {
     await pass(2 * MINUTE);
     turn("hidden");
@@ -119,14 +112,14 @@ describe("a page asks", () => {
     expect(asked).toHaveLength(1);
     await pass(MINUTE);
     turn("visible");
-    expect(paths()).toEqual([RENEWAL, NEWS]);
+    expect(paths()).toEqual([NEWS, NEWS]);
     await settled();
     await expectAskAfter(5 * MINUTE);
   });
 
   it("when the browser is online again", async () => {
     site.dispatchEvent(new Event("online"));
-    expect(paths()).toEqual([RENEWAL, NEWS]);
+    expect(paths()).toEqual([NEWS, NEWS]);
   });
 
   it("also while it is hidden", async () => {
@@ -139,7 +132,7 @@ describe("a page asks", () => {
       Channel.all[0]!.onmessage!({ data });
       await settled();
     }
-    expect(paths()).toEqual([RENEWAL, NEWS, NEWS]);
+    expect(paths()).toEqual([NEWS, NEWS, NEWS]);
     expect(leave).not.toHaveBeenCalled();
     Channel.all[0]!.onmessage!({ data: ANN });
     expect(asked).toHaveLength(3);
@@ -148,7 +141,7 @@ describe("a page asks", () => {
 
 describe("when there is no news", () => {
   it.each<[string, () => Promise<Response>]>([
-    ["the database is away", async () => new Response(null, { status: 503 })],
+    ["Supabase is away", async () => new Response(null, { status: 503 })],
     ["the proxy answers for a server that is down", async () => new Response("<h1>Bad Gateway</h1>", { status: 502 })],
     ["something else answers that nobody is let in", async () => new Response(null, { status: 401 })],
     ["the server cannot be reached", async () => { throw new TypeError("Failed to fetch"); }],
@@ -171,18 +164,6 @@ describe("when there is no news", () => {
     await expectAskAfter(10 + 1);
     await expectAskAfter(10 + 2);
     expect(asked.slice(1).map(({ signal }) => signal.aborted)).toEqual([true, true, false]);
-  });
-
-  it("the renewal of the page's opening stays due until it is answered", async () => {
-    answer = async () => new Response(null, { status: 503 });
-    const stopOther = followNews({ account: ANN, leave, versionIs, cover });
-    await settled();
-    asked.length = 0;
-    await pass(1);
-    answer = async () => says(ANN);
-    await pass(2);
-    stopOther();
-    expect(paths()).toEqual([RENEWAL, RENEWAL]);
   });
 });
 
@@ -227,7 +208,7 @@ describe("a page that comes back after hours in which it stood still", () => {
   it("is covered at once, asks at once, and is shown once the news name its account", async () => {
     turn("visible");
     expect(cover.mock.calls).toEqual([[true]]); // in the same moment, before the browser draws
-    expect(paths()).toEqual([RENEWAL, NEWS]);
+    expect(paths()).toEqual([NEWS, NEWS]);
     await settled();
     expect(cover.mock.calls).toEqual([[true], [false]]);
     expect(leave).not.toHaveBeenCalled();

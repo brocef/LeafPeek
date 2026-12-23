@@ -3,13 +3,14 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { brotliDecompressSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readerAnswer, type Asked } from "../../shared/reader-files.ts";
-import { nothing } from "../discord.ts";
+import { nobodyGetsInByAnAddress } from "../email.ts";
 import { Program } from "../program.ts";
 import { makeVersion, NOT_THE_READERS, oneOfEach, REFUSED } from "../reader.ts";
-import { markOn } from "../visitor.ts";
+import { accountOn, cookieOf } from "../visitor.ts";
 import { App, docker, LOGS, ORIGIN, readme, UP } from "./app.ts";
 
 let app: App;
@@ -162,15 +163,15 @@ describe("a wrong setting", () => {
   });
 
   it.each([
-    ["too weak", () => "MARKER-of-a-weak-one", "needs a password of 64 hexadecimal digits. In Docker it comes from LEAFPEEK_DATABASE_PASSWORD."],
-    ["the other secret's", () => app.settings.LEAFPEEK_SECRET!, "has the same password as LEAFPEEK_SECRET. Use two different ones."],
+    ["too weak", () => "MARKER-of-a-weak-one", "LEAFPEEK_DATABASE needs a password of 64 hexadecimal digits. In Docker it comes from LEAFPEEK_DATABASE_PASSWORD."],
+    ["the other secret's", () => app.settings.LEAFPEEK_SECRET!, "LEAFPEEK_SECRET is the same as LEAFPEEK_DATABASE_PASSWORD. Use two different ones."],
   ])("a database password that is %s is refused before a database is made with it, so that a good one works afterwards", async (_, bad, sentence) => {
     await app.compose("down --volumes");
     app.writeSettings({ LEAFPEEK_DATABASE_PASSWORD: bad() });
     const { code, output } = await app.run(UP);
     expect(code).not.toBe(0);
     const log = (await app.run(LOGS)).output;
-    expect(log).toContain(`LEAFPEEK_DATABASE ${sentence}`);
+    expect(log).toContain(sentence);
     expect(output + log).not.toContain("MARKER");
     expect(app.secretsIn(output + log)).toEqual([]);
     await app.up();
@@ -188,12 +189,25 @@ describe("with good settings", () => {
     expect(await app.knows(await app.signedIn())).toBe(true);
   });
 
+  it("whoever puts the e-mail address back into what Discord is asked for gets into nobody else's account", () => nobodyGetsInByAnAddress(app.discord, app.visitor));
+
+  it("of the sign-in program only the address that Discord sends a player back to is open to the outside", async () => {
+    expect(await app.send(`${ORIGIN}/auth/v1/callback`)).toMatchObject({ status: 303 }); // with no state of a sign-in it sends the browser to our own page
+    const others = ["/auth/v1/health", "/auth/v1/user", "/auth/v1/token?grant_type=password", "/auth/v1/signup", "/auth/v1/settings", "/auth/v1/authorize?provider=discord", "/auth/v1/admin/users",
+      "/auth/v1/", "/auth/v1/callback/", "/auth/v1/callback/../user", "/auth/v1/../v1/user", "/auth//v1/callback", "//auth/v1/user", "/x/../auth/v1/user", "/AUTH/v1/callback", "/%61uth/v1/callback",
+      "/auth%2fv1/callback", "/auth/callback", "/auth", "/callback", "/health/../auth/v1/health", "/user"];
+    for (const path of others) {
+      for (const method of ["GET", "POST"]) expect((await app.send(`${ORIGIN}${path}`, { method })).status, `${method} ${path}`).toBe(404);
+    }
+    for (const method of ["POST", "HEAD", "OPTIONS", "PUT"]) expect((await app.send(`${ORIGIN}/auth/v1/callback`, { method })).status, method).toBe(404);
+  });
+
   it("a page gets the news through the proxy, with the version of the build; another site gets none, and a stranger that nobody is signed in", async () => {
     const visitor = await app.signedIn();
     const news = (who = visitor, origin = ORIGIN) => who.go("/news", { method: "POST", origin });
     const { status, news: told } = await news();
     expect(status).toBe(204);
-    expect(told).toEqual({ account: markOn(await visitor.go("/")), version: expect.stringMatching(/^[0-9a-f]{12}$/) });
+    expect(told).toEqual({ account: accountOn(await visitor.go("/")), version: expect.stringMatching(/^[0-9a-f]{12}$/) });
     expect(await news(visitor, "https://evil.example")).toMatchObject({ status: 403, news: undefined });
     expect(await news(app.visitor())).toMatchObject({ status: 401, news: { ...told, account: null } });
   });
@@ -209,29 +223,33 @@ describe("with good settings", () => {
     const { services } = JSON.parse((await config({}, "--format", "json")).output);
     const published = Object.entries<any>(services).flatMap(([name, { ports = [] }]) => ports.map((port: any) => `${name} ${port.published}:${port.target}/${port.protocol}`));
     expect(published.sort()).toEqual(["proxy 443:443/tcp", "proxy 80:80/tcp"]);
-    for (const service of ["server", "database"]) {
+    for (const service of ["server", "auth", "database"]) {
       expect(JSON.parse(await docker("inspect", "--format", "{{json .HostConfig.PortBindings}}", await app.container(service))) ?? {}).toEqual({});
     }
   });
 
-  it("the proxy shares one network with the server and none with the database, whose own leads nowhere", async () => {
-    const [proxy, server, database] = await Promise.all(["proxy", "server", "database"].map(async (service) =>
+  it("the proxy shares one network with the server and the sign-in program and none with the database, whose own leads nowhere", async () => {
+    const [proxy, server, auth, database] = await Promise.all(["proxy", "server", "auth", "database"].map(async (service) =>
       Object.keys(JSON.parse(await docker("inspect", "--format", "{{json .NetworkSettings.Networks}}", await app.container(service))))));
     expect(proxy!.filter((name) => server!.includes(name))).toEqual([`${app.project}_front`]);
+    expect(proxy!.filter((name) => auth!.includes(name))).toEqual([`${app.project}_front`]);
     expect(proxy!.filter((name) => database!.includes(name))).toEqual([]);
     expect(database).toEqual([`${app.project}_back`]);
     expect((await docker("network", "inspect", "--format", "{{.Internal}}", `${app.project}_back`)).trim()).toBe("true");
   });
 
-  it("the log holds nothing of a request made to fill it, nor of a player, also when the server is away", async () => {
+  it("the log holds nothing of a request made to fill it, nor of a player, also when the server or the sign-in program is away", async () => {
     await app.signedIn();
     const visitor = app.visitor();
-    const back = app.discord.agree(await visitor.start());
+    const asked = await visitor.start();
+    const back = await app.discord.agree(asked);
     await app.send("https://localhost/sign-in", { method: "POST", headers: { "next-action": "MARKER".repeat(10) } });
     await app.send("https://localhost/sign-in", { method: "POST", headers: { "content-type": "multipart/form-data; boundary=MARKER" }, body: "MARKER" });
-    await app.compose("stop server");
-    expect((await app.send(`https://localhost${back}`, { headers: { cookie: [...visitor.cookies].map((pair) => pair.join("=")).join("; "), "user-agent": "MARKER" } })).status).toBe(502);
-    await app.compose("start --wait server");
+    const headers = { cookie: cookieOf(visitor), "user-agent": "MARKER" };
+    await app.compose("stop server auth");
+    for (const address of [`https://localhost${back}`, app.discord.back(asked)]) expect((await app.send(address, { headers })).status).toBe(502);
+    await app.compose("up -d --wait");
+    for (const query of ["state=MARKER&code=MARKER", "error=MARKER", "MARKER"]) await app.send(`https://localhost/auth/v1/callback?${query}`, { headers });
     const output = await app.compose("logs");
     expect(output).toContain("Next.js has started");
     expect(output).toMatch(/proxy.*"status":502|proxy.*connect: connection refused|proxy.*no such host|proxy.*"level":"error"/); // so there was a line to look at
@@ -257,23 +275,18 @@ describe("with good settings", () => {
 
   it("a stop takes less than 10 seconds while a sign-in waits for Discord", async () => {
     const visitor = app.visitor();
-    const back = app.discord.agree(await visitor.start());
-    app.discord.token = nothing;
-    try {
-      const asked = app.discord.next("/api/oauth2/token");
-      const answer = app.send(`https://localhost${back}`, { headers: { cookie: [...visitor.cookies].map((pair) => pair.join("=")).join("; ") } }).then(() => undefined, () => undefined);
-      await asked;
-      const began = performance.now();
-      await app.compose("stop");
-      const took = performance.now() - began;
-      expect(took).toBeLessThan(10_000);
-      await answer;
-      const codes = await Promise.all(["proxy", "server", "database"].map(async (service) =>
-        `${service} ${(await docker("inspect", "--format", "{{.State.ExitCode}}", await app.container(service))).trim()}`));
-      expect(codes).toEqual(["proxy 0", "server 0", "database 0"]); // none had to be ended by Docker
-    } finally {
-      app.discord.token = undefined;
-    }
+    const back = app.discord.back(await visitor.start(), { silent: true });
+    await using discord = new Program("docker", ["logs", "--follow", await app.container("discord")]);
+    const answer = app.send(back).then(() => undefined, () => undefined);
+    await discord.line(/it does not answer/);
+    const began = performance.now();
+    await app.compose("stop");
+    const took = performance.now() - began;
+    expect(took).toBeLessThan(10_000);
+    await answer;
+    const codes = await Promise.all(["proxy", "server", "auth", "database"].map(async (service) =>
+      `${service} ${(await docker("inspect", "--format", "{{.State.ExitCode}}", await app.container(service))).trim()}`));
+    expect(codes).toEqual(["proxy 0", "server 0", "auth 0", "database 0"]); // none had to be ended by Docker
   });
 });
 
@@ -350,7 +363,7 @@ describe("the reader's files", () => {
   it("a browser, which speaks HTTP/2, gets the same", async () => {
     expect(await app.headersByHttp2("/reader/v1/worker.js")).toMatchObject({ ":status": 200, "cache-control": "no-cache",
       "content-security-policy": "default-src 'none'; script-src localhost/reader/v1/ 'wasm-unsafe-eval'; connect-src localhost/reader/v1/" });
-    for (const url of ["/reader/v1/nothing.js", "/reader/v1/w%6frker.js", "/%72eader/v1/..%2f..%2fsession/renew"]) {
+    for (const url of ["/reader/v1/nothing.js", "/reader/v1/w%6frker.js", "/%72eader/v1/..%2f..%2fsign-out"]) {
       expect(await app.headersByHttp2(url), url).toMatchObject({ ":status": 404, "cache-control": "no-store" });
     }
   });
@@ -372,7 +385,7 @@ describe("what reaches the server through the proxy", () => {
   const forged = { "x-forwarded-for": "9.9.9.9", "x-forwarded-host": "evil.example", "x-forwarded-proto": "http", forwarded: "for=9.9.9.9", "x-real-ip": "9.9.9.9" };
 
   it("is Caddy's own X-Forwarded-For from its fixed address, also after everything was taken down and got other addresses", async () => {
-    const TEST_MORE = app.write("headers.json", JSON.stringify({ services: { server: { command: ["node", "/test/headers.mjs"], environment: { NODE_OPTIONS: "" } } } }));
+    const TEST_MORE = app.write("headers.json", JSON.stringify({ services: { server: { command: ["node", "/test/headers.mjs"], volumes: [`${fileURLToPath(new URL("headers.mjs", import.meta.url))}:/test/headers.mjs:ro`] } } }));
     for (const [network, settings] of [["172.31.250", {}], ["10.213.77", { LEAFPEEK_NETWORK: "10.213.77" }]] as const) {
       app.writeSettings(settings);
       await app.compose("up -d --wait", { TEST_MORE });

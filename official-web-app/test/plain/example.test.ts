@@ -18,7 +18,7 @@ function reads(path: string, whole: string): string[] {
   const code = whole.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*/g, "");
   const taken = find(code, /\{([^{}]*)\}\s*=\s*(?:process\.env|environment)\b/g).flatMap((names) => find(names, /([A-Z][A-Z0-9_]+)/g));
   return [...taken, ...find(code, /\b(?:process\.env|environment)\??\.([A-Z]\w*)/g, /\b(?:process\.env|environment)(?:\?\.)?\[["'`]([A-Z]\w*)["'`]\]/g,
-    /\bread\(\s*["'`]([A-Z]\w*)["'`]/g, /["'`]((?:LEAFPEEK|DISCORD)_[A-Z0-9_]*[A-Z0-9])["'`]/g)];
+    /\bread\(\s*["'`]([A-Z]\w*)["'`]/g, /["'`]((?:LEAFPEEK|DISCORD|SUPABASE)_[A-Z0-9_]*[A-Z0-9])["'`]/g)];
 }
 
 const files = execFileSync("git", ["-C", APP, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate"], { encoding: "utf8" })
@@ -74,7 +74,8 @@ describe("a setting for people", () => {
 
   it("holds no secret, and signing in with a name alone is switched off", () => {
     const values = Object.fromEntries(list.filter(({ value, off }) => value && !off).map(({ name, value }) => [name, value]));
-    expect(values).toEqual({ LEAFPEEK_DATABASE: parseEnv(text(".env.development")).LEAFPEEK_DATABASE, LEAFPEEK_DOMAIN: "localhost", LEAFPEEK_NETWORK: "172.31.250" });
+    const development = parseEnv(text(".env.development"));
+    expect(values).toEqual({ LEAFPEEK_DATABASE: development.LEAFPEEK_DATABASE, SUPABASE_URL: development.SUPABASE_URL, LEAFPEEK_DOMAIN: "localhost", LEAFPEEK_NETWORK: "172.31.250" });
     const name = list.find(({ name }) => name === "LEAFPEEK_NAME_SIGN_IN")!;
     expect(name.off).toBe(true);
     expect(name.about).toContain("on your own computer only");

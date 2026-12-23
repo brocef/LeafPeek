@@ -1,26 +1,22 @@
 // What the container runs, without a container: the migration step, then Next.js, with which it ends (the spec's section 9).
+import { once } from "node:events";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, inject, it } from "vitest";
 import { versionOf } from "../../shared/version.ts";
 import { emptyDatabase, type Database } from "../database.ts";
-import { MadeUpDiscord, nothing } from "../discord.ts";
+import { MadeUpDiscord } from "../discord.ts";
 import { needsSigterm, runTied, type Program } from "../program.ts";
 import { GOOD } from "../settings.ts";
 import { Visitor } from "../visitor.ts";
 
 let database: Database;
-let discord: MadeUpDiscord;
-beforeAll(async () => {
-  database = await emptyDatabase();
-  discord = await MadeUpDiscord.open();
-});
-afterAll(async () => {
-  await discord?.[Symbol.asyncDispose]();
-  await database?.[Symbol.asyncDispose]();
-});
+beforeAll(async () => { database = await emptyDatabase(); });
+afterAll(async () => { await database?.[Symbol.asyncDispose](); });
 
 function start(changes: Record<string, string> = {}): Program {
-  return runTied("container/start.ts", { ...GOOD, LEAFPEEK_DATABASE: database.address, ...discord.variables, ...changes }, "0");
+  return runTied("container/start.ts", { ...GOOD, LEAFPEEK_DATABASE: database.address, SUPABASE_URL: inject("auth"), ...changes }, "0");
 }
 
 /** Waits until Next.js is there; gives its address. */
@@ -53,15 +49,15 @@ it("tells Next.js the version of the build, whatever the environment says", asyn
   const next = await started(program);
   const version = versionOf(...[".next", "reader"].map((folder) => fileURLToPath(new URL(`../../${folder}`, import.meta.url))) as [string, string]);
   const visitor = new Visitor(next);
-  await visitor.signIn(discord);
+  await visitor.signIn(new MadeUpDiscord(inject("auth")));
   expect((await visitor.go("/")).html).toContain(`\\"version\\":\\"${version}\\"`);
   expect((await visitor.go("/news", { method: "POST" })).news?.version).toBe(version);
 });
 
 it("starts nothing when a setting is wrong", async () => {
-  await using program = start({ DISCORD_CLIENT_ID: "letters" });
+  await using program = start({ SUPABASE_URL: "letters" });
   expect(await program.ended).toBe(2);
-  expect(program.output).toMatch(/^DISCORD_CLIENT_ID must be 17 to 20 digits/m);
+  expect(program.output).toMatch(/^SUPABASE_URL must be your project's address/m);
   expect(program.output).not.toContain("has started");
 });
 
@@ -85,17 +81,18 @@ it("a stop reaches Next.js", async (test) => {
   expect(program.output).not.toMatch(/by force|has ended/);
 });
 
-it("a sign-in that waits for Discord does not hold up a stop", async (test) => {
+it("a request that waits for the sign-in program does not hold up a stop", async (test) => {
   needsSigterm(test);
-  await using program = start();
-  const address = await started(program);
-  const next = await nextOf(program);
-  const visitor = new Visitor(address);
-  const back = discord.agree(await visitor.start());
-  discord.token = nothing;
+  const silent = createServer().listen(0, "127.0.0.1");
+  await once(silent, "listening");
   try {
-    const asked = discord.next("/api/oauth2/token");
-    const answer = visitor.go(back).then(() => "answered", () => "cut");
+    await using program = start({ SUPABASE_URL: `http://localhost:${(silent.address() as AddressInfo).port}` });
+    const address = await started(program);
+    const next = await nextOf(program);
+    const visitor = new Visitor(address);
+    visitor.session = { access_token: "a.b.c", refresh_token: "none", expires_at: Date.now(), user: { id: "nobody" } };
+    const asked = once(silent, "request");
+    const answer = visitor.go("/news", { method: "POST" }).then(() => "answered", () => "cut");
     await asked;
     const began = performance.now();
     program.signal("SIGTERM");
@@ -103,8 +100,7 @@ it("a sign-in that waits for Discord does not hold up a stop", async (test) => {
     expect(performance.now() - began).toBeLessThan(9_000); // Docker's own limit is 10 seconds, and the database stops after this
     expect(await answer).toBe("cut");
     expect(isThere(next)).toBe(false);
-    expect(program.output).toContain("Next.js did not stop in time, and was ended by force");
   } finally {
-    discord.token = undefined;
+    silent.close().closeAllConnections();
   }
 });

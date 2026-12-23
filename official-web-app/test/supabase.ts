@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import type { TestProject } from "vitest/node";
 import { makeCertificate } from "./certificate.ts";
 import { Program, runFile } from "./program.ts";
-import { GOOD } from "./settings.ts";
+import { BESIDE, GOOD } from "./settings.ts";
 
 declare module "vitest" {
   interface ProvidedContext {
@@ -38,8 +38,8 @@ export function discordFor(folder: string, networks: string[], more: Record<stri
       discord: {
         image: "node:24.24.0-trixie-slim",
         init: true,
-        command: ["node", "/test/made-up-discord.mjs"],
-        volumes: [`${certificate}:/certificate:ro`, `${fileURLToPath(new URL("made-up-discord.mjs", import.meta.url))}:/test/made-up-discord.mjs:ro`],
+        command: ["node", "/test/discord.mjs"],
+        volumes: [`${certificate}:/certificate:ro`, `${fileURLToPath(new URL("discord.mjs", import.meta.url))}:/test/discord.mjs:ro`],
         networks: { discord: { aliases: ["discord.com"] } },
         healthcheck: {
           test: ["CMD", "node", "-e", "require('net').connect(443).on('connect', () => process.exit(0)).on('error', () => process.exit(1))"],
@@ -57,7 +57,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
   const { DOCKER_HOST, DOCKER_CONFIG = join(homedir(), ".docker") } = process.env;
   const keeper = runFile("test/container/keep.ts", { DOCKER_HOST }, name, home);
   const docker = async (...args: string[]): Promise<string> => {
-    await using program = new Program("docker", args, { DOCKER_HOST, DOCKER_CONFIG, DISCORD_CLIENT_ID: GOOD.DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET: GOOD.DISCORD_CLIENT_SECRET });
+    await using program = new Program("docker", args, { DOCKER_HOST, DOCKER_CONFIG, ...BESIDE });
     const code = await program.ended.catch(() => "no such program");
     if (code !== 0) throw new Error(`These tests need Docker running. \`docker ${args.slice(-4).join(" ")}\` ended with ${code}:\n${program.output.slice(-3000)}`);
     return program.output.trim();

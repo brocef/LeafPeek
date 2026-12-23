@@ -30,8 +30,8 @@ export default (phase) => ({
   // Else `next dev` writes an AGENTS.md of its own into this folder. The repository's own holds for it too.
   agentRules: false,
   experimental: { agentUpgrade: false },
-  // `next dev` prints each request with its whole address. Discord's answer holds a one-time code, which belongs in no output.
-  logging: { incomingRequests: { ignore: [/^\/api\/auth\/callback\//] } },
+  // `next dev` prints each request with its whole address. The end of a sign-in holds a one-time code, which belongs in no output.
+  logging: { incomingRequests: { ignore: [/^\/sign-in\/end/] } },
   // Everything but the build's own files, which hold nothing about a player, and in development the reader's, which have headers of their own.
   headers: async () => [{ source: `/((?!_next/static/${phase === PHASE_DEVELOPMENT_SERVER ? "|reader/" : ""}).*)`, headers }],
 });

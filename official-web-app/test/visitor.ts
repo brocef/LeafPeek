@@ -1,5 +1,6 @@
 // A browser of a test, made of plain requests: it keeps cookies, does not follow redirects, and checks what must be true of
-// every answer of every route: the cookies' names and marks (the spec's criterion 4), and that nothing is kept (criterion 12).
+// every answer of every route: the cookies' names and marks, that nothing is kept, and that no token is anywhere but in the cookies.
+import { createChunks, stringFromBase64URL, stringToBase64URL } from "@supabase/ssr";
 import { expect } from "vitest";
 import { readNews, type News } from "../shared/news.ts";
 import type { MadeUpDiscord } from "./discord.ts";
@@ -13,38 +14,19 @@ const PAGE_HEADERS = {
 
 const ENTITIES: Record<string, string> = { "&#x27;": "'", "&quot;": '"', "&lt;": "<", "&gt;": ">", "&amp;": "&" };
 
-/** `Cookie` headers that no browser would send for a cookie this host set, made of the name and value of a good one. A neighbouring
- * host can set a cookie for the parent domain; a browser refuses it only when its name begins with __Host- exactly. */
-export const PLANTED: [string, (cookie: string) => string][] = [
-  ["behind the byte A0", (cookie) => `other=1; \xA0${cookie}`],
-  ["behind the byte A0, first in the header", (cookie) => `\xA0${cookie}; other=1`],
-  ["behind a space and the byte A0", (cookie) => `other=1;  \xA0 ${cookie}`],
-  ["behind a tab", (cookie) => `other=1; \t${cookie}`],
-  ["behind the mark that begins some texts", (cookie) => `other=1; \xEF\xBB\xBF${cookie}`],
-  ["behind an equals sign", (cookie) => `other=1; =${cookie}`],
-  ["in small letters", (cookie) => `other=1; ${cookie.replace("__Host-", "__host-")}`],
-  ["in capitals", (cookie) => `other=1; ${cookie.replace("__Host-", "__HOST-")}`],
-  ["twice", (cookie) => `${cookie}; ${cookie}`],
-];
-
 export type Answer = {
   status: number; to: string | null; cookies: string[]; html: string; text: string;
   /** The news that the answer holds in its header; undefined without any. */
   news: News | undefined;
 };
-/** The mark of the account that this page was drawn for, which it sends along when the player signs out. */
-export const markOn = ({ html }: Answer): string | undefined => html.match(/\\"mark\\":\\"([\w-]{22})\\"/)?.[1];
+/** The id of the account that this page was drawn for, which it sends along when the player signs out. */
+export const accountOn = ({ html }: Answer): string | undefined => html.match(/\\"account\\":\\"([0-9a-f-]{36})\\"/)?.[1];
 /** The name of the player that LeafPeek's interface on this page says is signed in; undefined without the interface. */
 export const nameOn = ({ text }: Answer): string | undefined => text.match(/Signed in as\n+([^\n]+)/)?.[1];
 
-/** The value of a cookie as the server reads it. Some tests set one that is no text. */
-function decode(value: string): string {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return "";
-  }
-}
+/** The sign-in's cookie. A long one stands in several, whose names end in .0, .1 and so on. */
+const SESSION = /^__Host-leafpeek(\.\d)?$/;
+type Session = { access_token: string; refresh_token: string; expires_at: number; user: { id: string } };
 
 type Request = { method?: string; origin?: string | null; headers?: Record<string, string>; body?: string };
 
@@ -52,7 +34,7 @@ type Request = { method?: string; origin?: string | null; headers?: Record<strin
 export const cookieOf = ({ cookies }: Visitor) => [...cookies].map(([name, value]) => `${name}=${value}`).join("; ");
 
 export class Visitor {
-  /** The value of every cookie that any visitor got, and the token in it: none may be in a log. */
+  /** The value of every cookie that any visitor got, and what it holds of the player: none may be in a log. */
   static readonly secrets = new Set<string>();
   readonly cookies = new Map<string, string>();
   readonly #address: string;
@@ -78,27 +60,50 @@ export class Visitor {
     expect(response.headers.get("cache-control"), path).toContain("no-store");
     expect(Object.fromEntries(Object.keys(PAGE_HEADERS).map((name) => [name, response.headers.get(name)])), path).toEqual(PAGE_HEADERS);
     const html = await response.text();
-    // No answer holds the token of a session but the session's own cookie.
     const told = html + [...response.headers].filter(([name]) => name !== "set-cookie").join("\n");
-    const [token] = decode(this.cookies.get("__Host-leafpeek.session_token") ?? "").split(".");
-    if (token) expect(told.includes(token), `the answer of ${path} holds the session's token`).toBe(false);
+    const { session } = this;
+    if (session) {
+      for (const secret of [session.access_token, session.refresh_token]) expect(told.includes(secret), `the answer of ${path} holds a token`).toBe(false);
+      for (const secret of [session.access_token, session.refresh_token, session.user.id]) Visitor.secrets.add(secret);
+    }
     const text = html.replace(/<(script|style)[\s\S]*?<\/\1>/g, "").replace(/<[^>]*>/g, "\n").replace(/&(#x27|quot|lt|gt|amp);/g, (entity) => ENTITIES[entity]!);
     return { status: response.status, to: response.headers.get("location"), cookies, html, text, news: readNews(response) };
   }
 
   #keep(line: string): void {
     const [, name, value, marks] = line.match(/^([^=]+)=([^;]*)(.*)$/)!;
-    expect(name).toMatch(/^__Host-leafpeek\./);
+    expect(name).toMatch(/^__Host-leafpeek/);
     expect(marks!.split("; ").slice(1).filter((mark) => !/^Max-Age=\d+$/.test(mark)).sort(), line).toEqual(["HttpOnly", "Path=/", "SameSite=Lax", "Secure"]);
     if (/Max-Age=0\b/.test(marks!)) return void this.cookies.delete(name!);
     this.cookies.set(name!, value!);
-    Visitor.secrets.add(value!).add(decodeURIComponent(value!).split(".")[0]!);
+    Visitor.secrets.add(value!);
   }
 
-  /** Presses a button of the profile, on a page that is open: its form holds the mark of the page's account.
-   * @param mark that of another page, or null for a form without one; else that of the page this visitor gets now */
-  async signOut(path: "/sign-out" | "/sign-out/everywhere" = "/sign-out", mark?: string | null): Promise<Answer> {
-    const sent = mark === undefined ? markOn(await this.go("/")) ?? "" : mark;
+  /** What the sign-in's cookie holds; undefined without one, or when it is none. */
+  get session(): Session | undefined {
+    const value = [...this.cookies].filter(([name]) => SESSION.test(name)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([, value]) => value).join("");
+    try {
+      return JSON.parse(stringFromBase64URL(value.replace(/^base64-/, "")));
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Puts another in its place, or none. */
+  set session(session: Session | undefined) {
+    for (const name of [...this.cookies.keys()].filter((name) => SESSION.test(name))) this.cookies.delete(name);
+    if (session) for (const { name, value } of createChunks("__Host-leafpeek", `base64-${stringToBase64URL(JSON.stringify(session))}`)) this.cookies.set(name, value);
+  }
+
+  /** As when an hour has passed: the pass counts no more, and has to be renewed. */
+  expire(): void {
+    this.session = { ...this.session!, expires_at: 1000 };
+  }
+
+  /** Presses a button of the profile, on a page that is open: its form names the page's account.
+   * @param account that of another page, or null for a form without one; else that of the page this visitor gets now */
+  async signOut(path: "/sign-out" | "/sign-out/everywhere" = "/sign-out", account?: string | null): Promise<Answer> {
+    const sent = account === undefined ? accountOn(await this.go("/")) ?? "" : account;
     return this.go(path, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: String(new URLSearchParams(sent === null ? {} : { account: sent })) });
   }
 
@@ -112,7 +117,7 @@ export class Visitor {
 
   /** Signs in as the made-up Discord's player of the moment. */
   async signIn(discord: MadeUpDiscord): Promise<void> {
-    const { to } = await this.go(discord.agree(await this.start()));
+    const { to } = await this.go(await discord.agree(await this.start()));
     expect(to).toBe("/");
   }
 }

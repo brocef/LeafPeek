@@ -1,20 +1,28 @@
 // `npm run dev`, as a developer runs it: on http://localhost, with no https and nothing in front (the spec's section 11).
+import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
-import { expect, it, onTestFinished } from "vitest";
-import { emptyDatabase } from "../database.ts";
+import { connect, type AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, inject, it, onTestFinished } from "vitest";
+import { emptyDatabase, signInDatabase } from "../database.ts";
 import { startDev } from "../dev.ts";
 import { MadeUpDiscord } from "../discord.ts";
-import { GOOD } from "../settings.ts";
+import { needsSigterm, runFile } from "../program.ts";
+import { BESIDE, DEVELOPMENT_KEY } from "../settings.ts";
+import { nameOn, Visitor } from "../visitor.ts";
 import { fiveMinutes, hearsNews, startChromium } from "./chromium.ts";
 import { Front } from "./front.ts";
 
 it("migrates the database, and starts the app, in which a player signs in and out", async () => {
   await using database = await emptyDatabase();
-  await using discord = await MadeUpDiscord.open();
-  const { LEAFPEEK_ADDRESS: _, ...settings } = GOOD;
-  const { program, port, home } = await startDev({ ...settings, LEAFPEEK_DATABASE: database.address, ...discord.variables },
+  await using accounts = signInDatabase();
+  const discord = new MadeUpDiscord(inject("auth"));
+  const { DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET } = BESIDE;
+  const { program, port, home } = await startDev({ LEAFPEEK_DATABASE: database.address, SUPABASE_URL: inject("auth"), SUPABASE_SECRET_KEY: DEVELOPMENT_KEY!, DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET },
     { "reader/v1/worker.js": "postMessage('it runs')" });
   await using _program = program;
   // Without its setting the route for names is not there: with the route there, the answer would be 500 or a session.
@@ -30,8 +38,8 @@ it("migrates the database, and starts the app, in which a player signs in and ou
     const none = await fetch(`${home}${path}`);
     expect([none.status, none.headers.get("cache-control"), (await none.text()).length], path).toEqual([404, "no-store", 0]);
   }
-  await using front = new Front(undefined, discord, home); // only for Discord's page
-  const browser = await startChromium(["discord.com"], await front.open(), front.key);
+  await using front = new Front(undefined, discord); // only for Discord's page and the sign-in program's address
+  const browser = await startChromium(["discord.com", "play.example"], await front.open(), front.key);
   try {
     const page = await browser.newPage();
     await page.clock.install();
@@ -40,7 +48,7 @@ it("migrates the database, and starts the app, in which a player signs in and ou
     await hearsNews(page, () => page.getByRole("link", { name: "Authorize" }).click());
     await page.getByRole("link", { name: discord.player.global_name, exact: true }).waitFor();
     expect(await page.evaluate(() => new Promise((resolve) => { new Worker("/reader/v1/worker.js").onmessage = ({ data }) => resolve(data); }))).toBe("it runs");
-    await database.ask("delete from sign_in_sessions");
+    await accounts.ask("delete from auth.sessions s using auth.identities i where i.user_id = s.user_id and i.provider_id = $1", [discord.player.id]);
     await fiveMinutes(page);
     await page.waitForURL(`${home}/sign-in`);
   } finally {
@@ -57,8 +65,8 @@ it("migrates the database, and starts the app, in which a player signs in and ou
 it("with its setting on in this computer's own file, one signs in by typing a name, with no Discord", async () => {
   await using database = await emptyDatabase();
   const { program, home } = await startDev({}, {
-    ".env.development.local": `LEAFPEEK_SECRET=${GOOD.LEAFPEEK_SECRET}\nLEAFPEEK_NAME_SIGN_IN=yes\nLEAFPEEK_DATABASE=\nDISCORD_CLIENT_ID=\nDISCORD_CLIENT_SECRET=\n`,
-    ".env.development": `LEAFPEEK_DATABASE=${database.address}\nLEAFPEEK_SECRET=of-the-tracked-file\n`,
+    ".env.development.local": `LEAFPEEK_NAME_SIGN_IN=yes\nLEAFPEEK_DATABASE=\nSUPABASE_URL=${inject("auth")}\nDISCORD_CLIENT_ID=\nDISCORD_CLIENT_SECRET=\n`,
+    ".env.development": `LEAFPEEK_DATABASE=${database.address}\nSUPABASE_URL=of-the-tracked-file\nSUPABASE_SECRET_KEY=${DEVELOPMENT_KEY}\n`,
   });
   await using _program = program;
   const browser = await startChromium([], 9); // no name but localhost leads anywhere
@@ -85,8 +93,36 @@ it("with its setting on in this computer's own file, one signs in by typing a na
 
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await page.waitForURL(`${home}/sign-in`);
-    expect((await database.ask("select name from accounts"))).toEqual([{ name: "alex" }]);
+    await using accounts = signInDatabase();
+    expect(await accounts.ask("select email from auth.users where email like '%@name.invalid'")).toEqual([{ email: "alex@name.invalid" }]);
   } finally {
     await browser.close();
   }
 }, 60_000);
+
+it("with only its setting filled in, as the README says, it starts a database and a sign-in program of its own, and stops both at its end", async (test) => {
+  needsSigterm(test);
+  const taken = (port: number) => new Promise<boolean>((resolve) => {
+    const socket = connect(port, "127.0.0.1").on("connect", () => { socket.destroy(); resolve(true); }).on("error", () => resolve(false));
+  });
+  test.skip(await taken(54329) || await taken(9999), "`npm run dev` runs on this computer already: it has the ports 54329 and 9999");
+  const { DOCKER_HOST, DOCKER_CONFIG } = process.env;
+  const name = `leafpeek-test-${randomBytes(6).toString("hex")}`; // else it would be the developer's own database
+  const keeper = runFile("test/container/keep.ts", { DOCKER_HOST }, name, mkdtempSync(join(tmpdir(), "leafpeek-test-")));
+  const running = () => execFileSync("docker", ["ps", "--filter", `label=com.docker.compose.project=${name}`, "--format", "{{.Names}}"], { encoding: "utf8" }).trim().split("\n").sort();
+  try {
+    const { program, home } = await startDev({ COMPOSE_PROJECT_NAME: name, ...(DOCKER_HOST && { DOCKER_HOST }), ...(DOCKER_CONFIG && { DOCKER_CONFIG }) }, {
+      ".env.development.local": "LEAFPEEK_NAME_SIGN_IN=yes\n", ".env.development": readFileSync(new URL("../../.env.development", import.meta.url), "utf8"),
+    });
+    await using _program = program;
+    expect(running()).toEqual([`${name}-auth-1`, `${name}-database-1`]);
+    const visitor = new Visitor(home, home);
+    await visitor.go("/sign-in/name", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "name=ann" });
+    expect(nameOn(await visitor.go("/"))).toBe("ann");
+    program.signal("SIGTERM");
+    expect(await program.ended).toBe(0);
+    expect(running()).toEqual([""]);
+  } finally {
+    await keeper.endInput();
+  }
+}, 120_000);

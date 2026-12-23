@@ -14,8 +14,8 @@ import { withReader } from "./reader.ts";
 
 const [port = "3000", volume] = process.argv.slice(2);
 
-/** Milliseconds that Next.js has to stop. It waits for every request it is answering, and a sign-in can wait 15 seconds for
- * Discord. compose.app.yaml gives the container 10 seconds. */
+/** Milliseconds that Next.js has to stop. It waits for every request it is answering, and one can wait 30 seconds for the
+ * sign-in program. compose.app.yaml gives the container 10 seconds. */
 const STOP_LIMIT = 7000;
 
 const folder = fileURLToPath(new URL("../", import.meta.url));

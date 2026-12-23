@@ -2,23 +2,23 @@
 // Bob's cookie with everything that Ann's page asks, while her own session goes on.
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { serverDatabase, type Database } from "../database.ts";
+import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
-import { fiveMinutes, hearsNews, startChromium } from "./chromium.ts";
+import { expire, fiveMinutes, hearsNews, ourCookies, startChromium } from "./chromium.ts";
 import { Front, NAMES } from "./front.ts";
 
 const HOME = "https://play.example/";
-const SESSION = "__Host-leafpeek.session_token";
 
 let database: Database;
+let program: Database; // the sign-in program's
 let server: Server;
 let front: Front;
 let browser: Browser;
 let context: BrowserContext;
 
 beforeAll(async () => {
-  database = await serverDatabase();
+  [database, program] = [await serverDatabase(), signInDatabase()];
   server = await Server.start(database.address);
   front = new Front(Number(new URL(server.address).port), server.discord);
   browser = await startChromium(NAMES, await front.open(), front.key);
@@ -28,6 +28,7 @@ afterAll(async () => {
   await front?.[Symbol.asyncDispose]();
   await server?.[Symbol.asyncDispose]();
   await database?.[Symbol.asyncDispose]();
+  await program?.[Symbol.asyncDispose]();
 });
 
 let ann: string;
@@ -36,8 +37,7 @@ let annsPage: Page;
 let bobsPage: Page;
 
 const player = (page: Page, name: string) => page.getByRole("navigation").getByRole("link", { name, exact: true });
-const sessions = () => database.ask("select s.* from sign_in_sessions s join accounts a on a.id = s.account_id where a.name = any($1) order by s.id", [[ann, bob]]);
-const cookie = async () => (await context.cookies(HOME)).find(({ name }) => name === SESSION);
+const sessions = () => program.ask("select s.id from auth.sessions s join auth.users u on u.id = s.user_id where u.raw_user_meta_data->'custom_claims'->>'global_name' = any($1) order by s.id", [[ann, bob]]);
 
 async function signIn(page: Page): Promise<void> {
   await page.goto(HOME);
@@ -162,29 +162,24 @@ describe("Ann's page has not heard of it,", () => {
   });
 });
 
-it("a renewal of Ann's session whose answer comes only after Bob has signed in leaves his cookie as it is", async () => {
+it("an answer that renews Ann's sign-in, and comes only after Bob has signed in, leaves him signed in", async () => {
   await annSignsIn();
-  const [{ id }] = await sessions();
-  await database.ask("update sign_in_sessions set expires_at = now() + interval '5 days' where id = $1", [id]); // due
+  await expire(context);
   const [ready, over] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
   front.holds = (what) => {
-    if (what !== "POST /session/renew") return undefined;
+    if (what !== "POST /news") return undefined;
     front.holds = () => undefined; // only this one
     ready.resolve();
     return over.promise;
   };
-  // Asked for by itself, so that nothing gives it up. The browser takes a cookie from an answer before any script sees it.
-  const { promise: late, resolve } = Promise.withResolvers<number>();
-  await annsPage.exposeFunction("came", resolve);
-  await annsPage.evaluate(() => { void fetch("/session/renew", { method: "POST" }).then(({ status }) => (window as unknown as { came: (status: number) => void }).came(status)); });
-  await ready.promise; // the server has renewed Ann's session and answered
-  const annsCookie = await cookie();
-  await bobSignsInQuietly(); // else Ann's page would leave, and no answer reach it
-  const bobsCookie = await cookie();
-  expect(bobsCookie?.value).not.toBe(annsCookie?.value);
+  await fiveMinutes(annsPage);
+  await ready.promise; // the server has renewed Ann's sign-in and answered
+  await bobSignsIn(); // Ann's page hears of it, and gives its question up
+  await player(annsPage, bob).waitFor();
+  const cookies = await ourCookies(context);
   over.resolve();
-  expect(await late).toBe(204);
-  expect(await cookie()).toEqual(bobsCookie);
+  await hearsNews(annsPage, () => fiveMinutes(annsPage));
+  expect(await ourCookies(context)).toEqual(cookies);
   await bobsPage.reload();
   await player(bobsPage, bob).waitFor();
 });
