@@ -111,7 +111,7 @@ A change of page asks nobody. The page learns all of it through its connection (
 - **Odd addresses get the 404 first,** by the address as it was sent: Caddy reads `%2f` as `/`, and the browser's policy does not. On the whole site that is a path with `%2f` or `%5c`; under `/reader/`, all
   that is not `/reader/<version>/<file>` in the characters above, or ends in `.br`. Tried with 26 addresses. A rule for `/reader/` alone let `/%72eader/A/..%2f..%2fsession/renew` through to Next.js.
 - **The 404 needs rules of its own.** Tried: with Caddy's `header` written in the obvious way, a 404 also says "keep for a year", and so does `worker.js`: each rule must exclude the others.
-- **In development a route does it,** `app/reader/[...path]/route.reader.ts`, with the plain files. That ending is a route only for `next dev` (`next.config.mjs`, which also leaves `/reader/` out of the
+- **In development a route does it,** `app/reader/[...path]/route.reader.ts`, with the plain files. That ending is a route only for `next dev` (`next.config.mjs`, which there also leaves `/reader/` out of the
   pages' headers), so no build holds it. The work is in `shared/reader-files.ts`, which the browser tests' stand-in for the proxy uses too.
 - **The test that compares both** asks for each made-up file and for each kind of 404, odd addresses included: status, type, `Cache-Control`, policy, `nosniff` and the unpacked content are equal. Not
   compared: `Content-Encoding`, `Content-Length`, `Vary`, `ETag` and `Last-Modified`. **For child 4:** progress cannot be measured by `Content-Length`; the list of files must hold their sizes.
@@ -126,7 +126,7 @@ A change of page asks nobody. The page learns all of it through its connection (
   2. compares its own version with the image's, byte by byte. Each file that is missing or differs it copies to `.new`, compares that, and renames it into its place. A file that does not belong there it removes;
   3. changes the database;
   4. puts its version first in `.started`, by way of `.new` too, and only now removes the versions not named there. While only one is named, it removes none.
-- **The lock is SQLite's exclusive one on the empty file `.lock`.** SQLite is part of Node (`node:sqlite`), so no package is added. The system frees the lock when the process ends in any way, and a lost connection
+- **The lock is SQLite's exclusive one on the empty file `.lock`.** SQLite is part of Node (`node:sqlite`), so no package is added. The process must keep the opened file: Node closes it, and so frees the lock, once nothing refers to it. The system frees the lock when the process ends in any way, and a lost connection
   does not, so the reader needs none in Postgres; the migration keeps its own, as today. The volume must be on the computer's own disk, as Compose makes it.
 - **Renaming replaces a file in one step,** so whoever reads gets the old or the new one, never none. A version can be there in part, but none of its pages is given out before it is whole.
 
