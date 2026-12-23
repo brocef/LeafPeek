@@ -1,6 +1,6 @@
 QA plan
 
-For the project owner. Nothing changes for players, so this only confirms that. Needs the computer with the game; no account.
+For the project owner. For players only the stopping changes, when a plugin that does not end was just turned off, so this confirms that the rest is as before. Needs the computer with the game; no account.
 
 1. **LeafPeek runs as before.** Start `leafpeek run`, play a few minutes, and open the pages of the Debugger, the Market Analyzer and the Progression Tracker. They fill as
    before.

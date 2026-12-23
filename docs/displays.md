@@ -81,7 +81,8 @@ picture read in a later step; the picture of the same step it sees in the state.
 
 **Errors.** A picture or a message that fails is logged and not tried again. After any other error the next step is tried, and does what
 the failed one had not come to. `step()` raises `RuntimeError` before `start()` and after `stop()`, and `start()` works once. After
-`stop()`, messages and pictures are still checked and taken, but nothing handles them.
+`stop()`, messages and pictures are still checked and taken, but nothing handles them. A Ctrl+C in a plugin's code leaves `step()` at once, and `stop()` only when
+every plugin has saved and the logs are closed.
 
 **Left out:** item icons (names show alone), collecting and reports, and any input but a `PushInput`; the first two would start threads and the others wait.
 A plugin must be `[python, <file>.py]` and use the plugin library (docs/plugins.md, "In the host's own Python").

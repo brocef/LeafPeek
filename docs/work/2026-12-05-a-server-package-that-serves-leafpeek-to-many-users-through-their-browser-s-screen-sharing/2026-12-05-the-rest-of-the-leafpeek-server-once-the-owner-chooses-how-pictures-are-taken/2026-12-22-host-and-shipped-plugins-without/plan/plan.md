@@ -38,10 +38,11 @@ part, running plugins in the host's Python, so stands on parts that are tested a
 
 - `_Process._prepare(…)`: what a run needs before its program starts, out of `__init__`.
 - `_Process._their_line(chunk, cut)`: one line of the plugin's output into its log, out of `_read_errors`.
-- `_Process.aside(work, name, daemon)`: does work on a thread and returns it. `Running._say` and `Running.turn` use it when they have a run. **Each keeps its kind of thread:** `daemon=True`
-  for `_say`, `daemon=False` for `turn`, since Python waits for the second before it exits, and so the plugin is ended.
+- `_Process.aside(work, name, daemon)`: does work on a thread and returns it. `Running._say` and `Running.turn` use it when they have a run. **Each says its kind of thread:** `daemon=True`
+  for `_say`, as today, and `daemon=False` for `turn`, since Python waits for the second before it exits, and so the plugin is ended. For a player's click the second is a change: today that thread takes
+  its kind from the host's, a daemon.
 - `Running` and `Plugins` take `run`, a kind of run. `None` means `_Process`, looked up when a run starts, since `tests/test_host.py` replaces it there.
-- *Proof (C3):* a small owner program turns off a plugin that ignores its goodbye and ends at once; the plugin is gone. It must fail with a daemon thread. Unchanged:
+- *Proof (C3):* a small owner program sends a running `Host` the click that turns off a plugin that ignores its goodbye, and ends at once; the plugin is gone. It must fail with today's line. Unchanged:
   `test_plugins.py` with `-m timing -n 0` too, `test_host.py`, `test_host_process.py`, `test_host_process_server.py`, `test_ui_parts_host.py`, `test_logs.py`.
 
 **5. A plugin is loaded in the host's own Python, and ends.** New: `leafpeek/host/driven.py` with `SamePython(_Process)`, and `tests/test_same_python.py`.
@@ -61,7 +62,7 @@ part, running plugins in the host's Python, so stands on parts that are tested a
 - `send` and `send_state` pass a message through JSON. The plugin's `_out` is a text in memory, whose lines go to `_read_line`, cut at `LONGEST`. `send_state` then always checks the last drawing
   (`_check_once(last=True)`), whatever the limits say. `settled` is true.
 - While a line goes into the log, the real standard output and error are back. A line that arrives on the same thread while a line of the same run is being written is dropped.
-- Handlers that the plugin's code added to Python's root logger are taken off after each call and put back for the next, and dropped at the end of the run.
+- Python's root logger gets the plugin's own level and handlers for each call, and the owner's back after it. A run begins with none, at the level of a new program.
 - *Proof (C6):* one test for each row left of the spec's section 5; a plugin that changes a value it was given changes nothing for the next; two steps in a row that renew no limits both
   show their drawing; a log that cannot be written is reported on the real standard error, also by a plugin that uses `logging.basicConfig()`, within a time limit.
 - The small plugins of steps 5 and 6 are written into the test's temporary folder.

@@ -538,15 +538,17 @@ LeafPeek's three plugins run both ways, and the same `main.py` works for both wh
 - **Files beside `main.py` cannot be imported** (`import helper`), as the plugin's folder is not on Python's import path.
 - **The working folder is the host's.** Use `plugin.data_folder` for your files, and `Path(__file__).parent` for what comes with the plugin.
 - **A class of `main.py` cannot be pickled,** because Python looks for it in `__main__`, which is another file.
-- **Standard input is empty.** `print`, standard error and `logging.basicConfig()` go to the plugin's own log, and `sys.exit` and errors end the plugin's run with
-  the same words in its log as for a program.
+- **Standard input is empty.** `print`, standard error and `logging.basicConfig()` go to the plugin's own log. Each plugin has its own level and handlers on
+  Python's root logger. Do not use `logging.config.dictConfig` or `fileConfig`: they close every log there is, LeafPeek's too.
+- **`sys.exit` and errors** end the plugin's run with the same words in its log as for a program. The number is written as you gave it, where a system may keep only a
+  part of a program's: `sys.exit(-1)` is 255 on a Mac. A file may end with `sys.exit(plugin.run())`: without a number, or with 0, that exit does nothing here.
 - **`on_end` has no limit of 2 seconds,** but everything waits for it, as for every other function of the plugin.
 
 Each run begins with nothing remembered, and what the last one held is freed, an open database too.
 
 **Not kept apart from the host and the other plugins:** time and memory; an endless loop, which stops everything; changes to LeafPeek's or Python's own
 modules (a plugin that hangs its data on one keeps it, and its open files, after its end; one that changes `sys.path` is on its own); and what is
-written to `sys.__stderr__`, which goes past the log. Where there are threads, what another one prints while the plugin runs goes to the plugin's log.
+written to `sys.__stderr__`, which goes past the log. Where there are threads, what another one prints or logs while the plugin runs goes to the plugin's log.
 
 ## In another language
 

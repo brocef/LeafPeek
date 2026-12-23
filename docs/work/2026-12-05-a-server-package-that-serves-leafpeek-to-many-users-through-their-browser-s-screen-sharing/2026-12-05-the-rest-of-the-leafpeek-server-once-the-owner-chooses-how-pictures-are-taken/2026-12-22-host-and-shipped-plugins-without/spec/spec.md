@@ -14,7 +14,8 @@ Node on a Mac. Lines marked *(tried)* come from it. It shows that the design wor
 | new, partial | `apps/drive-host` | As a developer, I can drive one player's host step by step from my own program, also where Python has no threads and cannot start programs. Gap: no page uses it yet, so its names may still change. |
 | changed | `host/isolation` | Gap added: a plugin that runs in the host's own Python and never returns stops the host too. |
 
-Nothing changes for players: `leafpeek run` and `leafpeek host-process` keep their threads and programs.
+`leafpeek run` and `leafpeek host-process` keep their threads and programs. One thing changes for players: a plugin that does not end when asked, and was turned off just before LeafPeek stops,
+is now ended too (section 4). No capability record says otherwise today.
 
 ## Problem
 
@@ -91,7 +92,8 @@ this step, is done.
 | `step()` before `start()` or after `stop()`; `start()` a second time or after `stop()` | `RuntimeError`. |
 | `stop()` a second time | Nothing happens. |
 
-Only what is not an `Exception`, such as Ctrl+C on a desktop, leaves `step()`. The next step is tried then too.
+Only what is not an `Exception`, such as Ctrl+C on a desktop, leaves `step()`. The next step is tried then too. When it comes in a plugin's code during `stop()`, it is raised at the end: every plugin has
+saved by then, and the logs are closed.
 
 ### 3. Every thread, wait, program, signal and link on this path
 
@@ -110,7 +112,7 @@ The parent's table names some of these. This is the whole list, from the code, f
 | `plugins.py:535`, `540`, `end` | looks every 0.02 s until the program ends; then up to 5 s more | the run is over when the call returns |
 | `plugins.py:537`, `end_all`; `511` | ends the program's group with a signal; tells which signal ended it | nothing to end |
 | `plugins.py:625` to `633`, `_say` | a thread (one that Python does not wait for at its end) waits for the program's last output, then writes the log's last lines | written at once: all output is in the log already |
-| `plugins.py:671`, `turn` | a thread (one that Python does wait for, so that the program is ended also when LeafPeek ends right after) waits for the program to end | done at once |
+| `plugins.py:671`, `turn` | a thread waits for the program to end. After a player's click it is one that Python does not wait for (section 4) | done at once |
 | `plugins.py:648`, `finish` | waits for the thread of `_say` | there is none |
 | `settings.py:573`, `File._save` | sleeps half a second, twice, when a file cannot be replaced | the same three tries without a pause |
 | `settings.py:541`, `plugin.py:134` | `os.link`, to move a damaged file aside | section 7 |
@@ -133,7 +135,10 @@ The parent's table names some of these. This is the whole list, from the code, f
 - **Its own:** loading the plugin, handing it a message, and ending.
 - **Why a subclass and not a common base class:** `tests/test_plugins.py` looks for these methods inside `_Process` by name and builds one without a program. A base class would change tests that must pass unchanged.
 - **How much:** about 130 lines new, and about 135 added in the files there are *(tried)*. The existing tests of the bridge, the host, the settings, the logs and the plugins passed unchanged on the prototype *(tried, on a Mac only)*.
-- **The desktop does not change.** Where the bridge now asks a run to do work aside, `_Process` starts the same kind of thread as today (section 3). The prototype did not, and left a plugin running that had been turned off just before LeafPeek ended.
+- **The desktop changes in one way** (found by the code review, 2026-12-22). A thread is of the kind of the one that starts it, unless told otherwise. A click is handled on the host's thread, a daemon, which
+  Python does not wait for at its end. So today, a plugin that ignores its goodbye and is turned off just before LeafPeek stops goes on running. The thread that ends it is now one that Python waits for, and the plugin is gone.
+  - **The price:** in that case alone LeafPeek takes 2 to 3 seconds to stop instead of 0 to 1, and at most about 8: 2 for the goodbye, 5 for the system to end it, 1 for its last output.
+  - Every other piece of work aside keeps its kind of thread.
 
 **What the inherited parts mean here:**
 
@@ -153,7 +158,8 @@ The parent's table names some of these. This is the whole list, from the code, f
 | What it prints | standard error, read by a thread | goes to its log, line by line, under the same rules (2,000 letters, broken letters replaced). Also what it prints to `sys.stdout` before `run()`, which a program's host refuses as an unreadable drawing |
 | Goodbye | `run()` calls the `on_end` functions | `Plugin.finish()`, taken out of `run()`, calls them; a second call does nothing |
 | Turned on again, or after a crash | a new program | the file is run anew, so it begins with nothing remembered |
-| How it ended, in the log | `stopped with exit code 1` | the same words: 1 for an error, or the number given to `sys.exit`. A text given to `sys.exit` is written to the log first, as Python does |
+| How it ended, in the log | `stopped with exit code 1` | the same words: 1 for an error, or the number as it was given to `sys.exit`, where a system may keep only a part of a program's (-1 is 255 on a Mac). A text given to `sys.exit` is written to the log first, as Python does |
+| `sys.exit(plugin.run())` | the exit comes when the plugin is over | the exit comes while the file is loaded, right after the handover. With 0 or nothing it only means "loaded"; any other ends the run |
 
 **What can run this way:** a plugin whose command is `[python, <file>.py]` and whose file calls `Plugin.run()` of `leafpeek.plugin`. Any other command gets "could not start" with the reason, before anything of it
 runs. A file that ends without calling `run()` has stopped, as its program would have, and its log says that `run()` was never called.
@@ -171,7 +177,7 @@ The host does not choose which folders are safe: whoever gives `DrivenHost` a fo
 | **Module names** | Each main file has names of its own, and its module is not kept in `sys.modules`. The Market Analyzer's other files are imported by their full names (`leafpeek.plugins.market_analyzer.…`) and hold no data of a run. A plugin's folder is not on the import path, so two files `helper.py` cannot be mixed up: with `import helper` the run stops with exit code 1, and its log names the missing module. |
 | **`sys.stdout`, `sys.stderr`** | Replaced only while a plugin's code runs, and put back also after an error. While a line goes into the log, the real ones are back, so that a log which cannot be written is still reported. |
 | **`sys.stdin`** | Empty while a plugin's code runs, so one that reads it does not hold up the host. |
-| **Python's `logging`** | Handlers that a plugin's code adds to the root logger are there only while that plugin's code runs, and are dropped when its run ends. Otherwise the first plugin that calls `logging.basicConfig()` gets the lines of the others, and LeafPeek's, and after its end theirs are lost. |
+| **Python's `logging`** | Each run has a level and handlers of its own for the root logger, which begin as in a new program. They are there, and the owner's are not, only while that plugin's code runs, and are dropped when its run ends. Otherwise the first plugin that calls `logging.basicConfig()` gets the lines of the others, and LeafPeek's; another one's level hides its lines; and `force=True` closes the owner's handlers. |
 | **The handover** (`_take` in `leafpeek/plugin.py`) | Set only while a file is loaded, and put back to what it was, also after an error. |
 | **Count of repeated errors** | One for each `Plugin`. Today `_errors` and `_web_errors` belong to the module (`plugin.py:357`), and two plugins would mix their counts. |
 | **Errors** | Caught around every call into a plugin, `SystemExit` too. |
@@ -185,7 +191,8 @@ The host does not choose which folders are safe: whoever gives `DrivenHost` a fo
 - Time and memory, and an endless loop.
 - A plugin that changes LeafPeek itself or Python's own modules. One that hangs a reference on them keeps its data and its open files after its end; one that changes `sys.path` is on its own.
 - What a plugin writes to `sys.__stderr__`: it goes past its log.
-- On a desktop, what another thread prints while a plugin's code runs: it goes to that plugin's log.
+- On a desktop, what another thread prints or logs while a plugin's code runs: it goes to that plugin's log, or is not told by the owner's root handlers.
+- `logging.config.dictConfig` and `fileConfig`, which close every handler there is, LeafPeek's logs too *(tried)*.
 
 ### 6. What is left out
 
@@ -223,7 +230,7 @@ each refused call is also written down with where it came from, and fails the te
 |---|---|
 | 1 | **Without threads,** a `DrivenHost` with the three shipped plugins goes through start, checking, `begin()`, pictures, a click, a typed text, a page of a table, a plugin turned off and on, a changed setting, a settings file that cannot be written, and stop. All three plugins run, each of these changes what it should, and no log holds an unexpected error. The means of the test is shown to catch a thread that is started inside a step. |
 | 2 | **The same drawings (the parent's criterion 2).** Over one made-up sequence of at least 40 steps, with shops, gains, a death, messages and a changed setting, the three plugins give equal drawings and problems after each step, as programs and in the same Python. The wall clock moves with each step, the same in both, so that one visit to a shop ends by time and one that stays open is written again. The shop, the gains, the death, the click and what is saved are also looked for by themselves, since two empty drawings are equal too. At the end their files hold the same. No `-journal` or `-wal` file is left between two steps in the same Python. |
-| 3 | `on_end` runs exactly once when a plugin is turned off and when the host stops, and not after a crash: in both ways. On the desktop, a plugin turned off just before the program ends is still ended. |
+| 3 | `on_end` runs exactly once when a plugin is turned off and when the host stops, and not after a crash: in both ways. On the desktop, a plugin that a click turned off just before the program ends is still ended. |
 | 4 | Every test that uses the fixture `start` of `tests/test_plugins.py` runs both ways, unless it carries a mark that says why it needs a program. A test holds the number that run both ways at 17 or more, and the list of the marked ones as it was reviewed. |
 | 5 | The order of section 1 holds, a click followed by `step()` without a picture shows in `view()`, what a plugin gets when it starts is as section 1 says, and each row of section 2 behaves as written. |
 | 6 | Each row of section 5 has a test with two plugins that would disturb each other without it. A plugin that crashes inside an SQLite transaction, or whose file fails inside one while it is loaded, can write again at its next start. |

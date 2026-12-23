@@ -2372,13 +2372,14 @@ sidebar. The local app uses neither ([displays.md](displays.md) says how).
 
 **A host without threads or programs** (decided 2026-12-22, for the web app, whose Python runs in the player's browser): `DrivenHost`
 (`leafpeek/host/driven.py`) is a `Host` whose owner calls `step()`. Its plugins run in the same Python, each through `SamePython`, a second kind of
-run beside `_Process`. `leafpeek run` and `leafpeek host-process` keep their threads and programs.
+run beside `_Process`. `leafpeek run` and `leafpeek host-process` keep their threads and programs. One thread of theirs changed its kind: the one that ends a plugin
+turned off by a click is waited for when LeafPeek stops (for about 8 seconds at the very most), so a plugin that ignores its goodbye does not outlive LeafPeek.
 
 - **The same code** reads, checks and refuses a drawing in both ways, and every message goes through JSON in both, so a plugin can never change the host's
   values. `SamePython` is a subclass of `_Process`. Turned down: a common base class, which would have changed tests of the bridge that had to pass as they were.
 - **One set of tests** holds the two together: the tests of the bridge run both ways, unless a mark says why one needs a program, and the three plugins are compared
   over a made-up sequence (`tests/test_same_drawings.py`).
-- **Kept apart in one Python:** the main files' names, standard input, output and error, the handlers of Python's logging, and the counts of repeated errors. What
+- **Kept apart in one Python:** the main files' names, standard input, output and error, the level and handlers of Python's root logger, and the counts of repeated errors. What
   an ended run leaves behind is freed at once, or its database would stay locked. Not kept apart: time, memory and an endless loop. So only trusted plugins run this way.
 - **A damaged file is moved aside without `os.link`,** which a browser's Python does not have: an empty file takes the new name first, and the damaged one is
   renamed over it. Turned down: to look and then rename, which would not notice a name taken in between; and to ask which system it is.
@@ -3376,4 +3377,5 @@ its one exception, and section 11 says what an icon is and is not. No icon is in
 
 **A host without threads or programs (2026-12-22)**: the review of the plan ran the prototype and found that it left a plugin running that was turned off just
 before LeafPeek ended, that its test of "no thread" passed while a thread was started, since the host logs such errors and goes on, and that a log that could not be
-written could make the host wait for itself for ever. All three were settled before the build, and have tests (section 12.5).
+written could make the host wait for itself for ever. All three were settled before the build, and have tests (section 12.5). The review of the code found that
+`leafpeek run` itself had left such a plugin running after a click, and that one plugin's logging could silence another's or close that of the program around it.
