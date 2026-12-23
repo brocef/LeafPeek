@@ -129,8 +129,8 @@ export class BrowserReader {
     if (this.state.stage !== "ready") return Promise.resolve({ taken: false, reason: this.runs() ? STILL_LOADING : NOT_RUNNING });
     const ask = (this.asks += 1);
     return new Promise((settle) => {
+      this.post({ type: "send", ask, message }); // throws for what cannot be sent, which no answer can follow
       this.asked.set(ask, settle);
-      this.post({ type: "send", ask, message });
     });
   }
 

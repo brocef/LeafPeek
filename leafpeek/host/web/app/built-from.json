@@ -67,7 +67,7 @@
   "web/library/src/reader/index.ts": "75181e338d66431a64bee540582deafcce2c9d1d1a2fc3471a431b75b21e8cf3",
   "web/library/src/reader/messages.ts": "b201786ff37957123bbfe55509f4e5bcf40d332f1a30cc42082fa69163fd68c4",
   "web/library/src/reader/pace.ts": "d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190",
-  "web/library/src/reader/reader.ts": "8c6d1c568672ed858c4395365a9763670efbbb1afcce2fd5018b1211ba42f5f9",
+  "web/library/src/reader/reader.ts": "d8bad6ef4e30a96d317688b84b893e5adbc84125142e5832625aab4bf8a6eaf7",
   "web/library/src/reader/reading.ts": "b6807c51d14ade3af5ab44dfe0b79cecafa97735e97c767911b62e134e6907b7",
   "web/library/src/reader/worker.ts": "be48f88cf419002472bc5005d972c21918e513335afdd7ade5d5949e27428c04",
   "web/library/src/share/index.ts": "e84b49ad8dfad7d3b6c5fc9d7b53e049bcba289448cdccc1b7cf1d32d114aa26",
