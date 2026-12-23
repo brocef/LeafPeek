@@ -69,6 +69,7 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 | The result holds a settings file, or a program part | Nothing was sent. The build has changed; a developer has to look |
 | `/health` answers 503 | The new version does not reach the database. Run `prepare` again, then `deploy` |
 | `/news` does not name the new version | Vercel did not hand over the settings of the version |
+| `/sign-out` answers 404 or 413 | No form reaches the app, so nobody could sign in or out. Vercel hands a body on without its length, and the app refused it; a developer has to look |
 | **A stranger gets an answer** | Look at once at Vercel > the project > Settings > Deployment Protection. "Vercel Authentication" must be on, for All Deployments |
 | The project is not closed to strangers | The same. Nothing was sent |
 

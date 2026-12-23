@@ -34,6 +34,7 @@ function answer(address) {
   const version = readFileSync(join(place, "version"), "utf8");
   if (path === "/health") return { status: 200, body: "ok" };
   if (path === "/news") return { status: 401, headers: { "leafpeek-news": JSON.stringify({ account: null, version }) } };
+  if (path === "/sign-out") return args.includes("account=x") && args.includes("Origin: https://leafpeek.app") ? { status: 303, headers: { location: "/sign-in" } } : { status: 403 };
   if (path === "/sign-in") return { status: 200, headers: { "content-security-policy": "frame-ancestors 'none'", "cache-control": "no-store" }, body: "page" };
   const { status, headers, file } = readerAnswer("public/reader", { url: path, headers: { host: "leafpeek.app" } });
   return { status, headers: { ...headers, etag: "another" }, body: file && readFileSync(file) };
