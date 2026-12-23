@@ -101,6 +101,9 @@ class Checks:
     Beside these, the visit's own, stand those taken over from earlier visits (`later.follow`). They are worked out anew whenever what the slots show
     changes, so one that no longer fits is gone without an end.
 
+    A row counts as sold from the first picture that shows it so, since the shop can close or its row be cleared right after. But one picture can be misread:
+    when the next one that reads the slot has the row for sale again, nothing sold (`_take_back`). The second picture makes it certain.
+
     A description can hide the scroll bar, and the page is then taken to be the one before. When the bar next shows another page, what was taken in
     since the bar was last read is undone, and the checks made since are kept as loose ones: their page is not certain."""
 
@@ -111,6 +114,7 @@ class Checks:
         self._rows: dict[Spot, tuple[Row | None, float]] = {}  # the whole row as last read, and when; None: in sight, and never read
         self._gone: set[Check] = set()  # sold ones whose slot shows something else now: they stay as they are, for no slot
         self._sold_at: dict[Spot, float] = {}  # when each slot was first seen to show its row as sold, hovered or not
+        self.once: set[Spot] = set()  # the slots in sight whose row only one picture so far had as sold
         self._page: str | None = None  # the page when the bar was last read
         self._lengths: dict[str, int] = {}  # how many rows each page had
         # The pages that can show other rows now than when they were seen, and how many rows may have been taken out before each. Empty: a later page's
@@ -178,6 +182,8 @@ class Checks:
             since = [replace(held, spot=None) for held in self._held if held.read not in before]
             self._held, self._tried, self._seen, self._rows, self._gone = self._sure
             self._held = self._held + since
+        self._take_back(rows, spots)
+        shown = self._seen  # before `_move`, which can forget the page
         self.pages = pages if number != self._number else pages or self.pages
         self._number = number
         if pages is not None:
@@ -197,6 +203,8 @@ class Checks:
                 continue
             if row.sold and self._seen.get(spot) != (kind(row), True):
                 self._sold_at[spot] = now
+                if shown.get(spot) != (kind(row), True):
+                    self.once.add(spot)
             key = self._seen[spot] = kind(row), row.sold
             self._rows[spot] = row, now
             self._tried = {(at, tried) for at, tried in self._tried if at != spot or tried == key}
@@ -215,6 +223,19 @@ class Checks:
         if page is not None:
             self._page = page
             self._keep()
+
+    def _take_back(self, rows: Sequence[Row | None], spots: Sequence[Spot | None]) -> None:
+        """Undoes the sales that one picture alone showed, where this one, the next that reads the slot, has the same row for sale. Not once another page was
+        looked at or the page has another number of rows: the piece can have gone then, and one alike can stand there."""
+        self.once &= set(spots)
+        for row, spot in zip(rows, spots):
+            if row is None or spot not in self.once:
+                continue
+            self.once.discard(spot)
+            if not row.sold and self._seen.get(spot) == (kind(row), True) and len(rows) == self._lengths.get(spot[0], len(rows)):
+                self._seen[spot] = kind(row), False
+                for held in self._at(spot, (kind(row), True)):
+                    self._change(held, sold=False, sold_here=False)
 
     def _move(self, page: str, rows: Sequence[Row | None], now: float) -> None:
         """When a piece is taken out, the rows below it move up, on the later pages too. Each check goes along with its piece, and ends where
@@ -408,6 +429,7 @@ class Checks:
         new._held, new._gone = on(self._held), set(on(self._gone))
         new._tried, new._seen, new._rows = set(self._tried), dict(self._seen), dict(self._rows)
         new._page, new.pages, new._count, new._number = self._page, self.pages, self._count, self._number
+        new.once = set(self.once)
         new._lengths, new._maybe = dict(self._lengths), {page: set(gone) for page, gone in self._maybe.items()}
         new._sure = on(self._sure[0]), *self._sure[1:4], set(on(self._sure[4]))
         return new

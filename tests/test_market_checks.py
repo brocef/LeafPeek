@@ -2028,6 +2028,87 @@ def test_another_piece_put_up_at_the_price_of_a_sold_one_asks_for_a_hover(visits
     assert shop.rows_of(both) == [(0,)]
 
 
+SOLD_ONCE = "select sold, ended is not null from checks where price = 65000 order by visit"
+
+
+@pytest.mark.parametrize("own", [False, True])
+@pytest.mark.parametrize("taken_over", [False, True])
+@pytest.mark.parametrize("pictures", [("aB",), ("aB", ".B"), ("aB", "AB", "aB")], ids=["one", "covered after it", "twice, not in a row"])
+def test_one_picture_that_misreads_a_row_as_sold_leaves_its_check(pictures, taken_over, own):
+    """The check was marked as sold for good: its price counted as paid, and the row asked for a hover."""
+    shop, seller = Shop(), {"seller": ME} if own else {}
+    for _ in range(2):
+        shop.come(1, "AB", stay=True, **seller)
+    shop.come(1, "AB", True, stay=not taken_over, **seller)
+    day = 2 if taken_over else 1
+    shop.now = max(shop.now, day * DAY)
+    for text in ("AB", *pictures):
+        shop.look(letters(text), **seller)
+    assert shop.come(day, "AB", **seller) == [1, 2]
+    assert shop.rows_of(SOLD_ONCE) == [(0, 0)] * day and shop.rows_of("select distinct sold from slots") == [(0,)]
+    assert shop.come(3, "AB", **seller) == [1, 2]
+
+
+def test_a_row_misread_as_sold_in_the_first_picture_of_a_visit_keeps_the_check_of_an_earlier_one():
+    shop = Shop()
+    shop.come(1, "AB", True)
+    shop.now = 2 * DAY
+    shop.look(letters("aB"))
+    assert shop.come(2, "AB") == [1, 2] == shop.come(3, "AB") and shop.rows_of("select count(*) from checks where sold = 1 or ended is not null") == [(0,)]
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_two_pictures_make_a_sale_and_a_row_for_sale_after_them_is_another_piece(own):
+    shop, seller = Shop(), {"seller": ME} if own else {}
+    for hover in ((), (), True):
+        shop.come(1, "AB", hover, stay=True, **seller)
+    for _ in range(2):
+        shop.look(letters("aB"), **seller)
+    assert shop.come(1, "AB", **seller) == [None, 2] and shop.rows_of(SOLD_ONCE)[-1] == (1, 0)
+
+
+def test_the_next_part_of_the_own_shop_s_visit_takes_back_what_the_last_picture_misread():
+    checks = looked(blue(), blue(6), at=0)
+    checks.see([blue(sold=True), blue(6)], False, on("top", 2), 2.0, "top")
+    later = checks.copy()
+    assert [(c.sold, c.sold_here) for c in checks] == [(True, True)]
+    for part in (later, checks):
+        part.see([blue(), blue(6)], False, on("top", 2), 3.0, "top")
+        assert [(c.sold, c.sold_here, c.ended) for c in part] == [(False, False, None)]
+
+
+def test_a_piece_sold_before_another_was_taken_out_is_not_taken_back():
+    """What the page showed is forgotten then, and the sold row is not seen as sold for the first time."""
+    checks = looked(blue(), blue(6), blue(7), at=0)
+    for now, rows in enumerate(([blue(sold=True), blue(6), blue(7)], [blue(sold=True), blue(6), blue(7)], [blue(sold=True), blue(7)], [blue(), blue(7)]), 2):
+        checks.see(rows, False, on("top", len(rows)), float(now), "top")
+    assert [(c.sold, c.ended) for c in checks] == [(True, None)] and checks.state(blue(), ("top", 0)) is False
+
+
+def test_a_sale_seen_in_the_last_picture_before_the_shop_closes_is_not_lost():
+    """The listings have it as sold after one picture too."""
+    shop = Shop()
+    shop.come(1, "AB", True, stay=True)
+    shop.look(letters("aB"))
+    shop.leave()
+    assert shop.rows_of(SOLD_ONCE) == [(1, 0)] and shop.rows_of("select sold from slots order by slot") == [(1,), (0,)]
+    assert [(one["price"], one["check"].stats) for one in shop.store.sold("Blue Avenger")] == [(65_000, numbers(1))]
+
+
+@pytest.mark.parametrize("before, between, after, place", [
+    ("BB", (), "B", 1),  # the sold one was cleared at once, and the alike one below it moved up
+    ("BCDEFG HB", ((END, "HB"),), "BCDEFG HB", 1),  # another page was looked at since: another piece can stand there now
+])
+def test_what_one_picture_had_as_sold_stays_so_where_the_piece_can_have_gone(before, between, after, place):
+    shop = Shop()
+    shop.come(1, before, (place,), stay=True)
+    bar, rows = paged(before)[0]
+    shop.look([{**rows[0], "sold": True}, *rows[1:]], bar=bar)
+    for bar, text in between:
+        shop.look(letters(text), bar=bar)
+    assert shop.see(after)[0] is None and [(c.sold, c.ended) for c in shop.checks] == [(True, None)]
+
+
 def test_a_check_taken_over_is_written_with_each_visit_with_its_first_time_and_no_slot_names_it():
     shop = Shop()
     shop.come(1, "AB CD", True)

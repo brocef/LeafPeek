@@ -265,8 +265,8 @@ def follow(checks: Checks, now: float) -> None:
     spots = {}
     for spot, slot, certain, row, _, held in checks.spots():
         shown[slot], spots[slot] = Shown(None if row is None else (kind(row), row.sold), certain, held), spot
-    if checks.certain:
-        _keep_sight(checks, shown, spots)
+    if checks.certain:  # a row that only one picture had as sold can be misread: until the second one it counts as for sale, which a sale does not speak against
+        _keep_sight(checks, {slot: replace(one, what=(one.what[0], False)) if one.what and spots[slot] in checks.once else one for slot, one in shown.items()}, spots)
     asked = shown, checks.last_slot(), frozenset(map(name_of, checks.own))
     if (asked, spots) == checks.asked:
         return
