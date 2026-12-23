@@ -354,6 +354,9 @@ def test_while_the_place_is_unknown_a_row_must_read_alike_in_both_pictures():
     game.look([later[0], *[None] * 5], mouse(0), bar=HIDDEN)
     assert game.checks == []
     game.look([later[0], *[None] * 5], mouse(0), bar=HIDDEN)
+    assert game.checks == []  # the same description still: it can be the old row's
+    game.look(later[:6], bar=HIDDEN)
+    game.hover([later[0], *[None] * 5], mouse(0), bar=HIDDEN)
     assert prices(game.checks) == [900_000]  # now two pictures agree
 
 
@@ -363,7 +366,56 @@ def test_a_list_at_another_place_in_the_second_picture_makes_no_check():
     game.look(THREE, mouse(2), bar=(False, False, 60))
     assert game.checks == []
     game.look(THREE, mouse(2), bar=(False, False, 60))
+    assert game.checks == []  # the same description still
+    game.look(THREE, bar=(False, False, 60))
+    game.hover(THREE, mouse(2), bar=(False, False, 60))
     assert len(game.checks) == 1
+
+
+# A page turned under the mouse: the game shows the old description for a moment more (the review of the hand, 2026-12-23)
+
+FIRST, SECOND, MIDDLE = [avenger()] * 6, [avenger(900_000)] * 6, (False, False, 93)
+
+
+@pytest.mark.parametrize("hand", [True, False])
+@pytest.mark.parametrize("into", range(36))
+def test_a_page_turned_under_a_resting_mouse_ties_the_old_description_to_no_row(into, hand):
+    game, hover = Play(), (pointed if hand else mouse)(2, into)
+    game.hover(FIRST, hover, bar=TOP)
+    before = prices(game.checks)
+    assert before == [1_200_000] or not hand
+    game.hover(SECOND, hover, bar=MIDDLE, pictures=5)
+    assert prices(game.checks) == before
+
+
+def test_nor_when_the_mouse_moved_with_the_turn_or_the_bar_is_hidden():
+    for bar in (MIDDLE, HIDDEN):
+        game = Play()
+        game.hover(FIRST, pointed(2, 10), bar=TOP)
+        game.hover(SECOND, pointed(3, 12), bar=bar, pictures=3)
+        assert prices(game.checks) == [1_200_000]
+
+
+@pytest.mark.parametrize("gone", [True, False])
+def test_after_a_turned_page_a_hover_counts_once_the_old_description_is_gone_or_says_something_else(gone):
+    game = Play()
+    game.hover(FIRST, pointed(2, 10), bar=TOP)
+    game.look(SECOND, pointed(2, 10), bar=MIDDLE)
+    if gone:
+        game.look(SECOND, bar=MIDDLE)
+        game.hover(SECOND, pointed(2, 10), bar=MIDDLE)
+    else:
+        game.hover(SECOND, pointed(2, 10, slots=3), bar=MIDDLE)
+    assert prices(game.checks) == [1_200_000, 900_000]
+
+
+def test_a_turned_page_whose_list_is_taken_for_another_one_ties_nothing_either():
+    """`Places` forgets all then, and the description of before with it."""
+    game = Play()
+    game.hover(FIRST, pointed(2, 10), bar=TOP)
+    game.analyzer.slots.number += 1
+    game.hover(SECOND, pointed(2, 10), bar=MIDDLE, pictures=3)
+    assert prices(game.checks) == [1_200_000]
 
 
 def test_a_description_older_than_the_shop_s_picture_makes_no_check():

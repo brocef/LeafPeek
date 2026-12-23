@@ -126,6 +126,7 @@ class Places:
 
     def __init__(self, slots: ShopSlots) -> None:
         self.slots = slots
+        self._old: Numbers | None = None  # what a description says that was there before the rows changed under it; `forget` leaves it
         self.forget()
 
     def forget(self) -> None:
@@ -153,6 +154,7 @@ class Places:
     def look(self, now: float, rows: Sequence[Row | None], sight: Sight | None) -> list[Tie]:
         """Takes in one new picture of the shop, and gives the hovers that are now known to belong to a row."""
         self._waiting = [hover for hover in self._waiting if not self._over(hover, now)]  # before anything: a later description brings none back
+        shown = self._hover  # before `_see`, which can forget it
         self._see(now)
         read = {i: row for i, row in enumerate(rows) if row is not None}
         unread = frozenset(range(len(rows))) - read.keys()
@@ -164,6 +166,14 @@ class Places:
             if hover.where == self.where:
                 hover.rows.update(read)
         self._hover, last = None, self._hover
+        # A page turned under the mouse leaves the old description for a moment: it belongs to no row until it is gone or says something else
+        if sight is None or (self._old is not None and sight.numbers != self._old):
+            self._old = None
+        elif shown is not None and shown.sight.numbers == sight.numbers and (shown.where != self.where or any(
+                kind(shown.latest[i]) != kind(row) for i, row in read.items() if i in shown.latest)):
+            self._old = sight.numbers
+        if self._old is not None:
+            last = None
         if sight is not None:
             if last is not None and (last.sight, last.where) == (sight, self.where) and not any(
                     kind(last.latest[i]) != kind(row) for i, row in read.items() if i in last.latest):  # else the list scrolled between the two
