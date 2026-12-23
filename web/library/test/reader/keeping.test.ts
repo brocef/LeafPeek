@@ -122,6 +122,19 @@ describe("loading", () => {
     expect([store.all(), store.held!.files.size]).toEqual([{}, 0]);
   });
 
+  it("names a file that is not listed, and takes it away only when the player says so", async () => {
+    store.fill({ a: "one", b: "two" });
+    store.held!.files.delete("b");
+    const loading = keeping.load();
+    await settled();
+    expect(state()).toMatchObject({ state: "damaged", lost: ["b"], files: 2 });
+    expect(store.all()).toEqual({ a: "one", b: "two" });
+    keeping.goOn("without the lost files");
+    await loading;
+    await step(1);
+    expect([folder.all(), store.all(), state().state]).toEqual([{ a: "one" }, { a: "one" }, "on"]);
+  });
+
   it("keeps nothing from then on when the player chose so, and leaves the store as it is", async () => {
     store.fill({ a: "one", b: "two" });
     store.unreadable.add("b");
@@ -318,6 +331,14 @@ describe("a store whose connection the browser has ended", () => {
     expect(await keeping.last()).toBeNull();
     expect(store.save).toHaveBeenCalledOnce();
     if (there) expect([there.save.mock.calls.length, there.close.mock.calls.length]).toEqual([0, 1]);
+  });
+
+  it.each(["closed", "deleted"] as const)("notices at the next look that it is %s, though no file has changed and no save is due", async (how) => {
+    await step(1000);
+    expect(store.save).toHaveBeenCalledTimes(2);
+    lose(how);
+    await step(1);
+    expect(state()).toMatchObject({ state: "off", why: TAKEN_AWAY });
   });
 
   it("does not even look when it was told of the deleting", async () => {

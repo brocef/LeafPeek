@@ -85,15 +85,15 @@ export class Keeping {
       return this.stop(words(error));
     }
     const listed = list?.files ?? new Map<string, number>(), whole = new Map<string, Uint8Array>();
-    // Without a list nobody can say which files belong together, so none is taken for good.
-    const lost = list ? [] : [...paths];
+    // Of a file that is not listed nobody can say whether it belongs to the others, so it is not taken for good. Without a list that is each of them.
+    const lost = paths.filter((path) => !listed.has(path)), all = listed.size + lost.length;
     for (const [path, size] of listed) {
       const bytes = await this.store.read(path).catch(() => undefined);
       if (bytes instanceof Uint8Array && bytes.length === size) whole.set(path, bytes);
       else lost.push(path);
     }
     if (lost.length > 0) {
-      const answer = await this.ask({ state: "damaged", lost, files: Math.max(listed.size, lost.length) });
+      const answer = await this.ask({ state: "damaged", lost, files: all });
       if (answer === "keep nothing") return this.stop("you chose so");
     }
     try {
