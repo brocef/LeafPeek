@@ -22,7 +22,7 @@ from leafpeek.plugins.market_analyzer.sold import Seen, sales
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Row, Sale, Visit
 from leafpeek.tables import items
-from test_market_analyzer import CHOICES, Game, choose, row, shop
+from test_market_analyzer import Game, row, shop
 from test_market_checks import END, ME, TOP, WHOLE, Shop, letters, numbers, pointed
 
 DAY = prices.DAY
@@ -261,22 +261,27 @@ def test_a_search_for_a_whole_name_gives_the_item_in_full():
     assert cells["Item"] == {"text": "Opal", "item": 7, "note": "Etc"}
     assert list(cells) == ["Item", "Sold", "Listed", "Your last price", "Lowest now", "Highest now", "Average sold", "Average listed", "Seen sold", "Seen listed"]
     assert cells["Listed"] == {"price": summary["listed"].price, "note": "listed by 3 shops"} == {"price": 1000, "note": "listed by 3 shops"}
-    assert summary["sold"] is None and cells["Sold"] == {"text": "–", "note": "too few prices yet"}
+    assert summary["sold"] is None and cells["Sold"] == FEW_SOLD
     assert (cells["Lowest now"], cells["Highest now"]) == ({"price": 900}, {"price": 1200})
     assert cells["Average listed"]["price"] == summary["average_listed"] and cells["Average sold"] == {"price": 1100}
     assert (cells["Seen listed"], cells["Seen sold"]) == ({"number": summary["seen_listed"]}, {"number": summary["seen_sold"]}) == ({"number": 3}, {"number": 1})
     assert cells["Your last price"] == {"text": "–", "note": "not seen in your shop"}
     listings = next(t for t in of("table", parts) if t["columns"][0] == "Seller")
     assert listings["title"] == "Listed now, cheapest first" and listings["sort"] == {"column": 1}
-    assert listings["columns"] == ["Seller", "Price, each", "Against listed", "In stock", "Where", "Seen"]
+    assert listings["columns"] == ["Seller", "Price, each", "Against sold", "In stock", "Where", "Seen"]
     assert [r["cells"] for r in listings["rows"]] == [
-        [{"text": "Seller C", "note": "Made-up wares"}, {"price": 900, "note": "down from 950"}, {"text": "-10%", "tone": "good", "strength": 3, "mark": "down", "chip": True},
+        [{"text": "Seller C", "note": "Made-up wares"}, {"price": 900, "note": "down from 950"}, "–",
          {"number": 4, "unit": "× 10"}, "Ch 4 · Free Market <1>", {"time": NOW - 3600, "time_form": "age"}],
-        [{"text": "Seller A", "note": "Made-up wares"}, {"price": 1000}, {"text": "0%", "chip": True}, {"number": 1}, "Ch 4 · Free Market <1>",
+        [{"text": "Seller A", "note": "Made-up wares"}, {"price": 1000}, "–", {"number": 1}, "Ch 4 · Free Market <1>",
          {"time": NOW - 3 * DAY, "time_form": "age"}],
-        [{"text": "Seller B", "note": "Gems, cheap"}, {"price": 1200}, {"text": "+20%", "tone": "bad", "strength": 3, "mark": "up", "chip": True}, {"number": 1},
+        [{"text": "Seller B", "note": "Gems, cheap"}, {"price": 1200}, "–", {"number": 1},
          "Ch ? · Free Market <7>", {"time": NOW - 2 * DAY, "time_form": "age"}]]
     assert parts[3]["parts"][-1]["pieces"] == [{"button": "Show all items", "id": "all items"}]  # no other name has these words
+    for n, price in enumerate((900, 1000)):  # Seller C sold one at 1,100
+        visited(store, f"Buyer {n}", NOW - 60, ("Opal", price, {"sold": True}))
+    listings = next(t for t in of("table", drawn(page)) if t["columns"][0] == "Seller")
+    assert [r["cells"][2] for r in listings["rows"]] == [{"text": "-10%", "tone": "good", "strength": 3, "mark": "down", "chip": True}, {"text": "0%", "chip": True},
+                                                         {"text": "+20%", "tone": "bad", "strength": 3, "mark": "up", "chip": True}]
 
 
 def test_the_history_chart_has_listed_and_sold_and_three_lines():
@@ -335,7 +340,7 @@ def test_a_shop_that_sold_out_no_longer_stands_among_those_that_list_it():
     parts = drawn(page)
     (table,) = [t for t in of("table", parts) if t["columns"][0] == "Seller"]
     assert [r["cells"][0]["text"] for r in table["rows"]] == ["Seller A", "Seller B"]
-    assert figures(parts)["Lowest now"] == {"price": 1000} and figures(parts)["Listed"] == FEW and table["columns"][2] == "Against market"
+    assert figures(parts)["Lowest now"] == {"price": 1000} and figures(parts)["Listed"] == FEW and table["columns"][2] == "Against sold"
 
 
 @pytest.mark.parametrize("name", ["Topaz", "Blue Avenger"])
@@ -447,13 +452,15 @@ def test_the_player_s_own_listing_has_a_percent_without_green_or_red_wherever_th
     """Good and bad are the buyer's view; the other sellers' percents keep theirs."""
     page, store, _ = shown()
     visited(store, "Hero A", NOW - 60, ("Opal", 500), own=True)
+    for n in range(3):
+        visited(store, f"Buyer {n}", NOW - 60, ("Opal", 1000, {"sold": True}))
     given = (), -10, 10, open_shop(*SIX_ROWS)
     if opened == "searched":
         page.search("Opal")
     else:
         clicks = actions_of(page.parts(*given))["click"]
         clicks[next(id for id in clicks if id.startswith(opened) and id.endswith("Opal"))]()
-    [table] = [t for t in _tables(drawn(page, *given)) if "Against listed" in t["columns"]]
+    [table] = [t for t in _tables(drawn(page, *given)) if "Against sold" in t["columns"]]
     cells = {r["cells"][0]["text"]: r["cells"][2] for r in table["rows"]}
     own = cells.pop("Hero A")
     assert own["text"].startswith("-") and own == {"text": own["text"], "chip": True}
@@ -534,7 +541,7 @@ def on_sale(name, price, bought=None, asked=None, why="few", **more):
     values = prices.Values(None if bought is None else prices.MarketValue(bought, "sold in 3 shops", "sold", NOW - 6.5 * DAY),
                            None if asked is None else prices.MarketValue(asked, "listed by 8 shops"))
     return {"row": Row(name, given["id"], given["category"], price, given["per_bundle"], given["count"], given["sold"]),
-            "market": prices.shown(*values), "against": prices.against(*values), "sold": values.sold, "listed": values.listed, "few": prices.NONE_AT_ALL, "why": why}
+            "sold": values.sold, "listed": values.listed, "few": prices.NONE_AT_ALL, "why": why}
 
 
 def open_shop(*rows, **given):
@@ -543,7 +550,7 @@ def open_shop(*rows, **given):
     return {"open": True, "why": None, "seller": "Larkmoor", "title": "Scrolls and bits", "own": False, "days": 7, "rows": placed, **given}
 
 
-SIX_ROWS = [on_sale("Opal", 880, 1000, 1100, id=7), on_sale("Topaz", 60, None, 50), on_sale("Garnet", 60, 60, sold=True), on_sale("Stone Golem Hat", 5_000_000, category="Equip", id=9),
+SIX_ROWS = [on_sale("Opal", 880, 1000, 1100, id=7), on_sale("Topaz", 60, 50), on_sale("Garnet", 60, 60, sold=True), on_sale("Stone Golem Hat", 5_000_000, None, 4_000_000, category="Equip", id=9),
             on_sale("Meat", 6200, per_bundle=100), None]
 
 
@@ -554,9 +561,9 @@ def shop_of(parts):
 
 
 IN_3, BY_8 = "sold in 3 shops, last seen 6 days ago", "listed by 8 shops"
-FEW = {"text": "–", "note": "too few prices yet"}
+FEW, FEW_SOLD = {"text": "–", "note": "too few prices yet"}, {"text": "–", "note": "too few seen sold"}
 BELOW = ("Prices are for one item. Market value: the last 7 days, without this shop's own prices. "
-         "The percent compares with the sold value, or with the listed one where too few were seen sold.")
+         "The percent compares with the sold value; it is “–” where too few were seen sold.")
 
 
 def test_the_open_shop_shows_each_kind_of_row():
@@ -569,10 +576,10 @@ def test_the_open_shop_shows_each_kind_of_row():
     assert [r["cells"] for r in table["rows"]] == [
         [{"text": "Opal", "item": 7}, {"text": "-12%", "tone": "good", "strength": 3, "mark": "down", "chip": True}, {"price": 880},
          {"price": 1000, "note": IN_3}],
-        [{"text": "Topaz", "item": "Topaz"}, {"text": "+20%", "tone": "bad", "strength": 3, "mark": "up", "chip": True}, {"price": 60}, {"price": 50, "note": BY_8}],
+        [{"text": "Topaz", "item": "Topaz"}, {"text": "+20%", "tone": "bad", "strength": 3, "mark": "up", "chip": True}, {"price": 60}, {"price": 50, "note": IN_3}],
         [{"text": "Garnet", "item": "Garnet"}, {"text": "SOLD", "tone": "info", "chip": True}, {"price": 60}, {"price": 60, "note": IN_3}],
-        [{"text": "Stone Golem Hat", "item": 9}, "–", {"price": 5_000_000}, FEW],
-        [{"text": "Meat", "item": "Meat"}, "–", {"price": 62, "note": "100 for 6,200"}, FEW],
+        [{"text": "Stone Golem Hat", "item": 9}, "–", {"price": 5_000_000}, FEW_SOLD],  # what shops ask for it is not told
+        [{"text": "Meat", "item": "Meat"}, "–", {"price": 62, "note": "100 for 6,200"}, FEW_SOLD],
         ["Not read", "–", "–", "–"]]
     assert table["rows"][5] == {"cells": ["Not read", "–", "–", "–"], "tone": "unknown"}  # nothing to open
     assert lines == [BELOW]
@@ -584,27 +591,25 @@ def test_the_player_s_own_shop_shows_both_values_in_columns_of_their_own():
     table, lines = shop_of(drawn(page, (), -10, 10, open_shop(*SIX_ROWS, own=True)))
     assert table["columns"] == ["Item", "Deal", "Recorded", "Market, sold", "Market, listed"] and lines == [BELOW]
     assert [r["cells"][3:] for r in table["rows"]] == [
-        [{"price": 1000, "note": IN_3}, {"price": 1100, "note": BY_8}], [FEW, {"price": 50, "note": BY_8}], [{"price": 60, "note": IN_3}, FEW], [FEW, FEW], [FEW, FEW],
-        ["–", "–"]]
+        [{"price": 1000, "note": IN_3}, {"price": 1100, "note": BY_8}], [{"price": 50, "note": IN_3}, FEW], [{"price": 60, "note": IN_3}, FEW],
+        [FEW_SOLD, {"price": 4_000_000, "note": BY_8}], [FEW_SOLD, FEW], ["–", "–"]]
+    assert table["rows"][3]["cells"][1] == "–"  # the listed value makes no percent
 
 
-@pytest.mark.parametrize("shown_value, against", CHOICES)
 @pytest.mark.parametrize("own", [False, True])
-def test_either_choice_changes_its_own_part_of_the_page_alone(monkeypatch, shown_value, against, own):
+def test_every_percent_of_the_page_compares_with_the_sold_value_alone(own):
     """Criterion 5, in "Shop open now" and for who lists the item now."""
-    choose(monkeypatch, shown_value, against)
     page, store, _ = shown()
     rows = [on_sale("Opal", 1050, 1190, 1300), on_sale("Garnet", 430, None, 450), on_sale("Topaz", 640, 520)]
     cells = [r["cells"] for r in shop_of(drawn(page, (), -10, 10, open_shop(*rows, own=own)))[0]["rows"]]
-    assert [c[1] if isinstance(c[1], str) else c[1]["text"] for c in cells] == (["-19%", "-4%", "–"] if against == "listed" else ["-12%", "-4%", "+23%"])
-    if not own:
-        assert [c[3] for c in cells] == [{"price": 1190, "note": IN_3}, FEW if shown_value == "sold" else {"price": 450, "note": BY_8}, {"price": 520, "note": IN_3}]
-    for n in range(3):
-        visited(store, f"Buyer {n}", NOW - 60, ("Opal", 2000, {"sold": True}))
+    assert [c[1] if isinstance(c[1], str) else c[1]["text"] for c in cells] == ["-12%", "–", "+23%"]
+    assert [c[3] for c in cells] == [{"price": 1190, "note": IN_3}, FEW_SOLD, {"price": 520, "note": IN_3}]
     page.search("Opal")
-    (table,) = [t for t in of("table", drawn(page)) if t["columns"][0] == "Seller"]
-    assert table["columns"][2] == f"Against {'listed' if against == 'listed' else 'sold'}"
-    assert [r["cells"][2]["text"] for r in table["rows"]] == (["-10%", "0%", "+20%"] if against == "listed" else ["-55%", "-50%", "-40%"])
+    for expected in (["–"] * 3, ["-55%", "-50%", "-40%"]):
+        (table,) = [t for t in of("table", drawn(page)) if t["columns"][0] == "Seller"]
+        assert table["columns"][2] == "Against sold" and [c if isinstance(c, str) else c["text"] for c in (r["cells"][2] for r in table["rows"])] == expected
+        for n in range(3):
+            visited(store, f"Buyer {n}", NOW - 60, ("Opal", 2000, {"sold": True}))
 
 
 def test_a_name_of_several_items_has_no_market_value_in_the_open_shop():
@@ -616,6 +621,8 @@ def test_a_name_of_several_items_has_no_market_value_in_the_open_shop():
 
 def test_no_deal_is_green_or_red_in_the_player_s_own_shop_nor_in_an_item_opened_there():
     page, store, _ = shown()
+    for n in range(3):
+        visited(store, f"Buyer {n}", NOW - 60, ("Opal", 1000, {"sold": True}))
     mine = open_shop(*SIX_ROWS, own=True, title="")
     given = (), -10, 10, mine
     parts = drawn(page, *given)
