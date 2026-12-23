@@ -15,6 +15,9 @@ from leafpeek.extend import Extension, GroupCheck, Reading, ValueDefinition
 from leafpeek.platform.base import CaptureReason, GameWindow
 
 GAP = 1.0  # seconds without a reading after which a change counts as crossing a gap
+# The same between two pictures in a row that both show the value: nothing was out of sight, the pictures are only far apart. At 1 picture a
+# second, the fewest a player can choose, they come a little more than 1 second apart.
+IN_A_ROW = 1.25
 AWAY = 10.0  # seconds without any identifying panel after which the character may be a different one
 NAME_WAIT = 30.0  # seconds an identity check waits for the name
 UNDECIDED = 3  # observations after which a held change is thrown away
@@ -132,6 +135,7 @@ class GameState:
         self._check: _Check | None = None
         self._visible: frozenset[str] = frozenset()
         self._again = False  # the picture being judged is the last one once more (`observe`)
+        self._last_picture: float | None = None  # when the picture before it was taken; None when there was none since a failed capture
 
     # What programs read
 
@@ -172,11 +176,13 @@ class GameState:
                     self._judge(out, time, unit, new, worked_out=any(n not in read for n in unit.names))
         if self._panel & read.keys():
             self._panel_seen = time
+        self._last_picture = time
         return self._number(out)
 
     def no_picture(self, time: float, reason: CaptureReason) -> list[Event]:
         out = _Events()
         self._visible = frozenset()
+        self._last_picture = None
         if self._window is None:
             return []
         if self._check:
@@ -278,7 +284,8 @@ class GameState:
     # Values
 
     def _judge(self, out: _Events, time: float, unit: _Unit, new: dict[str, Any], worked_out: bool = False) -> None:
-        unit.gap = unit.gap or (unit.seen_at is not None and time - unit.seen_at > GAP)
+        limit = GAP if unit.seen_at != self._last_picture else IN_A_ROW
+        unit.gap = unit.gap or (unit.seen_at is not None and time - unit.seen_at > limit)
         unit.seen_at = time
         if unit.accepted is None:
             self._accept(out, time, unit, new, time)
