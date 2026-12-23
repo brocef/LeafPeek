@@ -662,7 +662,10 @@ def leaks(text):
     """What in a text tells about the computer."""
     from leafpeek.platform import system_details
     python = platform.python_version()
-    told = [MARK, python, ".".join(python.split(".")[:2]), cv2.__version__, system_details(), platform.version()]
+    told = [MARK, python, cv2.__version__, system_details(), platform.version()]
+    short = ".".join(python.split(".")[:2])
+    if re.search(rf"(?<!\d){re.escape(short)}(?!\d)", text):  # alone, since "3.14" is also in a time of day such as 00:02:43.140
+        told.insert(0, short)
     release = platform.release()
     if not release.isdigit():
         told.append(release)
@@ -675,10 +678,12 @@ def leaks(text):
 @pytest.mark.parametrize("text, wanted", [
     (r"denied: 'C:\\Srv\\x\\a.txt'", [r"C:\\Srv\\x\\a.txt"]), (r"at D:\Srv\x, line 3", [r"D:\Srv\x,"]), ("at D:/Srv/x", ["D:/Srv/x"]), (r"'\\srv\share\x'", [r"\\srv\share\x"]),
     (r"x=\\\\srv\\share", [r"\\\\srv\\share"]), ("at /srv/x/y", ["/srv/x/y"]), (r"'<folder>\\logs\\core.log' and <plugins 2>\\\\page\\\\web", []),
-    (r"settings\\plugins\\a.yaml", []), (r"…\\prog", []), ("2026-11-11 11:11:11.111 -0500 INFO: line 11, column 11", [])])
+    (r"settings\\plugins\\a.yaml", []), (r"…\\prog", []), ("2026-11-11 11:11:11.111 -0500 INFO: line 11, column 11", []),
+    ("2026-12-23 00:02:43.140 -0500 INFO: started", []), ("lib/python3.14 is missing", ["3.14"]), ("Python 3.14.", ["3.14"])])
 def test_the_search_knows_paths_that_were_quoted_and_no_time_of_day(monkeypatch, text, wanted):
     monkeypatch.setattr(platform, "release", lambda: "11")
     monkeypatch.setattr(platform, "system", lambda: "Windows")
+    monkeypatch.setattr(platform, "python_version", lambda: "3.14.2")
     assert leaks(text) == wanted
 
 
