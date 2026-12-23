@@ -61,27 +61,25 @@ A check needs all of these:
 3. **`verdict.pair` gives one row.** It is asked with the row's number in place of its price, so that two alike rows are told apart too, and with "needs a hover" in place of
    the category "Equip", which Hero's Gladius does not have.
 4. **The numbers fit the item** (`verdict.misfit`). Without a name, the rows at the two points that fit are tried, and exactly one must remain.
-5. **Each row that `pair` looked at was read in the hover's own two pictures, or is read again right after them.** For a row not read there the tie waits, at most 3 seconds
-   after the description's last picture, until it is read with the list at the same place. If something else was read there before the hover, there is no check.
-   A row read only before the hover never makes one.
+5. **Each row that `pair` looked at was read in the hover's own two pictures, or is read soon after them** with the list at the same place. One read only before never makes a check.
+   - **A row never read there before the hover:** within 3 seconds after the hovered description's last picture.
+   - **A row read there before:** it must be read alike, within 3 seconds after the last picture with any description of the list. So rows can be hovered one after another, also upward.
+   - **A description is the list's** when it meets rule 6 and has the name of a row known at its place. A window's piece seldom does, so hovering more of them does not prolong the wait.
 6. **No row well above is unread:** one that ends more than 24 interface pixels above both the description and the hovered row. Another window may lie over the list then.
 
 **The same place of the list** is the scroll bar at the same position. In a list once seen whole it is also a bar not read. **What was read earlier, and every waiting tie, are
-forgotten** when another seller or title is read, the bar says "not whole", the number of rows changes, a row read contradicts them, or the shop goes out of sight or its seller cannot be told.
+forgotten** when another seller or title is read, a list once seen whole now says "not whole", the number of rows changes, a row read contradicts them, the shop goes out of sight, or its seller is not told.
 
-**Why rule 5.** The description covers the row it belongs to. Three ways to know that row were measured, in 20,000 made-up lists that change in 1 of 33 pictures,
-and on the 79 recorded hovers over a row for sale that needs one:
+**Why rule 5.** The description covers its row. Three ways to know it, in 20,000 made-up lists that change in 1 of 33 pictures, and in the 79 recorded hovers over a row that needs one:
 
 | The row was read | Wrong ties in the lists | Hovers with one good picture | With two, as rule 1 asks |
 |---|---|---|---|
 | before the hover | 311 of 116,931 | 33 of 79 | 8 of 19 |
-| **in the hover's pictures or right after (chosen)** | **70 of 107,163** | **25 of 79** | **6 of 19** |
-| the same, and a row never read before is refused | 1 of 72,677 | 23 of 79 | 5 of 19 |
+| **in the hover's pictures or soon after (chosen)** | **70 of 110,812** | **25 of 79** | **6 of 19** |
+| the same, and a row never read before is refused | 1 of 76,326 | 23 of 79 | 5 of 19 |
 
-Of the 70, 58 are the hovered piece itself, whose price changed while it was covered; 12 are another piece. In lists that never change, no tie is wrong.
-No recorded hover needed more than 2 pictures of waiting, at about one picture a second. **How many hovers count in live play is not measured.**
-**The other 54:** for 23 the row was read neither during the hover nor soon after, 17 were near two rows of the name or had the description one picture late, 11 were at the
-picture's edge, and 3 had numbers that did not read, or no name and no fit.
+In lists that never change, no tie is wrong. No recorded hover needed more than 2 pictures of waiting. **How many hovers count in live play is not measured.**
+**The other 54:** 23 rows were not read in time, 17 were near two rows of the name or had the description a picture late, 11 were at the edge, 3 had no numbers, or no name and no fit.
 
 **The hint.** When two pictures show such a description over the list and no check is made, the panel says why:
 
@@ -101,27 +99,27 @@ A check belongs to an item, its price and its bundle in one shop. **"Ended" stop
 | The own shop's visit goes into its next part (`MA/visits.py:357`) | goes with it |
 | The shop is seen again within 60 seconds, also under a new title, and its visit goes on (`MA/visits.py:299`: one begun less than 5 minutes ago) | holds |
 | The row's own price changes | the new price needs a hover |
-| More rows of that item and price are sold than before | ended, since the piece checked may be the one sold |
+| More rows of that item and price are sold than before | ended, since the piece checked may be the one sold; also when the list scrolls to an alike row sold long ago |
 | A list in sight whole, every row read, does not show it | ended |
-| A second hover reads something else on a single row | the newer replaces the older |
+| A second hover reads something else on a single row | the newer holds, the older is ended |
 | Two alike rows are hovered: their numbers differ, or they were different rows with the list at the same place | two checks |
 
 **The same shop in a later visit** (part 2; the owner, 2026-12-22). When a row is first read, the visits of that seller in the last 7 days are looked through, the newest
-first. The first one that matches gives its checks of the row. It matches when all of this is true:
+first. The first one that matches gives its checks of the row, but none that has an end in any visit of that seller. A check keeps the time it was read in every part of a
+visit, so an end in a later part of the own shop's visit counts for the earlier parts too. A visit matches when all of this is true:
 
 - **The title** was read in both visits and is the same. **The map** is the same where both read it.
 - **The list:** of the visit with fewer different items, at least half are in the other. For one or two items this says little (3 of 49 visits, 13 of 106 from a browser).
 - **Not sold meanwhile:** no later visit, nor this one, shows more sold rows of that item and price.
 
-**The evidence is thin.** In the own capture's records 22 marked rows stood in a later visit of their seller: 19 would hold, 2 ask again, 1 is new; 14 of the 19 came within a
-minute. From a browser, of 36 such rows 2 would hold, 6 ask again (the own shop under a new title) and 28 are a new item or price.
+**The evidence is thin.** Own capture: 22 marked rows stood in a later visit, 19 would hold (14 within a minute), 2 ask again, 1 is new. Browser: of 36, 2 hold, 6 ask again (a new title), 28 are new.
 
 ### 5. What is stored
 
-One new table, `checks`: the visit, item name, price and bundle, all stats as read (name, total, added), slots left, the (+N), gender and Type where read, when it was read,
-and when it ended (empty while it holds).
+One new table, `checks`: the visit, item, price, bundle, stats as read (name, total, added), slots left, the (+N), gender and Type where read, when read, and when ended (empty while it holds).
 
-- **What is stored stays with its visit,** as its listing does, also when the row was sold or its price changed. The rule needs one question: does this listing have a check.
+- **What is stored stays with its visit,** as its listing does, also when the row was sold, its price changed or a newer check took its place.
+- **For the pricing that comes later:** an ended check does not tell which of several alike rows it belonged to, and equal checks of one key may be one piece.
 - **Written with the visit,** in the same transaction, and replaced with it, as listings are (`MA/store.py:224`). A refused write waits with its visit.
   In part 2 a check that is taken over is written with the new visit too, with its first time. `could not read` is not stored.
 - **An older database** gets the empty table when it is opened; opened for reading only, it does not change. **An older LeafPeek** does not see the table and works on.
@@ -136,10 +134,10 @@ With invented shops. Area 512 × 400 at (100, 50), scale 1, text size 1, unless 
 4. Numbers that do not read, or do not fit, under a name that does: `could not read` after two pictures. A later good hover removes it. Without a name: a check when one row
    fits, none when both do.
 5. For all 36 heights, with and without the maker's line, and each neighbour (another item; the same name at another price, alike, sold or unread): the check is the hovered row's, or none.
-6. A row covered during the hover: a check when it is read at the same place 3.0 seconds after the description; none at 3.1, at another price than before, or when only read
-   before. None with `at_edge`.
+6. In lists of six and of eight: a covered row never read before gets a check when read at the same place 3.0 seconds after its description, none at 3.1. One read before: the same after
+   the list's last description, none at another price or when not read again. Six rows read, then hovered upward, 3 seconds each: six checks once the mouse leaves. None with `at_edge`.
 7. No wrong check: a list of 6 that grew to 7 (144 heights: none before the rows are read again, 80 right after); the next shop with as many rows, by seller and by title;
-   a window over the whole list with the mouse on row 3, also once it goes; one over the hovered row and those below, while it stays.
+   a window over the whole list with the mouse on row 3, also once it goes; one over the hovered row and those below, while it stays, or once it goes after 4 seconds on another of its pieces.
 8. Two alike rows: `1 of 2 checked` beside both after one, no mark after both; the same row hovered twice counts once.
 9. Each line of section 4's table. A check that ended is still in `checks` with its listing, and has its end.
 10. Criterion 1's row at text sizes 0.6, 1, 1.32, 1.33 and 2.5: the mark is there, nothing passes the area's edges, and the price is there up to 1.32.
@@ -147,14 +145,16 @@ With invented shops. Area 512 × 400 at (100, 50), scale 1, text size 1, unless 
     were not read" never beside numbers that read.
 12. Listings, sales, usual prices and verdicts are the same with and without hovers. A database made before keeps every row. While another program holds the database, the
     write is refused; the next one stores the visit and its checks, each once.
-13. A later visit holds its checks; it asks again for another title, a title not read, another map, another list, a sale meanwhile, or 8 days. Of two shops of one seller, the matching one counts.
+13. A later visit holds its checks, but asks again for another or unread title, another map or list, a sale meanwhile, 8 days, or an end in a later part. Of a seller's two shops, the matching one counts.
 14. The page shows a checked row's stats and slots, and the state of one not checked.
 
 ## Risks
 
 - **Many hovers will not count** (section 3). Beside the same name at another price only 8 or 32 of 36 heights work. The next step would be reading more rows, not a looser rule.
-- **A window over the hovered row, with no unread row well above it,** gone within 3 seconds, that showed a piece of the row's name just there, whose numbers fit: its stats are tied to the row.
-  `2026-12-22-player-shop-reader-tell-when-a-window-of-the-game-lies-over-the-shop-such-as-to-sell` would end this.
+- **A price or list that changes while covered** can still give a wrong tie: 70 of 110,812 in the made-up lists, 94 of 111,485 with a second seed. 12 and 28 of them are another piece.
+- **A window over the hovered row, with no unread row well above it,** that showed a piece of the row's name just there, whose numbers fit: its stats are tied to the row if it goes
+  within rule 5's 3 seconds. Rows of the list hovered meanwhile prolong them. `2026-12-22-player-shop-reader-tell-when-a-window-of-the-game-lies-over-the-shop-such-as-to-sell` would end this.
+- **Alike rows more than six places apart** are never in one picture, so they count as one row, and one check clears both.
 - **A piece swapped at the same price** keeps the old check, as the owner accepted. A new title asks again after 60 seconds, also in the own shop.
 - **Always `could not read`:** a bow on Windows, whose "%" is not learned, and the Cash Shop twins of five names, which show no stats.
 - **Not tried on the running game.** From a browser only double size reads (Chrome on Windows; from a Mac only in simulated pictures).

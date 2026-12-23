@@ -18,23 +18,31 @@ again. Part 2 finds the checks part 1 stored, so no hover is lost by the order, 
    | Rule | The test's case | Fails without the rule, since |
    |---|---|---|
    | read again, not only before | rows read, then covered in both hover pictures, never read again: no check; the partner reads them again | the row read before would make one |
-   | the wait's end | read again after 3.0 and after 3.1 seconds, by the test's clock | 3.1 would make one |
-   | another price since | read at 1,200,000, covered, read again at 900,000: no check | 900,000 would get one |
-   | forget at "not whole" | Blue Avenger ×3 at 1,200,000, then at 900,000, and two others: seen whole with rows 1 and 2 read. A seventh is added; row 3 is hovered with the bar unread; the list goes down one, the bar and rows 1 to 3 are read | the wait would end on 900,000 (tried: it does) |
+   | the wait's end | never read before: read after 3.0 and after 3.1 seconds, by the test's clock, other rows hovered meanwhile | 3.1 would make one |
+   | the longer wait | lists of six and of eight, every row read, then hovered from the bottom up without a maker's line, 3 seconds each, and the mouse leaves: six checks. The partner: row 6 not read before, five checks | only the last hover counts |
+   | the longer wait's end | the same row 6, read again 3.0 and 3.1 seconds after the list's last description | 3.1 would make one |
+   | only the list's descriptions prolong it | rows 1 and 2 read, a window over the others with a Blue Avenger over row 3; then for 4 seconds another of its pieces, once on row 3, once on row 5 with that row's name; the window goes: no check | the window's piece is tied to row 3 (tried: it is) |
+   | the same place of the list | a list of eight, row 6 never read: hovered at the top, then scrolled by two, where that place shows it at 900,000: no check; scrolled back within 3 seconds: a check | the wait would end on 900,000 |
+   | another price since | read at 1,200,000, covered, read again at 900,000: no check, soon after the hover and after other rows were hovered for 10 seconds | 900,000 would get one |
+   | forget when a list once whole is not | Blue Avenger ×3 at 1,200,000, then at 900,000, and two others: seen whole with rows 1 and 2 read. A seventh is added; row 3 is hovered with the bar unread; the list goes down one, the bar and rows 1 to 3 are read | the wait would end on 900,000 (tried: it does) |
    | forget at a new seller, a new title | the hover in shop A on a row never read, then shop B, alike in the rows read, with a Blue Avenger at that place; the same with only the title new | the wait would end on B's row |
    | no unread row well above | all six rows covered, a Blue Avenger hovered over row 3, all read again a second later: no check; the partner has rows 1 and 2 read | the wait would end on row 3 |
    | `needs_hover` in `pair` | Hero's Gladius, given without a category: a check | `pair` gives no row |
    | ended, not deleted | a second row of the item and price turns sold; the price is lowered: `checks` keeps the row, with its end only for the sale | the row is gone, or has no end |
+   | a replaced check | a second hover on a single row reads other stats: `checks` has both, the older with its end | the older is gone, or has no end |
    | one voice on the panel | Bazlud with `equipment` None in `descriptions` and numbers in `equipment_numbers` | "its stats were not read" is there |
 
 2. **`MA/checks.py`, new,** which knows nothing of drawing. Tested by itself in the same file.
    - `needs_hover(name)`: any piece of `equipment.of(name)` with `slots != 0`.
    - `Check`, frozen: `stats` as (name, total, added), `slots`, `improved`, `gender`, `type`, `read`, `ended`. A key is (name, price, per_bundle).
    - `Places`: what was read at each place of the list, by the bar's position, or for the whole list once it was in sight whole; `see(bar, rows)` says whether all was forgotten.
+     "Not whole" forgets only in a list once seen whole, as a list of more than six rows always says it.
    - `Hover`: the two pictures' points, numbers, the rows read in them and what was read there before. `Places` keeps those that wait, one for each place hovered, and gives them
-     each later picture until `WAIT = 3.0` seconds after the description.
+     each later picture. `WAIT = 3.0` seconds count for each row by itself: from the hover's last picture, or, for a row read before, from the last picture with a description of the list
+     (spec 3, rule 5). A tie whose time is over is dropped before the picture is looked at, so a later description does not bring it back.
    - `tie(hover)`: the row's number and whether the numbers fit, or why there is no row: "edge", "not certain" or "waiting".
    - `Checks`: the checks, the tried rows, how many alike and how many sold were seen of each key. `see(rows, whole)`, `add(key, check, spot)`, `state(key)` and `copy()`.
+     It holds counts, not places, so it cannot tell a row sold now from an alike one sold long ago: both end the check.
 
 3. **Storing.**
    - `MA/visits.py`: `Visit.checks`, a `Checks`; `_at_top` gives the next part a copy.
@@ -62,10 +70,10 @@ again. Part 2 finds the checks part 1 stored, so no hover is lost by the order, 
 ## Part 2: the same shop in a later visit
 
 6. **Tests first, seen failing,** in the same file: criterion 13, each condition alone: a title not read in one visit; two shops of one seller, the older one matching; an ended
-   check, which is not taken over; a visit without checks in between, as an older LeafPeek writes; the title read only later in the visit; the own shop. The page (14).
+   check, which is not taken over; one that ended in the second part of the own shop's visit, while the first part matches and has it without an end; a visit without checks in between, as an older LeafPeek writes; the title read only later in the visit; the own shop. The page (14).
 
-7. **The code.** `Store.visits_before(visit, since)`: the visits of that seller and server, newest first, with title, map, item names, sold rows and the checks that have not ended.
-   `checks.same_shop(...)` decides, with no database, and the first that matches gives the checks. `Analyzer._check` asks once for each new key of a visit, and only once the
+7. **The code.** `Store.visits_before(visit, since)`: the visits of that seller and server, newest first, with title, map, item names, sold rows and all checks.
+   `checks.same_shop(...)` decides, with no database, and the first that matches gives the checks, except those whose key and time read have an end in any of these visits. `Analyzer._check` asks once for each new key of a visit, and only once the
    title was read. If the title or map is read only later and differs, the checks taken over go.
 
 8. **The page,** `MA/page.py`: `_page_shop` adds each row's checks and state, and the hint. `shop_section` shows the stats as the note under the item's name, the state as the

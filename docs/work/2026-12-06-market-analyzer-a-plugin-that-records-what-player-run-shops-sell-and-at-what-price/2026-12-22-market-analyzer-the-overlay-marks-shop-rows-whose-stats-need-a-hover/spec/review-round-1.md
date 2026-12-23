@@ -23,7 +23,7 @@ A skeptical reviewer found 11 points, 2 of them blocking. The local model found 
 
 - **Wrong ties** in the made-up lists fall from 311 of 116,931 to 70 of 107,163. In 58 of the 70 the numbers do belong to the row's piece, whose price changed.
 - **The cost:** 25 of the 79 recorded hovers count, not 33; with two pictures 6 of 19, not 8.
-- **Tried and left out:** how old the reading is, how many other rows are read, and whether the bar is read. At best each left 1 wrong tie in about 400 to 600; the chosen condition leaves 1 in about 1,500.
+- **Tried and left out:** how old the reading is, how many other rows are read, and whether the bar is read. At best each left 1 wrong tie in about 400 to 600; the chosen condition leaves 1 in about 1,150 to 1,500 (two seeds).
 - **Refusing a row never read before the hover** would leave 1 wrong tie of 72,677 and cost 2 more hovers. It would undo decision 3, so it was not taken.
 
 **A window over the hovered row and those below:** no check while it stays. If it goes within the 3 seconds, one case remains, named in the risks.
