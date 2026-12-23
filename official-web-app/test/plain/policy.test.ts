@@ -3,7 +3,9 @@ import { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
 import { config, proxy } from "../../proxy.ts";
 import { policyFor } from "../../shared/policy.ts";
+import { FORM } from "../../shared/reader-files.ts";
 import { renew } from "../../shared/sign-in.ts";
+import { NOT_THE_READERS, oneOfEach, REFUSED } from "../reader.ts";
 
 /** The sign-in is always renewed here: the request gets another cookie, and the browser two. */
 vi.mock(import("../../shared/sign-in.ts"), () => ({
@@ -73,9 +75,19 @@ describe("proxy.ts", () => {
     expect(told).toBe(policyFor(random(told)!, false));
   });
 
-  it("is asked about every address but those of the build's files and the reader's", () => {
+  it("answers an address with an encoded slash, and what only looks like a file of the reader, with a 404 that nobody keeps", async () => {
+    for (const path of ["/reader/x%2f..%2fnews", "/sign-out%5Ceverywhere", "/reader/v1", "/reader/v1/w%6frker.js"]) {
+      const answer = await proxy(new NextRequest(`https://play.example${path}`));
+      expect([answer.status, answer.headers.get("cache-control")], path).toEqual([404, "no-store"]);
+    }
+    expect((await proxy(new NextRequest("https://play.example/sign-in/end?code=a%2fb"))).status).toBe(200);
+  });
+
+  it("is asked about every address but those of the build's files and those with the form of a reader's file", () => {
     const matches = (path: string) => new RegExp(`^${config.matcher}$`).test(path);
-    for (const path of ["/", "/sign-in", "/news", "/nowhere", "/_next/other", "/_next/static-not", "/reader", "/readers/v1/worker.js"]) expect(matches(path), path).toBe(true);
-    for (const path of ["/_next/static/chunks/a.js", "/reader/v1/worker.js"]) expect(matches(path), path).toBe(false);
+    for (const path of ["/", "/sign-in", "/news", "/nowhere", "/_next/other", "/_next/static-not", ...NOT_THE_READERS.map((path) => path.split("?")[0]!)]) expect(matches(path), path).toBe(true);
+    for (const path of ["/_next/static/chunks/a.js", ...Object.keys(oneOfEach("v1")).map((name) => `/reader/v1/${name}`)]) expect(matches(path), path).toBe(false);
+    const form = new RegExp(`^/${FORM}`); // the one that next.config.mjs leaves out
+    for (const path of REFUSED.map((path) => path.split("?")[0]!)) expect(matches(path), path).toBe(!form.test(path));
   });
 });

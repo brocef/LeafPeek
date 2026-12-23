@@ -14,14 +14,15 @@ export const readerVersion = (): string | null => process.env.LEAFPEEK_READER_VE
 
 /** The version of a build: the first 12 characters of a checksum over the browser's files, the pages' headers and policy, and the reader's version and policy.
  * @param build the folder `.next`
- * @param reader the folder that holds the reader's version, or nothing yet */
+ * @param reader the folder that holds the reader's version, or nothing yet: `reader` in Docker, `public/reader` for the site on Vercel */
 export function versionOf(build: string, reader: string): string {
   const random = readFileSync(join(build, "BUILD_ID"), "utf8").trim(); // another at each build, and the name of a folder with three small files
   const files = readdirSync(join(build, "static"), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
     .map((entry) => relative(join(build, "static"), join(entry.parentPath, entry.name)).split(sep).join("/"))
     .filter((name) => !name.startsWith(`${random}/`)).sort();
   const sum = (content: Buffer) => createHash("sha256").update(content).digest("hex");
-  const { headers } = JSON.parse(readFileSync(join(build, "routes-manifest.json"), "utf8"));
+  // Without the rules for the reader's files, which only the site on Vercel has: its version and its policy are counted by themselves.
+  const headers = JSON.parse(readFileSync(join(build, "routes-manifest.json"), "utf8")).headers.filter(({ source }: { source: string }) => !source.startsWith("/reader/"));
   const whole = JSON.stringify([files.map((name) => [name, sum(readFileSync(join(build, "static", name)))]), headers, policyFor("once", false), versionsIn(reader), policyOf("host", "version")]);
   return sum(Buffer.from(whole)).slice(0, 12);
 }

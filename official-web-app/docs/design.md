@@ -98,6 +98,14 @@ with made-up files.
 - **For players the proxy gives them out** (`Caddyfile`), compressed beforehand (`container/compress.mjs`). With `npm run dev` a route does it, from the folder `reader/`. No build holds that route.
 - **The rules stand twice,** in the `Caddyfile` and in `shared/reader-files.ts`. `test/container/compose.test.ts` asks both for the same addresses and compares the answers.
 
+**On Vercel there is no Caddy**
+
+- **The files lie in `public/reader/`** of the clone that `npm run site` builds, and Vercel gives them out. No program of ours runs for them.
+- **Their headers are rules of `next.config.mjs`,** made by `rulesFor` in `shared/reader-files.ts`: one for each file by its name. A rule for the whole folder would also let a browser keep a 404 for a year.
+- The host in the policy is that of `LEAFPEEK_ADDRESS` at the build, which fails without it.
+- **`proxy.ts` refuses the odd addresses.** Only an address with the exact form of a file passes it by. Next.js itself sends an address with a slash too much on to the one without it.
+- `test/two-builds/site.test.ts` compares such a build with `shared/reader-files.ts`.
+
 **What the worker may do**
 
 - Its policy lets it load and run its own version's files, and nothing else: no page, no session, no other version, no other site and no WebSocket.

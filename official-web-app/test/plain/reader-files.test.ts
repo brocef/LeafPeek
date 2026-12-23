@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { latestIn, readerAnswer, versionsIn } from "../../shared/reader-files.ts";
+import { latestIn, readerAnswer, rulesFor, versionsIn } from "../../shared/reader-files.ts";
 import { makeVersion, NOT_THE_READERS, oneOfEach, REFUSED } from "../reader.ts";
 
 let folder: string;
@@ -75,6 +75,29 @@ describe("a 404 that nobody keeps", () => {
 
   it("everything, when there is no folder or it is empty", () => {
     for (const none of [undefined, "", join(folder, "nowhere")]) expect(readerAnswer(none, { url: "/reader/v1/worker.js", headers: {} }), String(none)).toEqual(GONE);
+  });
+});
+
+describe("the rules of next.config.mjs", () => {
+  const rules = () => rulesFor(folder, "https://play.example");
+  const headers = (source: string) => Object.fromEntries(rules().find((rule) => rule.source === source)!.headers.map(({ key, value }) => [key, value]));
+
+  it("are one for each file that is given out, by its name, with the headers of the answer above", () => {
+    const names = Object.keys(oneOfEach("v1")).map((name) => `/reader/v1/${name}`);
+    expect(rules().map(({ source }) => source).filter((source) => source.startsWith("/reader/v1/")).sort()).toEqual(names.sort());
+    for (const source of ["/reader/v1/worker.js", "/reader/v1/code.wasm", "/reader/1.0.0-beta_2/worker.js"]) {
+      const { etag: _, ...ours } = ask(source)!.headers;
+      expect(headers(source), source).toEqual(ours);
+    }
+  });
+
+  it("name a type also where nobody here knows one", () => {
+    expect(headers("/reader/v1/numpy-2.0-cp313.whl")["content-type"]).toBe("application/octet-stream");
+  });
+
+  it("are none without files, and need the site's address with them", () => {
+    expect(rulesFor(join(folder, "nowhere"), undefined)).toEqual([]);
+    expect(() => rulesFor(folder, undefined)).toThrow("LEAFPEEK_ADDRESS");
   });
 });
 

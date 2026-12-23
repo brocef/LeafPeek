@@ -1,4 +1,4 @@
-// The app's version, out of made-up folders of a build and of the reader. test/two-builds/version.test.ts compares two real builds.
+// The app's version, out of made-up folders of a build and of the reader. test/two-builds/site.test.ts compares two real builds.
 import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -68,6 +68,7 @@ it.each<[string, () => void]>([
   }],
   ["another text that only the server draws", () => write("server/app/_not-found.html", "Another text")],
   ["what lies beside the reader's versions", () => writeFileSync(join(reader, "README.md"), "Another text")],
+  ["the rules for the reader's files, which only the official site's build has", () => write("routes-manifest.json", routes("base-uri 'none'").replace("}]}],", "}]},{\"source\":\"/reader/v1/worker.js\",\"headers\":[]}],"))],
   ["what else Next.js notes about its routes", () => write("routes-manifest.json", routes("base-uri 'none'").replace('"version":3', '"version":4'))],
 ])("%s gives the same", (_, change) => {
   const before = version();

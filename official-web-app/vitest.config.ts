@@ -1,5 +1,5 @@
 // The app's tests, by what they need (docs/development.md). `plain` needs only Node, and `npm test` runs it; `database` also needs
-// Docker and openssl, and `browser` needs Playwright's own Chromium too. `build` builds the app a second time.
+// Docker and openssl, and `browser` needs Playwright's own Chromium too. `build` builds the app a second time, and needs Docker for a Postgres.
 // `npm run test:full` runs these three, one after the other: no other test may use a build that is being replaced, and a browser beside
 // eight other programs would be slow. `container` needs only Docker, and builds the image; `npm run test:container` runs it, one file at a
 // time, since the network's addresses are fixed.

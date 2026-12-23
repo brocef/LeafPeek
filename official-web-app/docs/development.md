@@ -10,7 +10,7 @@ Setting it up is in the [README](../README.md), "For developers". Run every comm
 | `npm run dev` | starts Postgres and Supabase's sign-in program (`compose.dev.yaml`), brings the database up to date and starts the app at `http://localhost:3000`. With `LEAFPEEK_NAME_SIGN_IN=yes` one signs in there by typing a name | Docker, and `.env.development.local` |
 | `npm run settings` | makes `.env.development.local` and `.env.production.local` where they are missing; `npm run library` does it too | Node only |
 | `npm test` | the plain tests and the type check | Node and `git` |
-| `npm run test:full` | builds the app twice and compares the two builds' versions, then runs the database tests and the browser tests | see below |
+| `npm run test:full` | builds the app twice, the second time as the official site with made-up reader's files, compares the two versions and asks for these files, then runs the database tests and the browser tests | see below |
 | `npm run test:container` | builds the image and runs the container's tests; some minutes | Docker, and `git` |
 | `npm run build` | builds the app's pages | Node only |
 
@@ -33,7 +33,7 @@ and no `npm run dev` of your own may run in this folder meanwhile.
 **`npm run dev` loads open pages anew** when it is started again. Only Next.js's development tools do that; on a real site an open page stays as it is.
 
 **The reader's files** stand in `reader/` with `npm run dev`; [its page](../reader/README.md) says what belongs there. The route that gives them out is `app/reader/[...path]/route.reader.ts`. The ending
-of its name keeps it out of every build. Change its rules in `shared/reader-files.ts` and in the `Caddyfile` together, and run `npm run test:container`, which compares them.
+of its name keeps it out of every build. Change its rules in `shared/reader-files.ts` and in the `Caddyfile` together, and run `npm run test:container`, which compares them. `npm run test:full` compares them with the build of the official site (`rulesFor`, `proxy.ts`).
 
 **The news that the server tells an open page** stand word for word in `test/plain/news.test.ts`, since pages of the version before are still open during an update. Add
 lines there, and change none; see [design.md](design.md), "The news".

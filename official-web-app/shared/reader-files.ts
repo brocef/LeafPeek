@@ -1,6 +1,8 @@
-// What is answered under /reader/<version>/, where a player's browser gets the reader's files. For players the proxy does this, by the same
-// rules in the Caddyfile. This file does it with `npm run dev` and in the browser tests, and test/container/compose.test.ts compares the two:
-// change both together.
+// What is answered under /reader/<version>/, where a player's browser gets the reader's files. With `npm run dev` and in the browser tests this
+// file does it. For players others do, by the same rules:
+// - in Docker the Caddyfile, which has them a second time: change both together. test/container/compose.test.ts compares the two.
+// - on Vercel the files lie in public/reader/ and Vercel gives them out. next.config.mjs takes their headers from rulesFor() here, and proxy.ts
+//   refuses the odd addresses. test/two-builds/site.test.ts compares.
 import { readdirSync, statSync, type Stats } from "node:fs";
 import { join, posix } from "node:path";
 
@@ -11,6 +13,9 @@ const ADDRESS = new RegExp(`^/reader/(${VERSION})/(${FILE})$`);
 
 export const isVersion = (name: string): boolean => new RegExp(`^${VERSION}$`).test(name);
 export const isFile = (name: string): boolean => new RegExp(`^${FILE}$`).test(name);
+
+/** Whether players get a file with this name. One that ends in .br is only the compressed form of another, which the Caddyfile picks by itself. */
+const isGivenOut = (name: string) => isFile(name) && !name.endsWith(".br");
 
 /** The versions that a folder holds: its folders with such a name, in order. */
 export const versionsIn = (folder: string): string[] =>
@@ -33,6 +38,37 @@ const TYPES = new Map(Object.entries({
   mjs: "text/javascript; charset=utf-8", png: "image/png", so: "application/octet-stream", tar: "application/x-tar", txt: "text/plain; charset=utf-8",
   wasm: "application/wasm", zip: "application/zip",
 }));
+
+/** The headers of a file that is there. */
+const headersOf = (host: string, version: string, name: string): Record<string, string> => {
+  const type = TYPES.get(name.split(".").slice(1).at(-1)?.toLowerCase() ?? "");
+  return {
+    // A worker has the policy that its file came with. So the browser asks each time for this one, and a new policy reaches it with the 304 too.
+    "cache-control": name === "worker.js" ? "no-cache" : "public, max-age=31536000, immutable",
+    "content-security-policy": policyOf(host, version),
+    "x-content-type-options": "nosniff",
+    ...(type && { "content-type": type }),
+  };
+};
+
+/** The address of a file as next.config.mjs has to leave it out of the rule for all pages. */
+export const FORM = `reader/${VERSION}/${FILE}$`;
+
+/** A rule of next.config.mjs for each file in this folder, which need not be there. One rule for the whole folder would also let a browser keep a
+ * 404 for a year. A file whose type nobody here knows gets the one that says nothing, so that no type rests on the list of another program.
+ * @param address the site's own, for the policy. The rules are made at the build, when nobody has asked yet */
+export function rulesFor(folder: string, address: string | undefined): { source: string; headers: { key: string; value: string }[] }[] {
+  if (!look(folder)) return [];
+  const files = versionsIn(folder).flatMap((version) => readdirSync(join(folder, version), { withFileTypes: true })
+    .filter((entry) => entry.isFile() && isGivenOut(entry.name)).map(({ name }) => [version, name] as const));
+  if (files.length === 0) return [];
+  if (!address) throw new Error("With files in public/reader/ the build needs LEAFPEEK_ADDRESS, the site's address, for the policy of the reader's worker.");
+  const { host } = new URL(address);
+  return files.sort().map(([version, name]) => ({
+    source: `/reader/${version}/${name}`,
+    headers: Object.entries({ "content-type": "application/octet-stream", ...headersOf(host, version, name) }).map(([key, value]) => ({ key, value })),
+  }));
+}
 
 /** A request, as Node gives it: its address is as it was sent. */
 export type Asked = { method?: string; url?: string; headers: { host?: string; "if-none-match"?: string } };
@@ -62,19 +98,11 @@ export function readerAnswer(folder: string | undefined, { method = "GET", url =
   if (/%2f|%5c/i.test(path)) return GONE;
   if (!/^\/reader\//i.test(path) && !readLoosely(path).startsWith("/reader/")) return undefined;
   const [, version, name] = path.match(ADDRESS) ?? [];
-  if (!folder || !version || !name || name.endsWith(".br") || !["GET", "HEAD"].includes(method)) return GONE;
+  if (!folder || !version || !name || !isGivenOut(name) || !["GET", "HEAD"].includes(method)) return GONE;
   const file = join(folder, version, name);
   const found = look(file);
   if (!found?.isFile()) return GONE;
-  const type = TYPES.get(name.split(".").slice(1).at(-1)?.toLowerCase() ?? "");
   const etag = `"${found.mtimeMs.toString(36)}-${found.size.toString(36)}"`;
-  const answer = {
-    // A worker has the policy that its file came with. So the browser asks each time for this one, and a new policy reaches it with the 304 too.
-    "cache-control": name === "worker.js" ? "no-cache" : "public, max-age=31536000, immutable",
-    "content-security-policy": policyOf(headers.host ?? "", version),
-    "x-content-type-options": "nosniff",
-    ...(type && { "content-type": type }),
-    etag,
-  };
+  const answer = { ...headersOf(headers.host ?? "", version, name), etag };
   return headers["if-none-match"] === etag ? { status: 304, headers: answer } : { status: 200, headers: answer, file };
 }
