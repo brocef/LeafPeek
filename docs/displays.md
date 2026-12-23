@@ -27,7 +27,7 @@ host.stop()                                      # plugins have 2 seconds to sav
 - `Host(frames, folder, plugins=[...])` takes folders with more plugins. Several hosts can share them.
 - The player's settings are kept in `<folder>/settings/` (`core.yaml`, and `plugins/<name>.yaml` for each plugin; docs/plugins.md says
   what is in them), made with the defaults when missing. `Host(..., settings_folder=...)` puts them elsewhere. Settings marked `local`
-  (the data folder, the Capture delay, and whether recordings and debug pictures are saved) exist only with `local=True`, which
+  (the data folder, how many screenshots are kept, and whether recordings and debug pictures are saved) exist only with `local=True`, which
   `leafpeek run` passes on the player's own computer.
 - The setting `pictures_per_second` exists only where LeafPeek takes the pictures itself (`LocalCapture()`), and on a host without threads
   (below). With a `PushInput`, your program sets the pace. `LocalCapture(rate=3)` decides it too, and the setting is then left out.
@@ -61,7 +61,7 @@ host.step()                                      # without a picture: the click 
 host.stop()                                      # each plugin saves
 ```
 
-No page uses it yet, so its names may still change; that is why it is not one of the names of the `leafpeek` package. It is a `Host`
+LeafPeek's own reader in a web page is built on it ("LeafPeek's reader in a page of your own", below). Its names may still change, so it is not one of the names of the `leafpeek` package. It is a `Host`
 otherwise: `view`, `send`, `begin`, `page` and the settings are as above.
 
 **One step does, in this order:** the next waiting picture is read, at most one; the messages sent so far; the settings files, at most
@@ -74,6 +74,7 @@ once a second; the engine's news, for the notices and the log; then each plugin 
 - Take at most as many pictures a second as the player chose: `pictures_per_second` in `host.core_settings`, and in the view's `settings`. It is from 1 to 5;
   without a choice it is 2 with `browser=True`, else 4, and `settings/core.yaml` then says `auto`. To keep a player's settings for another host, keep
   that file: the view has the number in force and does not say whether it was chosen. Look at it again before each picture, so that a change works at once, and let no pictures wait.
+- `host.step(look=False)` handles messages without looking for a picture. Use it for a message that comes while reading takes long: after 3 seconds without a picture, a step that looks for one tells the plugins that the pictures stopped.
 - Step at least once a second while no picture comes. Otherwise the notice about missing pictures, ages, and the restart of a crashed plugin come late.
 - Save files, if it has to, between two calls: nothing of the host runs then.
 - Call `leafpeek.host.early.hold()` before it makes the host, so that what is logged while it is made (a damaged settings file, say) is in
@@ -95,9 +96,9 @@ A plugin must be `[python, <file>.py]` and use the plugin library (docs/plugins.
 ## The view and the messages
 
 `view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `notices`, `notice`,
-`settings` (the core's settings and their values, such as `text_size`), `reading`, `values`, `declarations`, `unsaved`, `icons`, and `plugins`. Each
+`settings` (the core's settings and their values, such as `font_set`), `reading`, `values`, `declarations`, `unsaved`, `icons`, `text_size`, `earlier`, and `plugins`. Each
 plugin has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`,
-its `started` and `shown` settings, `settings`, `own_page`, and what the plugin sent: `shapes`, `panel`, `web_panel` and `data`
+its `started` setting, `settings`, `own_page`, `groups`, and what the plugin sent: `shapes`, `panel`, `web_panel` and `data`
 (docs/plugins.md).
 
 - `reading` says how reading goes: `{"state", "reason", "per_second"}`. `state` is `waiting` (no picture yet), `reading`
@@ -122,17 +123,26 @@ its `started` and `shown` settings, `settings`, `own_page`, and what the plugin 
   "type", "default", "description", "minimum", "maximum", "restart"}`, in the order its file lists them; `type` is
   `boolean`, `integer`, `number` or `text`, and `minimum` and `maximum` are `null` when it has none. The core's `font_set`
   alone also has `choices` (`["auto", "crossover", "windows"]`), the only values it takes; `send()` refuses any other. A plugin's list begins with
-  `started` and `shown`. A setting marked `local` is listed only on a host made with `local=True`, as only that host takes
+  `started`. A setting marked `local` is listed only on a host made with `local=True`, as only that host takes
   it. Whole-number limits may be beyond what JavaScript holds exactly (2^53); read them leniently.
 - `unsaved` names the settings whose values LeafPeek holds and uses but could not write to the settings file, by owner:
-  `{"core": ["text_size"], "kill_counter": ["rows_shown"]}`. They are lost when LeafPeek ends. An owner without any is left out, so it is
+  `{"core": ["screenshots_kept"], "kill_counter": ["rows_shown"]}`. They are lost when LeafPeek ends. An owner without any is left out, so it is
   `{}` when every value is in its file. A name goes once a later write of that file works, or the player's own change to the file
   is taken in. `notices` says why the write failed.
 - `icons` says which items' icons are ready to show, of the items that the plugins' tables name: `{"2000000": "3f9a01bc"}`, each ID with its
   icon's version. It is `null` when the player turned icons off, or this host has none ("Items' icons", below).
-- A plugin's `settings` holds all its current values, `started` and `shown` included; `own_page` is `true` when it brings a
+- A plugin's `settings` holds all its current values, `started` included; `own_page` is `true` when it brings a
   page of its own (`web/index.html`, below) and `false` when `host.page()` gives the page for any plugin, or cannot find out
   (the `web` folder cannot be opened, say; the log then says why, once until the reason changes).
+- A plugin's `groups` are the drawings that a display can hide, in the order declared: `[{"name", "description", "shown"}]`. A shape, or a part at
+  the top of `panel`, may have `when`, such as `{"recent_events": true, "details": false}`: draw it only while `recent_events` is shown and `details` is
+  hidden. Keep the player's choices in the display; without one, a group is as its `shown` says. In Python, `read(plugin, chosen)` does it, with
+  `chosen` a mapping from a group's name to whether it is shown. A plugin's own page gets the entry as it is, so it does this itself.
+- `text_size` is the size that an overlay said last (the message `text_size`), or `null` when none has since this host started, or since one said
+  that it goes. An overlay that sees `null` says its own, at most once a second.
+- `earlier` is what the player chose about the overlay before it kept its own settings, by owner, from names left in the settings files:
+  `{"core": {"text_size": 1.2, "capture_delay": 3}, "debugger": {"shown": false, "show_shops": false}}`. `show_<group>` is given for the plugin's groups
+  only. A display takes it over where it has no choice of its own. It is `{}` when there is nothing.
 
 - `areas` holds what each reader read in the last picture, as `{name: [x, y, width, height]}`: the shops, the inventory, the gain
   messages, the status bar's texts, the minimap and the rest. The overlay keeps its own drawing clear of them.
@@ -140,9 +150,8 @@ its `started` and `shown` settings, `settings`, `own_page`, and what the plugin 
   `minimap` area is wider than the minimap itself, so a display that keeps clear of the minimap uses this edge.
 - `notices` are `[{"text", "tone"}]`: the core's problem as a `warning`, and each report from the settings as `warning` or `info`.
   `notice` is the same texts joined, kept for older displays; a display that finds no `notices` shows `notice` as one warning.
- A display that draws on the game leaves out the shapes and
-panel of a plugin whose `shown` is `false`.
-Places are in pixels of the picture. A view is plain JSON; ignore what you do not know, since there may be more later.
+Places are in pixels of the picture. A view is plain JSON; ignore what you do not know, since there may be more later. A few keys must be
+known, though ("Keys that a display must know", below).
 
 **`panel` is UI parts** and **`shapes` are `outline`, `label` and `line`**, as docs/plugins.md ("UI parts") describes them.
 The host has checked them, and has turned the forms from before UI parts into these: a plugin's old row is a `row` part with
@@ -171,6 +180,17 @@ or else with its own `colour`. A converted row keeps `colour` only in that case;
 - `web_panel` is `null` when it is missing or not a list;
 - a value's `item` is given only when it is a whole number from 1 beside a text or a button, and left out otherwise.
 
+**Keys that a display must know.** Ignoring most keys only leaves something out. Without these, a display shows something wrong:
+
+| Key | What a display that ignores it shows |
+|---|---|
+| `when` on a shape or a part of `panel`, with the plugin's `groups` | drawings that are meant instead of one another, all at once: the Market Analyzer's labels lie on top of each other. What is hidden at first is shown too |
+| the tone `remembered`, and `age` in `values` | what was read before, as if it were read now |
+| `problem` | a plugin's last good drawing, as if it were a new one |
+| `reading` or `notices` | the last values, as if pictures of the game still arrived |
+
+`read` in Python and `readView` in the web library handle `when`. The view has no second form for a display that does not know it.
+
 A reader in another language passes the same cases: `tests/ui_parts/display.json` (what `read` gives for each view) and
 `tests/ui_parts/formats.json` (how numbers, prices, ages and clock times are written). Count letters as Unicode code points.
 
@@ -185,10 +205,10 @@ A display can send:
 | `{"type": "click", "plugin": …, "id": …}` | a button, a table row with an `id` or a chip of the plugin was clicked |
 | `{"type": "input", "plugin": …, "id": …, "text": …}` | text was typed in an `input` part and sent (at most 200 letters) |
 | `{"type": "page", "plugin": …, "id": …, "offset": …}` | another page of a paged table was asked for: `offset` is a whole number from 0 to 2^53 − 1 |
-| `{"type": "setting", "owner": "core", "name": "text_size", "value": 1.2}` | change a setting, of the core (`core`) or of a plugin (its name), and write it to its file |
+| `{"type": "setting", "owner": "core", "name": "font_set", "value": "windows"}` | change a setting, of the core (`core`) or of a plugin (its name), and write it to its file |
 | `{"type": "turn", "plugin": …, "on": true}` | turn a plugin on or off; also writes its `started` setting |
 | `{"type": "icons", "ids": [2000000, 2000003]}` | "I show these items and have no icon for them": 1 to 500 IDs. A host without icons takes it and does nothing |
-| `{"type": "text_size", "size": 1.2}` | for plugins that put text on the game; also writes the core's `text_size` setting |
+| `{"type": "text_size", "size": 1.2}` | said by an overlay, for the labels that plugins place on the game. The host only remembers it while it runs, and writes it nowhere. With two overlays, the size said last counts. `"size": null` says that an overlay goes: the host forgets the size, and one that stays says its own |
 
 A `setting` for an unknown owner or name, with a value its declaration does not allow (`7.0` or `true` for a whole number), or for a
 `local` setting on a host made without `local=True`, raises `ValueError` and changes nothing. So does a `click`, `input` or `page`
@@ -278,7 +298,7 @@ Send the file with the header `Content-Security-Policy: sandbox allow-scripts`. 
   The classes `lp-page-head` (around the `h1`), `lp-card`, `lp-card-title`, `lp-card-text` and `lp-button` give it LeafPeek's look.
 - **What your app itself has to say,** such as that a new version of it is out, goes into `notices`, a list of texts with a tone:
   `[{ text: "There is news.", tone: "info" }]`. They stand above every page, yours too, whatever the connection does.
-- **For a page outside `App`,** `Brand` draws LeafPeek's leaf and name.
+- **For a page outside `App`,** `Brand` draws LeafPeek's leaf and name, with the link to its source on GitHub.
 
 ```tsx
 <App connection={connection} look={look} route={route} go={go} href={href} foot={<a href="/about">About</a>} howToShare={<ShareButton />}>
@@ -287,8 +307,8 @@ Send the file with the header `Content-Security-Policy: sandbox allow-scripts`. 
 ```
 
 LeafPeek's own page posts each message to `/send` as JSON. It answers `204` when the host takes it, and otherwise `400`
-with plain text (`text/plain; charset=utf-8`): the host's own reason when `send()` refused it ("core's capture_delay must
-be a whole number from 0 to 30, not 99"), or "Not a message LeafPeek understands." when the body is not JSON, not UTF-8,
+with plain text (`text/plain; charset=utf-8`): the host's own reason when `send()` refused it ("core's log_files_kept must
+be a whole number from 0 to 20, not 99"), or "Not a message LeafPeek understands." when the body is not JSON, not UTF-8,
 or has no `Content-Length` of plain digits, or one above 10,000; such a body is not read at all.
 
 A request that stops sending for 10 seconds, such as one whose body is shorter than its `Content-Length`, is closed
@@ -350,6 +370,51 @@ picture?.close();
 
 **To try it,** run `npm run build` at the repository's root, then `python3 -m http.server 8790 --bind 127.0.0.1 --directory web/library`, and open
 <http://127.0.0.1:8790/try/share.html>. "Use a made-up picture" needs no share.
+
+## LeafPeek's reader in a page of your own
+
+`@leafpeek/web/reader` runs LeafPeek in the player's browser: the engine, the host and the plugins, in a worker of your page. No picture and no value leaves the browser. **So far it forgets everything when it ends:**
+sessions, settings and logs lie in the worker's memory only.
+
+**You need** the reader's files on your own site ([browser-reader.md](browser-reader.md) says how to make them and give them out), and a page at `https` or on `127.0.0.1`.
+
+```ts
+import { BrowserReader } from "@leafpeek/web/reader";
+import { chooseWindow } from "@leafpeek/web/share";
+
+const reader = new BrowserReader("/reader/<version>/worker.js"); // it begins to load at once
+// <App connection={reader.connection} … /> shows the view, as with any other connection
+
+async function share() {                                         // called in the press
+  const error = await reader.read(await chooseWindow());         // settled when the share is over: null, or what went wrong
+}
+```
+
+| | |
+|---|---|
+| `reader.connection` | The `Connection` for the library's `App`. `not_shared` before the first share. After a share the values stay, with their age. |
+| `reader.current()`, `reader.subscribe(listener)` | Loading, ready, failed or ended, and why; and the numbers of the last look at the window: its picture's size, milliseconds, pictures a second, why a picture was not read. |
+| `reader.read(share)` | Reads one share at a time, also one that began while the reader still loads. It is settled when nothing of the share is read any more, so then the game's window may change. It stops the share if the reading ends first. |
+| `reader.silent()` | For how many milliseconds the reader has said nothing although it should. |
+| `reader.end()` | Ends it at once. Make a new `BrowserReader` to go on. |
+
+- **The pace** is the setting "Pictures per second", 2 without a choice, and always the newest picture. A slow computer reads fewer, since the reader rests after each picture for half the time that it took. After a minute of that,
+  `current().look.slow` says so, and `SLOW` has a sentence for the player.
+- **The places in the view are places in the picture,** its window's title bar included.
+- **A picture that could not be read** is told in `look.problem`, and the next one is tried. That never ends the reader, however many come in a row. Only when Python itself breaks, five times in a row, has it failed.
+- **A reader that says nothing** for 20 seconds or more hangs, or the browser has put it to sleep. Tell the player, and let them decide: ending it loses what is not saved.
+- **The log** goes to the browser's console, with one line a minute on how the reading goes. It can hold values read from the game.
+- **A policy** for `worker.js` that lets it load nothing but the files beside it stands in [browser-reader.md](browser-reader.md), "Giving them out". The browser takes the policy that `worker.js` itself is sent with, not the page's.
+
+**To try it with the game,** in Chrome or Edge. The first run downloads 20 MB:
+
+```sh
+npm ci && npm run build:reader-page
+python tools/reader_page.py --open
+```
+
+It gives out a small page on this computer alone, and takes nothing back. The page has a strip with the button to share, the numbers above, what an overlay would write on the game, and sentences on what is wrong. Below it are the library's
+pages. Its source is `web/local-app/reader/`. `--to FOLDER` writes everything into a folder for another web server.
 
 ## A host in a process of its own
 
@@ -764,12 +829,33 @@ It opens a page in your browser on this computer only. Press **Share the game's 
 summary to copy: the browser, the pixel format (Chrome and Edge tell it; `NV12` or `I420` are video formats), and how often each value was read. The pictures and readings are kept in `browser-check/` in the data folder. They show
 other players' names and chat.
 
+## The overlay's own settings
+
+What the player chooses about the overlay belongs to the overlay alone: which plugins and which groups of their drawings it shows, the text
+size, and how long Capture waits. It keeps them in `overlay.json` in the LeafPeek folder of the computer it runs on, with the places of what was
+dragged and the folded cards. The core never reads that file, and the overlay changes no settings file for them.
+
+```json
+{"places": {}, "folded": [], "settings": {"text_size": 1.15, "capture_delay": 0, "shown": {"debugger": false}, "groups": {"market_analyzer": {"values": false}}}}
+```
+
+- A value it cannot use costs only itself, with a line in the log. A file that is not JSON is kept beside the new one as `overlay-damaged.json`, and one
+  that cannot be opened is left as it is.
+- A file that cannot be written is tried again each second. The overlay says so once, and again only when it could be written in between.
+- Choices for a plugin that is not there now are kept, and so are names under `settings` that this version does not know.
+- **Two overlays with the same folder** each write the whole file, so the last one to save wins: what the other one chose since its start is gone
+  from the file. Neither ever leaves half a file.
+- **Earlier choices.** At first start it takes over what an older LeafPeek kept in the settings files (the view's `earlier`), and says nothing more about it.
+  The old names stay in those files, under "Not a setting of this version". Who deletes `overlay.json` gets them again.
+- **The text size** is the only one of these that the host is told, since plugins place their labels by it. `leafpeek overlay` also tells it when it goes,
+  after Close overlay or Ctrl+C.
+
 ## The overlay for a host somewhere else
 
 `leafpeek overlay` runs on the computer with the game. It reads views on standard input and writes messages on standard output, one JSON object per line. Connect those to your server in any way you like.
 
 The mouse pointer's place, which fades a card only while the pointer is not over it, is read on this computer, only read, and
-never sent anywhere. Its settings window works as `leafpeek run`'s does, except where the core's computer is needed. Configure says "The settings are on the computer that runs LeafPeek's core." and Open logs "The logs are on the computer that runs LeafPeek's core.", for the core and every plugin; no path of that computer ever reaches the overlay. There is no Capture or View screenshots, since no pictures are at hand, and no Open web UI, since the web page is on the computer that runs the core. Report issue opens the issues page in this computer's browser, and nothing the browser prints reaches standard output. Start, Stop, Show, Hide and the text size send `setting` messages on standard output, as every display does. The last button reads Close overlay and, after a second click, ends only this program; the core keeps running. When a place cannot be opened, the window says why and the reason is written to `overlay.log`.
+never sent anywhere. Its settings window works as `leafpeek run`'s does, except where the core's computer is needed. Configure says "The settings are on the computer that runs LeafPeek's core." and Open logs "The logs are on the computer that runs LeafPeek's core.", for the core and every plugin; no path of that computer ever reaches the overlay. There is no Capture or View screenshots, since no pictures are at hand, and no Open web UI, since the web page is on the computer that runs the core. Report issue opens the issues page in this computer's browser, and nothing the browser prints reaches standard output. Start and Stop send `setting` messages on standard output, as every display does, and the text size a `text_size` message, also at the first view and, with `null`, when the overlay goes; the overlay's own settings stay on this computer. An overlay that is stopped by force, or whose connection is lost, cannot say that it goes, so when others stay, send `{"type": "text_size", "size": null}` to the host for it. The last button reads Close overlay and, after a second click, ends only this program; the core keeps running. When a place cannot be opened, the window says why and the reason is written to `overlay.log`.
 
 Its own log is `logs/overlay.log` in the data folder of the computer it runs on (`~/LeafPeekData/logs/overlay.log` unless the core's
 `data_folder` setting names another), kept to the logs' default sizes. The core's and the plugins' logs are on the computer that runs the

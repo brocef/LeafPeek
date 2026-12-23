@@ -1,0 +1,7 @@
+tcw-version: 4.4.2
+name: Run the reader in a web page
+Status: Partial
+Subject:
+- leafpeek.taxonomy/engine-embedding
+Gaps: 'It forgets everything when it ends: sessions, settings and logs are not saved.
+  No overlay, item icons, collecting or reports.'

@@ -159,7 +159,7 @@ def test_a_step_goes_in_the_order_that_is_told(make, monkeypatch):
     told(host._files["core"], "check", "settings")
     told(host._events, "poll", "news")
     told(host._plugins, "step", "plugins")
-    host.send({"type": "text_size", "size": 1.5})
+    host.send({"type": "setting", "owner": "core", "name": "font_set", "value": "windows"})
     host.frames.submit(picture())
     host.step()
     assert order == ["picture", "message", "settings", "news", "plugins"]
@@ -224,10 +224,10 @@ def test_after_the_stop_messages_and_pictures_are_checked_and_not_handled(make):
     host.step()
     host.frames.submit(picture())  # waits, and is not read any more
     host.stop()
-    before = host.view()["settings"]
+    before = host.view()["text_size"]
     host.send({"type": "text_size", "size": 1.5})
     host.frames.submit(picture())
-    assert host.view()["picture"] is None and host.view()["settings"] == before
+    assert host.view()["picture"] is None and host.view()["text_size"] == before
     with pytest.raises(ValueError):
         host.send({"type": "text_size", "size": "big"})
     with pytest.raises(ValueError):
@@ -237,9 +237,9 @@ def test_after_the_stop_messages_and_pictures_are_checked_and_not_handled(make):
 def test_a_message_just_before_the_stop_is_kept(make):
     host = make()
     host.start()
-    host.send({"type": "text_size", "size": 1.5})
+    host.send({"type": "setting", "owner": "core", "name": "font_set", "value": "windows"})
     host.stop()
-    assert "text_size: 1.5" in host.settings_file("core").read_text(encoding="utf-8")
+    assert "font_set: windows" in host.settings_file("core").read_text(encoding="utf-8")
 
 
 # Criterion 5: after an error.

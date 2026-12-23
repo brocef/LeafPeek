@@ -62,6 +62,12 @@ fails, naming that command, when the build is older than its sources.
 - When a merge leaves the build in conflict, take either side and run `npm run build:app` again.
 - Changing the look needs only `python -m leafpeek.look.build`: the app reads the look each time it loads.
 
+The reader for a web page is built and committed too, as `web/library/reader/worker.js`. `npm run build:app` builds it first, so that one
+command is enough; `npm run build:reader` builds it alone. `tests/test_built_worker.py` fails when it is older than its sources or its build's configuration.
+
+`tests/test_reader_page_in_browser.py` tries the reader in a real browser without a window. It is skipped, and says why, without a Chromium, the reader's downloads (`python tools/build_reader.py --download-only`) or the
+built page (`npm run build:reader-page`). A canvas stands in for the game's window: no test takes a picture of a screen.
+
 ### On Windows
 
 The commands below are the Mac's. On Windows, `.venv/bin/` is `.venv\Scripts\`, and in PowerShell an environment

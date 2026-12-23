@@ -172,6 +172,9 @@
 .lp-brand { display: flex; align-items: center; gap: var(--s4); padding: 0 var(--s4) var(--s5); font-size: var(--type-title-size);
   font-weight: var(--type-display-weight); }
 .lp-brand-mark { width: var(--s6); height: var(--s6); border-radius: var(--leaf-mark); background: var(--good); flex: none; }
+.lp-brand .lp-source { display: flex; margin-left: auto; padding: var(--s2); border-radius: var(--leaf-btn); color: var(--lichen); }
+.lp-brand .lp-source:hover { background: var(--understory); color: var(--vellum); }
+.lp-source svg { width: var(--s6); height: var(--s6); fill: currentColor; }
 .lp-connection { display: flex; align-items: baseline; gap: var(--s4); margin: 0 var(--s2) var(--s6); padding: var(--s4) var(--s5);
   border-radius: var(--leaf-btn); background: var(--understory); font-size: var(--type-small-size); }
 .lp-connection-text { color: var(--lichen); }

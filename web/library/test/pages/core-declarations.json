@@ -9,24 +9,6 @@
   "restart": true
  },
  {
-  "name": "text_size",
-  "type": "number",
-  "default": 1.0,
-  "description": "Size of the overlay's text, compared with the usual size.",
-  "minimum": 0.6,
-  "maximum": 2.5,
-  "restart": false
- },
- {
-  "name": "capture_delay",
-  "type": "integer",
-  "default": 0,
-  "description": "Seconds the overlay's Capture button waits, so that the mouse can be put on something first.",
-  "minimum": 0,
-  "maximum": 30,
-  "restart": false
- },
- {
   "name": "font_set",
   "type": "text",
   "default": "auto",

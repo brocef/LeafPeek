@@ -31,7 +31,7 @@ For the spec of 2026-12-23. **This item writes no code.** Its children do. Each 
 | 11 | Settings with the account | request, changed | 16; 5, 39, 46, 50 in part | 18, 24, 34 |
 | 12 | Limits on requests | part 5, changed | 23 | 34 |
 | 35 | A new LeafPeek version does not load the packages again | `2026-12-23-web-app-a-new-leafpeek-version-does-not` | its own spec | 3 |
-| 33 | The official site on Vercel and Supabase | **new** | 52 to 56 | 7, 12, 34, 35 |
+| 33 | The official site on Vercel and Supabase | **new** | 52 to 56 | 7, 34 |
 | 29 | History with the account, kept in step | **new** | 19, 38, 39, 50; 5, 23, 33, 37, 40, 51 in part | 11, 12, 28 |
 | 32 | The first upload, and restored databases | **new** | 49; 40 in part | 29 |
 | 10 | Data to a file and back | request, changed | 15 | 29 |
@@ -112,6 +112,7 @@ For the spec of 2026-12-23. **This item writes no code.** Its children do. Each 
 - **At most two at a time,** in the order of the table. 30 and 3 come first; 34 is built beside 7, and stop 1 does not wait for it; 24 and 8 need nothing and fill a free place.
 - **Each is merged by itself,** after its review, a full test run on the Mac and on the Windows PC, and `tcw validate`. The site and `leafpeek run` work after each one.
 - **Reviewed by the owner before merging:** 3, 17, 30, 33 and 34 (packages added or taken out), 6 (code that takes pictures), 22 (a package), and any other that adds a package or changes `leafpeek/platform/`.
+- **33 comes early, for the owner alone** (decided with the owner, 2026-12-23): the site runs at Vercel and Supabase before 12 and 35, closed to everybody else by Vercel's own protection on all addresses. It opens to players only after 12, 35 and all others that stand before "The site can open". The owner gives the word for the first deployment, and for the opening.
 - **After stop 1** the owner's log says how slow an ordinary laptop is.
 
 **Done when** every child is completed.

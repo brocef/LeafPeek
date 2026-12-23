@@ -19,6 +19,7 @@ from leafpeek.plugins.market_analyzer.main import DEFAULTS, deal_colour
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import JOIN
 from leafpeek.tables import items
+from on_overlay import on_display, sent_on_display
 from test_game_tables import DIFFERENT, ONE_ITEM, shared_names
 from test_market_analyzer import Game, listed, row, shop, sold, traded
 
@@ -150,7 +151,7 @@ def test_the_label_sits_in_the_chat_box_level_with_its_row_on_a_white_backing():
     game = game_with_opal()
     game.area = Area(100, 50, 1024, 800, "", 2)
     raw = {**row("Opal", 900), "place": [5, 196, 199, 36]}
-    drawn = labels(game.show(shop([raw], "Seller D"), settings={"show_values": False}))
+    drawn = labels(game.show(shop([raw], "Seller D"), shown={"values": False}))
     assert drawn == [Text(578, 466, "-10%", "#008a00", 20, background="#ffffff")]
 
 
@@ -209,9 +210,9 @@ def test_labels_can_be_turned_off_and_on_again():
     """Criterion 8."""
     game = game_with_opal()
     value = shop(placed(row("Opal", 900)), "Seller D")
-    drawn = game.show(value, settings={"show_deals": False})
+    drawn = game.show(value, shown={"deals": False})
     assert not labels(drawn) and panel(drawn)[-1] == "Seller D's shop"
-    drawn = game.show(value, settings={"show_deals": True})
+    drawn = game.show(value, shown={"deals": True})
     assert [d.text for d in labels(drawn)] == ["-10%"]
 
 
@@ -226,10 +227,10 @@ def test_the_module_reads_its_settings_at_each_drawing(monkeypatch):
         main.plugin.receive({"type": "settings", "settings": settings})
         message = main.plugin.drawing(state)
         assert all(r["colour"] != "#ff5050" for r in message["panel"]), message["panel"]
+        message = sent_on_display(message, values=False)
         return [s["text"] for s in message["shapes"]], [" ".join(p["text"] for p in r["parts"]) for r in message["panel"]][-1]
 
-    assert drawn({"show_deals": False}) == ([], "Seller D's shop")
-    assert drawn({"show_deals": True}) == (["-10%"], "Seller D's shop: 1 good deal, 0 bad deals on screen")
+    assert drawn({}) == (["-10%"], "Seller D's shop: 1 good deal, 0 bad deals on screen")
     changes = game.store.changes
     assert drawn({"lookback_days": 3}) == (["-"], "Seller D's shop: 0 good deals, 0 bad deals on screen")
     assert drawn({"lookback_days": 7})[0] == ["-10%"]
@@ -280,9 +281,9 @@ def test_the_declared_settings_load_and_their_defaults_are_the_plugin_s():
     block = yaml.safe_load((Path(main.__file__).parent / "plugin.yaml").read_text(encoding="utf-8"))["settings"]
     found, problems = declared.declarations(block, "market_analyzer")
     assert problems == []
-    assert [s.name for s in found] == ["show_deals", "show_values", "show_own_prices", "show_checks", "good_deal_percent", "bad_deal_percent", "lookback_days"]
+    assert [s.name for s in found] == ["good_deal_percent", "bad_deal_percent", "lookback_days"]
     assert {s.name: s.default for s in found} == DEFAULTS
-    assert [(s.minimum, s.maximum) for s in found] == [(None, None)] * 4 + [(-100, 0), (0, 1000), (1, 30)]
+    assert [(s.minimum, s.maximum) for s in found] == [(-100, 0), (0, 1000), (1, 30)]
 
 
 # Whose shop it is, and the row under the mouse (plan step 5)
@@ -579,9 +580,9 @@ def drawings():
     game = Game(now=NOW)
     game.area = Area(100, 50, 500, 400, "", 1)  # wide enough for the last own price after a percent
 
-    def tell(what, value, settings=None, seconds=0.5, hovered=None, place=None, **context):
+    def tell(what, value, settings=None, seconds=0.5, hovered=None, place=None, hidden=(), **context):
         plugin = Plugin()
-        plugin.draw(lambda state: list(game.analyzer.rows(state, settings or {})))
+        plugin.draw(lambda state: on_display(game.analyzer.rows(state, settings or {}), **dict.fromkeys(hidden, False)))
         state = game.state(value, **context)
         if hovered is not None:
             state.values["descriptions"], state.areas["descriptions"] = Value([hovered], game.now, True), place
@@ -601,10 +602,10 @@ def drawings():
                   row("Work Gloves", 50_000, category="Equip"), None)
     tell("another's shop", shop(rows, "Seller D"), player="Hero A")
     tell("its seller covered", shop(rows, None), player="Hero A")
-    tell("deals off", shop(rows, "Seller D"), {"show_deals": False}, player="Hero A")
-    tell("deals and own prices off", shop(rows, "Seller D"), {"show_deals": False, "show_own_prices": False}, player="Hero A")
-    tell("values off", shop(rows, "Seller D"), {"show_values": False}, player="Hero A")
-    tell("nothing beside the rows", shop(rows, "Seller D"), {"show_deals": False, "show_values": False, "show_own_prices": False}, player="Hero A")
+    tell("deals off", shop(rows, "Seller D"), hidden=("deals",), player="Hero A")
+    tell("deals and own prices off", shop(rows, "Seller D"), hidden=("deals", "own_prices",), player="Hero A")
+    tell("values off", shop(rows, "Seller D"), hidden=("values",), player="Hero A")
+    tell("nothing beside the rows", shop(rows, "Seller D"), hidden=("deals", "values", "own_prices",), player="Hero A")
     tell("other thresholds and look-back", shop(rows, "Seller D"), {"good_deal_percent": -40, "bad_deal_percent": 60, "lookback_days": 3}, player="Hero A")
     tell("thresholds in the wrong order", shop(rows, "Seller D"), {"good_deal_percent": 0, "bad_deal_percent": 0}, player="Hero A")
     tell("the shop closed", None, seconds=100)
@@ -616,9 +617,9 @@ def drawings():
     tell("the labels in the own shop", shop(own_rows, "Hero A"), **in_mine)
     tell("the mouse over a row of the own shop", {**shop([None, *own_rows[1:]], "Hero A"), "covered": [True] + [None] * 5}, **in_mine)
     tell("the game's dialog over the own shop", {**shop([None] * 4 + own_rows[4:], "Hero A"), "covered": [True] * 4 + [None] * 2}, **in_mine)
-    tell("values off in the own shop", shop(own_rows, "Hero A"), {"show_values": False}, **in_mine)
-    tell("deals off in the own shop", shop(own_rows, "Hero A"), {"show_deals": False}, **in_mine)
-    tell("nothing beside the own shop's rows", shop(own_rows, "Hero A"), {"show_deals": False, "show_values": False}, **in_mine)
+    tell("values off in the own shop", shop(own_rows, "Hero A"), hidden=("values",), **in_mine)
+    tell("deals off in the own shop", shop(own_rows, "Hero A"), hidden=("deals",), **in_mine)
+    tell("nothing beside the own shop's rows", shop(own_rows, "Hero A"), hidden=("deals", "values",), **in_mine)
     game.analyzer.notice = "scans.sqlite3 could not be read, so a new one was begun"
     game.analyzer._refused = (game.now, "database is locked")
     tell("a problem with the database", None)

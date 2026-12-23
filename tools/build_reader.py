@@ -35,6 +35,7 @@ from typing import Any
 
 TREE = Path(__file__).resolve().parents[1]
 LIST = Path(__file__).with_name("reader-packages.json")
+WORKER = "web/library/reader/worker.js"  # the reader itself, built and committed (`npm run build:reader`)
 LOCK = "pyodide-lock.json"  # Pyodide's own list of packages, by which it finds and checks them
 PYODIDE = (LOCK, "pyodide.asm.mjs", "pyodide.asm.wasm", "pyodide.mjs", "python_stdlib.zip")
 TEXT = {".css", ".json", ".py", ".svg", ".yaml"}
@@ -147,6 +148,8 @@ def leafpeek_files(tree: Path, names: Iterable[str], development: bool = False) 
     for name in names:
         if not _goes_in(name, development):
             continue
+        if link := next((part for part in (name, *map(str, PurePosixPath(name).parents[:-1])) if (tree / part).is_symlink()), None):
+            raise Stop(f"{link} is a link to another place, and what lies there may be private. Only files that lie in {tree} themselves are packed.")
         try:
             data = (tree / name).read_bytes()
         except FileNotFoundError:
@@ -202,6 +205,7 @@ def make(tree: Path, names: Iterable[str], listed: Mapping[str, Any], downloads:
     _check_packages(json.loads(files[LOCK]), packages)
     files |= {_file_name(download): data for download, data in zip(packages, wheels, strict=True)}
     files["leafpeek.zip"] = _zipped(leafpeek_files(tree, names, development))
+    files["worker.js"] = (tree / WORKER).read_bytes().replace(b"\r\n", b"\n")
     _check_named(files, listed["packages"])
     files["packages.json"] = _json(listed["packages"])
     return version_of(tree, files), files

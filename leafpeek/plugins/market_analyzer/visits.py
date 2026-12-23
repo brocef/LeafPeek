@@ -28,10 +28,8 @@ from leafpeek.builtin.player_shop import ROWS
 from leafpeek.plugin import same_name
 from leafpeek.plugins.market_analyzer.checks import Checks
 
-GONE = 2.0  # seconds without the shop window that end a visit
-# But one picture without it ends none: the next may show it again. At 1 picture a second, the fewest a player can choose, that one comes a little
-# more than 1 second later, so it is waited for this long. At 2 a second or more, `GONE` is the longer wait.
-NEXT = 1.25
+# Seconds without the shop window that end a visit. But one picture without it ends none, however late the next one comes: that one may show it again.
+GONE = 2.0
 WRITE_EVERY = 10.0  # seconds between rewrites of an open visit
 JOIN = 60.0  # seconds within which the same shop seen again continues its visit
 LONGEST = 300.0  # but not a visit that began this long ago, so looking in again and again does not make one endless visit
@@ -280,21 +278,24 @@ class Visits:
         self.parted = parted
         self.open: Visit | None = None
         self.ended: dict[tuple[str, str | None], Visit] = {}  # each shop's last ended visit, by seller and server
-        self._missing: float | None = None  # when the open visit's shop was first out of sight, since it was last seen
+        self._shown: float | None = None  # when the picture was taken in which the open visit's shop was last seen
+        self._unseen: float | None = None  # since when it is out of sight
+        self._missing: float | None = None  # when the first picture without it was taken
 
     def _end(self, out: list[tuple[Visit, bool]]) -> None:
         out.append((self.open, True))
         self.ended[(self.open.seller, self.open.server)] = self.open
         self.open = None
 
-    def still(self, now: float) -> None:
+    def still(self, now: float, picture: float | None = None) -> None:
         """The last picture was sent again: the open visit's shop is still in view, and nothing new was read."""
         if self.open is not None:
-            self.open.seen, self._missing = now, None
+            self.open.seen, self._shown, self._unseen, self._missing = now, picture, None, None
 
-    def see(self, value: Mapping[str, Any] | None, context: Mapping[str, Any], now: float) -> list[tuple[Visit, bool]]:
+    def see(self, value: Mapping[str, Any] | None, context: Mapping[str, Any], now: float, picture: float | None = None) -> list[tuple[Visit, bool]]:
         """The visits to write now, each with whether it has ended. `value` is `player_shop` when its window is seen; `context`
-        has the `server`, `channel`, `map` and `character` (the character's name) where they are known."""
+        has the `server`, `channel`, `map` and `character` (the character's name) where they are known. `picture` is when the newest picture was taken,
+        also one sent again, by which two are told apart: None when none comes, and then `GONE` alone ends a visit."""
         out: list[tuple[Visit, bool]] = []
         seller = value and value.get("seller")
         if seller:
@@ -308,7 +309,7 @@ class Visits:
                     self.open.written = float("-inf")  # written again at once, as open
                 else:
                     self.open = Visit(seller, value.get("title") or "", server, context.get("channel"), context.get("map"), now, now)
-            visit, self._missing = self.open, None
+            visit, self._shown, self._unseen, self._missing = self.open, picture, None, None
             visit.seen, visit.title = now, value.get("title") or visit.title
             visit.channel, visit.map = context.get("channel") or visit.channel, context.get("map") or visit.map
             visit.player = context.get("character") or visit.player
@@ -332,10 +333,15 @@ class Visits:
                 visit.written = now
                 out.append((visit, False))
         elif self.open is not None:
-            seen = self.open.seen
-            if self._missing is None:
-                self._missing = now
-            if now - seen >= GONE and not (self._missing - seen <= NEXT and now - self._missing < NEXT):
+            if self._unseen is None:
+                self._unseen = now
+            if picture is not None and picture == self._shown:  # no picture without it yet: one could not be taken, or these values are ahead of the time beside them
+                over = now - self._unseen >= GONE
+            else:
+                if self._missing is None:
+                    self._missing = picture
+                over = now - self.open.seen >= GONE and (picture is None or picture != self._missing)
+            if over:
                 self._end(out)
         return out
 

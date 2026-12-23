@@ -15,6 +15,7 @@ from leafpeek.plugins.market_analyzer import store as storing
 from leafpeek.plugins.market_analyzer.page import Page
 from leafpeek.plugins.market_analyzer.store import Dates, Store, asked, same_shop
 from leafpeek.plugins.market_analyzer.visits import GONE, WRITE_EVERY
+from on_overlay import on_display
 from test_market_analyzer import Game, listed, row, shop, sold
 from test_market_checks import DAY, TO_CHECK, Shop, labels, letters, marks, panel
 from test_market_failed_write import red, visit
@@ -58,7 +59,7 @@ def filled(store, given):
 
 def seen(game, value, player=None):
     """A picture that the page takes its open shop from too."""
-    drawn = list(game.analyzer.rows(replace(game.state(value, player=player), picture_time=game.now), {}))
+    drawn = on_display(game.analyzer.rows(replace(game.state(value, player=player), picture_time=game.now), {}))
     game.now += 0.5
     return drawn
 

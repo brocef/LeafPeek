@@ -177,7 +177,7 @@ def test_the_overlay_draws_the_panel_alone():
     """It does not even read the page's parts, which it would do for every view."""
     def view(web):
         return {"picture": [1000, 700], "scale": 1, "areas": {}, "notices": [], "settings": {},
-                "plugins": [{"name": "a", "title": "A", "on": True, "problem": "", "shown": True, **Drawing.of(drawing([Notice("on the game").message()], web)).to_json()}]}
+                "plugins": [{"name": "a", "title": "A", "on": True, "problem": "", **Drawing.of(drawing([Notice("on the game").message()], web)).to_json()}]}
 
     drawn = []
     for web in ([], [Notice("on the page").message()]):

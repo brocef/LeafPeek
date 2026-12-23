@@ -277,13 +277,13 @@ def count_checks(monkeypatch, plugins):
     checks = []
     check = host.Drawing.of
 
-    def counted(message):
+    def counted(message, *groups):
         checks.append(1)
         process = plugins.all[0]._process
         if process is not None:
             with process._changed:
                 process._changed.notify_all()
-        return check(message)
+        return check(message, *groups)
 
     monkeypatch.setattr(host.Drawing, "of", counted)
     return checks
@@ -389,7 +389,7 @@ def test_a_collect_between_drawings_is_handled_and_only_the_newest_is_checked(mo
     run, collected, checked = taker(), [], []
     run._on_collect = collected.append
     check = host.Drawing.of
-    monkeypatch.setattr(host.Drawing, "of", lambda message: checked.append(1) or check(message))
+    monkeypatch.setattr(host.Drawing, "of", lambda message, *groups: checked.append(1) or check(message, *groups))
     run.stepped(1.0)
     run._read_line(draw("first"))
     run._read_line(json.dumps({"type": "collect", "kind": "stop"}).encode() + b"\n")
@@ -838,14 +838,18 @@ def test_a_crash_noticed_on_a_step_does_not_wait_for_output_that_never_ends(star
 
 @pytest.mark.needs_a_program("its plugin never returns")
 def test_a_plugin_that_reads_nothing_and_one_that_does_not_end_say_so(start, tmp_path, monkeypatch):
-    """Criterion 7."""
-    monkeypatch.setattr(host, "STUCK", 0.3)
+    """Criterion 7. One after the other: with so short a wait, a busy computer could end the second for reading nothing as well."""
     monkeypatch.setattr(host, "PATIENCE", 0.5)
-    plugins, _ = start("deaf", "stubborn")
     big = {**STATE, "values": {"filler": {"value": "x" * 200_000, "read_at": 0.0, "visible": True}}}  # more than fits on the way
-    until(plugins, lambda: "hangs" in plugins.all[0].problem, state=big)
-    wait_for(lambda: "crashed" in log_of(tmp_path, "deaf"))
-    assert "LeafPeek: crashed: read nothing for 0.3 seconds, so it was ended" in log_of(tmp_path, "deaf")
+    with monkeypatch.context() as impatient:
+        impatient.setattr(host, "STUCK", 0.3)
+        plugins, _ = start("deaf")
+        until(plugins, lambda: "hangs" in plugins.all[0].problem, state=big)
+        wait_for(lambda: "crashed" in log_of(tmp_path, "deaf"))
+        assert "LeafPeek: crashed: read nothing for 0.3 seconds, so it was ended" in log_of(tmp_path, "deaf")
+        plugins.close()
+    plugins, _ = start("stubborn")
+    until(plugins, lambda: plugins.all[0]._process is not None)
     plugins.close()
     assert log_of(tmp_path, "stubborn").splitlines()[-1].endswith("LeafPeek: ended forcibly; it did not end within 0.5 seconds")
 
