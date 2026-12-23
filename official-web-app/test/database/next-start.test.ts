@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NUMBER } from "../../shared/database.ts";
-import { emptyDatabase, serverDatabase, type Database } from "../database.ts";
+import { serverDatabase, type Database } from "../database.ts";
 import { startPostgres } from "../postgres.ts";
 import { runNext, type Program } from "../program.ts";
 import { BROKEN, GOOD, holdsASecret } from "../settings.ts";
@@ -30,8 +30,9 @@ describe("Next.js ends at its start and answers nothing", () => {
   });
 
   it("when the database is one number behind", async () => {
-    await using empty = await emptyDatabase();
-    await using program = start(empty.address);
+    await using behind = await serverDatabase();
+    await behind.ask("delete from migrations where number = $1", [NUMBER]);
+    await using program = start(behind.address);
     expect(await endsUnanswered(program)).toBe(2);
     expect(program.output).toContain(`The database is at ${NUMBER - 1}, this program expects ${NUMBER}.`);
   });

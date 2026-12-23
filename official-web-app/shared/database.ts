@@ -5,22 +5,7 @@ import { readSettings } from "./settings.ts";
 import { StartProblem } from "./start.ts";
 
 /** The last migration this version of the server knows. The database must be at exactly this one. */
-export const NUMBER = 1;
-
-/** A connection that is given up when a question on it gets no answer in time. Else every later question would wait behind that
- * one, for as long as the connection stays silent. The pool does this for questions of our own; the sign-in library takes a
- * connection out and gives it back as if it was well. */
-class Connection extends pg.Client {
-  override query = ((...question: unknown[]) => {
-    const answer = (super.query as (...question: unknown[]) => unknown)(...question);
-    if (answer instanceof Promise) {
-      answer.catch((error) => {
-        if (!(error instanceof pg.DatabaseError)) void this.end(); // not an answer of Postgres
-      });
-    }
-    return answer;
-  }) as pg.Client["query"];
-}
+export const NUMBER = 2;
 
 /** Every question has the limit, in milliseconds, here and in Postgres: with only ours, Postgres would go on with a question that
  * nobody waits for. */
@@ -30,8 +15,7 @@ const options = (address: string, limit: number) =>
 // A connection that breaks while nobody uses it. Without a handler it would end the program.
 const lost = (error: Error) => log("a connection to the database was lost", { error });
 
-export const openPool = (address: string, limit: number): pg.Pool =>
-  new pg.Pool({ Client: Connection, ...options(address, limit) }).on("error", lost);
+export const openPool = (address: string, limit: number): pg.Pool => new pg.Pool(options(address, limit)).on("error", lost);
 
 let pool: pg.Pool | undefined;
 

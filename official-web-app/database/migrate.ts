@@ -34,9 +34,6 @@ export async function migrate(address: string, folder = FOLDER): Promise<void> {
         throw error;
       }
     }
-    for (const table of ["sign_in_attempts", "sign_in_sessions"]) {
-      await client.query(`delete from public.${table} where expires_at < now() - interval '1 day'`);
-    }
     await client.query("commit");
     for (const { number } of pending) log("migration applied", { migration: number });
   } finally {
