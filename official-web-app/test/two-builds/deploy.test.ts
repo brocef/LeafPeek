@@ -40,7 +40,7 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
     expect(of("promote")).toEqual([["promote", NEW, "--yes"]]);
     expect([of("migrate"), of("look")]).toEqual([[["5432"]], [["5432"]]]);
     const asked = (at: string) => of("curl").map(([, address]) => address!).filter((address) => address.startsWith(at)).map((address) => address.slice(at.length));
-    const all = ["/health", "/news", "/sign-in", "/sign-out", "/reader/v1/python.wasm", "/reader/v1/worker.js", "/reader/x%2f..%2fnews"];
+    const all = ["/health", "/news", "/sign-in", "/sign-out", "/reader/v1/packages.json", "/reader/v1/python.wasm", "/reader/v1/worker.js", "/reader/x%2f..%2fnews"];
     expect(asked(NEW)).toEqual(all);
     expect(asked(SITE)).toEqual(["/news", ...all]);
     const paths = ["/", "/sign-in", "/health", "/reader/v1/worker.js"];
