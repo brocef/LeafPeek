@@ -7,7 +7,7 @@ const worker = new Worker("share-worker.js", { type: "module" });
 const seen = at("seen").transferControlToOffscreen();
 worker.postMessage({ seen }, [seen]);
 
-let share = null, picture = null;
+let share = null, picture = null, failed = false;
 
 function showSource() {
   const { surface, scale } = share.source();
@@ -18,6 +18,16 @@ worker.onmessage = ({ data }) => {
   if (data.ended) say("worker", `The worker: ended after ${data.count} pictures${data.error ? `, with an error: ${data.error}` : ""}.`);
   else say("worker", `The worker: ${data.count} pictures taken, the last ${data.size}.`);
   if (data.resized && share) showSource(); // the window may stand on another screen now
+  if (data.error) share?.stop(); // the browser does not know that nobody reads any more
+};
+
+worker.onerror = ({ message }) => {
+  failed = true;
+  worker.terminate(); // the reader's end, since it may tell none itself
+  at("seen").remove(); // and with it the last picture
+  say("worker", `The worker: failed (${message ?? "it did not load"}). Load this page again.`);
+  at("choose").disabled = at("made-up").disabled = true;
+  share?.stop();
 };
 
 async function begin() {
@@ -27,9 +37,10 @@ async function begin() {
   } catch (error) {
     share = null;
     say("page", `The page: nothing is shared (${error.name}: ${error.message}).`);
-    at("choose").disabled = at("made-up").disabled = false;
+    at("choose").disabled = at("made-up").disabled = failed;
     return;
   }
+  if (failed) share.stop(); // the worker failed while the chooser was open
   say("page", "The page: the share has begun.");
   showSource();
   at("stop").disabled = false;
@@ -38,7 +49,7 @@ async function begin() {
   share = null;
   say("page", `The page: the share has ended, by the ${by}.`);
   at("stop").disabled = at("size").disabled = true;
-  at("choose").disabled = at("made-up").disabled = false;
+  at("choose").disabled = at("made-up").disabled = failed;
 }
 
 at("choose").onclick = begin;

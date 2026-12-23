@@ -47,6 +47,29 @@ describe("NewestPicture", () => {
     expect([a, b, c].map((one) => one.close.mock.calls.length)).toEqual([1, 1, 0]); // whoever took c closes it
   });
 
+  it("calls a reader that is an object of a class on that object", async () => {
+    class Reader {
+      told: unknown[] = [];
+      newest: NewestPicture;
+      over!: () => void;
+      end = new Promise<void>((done) => (this.over = done));
+      constructor(pictures: ReadableStream<VideoFrame>) {
+        this.newest = new NewestPicture(pictures, this);
+      }
+      arrived() {
+        this.told.push(this.newest.take());
+      }
+      ended(error: unknown) {
+        this.told.push(error);
+        this.over();
+      }
+    }
+    const a = picture("a");
+    const reader = new Reader(new ReadableStream<unknown>({ start: (source) => (source.enqueue(a), source.close()) }) as ReadableStream<VideoFrame>);
+    await reader.end;
+    expect(reader.told).toEqual([a, null]);
+  });
+
   it("goes on after a picture was taken", async () => {
     const share = following();
     const [a, b] = [picture("a"), picture("b")];

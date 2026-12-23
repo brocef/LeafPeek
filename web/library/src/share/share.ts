@@ -22,7 +22,8 @@ export interface Share {
   /** The browser and its system, "Google Chrome 159 on Win32": LeafPeek's reader takes the system from the end. */
   browser: string;
   source(): Source;
-  /** Settled once, when the share has ended: by `stop()` ("page"), or by anything else ("browser"): "Stop sharing", the window closed. */
+  /** Settled once, when the share has ended: by `stop()` ("page"), or by anything else ("browser"): "Stop sharing", the window closed.
+   * The worker may still be reading the last picture then: `NewestPicture` says what to wait for. */
   ended: Promise<"page" | "browser">;
   stop(): void;
 }
@@ -84,8 +85,7 @@ function shareOf(stream: MediaStream): Share {
     };
   });
   track.addEventListener("ended", () => end("browser"));
-  const { readable } = new Processor({ track });
-  if (track.readyState === "ended") end("browser"); // it ended before anybody listened
+  const { readable } = new Processor({ track }); // Chrome refuses a track that has already ended
   return { pictures: readable, browser: browserName(), source: () => sourceOf(track), ended, stop: () => end("page") };
 }
 

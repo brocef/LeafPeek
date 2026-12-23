@@ -8,10 +8,13 @@ export class NewestPicture {
   private over = false;
 
   /** `arrived` is called after each new picture. `ended` is called once, whatever the end: the share's, `stop()`'s, or an error, which it is given (else null).
-   * Neither the page nor the browser learns of an error here: the page then has to stop the share. */
+   * Neither the page nor the browser learns of an error here: the page then has to stop the share.
+   *
+   * `ended` can come while a picture that was taken is still being read. So what must not change during the reading waits for three things together: `share.ended` on
+   * the page, `ended` here, and the end of the reading under way. A worker that has died tells nothing: the page then ends it itself (`terminate()`), and that stands for the last two. */
   constructor(pictures: ReadableStream<VideoFrame>, on: { arrived(): void; ended(error: unknown): void }) {
     this.reader = pictures.getReader();
-    void this.follow(on.arrived).then(() => null, (error: unknown) => error).then((error) => {
+    void this.follow(on).then(() => null, (error: unknown) => error).then((error) => {
       this.stop();
       on.ended(error);
     });
@@ -32,7 +35,7 @@ export class NewestPicture {
     this.reader.cancel().catch(() => undefined); // a stream that failed says so again
   }
 
-  private async follow(arrived: () => void): Promise<void> {
+  private async follow(on: { arrived(): void }): Promise<void> {
     for (;;) {
       const { value: picture, done } = await this.reader.read();
       if (done) return;
@@ -40,7 +43,7 @@ export class NewestPicture {
       else {
         this.newest?.close();
         this.newest = picture;
-        arrived();
+        on.arrived();
       }
     }
   }

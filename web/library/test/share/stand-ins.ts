@@ -27,7 +27,8 @@ export function fakeBrowser() {
   const order: string[] = [];
   const chooser = vi.fn(async (_wishes: Record<string, unknown>): Promise<unknown> => stream);
   const pictures = new ReadableStream();
-  const processor = vi.fn(function (_init: { track: unknown }) {
+  const processor = vi.fn(function (init: { track: FakeTrack }) {
+    if (init.track.readyState === "ended") throw new TypeError("Input track cannot be ended"); // Chrome's own words
     return { readable: pictures };
   });
   class CaptureController {

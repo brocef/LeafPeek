@@ -52,6 +52,12 @@ describe("choosing a window", () => {
     expect(browser.track.stop).toHaveBeenCalled();
     expect(browser.other.stop).toHaveBeenCalled();
   });
+
+  it("gives no share when it had ended before it was given", async () => {
+    browser.track.readyState = "ended";
+    await expect(chooseWindow()).rejects.toThrow("Input track cannot be ended");
+    expect(browser.other.stop).toHaveBeenCalled();
+  });
 });
 
 describe("what the browser lacks", () => {
@@ -94,13 +100,6 @@ describe("the end of a share", () => {
     browser.track.endedByBrowser();
     share.stop();
     await expect(share.ended).resolves.toBe("browser");
-    await expect(share.ended).resolves.toBe("browser");
-    expect(stopped()).toBe(true);
-  });
-
-  it("is told for a share that had ended before it was given", async () => {
-    browser.track.readyState = "ended";
-    const share = await chooseWindow();
     await expect(share.ended).resolves.toBe("browser");
     expect(stopped()).toBe(true);
   });

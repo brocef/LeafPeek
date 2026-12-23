@@ -18,7 +18,10 @@ function follow(pictures) {
       postMessage({ count, size: now, resized: now !== size });
       size = now;
     },
-    ended: (error) => postMessage({ ended: true, count, error: error && String(error) }),
+    ended(error) {
+      seen.getContext("2d").clearRect(0, 0, seen.width, seen.height); // the page keeps no picture
+      postMessage({ ended: true, count, error: error && String(error) }); // no reading is under way: arrived() finishes its own
+    },
   });
 }
 
