@@ -15,6 +15,7 @@ slots got that field; every slot that says it is in plain view was checked by ey
 
 from __future__ import annotations
 
+import re
 import json
 from functools import cache
 from pathlib import Path
@@ -67,6 +68,9 @@ def _key(value: dict, key: str) -> dict:
     return {**value, "title": "Made-up wares", "seller": "Seller"}
 
 
+NUMBERED = re.compile(r" *(?:\?\+)?(\d+)\. ")  # a row's number, also in a player's shop whose page is not known: `?+2`
+
+
 def remembered(before: str | dict, after: str, key: str = "bar only") -> tuple[list[int], list[int]]:
     """The places the Debugger draws from its memory when `after` is shown after `before` (a crop, or a value made up): wholly,
     and in part (a field of the entry, such as its count). Every row drawn in `REMEMBERED` counts, whatever its text says; one
@@ -76,11 +80,11 @@ def remembered(before: str | dict, after: str, key: str = "bar only") -> tuple[l
     for time, value in ((1.0, before if isinstance(before, dict) else reading(before)), (4.0, reading(after))):
         state = State(time, {panel: Value(_key(value, key), time, True)}, {panel: AREAS[panel]}, 2)
         drawing = list(items(state, memory=memory))
-    rows = [r.parts[0] for r in drawing if isinstance(r, Row) and r.colour == main.REMEMBERED and r.parts[0][:4].strip().rstrip(".").isdigit()]
+    rows = [r.parts[0] for r in drawing if isinstance(r, Row) and r.colour == main.REMEMBERED and NUMBERED.match(r.parts[0])]
     whole = [text for text in rows if text.endswith(", from 3 s ago")]
     part = [text for text in rows if text.endswith(" from 3 s ago") and not text.endswith(", from 3 s ago")]
     assert len(whole) + len(part) == len(rows), rows
-    return [int(text.split(".")[0]) for text in whole], [int(text.split(".")[0]) for text in part]
+    return [int(NUMBERED.match(text)[1]) for text in whole], [int(NUMBERED.match(text)[1]) for text in part]
 
 
 @pytest.mark.parametrize("crop", CROPS)
