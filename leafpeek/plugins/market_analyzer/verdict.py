@@ -336,9 +336,13 @@ class Place:
         return self.name is not None
 
 
-def _matches(place: Place, name: str) -> bool:
-    shown = place.name or ""
+def shows(shown: str, name: str) -> bool:
+    """Whether a row's name is this one, whole or shortened."""
     return shown == name or (shown.endswith("...") and name.startswith(shown[:-3]))
+
+
+def _matches(place: Place, name: str) -> bool:
+    return shows(place.name or "", name)
 
 
 def kind_of_place(place: Place, name: str) -> str:
@@ -370,6 +374,12 @@ def _near(point: tuple[float, float], places: Sequence[Place]) -> list[Place]:
         if above is not None and above.y + above.height <= y < p.y:
             return [above, p]
     return []
+
+
+def looked_at(point: tuple[float, float], places: Sequence[Place]) -> list[Place]:
+    """The row places that decide what `pair` says of a point; it asks nothing of the others."""
+    holding = _holding(point, places)
+    return _near(point, places) + ([holding] if holding is not None else [])
 
 
 def pair(points: Sequence[tuple[float, float]], places: Sequence[Place], name: str) -> Place | None:

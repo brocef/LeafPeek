@@ -2265,6 +2265,31 @@ that is light on dark: the look's `vellum` on its `bark`. So the price of every 
 
 Work item `2026-12-22-market-analyzer-the-overlay-shows-a-sold-row-s-price-too-in-a-darker-label`.
 
+**Checks of equipment** (asked by the owner and decided 2026-12-22). A shop's row does not show a piece's stats, and its price depends on them. So every row
+of equipment that can be scrolled, sold or not, in every shop, says `hover to check` until its description was read under the mouse. What was read, a *check*,
+is kept with the shop's visit. No price or market value uses it yet.
+
+- **Which row a hover belongs to** (`hovers.py`) is decided so that a wrong price is never taken, at the cost of some hovers that count for nothing:
+  - Two different pictures must show the same description at the same place, and not one that the picture's edge has moved.
+  - The verdict's own rule (`verdict.pair`) must name one row, with the rows told apart by their place and not by their price.
+  - The numbers must fit the item; without a name, exactly one of the rows the mouse can be on.
+  - A description covers its row, so the row may be read a little later: within 3 seconds of the description, or, when it was read at that place before and
+    reads the same, within 3 seconds of the last description of the list. So a player can go up a list row by row. A row read only before the hover never counts.
+    "At that place" is the scroll bar's place. While the description hides the bar of a longer list, only rows read in the hover's own two pictures count.
+  - No row well above may be unread, since another window may lie over the list then.
+  - All is forgotten with another seller or title, another number of rows, a row that reads otherwise at its place, a list once in sight whole that no longer
+    is, or a shop out of sight.
+- **How long a check holds** (`checks.py`): for the visit, also when the shop is opened again within a minute, and into the next part of the own shop's visit. Rows
+  alike in item, price and bundle are counted (`1 of 2 checked`), not told apart. A single checked row that sells in its place keeps its check as sold; of
+  several alike rows nobody can say which sold, so their checks end. A list in sight whole without the row ends it too.
+- **Kept** in the table `checks` of the plugin's database, written with the visit, those that ended too. An older LeafPeek leaves the table alone.
+- **Colours:** `canopy` on the look's `unknown`, on its `warning` for `could not read`, and a sold row's own colours on a sold row. The mark is the first label
+  of its row and goes under an open description. `show_checks` turns marks and hints off; checks are made all the same.
+- **Known limit:** a window over the hovered row, with every row well above it still read, that showed a piece of the row's name just there: its stats are tied to
+  the row if the window goes within the 3 seconds.
+
+Work item `2026-12-22-market-analyzer-the-overlay-marks-shop-rows-whose-stats-need-a-hover`.
+
 **The Development plugin** (decided 2026-12-10) is for LeafPeek's developers, not players. `leafpeek run` finds it only when started
 with `LEAFPEEK_DEVELOPMENT=1` (read once, at start; another value is warned about in the core's log) and only in a copy of the
 repository, whose `tasks/` folder beside the package it needs; it lives in `leafpeek/devtools/development/`, outside

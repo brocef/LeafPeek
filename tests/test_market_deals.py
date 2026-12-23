@@ -286,9 +286,9 @@ def test_the_declared_settings_load_and_their_defaults_are_the_plugin_s():
     block = yaml.safe_load((Path(main.__file__).parent / "plugin.yaml").read_text(encoding="utf-8"))["settings"]
     found, problems = declared.declarations(block, "market_analyzer")
     assert problems == []
-    assert [s.name for s in found] == ["show_deals", "show_values", "show_own_prices", "good_deal_percent", "bad_deal_percent", "lookback_days"]
+    assert [s.name for s in found] == ["show_deals", "show_values", "show_own_prices", "show_checks", "good_deal_percent", "bad_deal_percent", "lookback_days"]
     assert {s.name: s.default for s in found} == DEFAULTS
-    assert [(s.minimum, s.maximum) for s in found] == [(None, None)] * 3 + [(-100, 0), (0, 1000), (1, 30)]
+    assert [(s.minimum, s.maximum) for s in found] == [(None, None)] * 4 + [(-100, 0), (0, 1000), (1, 30)]
 
 
 # Whose shop it is, and the row under the mouse (plan step 5)
@@ -637,7 +637,7 @@ def test_the_game_s_drawings_and_the_panel_are_as_before_the_page_of_ui_parts():
     assert list(now) == list(before)
     for what in before:
         assert now[what] == before[what], what
-    assert len([w for w in before if before[w]["shapes"]]) == 13 and any("costs" in json.dumps(before[w]["panel"]) for w in before)
+    assert len([w for w in before if before[w]["shapes"]]) == 15 and any("costs" in json.dumps(before[w]["panel"]) for w in before)
 
 
 if __name__ == "__main__":

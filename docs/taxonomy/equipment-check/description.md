@@ -1,0 +1,1 @@
+The stats and remaining enhancements of one piece of equipment in a player's shop, read while the mouse is on its row and kept with that row's price, so that the price can be compared with those of pieces like it. It holds for the visit to the shop, and ends when the piece is gone or can no longer be told from others alike.

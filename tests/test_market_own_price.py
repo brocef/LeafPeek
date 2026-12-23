@@ -246,7 +246,7 @@ def test_rows_that_get_no_own_price():
         closed(game)
     for name in names + ["Blue Moon"]:
         found = items.named(name)
-        assert labels(shown(game, row(name, 5, category=found.category if found else None))) == [], name
+        assert [d.text for d in labels(shown(game, row(name, 5, category=found.category if found else None))) if d.text != "hover to check"] == [], name
     assert labels(shown(game, row("Opal", 900, sold=True))) == []
     drawn = game.show(shop(placed(row("Opal", 900)), ME), 0, player=ME)
     assert not any(d.text.startswith("yours") for d in labels(drawn)) and panel(drawn)[-1] == "Your shop"

@@ -4,6 +4,7 @@ they stay here, never in the repository or the plugin's log."""
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections import Counter
 from collections.abc import Iterator
@@ -22,8 +23,12 @@ create table if not exists listings (visit integer not null references visits(id
     rows integer not null, was real);
 create table if not exists sales (visit integer not null references visits(id), name text not null, item_id integer,
     category text, each real not null, items integer not null, time real not null);
+create table if not exists checks (visit integer not null references visits(id), name text not null, item_id integer,
+    price integer not null, per_bundle integer not null, stats text not null, slots integer not null, improved integer, gender text,
+    type text, read real not null, ended real, sold integer not null);
 create index if not exists listings_by_name on listings(name);
 create index if not exists sales_by_name on sales(name);
+create index if not exists checks_by_name on checks(name);
 create index if not exists visits_by_shop on visits(seller, server, finished);
 """
 # Columns added after the first databases were made, with their type: added to an older database when it is opened
@@ -222,7 +227,7 @@ class Store:
             self._usual_wait = None
 
     def write(self, visit: Visit, finished: bool, sales: list[Sale], was: dict[tuple[str, float], float]) -> None:
-        """Writes a visit with its listings and sales, replacing what was written of it before. A sale's time is when the
+        """Writes a visit with its listings, sales and checks (what was read of its equipment under the mouse), replacing what was written of it before. A sale's time is when the
         visit began, the first sight of the shop since the visit it is compared with."""
         if self._read_only:
             raise sqlite3.OperationalError("this store was opened read-only")
@@ -237,11 +242,16 @@ class Store:
                                  (*fields, visit.number))
                 self._db.execute("delete from listings where visit = ?", (visit.number,))
                 self._db.execute("delete from sales where visit = ?", (visit.number,))
+                self._db.execute("delete from checks where visit = ?", (visit.number,))
             self._db.executemany("insert into listings values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                  [(visit.number, r.name, r.id, r.category, r.price, r.per_bundle, r.count, int(r.sold), n, was.get((r.name, r.each)))
                                   for r, n in visit.rows.items()])
             self._db.executemany("insert into sales values (?, ?, ?, ?, ?, ?, ?)",
                                  [(visit.number, s.name, s.id, s.category, s.each, s.items, visit.started) for s in sales])
+            self._db.executemany("""insert into checks (visit, name, item_id, price, per_bundle, stats, slots, improved, gender, type, read, ended, sold)
+                                 values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                 [(visit.number, c.name, c.id, c.price, c.per_bundle, json.dumps(c.stats, ensure_ascii=False), c.slots, c.improved, c.gender,
+                                   c.type, c.read, c.ended, int(c.sold)) for c in visit.checks])
         self.changes += 1
 
     def previous(self, visit: Visit) -> Counter | None:

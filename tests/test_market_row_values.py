@@ -172,10 +172,10 @@ def test_without_a_market_value_the_row_says_so_and_is_no_deal():
 
 
 def test_equipment_shows_its_recorded_value_and_no_percent():
-    """Criterion 4: also when other shops list equipment of the same name, whose stats a row does not show."""
+    """Criterion 4: also when other shops list equipment of the same name, whose stats a row does not show. The mark of tests/test_market_checks.py is before it."""
     game = game_with(row("Blue Avenger", 9, category="Equip"), prices_of=(("Blue Avenger", 1_000_000),))
     drawn = drawn_at(game, row("Blue Avenger", 1_200_000, category="Equip"))
-    assert labels(drawn) == [Text(FIRST, 218, "1.20M, market ?", size=10, **BLACK_ON_WHITE)]
+    assert labels(drawn)[1:] == [Text(labels(drawn)[1].x, 218, "1.20M, market ?", size=10, **BLACK_ON_WHITE)] and told(drawn)[0] == "hover to check"
     assert "Seller D's shop: 0 good deals, 0 bad deals on screen" in [" ".join(r.parts) for r in drawn if isinstance(r, PanelRow)]
 
 
@@ -192,7 +192,7 @@ def test_a_row_under_the_mouse_keeps_its_values_while_the_list_has_not_moved():
     rows = [row("Opal", 900 + n) for n in range(5)] + [row("Blue Avenger", 7, category="Equip")]
     before = labels(drawn_at(game, *rows))
     game.now += 0.5
-    assert len(before) == 11 and labels(drawn_at(game, None, *rows[1:5], None)) == before
+    assert len(before) == 12 and labels(drawn_at(game, None, *rows[1:5], None)) == before
     game.now += 0.5
     assert len(labels(drawn_at(game, None, *rows[1:4], row("Opal", 1), None))) == 8  # another row changed, so the list may have moved
 
@@ -552,7 +552,7 @@ def test_the_own_shop_s_rows_with_no_market_value_and_a_bundle():
     game = game_with(prices_of=(("Mokbi Throwing Stars", 435), ("Blue Avenger", 9), ("Leaf", 9)))
     drawn = in_mine(game, row("Garnet", 1050), row("Blue Avenger", 1_200_000, category="Equip"), row("Leaf", 5, category=None),
                     row("Mokbi Throwing Stars", 299_999, per_bundle=700))
-    assert told(drawn) == ["1,050, market ?", "1.20M, market ?", "5, market ?", "-1%", "429 each, market 435"]
+    assert told(drawn) == ["1,050, market ?", "hover to check", "1.20M, market ?", "5, market ?", "-1%", "429 each, market 435"]
 
 
 def test_the_own_shop_s_earlier_prices_make_no_market_value():
@@ -675,8 +675,8 @@ def test_a_sold_row_with_no_market_value_and_a_bundle():
     game = game_with(prices_of=(("Blue Avenger", 9), ("Leaf", 9)))
     drawn = labels(drawn_at(game, sold("Garnet"), sold("Blue Avenger", 1_200_000, category="Equip"), sold("Leaf", 5, category=None),
                             sold("Mokbi Throwing Stars", 299_999, per_bundle=700)))
-    assert [d.text for d in drawn] == ["1,050, market ?", "1.20M, market ?", "5, market ?", "429 each, market ?"]
-    assert {(d.colour, d.background, d.x) for d in drawn} == {(VELLUM, BARK, FIRST)}
+    assert [d.text for d in drawn] == ["1,050, market ?", "hover to check", "1.20M, market ?", "5, market ?", "429 each, market ?"]
+    assert {(d.colour, d.background) for d in drawn} == {(VELLUM, BARK)} and [d.x == FIRST for d in drawn] == [True, True, False, True, True]
 
 
 def test_the_rows_for_sale_beside_a_sold_one_and_the_page_are_as_they_were():
