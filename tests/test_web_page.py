@@ -273,8 +273,11 @@ def _entry(host, name):
 
 
 def _file(host, owner):
-    path = host.settings_file(owner)
-    return yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else {}
+    """What the file holds; nothing while the host is replacing it, when Windows can refuse to open it for a moment."""
+    try:
+        return yaml.safe_load(host.settings_file(owner).read_bytes())
+    except (FileNotFoundError, PermissionError):
+        return {}
 
 
 @pytest.fixture
