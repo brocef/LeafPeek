@@ -261,3 +261,17 @@ npm run site -- feedback picture <id>     saves it as a file, and says where
 | 28 days while the database is paused | Taken in, also in the notice |
 | Promises missing from the list | Four were missing. `docs/privacy.md:9` and `official-web-app/README.md:4` stood there already, and stay |
 | "We give it to nobody else" | Unchanged, and open for the owner |
+
+## After the second look (2026-12-24): these hold over the text above
+
+1. **Criterion 2 is for sizes at which the part is found.** At normal size from a Mac a player's shop is not found, so nothing of it can be uncovered. The frame's picture then hides neither title, seller nor chat. So "Look for names yourself" stands at **every** frame, and not only where nothing was found.
+2. **The maker's line of an item's description** ("<player>'s") can hold a name, and a description can lie over a part that is uncovered. LeafPeek finds descriptions: their maker's line is covered last, over everything else. With a test.
+3. **"Leave it out" after "may not have been"** also asks the site to delete the picture, since it can have been saved.
+4. **The notice** says that a deleted account goes "at once, with all that we keep", but a file that the operator saved lives until the next call of the command. The notice says so.
+5. **A report that is already `done` or `declined`** takes no picture any more.
+6. **After "Leave the picture out"** the page says which details still go.
+7. **The address for pictures opens with the last step,** together with the new notice, so that no copy of the app takes pictures while its notice says that it gets none. That step is merged only after the owner has decided on "We give it to nobody else".
+
+**Left out of the first version:** the second sound, two different words for the limits of an account and of the site, and the test that searches the wording: the promises are searched once by hand, and the list goes into the implement round.
+
+**Still to be measured in step 1:** the shop window's edges, so far from one capture.
