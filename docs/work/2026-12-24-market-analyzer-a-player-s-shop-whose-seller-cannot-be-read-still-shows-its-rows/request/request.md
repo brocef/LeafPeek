@@ -4,10 +4,9 @@ In a player's shop whose seller's name does not read, the Market Analyzer shows 
 
 **How often:** 16 of 495 pictures from Chrome on Windows (19 December 2026). There the name never read, however long the shop was open.
 
-**Asked for**
+**Asked for:** the rows that read are shown with their market values all the same, and it is said that nothing is recorded, and why. Nothing is stored without a seller, as today.
 
-1. Find out why these names do not read (their letters, their length, what lies behind them), and mend it where that is simple. This helps the records too.
-2. The rows that read are shown with their market values all the same, and it is said that nothing is recorded, and why. Nothing is stored without a seller, as today.
+Why such names do not read was looked into already (2026-12-21-player-shops-some-sellers-names-are-never-read-from-a-browser-s-pictures-…, completed). This item is about what is shown meanwhile.
 
 ## Origin
 
