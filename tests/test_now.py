@@ -445,13 +445,14 @@ def test_the_host_refuses_a_mark_that_is_wrong_and_never_quotes_it(wrong):
 
 def test_the_view_has_it_while_pictures_come_and_names_only_plugins_that_run(monkeypatch, tmp_path):
     host, view = with_quests(monkeypatch, tmp_path)
-    host._plugins.all[0].manifest  # there are some, and none was started
-    monkeypatch.setattr(type(host._plugins.all[0]), "on", True, raising=False)
+    first, second, *others = host._plugins.all
+    assert all(one.on for one in host._plugins.all)
+    second.on = False
     host._now.entries, asked = lambda telling: asked.append(telling) or [], []
-    assert host.view()["now"] == [] and asked[0].keys() == {one.manifest.name for one in host._plugins.all if one.on}
-    host._plugins.all[0].problem = "It stopped"
+    assert host.view()["now"] == [] and asked[0].keys() == {one.manifest.name for one in (first, *others)}
+    first.problem = "It stopped"
     host.view()
-    assert host._plugins.all[0].manifest.name not in asked[1]
+    assert asked[1].keys() == {one.manifest.name for one in others}
     host.engine.state.reading = ReadingStatus("no_picture", None, None)
     assert host.view()["now"] == [] and len(asked) == 2
 
@@ -459,7 +460,6 @@ def test_the_view_has_it_while_pictures_come_and_names_only_plugins_that_run(mon
 def test_the_view_names_the_plugin_that_tells_it_in_what_it_draws_now(monkeypatch, tmp_path):
     host, view = with_quests(monkeypatch, tmp_path)
     one = host._plugins.all[0]
-    monkeypatch.setattr(type(one), "on", True, raising=False)
     monkeypatch.setattr(type(one), "drawing", property(lambda self: drawings.get(self.manifest.name, Drawing())))
     drawings = {one.manifest.name: Drawing.of({"shapes": [], "panel": [{"type": "row", "pieces": []}, {"type": "row", "pieces": []}],
                                                "explains": [{"at": 1, "of": [["somebody.quests", "step", "torn"]]}]})}
