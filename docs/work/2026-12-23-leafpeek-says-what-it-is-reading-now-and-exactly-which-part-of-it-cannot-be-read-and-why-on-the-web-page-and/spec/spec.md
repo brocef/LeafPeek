@@ -138,12 +138,12 @@ rested a little longer.
 | `row_covered` | The shop's row at this place cannot be read now. Move the mouse off the list for a moment. | Move the mouse off the list to read the row |
 | `page_unknown` | The shop's scroll bar could not be read, so the row is not certain. Move the mouse off the list, then hold it on the right end of the row. | Leave the list, then hold the row's right end |
 | `row_unsure` | Not sure which of two rows this is. Move the mouse up or down within the row. | Not sure which row: move up or down within it |
-| `edge` | The details opened at the screen's edge, so the row is not certain. Move the shop's window further up or to the left. | At the screen's edge: move the shop away from it |
+| `edge` | The screen's edge may have moved the details, so the row is not certain. Move the shop's window further up or to the left. | Near the screen's edge: move the shop away |
 | `mouse_moved` | Hold the mouse still for a moment. | Hold the mouse still for a moment |
 | `stats_unread` | Its stats did not read, so they are not kept. | Heckler: its stats did not read |
 | `stats_unfit` | Its stats, as read, fit no such item, so they are not kept. | Heckler: its stats fit no such item |
 
-- **The words are true while the box is open and for the 2 seconds after.** So they say "could not be read" and "opened", and not "is covered": a row can also be unread with nothing on it, and an item of the player's own inventory has no row at all.
+- **The words are true while the box is open and for the 2 seconds after.** So they say "could not be read" and not "is covered": a row can also be unread with nothing on it, and an item of the player's own inventory has no row at all. And the reader takes a box for one at the edge rather than wrongly not, so the edge "may have" moved it.
 - A name that is too long for the overlay's 48 letters is left out: `Its stats did not read`.
 
 **When each is said.** All of them only for a piece that needs a check, and only where a row in question can be the hovered item: it reads as that item, or was read as it, or was never read. Otherwise the item can be one of the player's own inventory, and no reason is given.
@@ -152,7 +152,7 @@ rested a little longer.
 2. **`stats_unread`, then `stats_unfit`,** come before all others. Whatever the player does about the row, nothing would be kept.
    - `stats_unread`: a number did not read.
    - `stats_unfit`: they read, and are not those of an item of that name in the tables.
-3. **`edge`:** the box was moved by the edge, and the hand does not say where the mouse is.
+3. **`edge`:** the box was moved by the edge, and the hand does not say where the mouse is. An edge moves a box only up and to the left, so only the rows level with it or below, and not left of it, are in question.
 4. **`kept`:** the hover belongs to one row, and that row counts as checked. It is asked of the row and not of the tie: with alike rows and an unknown page a check is made, and the row still says `hover to check`. That gives `page_unknown`.
 5. **`row_unsure`:** two rows are in question, and the pairing rule cannot choose, or one of the two reads as the item and the other does not read.
 6. **`row_covered`:** a row in question is not read, and LeafPeek waits for it.
@@ -316,7 +316,7 @@ QA plan. Needed: the official site in Chrome on Windows with the game shared at 
 
 1. **Hold the mouse on a piece of equipment.** The page's "Under the mouse" shows its name and stats.
 2. **Stay on it.** If the page says that the shop's row cannot be read now, move the mouse off the list. It then says `Kept for this row.`
-3. **Move the shop to the bottom of the screen and hover its last row.** Page and overlay say that the details are at the screen's edge.
+3. **Move the shop to the bottom of the screen and hover its last row.** The page says that the screen's edge may have moved the details, and the overlay that the shop is near the edge.
 4. **Hover a bow or a crossbow.** They say that its stats did not read, and from step 3 on which line.
 5. **Hold the mouse on the left part of the first row of a full page.** If they speak of the scroll bar, do as they say. Is it kept then?
 6. **Go quickly over many items.** Does each line belong to the item whose name stands above it?

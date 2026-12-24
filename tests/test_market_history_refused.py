@@ -125,11 +125,11 @@ def test_prices_worked_out_before_stay_and_the_others_come_once_the_database_is_
         for _ in range(2):
             drawn = seen(game, shop([opal, topaz]))
         assert [d.text for d in labels(drawn) if d.text.endswith("%")] == ["-50%"]
-        said = json.dumps(game.page()[2])
+        said = json.dumps(game.page()[3])
         assert "the records cannot be read now" in said and "too few seen sold" not in said
     game.now += WRITE_EVERY
     drawn = seen(game, shop([opal, topaz]))
-    assert [d.text for d in labels(drawn) if d.text.endswith("%")] == ["-50%"] * 2 and "the records cannot be read now" not in json.dumps(game.page()[2])
+    assert [d.text for d in labels(drawn) if d.text.endswith("%")] == ["-50%"] * 2 and "the records cannot be read now" not in json.dumps(game.page()[3])
 
 
 def test_no_label_says_that_an_item_has_no_records_while_they_cannot_be_read(store, path):
@@ -143,12 +143,12 @@ def test_no_label_says_that_an_item_has_no_records_while_they_cannot_be_read(sto
             game.now += 100  # so that no price is kept from before
             drawn = seen(game, shop(rows), me)
             assert words(drawn) == ["500", "500"] and panel(drawn)[-1] == ("Your shop" if me else "Seller A's shop")
-            page = json.dumps(game.page()[2], ensure_ascii=False)
+            page = json.dumps(game.page()[3], ensure_ascii=False)
             assert "or the records cannot be read now" in page
         game.now += WRITE_EVERY
         drawn = seen(game, shop(rows), me)
         assert "500, market -" in words(drawn) or "market sold -, listed -" in words(drawn)
-        assert "cannot be read now" not in json.dumps(game.page()[2])
+        assert "cannot be read now" not in json.dumps(game.page()[3])
 
 
 def test_what_was_known_before_the_lock_is_still_said(store, path):
@@ -208,9 +208,9 @@ def test_the_page_keeps_what_it_has_and_shows_the_rest_as_soon_as_the_database_i
     with held(path):
         game.show(None, 100)
         game.show(None)
-        assert game.page()[3:] == before[3:]  # longer than a page is kept otherwise
+        assert game.page()[4:] == before[4:]  # longer than a page is kept otherwise
         game.analyzer.page.search("Opal")
-        assert "records cannot be read" in json.dumps(game.page()[3])
+        assert "records cannot be read" in json.dumps(game.page()[4])
     game.now += WRITE_EVERY
     game.show(None)
     page = json.dumps(game.page())
@@ -224,12 +224,12 @@ def test_an_item_opened_on_the_page_while_the_database_is_locked_comes_at_once_w
         seen(game, shop([row("Opal", 500)]))
     with held(path):
         seen(game, shop([row("Opal", 500)]))
-        key = next(one["id"] for one in game.page()[2]["parts"][0]["rows"])
+        key = next(one["id"] for one in game.page()[3]["parts"][0]["rows"])
         game.analyzer.page.unfold(key)
-        assert "records cannot be read" in json.dumps(game.page()[2])
+        assert "records cannot be read" in json.dumps(game.page()[3])
     game.now += WRITE_EVERY
     seen(game, shop([row("Opal", 500)]))
-    said = json.dumps(game.page()[2])
+    said = json.dumps(game.page()[3])
     assert "records cannot be read" not in said and "Highest now" in said
 
 
@@ -240,10 +240,10 @@ def test_a_part_that_missed_an_item_is_built_again_though_nothing_was_written_si
     page, given = Page(store, store.clock), {"shop": open_shop(on_sale("Opal", 880, 1000, 1100))}
 
     def shown():
-        return json.dumps(page.parts(**given)[2].message())
+        return json.dumps(page.parts(**given)[3].message())
 
     shown()
-    page.unfold(page.parts(**given)[2].parts[0].rows[0].id)
+    page.unfold(page.parts(**given)[3].parts[0].rows[0].id)
     with held(path):
         assert asked(store.counts, refused=None) is None and "records cannot be read" in shown()
     now += WRITE_EVERY
