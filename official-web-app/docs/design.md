@@ -415,6 +415,13 @@ It runs at Vercel and Supabase, and none of the containers is there. [official-s
 - After each migration `scripts/site/closed.ts` looks in the real database for a table that is open to Supabase's web access. One stops the command.
 - After the switch, ending the command undoes nothing. So it says that the new version is live, and prints the line that goes back.
 
+**The limits on requests are rules of Vercel's firewall** (`scripts/site/firewall.ts`; [official-site.md](official-site.md) says how they are set)
+
+- They are there so that one visitor cannot use up what is meant for all.
+- **They are not in our code,** since Vercel gives the reader's files out with no program of ours. They stay from one version to the next, and change without a new one.
+- The repository has them word for word. The command compares Vercel's with these, and tests hold them against the requests of our pages and of the command.
+- One that is missing does not stop a new version, since the version is not to blame.
+
 **Secrets**
 
 - `prepare` gives them to Vercel through standard input. They stand in no argument, where other programs of the computer could read them, and in no output.
@@ -439,7 +446,7 @@ It runs at Vercel and Supabase, and none of the containers is there. [official-s
 
 ## Not yet
 
-- A limit on requests, so the app must not be open to the internet.
+- A limit on requests in Docker, so such a copy must not be open to the internet.
 - The reader in the Docker image.
 - What the browser keeps on another computer, as a file, or removed by a button.
 - Help with a slow computer, and with a reader that says nothing.

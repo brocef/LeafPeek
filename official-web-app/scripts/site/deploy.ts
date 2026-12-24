@@ -11,6 +11,7 @@ import { versionOf } from "../../shared/version.ts";
 import { versionAt, whatAStrangerGets, whatIsWrong } from "./ask.ts";
 import { whatIsOpen as whatIsOpenThere } from "./closed.ts";
 import { databaseIn, withDatabase } from "./database.ts";
+import { tooManyFiles, whatIsUnguarded } from "./firewall.ts";
 import { apiFor, APP, forOthers, hasSetting, readFile, run, SITE, vercelFor, type Api, type Environment, type Vercel } from "./tools.ts";
 
 const LIMIT = 90_000_000; // bytes; Vercel's free plan takes 100 MB at once
@@ -146,6 +147,11 @@ export async function deploy({ folder = APP, environment = process.env as Enviro
     process.stdout.write(`\n[${step} of 7] ${what}\n`);
   };
   let left = "The site is as it was."; // how a failure leaves it
+  const notes: string[] = []; // what somebody should look at, though the version can go online
+  const note = (...sentences: string[]) => {
+    notes.push(...sentences);
+    for (const sentence of sentences) process.stdout.write(`NOTE: ${sentence}\n`);
+  };
   let scratch: string | undefined;
   // Ctrl+C reaches the program that runs meanwhile too. It ends, the step fails, and the clone is removed below. A second one ends this program at once.
   const stop = () => { stopped = true; };
@@ -163,6 +169,7 @@ export async function deploy({ folder = APP, environment = process.env as Enviro
     const api = apiFor(vercel, settings);
     if (!hasSetting(api, VERCEL_PROJECT_ID!, "LEAFPEEK_CONTACT")) throw new StartProblem("Vercel has no LEAFPEEK_CONTACT, the address on /privacy that players may write to. `npm run site -- prepare` asks for it.");
     if (isClosed) lookAtProtection(api, VERCEL_PROJECT_ID!);
+    note(...whatIsUnguarded(api, VERCEL_PROJECT_ID!));
 
     say(2, `Building ${commit.slice(0, 12)} from a fresh clone`);
     scratch = mkdtempSync(join(tmpdir(), "leafpeek-site-"));
@@ -173,6 +180,8 @@ export async function deploy({ folder = APP, environment = process.env as Enviro
     const there: Vercel = (args, options) => vercel(args, { cwd: app, ...options });
     if (!reader) process.stdout.write("This commit has no reader for the browser, so no game can be shared on the site.\n");
     const expected = { version, reader, folder: join(app, "public/reader") };
+    const tooMany = reader && tooManyFiles(readdirSync(join(expected.folder, reader)).length);
+    if (tooMany) note(tooMany);
 
     say(3, "Sending it up without the domain, and asking for it as a stranger");
     const deployment = sendUp(there, version, reader);
@@ -199,6 +208,7 @@ export async function deploy({ folder = APP, environment = process.env as Enviro
     for (let at = 1; at < TRIES && versionAt(there, SITE, scratch) !== version; at++); // each region of Vercel's learns of the move by itself
     stopFor(whatIsWrong(there, SITE, scratch, expected));
     process.stdout.write(`\n${SITE} shows version ${version}, commit ${commit.slice(0, 12)}.\n`);
+    note(...notes.splice(0)); // once more, since the build wrote much in between
   } catch (error) {
     if (error instanceof StartProblem) throw new StartProblem(`\nSTOPPED. ${error.message}\n${left}`);
     process.stdout.write(`\nSTOPPED. ${left}\n`);
