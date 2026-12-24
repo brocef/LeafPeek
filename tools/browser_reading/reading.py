@@ -4,9 +4,11 @@ the two can be compared."""
 from __future__ import annotations
 
 import dataclasses
+import functools
 import hashlib
 import json
 import platform
+import time
 from collections.abc import Mapping, Set
 from typing import Any
 
@@ -14,6 +16,8 @@ import cv2
 import numpy as np
 import yaml
 
+from leafpeek.builtin import descriptions, player_shop, status_bar
+from leafpeek.engine.analysis import analyse
 from leafpeek.engine.inputs import PushInput
 from leafpeek.engine.loop import Engine
 from leafpeek.helpers import BUILT_IN
@@ -71,10 +75,27 @@ def differences(one: Mapping[str, str], other: Mapping[str, str]) -> list[str]:
 _reader: Reader | None = None
 
 
+@functools.lru_cache(maxsize=1)  # it is timed again and again
+def _pixels(png: bytes) -> np.ndarray:
+    return cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)
+
+
+def seconds(png: bytes, browser: bool, computer: str, times: int) -> list[float]:
+    """How long each of so many readings of the status bar, a player's shop and the item descriptions of this picture takes. No answer is kept from one to the next."""
+    pixels, taken = _pixels(png), []
+    for _ in range(times):
+        start = time.perf_counter()
+        analyse(pixels, (status_bar.EXTENSION, player_shop.EXTENSION, descriptions.EXTENSION), {}, browser=browser, font_set="windows" if computer == "windows" else "crossover")
+        taken.append(time.perf_counter() - start)
+    return taken
+
+
 def answer(png: bytes, how: str) -> str:
-    """For the worker, which hands over texts: `how` says whether a new engine begins with this picture, and which."""
+    """For the worker, which hands over texts: `how` says whether a new engine begins with this picture, and which; or how often to time it."""
     global _reader
     asked = json.loads(how)
+    if "times" in asked:
+        return json.dumps(seconds(png, asked["browser"], asked["computer"], asked["times"]))
     if asked["new"]:
         _reader = Reader(asked["browser"], asked["computer"])
     return json.dumps(_reader.read(png))

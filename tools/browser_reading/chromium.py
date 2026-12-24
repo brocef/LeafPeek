@@ -112,6 +112,11 @@ class Browser:
         self._pictures.put((png, json.dumps({"new": new, "browser": browser, "computer": computer})))
         return json.loads(self._answer())
 
+    def seconds(self, png: bytes, browser: bool, computer: str, times: int) -> list[float]:
+        """What `reading.seconds` gives there."""
+        self._pictures.put((png, json.dumps({"times": times, "browser": browser, "computer": computer})))
+        return json.loads(self._answer())
+
     def _handler(self, version: str, files: Mapping[str, bytes]) -> type[BaseHTTPRequestHandler]:
         given = {f"/reader/{version}/{name}": data for name, data in files.items()} | {f"/reader/{version}/worker.js": (HERE / "worker.js").read_bytes()}
         pictures, told = self._pictures, self._told
