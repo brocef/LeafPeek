@@ -17,12 +17,24 @@ Branch `away-pause-build`, from `cards-next` (aba666ec).
 
 | Criterion | How |
 | --- | --- |
-| 1 | By hand: 18 short recordings of this Windows computer, 9 to 51 seconds, nobody taken to be away with 60 seconds; the longest silence was 21 s with every sign. **These are too short to test the 60 seconds.** The longer stored sets of the spec were measured with the older tool. The Mac's three recordings are still to be measured with the new one |
+| 1 | By hand: 18 short recordings of this Windows computer, 9 to 51 seconds, nobody taken to be away with 60 seconds; the longest silence was 21 s with every sign. **These are too short to test the 60 seconds.** The Mac's three long ones hold the criterion, see below. The longer stored sets of the spec were measured with the older tool only |
 | 2, 3, 6, 8 to 10, 13 | `tests/test_progression_away.py` |
 | 4, 5 | `tests/test_presence.py`, and the tracker's |
 | 7 | `test_against_a_plain_count_of_each_second`: 40 random sessions in the suite, 600 once by hand; length, rate and state |
 | 11 | `leafpeek check-rules`: no forbidden names |
 | 12 | `test_what_the_player_sees`, `test_the_card_tells_it_at_once`; the card's new state is in `tests/data/overview-cards.json`, which the browser test measures |
+
+## Criterion 1, on the Mac
+
+Measured by the Mac session with `tools/measure_silences.py --away 60` of 6985a60a. No test can hold it, since the recordings stay there.
+
+| Recording | Longest without a sign | Away at 60 s | With the status bar and the messages alone |
+| --- | --- | --- | --- |
+| grinding, 211 s | 3.5 s | 0 s | 3.5 s, away 0 s |
+| looking through windows, 304 s | 27.8 s | 0 s | 304.2 s, away 244 s |
+| standing, while display settings were tried, 370 s | 152.0 s | 183 s | 369.8 s, away 310 s |
+
+While grinding nobody is taken to be away, also with the Market Analyzer off. The other two are the known cases of the spec.
 
 ## Not done
 
