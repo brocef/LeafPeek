@@ -37,6 +37,8 @@ type Given = Record<string, unknown>;
 /** The details of a problem. `undefined` fields are left out of the JSON. */
 export type Details = {
   format: 1;
+  /** The form told the player that an AI assistant may read it. Whatever lacks this was sent under a notice that promised the opposite, or to a copy of the app that says nothing of it. */
+  ai_may_read?: true;
   site?: string;
   reader?: string;
   browser?: string;
@@ -131,6 +133,7 @@ export function readDetails(value: unknown): Details {
   const details: Details = {
     format: 1,
     ...some({
+      ai_may_read: given.ai_may_read === true ? given.ai_may_read : undefined,
       site: fits(VERSION, given.site),
       reader: fits(VERSION, given.reader),
       browser: free(given.browser, 300),
@@ -181,6 +184,8 @@ function errorsIn(lines: string[]): Pick<Details, "errors" | "places"> {
 
 /** What the page has when a problem is reported. */
 export type Source = {
+  /** Whether this is the official site, whose privacy notice says that an AI assistant may read problems. */
+  official: boolean;
   site: string;
   reader: string | null;
   browser: string;
@@ -195,12 +200,12 @@ export type Source = {
 };
 
 /** The details of a problem, out of what the page has. */
-export function detailsOf({ site, reader, browser, stage, trouble, view, look, lines }: Source): Details {
+export function detailsOf({ official, site, reader, browser, stage, trouble, view, look, lines }: Source): Details {
   const { picture, scale, status_bar, areas, reading, values, settings, plugins } = group(view);
   const { width, height, took, perSecond, slow, problem } = group(look);
   const all = list(plugins).map(group);
   return readDetails({
-    site, reader, browser, stage, trouble, picture, scale, status_bar, areas, reading,
+    ai_may_read: official, site, reader, browser, stage, trouble, picture, scale, status_bar, areas, reading,
     look: look === null ? undefined : { width, height, took, per_second: perSecond, slow, not_read: problem !== null && problem !== undefined },
     values,
     name_read: view === null ? undefined : ["character_name", "character_name_folded"].some((name) => typeof group(group(values)[name]).value === "string"),

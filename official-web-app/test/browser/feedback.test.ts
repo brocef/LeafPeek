@@ -132,6 +132,7 @@ it.skipIf(skipped)("a player who reads the game sends a problem with exactly wha
   await field(PROBLEM).fill("The map is wrong");
   const shown = JSON.parse(await page.getByRole("region", { name: "What goes with it", exact: true }).innerText());
   expect(shown).toMatchObject({ format: 1, stage: "reading", picture: [2560, 1440], values: { level: { value: 41 }, job: { value: "Bandit" } }, plugins: expect.any(Array), look: { width: 2560 } });
+  expect(shown).not.toHaveProperty("ai_may_read"); // this is a copy of the app, whose form names no assistant
   await press("Send");
   await says(SENT);
   const [{ details, ...form }, ...more] = forms("/feedback") as [Record<string, string>];

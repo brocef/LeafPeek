@@ -75,4 +75,4 @@ it("/health answers ok, and 503 once Postgres has stopped", async () => {
   } finally {
     await postgres.stop();
   }
-});
+}, 120_000); // it starts a Postgres of its own, which takes long on a busy computer
