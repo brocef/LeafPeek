@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 // What is said here must be true for the code that goes online with it, and for what Vercel and Supabase keep (docs/design.md, "The privacy notice").
 // The tests kept.test.ts fail when something more is kept; whoever changes this text for that sets the day too.
@@ -6,9 +6,10 @@ const CHANGED = "23 December 2026";
 
 type Given = { contact: string | undefined };
 
-function Contact({ contact }: { contact: string }) {
-  return <a href={contact.startsWith("https://") ? contact : `mailto:${contact}`}>{contact}</a>;
-}
+/** Whom to write to: one address, or either of two. */
+const Contact = ({ contact }: { contact: string }) => contact.split(",").map((one, index) => (
+  <Fragment key={one}>{index > 0 && " or "}<a href={one.startsWith("https://") ? one : `mailto:${one}`}>{one}</a></Fragment>
+));
 
 const Card = ({ title, children }: { title: string; children: ReactNode }) => <section className="site-text-part"><h2>{title}</h2>{children}</section>;
 

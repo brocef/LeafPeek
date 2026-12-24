@@ -43,7 +43,7 @@ describe("good settings", () => {
 });
 
 describe("whom players may write to", () => {
-  it.each(["privacy@example.org", "first.last+leafpeek@mail.example.org", "https://example.org/contact", "https://example.org"])("may be %s", (contact) => {
+  it.each(["privacy@example.org", "first.last+leafpeek@mail.example.org", "https://example.org/contact", "https://example.org", "privacy@example.org,support@example.org", "https://example.org,a@example.org"])("may be %s", (contact) => {
     expect(readSettings({ ...GOOD, LEAFPEEK_CONTACT: contact }).contact).toBe(contact);
   });
 
@@ -51,7 +51,7 @@ describe("whom players may write to", () => {
     expect(readSettings({ ...GOOD, LEAFPEEK_CONTACT: contact }).contact).toBeUndefined();
   });
 
-  it.each(["MARKER", "MARKER@localhost", "a@MARKER.example?bcc=b@example.org", "a@example.org,MARKER@example.org", "A <MARKER@example.org>", " MARKER@example.org", "mailto:MARKER@example.org",
+  it.each(["MARKER", "MARKER@localhost", "a@MARKER.example?bcc=b@example.org", "a@example.org,b@example.org,MARKER@example.org", "a@example.org, MARKER@example.org", "MARKER@example.org,", "A <MARKER@example.org>", " MARKER@example.org", "mailto:MARKER@example.org",
     "http://MARKER.example", "javascript:MARKER", "https://a:MARKER@example.org", "https://", "a@example.org\nMARKER", "HTTPS://MARKER.example", "https:MARKER.example", "https:/MARKER.example", "https:\\\\MARKER.example",
     "https://example.org/MARKER#a", "https://example.org/$MARKER", "https://example.org/\u202eMARKER"])("is refused as %j, and not shown", (contact) => {
     const [sentence, ...more] = sentences({ LEAFPEEK_CONTACT: contact });

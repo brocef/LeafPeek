@@ -130,7 +130,7 @@ No e-mail address, phone number or password is in any of them. **Our own tables 
 
 | Question | Recommendation |
 |---|---|
-| **Which address for questions?** | **Decided by the owner on 2026-12-23:** `privacy@` at the site's own domain, forwarded to where the owner reads. The owner has set the forwarding up, and a test message arrived the same day. Not GitHub's issues: they are public, and a player would have to write there who they are |
+| **Which address for questions?** | **Both `privacy@` and `support@`,** the owner said later the same day: the setting takes two. **Decided by the owner on 2026-12-23:** `privacy@` at the site's own domain, forwarded to where the owner reads. The owner has set the forwarding up, and a test message arrived the same day. Not GitHub's issues: they are public, and a player would have to write there who they are |
 | **Does the notice name a person?** | The text says "whoever runs LeafPeek". Laws in Europe ask for the name and address of who is responsible. As long as only friends try the site, leave it so; before it is announced, ask somebody who knows, and about a minimum age too |
 | **Deleting by hand, within a week?** | **Decided by the owner on 2026-12-23:** "Just add a delete button. Easier than fielding emails." |
 | **What of a player who can no longer sign in,** say because Discord closed their account? | **Decided by the owner on 2026-12-23:** nothing is built for it now; they write to the address for questions. "This is an edge case that doesn't deserve our attention right now." |

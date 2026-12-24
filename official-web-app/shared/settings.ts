@@ -9,7 +9,7 @@ export type Settings = {
   database: string;
   supabaseUrl: string;
   supabaseKey: string;
-  contact?: string; // whom players may write to: an e-mail address, or one that begins with https://
+  contact?: string; // whom players may write to: an e-mail address, or one that begins with https://. Two have a comma between them
   discord: boolean; // whether one signs in with Discord: not in local development without its settings
   nameSignIn: boolean; // whether one signs in by typing any name: only in local development
 };
@@ -47,13 +47,16 @@ function supabaseProblem(address: string): string | undefined {
   return isRight ? undefined : "must be your project's address, https://<its word>.supabase.co, with nothing after it. Only a sign-in program on localhost, or that of Docker, may do without https.";
 }
 
-/** What is wrong with the address that players may write to, or nothing. */
+/** Whether players can write to this. Only what needs no care in a link: no name around an e-mail address, and nothing that a mail program would take for more than the address. In a page's address
+ * no # and no $: in a settings file one begins a comment, and the other a setting's name. */
+const isContact = (text: string) => /^[\w.+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(text) || (/^https:\/\/[\w.~:/?!&()*+;=%-]+$/.test(text) && URL.canParse(text));
+
+/** What is wrong with whom players may write to, or nothing. */
 export function contactProblem(contact: string): string | undefined {
-  const url = URL.parse(contact);
-  // No # and no $: in a settings file one begins a comment, and the other a setting's name.
-  const isPage = /^https:\/\/[\w.~:/?!&()*+,;=%-]+$/.test(contact) && url !== null;
-  // Only what needs no care in a link: no name around it, no second address, and nothing that a mail program would take for more than the address.
-  if (!isPage && !/^[\w.+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(contact)) return "must be an e-mail address, such as privacy@play.example, or the address of a page that begins with https:// and has no # in it.";
+  const all = contact.split(",");
+  if (all.length > 2 || !all.every(isContact)) {
+    return "must be an e-mail address, such as privacy@play.example, or the address of a page that begins with https:// and has no # in it. Two have a comma between them, and no space.";
+  }
 }
 
 export const NOT_STARTED_BY_DEV = "it was not started by `npm run dev`";

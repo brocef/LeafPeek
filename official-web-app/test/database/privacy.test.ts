@@ -73,11 +73,11 @@ describe("says who runs the app", () => {
     expect(text).toContain("ask whoever gave you this address");
   });
 
-  it("on the official site: the whole notice, with the address of a page as well", async () => {
-    await using official = await Server.start(database.address, { LEAFPEEK_ADDRESS: SITE, LEAFPEEK_CONTACT: "https://example.org/contact" });
+  it("on the official site: the whole notice, with two addresses to write to", async () => {
+    await using official = await Server.start(database.address, { LEAFPEEK_ADDRESS: SITE, LEAFPEEK_CONTACT: "https://example.org/contact,support@example.org" });
     const { text, html } = await official.visitor().go("/privacy");
     for (const title of ["In short", "What we keep about your account", "Where, and who can see it", "Logs", "In your browser", "How to delete it", "Questions"]) expect(text, title).toContain(`\n${title}\n`);
     expect(text).not.toContain("This copy");
-    expect(html).toContain('Write to <a href="https://example.org/contact">https://example.org/contact</a>'); // scripts/site/ask.ts looks for it
+    expect(html).toContain('Write to <a href="https://example.org/contact">https://example.org/contact</a> or <a href="mailto:support@example.org">support@example.org</a>'); // scripts/site/ask.ts looks for it
   });
 });

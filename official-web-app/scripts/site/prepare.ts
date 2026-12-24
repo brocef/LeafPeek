@@ -62,7 +62,7 @@ export async function prepare({ folder = APP, environment = process.env as Envir
   if (key && !/^sb_secret_[\w-]+$/.test(key)) throw new StartProblem("That is not a secret key: one begins with sb_secret_. Nothing was handed to Vercel.");
 
   const before = settings.LEAFPEEK_CONTACT;
-  const contact = await askOpenly(`Whom may players write to with questions about their data? The page /privacy shows it to everybody.${before ? ` Enter alone leaves ${before}` : ""}\n> `) || before;
+  const contact = await askOpenly(`Whom may players write to with questions about their data? The page /privacy shows it to everybody. Two addresses have a comma between them.${before ? ` Enter alone leaves ${before}` : ""}\n> `) || before;
   if (!contact) throw new StartProblem("The site needs an address that players may write to. Nothing was handed to Vercel. Run this again with it.");
   const wrong = contactProblem(contact);
   if (wrong) throw new StartProblem(`What players may write to ${wrong} Nothing was handed to Vercel.`);

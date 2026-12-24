@@ -91,7 +91,7 @@ with these differences:
 You are then the one who keeps players' Discord ids, names and the addresses of their pictures. They are in the database, also of players who signed in once, and in the backups. E-mail addresses are not asked for.
 Keep the computer and the backups safe, and take new versions soon.
 
-The page `/privacy` tells players what the app keeps. Write into `LEAFPEEK_CONTACT` in `.env.production.local` whom they may ask about it: an e-mail address, or the address of a page. Everybody can read it there.
+The page `/privacy` tells players what the app keeps. Write into `LEAFPEEK_CONTACT` in `.env.production.local` whom they may ask about it: an e-mail address, or the address of a page, or two with a comma between them. Everybody can read it there.
 
 ## Learn of a new version
 
