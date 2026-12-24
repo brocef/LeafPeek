@@ -933,6 +933,21 @@ whole hand picture that is not the pointer, in a window searched first, would hi
 known to draw one, and the replay of every Mac recording changed no reading (work item
 2026-12-14-one-pointer-finder-per-frame-shared-by-slots-shop-rows-descriptions-covered-dot-and-the-level-reader).
 
+**Which part did not read** (decided 2026-12-23, work item `2026-12-23-leafpeek-says-what-it-is-reading-now-and-exactly-which-part-of-it-cannot-be-read-and-why-on-the-web-page-and`). A reading says that a value is
+missing, and one reason. Beside it, a reader can name each part that failed: `Reading.of(value, unread)` and `Reading.none(reason, unread)` take a list of
+`Unread(part, code, facts, place)`, for example the fourth line of a description's stats with `value_unread`.
+
+- **No text of the game.** Its extension declares every part, code and fact in `Extension.reasons`. A fact is a whole number, or one word of a declared list. The engine leaves
+  out whatever else a reader says, and logs once that it did, without the words.
+- **It changes no reading.** It is left out when two readings are compared, and an error in it loses that part alone.
+- **It costs nothing where all reads.** A reader asks why only after a part has failed. The hand on a name is searched only where an edge of the picture can have pushed the box under it.
+- **It says only what is certain.** `covered` needs something that was found there. A search that gave up says `gave_up`.
+- **Places** are in the reader's area; the engine gives them on in the picture's pixels. What `locate` says stands under the name of the panel's first reader.
+- **How it travels:** `analyse(..., unread=[])` fills the list, `engine.state.unread()` has those of the last picture, and plugins get them as `State.unread` with the values of the same picture.
+  Nothing of it is stored or logged, and it is not in a report's `readings.json`.
+
+So far the item descriptions and the rows of a player's shop name their parts (docs/plugins.md, "Parts that do not read").
+
 **Every reader runs on every pass, and slow steps keep their answers** (work item `2026-12-22-read-each-picture-faster-second-round-skip-what-did-not-change-and-make-npc-shops-cheap-enough-for-a-browser`). No reader is ever skipped. But much of what readers look at is the same as before: of an NPC shop's rows 73 to 97% are the same as in the picture
 before, and of the inventory's slots 69 to 100%. Whole panels are not (measured on 2026-12-21: 0 of 99 and 0 of 107 repeated). So a step inside a built-in reader can be marked with `@kept`
 (`leafpeek/engine/kept.py`), and is then worked out once for exactly what it is given:
@@ -1001,7 +1016,7 @@ These ship with the framework and are added through the same extension interface
 - **Item descriptions** (when the mouse is on an item): name, +N, gender and game ID (of the version the gender names, when a male and a female one share the name; section 11), and for equipment its type, requirements, jobs, stats and remaining enhancements, as one value, `descriptions`. The worn item that the game shows beside it comes
   second. When the two do not fit, the game moves both, so the hovered one's `at_edge` (the game may have moved it away from the mouse) is also true when the worn item's box, 238 columns to its right, reaches near the picture's right or bottom edge, or stands there without its dot (2026-12-19, work item 2026-12-14-market-analyzer-a-worn-item-s-taller-description-can-push-both-boxes-up-together). For `at_edge` alone the reader looks past its own area, at the picture from the area's corner to the picture's own end
   (`leafpeek.extend._frame`, section 6.4), so the area's end is never taken for the picture's. It is worked out once for each description, and both values say the same (2026-12-19, work item
-  2026-12-19-descriptions-the-end-of-the-reader-s-own-area-is-taken-for-the-picture-s-edge-so-two-descriptions-side-by). The background is see-through, so only pixels with exactly a text's colour count. So is one column of the box's border (column 228 of equipment, 280 of another item, from the white line's left end), and a long name can end right against it: where that whole column has the name's colour, as before a white window, the name's line ends there. Equipment is read completely or not at all, because a missing line would look like a missing stat. An equipment description whose dot the pointer covers (near the screen's bottom edge the game moves the box up, under the pointer) is found by its white line, its jobs row and its first stat's mark (searched mark first, since a white area holds thousands of white rows), and the whole reading is `covered`, even when another description's dot shows; nothing is read from it. The search is bounded on any picture: when more than 64 places look like a box's line and mark, or more than 8 boxes are found (the game draws two at most), it gives up and the reading is `covered` too, since one of them could be the box under the pointer. A description of another item whose dot is covered is `not_open`.
+  2026-12-19-descriptions-the-end-of-the-reader-s-own-area-is-taken-for-the-picture-s-edge-so-two-descriptions-side-by). The background is see-through, so only pixels with exactly a text's colour count. So is one column of the box's border (column 228 of equipment, 280 of another item, from the white line's left end), and a long name can end right against it: where that whole column has the name's colour, as before a white window, the name's line ends there. Equipment is read completely or not at all, because a missing line would look like a missing stat. An equipment description whose dot the pointer covers (near the screen's bottom edge the game moves the box up, under the pointer) is found by its white line, its jobs row and its first stat's mark (searched mark first, since a white area holds thousands of white rows), and nothing is read of the whole picture's descriptions, even when another one's dot shows. The reason is `covered` only where the pointer's hand lies on the dot's place, and else `no_dot`: a name on two lines has no dot at all (2026-12-24). The search is bounded on any picture: when more than 64 places look like a box's line and mark, or more than 8 boxes are found (the game draws two at most), it gives up and the reading is `gave_up`, since one of them could be the box under the pointer. A description of another item whose dot is covered is `not_open`.
   On Windows the name is read with the windows set's own bold letters (section 9), and only a name the item table has is taken; a name with a letter not learned yet gives `unreadable`, never another name. The equipment's stat values (bold12) read only where their letters are learned (section 9); otherwise the description is given without its stats.
   A second value, `equipment_numbers`, not announced, has one entry for each of the same descriptions, in the same order: the stats and remaining enhancements, given also when the item's name or the word after Type or Attack Speed does not read, and the name and Type where they do.
   Its first entry also says where the mouse points (`mouse`), from the pointer's hand (decided 2026-12-22). The box follows the mouse at a fixed distance, 24 pixels further down with the line
@@ -2395,6 +2410,8 @@ is kept with the shop's visit and shown on the web page. It says in which price 
   - **"Kept" is asked of the row and not of the tie,** and its check must have the numbers shown. With alike rows and an unknown page a check of no slot is made, and the row still asks for a hover. It goes with the check.
   - **The advice for an unknown page is the right end of the row,** after a moment off the list. The box begins 6 pixels right of the mouse, so there it lies beside the rows. In 495 pictures from Chrome the hovered row read in 33 of
     36 hovers 180 pixels or more from the window's left, and in 3 of 78 under 150. The empty section names it from the start. To hover the first row again as before fails each time, since the box covers the whole list.
+  - **It names the part that does not read** (2026-12-24), from `State.unread`: one part by its name, more by the first and how many more. A stat's name is one of LeafPeek's own list. With an older host the sentence is the general one.
+  - **Where the pointer lies on the name** it says to move the mouse up or down, since only that moves the box off the hand. Where nothing of a box reads, the section says so in place of the item before.
   - **A line comes with the second picture and belongs to its item:** it goes with the first picture of another one, or of the same one over other rows. It stays for 2 seconds after the box has closed.
 - **How long a check holds** (`checks.py`): for the visit, also when the shop is opened again within a minute, and into the next part of the own shop's visit. It
   belongs to a **slot** of the shop, a page and a row on it, while that shows the same item, price and bundle; when the piece sells there, the check goes with it. Two
@@ -2763,7 +2780,7 @@ added from outside.
 
 **What exists now** (`leafpeek/extend.py`) is smaller: extensions run inside the engine's process and see the interface at its normal
 size. A panel's `locate` gets the frame's pixels. A reader gets its area's pixels and returns a reading for each value it
-produces. Both may ask `from_browser()`, which is True while a picture from a browser's screen sharing is read: its colours are near
+produces. A reading can also name the parts that did not read, in words that the extension declares in `reasons` (section 6.4). Both may ask `from_browser()`, which is True while a picture from a browser's screen sharing is read: its colours are near
 the game's, never exact, and only then should rules that tolerate that be used. A cached function must not depend on it unless it is
 part of the cache's key. Group checks get the values read from one frame. Display modes, template tools, analyzers in an extension and
 worker processes are not built. An extension that reads the character's name gives `character_name_folded` with it, or it
@@ -3801,3 +3818,6 @@ move back and forth without end. A picture that the browser made smaller gets no
 
 **What the player is told of the item under the mouse, spec review (2026-12-23)**: the first draft would have said "move the mouse off the list" over the player's own inventory and where the stats did not read, and "kept" for a row that still
 asked for a hover. It also wanted a row read before the hover to count; five made-up shops then stored a wrong price, so that waits for an item of its own (section 12.5, "Checks of equipment").
+
+**Which part did not read, first readers (2026-12-24)**: the first test for the hand took two names on two lines for covered ones, since the hand stands near every name. It now asks whether the hand lies on the dot's own place, worked out from
+the box's top. A code for "no line of stats was found" was dropped: seven items of the Cash Shop show none, and nothing was missing there (section 6.4).
