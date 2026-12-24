@@ -487,7 +487,8 @@ class File:
         self._seen: Any = _NOTHING  # what the last look found, when that differs from `_known`
         self._broken = False  # whether the file holds what cannot be read, and must be kept as a copy before it is written
         self._checked = -math.inf
-        self._replace, self._sleep, self._turned_off_once = replace, sleep, turned_off_once
+        self._replace, self._sleep = replace, sleep
+        self._turned_off_once = turned_off_once and not self.by_name["started"].default  # with a manifest that has it on at first, `default: true` is no sign of an old file
 
     @property
     def undeclared(self) -> Mapping[Any, Any]:
