@@ -87,6 +87,9 @@ class Presence:
     def _found(self, state: State) -> str:
         """The first sign in this state against the one before, or "". Takes in all of it."""
         found = []
+        for name, area in state.areas.items():
+            if area.reason == "not_needed":  # what it showed before is long past when a plugin that needs it is turned on again
+                self._values.pop(name, None)
         for name, value in self._read(state).items():
             before = self._values.get(name)
             self._values[name] = value

@@ -101,7 +101,7 @@ The Tracker also has to know that a player's shop is open, since buying and sell
 ### 5. What the player and the author are told
 
 - **The view** gets `not_needed`, the names of the panels not read, and `silent`, the plugins that are on and have no usable `reads` line.
-- **"What is read"** says of an unneeded panel, open or not: *"not read, since no plugin that is on needs it"*. It has the quiet mark, not the warning.
+- **"What is read"** says of an unneeded panel, open or not, while there is a picture of the game: *"not read, since no plugin that is on needs it"*. It has the quiet mark, not the warning.
 - **For a silent plugin** one line stands below the list: *"Everything is read while Kill Counter is on, since it does not say what it needs."*
 - **The author** finds a line in the core's log at each start, naming the plugin and `reads`, and the section in `docs/plugins.md`.
 - **The log** also says what is read and what is not, at the start and at each change.
