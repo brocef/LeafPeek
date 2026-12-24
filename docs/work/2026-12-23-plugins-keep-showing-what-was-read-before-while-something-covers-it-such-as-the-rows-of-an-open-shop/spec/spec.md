@@ -1,6 +1,7 @@
 # Spec: covered rows stay visible
 
 Written on 2026-12-24 with the owner away, and corrected the same day after two reviews. Open points are settled under "Decided".
+After a review of the code the rule for a page that comes back was loosened ("Decided" 5), and three smaller rules were added (8 to 10).
 
 ## What is built when
 
@@ -60,12 +61,13 @@ The helper holds every page seen since the shop was opened. For each picture:
 
 1. **Another seller or title** than remembered: another shop, and all is forgotten.
 2. **The bar reads:** its place names the page.
-   - **Its old rows come back only once a row agrees,** the first time, and each time the page is seen after another one or after the shop was out of sight.
-   - **A row that agrees speaks for itself and the rows above it.** A row taken out moves only those below it, so these wait for a row of their own.
+   - **Its old rows come back only once a row agrees and none differs,** the first time, and each time after the page was left. It counts as left once another page or no shop was in sight, a picture left the page in doubt, or more than 2 seconds passed in which the helper was told nothing.
+   - **For 60 seconds that row brings back the whole page,** counted from the page's newest reading.
+   - **After that it speaks for itself and the rows above it.** A row taken out moves only those below it, so these wait for a row of their own.
    - **With every row covered** the old rows stay only if the page was not left since it was last certain. Else they wait, hidden.
 3. **The bar does not read:** the page is the one where a row reads the same and none differs. The row must have no other like it on that page.
 4. **Two pages that both fit,** or only alike rows: nothing old is shown. The last page does not go first.
-5. **Nothing reads:** the item under the mouse counts, where it is by name the row remembered at just that place of the last page, and no other page has it there.
+5. **Nothing reads:** the item under the mouse counts, where it is by name the row remembered at just that place of the last page. That page must have it once only, and no other page there. Else a page turned unseen, with the mouse on another ring of the same name, would show the wrong page.
 6. **Rows that fit no page:** a new page without a name. It gets one from a picture in which the bar **and** one of its rows both read. Else page 1's rows could be called "bottom" and be shown on page 2.
 
 In doubt nothing is forgotten: the next sign brings it back.
@@ -80,7 +82,10 @@ Then **every page is forgotten**, as `ShopSlots` does. It is noticed where:
 - a row reads past the list's end, or the list ends before a row it had;
 - the bar shows that the list has another number of pages.
 
-**Not every change can be seen.** `ABCDEF` can become `ACDEFG` while page 2 is open and no later picture of page 2 shows it. So the rows below the one that agrees wait (2 above): `A.....` brings back nothing, `..C...` differs.
+**Not every change can be seen.** `ABCDEF` can become `ACDEFG` while page 2 is open and no later picture of page 2 shows it.
+
+- **Within 60 seconds** `A.....` then shows `ABCDEF`, marked, until a row reads otherwise: `..C...` does so at once.
+- **Later** the rows below the one that agrees wait (2 above): `A.....` brings back nothing.
 
 ### Another shop
 
@@ -95,10 +100,11 @@ Then **every page is forgotten**, as `ShopSlots` does. It is noticed where:
 ```python
 shop.follow(state)              # every state, those without a shop too
 for row in shop.rows:           # the places of the list as they can be shown now
-    row.entry, row.read_at, row.remembered, row.covered_since
+    row.entry, row.read_at, row.remembered, row.covered_since, row.left
 ```
 
 - `entry` is None where nothing is known. `shop.page` and `shop.pages` are named and counted as `ShopSlots` does.
+- `left` says that the row's page was left, or can have been, since it was read.
 - **It is told of every state** before `_shop`'s early returns, so that it notices a closed shop.
 - **The same state asked twice** is one picture.
 
@@ -112,7 +118,7 @@ for row in shop.rows:           # the places of the list as they can be shown no
 
 ### On the web page
 
-- **For less than a second** a covered row stays as it is, or the hand would change each row that it passes. A row of a page that was left counts as covered since then, so it is marked at once.
+- **For less than a second** a covered row stays as it is, or the hand would change each row that it passes. **A row of a page that was left is marked at once,** until it is read again.
 - **Then its name and its price take the look's tone `remembered`** (violet).
 - **The words stand below its recorded price:** "covered now", and from 10 seconds "10 s ago", in steps of 10, then of a minute.
 - **An equipment row's stats** stay as they are below its name. The words do not join them.
@@ -131,7 +137,7 @@ for row in shop.rows:           # the places of the list as they can be shown no
 ### Time
 
 - Nothing is saved, so a restart begins empty.
-- After a gap between two pictures of a shop, the signs decide.
+- **After more than 2 seconds in which the helper was told nothing,** the old rows wait for a row that agrees. So a plugin that asks it only while a shop is open does not see the last shop's page again. The host tells of a state every tenth of a second, so in the Market Analyzer this costs nothing.
 
 ## Decided
 
@@ -139,32 +145,39 @@ for row in shop.rows:           # the places of the list as they can be shown no
 2. **No shift test in a player's shop:** its bar turns whole pages (the owner, 2026-12-22).
 3. **In doubt, hide.** A wrong price costs more than a moment without one.
 4. **No limit in time** while the page is certain: the age says it.
-5. **The rows below the one that agrees wait.** It costs about 40 of 301 covered rows, nearly all just after a page was turned back. It is the only way to never bring back `ABCDEF` for `ACDEFG`.
+5. **One row that agrees brings back the whole page for 60 seconds** (the orchestrator, 2026-12-24, after measuring; before, the rows below it always waited).
+   - **What it gives:** on the stored pictures it keeps 248 covered rows of other players and loses 2, instead of 208 and 45. None is wrong.
+   - **What it costs:** `ABCDEF` can come back for `ACDEFG`. On made-up shops that change every 6 seconds it shows 2,162 more rows, 116 of them wrong. This is accepted, since they are marked.
+   - **After 60 seconds** the rows below the one that agrees wait, as before.
 6. **The words stand below the price,** not in the note below the name. There an equipment row's stats fill the line, and more words would add one.
 7. **`RememberedShop`, not `Remembered` with a list's name:** the other lists move by single rows and keep `covered.py`'s rule, so they are another helper's work.
+8. **Rows of a page that was left are marked at once.** They could look freshly read for up to a second.
+9. **The item under the mouse is a sign only where it stands once on the page.** It costs one row on the stored pictures.
+10. **A gap is time in which the helper was told nothing,** not time between two new pictures. Going by new pictures would lose 12 more rows of other players and 27 of the own shop on the stored pictures, which are up to 5 seconds apart within a shop.
 
 ## Acceptance criteria
 
 With made-up shops, unless it says otherwise.
 
 1. Two of six rows covered, seller and bar read: the page shows six. The same with all six covered.
-2. Page 1, page 2, page 1 with rows covered: the rows down to the one that agrees are back, and none of page 2's.
+2. Page 1, page 2, page 1 with rows covered: within 60 seconds one row that agrees brings all of page 1 back, and none of page 2's. Later only the rows down to it. They are marked at once.
 3. Bar unread: a row that agrees keeps the page. One that differs, two pages that fit, or alike rows show no old row.
-4. `ABCDEF` that became `ACDEFG` while page 2 was open is never shown as `ABCDEF`.
+4. `ABCDEF` became `ACDEFG` while page 2 was open. A row that differs shows none of `ABCDEF`. Where only A reads, `ABCDEF` is shown for at most 60 seconds after it was last read, and each covered row is marked at once.
 5. Page 1's rows, read without the bar, are not shown on page 2.
 6. Another shop within 2 seconds, its seller or title unread: no row of the first.
-7. Bar and rows unread: old rows show only if the item under the mouse is the row remembered there.
+7. Bar and rows unread: old rows show only if the item under the mouse is the row remembered there, and stands once on the page.
 8. Two rows and four empty places, then all covered: two rows, no "Not read".
 9. A covered row looks as before for less than a second. Then it has the tone and the words, its chip its colour, a sold one "SOLD", and no row another height.
 10. A row that reads again has the check it had, and its details stay open.
 11. **An evening of shopping** from beginning to end, at 0.5 and 1.3 seconds a picture: never an old value for a new one.
-12. **Stored is the same.** `visits`, `listings`, `sales`, `checks` and `slots` are equal, row for row, with a helper that makes up a row for every covered place, and over the 495 pictures before and after. So is all that is drawn on the game.
+12. **Stored is the same.** `visits`, `listings`, `sales`, `checks` and `slots` are equal, row for row, with a helper that makes up a row for every covered place, also under the verdict on a scrolled item and in the own shop, and over the 495 pictures before and after. So is all that is drawn on the game.
 13. `tools/count_remembered.py` says kept, lost, wrong and "cannot tell" over the 495 pictures: none wrong. Every third shop is counted apart: the rule was settled without looking at them.
 
 ## Risks
 
-- **A page turned unseen,** with bar and rows covered, to one that has the same item just there and was never seen: old rows show, marked, until something reads.
-- **Rows wait after a page is turned back** until one below them reads. Play must tell whether that disturbs.
+- **A page turned unseen,** with bar and rows covered, to one that has the same item just there and was never seen: old rows show until something reads. Nothing says that the page was left, so they are marked only after a second.
+- **A row taken out while another page was open** can be shown for up to 60 seconds after it was read, marked.
+- **More than 60 seconds on another page:** rows wait until one below them reads. Play must tell whether that disturbs.
 - **The list changes under the cover:** in the own shop 12 of 118 kept rows read otherwise when they were next read. They were marked as covered.
 - **One evening, one browser.**
 
