@@ -51,22 +51,30 @@ class Failures:
     """Notices when something could not be read for several seconds without a break."""
 
     def __init__(self) -> None:
-        self._since: dict[str, float] = {}
+        self._since: dict[str, float] = {}  # when it began to fail; it has not been read since, but it can have been closed
+        self._closed: dict[str, float] = {}  # of those, the panels that are closed now, and since when
+        self._opened: dict[str, float] = {}  # when it was last opened again after it had been closed for `FAILING` or longer
         self._saved: dict[str, float] = {}
 
     def of(self, areas: Mapping[str, ReadArea] | None, now: float) -> dict[str, str]:
         """What fails now and why, if that is worth a picture. `areas` is None when there is no picture of the game."""
         if areas is None:
-            self._since = {}
+            self._since, self._closed, self._opened = {}, {}, {}
             return {}
         # What nobody needs was not read, which is no failure, and it ends the time of an earlier one: it counts as nothing wrong
         reasons = {name: "" if area.reason == NOT_NEEDED else area.reason for name, area in areas.items()} | {"status_bar": "" if "exp_text" in areas else "not found"}
         failed = {name: reason for name, reason in reasons.items() if reason and reason not in ("ambiguous", "off_screen")}  # some names can never be read for sure, and the player can move windows over the edge
+        for name in self._since:
+            if name in reasons:
+                if now - self._closed.pop(name, now) >= FAILING:  # not for a moment only, in which it may just not have been found
+                    self._opened[name] = now
+            elif "exp_text" in areas:  # the status bar is there, so the panel is closed
+                self._closed.setdefault(name, now)
         # What has no place in this picture, because the status bar is away, keeps its time: it has not been read since.
         self._since = {name: since for name, since in self._since.items() if reasons.get(name, "away")}
         for name in failed:
             since, saved = self._since.setdefault(name, now), self._saved.get(name, -math.inf)
-            if now - since >= FAILING and saved < since and now - saved >= PICTURES_APART:
+            if now - max(since, self._opened.get(name, since)) >= FAILING and saved < since and now - saved >= PICTURES_APART:
                 self._saved.update(dict.fromkeys(failed, now))
                 return failed
         return {}

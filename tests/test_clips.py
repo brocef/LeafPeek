@@ -150,6 +150,40 @@ def test_the_failures_of_one_moment_share_a_picture_and_soon_after_there_is_no_o
     assert set(f.of(both, 66)) == {"exp_text", "hp_text"}
 
 
+def shop_at(failures, times, reason="unreadable", bar=True):
+    """The moments among these at which a picture is saved. The shop is open there with this reason, or closed with None."""
+    there = {"exp_text": ReadArea(0, 0, 1, 1, "")} if bar else {}
+    return [t for t in times if failures.of(there | ({} if reason is None else {"shop": ReadArea(0, 0, 1, 1, reason)}), t).get("shop")]
+
+
+def test_a_panel_that_was_closed_for_a_while_must_fail_for_five_seconds_again():
+    f = Failures()
+    assert shop_at(f, [0, 1]) == shop_at(f, range(2, 302), None) == []
+    assert shop_at(f, range(302, 320)) == [307]
+
+
+def test_a_panel_that_goes_away_for_a_moment_keeps_its_time():
+    """One that is found only now and then fails too, and its picture helps."""
+    f = Failures()
+    assert shop_at(f, [0, 1, 2]) == shop_at(f, [3, 4], None) == []
+    assert shop_at(f, [5, 6]) == [5]
+
+
+def test_a_panel_keeps_its_time_while_the_status_bar_is_away():
+    f = Failures()
+    assert shop_at(f, [0, 1]) == shop_at(f, range(2, 9), None, bar=False) == []
+    assert shop_at(f, [9]) == [9]
+
+
+def test_a_panel_that_fails_each_time_it_is_open_gets_one_picture_until_it_reads():
+    f, saved = Failures(), []
+    for begin in range(0, 3600, 120):
+        saved += shop_at(f, range(begin, begin + 60)) + shop_at(f, range(begin + 60, begin + 120), None)
+    assert saved == [5]
+    shop_at(f, [3600], "")
+    assert shop_at(f, range(3601, 3620)) == [3606]
+
+
 def test_a_debug_picture_says_what_failed(clips):
     assert clips.latest is None
     clips.run(1)

@@ -1,5 +1,5 @@
 tcw-version: 4.4.2
 title: A panel that fails, is closed for minutes and fails again at opening gets a
   debug picture at once
-stage: request
+stage: review
 priority: low
