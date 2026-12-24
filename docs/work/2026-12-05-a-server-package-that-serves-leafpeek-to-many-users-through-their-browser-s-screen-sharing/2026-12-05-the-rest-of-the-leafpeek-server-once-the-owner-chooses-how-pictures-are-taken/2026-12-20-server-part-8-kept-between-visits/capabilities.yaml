@@ -1,0 +1,11 @@
+# `official-web-app/kept-between-visits` changes too, once the item that makes it is merged ("Plugins' data saved in the browser").
+new:
+  - leafpeek.capabilities/official-web-app/delete-my-data
+changed:
+  - leafpeek.capabilities/official-web-app/profile
+  - leafpeek.capabilities/apps/reader-in-browser
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

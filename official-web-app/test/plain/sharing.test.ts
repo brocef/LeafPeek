@@ -728,6 +728,24 @@ describe("leaving the page", () => {
   });
 });
 
+describe("ending without a save, since what is kept is deleted", () => {
+  it("ends share and reader at once, draws nothing more, and lets the page go at any time", async () => {
+    await start();
+    const reader = readers.at(-1)!;
+    sharing.drop();
+    expect([reader.finish.mock.calls.length, reader.end.mock.calls.length, sharing.current().leaving, sharing.current().keeping, sharing.connection.current().view]).toEqual([0, 1, null, null, null]);
+    await sharing.leave();
+    await sharing.share();
+    expect(readers.at(-1)).toBe(reader);
+  });
+
+  it("does nothing else where nothing was shared", async () => {
+    sharing.drop();
+    await sharing.leave();
+    expect(readers).toEqual([]);
+  });
+});
+
 describe("what is kept in this browser", () => {
   /** A reader that found nothing, or something. */
   const loaded = async (empty: boolean) => {
@@ -797,6 +815,26 @@ describe("what is kept in this browser", () => {
     expect(keepingWords(kept({ state: "on", bytes: MOST_KEPT.bytes * 0.75, files: 9 }))).toEqual(["LeafPeek keeps 150 MB in this browser. At 200 it can save no more."]);
     expect(keepingWords(kept({ state: "on", files: 1500 }))).toEqual(["LeafPeek keeps 1,500 files in this browser. At 2,000 it can save no more."]);
     expect(keepingWords(null)).toEqual([]);
+  });
+});
+
+describe("what a reported problem is told", () => {
+  it("before a share: where the player is, and nothing else", () => {
+    expect(sharing.forFeedback()).toEqual({ stage: "before", trouble: null, view: null, look: null, lines: [] });
+  });
+
+  it("the view before Start too, though no page draws it, and the last look and the lines", async () => {
+    await check();
+    expect(sharing.connection.current().view).toBeNull();
+    expect(sharing.forFeedback()).toEqual({ stage: "checking", trouble: null, view: GAME, look: { problem: null }, lines: ["a line of the reader"] });
+  });
+
+  it("after a reader that failed: what went wrong, without its words, and its lines", async () => {
+    await start();
+    reader().stopAs("failed", "a sentence with a name");
+    await settled();
+    expect(sharing.forFeedback()).toMatchObject({ trouble: "reader stopped", lines: ["a line of the reader"] });
+    expect(JSON.stringify(sharing.forFeedback())).not.toContain("a sentence");
   });
 });
 

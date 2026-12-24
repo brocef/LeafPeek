@@ -431,6 +431,16 @@ describe("a store whose connection the browser has ended", () => {
     expect(await keeping.last()).toBe(TAKEN_AWAY);
   });
 
+  it("the last save says nothing when somebody has deleted all, before it or in the middle of it, and writes nothing back", async () => {
+    lose("deleted");
+    expect([await keeping.last(), state().state, await keeping.last(), store.save.mock.calls.length]).toEqual([null, "off", null, 1]);
+  });
+
+  it("nor when that happens while it saves", async () => {
+    store.save.mockImplementationOnce(async () => { lose("deleted"); throw store.refuses; });
+    expect([await keeping.last(), state().state, await keeping.last(), find.mock.calls.length]).toEqual([null, "off", null, 0]);
+  });
+
   it("the last save finds it too", async () => {
     lose("closed");
     find.mockRejectedValueOnce(new Error("Internal error opening backing store")).mockResolvedValue(other);

@@ -366,6 +366,17 @@ it("every page can be used with the keyboard alone", async () => {
   await page.waitForURL(SIGN_IN);
 });
 
+it("the sign-in page and a page that is not there lead to the privacy notice, and that leads back", async () => {
+  const page = await context.newPage();
+  for (const [path, name] of [["sign-in", "privacy notice"], ["nowhere", "Privacy"]] as const) {
+    await page.goto(HOME + path);
+    await page.getByRole("link", { name, exact: true }).click();
+    await heading(page, "Privacy");
+  }
+  await page.getByRole("link", { name: "Go to LeafPeek", exact: true }).click();
+  await page.waitForURL(SIGN_IN);
+});
+
 it("no page scrolls sideways in a narrow window, also with the longest name", async () => {
   server.discord.player = { ...newPlayer(), global_name: "W".repeat(32) };
   const page = await context.newPage();
@@ -384,8 +395,10 @@ it("no page scrolls sideways in a narrow window, also with the longest name", as
     await heading(page, name);
     await fits(700);
   }
-  await page.goto("https://play.example/nowhere");
-  await fits(360);
+  for (const path of ["nowhere", "privacy"]) {
+    await page.goto(HOME + path);
+    await fits(360);
+  }
 });
 
 it("the browser reaches no address but the test's own", async () => {

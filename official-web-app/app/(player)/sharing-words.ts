@@ -4,7 +4,7 @@ import { MOST_KEPT } from "@leafpeek/web/reader";
 import type { Loading, Seen, SharingState, Trouble } from "./sharing.ts";
 
 export const NO_PICTURE_LEAVES = "Your browser reads the game itself, on this computer. No picture of the game is sent to the site.";
-export const WHAT_IS_KEPT = "The site gets nothing of what is read. Settings, shop visits and sessions are kept in this browser, for this account. A private window forgets them when it is closed.";
+export const WHAT_IS_KEPT = "The site gets nothing of what is read, unless you report a problem. Settings, shop visits and sessions are kept in this browser, for this account. A private window forgets them when it is closed.";
 
 export const SHARE = "Share the game";
 export const BEFORE_THE_PRESS = "You choose the game's window, and this page stays in front. The first time, about 20 MB are loaded.";

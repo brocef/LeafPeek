@@ -11,7 +11,10 @@ let place: Place;
 beforeEach(() => { place = new Place(); });
 afterEach(() => place.remove());
 
-const run = (key = KEY, renew = false) => prepare({ folder: place.app, environment: place.environment, renew, ask: async () => key });
+const CONTACT = "privacy@example.org";
+let asked = ""; // the question that everybody may see
+const run = (key = KEY, renew = false, contact = CONTACT) =>
+  prepare({ folder: place.app, environment: place.environment, renew, ask: async () => key, askOpenly: async (question) => { asked = question; return contact; } });
 const file = () => parseEnv(readFileSync(join(place.app, ".env.site.local"), "utf8"));
 const password = () => new URL(file().LEAFPEEK_DATABASE!).password;
 const handed = () => place.calls.filter(({ args }) => args[0] === "env").map(({ args, input }) => [args[2], args.includes("--sensitive"), input]);
@@ -22,7 +25,8 @@ describe.skipIf(process.platform === "win32")("preparing the site (the command i
     expect(file()).toMatchObject({ LEAFPEEK_SITE_CLOSED: "yes", VERCEL_PROJECT_ID: expect.stringMatching(/^prj_/), VERCEL_ORG_ID: expect.stringMatching(/^team_/) });
     expect(file().LEAFPEEK_DATABASE).toMatch(new RegExp(`^postgres://leafpeek_app\\.[a-z]{20}:[0-9a-f]{64}@${HOST}:6543/postgres$`));
     expect(statSync(join(place.app, ".env.site.local")).mode & 0o777).toBe(0o600);
-    expect(handed()).toEqual([["LEAFPEEK_DATABASE", true, file().LEAFPEEK_DATABASE], ["SUPABASE_SECRET_KEY", true, KEY]]);
+    expect(file().LEAFPEEK_CONTACT).toBe(CONTACT);
+    expect(handed()).toEqual([["LEAFPEEK_DATABASE", true, file().LEAFPEEK_DATABASE], ["LEAFPEEK_CONTACT", false, CONTACT], ["SUPABASE_SECRET_KEY", true, KEY]]);
     expect(place.output).toContain("create role leafpeek_app login");
   });
 
@@ -39,7 +43,22 @@ describe.skipIf(process.platform === "win32")("preparing the site (the command i
     place.plan({ atVercel: ["SUPABASE_SECRET_KEY"] });
     await run("");
     expect(password()).toBe(before);
-    expect(handed().map(([name]) => name)).toEqual(["LEAFPEEK_DATABASE", "SUPABASE_SECRET_KEY", "LEAFPEEK_DATABASE"]);
+    expect(handed().map(([name]) => name)).toEqual(["LEAFPEEK_DATABASE", "LEAFPEEK_CONTACT", "SUPABASE_SECRET_KEY", "LEAFPEEK_DATABASE", "LEAFPEEK_CONTACT"]);
+  });
+
+  it("run again, names the address that players may write to, and Enter alone leaves it", async () => {
+    await run();
+    expect(asked).not.toContain("Enter alone");
+    await run(KEY, false, "");
+    expect(asked).toContain(`Enter alone leaves ${CONTACT}`);
+    expect(file().LEAFPEEK_CONTACT).toBe(CONTACT);
+    await run(KEY, false, "https://example.org/contact");
+    expect(file().LEAFPEEK_CONTACT).toBe("https://example.org/contact");
+  });
+
+  it.each([["", /needs an address that players may write to/], ["nobody", /must be an e-mail address/]])("hands nothing over when that address is %j", async (contact, sentence) => {
+    expect(await place.stops(run(KEY, false, contact))).toMatch(sentence);
+    expect([handed(), file().LEAFPEEK_DATABASE]).toEqual([[], ""]);
   });
 
   it("makes another password when asked to", async () => {

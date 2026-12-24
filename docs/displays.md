@@ -401,7 +401,7 @@ async function share() {                                         // called in th
 | `reader.begin()` | For a reader made with `{ checking: true }`: lets the plugins start ("Checking first", below). |
 | `reader.lines()` | The log as a list: the last 2,000 lines that the reader wrote into the browser's console, each cut at 2,000 characters. Also after the reader has failed or ended. |
 | `reader.silent()` | For how many milliseconds the reader has said nothing although it should. |
-| `reader.finish()` | For a page that is about to go: ends the share and LeafPeek, whose plugins save, then saves for the last time and ends the reader. Settled with null once all is safe, else with the reason. The reader then stays, and `finish()` tries once more. |
+| `reader.finish()` | For a page that is about to go: ends the share and LeafPeek, whose plugins save, then saves for the last time and ends the reader. Settled with null once all is safe, or when somebody has deleted what was kept, else with the reason. The reader then stays, and `finish()` tries once more. |
 | `reader.goOn(answer)` | The player's answer when what is kept is damaged or from a newer LeafPeek (below). |
 | `reader.end()` | Ends it at once, without a save. Make a new `BrowserReader` to go on. |
 
@@ -412,6 +412,8 @@ async function share() {                                         // called in th
   A reader lets its part go only at its end, not when a share ends. What it keeps is stored under that name.
 - **What a page can ask without a reader:** `heldElsewhere(part)` says whether a reader has the part, `whenFree(part)` is settled when none has it (look again then, since another one can stand in line), and `onTaken(part, listener)` calls you when
   a reader gets it. All three count the readers of your own page too.
+- **What this browser keeps, for a page that wants to show or delete it:** `keptParts()` gives each part with the size of its files in `bytes`, null when that could not be read. `deleteKept(part)` deletes one and needs no reader. It is settled once all is gone, and fails when
+  the browser refuses. A reader that runs lets go by itself and writes nothing back, but a tab that hangs holds the data until it is closed, so set a time after which you tell the player. End your own page's reader with `end()` first.
 - **The pace** is the setting "Pictures per second", 2 without a choice, and always the newest picture. A slow computer reads fewer, since the reader rests after each picture for half the time that it took. After a minute of that,
   `current().look.slow` says so, and `SLOW` has a sentence for the player.
 - **The places in the view are places in the picture,** its window's title bar included.

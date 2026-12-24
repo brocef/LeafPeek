@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
-import { sentenceFor } from "../../shared/problems.ts";
+import { DELETED, sentenceFor } from "../../shared/problems.ts";
 import { readSettings } from "../../shared/settings.ts";
 import { Gate } from "../Gate.tsx";
 import { whoAsks } from "../player.ts";
-import { Alert, Away } from "../Problem.tsx";
+import { Alert, Away, Good } from "../Problem.tsx";
 import { ByName } from "./ByName.tsx";
 import { Tabs } from "./Tabs.tsx";
 
@@ -15,13 +15,15 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
   // `next build` writes "production" in the place of NODE_ENV, and leaves out what can then never be drawn.
   const byName = process.env.NODE_ENV !== "production" && nameSignIn;
   const wrongName = byName && named === "name";
-  const problem = wrongName ? undefined : sentenceFor(named);
+  const deleted = named === DELETED.name;
+  const problem = wrongName || deleted ? undefined : sentenceFor(named);
   return (
-    <Gate>
+    <Gate privacy={<>What we keep about you stands in our <a href="/privacy">privacy notice</a>.</>}>
       <h1>Sign in</h1>
       {player === "away" ? <Away /> : (
         <>
           <Tabs />
+          {deleted && <Good text={DELETED.text} />}
           {problem && <Alert text={problem} />}
           {discord && (
             <form action="/sign-in/start" method="post">

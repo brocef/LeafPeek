@@ -57,14 +57,14 @@ describe("the migration step", () => {
     expect(program.output).toContain(`The database is at ${NUMBER + 1}, this program expects ${NUMBER}.`);
   });
 
-  it("leaves no table of ours that holds a player or a session, also where the first version had some", async () => {
+  it("leaves no table of an account or a session of ours, also where the first version had some", async () => {
     await using database = await emptyDatabase();
     const folder = folderWith();
     for (const name of readdirSync(folder)) if (name > "0002") rmSync(join(folder, name));
     await migrate(database.address, folder);
     await database.ask("insert into accounts (name, email) values ('A', '1@discord.invalid')");
     await migrate(database.address);
-    expect(await database.ask(TABLES)).toEqual([{ table_name: "migrations" }]);
+    expect(await database.ask(TABLES)).toEqual(["feedback", "migrations", "players"].map((name) => ({ table_name: name })));
     expect(await database.ask("select proname from pg_proc where pronamespace = 'public'::regnamespace")).toEqual([]);
   });
 
@@ -82,13 +82,16 @@ describe("the database's number", () => {
     return checkNumber(pool).finally(() => pool.end());
   };
 
-  it("is checked: empty, right and ahead", async () => {
+  it("may be ahead, as while a new version goes online, but not behind", async () => {
     await using database = await emptyDatabase();
     await expect(checked(database.address)).rejects.toThrow(`The database is at 0, this program expects ${NUMBER}.`);
     await migrate(database.address);
     await checked(database.address);
     await database.ask("insert into migrations (number) values ($1)", [NUMBER + 1]);
-    await expect(checked(database.address)).rejects.toThrow(`The database is at ${NUMBER + 1}, this program expects ${NUMBER}.`);
+    await checked(database.address);
+    await expect(migrate(database.address)).rejects.toThrow(`The database is at ${NUMBER + 1}, this program expects ${NUMBER}.`);
+    await database.ask("delete from migrations where number >= $1", [NUMBER]);
+    await expect(checked(database.address)).rejects.toThrow(`The database is at ${NUMBER - 1}, this program expects ${NUMBER}.`);
   });
 
   it("each question has the pool's limit, in the program and in Postgres", async () => {

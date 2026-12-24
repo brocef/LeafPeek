@@ -9,6 +9,7 @@ import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { makeRealReader, whySkipped } from "../real-reader.ts";
 import { Server } from "../server.ts";
+import { DEVELOPMENT_KEY } from "../settings.ts";
 import { Silent } from "../silent.ts";
 import { set, standIn } from "./canvas.ts";
 import { hearsNews, startChromium, startChromiumIn } from "./chromium.ts";
@@ -20,7 +21,7 @@ const SIGN_IN = "https://play.example/sign-in";
 const LIMIT = 20_000;
 
 const NO_PICTURE_LEAVES = "Your browser reads the game itself, on this computer. No picture of the game is sent to the site.";
-const WHAT_IS_KEPT = "The site gets nothing of what is read. Settings, shop visits and sessions are kept in this browser, for this account. A private window forgets them when it is closed.";
+const WHAT_IS_KEPT = "The site gets nothing of what is read, unless you report a problem. Settings, shop visits and sessions are kept in this browser, for this account. A private window forgets them when it is closed.";
 const CANNOT_SEE = "LeafPeek cannot see the game. Choose the game's own window, not a tab or the whole screen. It must not be minimised, and your character must be in the game.";
 const NORMAL_SIZE = "The game draws its interface at normal size. From a browser, LeafPeek then reads only the status bar: no map, inventory, shops or descriptions. "
   + "For double size, choose UI Size \"Ideal\" and a game window of 2560 × 1440. On a Mac's Retina screen the size is double already.";
@@ -54,7 +55,7 @@ beforeAll(async () => {
   version = makeRealReader(join(folder, "reader"));
   database = await serverDatabase();
   silent = await Silent.before(database.address);
-  server = await Server.start(silent.address, { LEAFPEEK_READER_VERSION: version });
+  server = await Server.start(silent.address, { LEAFPEEK_READER_VERSION: version, SUPABASE_SECRET_KEY: DEVELOPMENT_KEY! }); // with the key, an account can be deleted
   front = new Front(Number(new URL(server.address).port), server.discord);
   frontPort = await front.open();
   browser = await startChromium(NAMES, frontPort, front.key);
@@ -744,6 +745,45 @@ describe("what LeafPeek keeps in this browser", () => {
     await page.waitForURL(`${SIGN_IN}?problem=already_signed_out`); // it says that other devices may still be signed in
     expect(left.filter((url) => url.includes("/sign-out")).map((url) => new URL(url).pathname)).toEqual(["/sign-out/everywhere"]);
   }, 90_000);
+});
+
+describe("deleting while tabs read", () => {
+  const what = (page: Page) => page.evaluate(async () => [(await indexedDB.databases()).length, Object.keys(localStorage).length]);
+  /** One tab that reads, another that waits for its turn, and the questions that both asked before they were left. */
+  async function twoTabs(): Promise<{ reads: Page; waits: Page; asked: string[] }> {
+    const reads = await signedIn(), waits = await context.newPage(), asked: string[] = [];
+    for (const page of [reads, waits]) page.on("dialog", (dialog) => { asked.push(dialog.type()); void dialog.accept(); });
+    await toReading(reads);
+    await allPluginsRun(reads);
+    await setDays(reads, "14");
+    await waits.goto(HOME);
+    await says(waits, ELSEWHERE);
+    return { reads, waits, asked };
+  }
+
+  it.each([["the tab that reads", "reads"], ["the tab that waits", "waits"]] as const)("the account goes from %s, both tabs leave without a question, and nothing is written again", async (_, from) => {
+    const { asked, ...tabs } = await twoTabs();
+    const page = tabs[from], other = tabs[from === "reads" ? "waits" : "reads"];
+    await goTo(page, "#/profile");
+    await press(page, "Delete my account");
+    await press(page, "Delete everything");
+    await page.waitForURL(`${SIGN_IN}?problem=deleted`);
+    await other.waitForURL(SIGN_IN);
+    expect([await what(page), asked]).toEqual([[0, 0], []]);
+  }, 180_000);
+
+  it("the data go from the tab that reads, and the same player begins with nothing", async () => {
+    const { reads, waits, asked } = await twoTabs();
+    await goTo(reads, "#/profile");
+    await press(reads, "Delete my data in this browser, and sign out");
+    await press(reads, "Delete my data here");
+    await reads.waitForURL(SIGN_IN);
+    await waits.waitForURL(SIGN_IN);
+    expect([await what(reads), asked]).toEqual([[0, 0], []]);
+    await signIn(reads);
+    await toReading(reads);
+    await hasDays(reads, "7");
+  }, 180_000);
 });
 
 it("a player who was signed out elsewhere is led away without a question, though a share runs", async () => {

@@ -11,7 +11,7 @@ createServer({ key: readFileSync("/certificate/key.pem"), cert: readFileSync("/c
   if (request.url === "/api/oauth2/token") {
     const code = new URLSearchParams(sent).get("code");
     if (read(code).silent) return console.log("it does not answer");
-    return answer(200, { access_token: code, token_type: "Bearer", expires_in: 604800 });
+    return answer(200, { access_token: code, refresh_token: `again-${code}`, token_type: "Bearer", expires_in: 604800 });
   }
   if (request.url !== "/api/users/@me") return answer(404, {});
   const { player: { email, verified, ...player }, scope } = read(request.headers.authorization.slice("Bearer ".length));

@@ -6,3 +6,5 @@ export type { Answer } from "./keeping.js";
 export { BrowserReader, SLOW } from "./reader.js";
 export type { ReaderOptions, ReaderState, ReadShare } from "./reader.js";
 export type { Keeping, Loading, Look, Slow } from "./messages.js";
+export { deleteKept, keptParts } from "./store.js";
+export type { Kept } from "./store.js";

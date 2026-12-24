@@ -24,6 +24,8 @@ def picture(value=90, width=640, height=360):
 
 
 SAYS = """
+import os
+import leafpeek
 from leafpeek.plugin import Button, Plugin, Row
 plugin, seen, clicks = Plugin(), [], []
 for kind in ("game_window_found", "capture_paused"):
@@ -31,6 +33,13 @@ for kind in ("game_window_found", "capture_paused"):
 def clicked(id):
     if id == "crash":
         raise SystemExit(3)
+    if id == "break":
+        try:
+            Row(**{"QUARMBY": 1})
+        except TypeError as error:
+            package = os.path.dirname(leafpeek.__file__)
+            lines = [f'  File "{os.path.join(package, name)}", line 3, in x' for name in ("QUARMBY.py", "quarmby.py", "../quarmby.py", "quarmby")]
+            raise ValueError("\\n".join(["QUARMBY", *lines])) from error
     if id == "stop":
         raise KeyboardInterrupt
     clicks.append(id)
@@ -288,6 +297,18 @@ def test_a_plugin_that_would_end_is_told_at_the_next_step(make):
     host.step()
     (says,) = host.view()["plugins"]
     assert says["problem"] == "Says stopped" and says["on"] and not says["panel"]
+
+
+def test_the_log_names_the_places_in_leafpeek_where_a_plugin_broke_and_nothing_that_it_read(make):
+    host = make()
+    host.start()
+    host.step()
+    host.send({"type": "click", "plugin": "says", "id": "break"})
+    host.step()
+    (line,) = [line for line in log_of(host).splitlines() if " broke at " in line]
+    # A page that reports a problem looks for this form.
+    assert re.search(r" WARNING host\.driven: the plugin says broke at plugin\.py:\d+( [a-z0-9_/]+\.py:\d+)*$", line)
+    assert "quarmby" not in log_of(host).lower()
 
 
 def test_after_any_other_error_the_next_step_does_what_was_left(make, monkeypatch):

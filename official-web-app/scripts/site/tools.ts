@@ -4,11 +4,11 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
+import { SITE } from "../../shared/settings.ts";
 import { StartProblem } from "../../shared/start.ts";
 
 export const APP = fileURLToPath(new URL("../../", import.meta.url));
-/** The address that players open. */
-export const SITE = "https://leafpeek.app";
+export { SITE };
 
 export type Environment = Record<string, string | undefined>;
 
@@ -77,6 +77,13 @@ export const apiFor = (vercel: Vercel, { VERCEL_ORG_ID }: Environment): Api => (
     throw new StartProblem("The answer of `vercel api` could not be read.");
   }
 };
+
+/** Whether Vercel has a setting of this name for the site. */
+export function hasSetting(api: Api, project: string, wanted: string): boolean {
+  const answer = api(`/v10/projects/${project}/env`) as { envs?: Setting[] } | Setting[]; // its documentation names both forms
+  return (Array.isArray(answer) ? answer : answer.envs ?? []).some(({ key, target }) => key === wanted && [target].flat().includes("production"));
+}
+type Setting = { key: string; target?: string | string[] };
 
 const OLDEST = [65, 12]; // from here on `vercel curl` never hands its secret on to another site
 

@@ -35,6 +35,7 @@ function answer(address) {
   if (path === "/health") return { status: 200, body: "ok" };
   if (path === "/news") return { status: 401, headers: { "leafpeek-news": JSON.stringify({ account: null, version }) } };
   if (path === "/sign-out") return args.includes("account=x") && args.includes("Origin: https://leafpeek.app") ? { status: 303, headers: { location: "/sign-in" } } : { status: 403 };
+  if (path === "/privacy") return { status: 200, body: 'Write to <a href="mailto:privacy@example.org">privacy@example.org</a>' };
   if (path === "/sign-in") return { status: 200, headers: { "content-security-policy": "frame-ancestors 'none'", "cache-control": "no-store" }, body: "page" };
   const { status, headers, file } = readerAnswer("public/reader", { url: path, headers: { host: "leafpeek.app" } });
   // Vercel names the letters' encoding for JSON too, though our rule does not.
@@ -70,7 +71,7 @@ const does = {
   },
   "api projects": () => console.log(plan.project ?? JSON.stringify({ ssoProtection: { deploymentType: plan.protection ?? "all" }, protectionBypass: { MARKER: {} } })),
   "api domains": () => console.log(JSON.stringify({ domains: ["www.leafpeek.app", "leafpeek.app", "leafpeek-site.vercel.app"].map((name) => ({ name })) })),
-  "api env": () => console.log(JSON.stringify({ envs: (plan.atVercel ?? ["SUPABASE_URL"]).map((key) => ({ key, target: ["production"], value: "MARKER" })) })),
+  "api env": () => console.log(JSON.stringify({ envs: (plan.atVercel ?? ["SUPABASE_URL", "LEAFPEEK_CONTACT"]).map((key) => ({ key, target: ["production"], value: "MARKER" })) })),
   "api deployments": () => console.log(JSON.stringify({ url: "old-one.vercel.app" })),
 };
 if (program === "npm" && !existsSync("package.json")) process.exit(4);
