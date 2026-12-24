@@ -44,8 +44,9 @@ SILENT = "The page in your browser says nothing. Is its tab still open?"
 TOO_OLD = "This overlay is too old for the site. The page in your browser, under Overlay, shows the command that updates it."
 TOO_NEW = "This overlay is newer than the site. Load the page again."
 UNSAVED = "The overlay could not save the page's key, so they are not joined. Its log says why."
+DEAF = "This overlay cannot be reached any more. Close it and start it again."
 UNOPENED = "Your browser could not be opened. Open the address that stands where you started the overlay."
-NOTICES = {FINISH, START, ANEW, SILENT, TOO_OLD, TOO_NEW, UNSAVED, UNOPENED}
+NOTICES = {FINISH, START, ANEW, SILENT, TOO_OLD, TOO_NEW, UNSAVED, DEAF, UNOPENED}
 modes = pytest.mark.skipif(os.name == "nt", reason="Windows has no such modes: the file lies in the player's own folder")
 
 
@@ -159,6 +160,25 @@ def test_same_counts_only_for_a_view_of_the_page_that_says_it():
     assert notice(playing.draws()) == START
     playing.hears(VIEW, "gone", "same")
     assert notice(playing.draws()) == SILENT
+
+
+def test_same_after_nothing_brings_no_old_view_back():
+    """It says then only that the page is still there. A new view draws again."""
+    playing = Playing().hears("joined", VIEW)
+    assert drawn(playing.draws())
+    assert notice(playing.hears("nothing", "same").draws()) == START and notice(playing.hears("same").draws(after=3600)) == START
+    assert drawn(playing.hears(VIEW).draws())
+
+
+@pytest.mark.parametrize("before", [(), ("joined",), ("joined", VIEW, "gone"), ("page too old",)], ids=["no page", "nothing shared", "gone", "another number"])
+def test_an_overlay_that_nobody_can_reach_any_more_says_so(before):
+    assert notice(Playing(code=True).hears(*before, "deaf").draws()) == DEAF
+
+
+def test_the_page_that_is_there_still_draws_when_no_other_can_come():
+    playing = Playing().hears("joined", VIEW, "deaf")
+    assert drawn(playing.draws())
+    assert notice(playing.hears("gone").draws()) == DEAF
 
 
 def test_before_any_page_comes_the_notice_names_join():

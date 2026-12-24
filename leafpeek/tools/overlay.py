@@ -117,7 +117,10 @@ class Connected(_Drawing):
 
     def _place(self, window: GameWindow, scale: float | None) -> GameWindow:
         view = self._view
-        return window if view is None else self._place_view(view, window, scale)
+        if view is None:  # none has come yet, or the host sent `null`: nothing is drawn
+            self._drawn = None
+            return window
+        return self._place_view(view, window, scale)
 
     def read(self) -> None:
         """Keeps the newest view, until there are no more."""
@@ -173,7 +176,8 @@ class FromPage(_Drawing):
     | views | drawings |
     | gone | after a view the connection ended, or nothing came for 5 seconds |
 
-    Besides, a page can have another number of the connection, and its key can fail to be saved: each has a notice until a page joins."""
+    Besides, a page can have another number of the connection, and its key can fail to be saved: each has a notice until a page joins. And the link
+    can go deaf: the page that is there still draws, and without its drawings the notice says so from then on."""
 
     def __init__(self, link: page_link.PageLink, code: page_link.Code | None = None, platform: Platform | None = None, clock: Callable[[], float] = time.monotonic,
                  opener: Callable[[desktop.Target, Callable[[str], object]], object] = desktop.open) -> None:
@@ -181,7 +185,8 @@ class FromPage(_Drawing):
         self._site = link.address.partition("://")[2]
         self._join = JoinFile(data.leafpeek_folder())
         self._unopened = False  # whether the browser could not be opened
-        self._lock = threading.Lock()  # around the four below, which the link's threads set
+        self._lock = threading.Lock()  # around the five below, which the link's threads set
+        self._deaf = False  # whether no connection can come any more
         self._now = "waiting"
         self._view: dict[str, Any] | None = None  # the newest of the page that is there
         self._last = 0.0  # when that page last said that it holds
@@ -201,23 +206,27 @@ class FromPage(_Drawing):
                 self._now, self._view, self._last = "views", value, self._clock()
             elif what == "same" and self._view is not None:
                 self._now, self._last = "views", self._clock()
-            elif what == "nothing":
-                self._now = "nothing"
+            elif what == "nothing":  # only a new view draws again: "same" says then no more than that the page is there
+                self._now, self._view = "nothing", None
             elif what == "gone":  # a page that shared nothing may be closed: the tab in which the player joined, for example
                 self._now, self._view = "gone" if self._now == "views" else self._now, None
             elif what in ("overlay too old", "page too old", "not saved"):
                 self._now = what
+            elif what == "deaf":
+                self._deaf = True
 
     def _state(self) -> tuple[str, dict[str, Any] | None]:
         """The state now, with the view to draw when there is one."""
         now = self._clock()
         with self._lock:
-            state, view, last = self._now, self._view, self._last
-        if state == "views":
-            return ("gone", None) if now - last > SILENT else (state, view)
+            state, view, last, deaf = self._now, self._view, self._last, self._deaf
+        if state == "views" and now - last <= SILENT:
+            return state, view
+        if deaf:
+            return "deaf", None
         if state in ("waiting", "nothing") and self._code is not None and not self._code.over(now):
             return "code", None
-        return state, None
+        return "gone" if state == "views" else state, None
 
     def _say(self, state: str) -> tuple[str, str]:
         """A state's notice."""
@@ -231,6 +240,7 @@ class FromPage(_Drawing):
             "overlay too old": ("This overlay is too old for the site. The page in your browser, under Overlay, shows the command that updates it.", "warning"),
             "page too old": ("This overlay is newer than the site. Load the page again.", "warning"),
             "not saved": ("The overlay could not save the page's key, so they are not joined. Its log says why.", "bad"),
+            "deaf": ("This overlay cannot be reached any more. Close it and start it again.", "bad"),
         }[state]
 
     def _place(self, window: GameWindow, scale: float | None) -> GameWindow:

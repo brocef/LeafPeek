@@ -14,6 +14,7 @@ import socket
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -131,11 +132,15 @@ def links(tmp_path):
         link.close()
 
 
+def asked(lines, path="/"):
+    """What a browser sends for a connection, with these lines."""
+    return "\r\n".join([f"GET {path} HTTP/1.1", *lines, "Upgrade: websocket", "Connection: Upgrade", "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==", "Sec-WebSocket-Version: 13", "", ""]).encode()
+
+
 def knock(port, lines, path="/"):
     """Asks for a connection with these lines of its own, and gives the whole answer."""
-    asked = [f"GET {path} HTTP/1.1", *lines, "Upgrade: websocket", "Connection: Upgrade", "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==", "Sec-WebSocket-Version: 13", "", ""]
     with socket.create_connection((HERE, port), timeout=SOON) as sock:
-        sock.sendall("\r\n".join(asked).encode())
+        sock.sendall(asked(lines, path))
         found = b""
         while b"\r\n\r\n" not in found or b" 101 " not in found:
             more = sock.recv(4096)
@@ -386,6 +391,63 @@ def test_who_proves_nothing_in_time_is_out(links, monkeypatch, silent):
     assert links.told.rest() == []
 
 
+@pytest.fixture
+def moment(monkeypatch):
+    """The time from which the link counts the seconds to prove oneself. It stands still until the test moves it."""
+    clock = FakeClock()
+    monkeypatch.setattr(page_link, "time", SimpleNamespace(monotonic=clock))
+    return clock
+
+
+def test_the_seconds_count_for_the_whole_joining_and_not_for_each_message(links, moment):
+    link, key = links.with_key()
+    slow = Page(link, key)
+    moment.now += page_link.WITHIN - 1
+    slow.greet()  # just in time, which gives it no new seconds
+    moment.now += 1
+    later = Page(link, key)  # its coming also makes the link look at the time
+    assert slow.last_words() == [] and list(link._unproved.values()) == [moment.now + page_link.WITHIN]
+    later.join()
+    assert links.told.rest() == [("joined", None)]
+
+
+def test_who_never_reads_the_answers_is_out_in_time_and_the_page_joins(links, moment, monkeypatch):
+    """Pings without end, whose answers nobody reads: the package's thread then hangs while it sends, and holds the connection's lock."""
+    monkeypatch.setattr(page_link, "WITHIN", 0.5)  # how long the link waits before it looks at the time again
+    link, key = links.with_key()
+    ping = b"\x89\xfd" + bytes(4) + b"x" * 125
+    held = []
+    for _ in range(page_link.UNPROVED):
+        sock = socket.create_connection((HERE, link.port), timeout=0.5)
+        sock.sendall(asked([f"Host: {HERE}:{link.port}", f"Origin: {PAGE}"]))
+        assert b" 101 " in sock.recv(4096)
+        with pytest.raises(TimeoutError):
+            while True:
+                sock.sendall(ping * 500)
+        held.append(sock)
+    with socket.create_connection((HERE, link.port), timeout=SOON) as fifth:
+        assert fifth.recv(100) == b""  # they hold all the places
+    moment.now += page_link.WITHIN
+    waiting.until(lambda: not link._open, SOON, "the four connections did not end, which nothing tells: they are held open and unread here")
+    Page(link, key).join()
+    assert links.told.rest() == [("joined", None)]
+    for sock in held:
+        sock.close()
+
+
+def test_the_places_are_free_in_time_even_where_a_cut_ends_nothing(links, moment, monkeypatch, caplog):
+    """And a proof that comes after its time joins nobody, though it is right."""
+    monkeypatch.setattr(page_link, "WITHIN", 0.5)
+    link, key = links.with_key()
+    late = [Page(link, key).greet() for _ in range(page_link.UNPROVED)]
+    with monkeypatch.context() as system:
+        system.setattr(page_link, "cut", lambda sock: None)
+        moment.now += page_link.WITHIN
+        waiting.until(lambda: not link._unproved, SOON, "the places are not free, which nothing tells")
+    assert len(link._open) == page_link.UNPROVED and late[0].prove().last_words() == [] and links.told.rest() == [] and FAILED not in caplog.text
+    Page(link, key).join()
+
+
 def test_only_four_at_once_may_have_proved_nothing(links, monkeypatch):
     monkeypatch.setattr(page_link, "WITHIN", 600)  # so that none of them ends for want of time
     link, key = links.with_key()
@@ -424,9 +486,47 @@ def test_what_is_no_message_ends_the_connection(links, sent):
     assert page.last_words() == [] and [links.told.next()[0] for _ in range(2)] == ["joined", "gone"]
 
 
+@pytest.mark.parametrize("word", ["NaN", "Infinity", "-Infinity", "1e999", "-1e999"])
+@pytest.mark.parametrize("where", ['{"type": "view", "view": {"scale": %s, "plugins": []}}', '{"type": "view", "view": {"scale": 2, "plugins": [], "minimap_right": [%s]}}'], ids=["scale", "deep"])
+def test_a_number_that_is_none_is_no_message(links, word, where):
+    link, key = links.with_key()
+    page = Page(link, key).join()
+    page.say(where % word)
+    assert page.last_words() == [] and [links.told.next()[0] for _ in range(2)] == ["joined", "gone"]
+
+
+GOOD = {"scale": 2, "picture": [2732, 1592], "plugins": [{}] * 200}
+
+
+@pytest.mark.parametrize("other", [{}, {"scale": 1.25}, {"scale": 1}, {"picture": None}, {"picture": [7680, 4320.5]}, {"plugins": []}], ids=repr)
+def test_a_view_that_can_be_drawn_fits(other):
+    assert page_link.fits({**GOOD, **other})
+    assert page_link.fits({key: value for key, value in GOOD.items() if key != "picture"})
+
+
+@pytest.mark.parametrize("other", [
+    {"scale": 0}, {"scale": -1}, {"scale": 1e-9}, {"scale": 1e300}, {"scale": 10**4000}, {"scale": True}, {"scale": "2"}, {"scale": None}, {"scale": float("nan")}, {"scale": float("inf")},
+    {"picture": [0, 0]}, {"picture": [-5, 5]}, {"picture": [1e9, 5]}, {"picture": [5, 10**4000]}, {"picture": [5]}, {"picture": [5, 5, 5]}, {"picture": 5}, {"picture": "55"}, {"picture": []},
+    {"picture": [5, float("nan")]}, {"plugins": [{}] * 201}, {"plugins": None}, {"plugins": {}},
+], ids=lambda other: repr(other)[:40])
+def test_any_other_does_not(other):
+    assert not page_link.fits({**GOOD, **other})
+    assert not page_link.fits({key: value for key, value in GOOD.items() if key not in other}) or "picture" in other
+
+
+def test_a_view_that_does_not_fit_is_passed_over_and_logged_once(links, caplog):
+    link, key = links.with_key()
+    page = Page(link, key).join()
+    for view in ({**VIEW, "scale": 1e300}, {**VIEW, "plugins": [{}] * 201}, {}, "no view"):
+        page.say({"type": "view", "view": view})
+    page.say({"type": "view", "view": VIEW})
+    assert [links.told.next() for _ in range(2)] == [("joined", None), ("view", VIEW)]
+    assert caplog.text.count("a view was passed over") == 1
+
+
 def test_a_view_of_nearly_one_megabyte_arrives(links):
     link, key = links.with_key()
-    big = {"text": "x" * (2**20 - 100)}
+    big = {**VIEW, "text": "x" * (2**20 - 200)}
     Page(link, key).join().say({"type": "view", "view": big})
     assert links.told.next()[0] == "joined" and links.told.next() == ("view", big)
 
@@ -453,7 +553,7 @@ def test_nothing_of_a_page_counts_once_another_took_over(links, monkeypatch):
     for page in (first, second):
         page.greet().prove()
         assert links.told.next() == ("joined", None)
-    first.say({"type": "view", "view": {"of": "the first"}})
+    first.say({"type": "view", "view": {**VIEW, "of": "the first"}})
     first.leave()
     second.say({"type": "view", "view": VIEW})
     assert links.told.next() == ("view", VIEW) and links.told.rest() == []
@@ -512,6 +612,34 @@ def test_closing_sends_what_waits_and_gives_the_port_back(links):
     assert not reading.is_alive() and heard == [{"type": "send", "message": message} for message in sent] and silent.last_words() == []
     with pytest.raises(ConnectionRefusedError):
         socket.create_connection((HERE, link.port), timeout=SOON)
+
+
+def test_an_overlay_whose_port_fails_says_so_and_keeps_the_page_that_is_there(links, caplog):
+    """The package stops for good at the first error of `accept`, as when the system has no more open files to give."""
+    link, key = links.with_key()
+    page = Page(link, key).join()
+    assert links.told.next() == ("joined", None)
+
+    class Failing:
+        close = link._sock.close
+
+        def accept(self):
+            raise OSError(errno.EMFILE, "Too many open files")
+
+    link._server.socket = Failing()
+    knocking = socket.create_connection((HERE, link.port), timeout=SOON)
+    assert links.told.next() == ("deaf", None) and caplog.text.count("takes no connections any more") == 1
+    knocking.close()
+    with pytest.raises(ConnectionRefusedError):
+        socket.create_connection((HERE, link.port), timeout=SOON)
+    page.say({"type": "view", "view": VIEW})
+    assert links.told.next() == ("view", VIEW)
+
+
+def test_closing_is_no_failure_of_the_port(links, caplog):
+    link = links()
+    link.close()
+    assert links.told.rest() == [] and "takes no connections" not in caplog.text
 
 
 # what is written down
@@ -578,6 +706,40 @@ def test_a_damaged_file_of_keys_knows_nobody_and_is_written_anew(links, damaged)
     assert links.keys.get(PAGE) is None
     links.keys.put(PAGE, written(bytes(32)))
     assert links.keys.get(PAGE) == bytes(32)
+
+
+def test_a_damaged_file_of_keys_is_logged_once_in_a_run(links, caplog):
+    links.file.parent.mkdir(parents=True)
+    links.file.write_text("{", encoding="utf-8")
+    link = links()
+    for _ in range(3):
+        assert Page(link, bytes(32)).greet().prove().last_words() == []
+    assert caplog.text.count("overlay-page.json cannot be read") == 1
+
+
+def test_what_an_overlay_that_was_stopped_while_writing_left_is_deleted_once_the_port_is_taken(links):
+    links.keys.put(PAGE, written(bytes(32)))
+    folder = links.file.parent
+    left = ".overlay-page.json.0123456789abcdef.tmp"
+    others = [".overlay-page.json.0123456789abcde.tmp", ".overlay-page.json.0123456789abcdeg.tmp", ".overlay-page.json.0123456789abcdef.tmp.old", "overlay-page.json.0123456789abcdef.tmp",
+              ".overlay-page-json.0123456789abcdef.tmp", ".overlay.json.0123456789abcdef.tmp"]
+    for name in (left, *others):
+        (folder / name).write_text("a key", encoding="utf-8")
+    first = links(start=False)
+    with pytest.raises(OSError):
+        PageLink(PAGE, links.keys, first.port)
+    assert (folder / left).exists()  # whoever does not get the port deletes nothing: the other overlay may be writing
+    first.start(links.told)
+    assert sorted(file.name for file in folder.iterdir()) == sorted([*others, links.file.name]) and links.keys.get(PAGE) == bytes(32)
+
+
+def test_what_is_deleted_has_the_name_that_writing_gives(links, monkeypatch):
+    seen = []
+    monkeypatch.setattr(page_link.os, "replace", lambda temporary, file: seen.append(temporary))  # as if it were stopped just before
+    links.keys.put(PAGE, written(bytes(32)))
+    assert seen[0].exists()
+    links()
+    assert not seen[0].exists()
 
 
 def test_a_file_of_keys_that_cannot_be_read_is_not_written_over(links, monkeypatch):

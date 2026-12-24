@@ -9,11 +9,14 @@ Who may try to get in, and what stops them:
 - **Another site in the same browser:** a browser names the page in `Origin`, which no page can change, and the name it was asked for in `Host`.
   Any other than the page's own address and `127.0.0.1:<port>` gets 403 (`_request`).
 - **Another program on this computer** can write any `Origin`. So both ends prove that they know a secret, and neither says it (`_proved`).
-  Before the page's proof is right, the overlay sends its greeting alone, and nothing that arrived is drawn or kept.
+  Before the page's proof is right, the overlay sends its greeting alone, and nothing that arrived is drawn or kept. Nor can such a program keep
+  the page out by staying: its connection is cut 5 seconds after its beginning, whatever it does (`_watch`).
 - **A program that took the port first,** or passes messages on from another port: the overlay's proof holds the port, and the page checks it
   before it sends anything but its greeting. That is the page's end (`@leafpeek/web/overlay`).
 
 The secret is a one-time code at first, and from then on a key that both ends work out from it. Neither is ever logged, nor put into an error's text.
+**Whoever has both the code and a recording of the joining in which it was used can work out the key,** since the random bytes in it are sent openly.
+Either alone gives nothing.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ import errno
 import hmac
 import json
 import logging
+import math
 import os
 import queue
 import re
@@ -48,6 +52,9 @@ WITHIN = 5.0  # seconds that a connection has to prove itself, from its beginnin
 CODE_LASTS = 600.0  # seconds
 LARGEST = 2**20  # bytes in one message
 UNPROVED = 4  # connections at once that have proved nothing; one more is closed unanswered
+SCALES = (0.25, 16)  # the least and the largest `scale` of a view from a page. LeafPeek's own are 1 and 2
+SIDES = (1, 16_384)  # the same for each side of its `picture`, in pixels
+PLUGINS = 200  # the most plugins in one
 WAITING = 100  # messages that wait to be sent to a page; one more ends its connection
 CLOSING = 1.0  # seconds that the other end has to agree to a connection's end
 RANDOM = 32  # bytes of a code, a key and each side's random bytes
@@ -90,6 +97,40 @@ def proof(secret: bytes, word: str, address: str, port: int, n: str, m: str) -> 
     return written(hmac.new(secret, text.encode("utf-8"), "sha256").digest())
 
 
+def _number(text: str) -> float:
+    """A number with a point or an exponent, and the words NaN and Infinity, which Python's `json` takes and JSON does not have. Raises ValueError
+    for what is no finite number, as 1e999 is none."""
+    number = float(text)
+    if not math.isfinite(number):
+        raise ValueError("no finite number")
+    return number
+
+
+def _between(given: object, limits: tuple[float, float]) -> bool:
+    return type(given) in (int, float) and limits[0] <= given <= limits[1]
+
+
+def fits(view: object) -> bool:
+    """Whether a page's view has a size and a number of plugins that can be drawn. `picture` is None before the first one."""
+    if not isinstance(view, dict):
+        return False
+    picture, plugins = view.get("picture"), view.get("plugins")
+    return (_between(view.get("scale"), SCALES) and isinstance(plugins, list) and len(plugins) <= PLUGINS
+            and (picture is None or isinstance(picture, list) and len(picture) == 2 and all(_between(side, SIDES) for side in picture)))
+
+
+class _Once:
+    """Logs each line once in a run: whoever knocks at the port again and again does not fill the log."""
+
+    def __init__(self) -> None:
+        self._said: set[str] = set()
+
+    def __call__(self, text: str) -> None:
+        if text not in self._said:
+            self._said.add(text)
+            log.warning("%s", text)
+
+
 def write_private(file: Path, text: str) -> None:
     """Writes a file that only the player can read (where a system has such modes; on Windows it lies in the player's own folder). It is made
     under a random name and then renamed, so that nobody finds it half written, or with an older file's mode."""
@@ -110,6 +151,17 @@ class Keys:
 
     def __init__(self, folder: Path) -> None:
         self._file = folder / "overlay-page.json"
+        self._say = _Once()
+
+    def tidy(self) -> None:
+        """Deletes what an overlay that was stopped while it wrote the file left beside it, since keys stand in that too. Only for whoever has the
+        port, so that no other overlay is writing."""
+        left = re.compile(re.escape(f".{self._file.name}.") + r"[0-9a-f]{16}\.tmp")  # as `write_private` names them
+        with contextlib.suppress(OSError):
+            for file in list(self._file.parent.iterdir()):
+                if left.fullmatch(file.name):
+                    with contextlib.suppress(OSError):
+                        file.unlink()
 
     def _read(self) -> dict[str, str]:
         """Raises OSError for a file that is there and cannot be read, so that `put` never writes over the keys of other pages."""
@@ -118,7 +170,7 @@ class Keys:
         except FileNotFoundError:
             return {}
         except (ValueError, RecursionError):  # damaged: whoever joined before joins anew
-            log.warning("%s cannot be read, so the pages in it are not known any more", self._file.name)
+            self._say(f"{self._file.name} cannot be read, so the pages in it are not known any more")
             return {}
         return {address: key for address, key in found.items() if is_written(key)} if isinstance(found, dict) else {}
 
@@ -126,7 +178,7 @@ class Keys:
         try:
             key = self._read().get(address)
         except OSError as error:
-            log.warning("%s cannot be read: %s", self._file.name, error.strerror)
+            self._say(f"{self._file.name} cannot be read: {error.strerror}")
             return None
         return base64.urlsafe_b64decode(key + "=") if key is not None else None
 
@@ -219,8 +271,9 @@ class PageLink:
         self._lock = threading.Lock()  # around all below, and around each `tell`, so that nothing of a page is told after another one's joining
         self._current: _Page | None = None
         self._open: set[socket.socket] = set()  # every connection's
-        self._unproved: set[socket.socket] = set()  # those that have proved nothing
-        self._said: set[str] = set()
+        self._unproved: dict[socket.socket, float] = {}  # those that have proved nothing, with the moment at which each is cut
+        self._changed = threading.Condition(self._lock)  # told of a new one, and of the end
+        self._say = _Once()
         self._closing = False
         self._server: Any = None
         self._sock = _listening(port)
@@ -232,20 +285,25 @@ class PageLink:
         - "joined": it is the overlay's page from now on, and has shown nothing yet. "gone": its connection has ended, and no other came.
         - "view" (with the view), "same" (the last one still holds), "nothing" (no game is shared there).
         - "overlay too old", "page too old": the page's connection has another number, so it did not join.
-        - "not saved": it did not join, since its key could not be written."""
+        - "not saved": it did not join, since its key could not be written.
+
+        And about no page: "deaf", when no connection can come any more."""
         self._tell = tell
+        self._keys.tidy()
         quiet = logging.Logger("websockets")
         quiet.disabled = True  # the package can log each message; nothing of a connection is written down but the lines of this file
         self._server = self._library.serve(self._handle, sock=self._sock, origins=[self.address], process_request=self._request, compression=None,
-                                           server_header=None, open_timeout=WITHIN, ping_interval=None, close_timeout=CLOSING, max_size=LARGEST,
+                                           server_header=None, open_timeout=None, ping_interval=None, close_timeout=CLOSING, max_size=LARGEST,
                                            logger=quiet, create_connection=self._connections())
-        self._serving = threading.Thread(target=self._server.serve_forever, name="leafpeek page link", daemon=True)
-        self._serving.start()
+        self._threads = [threading.Thread(target=run, name="leafpeek page link", daemon=True) for run in (self._serve, self._watch)]
+        for thread in self._threads:
+            thread.start()
 
     def close(self) -> None:
         """Sends what still waits, then ends every connection and gives the port back."""
         with self._lock:
             self._closing, page = True, self._current
+            self._changed.notify()
         if self._server is None:
             self._sock.close()
             return
@@ -256,7 +314,8 @@ class PageLink:
         for sock in left:
             cut(sock)
         self._server.shutdown()
-        self._serving.join()
+        for thread in self._threads:
+            thread.join()
 
     def send(self, message: Mapping[str, Any]) -> None:
         """Hands a display's message to the page, if there is one. Never waits."""
@@ -264,13 +323,29 @@ class PageLink:
         if page is not None and not page.put({"type": "send", "message": message}):
             self._say("the page takes no messages any more, so its connection ends")
 
-    def _say(self, text: str) -> None:
-        """Logs a line, once in a run: whoever knocks at the port again and again does not fill the log."""
-        if text not in self._said:
-            self._said.add(text)
-            log.warning("%s", text)
+    def _serve(self) -> None:
+        """Takes connections until `close`. The package stops for good at the first error of the port, so that is told."""
+        try:
+            self._server.serve_forever()
+        finally:
+            with self._lock:
+                if not self._closing:
+                    self._sock.close()  # so that a page is refused at once, and an overlay started anew gets the port
+                    self._say("the overlay takes no connections any more, since its port failed: it has to be started again")
+                    self._tell("deaf", None)
 
     # who gets in
+
+    def _watch(self) -> None:
+        """Cuts each connection that has not proved itself in time. This is the only time limit before the proof. It ends the socket and asks nothing
+        of the connection's own threads: they hang when they answer somebody who reads nothing."""
+        with self._changed:
+            while not self._closing:
+                now = time.monotonic()
+                for sock in [sock for sock, ends in self._unproved.items() if ends <= now]:
+                    del self._unproved[sock]  # its place is free, however long its threads still need
+                    cut(sock)
+                self._changed.wait(min(self._unproved.values()) - now if self._unproved else None)
 
     def _connections(self) -> type:
         """The package's connection, counted from its beginning to its end."""
@@ -278,12 +353,12 @@ class PageLink:
 
         class Counted(self._library.ServerConnection):
             def __init__(self, sock: socket.socket, *given: Any, **named: Any) -> None:
-                self.ends = time.monotonic() + WITHIN
                 with link._lock:
                     if link._closing or len(link._unproved) >= UNPROVED:
                         raise ConnectionRefusedError  # the package closes it unanswered
                     link._open.add(sock)
-                    link._unproved.add(sock)
+                    link._unproved[sock] = time.monotonic() + WITHIN
+                    link._changed.notify()
                 try:
                     super().__init__(sock, *given, **named)
                 except BaseException:
@@ -299,7 +374,7 @@ class PageLink:
     def _forget(self, sock: socket.socket) -> None:
         with self._lock:
             self._open.discard(sock)
-            self._unproved.discard(sock)
+            self._unproved.pop(sock, None)
 
     def _request(self, connection: Any, request: Any) -> Any:
         """The first check, before a connection becomes one: 403 for all but the page itself, with nothing said about why."""
@@ -322,12 +397,12 @@ class PageLink:
             self._say(f"a connection with a page failed: {type(error).__name__}")
             cut(connection.socket)
 
-    def _message(self, connection: Any, seconds: float | None = None) -> dict[str, Any] | None:
-        """The next message, or None for anything that is not one, or that did not come in time."""
+    def _message(self, connection: Any) -> dict[str, Any] | None:
+        """The next message, or None for anything that is not one."""
         try:
-            text = connection.recv(seconds)
-            found = json.loads(text) if isinstance(text, str) else None
-        except (TimeoutError, ValueError, RecursionError):
+            text = connection.recv()
+            found = json.loads(text, parse_float=_number, parse_constant=_number) if isinstance(text, str) else None
+        except (ValueError, RecursionError):
             return None
         return found if isinstance(found, dict) else None
 
@@ -338,14 +413,14 @@ class PageLink:
 
     def _proved(self, connection: Any) -> _Page | None:
         """The greetings and the proofs. None unless the page's proof is right and it has joined."""
-        hello = self._message(connection, connection.ends - time.monotonic())
+        hello = self._message(connection)
         if hello is None or hello.get("type") != "hello" or type(hello.get("link")) is not int or hello.get("by") not in ("code", "key") or not is_written(hello.get("n")):
             return None
         by, n, m = hello["by"], hello["n"], written(secrets.token_bytes(RANDOM))
         # Without a secret the greeting looks the same, and no proof can be right: nobody learns whether a page ever joined, or a code waits.
         secret = self._secret(by) or secrets.token_bytes(RANDOM)
         connection.send(json.dumps({"type": "hello", "link": LINK, "m": m, "proof": proof(secret, "overlay", self.address, self.port, n, m)}))
-        answer = self._message(connection, connection.ends - time.monotonic())
+        answer = self._message(connection)
         if answer is None or answer.get("type") != "proof" or not is_written(answer.get("proof")):
             return None
         if not hmac.compare_digest(answer["proof"].encode("ascii"), proof(secret, "page", self.address, self.port, n, m).encode("ascii")):
@@ -356,7 +431,9 @@ class PageLink:
     def _join(self, connection: Any, by: str, secret: bytes, number: int, key: str) -> _Page | None:
         """After the page's right proof."""
         with self._lock:
-            if self._closing or self._secret(by) != secret:  # since the greeting the code was used or became too old, or another key was made
+            if self._closing or connection.socket not in self._unproved:  # its time is over
+                return None
+            if self._secret(by) != secret:  # since the greeting the code was used or became too old, or another key was made
                 return None
             if number != LINK:
                 if self._current is None:
@@ -370,7 +447,7 @@ class PageLink:
                     self._tell("not saved", None)
                     return None
                 self._code.used = True
-            self._unproved.discard(connection.socket)
+            del self._unproved[connection.socket]
             page, before = _Page(connection, self._ended), self._current
             page.put({"type": "joined", "leafpeek": leafpeek.__version__})
             if before is not None and before.put({"type": "replaced"}):
@@ -390,8 +467,11 @@ class PageLink:
                 with self._lock:
                     if self._current is not page:  # another page took over: this one is only being told so
                         continue
-                    if what == "view" and isinstance(view, dict):
-                        self._tell("view", view)
+                    if what == "view":
+                        if fits(view):
+                            self._tell("view", view)
+                        else:
+                            self._say("a view was passed over: its size or its number of plugins cannot be right")
                     elif what in ("same", "nothing"):
                         self._tell(what, None)
         finally:
