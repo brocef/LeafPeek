@@ -222,6 +222,25 @@ describe("a stranger at the port (criterion 3)", () => {
     expect([page.link.current(), page.socket.closed]).toMatchObject([{ stage: "apart", why: "stranger" }, true]);
     page.link.connect(); // the next press does something again
     expect([page.sockets.length, page.link.current().stage]).toEqual([2, "connecting"]);
+    await answered();
+    vi.advanceTimersByTime(5000); // which has as long
+    expect(page.link.current().why).toBe("stranger");
+  });
+
+  it("is waited for no more once the try is over, whatever the player allows then", async () => {
+    clock();
+    const ended = plays();
+    ended.link.connect();
+    ended.link.end(); // before the browser has said anything of the permission
+    allowed = "prompt";
+    const closed = plays();
+    closed.link.connect();
+    closed.socket.onclose!();
+    expect(await why(closed.link)).toBe("unanswered");
+    decides("granted");
+    await answered();
+    vi.advanceTimersByTime(5000);
+    expect([ended.link.current().stage, closed.link.current().why]).toEqual(["ended", "unanswered"]);
   });
 
   it("has 5 seconds from the player's Allow, and none of the time before it", async () => {

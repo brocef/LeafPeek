@@ -207,7 +207,6 @@ export class OverlayLink {
 
   private greet({ n }: Round): void {
     this.phase = "greeted";
-    this.unwatch();
     this.limited();
     this.say({ type: "hello", link: LINK, by: this.keep ? "code" : "key", n });
   }

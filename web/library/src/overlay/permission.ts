@@ -30,7 +30,6 @@ export function onceGranted(then: () => void): () => void {
     then();
   };
   status().then((given) => {
-    if (over) return;
     found = given;
     given.addEventListener("change", look);
     look();
