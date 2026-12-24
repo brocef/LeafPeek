@@ -91,3 +91,14 @@ The day at the top changes. The notice for copies stays: whoever runs one answer
 - **The phone stays silent.** The set-up includes the channel's notifications.
 
 The QA plan stands at the end of the plan, after the owner's own steps.
+
+## After the review (2026-12-24): these hold over the text above
+
+1. **The NOTE of the command** is shown only while the failed try is less than a day old. While news waits, a new try comes within about 7 hours, so an older one says nothing any more: the reports were dealt with, or the setting was taken away. Criterion 4 is changed to that.
+2. **Goal 1 holds while Discord answers.** After a failed try the news waits for up to about 7 hours, also when the webhook was mended meanwhile. The owner's page says so.
+3. **The message is sent as `Content-Type: application/json`.** The test's server refuses anything else, as Discord does. Without this every criterion could pass and no message arrive.
+4. **The message is shorter:** "LeafPeek: something new has come in: 2 problems, 1 idea. To read it: `npm run site -- feedback`". The numbers in all are left out; the command says them.
+5. **For copies of the app** there are no pages of their own about this: the setting stands in the list of settings with one sentence, and is off without it.
+6. **A process asks the database at most once a minute** whether there is news, since that is often enough.
+7. **`docs/official-site.md`:** how to switch it off (delete the setting and deploy, then delete the webhook; if its address got out, the webhook first); that a wrong address stops a deployment with "/health answers 500"; and to look after the first message whether Vercel's logs show the webhook's address. Until that is known, no assistant reads those logs.
+8. **QA:** opening `/health` a minute after a report brings the message at once. The hourly call is looked at too, since a missing setting or schedule shows no NOTE.
