@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
@@ -18,6 +18,9 @@ ASK = 60.0  # seconds from Start in which the bag must be shown for `checked`
 # Seconds after one was seen to go in which a message of one tells of the same one, picked up again; and after a stack left its place, a message
 # of several. Drops come one at a time, but for arrows and the like.
 BACK = 30.0
+MOST_COVERED = 10  # places that may be covered after End in a tab that still counts as seen: a hand and the description under it
+
+FRESH = 10.0  # seconds: what was last read longer before the newest look than this, as under a hand that rests, is not `checked`
 
 # A place holds a `Thing`, or is EMPTY, or has something in plain view that has no name here (UNNAMED). None: it was not read.
 EMPTY, UNNAMED = "", "?"
@@ -52,6 +55,8 @@ class Sight:
     start: float = 0.0  # when the oldest empty place of the first look was read: from then on a thing that was not there is new
     first_at: float = 0.0  # the first look, once it has settled
     at: float = 0.0  # the newest look
+    beside_the_hand: bool = False  # it took what lies under a resting hand as it was
+    unsure: set[str] = field(default_factory=set)  # items of which more may lie under that hand
     settled: bool = False  # the first look is no longer replaced by newer ones
     changed: bool = False  # something came or went while it settled
     places: Sequence[Placed] = ()
@@ -114,7 +119,9 @@ class Bag:
         self._stretches = [Stretch()]
         self._rises: list[Rise] = []
         self._first_message = math.inf
+        self.ending = False  # after End, when the player only shows the tab once more
         self._part: float | str | None = None
+        self._opened = 0.0  # when it came into sight
         self._before: Sequence[Place | None] | None = None  # the last picture
         self._places: list[Placed | None] = [None] * SLOTS
         self._last: list[Place | None] = [None] * SLOTS  # what each place had, also if it was read only once or is forgotten since
@@ -156,13 +163,15 @@ class Bag:
             return
         if part != self._part:
             self.closed()
-            self._part, self._visit = part, self._visit + 1
+            self._part, self._visit, self._opened = part, self._visit + 1, time
         changes = self._take(time, places)
         self._before = places
         if changes:
             self._forget_covered(time, changes)
         if all(placed is not None for placed in self._places):
             self._compare(time, part, [placed for placed in self._places if placed is not None])
+        elif self.ending and time - self._opened >= LATE:
+            self._look_beside_the_hand(time, part)
 
     def closed(self) -> None:
         """The tab, or this part of it, is out of sight."""
@@ -236,8 +245,8 @@ class Bag:
         return shown, told - shown
 
     def looked(self) -> dict[float | str, float]:
-        """For each part of the tab that was seen since comparing began: since when every place of it was read."""
-        return {part: min(at for _, at in sight.places) for part, sight in self._stretches[-1].sights.items()}
+        """For each part of the tab that was seen since comparing began: when it was last seen."""
+        return {part: sight.at for part, sight in self._stretches[-1].sights.items()}
 
     def unnamed(self) -> int:
         """How many things of the newest look have no name here."""
@@ -246,7 +255,9 @@ class Bag:
     def checked(self, name: str) -> bool:
         """Whether the count is the difference between two looks at the whole tab, the first soon after Start and before any message."""
         whole = self._stretches[-1].sights.get(WHOLE)
-        if self.tab != "etc" or whole is None or not whole.settled or whole.changed or name not in whole.newest or name in whole.fell:
+        if self.tab != "etc" or whole is None or not whole.settled or whole.changed or name not in whole.newest or name in whole.fell | whole.unsure:
+            return False
+        if whole.newest[name].at < whole.at - FRESH:
             return False
         if whole.began > self.start + ASK or self._first_message <= whole.first_at or whole.first[name].at > whole.first_at:
             return False
@@ -294,9 +305,40 @@ class Bag:
             if moved or isinstance(placed[0], Thing) and placed[0].name in touched:
                 self._places[i] = None
 
+    def _look_beside_the_hand(self, time: float, part: float | str) -> None:
+        """After End a hand that rests over the tab must not keep it from being seen. What it covers is taken as it lay in the look before,
+        unless something may have been moved since. The things under it are left alone, as nobody sees them. An empty place under it can hold
+        more of anything by now, so beside one a look only raises counts."""
+        stretch = self._stretches[-1]
+        sight = stretch.sights.get(part)
+        if sight is None or sum(placed is None for placed in self._places) > MOST_COVERED:
+            return
+        under = {place if isinstance(place, str) else place.name for place, _ in (sight.places[i] for i, placed in enumerate(self._places) if placed is None)}
+        for (old, _), placed in zip(sight.places, self._places, strict=True):
+            if placed is None or placed[0] == old or isinstance(old, Thing) and isinstance(placed[0], Thing) and placed[0].name == old.name:
+                continue
+            new = placed[0]
+            if old != EMPTY or UNNAMED in under or (new.name if isinstance(new, Thing) else new) in under or new == UNNAMED and under != {EMPTY}:
+                return
+        places = [placed or was for placed, was in zip(self._places, sight.places, strict=True)]
+        alone, more = {name for name in under if name not in (EMPTY, UNNAMED)}, set()
+        if EMPTY in under:
+            now: Counter[str] = Counter()
+            for place, _ in places:
+                if isinstance(place, Thing):
+                    now[place.name] += place.count
+            for name in set(now) | set(sight.newest):
+                before = sight.newest.get(name, Look(sight.start, 0, 0))
+                risen = now[name] - before.count
+                (more if risen > sum(stretch.told(told, before.at, time) for told in self._told_as(name)) else alone).add(name)
+        self._compare(time, part, places, alone)
+        sight.beside_the_hand = True
+        sight.unsure |= more - alone
+
     # How looks are compared
 
-    def _compare(self, time: float, part: float | str, places: Sequence[Placed]) -> None:
+    def _compare(self, time: float, part: float | str, places: Sequence[Placed], alone: Collection[str] = ()) -> None:
+        """`alone`: the items of which this look says nothing."""
         now: Counter[str] = Counter()
         read: dict[str, float] = {}
         for place, at in places:
@@ -313,7 +355,7 @@ class Bag:
             sight.fell.clear()
         arrived, had_unnamed = self._arrived(sight, part, places), any(place == UNNAMED for place, _ in sight.places)
         swapped = self.tab == "equip" and self._some_left(sight, now, unnamed)
-        for name in set(now) | set(sight.newest):
+        for name in (set(now) | set(sight.newest)).difference(alone):
             look, old = Look(read.get(name, time), now[name], unnamed), sight.newest.get(name)
             before = old if old is not None else Look(sight.start, 0, 0) if sight.places else None
             if before is None:
@@ -343,7 +385,8 @@ class Bag:
             sight.newest[name] = look
         if not sight.settled:
             sight.start, sight.first_at = empty, time
-        sight.places, sight.at = places, time
+        sight.places, sight.at, sight.beside_the_hand = places, time, False
+        sight.unsure.intersection_update(alone)
 
     @staticmethod
     def _go_on(stretch: Stretch, sight: Sight, name: str, old: Look | None, look: Look, known: int) -> None:

@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pytest
 
-from leafpeek.plugins.progression_tracker.bag import ASK, BACK, EMPTY, LATE, SLOTS, UNNAMED, WHOLE, Bag, Thing
+from leafpeek.plugins.progression_tracker.bag import ASK, BACK, EMPTY, FRESH, LATE, SLOTS, UNNAMED, WHOLE, Bag, Thing
 from made_up_grinds import EQUIPMENT, SCENES, grind
 
 CAP, POTION, BOOTS, DAGGER = "Horny Mushroom Cap", "Blue Potion", "Bronze Aroa Boots", "Forked Dagger"
@@ -469,6 +469,14 @@ def test_no_mark_when_a_part_showed_more_since():
     assert player.show(caps(12), part=TOP).show(caps(21), part=TOP).gained() == 16 and not player.bag.checked(CAP)
 
 
+def test_no_mark_for_what_a_hand_has_covered_for_long():
+    """More may have come since, whose messages were missed."""
+    player = Player().show(caps(5)).close().show(caps(9)).show(caps(9), FRESH, covered={0})
+    assert player.gained() == 4 and player.bag.checked(CAP)
+    assert not player.show(caps(9), 1.0, covered={0}).bag.checked(CAP)
+    assert player.show(caps(9), 1.0).bag.checked(CAP)
+
+
 def test_no_mark_on_the_first_look_alone():
     assert not Player().show(caps(5), 1.0).bag.checked(CAP)
 
@@ -476,11 +484,13 @@ def test_no_mark_on_the_first_look_alone():
 # What was seen
 
 
-def test_since_when_each_part_was_seen_whole():
+def test_when_each_part_was_last_seen_whole():
     player = Player().show(caps(5), 1.0, part=TOP)
     assert player.bag.looked() == {TOP: 1.0}
-    player.show(caps(5), 1.0, part=TOP, covered={9})
-    assert player.bag.looked() == {TOP: 1.0}
+    player.show(caps(5), 1.0, part=TOP, covered={9})  # what is remembered of a covered place counts, as nothing moved
+    assert player.bag.looked() == {TOP: 2.0}
+    player.show({}, 3.0, part=TOP, covered={9})  # here something did, as the second picture of it says
+    assert player.bag.looked() == {TOP: 2.5}
     player.bag.forget()
     assert player.bag.looked() == {}
 
@@ -524,3 +534,78 @@ class CountsNewNames(Bag):
 @pytest.mark.parametrize("rule, scene", [(NeverForgets, replace(SCENES["open, moves, hand"], moves=0.1)), (CountsNewNames, SCENES["unnamed, learned, moves"])])
 def test_the_grinds_notice_a_rule_that_counts_too_much(rule, scene):
     assert any(item.highest > 20 or item.gained > item.truth + 20 for seed in SEEDS for item in grind(seed, scene, rule))
+
+
+# After End, where the player only shows the tab once more: a hand that rests over it (`Bag.ending`)
+
+
+def after_end(player):
+    player.bag.ending = True
+    return player.close(5)
+
+
+LEAVES = 20  # the place of the leaves in `OTHERS`
+
+
+def test_after_end_a_covered_place_is_taken_as_it_was():
+    player = after_end(Player().show(caps(5)).close().told(times=2)).show(caps(9), LATE, covered={LEAVES})
+    assert player.gained() == 2  # not yet: the hand may only pass
+    player.show(caps(9), 1.0, covered={LEAVES})
+    assert player.gained() == 4 and player.bag.looked() == {WHOLE: player.time}
+    assert player.bag.checked(CAP)
+
+
+def test_before_end_it_is_not():
+    player = Player().show(caps(5)).close().show(caps(9), 10.0, covered={LEAVES})
+    assert player.gained() == 0
+
+
+def test_what_lies_under_the_hand_keeps_its_count():
+    player = after_end(Player().show(caps(5)).close().told("Leaf", times=2)).show(caps(9), covered={LEAVES})
+    assert player.gained("Leaf") == 2 and not player.bag.checked("Leaf") and player.gained() == 4
+
+
+@pytest.mark.parametrize("after", [caps(5, 9), caps(5) | {21: EMPTY}, caps(5) | {9: Thing("Leaf", 7)}, caps(5) | {21: UNNAMED}],
+                         ids=["a thing moved", "a thing left", "what was under the hand elsewhere", "a thing lost its name"])
+def test_a_tab_in_which_something_may_have_moved_waits_for_the_hand(after):
+    player = after_end(Player().show(caps(5)).close())
+    seen = player.bag.looked()
+    assert player.show(after, 10.0, covered={LEAVES}).bag.looked() == seen
+
+
+def test_a_new_thing_that_may_be_the_one_without_a_name_under_the_hand():
+    player = after_end(Player().show(caps(5) | {8: UNNAMED}).close())
+    seen = player.bag.looked()
+    assert player.show(caps(5) | {9: Thing("Snail Shell", 40)}, 10.0, covered={8}).bag.looked() == seen
+
+
+def test_a_covered_place_that_was_empty_may_hold_more():
+    """The bag can only raise a count then, and no count is checked."""
+    player = after_end(Player().show(caps(98)).close().told(times=8)).show(caps(100), covered={9})
+    assert player.gained() == 8 and not player.bag.checked(CAP)
+    player = after_end(Player().show(caps(5)).close().told(times=2)).show(caps(9), covered={9})
+    assert player.gained() == 4 and not player.bag.checked(CAP)
+    assert player.show(caps(9)).gained() == 4 and player.bag.checked(CAP)
+
+
+def test_potions_beside_an_empty_place_under_the_hand_are_not_said_to_be_used():
+    """Some may lie under it."""
+    player = after_end(Player("use").show({0: Thing(POTION, 100)}).close()).show({0: Thing(POTION, 62)}, covered={9})
+    assert player.bag.count(POTION) == (0, 0)
+    assert player.show({0: Thing(POTION, 62)}, covered={LEAVES}).bag.count(POTION) == (0, 38)
+
+
+def test_a_new_thing_beside_an_empty_place_under_the_hand():
+    player = after_end(Player().show({}).close().told(times=3)).show(caps(2), covered={9})
+    assert player.gained() == 3
+
+
+def test_a_tab_that_is_mostly_covered_was_not_seen():
+    player = after_end(Player().show(caps(5)).close())
+    seen = player.bag.looked()
+    assert player.show(caps(9), 10.0, covered=set(range(5, 16))).bag.looked() == seen
+
+
+def test_a_tab_never_seen_whole_has_nothing_to_go_by():
+    player = after_end(Player().show(caps(5), covered={9}).close())
+    assert player.show(caps(5), 10.0, covered={9}).bag.looked() == {}

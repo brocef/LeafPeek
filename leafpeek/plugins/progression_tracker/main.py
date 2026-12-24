@@ -2,21 +2,25 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import time
 from collections import Counter
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
 from leafpeek.helpers.rates import RateTracker
 from leafpeek.plugin import Button, Event, Plugin, Row, State, Value, set_aside
-from leafpeek.plugins.progression_tracker.bag import Bag
-from leafpeek.plugins.progression_tracker.looks import Looks
+from leafpeek.plugins.progression_tracker.bag import END, TOP, WHOLE, Bag
+from leafpeek.plugins.progression_tracker.looks import ALL, NOT_ITS_END, NOTHING, PART, Looks
 
 SAVE_EVERY = 10  # seconds
 LATE = 2  # seconds for which events from before the click on End may still arrive
+ASK_FOR = 300  # seconds for which the panel asks for the inventory
+WAIT_FOR = 60  # seconds after End in which the inventory can be shown once more
 RED = "#ff5050"
 # EXP is counted from the EXP and its percentage, without the level (design 7.2). While the level is not read, the EXP still
 # waits at times: below 0.5% at the start of a stint or after a level-up, and while a change is held or the character is
@@ -48,7 +52,7 @@ class Session:
     """What was gained while it ran. Times are the host's, as in `event.time`."""
 
     def __init__(self) -> None:
-        self.started = datetime.now().astimezone().isoformat(timespec="seconds")
+        self.started = _date()
         self.seconds = 0.0  # before the last time it was resumed
         self.net = self.mesos = 0  # EXP gained less lost; a misread that is corrected later adds nothing
         self.lost = 0  # EXP lost in deaths
@@ -258,6 +262,10 @@ class Session:
         return session
 
 
+def _date() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
 def _whole(value: object) -> bool:
     return type(value) is int  # not True or False, which Python counts as 1 and 0
 
@@ -270,6 +278,8 @@ def _check(saved: object) -> None:
         raise ValueError("it is not a list of names and values")
     if not isinstance(saved.get("started"), str):
         raise ValueError("its started must be text")
+    if not isinstance(saved.get("ended", ""), str):
+        raise ValueError("its ended must be text")
     seconds = saved.get("seconds")
     try:
         finite = type(seconds) in (int, float) and math.isfinite(float(seconds))
@@ -294,6 +304,15 @@ def _check(saved: object) -> None:
         for part in parts:
             if not isinstance(part, dict) or not isinstance(part.get("tab", ""), str) or not all(_whole(part.get(name, 0)) for name in ("used", "by_messages")) or not _whole(part.get("count")):
                 raise ValueError("an item's tab must be text, and its count, used and by_messages whole numbers")
+
+
+def _named(tabs: Sequence[str]) -> str:
+    return " and ".join(part for part in (", ".join(tabs[:-1]), tabs[-1]) if part)
+
+
+ASKS = f"Open your inventory and show {_named(TABS)}. Scroll each to its end, and show it again before you sell."
+ASKS_AGAIN = f"Show {_named(TABS)} again, so that new drops are checked"
+SEEN = {ALL: "", NOT_ITS_END: " (not its end)", PART: " (only a part)"}  # what is said after a tab's name
 
 
 def _said(count: Count) -> str:
@@ -328,6 +347,12 @@ class Tracker:
         self._old_exp: Value | None = None  # the accepted EXP at the last drawing, if it was not up to date
         self._saved_at = 0.0
         self._write_at: float | None = None  # when an ended session is added to the file
+        self._ended_at = 0.0  # the click on End
+        self._ended = ""  # the same as a date, for the file
+        self._waits_for: dict[str, set] = {}  # after End: the tabs to be shown once more, with their ends that were seen before
+        self._looks_on = False  # after End: whether what is shown of the inventory still counts
+        self._asks_since: float | None = None  # when the panel began to ask for the inventory
+        self._asks_again = False  # whether some of it had been shown by then
         self.notice = ""
         self._keeps = True  # False when current.json could not be opened, or was damaged and could not be moved aside, so it must not be written over
         self._unread: tuple[float, float | None] | None = None  # since when the level is not read, and the accepted EXP's read_at then
@@ -344,7 +369,8 @@ class Tracker:
             self.notice = f"the kept session could not be opened ({error.strerror or error}); it is not written over this run"
             return
         try:
-            self.session, self.ended = Session.of_json(json.loads(data.decode("utf-8"))), False
+            saved = json.loads(data.decode("utf-8"))
+            self.session, self.ended = Session.of_json(saved), False
             self.notice = "kept from before; click Resume to go on"
         except (ValueError, KeyError, TypeError, RecursionError):  # damaged (ValueError covers bytes that are not UTF-8; RecursionError: nested too deep to read)
             try:
@@ -354,6 +380,29 @@ class Tracker:
                 self.notice = f"the kept session could not be read or moved aside ({error.strerror or error}); it is not written over this run"
             else:
                 self.notice = f"the kept session could not be read; it is kept as {moved.name}"
+        else:
+            if saved.get("ended"):
+                self._write_ended(saved)
+
+    def _write_ended(self, saved: dict) -> None:
+        """LeafPeek stopped after the click on End and before the session was in the file, or before its kept copy was gone."""
+        self.ended, self._ended, self.notice = True, saved["ended"], ""
+        try:
+            with open(self.folder / "sessions.jsonl", "rb") as file:
+                last = json.loads(file.read().splitlines()[-1])
+            written = (last["started"], last["ended"]) == (saved["started"], saved["ended"])
+        except (OSError, ValueError, LookupError, TypeError):  # there is none, or its last line is not one of ours
+            written = False
+        if written:
+            with contextlib.suppress(OSError):  # it is only tried again the next time
+                (self.folder / "current.json").unlink()
+        else:
+            self._write_at = -math.inf
+            self._write()
+        if self._write_at is None or written:
+            self.session = None
+        else:
+            self._write_at = -math.inf  # at the first drawing
 
     def start(self) -> None:
         self._write()
@@ -361,6 +410,7 @@ class Tracker:
             return  # the last session could not be saved yet, and would be lost
         self.session, self.ended = Session(), False
         self.session.resume(self.now, self._old_exp)
+        self._ask()
 
     def clear(self) -> None:
         """Takes an ended session off the screen. It stays in the file."""
@@ -376,6 +426,10 @@ class Tracker:
     def resume(self) -> None:
         self.notice = ""
         self.session.resume(self.now, self._old_exp)
+        self._ask()
+
+    def _ask(self) -> None:
+        self._asks_since, self._asks_again = self.now, self.session.looked
 
     def close(self) -> None:
         """Keeps the session for the next time, paused. One that is paused already was kept then."""
@@ -387,14 +441,37 @@ class Tracker:
         if self.session is None or self.ended:
             return
         self.session.pause(self.now)
-        self.ended, self.notice, self._write_at = True, "", self.now + LATE
+        self.ended, self.notice, self._ended_at, self._ended = True, "", self.now, _date()
+        # A tab that was not seen since comparing last began anew has nothing that a look at it could be compared with.
+        self._waits_for = {tab: ends for tab in TABS if (ends := self.session.looks.ends(tab))}
+        self._looks_on, self._write_at = bool(self._waits_for), self.now + (WAIT_FOR if self._waits_for else LATE)
+        for bag in self.session.bags.values():
+            bag.ending = True
         self._keep()
+
+    def finish(self) -> None:
+        """Ends the wait for the inventory after End."""
+        if self._waits_for:
+            self._waits_for, self._write_at = {}, max(self._ended_at + LATE, self.now)
+
+    def not_now(self) -> None:
+        self._asks_since = None
+
+    def _still_waits_for(self) -> list[str]:
+        """The tabs whose ends were not all seen once more. A tab that then fitted the window can need scrolling now, and the other way round."""
+        found = []
+        for tab, before in self._waits_for.items():
+            ends = self.session.looks.ends(tab, self._ended_at)
+            if not (before <= ends or WHOLE in ends or ends >= {TOP, END}):
+                found.append(tab)
+        return found
 
     def _write(self) -> None:
         """Adds an ended session to the file, or tries again later."""
         if self._write_at is None:
             return
-        line = json.dumps({**self.session.to_json(self.now), "ended": datetime.now().astimezone().isoformat(timespec="seconds")}, ensure_ascii=False).encode() + b"\n"
+        self._waits_for, self._looks_on = {}, False
+        line = json.dumps(self._to_keep(), ensure_ascii=False).encode() + b"\n"
         try:
             with open(self.folder / "sessions.jsonl", "ab", buffering=0) as file:
                 before = file.tell()
@@ -414,9 +491,15 @@ class Tracker:
 
     def add(self, event: Event) -> None:
         if self.session is not None and (not self.ended or self._write_at is not None):
-            if event.kind == "stint_started":
-                self.session.forget()  # another character's inventory, or perhaps one that was changed meanwhile
+            if event.kind == "stint_started":  # another character's inventory, or perhaps one that was changed meanwhile
+                self.session.forget()
+                self._looks_on = False
+                self._ask()
+                self.finish()
             self.session.add(event)
+
+    def _to_keep(self) -> dict:
+        return self.session.to_json(self.now) | ({"ended": self._ended} if self.ended else {})
 
     def _keep(self) -> None:
         """So that a crash does not lose the session."""
@@ -425,7 +508,7 @@ class Tracker:
             return
         new = self.folder / "current.json.new"
         try:
-            new.write_text(json.dumps(self.session.to_json(self.now), ensure_ascii=False), encoding="utf-8")
+            new.write_text(json.dumps(self._to_keep(), ensure_ascii=False), encoding="utf-8")
             new.replace(self.folder / "current.json")
             if self.notice.startswith("could not save"):
                 self.notice = ""
@@ -447,8 +530,13 @@ class Tracker:
         if session is None:
             return [Row(Button("Start session", self.start)), *([Row(self.notice, colour=RED)] if self.notice else [])]
         running = session.running_since is not None
-        session.see(state, running)
-        if not self.ended and running and self.now - self._saved_at >= SAVE_EVERY:
+        session.see(state, running or self._looks_on)
+        if session.looks.shop_open(self.now):
+            self.finish()
+            self._ask()  # shown once it is closed
+        if self._waits_for and not self._still_waits_for():
+            self.finish()
+        if (not self.ended and running or self._waits_for) and self.now - self._saved_at >= SAVE_EVERY:
             self._keep()
         if self._write_at is not None and self.now >= self._write_at:
             self._write()
@@ -459,7 +547,7 @@ class Tracker:
         at = self.now if running else session._paused_at if session._paused_at is not None else self.now
         exp, mesos = session.exp_rate.per_hour(at), session.meso_rate.per_hour(at)
         unread = self._level_unread(state, running)
-        return [buttons,
+        return [buttons, *self._asks(running),
                 *([Row(self.notice, colour=RED)] if self.notice else []),
                 Row(f"session {self._status():8}        {duration(session.length(self.now))}"),
                 Row(f"EXP gained              {session.exp:,}" + (f"   lost {session.lost:,}" if session.lost else "")),
@@ -469,6 +557,20 @@ class Tracker:
                 Row(f"mesos                   {session.mesos:,}"),
                 Row(f"mesos per hour          {mesos:,.0f}" if mesos else "mesos per hour          -"),
                 *self._items(session)]
+
+    def _asks(self, running: bool) -> list[Row]:
+        """The line that asks the player to show the inventory, if any."""
+        if self._waits_for:
+            return [Row(f"Show {_named(self._still_waits_for())} once more, or click ", Button("Finish", self.finish), wrap=True)]
+        looks = self.session.looks
+        if not running or self._asks_since is None or looks.shop_open(self.now):
+            return []
+        seen = {tab: looks.seen(tab) for tab in TABS}
+        if self.now - self._asks_since >= ASK_FOR or all(what == ALL for what in seen.values()):
+            self._asks_since = None
+            return []
+        said = ", ".join(tab + SEEN[what] for tab, what in seen.items() if what != NOTHING)
+        return [Row(ASKS_AGAIN if self._asks_again else ASKS, wrap=True), Row(*([f"seen: {said}   "] if said else []), Button("Not now", self.not_now), wrap=True)]
 
     @staticmethod
     def _items(session: Session) -> list[Row]:

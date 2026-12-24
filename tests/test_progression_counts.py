@@ -249,7 +249,7 @@ def test_a_session_with_looks_is_kept_and_goes_on(game, tmp_path):
     assert items(again) == [f"{CAP}: at least 10", f"{POTION}: at least 2 gained, at least 12 used or gone"]
     put(again, "etc", 0, CAP, 50).press("Resume").show("etc").close(20)  # what came meanwhile is not compared
     put(again, "etc", 0, CAP, 54).show("etc").close()
-    assert again.tracker.session.items == {CAP: 14, POTION: 2} and "checked" not in again.text()
+    assert again.tracker.session.items == {CAP: 14, POTION: 2} and "checked in your bag" not in again.text()
     assert again.tracker.session.to_json(0)["items"][0] | {"game_id": 0} == {"name": CAP, "game_id": 0, "count": 14, "tab": "etc", "used": 0, "by_messages": 3}
 
 

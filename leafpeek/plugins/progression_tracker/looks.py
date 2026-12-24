@@ -55,8 +55,12 @@ class Looks:
             here = part.value if part.visible and part.read_at >= inventory.read_at else None
             self._bags[tab].look(looked, here, self._places(tab, here, inventory.value["slots"], looked))
 
+    def ends(self, tab: str, since: float = -math.inf) -> set[float | str]:
+        """Which of the tab's ends were seen since comparing began: WHOLE, TOP and END, those that were."""
+        return {part for part, at in self._bags[tab].looked().items() if at > since and part in (WHOLE, TOP, END)}
+
     def seen(self, tab: str, since: float = -math.inf) -> str:
-        """What was seen of a tab since comparing began: NOTHING, PART, NOT_ITS_END or ALL. `since`: only what was read after this time."""
+        """What was seen of a tab since comparing began: NOTHING, PART, NOT_ITS_END or ALL. `since`: only what was seen after this time."""
         parts = {part for part, at in self._bags[tab].looked().items() if at > since}
         if WHOLE in parts or {TOP, END} <= parts:
             return ALL

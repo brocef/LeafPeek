@@ -292,6 +292,7 @@ def grind(seed: int, scene: Scene, bag_of: Callable[[str], Bag]) -> list[Result]
         told = [message for message in world.told if message[0] <= now and now <= ENDED and not paused]
         world.told = [message for message in world.told if message[0] > now]
         messages_first = draw.random() < 0.5  # the host can be a picture ahead with either
+        bag.ending = now > ENDED
         for _, name, count in told if messages_first else ():
             bag.told(now, name, count)
         if paused or now - shop_seen <= STILL_OPEN:
