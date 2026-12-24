@@ -250,6 +250,11 @@ def test_a_bundle_of_as_many_as_a_stack_that_was_moved():
     assert player.close().show(arrows(5, 7)).bag.count(ARROW) == (15, 25)
 
 
+def test_a_bundle_of_as_many_as_a_stack_that_was_moved_while_some_of_it_were_used():
+    player = Player("use").show(arrows(15)).show(arrows(12, 7), 2.0, covered={7}).told(ARROW, 15, after=0.2).show(arrows(27, 7)).close().show(arrows(5, 7))
+    assert player.bag.count(ARROW) == (15, 25)
+
+
 def test_one_stack_moved_and_one_like_it_thrown_down():
     two = arrows(30) | arrows(30, 1)
     player = Player("use").show(two).show(arrows(30, 7), 2.0, covered={7}).told(ARROW, 30, after=0.2).show(arrows(30, 7) | arrows(30, 1))
@@ -323,6 +328,10 @@ def test_one_stack_thrown_down_takes_one_message():
     """Its fall is seen in its place and in the tab's sum."""
     player = Player().show(caps(80)).show({}, 2.0).told(count=80, after=0.5).show(caps(80)).told(count=7, after=2.5)
     assert player.gained() == 7
+
+
+def test_several_told_just_after_one_went_are_a_gain():
+    assert Player().show(caps(5)).show(caps(4), 1.0).told(count=3, after=0.5).gained() == 3
 
 
 def test_a_drop_told_with_the_look_that_shows_another_go():
