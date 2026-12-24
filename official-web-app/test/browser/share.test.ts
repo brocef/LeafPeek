@@ -875,7 +875,7 @@ describe("what LeafPeek keeps in this browser", () => {
   const inOneCopy = (page: Page, how: "newer" | "a file less" | "nothing", second: boolean) => page.evaluate(async ([how, second]) => {
     const { storageBuckets } = navigator as unknown as { storageBuckets: { open(name: string): Promise<{ indexedDB: IDBFactory }> } };
     const bucket = second ? await storageBuckets.open("leafpeek-second") : null, browsers = bucket?.indexedDB ?? indexedDB;
-    const [{ name }] = await browsers.databases() as [{ name: string }];
+    const name = (await browsers.databases()).map(({ name }) => name!).find((name) => name.startsWith("leafpeek:"))!;
     const settled = <T>(asked: IDBRequest<T>) => new Promise<T>((done, fail) => { asked.onsuccess = () => done(asked.result); asked.onerror = () => fail(asked.error); });
     const database = await settled(browsers.open(name));
     const change = database.transaction("files", "readwrite"), files = change.objectStore("files");
@@ -889,13 +889,16 @@ describe("what LeafPeek keeps in this browser", () => {
     database.close();
     return held;
   }, [how, second] as const);
-  /** With `both`, as when the browser deletes a site's data by itself: the mark in localStorage stays then. Without it, as when it deletes only the files that a kill has damaged. */
-  const deleteTheDatabase = (page: Page, both = true) => page.evaluate(async (both) => {
+  /** `all`: as when the browser deletes a site's data by itself; the mark in localStorage stays then. `damaged`: as when it deletes only the files that a kill has damaged. `old page`: as the button of the
+   * version did that was online from 2026-12-23 and knew one copy only. */
+  const deleteTheDatabase = (page: Page, how: "all" | "damaged" | "old page" = "all") => page.evaluate(async (how) => {
     const { storageBuckets } = navigator as unknown as { storageBuckets: { delete(name: string): Promise<void> } };
-    const [{ name }] = await indexedDB.databases() as [{ name: string }];
-    await new Promise((done) => { indexedDB.deleteDatabase(name).onsuccess = done; });
-    if (both) await storageBuckets.delete("leafpeek-second");
-  }, both);
+    const name = (await indexedDB.databases()).map(({ name }) => name!).find((name) => name.startsWith("leafpeek:"))!;
+    const gone = how === "old page" ? [name] : (await indexedDB.databases()).map(({ name }) => name!);
+    for (const name of gone) await new Promise((done) => { indexedDB.deleteDatabase(name).onsuccess = done; });
+    if (how === "all") await storageBuckets.delete("leafpeek-second");
+    if (how === "old page") localStorage.removeItem(name.replace("leafpeek:", "leafpeek-kept-"));
+  }, how);
 
   it("a setting changed just before signing out is there for the same account, and not for another one in between", async () => {
     const page = await signedIn();
@@ -919,13 +922,13 @@ describe("what LeafPeek keeps in this browser", () => {
     await signIn(page);
     await toReading(page);
     await hasDays(page, "14");
-    expect(await page.evaluate(async () => (await indexedDB.databases()).length)).toBe(2);
+    expect(await page.evaluate(async () => (await indexedDB.databases()).filter(({ name }) => name!.startsWith("leafpeek:")).length)).toBe(2);
     expect(asked).toEqual([]);
   }, 180_000);
 
   /** Until the setting is saved, which is due a second after its change at most. */
   const isKept = (page: Page, days: string) => expect.poll(() => page.evaluate(async () => {
-    const [{ name }] = await indexedDB.databases() as [{ name: string }];
+    const name = (await indexedDB.databases()).map(({ name }) => name!).find((name) => name.startsWith("leafpeek:"))!;
     const settled = <T>(asked: IDBRequest<T>) => new Promise<T>((done, fail) => { asked.onsuccess = () => done(asked.result); asked.onerror = () => fail(asked.error); });
     const database = await settled(indexedDB.open(name));
     const bytes = await settled(database.transaction("files").objectStore("files").get("settings/plugins/market_analyzer.yaml"));
@@ -983,7 +986,7 @@ describe("what LeafPeek keeps in this browser", () => {
 
     // The browser's own page for its databases closes the connections and deletes nothing, as the browser itself does after one failed write.
     const another = await page.evaluateHandle(async () => {
-      const [{ name }] = await indexedDB.databases() as [{ name: string }];
+      const name = (await indexedDB.databases()).map(({ name }) => name!).find((name) => name.startsWith("leafpeek:"))!;
       const asked = indexedDB.open(name);
       await new Promise((done) => { asked.onsuccess = done; });
       return { closed: new Promise((done) => { asked.result.onclose = () => done(null); }) };
@@ -1016,7 +1019,7 @@ describe("what LeafPeek keeps in this browser", () => {
     const anew = async (how: () => Promise<unknown>) => { await signOut(page); await how(); await signIn(page); };
 
     // Of the two copies one is gone, as after a crash in the middle of a save. Nothing is lost, and nobody is asked.
-    await anew(() => deleteTheDatabase(page, false));
+    await anew(() => deleteTheDatabase(page, "damaged"));
     await toReading(page);
     await hasDays(page, "14");
 
@@ -1060,6 +1063,39 @@ describe("what LeafPeek keeps in this browser", () => {
     await saysNoMore(page, DELETED);
   }, 240_000);
 
+  it("data that a page of the first version deleted, which knew one copy only, do not come back out of the second", async () => {
+    const page = await signedIn();
+    await toReading(page);
+    await allPluginsRun(page);
+    await setDays(page, "14");
+    await isKept(page, "14");
+    await signOut(page);
+    await deleteTheDatabase(page, "old page");
+    await signIn(page);
+    await toReading(page);
+    await hasDays(page, "7");
+    expect(await text(page, /^This browser has deleted what LeafPeek kept here/).count()).toBe(0); // somebody did, and knows it
+
+    // The same while this page's reader still loads. The mark was there when Share was pressed.
+    await setDays(page, "14");
+    await isKept(page, "14");
+    await signOut(page);
+    await signIn(page);
+    const held = Promise.withResolvers<void>();
+    front.holds = (what) => (what.includes("/reader/") && what.includes("worker.js") ? held.promise : undefined);
+    try {
+      await press(page, "Share the game");
+      await says(page, "LeafPeek is loading: Python (1 of 3)");
+      await deleteTheDatabase(page, "old page");
+    } finally {
+      front.holds = () => undefined;
+      held.resolve();
+    }
+    await canPress(page, "Start", true);
+    await press(page, "Start");
+    await hasDays(page, "7");
+  }, 180_000);
+
   it("a reader that gives no answer is asked about after 10 seconds, and only the player ends it", async () => {
     const page = await signedIn();
     // A reader that says it is ready, and then nothing any more.
@@ -1100,7 +1136,12 @@ describe("what LeafPeek keeps in this browser", () => {
 });
 
 describe("deleting while tabs read", () => {
-  const what = (page: Page) => page.evaluate(async () => [(await indexedDB.databases()).length, Object.keys(localStorage).length]);
+  /** How many databases there are in both storages together, and how many marks. */
+  const what = (page: Page) => page.evaluate(async () => {
+    const { storageBuckets } = navigator as unknown as { storageBuckets: { open(name: string): Promise<{ indexedDB: IDBFactory }> } };
+    const bucket = await storageBuckets.open("leafpeek-second");
+    return [(await indexedDB.databases()).length + (await bucket.indexedDB.databases()).length, Object.keys(localStorage).length];
+  });
   /** One tab that reads, another that waits for its turn, and the questions that both asked before they were left. */
   async function twoTabs(): Promise<{ reads: Page; waits: Page; asked: string[] }> {
     const reads = await signedIn(), waits = await context.newPage(), asked: string[] = [];

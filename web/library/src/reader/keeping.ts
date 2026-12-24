@@ -1,6 +1,6 @@
 // What of LeafPeek's folder is kept in the browser, when it is saved, and what is done when that goes wrong. The folder, the store and the clock are given to it.
 import type { Keeping as Told } from "./messages.js";
-import { unlessSilent } from "./pair.js";
+import { unlessSilent } from "./silent.js";
 import type { List, Store } from "./store.js";
 
 /** A file of LeafPeek's folder: its path below it, its size, and when it was last changed, in milliseconds since 1970. */
@@ -65,6 +65,8 @@ export class Keeping {
   /** Why the last save was not made, when nothing can be kept any more. */
   private missed: string | null = null;
   private answer: ((answer: Answer) => void) | null = null;
+  /** What is still being deleted, because somebody has deleted a part of it. */
+  private clearing: Promise<void> = Promise.resolve();
 
   /** @param stores is used once the lock is held
    * @param format the number of what this LeafPeek keeps
@@ -135,6 +137,12 @@ export class Keeping {
   /** Saves whatever is not saved yet, for the last time: LeafPeek must have ended. Null when nothing is left to save, also when nothing was kept before this call, as the page has said then.
    * Null too when somebody has deleted what was kept: that is what was wanted. Else why it could not be. Then it can be called again. */
   async last(): Promise<string | null> {
+    const why = await this.lastSave();
+    await this.clearing; // the reader ends after this
+    return why;
+  }
+
+  private async lastSave(): Promise<string | null> {
     if (!this.saves) return this.missed;
     await this.saving;
     if (this.store?.lost() === "closed") {
@@ -241,6 +249,7 @@ export class Keeping {
 
   /** From here on nothing is kept, and what the store holds stays as it is. */
   private stop(why: string): void {
+    this.clearing = this.store?.cleared() ?? this.clearing;
     this.close();
     this.say({ state: "off", why, lost: [] });
   }

@@ -13,21 +13,48 @@ Branch `second-copy`, worktree `.claude/worktrees/second-copy`. It answers no re
 
 | | Kills | One copy deleted by the browser | Confirmed saves lost |
 |---|---|---|---|
-| The finished code, at random moments (the test's own function, three times 300) | 900 | 29: the first 17 times, the second 12 | 0 |
-| The same, but killed right after a save was confirmed | 900 | 0 | 0 |
+| The code before the review, at random moments (the test's own function, three times 300) | 900 | 29: the first 17 times, the second 12 | 0 |
+| The same at de4c83c1, with the time limit and the review's mends | 900 | 39: the first 19 times, the second 20 | 0 |
+| The first code, but killed right after a save was confirmed | 900 | 0 | 0 |
 
-**The second row shows nothing about the second copy.** The test first killed only at that moment. Now the page itself calls out a random moment of the next save, and the test kills then.
+**The last row shows nothing about the second copy.** The test first killed only at that moment. Now the page itself calls out a random moment of the next save, and the test kills then.
 
 ## Seen failing
 
 - 15 places were broken one at a time: 12 in `pair.ts`, 1 in `keeping.ts`, and 2 in `store.ts` (only one copy; the bucket not held). 14 were noticed at once. The other one, a file cut short that is passed on, got a test, and is noticed now.
 - **A mistake of this change was found by the site's test:** while the reader looked for a lost store, the old one failed with an error, and the reader stopped. `pair.test.ts` failed with the same error, and passes with the mend.
 
-## Test results on the Mac, on the finished code
+## The review of the code
 
-- `npm test` at the root: 797 passed in the library, 14 in the local app. In `official-web-app/`: 500 passed. Both with their type checks.
+Added after it, each with a test that fails without it:
+
+- **A time limit** for each question at the start: 10 seconds, and 30 for a file. Tried in a real browser too, where a deletion that waits for an open connection keeps an opening waiting for ever.
+- **A browser that refuses buckets** begins with the first copy alone.
+- **A second copy that was ahead** and is silent for one visit does not win later with older data.
+- **Data deleted during a search** for a lost store are noticed, and the other copy is deleted too. The lost store is closed when another takes its place.
+- Tests that were missing: the times of failed saves are forgotten after a good one, and a bucket that is not held gets stuck.
+
+## After the version with one copy had gone online
+
+- **Lists without a count** are of that version. Then the time of the save decides.
+- **`deleteKept` and `keptParts`** know both storages. An empty save goes into each copy first, so a deletion that breaks off brings nothing back.
+- **What a page of that version deletes** goes out of the second copy too (spec, section 5). The page's mark and a small database beside the first copy tell it from a damage. Both are needed: each alone was tried or thought through, and has a case where the only whole copy would be deleted.
+- **A small database that is left over** is taken away by the deletion, and by a reader that finds neither copy. A test kills the deletion after each step, and then lets only the second copy take the next save. It found one step where that save would have been lost. The mend of that opened another hole, after a deletion by an old page, which the review found; now the order of the steps covers both (spec, section 5).
+- **A fault of this change, found by `test_kept_in_browser.py`:** the reader's end cut off the deletion of the other copy. Now it waits for it.
+
+The second review found three things more:
+
+- **The mark was read too early,** when the player pressed Share. Data that an old page deleted while Python loaded came back. Now the reader asks when it finds the first copy empty.
+- **No test had a real damage while the deleting rule was active.** Now the kills and the damage by hand run with the mark gone.
+- **The empty save of a deletion could be too low** when a copy gave no answer.
+
+Each new rule was broken on purpose, and a test noticed each. The deletion by an old page was also tried with the worker and the `deleteKept` of the version that was online (5926d27a).
+
+## Test results on the Mac, at de4c83c1
+
+- `npm test` at the root: 820 passed in the library, 14 in the local app. In `official-web-app/`: 503 passed. Both with their type checks.
 - `share.test.ts`, whole, with the real reader: 29 passed.
-- `test_store_in_browser.py`, `test_kept_in_browser.py`, `test_hold_in_browser.py`, `test_reader_in_browser.py`, `test_reader_page.py`, `test_built_app.py`, `test_in_browser.py`, `test_no_fixed_sleeps.py`, `test_official_web_app_apart.py`: 109 passed.
+- `test_store_in_browser.py`, `test_kept_in_browser.py`, `test_hold_in_browser.py`, `test_reader_in_browser.py`, `test_reader_page.py`, `test_built_app.py`, `test_in_browser.py`, `test_no_fixed_sleeps.py`, `test_official_web_app_apart.py`: 110 passed.
 - `leafpeek check-rules leafpeek/`: no forbidden names. `tcw validate`: 0 errors.
 
 **Not run:** the full Python suite and the timing tests, the site's other browser, build and database tests, anything on Windows or in Edge, and a power cut.
@@ -40,8 +67,9 @@ Branch `second-copy`, worktree `.claude/worktrees/second-copy`. It answers no re
 
 ## Left open
 
-- `keptParts()` and `deleteKept(part)`: spec, section 5, says what they must do with two copies.
-- Clearing the data on the browser's own settings page was not tried, only the header `Clear-Site-Data` and the developer tools' command. It is in the QA plan.
+- What Edge on Windows does when one copy's files are damaged: another session tries it. Until then a silent first copy means `off`.
+- `keptParts()` has no time limit.
+- Clearing the data on the browser's own settings page was not tried, only the header `Clear-Site-Data` and the debugging port's `Storage.clearDataForOrigin`. It is in the QA plan.
 
 ## Records changed
 

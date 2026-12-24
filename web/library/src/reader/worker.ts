@@ -65,6 +65,13 @@ function letGo(): void {
   void finish();
 }
 
+/** Asks the page whether its mark is there now. */
+const isMarked = () => new Promise<boolean | undefined>((said) => {
+  marked = said;
+  tell({ type: "marked" });
+});
+let marked: (is: boolean | undefined) => void = () => undefined;
+
 /** Nothing is loaded before the part is held, which takes no time when it is free. Else two tabs that share at once would load the same files at once, and the browser can break off one of
  * two downloads of a large file (net::ERR_CACHE_WRITE_FAILURE, where the file is too large for its cache), also that of the reader that has the part.
  * One that waits to take over loads first: the other one has long done so, and goes on reading until this one needs only the part.
@@ -76,7 +83,7 @@ async function load(checking: boolean, keep?: string, waits = false): Promise<Co
   const python = early ?? await loadPython();
   if (keep !== undefined) {
     const format = python.runPython("from leafpeek.host.in_browser import KEPT_FORMAT; KEPT_FORMAT") as number;
-    keeping = new Keeping(new Pair(copiesOf(keep)), folderOf(python.FS), format, (told) => tell({ type: "keeping", ...told }));
+    keeping = new Keeping(new Pair(copiesOf(keep), { marked: isMarked }), folderOf(python.FS), format, (told) => tell({ type: "keeping", ...told }));
     await keeping.load();
   }
   return coreOf(python, checking);
@@ -201,6 +208,7 @@ page.onmessage = ({ data }) => {
   if (data.type === "load") load(data.checking, data.keep, data.waits).then((core) => reading.start(core)).catch((error: unknown) => reading.fail(error));
   else if (data.type === "share") reading.follow(data.pictures, data.browser);
   else if (data.type === "begin") reading.begin();
+  else if (data.type === "marked") marked(data.is);
   else if (data.type === "go_on") keeping?.goOn(data.answer);
   else if (data.type === "take") take();
   else if (data.type === "finish") void finish();

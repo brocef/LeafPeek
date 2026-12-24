@@ -225,6 +225,8 @@ Untested from Chrome on Windows.
 LeafPeek's readers can also run in the browser that shares the game, in a web page ([displays.md][displays], "LeafPeek's reader in a page of your own"). The official web app reads the game this
 way. They are the same readers, so the limits in the tables above hold here too.
 
+What such a reader keeps for the player lies there twice where the browser has storage buckets: Chrome and Edge from version 122. A browser without them has one copy, which a crash in the middle of a save can cost ([displays.md][displays], "Keeping a player's data").
+
 | Browser | Host system | Mark | Note | Evidence |
 |---|---|---|---|---|
 | Chrome | Mac or Windows | Untested | Tried with made-up pictures only, in Chromium without a window: they read as on the desktop. The owner's check with the game is still to come. | [test_reader_in_browser.py][t-reader-in-browser] |

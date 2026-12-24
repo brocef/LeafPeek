@@ -47,6 +47,8 @@ export type ToReader =
   | { type: "load"; checking: boolean; keep?: string; waits?: true }
   /** Asks whoever has the part to let it go, as soon as Python is loaded. */
   | { type: "take" }
+  /** The answer to the reader's `marked`: `marked` of `ReaderOptions` as it is at that moment. */
+  | { type: "marked"; is: boolean | undefined }
   | { type: "begin" }
   /** The player's answer, while `keeping` is `newer` or `damaged`. */
   | { type: "go_on"; answer: "without the lost files" | "keep nothing" }
@@ -59,6 +61,8 @@ export type ToReader =
 export type FromReader =
   | { type: "loading"; part: Loading }
   | ({ type: "keeping" } & Keeping)
+  /** Is the page's mark there? It waits 3 seconds for the answer. */
+  | { type: "marked" }
   | { type: "ready" }
   /** Another reader asks for the part. This one does what `finish` does, and says how it went in the same way. */
   | { type: "leaving" }

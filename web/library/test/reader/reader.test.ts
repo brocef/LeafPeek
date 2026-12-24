@@ -48,6 +48,17 @@ describe("BrowserReader", () => {
     expect(reader.current()).toMatchObject({ stage: "ready", keeping: { state: "on" } });
   });
 
+  it("asks the page for its mark whenever the worker does, and not before", () => {
+    let is: boolean | undefined = true;
+    const marked = vi.fn(() => is), { tell, sent } = started({ keep: "a-part", marked });
+    expect([marked.mock.calls.length, sent("load")]).toEqual([0, [{ type: "load", checking: false, keep: "a-part" }]]);
+    for (is of [false, undefined]) tell({ type: "marked" });
+    expect(sent("marked")).toEqual([{ type: "marked", is: false }, { type: "marked", is: undefined }]);
+    const none = started({ keep: "a-part" });
+    none.tell({ type: "marked" });
+    expect(none.sent("marked")).toEqual([{ type: "marked", is: undefined }]); // a page without a mark
+  });
+
   it("finishes: the last save is waited for, nothing is taken meanwhile, and then the reader has ended", async () => {
     const { reader, tell, sent, worker } = started({ keep: "a-part" });
     const window = share(), over = reader.read(window);

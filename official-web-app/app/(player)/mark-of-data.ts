@@ -3,11 +3,12 @@
 const NAME = "leafpeek-kept-"; // before the part's
 const nameOf = (part: string) => NAME + part;
 
-export function markIsThere(part: string): boolean {
+/** Undefined when the browser refuses it, and then nobody can say. */
+export function markIsThere(part: string): boolean | undefined {
   try {
     return localStorage.getItem(nameOf(part)) !== null;
   } catch {
-    return false; // the browser refuses it, and then nobody can say
+    return undefined;
   }
 }
 

@@ -1,26 +1,12 @@
 // One store made of two copies that lie in storages of their own. A browser that is killed while it writes can damage one of them, and then deletes it at its next start; the other one is whole.
 // The two are never written at once. Where the copies lie is said in store.ts.
-import type { Copy, List, Store } from "./store.js";
+import { type After, answered, PATIENCE, Silent, timer, unlessSilent } from "./silent.js";
+import { type Copy, FAR_AHEAD, type List, type Store } from "./store.js";
 
 const AGAIN = 60_000; // milliseconds until a copy that could not be written is tried again
-const PATIENCE = 10_000; // milliseconds for the answer to one question: an opening, a list, the paths. A save has no limit, since no other write may begin beside it.
-const FOR_A_FILE = 30_000; // and for one file, which can be large
-/** What the count jumps by when the first copy goes on without an answer from the second. That one may be ahead by some saves, and must not win over what the player sees from now on. */
-const FAR_AHEAD = 1_000_000;
+const FOR_A_FILE = 30_000; // milliseconds for the answer to the question for one file, which can be large. A save has no limit, since no other write may begin beside it.
 
-/** The browser gave no answer to a question. Whether it still will is not known. */
-export class Silent extends Error {
-  constructor(milliseconds = PATIENCE) {
-    super(`the browser gave no answer for ${milliseconds / 1000} seconds`);
-  }
-}
-
-/** Calls once so many milliseconds are over, and gives what stops that. */
-export type After = (milliseconds: number, call: () => void) => () => void;
-const timer: After = (milliseconds, call) => {
-  const id = setTimeout(call, milliseconds);
-  return () => clearTimeout(id);
-};
+const FOR_THE_PAGE = 3_000; // milliseconds for the page to say whether its mark is there
 
 /** One copy, for one opening of the two. The store of an opening before goes on being asked while the copies are opened again, so it has its own. */
 interface One {
@@ -35,6 +21,10 @@ interface One {
 interface Look {
   /** Higher in the newer copy. -1 for files without a list, -2 for nothing at all. */
   count: number;
+  /** Its list has no count. It is of the version that knew one copy only and was online from 2026-12-23. A tab can still have that one, and save after this version did. */
+  uncounted: boolean;
+  /** When it was saved. */
+  savedAt: number;
   format: number | undefined;
   /** Each listed file is there with its size, and no other. */
   whole: boolean;
@@ -45,21 +35,24 @@ export class Pair {
   /** When a copy that could not be written may be written again. */
   private readonly due = new Map<Copy, number>();
   private told = false;
+  private remembered = false;
+  private readonly marked: () => Promise<boolean | undefined>;
   private readonly clock: () => number;
   private readonly after: After;
   private readonly warn: (line: string) => void;
 
   /** @param copies the first is taken where both are alike. With one alone, this is only that one.
-   * @param given for a test */
-  constructor(private readonly copies: readonly Copy[], given: { clock?: () => number; after?: After; warn?: (line: string) => void } = {}) {
+   * @param given `marked` asks the page whether its own mark that something is kept is there now; undefined when it cannot say. The others are for a test */
+  constructor(private readonly copies: readonly Copy[], given: { marked?: () => Promise<boolean | undefined>; clock?: () => number; after?: After; warn?: (line: string) => void } = {}) {
+    this.marked = given.marked ?? (async () => undefined);
     this.clock = given.clock ?? (() => performance.now());
     this.after = given.after ?? timer;
     this.warn = given.warn ?? ((line) => console.warn(line));
   }
 
-  /** Makes the copies that are not there, and writes nothing into any. */
+  /** Makes the copies that are not there, and writes nothing into any. Only what somebody has deleted in the first copy alone is deleted in the second one too. */
   async open(): Promise<Store> {
-    return (await this.both((copy) => copy.open()))!;
+    return (await this.both((copy) => copy.open(), true))!;
   }
 
   /** Null when there is none. It makes none. */
@@ -67,9 +60,10 @@ export class Pair {
     return this.both((copy) => copy.find());
   }
 
-  private async both(ask: (copy: Copy) => Promise<Store | null>): Promise<Store | null> {
+  /** @param starts whether it is the start of a visit, where it may be that somebody has deleted the first copy alone */
+  private async both(ask: (copy: Copy) => Promise<Store | null>, starts = false): Promise<Store | null> {
     const get = async (copy: Copy, how = ask) => {
-      const store = await this.answer(how(copy), PATIENCE, (late) => late?.close());
+      const store = await answered(how(copy), this.after, PATIENCE, (late) => late?.close());
       return store && this.patient(store);
     };
     /** Surely nothing lies there, as in a browser that refuses buckets. */
@@ -96,39 +90,42 @@ export class Pair {
         second.store?.close();
         second.store = null;
         two = await lookAt(null);
-        ahead = FAR_AHEAD;
+        ahead = FAR_AHEAD; // the second can be ahead by some saves, and must not win over what the player sees from now on
         this.say(error);
       }
     } catch (error) {
       for (const { store } of ones) store?.close(); // the one that failed may be the newest, so the other one is not taken in its place
       throw error;
     }
+    if (starts && one.count === NOTHING && two.count !== NOTHING && await this.wasDeleted(first.copy)) {
+      for (const { store } of ones) store?.close();
+      await answered(second.copy.remove(), this.after);
+      await answered(first.copy.remove(), this.after); // with what it remembers, which is of no use any more
+      return this.both(ask);
+    }
+    // Neither holds anything, as after a deletion that broke off near its end. What the first one still remembers would later make a damage look like a deletion.
+    if (starts && one.count === NOTHING && two.count === NOTHING) await answered(first.copy.forget(), this.after).catch(() => undefined);
     if (!first.store && !second.store) return null;
-    let taken = !first.store || two.count > one.count ? second : first;
+    // Without a count in one of two lists only the time is left to tell, though a clock can be set back.
+    const byTime = one.count >= 0 && two.count >= 0 && one.uncounted !== two.uncounted;
+    let taken = !first.store || (byTime ? two.savedAt > one.savedAt : two.count > one.count) ? second : first;
     const [its, others] = taken === first ? [one, two] : [two, one];
     // Only the very save before may take the place of a damaged one. How old another is nobody knows, so then the player is asked (keeping.ts).
-    if (!its.whole && others.whole && others.count >= its.count - 1 && others.format === its.format) taken = taken === first ? second : first;
-    for (const each of ones) each.behind = each !== taken && !(one.count === two.count && (one.whole && two.whole || one.count === NOTHING));
+    if (!byTime && !its.whole && others.whole && others.count >= its.count - 1 && others.format === its.format) taken = taken === first ? second : first;
+    for (const each of ones) each.behind = each !== taken && !(!byTime && one.count === two.count && (one.whole && two.whole || one.count === NOTHING));
     return this.storeOf(ones, Math.max(one.count, two.count, 0) + ahead);
   }
 
-  /** What was asked, or `Silent` after the time limit. `late` gets an answer that comes after that. */
-  private answer<T>(asked: Promise<T>, limit: number, late: (what: T) => void = () => undefined): Promise<T> {
-    return new Promise((done, fail) => {
-      let over = false;
-      const stop = this.after(limit, () => {
-        over = true;
-        fail(new Silent(limit));
-      });
-      asked.then((what) => {
-        if (over) return late(what);
-        stop();
-        done(what);
-      }, (error: unknown) => {
-        stop();
-        fail(error);
-      });
-    });
+  /** A page of the version that knew one copy only, which was online from 2026-12-23, deletes the first copy and takes the page's mark. That can stand in a tab for long.
+   * The mark alone does not tell it from a damage: it reaches the disk only some 5 seconds after a save, so a crash can lose it together with the first copy.
+   * What the first copy remembers alone does not either: Chromium 159 can already keep each database in a file of its own (`IdbSqliteBackingStore`, not on yet), and then a damage takes the first copy only.
+   * The page is asked only now, after the first copy was found empty: it can have been deleted while this page loaded its reader, and the mark goes after it. */
+  private async wasDeleted(first: Copy): Promise<boolean> {
+    try {
+      return await answered(first.remembers(), this.after) && await answered(this.marked(), this.after, FOR_THE_PAGE) === false;
+    } catch {
+      return false;
+    }
   }
 
   /** The same store, whose questions have the time limit. Once it was silent it is not asked again: with 2,000 files that would take hours. */
@@ -137,7 +134,7 @@ export class Pair {
     const within = async <T>(ask: () => Promise<T>, limit = PATIENCE): Promise<T> => {
       if (silent) throw silent;
       try {
-        return await this.answer(ask(), limit);
+        return await answered(ask(), this.after, limit);
       } catch (error) {
         if (error instanceof Silent) silent = error;
         throw error;
@@ -150,6 +147,7 @@ export class Pair {
       save: (changed, gone, list) => store.save(changed, gone, list),
       lost: () => store.lost(),
       behind: () => store.behind(),
+      cleared: () => store.cleared(),
       close: () => store.close(),
     };
   }
@@ -158,7 +156,7 @@ export class Pair {
     const there = ones.filter((one): one is One & { store: Store } => one.store !== null);
     const newest = () => there.find((one) => !one.behind)!.store; // one of them always is
     const late = () => there.filter((one) => one.behind && this.clock() >= (this.due.get(one.copy) ?? 0));
-    let deleting = false;
+    let deleting: Promise<void> | null = null;
 
     /** Everything, for a copy of which it does not matter what it holds. */
     async function whole(into: Store, changed: ReadonlyMap<string, Uint8Array>, list: List): Promise<void> {
@@ -184,6 +182,10 @@ export class Pair {
         for (const one of [...late(), ...there.filter(({ behind }) => !behind)]) {
           try {
             await (one.behind ? whole(one.store, changed, next) : one.store.save(changed, gone, next));
+            if (one.copy === this.copies[0] && !this.remembered) {
+              this.remembered = true; // once for each visit, whether it works or not
+              await answered(one.copy.remember(), this.after).catch(() => undefined);
+            }
             done.push(one);
           } catch (error) {
             failed.push(one);
@@ -203,12 +205,14 @@ export class Pair {
         const how = there.map(({ store }) => store.lost());
         if (!how.includes("deleted")) return how.includes("closed") ? "closed" : null;
         if (!deleting) {
-          deleting = true;
           for (const { store } of there) store.close(); // the deleting waits for that
-          for (const { copy } of ones) copy.remove().catch((error: unknown) => this.warn(`LeafPeek could not delete a copy of what it kept: ${String(error)}`));
+          // The first one last: what it remembers tells the next visit of a deletion that broke off.
+          deleting = answered(ones.reduceRight((before, { copy }) => before.then(() => copy.remove()), Promise.resolve()), this.after)
+            .catch((error: unknown) => this.warn(`LeafPeek could not delete a copy of what it kept: ${String(error)}`));
         }
         return "deleted";
       },
+      cleared: async () => { await deleting; },
       close: () => there.forEach(({ store }) => store.close()),
     };
   }
@@ -222,14 +226,9 @@ export class Pair {
 
 async function lookAt(store: Store | null): Promise<Look> {
   const list = await store?.list() ?? null, paths = await store?.paths() ?? [];
-  if (list === null) return { count: paths.length === 0 ? NOTHING : -1, format: undefined, whole: false };
+  if (list === null) return { count: paths.length === 0 ? NOTHING : -1, uncounted: false, savedAt: 0, format: undefined, whole: false };
   const files: unknown = list.files;
   let whole = files instanceof Map && files.size === paths.length;
   for (const path of whole ? paths : []) whole &&= (await store!.read(path).catch(unlessSilent))?.length === list.files.get(path);
-  return { count: list.count ?? 0, format: list.format, whole };
-}
-
-/** For a file that cannot be read: it counts as not there. But when the browser says nothing any more, nobody knows what is there. */
-export function unlessSilent(error: unknown): undefined {
-  if (error instanceof Silent) throw error;
+  return { count: list.count ?? 0, uncounted: list.count === undefined, savedAt: list.savedAt, format: list.format, whole };
 }

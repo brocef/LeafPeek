@@ -1,4 +1,5 @@
 // Says what the last save left, and then saves without a pause: three files of 2 MB, each filled with the save's number, so that a mixture of two saves shows at once.
+// With two copies the page's mark counts as gone, as when a crash took it too. Then only the small database `leafpeek-had:` keeps a damage from being taken for a deletion, so it must go with the first copy.
 // The worker's name says how: "one copy", or "two copies" as LeafPeek's reader has them, or "two copies, <n> saves".
 import { Pair } from "/lib/pair.js";
 import { copiesOf, findStore, openStore } from "/lib/store.js";
@@ -46,7 +47,7 @@ async function refusals() {
 
 try {
   const two = self.name !== "one copy", copies = two ? await each() : null;
-  const store = two ? await new Pair(copiesOf("killed")).open() : await openStore("killed");
+  const store = two ? await new Pair(copiesOf("killed"), { marked: async () => false }).open() : await openStore("killed");
   const found = await left(store);
   await post("/left", { ...found, copies, refusals: found.number === 0 && !two ? await refusals() : null });
   const last = found.number + Number(/, (\d+) saves$/.exec(self.name)?.[1] ?? Infinity);

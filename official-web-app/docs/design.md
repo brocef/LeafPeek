@@ -106,6 +106,7 @@ Decided by the owner on 2026-12-22: the player's browser reads the game. LeafPee
 - **Each account of a browser has its own part,** and signing out keeps it. The part never leaves the browser again, and whoever can read it there can read the data too. So it is no secret, and has no key.
 - **What is wrong is told** in the card and the strip, in words of `sharing-words.ts`: that a save fails, that it is too much, that nothing is kept. For damaged or newer data the card asks the player, and LeafPeek does not run before the answer.
 - **A mark in `localStorage`** (`mark-of-data.ts`) says that something was once kept. When the data are gone and the mark is not, the browser deleted them by itself, and the page says so. It is no cookie, since that would go to the server each time.
+  The reader asks for it when the first copy of the data is gone. When the mark is gone too and only the second copy of the data is left, a page of the first version has deleted them, which knew one copy only, and the reader deletes the second one too (`docs/design.md` of LeafPeek, 12.5).
 - **After the first save the page asks the browser not to delete it** (`navigator.storage.persist()`). Chrome decides without a question to the player.
 
 **Leaving,** by the button "Sign out", or because the account changed or was signed out elsewhere:

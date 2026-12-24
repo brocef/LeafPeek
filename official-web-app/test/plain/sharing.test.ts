@@ -145,7 +145,9 @@ async function otherTab(held: boolean): Promise<void> {
 }
 
 /** Whether something was once kept in this browser. */
-let marked: boolean;
+/** Each reader's question for the mark. */
+let asked: (() => boolean | undefined)[];
+let marked: boolean | undefined; // undefined: the browser refuses to say
 const mark = { isThere: (part: string) => part === PART && marked, set: vi.fn(() => { marked = true; }) };
 
 const make = (version: string | null = "v1", lacks: string[] = []) => new Sharing({
@@ -157,6 +159,7 @@ const make = (version: string | null = "v1", lacks: string[] = []) => new Sharin
   make: (address, options) => {
     events.push(`reader ${JSON.stringify(options)}`);
     addresses.push(address);
+    asked.push(options.marked);
     readers.push(new MadeUpReader());
     if (options.waits) readers.at(-1)!.keeps({ state: "waiting" });
     return readers.at(-1)!;
@@ -196,7 +199,7 @@ async function start(): Promise<Share> {
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(2026, 11, 23, 9, 5, 7) });
   [readers, addresses, events, page] = [[], [], [], new EventTarget()];
-  marked = false;
+  [marked, asked] = [false, []];
   mark.set.mockClear();
   tabs = { held: false, waiting: [], taken: new Set() };
   vi.stubGlobal("addEventListener", page.addEventListener.bind(page));
@@ -1168,6 +1171,21 @@ describe("what is kept in this browser", () => {
     sharing.seenDeleted();
     reader().looks(NOTHING);
     reader().keeps({ savedAt: 5 });
+    expect(sharing.current().deleted).toBe(false);
+  });
+
+  it("the reader is told whether the mark is there at the moment when it asks", async () => {
+    marked = true;
+    await choose();
+    for (const is of [true, false, undefined]) {
+      marked = is;
+      expect(asked.at(-1)!()).toBe(is);
+    }
+  });
+
+  it("nothing is said of lost data when the browser refuses to show the mark", async () => {
+    marked = undefined;
+    await loaded(true);
     expect(sharing.current().deleted).toBe(false);
   });
 

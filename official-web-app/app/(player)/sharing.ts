@@ -99,8 +99,8 @@ type Given = {
   /** What the library says of who holds a part. This page's own reader counts too. */
   tabs: { heldElsewhere(part: string): Promise<boolean>; whenFree(part: string, signal: AbortSignal): Promise<void>; onTaken(part: string, listener: () => void): () => void };
   /** Whether something was once kept here for this player (mark-of-data.ts). */
-  mark: { isThere(part: string): boolean; set(part: string): void };
-  make: (address: string, options: { checking: true; keep: string; waits?: true }) => Reader;
+  mark: { isThere(part: string): boolean | undefined; set(part: string): void };
+  make: (address: string, options: { checking: true; keep: string; marked: () => boolean | undefined; waits?: true }) => Reader;
   /** Opens the browser's chooser. */
   choose: () => Promise<Share>;
   /** What this browser lacks for sharing. */
@@ -446,7 +446,8 @@ export class Sharing {
 
   /** @param how `plugins`: whether Start starts them. `takes`: whether it is to take the part over from another tab */
   #make({ plugins, takes }: { plugins: boolean; takes: boolean }): Run {
-    const reader = this.#given.make(`/reader/${this.#given.version}/worker.js`, { checking: true, keep: this.#given.part, ...(takes && { waits: true }) });
+    const { version, part, mark } = this.#given;
+    const reader = this.#given.make(`/reader/${version}/worker.js`, { checking: true, keep: part, marked: () => mark.isThere(part), ...(takes && { waits: true }) });
     const run: Run = { reader, began: false, plugins, gone: false, readyAt: null, start: null, looked: false, marked: false, broken: [] };
     this.#run = run;
     reader.subscribe(() => this.#hear(run));
@@ -494,7 +495,7 @@ export class Sharing {
     }
     if (keeping?.state === "on" && !run.marked) {
       const { mark, part } = this.#given;
-      if (!run.looked && keeping.empty && keeping.savedAt === null) this.#deleted ||= mark.isThere(part);
+      if (!run.looked && keeping.empty && keeping.savedAt === null) this.#deleted ||= mark.isThere(part) === true;
       run.looked = true;
       if (!keeping.empty || keeping.savedAt !== null) {
         run.marked = true;
