@@ -2281,11 +2281,11 @@ Tried on 400 made-up grinds of ten minutes a case with 30% of the messages misse
 | 30 places; also with 60% missed | 100% | 0% | 0% | 100% |
 | 40 places | 99% | 0% | 1% | 100% |
 | Hand and descriptions in the way | 74% | 0% | 26% | 97% |
-| The same, with stacks moved, 40 places | 45% | 0.1% | 55% | 88% |
-| A shop, bag shown before and after | 69% | 0% | 31% | 99% |
-| Thrown down and picked up again | 98% | 1.9% | 0% | 101% |
+| The same, with stacks moved, 40 places | 45% | 0% | 55% | 89% |
+| A shop, bag shown before and after | 65% | 0.1% | 35% | 99% |
+| Thrown down and picked up again | 99% | 0.6% | 0% | 101% |
 | Handed in or thrown away | 30% | 0% | 70% | 81% |
-| Everything at once, 40 places | 5% | 0.4% | 95% | 84% |
+| Everything at once, 40 places | 2% | 0.2% | 98% | 81% |
 
 In the use tab gained is the messages' 70% in every case, for an archer too, and never below what was told but for what was picked up again.
 

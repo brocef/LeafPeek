@@ -1,7 +1,7 @@
 # Implement round 3: mended after the code review
 
-Branch `grind-inventory`, worktree `.claude/worktrees/grind-inventory`. Not merged. It answers the first reviewer's findings on round 2, which came as a message and not as a round file. A second reviewer still reads the
-counting rule.
+Branch `grind-inventory`, worktree `.claude/worktrees/grind-inventory`. Not merged. It answers the first reviewer's findings on round 2, which came as a message and not as a round file. What came after it, from the second
+reviewer and on, is at the end; numbers and decision 6 above it are those of the first part.
 
 ## Autonomous decisions
 
@@ -88,3 +88,18 @@ A test counts the steps of Python's code for a message and a look after ten minu
 - **A shortened name** in a message is not matched with a stack that was thrown down, so picking that up counts as a gain. It was so before.
 - **A stack thrown down in the first two seconds of a look** counts when it is picked up, as before.
 - **Windows:** nothing ran there.
+
+## After the second review
+
+The second reviewer found eight ways to count wrong (A to H). `handoff-20261224T133742Z.md` has each with what was done, the numbers before and after, and what was decided on the way. What it left open was done on 24 December 2026 on the Windows computer:
+
+- **Decision 6 is taken back.** The tracker no longer knows `browser-app` by the name of its data folder: only inside a web page does it not ask at the interface's normal size. In `browser-app` the line comes, with `Not now` beside it.
+- **The 4 seconds for a message are what lowers "a shop" and "a pause".** The same grinds with 2 seconds: 68.8% and 74.8% right, with 4: 64.9% and 71.5%. The 4 seconds stay.
+- **A scene with a forced order:** thrown down in sight, bag closed, picked up, then a shop. Of 1,600 counts each, none is too high in etc, and 0.4% (30 places) and 0.1% (40 places) in the use tab. Without the rule for what lies on the ground,
+  41 of 240 in etc were.
+- **One more fault, found by the breakages and mended:** a stack that was picked up again before a second picture lacked it counted as a gain, as the moment at which it left was moved to that picture. It is no longer moved when some of it is back.
+  In the model that takes the use tab's "thrown down and picked up" from 1.6% too high to 1.4%, and changes nothing else by more than a tenth.
+- **Breakages:** each comparison, condition and choice of `bag.py` and `looks.py` was broken in a copy, 544 in all, and the tracker's tests were run. 442 were noticed. Of the 102 others, 13 showed something that no test held and have one now, each seen to fail.
+  By reading, most of the rest only move a limit by nothing (`<` for `<=`), save time, or repeat what another part does. A few were not looked into: they concern things without a name beside a resting hand, and a part of a tab that was seen after the whole.
+
+**The model** (`plan/model/model.py 400`, 119 scenes) gives the numbers in the spec. In etc no scene has more than 3.2% of its counts too high, which is the pause, there by 1 or 2.

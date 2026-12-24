@@ -63,27 +63,34 @@ Messages from before the first look and after the newest one are added.
 | Messages alone, as today | 0% | 0% | 100% | 70% |
 | 30 places; also with 60% missed, or with stacks that run over | 100% | 0% | 0% | 100% |
 | 40 places, joined | 99% | 0% | 1% | 100% |
-| 40 places, not joined | 29% | 0% | 71% | 87% |
+| 40 places, not joined | 34% | 0% | 66% | 89% |
 | Hand and descriptions in the way | 74% | 0% | 26% | 97% |
-| The same, with stacks moved, 40 places | 45% | 0.1% | 55% | 88% |
+| The same, with stacks moved, 40 places | 45% | 0% | 55% | 89% |
+| 40 places, stacks put onto others and split | 71% | 0.4% | 29% | 96% |
 | 5 things without a name, 3 named later | 48% | 0% | 52% | 91% |
+| The same, with stacks moved | 26% | 0% | 74% | 89% |
 | One picture a second | 90% | 0% | 10% | 99% |
-| A shop, bag shown before and after; also with its coin covered | 69% | 0% | 31% | 99% |
-| A pause, bag shown before and after | 75% | 3.4% | 22% | 100% |
+| A shop, bag shown before and after; also with its coin covered | 65% | 0.1% | 35% | 99% |
+| A pause, bag shown before and after | 72% | 3.2% | 25% | 100% |
 | Never shown at Start | 12% | 0% | 88% | 93% |
 | Handed in or thrown away, once in 8 minutes for each item | 30% | 0% | 70% | 81% |
-| Thrown down and picked up again | 98% | 1.9% | 0% | 101% |
-| Equipment put on and taken off | 65% | 0.9% | 35% | 90% |
-| Everything at once, 40 places | 5% | 0.4% | 95% | 84% |
+| Thrown down and picked up again | 99% | 0.6% | 0% | 101% |
+| The same, but only after 10 to 120 seconds | 95% | 0.3% | 5% | 99% |
+| Thrown down, bag closed, picked up, then a shop | 48% | 0% | 52% | 94% |
+| Equipment put on and taken off | 70% | 0.6% | 29% | 86% |
+| Everything at once, 40 places | 2% | 0.2% | 98% | 81% |
 
 **It takes for granted** that the bag is shown after Start and at End, that nobody hunts before the first showing or after End, two pictures a second, and 100 in a stack.
 
-- **Too high** is by 1 or 2, but for a stack that was seen to move, or was thrown down, only in part: it can count whole. That was so in at most 2 of 1,600 counts of a case, and in the 1.9%.
+- **Too high** is by 1 or 2, but for a stack that was seen to move, or was thrown down, only in part: it can count whole.
+  The most such counts came where stacks lie 10 to 120 seconds in a tab of 40 places: 2.2%.
 - **An archer,** with bundles of 15 that go two or three at a time: gained is what the messages told in all nine cases, and used 45 to 78% of the truth. Neither was too high but used in 0.2% of the
   counts where stacks are moved. While they shoot on, their arrows are never read alike twice in a row. So who does not stop to show the tab has it seldom seen whole, and used stays lower.
-- **In the use tab** gained stays at the messages' 70%, and is never below them but for what was picked up again. Of what is thrown down, 1.8% counts too high: no picture showed the stack before, or its empty place after.
-  Used reaches 75% of the truth, 26% when everything comes at once, and is up to a stack too high in 1 or 2 of 1,000 counts where stacks are moved.
-- **The mark** was right in 99 to 100% of its counts, but in 83% if the hunt went on while the bag was first shown, and in 73% if things were handed in between two looks.
+- **In the use tab** gained stays at the messages' 70%, and is never below them but for what was picked up again. Where stacks are thrown down, 0.1 to 2.6% of the counts are too high, and 2.9% for arrows: no picture showed the stack before, or its empty place after.
+  Used reaches 75% of the truth, 26% when everything comes at once. It is up to a stack too high in at most 2% of the counts where stacks are moved, and in up to 5% where they are thrown down.
+- **A message counts as the same drop for 4 seconds after the bag showed it.** That is what lowers a shop and a pause: with 2 seconds they are right in 69% and 75%. A message that comes later than 2 seconds would then count twice, and the lower
+  number was chosen.
+- **The mark** was right in 99 to 100% of its counts, but in 83% if the hunt went on while the bag was first shown, and in 70 to 74% if things were handed in between two looks.
 
 ## What the player reads
 
