@@ -200,7 +200,7 @@ at 127.0.0.1 with a fake host; every wait on an event, with a time limit that fa
    changes for this item; `leafpeek check-rules leafpeek/` exits 0; `tcw validate` and the full suite pass.
 
 **Checks on the Windows PC** (the Windows session; the game open on the PC with the owner's leave; `<MAC>` is the Mac's
-home address, for example `192.168.84.62`; the Mac's commands are run by the Mac session). Each result goes in the item's
+home address, for example `192.168.1.10`; the Mac's commands are run by the Mac session). Each result goes in the item's
 QA notes and docs/compatibility.md.
 
 1. Share the game's window from Chrome on the PC to the Mac as docs/displays.md says when the checks run.
