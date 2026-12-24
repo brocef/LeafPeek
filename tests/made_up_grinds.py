@@ -61,6 +61,7 @@ class Scene:
     late: float = 1.3  # the most seconds between a gain and its message
     blind: bool = False  # what lies in one column of the tab has no name, and gets it back in another place
     bundles: int = 1  # so many come with one drop
+    drops_a_stack: bool = False  # before each shop: a stack is thrown down in sight, the bag closed, the stack picked up, and then the shop opened
 
 
 @dataclass
@@ -172,6 +173,12 @@ class World:
                 self.tell(name, count)
         self.ground = [thrown for thrown in self.ground if thrown[0] > self.now]
 
+    def throw_down(self, rows: range, until: float) -> None:
+        if at := [i for i in rows if self.places[i] and self.places[i].name in self.kinds]:
+            i = self.draw.choice(at)
+            self.ground.append((until, *self.places[i]))
+            self.places[i] = None
+
     def touch(self, seconds: float, rows: range) -> int | None:
         """What the player does with the tab in sight. Returns the place over which the hand then rests."""
         draw, scene = self.draw, self.scene
@@ -264,11 +271,15 @@ class Timetable:
         if not scene.waits:
             self.hunting = 0.0
         self.shops = [self._break(SHOP, SHOP + STILL_OPEN) for _ in range(scene.shops)]
+        self.throws: list[tuple[float, float]] = []  # when a stack is thrown down, and when it is picked up
         self.pauses = [self._break(20, 20) for _ in range(scene.pauses)]
         if scene.always:
             self.showings.append((3, ENDED + WAIT, 0))
         else:
             self._on_the_way()
+        if scene.drops_a_stack:
+            for start, _ in self.shops:
+                self._throw_before(start)
         self._tour(ENDED + 1)
         self._tour(ENDED + 20)  # the tracker still asks when something was in the way
         self.showings.sort()
@@ -288,6 +299,15 @@ class Timetable:
             at = self._tour(at) + self.draw.uniform(0.3, 6)
             self._tour(at + unseen + 1)
         return at, at + seconds
+
+    def _throw_before(self, shop: float) -> None:
+        """In the moments before the shop: the tab in sight for 4 seconds, a stack thrown down after 2 of them and picked up 1 to 5 seconds after the bag was closed.
+        The shop opens once its message can have come."""
+        up = shop - self.draw.uniform(1.5, 3)
+        closed = up - self.draw.uniform(1, 5)
+        self.showings = [(start, end if start >= shop else min(end, closed - 4), row) for start, end, row in self.showings if not closed - 4 <= start < shop]
+        self.showings.append((closed - 4, closed, 0))
+        self.throws.append((closed - 2, up))
 
     def _on_the_way(self) -> None:
         at = 30.0
@@ -343,6 +363,9 @@ def grind(seed: int, scene: Scene, bag_of: Callable[[str], Bag]) -> list[Result]
                     for i in world.of(trade[1]):
                         world.places[i] = None
             if row is not None:
+                for throw in [throw for throw in times.throws if throw[0] <= now]:
+                    times.throws.remove(throw)
+                    world.throw_down(range(row * IN_A_ROW, row * IN_A_ROW + SLOTS), throw[1])
                 under = world.touch(step, range(row * IN_A_ROW, row * IN_A_ROW + SLOTS))
                 if under is not None:
                     hand = now + draw.uniform(0.3, 6), {under}
@@ -433,6 +456,8 @@ PLAY = {  # kinds of play that a reviewer tried
     "picked up after a while": Scene(picked_up=0.03, lies=(10, 120)),
     "40, picked up after a while": Scene(size=40, picked_up=0.03, lies=(10, 120), scrolls=True),
     "picked up after a shop": Scene(picked_up=0.03, lies=(10, 120), shops=2),
+    "picked up before a shop": Scene(drops_a_stack=True, shops=1),
+    "40, picked up before a shop": Scene(size=40, drops_a_stack=True, shops=1, scrolls=True),
     "messages up to 4 s late": Scene(late=4.0),
     "40, messages up to 4 s late": Scene(size=40, late=4.0, scrolls=True),
     "bundles": Scene(bundles=5),
