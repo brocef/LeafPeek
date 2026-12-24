@@ -397,8 +397,12 @@ class Store:
                                  [(visit.number, slot, int(certain), *((r.name, r.id, r.price, r.per_bundle, r.count, int(r.sold)) if r else (None,) * 6), seen, c and c.read)
                                   for slot, certain, r, seen, c in visit.checks.slots()])
             kept = None if self._every is None else self._names_of("l.visit = ?", visit.number)
-        if kept is not None and not self._every.write(visit.number, kept.get(visit.number, {})):  # only now, since the database can take back what is written above
-            self._every = None
+        if kept is not None:  # only now, since the database can take back what is written above
+            every, self._every = self._every, None  # the visit is stored: whatever goes wrong with the sums, they are read from the file again
+            try:
+                self._every = every if every.write(visit.number, kept.get(visit.number, {})) else None
+            except Exception as error:
+                print(f"the sums of the records are read again: {type(error).__name__}")  # to the plugin's log
         self.changes += 1
         self._written[visit.seller] += 1
         self._last.pop(visit.seller, None)
