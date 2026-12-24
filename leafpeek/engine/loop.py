@@ -68,6 +68,7 @@ class Looked:
     time: float | None = None  # when that picture was taken, on the clock of the values' `read_at`
     # Parts of a panel without an area, from the last picture in which it was looked for: a part of a picture does not look, so nobody knows whether the panel is still open
     perhaps: tuple[UnreadPart, ...] = ()
+    taken: bool = True  # False when the last observation had no picture; the size, the surface and the time are then of the last one that had
 
 
 class StateView:
@@ -259,7 +260,7 @@ class Engine:
         self._learn(lambda learner: learner.seen.save())
         events += [self._game.make("new_item", seen.time, False, item) for item in new]
         self.state._values, shown = self._game.snapshot(), MappingProxyType(shown)
-        self.state._looked = (replace(self.state._looked, areas=shown, unread=(), perhaps=()) if seen.pixels is None else
+        self.state._looked = (replace(self.state._looked, areas=shown, unread=(), perhaps=(), taken=False) if seen.pixels is None else
                              Looked(shown, (seen.pixels.shape[1], seen.pixels.shape[0]), seen.surface, tuple(unread), seen.time, tuple(perhaps)))
         self.state.reading = self._reading_after(seen)
         if seen.pixels is not None:

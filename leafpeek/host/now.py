@@ -9,6 +9,8 @@
 - **A panel that is not open** has no entry: that is no fault. One that is open has one from the first picture, also where nothing of it reads and it has no place. It
   keeps it through pictures that come in parts, which do not look for a panel without a place, until the next whole picture (`Looked.perhaps`); nothing is said of it from those. Where too many places look like item
   details (`gave_up`), nobody knows whether they are open, so they have an entry only once that is said.
+- **A picture that could not be taken** says nothing, so nothing is said then. It takes nothing back either: what held before it is said again with the second picture after it. After `FAILING` seconds without a
+  picture, when LeafPeek no longer says that it reads, all begins anew.
 - **The status bar** has no sentences: the view's `values` say of each of its values whether it was read now, and how long ago.
 - **Who else says it:** a plugin marks the parts of its panel that tell the player what does not read (`leafpeek.plugin.Explains`). `told_by` names the plugins that tell all of a sentence in what they
   draw now, and a display that shows that part of their panel leaves the sentence out, so that the player does not read it twice. A plugin that says nothing in some case marks nothing then, so
@@ -28,7 +30,7 @@ from typing import Any
 import yaml
 
 from leafpeek.engine.analysis import UnreadPart
-from leafpeek.engine.loop import Looked
+from leafpeek.engine.loop import FAILING, Looked
 
 HOLDS = 1.0  # seconds
 SHORT = 48  # letters of a `short`
@@ -150,6 +152,7 @@ class Now:
         """`panel_of`: each reader's panel, by the reader's name."""
         self._panel_of = panel_of
         self._looked: Looked | None = None
+        self._missed: float | None = None  # where the last pictures could not be taken: when the one before them was
         self._found: tuple[Any, dict[Hashable, tuple[UnreadPart | Said, float]]] = None, {}  # what the last picture gave, and what holds in it, the parts that fail and what is read, with the seconds after which it is said. Most pictures give the same again
         self._since: dict[Hashable, float] = {}  # the same, each with the time of the first picture of those in a row in which it held
         self._made: tuple[Any, tuple[Said, ...]] = None, ()  # what the last sentences were made from, and they
@@ -160,6 +163,12 @@ class Now:
         if looked is self._looked:
             return
         self._looked = looked
+        if not looked.taken:
+            self._missed, self._shown = looked.time, ((), ())
+            return
+        missed, self._missed = self._missed, None
+        if missed is not None and looked.time is not None and looked.time - missed >= FAILING:
+            self._since = {}
         if looked.time is None or not (looked.areas or looked.unread or looked.perhaps):
             self._since, self._shown = {}, ((), ())
             return
@@ -171,7 +180,8 @@ class Now:
             self._found = given, dict(self._holding(*given))
         now = self._found[1]
         self._since = {one: min(self._since.get(one, looked.time), looked.time) for one in now}
-        long = tuple(one for one, since in self._since.items() if looked.time - since >= now[one][1])
+        # Not with the first picture after a missed one: a plugin's drawing can still be the one without a picture, which tells nothing
+        long = tuple(one for one, since in self._since.items() if looked.time - since >= now[one][1]) if missed is None else ()
         if (given, long) != self._made[0]:
             self._made = (given, long), tuple(self._say([now[one][0] for one in long]))
         self._shown = known, self._made[1]

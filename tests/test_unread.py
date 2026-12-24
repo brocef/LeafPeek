@@ -621,8 +621,9 @@ def test_the_engine_keeps_what_the_last_picture_said():
     assert engine.state.unread() == ()
     engine.process(seen(dotless, 3.0))
     assert engine.state.unread() != ()
+    assert engine.state._looked.taken
     engine.process(seen(None, 4.0))  # no picture: nothing of an older one is said
-    assert engine.state.unread() == ()
+    assert engine.state.unread() == () and (engine.state._looked.taken, engine.state._looked.time) == (False, 3.0)
 
 
 def test_nothing_unread_stands_beside_the_values_of_a_newer_picture():

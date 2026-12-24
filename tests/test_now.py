@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import replace
 from itertools import combinations
 from pathlib import Path
 
@@ -306,6 +307,41 @@ def test_nothing_stays_when_the_pictures_stop_or_the_clock_goes_back():
     assert player.see(["descriptions"], POINTER) == {"descriptions": []}
     player.rest(["descriptions"], POINTER)
     assert player.says()["descriptions"]  # it holds anew from there, and does not wait until the clock is where it was
+
+
+def missed(player):
+    """What is said once a picture could not be taken, as the engine then says where it looked."""
+    player.now.see(replace(player.now._looked, areas={}, unread=(), perhaps=(), taken=False), {})
+    return player.says()
+
+
+def test_one_picture_that_could_not_be_taken_takes_nothing_back():
+    """It says nothing itself. What held before it is said again with the second picture after it, also what must hold for 5 seconds."""
+    player = Player()
+    given = lambda: player.see(["player_shop"], row(2), row(6, "in_view"), player_shop=shop())["player_shop"]  # noqa: E731
+    for _ in range(12):
+        said = given()
+    assert said == [SIX, COVERED]
+    for times in (1, 3):
+        assert [missed(player) for _ in range(times)] == [{}] * times
+        assert [given(), given()] == [[], said]
+
+
+def test_what_a_picture_after_a_missed_one_reads_is_not_said():
+    player = Player()
+    player.rest(["descriptions"], POINTER)
+    missed(player)
+    assert player.see(["descriptions"]) == player.see(["descriptions"], POINTER) == player.see(["descriptions"], POINTER) == {"descriptions": []}
+
+
+def test_after_a_time_without_pictures_all_begins_anew():
+    """As long as LeafPeek still says that it reads, a sentence goes on after it; from then on it has to hold again."""
+    for seconds, goes_on in ((hosts.FAILING - 0.5, True), (hosts.FAILING, False)):
+        player = Player()
+        player.rest(["descriptions"], POINTER)
+        missed(player)
+        assert player.see(["descriptions"], POINTER, seconds=seconds) == {"descriptions": []}
+        assert bool(player.see(["descriptions"], POINTER)["descriptions"]) == goes_on
 
 
 def test_the_same_picture_asked_twice_counts_once():
