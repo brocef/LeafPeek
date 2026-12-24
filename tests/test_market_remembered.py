@@ -5,6 +5,7 @@ Every seller and title here is invented, never a real player's."""
 from __future__ import annotations
 
 from dataclasses import replace
+from itertools import chain
 
 import pytest
 
@@ -12,13 +13,15 @@ from leafpeek.helpers import RememberedRow, RememberedShop
 from leafpeek.plugin import Text, actions_of
 from leafpeek.plugins.market_analyzer import main
 from on_overlay import on_display
-from test_market_analyzer import row
+from test_market_analyzer import listed, row
 from test_market_checks import HIDDEN, ME, TOP, WHOLE, Play, avenger, mouse, opal, under
 from test_market_deals import market
+from test_market_scroll_overlay import REQUEST, described
 
 BOTTOM = (False, True, 186)
 FIRST = [opal(501), avenger(1_200_001), opal(503), row("Topaz", 900, 0, sold=True), row("Mokbi Throwing Stars", 299_999, per_bundle=700), opal(506)]
 SECOND = [opal(601), opal(602), avenger(1_300_003), opal(604), opal(605), opal(606)]
+OWN = [opal(803), avenger(1_200_001), opal(805), opal(806)]
 NONE = [None] * 6
 VIOLET = {"tone": "remembered"}
 
@@ -64,6 +67,19 @@ def test_a_row_changes_its_look_once_it_was_covered_for_a_second():
     assert cells(game.see(FIRST)) == before
 
 
+def test_a_row_of_a_page_that_was_left_is_marked_at_once_until_it_is_read_again():
+    """It can have changed while the other page was open, so it never looks freshly read."""
+    game = Watched()
+    before = cells(game.see(FIRST, bar=TOP))
+    game.see(SECOND, bar=BOTTOM)
+    after = cells(game.see(under(FIRST, 0, 5), bar=TOP))
+    for k in (0, 5):
+        assert after[k] == [{**before[k][0], **VIOLET}, before[k][1], {**before[k][2], **VIOLET, "note": "covered now"}, before[k][3]]
+    assert after[1:5] == before[1:5]
+    game.see(FIRST, bar=TOP)
+    assert cells(game.see(under(FIRST, 0, 5), bar=TOP)) == before
+
+
 def test_a_covered_sold_row_still_says_so_in_words():
     game = Watched()
     game.see(FIRST)
@@ -103,7 +119,7 @@ def test_the_player_s_own_shop_keeps_its_rows_under_the_game_s_dialog():
     before = game.see(FIRST, seller=ME)
     after = game.see(NONE, seller=ME)
     assert shown(after) == asked(FIRST) and after["title"] == before["title"]
-    game.now += 2
+    game.now += 1
     assert cells(game.see(NONE, seller=ME))[0][1] == cells(before)[0][1] == {"text": "-17%", "chip": True}
 
 
@@ -133,6 +149,17 @@ def test_without_a_page_the_rows_that_read_are_shown_without_a_slot():
     game = Watched()
     section = game.see(FIRST, bar=HIDDEN)
     assert shown(section) == asked(FIRST) and [one["id"] for one in section["parts"][0]["rows"]][:2] == ["shop ? 1 Opal", "shop ? 2 Blue Avenger"]
+
+
+def test_a_row_s_number_goes_by_the_pages_that_the_helper_knows():
+    """Three pages, and a dialog over the last one, whose two rows then look like six covered ones: `ShopSlots` takes that for another list and forgets
+    how many pages there are, and the page does not."""
+    game, middle = Watched(), [opal(701 + k) for k in range(6)]
+    game.see(FIRST, bar=TOP)
+    game.see(middle, bar=(False, False, 93))
+    before = game.see(SECOND[:2], bar=BOTTOM)
+    after = game.see(NONE, bar=BOTTOM)
+    assert game.analyzer.slots.pages is None and [[one["id"] for one in section["parts"][0]["rows"]] for section in (before, after)] == [["shop 13 Opal", "shop 14 Opal"]] * 2
 
 
 # Never another page's or another shop's
@@ -212,18 +239,39 @@ def test_the_mouse_down_the_rows_hides_none():
 # Shown is not stored
 
 class Inventing(RememberedShop):
-    """Makes up a row for every covered place."""
+    """Makes up a row for every covered place: another price, count and sale for one that is known, and an item for one that is not."""
 
     def follow(self, state):
         super().follow(state)
-        self.rows = tuple(RememberedRow({**opal(7), "count": 99, "sold": k % 2 == 0}, state.time - 60, state.time - 60) if one.entry is None or one.remembered else one
-                          for k, one in enumerate(self.rows))
+        self.rows = tuple(RememberedRow({**(one.entry or opal(7)), "price": 7, "count": 99, "sold": k % 2 == 0}, state.time - 60, state.time - 60)
+                          if one.entry is None or one.remembered else one for k, one in enumerate(self.rows))
+
+
+def deciding(game, seconds):
+    """What is decided while rows are covered: the verdict on the scrolled piece under the mouse, and what the player's own shop has sold."""
+    hovered = mouse(1)
+    whole = ({**described(), "place": hovered["place"]},)
+    yield game.see(FIRST, seconds=seconds, seller="Seller V")
+    for _ in range(3):
+        yield game.see(under(FIRST, 1), hovered, seconds, seller="Seller V", whole=whole)
+    for _ in range(6):
+        game.see(None, None, seconds)
+    for left in (9, 6, 6, 2):
+        stock = [opal(801, count=left), row("Topaz", 900, left), *OWN]
+        for hidden in ((), (), (0, 1, 2), range(6), (2, 3)):
+            yield game.see(under(stock, *hidden), seconds=seconds, seller=ME)
+    for _ in range(6):
+        game.see(None, None, seconds)
 
 
 def kept_after(helper, monkeypatch, seconds):
     monkeypatch.setattr(main, "RememberedShop", helper)
     game, drawn = Watched(), []
-    said = [(shown(section), drawn.append([repr(one) if isinstance(one, Text) else one.message() for one in game.drawn])) for *_, section in evening(game, seconds)]
+    for name, each in {**REQUEST, "Blue Avenger": 12_000}.items():
+        for shop in "ABC":
+            listed(game.store, f"Shop {shop}", name, each, game.now - 100)
+    sections = (section for some in ((one[-1] for one in evening(game, seconds)), deciding(game, seconds)) for section in some)
+    said = [(shown(section), drawn.append([repr(one) if isinstance(one, Text) else one.message() for one in game.drawn])) for section in sections]
     tables = {table: [tuple(one) for one in game.store._db.execute(f"select * from {table}")] for table in ("visits", "listings", "sales", "checks", "slots")}
     return tables, drawn, said
 
@@ -232,5 +280,7 @@ def kept_after(helper, monkeypatch, seconds):
 def test_what_is_stored_and_what_is_drawn_on_the_game_never_come_from_a_remembered_row(seconds, monkeypatch):
     tables, drawn, said = kept_after(RememberedShop, monkeypatch, seconds)
     made_up = kept_after(Inventing, monkeypatch, seconds)
-    assert made_up[0] == tables and len(tables["checks"]) == 2 and tables["slots"] and len(tables["visits"]) == 5
+    assert made_up[0] == tables and len(tables["checks"]) == 2 and tables["slots"]
+    assert [visit[1] for visit in tables["visits"][-6:]] == ["Seller D", "Seller K", "Seller V", ME, ME, ME] and [sale[5] for sale in tables["sales"][-4:]] == [3, 3, 4, 4]
+    assert any("Asking 1.20M: 45% less than making" in one for one in chain(*drawn) if isinstance(one, str))  # the verdict, by the price read before the hover
     assert made_up[1] == drawn and made_up[2] != said

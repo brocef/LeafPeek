@@ -233,8 +233,9 @@ def _same(a: ShopRow, b: ShopRow) -> bool:
 
 def _covered(row: RememberedRow, now: float) -> int | None:
     """How many seconds ago a covered row was read, in steps of 10, and of a minute from the first one on, so that the page is not built anew each second.
-    None while the row looks as if it were read: until it was covered for `COVERED` seconds, or the hand would change each row that it passes."""
-    if not row.remembered or now - row.covered_since < COVERED:
+    None while the row looks as if it were read: until it was covered for `COVERED` seconds, or the hand would change each row that it passes. A row whose
+    page was left says it at once: it can have changed meanwhile."""
+    if not row.remembered or (not row.left and now - row.covered_since < COVERED):
         return None
     age = max(0, int(now - row.read_at))
     return age - age % (10 if age < 60 else 60)

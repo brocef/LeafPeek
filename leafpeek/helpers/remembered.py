@@ -8,19 +8,21 @@ The rule. A player's shop shows six places, and its scroll bar turns whole pages
 
 1. **Another seller or title** than remembered is another shop: all is forgotten. While the seller, once known, does not read, old rows are shown only
    with the title and a row that both read as remembered, and nothing is learned: another shop can have been opened meanwhile.
-2. **The bar reads:** its place names the page. Its old rows come back only once a row reads there as it did before, each time the page is seen after another
-   one, or after the shop was out of sight. A row that agrees speaks for itself and for the rows above it: a row taken out moves only those below. While the
-   page was not left, its rows stay, also with every row covered.
+2. **The bar reads:** its place names the page. While the page was not left, its rows stay, also with every row covered. It counts as left once another page or no
+   shop was in sight, a picture left the page in doubt, or more than `GONE` seconds passed without a state. Then its old rows wait until one reads as it did before,
+   and none otherwise. That brings back the whole page while its newest reading is at most `TRUSTED` seconds old. After that a row speaks only for itself and for
+   the rows above it: a row taken out moves only those below, and one taken out while another page was open is not seen at once.
 3. **The bar does not read:** the page is the one where a row that has no other like it on that page reads as before, and no row reads otherwise. Where a
    second page fits as well, or only alike rows agree, nothing old is shown.
-4. **No row reads either:** the page is still the last one where the item under the mouse is, by name, the row remembered just there, and no other page has
-   it there.
+4. **No row reads either:** the page is still the last one where the item under the mouse is, by name, the row remembered just there, where it stands once on that
+   page, and where no other page has it there.
 5. **Rows that fit no page** are a new page without a name. It gets one from a picture in which the bar reads together with one of these rows.
 6. **A row that reads otherwise on the page that the bar names,** one past the list's end, or a list that ends before a row it had: a row was taken out or put
    in, and every page is forgotten. `ShopSlots` says it too where the bar shows that the list has another length.
 
 In doubt nothing old is shown, and nothing is forgotten: the next sign brings it back. A row is the same by item, price and bundle; its count may fall, and it
-may sell. The shop is closed, and all is forgotten, once it was out of sight for `GONE` seconds and in two pictures.
+may sell. A row of a page that was left says so (`left`) until it is read again: it can have changed. The shop is closed, and all is forgotten, once it was out of
+sight for `GONE` seconds and in two pictures.
 
 Work item: 2026-12-23-plugins-keep-showing-what-was-read-before-while-something-covers-it-such-as-the-rows-of-an-open-shop."""
 
@@ -37,6 +39,7 @@ from leafpeek.builtin.player_shop import PITCH, ROW_PLACE, ROWS
 from leafpeek.helpers.shop_slots import BOTTOM, TOP, ShopSlots
 
 GONE = 2.0  # seconds without the shop, and two pictures, after which it is closed: as the Market Analyzer ends a visit
+TRUSTED = 60.0  # seconds since a page was last read for which one row that agrees brings back all of it (decided 2026-12-24)
 
 
 @dataclass(frozen=True)
@@ -45,6 +48,7 @@ class RememberedRow:
     entry: Mapping[str, Any] | None  # the row as the reader gave it; None where nothing is known of it
     read_at: float | None = None  # when it was last read
     covered_since: float | None = None  # when the first picture came that did not show it, after the last one that did; None: it is read now
+    left: bool = False  # whether its page was left, or can have been, since it was read: show it as remembered at once
 
     @property
     def remembered(self) -> bool:
@@ -57,6 +61,7 @@ class _Kept:
     entry: Mapping[str, Any]
     read_at: float
     since: float | None = None
+    left: bool = False
 
 
 @dataclass
@@ -85,13 +90,27 @@ class _Page:
         return any(k >= self.length or (k in every and every[k].kind != kind) for k, kind in read.items()) or any(k >= places for k in every)
 
     def leave(self) -> None:
+        """Makes its rows wait. Those that waited already are given up where others were certain since: they are older than these, which would vouch for them."""
         self.waiting, self.rows = self.rows or self.waiting, {}
+        for kept in self.waiting.values():
+            kept.left = True
+
+    def spoken_for(self, read: Mapping[int, tuple], looked: float) -> dict[int, _Kept]:
+        """The rows that wait and that what is read there now brings back. The caller has seen to it that no row differs."""
+        agreed = self.waiting.keys() & self.agree(read)
+        if not agreed:
+            return {}
+        new = looked - max(kept.read_at for kept in self.waiting.values()) <= TRUSTED
+        return {k: kept for k, kept in self.waiting.items() if new or k <= max(agreed)}
+
+    def bring_back(self, read: Mapping[int, tuple], looked: float) -> None:
+        back = self.spoken_for(read, looked)
+        self.rows.update(back)
+        self.waiting = {k: kept for k, kept in self.waiting.items() if k not in back}
 
     def take(self, read: Mapping[int, tuple], rows: list, places: int, looked: float) -> None:
         """Takes in what is read there now, and brings back the rows that it speaks for."""
-        last = max(self.waiting.keys() & self.agree(read), default=-1)
-        for k in [k for k in self.waiting if k <= last or k in read]:
-            self.rows[k] = self.waiting.pop(k)
+        self.bring_back(read, looked)
         for k, kind in read.items():
             self.rows[k] = _Kept(kind, rows[k], looked)
         self.length = min(self.length, places)
@@ -147,6 +166,8 @@ class RememberedShop:
         shop, now, picture = state.values.get("player_shop"), state.time, state.picture_time
         if shop is not None and shop.visible and isinstance(shop.value, Mapping):
             looked = state.looked_at("player_shop")
+            if self._last is not None and now - self._last > GONE:  # nobody told it what was in sight meanwhile
+                self._stayed = False
             if looked != self._looked or picture is not None:  # else no picture comes, and the values are the last one's
                 if looked != self._looked or self._last is None:
                     if self._gone is not None:
@@ -187,22 +208,27 @@ class RememberedShop:
         seller, title = value.get("seller") or None, value.get("title") or None
         bar = self._bar(value)
         learns = self._same_shop(seller, title, read)
-        page = None
+        page, known = None, {}
         if learns:
             page = self._by_bar(bar, value, read, rows, looked) if bar is not None else self._by_rows(read, rows, looked)
             if page is None and not read and bar is None and seller and self._under_mouse(state, looked):
                 page = self._now
             shown = page is not None and (bool(seller) or bool(page.agree(read)))
+            known = page.rows if shown else {}
         else:
-            self._stayed = False
+            stayed, self._stayed = self._now if self._stayed else None, False
             if title and title == self._title:
                 page = self._pages.get(bar) if bar is not None else self._only(read)
             shown = page is not None and bool(page.agree(read)) and not page.differs(read, len(rows))
+            if shown:
+                if page is not stayed:
+                    page.leave()
+                known = {**page.rows, **page.spoken_for(read, looked)}
         self._cover(read, state.time, page if learns else None)
-        known = page.rows if shown else {}
         self.page = page.name if shown else bar if bar is not None else self._likely(read, len(rows))
-        self.rows = tuple(RememberedRow(rows[k], looked) if k in read else RememberedRow(known[k].entry, known[k].read_at, known[k].since) if k in known else RememberedRow(None)
-                          for k in range(min(len(rows), page.length) if shown else len(rows)))
+        places = min(len(rows), page.length) if shown else len(rows)
+        self.rows = tuple(RememberedRow(rows[k], looked) if k in read else RememberedRow(known[k].entry, known[k].read_at, known[k].since, known[k].left) if k in known
+                          else RememberedRow(None) for k in range(places))
 
     @staticmethod
     def _bar(value: Mapping[str, Any]) -> str | None:
@@ -238,8 +264,11 @@ class RememberedShop:
             if page is not None and any(k in page.all and page.all[k].kind != kept.kind for k, kept in loose.all.items()):
                 page = None  # one of the two is of another page, or of the list as it was
             elif page is not None:
+                if not (loose is now and self._stayed):
+                    loose.leave()
+                    loose.bring_back(read, looked)  # each of the two goes by its own readings
                 page.leave()
-                page.waiting = {k: kept for k, kept in page.waiting.items() if k not in loose.rows}
+                page.waiting = {**{k: kept for k, kept in page.waiting.items() if k not in loose.all}, **loose.waiting}
                 page.rows, page.length = loose.rows, min(page.length, loose.length)
                 now, self._stayed = page, True
             else:
@@ -284,7 +313,7 @@ class RememberedShop:
         return page.name if page is not None and read and page.agree(read) == read.keys() and not page.differs(read, places) else None
 
     def _under_mouse(self, state: Any, looked: float) -> bool:
-        """Whether the item under the mouse is the row remembered there on the last page, and on no other page."""
+        """Whether the item under the mouse is the row remembered there on the last page, which has it once, and on no other page has it there."""
         found, box, shop = state.values.get("equipment_numbers"), state.areas.get("descriptions"), state.areas.get("player_shop")
         if (self._now is None or not self._stayed or box is None or shop is None or found is None or not found.visible or not found.value
                 or state.looked_at("equipment_numbers") < looked):
@@ -301,4 +330,5 @@ class RememberedShop:
             if 0 <= k < ROWS and x <= across < x + width and (down - y) % PITCH < height:
                 under.add(k)
         here = [(page, k) for page in self._every() for k in under if k in page.all and _named(page.all[k].entry, name)]
-        return len(here) == 1 and here[0][0] is self._now and here[0][1] in self._now.rows
+        once = sum(_named(kept.entry, name) for kept in self._now.all.values()) == 1  # else a page turned unseen can have another of its name there
+        return once and len(here) == 1 and here[0][0] is self._now and here[0][1] in self._now.rows

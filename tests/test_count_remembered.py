@@ -24,18 +24,19 @@ def row(letter):
     return None if letter == "." else PlayerShopRow(f"Opal {letter}", None, "Etc", 1, 1, 500 + ord(letter), False)
 
 
-def pictures(*looks, seller=SELLER):
-    """Readings of pictures half a second apart: each the rows, and where the bar is."""
+def pictures(*looks, seller=SELLER, apart=0.5):
+    """Readings of pictures so many seconds apart: each the rows, and where the bar is."""
     nothing = analyse(np.zeros((300, 400, 3), np.uint8), tool.EXTENSIONS, browser=True, font_set="windows")
     for n, (rows, bar) in enumerate(looks):
         shop = PlayerShop(TITLE, seller, tuple(map(row, rows)), *bar, (None,) * len(rows))
-        yield n * 0.5, {**nothing, "player_shop": Reading.of(shop)}, {"player_shop": ReadArea(200, 100, 1024, 800, "", 2)}
+        yield n * apart, {**nothing, "player_shop": Reading.of(shop)}, {"player_shop": ReadArea(200, 100, 1024, 800, "", 2)}
 
 
 @pytest.mark.parametrize("looks, expected", [
     ([("ABCDEF", TOP), ("AB....", TOP)], {tool.KEPT: 4}),
     ([("AB....", TOP), ("......", TOP)], {tool.KEPT: 2}),  # the others were never read
-    ([("ABCDEF", TOP), ("GHIJKL", BOTTOM), ("..C...", TOP)], {tool.KEPT: 2, tool.LOST: 3}),
+    ([("ABCDEF", TOP), ("GHIJKL", BOTTOM), ("..C...", TOP)], {tool.KEPT: 5}),
+    ([("ABCDEF", TOP), ("GHIJKL", BOTTOM), ("......", TOP)], {tool.LOST: 6}),
     ([("ABCDEF", TOP), ("..C...", HIDDEN), ("ABCDEF", TOP)], {tool.KEPT: 5}),
     ([("ABCDEF", TOP), ("..C...", HIDDEN)], {tool.CANNOT_TELL: 5}),  # only the row says that it is page 1
     ([("SSSSST", TOP), ("SSS...", HIDDEN)], {tool.LOST: 3}),
@@ -44,6 +45,12 @@ def pictures(*looks, seller=SELLER):
 def test_each_covered_row_that_was_read_before_counts_once(looks, expected):
     shop, = tool.shops(tool.play(pictures(*looks)))
     assert {what: n for what, n in tool.count(shop).items() if n} == expected
+
+
+def test_between_two_pictures_the_plugin_hears_of_the_last_one_as_from_the_host():
+    """Else three seconds without a picture look as if the plugin had not been asked, and the helper lets the old rows wait."""
+    shop, = tool.shops(tool.play(pictures(("ABCDEF", TOP), ("......", TOP), apart=3)))
+    assert len(shop) == 2 and tool.count(shop)[tool.KEPT] == 6
 
 
 def test_a_row_shown_that_was_not_read_there_is_wrong():

@@ -2,7 +2,8 @@
 2026-12-23-plugins-keep-showing-what-was-read-before-while-something-covers-it-such-as-the-rows-of-an-open-shop).
 
 Give it one or more folders of whole pictures (PNG) as a browser shared them, in the order of their names; each folder begins anew. Each picture goes through the
-reader and the plugin as in `count_hovers.py`, once. Then every row that is covered in it, and was read before on the page it stands on, is one of these:
+reader and the plugin as in `count_hovers.py`, once, and until the next one the plugin is told of the last one again, as the host does. Then every row that is
+covered in it, and was read before on the page it stands on, is one of these:
 
 - **kept:** the page shows it as it was last read there. Of these it also says how many read otherwise when they were next read: the list changed meanwhile;
 - **lost:** the page does not show it;
@@ -24,7 +25,7 @@ import argparse
 import sys
 from collections import Counter
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -40,6 +41,7 @@ from leafpeek.plugins.market_analyzer.store import Store  # noqa: E402
 
 KEPT, LOST, UNNAMED, WRONG, CANNOT_TELL, CHANGED = "kept", "lost", "lost, in a shop whose seller never reads", "wrong", "cannot tell", "of the kept, read otherwise later"
 WORDS = KEPT, LOST, UNNAMED, WRONG, CANNOT_TELL, CHANGED
+TOLD = 1.0  # seconds after which the plugin is told of the last picture again; the host does it more often
 OTHERS, APART, OWN = "Other players' shops", "Other players' shops held apart", "The player's own shop"
 
 
@@ -62,13 +64,19 @@ def play(pictures: Iterable[Read]) -> list[Picture]:
     clock, seen, first = [0.0], [], None
     analyzer, game, window = Analyzer(clock=lambda: clock[0]), GameState(EXTENSIONS), mock.MagicMock(id=1)
     analyzer.open(Store(":memory:"))
+    state = None
     for taken, found, areas in pictures:
         first = taken if first is None else first
         now = 1000 + taken - first
+        while state is not None and now - state.time > TOLD:
+            state = replace(state, time=state.time + TOLD)
+            clock[0] += TOLD
+            list(analyzer.rows(state, {}))
         clock[0] = 1_000_000 + now
         game.observe(now, window, found)
         values = {name: Value(plain(v.value), v.read_at, v.visible) for name, v in game.snapshot().items()}
-        list(analyzer.rows(State(now, values, {name: Area(a.x, a.y, a.width, a.height, a.reason, a.scale) for name, a in areas.items()}, 2, 1.0, now, now), {}))
+        state = State(now, values, {name: Area(a.x, a.y, a.width, a.height, a.reason, a.scale) for name, a in areas.items()}, 2, 1.0, now, now)
+        list(analyzer.rows(state, {}))
         shop, page = values.get("player_shop"), analyzer._page
         if shop is None or not shop.visible:
             continue
