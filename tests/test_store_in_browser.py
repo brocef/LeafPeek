@@ -149,7 +149,7 @@ def test_when_one_copy_s_files_are_damaged_the_other_one_is_taken_and_makes_it_g
                 kept = [3 * start or None] * 2
                 if damaged:
                     kept[damaged.startswith("Web")] = None
-                assert (left["number"], left["files"], left["copies"]) == (3 * start, WHOLE if start else [], kept), log.read_text(errors="replace")[-2000:]
+                assert (left["number"], left["files"], left["copies"]) == (3 * start, WHOLE if start else [], kept), log.read_text(encoding="utf-8", errors="replace")[-2000:]
                 assert [said.get(timeout=LIMIT) for _ in range(3)] == [("/saved", 3 * start + n) for n in (1, 2, 3)]
                 browser.terminate()  # and not killed, which could damage the other one too
                 browser.wait(20)

@@ -33,7 +33,7 @@ def test_a_part_goes_from_one_to_the_next_with_all_that_was_saved_and_no_two_hav
     if not HOLD.is_file():
         pytest.skip("the library is not built: npm ci, then npm run build")
     scripts = {name: (HERE / "reader_page" / name).read_bytes() for name in ("takes.js", "takes-worker.js")}
-    built = {f"lib/{name}": (BUILT / name).read_bytes() for name in ("hold.js", "pair.js", "store.js")}
+    built = {f"lib/{path.name}": path.read_bytes() for path in BUILT.glob("*.js")}  # all: one that another loads and is not there leaves the page waiting
     rounds = played(program, {"index.html": b'<!doctype html><script type="module" src="/takes.js"></script>', **built, **scripts}, tmp_path / "profile")
     assert len(rounds) == 20
     clocks = 1  # millisecond: each worker's clock is rounded by itself
