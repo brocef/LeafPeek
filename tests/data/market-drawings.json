@@ -1900,14 +1900,6 @@
      }
     ],
     "colour": "#40ff80"
-   },
-   {
-    "parts": [
-     {
-      "text": "Can't price Blue Avenger: its stats were not read"
-     }
-    ],
-    "colour": "#c0c0c0"
    }
   ]
  },

@@ -357,7 +357,7 @@ def page(game, value, seconds=0.0, pictures=True, **given):
     state = replace(game.state(value, **given), picture_time=game.now if pictures else None)
     game.drawn = on_display(game.analyzer.rows(state, settings))
     game.now += seconds
-    return game.page(settings)[2]
+    return game.page(settings)[3]
 
 
 def rows_of(section):
@@ -449,7 +449,7 @@ def test_a_covered_row_keeps_what_the_page_said_of_it(own):
 def test_the_page_forgets_the_shop_two_seconds_after_it_is_out_of_sight():
     """Criterion 16."""
     game = game_with()
-    assert empty(game.page()[2]) == NONE_IN_SIGHT  # before the first drawing
+    assert empty(game.page()[3]) == NONE_IN_SIGHT  # before the first drawing
     shown = page(game, shop_of(row("Opal", 880)), 0.25)  # 4 pictures a second; at 1 a second it is a little later (tests/test_picture_rate.py)
     assert rows_of(shown) and page(game, None, 1.75) == shown
     assert empty(page(game, None)) == NONE_IN_SIGHT
@@ -516,24 +516,21 @@ def test_the_verdict_in_words_is_on_the_page_while_the_item_is_hovered():
     from test_market_scroll_overlay import described as scrolled
 
     hover, panel, parts = hovering(scrolled())
-    assert "costs" in panel[-1] and said(parts[2])[0] == panel[-1] and len(said(parts[2])) == 2
+    assert "costs" in panel[-1] and said(parts[3])[0] == panel[-1] and len(said(parts[3])) == 2
     _, panel, parts = hovering(scrolled(), pictures=1)  # one picture is not enough for a verdict
-    assert len(said(parts[2])) == 1 and "costs" not in panel[-1]
+    assert len(said(parts[3])) == 1 and "costs" not in panel[-1]
     on_display(hover.analyzer.rows(replace(hover_state(hover, shop([row("Opal", 5)], "Seller X"), Area(100, 50, 512, 400, "", 1), None, None), values={
         "player_shop": Value(shop([row("Opal", 5)], "Seller X"), hover.now, True)}, picture_time=hover.now), {}))
-    assert len(said([part.message() for part in hover.analyzer.web_panel({})][2])) == 1  # the mouse has left the item
+    assert len(said([part.message() for part in hover.analyzer.web_panel({})][3])) == 1  # the mouse has left the item
 
 
-def test_an_item_whose_stats_were_not_read_is_a_problem_on_the_page_as_long_as_it_is_hovered():
-    """The panel says it once in a run."""
+def test_an_item_whose_stats_did_not_read_is_no_problem_of_the_records():
+    """The section "Under the mouse" says it (tests/test_market_under_mouse.py)."""
     from test_market_scroll_overlay import described as scrolled
 
-    words = "Can't price Blue Avenger: its stats were not read"
-    unread = {**scrolled(), "equipment": None}
     for pictures in (1, 5):
-        _, panel, parts = hovering(unread, pictures)
-        assert problems_of(parts) == [words] and (words in panel) == (pictures == 1)
-    assert problems_of(hovering({**unread, "name": "Red Potion"})[2]) == [] == problems_of(hovering(scrolled())[2])
+        _, panel, parts = hovering({**scrolled(), "equipment": None}, pictures)
+        assert problems_of(parts) == [] and not any("Can't price" in line for line in panel)
 
 
 def test_the_page_says_nothing_of_an_item_hovered_in_the_own_shop():
@@ -542,8 +539,8 @@ def test_the_page_says_nothing_of_an_item_hovered_in_the_own_shop():
 
     for description in (scrolled(), {**scrolled(), "equipment": None}):
         _, panel, parts = hovering(description, player="Seller X")
-        assert parts[2]["title"].startswith("Your shop") and len(parts[2]["parts"][0]["rows"]) == 3
-        assert said(parts[2]) == [BELOW + OF_EQUIPMENT]
+        assert parts[3]["title"].startswith("Your shop") and len(parts[3]["parts"][0]["rows"]) == 3
+        assert said(parts[3]) == [BELOW + OF_EQUIPMENT]
         assert problems_of(parts) == [] and panel[-1] == "Your shop"
 
 

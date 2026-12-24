@@ -15,7 +15,7 @@ import pytest
 from leafpeek import look
 from leafpeek.plugin import Area, Text, Value
 from leafpeek.plugin import Row as PanelRow
-from leafpeek.plugins.market_analyzer import hovers, main
+from leafpeek.plugins.market_analyzer import hovers, main, under_mouse
 from leafpeek.plugins.market_analyzer.checks import Check, Checks, needs_hover
 from leafpeek.plugins.market_analyzer.later import Earlier, Shown, follow, name_of
 from leafpeek.plugins.market_analyzer.store import Store
@@ -1528,7 +1528,7 @@ def test_the_worn_item_s_box_beside_it_begins_as_high(lower, kept):
 
 
 @pytest.mark.parametrize("rows, hover, said", [
-    ([avenger()], mouse(0, at_edge=True), "At the screen's edge: move the shop away from it"),
+    ([avenger()], mouse(0, at_edge=True), "Near the screen's edge: move the shop away"),
     ([avenger(), avenger(900_000)], mouse(0, 34), "Not sure which row: move up or down within it"),
     ([avenger(), avenger(900_000), *OTHERS[:4]], mouse(0, 34), "Not sure which row: move up or down within it"),
     ([None], mouse(0), "Move the mouse off the list to read the row")])
@@ -1539,13 +1539,14 @@ def test_the_panel_says_why_a_hover_made_no_check(rows, hover, said):
     assert said not in panel(game.look(rows, hover, bar=bar))
     assert said in panel(game.look(rows, hover, bar=bar))
     assert said not in panel(game.look(rows, hover, bar=bar, shown={"checks": False}))
-    assert said not in panel(game.look([r or avenger() for r in rows]))
+    game.look([r or avenger() for r in rows])
+    game.now += 2
+    assert said not in panel(game.look([r or avenger() for r in rows]))  # 2 seconds after the box closed (tests/test_market_under_mouse.py)
 
 
 def test_no_hint_for_another_item_or_a_row_that_is_checked():
     game = Play()
-    hints = set(main.HINTS.values())
-    assert max(map(len, hints)) <= 48  # what the panel has room for
+    hints = {short for _, short in under_mouse.WORDS.values()}
     assert not hints & set(panel(game.hover([None, opal()], mouse(0, name="Opal", stats=None))))
     game = checked()
     assert not hints & set(panel(game.hover([None, *OTHERS[:2]], mouse(0))))
@@ -1558,8 +1559,9 @@ def test_the_panel_does_not_say_that_numbers_were_not_read_when_they_were():
     shown = [row("Bazlud", 5, category="Equip")]
     said = [line for line in panel(Play().look(shown, numbers, whole=whole)) if "Can't price" in line]
     assert said == ["Can't price Bazlud: its description was not read in full"]
-    said = [line for line in panel(Play().look(shown, {**numbers, "stats": None}, whole=whole)) if "Can't price" in line]
-    assert said == ["Can't price Bazlud: its stats were not read"]
+    game = Play()
+    said = panel(game.hover(shown, {**numbers, "stats": None}, whole=whole))
+    assert "Bazlud: its stats did not read" in said and not any("Can't price" in line for line in said)
 
 
 # What is kept (criterion 12)

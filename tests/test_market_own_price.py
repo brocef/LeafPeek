@@ -317,7 +317,7 @@ def test_the_page_s_cell_for_one_price_a_bundle_several_and_none():
 def test_a_name_of_different_items_that_is_no_equipment_keeps_its_price_and_the_sentence():
     game = game_with(row("Snowman", 7, category=None), market=())
     assert on_page(game, "Snowman")["price"] == 7
-    assert prices.item(game.store, "Snowman", NOW)["several_items"] and "Several of the game's items" in str(game.page()[3])
+    assert prices.item(game.store, "Snowman", NOW)["several_items"] and "Several of the game's items" in str(game.page()[4])
 
 
 def test_no_price_for_equipment_that_needs_a_hover_nor_for_a_name_of_two_categories():

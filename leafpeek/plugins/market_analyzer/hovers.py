@@ -8,19 +8,30 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from functools import cache
 from typing import Any
 
 from leafpeek.plugins.market_analyzer import groups, verdict
 from leafpeek.helpers.shop_slots import ShopSlots, Spot
 from leafpeek.plugins.market_analyzer.checks import kind, needs_hover
 from leafpeek.plugins.market_analyzer.visits import Row
-from leafpeek.tables import equipment
+from leafpeek.tables import equipment, items
 
 WAIT = 3.0  # seconds a hover waits for its row to be read
 ROOM = 24  # interface pixels: a row that ends this far above the hovered one and the description is not covered by either
 HAIR = 1e-6  # for the rounding of the times
-EDGE, NOT_CERTAIN, WAITING = "edge", "not certain", "waiting"  # why a hover over the list belongs to no row, or not yet
+NOT_CERTAIN, WAITING = "not certain", "waiting"  # `Hover.row`: it belongs to no row, or not yet
+# Why the description in the last picture has made no check (`Places.why`), and that its row has one, which `main` knows. `under_mouse` has their words. Work item:
+# 2026-12-23-leafpeek-says-what-it-is-reading-now-and-exactly-which-part-of-it-cannot-be-read-and-why-on-the-web-page-and
+KEPT, ROW_COVERED, PAGE_UNKNOWN, ROW_UNSURE = "kept", "row_covered", "page_unknown", "row_unsure"
+EDGE, MOUSE_MOVED, STATS_UNREAD, STATS_UNFIT = "edge", "mouse_moved", "stats_unread", "stats_unfit"
 NOT_SEEN = "not seen"  # the picture does not say whether a description is open
+
+
+@cache
+def _of_another(name: str) -> bool:
+    """Whether an item without stats has a piece's name too: Hero's Gladius is a sword and an Etc item, and some of the Cash Shop's hats are called as others are."""
+    return bool({i for item in items.all_named(name) for i in item.ids} - {piece.id for piece in equipment.of(name)})
 
 
 @dataclass(frozen=True)
@@ -44,6 +55,19 @@ class Numbers:
         return self.stats is not None and self.slots is not None and any(
             groups.misfit(piece, self.stats, self.slots) is None for piece in equipment.of(name, self.gender, equipment.kind_of_type(self.type)))
 
+    @property
+    def read(self) -> bool:
+        """Whether every number read."""
+        return self.stats is not None and self.slots is not None
+
+    @property
+    def needs_check(self) -> bool:
+        """Whether they are of a piece that needs a check, as far as is known: one without a name shows it by its numbers, and one whose name another item has
+        too by them or by the number behind the name."""
+        if not self.name:
+            return self.read
+        return needs_hover(self.name) and (self.read or bool(self.improved) or not _of_another(self.name))
+
     def may_be(self, row: Row) -> bool:
         """Whether the row can be the piece's, as far as the name says, or, where it did not read, the numbers."""
         return needs_hover(row.name) and (verdict.shows(row.name, self.name) if self.name else self.fit(row.name))
@@ -58,6 +82,7 @@ class Sight:
     numbers: Numbers
     at_edge: bool
     exact: bool = False  # `points` is the one point where the mouse is, by its hand; the box's place at an edge then does not matter
+    place: tuple[float, float] | None = field(default=None, compare=False)  # where the box is: it says whether the mouse moved (`Places.why`), and ties nothing
 
     @property
     def edge(self) -> bool:
@@ -93,6 +118,14 @@ class Hover:
         if self.sight.exact:
             return {i for i, place in enumerate(places) if verdict.holds(place, self.sight.points[0])}
         return {places.index(place) for point in self.sight.points for place in verdict.looked_at(point, places)}
+
+    def in_question(self) -> set[int]:
+        """The row places that the mouse can be on, for what is told of the hover. An edge only moves a box up and to the left, so the mouse is not above
+        or left of where the box puts it."""
+        if not self.sight.edge:
+            return self.looked()
+        left, top = (min(at) for at in zip(*self.sight.points))
+        return {i for i, (x, y, width, height) in enumerate(self.sight.places) if x + width > left and y + height > top}
 
     def clear_above(self, row: int) -> bool:
         """Rule 6: no row well above both the description and this row was unread. Another window may lie over the list then."""
@@ -138,12 +171,22 @@ class Places:
         self._page: str | None = None  # the page when the bar was last read, and when that was
         self._read = 0.0
         self._known: dict[str, dict[int, Row]] = {}
-        self._here: dict[int, Row] = {}  # what is known at the last picture's place
         self._hover: Hover | None = None  # the description in the last picture
         self._waiting: list[Hover] = []
         self._listed = 0.0  # when a description of the list itself was last seen
-        self.why: str | None = None  # why the description in the last picture has made no check, once two pictures showed it
+        # For what is told alone: what the last two pictures without a description did not read, by page, and whether they read the bar; how many rows the page
+        # had when it last did, and whether a picture since showed that it was turned
+        self._bare: dict[str, list[frozenset[int]]] = {}
+        self._bars: list[bool] = []
+        self._length = 0
+        self._turned = False
+        self._say_nothing()
         self.where: str | None = None  # the page in the last picture, None when not known
+
+    def _say_nothing(self) -> None:
+        self.why: str | None = None  # why the description in the last picture has made no check, as far as that is known
+        self.found: tuple[Row, Spot | None] | None = None  # the row it belongs to, and its slot
+        self.sure = False  # whether these two speak of two pictures: one alone says nothing
 
     def _see(self, now: float) -> None:
         """Takes in where the list is, and forgets what is no longer true."""
@@ -162,7 +205,7 @@ class Places:
         read = {i: row for i, row in enumerate(rows) if row is not None}
         unread = frozenset(range(len(rows))) - read.keys()
         # While the place of the list is not known, nothing read is kept, and a hover has only its own two pictures
-        known = self._here = self._known.setdefault(self.where, {}) if self.where is not None else {}
+        known = self._known.setdefault(self.where, {}) if self.where is not None else {}
         before = frozenset(known)
         known.update(read)
         for hover in self._waiting:
@@ -170,6 +213,7 @@ class Places:
                 hover.rows.update(read)
         self._hover, last = None, self._hover
         self._follow(sight, read)
+        self._note(sight, len(rows), read, unread)
         sight = None if sight == NOT_SEEN else sight
         if self._old is not None:
             last = None
@@ -190,11 +234,8 @@ class Places:
             if self._of_the_list(self._hover, known):
                 self._listed = now
         ties, still = [], []
-        self.why = None
         for hover in self._waiting:
             found = None if hover.sight.edge else hover.row()  # rule 2: moved by the edge, the box does not say where the mouse is
-            if hover is self._hover:
-                self.why = self._why(hover, found, known)
             if found == WAITING:
                 if hover.where is not None:
                     still.append(hover)
@@ -204,6 +245,7 @@ class Places:
                     hover.told = found, row.sold
                     ties.append(Tie(None if hover.where is None else (hover.where, found), row, numbers, numbers.fit(row.name)))
         self._waiting = still
+        self._say(last)
         return ties
 
     def _follow(self, sight: Sight | str | None, read: dict[int, Row]) -> None:
@@ -225,6 +267,23 @@ class Places:
                 self._old = sight.numbers
         self._shown, self._without = (sight, self.where, read), 0
 
+    def _note(self, sight: Sight | str | None, length: int, read: Mapping[int, Row], unread: frozenset[int]) -> None:
+        """Keeps what `_say` asks for: what stays unread also with the mouse away, and whether the page is still the one of the bar's last reading."""
+        if sight is None:
+            self._bars = [*self._bars, self.slots.read][-2:]
+            if self.where is not None:
+                self._bare[self.where] = [*self._bare.get(self.where, ()), unread][-2:]
+        if self.slots.read:
+            self._length, self._turned = length, False
+        elif self.where is None and self._page is not None:
+            before = self._known[self._page]
+            self._turned = self._turned or length != self._length or any(i in before and kind(before[i]) != kind(row) for i, row in read.items())
+
+    @property
+    def _last_page(self) -> str | None:
+        """The page whose rows can be under the mouse: the one shown, or, while that is not known, the one before, as far as no picture speaks against it."""
+        return self.where if self.where is not None or self._turned else self._page
+
     def _over(self, hover: Hover, now: float) -> bool:
         """Rule 5: whether the time of a row still missing is over. One known here before the hover has it from the last picture with a
         description of the list, so that rows can be hovered one after another."""
@@ -241,20 +300,71 @@ class Places:
         named = [i for i in under if name and i in known and verdict.shows(known[i].name, name)]
         return bool(named) and all(now.clear_above(i) for i in named)
 
+    def _say(self, last: Hover | None) -> None:
+        """Works out what can be said of the description in the last picture; `last` is the one in the picture before, unless that belongs to no row. It decides nothing."""
+        self._say_nothing()
+        hover = self._hover
+        if hover is None:
+            return
+        moved = last is not None and last is not hover and last.sight.numbers == hover.sight.numbers and last.sight.place != hover.sight.place
+        self.sure = bool(hover.pairs) or moved or self._old is not None
+        if (not hover.pairs and not moved) or not hover.sight.numbers.needs_check:
+            return
+        found = None if hover.sight.edge else hover.row()
+        if isinstance(found, int):
+            self.found = hover.rows[found], None if hover.where is None else (hover.where, found)
+        self.why = self._why(hover, found)
+        if moved and not (self.why in (STATS_UNREAD, STATS_UNFIT) or (self.why == EDGE and last.sight.edge)
+                          or (self.why == ROW_COVERED and self.waits(hover.sight.numbers, self.rows_of(hover)))):  # these hold wherever the mouse is on that row
+            self.why = MOUSE_MOVED if self.why not in (None, EDGE) or (self.found is not None and hover.where is not None) else None
+
+    def _why(self, hover: Hover, found: int | str | None) -> str | None:
+        """Why this hover makes no check, whatever is checked already (`main` knows that); None where no row in question can be the item's, as with a piece of
+        the player's own inventory, or where it is not known. What is wrong with the numbers comes first: nothing done about the row would help then.
+        None too where the row, or the scroll bar, did not read in the last two pictures without a description either: to move the mouse away would do nothing."""
+        numbers, edge, page = hover.sight.numbers, hover.sight.edge, self._last_page
+        known = self._known.get(page, {})
+        bare = self._bare.get(page, ())
+        never = (bare[0] & bare[1]) - hover.rows.keys() if len(bare) == 2 else set()
+        page_unknown = PAGE_UNKNOWN if len(self._bars) < 2 or any(self._bars) else None
+
+        def can_be(i: int) -> bool:
+            row = hover.rows.get(i, known.get(i))
+            return i not in never and (row is None or numbers.may_be(row))
+
+        asked = {i for i in hover.in_question() if edge or hover.clear_above(i)}
+        if not any(can_be(i) for i in asked):
+            return None
+        if not numbers.read:
+            return STATS_UNREAD
+        if numbers.name and not numbers.fit(numbers.name):
+            return STATS_UNFIT
+        if edge:
+            return EDGE
+        if isinstance(found, int):
+            return page_unknown if hover.where is None else None  # its check, if it has one, is of no slot
+        if found == WAITING and not any(i in hover.rows and numbers.may_be(hover.rows[i]) for i in asked):
+            return None if hover.looked() & never else page_unknown if hover.where is None else ROW_COVERED
+        return None if found is None else ROW_UNSURE
+
     @staticmethod
-    def _why(hover: Hover, found: int | str | None, known: Mapping[int, Row]) -> str | None:
-        numbers = hover.sight.numbers
-        if hover.sight.edge:
-            return EDGE if any(numbers.may_be(row) for row in known.values()) else None
-        if found != WAITING:
-            return found if found == NOT_CERTAIN else None
-        may_be = needs_hover(numbers.name) if numbers.name else numbers.stats is not None
-        return WAITING if hover.where is not None and may_be and any(hover.clear_above(i) for i in hover.looked()) else None
+    def rows_of(hover: Hover) -> tuple[frozenset[int], str | None]:
+        """The rows the mouse can be on, and their page. At an edge nothing says which."""
+        return frozenset() if hover.sight.edge else frozenset(hover.looked()), hover.where
+
+    @property
+    def shown(self) -> tuple[Numbers, tuple[frozenset[int], str | None]] | None:
+        """The description in the last picture, and the rows it can be of."""
+        return None if self._hover is None else (self._hover.sight.numbers, self.rows_of(self._hover))
+
+    def waits(self, numbers: Numbers, rows: tuple[frozenset[int], str | None]) -> bool:
+        """Whether a hover with these numbers over these rows waits for one of them to be read."""
+        return any(hover.sight.numbers == numbers and self.rows_of(hover) == rows for hover in self._waiting)
 
     def concerned(self) -> list[tuple[Row, Spot | None]]:
-        """The rows known here, with their slots, that the description in the last picture can belong to."""
-        known = self._here
+        """The rows known here, with their slots, that the description in the last picture can belong to; while the page is not known, those of the one before."""
+        page = self._last_page
+        known = self._known.get(page, {})
         if self._hover is None:
             return []
-        looked = known.keys() if self._hover.sight.edge else self._hover.looked() & known.keys()
-        return [(known[i], self.slots.spot(i)) for i in sorted(looked) if self._hover.sight.numbers.may_be(known[i])]
+        return [(known[i], (page, i)) for i in sorted(self._hover.in_question() & known.keys()) if self._hover.sight.numbers.may_be(known[i])]

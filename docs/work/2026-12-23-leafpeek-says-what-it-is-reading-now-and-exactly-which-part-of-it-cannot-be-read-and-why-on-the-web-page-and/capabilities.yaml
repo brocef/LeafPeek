@@ -1,0 +1,16 @@
+new:
+  - leafpeek.capabilities/host/reading-now
+changed:
+  - leafpeek.capabilities/plugins/market-analyzer
+  - leafpeek.capabilities/extensions/readers
+  - leafpeek.capabilities/reading/item-descriptions
+  - leafpeek.capabilities/apps/displays
+  - leafpeek.capabilities/apps/overlay
+  - leafpeek.capabilities/tools/plugins-web-page
+  - leafpeek.capabilities/official-web-app/plugin-pages
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/unread-part
+  changed: []
+  removed: []

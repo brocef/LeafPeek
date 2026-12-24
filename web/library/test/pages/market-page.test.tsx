@@ -26,8 +26,8 @@ function page(what: string) {
   return { then: (next: string) => connection.set(viewOf(next)), clicks };
 }
 
-/** The page's three sections, by their place: the shop open now, the items recorded, the newest listings. */
-const SHOP = 0, ITEMS = 1;
+/** The page's four sections, by their place: the item under the mouse, the shop open now, the items recorded, the newest listings. */
+const UNDER = 0, SHOP = 1, ITEMS = 2;
 const section = (place: number) => [...document.querySelectorAll(".lp-grid > .lp-card > .lp-parts > .lp-part > .lp-section")][place] as HTMLElement;
 const title = (place: number) => section(place).querySelector("h3")!.textContent!.replace("▾", "").trim();
 /** The rows of a section's own table, not those of an item opened in it. */
@@ -39,12 +39,24 @@ const under = (row: HTMLElement) => (row.nextElementSibling?.classList.contains(
 const charts = (element: HTMLElement | null) => element?.querySelectorAll(".lp-chart").length;
 const field = () => screen.getByRole<HTMLInputElement>("textbox");
 
-it("shows the search, the figures, the open shop, the items and the newest listings, in this order", () => {
+it("shows the search, the figures, the item under the mouse, the open shop, the items and the newest listings, in this order", () => {
   page("a shop opens");
   expect([...document.querySelectorAll(".lp-grid > .lp-card > .lp-parts > .lp-part")].map((part) => part.className.replace("lp-part lp-part-", "")))
-    .toEqual(["input", "pairs", "section", "section", "section"]);
-  expect([0, 1, 2].map(title)).toEqual(["Larkmoor's shop · Scrolls and bits", "Items recorded", "Newest listings"]);
+    .toEqual(["input", "pairs", "section", "section", "section", "section"]);
+  expect([0, 1, 2, 3].map(title)).toEqual(["Under the mouse", "Larkmoor's shop · Scrolls and bits", "Items recorded", "Newest listings"]);
   expect(document.querySelector("iframe")).toBeNull();
+});
+
+it("says what was read of the item under the mouse, and has the section in its place without a shop too", () => {
+  const { then } = page("a shop opens");
+  const lines = () => [...section(UNDER).querySelectorAll(".lp-part-row")].map((line) => line.textContent);
+  const blank = "\u00a0"; // four lines always, so that the tables below stay where they are
+  expect(lines()).toEqual(["Hold the mouse on the right end of a row to read its item.", blank, blank, blank]);
+  then("another shop is recorded");
+  expect(lines()).toEqual(["Blue Avenger (+6)", "DEX 9 (+3), 0 enhancements left", "Kept for this row.", blank]);
+  then("the shop closes");
+  expect(lines()).toEqual(["No player shop in sight.", blank, blank, blank]);
+  expect(title(UNDER)).toBe("Under the mouse");
 });
 
 it("opens an item under its row in the open shop once the plugin has sent it, and leaves it open when another shop is recorded", () => {

@@ -261,7 +261,7 @@ While the game asks you for a price, the labels go so that they do not cover its
 Equipment that can be scrolled has `hover to check` first, for sale or sold, in your own shop too: hold the mouse on the row for a moment and LeafPeek
 keeps the piece's stats and remaining enhancements with its price. Two pieces alike in item and price each need their own hover, and `could not read` means to try again.
 When you visit the shop again within 7 days, a piece you hovered before does not ask again, also when it has sold, unless LeafPeek cannot tell it from another one.
-The panel says when it is not certain which row the mouse is on. Prices are recorded with or without this.
+While something is missing, the panel says what, and what to do, such as `Move the mouse off the list to read the row`. Prices are recorded with or without this.
 A piece you hovered is compared only with others that were hovered and have the same main stats (for a weapon its attack, for a hat its STR, DEX, INT, LUK, critical stats and accuracy) and the same enhancements left, seen in the last 30 days.
 Once 3 other shops had sold such a piece, its row shows the percent and the market value as above, with the age of the newest price: `880K, market sold 1.00M, 12d ago`. Until then it says what the piece is and the few prices
 it sold for: `DEX 6, 7 left` and `2 shops sold 320K-410K`. `clean, average` is a piece with the usual main stats and all its enhancements left; below any other piece stands what that one goes for: `clean, average: sold 15,000`. In your own shop, what shops ask for such pieces is shown too: `DEX 7, 7 left` and `880K, market listed 1.00M`.
@@ -269,7 +269,7 @@ Equipment that takes no scrolls is priced by its name, like other items. A name 
 
 Each of these can be hidden: open Settings on the game, choose the Market Analyzer, and turn off Deals, Values, Own prices or Checks. Its web page and its records stay the same.
 
-On its page on `leafpeek run`'s web page, "Shop open now" shows the same for each row of the shop open in the game, your own shop too, with how many shops a market value rests on, or why there is none.
+On its page on `leafpeek run`'s web page, "Under the mouse" shows the name and stats read of the item you hold the mouse on, and says whether they are kept for its row or what to do. "Shop open now" shows the same for each row of the shop open in the game, your own shop too, with how many shops a market value rests on, or why there is none.
 Under the name of equipment that can be scrolled stand the stats and enhancements left that your hover read, or `not checked`.
 Below that it lists every item it has recorded, with its icon, what it sold for and what it is listed for, the lowest price now and how the price went over
 the last 7 days. Click an item in any of these lists, or search for it, to see its price history, your own last price and who lists it now. 

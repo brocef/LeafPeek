@@ -261,7 +261,7 @@ read from that same picture, for an agent to look into.
   picture and `readings.json`, find why the kind's readers did not read it, note it in the work item that covers that reader
   (`tcw work comment`) or file a new one, cut any crop a test needs (names blurred), then delete the report's folder and say so.
   A `hover` report says what the shop's and the description's readers gave, and not why the Market Analyzer made no check: give its picture to
-  the analyzer three times, a moment apart, and see `Places.why` (`leafpeek/plugins/market_analyzer/hovers.py`). Where the picture alone makes a check,
+  the analyzer three times, a moment apart, and see `Places.why` (`leafpeek/plugins/market_analyzer/hovers.py`), the reason that the page gives too. For a folder of a browser's pictures `tools/count_hovers.py` counts the reasons. Where the picture alone makes a check,
   what came before it mattered, and a recording is needed.
   A report to keep for later is moved into `recordings/` and given a category there instead.
 

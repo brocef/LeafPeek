@@ -1,5 +1,5 @@
 """The Market Analyzer's web page, made of UI parts (`plugin.web_panel`; docs/plugins.md, "Parts for web pages alone"): a search, how much
-is recorded, the shop open now, every recorded item, and the newest listings. Work item:
+is recorded, the item under the mouse, the shop open now, every recorded item, and the newest listings. Work item:
 2026-12-15-the-market-analyzer-s-web-page-as-ui-parts-search-figures-history-chart-and-listings.
 
 A row that names an item opens that item in full under itself: its figures, its history as a chart, and who lists it now. The web page can
@@ -11,7 +11,7 @@ have its clean, average piece; in the item's details the player sets another one
 2026-12-19-market-analyzer-record-the-price-of-a-piece-of-equipment-only-after-its-stats-and-upgrade-slots-were-read.
 
 The parts always stand in the same order and none is left out, since a web page keeps what the player typed, opened or sorted only while a
-part's place stays the same. So "Shop open now" has its table also while no shop is open.
+part's place stays the same. So "Shop open now" has its table also while no shop is open, and "Under the mouse" its place while there is nothing to say.
 
 The host refuses a whole drawing for one wrong field, so nothing from the game or the store is passed on unchecked: texts are cut (`words`),
 numbers and times that cannot be shown are "–" (`money`, `figure`, `age`), and each section, and each item in full, is built apart: one that
@@ -62,6 +62,10 @@ NONE_CHECKED, NO_AVERAGE = "none checked: hover one", "open it for its stats"
 LEFT = "Enhancements left"
 NO_SHOP = {"none in sight": "No player shop in sight. Open one in the game, and its rows show here with their market value.",
            "seller not read": "The seller's name is not read, so nothing is recorded."}
+UNDER = "Under the mouse"
+NOTHING_UNDER = "Hold the mouse on the right end of a row to read its item."  # there the box with the details lies beside the row, which then reads at once
+UNDER_LINES, BLANK = 4, "\N{NO-BREAK SPACE}"  # the section always has as many, so that no row below it moves away from the mouse; an empty line would have no height
+UNDER_WITHOUT_SHOP = {"none in sight": "No player shop in sight.", "seller not read": "The seller's name is not read, so nothing is kept."}
 ALL = "kind all"
 
 
@@ -114,8 +118,12 @@ def stats_words(check: Check | None) -> str:
     """What a hover read of a piece: `DEX 9 (+3), LUK 10 (+10), 0 enhancements left`, the part that scrolls added in brackets."""
     if check is None:
         return NOT_CHECKED
-    stats = ", ".join(f"{name} {total}{f' ({added:+})' if added else ''}" for name, total, added in check.stats)
-    return f"{words(stats, STATS)}{', ' * bool(stats)}{check.slots} enhancement{'s' * (check.slots != 1)} left"
+    return stats_text(check.stats, check.slots)
+
+
+def stats_text(stats: Iterable[tuple[str, int, int]], slots: int) -> str:
+    said = ", ".join(f"{name} {total}{f' ({added:+})' if added else ''}" for name, total, added in stats)
+    return f"{words(said, STATS)}{', ' * bool(said)}{slots} enhancement{'s' * (slots != 1)} left"
 
 
 def _ago(time: float, now: float) -> str:
@@ -365,13 +373,18 @@ class Page:
     # What is drawn
 
     def parts(self, problems: Iterable[str] = (), good: int = -10, bad: int = 10, shop: Mapping[str, Any] | None = None,
-              verdict: str | None = None) -> list[Part]:
+              verdict: str | None = None, under: Sequence[str] = ()) -> list[Part]:
         """The page. `problems` are the ones the panel says, `good` and `bad` the thresholds of a deal in percent, `shop` the shop open now
-        (`Analyzer._page_shop`), and `verdict` what the panel says of the item under the mouse. Each section is built again only after a write
-        to the store, something the player did, a change of what it is given, or `KEPT` seconds, with as many lines as the page has room for (`LINES`)."""
+        (`Analyzer._page_shop`), `verdict` what the panel says of the item under the mouse, and `under` the lines about its reading
+        (`UnderMouse.lines`). Each section is built again only after a write to the store, something the player did, a change of what it is given, or `KEPT` seconds, with as many lines as the page has room for (`LINES`)."""
         problems, now = tuple(problems), (self.store.changes, self._done, good, bad)
         search = Input("search", "Search", self.search, placeholder="Search an item, for example Meat", value=self.asked)
+        if shop is None or not shop["open"]:
+            under = UNDER_WITHOUT_SHOP[shop["why"] if shop else "none in sight"],
+        under = tuple(under) or (NOTHING_UNDER,)
+        under = tuple(line or BLANK for line in (*under, *[""] * (UNDER_LINES - len(under))))
         sections = [self._section("Recorded so far", (self.store.changes, problems), lambda: self.status(problems)),
+                    self._section(UNDER, under, lambda: Section(UNDER, [Row(words(line, VERDICT), wrap=True) for line in under])),
                     self._section("Shop open now", (now, shop, verdict), lambda: self.shop_section(shop, verdict, good, bad)),
                     self._section("Items recorded", now, lambda: self.items_section(good, bad)),
                     self._section("Newest listings", now, lambda: self.newest_section(good, bad))]
