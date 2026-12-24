@@ -13,7 +13,7 @@ const Contact = ({ contact }: { contact: string }) => contact.split(",").map((on
   <Fragment key={one}>{index > 0 && " or "}<a href={one.startsWith("https://") ? one : `mailto:${one}`}>{one}</a></Fragment>
 ));
 
-const NOTHING_SENT = <li><b>Your browser reads the game itself.</b> No picture of the game, and nothing that is read from it, is sent to this site.</li>;
+const NOTHING_SENT = <li><b>Your browser reads the game itself.</b> No picture of the game is sent to this site. Nothing that is read from it is sent either, unless you report a problem.</li>;
 
 /** What lies in the player's own browser: the same on every copy of the app. */
 const InYourBrowser = () => (
@@ -61,6 +61,13 @@ function Official({ contact }: Given) {
                 <td>To keep you signed in, and to end it when you say so</td>
                 <td>you sign out there or everywhere, or your account is deleted</td>
               </tr>
+              <tr>
+                <td>What you send us with &quot;Report a problem or suggest something&quot;: your words, when you sent them, and what became of it. With a problem also the details that the page shows you before you send:
+                  versions, your browser, how far sharing had got and what stopped it, sizes, places and speed of the pictures, your character&apos;s level, job, EXP, HP, MP and map, whether its name was read, your
+                  settings, which plugins are on, and which part of LeafPeek failed. These details hold no character&apos;s name; what you write yourself, we keep as you wrote it</td>
+                <td>To find the fault, and to show you what becomes of it</td>
+                <td>your account is deleted</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -73,7 +80,7 @@ function Official({ contact }: Given) {
       </Card>
       <Card title="Where, and who can see it">
         <ul>
-          <li><b>Mostly in the USA.</b> Two companies run the site for us. <a href="https://supabase.com">Supabase</a> keeps the accounts, in Oregon. Our program runs at <a href="https://vercel.com">Vercel</a>,
+          <li><b>Mostly in the USA.</b> Two companies run the site for us. <a href="https://supabase.com">Supabase</a> keeps the accounts and what you send us, in Oregon. Our program runs at <a href="https://vercel.com">Vercel</a>,
             in Oregon too. Your requests reach it through one of Vercel&apos;s computers near you, which can be in another country.</li>
           <li><b>Whoever runs LeafPeek</b> can see all of the above. No other player can.</li>
           <li><b>Discord</b> learns that you sign in to LeafPeek, and when.</li>
@@ -118,7 +125,8 @@ const Copy = ({ contact }: Given) => (
     <p>This copy of LeafPeek is not run by LeafPeek&apos;s makers. Whoever runs it answers for it: {contact ? <Contact contact={contact} /> : "ask whoever gave you this address"}.</p>
     <ul>
       {NOTHING_SENT}
-      <li><b>For your account it keeps</b> your Discord id, username, display name, the address of your picture, and when you signed in. It asks for no e-mail address.</li>
+      <li><b>For your account it keeps</b> your Discord id, username, display name, the address of your picture, and when you signed in. It asks for no e-mail address. It also keeps what you
+        send with &quot;Report a problem or suggest something&quot;: your words, and with a problem the details that the page shows you before.</li>
       <li><b>Ask whoever runs it</b> how long they keep logs and backups. Your account you delete yourself: Profile &gt; &quot;Delete my account&quot;.</li>
     </ul>
     <InYourBrowser />

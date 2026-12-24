@@ -992,6 +992,26 @@ describe("what is kept in this browser", () => {
   });
 });
 
+describe("what a reported problem is told", () => {
+  it("before a share: where the player is, and nothing else", () => {
+    expect(sharing.forFeedback()).toEqual({ stage: "before", trouble: null, view: null, look: null, lines: [] });
+  });
+
+  it("the view before Start too, though no page draws it, and the last look and the lines", async () => {
+    await check();
+    expect(sharing.connection.current().view).toBeNull();
+    expect(sharing.forFeedback()).toEqual({ stage: "checking", trouble: null, view: GAME, look: { problem: null, slow: null }, lines: ["a line of the reader"] });
+  });
+
+  it("after a reader that failed: what went wrong, without its words, and its lines", async () => {
+    await start();
+    reader().stopAs("failed", "a sentence with a name");
+    await settled();
+    expect(sharing.forFeedback()).toMatchObject({ trouble: "reader stopped", lines: ["a line of the reader"] });
+    expect(JSON.stringify(sharing.forFeedback())).not.toContain("a sentence");
+  });
+});
+
 describe("the log", () => {
   it("holds the browser's name, how long the start took, and the reader's lines", async () => {
     expect(sharing.log()).toBeNull();

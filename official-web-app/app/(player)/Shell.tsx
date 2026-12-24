@@ -9,11 +9,14 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { tellTabs } from "../tabs.ts";
 import { deletePart } from "./delete-part.ts";
 import { Deleting, isUnderWay } from "./deleting.ts";
+import { FeedbackPage } from "./Feedback.tsx";
+import { TO_IT } from "./feedback-words.ts";
 import { followNews } from "./follow-news.ts";
 import { markIsThere, setMark } from "./mark-of-data.ts";
-import { pageAt, PROFILE } from "./pages.ts";
+import { FEEDBACK, pageAt, PROFILE } from "./pages.ts";
 import { Profile, type Account } from "./Profile.tsx";
 import { LeaveCard, ShareCard } from "./ShareCard.tsx";
+import { Feedback } from "./send-feedback.ts";
 import { ShareStrip } from "./ShareStrip.tsx";
 import { sideBarSays } from "./sharing-words.ts";
 import { Sharing } from "./sharing.ts";
@@ -50,6 +53,8 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, versio
   const [sharing] = useState(() => new Sharing({
     version: reader, part, mark: { isThere: markIsThere, set: setMark }, tabs: { heldElsewhere, whenFree, onTaken }, make: (address, options) => new BrowserReader(address, options), choose: chooseWindow, missing,
   }));
+  const [feedback] = useState(() => new Feedback(account));
+  const feedbackState = useSyncExternalStore(feedback.subscribe, feedback.current, feedback.current);
   const [goTo] = useState(() => leavingFor(() => sharing.leave(), (to) => sendTo(to, account)));
   const [deleting] = useState(() => new Deleting({
     ask: async (signal) => (await fetch("/delete-account", { method: "POST", body: new URLSearchParams({ account }), signal })).status,
@@ -70,6 +75,8 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, versio
   useEffect(() => { if (asks) cover(false); }, [asks]);
   // The sentence about a sign-out that failed is said once: not again after a reload, nor after another page was shown.
   useEffect(() => { if (location.search) history.replaceState(null, "", location.pathname + location.hash); }, []);
+  const writes = page === "feedback";
+  useEffect(() => { if (writes) feedback.open({ site: version, reader, browser: navigator.userAgent, ...sharing.forFeedback() }); }, [writes, feedback, sharing, version, reader]);
   const elsewhere = page !== null && page !== "profile";
   useEffect(() => {
     if (!elsewhere) return;
@@ -81,12 +88,14 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, versio
     <>
       <div>Signed in as</div>
       <a href={PROFILE} className="site-player" aria-current={page === "profile" ? "page" : undefined}>{name}</a>
+      <a href={FEEDBACK} className="site-to-feedback" aria-current={writes ? "page" : undefined}>{TO_IT}</a>
     </>
   );
   return (
-    <App connection={sharing.connection} look={LOOK} route={page === "profile" ? null : page} go={(route) => { location.hash = hashFromRoute(route); }} foot={foot}
+    <App connection={sharing.connection} look={LOOK} route={page === "profile" || page === "feedback" ? null : page} go={(route) => { location.hash = hashFromRoute(route); }} foot={foot}
       notices={sites === version ? undefined : NEW_VERSION} says={sideBarSays(state)} howToShare={deletes ? undefined : <ShareCard sharing={sharing} state={state} />}
       top={deletes && elsewhere ? <section className="site-strip" aria-label="Deleting"><Doing deleting={deleting} state={deletingState} account={account} /></section> : leaving ? <LeaveCard sharing={sharing} leaving={leaving} /> : stage === "reading" || stage === "ended" ? <ShareStrip sharing={sharing} state={state} /> : undefined}>
+      {writes && <FeedbackPage feedback={feedback} state={feedbackState} />}
       {page === "profile" && <Profile name={name} signedInWith={signedInWith} account={account} failed={failed} endsReading={leaving !== null || (stage !== "before" && stage !== "loading")} signOut={(to) => deleting.signOut(to)}
         deleting={deleting} deletingState={deletingState} leaves={leaving !== null} />}
     </App>

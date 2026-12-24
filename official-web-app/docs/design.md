@@ -21,7 +21,7 @@ Decided by the owner on 2026-12-22.
 
 - LeafPeek's rules about the game (section 2 of LeafPeek's design) hold here unchanged.
 - It talks to Supabase, to Discord and to players' browsers, and to nothing else.
-- **It receives no picture of the game, and so far nothing of what is read.** The player's own browser reads the window that the player chose.
+- **It receives no picture of the game, and nothing of what is read** but the details that a player sends along with a problem ("Feedback"). The player's own browser reads the window that the player chose.
 
 ## The server
 
@@ -30,8 +30,8 @@ Decided by the owner on 2026-12-22.
   app can also run where no standing connection is possible.
 - **What Next.js handles badly never reaches it** (`app/only-ours.ts`): requests that would fill the log or keep a connection for ever.
 - **A request may bring 100,000 bytes at most, and must say how many it brings.** Any other is answered 404. Since there is a `proxy.ts`, Next.js reads the whole of a body into its memory before
-  a route is asked, and writes to the log about one of more than 10 MB. The largest form of ours has 1,000 bytes.
-  On Vercel a body may come without its length, since nothing says whether Vercel hands the length on. `app/form.ts` reads a form only up to 1,000 bytes, whatever its length is said to be.
+  a route is asked, and writes to the log about one of more than 10 MB. The largest form of ours, that of feedback, has 60,000 bytes; every other one 1,000.
+  On Vercel a body may come without its length, since nothing says whether Vercel hands the length on. `app/form.ts` reads a form only up to its own limit, whatever its length is said to be.
 
 ## The pages
 
@@ -39,10 +39,10 @@ Decided by the owner on 2026-12-22: a signed-in player sees LeafPeek's existing 
 
 - **There is one page, `/`.** The server says who is signed in and draws the side bar. What stands beside it, the script draws.
 - **The interface is the library's `App`,** in `app/(player)/Shell.tsx`. Overview, Settings and each plugin's page are the library's.
-- **The profile is our own page,** drawn beside the side bar. The player's name at the side bar's foot leads to it.
+- **Two pages are our own,** drawn beside the side bar: the profile, to which the player's name at the side bar's foot leads, and the page for problems and suggestions, by the link below it.
 - **What the pages show comes from `app/(player)/sharing.ts`;** see "Sharing the game".
 
-**Which page is shown stands behind `#`** (`app/(player)/pages.ts`), as in the local app: `#/settings`, `#/plugin/<name>`, and `#/profile`, which is ours.
+**Which page is shown stands behind `#`** (`app/(player)/pages.ts`), as in the local app: `#/settings`, `#/plugin/<name>`, and `#/profile` and `#/feedback`, which are ours.
 
 - A browser never sends that part. So going to a page asks the server for nothing, works while the site cannot be reached, and tells the server nothing.
 - **All of the script is loaded with the page,** and no part of it later, so an open page needs none of its old files after an update. `test/plain/imports.test.ts` refuses
@@ -248,6 +248,19 @@ Decided by the owner on 2026-12-23: Supabase signs players in. The more that Sup
 - **When the browser refuses,** the page says what is gone and what is not, tries again, or goes on without.
 - **`/privacy` deletes the data of every player of this browser** (`DataHere.tsx`), and cannot say whose they are. That gives nobody a new power: the browser's own settings do the same.
 
+## Feedback
+
+What a player reports or suggests. The page is `app/(player)/Feedback.tsx` with `send-feedback.ts`, the addresses are in `app/feedback/`, the rules for both sides in `shared/feedback.ts`.
+
+- **The details of a problem are built from a list of known fields,** and nothing is searched for names: a name that LeafPeek misread could not be found. Whatever is not on the list is not taken: no text of the log, no sentence of a plugin, nothing of a shop. Whether the character's name was read goes along, and never the name.
+- **The server runs the same function over what arrives** and saves only its result, since anybody can send anything.
+- **The page shows the details before they go,** and sends exactly those. They are taken when the page is opened, and not again while the player writes.
+- **The page makes the id.** The same words of the same kind keep it until the server has confirmed them, whatever the details are by then. So a second press after a lost answer saves nothing twice. A page that is loaded anew has forgotten it.
+- **Limits:** 5 in 24 hours for an account and 200 for the site, counted behind a lock of Postgres's own (`shared/feedback-store.ts`).
+- **The table has no check on a player's text.** Postgres would write a row that it refuses into its log, so all of it is looked at before.
+- **The profile's list waits for a button,** since going to a page asks the server for nothing.
+- **Whoever runs the site reads it by a command** (`npm run site -- feedback`), which shows a player's text as text only.
+
 ## The privacy notice
 
 - **`/privacy` asks nothing but the settings:** neither Supabase nor who is signed in, and `proxy.ts` renews no sign-in for it. So it opens while Supabase is away, and sets no cookie.
@@ -343,6 +356,7 @@ Decided by the owner on 2026-12-22.
 - The files are numbered 1, 2, 3 and so on with no gap, which a test checks: a number left out and merged later would never be applied. A file is
   never edited once it is merged.
 - **Supabase's sign-in program makes its own tables,** in the schema `auth`. Of these only the id of a player, `auth.users.id`, is promised to stay, so a table of ours may point to that alone.
+- **Only `players` points there,** and every table with something of a player points to `players`, with `on delete cascade`: so a deleted account takes all of it along. At Supabase the app's user may point to nothing in `auth`. So there the operator makes `players` once in the SQL Editor (`npm run site -- players`), and the migration looks whether it is right.
 - A backup holds that schema too. Without it the same player would get a new id.
 - **Each new table gets row level security in the file that makes it,** with no policy and no grant. Supabase has a web access of its own to every table in the schema `public`, and it must give nothing of
   ours. The app owns its tables, and an owner is not held back. `test/database/supabase-postgres.test.ts` fails for a table without it.

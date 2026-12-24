@@ -30,9 +30,10 @@ async function kept(words: string[]): Promise<Record<string, string[]>> {
   return found;
 }
 
-it("no table of ours holds anything of a player", async () => {
+it("our own tables keep of a player only what they send as feedback", async () => {
   const columns = await database.ask("select table_name || '.' || column_name as name from information_schema.columns where table_schema not in ('pg_catalog', 'information_schema') order by 1");
-  expect(columns.map(({ name }) => name), LOOK).toEqual(["migrations.applied_at", "migrations.number"]);
+  expect(columns.map(({ name }) => name), LOOK).toEqual(["feedback.account", "feedback.created_at", "feedback.details", "feedback.id", "feedback.kind", "feedback.led_to", "feedback.state", "feedback.state_since", "feedback.words",
+    "migrations.applied_at", "migrations.number", "players.id"]);
 });
 
 it("the database keeps of a player what the privacy notice says, and no e-mail address", async () => {

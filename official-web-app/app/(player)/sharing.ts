@@ -3,6 +3,7 @@
 import { readView, type Connection, type Snapshot } from "@leafpeek/web";
 import type { Answer, Keeping, Slow } from "@leafpeek/web/reader";
 import type { Share } from "@leafpeek/web/share";
+import type { Source, STAGES, TROUBLES } from "../../shared/feedback.ts";
 import { Quiet } from "./quiet.ts";
 
 /** What is needed of the library's `BrowserReader`. */
@@ -26,11 +27,13 @@ export interface Reader {
 }
 export type Loading = "python" | "packages" | "leafpeek";
 
+/** What a reported problem may name (shared/feedback.ts), so that no new one is forgotten there. */
+type Named = (typeof TROUBLES)[number];
+
 export type Trouble =
-  | { what: "no window" | "ended before Start" }
-  /** The chooser's own words. */
-  | { what: "not shared"; why: string }
-  | { what: "not loaded" | "reader stopped"; why: string };
+  | { what: Named & ("no window" | "ended before Start") }
+  /** `why` holds the chooser's own words, or the reader's. */
+  | { what: Exclude<Named, "no window" | "ended before Start">; why: string };
 
 /** What the last look at the shared window showed. */
 export type Seen = {
@@ -45,7 +48,7 @@ const NOTHING_SEEN: Seen = { bar: null, map: null, double: null };
 
 export type SharingState = {
   /** `before`: the first card, with the button. `loading`: a window is chosen, and the reader is not there yet. `checking`: until Start. */
-  stage: "before" | "loading" | "checking" | "reading" | "ended";
+  stage: (typeof STAGES)[number];
   /** Why no game can be shared here at all. */
   cannot: "browser" | "site" | null;
   /** Whether LeafPeek runs in another tab of this browser, so that it cannot run here. */
@@ -320,6 +323,12 @@ export class Sharing {
     const time = [at.getHours(), at.getMinutes(), at.getSeconds()].map(two).join("");
     const { start, reader, broken } = this.#run;
     return { name: `leafpeek-log-${day}-${time}.txt`, text: [navigator.userAgent, start ?? "No status bar was seen.", ...reader.lines(), ...broken, ""].join("\n") };
+  }
+
+  /** What a reported problem takes its details from: of the last reader, also after it has failed, and before Start too. */
+  forFeedback(): Pick<Source, "stage" | "trouble" | "view" | "look" | "lines"> {
+    const reader = this.#run?.reader;
+    return { stage: this.#state.stage, trouble: this.#trouble?.what ?? null, view: reader?.connection.current().view ?? null, look: reader?.current().look ?? null, lines: reader?.lines() ?? [] };
   }
 
   /** The player's answer to what is newer or damaged. */

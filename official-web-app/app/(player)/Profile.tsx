@@ -3,6 +3,7 @@ import { Problem } from "../Problem.tsx";
 import { DATA_STAY, SIGNING_OUT_ENDS_IT } from "./sharing-words.ts";
 import type { SignOut } from "./signing-out.ts";
 import { YourData } from "./YourData.tsx";
+import { WhatYouSent } from "./Feedback.tsx";
 import { isUnderWay, type Deleting, type DeletingState } from "./deleting.ts";
 
 /** What the profile shows of an account. */
@@ -59,6 +60,7 @@ export function Profile({ name, signedInWith, account, failed, endsReading, sign
           <p className="lp-card-text">This ends every sign-in of this account that is open now.</p>
         </form>
       </section>
+      <WhatYouSent account={account} />
       <YourData deleting={deleting} state={deletingState} account={account} leaves={leaves} />
     </>
   );
