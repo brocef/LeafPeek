@@ -7,12 +7,17 @@ const STOOD_STILL = 2000; // between two looks, which are a second apart
 const GOOD_LOOKS = 3;
 
 export class Quiet {
-  #last: number | null = null;
+  #last: number;
   #good = GOOD_LOOKS;
+
+  /** @param now when it begins: the computer can sleep before the first look too */
+  constructor(now: number) {
+    this.#last = now;
+  }
 
   /** Looks once a second: `now` is the time, and `silent` for how many milliseconds the reader has said nothing. Gives whether that is told. */
   look(now: number, silent: number): boolean {
-    this.#good = this.#last !== null && now - this.#last > STOOD_STILL ? 0 : this.#good + 1;
+    this.#good = now - this.#last > STOOD_STILL ? 0 : this.#good + 1;
     this.#last = now;
     return this.#good >= GOOD_LOOKS && silent >= LONG;
   }

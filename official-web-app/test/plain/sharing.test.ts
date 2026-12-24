@@ -519,6 +519,19 @@ describe("loading and the check", () => {
     expect(sharing.current().canBegin).toBe(true);
   });
 
+  it("a third window ends the second one, which still waits for a reader that hangs", async () => {
+    const [first, second, third] = [await check(), madeUpShare(), madeUpShare()];
+    reader().hang();
+    for (const share of [second, third]) {
+      void sharing.share();
+      chooser.give(share);
+      await settled();
+    }
+    expect([first, second, third].map(({ stop }) => vi.mocked(stop).mock.calls.length > 0)).toEqual([true, true, false]);
+    sharing.stop();
+    expect(third.stop).toHaveBeenCalled();
+  });
+
   it.each([["Stop", () => sharing.stop()], ["leaving", () => sharing.leave()]])("%s while another window takes the old one's place ends both at once", async (how, end) => {
     const [first, second] = [await check(), madeUpShare()];
     reader().lingers = true;

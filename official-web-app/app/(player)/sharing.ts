@@ -270,6 +270,7 @@ export class Sharing {
     }
     const chosenAt = this.#given.now();
     this.#choosing = false; // a reader that hangs never ends the share before, and the player must be able to press something else
+    this.#next?.stop(); // one that still waits for the share before it, as with a reader that hangs
     this.#next = share;
     this.#update();
     if (this.#read) {
@@ -493,7 +494,7 @@ export class Sharing {
     this.#listens = undefined;
     this.#silent = null;
     if (!should) return;
-    const quiet = new Quiet();
+    const quiet = new Quiet(this.#given.now());
     this.#listens = setInterval(() => {
       const silent = this.#run!.reader.silent();
       const told = quiet.look(this.#given.now(), silent) ? Math.floor(silent / 1000) : null;
