@@ -3,13 +3,29 @@ import type { ReactNode } from "react";
 import { Alert } from "../Problem.tsx";
 import { SaveLog } from "./SaveLog.tsx";
 import type { Sharing, SharingState } from "./sharing.ts";
-import { ANOTHER_WINDOW, BEFORE_THE_PRESS, CANNOT, DELETED, ELSEWHERE, GO_ON_WITHOUT, KEEP_NOTHING, keepingWords, keptQuestion, LEAVE_UNSAVED, loadingWords, NO_PICTURE_LEAVES, notSaved, RELOAD, SAVING, SEEN,
-  seenWords, SHARE, START, STOP, troubleWords, TRY_AGAIN, WHAT_IS_KEPT, WHAT_IT_SEES, windowWords } from "./sharing-words.ts";
+import { ANOTHER_WINDOW, BEFORE_THE_PRESS, CANNOT, DELETED, ELSEWHERE, GO_ON_WITHOUT, KEEP_NOTHING, keepingWords, keptQuestion, LEAVE_UNSAVED, loadingWords, LOST_BY_IT, NO_PICTURE_LEAVES, notSaved, RELOAD, SAVING, SEEN,
+  seenWords, SHARE, silentWords, START, START_AGAIN, START_WITHOUT, STOP, troubleWords, TRY_AGAIN, WHAT_IS_KEPT, WHAT_IT_SEES, windowWords } from "./sharing-words.ts";
 
 /** Each text about what is wrong, as an element of its own. */
 export function Wrong({ state }: { state: SharingState }): ReactNode {
   const trouble = state.trouble === null ? [] : troubleWords(state.trouble, navigator.platform.startsWith("Mac"));
-  return [...trouble, ...windowWords(state), ...keepingWords(state.keeping)].map((text) => <Alert key={text} text={text} />);
+  return [...trouble, ...(state.silent === null ? windowWords(state) : []), ...keepingWords(state.keeping)].map((text) => <Alert key={text} text={text} />);
+}
+
+/** The way out while the reader says nothing. Only a press ends it. */
+export function Silent({ sharing, state }: { sharing: Sharing; state: SharingState }): ReactNode {
+  if (state.silent === null) return null;
+  const plugins = state.stage !== "checking" && !state.withoutPlugins;
+  return (
+    <>
+      <Alert role="timer" text={silentWords(state.silent, plugins)} />
+      <div className="site-buttons">
+        <button type="button" className="lp-button" disabled={state.choosing} onClick={() => void sharing.again()}>{START_AGAIN}</button>
+        {plugins && <button type="button" className="lp-button" disabled={state.choosing} onClick={() => void sharing.again(false)}>{START_WITHOUT}</button>}
+        {state.stage !== "checking" && <span className="lp-note" role="status">{LOST_BY_IT}</span>}
+      </div>
+    </>
+  );
 }
 
 /** That the browser deleted what was kept, until the player has read it. */
@@ -60,6 +76,7 @@ export function ShareCard({ sharing, state }: { sharing: Sharing; state: Sharing
           {seenWords(state.seen).map(([about, seen]) => <div key={about}><dt>{about}</dt><dd>{seen}</dd></div>)}
         </dl>
         <Deleted sharing={sharing} state={state} />
+        <Silent sharing={sharing} state={state} />
         <Wrong state={state} />
         <div className="site-buttons">
           <button type="button" className="lp-button" disabled={!state.canBegin} onClick={() => sharing.begin()}>{START}</button>

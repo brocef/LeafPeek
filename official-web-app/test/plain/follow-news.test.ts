@@ -35,6 +35,7 @@ let site: EventTarget;
 const leave = vi.fn();
 const versionIs = vi.fn();
 const cover = vi.fn();
+let asks: boolean; // whether the page asks the player something
 let stop: () => void;
 
 const pass = (seconds: number) => vi.advanceTimersByTimeAsync(seconds * 1000);
@@ -56,7 +57,8 @@ beforeEach(async () => {
   vi.stubGlobal("BroadcastChannel", Channel);
   Channel.all = [];
   for (const spy of [leave, versionIs, cover]) spy.mockReset();
-  stop = followNews({ account: ANN, leave, versionIs, cover });
+  asks = false;
+  stop = followNews({ account: ANN, leave, versionIs, cover, asks: () => asks });
   await settled();
 });
 afterEach(() => {
@@ -212,6 +214,15 @@ describe("a page that comes back after hours in which it stood still", () => {
     await settled();
     expect(cover.mock.calls).toEqual([[true], [false]]);
     expect(leave).not.toHaveBeenCalled();
+  });
+
+  it("is not covered when it asks the player something, also when it then cannot leave", async () => {
+    asks = true;
+    answer = async () => says(null);
+    turn("visible");
+    await settled();
+    expect(leave).toHaveBeenCalledTimes(1);
+    expect(cover).not.toHaveBeenCalledWith(true);
   });
 
   it("stays covered while it leaves for another account", async () => {

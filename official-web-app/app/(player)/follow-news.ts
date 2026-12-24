@@ -20,10 +20,12 @@ type Follow = {
   versionIs: (version: string) => void;
   /** Hides the page, or shows it again. */
   cover: (is: boolean) => void;
+  /** Whether the page asks the player something before it can be left. It draws nothing of the game then, and must be seen. */
+  asks: () => boolean;
 };
 
 /** Begins, and gives what ends it. */
-export function followNews({ account, leave, versionIs, cover }: Follow): () => void {
+export function followNews({ account, leave, versionIs, cover, asks }: Follow): () => void {
   let question: AbortController | undefined; // the one that is under way, or the last
   let next: ReturnType<typeof setTimeout> | undefined; // the next question, or the end of this one's time
   let wait = SECOND;
@@ -44,7 +46,7 @@ export function followNews({ account, leave, versionIs, cover }: Follow): () => 
     const news = answer && readNews(answer);
     if (news && news.account !== account) {
       stop();
-      return leave(); // a page that is covered stays so
+      return leave(); // a page that is covered stays so, until it asks something
     }
     // After a sleep the network is often not there yet: a question that failed at once does not show the page.
     if (news || Date.now() - coveredAt >= LIMIT) cover(false);
@@ -62,7 +64,7 @@ export function followNews({ account, leave, versionIs, cover }: Follow): () => 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     // It stood still: the browser had frozen the tab, or the computer slept. By now this browser can be another account's.
-    if (Date.now() - askedAt > STOOD_STILL) {
+    if (Date.now() - askedAt > STOOD_STILL && !asks()) {
       coveredAt = Date.now();
       cover(true);
     }
