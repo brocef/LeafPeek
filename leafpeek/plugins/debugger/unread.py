@@ -401,11 +401,15 @@ class ShopRow:
     words: str
     colour: str
     since: str = ""  # how old what is shown there is, for a row that is remembered
+    past: str = ""  # said of a place that was empty when it was last seen
 
     @property
     def forms(self) -> list[str]:
-        """Its line, whole and ever shorter, each with the reason."""
+        """Its line, whole and ever shorter, each with the reason. Of a place that was empty each says so, else an item would seem to be there."""
         words = f"{self.number}. {self.words}"
+        if self.past:
+            words = f"{words}; {self.past}"
+            return [cut(f"{words} [row {self.one.code}]", LONGEST_LINE), cut(words, LONGEST_LINE), f"{self.number}. perhaps past the list's end"]
         since = f"; {self.since}" if self.since else ""
         failed = [f"{name} {CAME[how]}" for name in ("name", "price", "count") if (how := self.one.facts.get(name)) in ("not_read", "not_known")]
         reason = f"{self.number}. {SHORT_ROW[self.one.code]}: {', '.join(failed)}" if self.one.code in ROW and self.words.startswith(ROW[self.one.code]) and failed else words
@@ -414,7 +418,7 @@ class ShopRow:
 
     @property
     def short(self) -> str:
-        return f"{self.number}. {SHORT_ROW.get(self.one.code, 'not read')}"
+        return f"{self.number}. {'no item?' if self.past else SHORT_ROW.get(self.one.code, 'not read')}"
 
 
 def rows_beside(rows: Sequence[ShopRow], window: Edges, state: State, others: Sequence[Edges] = ()) -> Iterator[Text]:

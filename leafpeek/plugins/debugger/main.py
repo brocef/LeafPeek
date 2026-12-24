@@ -278,9 +278,10 @@ def unread_rows(state: State, memory: Remembered | None = None, taken: Iterable[
     lines, together = [], {}
     for one in rows:
         k = one.facts["row"] - 1
-        number, words, place = slots.text(k), parts.row_words(one) + (f"; {PAST_THE_END}" if k >= places else ""), parts.edges(one.place)
-        together.setdefault((words, one.code), []).append((number, since.get(k, "")))
-        lines.append(parts.ShopRow(place, number, one, words, REMEMBERED if k in since else RED, since.get(k, "")))
+        number, words, place = slots.text(k), parts.row_words(one), parts.edges(one.place)
+        past = PAST_THE_END if k >= places else ""
+        together.setdefault((f"{words}; {past}" if past else words, one.code), []).append((number, since.get(k, "")))
+        lines.append(parts.ShopRow(place, number, one, words, REMEMBERED if k in since else RED, since.get(k, ""), past))
         if k not in since:
             yield Box(place[0], place[1], place[2] - place[0], place[3] - place[1], RED)
     window = parts.edges((area.x, area.y, area.width, area.height)) if area is not None else lines[0].place

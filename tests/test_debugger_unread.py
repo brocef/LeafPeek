@@ -601,6 +601,18 @@ def test_a_line_is_shortened_as_far_as_it_must_be(room, said):
     assert [(one.text, one.colour) for one in drawn if isinstance(one, Text) and one.text == "2"] == [("2", main.REMEMBERED)]
 
 
+@pytest.mark.parametrize("room, said", [
+    (450, f"3. covered, nothing read; {main.PAST_THE_END} [row covered]"), (370, f"3. covered, nothing read; {main.PAST_THE_END}"), (200, "3. perhaps past the list's end"),
+    (90, "3. no item?"), (60, "3")])
+def test_a_shortened_line_never_says_that_an_item_is_past_the_list_s_end(room, said):
+    state, _ = shop_and_details((room + 512, 720), (3, NOTHING), left=room, mouse=(203, 1), parts=0)
+    memory, shop = main.Remembered(), state.values["player_shop"]
+    before = replace(state, values={"player_shop": replace(shop, value={**shop.value, "rows": SIX_ROWS[:2], "covered": [None] * 2}, read_at=1.0)}, unread=(), time=1.0, picture_time=1.0)
+    list(main.placed(before, memory)[0])
+    state = replace(state, values={**state.values, "player_shop": replace(shop, value={**shop.value, "rows": [*SIX_ROWS[:2], None], "covered": [None, None, True]})})
+    assert of_rows(state, memory)[3].text == said
+
+
 def test_a_line_moves_within_its_row_before_it_is_shortened():
     """Another line may cross the row's middle."""
     one = Unread("player_shop", "row", "covered", {"row": 1, **NOTHING}, (505, 256, 199, 36))
