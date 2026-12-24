@@ -17,7 +17,7 @@ from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES
 from leafpeek.engine.kept import kept
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, _frame, from_browser
-from leafpeek.tables import items
+from leafpeek.tables import icons, items
 
 if TYPE_CHECKING:
     from leafpeek.tables.seen import LearnedPictures  # it imports the slots' reading
@@ -110,7 +110,7 @@ def _slot(picture: np.ndarray, tab: str | None, hand: np.ndarray | None = None, 
             known = items.pictured(found[0])
     elif known is None and (cooldown := slots.cooldown_top(picture)) is not None:
         known = items.cooled(picture, cooldown)
-    if known is None:
+    if known is None or (known := icons.name_in_tab(known, tab)) is None:
         return Slot()
     item = items.named(known, among=items.in_tab(tab))
     return Slot(known, slots.count(picture, cooldown=slots.count_covered(cooldown), hand=hand), item.id if item else None)

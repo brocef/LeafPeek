@@ -1963,7 +1963,8 @@ that names only what one person happened to see makes LeafPeek unusable for anyo
   rewrites the tables. The client build and each file's date are recorded.
 - **Item icons** are not a table and do not ship with LeafPeek (decided 2026-12-22). They are the game's artwork, © Nexon, fetched when
   first shown. The rule against tables that grow as things are seen holds: no name, reading or price depends on an icon, and an item
-  without one shows its name. `leafpeek/tables/shared-icons.json` ships, and says only which shared names have one picture.
+  without one shows its name. `leafpeek/tables/shared-icons.json` ships, and says only which
+  shared names have one picture, and which items look alike, so that a slot of the inventory is not called by another item's name (docs/items.md).
 - Several IDs can share a name, in one category (two Red Potions) or across categories (Leaf, an Etc item and a cash
   hat). A reading names the item but gives no ID when the name is shared, and is never guessed (6.4). The one exception
   is a description's "(M)" or "(F)", which picks the male or female version by the ID's digit for thousands (0 male,

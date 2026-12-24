@@ -20,6 +20,23 @@ has no name in the inventory either.
 A newly arrived item's slot has an orange frame while its tab flashes, so it is learned after the flashing ends; the other slots of a flashing tab are learned as usual.
 The pictures are kept in `~/LeafPeekData/items/`.
 
+### Pictures that several items share
+
+Some items look exactly like another one: Torn Ledger Pages, Zelya's Map Fragment and the four Old Map Pieces are six of ten Etc items with one picture. So a
+name that a picture gives counts in the open tab only when **no other item that goes in that tab is known to have the same picture**
+(`leafpeek.tables.icons.name_in_tab`). This holds for the pictures that come with LeafPeek and for learned ones, and in a browser's pictures too.
+
+- **Which ones do** is in `leafpeek/tables/shared-icons.json`, under `pictures` (docs/game-data.md). It is made from hashes of the icons' files, so two
+  files that differ and look the same are not in it.
+- **The Cash Shop's equipment** goes in the decoration tab and all other in the equip tab, so those two never share a tab.
+- **The same picture in another tab** does no harm: White Potion keeps its name in the Use tab, though Fresh Milk, an Etc item, looks like it.
+- **With the mouse on such an item**, its slot has the name that the description gives it, from the second picture on and as long as the
+  description shows. Nothing of it is kept, since another item with that picture could come to lie in the slot.
+- **When a description or an NPC shop's row shows another name** for a picture that comes with LeafPeek, the picture gives no name any more on that
+  computer. Only a whole name that the tables have can do this, not a misread or shortened one. `seen.json` then has the picture's fingerprint with `"shared": true` and the other name as `other`,
+  the log says it in one line, and `leafpeek browser-app` follows it. The name comes back when a later LeafPeek's tables settle it, for example because the picture then belongs to the other item.
+- From a browser alone, a description names no slot and takes no name away: nothing is learned there.
+
 `leafpeek browser-app` learns nothing from a browser's pictures, whose colours are never exact, but it uses what `leafpeek run`
 learned on the same computer (below). It only reads that folder: nothing there is written, moved or renamed, also when a file is
 damaged or half written. An item that `leafpeek run` learns meanwhile is named in the next picture, with no restart.
