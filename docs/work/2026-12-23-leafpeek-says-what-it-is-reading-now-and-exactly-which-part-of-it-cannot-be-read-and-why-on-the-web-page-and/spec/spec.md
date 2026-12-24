@@ -4,7 +4,10 @@
 
 - **Hover:** the mouse rests on an item, and the game shows the box with its details, the *description*.
 - **Check:** LeafPeek read a piece's stats under the mouse and knows which row of the shop they belong to (`docs/design.md`, "Checks of equipment").
-- **Reason:** a fixed code with a few facts, such as `row_covered`. **Words** are made from it in one place.
+- **Reason:** a fixed code, such as `row_covered`. **Words** are made from it in one place.
+- **A row in question:** one that the mouse can be on, by the place of the box.
+
+Corrected on 2026-12-24 after its review. What the orchestrator decided then is marked *decided*.
 
 ## Capability changes
 
@@ -78,7 +81,7 @@ rested a little longer.
 
 - A player sees, on the page and on the overlay, what is read of the item under the mouse, what is missing, and what to do.
 - Every reason is true. Where the cause is not known, the words say only which part does not read.
-- Any reader and any plugin, also one of others, can tell its reasons in the same way.
+- Any reader, also one of others, can say which part of it failed.
 - The Debugger shows the place, the part, the rule and how far the reading came.
 
 ## Non-goals
@@ -99,13 +102,72 @@ rested a little longer.
 | The mouse moved within its row | Two pictures count when both give the same one row and the same numbers | Up to 14 of 21 | the same file. How often it would tie a wrong row was **not measured** |
 | "Knockback Chance" of bows and crossbows | Learn the "%" | 4 pictures; every bow | exact captures of two such pieces on Windows |
 
-**Decision:** the first two become one item, right after step 1. Until then the player is told, and the words stay right afterwards for the hovers that remain.
+**Decided: none of them is built here, and a row remembered from before the hover does not count.** The review made five shops in which the first mend, as worded above, stores a wrong price:
+
+1. A row was taken out under the box, and an alike piece moved up into its place.
+2. The page was turned while the scroll bar was hidden, and the rows above are alike on both pages.
+3. The row was last read a minute before, and has another price now.
+4. The piece was sold, and another one was put up at another price.
+5. The player's own inventory lies over the list, with a piece of the same name just there.
+
+**The first mend becomes an item of its own later,** under these conditions:
+
+- The row was read at most 3 seconds before the box opened.
+- No other row of that name is known, and every row of the page was read.
+- The tie is made only when the wait ends, with the scroll bar read again on the same page.
+- No other window lies there.
+- Its first test: these five shops at every height of the mouse, with no wrong record.
+
+**The second mend** (the mouse moved within its row) is a change of its own too. Both pictures must read the row themselves.
 
 ### 2. What a player sees
 
-**On the web page,** the Market Analyzer gets a section "Under the mouse", above "Shop open now". It stands there as long as a shop is open, so that nothing jumps. **On the overlay,** one line in the Market Analyzer's panel takes the place of today's hint. It is there only when something is missing.
+**On the web page,** the Market Analyzer gets a section "Under the mouse", above "Shop open now". It has at most three lines: the name, the stats, and what is to be said.
 
-The six cases, all from the pictures:
+- It always has its place, also while no shop is open. The first draft let it come and go with the shop. Then the sections below it would change their places, and the web page would close every row the player had opened (`docs/plugins.md`, "UI parts").
+- Without a shop it says `No player shop in sight.`, or `The seller's name is not read, so nothing is kept.`
+- With no description in sight it says `Hold the mouse on an item to read its details.`
+
+**On the overlay,** one line in the Market Analyzer's panel takes the place of today's hint, in the group `checks`. It is there only when something is missing (*decided*).
+
+**The reasons and their words**
+
+| Code | On the page | On the overlay |
+|---|---|---|
+| `kept` | Kept for this row. | nothing |
+| `row_covered` | The shop's row at this place cannot be read now. Move the mouse off the list for a moment. | Move the mouse off the list to read the row |
+| `page_unknown` | The shop's scroll bar could not be read, so the row is not certain. Move the mouse off the list, then hold it on the right end of the row. | Leave the list, then hold the row's right end |
+| `row_unsure` | Not sure which of two rows this is. Move the mouse up or down within the row. | Not sure which row: move up or down within it |
+| `edge` | The details opened at the screen's edge, so the row is not certain. Move the shop's window further up or to the left. | At the screen's edge: move the shop away from it |
+| `mouse_moved` | Hold the mouse still for a moment. | Hold the mouse still for a moment |
+| `stats_unread` | Its stats did not read, so they are not kept. | Heckler: its stats did not read |
+| `stats_unfit` | Its stats, as read, fit no such item, so they are not kept. | Heckler: its stats fit no such item |
+
+- **The words are true while the box is open and for the 2 seconds after.** So they say "could not be read" and "opened", and not "is covered": a row can also be unread with nothing on it, and an item of the player's own inventory has no row at all.
+- A name that is too long for the overlay's 48 letters is left out: `Its stats did not read`.
+
+**When each is said.** All of them only for a piece that needs a check, and only where a row in question can be the hovered item: it reads as that item, or was read as it, or was never read. Otherwise the item can be one of the player's own inventory, and no reason is given.
+
+1. **Every row it can be of is checked already:** no reason, as today. A hover that belongs to such a row says `kept`.
+2. **`stats_unread`, then `stats_unfit`,** come before all others. Whatever the player does about the row, nothing would be kept.
+   - `stats_unread`: a number did not read.
+   - `stats_unfit`: they read, and are not those of an item of that name in the tables.
+3. **`edge`:** the box was moved by the edge, and the hand does not say where the mouse is.
+4. **`kept`:** the hover belongs to one row, and that row counts as checked. It is asked of the row and not of the tie: with alike rows and an unknown page a check is made, and the row still says `hover to check`. That gives `page_unknown`.
+5. **`row_unsure`:** two rows are in question, and the pairing rule cannot choose, or one of the two reads as the item and the other does not read.
+6. **`row_covered`:** a row in question is not read, and LeafPeek waits for it.
+7. **`page_unknown`:** the same while the page is not known, since LeafPeek does not wait then.
+8. **`mouse_moved`:** the same numbers as in the picture before, with the box at another place, and none of 1 to 7 that holds there too.
+
+**The right end of the row** is the advice that works where the whole list is covered, as with the first row. There "hover the item again" fails each time. The box begins 6 pixels to the right of the mouse, so at the right end it lies beside the rows. In the 495 pictures:
+
+| The mouse, from the left of the shop's window | Hovers | Its own row read |
+|---|---|---|
+| under 150 pixels | 78 | 3 |
+| 150 to 179 | 102 | 67 |
+| 180 and more (a row ends at 204) | 36 | 33 |
+
+**The cases, from the pictures**
 
 ```
 1. All is well (Dark Avenger +10)
@@ -117,46 +179,48 @@ The six cases, all from the pictures:
 2. The row was not read (Green Napoleon)
    page     Under the mouse   Green Napoleon
                               DEX 4 (+1), Weapon Def. 22, Accuracy 3 (-1), 5 enhancements left
-                              Its row in the list is covered. Move the mouse off the list for a moment.
+                              The shop's row at this place cannot be read now. Move the mouse off the list for a moment.
    overlay  Move the mouse off the list to read the row
 
-3. Two rows it can be (Moonlight Antennae, beside another one)
-   page     ...               Not sure which of two rows this is. Move the mouse up or down within the row.
-   overlay  Not sure which row: move up or down within it
-
-4. The box is at the screen's edge (Blossom Antennae)
-   page     ...               The details are at the screen's edge, so the row is not certain.
-                              Move the shop's window further up or to the left.
-   overlay  At the screen's edge: move the shop away from it
+3. Two rows it can be (Moonlight Antennae, beside another one): row_unsure
+4. The box is at the screen's edge (Blossom Antennae): edge
 
 5. A line of the stats does not read (Heckler, a crossbow)
    page     Under the mouse   Heckler
-                              Its stats do not read, so they are not kept.
-      from step 3 on          "Knockback Chance" does not read, so its stats are not kept.
-   overlay  Heckler: its stats do not read
+                              Its stats did not read, so they are not kept.
+      from step 3 on          "Knockback Chance" did not read, so its stats are not kept.
+   overlay  Heckler: its stats did not read
 
 6. The name does not read, the stats do (the hand on the first letter)
    page     Under the mouse   Name not read
                               STR 11 (+1), Weapon Def. 105 (-1), 10 enhancements left
-                              Move the mouse a little, so that the hand is off the name.   (from step 3 on, and only
-                                                                                           where the hand was found there)
-   overlay  The item's name does not read
+                              and the reason, where one of the above holds
 ```
 
-**The scroll bar was hidden** (9 of the 36 hovers of case 2): `The shop's scroll bar is covered, so the row is not certain. Move the mouse off the list, then hover the item again.` On the overlay: `Scroll bar covered: leave the list, hover again`.
+A piece whose stats did not read and that has no reason says `Stats not read` in the second line.
 
-**At the edge** is said only where a row that is read can be the item's, or a row in sight is not read. Otherwise the item can be one of the player's own inventory.
+**When a line comes and goes**
 
-With no description in sight the page says `Hold the mouse on an item to read its details.` A mouse that moves in every picture gives `Hold the mouse still for a moment.`
+- **It comes with the second picture** of the hover, since every reason needs two. There is no wait after that.
+- **It belongs to its item.** With the first picture of another item, or of the same item over other rows, it goes at once. So one item's sentence never stands under another's name.
+- **While the mouse moves over the same item and rows,** `row_unsure`, `page_unknown` and `kept` stay, and `row_covered` as long as LeafPeek waits for that row.
+- **After the box has closed** the name, the stats and the line stay for 2 seconds. Two lines go sooner: `mouse_moved` at once, and `row_covered` when LeafPeek no longer waits.
+- **After the player did as told,** the box is closed. When the check is made then, `Kept for this row.` comes with that picture and stays for 2 seconds. It comes too when the row reads only after the 2 seconds, unless another item was hovered since.
+- A picture that a browser sends again changes nothing. An open box stays open.
 
-**When a line comes and goes.** One helper decides it, by the pictures' own times:
+**Ten items hovered quickly**
 
-- A reason is shown once it has held for 1 second and in 2 new pictures. A picture that is sent again is no new one.
-- Good news (`Kept for this row`) is shown at once.
-- A line stays until another reason has held as long, or for 2 seconds after the box has closed.
-- One line for each subject. The nearest to the player's goal wins: what the Market Analyzer says of the hovered item stands in place of what the reader says of it.
+| | 0.5 seconds a picture | 1.3 seconds a picture |
+|---|---|---|
+| Under half a second each | The page shows some of the names, each for one picture. No line, on neither | The same, with about one name in three |
+| 1 second each | Each item has two pictures. Its line comes with the second one, half a second before the next item | One picture for most items: names and no line |
+| 3 seconds each | Its line after half a second | Its line after 1.3 seconds |
+
+A check that is made for an item while the next one is under the mouse is not told in this section, since the line would stand under the wrong name. The row shows it, on the game and on the page.
 
 ### 3. How reasons travel
+
+**Smaller since the review** (*decided*): nothing new for plugins to send. A plugin can draw on its panel and its page already, as step 1 does. Left out are `@plugin.now`, words declared by the plugins of others, and the change of the Progression Tracker.
 
 **A reader** says which part failed, beside what it read:
 
@@ -165,16 +229,16 @@ Unread(part="stat", code="letters_unknown", facts=(("line", 4),), place=(8, 190,
 ```
 
 - `Reading` gets `unread: tuple[Unread, ...] = ()`, left out of comparisons. A reading can have a value and unread parts. `Reading.none("covered")` stays valid.
-- `part` and `code` are words that the reader's extension declares. A fact is a whole number or a declared word. **Anything else raises**, so text read from the game can never be in one.
+- `part` and `code` are words that the reader's extension declares. A fact is a whole number or a declared word, so text read from the game can never be in one.
+- **This is checked in a test, or when the extension is loaded.** Nothing is raised inside a reader: that would lose the reader's whole reading.
 
 **The way to the player:**
 
 1. The engine takes the unread parts from the readings before the game state drops them, turns their places into the picture's pixels, and keeps them with the areas (`Looked`, `engine/loop.py:60-68`). This includes panels that were not found.
 2. A plugin gets them as a new key `unread` of the state message, and as `State.unread`. **It is not a new field of `Area` or `Value`:** `Area(**a)` (`plugin.py:342`) would raise in a plugin with an older LeafPeek. A message key that is not known is ignored.
-3. A plugin tells its own with `@plugin.now`, which gives the same `Unread`. They go in a new key `now` of its drawing, which an older host does not read.
-4. The host joins them, applies the times of section 2, makes the words and puts them in the view as `now`: `[{"subject", "code", "tone", "text", "advice"}]`. An older display ignores the key and works as today.
+3. The host makes one line for each panel from them, and puts it in the view as `now`. An older display ignores the key and works as today.
 
-**The words** are in one file, `leafpeek/reasons.yaml`: for each code a sentence, what to do, and a short form of at most 48 letters. Plugins of others declare theirs in `plugin.yaml` in the same form. A code without words says `This part does not read.`
+**The host's words** are in one file: for each code a sentence, what to do, and a short form of at most 48 letters. A code without words says `This part does not read.`
 
 ### 4. What the Debugger shows besides
 
@@ -185,7 +249,6 @@ descriptions > stat, line 4 > letters_unknown   (label read, value not; 3 of 5 l
 player_shop > row 1 > covered
 ```
 
-- For a hover it adds the rule of `MA/hovers.py` that refused it, and since how many pictures.
 - It shows each picture as it is, without the waiting times of section 2.
 - It is in the group `descriptions`, or the group of its reader.
 
@@ -203,6 +266,7 @@ player_shop > row 1 > covered
 - Facts are numbers and declared words. The shop's seller and title, and a character's name, cannot be in them.
 - Reasons are never written to a log or a file. The view holds the item's name, as it does today.
 - `tests/test_reading_privacy.py` sorts every code and fact, so whoever adds one must choose.
+- `tools/count_hovers.py` prints counts and codes, and no seller, title or character's name.
 
 ### 7. What belongs to which item
 
@@ -211,24 +275,24 @@ player_shop > row 1 > covered
 | This one | Reasons, their words, the page's section, the overlay's one line, the Debugger's lines |
 | `2026-12-15-redesign-the-overlay-…` | Where that line stands and how it looks. Until then it is a row of the panel; after it, a line under the dock that is no notice, since nothing is wrong with LeafPeek |
 | `2026-12-23-players-can-report-…` | Sending the codes with a report. Its spec leaves this to a later item (section "Risks"); fixed codes fit its lists of allowed words |
-| `2026-12-14-progression-tracker-says-why-…` | Done for one plugin and at qa. Its words move to `reasons.yaml` in the last step |
+| `2026-12-14-progression-tracker-says-why-…` | Done for one plugin and at qa. It stays as it is |
+| Later, items of their own | The two mends of section 1, under the conditions there |
 
 ## Acceptance criteria
 
-Step 1 is 1 to 7. Shops are invented, as in `tests/test_market_checks.py`.
+Step 1 is 1 to 7. Shops are invented, as in `tests/test_market_checks.py`, and every reason comes from whole hovers in them, at 0.5 and at 1.3 seconds a picture.
 
-1. Each of the cases 1 to 5 above gives the page's words for step 1 and the overlay's, letter for letter. Case 6 gives `Name not read`, the stats, and no advice.
-2. A reason that holds for 0.9 seconds, or in one new picture sent ten times, is not shown. One that holds 1 second in 2 new pictures is.
-3. Two reasons that change places with every picture for 10 seconds give one line that never changes.
-4. After the box closes, the line is there at 1.9 seconds and gone at 2.1. `Kept for this row` comes with the picture that makes the check.
-5. While a shop is open the section "Under the mouse" is always there; without one it is not. On the overlay no line is drawn when a check was made, or for an item that needs none.
-6. Which checks are made, and every price, is the same as before step 1: the 495 pictures give the same rows in `checks`.
-7. Of the 97 hovers above, with each picture seen twice and before the waiting times of section 2: 27 give `row_covered`, 9 `page_unknown`, 6 `row_unsure` and 1 `stats_unread`. Of the 8 at the edge at least 5 give `edge`, the others `edge` or none. The other 7 without a
-   check give `mouse_moved` or none. The 39 with a check give `kept`.
-8. `Unread` raises for a text that is not declared, a fraction, and a part or code that its extension does not declare.
+1. Each reason gives the page's and the overlay's words of section 2, letter for letter. Case 6 gives `Name not read` and the stats.
+2. For each reason there is a shop in which it would be untrue, and there it is not given. Among them: the player's own inventory over a row that was another item; stats that did not read under a covered row; stats that read and do not fit; alike rows on an unknown page.
+3. The advice works. A player who does as each line says gets `Kept for this row.`, also where the whole list was covered. Not for `stats_unread` and `stats_unfit`, which give none.
+4. The line comes with the second picture, and goes with the first picture of another item. With ten items hovered quickly no sentence ever stands under another item's name.
+5. After the box closes, the line is there at 1.9 seconds and gone at 2.1. `Kept for this row.` comes with the picture that makes the check.
+6. The section "Under the mouse" always stands above "Shop open now". On the overlay no line is drawn when the row is checked, or for an item that needs no check.
+7. Which checks are made, and everything that is stored, is the same as before step 1: the 495 pictures, as recorded and each one twice, give the same rows in every table of the database.
+8. Every part, code and fact that a reader of LeafPeek gives is declared. A test finds one that is not, and no reading is lost for it.
 9. A name on two lines no longer gives `covered`. Its code is `no_dot`: `The name of this item does not read.`
-10. A plugin run with the `leafpeek` of f601c64c, and a page built from it, work with the new host. A new plugin works with that host: it shows no line, and no error.
-11. A made-up reader and a made-up plugin of others, with words of their own, show their line on the page and the overlay, with no code of theirs in the host.
+10. A plugin run with the `leafpeek` of f601c64c, and a page built from it, work with the new host. A new plugin works with that host.
+11. A made-up reader of others, with a code without words, gives `This part does not read.` on the page and the overlay.
 12. The Debugger names part, code and place for each unread part of the 4 names, 4 stat lines and 2 boxes above.
 13. The limits of section 5 hold. All other readings of the 495 pictures are the same as before.
 14. No seller, title or character name of the 495 pictures is in `unread` or `now`.
@@ -241,18 +305,19 @@ Step 1 is 1 to 7. Shops are invented, as in `tests/test_market_checks.py`.
 - **The counts rest on one evening of test pictures.** The collection task will show whether ordinary shopping fails in the same places.
 - **One more thing for writers of readers to declare.** It stays optional.
 
-## Questions for the owner
+## The two questions, decided on 2026-12-24
 
-1. **May a row that was read just before the hover count** when nothing else in the list has changed? Recommended: yes. It gives 12 more checks in 97 hovers, and gave no wrong row in the pictures. The price: if that very row changes while the box covers it, the check goes to the old price.
-2. **On the overlay, a line only when something is missing?** Recommended: yes. The page always shows what was read.
+1. **May a row that was read just before the hover count?** No, not in this item (section 1).
+2. **On the overlay, a line only when something is missing?** Yes. The page always shows what was read.
 
 ## For the QA plan (the orchestrator posts it as a comment)
 
 QA plan. Needed: the official site in Chrome on Windows with the game shared at 2560 × 1440, the overlay, and a player's shop with equipment. Not tested: wrong readings, which this item does not change.
 
 1. **Hold the mouse on a piece of equipment.** The page's "Under the mouse" shows its name and stats.
-2. **Stay on it.** If the page says that its row is covered, move the mouse off the list. It then says `Kept for this row.`
+2. **Stay on it.** If the page says that the shop's row cannot be read now, move the mouse off the list. It then says `Kept for this row.`
 3. **Move the shop to the bottom of the screen and hover its last row.** Page and overlay say that the details are at the screen's edge.
-4. **Hover a bow or a crossbow.** They say that its stats do not read, and which line.
-5. **Go quickly over many items.** Do the lines stay calm?
-6. **Turn on the Debugger.** Does it say more, and at the right place?
+4. **Hover a bow or a crossbow.** They say that its stats did not read, and from step 3 on which line.
+5. **Hold the mouse on the left part of the first row of a full page.** If they speak of the scroll bar, do as they say. Is it kept then?
+6. **Go quickly over many items.** Does each line belong to the item whose name stands above it?
+7. **Turn on the Debugger.** Does it say more, and at the right place?
