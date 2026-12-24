@@ -13,6 +13,8 @@ export type Chooser = "canvas" | "closed" | "broken" | "waits";
 type Stand = {
   shows: Shown;
   chooser: Chooser;
+  /** What the browser says is shared: a window, a tab ("browser"), a whole screen, or nothing at all. */
+  surface: "window" | "browser" | "monitor" | undefined;
   /** Each call of `getDisplayMedia`: whether it came while the browser still handled the press, and how many readers had been made by then. */
   calls: { inPress: boolean; readers: number }[];
   /** Answers a chooser that waits. */
@@ -71,7 +73,7 @@ export async function standIn(context: BrowserContext, { shows = "double", platf
     let tracks: MediaStreamTrack[] = [];
     let settle: Stand["choose"] | undefined;
     const stand: Stand = window.stand = {
-      shows, chooser: "canvas", calls: [], readers: [], loading: null, view: null, problem: null, slow: null,
+      shows, chooser: "canvas", surface: "window", calls: [], readers: [], loading: null, view: null, problem: null, slow: null,
       choose: (how) => settle!(how),
       endShare: () => {
         for (const track of tracks.filter(({ readyState }) => readyState === "live")) {
@@ -93,7 +95,11 @@ export async function standIn(context: BrowserContext, { shows = "double", platf
           if (how === "broken") return refuse(new DOMException("Could not start video source", "NotReadableError"));
           void ready.then(() => {
             const stream = canvas.captureStream();
-            tracks.push(...stream.getTracks());
+            for (const track of stream.getTracks()) {
+              const settings = track.getSettings.bind(track), { surface } = stand;
+              track.getSettings = () => ({ ...settings(), ...(surface && { displaySurface: surface }) });
+              tracks.push(track);
+            }
             give(stream);
           });
         };
@@ -120,5 +126,5 @@ export async function standIn(context: BrowserContext, { shows = "double", platf
 }
 
 /** Changes what the canvas shows, how the chooser answers, or what the reader says of its pictures. */
-export const set = (page: Page, change: Partial<Pick<Stand, "shows" | "chooser" | "problem" | "slow">>): Promise<void> =>
+export const set = (page: Page, change: Partial<Pick<Stand, "shows" | "chooser" | "surface" | "problem" | "slow">>): Promise<void> =>
   page.evaluate((change) => void Object.assign(window.stand, change), change);

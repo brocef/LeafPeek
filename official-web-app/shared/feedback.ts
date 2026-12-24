@@ -15,13 +15,13 @@ export const LIMITS = {
   details: 8000, // bytes as JSON
 } as const;
 
-/** Of the picture that a player can add to a problem. Nothing takes one yet: that comes with the address for it, and with a privacy notice that says so. */
+/** Of the picture that a player can add to a problem (shared/picture-store.ts). The notice and the page say how long it is kept: 28 days at the most. */
 export const PICTURES = {
   bytes: 2_600_000, // of one file
   minutes: 60, // after its report
   account: 3, // kept at a time
   site: 100_000_000, // bytes, kept at a time
-  days: 28, // so that 30 days hold even when nobody looks for old ones on two days
+  days: 26, // so that the 28 hold even when nobody looks for old ones on two days
 } as const;
 
 /** Where a player is on the way to sharing the game, and what can go wrong there (app/(player)/sharing.ts). */

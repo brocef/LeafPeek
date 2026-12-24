@@ -15,7 +15,7 @@ It is an unofficial fan project, not made or endorsed by Nexon ([Disclaimer](#di
 - **Or in your own browser.** At https://leafpeek.app, [the official web app](official-web-app/README.md), there is nothing to
   install. It is in an early state, and asks you to sign in with Discord. LeafPeek itself runs inside the page, compiled to
   WebAssembly, a form of program that browsers can run. No picture of the game is sent to the site, and nothing that is read
-  from it, except the details that go along when you report a problem.
+  from it, except the details that go along when you report a problem, and a picture if you add one to that report.
 - **What that site does keep:** who you are at Discord, your sign-ins and your reports. The companies that run it for
   LeafPeek log the requests that reach them. An AI assistant from Anthropic may read the problems that you report.
 
@@ -140,10 +140,10 @@ computer. The rest differs:
 | **The plugins** | the player's computer | the player's browser | the server |
 | **The web page** | given out by LeafPeek on that computer | given out by the site | given out by the server |
 | **Saved data** | on the player's computer | in the player's browser | on the server |
-| **Pictures of the game go** | nowhere | nowhere, unless the page's maker sends them; the official web app does not | to the server |
+| **Pictures of the game go** | nowhere | nowhere, unless the page's maker sends them; the official web app sends one only when the player adds it to a problem report | to the server |
 | **The overlay** | with `--overlay` | none | [`leafpeek overlay`](docs/displays.md#the-overlay-for-a-host-somewhere-else), which the developer connects to the server |
 
-**The official LeafPeek web app** reads in the browser. The site gives out files and keeps the account; the game's pictures stay with the player:
+**The official LeafPeek web app** reads in the browser. The site gives out files and keeps the account; the game's pictures stay with the player, but for one that they add to a problem report:
 
 ```mermaid
 flowchart TB

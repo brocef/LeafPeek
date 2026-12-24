@@ -1,7 +1,7 @@
 // The way of the player from "Share the game" to reading, as a state without React. It opens the browser's chooser, makes and ends LeafPeek's readers, and is
 // the connection for the library's `App`: until the player presses Start it says that no game is shared, so no page can draw the game or a plugin before.
 import { readView, type Connection, type Snapshot } from "@leafpeek/web";
-import type { Answer, Keeping, Slow } from "@leafpeek/web/reader";
+import type { Answer, Keeping, PictureAnswer, PictureWish, Slow } from "@leafpeek/web/reader";
 import type { Share } from "@leafpeek/web/share";
 import type { Source, STAGES, TROUBLES } from "../../shared/feedback.ts";
 import { Quiet } from "./quiet.ts";
@@ -25,6 +25,8 @@ export interface Reader {
   silent(): number;
   /** What the reader wrote into the browser's console. */
   lines(): string[];
+  /** Takes a picture of the shared window, covered but for what LeafPeek knows to be harmless. */
+  takePicture(wish: PictureWish): Promise<PictureAnswer>;
   end(): void;
 }
 export type Loading = "python" | "packages" | "leafpeek";
@@ -348,6 +350,11 @@ export class Sharing {
     const reader = this.#run?.reader;
     return { stage: this.#state.stage, trouble: this.#trouble?.what ?? null, view: reader?.connection.current().view ?? null, look: reader?.current().look ?? null, lines: reader?.lines() ?? [] };
   }
+
+  /** Whether a game is shared now, so that a picture of it can be taken for a problem (report-picture.ts). */
+  readonly isShared = (): boolean => this.#read !== null && this.#runs;
+
+  readonly picture = async (wish: PictureWish): Promise<PictureAnswer> => (this.isShared() ? this.#run!.reader.takePicture(wish) : { taken: false, why: "share over" });
 
   /** The player's answer to what is newer or damaged. */
   goOn(answer: Answer): void {

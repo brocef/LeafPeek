@@ -21,7 +21,7 @@ Decided by the owner on 2026-12-22.
 
 - LeafPeek's rules about the game (section 2 of LeafPeek's design) hold here unchanged.
 - It talks to Supabase, to Discord and to players' browsers, and to nothing else.
-- **It receives no picture of the game, and nothing of what is read** but the details that a player sends along with a problem ("Feedback"). The player's own browser reads the window that the player chose.
+- **It receives no picture of the game, and nothing of what is read,** but the details that a player sends along with a problem, and one picture if they add it ("Feedback"). The player's own browser reads the window that the player chose.
 
 ## The server
 
@@ -30,7 +30,7 @@ Decided by the owner on 2026-12-22.
   app can also run where no standing connection is possible.
 - **What Next.js handles badly never reaches it** (`app/only-ours.ts`): requests that would fill the log or keep a connection for ever.
 - **A request may bring 100,000 bytes at most, and must say how many it brings.** Any other is answered 404. Since there is a `proxy.ts`, Next.js reads the whole of a body into its memory before
-  a route is asked, and writes to the log about one of more than 10 MB. The largest form of ours, that of feedback, has 60,000 bytes; every other one 1,000.
+  a route is asked, and writes to the log about one of more than 10 MB. The largest form of ours, that of feedback, has 60,000 bytes; every other one 1,000. One address takes 2,600,000: the picture of a problem.
   On Vercel a body may come without its length, since nothing says whether Vercel hands the length on. `app/form.ts` reads a form only up to its own limit, whatever its length is said to be.
 
 ## The pages
@@ -276,8 +276,22 @@ What a player reports or suggests. The page is `app/(player)/Feedback.tsx` with 
 - **An AI assistant from Anthropic may read problems** (decided by the owner, 2026-12-24), at the official site only. Ideas were no part of that decision, so the notice leaves them out. The form says so beside a problem, and the notice says what it gets.
 - **Whether it may read this one stands in the details, as `ai_may_read`.** The page adds it when its form has said so. A date could not tell: a tab opened before the notice changed still shows the old form, and sends without it.
   The command says it of each, and `feedback for-assistant` lists no other.
+- **A problem can bring one picture of the game** (`app/(player)/report-picture.ts`, `ReportPicture.tsx`). The library's reader takes it, only of a window that is shared alone, and covers all that LeafPeek does not know to be harmless (LeafPeek's `docs/design.md`, 12.5).
+  - **The player sees what would be sent,** can add one frame out of the rest of the picture, and cover what they like. The file is made of the very pixels that the page shows. While the player chooses the frame they see more than would be sent, so the report waits until they have.
+  - **"Look for names yourself" stands at every frame,** since a shop that LeafPeek does not find can lie there.
+  - **The report's details are taken again at the picture's moment,** so that both say the same.
+  - **It lies in the page's memory alone,** and is gone when the player goes to another page of the site. Delay and sound are remembered in `localStorage`, for each player, and go with their data.
+  - **It goes after its report, in a request of its own,** so a picture that fails never costs the report. Account and report stand in two headers and not in the address, which would go into the logs. When no answer comes, the page can send it again for the same report; whoever leaves it out then has it deleted, since it can have been saved.
+  - **A file is read before it is kept** (`shared/png.ts`): a PNG as a canvas writes it, unpacked no further than its size says. Only its header, its pixels and its end are written anew, so no text or second picture goes along.
+  - **The table `feedback_pictures`** (`shared/picture-store.ts`) holds at most one for each report, and takes it within an hour. It goes with its report and so with the account, by Postgres itself. It also goes when the report becomes `done` or `declined`, in the same transaction, and 26 days after it came: the notice promises 28 at the most, and a daily look may fail twice.
+  - **`/health` looks for old ones.** Docker asks it all the time, and Vercel once a day (`vercel.json`). Anybody may ask it, and it can delete nothing before its day.
+  - **Limits:** 3 pictures of an account and 100 MB for the site, kept at a time, counted behind the same lock as the reports.
+  - **A picture goes by its report's mark** `ai_may_read`: the operator's command gives no path of any other unless a person says that they look themselves.
+- **An AI assistant from Anthropic may read problems** (decided by the owner, 2026-12-24), at the official site only. Ideas were no part of that decision, so the notice leaves them out. The form says so beside a problem, and the notice says what it gets.
+- **Whether it may read this one stands in the details, as `ai_may_read`.** The page adds it when its form has said so. A date could not tell: a tab opened before the notice changed still shows the old form, and sends without it.
+  The command says it of each, and `feedback for-assistant` lists no other.
 - **A picture with a problem is prepared, and nothing shows or sends one yet.** No page takes in the part for it (`app/(player)/ReportPicture.tsx` with `report-picture.ts`), which `test/plain/report-picture.test.ts` checks. There is no address for it. That comes together with a privacy notice that says so.
-  - **The table `feedback_pictures`** (`shared/picture-store.ts`) holds at most one for each report. It goes with its report and so with the account, by Postgres itself. It also goes when the report becomes `done` or `declined`, in the same transaction, and 28 days after it came.
+  - **The table `feedback_pictures`** (`shared/picture-store.ts`) holds at most one for each report. It goes with its report and so with the account, by Postgres itself. It also goes when the report becomes `done` or `declined`, in the same transaction, and 26 days after it came: the notice promises 28 at the most, and a daily look may fail twice.
   - **Limits:** 3 pictures of an account and 100 MB for the site, kept at a time, counted behind the same lock as the reports.
   - **The page's canvas is the picture:** what the player looks at is what would be sent. It holds the parts that LeafPeek knows to be harmless, one frame that the player adds, and on top of both what the player covers.
   - **A file is read before it is kept** (`shared/png.ts`): a PNG as a canvas writes it, unpacked no further than its size says. Only its header, its pixels and its end are written anew, so no text or second picture goes along.

@@ -1,11 +1,14 @@
-// Every text of the picture that a player can add to a problem. What becomes of the picture once it is sent is not said here yet: that comes with the address for it and the notice.
+// Every text of the picture that a player can add to a problem. How long it is kept stands in shared/feedback.ts, and is said in the privacy notice too (app/privacy/Notice.tsx).
+import type { AfterReport } from "./send-feedback.ts";
 import type { NoPicture } from "./report-picture.ts";
 
 export const A_PICTURE = "A picture of the game";
 export const ADD_A_PICTURE = "Add a picture";
 export const TAKE_IT_IN = "Seconds until it is taken";
 export const ABOUT_DESCRIPTIONS = "To show an item's description, hold the mouse on the item in your inventory. Over a player's shop it stays covered.";
+export const WITH_A_SOUND = "Play a sound when it is taken";
 export const TAKE_IT = "Take the picture";
+export const TAKEN_TITLE = "Picture taken";
 export const CANCEL = "Cancel";
 export const countdownWords = (left: number): string => (left > 0 ? `The picture is taken in ${left} ${left === 1 ? "second" : "seconds"}. ` : "The picture is being taken. ") + "Go to the game now, and open what does not read.";
 
@@ -19,6 +22,28 @@ export const REAL_SIZE = "Show it in its real size";
 export const PAGE_WIDE = "Show it as wide as the page";
 export const TAKE_ANOTHER = "Take another";
 export const LEAVE_IT_OUT = "Leave the picture out";
+export const WHO_SEES_IT = "Whoever runs LeafPeek looks at it. It is deleted when the report is dealt with, after 28 days at the latest. You can delete it yourself in your profile.";
+export const ALONE = "Without a frame the report goes without a picture.";
+export const CHOOSE_FIRST = "Draw the frame, or add no part, before you send.";
+export const STILL_GOES = "The picture is left out. The details above still go with your report, as LeafPeek read them when the picture was taken.";
+export const TOO_LARGE = "This picture is too large. Draw a smaller frame.";
+
+/** What became of the picture after its report was saved. */
+export const AFTER: Record<Exclude<AfterReport, "sends">, string> = {
+  failed: "Your report is saved. The picture may not have been.",
+  "no room": "Your report is saved, without the picture: no more pictures can be taken at the moment.",
+  "not taken": "Your report is saved, without the picture: the site did not take it.",
+  "left out": "Your report is saved, without the picture.",
+  unknown: "Your report is saved. The picture may have been too: your profile says so, and you can delete it there.",
+};
+export const PICTURE_SENDS = "Your report is saved. The picture is being sent.";
+export const SEND_AGAIN = "Send the picture again";
+export const LEAVE_OUT_NOW = "Leave it out";
+
+export const WITH_A_PICTURE = "with a picture";
+export const DELETE_IT = "Delete the picture";
+export const DELETES_IT = "It is being deleted.";
+export const NOT_DELETED = "The picture could not be deleted. Try again in a minute.";
 
 export const WRONG: Record<NoPicture, string> = {
   "nothing shared": "To add a picture, share the game first. You can send the report without one.",

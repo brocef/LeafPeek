@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { deletePart } from "../(player)/delete-part.ts";
 import { ALL_DELETED, allRefused, CANNOT_SAY, DELETE_ALL, DELETE_ALL_ASKS, DELETES_ALL, ELSEWHERE_ALL, hereWords, KEEP_ALL, NOTHING_HERE } from "../(player)/deleting-words.ts";
 import { marks } from "../(player)/mark-of-data.ts";
+import { partsWithWishes } from "../(player)/picture-wishes.ts";
 import { Alert } from "../Problem.tsx";
 
 type Here = { parts: string[]; bytes: number | null };
@@ -14,7 +15,7 @@ type State = { step: "looks" | "cannot say" | "deletes" | "waits" | "deleted" } 
 async function whatIsHere(): Promise<Here> {
   const kept = await keptParts();
   const sizes = kept.map(({ bytes }) => bytes);
-  return { parts: [...new Set([...kept.map(({ part }) => part), ...marks()])], bytes: sizes.includes(null) ? null : sizes.reduce<number>((all, one) => all + one!, 0) };
+  return { parts: [...new Set([...kept.map(({ part }) => part), ...marks(), ...partsWithWishes()])], bytes: sizes.includes(null) ? null : sizes.reduce<number>((all, one) => all + one!, 0) };
 }
 
 export function DataHere() {

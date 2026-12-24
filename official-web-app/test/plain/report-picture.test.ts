@@ -1,5 +1,4 @@
-// The picture that a player can add to a problem (app/(player)/report-picture.ts), with a made-up reader. And that no page shows it yet.
-import { readdirSync, readFileSync } from "node:fs";
+// The picture that a player can add to a problem (app/(player)/report-picture.ts), with a made-up reader.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PictureAnswer, PictureWish, TakenPicture } from "@leafpeek/web/reader";
 import { boxBetween, canBeSent, largestFrame, pixelsOf, ReportPicture, type Box, type PictureState } from "../../app/(player)/report-picture.ts";
@@ -16,10 +15,11 @@ function taken(width = 40, height = 30, found = true): TakenPicture {
 let asked: { wish: PictureWish; settle: (answer: PictureAnswer) => void; fail: (error: Error) => void }[];
 let shares: boolean;
 let picture: ReportPicture;
+let told: boolean[]; // each time that the player was told of a picture, with a sound or without
 beforeEach(() => {
   vi.useFakeTimers();
-  [asked, shares] = [[], true];
-  picture = new ReportPicture({ sharing: () => shares, takePicture: (wish) => new Promise((settle, fail) => void asked.push({ wish, settle, fail })) });
+  [asked, shares, told] = [[], true, []];
+  picture = new ReportPicture({ sharing: () => shares, takePicture: (wish) => new Promise((settle, fail) => void asked.push({ wish, settle, fail })), tellTaken: (sound) => void told.push(sound), png: async (shown) => new Blob([pixelsOf(shown)]) });
 });
 afterEach(() => void vi.useRealTimers());
 
@@ -28,14 +28,14 @@ const shown = () => picture.current() as Extract<PictureState, { step: "taken" }
 const places = (pixels: Uint8ClampedArray, width: number, grey: number) => new Set(Array.from({ length: pixels.length / 4 }, (_, at) => at).filter((at) => pixels[4 * at] === grey).map((at) => `${at % width},${Math.floor(at / width)}`));
 const inBox = (...[x, y, across, down]: Box) => new Set(Array.from({ length: across * down }, (_, at) => `${x + (at % across)},${y + Math.floor(at / across)}`));
 async function take(answer: PictureAnswer) {
-  const over = picture.take(0);
+  const over = picture.take({ seconds: 0, sound: true });
   asked.at(-1)!.settle(answer);
   await over;
 }
 
 describe("the countdown", () => {
   it("is the reader's, and the page only draws it", async () => {
-    const over = picture.take(3);
+    const over = picture.take({ seconds: 3, sound: true });
     expect(asked[0]!.wish.after).toBe(3);
     const left = [];
     for (let passed = 0; passed < 4; passed += 1) { left.push(picture.current()); await vi.advanceTimersByTimeAsync(1000); }
@@ -44,16 +44,36 @@ describe("the countdown", () => {
     await over;
     expect(picture.current()).toMatchObject({ step: "taken", frame: null, covers: [], adds: false });
     expect(vi.getTimerCount()).toBe(0);
+    expect(told).toEqual([true]);
+  });
+
+  it("tells the player of a picture without a sound when they do not want one, and of none at all when there is none", async () => {
+    const over = picture.take({ seconds: 0, sound: false });
+    asked[0]!.settle(taken());
+    await over;
+    await take({ taken: false, why: "none" });
+    expect(told).toEqual([false]);
+  });
+
+  it("begins when the player has asked for it, and ends when they leave the page", async () => {
+    expect(picture.current()).toEqual({ step: "closed" });
+    picture.open();
+    expect(picture.current()).toEqual({ step: "asks", wrong: null });
+    void picture.take({ seconds: 5, sound: true });
+    picture.open(); // changes nothing now
+    expect(picture.current()).toMatchObject({ step: "counts" });
+    picture.drop();
+    expect([asked[0]!.wish.signal!.aborted, picture.current(), vi.getTimerCount()]).toEqual([true, { step: "closed" }, 0]);
   });
 
   it.each([[-1, 0], [31, 30], [2.4, 2], [Number.NaN, 5]])("of %d seconds is one of %d", async (seconds, after) => {
-    void picture.take(seconds);
+    void picture.take({ seconds: seconds, sound: true });
     expect(asked[0]!.wish.after).toBe(after);
   });
 
   it("does not begin while nothing is shared", async () => {
     shares = false;
-    await picture.take(0);
+    await picture.take({ seconds: 0, sound: true });
     expect([picture.current(), asked.length]).toEqual([{ step: "asks", wrong: "nothing shared" }, 0]);
   });
 
@@ -63,15 +83,15 @@ describe("the countdown", () => {
   });
 
   it("ends without a picture when the reader breaks", async () => {
-    const over = picture.take(0);
+    const over = picture.take({ seconds: 0, sound: true });
     asked[0]!.fail(new Error("it broke"));
     await over;
     expect(picture.current()).toEqual({ step: "asks", wrong: "no answer" });
   });
 
   it("that was cancelled gives none, also when its picture was on its way", async () => {
-    const over = picture.take(5);
-    picture.drop();
+    const over = picture.take({ seconds: 5, sound: true });
+    picture.cancel();
     expect([asked[0]!.wish.signal!.aborted, picture.current(), vi.getTimerCount()]).toEqual([true, { step: "asks", wrong: null }, 0]);
     asked[0]!.settle(taken());
     await over;
@@ -79,7 +99,7 @@ describe("the countdown", () => {
   });
 
   it("that a second one follows gives none", async () => {
-    const first = picture.take(5), second = picture.take(1);
+    const first = picture.take({ seconds: 5, sound: true }), second = picture.take({ seconds: 1, sound: true });
     asked[0]!.settle(taken(10, 10));
     await first;
     expect(picture.current()).toMatchObject({ step: "counts" });
@@ -147,6 +167,21 @@ describe("the picture", () => {
     expect(shown().frame).toEqual([0, 0, ...most]);
   });
 
+  it("as a file holds what the page shows; there is none without a picture, while a part is chosen, or when LeafPeek knew nothing and there is no frame", async () => {
+    const bytes = async () => { const file = await picture.file(); return file && new Uint8ClampedArray(await file.arrayBuffer()); };
+    expect(await bytes()).toBeNull();
+    await take(taken());
+    picture.draw([3, 3], [6, 6]);
+    expect(await bytes()).toEqual(pixelsOf(shown()));
+    picture.add(true);
+    expect(await bytes()).toBeNull();
+    await take(taken(40, 30, false));
+    picture.add(false);
+    expect(await bytes()).toBeNull();
+    picture.drop();
+    expect(await bytes()).toBeNull();
+  });
+
   it("does not change the reader's own pixels", async () => {
     const given = taken(), before = [given.covered, given.nearlyWhole].map((pixels) => pixels.slice());
     await take(given);
@@ -158,7 +193,7 @@ describe("the picture", () => {
   });
 
   it("is gone when it is dropped, and when another is taken", async () => {
-    for (const end of [() => picture.drop(), () => void picture.take(9)]) {
+    for (const end of [() => picture.drop(), () => void picture.take({ seconds: 9, sound: true })]) {
       await take(taken());
       end();
       expect(picture.current()).not.toHaveProperty("picture");
@@ -181,12 +216,4 @@ describe("a frame", () => {
     expect(boxBetween([2570, 0], [2559, 0], size)).toEqual([2559, 0, 1, 1]);
     expect(boxBetween([5, 5], [5, 5], size)).toEqual([5, 5, 1, 1]);
   });
-});
-
-it("no page shows it yet: the last step brings it, together with the address and the notice", () => {
-  const app = new URL("../../app/", import.meta.url), files = readdirSync(app, { recursive: true, encoding: "utf8" }).filter((name) => /\.tsx?$/.test(name)).map((name) => name.replaceAll("\\", "/"));
-  const naming = (word: RegExp) => files.filter((name) => word.test(readFileSync(new URL(name, app), "utf8"))).sort();
-  expect(naming(/ReportPicture\.tsx|\bPicturePart\b/)).toEqual(["(player)/ReportPicture.tsx"]);
-  expect(naming(/report-picture(-words)?\.ts/)).toEqual(["(player)/ReportPicture.tsx", "(player)/report-picture-words.ts"]);
-  expect(naming(/\btakePicture\b/)).toEqual(["(player)/report-picture.ts"]);
 });

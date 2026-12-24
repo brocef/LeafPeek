@@ -2,12 +2,15 @@
 import { useId, useState, type FormEvent } from "react";
 import { KINDS } from "../../shared/feedback.ts";
 import { Alert, Good } from "../Problem.tsx";
+import { PicturePart } from "./ReportPicture.tsx";
+import { AFTER, DELETE_IT, DELETES_IT, LEAVE_OUT_NOW, NOT_DELETED, PICTURE_SENDS, SEND_AGAIN, WITH_A_PICTURE } from "./report-picture-words.ts";
 import { AI_NOTICE, AI_READS, ASKS, dayText, DETAILS, detailsText, GOES_ALONG, KIND, LOADS, NOT_LOADED, NOT_SENT, NOTHING_YET, SEND, SENDS, SENT, SENT_KIND, SHOW_IT, STATE, TITLE, WHAT, WHAT_YOU_SENT, WHO_READS, wrongWords } from "./feedback-words.ts";
-import { whatWasSent, type Feedback, type FeedbackState, type Sent } from "./send-feedback.ts";
+import { deletePicture, maySend, whatWasSent, type Feedback, type FeedbackState, type Sent } from "./send-feedback.ts";
 
-export function FeedbackPage({ feedback, state }: { feedback: Feedback; state: FeedbackState }) {
-  const { kind, words, details, step, wrong } = state, field = useId();
-  const sends = step === "sends", tooMuch = wrongWords(wrong);
+/** @param part the player's part of the browser's storage */
+export function FeedbackPage({ feedback, state, part }: { feedback: Feedback; state: FeedbackState; part: string }) {
+  const { kind, words, details, step, wrong, after, picture, leftOut, tooLarge } = state, field = useId();
+  const sends = step === "sends" || after === "sends" || after === "failed", tooMuch = wrongWords(wrong);
   const send = (event: FormEvent) => { event.preventDefault(); void feedback.send(); };
   return (
     <>
@@ -22,11 +25,19 @@ export function FeedbackPage({ feedback, state }: { feedback: Feedback; state: F
           {tooMuch && <Alert text={tooMuch} />}
           <p className="site-promise">{GOES_ALONG[kind]}</p>
           {kind === "problem" && <pre className="site-details" tabIndex={0} role="region" aria-label={DETAILS}>{detailsText(details)}</pre>}
-          <p className="lp-card-text">{WHO_READS}</p>
+          {kind === "problem" && <PicturePart picture={feedback.picture} state={picture} part={part} closed={sends} leftOut={leftOut} tooLarge={tooLarge} />}
+          <p className="lp-card-text">{WHO_READS[kind]}</p>
           {kind === "problem" && details.ai_may_read && <p className="lp-card-text">{AI_READS} <a href="/privacy" target="_blank" rel="noopener">{AI_NOTICE}</a></p>}
-          <button className="lp-button" disabled={sends || wrong !== null}>{SEND}</button>
-          {sends && <p className="lp-card-text" role="status">{SENDS}</p>}
-          {step === "sent" && <Good text={SENT} />}
+          <button className="lp-button" disabled={!maySend(state)}>{SEND}</button>
+          {step === "sends" && <p className="lp-card-text" role="status">{SENDS}</p>}
+          {step === "sent" && after === null && <Good text={SENT} />}
+          {after === "sends" ? <p className="lp-card-text" role="status">{PICTURE_SENDS}</p> : after && <Alert text={AFTER[after]} />}
+          {after === "failed" && (
+            <div className="site-buttons">
+              <button type="button" className="lp-button" onClick={() => void feedback.sendPicture()}>{SEND_AGAIN}</button>
+              <button type="button" className="lp-button" onClick={() => void feedback.leavePictureOut()}>{LEAVE_OUT_NOW}</button>
+            </div>
+          )}
           {(step === "account" || step === "site" || step === "failed") && <Alert text={NOT_SENT[step]} />}
         </form>
       </section>
@@ -46,9 +57,26 @@ export function WhatYouSent({ account }: { account: string }) {
         : typeof sent === "string" ? <div className="site-buttons"><button type="button" className="lp-button" onClick={show}>{SHOW_IT}</button></div>
           : sent.length === 0 ? <p className="lp-card-text" role="status">{NOTHING_YET}</p> : (
             <ul className="site-sent">
-              {sent.map(({ day, kind, words, state }, index) => <li key={index}><p className="lp-card-text">{dayText(day)} · {SENT_KIND[kind]} · <b>{STATE[state]}</b></p><p className="site-words">{words}</p></li>)}
+              {sent.map(({ id, day, kind, words, state, picture }) => (
+                <li key={id}>
+                  <p className="lp-card-text">{dayText(day)} · {SENT_KIND[kind]} · <b>{STATE[state]}</b>{picture && ` · ${WITH_A_PICTURE}`}</p>
+                  <p className="site-words">{words}</p>
+                  {picture && <DeletePicture account={account} id={id} deleted={() => setSent((now) => (typeof now === "string" ? now : now.map((one) => (one.id === id ? { ...one, picture: false } : one))))} />}
+                </li>
+              ))}
             </ul>
           )}
     </section>
+  );
+}
+
+function DeletePicture({ account, id, deleted }: { account: string; id: string; deleted: () => void }) {
+  const [step, setStep] = useState<"there" | "goes" | "failed">("there");
+  const press = () => { setStep("goes"); void deletePicture(account, id).then((gone) => (gone ? deleted() : setStep("failed"))); };
+  return (
+    <>
+      {step === "failed" && <Alert text={NOT_DELETED} />}
+      {step === "goes" ? <p className="lp-card-text" role="status">{DELETES_IT}</p> : <div className="site-buttons"><button type="button" className="lp-button" onClick={press}>{DELETE_IT}</button></div>}
+    </>
   );
 }

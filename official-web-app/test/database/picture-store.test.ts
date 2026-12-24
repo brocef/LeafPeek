@@ -138,9 +138,9 @@ describe("a picture goes", () => {
     expect(await oneFeedback(pool, mine.id)).toMatchObject({ state: "new", picture: { bytes: 100 } });
   });
 
-  it("28 days after it came, and not after 27", async () => {
+  it("26 days after it came, and not after 25", async () => {
     const [old, young] = [await report(), await report()];
-    for (const [{ id, account }, age] of [[old, "28 days"], [young, "27 days 23 hours"]] as const) {
+    for (const [{ id, account }, age] of [[old, "26 days"], [young, "25 days 23 hours"]] as const) {
       await save({ id, account });
       await database.ask("update feedback_pictures set created_at = now() - $2::interval where feedback = $1", [id, age]);
     }

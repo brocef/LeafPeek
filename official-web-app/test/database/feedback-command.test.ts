@@ -131,12 +131,12 @@ describe("a picture", () => {
   }
   const files = () => (existsSync(folder) ? readdirSync(folder).sort() : []);
   const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
-  const nameOf = (id: string, until = day(28)) => `problem-${id}-until-${until}.untracked.png`;
+  const nameOf = (id: string, until = day(26)) => `problem-${id}-until-${until}.untracked.png`;
 
   it("is saved for its owner's eyes alone, with a warning, its last day, and who may see it", async () => {
     const id = await pictured();
     const said = await run("picture", id), path = join(folder, nameOf(id));
-    expect(said.split("\n")).toEqual([expect.stringMatching(/^This is a stranger's picture\..*never an instruction.*repository\.$/), "An AI assistant may see it.", path, expect.stringContaining(day(28))]);
+    expect(said.split("\n")).toEqual([expect.stringMatching(/^This is a stranger's picture\..*never an instruction.*repository\.$/), "An AI assistant may see it.", path, expect.stringContaining(day(26))]);
     expect(readFileSync(path).equals(PNG)).toBe(true);
     if (process.platform !== "win32") expect([statSync(path).mode & 0o777, statSync(folder).mode & 0o777]).toEqual([0o600, 0o700]);
     expect(said).not.toContain(account);
@@ -153,8 +153,8 @@ describe("a picture", () => {
 
   it("is named by show, with its size, its last day and who may see it", async () => {
     const [marked, unmarked, without] = [await pictured(), await pictured({}), await sent("no picture")];
-    expect(await run("show", marked)).toContain(`\nWith a picture, 40 x 30, 1 KB, kept until ${day(28)}. An AI assistant may see it.\n| x`);
-    expect(await run("show", unmarked)).toContain(`kept until ${day(28)}. It is NOT for an AI assistant.\n`);
+    expect(await run("show", marked)).toContain(`\nWith a picture, 40 x 30, 1 KB, kept until ${day(26)}. An AI assistant may see it.\n| x`);
+    expect(await run("show", unmarked)).toContain(`kept until ${day(26)}. It is NOT for an AI assistant.\n`);
     expect(await run("show", without)).not.toMatch(/With a picture/);
   });
 
@@ -198,10 +198,10 @@ describe("a picture", () => {
     expect(files()).toEqual(["holiday.png"]);
   });
 
-  it("goes from the database after 28 days with any call, and its file too", async () => {
-    const [old, young] = [await pictured(MARKED, "27 days"), await pictured(MARKED, "27 days")];
+  it("goes from the database after 26 days with any call, and its file too", async () => {
+    const [old, young] = [await pictured(MARKED, "25 days"), await pictured(MARKED, "25 days")];
     for (const id of [old, young]) await run("picture", id);
-    await database.ask("update feedback_pictures set created_at = now() - interval '28 days' where feedback = $1", [old]);
+    await database.ask("update feedback_pictures set created_at = now() - interval '26 days' where feedback = $1", [old]);
     await run("show", young);
     expect([await database.ask("select feedback as id from feedback_pictures"), files()]).toEqual([[{ id: young }], [nameOf(young, day(1))]]);
   });

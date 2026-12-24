@@ -128,7 +128,7 @@ npm run site -- feedback set <state> <id>            new, planned, done or decli
 
 ## Pictures that go by themselves
 
-Vercel asks for `/health` once a day (`vercel.json`, "schedules"), and that deletes pictures from 28 days ago or earlier. The day after the first version with it: Vercel > the project > Schedules must list `old-pictures` with a run that went well.
+Vercel asks for `/health` once a day (`vercel.json`, "schedules"), and that deletes pictures from 26 days ago or earlier. The notice promises 28 at the most, so two days on which it fails do no harm. The day after the first version with it: Vercel > the project > Schedules must list `old-pictures` with a run that went well.
 
 **After Supabase has paused the project, or after a backup was put back,** run `npm run site -- feedback` at once: it deletes the pictures that should be gone by then.
 

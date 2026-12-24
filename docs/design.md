@@ -2817,7 +2817,7 @@ overlay is paired with that sign-in (a code shown on the overlay and confirmed o
 shapes and cards, and sends clicks and settings back; it takes no pictures (part C of the plugin-architecture item).
 
 **A fourth way since then: the player's browser reads** (decided by the owner, 2026-12-22, and built). The core and the plugins run in a worker of a web page, as Python compiled to WebAssembly (`DrivenHost`, below).
-The server gives out files, and gets no picture. The official web app works this way, in the place of "Server only". The other ways stay supported: all local, and a server that somebody makes with the library.
+The server gives out files, and gets no picture. The official web app works this way, in the place of "Server only"; it gets a picture only when a player adds one to a problem report. The other ways stay supported: all local, and a server that somebody makes with the library.
 
 | Way | Player installs | Runs in the player's browser | Runs on the server |
 |---|---|---|---|
@@ -3308,7 +3308,7 @@ ending is not a place for whole frames or recordings: those still stay in the da
 A report's `readings.json` (12.5) holds other players' words as `"withheld"` (`WITHHELD` in leafpeek/host/readings_file.py), and
 the report itself stays in the data folder like any whole frame.
 
-**What leaves a player's computer with a reported problem** (the official site alone, decided 2026-12-23): the player's own words, and details from a fixed list of fields that the player sees first. No picture, no text of the log and no
+**What leaves a player's computer with a reported problem** (the official site alone, decided 2026-12-23, and the picture on 2026-12-24): the player's own words, details from a fixed list of fields that the player sees first, and one picture if the player adds it, covered but for the parts that section 12.5 names. No text of the log and no
 character's name is on that list; `official-web-app/docs/design.md`, "Feedback", says how that is kept.
 
 ## 15. Package layout

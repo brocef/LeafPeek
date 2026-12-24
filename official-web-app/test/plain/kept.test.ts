@@ -21,8 +21,8 @@ it("finds each way to keep something in a browser", () => {
   for (const folder of ["app/", "shared/", "node_modules/"]) expect(files.some((path) => path.startsWith(folder)), folder).toBe(true);
 });
 
-it("only the reader's store and the mark beside it keep anything in the browser: the sign-in's cookies are the server's, and no script can read them", () => {
-  expect(files.filter((path) => KEEPS.test(code(path))), LOOK).toEqual(["app/(player)/mark-of-data.ts", "node_modules/@leafpeek/web/dist/reader/store.js"]);
+it("only the reader's store, the mark beside it and how pictures are to be taken keep anything in the browser: the sign-in's cookies are the server's, and no script can read them", () => {
+  expect(files.filter((path) => KEEPS.test(code(path))), LOOK).toEqual(["app/(player)/mark-of-data.ts", "app/(player)/picture-wishes.ts", "node_modules/@leafpeek/web/dist/reader/store.js"]);
 });
 
 it("only the sign-in sets cookies", () => {

@@ -1,6 +1,7 @@
 // The picture of the game that a player can add to a reported problem, as a state without React: the countdown, what the player adds to the covered picture and what they cover in it.
-// No page shows it yet, and nothing can send it (test/plain/report-picture.test.ts). That comes together with the privacy notice that says so.
+// It lies here, in the page's memory, and nowhere else until the player presses Send (send-feedback.ts): not in the browser's storage, the log or the details.
 import type { PictureAnswer, PictureWish, TakenPicture } from "@leafpeek/web/reader";
+import { readSeconds, type Wishes } from "./picture-wishes.ts";
 
 /** x, y, width and height in the picture's own pixels. */
 export type Box = readonly [number, number, number, number];
@@ -11,13 +12,15 @@ export type Point = readonly [number, number];
 export type NoPicture = "nothing shared" | "not a window" | "share over" | "none" | "no answer";
 
 export type PictureState =
+  /** The player has not asked for one. */
+  | { step: "closed" }
+  /** How long to wait stands on the page, with why there was no picture last time. */
   | { step: "asks"; wrong: NoPicture | null }
   /** `left`: whole seconds until it is taken. */
   | { step: "counts"; left: number }
   /** `adds`: the player looks at the rest of the picture, to draw the frame. */
   | { step: "taken"; picture: TakenPicture; frame: Box | null; covers: readonly Box[]; adds: boolean };
 
-export const SECONDS = { most: 30, first: 5 } as const;
 const COVER = [120, 120, 120, 255] as const; // the grey that LeafPeek covers with (leafpeek/host/showable.py)
 /** From this height on the game can draw its interface at double size (leafpeek/engine/analysis.py). */
 const CAN_BE_DOUBLE = 1440;
@@ -36,7 +39,7 @@ export function boxBetween([x1, y1]: Point, [x2, y2]: Point, { width, height }: 
   return [x, y, across, down];
 }
 
-type Shown = Extract<PictureState, { step: "taken" }>;
+export type Shown = Extract<PictureState, { step: "taken" }>;
 
 /** The pixels that the page draws. While the player adds a part that is the whole picture without the names that LeafPeek knows the place of; else it is exactly what would be sent. */
 export function pixelsOf({ picture, frame, covers, adds }: Shown): Uint8ClampedArray<ArrayBuffer> {
@@ -54,17 +57,28 @@ export function pixelsOf({ picture, frame, covers, adds }: Shown): Uint8ClampedA
 /** Whether there is something in it to send. Without a part that LeafPeek knows and without a frame it is one flat colour. */
 export const canBeSent = ({ picture, frame, adds }: Shown): boolean => !adds && (picture.found || frame !== null);
 
+/** The file with exactly what the page shows. The canvas has no transparency, so the file holds red, green and blue alone (shared/png.ts). */
+function pngOf(shown: Shown): Promise<Blob> {
+  const { width, height } = shown.picture, canvas = new OffscreenCanvas(width, height);
+  canvas.getContext("2d", { alpha: false, colorSpace: "srgb" })!.putImageData(new ImageData(pixelsOf(shown), width, height), 0, 0);
+  return canvas.convertToBlob({ type: "image/png" });
+}
+
 type Given = {
   /** Whether a game is shared now. */
   sharing: () => boolean;
   /** The reader's (`BrowserReader` of the library). */
   takePicture: (wish: PictureWish) => Promise<PictureAnswer>;
+  /** Tells the player, who may be looking at the game, that it was taken. */
+  tellTaken?: (withSound: boolean) => void;
+  /** Makes the file; a test gives another. */
+  png?: (shown: Shown) => Promise<Blob>;
 };
 
 export class ReportPicture {
   readonly #given: Given;
   readonly #listeners = new Set<() => void>();
-  #state: PictureState = { step: "asks", wrong: null };
+  #state: PictureState = { step: "closed" };
   /** Ends the countdown that runs. An answer to one that has ended is not taken. */
   #ends: AbortController | null = null;
   #ticks: ReturnType<typeof setInterval> | undefined;
@@ -80,11 +94,16 @@ export class ReportPicture {
     return () => void this.#listeners.delete(listener);
   };
 
+  /** Asks how long to wait. */
+  open(): void {
+    if (this.#state.step === "closed") this.#set({ step: "asks", wrong: null });
+  }
+
   /** Takes a picture so many seconds from now. One that is there already is gone from here on. */
-  async take(seconds: number): Promise<void> {
-    this.drop();
+  async take({ seconds, sound }: Wishes): Promise<void> {
+    this.#stop();
     if (!this.#given.sharing()) return this.#set({ step: "asks", wrong: "nothing shared" });
-    const after = Number.isFinite(seconds) ? Math.min(SECONDS.most, Math.max(0, Math.round(seconds))) : SECONDS.first;
+    const after = readSeconds(seconds);
     const ends = this.#ends = new AbortController(), due = performance.now() + 1000 * after;
     this.#set({ step: "counts", left: after });
     // It only draws: the reader counts by itself, since the browser slows this page while the game hides it.
@@ -97,15 +116,29 @@ export class ReportPicture {
     }
     if (this.#ends !== ends) return; // cancelled meanwhile
     this.#stop();
-    if (answer?.taken) return this.#set({ step: "taken", picture: answer, frame: null, covers: [], adds: !answer.found });
+    if (answer?.taken) {
+      this.#given.tellTaken?.(sound);
+      return this.#set({ step: "taken", picture: answer, frame: null, covers: [], adds: !answer.found });
+    }
     const why = answer?.why;
     this.#set({ step: "asks", wrong: why === "not a window" || why === "share over" || why === "none" ? why : "no answer" });
   }
 
-  /** Forgets the picture, or ends the countdown: the player cancels, leaves it out, goes to another page or signs out. */
+  /** Ends the countdown, and asks again. */
+  cancel(): void {
+    this.#stop();
+    if (this.#state.step === "counts") this.#set({ step: "asks", wrong: null });
+  }
+
+  /** Forgets the picture, and ends the countdown: the player leaves it out, goes to another page or signs out, or it was sent. */
   drop(): void {
     this.#stop();
-    if (this.#state.step !== "asks" || this.#state.wrong !== null) this.#set({ step: "asks", wrong: null });
+    if (this.#state.step !== "closed") this.#set({ step: "closed" });
+  }
+
+  /** What would be sent, as a file; null when there is nothing. */
+  async file(): Promise<Blob | null> {
+    return this.#state.step === "taken" && canBeSent(this.#state) ? (this.#given.png ?? pngOf)(this.#state) : null;
   }
 
   /** Shows the rest of the picture, or goes back to what would be sent. */

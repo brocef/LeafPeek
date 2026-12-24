@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { BODIES } from "../../scripts/site/firewall.ts";
 import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
@@ -11,7 +11,7 @@ import { holdsFor } from "../firewall.ts";
 import { makeRealReader, whySkipped } from "../real-reader.ts";
 import { Server } from "../server.ts";
 import { Silent } from "../silent.ts";
-import { standIn } from "./canvas.ts";
+import { set, standIn } from "./canvas.ts";
 import { hearsNews, startChromium } from "./chromium.ts";
 import { Front, NAMES } from "./front.ts";
 
@@ -144,6 +144,137 @@ it.skipIf(skipped)("a player who reads the game sends a problem with exactly wha
   expect(await page.evaluate(() => window.stand.running())).toBe(1);
   expect((await whatISent())[0]).toMatch(/ · Problem · Received\s+The map is wrong$/);
 }, 120_000);
+
+describe.skipIf(skipped)("a picture with a problem", () => {
+  /** Shares the made game, and opens the page for problems with words in it. */
+  async function readsTheGame(): Promise<void> {
+    await press("Share the game");
+    await expect.poll(() => button("Start").isEnabled(), { timeout: LIMIT }).toBe(true);
+    await press("Start");
+    await expect.poll(() => page.evaluate(() => JSON.stringify(window.stand.view)), { timeout: LIMIT }).toContain("Quarmby7");
+    await toFeedback();
+    await field(PROBLEM).fill("The third row is wrong");
+  }
+  const canvas = () => page.locator("canvas");
+  async function take(seconds = 0): Promise<void> {
+    await press("Add a picture");
+    await page.getByLabel("Seconds until it is taken", { exact: true }).fill(String(seconds));
+    await press("Take the picture");
+  }
+  /** What the page shows, as pixels with red, green, blue and alpha. */
+  const shown = async () => Buffer.from(await canvas().evaluate((one: HTMLCanvasElement) => {
+    const { data } = one.getContext("2d")!.getImageData(0, 0, one.width, one.height);
+    let text = "";
+    for (let at = 0; at < data.length; at += 30_000) text += String.fromCharCode(...data.subarray(at, at + 30_000));
+    return btoa(text);
+  }), "base64");
+  /** The pixels of a PNG file, as the browser reads it. */
+  const inFile = async (file: Buffer) => Buffer.from(await page.evaluate(async (file) => {
+    const picture = await createImageBitmap(new Blob([Uint8Array.from(atob(file), (one) => one.charCodeAt(0))], { type: "image/png" })), one = new OffscreenCanvas(picture.width, picture.height), pen = one.getContext("2d")!;
+    pen.drawImage(picture, 0, 0);
+    const { data } = pen.getImageData(0, 0, one.width, one.height);
+    let text = "";
+    for (let at = 0; at < data.length; at += 30_000) text += String.fromCharCode(...data.subarray(at, at + 30_000));
+    return btoa(text);
+  }, file.toString("base64")), "base64");
+  /** Draws with the mouse, in parts of the canvas's width and height. */
+  async function draw([x1, y1]: [number, number], [x2, y2]: [number, number]): Promise<void> {
+    await canvas().scrollIntoViewIfNeeded();
+    const { x, y, width, height } = (await canvas().boundingBox())!;
+    await page.mouse.move(x + x1 * width, y + y1 * height);
+    await page.mouse.down();
+    await page.mouse.move(x + x2 * width, y + y2 * height, { steps: 3 });
+    await page.mouse.up();
+  }
+  const pictures = () => database.ask("select png, width, height from feedback_pictures join feedback on feedback = id where words = 'The third row is wrong' and account = $1", [page_account()]);
+  let page_account: () => string;
+  beforeEach(() => { page_account = () => forms("/feedback").at(-1)!.account!; });
+  /** Whether a request held a PNG: its first bytes, or its type. */
+  const withPictures = () => front.asked.filter(({ bytes, whole }) => bytes.includes("PNG\r\n") || bytes.includes("IHDR") || /image\/png/.test(whole.slice(0, 5000)) && bytes.length > 0).map(({ what }) => what);
+
+  it("is sent pixel for pixel as the page shows it, with a frame and a cover, is told of in the profile, and is deleted there", async () => {
+    await readsTheGame();
+    await take();
+    await canvas().waitFor();
+    const covered = await shown();
+    const share = covered.reduce((sum, value, at) => sum + (at % 4 === 0 && value === 120 && covered[at + 1] === 120 && covered[at + 2] === 120 ? 1 : 0), 0) / (covered.length / 4);
+    expect([share > 0.5, share < 0.98]).toEqual([true, true]); // most of it is covered, and not all
+    await press("Show one more part");
+    expect(await button("Send").isEnabled()).toBe(false);
+    await draw([0.05, 0.05], [0.4, 0.4]);
+    const framed = await shown();
+    expect(framed.equals(covered)).toBe(false);
+    await draw([0.1, 0.1], [0.2, 0.2]);
+    const sent = await shown();
+    expect(sent.equals(framed)).toBe(false);
+    expect(withPictures()).toEqual([]);
+    await press("Send");
+    await says(SENT);
+    expect(withPictures()).toEqual(["POST /feedback/picture"]);
+    const { bytes, path } = front.asked.find(({ what }) => what === "POST /feedback/picture")!;
+    expect([path, (await inFile(bytes)).equals(sent)]).toEqual(["/feedback/picture", true]);
+    const [{ png, ...size }, ...more] = await pictures();
+    expect([size, more, (await inFile(png)).equals(sent)]).toEqual([{ width: 2560, height: 1440 }, [], true]);
+    expect(front.asked.filter((one) => holdsFor(BODIES, one)).map(({ what }) => what)).toEqual([]);
+    expect(await canvas().count()).toBe(0);
+    expect((await whatISent())[0]).toMatch(/ · Problem · Received · with a picture\s+The third row is wrong/);
+    await press("Delete the picture");
+    await expect.poll(() => page.getByText("with a picture").count()).toBe(0);
+    expect([await pictures(), (await rows()).length]).toEqual([[], 1]);
+  }, 120_000);
+
+  it("is gone on another page and after a reload, and leaves the browser in no way unless it is sent; the words stay, and so do delay and sound", async () => {
+    await readsTheGame();
+    await take();
+    await canvas().waitFor();
+    await toProfile();
+    await toFeedback();
+    expect([await canvas().count(), await field(PROBLEM).inputValue()]).toEqual([0, "The third row is wrong"]);
+    await press("Add a picture");
+    await page.getByLabel("Seconds until it is taken", { exact: true }).fill("3");
+    await page.getByLabel("Play a sound when it is taken", { exact: true }).uncheck();
+    for (const label of ["Seconds until it is taken", "Play a sound when it is taken"]) await page.getByLabel(label, { exact: true }).press("Enter");
+    expect(front.asked.filter(({ what }) => what === "POST /feedback")).toEqual([]);
+    await press("Take the picture");
+    await page.getByRole("timer").waitFor();
+    await press("Cancel");
+    await press("Take the picture");
+    await canvas().waitFor();
+    await press("Leave the picture out");
+    await says(/^The picture is left out\./);
+    expect(withPictures()).toEqual([]);
+    for (const { bytes } of front.asked) expect(bytes.length).toBeLessThan(10_000);
+    await page.reload();
+    await toFeedback();
+    await press("Add a picture");
+    expect([await page.getByLabel("Seconds until it is taken", { exact: true }).inputValue(), await page.getByLabel("Play a sound when it is taken", { exact: true }).isChecked()]).toEqual(["3", false]);
+    await press("Take the picture");
+    await says("To add a picture, share the game first. You can send the report without one.");
+  }, 120_000);
+
+  it("is not taken of a whole screen or a tab, nor when the share ends during the countdown, and the page says why", async () => {
+    /** Shares it so, and waits until LeafPeek has seen the game. Before Start another window can be chosen. */
+    const shares = async (surface: "monitor" | "browser" | "window" | undefined, name: string) => {
+      await set(page, { surface });
+      await page.evaluate(() => { location.hash = "#/"; });
+      await press(name);
+      await expect.poll(() => button("Start").isEnabled(), { timeout: LIMIT }).toBe(true);
+    };
+    for (const [index, surface] of (["monitor", "browser", undefined] as const).entries()) {
+      await shares(surface, index === 0 ? "Share the game" : "Choose another window");
+      await toFeedback();
+      await take();
+      await says(/^A picture can be added only when you share the game's window alone\./);
+      expect(await canvas().count()).toBe(0);
+    }
+    await shares("window", "Choose another window");
+    await toFeedback();
+    await take(30);
+    await page.getByRole("timer").waitFor();
+    await page.evaluate(() => window.stand.endShare());
+    await says("Sharing has ended, so no picture was taken.");
+  }, 120_000);
+});
 
 it("while the database is away the words stay and the list says so, and after its return it is saved once", async () => {
   await toFeedback();

@@ -13,7 +13,7 @@ const Contact = ({ contact }: { contact: string }) => contact.split(",").map((on
   <Fragment key={one}>{index > 0 && " or "}<a href={one.startsWith("https://") ? one : `mailto:${one}`}>{one}</a></Fragment>
 ));
 
-const NOTHING_SENT = <li><b>Your browser reads the game itself.</b> No picture of the game is sent to this site. Nothing that is read from it is sent either, unless you report a problem.</li>;
+const NOTHING_SENT = <li><b>Your browser reads the game itself.</b> No picture of the game is sent to this site, unless you add one to a problem report. Nothing that is read from it is sent either, unless you report a problem.</li>;
 
 /** What lies in the player's own browser: the same on every copy of the app. */
 const InYourBrowser = () => (
@@ -27,6 +27,7 @@ const InYourBrowser = () => (
         or the browser delete it. We never get it.</li>
       <li><b>Whoever uses the same browser on your computer can read it,</b> also when you are signed out.</li>
       <li><b>For each player who used LeafPeek here,</b> a mark that it keeps something, so that it can tell you when the browser has deleted it.</li>
+      <li><b>For each player who has chosen it here,</b> how long LeafPeek waits before it takes a picture for a problem report, and whether it plays a sound then.</li>
       <li><b>A log that you save</b> is a file on your computer. It can hold names from the game. Look at it before you give it to somebody.</li>
     </ul>
     <DataHere />
@@ -70,6 +71,12 @@ function Official({ contact }: Given) {
                 <td>To find the fault, and to show you what becomes of it</td>
                 <td>your account is deleted</td>
               </tr>
+              <tr>
+                <td>A picture of the game that you add to a problem report. You see it before you send it. LeafPeek covers what it does not know to be harmless; what you uncover, and a name that you leave in it, we get</td>
+                <td>To find the fault</td>
+                <td>the report is dealt with, after 28 days at the most, or you delete it or your account. If the site stands still for longer, it goes as soon as the site runs again. A copy that we saved to look at it goes
+                  when we next look at the reports</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -86,9 +93,9 @@ function Official({ contact }: Given) {
             in Oregon too. Your requests reach it through one of Vercel&apos;s computers near you, which can be in another country.</li>
           <li><b>Whoever runs LeafPeek</b> can see all of the above. No other player can.</li>
           <li><b>Discord</b> learns that you sign in to LeafPeek, and when.</li>
-          <li><b>An AI assistant from Anthropic</b> may read the problems that you report, to help us find the fault. It gets your words, the details that went with them, and when you sent them, and nothing else
+          <li><b>An AI assistant from Anthropic</b> may read the problems that you report, to help us find the fault. It gets your words, the details that went with them, the picture if you added one, and when you sent them, and nothing else
             of your account. Anthropic thereby receives them. Here is <a href="https://www.anthropic.com/legal/privacy">Anthropic&apos;s privacy policy</a>. How long Anthropic keeps them, we do not know. An idea that you suggest is not given to it.</li>
-          <li><b>This holds only for problems sent since this page and the form have said so.</b> Each of those carries a mark. What was sent before has none, and we do not give it to the assistant.</li>
+          <li><b>This holds only for problems sent since this page and the form have said so.</b> Each of those carries a mark, which counts for its picture too. What was sent before has none, and we do not give it to the assistant.</li>
           <li><b>We give it to nobody else,</b> unless a law forces us to.</li>
         </ul>
       </Card>
@@ -108,9 +115,11 @@ function Official({ contact }: Given) {
       <Card title="How to delete it">
         <ul>
           <li><b>Your account:</b> Profile &gt; &quot;Delete my account&quot;. It goes at once, with all that we keep about it, and so does what LeafPeek keeps in that browser.
+            Only a copy of a picture that we saved to look at it can stay until we next look at the reports.
             In your other browsers it stays until you delete it there. Only the note of a sign-in that you broke off stays, for a day or somewhat longer. In the logs
             above we can still find you for about a day. What the AI assistant
             has read of your reports by then, we cannot take back.</li>
+          <li><b>A picture that you sent:</b> Profile &gt; &quot;What you sent&quot; &gt; &quot;Delete the picture&quot;. The report stays, and so may a copy that we saved, until we next look at the reports. What the AI assistant has seen by then, we cannot take back.</li>
           <li><b>Only what is in this browser:</b> the button above, under &quot;In your browser&quot;, also without signing in. It takes what LeafPeek keeps of every player there. For yours alone: Profile &gt; &quot;Delete my data in
             this browser, and sign out&quot;. The cookies go when you sign out, but for one with a random number that names nobody, and those of a sign-in that you
             cancelled at Discord.</li>
@@ -133,7 +142,8 @@ const Copy = ({ contact }: Given) => (
     <ul>
       {NOTHING_SENT}
       <li><b>For your account it keeps</b> your Discord id, username, display name, the address of your picture, and when you signed in. It asks for no e-mail address. It also keeps what you
-        send with &quot;Report a problem or suggest something&quot;: your words, and with a problem the details that the page shows you before.</li>
+        send with &quot;Report a problem or suggest something&quot;: your words, and with a problem the details that the page shows you before, and a picture of the game, if you add one. The app deletes a picture
+        after 28 days at the most, while the site runs. You can delete it earlier: Profile &gt; &quot;What you sent&quot; &gt; &quot;Delete the picture&quot;.</li>
       <li><b>Ask whoever runs it</b> how long they keep logs and backups. Your account you delete yourself: Profile &gt; &quot;Delete my account&quot;.</li>
     </ul>
     <InYourBrowser />
