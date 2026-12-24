@@ -269,7 +269,7 @@ Equipment that takes no scrolls is priced by its name, like other items. A name 
 
 Each of these can be hidden: open Settings on the game, choose the Market Analyzer, and turn off Deals, Values, Own prices or Checks. Its web page and its records stay the same.
 
-On its page on `leafpeek run`'s web page, "Under the mouse" shows the name and stats read of the item you hold the mouse on, and says whether they are kept for its row or what to do. "Shop open now" shows the same for each row of the shop open in the game, your own shop too, with how many shops a market value rests on, or why there is none.
+On its page on `leafpeek run`'s web page, "Under the mouse" shows the name and stats read of the item you hold the mouse on, and says whether they are kept for its row or what to do. "Shop open now" shows the same for each row of the shop open in the game, your own shop too, with how many shops a market value rests on, or why there is none. A row that something covers stays there as it was last read, in violet, and says how long ago that was.
 Under the name of equipment that can be scrolled stand the stats and enhancements left that your hover read, or `not checked`.
 Below that it lists every item it has recorded, with its icon, what it sold for and what it is listed for, the lowest price now and how the price went over
 the last 7 days. Click an item in any of these lists, or search for it, to see its price history, your own last price and who lists it now. 
