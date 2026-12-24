@@ -1,4 +1,5 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment } from "react";
+import { Card } from "../TextPage.tsx";
 import { DataHere } from "./DataHere.tsx";
 
 // What is said here must be true for the code that goes online with it, and for what Vercel and Supabase keep (docs/design.md, "The privacy notice").
@@ -11,8 +12,6 @@ type Given = { contact: string | undefined };
 const Contact = ({ contact }: { contact: string }) => contact.split(",").map((one, index) => (
   <Fragment key={one}>{index > 0 && " or "}<a href={one.startsWith("https://") ? one : `mailto:${one}`}>{one}</a></Fragment>
 ));
-
-const Card = ({ title, children }: { title: string; children: ReactNode }) => <section className="site-text-part"><h2>{title}</h2>{children}</section>;
 
 const NOTHING_SENT = <li><b>Your browser reads the game itself.</b> No picture of the game, and nothing that is read from it, is sent to this site.</li>;
 
