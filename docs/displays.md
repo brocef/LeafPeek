@@ -376,8 +376,8 @@ picture?.close();
 
 ## LeafPeek's reader in a page of your own
 
-`@leafpeek/web/reader` runs LeafPeek in the player's browser: the engine, the host and the plugins, in a worker of your page. No picture and no value leaves the browser. **So far it forgets everything when it ends:**
-sessions, settings and logs lie in the worker's memory only.
+`@leafpeek/web/reader` runs LeafPeek in the player's browser: the engine, the host and the plugins, in a worker of your page. No picture and no value leaves the browser. **With `keep`
+it saves settings, records and sessions in the browser** ("Keeping a player's data", below). Without it, everything lies in the worker's memory only, and is gone when the reader ends.
 
 **You need** the reader's files on your own site ([browser-reader.md](browser-reader.md) says how to make them and give them out), and a page at `https` or on `127.0.0.1`.
 
@@ -401,10 +401,19 @@ async function share() {                                         // called in th
 | `reader.begin()` | For a reader made with `{ checking: true }`: lets the plugins start ("Checking first", below). |
 | `reader.lines()` | The log as a list: the last 2,000 lines that the reader wrote into the browser's console, each cut at 2,000 characters. Also after the reader has failed or ended. |
 | `reader.silent()` | For how many milliseconds the reader has said nothing although it should. |
-| `reader.end()` | Ends it at once. Make a new `BrowserReader` to go on. |
+| `reader.finish()` | For a page that is about to go: ends the share and LeafPeek, whose plugins save, then saves for the last time and ends the reader. Settled with null once all is safe, or when somebody has deleted what was kept, else with the reason. The reader then stays, and `finish()` tries once more. |
+| `reader.goOn(answer)` | The player's answer when what is kept is damaged or from a newer LeafPeek (below). |
+| `reader.end()` | Ends it at once, without a save. Make a new `BrowserReader` to go on. |
 
 - **Checking first:** `new BrowserReader(address, { checking: true })` reads the game and starts no plugin until `reader.begin()`, so that the player can first see in the view whether the game is read well. `begin()` may come while the reader still loads. It throws for a reader
   that was not made with `checking`, has begun already, or no longer runs. A later share of the same reader is not checked again.
+- **One reader for each player:** with `new BrowserReader(address, { keep: "<part>" })` no two readers of a browser that name the same part run at once, in whatever tabs. The part is a name of your site's for one player: always the same for
+  the same player, and another one for every other. The reader asks for it first, and loads Python once it has it. `current().keeping.state` is `opening`, `on` once the reader has it, or `elsewhere` when another reader has kept it for 5 seconds; this one then stays in line.
+  A reader lets its part go only at its end, not when a share ends. What it keeps is stored under that name.
+- **What a page can ask without a reader:** `heldElsewhere(part)` says whether a reader has the part, `whenFree(part)` is settled when none has it (look again then, since another one can stand in line), and `onTaken(part, listener)` calls you when
+  a reader gets it. All three count the readers of your own page too.
+- **What this browser keeps, for a page that wants to show or delete it:** `keptParts()` gives each part with the size of its files in `bytes`, null when that could not be read. `deleteKept(part)` deletes one and needs no reader. It is settled once all is gone, and fails when
+  the browser refuses. A reader that runs lets go by itself and writes nothing back, but a tab that hangs holds the data until it is closed, so set a time after which you tell the player. End your own page's reader with `end()` first.
 - **The pace** is the setting "Pictures per second", 2 without a choice, and always the newest picture. A slow computer reads fewer, since the reader rests after each picture for half the time that it took. After a minute of that,
   `current().look.slow` says so, and `SLOW` has a sentence for the player.
 - **The places in the view are places in the picture,** its window's title bar included.
@@ -412,6 +421,27 @@ async function share() {                                         // called in th
 - **A reader that says nothing** for 20 seconds or more hangs, or the browser has put it to sleep. Tell the player, and let them decide: ending it loses what is not saved.
 - **The log** goes to the browser's console, with one line a minute on how the reading goes, and `reader.lines()` gives it to the page. It can hold values read from the game.
 - **A policy** for `worker.js` that lets it load nothing but the files beside it stands in [browser-reader.md](browser-reader.md), "Giving them out". The browser takes the policy that `worker.js` itself is sent with, not the page's.
+
+**Keeping a player's data.** With `keep: "<part>"` the reader saves LeafPeek's files in the browser's own database, and the next reader of that part begins with them. Whoever can open the browser's developer tools can read them.
+
+- **What is kept:** the settings, and what the plugins write into their data folders. Not the logs.
+- **When:** a second after a change at the earliest. A large amount is saved less often: after a save the reader waits ten times as long as that took, but 30 seconds at most. A save is whole or did not happen, also when the browser is killed in the middle of it. But a kill at that moment can damage the browser's database, and Chromium then deletes all of it at its next start: `empty` is true again. A second copy that outlives this is planned.
+- **What can be lost** without `finish()`: what changed after `current().keeping.savedAt` (milliseconds since 1970), and what a plugin has not written yet. LeafPeek's own write an open shop and a running session every 10 seconds.
+- **At most** 200 MB and 2,000 files (`MOST_KEPT`). Beyond that nothing new is saved until it is less.
+
+`current().keeping` says how it stands, and is null without `keep`:
+
+| `state` | What it means |
+|---|---|
+| `opening`, `elsewhere` | It waits for the part or loads the files; another reader has the part (above) |
+| `newer` | What is there is from a newer LeafPeek. Nothing runs and nothing is changed until `goOn("keep nothing")`, after which nothing is saved. A page that is loaded again gets the newer reader. |
+| `damaged` | The files in `lost`, of `files` in all, cannot be read, or lie there without being part of the last save. Nothing runs and nothing is changed until `goOn("without the lost files")` or `goOn("keep nothing")`. To look once more, end the reader and make another. |
+| `on` | All is well. `empty` says that nothing was there, until the first save. |
+| `failing` | The last save failed, or has not ended after 30 seconds. `why` says how, and what was there before is still there. After a failure it tries again in 10 seconds. |
+| `full` | It is more than the most |
+| `off` | Nothing is kept: the browser refused, or the data were deleted while LeafPeek ran, or the player chose so. `finish()` is then settled with null at once, unless it was the one that found this out. |
+
+Show the player `why` in the last three, and let the browser ask before the page is left (`beforeunload`) only in those. A browser may delete what a site keeps when the disk is full. `navigator.storage.persist()` asks it not to.
 
 **To try it with the game,** in Chrome or Edge. The first run downloads 20 MB:
 

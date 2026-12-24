@@ -47,8 +47,9 @@ export async function numberOf(database: pg.Pool | pg.Client): Promise<number> {
 export const wrongNumber = (number: number, expected = NUMBER) =>
   new StartProblem(`The database is at ${number}, this program expects ${expected}.`);
 
-/** Fails with a StartProblem unless the database is at this program's number. */
+/** Fails with a StartProblem when the database is behind this program. One that is ahead is used: at the official site the database changes before the program does, and the version before must go on
+ * working meanwhile, and again after a way back (docs/design.md, "The database"). */
 export async function checkNumber(database: pg.Pool): Promise<void> {
   const number = await numberOf(database);
-  if (number !== NUMBER) throw wrongNumber(number);
+  if (number < NUMBER) throw wrongNumber(number);
 }

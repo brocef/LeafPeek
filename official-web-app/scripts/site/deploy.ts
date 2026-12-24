@@ -135,7 +135,7 @@ function versionBefore(api: Api): string | undefined {
 function wayBack(before: string | undefined, { VERCEL_ORG_ID, VERCEL_PROJECT_ID }: Environment): string {
   const line = (command: string) => `  VERCEL_ORG_ID=${VERCEL_ORG_ID} VERCEL_PROJECT_ID=${VERCEL_PROJECT_ID} vercel ${command}`;
   return before
-    ? `This line goes back to the version before:\n${line(`rollback https://${before} --yes`)}\nIf the new version changed the database, the one before may not work with it.`
+    ? `This line goes back to the version before:\n${line(`rollback https://${before} --yes`)}\nThe one before goes on working with the database, also when the new version changed it.`
     : `No version before it was found, to which one could go back. This line takes the site offline:\n${line("project pause")}`;
 }
 
@@ -181,7 +181,7 @@ export async function deploy({ folder = APP, environment = process.env as Enviro
     stopFor(await asStranger(closed));
 
     say(4, "Bringing the database up to date");
-    left = `${SITE} is as it was. What was changed in the database stays, and an older version may not work with it. So put right what stands above, and run this again.`;
+    left = `${SITE} is as it was. What was changed in the database stays, and the version that is online goes on working with it. So put right what stands above, and run this again.`;
     await changeDatabase(database, migrate, whatIsOpen);
 
     say(5, "Asking the new version");

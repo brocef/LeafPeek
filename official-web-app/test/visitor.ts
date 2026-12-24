@@ -32,6 +32,8 @@ export type Answer = {
 };
 /** The id of the account that this page was drawn for, which it sends along when the player signs out. */
 export const accountOn = ({ html }: Answer): string | undefined => html.match(/\\"account\\":\\"([0-9a-f-]{36})\\"/)?.[1];
+/** The part of a browser's storage that this page was given for its account. */
+export const partOn = ({ html }: Answer): string | undefined => html.match(/\\"part\\":\\"([\w-]{22})\\"/)?.[1];
 /** The name of the player that LeafPeek's interface on this page says is signed in; undefined without the interface. */
 export const nameOn = ({ text }: Answer): string | undefined => text.match(/Signed in as\n+([^\n]+)/)?.[1];
 

@@ -8,7 +8,7 @@ Paths are in `official-web-app/`, unless they begin with `web/`, `docs/` or `tes
 
 ## Step 1: the library can delete what it kept (criteria 6, 8 in part)
 
-- **`web/library/src/reader/store.ts`:** `keptParts(browsers)`: from `indexedDB.databases()`, the names that begin with `leafpeek:`; for each the size out of its list, through `findStore`, which makes none. `deleteKept(part, onBlocked, browsers)`: `deleteDatabase`, settled at `onsuccess`; `onblocked` calls `onBlocked` and goes on waiting.
+- **`web/library/src/reader/store.ts`:** `keptParts(browsers)`: from `indexedDB.databases()`, the names that begin with `leafpeek:`; for each the size out of its list, through `findStore`, which makes none. `deleteKept(part, browsers)`: `deleteDatabase`, settled at `onsuccess`. Built without `onBlocked`: the page looks at the clock (`delete-part.ts`).
 - **`web/library/src/reader/index.ts`:** exports both. Then `npm run build`, `npm run build:app`, and commit what they write.
 - **Tests:** `web/library/test/reader/keeping.test.ts`: that a last save after a deletion is null is there already; new is that nothing is written. `tests/test_store_in_browser.py`, with `tests/reader_page/`: a worker that saves without a pause while the page deletes: the deletion settles, and the database is not there 5 saves later; a worker in an endless loop: `onBlocked`, and settled once the worker is ended.
 

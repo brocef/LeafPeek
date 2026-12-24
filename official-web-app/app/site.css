@@ -7,7 +7,7 @@ body { margin: 0; background: var(--loam); color: var(--vellum); font: var(--typ
 .site-gate > .lp-card { gap: var(--s6); padding: var(--s8); }
 .site-gate .lp-brand { padding: 0; }
 .site-gate h1 { margin: 0; font-size: var(--type-title-size); line-height: var(--type-title-line); font-weight: var(--type-title-weight); }
-.site-gate a { color: var(--lantern); text-underline-offset: var(--s1); }
+:is(.site-gate, .site-profile) a { color: var(--lantern); text-underline-offset: var(--s1); }
 .site-gate :focus-visible { outline: var(--focus-width) solid var(--lantern); outline-offset: var(--focus-offset); }
 .site-gate form { display: grid; gap: var(--s5); justify-items: start; }
 .site-gate form + form { padding-top: var(--s6); border-top: var(--border) solid var(--bark); }

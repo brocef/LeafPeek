@@ -30,6 +30,8 @@ export interface Core {
   begin(): Step;
   /** Null when the host took the message, else its reason. */
   send(message: unknown): string | null;
+  /** Each plugin saves, and LeafPeek ends. */
+  close(): void;
 }
 
 const QUIET = 1000; // milliseconds without a look after which the last picture is given again, or the host makes a step alone
@@ -61,13 +63,14 @@ export class Reading {
   private core: Core | null = null;
   private share: Share | null = null;
   private broken = 0;
-  private failed = false;
+  private failed = false; // or has ended: nothing runs any more
   private hidden = false;
   private begins = false; // the page said so before Python was there
   private turn: ReturnType<typeof setTimeout> | undefined; // for a picture that waits until it is due
   private quiet: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(private readonly tell: (message: FromReader) => void) {}
+  /** @param stepped is called after each step, when nothing of LeafPeek runs */
+  constructor(private readonly tell: (message: FromReader) => void, private readonly stepped: () => void = () => undefined) {}
 
   /** Python is there. A share may have begun before: its older pictures were thrown away meanwhile. */
   start(core: Core): void {
@@ -125,14 +128,32 @@ export class Reading {
     if (hidden && this.share) this.share.minute.hidden = true;
   }
 
-  /** Ends everything that goes on here. The page is told why. */
-  fail(error: unknown): void {
-    if (this.failed) return;
+  /** Ends the share and LeafPeek, whose plugins save then. Nothing is read or handled any more. Says whether LeafPeek ran. */
+  finish(): boolean {
+    const { core, share } = this;
+    if (!core || this.failed) return false;
+    this.halt();
+    if (share) this.tell({ type: "ended", error: null });
+    try {
+      core.close();
+    } catch (error) {
+      console.error(error); // what it has written so far is saved all the same
+    }
+    return true;
+  }
+
+  private halt(): void {
     this.failed = true;
     clearTimeout(this.turn);
     clearTimeout(this.quiet);
     this.share?.newest.stop();
     this.share = null;
+  }
+
+  /** Ends everything that goes on here. The page is told why. */
+  fail(error: unknown): void {
+    if (this.failed) return;
+    this.halt();
     console.error("LeafPeek's reader has failed.", error);
     this.tell({ type: "failed", why: words(error) });
   }
@@ -208,6 +229,7 @@ export class Reading {
   private pass(step: Step): void {
     if (this.share) this.share.pace.perSecond = step.per_second;
     if (step.view !== null) this.tell({ type: "view", view: step.view });
+    this.stepped();
   }
 
   private try(work: () => void): void {

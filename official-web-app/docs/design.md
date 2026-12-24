@@ -58,7 +58,7 @@ leads on to `/` when somebody is signed in. How the page learns of it stands bel
 - **"Sign out everywhere" without a session ends nothing,** since the cookie alone says which account is meant. The sign-in page then says that other devices may still be signed in.
 - **Not promised:** a page on another computer may show the account for 5 minutes after "Sign out everywhere", and longer while that computer sleeps. The server refuses what it asks at once. And a
   late answer to a sign-out can still clear a newer cookie.
-- **The browser gets the player's name, how they sign in and the account's id, and nothing else of the account:** what `Shell` is given is sent to it.
+- **The browser gets the player's name, how they sign in and the account's id and part ("Two tabs", below), and nothing else of the account:** what `Shell` is given is sent to it.
 
 **Around them**
 
@@ -85,10 +85,26 @@ Decided by the owner on 2026-12-22: the player's browser reads the game. LeafPee
 - **After a failure the next press makes a new reader,** and the window is checked anew.
 - **A closed chooser and a refusal by macOS are the same error for a page.** So on a Mac one text covers both.
 
-**Leaving.** What was read is kept nowhere yet.
+**Two tabs.** Only one tab of a browser reads the game for a player. What is read is kept in the browser, and two readers would write over each other's data.
 
-- From the check until the reader is gone, the browser asks before the page is closed or loaded again. The page listens for that only then, since a listener that always stands keeps browsers from storing the page.
-- When the account changes or is signed out elsewhere, share and reader end first, and nothing is asked.
+- **The reader's worker holds a lock,** which the library asks the browser for under the name of the player's part (`keep`, the repository's `docs/design.md`, 12.5). It is held until that reader ends, so also after "Stop sharing".
+- **Another tab says so in place of the button.** `Sharing.watch()` looks when the page is drawn, and again whenever a reader of this browser gets the lock. The button comes back by itself when the lock is free.
+- **Two presses in the same moment:** the browser gives the lock to one. The other one's reader says so after 5 seconds, and ends with its share. It has loaded nothing until then.
+- **The part** (`shared/part.ts`) is a checksum of the player's id at Discord, or of the name where one signs in with a name. A deleted account that is made anew has the same part. The id is taken from the identity that Supabase holds, since the player can change what stands in `user_metadata`.
+
+**What the browser keeps.** The reader saves settings, shop visits and sessions in the browser's database, under the player's part (the repository's `docs/design.md`, 12.5). The site gets nothing of it.
+
+- **Each account of a browser has its own part,** and signing out keeps it. The part never leaves the browser again, and whoever can read it there can read the data too. So it is no secret, and has no key.
+- **What is wrong is told** in the card and the strip, in words of `sharing-words.ts`: that a save fails, that it is too much, that nothing is kept. For damaged or newer data the card asks the player, and LeafPeek does not run before the answer.
+- **A mark in `localStorage`** (`mark-of-data.ts`) says that something was once kept. When the data are gone and the mark is not, the browser deleted them by itself, and the page says so. It is no cookie, since that would go to the server each time.
+- **After the first save the page asks the browser not to delete it** (`navigator.storage.persist()`). Chrome decides without a question to the player.
+
+**Leaving,** by the button "Sign out", or because the account changed or was signed out elsewhere:
+
+- **At once the pages draw nothing of the game any more.** The reader saves for the last time (`finish()`), and then the page goes. That takes well under a second.
+- **After 10 seconds without an answer, or when the save failed,** the page offers "Leave without saving", and after a failure "Try again". Nothing ends a reader without that press. A page that was covered for another account is shown for it, without anything of the game.
+- **The browser asks before the page is closed or loaded again only while something is not kept.** Otherwise that costs seconds, and a question each time teaches players to press it away. The page listens only then, since a listener that always stands keeps browsers
+  from storing the page.
 - Reading needs neither the server nor the database once the page is open, and it goes on when the site has a new version.
 
 **The log** is saved as a file on the player's computer and sent nowhere. It holds the browser's name, how long the start took, and the reader's last 2,000 lines.
@@ -211,13 +227,22 @@ Decided by the owner on 2026-12-23: Supabase signs players in. The more that Sup
 
 ## Deleting an account
 
-`POST /delete-account` (`app/delete-account/route.ts`, `deleteAccount` in `shared/sign-in.ts`). The button for it is not there yet.
+`POST /delete-account` (`app/delete-account/route.ts`, `deleteAccount` in `shared/sign-in.ts`). The profile has the button, and another one for the data in this browser alone (`deleting.ts`, a state without React; `YourData.tsx`).
 
 - **Whose account it is, Supabase says, and never the page.** The app asks who the cookies are of, and deletes that account with its own key. A player's pass opens no such address at Supabase.
 - **The form names the account that the page shows,** which can only stop a deletion. When the browser's cookie is another account's by now, both stay, and the answer is 409.
 - **Only a POST from our own pages counts,** as for signing out. No link and no other site can delete anything.
 - **204 means that the account is gone,** also when it was gone before: an answer can get lost, and the player presses again. Only a pass that had run out before a press whose answer was lost cannot be told from a sign-in that has ended: 401. **401** means that nobody is signed in, and **503** that nobody can say. With 401 and 409 this press deleted nothing. With 503 and 409 no cookie changes, but for a renewed pass from `proxy.ts`, so that the next press can find out.
 - **Everything that names a player must hang on the account,** so that it goes with it. `test/database/delete-account.test.ts` looks for the player in every table of both databases afterwards. The note of a sign-in that was broken off is the one exception.
+
+**On the page:**
+
+- **The account goes first, and nothing in this browser is touched before the 204.** Whoever closes the tab in between finds the data still there, and `/privacy` has a button that deletes them, also signed out.
+- **Then the other tabs hear that nobody is signed in, the page's reader ends without a save, and the data go, then the mark** (`delete-part.ts`). A reader that stood in line for the data can get them just then and make a new, empty database. So the page deletes twice, half a second apart.
+- **No lock is needed:** a reader lets its database go as soon as somebody deletes it, and writes nothing back. A tab that hangs keeps it. After 10 seconds the page says so, and it goes on waiting. It goes by the clock and not by the browser's `blocked` event, which nobody promises for a worker that hangs.
+- **Any other answer than 204, 401 and 409, or none within 30 seconds, means that nobody knows.** The page says that and nothing else, and deletes nothing here. It stops following the news, which would send it to the sign-in page in the middle. If it turns out later that nobody is signed in, the sign-in page says that it could not be found out.
+- **When the browser refuses,** the page says what is gone and what is not, tries again, or goes on without.
+- **`/privacy` deletes the data of every player of this browser** (`DataHere.tsx`), and cannot say whose they are. That gives nobody a new power: the browser's own settings do the same.
 
 ## The privacy notice
 
@@ -296,14 +321,17 @@ Decided by the owner on 2026-12-22.
 
 ## The database
 
-- The files in `database/migrations/` are applied in order, all in one transaction. Next.js starts only at the number it expects.
+- The files in `database/migrations/` are applied in order, all in one transaction. Next.js starts only when the database is not behind the number it expects.
+- **A migration leaves the version before it working.** At the official site the database changes first and the site moves a minute later, and a way back to the version before needs no way back of the
+  database. So a migration may add, and a column or a table goes only in a version after the last one that uses it. `migrate()` itself refuses a database that is ahead, so in Docker an older version
+  still stops at its start.
 - The files are numbered 1, 2, 3 and so on with no gap, which a test checks: a number left out and merged later would never be applied. A file is
   never edited once it is merged.
 - **Supabase's sign-in program makes its own tables,** in the schema `auth`. Of these only the id of a player, `auth.users.id`, is promised to stay, so a table of ours may point to that alone.
 - A backup holds that schema too. Without it the same player would get a new id.
 - **Each new table gets row level security in the file that makes it,** with no policy and no grant. Supabase has a web access of its own to every table in the schema `public`, and it must give nothing of
   ours. The app owns its tables, and an owner is not held back. `test/database/supabase-postgres.test.ts` fails for a table without it.
-- **A program ends when the database has another number, and not when the database does not answer** (`instrumentation.ts`). Else every page would fail while only the database is away.
+- **A program ends when the database is behind its number, and not when the database does not answer** (`instrumentation.ts`). Else every page would fail while only the database is away.
 
 ## The container
 
@@ -384,8 +412,8 @@ It runs at Vercel and Supabase, and none of the containers is there. [official-s
 
 - A limit on requests, so the app must not be open to the internet.
 - The reader in the Docker image.
-- Keeping what was read, and the settings, when the page is closed or loaded again.
-- Help with a slow computer, with a reader that says nothing, and with a second tab that shares the game too.
+- What the browser keeps on another computer, as a file, or removed by a button.
+- Help with a slow computer, and with a reader that says nothing.
 
 ## What reviews changed
 

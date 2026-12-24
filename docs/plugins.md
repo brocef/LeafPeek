@@ -594,6 +594,13 @@ LeafPeek's three plugins run both ways, and the same `main.py` works for both wh
 
 Each run begins with nothing remembered, and what the last one held is freed, an open database too.
 
+**Your files in a browser.** Where the page keeps the player's data (docs/displays.md, "Keeping a player's data"), the files in `plugin.data_folder` are copied into the browser's database between two of the host's steps, about a second
+after they changed. So whatever your function leaves in the folder when it returns is what is there after a crash.
+
+- **End a transaction before you return.** Between two steps SQLite must have no journal file, so do not leave one open, and do not set `journal_mode` to `memory`, `off` or `wal`.
+- **A changed file is copied whole.** Several small files are better than one large one that changes often.
+- **A file counts as changed** by its size and its time. Do not set a file's time yourself.
+
 **Not kept apart from the host and the other plugins:** time and memory; an endless loop, which stops everything; changes to LeafPeek's or Python's own
 modules (a plugin that hangs its data on one keeps it, and its open files, after its end; one that changes `sys.path` is on its own); and what is
 written to `sys.__stderr__`, which goes past the log. Where there are threads, what another one prints or logs while the plugin runs goes to the plugin's log.

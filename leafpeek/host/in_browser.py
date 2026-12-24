@@ -18,6 +18,11 @@ from leafpeek.host.driven import DrivenHost
 from leafpeek.host.host import RATE_SETTING
 
 
+# The number of what lies in `folder` once a browser keeps it (web/library/src/reader/keeping.ts). A LeafPeek that finds a higher one than its own changes nothing there. Raise it when an older
+# LeafPeek could no longer read what this one writes, in the host or in a plugin that comes with it. Something added that an older one passes over does not count.
+KEPT_FORMAT = 1
+
+
 class ToConsole(logs.ToStandardError):
     """Every line of the core, from information up, for a browser's console: `say` gets the name of the console's function and the line. It counts
     as printing on standard error, so that LeafPeek prints none of them a second time (`logs.attach`)."""

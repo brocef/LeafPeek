@@ -37,7 +37,7 @@ it("is the same for everybody: signed in, with a pass that has run out, and not 
   await player.signIn(server.discord);
   expect(questions).toBeGreaterThan(0);
   const text = await read(server.visitor());
-  expect(text).toContain("Nothing of the game is kept.");
+  expect(text).toContain("It stays on your computer when you sign out, until you or the browser delete it. We never get it.");
   expect(await read(player)).toBe(text);
   player.expire();
   expect(await read(player)).toBe(text);

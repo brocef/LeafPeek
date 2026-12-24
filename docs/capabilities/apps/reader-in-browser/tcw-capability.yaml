@@ -3,5 +3,5 @@ name: Run the reader in a web page
 Status: Partial
 Subject:
 - leafpeek.taxonomy/engine-embedding
-Gaps: 'It forgets everything when it ends: sessions and settings are not saved, and
-  its log only when my page saves it. No overlay, item icons, collecting or reports.'
+Gaps: 'Its log is kept only when my page saves it. No overlay, item icons, collecting
+  or reports.'
