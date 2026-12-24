@@ -1448,7 +1448,7 @@ def test_a_check_that_counts_for_no_row_is_not_shown_in_the_open_shop():
     shop.now = DAY
     shop.hover(letters("ABB"), pointed(1, 10, stats=numbers(2)), bar=(None, None, None))
     assert len(shop.checks) == 1 and look(shop, "ABB") == [ASKS] * 3
-    assert look(shop, "ABC") == [ASKS, read(2), ASKS]  # now there is one such row
+    assert look(shop, "ABC") == [ASKS] * 3  # there is one such row now, and the other one can be the piece that was hovered
 
 
 @pytest.mark.parametrize("stats, slots, words", [

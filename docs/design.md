@@ -2384,13 +2384,19 @@ is kept with the shop's visit and shown on the web page. It says in which price 
     is undone, and the checks made since are kept without a slot.
   - **A piece taken out** moves the rows below it up, on later pages too. A check goes along with its piece where every way of taking pieces out that explains the rows
     agrees, and ends where they do not; the only piece of its kind is taken for itself. A later page says it with its own rows when it is seen again.
+    On a page that is not full, others can have been put up in the same moment, and the fewest changes that explain the rows count (2026-12-24). When a row went from the top of a later page and stands at the end of a
+    full page now, one of the rows there can have gone.
+  - **Rows that changed while the bar was hidden** (2026-12-24) are compared with the page before: a check there ends unless its piece is in its slot in every way that explains them. The only piece of its kind keeps
+    its check while the row seen can be that piece; rows only ever move up.
   - **A page that is another one now**, since the list has another number of pages or its last page grew or shows other rows: its checks are kept without a slot. A check without
     a slot counts for a row only once every slot of the shop was read and just that one has such a row.
-    It ends where another slot showed such a row, since nobody could tell the two apart. Rows added to the last page leave its checks, unless the page is full now or a row is alike.
+    It ends where another slot showed such a row, since nobody could tell the two apart, also when just one of the two is left later, and where such a row went (2026-12-24). Rows added to the last page leave its checks, unless the page is full now or a row is alike.
   - **Known limits:** in a shop of two pages a check without a slot never counts, since nobody can say that no page lies between: no check is better than a wrong one. From five
     pages on, a page that was skipped can give a wrong number without a question mark. When the bar moves for a list that became shorter and no row of that picture reads, the
     numbers are those of the page the bar shows. And a piece taken out among alike ones, with an alike one moving up from a page not in sight, changes nothing that can be seen; the check then stays
     with the slot.
+  - **Measured on made-up shops that change while they are open** (2026-12-24; 6,000 shops, 409,356 rows): of 154 checks on another piece that some picture spoke against, 17 are left. Of those that nothing seen spoke against, 573 of
+    693 are, nearly all in shops where every row is alike. Rows with another piece's check fell from 2,275 to 1,581, and rows with their own from 125,725 to 125,093. Where no two pieces are alike none was wrong.
 - **A later visit of the same shop** (`later.py`; decided 2026-12-23) asks for no hover again on a piece that was hovered before, for sale or sold since. A check on a wrong piece is worse than a
   hover too many, so where a row can be one of two pieces it asks.
   - **Kept is what was seen, never what was concluded.** Each visit stores what its own slots showed and what was hovered in it. The shop now is compared directly with each earlier visit, the newest first.

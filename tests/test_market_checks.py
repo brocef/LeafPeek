@@ -672,7 +672,7 @@ def seen(spots, page=None):
     return checks, one
 
 
-A, B, FAR = ("top", 0), ("top", 2), ("bottom", 2)
+A, B, FAR = ("top", 0), ("top", 1), ("bottom", 2)
 
 
 @pytest.mark.parametrize("second", [B, FAR])
