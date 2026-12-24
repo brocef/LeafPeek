@@ -305,6 +305,15 @@ def test_equipment_asks_for_no_hover_and_the_page_says_that_nothing_is_kept():
     assert game.page()[2]["parts"][0]["pieces"][0]["text"] == "The seller's name is not read, so nothing is kept." and panel(game.drawn)[1:] == [PANEL]
 
 
+@pytest.mark.parametrize("seller, advice", [("Seller D", True), (None, False)])
+def test_an_item_opened_there_asks_for_no_hover_either(seller, advice):
+    game = Watched()
+    game.see(FIRST, seller=seller)
+    shown_piece(game)
+    said = json.dumps(game.page()[3], ensure_ascii=False)
+    assert '"none checked: hover one"' in said if advice else '"none checked"' in said and "hover one" not in said.lower()
+
+
 def test_a_visit_that_is_still_open_lends_neither_its_checks_nor_its_title():
     game = Watched()
     for _ in range(4):
