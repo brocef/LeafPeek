@@ -715,6 +715,9 @@ describe("what LeafPeek keeps in this browser", () => {
     for (const name of ["Sign out", "Sign out everywhere", "Sign out"]) await press(page, name);
     await sideBarSays(page, "LeafPeek is saving");
     expect(left).toEqual([]);
+    // Nor is it forgotten when the player goes to another page meanwhile.
+    await goTo(page, "#/settings");
+    await sideBarSays(page, "LeafPeek is saving");
     const STUCK = "LeafPeek has not finished saving. A plugin may be stuck.";
     expect(await text(page, STUCK).count()).toBe(0);
     await page.clock.runFor(10_100);

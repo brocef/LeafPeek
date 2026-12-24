@@ -1,6 +1,7 @@
-import { type FormEvent, useRef } from "react";
+import type { FormEvent } from "react";
 import { Problem } from "../Problem.tsx";
 import { DATA_STAY, SIGNING_OUT_ENDS_IT } from "./sharing-words.ts";
+import type { SignOut } from "./signing-out.ts";
 
 /** What the profile shows of an account. */
 export type Account = {
@@ -16,21 +17,13 @@ const AccountField = ({ account }: Pick<Account, "account">) => <input type="hid
 
 /** @param failed whether a sign-out has just failed
  * @param endsReading whether LeafPeek runs on this page, or is saving for the last time: then a second press waits for the same save as the first
- * @param leave ends it, and is settled when all is saved */
-export function Profile({ name, signedInWith, account, failed, endsReading, leave }: Account & { failed: boolean; endsReading: boolean; leave: () => Promise<void> }) {
-  const form = useRef<HTMLFormElement>(null);
-  /** The form is sent once LeafPeek has saved. Without LeafPeek, or without a script, it is sent as any other. */
-  const afterSaving = (event: FormEvent<HTMLFormElement>) => {
+ * @param signOut ends it, and signs out once all is saved */
+export function Profile({ name, signedInWith, account, failed, endsReading, signOut }: Account & { failed: boolean; endsReading: boolean; signOut: (to: SignOut) => void }) {
+  /** With LeafPeek the site is left only once it has saved. Without LeafPeek, or without a script, the form is sent as any other. */
+  const afterSaving = (to: SignOut) => (event: FormEvent) => {
     if (!endsReading) return;
     event.preventDefault();
-    // One form is sent, however often a button was pressed: the browser would break off the first of two. "Everywhere" holds, whatever is pressed after it.
-    const waits = form.current !== null;
-    if (!form.current?.action.endsWith("/everywhere")) form.current = event.currentTarget;
-    if (waits) return;
-    void leave().then(() => {
-      form.current!.submit();
-      form.current = null; // the player can stop the browser on its way, and press again
-    });
+    signOut(to);
   };
   return (
     <>
@@ -46,12 +39,12 @@ export function Profile({ name, signedInWith, account, failed, endsReading, leav
       <section className="lp-card site-profile" aria-label="Signing out">
         <h2 className="lp-card-title">Signing out</h2>
         <p className="site-promise">{endsReading && `${SIGNING_OUT_ENDS_IT} `}{DATA_STAY}</p>
-        <form action="/sign-out" method="post" onSubmit={afterSaving}>
+        <form action="/sign-out" method="post" onSubmit={afterSaving("/sign-out")}>
           <AccountField account={account} />
           <button className="lp-button">Sign out</button>
           <p className="lp-card-text">This ends your sign-in in this browser.</p>
         </form>
-        <form action="/sign-out/everywhere" method="post" onSubmit={afterSaving}>
+        <form action="/sign-out/everywhere" method="post" onSubmit={afterSaving("/sign-out/everywhere")}>
           <AccountField account={account} />
           <button className="lp-button">Sign out everywhere</button>
           <p className="lp-card-text">This ends every sign-in of this account that is open now.</p>
