@@ -72,19 +72,6 @@ def kind(row: Row) -> Kind:
     return row.name, row.price, row.per_bundle
 
 
-def misread(sold: Kind, k: int, before: Sequence[Kind | None], now: Sequence[Row | None], more: bool) -> bool:
-    """Whether the picture was misread that alone had row k of a page as sold: this one, the next that reads the row, has it for sale. `before`: the rows of the
-    page then. Not where the sold row can have been cleared, so that the sale is real: the page has other rows now, or it is full, `more` rows follow it, and all rows
-    from there on are alike, of which the next one can have moved up."""
-    row = now[k]
-    if row is None or row.sold or kind(row) != sold or len(before) != len(now):
-        return False
-    kinds = [None if other is None else kind(other) for other in now]
-    if any(None not in (old, new) and old != new for old, new in zip(before, kinds)):
-        return False
-    return not (more and len(now) == PAGE and kinds.count(sold) > 1 and set(kinds[k:]) <= {sold, None})
-
-
 @dataclass(frozen=True)
 class Check:
     """What was read of a piece, and when. `ended` is when it stopped to hold; `sold` says that the piece was sold, then or since."""
@@ -259,17 +246,14 @@ class Checks:
             self._keep()
 
     def _take_back(self, rows: Sequence[Row | None], spots: Sequence[Spot | None]) -> None:
-        """Undoes the sales that one picture alone showed, where this one, the next that reads the slot, has the same row for sale (`misread`). Not once another
-        page was looked at: the piece can have gone then, and one alike can stand there."""
+        """Undoes the sales that one picture alone showed, where this one, the next that reads the slot, has the same row for sale. Not once another page was
+        looked at or the page has another number of rows: the piece can have gone then, and one alike can stand there."""
         self.once &= set(spots)
-        page = next((spot[0] for spot in self.once), None)
-        before = [self._seen.get((page, k), (None,))[0] for k in range(self._lengths.get(page, len(rows)))]
-        more = page != BOTTOM and self.pages != 1
-        for k, (row, spot) in enumerate(zip(rows, spots)):
+        for row, spot in zip(rows, spots):
             if row is None or spot not in self.once:
                 continue
             self.once.discard(spot)
-            if self._seen.get(spot) == (kind(row), True) and misread(kind(row), k, before, rows, more):
+            if not row.sold and self._seen.get(spot) == (kind(row), True) and len(rows) == self._lengths.get(spot[0], len(rows)):
                 self._seen[spot] = kind(row), False
                 for held in self._at(spot, (kind(row), True)):
                     self._change(held, sold=False, sold_here=False)

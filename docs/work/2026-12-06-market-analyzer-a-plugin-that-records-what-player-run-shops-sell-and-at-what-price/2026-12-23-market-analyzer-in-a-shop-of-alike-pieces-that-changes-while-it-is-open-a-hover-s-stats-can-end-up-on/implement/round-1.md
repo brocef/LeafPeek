@@ -68,3 +68,12 @@ in 5 to 30 of 100 pictures. How often real shops change while somebody looks is 
 ## Records
 
 No capability or taxonomy term changed. Nothing about what is stored changed.
+
+## After the review: open before the merge
+
+The review found no wrong check where no two pieces are alike. It found checks that end though nothing in the shop changed (made-up shops, hovered only while the scroll bar was hidden: 66 of 3,000 shops with two kinds of item, none before):
+
+1. Bar hidden, `Bb` with B hovered, then `Bb` with the bar: ended, though the other row was sold already. `_doubt_alike` counts sold rows and rows for sale together.
+2. `AABBAA` with row 1 hovered, the bar hidden on page 2 (`ABBAAA`), then `AABBAA` again: ended. `_doubt_page` is undone only when the bar next shows another page.
+3. A check on the last row of a full page is taken back (`_take_back`) when an alike row can have moved up from the next page. That is older than this item.
+4. No test fails when `_came` is no longer dropped in `_loosen`, or when `_doubt_before` no longer goes on to the earlier pages.

@@ -250,7 +250,7 @@ def visit(store, seller, day, *rows, title="Made-up wares"):
         for k, (row_, (name, price, sold, given)) in enumerate(zip(page, rows[number:number + 6])):
             if given is not None:
                 one.checks.add(replace(check(name, read=began + number + k + 1, price=price, sold=sold, **given), spot=spots[k]))
-    one.look(shown, None)
+    one.add(Counter(shown))
     store.write(one, True, [], {})
     return one
 

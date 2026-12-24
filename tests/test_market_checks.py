@@ -1644,7 +1644,7 @@ def visited(day, *pages, seller="Seller D", title="Made-up wares", map="Free Mar
         when = began + 60 * (number + 1)
         spots = on(place or "top", len(rows)) if place else [None] * len(rows)
         visit.checks.see(rows, False, spots, when, place)
-        visit.look(rows, None)
+        visit.add(Counter(row for row in rows if row is not None))
         for k in hovered:
             visit.checks.add(check(rows[k], slots=k, read=when + k, spot=spots[k]))
     return visit
