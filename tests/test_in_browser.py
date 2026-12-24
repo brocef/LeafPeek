@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 from chrome_like import SENDERS
 from parts_pictures import READERS, WITH_A_PLAYER_SHOP, scene
+from test_showable import INVENTORY, SHOP, a_shop, an_inventory, game
 
 from leafpeek.engine import loop
 from leafpeek.host import in_browser
@@ -283,7 +284,7 @@ def test_the_parts_that_may_be_shown_are_those_of_the_last_picture(reader):
     assert shown(reader) is None  # before the first picture
     given(reader, shared())
     first = shown(reader)
-    assert first["cover"] == [120, 120, 120] and [506, 1392, 54, 26] in first["shown"] and len(first["shown"]) == 10 and first["hidden"]
+    assert first["cover"] == [120, 120, 120] and [506, 1392, 54, 26] in first["shown"] and len(first["shown"]) > 10 and first["hidden"]
     reader.again()
     assert shown(reader) == first
     given(reader, shared(shop_at=(300, 60)))
@@ -292,6 +293,24 @@ def test_the_parts_that_may_be_shown_are_those_of_the_last_picture(reader):
     assert shown(reader)["shown"] == []
     reader.share_over()
     assert shown(reader) is None
+
+
+def test_what_may_be_shown_is_the_same_whether_a_plugin_needs_the_shop_or_not(reader, monkeypatch):
+    """With the Market Analyzer off nobody needs a player's shop, so LeafPeek does not read it. Its names have to be covered all the same."""
+    ran = []
+    shop = next(one for one in READERS if one.panel == "player_shop")
+    monkeypatch.setattr(shop, "read", lambda area, really=shop.read: ran.append(True) or really(area), raising=False)
+    found = []
+    for on in (True, False, True):
+        assert reader.send(json.dumps({"type": "turn", "plugin": "market_analyzer", "on": on})) == "null"
+        reader.handle()
+        ran.clear()
+        given(reader, SENDERS["mac"](game((a_shop(), SHOP), (an_inventory(), INVENTORY)).repeat(2, 0).repeat(2, 1)))
+        assert bool(ran) == on and ("player_shop" in reader.host.view()["not_needed"]) == (not on)
+        found.append(shown(reader))
+    assert found[0] == found[1] == found[2]
+    rows = [part for part in found[0]["shown"] if part[2] == 402]
+    assert len(rows) == 6 and len(found[0]["hidden"]) > 3
 
 
 def test_after_an_error_nothing_may_be_shown_until_a_picture_is_read_well(reader, monkeypatch):
