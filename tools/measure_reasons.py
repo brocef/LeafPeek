@@ -3,13 +3,14 @@
 
 Give it folders of whole pictures (PNG) as a browser shared them, and the commit to compare with. Each picture is read by both, in turns, the status bar, a player's
 shop and the item descriptions, and of the runs of each the quickest counts. It prints the median, the 95th percentile and the largest of the differences, for all
-pictures and for those in which something did not read. With `--in-browser` the same goes through the reader for a web page (tools/browser_reading).
+pictures, for those in which something did not read, and for the others. The earlier version is timed twice, side by side: what its two
+times differ by is the noise of this computer at that moment, and a difference no larger than that says nothing. With `--in-browser` the same goes through the reader for a web page (tools/browser_reading).
 
 The pictures show other players' names. So it prints numbers alone, and no name of a file. It writes only in a temporary folder.
 
     .venv/bin/python -P tools/measure_reasons.py COMMIT FOLDER [FOLDER ...] [--runs 5] [--computer windows|mac] [--in-browser] [--all]
 
-The exit code is 1 when the median or the 95th percentile of the differences is over the limit of 1 ms.
+The exit code is 1 when the median or the 95th percentile of the differences is over the limit of 1 ms. Look at the noise before you believe it.
 """
 
 from __future__ import annotations
@@ -144,14 +145,16 @@ def main(arguments: list[str] | None = None) -> int:
         names = export(given.commit, old)
         if given.in_browser:
             timers = [open_.enter_context(in_a_browser(tree, its, given.computer, Path(folder) / f"profile-{n}"))
-                      for n, (tree, its) in enumerate(((old, names), (TREE, build_reader.tracked(TREE))))]
+                      for n, (tree, its) in enumerate(((old, names), (TREE, build_reader.tracked(TREE)), (old, names)))]
         else:
-            timers = [open_.enter_context(on_the_desktop(tree, given.computer)) for tree in (old, TREE)]
+            timers = [open_.enter_context(on_the_desktop(tree, given.computer)) for tree in (old, TREE, old)]
         taken = [in_turns(path.read_bytes(), timers, given.runs) for path, _ in pictures]
-    before, after = zip(*taken)
+    before, after, again = zip(*taken)
     print(lines("all" if given.all else "with a description", before, after))
-    if some := [times for times, (_, failed) in zip(taken, pictures) if failed]:
-        print(lines("in which a part of one did not read", *zip(*some)))
+    for title, which in (("in which a part of one did not read", True), ("the others", False)):
+        if some := [times[:2] for times, (_, failed) in zip(taken, pictures) if failed is which]:
+            print(lines(title, *zip(*some)))
+    print(lines("noise, the earlier version against itself", before, again))
     return 0 if within(before, after) else 1
 
 

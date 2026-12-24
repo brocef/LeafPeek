@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import sys
 from pathlib import Path
 
@@ -42,6 +43,26 @@ def test_a_worker_that_reads_with_another_leafpeek_is_an_error(tmp_path):
     with pytest.raises(RuntimeError, match="another LeafPeek"):
         with measuring.on_the_desktop(tmp_path, "windows"):
             pass
+
+
+def test_the_earlier_version_is_timed_twice_and_only_the_new_one_is_judged(tmp_path, monkeypatch, capsys):
+    trees = []
+
+    @contextlib.contextmanager
+    def reads(tree, computer):
+        trees.append(tree)
+        yield lambda picture, times: [0.012 if tree == measuring.TREE else 0.010]
+
+    for name in "ab":
+        (tmp_path / f"{name}.png").write_bytes(b"")
+    monkeypatch.setattr(measuring, "looked_at", lambda path, computer: (True, path.stem == "a"))
+    monkeypatch.setattr(measuring, "export", lambda commit, folder: [])
+    monkeypatch.setattr(measuring, "on_the_desktop", reads)
+    assert measuring.main(["HEAD", str(tmp_path)]) == 1  # 2 ms longer
+    assert len(trees) == 3 and trees[0] == trees[2] != trees[1] == measuring.TREE
+    said = capsys.readouterr().out.splitlines()
+    assert [line.split(":")[0] for line in said] == ["with a description", "in which a part of one did not read", "the others", "noise, the earlier version against itself"]
+    assert "+2.00 (95th" in said[0] and "1 pictures" in said[1] and "+0.00 (95th" in said[3]
 
 
 def test_without_a_description_nothing_is_timed(tmp_path, capsys):

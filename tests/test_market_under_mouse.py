@@ -697,6 +697,7 @@ def test_what_is_said_follows_the_newest_picture(game):
     game.rest(THREE, NO_STATS)
     assert with_parts(game, THREE, NO_STATS, KNOCKBACK)[0][1].startswith("“Knockback Chance” does")
     assert with_parts(game, THREE, NO_STATS, JOBS)[0][1].startswith("The row of its jobs")
+    assert with_parts(game, THREE, NO_STATS)[0][1] == UNREAD
 
 
 def test_no_part_is_named_where_the_item_can_be_the_player_s_own(game):
@@ -760,7 +761,7 @@ def test_a_search_that_gave_up_says_nothing(game):
 
 
 def test_what_other_readers_say_is_not_the_item_s(game):
-    others = Unread("somebody.else", "box", "covered", {"box": 1}, None), Unread("player_shop", "row", "covered", {"row": 1}, None)
+    others = Unread("somebody.else", "box", "covered", {"box": 1}, None), Unread("player_shop", "row", "covered", {"row": 1}, None), replace(KNOCKBACK, reader="somebody.else")
     for _ in range(3):
         assert with_parts(game, THREE, None, *others) == (IDLE, None)
         assert with_parts(game, THREE, NO_STATS, *others)[0][-1] == "Stats not read"
