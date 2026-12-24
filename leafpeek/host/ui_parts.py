@@ -552,6 +552,37 @@ def check_grouped(entry: Any, place: tuple[str, ...], count: Count | None, group
     return check({key: value for key, value in entry.items() if key != "when"}) | {"when": dict(when)}
 
 
+def check_explains(given: Any, parts: int, count: Count) -> dict[int, frozenset[tuple[Any, ...]]]:
+    """A drawing's `explains`: by the number of a part of its panel, from 0, what does not read and is told there, each by its reader, part and code, and with its facts
+    where it is one part and not all with that code (`leafpeek.host.now.Told`). `parts`: how many the panel has. Raises `Wrong`."""
+    found: dict[int, frozenset[tuple[Any, ...]]] = {}
+
+    def told(one: list, place: tuple[str, ...]) -> tuple[Any, ...]:
+        code = tuple(_text(word, place, "a word of its of", count) for word in one[:3])
+        if len(one) == 3:
+            return code
+        if not isinstance(one[3], dict) or not all(type(fact) in (int, str) for fact in one[3].values()):
+            _fail(place, "the facts in its of are not an object with whole numbers and texts")
+        count.entries += len(one[3])
+        for name, fact in one[3].items():
+            _text(name, place, "a fact's name in its of", count)
+            if isinstance(fact, str):
+                _text(fact, place, "a fact in its of", count)
+        return *code, tuple(one[3].items())
+
+    for number, entry in enumerate(_list(given, (), "the drawing's explains"), 1):
+        place = (f"explains {number}",)
+        _object(entry, place, ("at", "of"), ("at", "of"))
+        at, of = _whole(entry["at"], place, "at"), _list(entry["of"], place, "of")
+        if at >= parts:
+            _fail(place, "its at is no part of the panel")
+        if not all(isinstance(one, list) and len(one) in (3, 4) for one in of):
+            _fail(place, "its of has something else than a reader, a part, a code and perhaps facts")
+        count.entries += len(of)
+        found[at] = found.get(at, frozenset()) | {told(one, place) for one in of}
+    return found
+
+
 def _with_icons(part: dict) -> dict:
     """A checked part with each cell's `item` as the ID whose icon shows it, or without it where no icon is certain. Copies what
     it changes: the plugin's own message stays as it was."""

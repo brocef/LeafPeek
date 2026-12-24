@@ -10,10 +10,12 @@ from dataclasses import replace
 import pytest
 
 from leafpeek.plugin import Text, actions_of
+from on_overlay import on_display
 from test_market_analyzer import row
 from test_market_checks import HIDDEN, ME, TOP, WHOLE, labels, mouse, opal, panel, under
 from leafpeek.plugins.market_analyzer.main import BLACK
 from test_market_deals import market
+from test_market_page_groups import Details
 from test_market_remembered import BOTTOM, FIRST, NONE, SECOND, Watched, asked, cells, shown
 
 PANEL = "Seller's name not read, so nothing is recorded"
@@ -199,7 +201,7 @@ def test_no_label_lies_on_the_game_s_dialog(covered, drawn):
     state = game.picture(under(FIRST, *range(covered)), seller=None)
     state.values["player_shop"].value["covered"] = [True] * covered + [None] * (6 - covered)
     game.drawn = list(game.analyzer.rows(replace(state, picture_time=game.now), {}))
-    assert bool(labels(game.drawn) or [one for one in game.drawn if type(one).__name__ == "When"]) is drawn and panel(game.drawn)[1:] == [PANEL]
+    assert bool(labels(game.drawn) or [one for one in game.drawn if type(one).__name__ == "When"]) is drawn and panel(on_display(game.drawn))[1:] == [PANEL]
 
 
 # Two shops one after the other (criterion 4)
@@ -243,6 +245,55 @@ def test_the_shop_is_as_ever_once_its_seller_reads_and_an_opened_row_stays_open(
     assert [repr(one) for one in labels(game.drawn)] == [repr(one) for one in labels(alone.drawn)] and panel(game.drawn) == panel(alone.drawn)
 
 
+def press(game, starts, name=""):
+    """Clicks the first button or row whose id begins so."""
+    clicks = actions_of(game.analyzer.web_panel({}))["click"]
+    clicks[next(id for id in clicks if id.startswith(starts) and name in id)]()
+
+
+def shown_piece(game):
+    """Which piece the details of the shop's Blue Avenger show, opened under its row."""
+    line = lambda: next(one for one in game.page()[3]["parts"][0]["rows"] if one["cells"][0]["text"] == "Blue Avenger")  # noqa: E731
+    if line()["id"] not in game.analyzer.page.opened:
+        press(game, line()["id"])
+    return Details(line()["detail"]).shown
+
+
+def with_a_piece_set():
+    """A shop whose seller does not read, and in it the piece that is shown at first and the one that was set then."""
+    game = Watched()
+    for _ in range(4):
+        game.see(under(FIRST, 2), mouse(1))  # so that there is a price of a piece that is not the average one
+    for _ in range(6):
+        game.see(None)
+    game.see(FIRST, seller=None)
+    usual = shown_piece(game)
+    press(game, "show shop 2")
+    assert shown_piece(game) != usual
+    return game, usual, shown_piece(game)
+
+
+def test_a_piece_that_is_set_does_not_stand_in_the_next_shop_whose_seller_does_not_read():
+    game, usual, now = with_a_piece_set()
+    game.see(FIRST, seller=None)
+    assert shown_piece(game) == now  # as long as the shop is open
+    game.see([FIRST[0], FIRST[1], *OTHER[2:]], seller=None, title="Another")
+    assert shown_piece(game) == usual
+
+
+def test_a_piece_that_is_set_stays_once_the_seller_of_its_shop_reads():
+    game, _, now = with_a_piece_set()
+    game.see(FIRST)
+    assert shown_piece(game) == now
+    for _ in range(9):  # longer than the seller is remembered
+        section = game.see(FIRST, seller=None)
+    assert section["title"] == "Shop open now" and shown_piece(game) == now  # nor does it go when the name is covered again
+    press(game, "back shop 2")
+    usual = shown_piece(game)
+    game.see(FIRST)
+    assert usual != now and shown_piece(game) == usual
+
+
 def test_a_seller_covered_for_longer_than_its_visit_leaves_the_rows():
     game = Watched()
     game.see(FIRST)
@@ -260,6 +311,15 @@ def test_equipment_asks_for_no_hover_and_the_page_says_that_nothing_is_kept():
     assert cells(section)[1][3]["note"] == "its stats are not kept here" and "note" not in cells(section)[1][0]
     assert beside(game)[1] == ["1.20M, market -"] and not any("hover" in line for line in lines(section))
     assert game.page()[2]["parts"][0]["pieces"][0]["text"] == "The seller's name is not read, so nothing is kept." and panel(game.drawn)[1:] == [PANEL]
+
+
+@pytest.mark.parametrize("seller, advice", [("Seller D", True), (None, False)])
+def test_an_item_opened_there_asks_for_no_hover_either(seller, advice):
+    game = Watched()
+    game.see(FIRST, seller=seller)
+    shown_piece(game)
+    said = json.dumps(game.page()[3], ensure_ascii=False)
+    assert '"none checked: hover one"' in said if advice else '"none checked"' in said and "hover one" not in said.lower()
 
 
 def test_a_visit_that_is_still_open_lends_neither_its_checks_nor_its_title():

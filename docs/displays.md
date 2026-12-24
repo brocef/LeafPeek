@@ -100,9 +100,9 @@ A plugin must be `[python, <file>.py]` and use the plugin library (docs/plugins.
 ## The view and the messages
 
 `view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `notices`, `notice`,
-`settings` (the core's settings and their values, such as `font_set`), `reading`, `values`, `declarations`, `unsaved`, `icons`, `text_size`, `earlier`, `share`, and `plugins`. Each
+`settings` (the core's settings and their values, such as `font_set`), `reading`, `now`, `values`, `declarations`, `unsaved`, `icons`, `text_size`, `earlier`, `share`, and `plugins`. Each
 plugin has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`,
-its `started` setting, `settings`, `own_page`, `groups`, and what the plugin sent: `shapes`, `panel`, `web_panel` and `data`
+its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what the plugin sent: `shapes`, `panel`, `web_panel` and `data`
 (docs/plugins.md).
 
 - `reading` says how reading goes: `{"state", "reason", "per_second"}`. `state` is `waiting` (no picture yet), `reading`
@@ -112,6 +112,7 @@ its `started` setting, `settings`, `own_page`, `groups`, and what the plugin sen
   row. A `timed_out` or `failed` picture changes nothing until LeafPeek's own notice "No pictures of the game are
   arriving" is due, 3 seconds later, so one slow picture does not show as "no picture". `picture` stays the size of the last
   picture; `reading` is what says whether pictures still arrive. (In Python the same is `engine.state.reading`.)
+- `now` says what LeafPeek reads of each panel of the game, or which part of it does not read and why ("What is read now", below). `[]` unless `reading` is `reading`.
 - `values` holds what was read from the status bar, and the map, whichever plugins are on: `{name: {"value", "age"}}`, with the names
   `level`, `exp`, `exp_percent`, `hp`, `hp_max`, `mp`, `mp_max`, `character_name`, `character_name_folded` (the name with
   every capital I written as l, read even where `character_name` is not), `job` and `map` (the map's name, from the minimap). `value` is a number or a text, the last
@@ -142,6 +143,8 @@ its `started` setting, `settings`, `own_page`, `groups`, and what the plugin sen
   the top of `panel`, may have `when`, such as `{"recent_events": true, "details": false}`: draw it only while `recent_events` is shown and `details` is
   hidden. Keep the player's choices in the display; without one, a group is as its `shown` says. In Python, `read(plugin, chosen)` does it, with
   `chosen` a mapping from a group's name to whether it is shown. A plugin's own page gets the entry as it is, so it does this itself.
+- A plugin's `explains` has the numbers, from 0, of the parts of its `panel` that tell the player what does not read (docs/plugins.md, "Saying yourself what does not read"). A display that shows the sentences of
+  `now` beside the panel can leave them out.
 - `text_size` is the size that an overlay said last (the message `text_size`), or `null` when none has since this host started, or since one said
   that it goes. An overlay that sees `null` says its own, at most once a second.
 - `earlier` is what the player chose about the overlay before it kept its own settings, by owner, from names left in the settings files:
@@ -160,6 +163,31 @@ its `started` setting, `settings`, `own_page`, `groups`, and what the plugin sen
   `notice` is the same texts joined, kept for older displays; a display that finds no `notices` shows `notice` as one warning.
 Places are in pixels of the picture. A view is plain JSON; ignore what you do not know, since there may be more later. A few keys must be
 known, though ("Keys that a display must know", below).
+
+**What is read now.** `now` has an entry for each panel in the picture:
+
+```json
+[{"panel": "descriptions", "title": "Item descriptions", "reads": null,
+  "unread": [{"text": "The mouse pointer lies on the line of the name of the item, which does not read.",
+              "do": "Move the mouse a little up or down.",
+              "short": "The pointer is on the item's name: move it",
+              "told_by": [{"plugin": "market_analyzer", "at": [[1]]}]}]},
+ {"panel": "player_shop", "title": "Player shop", "reads": "The seller's name and every row in sight are read.", "unread": []}]
+```
+
+- **A panel without an entry is not in the picture.** That is no fault. One that is open but of which nothing reads, such as item details whose name the mouse pointer hides, has an entry, though `areas` has no place of it.
+  Where a program sends only what changed ("Sending less"), such a panel is looked for only in whole pictures. Its entry stays until the next whole picture, up to 5 seconds, and no sentence says why nothing reads.
+- `reads` says what is read of it. It is `null` while something of it does not read, and always for a panel whose reader does not say which parts fail. Say then only that it is in the picture.
+- `unread` has the sentences about what does not read, the most important first. `do` is what the player can do, or `""`.
+- `short` is the same in at most 48 letters. It is `""` for what is no fault, such as a row under the item details: a place with little room then says nothing.
+- **The words are complete.** Show them as they are; they are in `leafpeek/reasons.yaml`. They never hold text from the game.
+- **They are calm.** A part is named once it has failed for one reason for a second, and no longer with the first picture in which it does not. What comes and goes beside it does not hold it up.
+  A picture that could not be taken empties `now`, and what was said before it comes back with the second picture after it.
+  That rows of a shop are covered is said after five seconds, and without their numbers, since the item details cover other rows with every movement of the mouse.
+- `told_by` names the plugins that run and tell all of it themselves in what they draw now. `at` has a list for each reason of the sentence, and for each stat or row that it names: the numbers, from 0, of the parts of the plugin's `panel` that tell it.
+  A display that draws one part of each list leaves the sentence out, so that the player does not read it twice. A part in a hidden group, on a folded card or behind "N more" is not drawn, and the overlay's line
+  then stands. LeafPeek's page shows all sentences on its Overview, and leaves the parts named in `explains` out of the plugins' cards there.
+- An older host has no `now`. `areas` then says which panels are in the picture, and nobody says more.
 
 **`panel` is UI parts** and **`shapes` are `outline`, `label` and `line`**, as docs/plugins.md ("UI parts") describes them.
 The host has checked them, and has turned the forms from before UI parts into these: a plugin's old row is a `row` part with

@@ -66,6 +66,9 @@ class Looked:
     surface: str | None = None  # the last picture's (`Observation.surface`)
     unread: tuple[UnreadPart, ...] = ()  # the parts that did not read in the last picture; none when the last observation had no picture
     time: float | None = None  # when that picture was taken, on the clock of the values' `read_at`
+    # Parts of a panel without an area, from the last picture in which it was looked for: a part of a picture does not look, so nobody knows whether the panel is still open
+    perhaps: tuple[UnreadPart, ...] = ()
+    taken: bool = True  # False when the last observation had no picture; the size, the surface and the time are then of the last one that had
 
 
 class StateView:
@@ -225,6 +228,7 @@ class Engine:
         shown: Mapping[str, ReadArea] = areas  # for the displays; the rest of this uses only the areas of this picture
         new: list[dict] = []
         unread: list[UnreadPart] = []
+        perhaps: list[UnreadPart] = []
         used = font_set or (seen.again and self._letters) or self.font_set()
         readings_seen: dict[str, Any] = {}
         readings: dict[str, Any] = {}
@@ -245,6 +249,7 @@ class Engine:
                 unnamed = {reader.name for extension in self._extensions for reader in extension.readers if reader.panel not in seen.parts.places}
                 shown = {name: area for name, area in self.state.areas().items() if name in unnamed} | areas
                 # One of a panel without an area is not looked for before the next whole picture, so nobody knows whether it is still open
+                perhaps = [part for part in (*self.state._looked.unread, *self.state._looked.perhaps) if part.reader in unnamed - shown.keys()]
                 unread = [part for part in self.state.unread() if part.reader in unnamed & shown.keys()] + unread
             if self._asking is not None:
                 self._asking.seen(seen.time, (seen.pixels.shape[1], seen.pixels.shape[0]), seen.parts, areas, self._panel_of, lost)
@@ -255,8 +260,8 @@ class Engine:
         self._learn(lambda learner: learner.seen.save())
         events += [self._game.make("new_item", seen.time, False, item) for item in new]
         self.state._values, shown = self._game.snapshot(), MappingProxyType(shown)
-        self.state._looked = (replace(self.state._looked, areas=shown, unread=()) if seen.pixels is None else
-                             Looked(shown, (seen.pixels.shape[1], seen.pixels.shape[0]), seen.surface, tuple(unread), seen.time))
+        self.state._looked = (replace(self.state._looked, areas=shown, unread=(), perhaps=(), taken=False) if seen.pixels is None else
+                             Looked(shown, (seen.pixels.shape[1], seen.pixels.shape[0]), seen.surface, tuple(unread), seen.time, tuple(perhaps)))
         self.state.reading = self._reading_after(seen)
         if seen.pixels is not None:
             self.state.picture_time = seen.time  # after the values, so that a reader never compares old values with a new time

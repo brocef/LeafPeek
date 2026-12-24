@@ -23,7 +23,7 @@ from leafpeek.host.overlay_layout import CardBox, Cards, DockItem, Notice, Rect,
 from leafpeek.host.overlay_settings import MOST_DELAY, OverlaySettings
 from leafpeek.host.settings_window import Controls, SettingsWindow
 from leafpeek.host.targets import RemoteTargets, Targets
-from leafpeek.host.ui_parts import groups_of, read
+from leafpeek.host.ui_parts import _holds, groups_of, read
 from leafpeek.overlay import Shape
 
 log = logging.getLogger("leafpeek")
@@ -65,6 +65,7 @@ class Shown:
     shown: bool = True  # whether the player wants its shapes and panel drawn here
     short_title: str | None = None  # the dock's name for it
     groups: tuple[Group, ...] = ()  # of its drawings, in the order it declares them
+    numbers: tuple[int, ...] = ()  # of each part of the panel in `drawing`, its number in the view's panel, which has those of the hidden groups too
 
 
 def drawn(shape: dict[str, Any], scale: float = 1, picture: tuple[float, float] | None = None, measure: layout.Measure = estimate) -> list[Shape]:
@@ -73,6 +74,11 @@ def drawn(shape: dict[str, Any], scale: float = 1, picture: tuple[float, float] 
     glass surface or a chip with its text, its tone's mark first, kept inside the picture. Colours come from the shared look, or
     are the plugin's own."""
     return layout.game_shapes([shape], Sizes(scale, 1), picture, measure)
+
+
+def _entries(given: Any) -> list[Mapping[str, Any]]:
+    """The objects of a list in the view; whatever else a newer or an odd host sends there is left out."""
+    return [one for one in given if isinstance(one, Mapping)] if isinstance(given, list) else []
 
 
 def _notices(given: Any) -> list[tuple[str, str]]:
@@ -122,6 +128,7 @@ class Screen:
         self._scroll: dict[str, int] = {}  # each scrolling card's first line shown; not kept
         self._wheel_rest: dict[str, float] = {}  # each card's wheel turned by less than a whole line so far; not kept
         self._for_room: set[str] = set()  # the cards the layout last folded for want of room
+        self._in_sight: dict[str, set[int]] = {}  # by each open card's plugin, the parts of its panel that were last drawn whole, by their numbers in the view
         self._unfold: set[str] = set()  # those the player unfolded anyway: drawn open, dimmed where there is no room; not kept
         self._own = OverlaySettings(file, lambda text: self._reports.put((text, "warning")))
         self._said: float | None = None  # when the host was last told the text size
@@ -304,10 +311,12 @@ class Screen:
         """A plugin's part of the view, with what the player chose for it here."""
         name, short = plugin["name"], plugin.get("short_title")
         chosen = self._own.groups.get(name, {})
+        groups = tuple(Group(group, given["description"], chosen.get(group, given["shown"])) for group, given in groups_of(plugin).items())
+        shown, panel = {group.name: group.shown for group in groups} | chosen, plugin.get("panel")
         return Shown(name, plugin["title"], plugin["on"], plugin["problem"],
                      read({**plugin, "web_panel": None}, chosen),  # the parts for web pages are not drawn here, so they are not read at every view
                      self._own.is_shown(name), short if isinstance(short, str) else None,
-                     tuple(Group(group, given["description"], chosen.get(group, given["shown"])) for group, given in groups_of(plugin).items()))
+                     groups, tuple(number for number, part in enumerate(panel if isinstance(panel, list) else ()) if _holds(part, shown)))
 
     def _take_reports(self, now: float) -> list[tuple[str, str, float]]:
         """Empties the queue of reports, on the main thread, and gives those still shown, each with when it goes."""
@@ -462,24 +471,47 @@ class Screen:
         self._for_room = {name for name, where in placed.cards.items() if where.folded}
         items = self._dock_items(counting)  # again, with the grip where the dock now is and the dots of cards folded for room
         found: list[Shape] = []
-        budget = layout.MOST_BUTTONS
+        budget, numbers, self._in_sight = layout.MOST_BUTTONS, {p.name: p.numbers for p in self._plugins}, {}
         for card in cards:
             where = placed.cards[card.name]
             folded = card.name in self.folded or where.folded
+            scroll = layout.Scroll(self._scroll.get(card.name, 0), lambda lines, most, name=card.name: self._scroll_by(name, lines, most),
+                                   lambda steps, most, name=card.name: self._wheel(name, steps, most))
             shapes, used = layout.card_shapes(card, sizes, self.measure, where.rect, where.cap, folded, where.opened and not folded,
                                               budget, lambda name=card.name: self.fold(name), lambda name=card.name: self._more_or_fewer(name),
-                                              self._dragged(card.name, where.rect.x, where.rect.y),
-                                              layout.Scroll(self._scroll.get(card.name, 0),
-                                                            lambda lines, most, name=card.name: self._scroll_by(name, lines, most),
-                                                            lambda steps, most, name=card.name: self._wheel(name, steps, most)))
+                                              self._dragged(card.name, where.rect.x, where.rect.y), scroll)
+            if not folded:
+                self._in_sight[card.name] = {numbers[card.name][at] for at in layout.parts_in_sight(card, sizes, where.cap, where.opened, scroll)}
             budget -= used
             found += self._dimmed(shapes, where)
         self._ask(now)
         if block is not None and placed.notices is not None:
             found += self._dimmed(layout.notice_shapes(block, sizes, self.measure, placed.notices.rect.x, placed.notices.rect.y,
                                                        self._open_settings), placed.notices)
+        if text := self._unread_now(view):
+            line = layout.now_line(text, sizes, self.measure)
+            taken = [*(where.rect for where in placed.cards.values()), *([window] if window is not None else [])]
+            where = layout.now_place(line, placed.dock.rect, placed.notices.rect if placed.notices is not None else None, keep, taken, sizes, self._picture)
+            if where is not None:
+                found += self._dimmed(layout.now_shapes(line, sizes, where.rect.x, where.rect.y), where)
         found += self._dimmed(layout.dock_shapes(items, sizes, self.measure, placed.dock.rect.x, placed.dock.rect.y), placed.dock)
         return found
+
+    def _unread_now(self, view: Mapping[str, Any]) -> str:
+        """What does not read now (the view's `now`), in one line: what the player can do something about first. Left out is what a plugin tells itself in
+        parts of its panel that are drawn here now: not on a folded card, in a hidden group, or behind "N more". "" where all reads, and from an older host."""
+        fine = {p.name for p in self._plugins if p.on and not p.problem}
+
+        def told(by: Mapping[str, Any]) -> bool:
+            name, each = by.get("plugin"), by.get("at")
+            if not isinstance(name, str) or name not in fine or not isinstance(each, list) or not each:
+                return False
+            drawn = self._in_sight.get(name, set())
+            return all(isinstance(parts, list) and any(type(at) is int and at in drawn for at in parts) for parts in each)
+
+        left = [one for entry in _entries(view.get("now")) for one in _entries(entry.get("unread"))
+                if isinstance(one.get("short"), str) and one["short"] and not any(told(by) for by in _entries(one.get("told_by")))]
+        return min(left, key=lambda one: not one.get("do"), default={"short": ""})["short"]
 
     def _window_rect(self, sizes: Sizes) -> Rect:
         """The settings window, where the player left it for this size of the picture, or just below the dock's left end where it

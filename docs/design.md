@@ -951,6 +951,20 @@ missing, and one reason. Beside it, a reader can name each part that failed: `Re
 
 So far the item descriptions and the rows of a player's shop name their parts (docs/plugins.md, "Parts that do not read").
 
+**The host says it in one line for each panel** (2026-12-24, `leafpeek/host/now.py`, the view's `now`), whichever plugins are on:
+
+- **One place for the words,** `leafpeek/reasons.yaml`, for every display. A test asks for a sentence for each code that a built-in reader declares.
+- **It says that something reads only where it is checked:** the item's name and stats, a shop's seller and rows, and the map's name. Of the other panels it says only that they are in the picture.
+- **Calm.** A part is named once it has failed for one reason for a second, over at least two pictures, and no longer with the first picture in which it does not. Each part has its own time, so one that always fails is said beside others that come and go. Covered rows change with every movement of the mouse, so they are said after 5 seconds and without their numbers: over 676 seconds of real shopping
+  (2026-12-24) the sentences then changed 3 times a minute, and 10 times when they were said after a second and with their numbers. A panel that is not open says nothing.
+- **Not twice, and never by nobody.** A plugin marks, in each drawing, the parts of its panel that tell what does not read (`Explains`), so the host knows no plugin by name. The overlay's line gives way to a marked part that is drawn: not on a folded card, in a hidden group, or behind "N more".
+  Each stat and each row that LeafPeek's sentence names must be marked by itself: compared by their codes alone, a line about STR silenced the sentence about STR and DEX.
+  A declaration in `plugin.yaml` did not do: the Market Analyzer says nothing in some cases, such as of a name whose letters do not read, and then nobody did (2026-12-24). The page has the host's sentences on the Overview alone,
+  and leaves the marked parts out of the plugins' cards there. A plugin's own page keeps its own words.
+- **The overlay's line is no notice,** since nothing is wrong with LeafPeek. It is placed last and moves nothing: under the dock, else under the notices, right of the dock or above it, else nowhere.
+- **A row that something covers, and a map's name that is not in LeafPeek's list, are said on the page only.** The item details cover rows whenever the player opens them. The name may be of a map that the
+  list lacks, or have a letter misread, as with Ellinia on Windows: so the sentence says "as read", and never that LeafPeek does not know the map.
+
 **The Debugger shows every one of them** (2026-12-24, `leafpeek/plugins/debugger/unread.py`), in each picture as it is:
 
 - **An outline at its place and a line beside it,** in the drawing group of its reader: the part, the reason and how far the reading came in plain words, then the reader's own words in brackets, as in
@@ -959,11 +973,11 @@ So far the item descriptions and the rows of a player's shop name their parts (d
 - **Parts of one kind that fail for one reason share a line,** and each keeps its outline. At most 6 lines of a reader stand on the game, and the last says how many more the panel has.
 - **No line lies over the item details, over another text of the Debugger (such as HP, or a row's number) or beyond the picture.** The lines of the details stand right of them, else left, else below or above. Those of a shop's rows are placed after them: left of its window, else right.
   Letters join a line to its part where the two are not level.
-- **Without room a line is shortened before it changes sides:** first the reader's own words go, then its age, then what did read. Only when no line with its reason fits on either side does the short word stand alone, as in `3. covered`. Where not even that fits, a row has its number alone, and another part its letter; and where these would lie over something too, the outline stands alone. The panel has the whole line.
+- **Without room a line is shortened before it changes sides:** first the reader's own words go, then its age, then what did read. A line of item details that must be cut has the names of its stats left out first, since its reason stands at its end. Only when no line with its reason fits on either side does the short word stand alone, as in `3. covered`. Where not even that fits, a row has its number alone, and another part its letter; and where these would lie over something too, the outline stands alone. The panel has the whole line. A place that was past the list's end, and of which nothing reads now, says so in each shorter form, down to `3. no item?`.
   The same holds at every text size. A plugin cannot measure a text, so the Debugger counts each letter's width (`LETTERS` in `unread.py`): never less than is drawn on the Mac, and at most about a seventh more.
 - **A row that is remembered** stays violet, and its line says how old it is. It adds `page perhaps left since` where the helper says `left` (8.4).
 - **Only in `descriptions` does the fact `box` say which item a part is of.** For any other reader it is a fact like the others. No fact breaks the drawing: a place farther than 20,000 pixels from 0, and what would make the drawing too large for the host,
-  is left out, and the panel says how many.
+  is left out, and the panel says how many. It also says of how many places perhaps no outline can be seen, being outside the picture as far as is known, or of size 0.
 - **Nothing drawn changes what is read,** since the overlay is not in LeafPeek's pictures (12.5).
 
 **Every reader runs on every pass, and slow steps keep their answers** (work item `2026-12-22-read-each-picture-faster-second-round-skip-what-did-not-change-and-make-npc-shops-cheap-enough-for-a-browser`). No reader is ever skipped. But much of what readers look at is the same as before: of an NPC shop's rows 73 to 97% are the same as in the picture
@@ -1007,7 +1021,7 @@ These ship with the framework and are added through the same extension interface
   ID, name, street, region and whether it is a town), or a `MapTitle` with every ID when maps share the title, such as Hidden
   Street's "Coconut Harvest". The minimap is found by its "WORLD" button, and its state by the "–" and "+" beside it. Minimized,
   its one-line bar "Street: Name" is read with the pixel letters of names (the gap before the colon is not
-  fixed: 2 to 5 empty columns, as in "Dungeon:" and "Victoria Road :", so the street is read up to its last ink, alone; no street
+  fixed: 2 to 5 empty columns on the Mac, as in "Dungeon:" and "Victoria Road :", and 7 in the latter on Windows, so the street is read up to its last ink, alone; no street
   begins with another, so a cover over a street's end cannot leave another real street); full, its two lines are read with the minimap's own
   letters (section 9). Compact, it shows no name: the reason is `no_name_shown`. At a change of map the game
   dims the whole screen to black and back: for about a second the minimap is not found (`not_open`), and the last map is kept. A title
@@ -1843,12 +1857,13 @@ from artwork alone, so it never depends on the font set.
   Arial on Windows, so its letters are learned from pictures in their own item
   (2026-12-12-learn-the-bold-description-letters-from-windows-pictures).
 - **The windows overlays so far** (2026-12-13): `names` (the d's shape and 13 letters' spacing, and five signs the Mac's letters lack), `mesos` (only the comma,
-  whose next digit starts a column further on) and `minimap`, learned from Windows titles alone. Counts and the other
+  whose next digit starts a column further on) and `minimap`, learned from Windows titles alone (57 entries on 2026-12-24, enough for at most 227 of the 378 titles;
+  `tasks/win-minimap-letters.yaml` asks for more). Counts and the other
   files read as shared. Windows draws some minimap title letter pairs touching, with no empty column between them (the W
   and a of Warning, the V and i of Victoria). A title letter may therefore be an entry of two characters (decided
   2026-12-13): it is matched over whole pieces like any letter, the gap inside it fits only where the title has no space, and
   `leafpeek minimap-font` learns one when no grouping of single letters fits a word, taking exactly one adjacent pair as one
-  piece that is unlike every known letter and wider than its known letters. The windows overlay holds "Vi" and "Wa". Other
+  piece that is unlike every known letter and wider than its known letters. The windows overlay holds "Vi", "VI", "Wa", "va", "vi" and "ys". Other
   pairs read as no map until a picture shows them; the Mac's letters hold no pair, so its reading is unchanged.
   The overlay also names its own measured gaps (`pair_gaps` and `word_pair_gaps`, below): a key it does not name would be the Mac's.
   In `names`, the "j" keeps one empty column on its left, not none, and `~ $ ] ^ }` were added (2026-12-19). "~" is in five shop
@@ -2262,7 +2277,7 @@ when no picture is certain, so no display guesses or holds a table of names.
 
 **The status bar's values are the core's** (decided 2026-12-18). The view holds the level, EXP, HP, MP, name and job (`values`,
 `docs/displays.md`), each with an age unless it is current (section 7.3), and the web page's Overview shows them in a card of its
-own, first. They are not in the Debugger's panel, for two reasons: a player who turns the Debugger off would lose them, and a
+own, first, with "What is read" beside it. They are not in the Debugger's panel, for two reasons: a player who turns the Debugger off would lose them, and a
 panel is also drawn on the game, where they would repeat the game's own text and push out other lines. A computer named with
 `--network` sees them too, the character's name included, since it can already do everything else on the page.
 
@@ -2435,7 +2450,8 @@ Work item `2026-12-21-market-analyzer-shows-each-shop-row-s-recorded-value-and-m
   when the shop is out of sight.
 - **Nothing is said of whose shop it is,** since it can be the player's own: the percent is black, no deal is counted, a scrolled item gets no verdict, and the labels give way to the game's "To sell" dialog.
 - **The market value can hold the shop's own records,** since nobody knows which to leave out. The page says so.
-- **There is no visit to keep a hover for.** So equipment asks for none, and "Under the mouse" says that nothing is kept. A visit that is still open is of the shop before, and lends nothing.
+- **There is no visit to keep a hover for.** So equipment asks for none, and "Under the mouse" says that nothing is kept; an item opened there does not ask for one either. A visit that is still open is of the shop before, and lends nothing.
+- **A piece that is set in an item opened there** is kept for that list (`ShopSlots.number`), so it does not stand in the next such shop, and goes along once the seller reads, and stays when the name is covered again. It is gone once the shop was out of sight.
 
 Work item `2026-12-24-market-analyzer-a-player-s-shop-whose-seller-cannot-be-read-still-shows-its-rows`.
 
@@ -3906,6 +3922,10 @@ asked for a hover. It also wanted a row read before the hover to count; five mad
 
 **Which part did not read, first readers (2026-12-24)**: the first test for the hand took two names on two lines for covered ones, since the hand stands near every name. It now asks whether the hand lies on the dot's own place, worked out from
 the box's top. A code for "no line of stats was found" was dropped: seven items of the Cash Shop show none, and nothing was missing there (section 6.4).
+
+**The host's line for each panel (2026-12-24)**: the first form was one text for each panel. A display could then not leave out one sentence of it that a plugin says already, so each sentence stands by itself. Drawn on made-up pictures, the
+page's cards below moved when a sentence took a second line, and a row under the item details was marked as a fault. The card now keeps room, and only a fault has the mark. The line also gave way to a plugin whose group the player had hidden,
+so that nobody said it (section 6.4).
 
 **The Debugger's lines, code review (2026-12-24)**: a line said "label read" where the reader had not looked at the label, and "of 5" where a hidden line is not counted. The lines of a shop's rows lay over the item details in a small window. The fact `box` of another reader
 was taken for LeafPeek's own, and one of -1 lost the whole drawing. All are mended (section 6.4), and every code's words are now tested on a picture that gives it.

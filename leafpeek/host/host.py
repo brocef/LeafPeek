@@ -26,6 +26,7 @@ from leafpeek.host import early, logs
 from leafpeek.host import plugins as bridge
 from leafpeek.host.collecting import REPORT_WAIT
 from leafpeek.host.hide import Hide
+from leafpeek.host.now import Now
 from leafpeek.host import settings as declared
 from leafpeek.host.ui_parts import BIGGEST  # the largest page offset: JavaScript and Python's floats both hold it exactly
 
@@ -139,6 +140,7 @@ class Host:
         read_from = getattr(collector, "read_from", None)
         if read_from is not None:
             read_from(self.engine)
+        self._now = Now(self.engine._panel_of)
         self._collector = collector
         self._plugins = bridge.Plugins(manifests, self.folder / "plugin-data", self.engine.subscribe, lambda name: self._values[name],
                                        logs=self.logs / "plugins", sizes=self.log_sizes, collector=collector, hide=self._hide, held=checking, run=self._runs_as)
@@ -297,6 +299,7 @@ class Host:
                 "values": self._status_bar_values(now),
                 "reading": {"state": reading.state, "reason": reading.reason.value if reading.reason is not None else None,
                             "per_second": reading.per_second},
+                "now": self._now.entries({p.manifest.name: drawing.explains for p, drawing in plugins if p.on and not p.shown_problem}) if reading.state == "reading" else [],
                 "declarations": self._declarations(),
                 "plugins": [self._plugin_view(p, drawing) for p, drawing in plugins],
                 "icons": self._icons.versions(frozenset().union(*(drawing.items for _, drawing in plugins))) if self._icons is not None else None,
@@ -506,6 +509,7 @@ class Host:
         newest, new = self.engine.state.picture_time, self.engine.state.new_picture_time  # before the values, as `_status_bar_values` says
         values, looked = self.engine.state._of_one_picture()
         areas = looked.areas
+        self._now.see(looked, values)
         self._scale = max((area.scale for area in areas.values()), default=self._scale)  # without a status bar, the last one known
         if (picture := self.engine.state.picture) is not None and (picture, self._scale) != self._seen:  # once for each change of size or display mode
             self._seen = (picture, self._scale)

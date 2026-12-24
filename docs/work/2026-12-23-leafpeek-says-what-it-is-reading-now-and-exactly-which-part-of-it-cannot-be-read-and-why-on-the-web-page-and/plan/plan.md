@@ -65,6 +65,8 @@ Two more, small ones: learn the "%" of "Knockback Chance", and find why "Storage
 
 ## Step 4: one line of the host for each panel
 
+Built on 2026-12-24 with some differences: each sentence by itself, `explains` in `plugin.yaml`, and the card beside the status bar (`implement/round-9.md`).
+
 1. **`leafpeek/host/now.py` (new):** makes one line for each panel from the unread parts, with the words of `leafpeek/reasons.yaml` (new; `pyproject.toml` lists it among the package's files). `Host.view` gives them as `now`.
 2. **`web/library/src/read/view.ts`, `web/library/src/read/types.ts`:** read `now`, empty when it is missing. **`web/library/src/pages/Now.tsx` (new)** draws it, and `App.tsx` places it under the state of the connection.
 3. **`leafpeek/host/screen.py`, `leafpeek/host/overlay_layout.py`:** one line under the dock, neutral, and not among the notices.

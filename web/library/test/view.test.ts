@@ -10,6 +10,7 @@ const EMPTY: ReadView = {
   unsaved: {},
   notices: [],
   areas: [],
+  now: null,
   values: null,
   icons: null,
 };
@@ -55,10 +56,10 @@ describe("readView", () => {
       notices: [{ text: "Hello", tone: "warning" }],
       areas: { hp_text: [1, 2, 3, 4], minimap: [0, 0, 1, 1] },
     });
+    const panel = [{ type: "row", pieces: [{ text: "12" }], mono: false, mark: "auto", colour: null, tone: "neutral" }];
     expect(view.plugins).toEqual([{
       name: "kills", title: "Kill Counter", on: true, problem: "", own_page: false,
-      settings: { started: true, kills_counted: 10 }, entry,
-      panel: [{ type: "row", pieces: [{ text: "12" }], mono: false, mark: "auto", colour: null, tone: "neutral" }], web_panel: null,
+      settings: { started: true, kills_counted: 10 }, entry, panel, excerpt: panel, web_panel: null,
     }]);
     expect(view.reading).toEqual({ state: "reading", reason: null, per_second: 4 });
     expect(view.declarations).toEqual({

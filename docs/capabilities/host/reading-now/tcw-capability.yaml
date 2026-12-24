@@ -1,0 +1,9 @@
+tcw-version: 4.4.2
+name: See what is read now, and which part is not and why
+Status: Partial
+Subject:
+- leafpeek.taxonomy/unread-part
+- leafpeek.taxonomy/host
+Gaps: Only item descriptions, player shops and the map's name say which part does
+  not read. Of the inventory, NPC shops and gain messages it says only that they are
+  in the picture.
