@@ -6,6 +6,7 @@ changed:
   - leafpeek.capabilities/reading/item-descriptions
   - leafpeek.capabilities/apps/displays
   - leafpeek.capabilities/apps/overlay
+  - leafpeek.capabilities/tools/overlay
   - leafpeek.capabilities/tools/plugins-web-page
   - leafpeek.capabilities/official-web-app/plugin-pages
 removed: []

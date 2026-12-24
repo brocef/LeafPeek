@@ -5,8 +5,9 @@ The crops in fixtures/windows/covered are cut from the owner's Windows pictures 
 shop's rows and scroll bar, and the inventory's tabs and slots, never a title, a seller or another player's name (design 14.5).
 crops.json says where each comes from, what the Windows session read in it, and which picture of the same shop or inventory
 came before it. Each crop is pasted at its region into a black window of its panel's size and read with the `windows` font
-set, so the title and the seller are None: the weak case of spec decision 3, common on Windows (the scroll bar is unread in 7
-of the 14 shop pictures too). The expected results are those of the Windows session's simulation of the revised rule, except
+set, so the title and the seller are None (the scroll bar is unread in 7 of the 14 shop pictures too). A player's shop goes by
+`leafpeek.helpers.RememberedShop` since 2026-12-24, which shows nothing old of a shop that neither names, so there a made-up title and
+seller stand in for them ("full key"), or a title alone ("title only"). The expected results are those of the Windows session's simulation of the revised rule, except
 that rows 1, 2, 4 and 6 of t5 to t9 and the shortened scroll rows of 184020, 184227, 184236 and 184311, unread then, are now
 read by their tier's picture (the scroll-icon item, 2026-12-14), so t8 and t9 keep rows 2 and 4 from t5 to t7 as well;
 and row 6 of 184541 and 184550 (Iron Truncheon), unread then only because the item table lacked the name, is read since the
@@ -60,19 +61,18 @@ def reading(crop: str) -> dict:
 
 
 def _key(value: dict, key: str) -> dict:
-    """The player shop's key as a test case gives it: as read (the scroll bar only, since title and seller are None), none of
-    it, or a made-up title and seller added (the same in both pictures)."""
+    """The player shop's key as a test case gives it: a made-up title and seller added (the same in both pictures), the title alone, both with the
+    scroll bar unread, or neither ("bar only": as read)."""
     if "rows" not in value or key == "bar only":
         return value
-    if key == "no key":
-        return {**value, **{n: None for n in BAR}}
-    return {**value, "title": "Made-up wares", "seller": "Seller"}
+    named = {**value, "title": "Made-up wares", "seller": None if key == "title only" else "Seller"}
+    return {**named, **{n: None for n in BAR}} if key == "no bar" else named
 
 
 NUMBERED = re.compile(r" *(?:\?\+)?(\d+)\. ")  # a row's number, also in a player's shop whose page is not known: `?+2`
 
 
-def remembered(before: str | dict, after: str, key: str = "bar only") -> tuple[list[int], list[int]]:
+def remembered(before: str | dict, after: str, key: str = "full key") -> tuple[list[int], list[int]]:
     """The places the Debugger draws from its memory when `after` is shown after `before` (a crop, or a value made up): wholly,
     and in part (a field of the entry, such as its count). Every row drawn in `REMEMBERED` counts, whatever its text says; one
     that is not one of the two kinds fails the test."""
@@ -81,7 +81,7 @@ def remembered(before: str | dict, after: str, key: str = "bar only") -> tuple[l
     for time, value in ((1.0, before if isinstance(before, dict) else reading(before)), (4.0, reading(after))):
         state = State(time, {panel: Value(_key(value, key), time, True)}, {panel: AREAS[panel]}, 2)
         drawing = on_display(items(state, memory=memory))
-    rows = [r.parts[0] for r in drawing if isinstance(r, Row) and r.colour == main.REMEMBERED and NUMBERED.match(r.parts[0])]
+    rows = [r.parts[0].removesuffix(main.LEFT) for r in drawing if isinstance(r, Row) and r.colour == main.REMEMBERED and NUMBERED.match(r.parts[0])]
     whole = [text for text in rows if text.endswith(", from 3 s ago")]
     part = [text for text in rows if text.endswith(" from 3 s ago") and not text.endswith(", from 3 s ago")]
     assert len(whole) + len(part) == len(rows), rows
@@ -108,21 +108,30 @@ KEPT = [  # the Windows session's simulation of the revised rule: before, after,
 ]
 
 
-@pytest.mark.parametrize("key", ["bar only", "no key", "full key"])
+KEYS = ["full key", "title only", "no bar"]
+
+
+@pytest.mark.parametrize("key", KEYS)
 @pytest.mark.parametrize("before, after, whole, count", KEPT, ids=[f"{b[:-4]} to {a[:-4]}" for b, a, _, _ in KEPT])
 def test_covered_places_in_real_pictures_are_remembered(before, after, whole, count, key):
     """Criterion 16. The same answer whatever is known of the key."""
     assert remembered(before, after, key) == (whole, count)
 
 
-@pytest.mark.parametrize("key", ["bar only", "no key", "full key"])
+@pytest.mark.parametrize("before, after", [(before, after) for before, after, _, _ in KEPT if before.startswith("ps-")])
+def test_a_shop_that_neither_title_nor_seller_names_shows_nothing_old(before, after):
+    """Two shops can have the same rows, and the rows alone decided here until 2026-12-24."""
+    assert remembered(before, after, "bar only") == ([], [])
+
+
+@pytest.mark.parametrize("key", KEYS)
 def test_every_pair_of_the_same_shop_or_inventory_keeps_what_the_windows_simulation_kept(key):
     """Every earlier-to-later pair in crops.json, nothing kept that the simulation did not keep, nothing missed."""
     for pair in ABOUT["pairs_same_shop_in_time_order"]:
         assert remembered(pair["before"], pair["after"], key) == (pair["kept"], pair["kept_count_only"]), pair
 
 
-@pytest.mark.parametrize("key", ["bar only", "no key", "full key"])
+@pytest.mark.parametrize("key", KEYS)
 def test_two_different_shops_never_share_a_row(key):
     """All 156 pairs of two different shops are refused, 184311 to t10 and t11 among them (the seller and title covered)."""
     pairs = ABOUT["pairs_other_shops"]
@@ -151,7 +160,7 @@ def _shown_after(before: dict, after: dict, panel: str) -> list[str]:
 def test_a_shop_list_moved_by_whole_rows_is_refused(by):
     for crop in (c for c in CROPS if c.startswith("ps-")):
         value = reading(crop)
-        assert not _shown_after(value, _key(_moved(value, by), "no key"), "player_shop"), crop
+        assert not _shown_after(_key(value, "full key"), _key(_moved(value, by), "no bar"), "player_shop"), crop
 
 
 @pytest.mark.parametrize("by", [1, 5, 10, -1, -5, -10])

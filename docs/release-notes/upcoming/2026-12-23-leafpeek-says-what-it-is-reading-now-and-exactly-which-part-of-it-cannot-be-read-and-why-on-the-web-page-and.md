@@ -5,6 +5,7 @@
 - **Market Analyzer:** with no item under the mouse the section says where to hold it: on the right end of a row, which then reads at once most of the time. The section always has the same height, so the tables below it stay where they are.
 - **Market Analyzer:** where a part of an item's description does not read, "Under the mouse" and the overlay name it, such as `“Knockback Chance” does not read, so its stats are not kept.`
 - **Market Analyzer:** where the mouse pointer lies on the item's name, it says to move the mouse a little up or down. It also says when LeafPeek does not find where a name begins, as with a name on two lines, and when a shared picture of the game is too small for item details.
+- **Debugger:** each part of an item description, and each row of a player's shop, that does not read has an outline, and a line that says which part, why and how far the reading came, such as `line 3 (Weapon Def.) of 5 found: label read, value not`. In a small window the line is shorter, and the panel has all of it. Behind it stands LeafPeek's own code for the reason, which helps when you report it.
 - **For plugins:** `state.unread` names each part of an item description, and each row of a player's shop, that could not be read, with a code and its place (docs/plugins.md, "Parts that do not read"). It never holds text from the game.
 - **For extensions:** a reading can name its unread parts, in words that the extension declares (`Unread`, `Reasons`).
 
