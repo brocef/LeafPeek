@@ -368,16 +368,36 @@ def test_the_end_of_a_box_is_told_by_a_line_that_does_not_read():
     assert words.boxes(with_boxes(400, count=1))[0][3] == 200 + words.TALLEST  # nothing tells it
 
 
+WIDTHS_AT = (6, 10, 12, 15, 20, 28, 40)
+
+
+def _lines_on_the_game():
+    return [*said_of(with_boxes(300, count=9))[0], *said_of(state_of(two_boxes()))[0], *(f"a. {text} [box covered]" for text in words.BOX.values()),
+            "2. covered, nothing read; from 12 s ago [row covered]", "?+2. in plain view, but not read: name and price read, count not read [row in_view]"]
+
+
+def _enough(measured, most):
+    """The label is the text and 0.4 of its size on each side, in the look's `label` step (`overlay_layout._label`), whatever font the plugin's own `Text` names."""
+    for text, size, width in measured:
+        drawn = width + 0.8 * size
+        assert drawn <= words.wide(text, size) <= most * drawn, (text, size, drawn)  # and not much more, or a line is shortened that had room
+
+
 @pytest.mark.skipif(sys.platform != "darwin", reason="measures with the Mac's font")
 def test_the_width_counted_on_is_enough_for_the_mac_s_font():
     from leafpeek import look
     from leafpeek.platform.mac.overlay import measure
-    step = look.step("label")
-    game = [*said_of(with_boxes(300, count=9))[0], *said_of(state_of(two_boxes()))[0], *(f"a. {text} [box covered]" for text in words.BOX.values()),
-            "2. covered, nothing read; from 12 s ago [row covered]", "?+2. in plain view, but not read: name and price read, count not read [row in_view]"]
-    for text, size in product(game, (6, 10, 12, 15, 20, 28, 40)):
-        drawn = measure(text, "system", step.weight, size) + 0.8 * size
-        assert drawn <= words.wide(text, size) <= 1.15 * drawn, (text, size)  # and not much more, or a line is shortened that had room
+    weight = look.step("label").weight
+    _enough([(text, size, measure(text, "system", weight, size)) for text, size in product(_lines_on_the_game(), WIDTHS_AT)], 1.15)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="measures with Windows' font")
+def test_the_width_counted_on_is_enough_for_windows_font():
+    from leafpeek import look
+    from leafpeek.platform.win.overlay import text_widths
+    weight, asked = look.step("label").weight, [*product([*_lines_on_the_game(), "a", "3", "?+4"], (*WIDTHS_AT, 13, 14))]  # below 14 pixels Windows draws another weight
+    widths = text_widths([(text, "system", weight, size) for text, size in asked])
+    _enough([(text, size, width) for (text, size), width in zip(asked, widths, strict=True)], 1.2)
 
 
 @pytest.mark.parametrize("text_size", [1.0, 1.5, 2.0])
