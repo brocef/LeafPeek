@@ -1,6 +1,6 @@
 # Spec: deleting the account, and the data in this browser
 
-Written on 2026-12-23. "The parent" is `../../spec/spec.md`; "the notice" is `../2026-12-20-server-part-10-for-operators-docs/`, whose section 1 lists all that is kept; "saving" is `../2026-12-22-plugins-data-saved-in-the-browser-one/`, looked at on its branch `keep-in-browser` at `6f1b1b5f`.
+Written on 2026-12-23. "The parent" is `../../spec/spec.md`; "the notice" is `../2026-12-20-server-part-10-for-operators-docs/`, whose section 1 lists all that is kept; "saving" is `../2026-12-22-plugins-data-saved-in-the-browser-one/`, looked at on its branch `keep-in-browser`, last at `b120b957`.
 Paths are in `official-web-app/` unless they say otherwise. **Tried** means: tried for this spec against the tests' own sign-in program (2.200.0) and a made-up Discord.
 
 ## Capability changes
@@ -19,7 +19,7 @@ Paths are in `official-web-app/` unless they say otherwise. **Tried** means: tri
 
 ## Goals
 
-1. One button and one question, and nothing of the player is left at the site and in this browser.
+1. One button and one question, and nothing of the player is left at the site and in this browser, but for the two things that section 1 names: a sign-in that was broken off, for about a day, and logs.
 2. Nobody can delete another's account.
 3. A failure at any point leaves something that the player understands and can repeat.
 4. The data in a browser can be deleted alone, by whoever sits there, signed in or not.
@@ -43,7 +43,7 @@ Paths are in `official-web-app/` unless they say otherwise. **Tried** means: tri
 | Cookies, `leafpeek:<part>` and its mark in this browser | gone |
 | Sign-ins on other devices | refused at the next request *(tried)* |
 | **Data in the player's other browsers** | **stay there** until they are deleted there. The question says so |
-| A sign-in broken off after Discord (`flow_state`) | stays about a day *(tried: deleting does not take it)* |
+| A sign-in broken off after Discord (`flow_state`) | stays a day or somewhat longer *(tried: deleting does not take it)*. The notice says so |
 | Logs at Vercel and Supabase | at most a day, as the notice says. The deletion itself is a line in Supabase's, with the account's id |
 | Backups | none today. Whoever builds them says in the notice how long a deleted account stays in one, and deletes it again after putting one back |
 | The permission at Discord | stays, and holds nothing of ours |
@@ -76,10 +76,12 @@ Paths are in `official-web-app/` unless they say otherwise. **Tried** means: tri
 
 | What came back | Answer | The page |
 |---|---|---|
-| deleted, or `user_not_found` | 204, and every cookie of ours is taken away | goes on with the browser's part |
+| deleted, or `user_not_found`, whether at this call or already at the question whose cookie it is | 204, and every cookie of ours is taken away | goes on with the browser's part |
 | nobody is signed in | 401 | section 5 |
 | another account than the page's | 409 | loads anew, and shows that account. Nothing is deleted |
 | no answer from Supabase, before or in the middle, or any other refusal | 503 | "LeafPeek got no answer, and does not know whether your account is deleted. Try again in a minute." |
+
+**A lost answer** is why `user_not_found` counts as done already at the first question. For a good pass Supabase tells an account that is gone (`user_not_found`) from a sign-in that has ended (`session_not_found`). `currentPlayer` makes "nobody" of both, so `deleteAccount` reads the code itself. Only when the pass has run out meanwhile, after an hour, can nobody tell.
 
 **Why nobody can delete another's account**
 
@@ -108,15 +110,16 @@ Paths are in `official-web-app/` unless they say otherwise. **Tried** means: tri
 | `deleteKept(part, onBlocked)` | deletes one, settled when it is gone |
 
 - **No lock is needed.** A reader in another tab lets its database go as soon as somebody deletes it (`onversionchange` in `store.ts`), and writes nothing back. So the browser waits for a save under way, and then deletes.
-- **One thing must change there:** that reader's last save now answers "the browser has deleted what was kept", and its page would ask "Leave without saving?". Data that somebody deleted are no failed save, so `last()` in `keeping.ts` answers null for them.
+- **Data that somebody deleted are no failed save.** `last()` in `keeping.ts` answers null for them already, with a test, so no page asks "Leave without saving?".
+- **A tab that waits for the lock** gets it when this tab's reader ends, and `openStore` makes a new database *(not tried)*. So the other tabs are told first, and the page deletes once more just before it goes to `/sign-in`.
 - **A tab whose reader is stuck** holds the database. After 10 seconds the page says "Another tab of LeafPeek still uses the data. Close it." It goes on waiting, and is done as soon as that tab is gone.
 
 **The order for the account:** the server first, then the browser.
 
 1. The page stops following the news, so that it does not leave in the middle.
 2. The server deletes the account. **Until it has said so, nothing else has happened:** the reader reads on, and a failure costs nothing.
-3. The page ends its reader without a last save, and tells the browser's other tabs that nobody is signed in (`app/tabs.ts`). They ask the server and leave.
-4. It deletes the database, then the mark, and goes to `/sign-in`.
+3. The page tells the browser's other tabs that nobody is signed in (`app/tabs.ts`); they ask the server and leave. Then it ends its reader without a last save.
+4. It deletes the database, then the mark, looks once more for a database, and goes to `/sign-in`.
 
 The other way round, a Supabase that is away would leave a player with an account and without data.
 
@@ -127,8 +130,8 @@ The other way round, a Supabase that is away would leave a player with an accoun
 | What | What the player finds |
 |---|---|
 | **Supabase is away before it** | Account and data are as they were. "Try again in a minute" |
-| **It goes away in the middle** | Either all is deleted or nothing. The page keeps the question open. The next press deletes, or finds nobody signed in |
-| **Nobody is signed in at the second press** | Most likely the first one worked, but a sign-out elsewhere looks the same. So the page deletes the browser's part, as was asked, and `/sign-in` says: "You are signed out. LeafPeek got no answer, so to be sure that your account is deleted, sign in: if it says that you have an account number you know, delete it once more." |
+| **It goes away in the middle** | Either all is deleted or nothing. The page keeps the question open, shows the account number, and does not follow the news until the next answer: else it would leave for `/sign-in` with the data still here. The next press deletes, or learns that the account is gone, and goes on |
+| **Nobody is signed in at the second press** (only when the pass ran out meanwhile, or somebody signed out elsewhere) | The page deletes the browser's part, as was asked, and `/sign-in` says: "You are signed out. We could not find out whether your account was deleted. Write to `<contact>` with your account number, and we will look." It does not send the player to sign in: that would make a new account when the old one is gone |
 | **Nobody is signed in at the first press** | Nothing is deleted. The page leaves for `/sign-in`, as with any ended sign-in |
 | **The page is closed after step 2** | The account is gone, the data in this browser are not. The button on `/privacy` deletes them |
 | **The browser refuses to delete** | "Your account is deleted. This browser did not delete LeafPeek's data: `<why>`. Delete the data of this site in the browser's settings." |
@@ -163,12 +166,12 @@ The data are not encrypted. A key would have to lie beside them, or at the serve
 
 Data and players are made up. "Browser" is Chromium without a window.
 
-1. After "Delete everything", no row of any table in `public` and `auth` holds the account's id, the Discord id or a name of the player. `indexedDB.databases()` has no part of theirs, `localStorage` no mark, and the browser no cookie of ours. `/sign-in` says that it is done.
+1. After "Delete everything", no row of any table in `public` and `auth`, but for the note of a sign-in that was broken off (`flow_state`), holds the account's id, the Discord id or a name of the player. `indexedDB.databases()` has no part of theirs, `localStorage` no mark, and the browser no cookie of ours. `/sign-in` says that it is done.
 2. The old cookie, and that of a second browser, are nobody at the next request. The same Discord player gets another account id.
 3. With the cookie of A and the account number of B in the form: 409, and both accounts are there. From another site, without `Origin`, as a GET, or as another kind of form: 403, 405 or 415, and nothing is deleted. With A's own pass, Supabase's administrator address refuses.
 4. With Supabase refusing connections, answering 500, or never answering: 503 within 15 seconds, no cookie changes, the data in the browser are the same, and the reader reads on.
-5. When Supabase deletes and its answer is lost, a second press ends at `/sign-in` with the sentence of section 5, and the browser's data are gone.
-6. While another tab reads, both deletions finish; that tab leaves, or says that nothing is kept, without asking whether to leave unsaved; and 5 saves later no database is there again. With a reader that is stuck, the page says so after 10 seconds and is done when that tab is closed.
+5. When Supabase deletes and its answer is lost, the page stays, also when the news says "nobody". A second press is answered 204, and the browser's data are gone. With a pass that ran out in between it ends at `/sign-in` with the sentence of section 5.
+6. While another tab reads, or waits for its turn to read, both deletions finish; that tab leaves, or says that nothing is kept, without asking whether to leave unsaved; and 5 saves later no database is there again. With a reader that is stuck, the page says so after 10 seconds and is done when that tab is closed.
 7. The page closed right after the server's answer: `/privacy`, signed out, says that there is data of one player and deletes it.
 8. With two players' data in a browser, the profile's button takes one part and signs out, also while Supabase is away. That on `/privacy` takes both.
 9. In Docker the button works, and no output holds the key, an id or a name.

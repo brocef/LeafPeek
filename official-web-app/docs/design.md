@@ -62,7 +62,7 @@ leads on to `/` when somebody is signed in. How the page learns of it stands bel
 
 **Around them**
 
-- **Pages outside the interface** (signing in, Supabase being away, an unknown address) are one card, `app/Gate.tsx`.
+- **Pages outside the interface** (signing in, Supabase being away, an unknown address) are one card, `app/Gate.tsx`. One that is read, as the privacy notice, is wider: `app/TextPage.tsx`.
 - **`app/site.css` holds the few styles of our own.** It takes every colour and size from the library's look, which has one theme, dark.
 
 ## Sharing the game
@@ -193,7 +193,8 @@ Decided by the owner on 2026-12-23: Supabase signs players in. The more that Sup
 - **With Discord, through [Supabase Auth](https://supabase.com/docs/guides/auth).** The official site uses the one that Supabase runs. In Docker, with `npm run dev` and in the tests the same
   program runs beside Postgres ([`supabase/auth`](https://github.com/supabase/auth)). So nobody needs an account at Supabase for a copy.
 - **Only the server talks to it,** in `shared/sign-in.ts`, the one file that imports Supabase's packages. No page loads its library or gets a key.
-- **Of a player Supabase keeps** the Discord id, the name and the picture's address, and on the official site the internet address of each sign-in. No table of ours holds a player.
+- **Of a player Supabase keeps** the Discord id, the name and the picture's address, twice, and for each signed-in browser when its sign-in was last renewed and, on the official site, from which internet address. Signing out deletes that. A sign-in that is broken off after Discord leaves a row with Discord's passes
+  for a day or somewhat longer. No table of ours holds a player. `test/database/kept.test.ts` has the whole list.
 - **No e-mail address:** the server sets what Discord is asked for to `identify`. Supabase must allow players without an address, and "Confirm email" must stay on: else whoever types another player's
   address at Discord gets into that account, if it has one stored.
 - **A sign-in lasts until signing out.** Its pass, a signed text that names the player, counts for an hour. `proxy.ts` runs before our pages and addresses, renews the pass when it runs out, and sets
@@ -207,6 +208,15 @@ Decided by the owner on 2026-12-23: Supabase signs players in. The more that Sup
 - **The player's address goes along to Supabase** in a header, on the official site alone. Else all players would share the limits of our server's address.
 - **Outside Supabase's cloud the server takes `/auth/v1` off each address,** which their gateway does there.
 - **Supabase's library writes into the log by itself** when a sign-in has ended or a cookie is none: an error with its stack. It holds nothing of a player.
+
+## The privacy notice
+
+- **`/privacy` asks nothing but the settings:** neither Supabase nor who is signed in, and `proxy.ts` renews no sign-in for it. So it opens while Supabase is away, and sets no cookie.
+- **There are two texts,** both in `app/privacy/Notice.tsx`: that of the official site, chosen by its address alone, and a short one for a copy that somebody else runs, whose logs and backups we do not know.
+- **Whom to write to is a setting,** `LEAFPEEK_CONTACT`. The official site is not brought online without it. The repository never holds that address.
+- **It must be true for the code that it goes online with.** Three tests fail when something more is kept, and name the notice: `test/plain/kept.test.ts` for the browser's storage and for our own tables, and `test/database/kept.test.ts` for what
+  Supabase's program keeps. No test sees what Vercel and Supabase write into their logs. That was taken from their documentation and Supabase's source on 2026-12-23.
+- Every page outside the interface links to it, the sign-in page with a sentence, before anything is sent to Discord.
 
 ## Signing in with a name alone
 

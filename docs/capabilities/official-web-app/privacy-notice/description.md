@@ -1,0 +1,1 @@
+Without signing in, I open the privacy page of the official LeafPeek web app and read in plain words what the site keeps about me, why, where, for how long and who can see it, how I have it deleted, and whom I can write to. The sign-in page leads to it. On a copy that somebody else runs, it says so and names whom to ask there.
