@@ -21,14 +21,14 @@ Every tie and every row of the five tables are the same as at the end of round 1
 ## Tests
 
 - **On the code of round 1** the new tests failed for findings 1 to 4; the tests of finding 5 and 6 ask for lines and words that it did not have.
-- **26 parts of the rules were broken one after another** in a copy, and a test fails for 25. The one left is that `Kept` goes while the box is still open: no shop reaches it on this branch, as in round 1. It matters once checks can end
+- **27 parts of the rules were broken one after another** in a copy, and a test fails for 26. The one left is that `Kept` goes while the box is still open: no shop reaches it on this branch, as in round 1. It matters once checks can end
   while the scroll bar is hidden (the item on alike pieces).
 - The Market Analyzer, the shops, the built app, privacy, Debugger, rules and sleeps, 6 workers: 4,045 passed, 33 skipped. `npm test`: 978 and 14 passed. `check-rules`: nothing found. `tcw validate`: 0 errors.
 - Not run: the full suite, Windows, the game.
 
 ## Autonomous decisions
 
-- **Four lines instead of three.** The longest sentences have about 140 letters and would break in a window of ordinary width, which changes the height again. Each has two parts, of at most 74 letters. In a very narrow window a long line of
+- **Four lines instead of three.** The longest sentences have about 140 letters and would break in a window of ordinary width, which changes the height again. Each has two parts, of at most 72 letters. In a very narrow window a long line of
   stats can still break; to forbid that would take a change of the web library.
 - **The rule of the scroll bar is beyond the finding.** It is the same fault: a bar that never reads makes the advice useless.
 - **A row that is checked already gives no `page_unknown`,** where its check has the numbers shown. Before, a kept first row asked to be hovered again each time.
