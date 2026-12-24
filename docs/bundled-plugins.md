@@ -5,6 +5,14 @@ outlined on the game, and each part that does not read, with the reason. It is o
 
 [plugins.md](plugins.md) says how to use the overlay and its settings, and how to write a plugin of your own.
 
+**What is read for each.** LeafPeek always reads the status bar and the minimap, and the rest only while a plugin that is on needs it:
+
+- **Progression Tracker:** the gain messages, the inventory, NPC shops and item descriptions. The last two give the things in the inventory their names.
+- **Market Analyzer:** players' shops and item descriptions.
+- **Debugger:** everything.
+
+Both the Tracker and the Market Analyzer are on at first, and then everything is read. "What is read" on the web page's Overview says what is not. Turned on again, a plugin has its values with the next picture.
+
 ## Progression Tracker
 
 Counts EXP, mesos and items in sessions you start, pause and end.
@@ -12,6 +20,7 @@ Counts EXP, mesos and items in sessions you start, pause and end.
 Its card on the web page's Overview has the session's buttons, the EXP and mesos you gained, and both per hour: over the last 10 minutes, and below that over the whole session.
 
 **While you are away** the session waits: after two minutes without a sign of you, such as EXP, a gain message, MP that you use or a window that you open, it says so and leaves out the time since the last sign. It goes on by itself at the next sign, and what you gain meanwhile counts. `away_after_minutes` sets another time, from 1 to 30, and `pause_when_away` turns it off.
+With the Market Analyzer off, turning the pages of one player's shop is no such sign, since nobody then reads what stands in it. Opening the shop still is one.
 
 **Items** are counted from the game's messages, of which many are missed, most of all in a party. So the tracker also counts them from your inventory, when you show it:
 

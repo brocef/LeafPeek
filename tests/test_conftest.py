@@ -777,6 +777,42 @@ def test_read_only_files_that_runs_left_are_cleared_too(tmp_path, monkeypatch):
     assert list(tmp_path.iterdir()) == []
 
 
+@pytest.mark.skipif(os.name != "nt", reason="only on Windows does conftest choose the folder itself")
+@pytest.mark.parametrize("workers", ["-n 0", "-n 2"])
+@pytest.mark.parametrize("fails", ["", "test", "after the last test"])
+def test_a_run_that_passed_clears_its_own_folder_and_no_other(pytester, monkeypatch, tmp_path_factory, fails, workers):
+    """What a run leaves is wanted only to look into a failure, and a full run leaves over 500 MB."""
+    inside = pytester.path / "tmp"  # pytester's own folder is the inner run's home folder
+    inside.mkdir()
+    for name in ("TMPDIR", "TEMP", "TMP"):
+        monkeypatch.setenv(name, str(inside))
+    drive = tmp_path_factory.mktemp("drive")  # outside that home folder, as the real one is
+    monkeypatch.setenv("SystemDrive", str(drive))
+    monkeypatch.setenv("PYTEST_ADDOPTS", workers)
+    runs = drive.joinpath(*conftest.WINDOWS_TEMPORARY)
+    (runs / "run-another").mkdir(parents=True)
+    result = _inner(pytester, monkeypatch, f"""
+import stat, tempfile, threading
+from pathlib import Path
+import pytest
+
+@pytest.fixture(scope="session")
+def at_the_end():
+    yield
+    if {fails == "after the last test"}:
+        threading.Thread(target=threading.Event().wait, daemon=True).start()
+
+def test_writes(at_the_end):
+    kept = Path(tempfile.gettempdir()) / "kept.txt"
+    kept.write_text("x", encoding="utf-8")
+    kept.chmod(stat.S_IREAD)
+    assert {fails != "test"}
+""", settings="\nSESSION_THREAD_WAIT = 0.2\n")
+    assert (result.ret == 0) is not bool(fails), result.stdout.str()
+    left = [folder for folder in runs.iterdir() if folder.name != "run-another"]
+    assert (runs / "run-another").is_dir() and [(folder / "kept.txt").is_file() for folder in left] == [True] * bool(fails)
+
+
 def test_this_run_has_a_temporary_folder_of_its_own_on_windows():
     if os.name != "nt" or not tempfile.gettempdir().startswith(os.path.join(os.environ.get("SystemDrive", "C:") + "\\", *conftest.WINDOWS_TEMPORARY)):
         pytest.skip("only where conftest chose the folder itself")

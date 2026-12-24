@@ -41,7 +41,8 @@ def paste(pixels: np.ndarray, piece: np.ndarray, at: tuple[int, int]) -> None:
 
 def scene(shown: Iterable[str], bar: str = "level-41", exp: str | None = None, rows=ROWS, counts=None, messages=MESSAGES, name: str = "Iron Ore", shop_at=SHOP_AT,
           inventory_at=INVENTORY_AT, description_at=DESCRIPTION_AT, size=SIZE) -> np.ndarray:
-    """A picture in which these panels are open. `exp` is the bar's EXP text, at level 41, in place of that of `bar`."""
+    """A picture in which these panels are open. `exp` is the bar's EXP text, at level 41, in place of that of `bar`. `messages`: the newest first, each its text, or that
+    and how strong it still is."""
     shown = set(shown)
     pixels = np.full((size[1], size[0], 3), 90, np.uint8)
     if "status_bar" in shown:
@@ -60,8 +61,9 @@ def scene(shown: Iterable[str], bar: str = "level-41", exp: str | None = None, r
     if "gain_messages" in shown and "status_bar" in shown:
         area, place = GainMessages.areas["lines"], GainMessages().locate(pixels)
         part = pixels[place.y + area.y:place.y + area.y + area.height, place.x + area.x:place.x + area.x + area.width]
-        for slot, text in enumerate(messages):
-            part[:] = write_message(part, slot, text)
+        for slot, line in enumerate(messages):
+            text, strength = (line, 1.0) if isinstance(line, str) else line
+            part[:] = write_message(part, slot, text, strength=strength)
     return pixels
 
 

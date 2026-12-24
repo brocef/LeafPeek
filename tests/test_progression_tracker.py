@@ -901,3 +901,55 @@ def test_an_event_the_state_at_the_click_already_held_does_not_use_up_the_old_ex
     for sequence, (time, amount) in enumerate(((9.5, 400), (10.25, 70), (10.5, 5)), 1):
         session.add(Event("exp_progress", 1, time, sequence, {"amount": amount, "across_gap": False}))
     assert session.exp == 5
+
+
+# Turned on in the middle of play, by a host that reads only what the plugins that are on use (work item 2026-12-24-leafpeek-reads-only-…, criterion 7)
+
+@pytest.mark.parametrize("shop, counted", [(True, False), (False, True)], ids=["a player's shop is open", "no shop is open"])
+def test_what_is_bought_in_a_player_s_shop_that_is_not_read_counts_for_nothing(tmp_path, monkeypatch, shop, counted):
+    """The Market Analyzer is off, so nobody needs the shop's contents. The Tracker, turned on beside it, still knows that one is open, by its place."""
+    import time
+
+    import cv2
+
+    from leafpeek.engine.inputs import PushInput
+    from leafpeek.host.driven import DrivenHost
+    from parts_pictures import INVENTORY_AT, paste, scene
+    from test_inventory import BAR, BARS, with_items
+
+    now = [1000.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    frames = PushInput(clock=lambda: now[0])
+    host = DrivenHost(frames, tmp_path, reads=())
+    host.start()
+
+    def play(potions, open=True, times=3):
+        shown = scene(("status_bar", "gain_messages", "minimap", *["player_shop"] * (shop and open)), messages=())
+        bag = with_items({3: ("Red Potion", potions)})
+        bag[50 + BAR.y:50 + BAR.y + BAR.height, 100 + BAR.x:100 + BAR.x + BAR.width] = cv2.imread(str(BARS / "whole.png"))
+        paste(shown, bag[50:326, 100:294], INVENTORY_AT)
+        for _ in range(times):
+            now[0] += 0.5
+            frames.submit(shown)
+            host.step()
+
+    def do(**message):
+        host.send(message)
+        host.step(look=False)
+
+    try:
+        for name in ("market_analyzer", "progression_tracker"):
+            do(type="turn", plugin=name, on=False)
+        play("20")
+        assert "inventory" not in host.engine.state.snapshot() and "inventory" in host.engine.state.areas()
+        do(type="turn", plugin="progression_tracker", on=True)
+        do(type="click", plugin="progression_tracker", id="Start session")
+        play("20", times=8)
+        play("63", times=8)  # 43 more
+        play("63", open=False, times=20)
+        state = host.engine.state
+        assert "player_shop" not in state.snapshot() and state.snapshot()["inventory"].value.slots[3].count == 63
+        (tracker,) = [plugin for plugin in host.view()["plugins"] if plugin["name"] == "progression_tracker"]
+        assert tracker["problem"] == "" and ("Red Potion" in json.dumps(tracker["panel"])) == counted
+    finally:
+        host.stop()

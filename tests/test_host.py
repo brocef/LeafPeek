@@ -845,7 +845,7 @@ def test_the_view_says_how_reading_goes(tmp_path):
     """Criteria 5 and 6, and 13's keys: observations go straight to the engine, so no thread and no real time is involved."""
     host = leafpeek.Host(PushInput(), tmp_path / "player", [], local=True)
     view = host.view()
-    assert set(view) == OLD_KEYS | {"reading", "declarations", "values", "unsaved", "icons", "text_size", "earlier", "share", "now"}
+    assert set(view) == OLD_KEYS | {"reading", "declarations", "values", "unsaved", "icons", "text_size", "earlier", "share", "now", "not_needed", "silent"}
     assert {key for p in view["plugins"] for key in p} == OLD_PLUGIN_KEYS | {"settings", "own_page", "web_panel", "overview", "groups", "explains"}
     assert view["reading"] == {"state": "waiting", "reason": None, "per_second": None, "missed": False}
     assert json.dumps(host.view(), allow_nan=False) == json.dumps(host.view(), allow_nan=False)

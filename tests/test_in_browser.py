@@ -13,7 +13,7 @@ import cv2
 import numpy as np
 import pytest
 from chrome_like import SENDERS
-from parts_pictures import WITH_A_PLAYER_SHOP, scene
+from parts_pictures import READERS, WITH_A_PLAYER_SHOP, scene
 
 from leafpeek.engine import loop
 from leafpeek.host import in_browser
@@ -57,6 +57,33 @@ def test_a_picture_gives_a_view_with_what_was_read(reader):
     assert view["values"]["level"]["value"] == 41 and view["scale"] == 2 and "player_shop" in view["areas"]
     assert [plugin["name"] for plugin in view["plugins"] if plugin["on"]] == ["market_analyzer", "progression_tracker"]  # the Debugger is off at first
     assert (found["refused"], found["per_second"]) == (None, 2)
+
+
+def test_only_what_a_plugin_that_is_on_needs_is_read(reader, monkeypatch):
+    """By the same `plugin.yaml` files as on the desktop. Turned on again, the first reading is that of a reader that has just begun."""
+    ran = []
+    for one in READERS:
+        monkeypatch.setattr(one, "read", lambda area, one=one, really=one.read: ran.append(one.panel) or really(area), raising=False)
+
+    def picture():
+        ran.clear()
+        given(reader, shared())
+        return set(ran), {name: (held.value, held.visible) for name, held in reader.host.engine.state.snapshot().items()}, reader.host.view()["not_needed"]
+
+    def turn(plugin, on):
+        assert reader.send(json.dumps({"type": "turn", "plugin": plugin, "on": on})) == "null"
+        reader.handle()
+
+    everything = {"status_bar", "minimap", "gain_messages", "inventory", "player_shop"}  # those that are open in the picture
+    panels, first, unread = picture()
+    assert (panels, unread) == (everything, [])
+    turn("progression_tracker", False)
+    panels, values, unread = picture()
+    assert (panels, unread) == ({"status_bar", "minimap", "player_shop"}, ["gain_messages", "shop", "inventory"])
+    assert first.keys() - values.keys() == {"gain_lines", "gain_unread", "inventory", "inventory_part"}
+    assert values == {name: held for name, held in first.items() if name in values}
+    turn("progression_tracker", True)
+    assert picture() == (everything, first, [])
 
 
 def test_a_title_bar_moves_the_places_and_changes_no_value(tmp_path):

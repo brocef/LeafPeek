@@ -9,7 +9,7 @@ import time
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from leafpeek.engine.analysis import ReadArea
+from leafpeek.engine.analysis import NOT_NEEDED, ReadArea
 from leafpeek.engine.inputs import Observation
 from leafpeek.engine.loop import Engine
 from leafpeek.engine.state import Event
@@ -59,7 +59,8 @@ class Failures:
         if areas is None:
             self._since = {}
             return {}
-        reasons = {name: area.reason for name, area in areas.items()} | {"status_bar": "" if "exp_text" in areas else "not found"}
+        # What nobody needs was not read, which is no failure, and it ends the time of an earlier one: it counts as nothing wrong
+        reasons = {name: "" if area.reason == NOT_NEEDED else area.reason for name, area in areas.items()} | {"status_bar": "" if "exp_text" in areas else "not found"}
         failed = {name: reason for name, reason in reasons.items() if reason and reason not in ("ambiguous", "off_screen")}  # some names can never be read for sure, and the player can move windows over the edge
         # What has no place in this picture, because the status bar is away, keeps its time: it has not been read since.
         self._since = {name: since for name, since in self._since.items() if reasons.get(name, "away")}

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 
 import cv2
@@ -72,6 +72,7 @@ def _scale(pixels: np.ndarray) -> int:
     return 2 if doubled and bar.max() > 40 else 1  # a black bar of full screen looks doubled too
 
 
+NOT_NEEDED = "not_needed"  # the reason of a panel that was found and not read, since nobody needs what stands in it
 STATUS_BAR = "status_bar"  # the panel whose place tells the interface's size, as in `_scale`
 STARTS = ((0, 0), (1, 0), (0, 1), (1, 1))  # where the 2 x 2 blocks of a doubled interface can start: row, column
 
@@ -277,7 +278,8 @@ def panels_by_name(extensions: Iterable[Extension]) -> dict[str, PanelDefinition
 
 def analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str, ReadArea] | None = None, browser: bool = False,
             font_set: str = "crossover", parts: Parts | None = None, unseen: set[str] | None = None,
-            lost: set[str] | None = None, kept: Kept | None = None, unread: list[UnreadPart] | None = None) -> dict[str, Reading]:
+            lost: set[str] | None = None, kept: Kept | None = None, unread: list[UnreadPart] | None = None,
+            needed: Collection[str] | None = None) -> dict[str, Reading]:
     """Every value the extensions produce. All of them describe this one frame. `areas` is filled with where each reader looked, when its panel was found.
     Extensions always see the interface at its normal size. The areas are at the given picture's own coordinates. `browser` says that the
     picture came through a browser's screen sharing; extensions can ask `leafpeek.extend.from_browser()` while they read it. `font_set`
@@ -286,18 +288,21 @@ def analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str
     names are looked for, each in its place. `unseen` is filled with the values of the other panels, which were not looked for (their reason
     is `not_looked_for`), and `lost` with the named panels that were not found in their places. `kept` is the memory of an engine that reads one picture after
     another (`leafpeek.engine.kept`): with it the answers are the same, and come sooner where the pixels are. `unread` is filled with the parts that the
-    readers say they could not read, also of panels that could not be read as a whole."""
+    readers say they could not read, also of panels that could not be read as a whole. `needed` names the panels whose contents somebody needs, None for
+    all. The others are looked for like these, and no reader of theirs runs: their values, and their areas, have the reason `not_needed` where the
+    panel was found, and else the reason why it was not."""
     if font_set not in FONT_SETS:
         raise ValueError(f"unknown font set {font_set!r}; known: {', '.join(FONT_SETS)}")
     with extend._reading_as(browser, font_set), remembering(kept):
-        return _analyse(pixels, extensions, areas, browser, parts, set() if unseen is None else unseen, set() if lost is None else lost,
+        return _analyse(pixels, extensions, areas, browser, parts, needed, set() if unseen is None else unseen, set() if lost is None else lost,
                         [] if unread is None else unread)
 
 
 def _analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str, ReadArea] | None, browser: bool, parts: Parts | None,
-             unseen: set[str], lost: set[str], unread: list[UnreadPart]) -> dict[str, Reading]:
+             needed: Collection[str] | None, unseen: set[str], lost: set[str], unread: list[UnreadPart]) -> dict[str, Reading]:
     extensions = list(extensions)
     panels = panels_by_name(extensions)
+    unneeded = set() if needed is None else panels.keys() - set(needed)
 
     def located(picture: np.ndarray, known: dict[str, PanelPlace | Reading]) -> dict[str, PanelPlace | Reading]:
         picture.flags.writeable = False
@@ -331,7 +336,7 @@ def _analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[st
     readings: dict[str, Reading] = {}
     size = scale, down, across
     for name, place in places.items():
-        if isinstance(place, Reading) and _says(place):
+        if isinstance(place, Reading) and _says(place) and name not in unneeded:
             of = next(extension for extension in extensions if any(panel is panels[name] for panel in extension.panels))
             unread += _unread(next((r.name for e in extensions for r in e.readers if r.panel == name), name), [place], of.reasons, (0, 0), size)
     # What readers work out from this picture, once (`leafpeek.extend._frame`)
@@ -339,13 +344,17 @@ def _analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[st
     try:
         for extension in extensions:
             for reader in extension.readers:
-                found = _read(reader, panels, places, pixels)
-                if isinstance(place := places.get(reader.panel), PanelPlace):  # otherwise the panel's own were taken above
+                place, left_out = places.get(reader.panel), reader.panel in unneeded
+                found = (dict.fromkeys(reader.produces, Reading.none(NOT_NEEDED)) if left_out and isinstance(place, PanelPlace)
+                         else _read(reader, panels, places, pixels))
+                if isinstance(place, PanelPlace):  # otherwise the panel's own were taken above
                     if said := [reading for reading in found.values() if _says(reading)]:
                         spec = panels[reader.panel].areas[reader.area]
                         unread += _unread(reader.name, said, extension.reasons, (place.x + spec.x, place.y + spec.y), size)
                 if unnamed and reader.panel in unnamed:  # a value that a named panel gives too was looked for there
                     unseen.update(found.keys() - readings.keys())
+                    readings = found | readings
+                elif left_out:  # nor does it take away a value that a needed panel gives too
                     readings = found | readings
                 else:
                     readings.update(found)

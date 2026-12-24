@@ -192,7 +192,7 @@ On Windows: `$env:LEAFPEEK_LIVE = "1"; .venv\Scripts\pytest tests\platform_contr
 - Each worker keeps a temporary folder of its own, inside the run's.
 - A test whose threads still run 5 seconds after it ends fails.
 - On Windows, where the system's temporary folder is inside the home folder, the tests use `C:\Temp\leafpeek-tests`,
-  which they make and clear themselves.
+  which they make and clear themselves: a run that passed at its end, any other after 6 hours, so that you can look into a failure.
 
 ### Test data
 

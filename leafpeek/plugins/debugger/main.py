@@ -408,6 +408,8 @@ def boxes(state: State) -> Iterator[When]:
     values = {name: v.value for name, v in state.values.items()}
     named = {one.reader for one in state.unread if parts.drawable(one.place) and one.reader in ITEMS}
     for name, area in state.areas.items():
+        if area.reason == "not_needed":  # LeafPeek did not read it: only before the first picture after the Debugger was turned on
+            continue
         if (name in ITEMS and not area.reason) or name in SAME_PLACE or name in named:  # each item, and each part that does not read, has an outline of its own
             continue
         yield When(_box(state, name, area, values), **{group_of(name): True})  # an item area that was not read goes with its item's group

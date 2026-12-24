@@ -1,11 +1,16 @@
-new: []
+new:
+  - leafpeek.capabilities/host/read-what-is-needed
 changed:
   - leafpeek.capabilities/host/manage-apps
+  - leafpeek.capabilities/host/reading-now
+  - leafpeek.capabilities/plugins/progression-tracker
+  - leafpeek.capabilities/reading/learned-items
   - leafpeek.capabilities/tools/overlay
   - leafpeek.capabilities/tools/plugins-web-page
   - leafpeek.capabilities/apps/overlay
 removed: []
 taxonomy:
   new: []
-  changed: []
+  changed:
+    - leafpeek.taxonomy/app/manifest
   removed: []
