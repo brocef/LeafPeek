@@ -2189,6 +2189,11 @@ a plugin's web page draws it in place of `panel`.
 - **The Market Analyzer's page** (`leafpeek/plugins/market_analyzer/page.py`) is made of them. A row opens its item under itself, since the
   grid cannot place a table beside another. Its sections always stand in the same places, "Under the mouse" and "Shop open now" too while no shop is open, since a
   page keeps typed text and open rows only while a part's place stays. In the player's own shop no deal is marked: good and bad are the buyer's view.
+- **Its page is built in the drawing's own step, and reads only what a write changed** (decided 2026-12-24). A drawing waits for it, so it may not grow with the records.
+  The store keeps in memory what the page and the panel ask of all visits (`names.py`): the older visits summed up by item, and the newest 100 each by itself, since a visit is written
+  again and again. SQLite's `pragma data_version` tells of other programs' writes, after which all are read again. Everything else is found by an index, and what counts by days
+  reads only those days' visits. After a year of 100 visits a day a write costs 22 to 30 ms, where it was a second. Building it in the background was turned down: the
+  browser's reader has no threads, and building was never what grew. Work item `2026-12-23-market-analyzer-the-overlay-waits-while-the-web-page-is-built-longer-with-every-record`.
 
 **A table's cell can name an item** (`item`, decided 2026-12-22), so that a display can show its icon beside the text. It is an ID or a name and
 never a file or an address, so a plugin cannot make LeafPeek load anything. The host turns it into the ID whose icon shows it, or leaves it out
