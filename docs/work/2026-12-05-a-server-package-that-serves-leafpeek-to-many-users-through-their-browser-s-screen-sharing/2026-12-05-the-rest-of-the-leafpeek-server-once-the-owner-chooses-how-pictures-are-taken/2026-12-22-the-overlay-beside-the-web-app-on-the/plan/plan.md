@@ -57,7 +57,8 @@ Steps 1 and 3 share only the examples file, so two agents can build them side by
 - `PageLink(address, keys, port=8773, clock=…, code=None)`. `port` is the one that it really listens at, also when a test gives 0. `address` is the page's; `keys` reads and writes `overlay-page.json`, by writing a new file and renaming it, with mode 600 where there are modes.
 - It listens on a socket of its own, made as `QuietServer.server_bind` makes one (`served`, `platform.bind_alone`), and gives it to `websockets.sync.server.serve(sock=…, origins=[address], process_request=…, compression=None)`.
   `process_request` refuses a wrong `Host` and every path but `/`. `websockets` is imported inside the function, for criterion 17.
-- **Limits:** 1 MB a message, 4 connections that have proved nothing, 5 seconds to prove it.
+- **Limits:** 1 MB a message, 4 connections that have proved nothing, 5 seconds to prove it. The seconds count from the connection's beginning, for the whole joining. One thread cuts the socket when they are over, since the
+  connection's own threads can hang *(added after the review)*.
 - **The messages,** JSON as text. `n` and `m` are 32 random bytes in base64url.
 
   | From | Message |
@@ -99,6 +100,9 @@ Steps 1 and 3 share only the examples file, so two agents can build them side by
 
 - `new OverlayLink({ address: "ws://127.0.0.1:8773/", page: location.origin, secret, by, connection, open })`: `open` makes the WebSocket, for tests. `look()` is called once for each **new** look at the shared window, and sends the view when it is another
   one than last, else `same`. `nothing()` says that nothing is shared; so it does when it joins and nothing is. `current()` and `subscribe()` as in `BrowserReader`.
+- **After `nothing()` the next `look()` sends the whole view,** also when it is the same one as last. The overlay has dropped it, and `same` brings none back.
+- **A view must fit** *(added after the review)*: `scale` from 0.25 to 16, each side of `picture` from 1 to 16,384 or `picture` null, at most 200 plugins. The overlay passes over any other. So `look()` counts such a view as not
+  sent, and says no `same` for it, which would hold the view before it.
 - **No timer of its own.** Trying again hangs on `look()` too: at most every 5 seconds.
 - **It says whether a connection ever succeeded** (`current().reached`), for the permission in step 5.
 - `proof.ts` uses `crypto.subtle`, which there is on `https` and on `localhost`.

@@ -979,10 +979,11 @@ the code or the key.
 - **A proof** is an HMAC-SHA-256 with the secret's 32 bytes as its key. It is made over six lines, joined by line feeds: `leafpeek-overlay-1`, the word `overlay` or `page` for who
   makes it, the page's address as in `Origin`, the port, `n`, and `m`.
 - **The lasting key** is the same with the word `key`, from the connection in which the code was used. The overlay saves it before it says `joined`,
-  and the page when it hears that.
+  and the page when it hears that. Whoever has both the code and a recording of that connection can work out the key; either alone gives nothing.
 - **The page must check the overlay's proof first,** and send nothing more when it is wrong: another program may have taken the port. An
   overlay that does not know the secret greets all the same, with a proof that cannot be right.
-- **Wrong or late:** a wrong proof, any other message, or no proof within 5 seconds ends the connection. Until the page's proof is right
+- **Wrong or late:** a wrong proof, any other message, or no proof within 5 seconds ends the connection. The seconds count from its beginning, for all
+  messages together. Until the page's proof is right
   the overlay sends its greeting alone, and draws and keeps nothing.
 - **Limits:** 1 MB a message, and at most 4 connections at once that have proved nothing.
 
@@ -993,18 +994,21 @@ the code or the key.
 | From | Message | |
 |---|---|---|
 | page | `{"type": "view", "view": …}` | A view, with `share` as above |
-| page | `{"type": "same"}` | A new look at the game found nothing new: the last view holds |
-| page | `{"type": "nothing"}` | No game is shared |
+| page | `{"type": "same"}` | A new look at the game found nothing new: the last view holds. After `nothing` it says only that the page is there |
+| page | `{"type": "nothing"}` | No game is shared. Only a new `view` draws again, so send it whole, also when it is the same one as before |
 | overlay | `{"type": "send", "message": …}` | A display's message (above, "The view and the messages"), such as `setting` or `text_size` |
 | overlay | `{"type": "replaced"}` | Another page has proved itself and is the overlay's now. The connection ends, and this page should not connect again by itself |
 
-- **Messages of an unknown type** are passed over. Anything that is not a JSON object ends the connection.
+- **Messages of an unknown type** are passed over. Anything that is not a JSON object ends the connection, and so do `NaN`, `Infinity` and a number too large
+  to hold, such as `1e999`: JSON has none of them.
+- **A view must fit:** `scale` from 0.25 to 16, each side of `picture` from 1 to 16,384 (or `picture` null, before the first one), and `plugins` a list of at most 200. Any other
+  view is passed over like a message of an unknown type, and `overlay.log` says so once. The view before it stays, so send no `same` for it.
 - **When nothing comes for 5 seconds after a view,** or the connection ends, all drawings go. So a page sends `same` for each new look, and for nothing
   else. After `nothing`, and before its first view, a page may be silent.
 - **An overlay that is stopped by force** cannot say that it goes. So when the connection ends, the page tells its host `{"type": "text_size", "size": null}`.
 - **A page should not trust all it gets** from the overlay: let through what a display needs, and no other setting.
 
-Without a view the overlay shows its dock and one line that says what to do. Configure and Open logs say where these are on the page.
+Without a view the overlay shows its dock and one line that says what to do. When its port fails while it runs, that line says to start the overlay again; a page that is connected still draws. Configure and Open logs say where these are on the page.
 
 ### The connection's number
 
