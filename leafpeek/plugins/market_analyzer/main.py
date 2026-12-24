@@ -312,6 +312,7 @@ class Analyzer:
     def open(self, store: Store, notice: str = "") -> None:
         """`notice` says what happened to the database, if anything did (`Store.opened`); it is shown on the panel."""
         self.store, self.notice, self.page = store, notice, Page(store, self.clock)
+        self._under.until = store.until
         store.clock = self.clock
         asked(store.counts, refused=None)  # reads all visits once, so that no drawing waits for that
         if notice:
@@ -475,7 +476,8 @@ class Analyzer:
         if self.store.unread != self._logged:
             self._logged = self.store.unread
             print("the records can be read again" if self._logged is None else f"the records cannot be read at the moment: {self._logged}")  # to the log
-        yield Row("Market Analyzer" if counted is None else f"Market Analyzer: {counted[0]} shop visits, {counted[1]} listings kept")
+        title = f"Market Analyzer{',' * bool(self.store.until)}{self.store.until}"  # first, since the overlay's panel can cut the line's end
+        yield Row(title if counted is None else f"{title}: {counted[0]} shop visits, {counted[1]} listings kept")
         for problem in self.problems(wrong):
             yield Row(problem, colour=RED)
         yield from shown

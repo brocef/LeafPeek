@@ -440,7 +440,7 @@ class Page:
             self._unread, last, recorded = True, NONE, NONE
         else:
             seen, visits, listings = counted
-            last, recorded = "none yet" if seen is None else age(seen), f"{visits:,} shop visits, {listings:,} listings"
+            last, recorded = "none yet" if seen is None else age(seen), f"{visits:,} shop visits, {listings:,} listings{self.store.until}"
         return Pairs([("Last shop recorded", last), ("Recorded so far", recorded),
                       *(("Problem", Cell(words(problem, PROBLEM), tone="bad")) for problem in problems)])
 

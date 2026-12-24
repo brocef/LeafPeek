@@ -200,6 +200,7 @@ def same_shop(visits: Iterable[Visited], title: str | None, place: str | None, b
 
 
 class Store:
+    until = ""  # said beside what is kept: until when, where no file holds it (`_for_now`)
     unread: str | None = None  # why the database last refused to be read, until it answers again
     clock: Callable[[], float] = time.time  # the Market Analyzer sets its own
     _unread_since: float | None = None  # when it refused last; None: it is asked at the next read
@@ -307,6 +308,13 @@ class Store:
                 raise Damaged(f"its table {table} has no {', '.join(sorted(missing))}")
 
     @classmethod
+    def _for_now(cls) -> Store:
+        """In memory, in place of a file that cannot be used."""
+        store = cls(":memory:")
+        store.until = " until LeafPeek closes"
+        return store
+
+    @classmethod
     def opened(cls, path: Path) -> tuple[Store, str]:
         """The store to use, and what to tell the player ("" when all is well). A file that is not a database it can use is
         moved aside with the files SQLite keeps beside it, and a new one is begun; if it cannot be moved, it is left as it is
@@ -319,16 +327,16 @@ class Store:
         except Damaged:
             pass
         except (sqlite3.Error, OSError) as error:
-            return cls(":memory:"), f"{path.name} could not be opened ({error}); nothing is recorded until the Market Analyzer starts again"
+            return cls._for_now(), f"{path.name} could not be opened ({error}); nothing is recorded until the Market Analyzer starts again"
         try:
             kept = set_aside(path, COMPANIONS)
         except OSError as error:
-            return cls(":memory:"), (f"{path.name} is damaged and could not be moved aside ({error.strerror or error}); it is left as it "
+            return cls._for_now(), (f"{path.name} is damaged and could not be moved aside ({error.strerror or error}); it is left as it "
                                      "is, and nothing is recorded until the Market Analyzer starts again")
         try:
             return cls(path), f"{path.name} could not be read, so a new one was begun; the old one is kept as {kept.name}"
         except (sqlite3.Error, OSError, Damaged) as error:
-            return cls(":memory:"), (f"{path.name} could not be read and is kept as {kept.name}; a new one could not be begun ({error}), "
+            return cls._for_now(), (f"{path.name} could not be read and is kept as {kept.name}; a new one could not be begun ({error}), "
                                      "so nothing is recorded until the Market Analyzer starts again")
 
     def close(self) -> None:
