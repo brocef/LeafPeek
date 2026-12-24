@@ -35,26 +35,30 @@ The page's order and styles are settled here, before any plugin gives a card. Fo
 - **`tests/ui_parts/display.json`, `valid.json`, `refused.json`:** cases for `overview` like the six for `web_panel`. Their readers `tests/test_ui_parts_display.py`, `tests/test_ui_parts_host.py` and
   `web/library/test/read.test.ts` take a missing `overview` as null.
 - **Changed for the new key:** `tests/test_host.py`, `tests/test_plugins.py`, `web/library/test/view.test.ts`.
-- **`web/library/test/pages/overview.test.tsx`:** criteria 1, 20 and 22, and a click on a card's button. Criterion 22 with an older host, a plugin that crashed, one that was turned off after crashes, and one that waits for its start.
+- **`web/library/test/pages/overview.test.tsx`:** criteria 1, 22 and 24, and a click on a card's button. Criterion 24 with an older host, a plugin that crashed, one that was turned off after crashes, and one that waits for its start.
 - **`tests/data/overview-cards.json`** (new): both cards in every state of the sketch, here written by hand. Steps 2 and 3 put the plugins' own drawings in their place.
-- **`tests/test_overview_in_browser.py`** (new): criteria 17 to 21.
+- **`tests/test_overview_in_browser.py`** (new): criteria 19 to 23, and 25.
   - LeafPeek's own page server gives out the built page, with a stand-in for the host. Its view has all cards, "What is read" with and without a fault, and one kept state after the other.
   - A page of the test's own holds the built page in three frames, 1,280, 1,000 and 700 pixels wide and 800 high, and posts the places that it measures: the cards, the rows, the columns, the figures and the heading's line.
   - It waits for each state's words in the frame, with a time limit that fails. Without a Chromium it is skipped, as the other tests in a browser are.
-  - Seen failing: with today's order (17), without the least height (18), without the fixed columns (19), and without the room beside the heading (18).
+  - It runs a second time with every letter 3% further apart. On Windows a browser is always there (Edge), so a skip there is a failure.
+  - Seen failing: with today's order (19), without the least height (20), without the fixed columns (21), without the room beside the heading (20), and with the panel's longer request (25).
 
 ## Step 2: the Progression Tracker's card
 
 - **`leafpeek/plugins/progression_tracker/main.py`:**
   - `rows` keeps what it found out for the card: the line about the level, the request to show the inventory, and the two rates as `per_hour` gives them, None or a number.
+  - The numbers per hour are kept for the card with their time and what they belong to: the session, whether it runs, and since when. They are made anew when that is another, or after 10 seconds.
+  - The average is what was gained by `Session.length`, from `SHORTEST` seconds on.
   - `Tracker.overview` makes the six parts from that and from the session, and calls neither `_asks` nor `_level_unread`.
   - The buttons, the time to the next level and the count of items come from functions that both use.
-  - The shorter request stands beside `ASKS`, and takes its tabs from `TABS`.
-- **`tests/test_progression_overview.py`** (new): criteria 11 to 16.
+  - The two shorter requests stand beside `ASKS` and `ASKS_AGAIN`, and take their tabs from `TABS`. The time without seconds stands beside `duration`.
+- **`tests/test_progression_overview.py`** (new): criteria 11 to 18.
   - For criterion 12 a session gains, then runs 11 minutes without a gain.
   - For criterion 13 a session is kept while it runs, read by a new `Tracker`, resumed, and gains again.
+  - For criterion 17 the test counts the drawings in which a number per hour changed, in every minute. Seen failing without the 10 seconds.
   - For criterion 14 one played session runs twice, with and without the card, and the rows and the two files are compared.
-- **`tests/data/overview-cards.json`:** the tracker's states are now those that the test above draws. The state "kept from before" has "–" for both rates.
+- **`tests/data/overview-cards.json`:** the tracker's states are now those that the test above draws. The state "kept from before" has "–" for both rates, and the averages.
 
 ## Step 3: the Market Analyzer's card
 
@@ -98,4 +102,4 @@ What the tests cannot tell:
 - **The official web app:** `npm run library`, then `npm test` and `npm run test:full` in its folder. Nothing in it changes.
 - **The reader in the browser:** `tests/test_reader_in_browser.py` ran and was not skipped, since two plugins changed.
 - **Time:** the drawing of the fullest page before and after, and the card's own share. More than 1 ms more for a drawing is looked into.
-- **Windows:** the changed tests also run on the Windows PC before the merge. Its font is another one, so criterion 17 is looked at there too.
+- **Windows:** the changed tests also run on the Windows PC before the merge. Its font is another one, so `tests/test_overview_in_browser.py` must have run there and not been skipped.
