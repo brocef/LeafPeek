@@ -1,0 +1,9 @@
+new: []
+changed:
+  - leafpeek.capabilities/reading/inventory
+  - leafpeek.capabilities/reading/learned-items
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

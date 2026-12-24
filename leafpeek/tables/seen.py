@@ -18,7 +18,7 @@ from leafpeek.builtin import slots
 from leafpeek.engine.colours import as_sent
 from leafpeek.frames import pictures
 from leafpeek.plugin import set_aside
-from leafpeek.tables import items, straight
+from leafpeek.tables import icons, items, straight
 
 log = logging.getLogger("leafpeek")
 FINGERPRINT = re.compile("[0-9a-f]+")  # leafpeek/builtin/slots.py's fingerprint makes 16 of these; the length is not fixed here
@@ -58,6 +58,11 @@ def _check(kept: object) -> None:
         if not isinstance(entry, dict) or not (_text(entry.get("name"), empty=True) and type(entry.get("shared")) is bool
                                                and _text(entry.get("first_seen"))):
             raise ValueError(f"the entry of the picture {fingerprint} is not of the right kind")
+
+
+def _taken(entries: Mapping[str, dict]) -> set[str]:
+    """The pictures of this list that come with LeafPeek and give no name any more (`SeenItems.picture`)."""
+    return {f for f, entry in entries.items() if entry["shared"] and items.has_picture(f)}
 
 
 class SeenItems:
@@ -129,10 +134,15 @@ class SeenItems:
 
         `spilled` says the picture was kept while its slot's frame was not wholly seen (learning's `_spilled`): something may cover
         a corner of it outside the part the fingerprint covers, so the fingerprint is the clean picture's. The entry says so
-        (`"spilled": true`), and the first picture of the same fingerprint kept with its whole frame seen takes its place."""
+        (`"spilled": true`), and the first picture of the same fingerprint kept with its whole frame seen takes its place.
+
+        Of a picture that comes with LeafPeek only one thing is recorded: that it was seen with another item's name (`doubted`)."""
         entry = self._pictures.get(fingerprint)
+        if items.has_picture(fingerprint):
+            self._contradict(fingerprint, name)
+            return False
         if entry is None:
-            if art is None or items.has_picture(fingerprint):
+            if art is None:
                 return False
             self._pictures[fingerprint] = {"name": name, "shared": False, "first_seen": _now()} | ({"spilled": True} if spilled else {})
             self._art[fingerprint] = art.copy()
@@ -152,6 +162,20 @@ class SeenItems:
             entry.update({"name": name} if entry["name"] is None else {"name": None, "shared": True})
             self._changed = True
         return False
+
+    def _contradict(self, fingerprint: str, name: str | None) -> None:
+        """Marks a picture that comes with LeafPeek under another item's name than this one: two items have it, so it names neither any more.
+        Not when the list of shared pictures knows both, since that already tells them apart by the inventory's tab (`icons.name_in_tab`)."""
+        own = items.pictured(fingerprint)
+        if name is None or own is None or straight(name) == straight(own) or icons.same_picture(own, name) or fingerprint in _taken(self._pictures):
+            return
+        self._pictures[fingerprint] = {"name": None, "shared": True, "first_seen": _now()}
+        self._changed = True
+
+    @property
+    def doubted(self) -> frozenset[str]:
+        """The names of the pictures that come with LeafPeek and that another item was seen to have."""
+        return frozenset(name for f in _taken(self._pictures) if (name := items.pictured(f)) is not None)
 
     def waiting(self) -> list[tuple[str, str, str]]:
         """Name, category ("" when not known) and when it was first seen, for names that are not in the table; shortened names first."""
@@ -255,5 +279,6 @@ class LearnedPictures:
         self.pictures = np.array(list(held.values()), np.uint8).reshape(len(held), slots.SIZE, slots.SIZE, 3)
         self.cooled = slots.cooled(self.pictures).astype(np.uint8)  # as a cooldown's band darkens them, worked out once for every slot
         self._sent_now: dict[items.Start, tuple[np.ndarray, np.ndarray]] = {}  # what `sent` gives for the pictures held now
+        self.doubted = frozenset(name for f in _taken(entries) if (name := items.pictured(f)) is not None)  # as `SeenItems.doubted`
         self._names = {f: items.pictured(f) if items.has_picture(f) else None if entries[f]["shared"] or items.scroll_picture(art) else entries[f]["name"]
                        for f, art in held.items()}  # a scroll's: a file that `SeenItems` has not corrected yet

@@ -20,7 +20,7 @@ from leafpeek import extend
 from leafpeek.builtin import inventory, pointer, slots
 from leafpeek.engine.learning import name_learned
 from leafpeek.frames import pictures
-from leafpeek.tables import items
+from leafpeek.tables import icons, items
 from leafpeek.tables.seen import LearnedPictures, SeenItems
 
 REAL = Path(__file__).parent / "fixtures" / "cooldown"  # real slots on cooldown (crops.json)
@@ -32,6 +32,13 @@ NAMED = {(0, 0): 0.85 * 700, (1, 0): 660, (0, 1): 660, (1, 1): 660}
 COUNTED = {(0, 0): {1: 240, 12: 240, 18: 240}, (1, 0): {1: 285, 12: 279, 18: 245},  # measured: 291, 285, 253
            (0, 1): {1: 285, 12: 279, 18: 245}, (1, 1): {1: 285, 12: 279, 18: 245}}  # 291, 286, 252 and 291, 284, 249
 SOFT = ((2, 0.11), (1, 0.75))  # how much the two rows above the band are darkened, measured on the real slots
+
+
+@pytest.fixture(autouse=True)
+def no_picture_is_shared(monkeypatch):
+    """What is measured here is how a slot is compared with the pictures. That a picture two items share gives no name comes after it
+    (tests/test_shared_pictures.py)."""
+    monkeypatch.setattr(icons, "_groups", lambda: {})
 
 
 @pytest.fixture
