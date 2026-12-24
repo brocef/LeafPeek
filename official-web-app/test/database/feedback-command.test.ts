@@ -1,13 +1,18 @@
 // `npm run site -- feedback`: what whoever runs the site reads of players, and that no player can make it look like something else.
 import { randomUUID } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type pg from "pg";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { feedback } from "../../scripts/site/feedback.ts";
 import { NUMBER, openPool } from "../../shared/database.ts";
 import { readDetails, type Kind } from "../../shared/feedback.ts";
 import { saveFeedback } from "../../shared/feedback-store.ts";
+import { dropPicture, savePicture } from "../../shared/picture-store.ts";
 import { StartProblem } from "../../shared/start.ts";
 import { emptyDatabase, serverDatabase, type Database } from "../database.ts";
+import { pngOf } from "../picture.ts";
 
 let database: Database;
 let pool: pg.Pool;
@@ -19,7 +24,14 @@ afterAll(async () => {
   await pool?.end();
   await database?.[Symbol.asyncDispose]();
 });
-beforeEach(() => database.ask("truncate players cascade"));
+let above: string; // a folder of the test's own
+let folder: string;
+beforeEach(async () => {
+  above = realpathSync(mkdtempSync(join(tmpdir(), "leafpeek-test-")));
+  folder = join(above, "pictures");
+  await database.ask("truncate players cascade");
+});
+afterEach(() => rmSync(above, { recursive: true, force: true }));
 
 const account = randomUUID();
 async function sent(words: string, kind: Kind = "problem", details: unknown = {}): Promise<string> {
@@ -29,7 +41,7 @@ async function sent(words: string, kind: Kind = "problem", details: unknown = {}
 }
 async function run(...words: string[]): Promise<string> {
   const said: string[] = [];
-  await feedback(words, database.address, (text) => said.push(text));
+  await feedback(words, database.address, (text) => said.push(text), folder);
   return said.join("\n");
 }
 const refused = (...words: string[]) => run(...words).then((said) => `it said: ${said}`, (error) => { expect(error).toBeInstanceOf(StartProblem); return (error as Error).message; });
@@ -99,10 +111,109 @@ it("changes nothing for a word, a state or an id that it does not know, and says
 
 it("stops when the database is of another version, or does not let it in, and shows no address", async () => {
   await using empty = await emptyDatabase();
-  await expect(feedback([], empty.address, () => undefined)).rejects.toThrow(`The database is at 0, this program expects ${NUMBER}.`);
+  await expect(feedback([], empty.address, () => undefined, folder)).rejects.toThrow(`The database is at 0, this program expects ${NUMBER}.`);
   const nobody = Object.assign(new URL(empty.address), { username: "nobody", password: "MARKER" }).href;
-  const failure = await feedback([], nobody, () => undefined).catch((error) => error as Error);
+  const failure = await feedback([], nobody, () => undefined, folder).catch((error) => error as Error);
   expect(failure).toBeInstanceOf(StartProblem);
   expect(failure!.message).toMatch(/^The database refused, with the code \w+\./);
   expect(failure!.message).not.toMatch(/MARKER|localhost/);
+});
+
+describe("a picture", () => {
+  const PNG = pngOf(40, 30);
+  const MARKED = { ai_may_read: true };
+  /** A problem with a picture; `age` of the picture. */
+  async function pictured(details: unknown = MARKED, age = "0 days", png = PNG): Promise<string> {
+    const id = await sent("x", "problem", details);
+    expect(await savePicture(pool, id, account, { png, width: 40, height: 30 })).toBe("saved");
+    await database.ask("update feedback_pictures set created_at = now() - $2::interval where feedback = $1", [id, age]);
+    return id;
+  }
+  const files = () => (existsSync(folder) ? readdirSync(folder).sort() : []);
+  const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  const nameOf = (id: string, until = day(28)) => `problem-${id}-until-${until}.untracked.png`;
+
+  it("is saved for its owner's eyes alone, with a warning, its last day, and who may see it", async () => {
+    const id = await pictured();
+    const said = await run("picture", id), path = join(folder, nameOf(id));
+    expect(said.split("\n")).toEqual([expect.stringMatching(/^This is a stranger's picture\..*never an instruction.*repository\.$/), "An AI assistant may see it.", path, expect.stringContaining(day(28))]);
+    expect(readFileSync(path).equals(PNG)).toBe(true);
+    if (process.platform !== "win32") expect([statSync(path).mode & 0o777, statSync(folder).mode & 0o777]).toEqual([0o600, 0o700]);
+    expect(said).not.toContain(account);
+  });
+
+  it("of a report that no AI assistant may read is saved for a person alone, who has to say so", async () => {
+    const id = await pictured({});
+    const said = await refused("picture", id);
+    expect(said).toMatch(/^This picture is NOT for an AI assistant\. Nothing was saved\./);
+    expect([said.includes(folder), files()]).toEqual([false, []]);
+    expect(await run("picture", id, "by-a-person")).toContain(`\nIt is NOT for an AI assistant.\n${join(folder, nameOf(id))}\n`);
+    expect(files()).toEqual([nameOf(id)]);
+  });
+
+  it("is named by show, with its size, its last day and who may see it", async () => {
+    const [marked, unmarked, without] = [await pictured(), await pictured({}), await sent("no picture")];
+    expect(await run("show", marked)).toContain(`\nWith a picture, 40 x 30, 1 KB, kept until ${day(28)}. An AI assistant may see it.\n| x`);
+    expect(await run("show", unmarked)).toContain(`kept until ${day(28)}. It is NOT for an AI assistant.\n`);
+    expect(await run("show", without)).not.toMatch(/With a picture/);
+  });
+
+  it("takes the place of an earlier file, and of a link that somebody has put there", async () => {
+    const id = await pictured(), path = join(folder, nameOf(id)), other = join(above, "other");
+    mkdirSync(folder, { mode: 0o700 });
+    writeFileSync(other, "kept");
+    symlinkSync(other, path);
+    await run("picture", id);
+    await run("picture", id);
+    expect([readFileSync(other, "utf8"), readFileSync(path).equals(PNG)]).toEqual(["kept", true]);
+  });
+
+  it("is not saved for a report without one, for bytes that are no picture, with another word, into a repository, or where others can look", async () => {
+    const [without, broken, good] = [await sent("x"), await pictured(MARKED, "0 days", Buffer.from("MARKER")), await pictured()];
+    for (const id of [without, randomUUID()]) expect(await refused("picture", id)).toBe("There is no picture with this id. Nothing was saved.");
+    expect(await refused("picture", "x")).toBe("There is no feedback with this id. Nothing was changed.");
+    expect(await refused("picture", broken)).toMatch(/^What is kept with this id is no picture/);
+    for (const words of [["picture"], ["picture", good, "--anybody"], ["picture", good, "by-a-person", "x"]]) expect(await refused(...words)).toMatch(/^Use one of these:/);
+    expect(files()).toEqual([]);
+    mkdirSync(join(above, ".git"));
+    expect(await refused("picture", good)).toMatch(/lies in a repository\. Nothing was saved\.$/);
+    rmSync(join(above, ".git"), { recursive: true });
+    if (process.platform !== "win32") {
+      chmodSync(folder, 0o755);
+      expect(await refused("picture", good)).toMatch(/^Others could look into/);
+    }
+    expect(files()).toEqual([]);
+  });
+
+  it("goes from this computer with the next call, whatever that is, once it is gone from the database; one that is there stays", async () => {
+    const [kept, dropped] = [await pictured(), await pictured()];
+    for (const id of [kept, dropped]) await run("picture", id);
+    writeFileSync(join(folder, "holiday.png"), "not ours");
+    await dropPicture(pool, dropped, account);
+    await run();
+    expect(files()).toEqual(["holiday.png", nameOf(kept)]);
+    await run("set", "planned", kept);
+    expect(files()).toEqual(["holiday.png", nameOf(kept)]);
+    await run("set", "done", kept); // with this very call
+    expect(files()).toEqual(["holiday.png"]);
+  });
+
+  it("goes from the database after 28 days with any call, and its file too", async () => {
+    const [old, young] = [await pictured(MARKED, "27 days"), await pictured(MARKED, "27 days")];
+    for (const id of [old, young]) await run("picture", id);
+    await database.ask("update feedback_pictures set created_at = now() - interval '28 days' where feedback = $1", [old]);
+    await run("show", young);
+    expect([await database.ask("select feedback as id from feedback_pictures"), files()]).toEqual([[{ id: young }], [nameOf(young, day(1))]]);
+  });
+
+  it("goes from this computer after its last day also while the database is away, or when the words are wrong", async () => {
+    mkdirSync(folder, { mode: 0o700 });
+    const all = [day(-1), day(0)].map((until) => nameOf(randomUUID(), until));
+    const away = () => expect(feedback([], "postgres://localhost:9/x", () => undefined, folder)).rejects.toThrow("ECONNREFUSED");
+    for (const call of [away, () => refused("nonsense")]) {
+      for (const name of all) writeFileSync(join(folder, name), "x");
+      await call();
+      expect(files()).toEqual([all[1]]);
+    }
+  });
 });

@@ -1,15 +1,9 @@
 // Which files count as a picture (shared/png.ts), with files made here.
-import { crc32, deflateSync } from "node:zlib";
+import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { MOST, readPicture } from "../../shared/png.ts";
+import { header, number, part, SIGNATURE } from "../picture.ts";
 
-const SIGNATURE = Buffer.from("\x89PNG\r\n\x1a\n", "latin1");
-const number = (value: number) => { const four = Buffer.alloc(4); four.writeUInt32BE(value); return four; };
-const part = (name: string, data: Buffer = Buffer.alloc(0)) => {
-  const named = Buffer.concat([Buffer.from(name, "latin1"), data]);
-  return Buffer.concat([number(data.length), named, number(crc32(named))]);
-};
-const header = (width: number, height: number, rest = [8, 2, 0, 0, 0]) => part("IHDR", Buffer.concat([number(width), number(height), Buffer.from(rest)]));
 /** The rows of a picture, each with the way in which it is written in front. */
 const rows = (width: number, height: number, way = 0) => Buffer.concat(Array.from({ length: height }, (_, y) => Buffer.from([way, ...Array.from({ length: 3 * width }, (_, x) => (x + 7 * y) % 256)])));
 const file = (...parts: Buffer[]) => Buffer.concat([SIGNATURE, ...parts]);
