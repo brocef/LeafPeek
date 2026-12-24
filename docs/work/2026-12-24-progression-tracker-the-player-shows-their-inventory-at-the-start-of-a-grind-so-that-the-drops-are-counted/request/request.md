@@ -67,3 +67,5 @@ So the design begins here:
 3. A count says whether it was seen in the inventory since the last message, or rests on messages after it.
 
 What is left to the spec: a tab that was not shown keeps its count from the messages; a gain whose message comes while the tab is in sight is not counted twice; and what a re-sync does to things that are also used, sold or put away (above).
+
+**How it is decided from here** (the owner, 2026-12-24): "You can plan and implement it without my input, just get multi reviews for the spec." So the open points above are settled in the spec, each with its reason, and the spec has its reviews before anything is built. How it works in play is still for the owner to try at qa.
