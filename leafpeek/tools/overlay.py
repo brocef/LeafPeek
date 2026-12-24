@@ -18,7 +18,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any, TextIO
 
-from leafpeek import desktop
+from leafpeek import desktop, platform
 from leafpeek.frames import data
 from leafpeek.host import logs, page_link
 from leafpeek.host.placing import bare, place
@@ -87,14 +87,14 @@ class _Drawing:
     def _draw(self) -> list[Shape]:
         return self._screen.shapes(self._drawn, self._notice) if self._drawn else []
 
-    def run(self) -> None:
-        """Until the views end or the player shuts it down. Meanwhile what is logged is in `<data folder>/logs/overlay.log`, with the
+    def run(self, asked: Callable[[], bool] = lambda: False) -> None:
+        """Until the views end, the player shuts it down, or `asked()` is true. Meanwhile what is logged is in `<data folder>/logs/overlay.log`, with the
         logs' default sizes (the overlay has no settings of its own), since the core's log is on the computer that runs the core."""
         detach = logs.attach(logs.LogFile(data.data_folder() / "logs" / "overlay.log", *logs.sizes({})))
         log.info("%s", logs.started_line("LeafPeek's overlay"))
         try:
             self._begin()
-            self.overlay.run(until=lambda: self._over() or self._screen.shut_down)
+            self.overlay.run(until=lambda: self._over() or self._screen.shut_down or asked())
             if not self._over():  # else the program at the other end stopped, and nobody reads what is written
                 with contextlib.suppress(OSError):
                     self._screen.leave()
@@ -294,9 +294,9 @@ class FromPage(_Drawing):
             self._join.drop()
         return False
 
-    def run(self) -> None:
+    def run(self, asked: Callable[[], bool] = lambda: False) -> None:
         try:
-            super().run()
+            super().run(asked)
         finally:
             self._join.drop()
             self._link.close()
@@ -343,7 +343,13 @@ def _run(args: argparse.Namespace) -> int:
         else:
             made = Connected(sys.stdin, sys.stdout)
         if not isinstance(made, str):
-            made.run()
+            asked: list[bool] = []  # a plain flag, since a stop request's handler takes no lock (StopRequests.handle)
+            requests = platform.stop_requests()
+            requests.handle(lambda: asked.append(True))
+            try:
+                made.run(lambda: bool(asked))
+            finally:
+                requests.ignore()
             return 0
         print(made, file=sys.stderr)
     except RuntimeError as error:

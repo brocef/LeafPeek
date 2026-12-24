@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import queue
+import select
 import socket
 import threading
 import time
@@ -414,6 +415,7 @@ def test_the_seconds_count_for_the_whole_joining_and_not_for_each_message(links,
 def test_who_never_reads_the_answers_is_out_in_time_and_the_page_joins(links, moment, monkeypatch):
     """Pings without end, whose answers nobody reads: the package's thread then hangs while it sends, and holds the connection's lock."""
     monkeypatch.setattr(page_link, "WITHIN", 0.5)  # how long the link waits before it looks at the time again
+    monkeypatch.setattr(page_link, "TAKING", 600)  # so that the threads hang until the cut
     link, key = links.with_key()
     ping = b"\x89\xfd" + bytes(4) + b"x" * 125
     held = []
@@ -529,6 +531,50 @@ def test_a_view_of_nearly_one_megabyte_arrives(links):
     big = {**VIEW, "text": "x" * (2**20 - 200)}
     Page(link, key).join().say({"type": "view", "view": big})
     assert links.told.next()[0] == "joined" and links.told.next() == ("view", big)
+
+
+def hanging(links):
+    """A link whose page has joined and then reads nothing more, while the overlay's thread hangs in the middle of a message to it."""
+    link, key = links.with_key()
+    page = Page(link, key).join()
+    assert links.told.next() == ("joined", None)
+    page.socket.recv_flow_control.acquire()  # what the package itself holds while its page has too much to read
+    for _ in range(2):  # far more than the system keeps for a page that does not read. Windows can take the first one whole, but no more after it
+        link.send({"type": "send", "text": "x" * 2**24})
+    ours, theirs = link._current._connection.socket, page.socket.socket
+    # Some of it has come, and the system takes no more of it.
+    waiting.until(lambda: select.select([theirs], [], [], 0)[0] and not select.select([], [ours], [], 0)[1], SOON, "the message does not hang, which nothing tells")
+    return link, page
+
+
+def released(page):
+    """Ends the page's own threads."""
+    page.socket.recv_flow_control.release()
+    page.leave()
+
+
+@pytest.mark.parametrize("more", [0, page_link.WAITING + 1], ids=["nothing more is sent", "too many messages wait"])
+def test_a_page_that_reads_nothing_more_is_gone_in_time(links, more):
+    """On Windows a cut wakes nobody who hangs while sending, so the sending has a time limit of its own."""
+    link, page = hanging(links)
+    try:
+        for _ in range(more):
+            link.send({"type": "text_size", "size": 1})
+        assert links.told.next() == ("gone", None)
+        waiting.until(lambda: not link._open, SOON, "the connection did not end, which nothing tells")
+    finally:
+        released(page)
+
+
+def test_the_overlay_ends_in_time_while_a_page_reads_nothing(links):
+    link, page = hanging(links)
+    closing = threading.Thread(target=link.close, daemon=True)
+    try:
+        closing.start()
+        closing.join(SOON)
+        assert not closing.is_alive() and not link._open
+    finally:
+        released(page)
 
 
 def test_the_page_that_joins_last_takes_over_and_the_first_is_told(links):

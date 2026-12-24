@@ -56,6 +56,7 @@ SCALES = (0.25, 16)  # the least and the largest `scale` of a view from a page. 
 SIDES = (1, 16_384)  # the same for each side of its `picture`, in pixels
 PLUGINS = 200  # the most plugins in one
 WAITING = 100  # messages that wait to be sent to a page; one more ends its connection
+TAKING = 2.0  # seconds that a page has to take one message; else its connection ends. On Windows a cut alone wakes nobody who hangs while sending
 CLOSING = 1.0  # seconds that the other end has to agree to a connection's end
 RANDOM = 32  # bytes of a code, a key and each side's random bytes
 REFUSED = 1008  # the code for a connection ended because of what it sent (RFC 6455, 7.4.1)
@@ -233,7 +234,7 @@ class _Page:
 
 
 def cut(connection: socket.socket) -> None:
-    """Ends a connection at once, from any thread. Whoever reads from it or writes to it stops waiting."""
+    """Ends a connection at once, from any thread. Whoever reads from it stops waiting, and whoever writes to it too, on Windows only after `TAKING`."""
     with contextlib.suppress(OSError):
         connection.shutdown(socket.SHUT_RDWR)
 
@@ -360,6 +361,7 @@ class PageLink:
                     link._unproved[sock] = time.monotonic() + WITHIN
                     link._changed.notify()
                 try:
+                    sock.settimeout(TAKING)  # for sending: the package reads only what has already come
                     super().__init__(sock, *given, **named)
                 except BaseException:
                     link._forget(sock)

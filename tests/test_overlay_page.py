@@ -350,6 +350,7 @@ class Command:
         self.canvas = Steps()
         monkeypatch.setattr(platform, "current", lambda system=None: replace(fake_platform(FakeGame()), windows=OneWindow(RETINA, 2.0), overlay=lambda: self.canvas))
         monkeypatch.setattr(platform, "opener", lambda system=None: self)
+        monkeypatch.setattr(platform, "stop_requests", lambda: self)  # the real ones would change what Ctrl+C does to the tests
         # The command's one clock. Its module's `time` is replaced by a stand-in, so that nothing else's time stands still.
         monkeypatch.setattr(overlay, "time", SimpleNamespace(monotonic=self.clock))
         making = FromPage.__init__
@@ -364,6 +365,13 @@ class Command:
         """As a system's opener."""
         self.opened.append((kind, where))
         return None
+
+    def handle(self, handler):
+        """As a system's stop requests."""
+        self.ask_to_stop = handler
+
+    def ignore(self):
+        self.ask_to_stop = None
 
     def __call__(self, *words, steps=()):
         self.canvas.steps = list(steps)
@@ -543,3 +551,50 @@ def test_the_port_and_the_file_are_given_back_when_no_overlay_can_be_drawn(comma
     with pytest.raises(ConnectionRefusedError):
         socket.create_connection((HERE, made[0].port), timeout=SOON)
     assert not (folder / "overlay-join.html").exists()
+
+
+# The command in a program of its own, on a made-up system: no window is looked for, and no browser opens. It says when it has drawn.
+APART = f"""
+import sys
+sys.path.insert(0, {os.path.dirname(__file__)!r})  # before the folder it is started in, which has a conftest of its own
+import threading
+from dataclasses import replace
+from types import SimpleNamespace
+from fakes import FakeGame, fake_platform
+from leafpeek import cli, platform
+from test_overlay import Measuring
+
+class Canvas(Measuring):
+    def wait(self, seconds):
+        print("drawn", flush=True)
+        threading.Event().wait(seconds)
+
+made = replace(fake_platform(FakeGame()), overlay=Canvas)
+platform.current = lambda system=None: made
+platform.opener = lambda system=None: SimpleNamespace(open=lambda kind, where, start: None)
+sys.exit(cli.main(["overlay", "--page", "https://example.org", "--port", "0"]))
+"""
+
+
+def test_a_request_to_stop_ends_it_cleanly(network, folder):
+    """Ctrl+Break on Windows, SIGTERM elsewhere: the file with the unused code goes, and the log has its last line."""
+    program = platform.processes().start([sys.executable, "-c", APART], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                         stoppable=True)
+    try:
+        said = []
+        for line in program.stdout:
+            said.append(line.decode().strip())
+            if said[-1] == "drawn":
+                break
+        assert said[-1] == "drawn", said
+        assert (folder / "overlay-join.html").exists()
+        reading = threading.Thread(target=program.stdout.read, daemon=True)  # so that it never waits for room to write
+        reading.start()
+        program.ask_to_stop()
+        assert program.wait(SOON) == 0
+        reading.join(SOON)
+    finally:
+        program.end_all()
+        program.wait(SOON)
+    assert not (folder / "overlay-join.html").exists()
+    assert (folder / "logs" / "overlay.log").read_text(encoding="utf-8").splitlines()[-1].endswith("LeafPeek's overlay ended")
