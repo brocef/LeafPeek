@@ -280,7 +280,7 @@ def card(state):
 - **Ids:** an id may be in the card and also in the panel or the web panel, if it does the same there. So `Button("Pause", tracker.pause)` can be in both. A function made anew each time, such as a `lambda`,
   is not the same, and the choices of a `Chips` part never are. Within the card an id stands once.
 - **Errors:** one in this function shows on the card alone. After one in `draw` the card shows that error and the function is not asked, since it would show old figures as if they were current.
-- **Room:** a card always has room for 288 pixels of parts, so that nothing below it moves while less than that is in it. It gets higher when more is in it.
+- **Room:** a card always has room for 288 pixels of parts, the line about a problem of your plugin included, so that nothing below it moves while less than that is in it. It gets higher when more is in it.
   Always give the same parts in the same order: an empty row, or a stat with `–`, rather than none.
 - **How it is laid out:** stats stand two beside two, and every other part takes the whole width. The columns of a table have fixed widths, 48% for the first and the rest shared by the others, whatever is in them,
   so use at most four. A long text wraps.

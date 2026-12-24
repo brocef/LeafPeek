@@ -155,6 +155,15 @@ describe("the cards' order", () => {
     expect(order()).toEqual(before);
   });
 
+  it("stays when LeafPeek was started again while the page is open, before any plugin has drawn", () => {
+    const connection = new FakeConnection(shows([plain("Debugger"), own("Market"), own("Tracker")]));
+    overview(connection);
+    const element = card("Market");
+    connection.set(shows([plain("Debugger", { panel: [] }), own("Market", { overview: null }), own("Tracker", { overview: null })]));
+    expect(order()).toEqual(["Market", "Tracker", ...CORE, "Debugger"]);
+    expect(card("Market")).toBe(element);
+  });
+
   it("remembers who gave a card while another page is shown", () => {
     const connection = new FakeConnection(shows([own("Market")]));
     const page = (route: Route) => <App connection={connection} look={realLook()} route={route} go={() => undefined} />;

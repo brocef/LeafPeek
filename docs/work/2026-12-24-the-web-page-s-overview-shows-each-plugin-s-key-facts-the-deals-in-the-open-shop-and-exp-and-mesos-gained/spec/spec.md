@@ -164,7 +164,7 @@ Which tabs were seen stays on the plugin's page.
 ### How it looks
 
 - **The figures** are two beside two, in the look's size for one big number.
-- **Each card that a plugin gives keeps room of 288 pixels** below its title. In the sketch the fullest ordinary state takes 262 at 1,280, and a shop with one long name 282. So a shop that opens, a covered row or a line that comes and goes moves nothing. This is the way of "What is read".
+- **Each card that a plugin gives keeps room of 288 pixels** below its title, also while its plugin has a problem or has not drawn yet. In the sketch the fullest ordinary state takes 262 at 1,280, and a shop with one long name 282. So a shop that opens, a covered row or a line that comes and goes moves nothing. This is the way of "What is read".
 - **Another author's small card has the same room.** The page cannot know how far a card will grow, and beside one of ours it would be as high anyway.
 - **The columns of a table on a card stand still:** the first has 48% of the width, and the others share the rest, whatever is in them. That is a rule of the page's style, with no new field of a table. Without that rule one cell that changed moved the next column by up to 38 pixels. A longer name wraps.
 - **What may still grow a card:** a second item name of more than about 30 letters at 1,280, or a long name beside a problem of two lines. That comes with another shop, not with another picture. It is rare: 6 of 318 names in real shops wrap there. A shop full of scrolls makes the card 35 pixels higher. At 1,000 such names fit on one line.
@@ -248,7 +248,7 @@ With made-up shops, sellers and numbers.
 **The look,** measured in a browser on the whole page, with all its cards
 
 19. At 1,280 × 800 and at 1,000 × 800 every row of a full shop and the four figures are in sight without scrolling: with the Debugger and another plugin on, with them off, and with one warning of one line above the cards.
-20. At 1,280, 1,000 and 700 pixels, each of the two cards has the same top and the same height in every state of both that the sketch shows, but for those with a long name. "Status bar" and "What is read" then have the same top too. So also when the line beside the heading comes and goes, with 48 letters in it.
+20. At 1,280, 1,000 and 700 pixels, each of the two cards has the same top and the same height in every state of both that the sketch shows, but for those with a long name. "Status bar" and "What is read" then have the same top too. So also when the line beside the heading comes and goes, with 48 letters in it, and when a plugin crashes or LeafPeek is started again.
 21. In all those states each column of the table begins at the same place, also with one row, and without any.
 22. While something with a `short` does not read, the line beside the heading says it, in sight at all three widths. Without one there is no line.
 23. At 1,280 two of these cards stand side by side, and at 1,000 one below the other. At all three widths no card is wider than its column. A number of eight digits stays within its tile at 1,280 and 1,000, and one of seven at 700.

@@ -220,9 +220,10 @@
 .lp-card-title { margin: 0; font-size: var(--type-label-size); font-weight: var(--type-title-weight); }
 .lp-card-title a { color: var(--vellum); text-decoration: none; }
 .lp-card-title a:hover { text-decoration: underline; }
-/* A card that a plugin gives itself: its figures two beside two, all else over the whole width, and room for its fullest usual state, so that nothing below it moves
-   as it fills. The columns of its tables stand still whatever is in them. */
-.lp-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; min-height: calc(var(--s8) * 9); }
+/* A card that a plugin gives itself: its figures two beside two, all else over the whole width. The columns of its tables stand still whatever is in them. The card has its
+   title's line and room for its fullest usual state, so that nothing below it moves as it fills, nor while its plugin has a problem or has not drawn yet. */
+.lp-own-card { min-height: calc(var(--type-label-size) * var(--type-body-line) + var(--s5) + var(--s8) * 9); }
+.lp-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; }
 .lp-overview > :not(.lp-part-stat) { grid-column: 1 / -1; }
 .lp-overview .lp-stat { padding: var(--s4); }
 .lp-overview table { table-layout: fixed; }
