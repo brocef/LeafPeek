@@ -147,7 +147,7 @@ its `started` setting, `settings`, `own_page`, `groups`, and what the plugin sen
   only. A display takes it over where it has no choice of its own. It is `{}` when there is nothing.
 - `share` says what the pictures show: `null` when they come from no browser, so that a picture is the game's drawing area. From a browser it is `{"surface": "window"}`,
   `"monitor"` (a whole screen), `"browser"` (a tab) or `"unknown"` (the browser did not say, or said something else). A browser's picture of a window holds its **title bar**,
-  whose height nobody tells. A display that draws on the game must therefore lay such a picture on the whole window, and one of anything else nowhere
+  whose height nobody tells. The kind is that of the picture that `picture` and `areas` come from, and `"unknown"` before the first. A display that draws on the game must therefore lay such a picture on the whole window, and one of anything else nowhere
   ("The overlay for a host somewhere else", below). A web page can ignore it.
 
 - `areas` holds what each reader read in the last picture, as `{name: [x, y, width, height]}`: the shops, the inventory, the gain
@@ -908,6 +908,9 @@ dragged and the folded cards. The core never reads that file, and the overlay ch
 | `null`, or missing (an older host) | The picture lies on the game's drawing area |
 | `{"surface": "window"}`, and the picture has the size of the game's whole window with its title bar | The picture lies on the whole window |
 | Anything else | The dock alone, with a line that says what to share. Nothing is drawn on the game, and no card |
+
+**A server that hands on a browser's pictures** writes `share` into each view itself, such as `{"surface": "window"}`, from what the player's page says (`share.source().surface` of the share kit): with the `{"surface": "unknown"}` of
+`leafpeek host-process --browser` the overlay shows only its dock, and with no `share` at all it would lay the picture on the drawing area, which is the wrong place.
 
 - **The size fits** when each side is within 2 pixels of the window's, times 2 on a Retina screen.
 - **While the window is being resized** it does not fit for a moment. The drawings go at once, and the line comes only after 2 seconds.

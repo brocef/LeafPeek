@@ -55,3 +55,15 @@ Changed: `apps/overlay` (with a gap: in a window on Windows, seen with made wind
 - The kind of share is taken when the reading begins. If a browser lets the player change to another window during a share, only the size tells.
 - The owner's test (`spec/qa-plan.md`) comes with the overlay beside the site.
 - `2026-12-15-whole-screen-sharing-makes-a-card-move-…` can be closed with this item.
+
+## Four mends after the review
+
+- **The kind of share belongs to the picture that was read.** Each picture carries its own (`Observation.surface`), and the view takes the areas, the picture's size and the kind from one record. Before, the kind changed with the
+  share, while the areas were still those of the share before. It holds for the reader in a page and for `browser-app`; `host-process --browser` still says `unknown`. Before the first picture the view now says `unknown`.
+- **A wrong view does not end the overlay.** A mistake while the picture is placed is now shown as a text, as one in the drawing is. This also covers a wrong `picture`, which ended the overlay without `share` too.
+- **At most 5 unknown kinds are logged and kept.** The value in the line was already cut at 40 characters.
+- **`docs/displays.md`** says that a server which hands on a browser's pictures writes `share` itself. A view with `"unknown"` leaves the dock alone. One with no `share` at all is laid on the drawing area, as for an older host.
+
+The new tests were seen failing first, but for the case of a wrong view without `share`, which was already told as a text. No built file had to be renewed.
+
+**Still open:** a plugin that runs as a program answers a moment after each picture. For that moment after a change of share its old marks can still be in the view.
