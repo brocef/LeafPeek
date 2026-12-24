@@ -1,10 +1,10 @@
 # Spec: the Overview's cards show each plugin's key facts
 
-Written on 2026-12-24. The owner left planning to us; "Decided" has what was settled without them.
+Written on 2026-12-24, and revised the same day after a review ("After the first review", at the end). The owner left planning to us; "Decided" has what was settled without them.
 
 ## Capability changes
 
-- **Changed** `tools/plugins-web-page`: a plugin's card on the Overview shows what the plugin gives for it.
+- **Changed** `tools/plugins-web-page`: a plugin's card on the Overview shows what the plugin gives for it. Those cards stand first, and a line beside the heading says what does not read.
 - **Changed** `plugins/market-analyzer`: its card shows the rows of the open shop, each with its deal and price.
 - **Changed** `plugins/progression-tracker`: its card shows EXP and mesos, gained and per hour.
 - **Changed** `apps/displays`: the view has a third list of parts, `overview`.
@@ -23,13 +23,14 @@ A card draws the first stat or section of the overlay's panel, else its first th
 
 1. The player sees at a glance which rows of the open shop are good and bad deals.
 2. The player sees EXP gained, EXP per hour, mesos gained and mesos per hour.
-3. Nothing below a card moves while the game is played.
-4. Any plugin's author can do the same. The overlay stays as it is.
+3. Both are in sight without scrolling, in a window of 1,280 × 800 and of 1,000 × 800, with the page beside the game.
+4. None of these cards, and no column in them, moves while the game is played.
+5. Any plugin's author can do the same. The overlay stays as it is.
 
 ## Non-goals
 
 - The plugins' own pages. The Progression Tracker's page keeps its lines of text.
-- The Debugger's card, and the cards "Status bar" and "What is read".
+- What stands on the Debugger's card and on the cards "Status bar" and "What is read". Only their places change.
 - A shorter sidebar for phones ("On a phone", below).
 - Deals on pages of the shop's list that are not in sight.
 - Choosing what stands on a card.
@@ -55,8 +56,38 @@ It is asked last, with the same state. The message and the view have it as `over
 | The page draws more of the panel | It gives the tracker's four numbers as lines of text, among up to three lines of other things. It gives no deal, since the panel has none |
 | The page takes "Shop open now" out of `web_panel` | The page would have to know one plugin's sections. The section has a line of notes under each price, and rows that open |
 | The deals go into the panel | The overlay grows, where the same percent stands beside each row already |
-| A mark on a part of `web_panel` | An older host refuses a part with a field that it does not know |
+| A mark on parts of `web_panel`, beside them as `explains` is | The card needs other columns, other words and other tones than any part of the page has |
 | **A list of its own** | **Chosen.** The plugin knows what matters. An older host passes over the key |
+
+### The order of the page
+
+1. The cards that plugins give, in the sidebar's order.
+2. "Status bar" and "What is read".
+3. The cards of the other plugins that are on, such as the Debugger.
+4. The cards of the plugins that the player turned off.
+
+The document has the same order, so the keyboard follows the eye. The sidebar stays as it is.
+
+Measured on the whole page with all its cards (the pictures `page-…` and `way-…` of the sketch). The numbers say where the last deal and the last figure end:
+
+| Way | 1,280 × 800 | 1,000 × 800 | |
+|---|---|---|---|
+| Today's order | 735 and 719 | 735 and **1,085** | The figures are out of sight |
+| Today's order, "What is read" as low as its seven lines | 697 and 681 | 716 and **1,066** | The same. It would also grow with each sentence, above the cards |
+| The plugins' cards first, side by side at 1,000 too | 368 and 352 | 368 and 352 | At 1,000 a figure of seven digits runs into the next tile, and the last column's title is cut |
+| **The plugins' cards first, one below the other under 1,200 pixels** | 368 and 352 | 368 and 719 | **Chosen** |
+
+- **A plugin with a problem counts to the first group,** also without a card of its own. After a crash its drawing is gone for a moment, and its card must not change its place then. The Debugger with a problem therefore comes first too.
+- **With an older host** no plugin gives a card, so the page begins with "Status bar" as today.
+
+### What does not read must still be seen
+
+- **The page's own warnings,** of the connection and of LeafPeek, stay above everything. One of one line moves the cards down by 62 pixels. The deals and the figures are then still in sight: at 1,000 × 800 the last figure ends at 781.
+- **"What is read"** ends at 752 at 1,280 × 800, in sight. At 1,000 × 800 it is below the window's edge.
+- **So the heading "Overview" has a line at its right:** "! Row 5 of the shop does not read". It is the `short` of the view's `now`, chosen as the overlay chooses: first what the player can do something about. What has no `short` is no fault, and is not said there.
+- **The line moves nothing.** The heading always has room for two lines of it, enough for 48 letters at 700 pixels.
+- **It says also what a plugin tells on its own panel,** since the Overview does not draw that panel.
+- **The overlay's line** stays as it is: it asks what is drawn of `panel`, never of `overview`.
 
 ### The Market Analyzer's card
 
@@ -65,27 +96,30 @@ Three parts, always the same: a line, a table, a line. The table has the columns
 **The shop's window shows six rows at a time** (`ROWS`, `leafpeek/builtin/player_shop.py:94`), and LeafPeek knows the rows of that page alone. So there are never twenty deals, and the card has room for every row.
 
 - **All rows in sight stand there, in the shop's order.** The eye finds a row at the same place in the game, no row jumps when a percent changes, and nothing has to be said of "the rest".
-- **The deal is the chip of the plugin's page:** ▼ and green, ▲ and red, at full strength from the player's own threshold on. The card uses the same function, so there is no second rule.
+- **Only a deal has a chip:** ▼ and green, or ▲ and red, from the player's own threshold on. Every other percent is plain text, such as "-3%". The thresholds are those by which the overlay counts its deals.
+- **The plugin's own page keeps its paler chips below the threshold.** There a player studies one price, and how near it is to a deal helps. The card is looked at for a second beside the game, where a pale green ▼ reads as a deal.
 - **There is no count.** The overlay's panel counts by its own memory of covered rows, and two counts could differ.
 
 | State | First line | Table | Last line |
 |---|---|---|---|
 | No shop | No player shop in sight | "Open a player's shop in the game, and its rows show here." | what is recorded so far |
 | A shop with no, two or six deals | Madeup's shop · its title | every row | what is recorded so far |
-| The player's own | Your shop · its title | the percent without a colour or a sign | No deal is marked in your own shop |
-| Seller not read | A player's shop | the same, and only rows that read now | Its seller is not known: nothing is recorded, and no deal is marked |
+| The player's own | Your shop · its title | every percent plain | No deal is marked in your own shop |
+| Seller not read | A player's shop | every percent plain, and only rows that read now | Its seller is not known: nothing is recorded, and no deal is marked |
 
 | Row | What stands there |
 |---|---|
-| Covered | Name and price in violet, the chip as before, exactly when the plugin's page shows it so. The last line says "2 rows are covered: last read up to 20 s ago" |
-| Waits for a hover | "? hover to check" in place of the deal |
+| Covered | Name and price in violet, the deal as before, exactly when the plugin's page shows it so. The last line says "2 rows are covered: last read up to 20 s ago" |
+| Waits for a hover | "? hover" in place of the deal. Pointed at, it says "hold the mouse on it in the game" |
 | No market value | "–" |
 | Sold | The chip SOLD |
 | Not read | "? Not read" |
 
 **The last line** says the first of these that holds: a problem that the panel names; the seller not known; covered rows; the own shop; "85 shop visits, 426 listings recorded".
 
-**The covered rows' age stands in the last line,** not in the row. In the row it would move the columns each time the mouse passes.
+**The covered rows' age stands in the last line,** not in the row, where it would come and go with the mouse.
+
+**Texts are cut** where the card needs it: the shop's title to 30 letters, so that the first line stays one line, and a problem to 120. The plugin's page has both in full.
 
 There are no buttons and no icons. Icons would make the card half as high again. The card's title leads to the plugin's page, which has the rest.
 
@@ -98,30 +132,34 @@ Six parts, always the same: a line with the buttons, four figures, a line.
 | No session | [Start session] no session | "–" in all four |
 | Running | [Pause] [End] running, 1 h 24 min | the numbers |
 | Paused | [Resume] [End] paused, 1 h 24 min | as they stood at the pause |
+| Kept from before LeafPeek was started again | [Resume] [End] paused, 1 h 24 min | what was gained, and "–" for both rates |
 | Ended | [Start session] [Clear] ended, 2 h 03 min | as they stood at the end |
 
 - **The buttons stay:** they are on the card today, and whoever sees the numbers wants to pause or end there. They stand before the time, so that they do not move while it runs.
 - **Gained** is the exact number. **Per hour** has three figures (912K), with the exact number when it is pointed at. It changes with nearly every picture, and digits that say nothing would never stand still.
-- **Per hour not known yet:** "–". The tracker gives no rate from less than 30 seconds (`SHORTEST`, `leafpeek/helpers/rates.py:8`), and the card asks the same function.
+- **A rate is of the last 10 minutes** (`RateTracker`), not of the session. "–" stands only where the tracker gives none (`per_hour` is None): before the first gain, and for 30 seconds of play after it.
+- **0 is "0".** After ten minutes in the shops a running session says "0" and "last 10 min" beside a million EXP. The overlay's panel writes "-" for both, and stays as it is.
+- **A session kept from before has no rate,** since only what was gained is kept. An average over the session would be another number under the same name, so it is left out here.
 - **Under EXP gained** stands "EXP waits: level not read", with the figure in yellow and "!", as long as the panel says it. Else "lost 14,200" after a death.
-- **Under EXP per hour** stands "level in 1 h 20 min", where the panel knows it.
+- **Under a rate** stands "last 10 min". Under EXP per hour it gives way to "level in 1 h 20 min" where the panel knows that, which it never does at a rate of 0. Pointed at, each rate says its exact number and the 10 minutes.
 - Every figure keeps an empty line below it where there is nothing to say.
 
 **The last line** says the first of these that holds: the panel's notice, such as a session that could not be saved; the request to show the inventory, with [Not now] or [Finish]; how many items were gained, with "at least" where the panel says so; or, without a session, what a session is for.
 
 The request at the start is shorter here: "Show equip, use and etc in your inventory, each to its end". Which tabs were seen stays on the plugin's page. The other two requests are the panel's own words.
 
-**The card works out nothing a second time.** Asking whether to ask, and whether the level is unread, changes what the tracker remembers. So the card takes both from the drawing just made.
+**The card works out nothing a second time.** Asking whether to ask, and whether the level is unread, changes what the tracker remembers. So the card takes both from the drawing just made. If that drawing failed, there is no card to take them for ("The rules for `overview`").
 
 ### How it looks
 
 - **The figures** are two beside two, in the look's size for one big number.
-- **Each card that a plugin gives keeps room of 288 pixels** below its title. In the sketch the fullest state takes 272. So a shop that opens, a covered row or a line that comes and goes moves nothing below. This is the way of "What is read".
-- **What may still grow a card:** two or more long item names that wrap, or a long problem. That comes with another shop, not with another picture.
-- **Under 1,200 pixels** each plugin's card takes the whole width, since two beside each other leave about 25 letters for a name. At 1,280 they stand in pairs.
-- **The cards of plugins that the player turned off stand last,** by the page's style alone. Today the Debugger, turned off, takes the place beside the deals. The order of the sidebar stays, and so does that of the keyboard. A plugin that has stopped by itself keeps its place.
+- **Each card that a plugin gives keeps room of 288 pixels** below its title. In the sketch the fullest ordinary state takes 272, and a shop with one long name 282. So a shop that opens, a covered row or a line that comes and goes moves nothing. This is the way of "What is read".
+- **Another author's small card has the same room.** The page cannot know how far a card will grow, and beside one of ours it would be as high anyway.
+- **The columns of a table on a card stand still:** the first has 48% of the width, and the others share the rest, whatever is in them. That is a rule of the page's style, with no new field of a table. Without it one cell that changed moved the next column by up to 38 pixels. A longer name wraps.
+- **What may still grow a card:** a second item name of more than about 30 letters at 1,280, as in a shop of scrolls (35 pixels more), or a long name beside a problem of two lines. That comes with another shop, not with another picture. At 1,000 such names fit on one line.
+- **Under 1,200 pixels** each of these cards takes the whole width. At 1,280 they stand in pairs.
 
-**On a phone** (390 pixels) the sidebar leaves the cards less than 100 pixels, too little today as after this change: 700 is the narrowest window that the pages are meant for (`web/library/src/styles.css:266`). The cards themselves fit a phone, as the sketch without the sidebar shows. A sidebar for phones needs an item of its own.
+**On a phone** (390 pixels) the sidebar leaves the cards less than 100 pixels, too little today as after this change: 700 is the narrowest window that the pages are meant for (`web/library/src/styles.css:266`). A sidebar for phones needs an item of its own.
 
 ### The other cards
 
@@ -134,7 +172,8 @@ The request at the start is shorter here: "Show equip, use and etc in your inven
 - **The host** checks it like `web_panel`: the same parts, the limits of one drawing over all three lists, known folders hidden in its texts, its items' icons found. A refusal names its places `overview 2`. No part in it has a `when`.
 - **Settings that hide a group** are the overlay's own and hide nothing here, as on the plugin's page. The thresholds and the days to look back count.
 - **An id may stand in `overview` and in one of the other lists, if it does the same there.** The tracker's Pause is on both. Where it would do something else, the card says so as an error, and the other lists keep their buttons. Within the card each id stands once.
-- **An error** in the function shows on the card alone, and is written to the log once. The panel, the shapes and the web panel are still drawn. One in `draw` still lets the card be drawn.
+- **An error in the function** shows on the card alone, and is written to the log once. The panel, the shapes and the web panel are still drawn.
+- **An error in `draw`** shows on the card too, and the function is not asked. A card is made from what the drawing kept, and would show the last figures as if they were current.
 - **`Explains` is refused there.** "What is read" stands on the same page. A card says what follows from it, such as that nothing is recorded.
 
 ### Old and new together
@@ -142,7 +181,7 @@ The request at the start is shorter here: "Show equip, use and etc in your inven
 | Page or display | Host or plugin | What is shown |
 |---|---|---|
 | Older | Newer | Today's card: the page drops a key that it does not know |
-| Newer | Older | Today's card: `overview` is missing, which reads as `null` |
+| Newer | Older | Today's cards, after "Status bar" and "What is read": `overview` is missing, which reads as `null` |
 | The overlay | Any | As today: it does not read `overview` |
 | The official web app | Its own reader | The new cards, since it uses the library's Overview |
 
@@ -150,9 +189,9 @@ The request at the start is shorter here: "Show equip, use and etc in your inven
 
 Measured with made-up shops on the Mac:
 
-- **The Market Analyzer's card** is 1.4 KB, and 1.7 KB with the longest names, where its page is up to 44 KB. Making it takes 0.2 ms. It is kept like the page's sections until something in it changes.
+- **The Market Analyzer's card** is about 1.4 KB, and 1.7 KB with the longest names, where its page is up to 44 KB. Making it takes 0.2 ms. It is kept like the page's sections until something in it changes.
 - **The tracker's card** is 0.6 KB and takes 0.04 ms.
-- **The Market Analyzer's page fills the limits of a drawing** up to 18,000 letters and 1,450 entries, and leaves the rest to the overlay. The card would push a full page over the limit, and the host would refuse the whole drawing. So the page gives up what the card can need: 800 letters and 40 entries.
+- **The Market Analyzer's page fills the limits of a drawing** up to 18,000 letters and 1,450 entries, and leaves the rest to the overlay. The card would push a full page over the limit, and the host would refuse the whole drawing. So the page gives up what the card can need: 800 letters and 40 entries. With the longest names, the title and the problem cut as above, the card has about 700 letters.
 
 ## Decided
 
@@ -160,6 +199,7 @@ Measured with made-up shops on the Mac:
 2. **No market value on the card.** The percent and the price tell the deal; four columns do not fit half a page.
 3. **Time to the next level is there,** though nobody asked: the line under the figure is kept free anyway.
 4. **Turned-off plugins last.** It can be left out without changing the rest.
+5. **"Status bar" and "What is read" after the plugins' cards,** which changes a decision of 2026-12-18 (design: the status bar's card "first"). The player sees level, HP and MP in the game itself.
 
 ## Acceptance criteria
 
@@ -175,26 +215,50 @@ With made-up shops, sellers and numbers.
 
 **The Market Analyzer's card**
 
-6. In each state and for each row of the two tables above, the card says what stands there. Its deal cells are equal to those of "Shop open now" on the plugin's page in the same drawing, but for a row that waits for a hover.
-7. A row is violet on the card in exactly the drawings in which it is on the page. A row that LeafPeek does not show on the page is not on the card.
-8. In the own shop, and in one whose seller is not read, no cell has the tone good or bad.
-9. The fullest pages of `tests/test_market_page_groups.py` are accepted by the host together with the fullest overlay, panel and card.
+6. In each state and for each row of the two tables above, the card says what stands there. Its percents, SOLD and "–" are those of "Shop open now" on the plugin's page in the same drawing.
+7. A deal has the tone good exactly when its percent is below 0 and at the good threshold or below, and bad exactly when it is above 0 and at the bad threshold or above. Tried one percent to each side of both thresholds, with thresholds of 0, and with others than the usual ones. Every other percent has no tone, no mark and no chip.
+8. A row is violet on the card in exactly the drawings in which it is on the page. A row that LeafPeek does not show on the page is not on the card.
+9. In the own shop, and in one whose seller is not read, no cell has the tone good or bad.
+10. The fullest pages of `tests/test_market_page_groups.py` are accepted by the host together with the fullest overlay, panel and card. The fullest card stays within 800 letters and 40 entries.
 
 **The Progression Tracker's card**
 
-10. In each state the first line and the four figures say what the table says. Every number is the panel's, a rate rounded to three figures.
-11. A rate is "–" on the card in exactly the drawings in which it is "-" on the panel.
-12. The panel's rows and what is saved are the same with and without the card being asked, over a whole session with an inventory shown, a level unread and a death.
-13. "EXP waits", "lost", the notice, the requests and the count of items stand on the card when the panel says them, by the order above.
+11. In each state the first line and the four figures say what the table says. What was gained is the panel's number, and a rate is `per_hour`'s, rounded to three figures.
+12. A rate is "–" exactly where `per_hour` gives None. Ten minutes after the last gain it is "0" with "last 10 min", in a session that still runs.
+13. A session that was kept and read again shows what was gained, and "–" for both rates until it has run and gained again.
+14. The panel's rows and what is saved are the same with and without the card being asked, over a whole session with an inventory shown, a level unread and a death.
+15. "EXP waits", "lost", the notice, the requests and the count of items stand on the card when the panel says them, by the order above.
+16. When `rows` raises after a good drawing, neither plugin's card shows a figure or a row of that drawing.
 
-**The look**
+**The look,** measured in a browser on the whole page, with all its cards
 
-14. In a browser, at 1,280, 1,000 and 700 pixels, the card below a plugin's card has the same place in every state of the two cards that the sketch shows.
-15. At 1,280 two plugin cards stand side by side, and at 1,000 one below the other. At all three widths no card is wider than its column. A number of eight digits stays within its tile at 1,280 and 1,000, and one of seven at 700.
-16. The card of a plugin turned off stands after those that are on. One that stopped with a problem keeps its place.
+17. At 1,280 × 800 and at 1,000 × 800 every row of a full shop and the four figures are in sight without scrolling: with the Debugger and another plugin on, with them off, and with one warning of one line above the cards.
+18. At 1,280, 1,000 and 700 pixels, each of the two cards has the same top and the same height in every state of both that the sketch shows, but for those with a long name. "Status bar" and "What is read" then have the same top too. So also when the line beside the heading comes and goes, with 48 letters in it.
+19. In all those states each column of the table begins at the same place, also with one row, and without any.
+20. While something with a `short` does not read, the line beside the heading says it, in sight at all three widths. Without one there is no line.
+21. At 1,280 two of these cards stand side by side, and at 1,000 one below the other. At all three widths no card is wider than its column. A number of eight digits stays within its tile at 1,280 and 1,000, and one of seven at 700.
+22. The cards stand in the order above, in the document too. One whose plugin stopped with a problem keeps its place.
 
 ## Risks
 
-- **A plugin's author sends other parts each time,** and the card jumps. The guide says to send always the same parts.
+- **At 1,000 × 800 with a warning** the figures end 19 pixels above the window's edge. A warning of two lines, or two names that wrap, puts a part of them below it.
+- **A plugin's author sends other parts each time,** and the card jumps. The guide says to send always the same parts, and a table of at most four columns.
 - **The tiles' grey ground** could be too loud beside the table. The owner sees it at qa.
-- **Empty room:** without a shop the card is two thirds empty. That is the price of nothing moving.
+- **Empty room:** without a shop the card is more than half empty. That is the price of nothing moving.
+
+## After the first review
+
+| Finding | What was done |
+|---|---|
+| The cards were below "Status bar" and "What is read" | They come first. A line beside the heading says what does not read (criteria 17, 20 and 22) |
+| Every percent looked like a deal | Only a deal has a chip and a colour (criterion 7) |
+| "–" stood for no rate and for 0 | 0 is "0", with "last 10 min" (criterion 12) |
+| A kept session has no rates | A state of its own, with "–" (criterion 13). No average over the session |
+| Columns moved by up to 38 pixels | Fixed widths, and "? hover" in place of "hover to check" (criterion 19) |
+| The criteria could pass with a wrong card | Criteria 7 and 16 to 22 are new or sharper |
+| 288 pixels also for other authors' small cards | Stays, with the reason |
+| 800 letters were too few | The problem is cut to 120 letters, the title to 30 (criterion 10) |
+| Old figures after an error in `rows` | An error in `draw` shows on the card, for every plugin (criterion 16) |
+| "What is read" grew and pushed a card down at 700 | It now stands below the plugins' own cards. It can still move the Debugger's |
+| A long name with a long title took 302 pixels | The title keeps to one line, so one long name fits into the 288. A shop of scrolls still grows the card at 1,280 |
+| A weak reason against marks on `web_panel` | The better one stands in the table of ways |
