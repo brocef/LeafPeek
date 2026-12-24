@@ -6,26 +6,26 @@ Part 1, the Debugger off by default, is another branch and does not wait for thi
 
 ## What was measured
 
-On the Windows computer on 2026-12-24, on main c01266f4: the engine over 78 to 150 stored pictures of 2560 x 1440 in each row, one after another, mean milliseconds of one picture. The five columns took turns on the same pictures. Another program was using the computer, so the shares say more than the milliseconds. Without helpers, plugins, learning and drawing.
+On the Windows computer on 2026-12-24, on main c01266f4, with nothing else running: the engine over 78 to 150 stored pictures of 2560 x 1440 in each row, one after another, mean milliseconds of one picture. The columns took turns on the same pictures. Without helpers, plugins, learning and drawing.
 
-| What is on the screen | Both plugins | Tracker alone | Market Analyzer alone | Neither | Neither, and no minimap |
-| --- | --- | --- | --- | --- | --- |
-| grinding, all closed | 31 | 30 | 23 | 16 | 13 |
-| grinding, messages coming | 36 | 39 | 21 | 18 | 14 |
-| the inventory open | 42 | 44 | 24 | 19 | 14 |
-| an NPC's shop | 40 | 41 | 24 | 21 | 13 |
-| a player's shop | 41 | 28 | 30 | 16 | 15 |
-| a player's shop, with an item's details | 44 | 35 | 29 | 17 | 13 |
-| browser: grinding, inventory open | 59 | 57 | 37 | 29 | 18 |
-| browser: players' shops | 74 | 56 | 63 | 28 | 19 |
+| What is on the screen | Both plugins | Tracker alone | Market Analyzer alone | Neither | Neither, and no minimap | Both, without the gain messages |
+| --- | --- | --- | --- | --- | --- | --- |
+| grinding, all closed | 11.4 | 11.5 | 7.6 | 6.2 | 5.1 | 8.8 |
+| grinding, messages coming | 14.0 | 14.0 | 8.0 | 6.6 | 5.3 | 9.2 |
+| the inventory open | 14.6 | 14.9 | 8.9 | 6.9 | 5.2 | 13.0 |
+| an NPC's shop | 14.4 | 14.6 | 8.3 | 7.0 | 5.2 | 12.7 |
+| a player's shop | 14.7 | 10.3 | 11.3 | 6.2 | 5.2 | 12.4 |
+| a player's shop, with an item's details | 15.6 | 12.0 | 11.0 | 6.2 | 5.2 | 12.2 |
+| browser: grinding, inventory open | 21.7 | 21.8 | 14.5 | 12.0 | 7.9 | 19.2 |
+| browser: players' shops | 28.0 | 21.1 | 25.2 | 11.6 | 7.9 | 26.3 |
 
-Differences of 3 ms or less, either way, are chance. In a calmer run just before, leaving out one part at a time while messages came: the gain messages 12 of 32 ms, every other part under 3.
+Differences under half a millisecond are chance. A first measurement, while another program used the computer, gave more than twice the times and the same shares.
 
 - **Both plugins on: no saving.** Together they need every panel.
 - **The Tracker alone saves nothing while grinding,** and a quarter in players' shops, where a player with the Market Analyzer off spends little time.
-- **The Market Analyzer alone saves 25 to 40 % while grinding,** since the gain messages are the dearest part there, and in players' shops a quarter to a third, 15 % in a browser's pictures.
-- **Neither saves half or more.**
-- **What that is for a player:** at 4 pictures a second, 36 ms are 14 % of one processor, and 21 ms are 8 %. A web page that reads by itself takes 2.5 to 3.5 times as long for each (design), at 2 pictures a second, so there it counts most.
+- **The Market Analyzer alone saves a third to two fifths while grinding,** since the gain messages are the dearest part there, a quarter in players' shops, and a tenth in a browser's.
+- **Neither saves half.**
+- **What that is for a player:** at 4 pictures a second, 14 ms are 5.6 % of one processor, and 8 ms are 3.2 %. A web page that reads by itself takes 2.5 to 3.5 times as long for each (design), at 2 pictures a second, so there it counts most.
 - **Reading less of the screen** is the other half of the owner's wish, and holds whatever the milliseconds are.
 
 ## Who needs what
@@ -40,8 +40,8 @@ Differences of 3 ms or less, either way, are chance. In a calmer run just before
 | minimap | no | yes: the map of a visit |
 
 - **The Tracker has to know that a shop is open** (`looks.py`): what is sold or bought there would count as used or gained. So a player's shop is looked for but not read.
-- **The trap is real, on the desktop.** This computer has learned 104 pictures of items in play, and 58 of them have a name. A picture gets its name from an NPC's shop or a description, never from players' shops, and none from a browser's pictures (`engine/learning.py`). So the Tracker keeps NPC shops and descriptions. Without them it would save about 10 ms in an NPC's shop and nothing while grinding, and name fewer items for good.
-- **The minimap** takes 2 to 5 ms, and in a browser about 10 where nothing else is read. The Overview shows the map, so it is needed while a page is open.
+- **The trap is real, on the desktop.** This computer has learned 104 pictures of items in play, and 58 of them have a name. A picture gets its name from an NPC's shop or a description, never from players' shops, and none from a browser's pictures (`engine/learning.py`). So the Tracker keeps NPC shops and descriptions. Without them it would save time in an NPC's shop and nothing while grinding, and name fewer items for good.
+- **The minimap** takes 1 to 2 ms, and in a browser about 4. The Overview shows the map, so it is needed while a page is open.
 
 ## The smallest version, if it is built
 
