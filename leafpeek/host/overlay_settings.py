@@ -21,6 +21,8 @@ from leafpeek.plugin import set_aside
 
 log = logging.getLogger("leafpeek")
 MOST_DELAY = 30  # seconds the Capture button can wait
+MOST_TAKEN_OVER = 1000  # choices for plugins and their groups, above which no more are taken over from views. What the player chooses is always kept
+LONGEST_NAME = 200  # letters of a plugin's or a group's name that is taken over
 AGAIN = 1.0  # seconds after which a file that could not be written is tried again
 KNOWN = ("text_size", "capture_delay", "shown", "groups")  # what this version keeps under `settings`
 Places = dict[str, dict[str, tuple[float, float]]]
@@ -168,7 +170,8 @@ class OverlaySettings:
     def take_over(self, view: Mapping[str, Any]) -> bool:
         """Takes over what was chosen before the overlay kept its own settings, where it has no choice of its own: the view's `earlier`, which
         the host reads from the settings files; from an older host, the settings themselves; and for the text size and the delay, where
-        the host has none, what an older LeafPeek kept in this file. Says whether anything was."""
+        the host has none, what an older LeafPeek kept in this file. Only for plugins that the view lists. Says whether anything was."""
+        listed = {name for p in view["plugins"] if isinstance(name := p["name"], str) and len(name) <= LONGEST_NAME}
         offered = view.get("earlier")
         if isinstance(offered, Mapping):
             core, plugins = _mapping(offered.get("core")), {name: _mapping(given) for name, given in offered.items() if name != "core"}
@@ -181,14 +184,19 @@ class OverlaySettings:
                 self.text_size, taken = size, True
             if self.delay is None and (delay := _delay(given.get("capture_delay"))) is not None:
                 self.delay, taken = delay, True
+        room = MOST_TAKEN_OVER - len(self.shown) - sum(len(chosen) for chosen in self.groups.values())
         for plugin, given in plugins.items():
+            if plugin not in listed:
+                continue
             for name, value in given.items():
-                if type(value) is not bool:
+                if room <= 0:
+                    return taken
+                if type(value) is not bool or len(name) > LONGEST_NAME:
                     continue
                 if name == "shown" and plugin not in self.shown:
-                    self.shown[plugin], taken = value, True
+                    self.shown[plugin], taken, room = value, True, room - 1
                 elif name.startswith("show_") and (group := name.removeprefix("show_")) not in self.groups.get(plugin, {}):
-                    self.groups.setdefault(plugin, {})[group], taken = value, True
+                    self.groups.setdefault(plugin, {})[group], taken, room = value, True, room - 1
         return taken
 
     # the choices

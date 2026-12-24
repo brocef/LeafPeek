@@ -1869,12 +1869,15 @@ def game_shapes(shapes: Iterable[Mapping[str, Any]], sizes: Sizes, picture: tupl
     return found
 
 
+LARGEST_LABEL = 200  # pixels, before the first picture; from then on a label is no larger than the picture is high
+
+
 def _label(shape: Mapping[str, Any], sizes: Sizes, picture: tuple[float, float] | None, measure: Measure) -> list[Shape]:
     strength = shape.get("strength", 3)
     tone = tone_of(shape["tone"], strength)
     mark = mark_of(tone, shape.get("mark", "auto"))
     text = f"{mark} {shape['text']}" if mark else shape["text"]
-    size = shape["size"]
+    size = min(shape["size"], picture[1] if picture is not None else LARGEST_LABEL)
     chip = shape.get("style") == "chip"
     step = look.step("chip" if chip else "label")
     line = size * step.line / step.size

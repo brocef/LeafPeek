@@ -9,8 +9,10 @@ from __future__ import annotations
 import logging
 import re
 import time
+import traceback
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from leafpeek import look
@@ -341,10 +343,11 @@ Shape = Box | Line | Text | Button | Dialog | RoundedBox | Dot | Picture | Scrol
 
 class Overlay:
     def __init__(self, draw: Callable[[], Iterable[Shape]], rate: float = 10, platform: Platform | None = None,
-                 place: Callable[[GameWindow, float | None], GameWindow] | None = None) -> None:
+                 place: Callable[[GameWindow, float | None], GameWindow] | None = None, log_words: bool = True) -> None:
         """`place` is for shapes that are placed in another picture than the game's own, as one that a browser shares. Before each drawing it gets
         the game's window and how many pixels its screen has for one unit of the window's places (None when that is not known), and gives the
-        window with that picture's place (`screen`) and size (`drawing`)."""
+        window with that picture's place (`screen`) and size (`drawing`). `log_words`: whether the log gets what an error in the drawing says, which can
+        hold what was to be drawn; else it gets the error's kind and where it was."""
         if platform is None:
             from leafpeek import platform as platforms
 
@@ -353,7 +356,7 @@ class Overlay:
             raise RuntimeError("drawing over the game is not supported on this system yet")
         self._draw, self._interval, self._windows = draw, 1 / rate, platform.windows
         self._canvas = platform.overlay()
-        self._place = place
+        self._place, self._log_words = place, log_words
         self._window: GameWindow | None = None
         self._shown: GameWindow | None = None  # as last drawn, with the picture's place and size when those are not the game's own
         self._search_at = 0.0
@@ -420,7 +423,12 @@ class Overlay:
     def _told(self, error: Exception) -> list[Shape]:
         """The error as the only shape. Called while it is handled; logged once, until another one comes or a drawing goes well."""
         text = f"{type(error).__name__}: {error}"
-        if text != self._error:
-            log.exception("the overlay's shapes could not be made")
-        self._error = text
+        where = ", ".join(f"{Path(at.filename).name}:{at.lineno}" for at in traceback.extract_tb(error.__traceback__)[-5:])
+        logged = text if self._log_words else f"{type(error).__name__} at {where}"
+        if logged != self._error:
+            if self._log_words:
+                log.exception("the overlay's shapes could not be made")
+            else:
+                log.error("the overlay's shapes could not be made: %s", logged)
+        self._error = logged
         return [Text(8, 8, text, look.tone("bad").colour.hex)]

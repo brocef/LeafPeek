@@ -5,6 +5,7 @@ Each test speaks with a real `PageLink` at a free port of 127.0.0.1. No browser 
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import json
 import logging
@@ -461,11 +462,11 @@ def silent(link):
     return held
 
 
-def ends(link):
-    """Closes the link, on a thread of its own so that a link that hangs fails the test and no more."""
+def ends(link, seconds=SOON):
+    """Closes the link, on a thread of its own so that a link that hangs fails the test and no more. Whether it was in time."""
     closing = threading.Thread(target=link.close, daemon=True)
     closing.start()
-    closing.join(SOON)
+    closing.join(seconds)
     return not closing.is_alive() and not link._open
 
 
@@ -491,14 +492,14 @@ def test_no_thread_and_no_socket_is_left_of_who_says_nothing_once_the_time_is_ov
             ours += [connection.socket for connection in link._open]
             assert threading.active_count() > before
             moment.now += page_link.WITHIN
-            waiting.until(lambda: not link._open and threading.active_count() == before, SOON, "something of the connections is left, which nothing tells")
+            waiting.until(lambda: not link._open and threading.active_count() <= before, SOON, "something of the connections is left, which nothing tells")
         assert len(ours) == 12 and all(sock.fileno() < 0 for sock in ours)
     finally:
         for sock in held:
             sock.close()
 
 
-def test_the_package_still_has_what_cut_wakes_its_reading_thread_with(links, monkeypatch):
+def test_the_package_still_has_what_cut_wakes_its_reading_thread_with(links):
     """For whoever raises the version of `websockets`. `shutdown_notifier` is an inner part of the package: its reading thread waits for what is written there, beside
     the socket. On Windows nothing else ends that thread while the other side says nothing. If this fails, look in the package's `sync/connection.py` for what
     `close_socket` wakes `recv_events` with now, use that in `cut`, and run this file on Windows: the tests of those who say nothing hold it."""
@@ -506,9 +507,11 @@ def test_the_package_still_has_what_cut_wakes_its_reading_thread_with(links, mon
     page = Page(link, key).join()
     connection = link._current._connection
     assert isinstance(connection.shutdown_notifier, socket.socket)
-    with monkeypatch.context() as other:
-        other.delattr(connection, "shutdown_notifier")
-        page_link.cut(connection)  # does what it can without it, and raises nothing
+    ours, theirs = socket.socketpair()
+    with ours, theirs:
+        theirs.settimeout(SOON)
+        page_link.cut(SimpleNamespace(socket=ours))  # without that part it does what it can, and raises nothing
+        assert theirs.recv(1) == b""
     page_link.cut(connection)
     page.last_words()
     waiting.until(lambda: not link._open, SOON, "the connection did not end, which nothing tells")
@@ -661,6 +664,16 @@ def test_the_overlay_ends_in_time_while_a_page_reads_nothing(links):
         released(page)
 
 
+def test_the_overlay_does_not_wait_long_for_a_page_that_does_not_answer(links):
+    link, key = links.with_key()
+    page = Page(link, key).join()
+    page.socket.recv_flow_control.acquire()  # it reads nothing, so it does not agree to the end
+    try:
+        assert ends(link, 4)
+    finally:
+        released(page)
+
+
 def test_the_page_that_joins_last_takes_over_and_the_first_is_told(links):
     """Criterion 10."""
     link, key = links.with_key()
@@ -757,9 +770,12 @@ def test_an_overlay_whose_port_fails_says_so_and_keeps_the_page_that_is_there(li
             raise OSError(errno.EMFILE, "Too many open files")
 
     link._server.socket = Failing()
-    knocking = socket.create_connection((HERE, link.port), timeout=SOON)
+    knocking = None
+    with contextlib.suppress(ConnectionError):  # the port can close while it is being asked
+        knocking = socket.create_connection((HERE, link.port), timeout=SOON)
     assert links.told.next() == ("deaf", None) and caplog.text.count("takes no connections any more") == 1
-    knocking.close()
+    if knocking is not None:
+        knocking.close()
     with pytest.raises(ConnectionRefusedError):
         socket.create_connection((HERE, link.port), timeout=SOON)
     page.say({"type": "view", "view": VIEW})

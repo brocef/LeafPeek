@@ -17,6 +17,9 @@ Branch `overlay-page`, on 2026-12-24, with main (`bea85377`) merged in. Not merg
 | 2 | Ctrl+Break killed the overlay: no last line in its log, and the file with the unused code stayed | It ends as with Ctrl+C, through `platform.stop_requests()`; so does SIGTERM |
 
 | 3 | On Windows, whoever connected and said nothing kept its socket and two threads for as long as it stayed, and the overlay hung when it was closed. A review found this | `cut` also wakes the package's reading thread, which then closes the socket itself. Neither thread nor socket is left |
+| 4 | `overlay.log` held what an error in the drawing of a page's view said | It holds the error's kind and where it was. The game's window shows the whole line, as before |
+| 5 | Earlier choices were taken over for every name in a view | Only for the plugins that the view lists, at most 1,000 in all, with names of at most 200 letters. What the player chooses is always kept |
+| 6 | A view's `short_title` and a label's size were drawn as given | `short_title` has at most 16 letters, as a plugin's own, and a label is at most as large as the picture is high |
 
 ## Autonomous decisions
 

@@ -242,6 +242,25 @@ def test_a_wrong_view_is_told_and_does_not_spoil_what_comes_after(wrong):
     assert drawn(playing.hears("joined", VIEW).draws())
 
 
+def test_a_wrong_view_s_own_words_are_not_logged(caplog):
+    playing = Playing()
+    for number in range(3):
+        wrong = view()
+        wrong["plugins"][0]["title"] = [f"words of the page {number}"]
+        playing.hears("joined", ("view", wrong))
+        assert "Error" in words(playing.draws())
+    assert "words of the page" not in caplog.text
+    line, = [record.getMessage() for record in caplog.records if "shapes could not be made" in record.getMessage()]  # once, though the words differ
+    assert re.search(r"TypeError at .*\w+\.py:\d+$", line)
+
+
+def test_a_view_s_short_title_is_as_short_as_a_plugin_s_own():
+    long = view()
+    long["plugins"][0]["short_title"] = "x" * 5000
+    said = words(Playing().hears("joined", ("view", long)).draws())
+    assert "x" * 16 in said and "x" * 17 not in said
+
+
 def test_an_empty_view_draws_nothing_and_does_not_spoil_what_comes_after():
     playing = Playing().hears("joined", ("view", {}))
     assert playing.draws() == []

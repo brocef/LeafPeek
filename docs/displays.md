@@ -1056,6 +1056,8 @@ the code or the key.
   to hold, such as `1e999`: JSON has none of them.
 - **A view must fit:** `scale` from 0.25 to 16, each side of `picture` from 1 to 16,384 (or `picture` null, before the first one), and `plugins` a list of at most 200. Any other
   view is passed over like a message of an unknown type, and `overlay.log` says so once. The view before it stays, so send no `same` for it.
+- **What a view may hold:** choices under `earlier` count only for plugins that the view lists, at most 1,000 in all. `short_title` is cut to 16 letters, and a label's `size` to the
+  picture's height. A view that cannot be drawn is told on the game, and `overlay.log` gets the error's kind and place alone.
 - **When nothing comes for 5 seconds after a view,** or the connection ends, all drawings go. So a page sends `same` for each new look, and for nothing
   else. After `nothing`, and before its first view, a page may be silent.
 - **A page that takes no message for 2 seconds,** since it reads nothing any more, loses its connection. So does one for which more than 100 messages wait.

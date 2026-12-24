@@ -37,7 +37,7 @@ SILENT = 5.0  # seconds after a page's last word until its drawings go
 class _Drawing:
     """Draws the views that come from somewhere, and logs to `<data folder>/logs/overlay.log`. Where they come from is up to a subclass."""
 
-    def __init__(self, targets: Targets, platform: Platform | None, clock: Callable[[], float]) -> None:
+    def __init__(self, targets: Targets, platform: Platform | None, clock: Callable[[], float], log_words: bool = True) -> None:
         self._drawn: dict[str, Any] | None = None  # the view that the drawing under way shows
         self._notice: str | tuple[str, str] = ""  # why its picture has no place, once that is to be told
         self._clock = clock
@@ -45,7 +45,7 @@ class _Drawing:
         self._logged = False  # whether that was logged
         # The core is elsewhere: the settings window's Configure and Open logs say so, and its last button closes only this overlay.
         self._screen = Screen(self._send, data.leafpeek_folder() / "overlay.json", targets=targets, clock=clock)
-        self.overlay = Overlay(self._draw, platform=platform, place=self._place)
+        self.overlay = Overlay(self._draw, platform=platform, place=self._place, log_words=log_words)
         # The canvas's own widths, and the mouse read here, on the game's computer: neither comes from the host.
         self._screen.measure, self._screen.pointer = self.overlay.measure, self.overlay.pointer
 
@@ -192,7 +192,7 @@ class FromPage(_Drawing):
         self._last = 0.0  # when that page last said that it holds
         self._shows: dict[str, Any] | None = None  # the view that the drawing under way shows, if it shows one
         self._kept: dict[str, Any] | None = None  # the last one that could be drawn, for the settings window's list of plugins
-        super().__init__(PageTargets(), platform, clock)
+        super().__init__(PageTargets(), platform, clock, log_words=False)
 
     def _send(self, message: Any) -> None:
         self._link.send(message)

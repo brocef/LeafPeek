@@ -739,6 +739,15 @@ def test_the_dock_s_chips_have_their_dots():
     assert dock_size(items, sizes, measure)[1] == sizes.item + 2 * sizes.dock_pad
 
 
+def test_a_label_is_no_larger_than_the_picture():
+    def size(given, picture):
+        label = {"shape": "label", "x": 0, "y": 0, "text": "+5", "tone": "good", "size": given}
+        return next(s.size for s in game_shapes([label], Sizes(1, 1), picture, measure) if isinstance(s, Text))
+
+    assert size(40, (1366, 768)) == 40 and size(1e9, (1366, 768)) == 768
+    assert size(40, None) == 40 and size(1e9, None) < 1000  # before the first picture
+
+
 def test_a_chip_s_title_is_its_short_title_or_its_title_cut():
     sizes = Sizes(1, 1)
     assert layout.chip_label(sizes, measure, "Tracker", "Progression Tracker") == "Tracker"

@@ -13,7 +13,7 @@ import pytest
 import leafpeek
 from fakes import FakeGame, fake_platform
 from leafpeek.engine.inputs import PushInput
-from leafpeek.host.overlay_settings import OverlaySettings
+from leafpeek.host.overlay_settings import LONGEST_NAME, MOST_TAKEN_OVER, OverlaySettings
 from leafpeek.host.screen import Screen
 from leafpeek.overlay import Button, Dialog
 from leafpeek.tools.overlay import Connected
@@ -215,6 +215,26 @@ def test_an_older_host_s_settings_are_taken_over_from_its_view(tmp_path):
     screen._show("One", None, True)
     screen.now()
     assert kept(tmp_path)["shown"]["One"] is True  # its view goes on saying false
+
+
+def test_only_choices_for_the_view_s_own_plugins_are_taken_over(tmp_path):
+    screen = Display([plugin("One", [])], tmp_path / "overlay.json")
+    screen.view["earlier"] = {"core": {"text_size": 1.2}, "One": {"shown": False, "show_a": False}, "Two": {"shown": False, "show_a": False}}
+    screen.now()
+    assert kept(tmp_path) == {"text_size": 1.2, "shown": {"One": False}, "groups": {"One": {"a": False}}}
+
+
+def test_no_more_than_a_fixed_number_of_choices_is_taken_over(tmp_path):
+    own = OverlaySettings(tmp_path / "overlay.json", lambda text: pytest.fail(text))
+    for at in range(4):  # in several views as well
+        names = [f"p{at}-{number}" for number in range(200)]
+        own.take_over({"plugins": [{"name": name} for name in names], "earlier": {name: {"shown": False, "show_a": True, "show_b": True} for name in names}})
+    assert len(own.shown) + sum(map(len, own.groups.values())) == MOST_TAKEN_OVER
+    assert not own.take_over({"plugins": [{"name": "late"}], "earlier": {"late": {"shown": False}}})
+    own.shown["late"] = False  # what the player chooses is always kept
+    long = "x" * (LONGEST_NAME + 1)
+    own = OverlaySettings(None, lambda text: None)
+    assert not own.take_over({"plugins": [{"name": long}, {"name": "One"}], "earlier": {long: {"shown": False}, "One": {f"show_{long}": False}}})
 
 
 def test_with_nothing_to_take_over_no_file_is_written(tmp_path):
