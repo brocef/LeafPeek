@@ -54,6 +54,7 @@ Written on 2026-12-23. "The saving" is `2026-12-22-plugins-data-saved-in-the-bro
   *This departs from the task, which wanted it done with the first copy.* Tried: in 2 of 300 kills the browser deleted the very copy that had just confirmed, and the other one was a save behind. That breaks goal 1.
 - **A copy that is behind is written first, and whole.** It is behind when it was empty, damaged or older at the start, or when its last write failed. So the copy that is being written is never the only whole one.
 - **It is brought up at the first look after the start,** also when no file has changed. After a failure it is tried again after a minute, and the other copy goes on alone meanwhile. The reader's log says so once.
+  A reader that ends within that minute leaves it behind, and the next start brings it up *(added while building)*.
 
 ### 4. The start
 
@@ -106,7 +107,7 @@ The room on the disk doubles too: 400 MB at the limit. The pause after a save is
 
 "Browser" is Chromium without a window, and a kill is SIGKILL.
 
-1. 100 kills during saves without a pause: each time what is loaded is one whole save, not older than the last confirmed one. The browser deletes one of the copies at least once in that, or the test says that it did not.
+1. 100 kills at random moments of saves without a pause *("random" added while building: right after a save hardly any kill does damage)*: each time what is loaded is one whole save, not older than the last confirmed one. The test says how often the browser deleted a copy. Another test damages each copy by hand *(added while building)*, since 100 kills can go by without a damage.
 2. The two writes never overlap, and `savedAt` changes only after the second one, or after its failure.
 3. Each row of section 4's first table has a test. So has "a copy that is behind is written first, and whole".
 4. When the second copy refuses every save, the state stays `on`, the first copy has each save, and the second is tried again after a minute.
@@ -119,7 +120,7 @@ The room on the disk doubles too: 400 MB at the limit. The pause after a save is
 
 | Risk | What is done |
 |---|---|
-| **The browser tidies the first copy's files while the second is written,** and a kill then damages both | Nothing. It is not in our hands. It did not happen in 600 kills |
+| **The browser tidies the first copy's files while the second is written,** and a kill then damages both | Nothing. It is not in our hands. It did not happen in 600 kills of the trial, nor in 900 of the finished code, in which one copy was deleted 29 times |
 | **Writing twice wears the disk twice** | Only heavy players after months, as the saving's spec says of a single copy |
 | **A write that never settles stops the saving,** and there are now two that could | The page says so after 30 seconds, as today. The one known cause is the trap above, and a test saves more than 60 MB |
 | **A power cut** | Not tried. Both copies ask for `strict` |
