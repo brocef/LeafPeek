@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { detailsText } from "../../app/(player)/feedback-words.ts";
 import { Feedback, whatWasSent } from "../../app/(player)/send-feedback.ts";
 
-const SOURCE = { site: "abc", reader: "r1", browser: "A browser", stage: "before", trouble: "no window", view: null, look: null, lines: [] };
+const SOURCE = { official: true, site: "abc", reader: "r1", browser: "A browser", stage: "before", trouble: "no window", view: null, look: null, lines: [] };
 let sent: { path: string; form: Record<string, string> }[];
 let answer: () => Promise<Response>;
 let feedback: Feedback;
@@ -30,7 +30,7 @@ it("sends a problem with the details that the page shows, once, and empties the 
   await Promise.all(both);
   expect(sent).toEqual([{ path: "/feedback", form: { account: "the-account", id: expect.stringMatching(/^[0-9a-f-]{36}$/), kind: "problem", words: "It broke", details: expect.any(String) } }]);
   expect(JSON.parse(sent[0]!.form.details!)).toEqual(JSON.parse(shown));
-  expect(JSON.parse(shown)).toEqual({ format: 1, site: "abc", reader: "r1", browser: "A browser", stage: "before", trouble: "no window" });
+  expect(JSON.parse(shown)).toEqual({ format: 1, ai_may_read: true, site: "abc", reader: "r1", browser: "A browser", stage: "before", trouble: "no window" });
   expect(feedback.current()).toMatchObject({ step: "sent", words: "", wrong: "empty" });
 });
 

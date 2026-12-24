@@ -2,7 +2,7 @@
 // The app's shell: the sidebar and the page for the route, the app's own notices, the connection's banner when it is not reading, and the
 // view's notices. It reads no browser global, so Next.js can draw it on the server; the caller keeps the route and the look. An app can put
 // pages of its own in the page's place.
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useRef, type ReactNode } from "react";
 import type { Connection } from "../connection/connection.js";
 import type { Look } from "../look/look.js";
 import { LookProvider } from "../look/LookContext.js";
@@ -50,6 +50,8 @@ export function App({ connection, look, route, go, href = hashFromRoute, foot, h
   const snapshot = useSnapshot(connection);
   const shared = snapshot.state !== "not_shared";
   const view = useMemo(() => readView(snapshot.view), [snapshot.view]);
+  const given = useRef(new Set<string>()); // the plugins that have given a card since the page was opened, whatever page was shown then
+  for (const plugin of view.plugins) if (plugin.overview !== null) given.current.add(plugin.name);
   const sender = useMemo(() => senderOf(connection), [connection]);
   const navigation = useMemo(() => ({ go, href }), [go, href]);
   const sentence = says ?? connectionSentence(snapshot, look !== null, view.reading);
@@ -84,7 +86,7 @@ export function App({ connection, look, route, go, href = hashFromRoute, foot, h
   } else if (route.page === "settings") {
     page = <Settings owner={route.owner} view={view} send={send} />;
   } else {
-    page = <Overview plugins={view.plugins} areas={view.areas} values={view.values} send={send} />;
+    page = <Overview plugins={view.plugins} given={given.current} areas={view.areas} now={view.now} not_needed={view.not_needed} silent={view.silent} reading={view.reading} values={view.values} send={send} />;
   }
   const live = route !== null && shared; // a page drawn from the view
   return (

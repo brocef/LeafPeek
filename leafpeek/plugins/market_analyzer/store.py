@@ -8,6 +8,7 @@ import json
 import math
 import sqlite3
 import time
+import traceback
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager, suppress
@@ -200,6 +201,7 @@ def same_shop(visits: Iterable[Visited], title: str | None, place: str | None, b
 
 
 class Store:
+    until = ""  # said beside what is kept: until when, where no file holds it (`_for_now`)
     unread: str | None = None  # why the database last refused to be read, until it answers again
     clock: Callable[[], float] = time.time  # the Market Analyzer sets its own
     _unread_since: float | None = None  # when it refused last; None: it is asked at the next read
@@ -307,6 +309,13 @@ class Store:
                 raise Damaged(f"its table {table} has no {', '.join(sorted(missing))}")
 
     @classmethod
+    def _for_now(cls) -> Store:
+        """In memory, in place of a file that cannot be used."""
+        store = cls(":memory:")
+        store.until = " until the Market Analyzer stops"
+        return store
+
+    @classmethod
     def opened(cls, path: Path) -> tuple[Store, str]:
         """The store to use, and what to tell the player ("" when all is well). A file that is not a database it can use is
         moved aside with the files SQLite keeps beside it, and a new one is begun; if it cannot be moved, it is left as it is
@@ -319,17 +328,17 @@ class Store:
         except Damaged:
             pass
         except (sqlite3.Error, OSError) as error:
-            return cls(":memory:"), f"{path.name} could not be opened ({error}); nothing is recorded until the Market Analyzer starts again"
+            return cls._for_now(), f"{path.name} could not be opened ({error}); nothing is saved until the Market Analyzer starts again"
         try:
             kept = set_aside(path, COMPANIONS)
         except OSError as error:
-            return cls(":memory:"), (f"{path.name} is damaged and could not be moved aside ({error.strerror or error}); it is left as it "
-                                     "is, and nothing is recorded until the Market Analyzer starts again")
+            return cls._for_now(), (f"{path.name} is damaged and could not be moved aside ({error.strerror or error}); it is left as it "
+                                     "is, and nothing is saved until the Market Analyzer starts again")
         try:
             return cls(path), f"{path.name} could not be read, so a new one was begun; the old one is kept as {kept.name}"
         except (sqlite3.Error, OSError, Damaged) as error:
-            return cls(":memory:"), (f"{path.name} could not be read and is kept as {kept.name}; a new one could not be begun ({error}), "
-                                     "so nothing is recorded until the Market Analyzer starts again")
+            return cls._for_now(), (f"{path.name} could not be read and is kept as {kept.name}; a new one could not be begun ({error}), "
+                                     "so nothing is saved until the Market Analyzer starts again")
 
     def close(self) -> None:
         self._db.close()
@@ -397,8 +406,14 @@ class Store:
                                  [(visit.number, slot, int(certain), *((r.name, r.id, r.price, r.per_bundle, r.count, int(r.sold)) if r else (None,) * 6), seen, c and c.read)
                                   for slot, certain, r, seen, c in visit.checks.slots()])
             kept = None if self._every is None else self._names_of("l.visit = ?", visit.number)
-        if kept is not None and not self._every.write(visit.number, kept.get(visit.number, {})):  # only now, since the database can take back what is written above
-            self._every = None
+        if kept is not None:  # only now, since the database can take back what is written above
+            every, self._every = self._every, None  # the visit is stored: whatever goes wrong with the sums, they are read from the file again
+            try:
+                self._every = every if every.write(visit.number, kept.get(visit.number, {})) else None
+            except Exception as error:
+                # To the plugin's log: where it was, but not what the error says, which can hold a seller's words
+                where = ", ".join(f"{Path(at.filename).name}:{at.lineno}" for at in traceback.extract_tb(error.__traceback__)[-5:])
+                print(f"the sums of the records are read again: {type(error).__name__} at {where}")
         self.changes += 1
         self._written[visit.seller] += 1
         self._last.pop(visit.seller, None)

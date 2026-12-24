@@ -1,9 +1,16 @@
 # Running without an overlay, and showing plugins elsewhere
 
-LeafPeek has three parts: the **core**, which reads pictures of the game; the **plugins**; and the **displays**, which show the plugins. They exchange JSON messages. Only the overlay has to run on the computer with the game, and it is optional.
+LeafPeek has three parts: the **core**, which reads pictures of the game; the **plugins**; and the **displays**, which show the plugins. They exchange JSON messages. On the computer with the game there must be only what takes or shares its pictures, and the overlay, which is optional.
 
-`leafpeek run` puts all three on the player's computer: it shows the plugins on a web page there, and draws the overlay on the game only with `--overlay`. A server can run the core and the plugins instead, from pictures that the player's browser shares, and show the plugins on a web page. Anyone can
-build such a server as described here. Accounts, consent, privacy and encryption are up to whoever makes the server. The pictures show other players' names and chat.
+The core and the plugins can run in three places:
+
+- **On the player's computer:** `leafpeek run` shows the plugins on a web page there, and with `--overlay` on the game too.
+- **In the player's browser:** a web page runs both. LeafPeek's reader sends no picture anywhere; the page around it is its maker's, and could ([LeafPeek's reader in a page of your own](#leafpeeks-reader-in-a-page-of-your-own)). No overlay draws what such a page reads.
+- **On a server,** from pictures that the player's browser shares. It shows the plugins on a web page, and can send the views to an overlay ([below](#the-overlay-for-a-host-somewhere-else)).
+
+[The README](../README.md#where-each-part-runs) shows where each part is, and [for-developers.md](for-developers.md) has an example for each way.
+
+Anyone can build such a server or page as described here. Accounts, consent, privacy and encryption are up to whoever makes it. The pictures show other players' names and chat.
 
 ## The host
 
@@ -32,6 +39,9 @@ host.stop()                                      # plugins have 2 seconds to sav
 - The setting `pictures_per_second` exists only where LeafPeek takes the pictures itself (`LocalCapture()`), and on a host without threads
   (below). With a `PushInput`, your program sets the pace. `LocalCapture(rate=3)` decides it too, and the setting is then left out.
 - `host.engine` gives the values and events themselves (design section 12.2).
+- `Host(..., reads=["player_shop"])` names the panels whose values your program takes from `host.engine`, by the names in docs/plugins.md, "What your plugin reads". Then only these, the
+  status bar, the minimap and what the plugins that are on need are read. `reads=()` is for a program that takes none and only shows the view. Without `reads` everything is read, as before.
+  A name that LeafPeek does not know raises `ValueError`. `leafpeek run`, `browser-app`, `host-process` and the reader in a web page use `reads=()`.
 - `frames.submit()` returns the pixels it took. Handed over again with `again=True`, they need no second unpacking.
 - `PushInput(pictures_from="windows")`, or `"mac"`, says which computer the pictures come from, so that the game's text is read with that
   computer's letters; without it, with a Mac's. `frames.pictures_from = "mac"` changes it at any time, before the first picture from there.
@@ -98,18 +108,26 @@ A plugin must be `[python, <file>.py]` and use the plugin library (docs/plugins.
 ## The view and the messages
 
 `view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `notices`, `notice`,
-`settings` (the core's settings and their values, such as `font_set`), `reading`, `values`, `declarations`, `unsaved`, `icons`, `text_size`, `earlier`, `share`, and `plugins`. Each
+`settings` (the core's settings and their values, such as `font_set`), `reading`, `now`, `not_needed`, `silent`, `values`, `declarations`, `unsaved`, `icons`, `text_size`, `earlier`, `share`, and `plugins`. Each
 plugin has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`,
-its `started` setting, `settings`, `own_page`, `groups`, and what the plugin sent: `shapes`, `panel`, `web_panel` and `data`
+its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what the plugin sent: `shapes`, `panel`, `web_panel`, `overview` and `data`
 (docs/plugins.md).
 
-- `reading` says how reading goes: `{"state", "reason", "per_second"}`. `state` is `waiting` (no picture yet), `reading`
+- `reading` says how reading goes: `{"state", "reason", "per_second", "missed"}`. `state` is `waiting` (no picture yet), `reading`
   (pictures arrive) or `no_picture`. `reason` says why there is no picture: `window_gone`, `minimized`, `off_screen`,
   `permission_missing`, `timed_out`, `failed` or `stream_lost`, and `null` otherwise. `per_second` is how many pictures a
   second were read over the last 5 seconds, as a whole number, or `null` until pictures have arrived for 5 seconds in a
   row. A `timed_out` or `failed` picture changes nothing until LeafPeek's own notice "No pictures of the game are
   arriving" is due, 3 seconds later, so one slow picture does not show as "no picture". `picture` stays the size of the last
   picture; `reading` is what says whether pictures still arrive. (In Python the same is `engine.state.reading`.)
+  `missed` is true while such a brief failure lasts, and with the first picture after it: `areas` and `now` are then empty or not complete, and what they said before still holds, so a display
+  keeps its lines. An older host does not send it.
+- **A plugin can be off from the first start on,** as the Debugger is (`on: false` in its `plugin.yaml`). It is in the list all the same, with `on` and `started` `false`, so
+  that a display can offer to turn it on.
+- `now` says what LeafPeek reads of each panel of the game, or which part of it does not read and why ("What is read now", below). `[]` unless `reading` is `reading`.
+- `not_needed` names the panels that are not read, since no plugin that is on needs them: `["shop", "player_shop"]`. It changes as soon as a plugin is turned on or off. Say it in place of "not in the picture",
+  since `areas` has the place of such a panel while it is open, and `now` may say only that it is in the picture. `[]` when everything is read. An older host does not send it.
+- `silent` names the plugins that are on and do not say what they need, or not so that LeafPeek understands it. Everything is read because of them. `[]` when there is none; an older host does not send it.
 - `values` holds what was read from the status bar, and the map, whichever plugins are on: `{name: {"value", "age"}}`, with the names
   `level`, `exp`, `exp_percent`, `hp`, `hp_max`, `mp`, `mp_max`, `character_name`, `character_name_folded` (the name with
   every capital I written as l, read even where `character_name` is not), `job` and `map` (the map's name, from the minimap). `value` is a number or a text, the last
@@ -140,6 +158,8 @@ its `started` setting, `settings`, `own_page`, `groups`, and what the plugin sen
   the top of `panel`, may have `when`, such as `{"recent_events": true, "details": false}`: draw it only while `recent_events` is shown and `details` is
   hidden. Keep the player's choices in the display; without one, a group is as its `shown` says. In Python, `read(plugin, chosen)` does it, with
   `chosen` a mapping from a group's name to whether it is shown. A plugin's own page gets the entry as it is, so it does this itself.
+- A plugin's `explains` has the numbers, from 0, of the parts of its `panel` that tell the player what does not read (docs/plugins.md, "Saying yourself what does not read"). A display that shows the sentences of
+  `now` beside the panel can leave them out.
 - `text_size` is the size that an overlay said last (the message `text_size`), or `null` when none has since this host started, or since one said
   that it goes. An overlay that sees `null` says its own, at most once a second.
 - `earlier` is what the player chose about the overlay before it kept its own settings, by owner, from names left in the settings files:
@@ -159,6 +179,31 @@ its `started` setting, `settings`, `own_page`, `groups`, and what the plugin sen
 Places are in pixels of the picture. A view is plain JSON; ignore what you do not know, since there may be more later. A few keys must be
 known, though ("Keys that a display must know", below).
 
+**What is read now.** `now` has an entry for each panel in the picture:
+
+```json
+[{"panel": "descriptions", "title": "Item descriptions", "reads": null,
+  "unread": [{"text": "The mouse pointer lies on the line of the name of the item, which does not read.",
+              "do": "Move the mouse a little up or down.",
+              "short": "The pointer is on the item's name: move it",
+              "told_by": [{"plugin": "market_analyzer", "at": [[1]]}]}]},
+ {"panel": "player_shop", "title": "Player shop", "reads": "The seller's name and every row in sight are read.", "unread": []}]
+```
+
+- **A panel without an entry is not in the picture.** That is no fault. One that is open but of which nothing reads, such as item details whose name the mouse pointer hides, has an entry, though `areas` has no place of it.
+  Where a program sends only what changed ("Sending less"), such a panel is looked for only in whole pictures. Its entry stays until the next whole picture, up to 5 seconds, and no sentence says why nothing reads.
+- `reads` says what is read of it. It is `null` while something of it does not read, and always for a panel whose reader does not say which parts fail. Say then only that it is in the picture.
+- `unread` has the sentences about what does not read, the most important first. `do` is what the player can do, or `""`.
+- `short` is the same in at most 48 letters. It is `""` for what is no fault, such as a row under the item details: a place with little room then says nothing.
+- **The words are complete.** Show them as they are; they are in `leafpeek/reasons.yaml`. They never hold text from the game.
+- **They are calm.** A part is named once it has failed for one reason for a second, and no longer with the first picture in which it does not. What comes and goes beside it does not hold it up.
+  A picture that could not be taken empties `now`, and what was said before it comes back with the second picture after it; `reading` says `missed` until then.
+  That rows of a shop are covered is said after five seconds, and without their numbers, since the item details cover other rows with every movement of the mouse.
+- `told_by` names the plugins that run and tell all of it themselves in what they draw now. `at` has a list for each reason of the sentence, and for each stat or row that it names: the numbers, from 0, of the parts of the plugin's `panel` that tell it.
+  A display that draws one part of each list leaves the sentence out, so that the player does not read it twice. A part in a hidden group, on a folded card or behind "N more" is not drawn, and the overlay's line
+  then stands. LeafPeek's page shows all sentences on its Overview, and leaves the parts named in `explains` out of the plugins' cards that it makes from the panel. Beside the Overview's heading stands one `short`: the first whose `do` is not empty, else the first there is.
+- An older host has no `now`. `areas` then says which panels are in the picture, and nobody says more.
+
 **`panel` is UI parts** and **`shapes` are `outline`, `label` and `line`**, as docs/plugins.md ("UI parts") describes them.
 The host has checked them, and has turned the forms from before UI parts into these: a plugin's old row is a `row` part with
 `mono: true` and `mark: "none"`, its `box` an `outline` and its `text` a `label`, each with a tone where its colour has one,
@@ -168,8 +213,15 @@ or else with its own `colour`. A converted row keeps `colour` only in that case;
 
 - A display that gives a plugin a page of its own draws `web_panel` there in place of `panel`, unless it is `null` or missing (an older host
   has no such key). An empty list is a page with nothing on it.
-- A display with little room, such as an overlay or a card among others, draws `panel`.
+- A display with little room, such as an overlay, draws `panel`.
 - What is clicked, typed or paged in either is sent alike: no id is in both.
+
+**`overview` is the plugin's card among the cards of others**: UI parts, checked the same way, or `null` when the plugin sends none.
+
+- A display that shows many plugins at once draws `overview` for each. Where it is `null` or missing (an older host has no such key), it takes something short from `panel`, as LeafPeek's page does. An empty list is a card with
+  nothing on it.
+- LeafPeek's page puts these cards first. While such a plugin has a `problem`, or was just turned on, its `overview` can be `null` for a moment, so the page remembers which plugins have given one, and leaves the card in its place.
+- An id in it can also be in `panel` or `web_panel`, and does the same there. No part of it has a `when`.
 
 **Reading it.** A display must still read leniently, since a newer host may send what it does not know. In Python,
 `leafpeek.host.ui_parts.read(plugin)` does it for you, and never raises, whatever it is given:
@@ -183,7 +235,7 @@ or else with its own `colour`. A converted row keeps `colour` only in that case;
 - a tone it does not know is `neutral`, a mark `auto`, and a strength out of range 3;
 - a row's `wrap` is given only when it is `true`, and left out otherwise. LeafPeek's web panel breaks such a row at the
   page's width (`white-space: pre-wrap`) and draws every other row on one line;
-- `web_panel` is `null` when it is missing or not a list;
+- `web_panel` and `overview` are `null` when they are missing or not a list;
 - a value's `item` is given only when it is a whole number from 1 beside a text or a button, and left out otherwise.
 
 **Keys that a display must know.** Ignoring most keys only leaves something out. Without these, a display shows something wrong:
@@ -741,7 +793,7 @@ Microsoft documents for it.
 ### What a player's logs hide
 
 These do not name the folders LeafPeek knows on the operator's computer: the logs, the view's `notices`, each plugin's `problem` and the texts
-of its `panel` and `web_panel`, the `problem` events plugins get, and the `problem` of a `G`.
+of its `panel`, `web_panel` and `overview`, the `problem` events plugins get, and the `problem` of a `G`.
 
 - **Known folders are written by name**, in a plugin's own lines too: `<folder>` (the player's), `<plugins>`, `<plugins 2>`, … (each
   `--plugins` folder), `leafpeek`, `<python>`, and `~` (the home folder). They are also found inside a web address, encoded up to three times
@@ -764,7 +816,7 @@ Standard error is not changed. It has the versions of Python and the system, bot
 error whole, also why a plugin's page cannot be found or read, for a view or a `G` (once for both, until the reason changes).
 
 **Not hidden:** any other path that a plugin writes in its log or its panel. The plugin library shows an error in a plugin's `draw` in its
-panel, and one in its `web_panel` function there, so a path in no known folder shows there too. A plugin's `shapes`, its `data`, the ids in its panel and web panel, and its own page are not looked
+panel, and one in its `web_panel` or `overview` function there, so a path in no known folder shows there too. A plugin's `shapes`, its `data`, the ids in these lists, and its own page are not looked
 through at all.
 
 ## Sharing the game once, for readers that come and go

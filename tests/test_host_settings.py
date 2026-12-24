@@ -16,6 +16,7 @@ from leafpeek.engine.inputs import PushInput
 from leafpeek.engine.glyphs import CHOICES
 from leafpeek.host import plugins as bridge
 from leafpeek.host import settings
+from leafpeek.host.driven import DrivenHost
 
 FOLDER = Path(__file__).parent / "plugins"
 BUNDLED = ("debugger", "progression_tracker", "market_analyzer")
@@ -98,7 +99,7 @@ def test_files_are_made_with_the_defaults(tmp_path):
     assert on_disk(tmp_path, "core") == {"data_folder": "", "font_set": "auto", "record_moments": True, "debug_pictures": True,
                                          "log_file_kb": 1024, "log_files_kept": 3, "screenshots_kept": 1000, "debug_pictures_kept": 100}
     for name in BUNDLED:
-        assert on_disk(tmp_path, name) == {"started": True, **declared(name)}
+        assert on_disk(tmp_path, name) == {"started": name != "debugger", **declared(name)}
     for owner in ("core", *BUNDLED):
         lines = settings_file(tmp_path, owner).read_text(encoding="utf-8").splitlines()
         for at, line in enumerate(lines):
@@ -156,10 +157,133 @@ def test_declared_settings_reach_the_plugin_in_order_and_wrong_ones_are_left_out
 
 def test_a_missing_setting_is_added_and_started_false_is_kept(tmp_path):
     """Criterion 3, through the host."""
-    write(tmp_path, "debugger", "started: false\n")
+    write(tmp_path, "progression_tracker", "started: false\n")  # a plugin that is on by default
     host = make(tmp_path)
-    assert on_disk(tmp_path, "debugger") == {"started": False, **declared("debugger")}
-    assert not entry(host, "debugger")["on"] and entry(host, "debugger")["started"] is False
+    assert on_disk(tmp_path, "progression_tracker") == {"started": False, **declared("progression_tracker")}
+    assert not entry(host, "progression_tracker")["on"] and entry(host, "progression_tracker")["started"] is False
+
+
+# As LeafPeek wrote the Debugger's file while it was on by default. It wrote `started: true` at the first start, so that such a file
+# does not say whether the player chose it.
+BEFORE = """# Settings of Debugger. LeafPeek made this file with the defaults.
+# Change a value and save; LeafPeek notices within 3 seconds. A value it cannot use is replaced by its default,
+# and LeafPeek says so. LeafPeek writes this file again when a setting is changed from the overlay or the web
+# page, so comments of your own are not kept. Delete the file to go back to the defaults.
+
+# Whether LeafPeek starts this plugin. (true or false; default: true)
+started: {}
+"""
+
+
+@pytest.mark.parametrize("made", [
+    lambda folder: leafpeek.Host(PushInput(), folder, local=True), lambda folder: leafpeek.Host(PushInput(), folder),
+    lambda folder: DrivenHost(PushInput(most_waiting=1), folder, browser=True)], ids=["leafpeek run", "a host of one's own", "a browser's page"])
+def test_the_debugger_is_off_until_the_player_turns_it_on(tmp_path, made):
+    host = made(tmp_path)
+    assert {p["name"]: p["on"] for p in host.view()["plugins"]} == {"debugger": False, "market_analyzer": True, "progression_tracker": True}
+
+
+def test_the_debugger_stays_on_once_it_was_turned_on(tmp_path):
+    host = make(tmp_path)
+    assert not entry(host, "debugger")["on"]
+    host.send({"type": "turn", "plugin": "debugger", "on": True})
+    host.stop()  # handles what was sent
+    assert on_disk(tmp_path, "debugger")["started"] is True and entry(make(tmp_path), "debugger")["on"]
+
+
+NOW = BEFORE.replace("default: true", "default: false")
+
+
+def text_of(tmp_path, owner):
+    return settings_file(tmp_path, owner).read_bytes().decode("utf-8")  # with its line ends
+
+
+@pytest.mark.parametrize("on", ["true", "false"])
+def test_a_file_from_before_the_debugger_was_off_at_first_turns_it_off_once(tmp_path, on):
+    write(tmp_path, "debugger", BEFORE.format(on))
+    write(tmp_path, "market_analyzer", "started: true\n")
+    host = make(tmp_path)
+    assert {p["name"]: p["on"] for p in host.view()["plugins"]} == {"debugger": False, "market_analyzer": True, "progression_tracker": True}
+    assert settings_file(tmp_path, "debugger").read_text(encoding="utf-8") == NOW.format("false")
+
+
+@pytest.mark.parametrize("on", ["true", "false"])
+@pytest.mark.parametrize("by_hand", [False, True], ids=["by its button", "in its file"])
+def test_whoever_turns_the_debugger_on_again_keeps_it_on(tmp_path, on, by_hand):
+    """Also who had turned it off before, and turns it on by changing that one word: the comment above must not look old then."""
+    write(tmp_path, "debugger", BEFORE.format(on))
+    host = make(tmp_path)
+    if by_hand:
+        settings_file(tmp_path, "debugger").write_bytes(text_of(tmp_path, "debugger").replace("started: false", "started: true").encode("utf-8"))
+    else:
+        host.send({"type": "turn", "plugin": "debugger", "on": True})
+    host.stop()
+    for _ in range(3):
+        host = make(tmp_path)
+        assert entry(host, "debugger")["on"]
+        host.stop()
+    assert text_of(tmp_path, "debugger").replace("\r\n", "\n") == NOW.format("true")
+
+
+@pytest.mark.parametrize("line", ["started: true", "started:   yes  # I want it", '"started": true', "{started: true, mine: [1, 2]}"])
+@pytest.mark.parametrize("end", ["\n", "\r\n"])
+def test_a_file_edited_by_hand_keeps_its_other_lines_and_comments(tmp_path, line, end):
+    comment = BEFORE.splitlines()[-2]
+    lines = ["# My own note.", comment, line] + ([] if line[0] == "{" else ["# Another one: started: true", "mine: [1,   2]"])
+    path = settings_file(tmp_path, "debugger")
+    path.parent.mkdir(parents=True)
+    path.write_bytes(end.join([*lines, ""]).encode("utf-8"))
+    host = make(tmp_path)
+    assert not entry(host, "debugger")["on"]
+    assert on_disk(tmp_path, "debugger") == {"started": False, "mine": [1, 2]}
+    if line.startswith("started"):  # in another form the file is written anew, as after any change from a display
+        expected = [text.replace("default: true", "default: false") if text == comment else text for text in lines]
+        expected[2] = line.replace("true", "false").replace("yes", "false")
+        assert text_of(tmp_path, "debugger") == end.join([*expected, ""])
+
+
+def test_a_file_of_the_player_s_own_that_never_had_leafpeek_s_comment_is_left_as_it_is(tmp_path):
+    write(tmp_path, "debugger", "started: true\n")
+    assert entry(make(tmp_path), "debugger")["on"] and on_disk(tmp_path, "debugger") == {"started": True}
+
+
+def test_no_other_plugin_is_turned_off_by_an_old_comment(tmp_path):
+    """`off` says `on: false` in its manifest, as the Debugger does."""
+    write(tmp_path, "off", BEFORE.format("true"))
+    assert entry(make(tmp_path, "off"), "off")["on"]
+    assert settings_file(tmp_path, "off").read_text(encoding="utf-8") == BEFORE.format("true")
+
+
+def test_one_that_its_manifest_has_on_at_first_is_not_turned_off(tmp_path):
+    """Somebody's own version of the Debugger: `default: true` is no sign of an old file there."""
+    for _ in range(2):  # makes the file, then reads it
+        file = settings.File(tmp_path / "debugger.yaml", "settings/plugins/debugger.yaml", "Debugger", settings.for_plugin(True, []), turned_off_once=True)
+        assert file.open() == [] and file.values["started"] is True
+
+
+def test_the_debugger_turned_on_out_of_an_editor_with_the_old_file_stays_on(tmp_path, running, monkeypatch):
+    """The editor's save brings the old comment back while LeafPeek runs. The comment is made new again, and `started` stays as the player wrote it."""
+    monkeypatch.setattr(settings, "CHECKED", 0.05)
+    write(tmp_path, "debugger", BEFORE.format("true"))
+    host = running(make(tmp_path))
+    assert not entry(host, "debugger")["on"]
+    write(tmp_path, "debugger", BEFORE.format("true"))
+    until(lambda: settings_file(tmp_path, "debugger").read_text(encoding="utf-8") == NOW.format("true"))
+    until(lambda: entry(host, "debugger")["on"])
+    host.stop()
+    assert entry(make(tmp_path), "debugger")["on"]
+
+
+def test_the_debugger_is_off_also_where_the_old_file_cannot_be_written(tmp_path):
+    folder = tmp_path / "read-only"
+    (folder / "plugins").mkdir(parents=True)
+    (folder / "plugins/debugger.yaml").write_text(BEFORE.format("true"), encoding="utf-8")
+    from system_help import unwritable
+
+    with unwritable(folder / "plugins"):  # skipped for root, who may write anyway
+        host = make(tmp_path, settings_folder=folder)
+        assert not entry(host, "debugger")["on"] and "settings/plugins/debugger.yaml could not be saved" in host.view()["notice"]
+    assert (folder / "plugins/debugger.yaml").read_text(encoding="utf-8") == BEFORE.format("true")
 
 
 def test_on_false_in_the_manifest_gives_started_false(tmp_path):
@@ -366,6 +490,7 @@ def test_a_settings_folder_that_cannot_be_written_never_stops_the_host(tmp_path,
     folder.mkdir()
     with unwritable(folder):  # skipped for root, who may write anyway
         host = running(make(tmp_path, settings_folder=folder))
+        host.send({"type": "turn", "plugin": "debugger", "on": True})
         assert "could not be saved" in caplog.text and "could not be saved" in host.view()["notice"]
         until(lambda: all(p["on"] for p in host.view()["plugins"]) and entry(host, "progression_tracker")["panel"])
         caplog.clear()

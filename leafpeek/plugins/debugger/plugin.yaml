@@ -2,6 +2,8 @@ title: Debugger
 short_title: Debugger
 command: [python, main.py]
 events: [level_up, died, death_updated, revived, stint_started, stint_ended, identity_check_started, identity_check_ended, game_window_found, game_window_lost, capture_paused, capture_resumed, problem, new_item]
+reads: all  # it shows everything that LeafPeek reads
+on: false  # until the player turns it on: most players do not need it
 groups:  # what a display can hide; the Debugger always draws all of it
   inventory: {description: "Each item in the inventory outlined, with what it is."}
   shops: {description: "Each item in an NPC shop outlined, with what it is and its price."}

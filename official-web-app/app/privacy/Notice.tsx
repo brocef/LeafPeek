@@ -4,7 +4,7 @@ import { DataHere } from "./DataHere.tsx";
 
 // What is said here must be true for the code that goes online with it, and for what Vercel and Supabase keep (docs/design.md, "The privacy notice").
 // The tests kept.test.ts fail when something more is kept; whoever changes this text for that sets the day too.
-const CHANGED = "23 December 2026";
+const CHANGED = "24 December 2026";
 
 type Given = { contact: string | undefined };
 
@@ -66,7 +66,7 @@ function Official({ contact }: Given) {
               <tr>
                 <td>What you send us with &quot;Report a problem or suggest something&quot;: your words, when you sent them, and what became of it. With a problem also the details that the page shows you before you send:
                   versions, your browser, how far sharing had got and what stopped it, sizes, places and speed of the pictures, your character&apos;s level, job, EXP, HP, MP and map, whether its name was read, your
-                  settings, which plugins are on, and which part of LeafPeek failed. These details hold no character&apos;s name; what you write yourself, we keep as you wrote it</td>
+                  settings, which plugins are on, which part of LeafPeek failed, and a mark that an AI assistant may read it. These details hold no character&apos;s name; what you write yourself, we keep as you wrote it</td>
                 <td>To find the fault, and to show you what becomes of it</td>
                 <td>your account is deleted</td>
               </tr>
@@ -86,6 +86,9 @@ function Official({ contact }: Given) {
             in Oregon too. Your requests reach it through one of Vercel&apos;s computers near you, which can be in another country.</li>
           <li><b>Whoever runs LeafPeek</b> can see all of the above. No other player can.</li>
           <li><b>Discord</b> learns that you sign in to LeafPeek, and when.</li>
+          <li><b>An AI assistant from Anthropic</b> may read the problems that you report, to help us find the fault. It gets your words, the details that went with them, and when you sent them, and nothing else
+            of your account. Anthropic thereby receives them. Here is <a href="https://www.anthropic.com/legal/privacy">Anthropic&apos;s privacy policy</a>. How long Anthropic keeps them, we do not know. An idea that you suggest is not given to it.</li>
+          <li><b>This holds only for problems sent since this page and the form have said so.</b> Each of those carries a mark. What was sent before has none, and we do not give it to the assistant.</li>
           <li><b>We give it to nobody else,</b> unless a law forces us to.</li>
         </ul>
       </Card>
@@ -106,7 +109,8 @@ function Official({ contact }: Given) {
         <ul>
           <li><b>Your account:</b> Profile &gt; &quot;Delete my account&quot;. It goes at once, with all that we keep about it, and so does what LeafPeek keeps in that browser.
             In your other browsers it stays until you delete it there. Only the note of a sign-in that you broke off stays, for a day or somewhat longer. In the logs
-            above we can still find you for about a day.</li>
+            above we can still find you for about a day. What the AI assistant
+            has read of your reports by then, we cannot take back.</li>
           <li><b>Only what is in this browser:</b> the button above, under &quot;In your browser&quot;, also without signing in. It takes what LeafPeek keeps of every player there. For yours alone: Profile &gt; &quot;Delete my data in
             this browser, and sign out&quot;. The cookies go when you sign out, but for one with a random number that names nobody, and those of a sign-in that you
             cancelled at Discord.</li>

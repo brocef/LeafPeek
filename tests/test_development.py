@@ -577,7 +577,7 @@ def test_no_capture_or_recording_button_while_a_report_counts_down_or_saves(tmp_
         assert button not in buttons(panel.rows(100.0))
         panel.tick(105.0)
         assert texts(panel.rows(105.0))[0] == "Saving the report…" and button not in buttons(panel.rows(105.0))
-        assert sent == [{"type": "collect", "kind": "report", "about": "item", "readers": ["inventory", "shop", "player_shop", "descriptions"]}]
+        assert sent == [{"type": "collect", "kind": "report", "about": "item", "readers": ["inventory", "inventory_part", "shop", "player_shop", "descriptions"]}]
     # A task capture counting down shows Report, which then does nothing.
     panel = panel_of(tmp_path / "counting", ("b.yaml", CAPTURE))
     panel.send, panel.now = (lambda m: None), 0.0

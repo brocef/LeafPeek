@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: 'Tests on Windows: an Edge started by a browser test can stay behind and hold
+  its folder'
+stage: completed
+priority: low

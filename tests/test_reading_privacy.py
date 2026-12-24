@@ -41,6 +41,7 @@ VALUES = {
         "first_row_visible": OWN, "last_row_visible": OWN, "scroll_position": OWN, "covered": OWN}},
     "inventory": {Inventory: {"tab": OWN, "mesos": OWN, "slots": {Slot: {"name": OWN, "count": OWN, "id": OWN, "empty": OWN,
                                                                           "place": OWN, "covered": OWN}}}},
+    "inventory_part": OWN,
     "descriptions": {Description: {
         "name": OWN, "improved": OWN, "gender": OWN, "id": OWN, "place": OWN, "at_edge": OWN,
         "equipment": {Equipment: {"type": OWN, "attack_speed": OWN, "requirements": OWN, "jobs": OWN, "enhancements": OWN,

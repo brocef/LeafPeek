@@ -51,11 +51,11 @@ is no part of the library: nothing in the library uses it or depends on it (deci
 |---|---|---|
 | Frame input (section 5) | finds the game window and takes pictures (platform layer, per operating system), or receives pictures sent from elsewhere | capture: on the game's computer; receiving: wherever the engine runs |
 | Capture agent (section 5.5) | **planned, not built** (milestone 4): a small program that takes pictures on the game's computer and sends them to an engine | on the game's computer |
-| Engine: screen analysis (section 6) | the interface's size, panels, readers, same-frame checks | anywhere: same computer, another machine, a container |
+| Engine: screen analysis (section 6) | the interface's size, panels, readers, same-frame checks | anywhere: same computer, another machine, a container, the player's browser (12.5) |
 | Engine: state and events (section 7) | accepted values, stints, generic events, delivery | with the engine |
 | Helper library (section 8) | EXP progress, level-ups, deaths, rates | with the engine |
 | Programs (section 12) | the tools people actually use: **plugins** connecting to an engine, or **applications that embed** an engine | anywhere that can reach the engine |
-| Host (section 12.5) | an ordinary program that runs an engine, and starts and stops plugins while it runs (installing them: **planned, not built**, milestone 3) | usually the user's computer |
+| Host (section 12.5) | an ordinary program that runs an engine, and starts and stops plugins while it runs (installing them: **planned, not built**, milestone 3) | usually the user's computer; also a server, or the player's browser (12.5) |
 
 Each part is meant to use only the public interface of the parts below it, so anything the helper library does, a
 third-party developer can also do. Not so yet: the helpers for level-ups, EXP progress and deaths also use internal modules.
@@ -870,6 +870,14 @@ On every pass the engine gives every panel definition, built-in or from an exten
 its normal size. Nothing is remembered from the picture before. When `locate` answers with a reason, such as `not_open` for a
 closed panel, the panel's readers do not run, and their values are `None` with that reason.
 
+**A panel that nobody needs is found and not read** (decided 2026-12-24). The host tells the engine which panels somebody needs (12.5); an engine by
+itself reads all of them. The others are looked for like these, but their readers do not run: the values are `None` with the reason `not_needed`, the area keeps its
+place and has the same reason, and what the search says of parts that do not read is left out. Only a panel that was found has this reason. One that is not open keeps
+`not_open`, since new item pictures are learned only while no description is open.
+
+Looking for them costs little and is worth it: the overlay keeps clear of every open window, a plugin knows that a shop is open though it does not need
+what stands in it, a sender of parts goes on naming the panel, and it is read with the next picture once somebody needs it.
+
 **In a picture sent in parts** (5.5) only the panels it names are looked for. The values of the others are `None` with the reason
 `not_looked_for`. A named panel that is found, but whose areas do not lie wholly inside its place, has moved: it is not read, and the reason is
 `moved`. What of an area lies off the picture does not count. Such a panel, and one that is not found, is **lost**: its values are no longer
@@ -951,6 +959,21 @@ missing, and one reason. Beside it, a reader can name each part that failed: `Re
 
 So far the item descriptions and the rows of a player's shop name their parts (docs/plugins.md, "Parts that do not read").
 
+**The host says it in one line for each panel** (2026-12-24, `leafpeek/host/now.py`, the view's `now`), whichever plugins are on:
+
+- **One place for the words,** `leafpeek/reasons.yaml`, for every display. A test asks for a sentence for each code that a built-in reader declares.
+- **It says that something reads only where it is checked:** the item's name and stats, a shop's seller and rows, and the map's name. Of the other panels it says only that they are in the picture.
+- **Calm.** A part is named once it has failed for one reason for a second, over at least two pictures, and no longer with the first picture in which it does not. Each part has its own time, so one that always fails is said beside others that come and go. Covered rows change with every movement of the mouse, so they are said after 5 seconds and without their numbers: over 676 seconds of real shopping
+  (2026-12-24) the sentences then changed 3 times a minute, and 10 times when they were said after a second and with their numbers. A panel that is not open says nothing.
+- **Not twice, and never by nobody.** A plugin marks, in each drawing, the parts of its panel that tell what does not read (`Explains`), so the host knows no plugin by name. The overlay's line gives way to a marked part that is drawn: not on a folded card, in a hidden group, or behind "N more".
+  Each stat and each row that LeafPeek's sentence names must be marked by itself: compared by their codes alone, a line about STR silenced the sentence about STR and DEX.
+  A declaration in `plugin.yaml` did not do: the Market Analyzer says nothing in some cases, such as of a name whose letters do not read, and then nobody did (2026-12-24). The page has the host's sentences on the Overview alone,
+  and leaves the marked parts out of the plugins' cards there. A plugin's own page keeps its own words. Since the cards that plugins give stand above "What is read", the Overview's heading has one short sentence beside it,
+  chosen as the overlay chooses, also of what a plugin tells on its panel, which the Overview does not draw.
+- **The overlay's line is no notice,** since nothing is wrong with LeafPeek. It is placed last and moves nothing: under the dock, else under the notices, right of the dock or above it, else nowhere.
+- **A row that something covers, and a map's name that is not in LeafPeek's list, are said on the page only.** The item details cover rows whenever the player opens them. The name may be of a map that the
+  list lacks, or have a letter misread, as with Ellinia on Windows: so the sentence says "as read", and never that LeafPeek does not know the map.
+
 **The Debugger shows every one of them** (2026-12-24, `leafpeek/plugins/debugger/unread.py`), in each picture as it is:
 
 - **An outline at its place and a line beside it,** in the drawing group of its reader: the part, the reason and how far the reading came in plain words, then the reader's own words in brackets, as in
@@ -959,11 +982,11 @@ So far the item descriptions and the rows of a player's shop name their parts (d
 - **Parts of one kind that fail for one reason share a line,** and each keeps its outline. At most 6 lines of a reader stand on the game, and the last says how many more the panel has.
 - **No line lies over the item details, over another text of the Debugger (such as HP, or a row's number) or beyond the picture.** The lines of the details stand right of them, else left, else below or above. Those of a shop's rows are placed after them: left of its window, else right.
   Letters join a line to its part where the two are not level.
-- **Without room a line is shortened before it changes sides:** first the reader's own words go, then its age, then what did read. Only when no line with its reason fits on either side does the short word stand alone, as in `3. covered`. Where not even that fits, a row has its number alone, and another part its letter; and where these would lie over something too, the outline stands alone. The panel has the whole line.
+- **Without room a line is shortened before it changes sides:** first the reader's own words go, then its age, then what did read. A line of item details that must be cut has the names of its stats left out first, since its reason stands at its end. Only when no line with its reason fits on either side does the short word stand alone, as in `3. covered`. Where not even that fits, a row has its number alone, and another part its letter; and where these would lie over something too, the outline stands alone. The panel has the whole line. A place that was past the list's end, and of which nothing reads now, says so in each shorter form, down to `3. no item?`.
   The same holds at every text size. A plugin cannot measure a text, so the Debugger counts each letter's width (`LETTERS` in `unread.py`): never less than is drawn on the Mac, and at most about a seventh more.
 - **A row that is remembered** stays violet, and its line says how old it is. It adds `page perhaps left since` where the helper says `left` (8.4).
 - **Only in `descriptions` does the fact `box` say which item a part is of.** For any other reader it is a fact like the others. No fact breaks the drawing: a place farther than 20,000 pixels from 0, and what would make the drawing too large for the host,
-  is left out, and the panel says how many.
+  is left out, and the panel says how many. It also says of how many places perhaps no outline can be seen, being outside the picture as far as is known, or of size 0.
 - **Nothing drawn changes what is read,** since the overlay is not in LeafPeek's pictures (12.5).
 
 **Every reader runs on every pass, and slow steps keep their answers** (work item `2026-12-22-read-each-picture-faster-second-round-skip-what-did-not-change-and-make-npc-shops-cheap-enough-for-a-browser`). No reader is ever skipped. But much of what readers look at is the same as before: of an NPC shop's rows 73 to 97% are the same as in the picture
@@ -988,7 +1011,8 @@ texts by their exact ink, as the NPC shop and the descriptions do (work item 202
 
 ### 6.5 Built-in panels and readers
 
-These ship with the framework and are added through the same extension interface as any other:
+These ship with the framework and are added through the same extension interface as any other. The status bar and the minimap are always read, and the others only while a
+plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
 
 - **Status bar**: EXP (the number and percentage; the game shows the percentage alone from about level 57, which is not
   read yet, see the capability's gaps), level, HP (current/max), MP (current/max), character name and job. The EXP text is
@@ -1007,7 +1031,7 @@ These ship with the framework and are added through the same extension interface
   ID, name, street, region and whether it is a town), or a `MapTitle` with every ID when maps share the title, such as Hidden
   Street's "Coconut Harvest". The minimap is found by its "WORLD" button, and its state by the "–" and "+" beside it. Minimized,
   its one-line bar "Street: Name" is read with the pixel letters of names (the gap before the colon is not
-  fixed: 2 to 5 empty columns, as in "Dungeon:" and "Victoria Road :", so the street is read up to its last ink, alone; no street
+  fixed: 2 to 5 empty columns on the Mac, as in "Dungeon:" and "Victoria Road :", and 7 in the latter on Windows, so the street is read up to its last ink, alone; no street
   begins with another, so a cover over a street's end cannot leave another real street); full, its two lines are read with the minimap's own
   letters (section 9). Compact, it shows no name: the reason is `no_name_shown`. At a change of map the game
   dims the whole screen to black and back: for about a second the minimap is not found (`not_open`), and the last map is kept. A title
@@ -1050,6 +1074,10 @@ These ship with the framework and are added through the same extension interface
   - **The box's own colour**, below the dot and at the box's edge, is looked for with a range 6 wider; with the exact range a pushed box was sometimes taken for a free one.
   At normal size nothing is read from a browser. An improved item's orange "(+N)" is read there with the same letters as in the own capture, so on Windows for an N of 1, 2, 3, 4, 6 or 7. With any other N, or another letter not learned, the name does not read: `descriptions` then gives nothing, while `equipment_numbers` still gives the stats and remaining enhancements.
 - Each item in `inventory`, `shop` and `descriptions` has a `place`, relative to the reader's area and in pixels of the interface, so that plugins can draw on it. The Debugger shows every value, each kind in one of its groups of drawings, which the overlay can hide; a test fails when a new reader is not added to it, under one of them. An NPC shop's row or an inventory slot the mouse or a description covers now, and a count the pointer hides, is drawn from the Debugger's own memory of earlier pictures while everything read shows its list has not moved (`leafpeek.helpers.covered`, section 8.4), in violet with how many seconds ago it was read. A covered row of a player's shop is drawn the same way by `RememberedShop` (section 8.4; since 2026-12-24), the rule of the Market Analyzer's web page; a status-bar or minimap label whose area is not read now, or not read in the last picture, is the game state's last accepted value, drawn the same way. Work item 2026-12-13-debugger-overlay-keep-drawing-what-was-read-before-when-the-mouse-covers-it-from-the-game-state.
+- **The part of the inventory's tab in sight** (`inventory_part`, not announced, 2026-12-24): the window shows 30 places and a tab can have more. A reader of its own reads the scroll
+  bar, so that the inventory still reads where the bar lies outside the picture. It compares whole pieces, the arrows and the handle, exactly or, from a browser, within 60 in each channel and 10 in brightness (Chrome's were at most 27 and 2.4 off,
+  a piece of the other colour 119 and 65). One handle, a blue arrow and no grey one give the row at which the handle's blue begins: 15 at the top, 166 at the end. A grey arrow, no blue one and no handle give `"whole"`.
+  Anything else reads nothing, with the reason `covered`: a description lets the handle through darker, and that is never taken for one.
 - **Learning** (`leafpeek/engine/learning.py`, only with `Engine(learn=FOLDER)`, as the host does): readers remember nothing, so a step after them records each new item once and adds the names it learned to `inventory` (`docs/items.md`). A picture is learned only while nothing covers it, judged by its slot's frame; an item's outline, shadow or own colours reaching over that frame are not a cover (`docs/items.md`). The four pictures that equipment scrolls share never get a name, whichever item they are seen with, and one kept earlier is taken away when the list is read (`items.scroll_picture`). It leaves pictures from a browser alone (`ReadArea.browser`).
   For a browser's pictures, `Engine(learned=FOLDER)` names a folder that another program learned in, and `name_learned` names the open inventory's items by the shipped and the learned pictures compared together (`docs/items.md`). The folder is only read (`LearnedPictures`), since `leafpeek run` holds its whole list in memory and writes all of it: two writers would undo each other's entries, and a browser's near copy could be saved as an exact picture. Only the program that starts the host can name it: `leafpeek browser-app` names `<data folder>/items`, and `leafpeek host-process` names none and has no option for it, so a server's players never share learned items. It happens after the readers, as learning does, so a report still shows apart what was read and what was added.
   Each new item is also told as a `new_item` event with `item`, `category` and `seen_in`; a picture without a name is recorded, but told only when its name is seen.
@@ -1340,6 +1368,11 @@ values keep their time and whether they are visible, and nothing held for a seco
 value is not judged. `state.areas()` keeps the panel's areas, while the areas of the picture itself, which naming and learning items use, do
 not have them; nor does a kept picture (14.5). New item pictures are learned from whole pictures only: in a part, a description could cover the item
 unseen. A helper that counts looks at a value goes by its `read_at`, since `visible` stays true while nobody looks (8.3).
+
+**Values that nobody needs** (6.3, decided 2026-12-24) are forgotten with the next picture, and the areas that a part of a picture does not name get the reason
+`not_needed` then too. So nothing from before is ever compared with what is read once they are needed again: that is their first value. The helper of the gain messages begins anew
+while there are none, so the lines on the screen when they are needed again are told to nobody, and each later one once. One exception: a line that does not read in the first of
+those pictures can be told with the second. The status bar is always needed, so level-ups, deaths, EXP and which character plays never depend on this.
 
 The game state keeps **whole values only**. A value made of a list, such as a shop's rows, is read again whole in every picture: a
 picture in which the mouse covers one row is a new value in which that row is None, accepted at once, so the covered row is gone from
@@ -1739,7 +1772,21 @@ real gains (work item 2026-12-19 on gain messages from a pause, which also has t
 
 
 `RateTracker` turns any numeric value or running total into a rate per hour over a chosen time window, ignoring
-gaps when asked to. The EXP tracker uses it for EXP per hour; the same class gives mesos per hour.
+gaps when asked to: the window is of time that counts, so after a gap left out the rate goes on from where it stood. The EXP tracker uses it for EXP per hour; the same class gives mesos per hour.
+
+`Stretches` (`leafpeek/helpers/stretches.py`) holds the time that does not count: stretches that touch or overlap are one, so each second is left
+out once, whatever for. The Progression Tracker has one for each session, with the pauses by hand, the time without the game and the time without
+the player. The session's length is all its time less what the list covers, and both rates rest on the same list (work item 2026-12-24 on the
+player who is away).
+
+`Presence` (`leafpeek/helpers/presence.py`) says since when the player gives no sign of themselves, from what the game shows and from nothing else:
+no keys, no mouse, no idle time of the computer (section 2). A sign is EXP that rises, a gain message, HP or MP that falls, another map, a window that
+opens or closes, another page of a player's shop, another item under the pointer, or the game coming back from being minimised or closed. HP and MP that
+rise come by themselves, and the rows of the player's own shop change when somebody buys, so they are none. After two minutes without one the
+player is away, since the last sign; while grinding, the longest silence measured was 41 seconds. In doubt they are there: after two pictures more than 5
+seconds apart the two minutes begin again. After two minutes or more without any picture the first one after it tells: with a sign, such as more EXP, somebody
+played meanwhile, and without one they were away. So the computer's sleep does not count, during which Python's clock runs on under Windows. A picture handed in again counts as a picture, since a browser's share gives no new one while the
+game's window stands still.
 
 `covered` (`leafpeek/helpers/covered.py`) says when a place of a list that is not read now (the mouse covers it) may be shown as it
 was read before: only while everything read shows that the list has not moved (the same key fields where both are known, the same
@@ -1839,12 +1886,13 @@ from artwork alone, so it never depends on the font set.
   Arial on Windows, so its letters are learned from pictures in their own item
   (2026-12-12-learn-the-bold-description-letters-from-windows-pictures).
 - **The windows overlays so far** (2026-12-13): `names` (the d's shape and 13 letters' spacing, and five signs the Mac's letters lack), `mesos` (only the comma,
-  whose next digit starts a column further on) and `minimap`, learned from Windows titles alone. Counts and the other
+  whose next digit starts a column further on) and `minimap`, learned from Windows titles alone (57 entries on 2026-12-24, enough for at most 227 of the 378 titles;
+  `tasks/win-minimap-letters.yaml` asks for more). Counts and the other
   files read as shared. Windows draws some minimap title letter pairs touching, with no empty column between them (the W
   and a of Warning, the V and i of Victoria). A title letter may therefore be an entry of two characters (decided
   2026-12-13): it is matched over whole pieces like any letter, the gap inside it fits only where the title has no space, and
   `leafpeek minimap-font` learns one when no grouping of single letters fits a word, taking exactly one adjacent pair as one
-  piece that is unlike every known letter and wider than its known letters. The windows overlay holds "Vi" and "Wa". Other
+  piece that is unlike every known letter and wider than its known letters. The windows overlay holds "Vi", "VI", "Wa", "va", "vi" and "ys". Other
   pairs read as no map until a picture shows them; the Mac's letters hold no pair, so its reading is unchanged.
   The overlay also names its own measured gaps (`pair_gaps` and `word_pair_gaps`, below): a key it does not name would be the Mac's.
   In `names`, the "j" keeps one empty column on its left, not none, and `~ $ ] ^ }` were added (2026-12-19). "~" is in five shop
@@ -2138,12 +2186,13 @@ The protocol's messages (`docs/plugins.md`, "In another language", has every fie
 **Planned, not built** (milestone 3): the same protocol over a WebSocket, for plugins on other computers, with a token when
 one is required, subscribing while connected, and **resume**, reconnecting from a sequence number (section 7.6).
 
-The protocol offers nothing that acts on the game or on the engine's analysis. A plugin can only listen and ask.
+The protocol offers nothing that acts on the game or on the engine's analysis. A plugin can only listen and ask. Which panels are read for it stands in its `plugin.yaml` and not in a message (`reads`, section 12.5),
+so that the host knows it before the plugin's program runs.
 
 ### 12.4 Using helpers
 
 Helpers run in the engine (section 8). The host turns on every built-in one, so a plugin only names their events in its
-`plugin.yaml`. A program that embeds an engine asks for them: `Engine(helpers=["exp_progress", "deaths"])`.
+`plugin.yaml`. The helper of the gain messages tells nothing while no plugin that is on needs them; one that names its events does (section 12.5). A program that embeds an engine asks for them: `Engine(helpers=["exp_progress", "deaths"])`.
 
 ```python
 from leafpeek.helpers import RateTracker       # rates are worked out in the plugin itself
@@ -2184,13 +2233,42 @@ checks every value, notices a player's change to a file within about 3 seconds, 
 `setting` message (`docs/displays.md`); a damaged file or a value it cannot use is reported and never stops it. A file missing a
 setting, such as one a newer LeafPeek added, is saved again at start with valid values for all of them, so a value it cannot use
 is reset to its default then. Every plugin has
-`started` (whether it starts with LeafPeek, written only when the player turns it on or off). The core's settings include
+`started` (whether it starts with LeafPeek, written when the player turns it on or off, and once by LeafPeek itself for the Debugger, below). The core's settings include
 `pictures_per_second` (section 5.5; `auto` in the file until the player chooses), `record_moments` and `debug_pictures`, which say whether `leafpeek run` saves
 recordings and debug pictures by itself, and `font_set`, which chooses the letters for the text the operating system draws
 (section 9). The core's `data_folder` setting can put the data folder (what is collected) somewhere
 other than the LeafPeek folder (`LEAFPEEK_DATA` or `~/LeafPeekData`), which keeps the settings, `overlay.json` and the player's own
 plugins. The settings window on the overlay (12.8) opens them: its Configure opens the owner's settings file in a text editor.
 The plugins that come with LeafPeek are the Debugger, the Progression Tracker and the Market Analyzer.
+
+**The Debugger is off until the player turns it on** (asked by the owner, 2026-12-24): most players do not need it, and it uses everything that is read. Its `plugin.yaml` says `on: false`.
+
+- **What is read** is told without it: by the Overview, and by the line under the overlay's dock (section 6.4).
+- **A settings file from before turns it off once** (decided by the owner, 2026-12-24), also where the player had chosen it: LeafPeek wrote `started: true` into it at the first start, so the value does not tell the two apart.
+  - **How such a file is known:** LeafPeek writes each setting's default into the comment above it, and an old file still says `default: true` there. At the start that comment gets the new default, and `started` becomes `false`.
+    Every other line stays. From then on the file is like a new one, so whoever turns the Debugger on keeps it on, by a button or in the file.
+  - **In a browser** it is the same, since the reader keeps the files themselves there.
+  - **A file without that comment,** because somebody took it out, stays as it is: nothing in it says how old it is.
+  - **Saved out of an editor that still held the old file** while LeafPeek runs, the file gets the new comment, and `started` counts as the player's word. So where the first writing failed, since another program held the
+    file, and the player then changes something else in the old file by hand, the Debugger comes on and stays on until they turn it off.
+  - **No other plugin** is looked at (`TURNED_OFF_ONCE` in `leafpeek/host/settings.py`).
+- **Development mode changes nothing about it.** To have it on there alone, without writing the player's settings, a plugin would need a second kind of default. A developer turns it on once.
+
+Work item `2026-12-24-leafpeek-reads-only-what-a-running-plugin-or-an-open-page-needs-and-the-debugger-is-off-until-the-player`, part 1.
+
+**Only what somebody needs is read** (asked by the owner, decided 2026-12-24). The status bar and the minimap are always read. The gain messages, NPC shops, players' shops, the inventory and item descriptions are read only while
+a plugin that is on needs them.
+
+- **A plugin says it in its `plugin.yaml`,** in the line `reads` (docs/plugins.md, "What your plugin reads"). An event brings the panels that it is told from, so that nobody can ask for an event that never comes.
+- **One that does not say gets everything,** and so does one with a slip in the line. The other choice, to give it nothing, would have broken every plugin from before without a word. The log and the page name such a plugin.
+- **So does a program that makes a `Host`** and does not say what it needs, since it can take any value from `host.engine`. LeafPeek's own programs say `reads=()`.
+- **It goes by which plugins are on,** a crashed one that waits to be started again included. Who looks at the page does not count: it shows the status bar, the map and what the plugins draw.
+- **A change holds from the next picture on.** The host tells the engine after it has handled what the player clicked. The panels are still looked for (6.3), and values from before are forgotten (7.3).
+- **The page says it:** "not read, since no plugin that is on needs it", in place of saying that the panel is not in the picture. The log has a line for each change.
+- **With the plugins as they are at first nothing changes,** since the Progression Tracker and the Market Analyzer together need all five.
+- **One thing is lost:** with the Market Analyzer off, turning the pages of one player's shop is no sign that the player is there.
+
+Work item `2026-12-24-leafpeek-reads-only-what-a-running-plugin-or-an-open-page-needs-and-the-debugger-is-off-until-the-player`, part 2.
 
 **The overlay keeps its own settings** (asked by the owner, decided 2026-12-23). What the player chooses about the overlay is kept in `overlay.json` alone, which only
 the overlay reads and writes: which plugins it shows, the text size, the Capture delay, and which groups of a plugin's drawings are hidden.
@@ -2233,6 +2311,23 @@ a plugin's web page draws it in place of `panel`.
   reads only those days' visits. After a year of 100 visits a day a write costs 22 to 30 ms, where it was a second. Building it in the background was turned down: the
   browser's reader has no threads, and building was never what grew. Work item `2026-12-23-market-analyzer-the-overlay-waits-while-the-web-page-is-built-longer-with-every-record`.
 
+**A plugin gives its own card on the Overview** (`overview`, decided 2026-12-24). The Overview is looked at for a second, beside the game. Its cards were made from the start of the overlay's panel, so
+the Progression Tracker's had one of its four numbers and the Market Analyzer's none of the open shop's items. `overview` is a third list of parts in the same drawing. Work item `2026-12-24-the-web-page-s-overview-shows-each-plugin-s-key-facts-the-deals-in-the-open-shop-and-exp-and-mesos-gained`.
+
+- **Turned down:** more of the panel on the card (the tracker's numbers would be lines of text among others, and the panel has no deal); one section taken out of `web_panel` (the page would have to know that plugin's sections, which
+  have notes and rows that open); the deals in the panel (the overlay would grow, where the percent stands beside each row already); a mark on parts of `web_panel` (the card needs other columns and words than any part of the page has).
+- **The page's order:** the cards that plugins give, "Status bar" and "What is read", the other plugins that are on, and last those turned off. With the core's cards first, the tracker's figures ended at 1,085 pixels in a window of
+  1,000 × 800, out of sight. The player sees level, HP and MP in the game itself.
+- **A card keeps its place as long as its plugin is on,** since a crash takes its drawing away for a moment, and one that is turned on again has none yet. The page remembers which plugins have given a card. The Debugger gives none, so it never pushes the deals down.
+- **Nothing moves:** a card has room for its fullest usual state, 288 pixels, also after a crash of its plugin, and a table's columns there have fixed widths. Under 1,200 pixels each of these cards takes the whole width, since a figure of seven digits did not fit half of it.
+- **After an error in `draw` the card shows that error alone.** It is made from what the drawing kept, so it would show old figures as if they were current.
+- **An id may be on the card and elsewhere,** if it does the same there: Pause is on the overlay's panel and on the card.
+- **The Market Analyzer's card has all rows in sight, in the shop's order,** and not the deals alone: those would need an order and a sentence about the rest, and would hide that a row waits for a hover.
+  It has no market value, since four columns do not fit half a page.
+- **It marks fewer rows than the plugin's page.** There a chip is paler from half the threshold on. On the card only a percent that reaches the threshold has one, as the overlay counts its deals, so what is coloured is a deal.
+- **The page gives up room for the card.** A drawing's limits hold all its lists, and the host refuses a drawing beyond them whole.
+- **The tracker's card has the pace of the last 10 minutes large,** as the overlay shows it under that name, and the session's average below it, since "EXP per hour" can mean either.
+
 **A table's cell can name an item** (`item`, decided 2026-12-22), so that a display can show its icon beside the text. It is an ID or a name and
 never a file or an address, so a plugin cannot make LeafPeek load anything. The host turns it into the ID whose icon shows it, or leaves it out
 when no picture is certain, so no display guesses or holds a table of names.
@@ -2258,7 +2353,7 @@ when no picture is certain, so no display guesses or holds a table of names.
 
 **The status bar's values are the core's** (decided 2026-12-18). The view holds the level, EXP, HP, MP, name and job (`values`,
 `docs/displays.md`), each with an age unless it is current (section 7.3), and the web page's Overview shows them in a card of its
-own, first. They are not in the Debugger's panel, for two reasons: a player who turns the Debugger off would lose them, and a
+own, with "What is read" beside it. That card stood first until 2026-12-24, and now stands after the cards that plugins give themselves ("A plugin gives its own card", above). They are not in the Debugger's panel, for two reasons: the Debugger is off until the player turns it on, and a
 panel is also drawn on the game, where they would repeat the game's own text and push out other lines. A computer named with
 `--network` sees them too, the character's name included, since it can already do everything else on the page.
 
@@ -2287,6 +2382,48 @@ checking since the last renewal took at most a fifth of the time since then, on 
 that writes without end to about a fifth of a core, as the pause did, however fast the host steps and however slow the
 machine. The pause it replaces (four times as long as each line took, at least 20 ms) also held back plugins that were not
 flooding at all, so replies piled up in the pipe behind stale ones.
+
+**The Progression Tracker counts items from the messages and from the inventory** (decided by the owner, 2026-12-24). The messages miss many gains, most of all in a party; the bag misses none but does not say how
+they came. While the inventory is closed each message counts at once. A tab in sight sets its items right, up or down.
+
+- **The rule** is `leafpeek/plugins/progression_tracker/bag.py`, one `Bag` for each of equip, use and etc. It knows no clock, no panel and no file. Each look at a tab is compared with the first one. For what is only
+  collected the rise in the bag is the count. In the use tab the larger of the messages and the rise was gained, and what is missing then was used or is gone.
+- **What was thrown down and picked up again** is no gain: a message within 3 minutes after as many were seen to go, whatever came between. In etc and equip the whole tab has the last word: what was told beyond its rise was
+  only picked up. In the use tab arrows, throwing stars and potions go several at a time and arrows drop by the bundle.
+  So there only a stack counts of which more left between two pictures than anybody uses in that time (10 a second), and only a message of as many. Else what was told is always a gain.
+- **A look** needs each of the 30 places read alike in two pictures in a row. `looks.py` gives it each new picture once.
+- **A tab of more than 30 places** is compared as a whole when its top and its end were read within 10 seconds and fit in just one way, with 3 different names in common. How far down the end lies is then kept for the session.
+  The two are not joined when something was moved or landed between their readings. Else each part is compared with itself alone, and can only raise a count. What the parts had found before the tab was first whole stays counted.
+- **What ends the comparing:** a shop, the Pause button, a restart and another character. What was found stays.
+- **After End** the bag still counts for up to a minute, and events no longer do. A hand that rests over a tab does not keep it from being seen then: what it covers is taken as it lay in the look before, unless something
+  may have been moved since. The things under it are left alone, and beside an empty place under it a look only raises counts.
+- **A shortened name** that fits several items of the game counts with the one thing in the bag that it fits. Where it fits several, only what the bag does not show stays under it.
+- **What is kept** is each item's count, tab, what was used and what the messages told (`tab`, `used`, `by_messages`); no look is. Each name is there once, so that an older version reads every count.
+- **A long session takes no longer than a short one.** The messages of each name have running sums, what went is forgotten once its message can no longer come, and what was found before a shop is added up once.
+- **Who is not asked for the inventory:** a player who clicked `Not now` and showed no tab, for the rest of that session; and anybody whose LeafPeek runs inside a web page, at the interface's normal size, where none is read.
+  `leafpeek browser-app` asks there although it reads none either: no plugin is told where the pictures come from, and `Not now` is beside the line.
+- **Where the rule cannot know, it takes the lower number, `at least` and no mark** (decided 2026-12-24, after a second review found five ways to count too high). So a rise that nobody told of is no gain when a thing without
+  a name left its place, when some of the item had left a place of a larger tab, and for equipment while the tab stays in sight or when another piece went. A piece taken off while the tab was closed does count: nothing tells it from a drop.
+- **`checked in your bag`** stands only beside a difference between two looks at the whole etc tab, the first within 60 seconds of Start and before any message, where everything had a name all the time since Start, and with no message of several.
+  What came out of the storage or from a trade is in that difference too.
+
+Tried on 400 made-up grinds of ten minutes a case with 30% of the messages missed, for things that are only collected (`tests/made_up_grinds.py`; the item's `plan/model/model.py` prints them all):
+
+| Case | Right | Too high | Too low | Share of the truth |
+|---|---|---|---|---|
+| Messages alone, as before | 0% | 0% | 100% | 70% |
+| 30 places; also with 60% missed | 100% | 0% | 0% | 100% |
+| 40 places | 99% | 0% | 1% | 100% |
+| Hand and descriptions in the way | 74% | 0% | 26% | 97% |
+| The same, with stacks moved, 40 places | 45% | 0% | 55% | 89% |
+| A shop, bag shown before and after | 65% | 0% | 35% | 99% |
+| Thrown down and picked up again | 99% | 0.6% | 0% | 101% |
+| Handed in or thrown away | 30% | 0% | 70% | 81% |
+| Everything at once, 40 places | 2% | 0.1% | 98% | 81% |
+
+In the use tab gained is the messages' 70% in every case, for an archer too, and never below what was told but for what was picked up again.
+
+Work item 2026-12-24-progression-tracker-the-player-shows-their-inventory-at-the-start-of-a-grind-so-that-the-drops-are-counted.
 
 **The Market Analyzer's verdict on scrolled equipment** (decided 2026-12-14). While the mouse is on a scrolled piece of
 equipment in another player's shop and its description is read whole, the plugin draws to the right of the description (the owner, 2026-12-22; below it where the worn item's box stands there or the picture ends) what it would
@@ -2389,7 +2526,8 @@ Work item `2026-12-21-market-analyzer-shows-each-shop-row-s-recorded-value-and-m
   when the shop is out of sight.
 - **Nothing is said of whose shop it is,** since it can be the player's own: the percent is black, no deal is counted, a scrolled item gets no verdict, and the labels give way to the game's "To sell" dialog.
 - **The market value can hold the shop's own records,** since nobody knows which to leave out. The page says so.
-- **There is no visit to keep a hover for.** So equipment asks for none, and "Under the mouse" says that nothing is kept. A visit that is still open is of the shop before, and lends nothing.
+- **There is no visit to keep a hover for.** So equipment asks for none, and "Under the mouse" says that nothing is kept; an item opened there does not ask for one either. A visit that is still open is of the shop before, and lends nothing.
+- **A piece that is set in an item opened there** is kept for that list (`ShopSlots.number`), so it does not stand in the next such shop, and goes along once the seller reads, and stays when the name is covered again. It is gone once the shop was out of sight.
 
 Work item `2026-12-24-market-analyzer-a-player-s-shop-whose-seller-cannot-be-read-still-shows-its-rows`.
 
@@ -2527,7 +2665,7 @@ is kept with the shop's visit and shown on the web page. It says in which price 
     seen for sale choose first, since the fewest sales can be theirs. A piece that finds none is one more sale, which no later visit counts again.
   - **Where new rows go matters.** A rule that follows every sold row by its slot would lose a third fewer sales in made-up shops, but counts many twice when a seller's new row stands between the others and not last. So sold rows are
     counted, not followed, until play has shown where new rows go.
-  - **How many lines:** a table has at most 10 in the item opened last and 5 in the others. When the page holds more than 18,000 letters or 1,450 entries, it is cut to 5 in all, then 3, then 3 in the last item alone, then to a line in place of each item, with nothing read again, since the host refuses a drawing of more than 20,000 or 1,500 whole.
+  - **How many lines:** a table has at most 10 in the item opened last and 5 in the others. When the page holds more than 17,200 letters or 1,410 entries (18,000 and 1,450 until the card on the Overview needed 800 and 40 of them), it is cut to 5 in all, then 3, then 3 in the last item alone, then to a line in place of each item, with nothing read again, since the host refuses a drawing of more than 20,000 or 1,500 whole.
   - **Known limits:** an open visit is written every 10 seconds, so an item in full says what "Shop open now" says up to 10 seconds later.
 - **Covered rows on the web page** (decided 2026-12-24) stay in "Shop open now" by `RememberedShop` (8.4), and each row's slot, check and open details go by its page alone. Once a row was
   covered for a second, or at once where its page was left, its name and price have the look's `remembered` and "covered now", then "10 s ago", stands below the price: there no row gets higher. A bundle, which has its own words
@@ -2706,6 +2844,16 @@ All local keeps the web app too: it is prebuilt and served by `leafpeek run` wit
 the player signs in to a web app that somebody hosts, shares the game's window there, and runs the overlay on the same computer. The
 overlay is paired with that sign-in (a code shown on the overlay and confirmed on the website), draws every plugin's
 shapes and cards, and sends clicks and settings back; it takes no pictures (part C of the plugin-architecture item).
+
+**A fourth way since then: the player's browser reads** (decided by the owner, 2026-12-22, and built). The core and the plugins run in a worker of a web page, as Python compiled to WebAssembly (`DrivenHost`, below).
+The server gives out files, and gets no picture. The official web app works this way, in the place of "Server only". The other ways stay supported: all local, and a server that somebody makes with the library.
+
+| Way | Player installs | Runs in the player's browser | Runs on the server |
+|---|---|---|---|
+| Browser reads | nothing | core, plugins, web app, and the saved data | nothing of LeafPeek: it gives out the files |
+
+- **No overlay** draws what such a page reads: `leafpeek overlay` takes views on its standard input, which no web page can reach (checked 2026-12-24).
+- **Less is read** from a browser's pictures than from LeafPeek's own ([compatibility.md](compatibility.md)).
 
 **The web library and the workspace** (decided 2026-12-16, web redesign part 1). The web code is an npm workspace rooted at
 the repository's root (`package.json`, one committed `package-lock.json`, Node 24 as `.nvmrc` says), and
@@ -3871,5 +4019,12 @@ asked for a hover. It also wanted a row read before the hover to count; five mad
 **Which part did not read, first readers (2026-12-24)**: the first test for the hand took two names on two lines for covered ones, since the hand stands near every name. It now asks whether the hand lies on the dot's own place, worked out from
 the box's top. A code for "no line of stats was found" was dropped: seven items of the Cash Shop show none, and nothing was missing there (section 6.4).
 
+**The host's line for each panel (2026-12-24)**: the first form was one text for each panel. A display could then not leave out one sentence of it that a plugin says already, so each sentence stands by itself. Drawn on made-up pictures, the
+page's cards below moved when a sentence took a second line, and a row under the item details was marked as a fault. The card now keeps room, and only a fault has the mark. The line also gave way to a plugin whose group the player had hidden,
+so that nobody said it (section 6.4).
+
 **The Debugger's lines, code review (2026-12-24)**: a line said "label read" where the reader had not looked at the label, and "of 5" where a hidden line is not counted. The lines of a shop's rows lay over the item details in a small window. The fact `box` of another reader
 was taken for LeafPeek's own, and one of -1 lost the whole drawing. All are mended (section 6.4), and every code's words are now tested on a picture that gives it.
+
+**Only what somebody needs is read, spec review (2026-12-24)**: the first draft counted a value of a panel that is not needed as a failure once a plugin was turned on, and saved a debug picture of it. It gave `not_needed` to closed panels too, which would have stopped the
+learning of item pictures. Found only while building: the sentence for the privacy page said that `leafpeek read` and `record` read everything; the first reads the status bar alone, and the second reads nothing (sections 6.3, 7.3 and 12.5).

@@ -71,6 +71,10 @@ def test_the_small_page_reads_a_canvas_and_shows_what_it_read(tmp_path):
               "try.js": (HERE / "reader_page/try.js").read_bytes()}
     seen = played(program, files, tmp_path / "profile")
     assert re.search(r"41", seen["overview"]) and seen["troubles"] == []
+    # Only what a plugin that is on needs is read (work item 2026-12-24-leafpeek-reads-only-what-a-running-plugin-…, criterion 11)
+    left_out = "not read, since no plugin that is on needs it"
+    assert len(seen["needed"]) == 7 and left_out not in seen["needed"].values()
+    assert {panel for panel, said in seen["unneeded"].items() if said == left_out} == {"Gain messages", "Inventory", "NPC shop"}
     assert "Blue Moon" in seen["debuggerPage"] and "Kerning City" in seen["debuggerPage"]
     assert re.match(r"\d\.\d pictures a second · \d+ ms for the last · 2560 × 1440", seen["numbers"])
     assert seen["links"] == {"the list": ["packages.json", reader["packages.json"].decode()], "the texts of their licences": ["licences.txt", reader["licences.txt"].decode()]}

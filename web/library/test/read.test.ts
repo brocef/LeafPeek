@@ -14,7 +14,7 @@ describe("display.json", () => {
 
   for (const c of cases) {
     it(c.name, () => {
-      expect(read(c.plugin)).toStrictEqual({ web_panel: null, ...c.read });
+      expect(read(c.plugin)).toStrictEqual({ web_panel: null, overview: null, ...c.read });
     });
   }
 });

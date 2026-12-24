@@ -147,8 +147,8 @@ async function toReading(page: Page): Promise<void> {
 
 /** Which plugins the reader says are running, whatever the page draws. */
 const pluginsRun = (page: Page) => page.evaluate(() => window.stand.view!.plugins.map(({ on }) => on));
-/** They start one after another, a moment after Start. */
-const allPluginsRun = (page: Page) => expect.poll(() => pluginsRun(page), { timeout: LIMIT, message: "whether each plugin runs" }).toEqual([true, true, true]);
+/** They start one after another, a moment after Start. The first one, the Debugger, is off until the player turns it on. */
+const pluginsStarted = (page: Page) => expect.poll(() => pluginsRun(page), { timeout: LIMIT, message: "whether each plugin runs that is on at first" }).toEqual([false, true, true]);
 
 /** A setting of the Market Analyzer, which every LeafPeek has. */
 const daysOf = (page: Page) => page.getByLabel("Lookback days");
@@ -205,13 +205,15 @@ it("a player shares the game, sees that it is read, starts, and uses every page,
   await press(page, "Start");
   await sideBarSays(page, /^Reading/);
   await showsTheLevel(page);
-  await allPluginsRun(page);
+  await pluginsStarted(page);
   for (const title of PLUGINS) {
     await sideBar(page).getByRole("link", { name: new RegExp(`^${title}`) }).click();
     await heading(page, title);
     await there(page, button(page, "Stop sharing"));
   }
   await goTo(page, "#/plugin/debugger");
+  await page.getByRole("switch", { name: "Run", exact: true }).click();
+  await expect.poll(() => pluginsRun(page), { timeout: LIMIT }).toEqual([true, true, true]);
   await there(page, page.getByRole("main").getByText("Moon Rock").first()); // from the shop in the picture
   await setDays(page, "14");
   await goTo(page, "#/profile");
@@ -374,7 +376,7 @@ describe("two tabs", () => {
     const first = await signedIn();
     const second = await anotherTab();
     await toReading(first);
-    await allPluginsRun(first);
+    await pluginsStarted(first);
     await says(second, ELSEWHERE);
     await setDays(first, "14");
     await useItHere(second);
@@ -524,7 +526,7 @@ describe("two tabs", () => {
     const first = await signedIn();
     const second = await anotherTab();
     await toReading(first);
-    await allPluginsRun(first);
+    await pluginsStarted(first);
     await setDays(first, "14");
     const heard = await listenTo(first);
     await useItHere(second);
@@ -563,7 +565,7 @@ describe("two tabs", () => {
       const questions: string[] = [];
       for (const page of [first, second]) page.on("dialog", (dialog) => { questions.push(dialog.type()); void dialog.accept(); });
       await toReading(first);
-      await allPluginsRun(first);
+      await pluginsStarted(first);
       let [finished, savesWhenAsked] = [0, 0];
       await first.exposeFunction("noteFinished", () => { finished += 1; });
       await first.exposeFunction("noteAsked", (saves: number) => { savesWhenAsked = saves; });
@@ -613,7 +615,7 @@ describe("two tabs", () => {
     const first = await signedIn();
     const second = await anotherTab();
     await toReading(first);
-    await allPluginsRun(first);
+    await pluginsStarted(first);
     await readyToAsk(second);
     const { heard, saves } = await changeWithoutASave(first);
     await asksNow(second);
@@ -905,7 +907,7 @@ describe("what LeafPeek keeps in this browser", () => {
     const asked = questions(page);
     const first = server.discord.player;
     await toReading(page);
-    await allPluginsRun(page);
+    await pluginsStarted(page);
     await setDays(page, "14");
     await goTo(page, "#/profile");
     await says(page, "Reading the game ends too. What LeafPeek keeps for you stays in this browser.");
@@ -980,7 +982,7 @@ describe("what LeafPeek keeps in this browser", () => {
   it("a connection that the browser closes costs nothing, and data that the player clears are not written back", async () => {
     const page = await signedIn();
     await toReading(page);
-    await allPluginsRun(page);
+    await pluginsStarted(page);
     await setDays(page, "14");
     await isKept(page, "14");
 
@@ -1014,7 +1016,7 @@ describe("what LeafPeek keeps in this browser", () => {
   it("data of a newer LeafPeek, damaged ones and deleted ones are told, and nothing changes before a press", async () => {
     const page = await signedIn();
     await toReading(page);
-    await allPluginsRun(page);
+    await pluginsStarted(page);
     await setDays(page, "14");
     const anew = async (how: () => Promise<unknown>) => { await signOut(page); await how(); await signIn(page); };
 
@@ -1066,7 +1068,7 @@ describe("what LeafPeek keeps in this browser", () => {
   it("data that a page of the first version deleted, which knew one copy only, do not come back out of the second", async () => {
     const page = await signedIn();
     await toReading(page);
-    await allPluginsRun(page);
+    await pluginsStarted(page);
     await setDays(page, "14");
     await isKept(page, "14");
     await signOut(page);
@@ -1147,7 +1149,7 @@ describe("deleting while tabs read", () => {
     const reads = await signedIn(), waits = await context.newPage(), asked: string[] = [];
     for (const page of [reads, waits]) page.on("dialog", (dialog) => { asked.push(dialog.type()); void dialog.accept(); });
     await toReading(reads);
-    await allPluginsRun(reads);
+    await pluginsStarted(reads);
     await setDays(reads, "14");
     await waits.goto(HOME);
     await says(waits, ELSEWHERE);
@@ -1235,7 +1237,7 @@ it("reading goes on when the site has a new version, and while server and databa
 it("the saved log holds how long the start took and what the reader wrote, and is sent nowhere", async () => {
   const page = await signedIn();
   await toReading(page);
-  await allPluginsRun(page);
+  await pluginsStarted(page);
   await says(page, "It can hold names from the game. It is saved on your computer and sent nowhere.");
   front.asked.length = 0;
   const [file] = await Promise.all([page.waitForEvent("download"), press(page, "Save the log")]);
@@ -1243,6 +1245,6 @@ it("the saved log holds how long the start took and what the reader wrote, and i
   const lines = readFileSync(await file.path(), "utf8").split("\n");
   expect(lines[0]).toBe(await page.evaluate(() => navigator.userAgent));
   expect(lines[1]).toMatch(/^First values \d+\.\d s after the press; window chosen after \d+\.\d s, LeafPeek loaded after \d+\.\d s\.$/);
-  expect(lines.filter((line) => /the plugin \w+ started|the game's picture is 2560×1440/.test(line))).toHaveLength(4);
+  expect(lines.filter((line) => /the plugin \w+ started|the game's picture is 2560×1440/.test(line))).toHaveLength(3); // the Debugger is off at first
   expect(front.asked).toEqual([]);
 }, 120_000);

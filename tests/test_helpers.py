@@ -619,6 +619,97 @@ def test_rates_leave_out_skipped_time():
     assert rate.per_hour(1800) == pytest.approx(2000 / (1200 / 3600))
 
 
+def grind(rate, start, end, amount=900):
+    """Gains every 10 seconds, after `start` up to `end`: with 900 each, 324,000 an hour."""
+    for time in range(start + 10, end + 1, 10):
+        rate.add(time, amount)
+
+
+@pytest.mark.parametrize("away", [60, 570, 590, 720, 7200])
+def test_a_rate_goes_on_after_a_break_as_it_stood_before(away):
+    """The window is of ten minutes that count, so a break longer than that does not empty it."""
+    rate, back = RateTracker(), 3600 + away
+    grind(rate, -10, 3600)
+    rate.skip(3600, back)
+    assert rate.per_hour(back) == pytest.approx(324_000)
+    for minute in range(12):
+        grind(rate, back + minute * 60, back + minute * 60 + 60)
+        assert rate.per_hour(back + minute * 60 + 60) == pytest.approx(324_000)
+
+
+def test_a_rate_after_a_break_forgets_what_is_older_than_ten_minutes_that_count():
+    rate = RateTracker()
+    grind(rate, -10, 3600)
+    rate.skip(3600, 5000)
+    assert rate.per_hour(5300) == pytest.approx(162_000)  # five minutes with gains, five without
+    assert rate.per_hour(5600) == 0
+
+
+def test_a_rate_inside_a_break_stands_still():
+    rate = RateTracker()
+    grind(rate, -10, 3600)
+    rate.skip(3600, 5000)
+    assert {round(rate.per_hour(time)) for time in range(3600, 5001, 100)} == {324_000}
+
+
+@pytest.mark.parametrize("breaks", [[(3600, 4000), (4000, 4500)], [(3600, 4200), (3900, 4500)], [(3600, 4500), (3700, 3800)], [(3700, 3800), (3600, 4500)],
+                                    [(4000, 4500), (3600, 4000)], [(3600, 4500), (4600, 4600), (4700, 4650)]])
+def test_breaks_that_touch_or_overlap_count_once(breaks):
+    """In whichever order they are told; one without length is none."""
+    rate = RateTracker()
+    grind(rate, -10, 3600)
+    for start, end in breaks:
+        rate.skip(start, end)
+    assert rate.per_hour(4500) == pytest.approx(324_000)
+    assert rate.per_hour(4800) == pytest.approx(162_000)
+
+
+def test_a_break_told_late_leaves_out_its_time_and_no_gain():
+    """It is told after a gain that came at its end, or in it, as when a break is noticed only afterwards."""
+    rate = RateTracker()
+    grind(rate, -10, 3600)
+    rate.add(4100, 450)
+    rate.add(4200, 450)
+    rate.skip(3600, 4200)
+    assert rate.per_hour(4200) == pytest.approx((60 * 900 + 900) * 6, rel=0.02)
+    assert rate.per_hour(4210) == pytest.approx(324_000, rel=0.03)
+
+
+def test_a_short_break_before_a_long_one_is_not_forgotten():
+    rate = RateTracker()
+    grind(rate, -10, 3300)
+    rate.skip(3300, 3500)
+    grind(rate, 3500, 3600)
+    rate.skip(3600, 6000)
+    assert rate.per_hour(6000) == pytest.approx(324_000)
+
+
+def test_breaks_before_the_first_gain_are_not_forgotten():
+    rate = RateTracker()
+    rate.add(0, 0)
+    rate.skip(20, 1000)
+    rate.add(5000, 100)
+    rate.skip(1020, 5000)
+    assert rate.per_hour(5000) == pytest.approx(9_000)  # 100 in 40 seconds
+
+
+def test_a_long_break_can_be_told_after_the_gain_that_ends_it():
+    rate = RateTracker()
+    grind(rate, -10, 3600)
+    rate.add(9000, 900)
+    rate.skip(3600, 9000)
+    assert rate.per_hour(9010) == pytest.approx(324_000, rel=0.02)
+
+
+def test_a_rate_needs_half_a_minute_that_counts():
+    rate = RateTracker()
+    rate.add(0, 0)
+    rate.add(10, 100)
+    rate.skip(20, 2000)
+    assert rate.per_hour(2005) is None  # 25 seconds
+    assert rate.per_hour(2010) == pytest.approx(12_000)
+
+
 def test_what_the_exp_tracker_shows():
     path = Path(__file__).parent.parent / "examples/exp_tracker.py"
     example = runpy.run_path(str(path))

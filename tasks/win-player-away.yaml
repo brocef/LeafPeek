@@ -1,0 +1,11 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# Wanted: a real absence, longer than the two minutes after which the Progression Tracker takes the player for away. None was ever recorded.
+# Three minutes and not ten: a recording takes about 1.3 GB a minute on the owner's computer. It is deleted when its signs are measured.
+title: Nobody at the computer
+work: leafpeek.work/2026-12-24-the-progression-tracker-pauses-by-itself-while-the-player-is-away-and-goes-on-when-they-are-back
+kind: recording        # recording or capture
+platform: windows      # mac, windows or any
+amount: 1              # how many results finish the task
+seconds: 180           # the longest one recording lasts
+instructions: |
+  When you leave the computer anyway, press Start Recording with the game open and stay away for 3 minutes.

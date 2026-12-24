@@ -22,8 +22,8 @@ work:
           trigger: Public-API
           description: >-
               The first page a player reads. Update when something they see changes that no named entry below
-              covers: features, status and limits, installing or downloading, where LeafPeek keeps its files, the
-              core's settings, or the plugins that come with LeafPeek.
+              covers: features, status and limits, the ways to run LeafPeek and where each part runs, installing or
+              downloading, where LeafPeek keeps its files, the core's settings, or the plugins that come with LeafPeek.
         - path: README.md
           trigger: Public-CLI-API
           description: >-
@@ -57,6 +57,29 @@ work:
               [Public-Display-API] fires when the host, its JSON messages, the web page, a host in a process of its
               own, sharing one game with several readers, or the overlay for a host elsewhere changes. Update the
               matching section of this guide.
+        - path: docs/privacy.md
+          trigger: Privacy
+          description: >-
+              [Privacy] fires when what LeafPeek reads, keeps or sends changes, who can see it changes, or a way to run
+              LeafPeek is added, removed or changed. Update the table of the ways to run it and the matching section;
+              every claim must be one that the code or a test shows.
+        - path: docs/for-developers.md
+          trigger: Building-On-LeafPeek
+          description: >-
+              [Building-On-LeafPeek] fires when a way to build on LeafPeek, its example, its limits or the package it
+              comes in changes. Update the matching section; every example must still run afterwards.
+        - path: docs/bundled-plugins.md
+          trigger: Bundled-Plugins
+          description: >-
+              [Bundled-Plugins] fires when a plugin that comes with LeafPeek is added or removed, or changes what it
+              does or shows. Update that plugin's section.
+        - path: docs/screenshots/
+          trigger: Screenshots
+          description: >-
+              [Screenshots] fires when something that one of these pictures shows changes its look or its content. Make
+              the pictures again with `.venv/bin/python tools/readme_pictures.py`, look at each one, and see that the
+              text beside it in README.md still fits. No player's name may be readable in one, and none of the game's
+              own art may be in it.
         - path: docs/design.md
           trigger: Design-Decision
           description: >-

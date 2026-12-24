@@ -73,13 +73,18 @@ export async function feedbackOf(database: pg.Pool, account: string): Promise<Se
 }
 
 /** For the operator's command. */
-export type Listed = { id: string; kind: Kind; words: string; state: State; state_since: Date; led_to: string | null; created_at: Date };
+export type Listed = { id: string; kind: Kind; words: string; state: State; state_since: Date; led_to: string | null; created_at: Date; ai_may_read: boolean };
 
-const LISTED = "id, kind, words, state, state_since, led_to, created_at";
+/** Only a problem whose form said so (`Details.ai_may_read`). */
+const AI_MAY_READ = `(kind = 'problem' and details @> '{"ai_may_read": true}')`;
+const LISTED = `id, kind, words, state, state_since, led_to, created_at, ${AI_MAY_READ} as ai_may_read`;
 
-/** What is new, oldest first; or everything. */
-export const listFeedback = async (database: pg.Pool, all: boolean): Promise<Listed[]> =>
-  (await database.query(`select ${LISTED} from feedback ${all ? "" : "where state = 'new' "}order by created_at, id`)).rows;
+export type Which = "new" | "all" | "new for an assistant";
+const WHERE: Record<Which, string> = { new: "where state = 'new' ", all: "", "new for an assistant": `where state = 'new' and ${AI_MAY_READ} ` };
+
+/** Oldest first. */
+export const listFeedback = async (database: pg.Pool, which: Which): Promise<Listed[]> =>
+  (await database.query(`select ${LISTED} from feedback ${WHERE[which]}order by created_at, id`)).rows;
 
 export const countFeedback = async (database: pg.Pool): Promise<number> => Number((await database.query("select count(*) from feedback")).rows[0].count);
 

@@ -20,15 +20,18 @@ import yaml
 
 import leafpeek
 from leafpeek import platform
+from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
 from leafpeek.engine.state import Event
+from leafpeek.helpers import Gains
 from leafpeek.host import logs
 from leafpeek.host.hide import Hide
 from leafpeek.host.logs import LogFile
 from leafpeek.host.logs import sizes as logs_of  # `logs` is also the name of Plugins' folder of logs
 from leafpeek.host.settings import ADDED, Group, excerpt
+from leafpeek.host.now import Telling
 from leafpeek.host.settings import groups as groups_declared
 from leafpeek.engine.subscriptions import RENAMED, Subscription
-from leafpeek.host.ui_parts import FARTHEST, LONGEST_BUTTON, LONGEST_ID, LONGEST_TEXT, Count, Wrong, check_grouped, check_panel, check_shape, items_in, with_texts  # noqa: F401  (named here too)
+from leafpeek.host.ui_parts import FARTHEST, LONGEST_BUTTON, LONGEST_ID, LONGEST_TEXT, Count, Wrong, check_explains, check_grouped, check_panel, check_shape, items_in, with_texts  # noqa: F401  (named here too)
 from leafpeek.plugin import Area
 
 log = logging.getLogger("leafpeek")
@@ -67,6 +70,10 @@ STEADY = 10.0  # seconds after which a plugin that was started again is well
 LINE_BYTES = 4 * logs.LONGEST  # bytes of one line of a plugin's standard error that are kept; the rest of a longer line is read and dropped
 OUTPUT_WAIT = 1.0  # seconds for which LeafPeek's line about a run's end waits for the end of that run's output
 ENDED_WAIT = 5.0  # seconds for which a run that was ended is waited for, before LeafPeek goes on without it
+PANELS = tuple(panel.name for extension in BUILT_IN_EXTENSIONS for panel in extension.panels)  # what a plugin's `reads` may name
+# The panels without which these events are never told. A new item is told from four of them, since a description
+# is only looked at for one while the inventory or an NPC's shop is read too (leafpeek/engine/learning.py).
+TOLD_FROM = {**dict.fromkeys(Gains.produces, frozenset({"gain_messages"})), "new_item": frozenset({"shop", "descriptions", "gain_messages", "inventory"})}
 
 
 @dataclass(frozen=True)
@@ -84,6 +91,10 @@ class Manifest:
     short_title: str | None = None  # the dock's chip for it, at most SHORT_TITLE letters; else its title, cut to fit
     groups: tuple[Group, ...] = ()  # of its drawings, which a display can hide
     group_problems: tuple[str, ...] = field(default=(), compare=False)  # why groups were left out, for the host to report
+    # The panels whose contents it uses, with those that its events are told from. None when it does not say, or not so that LeafPeek understands it:
+    # everything is then read while it is on, so that it never misses anything without a word.
+    reads: frozenset[str] | None = None
+    says_reads: bool = True  # False: plugin.yaml has no such line, which the core's log says at each start (`Host.start`)
 
     @classmethod
     def read(cls, folder: Path) -> Manifest:
@@ -114,8 +125,25 @@ class Manifest:
             log.warning("the plugin %s's short_title is left out: it must be text of at most %d letters", folder.name, SHORT_TITLE)
             short = None
         groups, problems = groups_declared(entries.get("groups"), folder.name)
+        reads = _reads(entries, folder.name)
+        if reads is not None:
+            reads = reads.union(*(TOLD_FROM.get(str(kind), ()) for kind in events))
         return cls(folder.name, str(title), command, folder, tuple(map(str, events)), on,
-                   dict(block) if isinstance(block, Mapping) else block, short_title=short, groups=groups, group_problems=problems)
+                   dict(block) if isinstance(block, Mapping) else block, short_title=short, groups=groups, group_problems=problems, reads=reads, says_reads="reads" in entries)
+
+
+def _reads(entries: Mapping[Any, Any], name: str) -> frozenset[str] | None:
+    """The panels that a plugin.yaml says the plugin uses, or None where it does not. The log names a slip; of a missing line the host tells it."""
+    if "reads" not in entries:
+        return None
+    said = entries["reads"]
+    if said == "all":
+        return frozenset(PANELS)
+    wrong = [said] if not isinstance(said, list) else [one for one in said if not isinstance(one, str) or one not in PANELS]
+    if not wrong:
+        return frozenset(said)
+    log.warning("the plugin %s's `reads` must be `all` or a list of %s, not %s; everything is read while it is on", name, ", ".join(PANELS), excerpt(wrong[0]))
+    return None
 
 
 def _words(value: Any) -> bool:
@@ -175,7 +203,9 @@ class Drawing:
     panel: tuple[dict[str, Any], ...] = ()  # UI parts, each with a `type`
     web_panel: tuple[dict[str, Any], ...] | None = None  # parts a web page draws in place of the panel; None when the plugin sent none
     data: Any = None  # for programs and web pages
+    explains: Telling = field(default_factory=dict)  # by the number of a part of the panel, what does not read and is told there, for the host's own words (leafpeek/host/now.py)
     items: frozenset[int] = frozenset()  # the IDs its tables name, gathered once here, so that no view has to look through it
+    overview: tuple[dict[str, Any], ...] | None = None  # parts of the plugin's own card on a web page's Overview; None when the plugin sent none
 
     @classmethod
     def of(cls, message: Mapping[str, Any], groups: Iterable[Group] = ()) -> Drawing:
@@ -191,9 +221,12 @@ class Drawing:
         try:
             shapes = tuple(check_grouped(entry, place := (f"shape {number}",), count, names, lambda one, place=place: check_shape(one, place, count))
                            for number, entry in enumerate(message["shapes"], 1))
-            panel, web_panel = tuple(check_panel(message["panel"], count, groups=names)), None
-            if message.get("web_panel") is not None:  # counted with the panel: one drawing's limits hold both
+            panel, web_panel, overview = tuple(check_panel(message["panel"], count, groups=names)), None, None
+            explains = check_explains(message["explains"], len(panel), count) if message.get("explains") is not None else {}
+            if message.get("web_panel") is not None:  # counted with the panel: one drawing's limits hold all its lists
                 web_panel = tuple(check_panel(message["web_panel"], count, "web panel"))
+            if message.get("overview") is not None:
+                overview = tuple(check_panel(message["overview"], count, "overview"))
         except RecursionError:  # nested deeper than Python's own limit, far past what a part may be
             raise Wrong("the drawing is nested too deep") from None
         for found, most, what in ((count.shapes, MOST_DRAWN, "shapes"), (count.entries, MOST_PANEL, "panel entries"),
@@ -208,12 +241,14 @@ class Drawing:
             raise Wrong("its data cannot be sent as JSON") from None
         if len(encoded) > MOST_DATA:
             raise Wrong("too much data")
-        return cls(shapes, panel, web_panel, message.get("data"), items_in([*panel, *(web_panel or ())]))
+        return cls(shapes, panel, web_panel, message.get("data"), explains, items_in([*panel, *(web_panel or ()), *(overview or ())]), overview)
 
     def to_json(self) -> dict[str, Any]:
         """The drawing as the view holds it: nothing in it that was not checked, and only the new forms."""
         return {"shapes": list(self.shapes), "panel": list(self.panel),
-                "web_panel": None if self.web_panel is None else list(self.web_panel), "data": self.data}
+                "web_panel": None if self.web_panel is None else list(self.web_panel),
+                "overview": None if self.overview is None else list(self.overview), "data": self.data, "explains": sorted(self.explains)}
+
 
 
 class _Process:
@@ -233,7 +268,7 @@ class _Process:
         """`started` is called once the program runs, before anything it wrote is read. `tasks_folder`, given only to a plugin allowed
         to collect, is in its `hello`, and so is `pictures_from` with it when it is "mac" or "windows" (the computer the game's
         pictures come from); each `collect` it sends is passed to `on_collect`, on this run's reading thread, with no lock of the
-        run held. `hide` writes the folders LeafPeek knows by name in the texts of the panel and of the web panel, as in the plugin's log."""
+        run held. `hide` writes the folders LeafPeek knows by name in the texts of the panel, the web panel and the overview, as in the plugin's log."""
         self._prepare(manifest, data_folder, log_file, on_collect, hide)
         # In a group of its own (a process group on POSIX, a job object on Windows), so that Ctrl+C reaches only the host, which
         # then says goodbye, and every program it starts ends with it. PYTHONUTF8: a Python plugin writes UTF-8 on Windows too.
@@ -469,7 +504,7 @@ class _Process:
             drawing = Drawing.of(message, self._groups)
             if (hide := self._hide) is not None:  # an error that the plugin library shows there can name a file
                 cleaned = lambda parts: with_texts(parts, lambda text: hide(text, theirs=True))  # noqa: E731
-                drawing = replace(drawing, panel=cleaned(drawing.panel), web_panel=cleaned(drawing.web_panel))
+                drawing = replace(drawing, panel=cleaned(drawing.panel), web_panel=cleaned(drawing.web_panel), overview=cleaned(drawing.overview))
         except Wrong as error:
             why = str(error)
         except Exception as error:  # a fault of the check itself: its message may quote what was sent
@@ -850,6 +885,16 @@ class Plugins:
                 plugin.release()
             except Exception:  # one plugin never holds up the others
                 log.exception("the plugin %s could not be let go", plugin.manifest.name)
+
+    def needed(self) -> frozenset[str] | None:
+        """The panels that the plugins that are on use, or None for all, while one of them does not say. One that crashed and waits to be started again is
+        on, and keeps its panels."""
+        said = [plugin.manifest.reads for plugin in self.all if plugin.on]
+        return None if None in said else frozenset().union(*said)
+
+    def silent(self) -> list[str]:
+        """The plugins that are on and do not say what they use, by their names."""
+        return [plugin.manifest.name for plugin in self.all if plugin.on and plugin.manifest.reads is None]
 
     def step(self, now: float, state: Mapping[str, Any]) -> None:
         """Passes on what is new. Called several times a second."""

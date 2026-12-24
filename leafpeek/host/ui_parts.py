@@ -525,7 +525,7 @@ _CHECKS = {"row": _check_row, "pairs": _check_pairs, "stat": _check_stat, "progr
 
 
 def check_panel(panel: Any, count: Count | None = None, called: str = "panel", groups: Collection[str] | None = None) -> list[dict]:
-    """A drawing's `panel`, or its `web_panel`, checked, with today's rows converted and items turned into the IDs of their icons.
+    """A drawing's `panel`, `web_panel` or `overview`, checked, with today's rows converted and items turned into the IDs of their icons.
     `called` is the word its places begin with. `groups` are the plugin's, which a part's `when` may name; None where no part has a `when`.
     Raises `Wrong`."""
     found = []
@@ -550,6 +550,37 @@ def check_grouped(entry: Any, place: tuple[str, ...], count: Count | None, group
         if count is not None:
             count.letters += len(name)
     return check({key: value for key, value in entry.items() if key != "when"}) | {"when": dict(when)}
+
+
+def check_explains(given: Any, parts: int, count: Count) -> dict[int, frozenset[tuple[Any, ...]]]:
+    """A drawing's `explains`: by the number of a part of its panel, from 0, what does not read and is told there, each by its reader, part and code, and with its facts
+    where it is one part and not all with that code (`leafpeek.host.now.Told`). `parts`: how many the panel has. Raises `Wrong`."""
+    found: dict[int, frozenset[tuple[Any, ...]]] = {}
+
+    def told(one: list, place: tuple[str, ...]) -> tuple[Any, ...]:
+        code = tuple(_text(word, place, "a word of its of", count) for word in one[:3])
+        if len(one) == 3:
+            return code
+        if not isinstance(one[3], dict) or not all(type(fact) in (int, str) for fact in one[3].values()):
+            _fail(place, "the facts in its of are not an object with whole numbers and texts")
+        count.entries += len(one[3])
+        for name, fact in one[3].items():
+            _text(name, place, "a fact's name in its of", count)
+            if isinstance(fact, str):
+                _text(fact, place, "a fact in its of", count)
+        return *code, tuple(one[3].items())
+
+    for number, entry in enumerate(_list(given, (), "the drawing's explains"), 1):
+        place = (f"explains {number}",)
+        _object(entry, place, ("at", "of"), ("at", "of"))
+        at, of = _whole(entry["at"], place, "at"), _list(entry["of"], place, "of")
+        if at >= parts:
+            _fail(place, "its at is no part of the panel")
+        if not all(isinstance(one, list) and len(one) in (3, 4) for one in of):
+            _fail(place, "its of has something else than a reader, a part, a code and perhaps facts")
+        count.entries += len(of)
+        found[at] = found.get(at, frozenset()) | {told(one, place) for one in of}
+    return found
 
 
 def _with_icons(part: dict) -> dict:
@@ -939,18 +970,19 @@ def _holds(entry: Any, shown: Mapping[str, bool]) -> bool:
 
 
 def read(plugin: Any, chosen: Mapping[str, bool] | None = None) -> dict[str, list[dict] | None]:
-    """A plugin's part of the view (its `panel`, `web_panel` and `shapes`), as a display draws it: every part and shape with every field
+    """A plugin's part of the view (its `panel`, `web_panel`, `overview` and `shapes`), as a display draws it: every part and shape with every field
     filled in, keys it does not know dropped, a part it cannot read as the "Needs a newer LeafPeek" notice, a shape it cannot
     read left out. `web_panel`, the parts for web pages alone, is None when the plugin sends none (or the host is an older one): a page
-    then draws `panel`. What belongs to a hidden group is left out: `chosen` is what the display's player chose, by the group's name, and every other group
+    then draws `panel`. `overview`, the parts of its own card on a web page's Overview, is None in the same way. What belongs to a hidden group is left out: `chosen` is what the display's player chose, by the group's name, and every other group
     is as the plugin declares it. Never raises, whatever JSON it is given."""
     if not isinstance(plugin, dict):
-        return {"panel": [], "web_panel": None, "shapes": []}
-    panel, web_panel = plugin.get("panel"), plugin.get("web_panel")
+        return {"panel": [], "web_panel": None, "overview": None, "shapes": []}
+    panel, web_panel, overview = plugin.get("panel"), plugin.get("web_panel"), plugin.get("overview")
     shapes = plugin.get("shapes")
     shown = {name: group["shown"] for name, group in groups_of(plugin).items()} | dict(chosen or {})
     return {"panel": [read_part(part) for part in panel if _holds(part, shown)] if isinstance(panel, list) else [],
             "web_panel": [read_part(part) for part in web_panel] if isinstance(web_panel, list) else None,
+            "overview": [read_part(part) for part in overview] if isinstance(overview, list) else None,
             "shapes": [s for s in (read_shape(shape) for shape in shapes if _holds(shape, shown)) if s is not None] if isinstance(shapes, list) else []}
 
 

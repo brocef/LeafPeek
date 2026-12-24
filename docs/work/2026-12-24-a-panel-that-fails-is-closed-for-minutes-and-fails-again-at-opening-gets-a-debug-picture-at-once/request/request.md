@@ -1,0 +1,3 @@
+`Failures.of` (`leafpeek/host/diagnostics.py`) keeps the time since which a panel has not read. A panel that is closed has no area, which counts as "away" and keeps that time. So a shop that failed for one second, was closed for five minutes and fails in the first picture after it is opened again saves a whole debug picture at once, in place of after 5 seconds.
+
+Seen in the review of `read-needed-small` on 2026-12-24 with `Failures` alone; older than that change. It costs a needless picture, nothing else. The rule for "away" is there for the time in which the status bar is away, so that has to stay.

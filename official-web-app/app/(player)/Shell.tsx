@@ -39,13 +39,15 @@ type ShellProps = Account & {
   part: string;
   /** Whether the browser was sent here because a sign-out failed. */
   signOutFailed: boolean;
+  /** Whether this is the official site, and no copy. */
+  official: boolean;
   /** The app's version that this page is of (shared/version.ts). */
   version: string;
   /** The version of the reader's files that the site gives out, or null when it has none. */
   reader: string | null;
 };
 
-export function Shell({ name, signedInWith, account, part, signOutFailed, version, reader }: ShellProps) {
+export function Shell({ name, signedInWith, account, part, signOutFailed, official, version, reader }: ShellProps) {
   const hash = useSyncExternalStore(onHashChange, () => location.hash, () => null); // null on the server, which never learns it
   const page = hash === null ? null : pageAt(hash);
   const [sites, setSites] = useState(version); // the site's version, as the last news named it
@@ -76,7 +78,7 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, versio
   // The sentence about a sign-out that failed is said once: not again after a reload, nor after another page was shown.
   useEffect(() => { if (location.search) history.replaceState(null, "", location.pathname + location.hash); }, []);
   const writes = page === "feedback";
-  useEffect(() => { if (writes) feedback.open({ site: version, reader, browser: navigator.userAgent, ...sharing.forFeedback() }); }, [writes, feedback, sharing, version, reader]);
+  useEffect(() => { if (writes) feedback.open({ official, site: version, reader, browser: navigator.userAgent, ...sharing.forFeedback() }); }, [writes, feedback, sharing, official, version, reader]);
   const elsewhere = page !== null && page !== "profile";
   useEffect(() => {
     if (!elsewhere) return;

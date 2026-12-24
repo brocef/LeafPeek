@@ -7,6 +7,7 @@ import os
 import platform as _platform
 import re
 import shlex
+import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
@@ -29,6 +30,11 @@ def here(system: str | None = None) -> str | None:
     """The computer this is running on, as a collection task's `platform` names it: "mac" or "windows", or None for any other
     operating system. `system` is what `platform.system()` says; a test gives it."""
     return {"Darwin": "mac", "Windows": "windows"}.get(system or _platform.system())
+
+
+def in_a_web_page() -> bool:
+    """Whether this runs inside a web page, as LeafPeek's reader there does. Its pictures then come from the browser."""
+    return sys.platform == "emscripten"
 
 
 def current(system: str | None = None) -> Platform:

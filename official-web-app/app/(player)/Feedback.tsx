@@ -2,7 +2,7 @@
 import { useId, useState, type FormEvent } from "react";
 import { KINDS } from "../../shared/feedback.ts";
 import { Alert, Good } from "../Problem.tsx";
-import { ASKS, dayText, DETAILS, detailsText, GOES_ALONG, KIND, LOADS, NOT_LOADED, NOT_SENT, NOTHING_YET, SEND, SENDS, SENT, SENT_KIND, SHOW_IT, STATE, TITLE, WHAT, WHAT_YOU_SENT, WHO_READS, wrongWords } from "./feedback-words.ts";
+import { AI_NOTICE, AI_READS, ASKS, dayText, DETAILS, detailsText, GOES_ALONG, KIND, LOADS, NOT_LOADED, NOT_SENT, NOTHING_YET, SEND, SENDS, SENT, SENT_KIND, SHOW_IT, STATE, TITLE, WHAT, WHAT_YOU_SENT, WHO_READS, wrongWords } from "./feedback-words.ts";
 import { whatWasSent, type Feedback, type FeedbackState, type Sent } from "./send-feedback.ts";
 
 export function FeedbackPage({ feedback, state }: { feedback: Feedback; state: FeedbackState }) {
@@ -23,6 +23,7 @@ export function FeedbackPage({ feedback, state }: { feedback: Feedback; state: F
           <p className="site-promise">{GOES_ALONG[kind]}</p>
           {kind === "problem" && <pre className="site-details" tabIndex={0} role="region" aria-label={DETAILS}>{detailsText(details)}</pre>}
           <p className="lp-card-text">{WHO_READS}</p>
+          {kind === "problem" && details.ai_may_read && <p className="lp-card-text">{AI_READS} <a href="/privacy" target="_blank" rel="noopener">{AI_NOTICE}</a></p>}
           <button className="lp-button" disabled={sends || wrong !== null}>{SEND}</button>
           {sends && <p className="lp-card-text" role="status">{SENDS}</p>}
           {step === "sent" && <Good text={SENT} />}

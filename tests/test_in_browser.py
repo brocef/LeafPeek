@@ -13,7 +13,7 @@ import cv2
 import numpy as np
 import pytest
 from chrome_like import SENDERS
-from parts_pictures import WITH_A_PLAYER_SHOP, scene
+from parts_pictures import READERS, WITH_A_PLAYER_SHOP, scene
 
 from leafpeek.engine import loop
 from leafpeek.host import in_browser
@@ -55,8 +55,35 @@ def test_a_picture_gives_a_view_with_what_was_read(reader):
     found = given(reader, shared())
     view = json.loads(found["view"])
     assert view["values"]["level"]["value"] == 41 and view["scale"] == 2 and "player_shop" in view["areas"]
-    assert [plugin["name"] for plugin in view["plugins"] if plugin["on"]] == ["debugger", "market_analyzer", "progression_tracker"]
+    assert [plugin["name"] for plugin in view["plugins"] if plugin["on"]] == ["market_analyzer", "progression_tracker"]  # the Debugger is off at first
     assert (found["refused"], found["per_second"]) == (None, 2)
+
+
+def test_only_what_a_plugin_that_is_on_needs_is_read(reader, monkeypatch):
+    """By the same `plugin.yaml` files as on the desktop. Turned on again, the first reading is that of a reader that has just begun."""
+    ran = []
+    for one in READERS:
+        monkeypatch.setattr(one, "read", lambda area, one=one, really=one.read: ran.append(one.panel) or really(area), raising=False)
+
+    def picture():
+        ran.clear()
+        given(reader, shared())
+        return set(ran), {name: (held.value, held.visible) for name, held in reader.host.engine.state.snapshot().items()}, reader.host.view()["not_needed"]
+
+    def turn(plugin, on):
+        assert reader.send(json.dumps({"type": "turn", "plugin": plugin, "on": on})) == "null"
+        reader.handle()
+
+    everything = {"status_bar", "minimap", "gain_messages", "inventory", "player_shop"}  # those that are open in the picture
+    panels, first, unread = picture()
+    assert (panels, unread) == (everything, [])
+    turn("progression_tracker", False)
+    panels, values, unread = picture()
+    assert (panels, unread) == ({"status_bar", "minimap", "player_shop"}, ["gain_messages", "shop", "inventory"])
+    assert first.keys() - values.keys() == {"gain_lines", "gain_unread", "inventory", "inventory_part"}
+    assert values == {name: held for name, held in first.items() if name in values}
+    turn("progression_tracker", True)
+    assert picture() == (everything, first, [])
 
 
 def test_a_title_bar_moves_the_places_and_changes_no_value(tmp_path):
@@ -186,11 +213,32 @@ def test_a_reader_that_checks_reads_and_starts_no_plugin_until_begin(tmp_path):
     view = json.loads(given(reader, shared())["view"])
     assert view["values"]["level"]["value"] == 41 and not any(plugin["on"] or plugin["panel"] for plugin in view["plugins"])
     begun = json.loads(json.loads(reader.begin())["view"])
-    assert [plugin["name"] for plugin in begun["plugins"] if plugin["on"]] == ["debugger", "market_analyzer", "progression_tracker"]
+    assert [plugin["name"] for plugin in begun["plugins"] if plugin["on"]] == ["market_analyzer", "progression_tracker"]
     assert begun["reading"]["state"] == "reading"  # it looked for no picture, so it does not say that they stopped
     with pytest.raises(ValueError, match="not checking"):
         reader.begin()
     reader.close()
+
+
+def test_a_page_s_files_from_before_turn_the_debugger_off_once_and_it_stays_on_when_turned_on_again(tmp_path):
+    """A browser keeps the files themselves (web/library/src/reader/keeping.ts), so they hold LeafPeek's comments too."""
+    file = tmp_path / "page/settings/plugins/debugger.yaml"
+    file.parent.mkdir(parents=True)
+    file.write_text("# Whether LeafPeek starts this plugin. (true or false; default: true)\nstarted: true\n", encoding="utf-8")
+
+    def visit(*messages):
+        reader = BrowserReader(str(tmp_path / "page"), lambda how, line: None)
+        for message in messages:
+            assert reader.send(json.dumps(message)) == "null"
+        reader.handle()
+        on = [plugin["name"] for plugin in reader.host.view()["plugins"] if plugin["on"]]
+        reader.close()
+        return on
+
+    assert visit() == ["market_analyzer", "progression_tracker"]
+    assert file.read_text(encoding="utf-8") == "# Whether LeafPeek starts this plugin. (true or false; default: false)\nstarted: false\n"
+    assert "debugger" in visit({"type": "turn", "plugin": "debugger", "on": True})
+    assert "debugger" in visit() and "debugger" in visit()
 
 
 def test_a_reader_that_does_not_check_cannot_begin(reader):

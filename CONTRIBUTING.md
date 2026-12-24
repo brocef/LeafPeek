@@ -3,6 +3,8 @@
 Thank you for helping. Read [docs/design.md](docs/design.md) before changing anything, and keep it up to date when a
 decision changes. Coding agents also follow [AGENTS.md](AGENTS.md).
 
+This page is about changing LeafPeek itself. To build a tool of your own on it, see [docs/for-developers.md](docs/for-developers.md).
+
 ## The rules
 
 These come from the game's Terms of Service ([design, section 2](docs/design.md#2-rules-that-cannot-be-broken)), and a
@@ -192,7 +194,7 @@ On Windows: `$env:LEAFPEEK_LIVE = "1"; .venv\Scripts\pytest tests\platform_contr
 - Each worker keeps a temporary folder of its own, inside the run's.
 - A test whose threads still run 5 seconds after it ends fails.
 - On Windows, where the system's temporary folder is inside the home folder, the tests use `C:\Temp\leafpeek-tests`,
-  which they make and clear themselves.
+  which they make and clear themselves: a run that passed at its end, any other after 6 hours, so that you can look into a failure.
 
 ### Test data
 
@@ -256,6 +258,9 @@ LEAFPEEK_DEVELOPMENT=1 .venv/bin/leafpeek run --overlay
 On Windows: `$env:LEAFPEEK_DEVELOPMENT = "1"; .venv\Scripts\leafpeek run --overlay`.
 
 `--overlay` puts the Development panel on the game. Without it, the panel is on the web page at http://127.0.0.1:8770.
+
+The **Debugger**, which outlines everything that is read, is off at first in development mode too. Turn it on once, with Run on its page or Start in the overlay's
+settings window, and it stays on.
 
 - **Collection tasks.** When a change needs something recorded or captured in the game, it is asked for as a file in
   [tasks/](tasks/), not in conversation. The plugin's panel lists the tasks and records or captures for each; the results go

@@ -11,6 +11,7 @@ import pytest
 import yaml
 
 import leafpeek
+from debugger_on import debugger_on
 from leafpeek.frames import data
 from leafpeek.host.ui_parts import read
 from leafpeek.host.plugins import Manifest, areas_for_plugins, plain
@@ -320,6 +321,7 @@ STATUS_BAR = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
 def host(tmp_path, monkeypatch):
     """A host that is reading the status bar, with the Debugger drawing its EXP."""
     monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    debugger_on(tmp_path)
     host = leafpeek.Host(PushInput(), tmp_path)
     host.start()
     try:
@@ -347,6 +349,7 @@ def _debugger(host):
 def test_the_first_picture_s_events_are_listed_however_late_the_debugger_starts(tmp_path, monkeypatch):
     """First events, criterion 2: the engine handles the picture before any plugin's program is started."""
     monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    debugger_on(tmp_path)
     host, frame = leafpeek.Host(PushInput(), tmp_path), frame_with("level-41")
     host.engine.process(Observation(time.monotonic(), frame.window, frame.pixels, None))
 
@@ -364,6 +367,7 @@ def test_the_first_picture_s_events_are_listed_however_late_the_debugger_starts(
 
 def test_a_host_stopped_before_it_started_leaves_no_subscription(tmp_path, monkeypatch):
     monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    debugger_on(tmp_path)
     host, frame = leafpeek.Host(PushInput(), tmp_path), frame_with("level-41")
     events = host._by_name["debugger"]._events
     host.stop()
@@ -645,6 +649,16 @@ def test_a_covered_inventory_slot_is_remembered():
     assert not _remembered_rows(other_tab)
 
 
+def test_the_inventory_s_row_says_which_part_is_in_sight():
+    def row(part):
+        state = _inventory(SLOTS, 1.0)
+        state.values["inventory_part"] = part
+        return next(r for r in items(state) if isinstance(r, Row)).parts[0]
+
+    assert row(Value("whole", 1.0, True)) == "inventory: use, 1,234 mesos, part whole" and row(Value(90, 1.0, True)).endswith(", part 90")
+    assert row(Value(90, 0.5, False)) == "inventory: use, 1,234 mesos"  # not read in the newest picture
+
+
 def test_the_inventory_considers_only_shifts_by_whole_rows():
     """Criterion 9: its slots scroll by rows of 5. Here a shift of one slot matches every slot read (the same item in the whole
     first row), which a shop's every-shift rule would refuse; no shift by a whole row compares a read slot with another."""
@@ -797,6 +811,7 @@ def test_the_newest_picture_s_time_reaches_a_plugin(tmp_path, monkeypatch):
 
     from leafpeek.engine.state import Accepted
     from leafpeek.plugin import Plugin
+    debugger_on(tmp_path / "player")
     host = leafpeek.Host(PushInput(), tmp_path / "player")
     engine = host.engine.state
     engine._values, engine.picture_time, engine.new_picture_time = MappingProxyType({"hp": Accepted(5, 10.0, True)}), 10.0, 9.0

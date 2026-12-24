@@ -1,0 +1,9 @@
+new: []
+changed:
+  - leafpeek.capabilities/plugins/progression-tracker
+  - leafpeek.capabilities/reading/inventory
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

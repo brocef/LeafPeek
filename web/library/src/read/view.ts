@@ -12,6 +12,8 @@ export interface Reading {
   state: ReadingState;
   reason: string | null;
   per_second: number | null;
+  /** The last picture could not be taken, so `areas` and `now` say nothing of the game, and what they said before it still holds. False from an older host. */
+  missed: boolean;
 }
 
 export const SETTING_TYPES = ["boolean", "integer", "number", "text"] as const;
@@ -41,13 +43,40 @@ export interface ViewPlugin {
   /** Its entry in the view as it came, for a plugin's own page, which reads it itself. */
   entry: Dict;
   panel: ReadPart[];
+  /** The parts of `panel` that an excerpt of it is taken from, beside "What is read": without those that tell what does not read (the entry's `explains`), so that a
+   * page does not say it twice. */
+  excerpt: ReadPart[];
   /** Its parts for web pages alone, which its page draws in place of `panel`; null when it sends none. */
   web_panel: ReadPart[] | null;
+  /** The parts of its own card on the Overview, in place of `excerpt`; null when it sends none. */
+  overview: ReadPart[] | null;
 }
 
 export interface ViewNotice {
   text: string;
   tone: Tone;
+}
+
+/** A part of a panel that does not read. The host makes the words. */
+export interface ViewUnread {
+  /** What does not read, and why where that is known. */
+  text: string;
+  /** What the player can do, or "". */
+  do: string;
+  /** The same in at most 48 letters. "" for what is no fault, such as a covered row: a place with little room says nothing of it. */
+  short: string;
+  /** The plugins that tell it themselves on their panel now. `at`: for each reason the numbers, from 0, of the parts of the panel that tell it; where one of each is drawn, all of it is told. */
+  told_by: { plugin: string; at: number[][] }[];
+}
+
+/** What LeafPeek reads of a panel now. */
+export interface ViewNow {
+  panel: string;
+  title: string;
+  /** What is read, or null while something of the panel fails, or its reader does not say. */
+  reads: string | null;
+  /** The most important first. */
+  unread: ViewUnread[];
 }
 
 /** One of the status bar's values: `age` is null when it was accepted from the newest picture, else how many whole seconds ago
@@ -70,6 +99,12 @@ export interface ReadView {
   notices: ViewNotice[];
   /** The readers whose panel was found in the picture (the keys of the view's `areas`). */
   areas: string[];
+  /** What is read of each panel in the picture, or which part is not and why; null when the view does not say, as from an older host. */
+  now: ViewNow[] | null;
+  /** The panels whose contents are not read, open or not, since no plugin that is on needs them. Empty from an older host, which reads everything. */
+  not_needed: string[];
+  /** The plugins, by name, for which everything is read while they are on, since LeafPeek cannot tell what they need. Empty from an older host. */
+  silent: string[];
   /** The status bar's values by the game state's names, without those not read; null when the view has none, as from an older
    * host. */
   values: Record<string, ViewValue> | null;
@@ -77,7 +112,7 @@ export interface ReadView {
   icons: Record<string, string> | null;
 }
 
-const WAITING: Reading = { state: "waiting", reason: null, per_second: null };
+const WAITING: Reading = { state: "waiting", reason: null, per_second: null, missed: false };
 
 function dict(value: Json): Dict {
   return isDict(value) ? value : {};
@@ -86,10 +121,12 @@ function dict(value: Json): Dict {
 function plugin(entry: Dict): ViewPlugin | null {
   const name = s(entry.name);
   if (name === null) return null;
-  const { panel, web_panel } = read(entry);
+  const { panel, web_panel, overview } = read(entry);
+  const explains = new Set(Array.isArray(entry.explains) ? entry.explains : []);
+  const excerpt = explains.size === 0 || !Array.isArray(entry.panel) ? panel : read({ ...entry, panel: entry.panel.filter((_, at) => !explains.has(at)) }).panel;
   return {
     name, title: s(entry.title) ?? name, on: b(entry.on), problem: s(entry.problem) ?? "", own_page: b(entry.own_page),
-    settings: dict(entry.settings), entry, panel, web_panel,
+    settings: dict(entry.settings), entry, panel, excerpt, web_panel, overview,
   };
 }
 
@@ -102,6 +139,7 @@ function reading(value: Json): Reading {
     state: state as ReadingState,
     reason: s(value.reason),
     per_second: within(perSecond, BIGGEST) && Number.isInteger(perSecond) && perSecond >= 0 ? perSecond : null,
+    missed: b(value.missed),
   };
 }
 
@@ -118,6 +156,25 @@ function values(value: Json): Record<string, ViewValue> | null {
   return found;
 }
 
+/** What is said of each panel. An entry without a panel's name, and a part without words, are left out. */
+function now(value: Json): ViewNow[] | null {
+  if (!Array.isArray(value)) return null;
+  return dicts(value).flatMap((entry) => {
+    const panel = s(entry.panel);
+    if (panel === null) return [];
+    const unread = dicts(entry.unread).flatMap((one) => {
+      const text = s(one.text);
+      const told = dicts(one.told_by).flatMap((by) => {
+        const name = s(by.plugin);
+        const at = Array.isArray(by.at) ? by.at.map((parts) => (Array.isArray(parts) ? parts.filter((part): part is number => whole(part) && part >= 0) : [])) : [];
+        return name === null || at.length === 0 || at.some((parts) => parts.length === 0) ? [] : [{ plugin: name, at }];
+      });
+      return text === null || text === "" ? [] : [{ text, do: s(one.do) ?? "", short: s(one.short) ?? "", told_by: told }];
+    });
+    return [{ panel, title: s(entry.title) ?? panel, reads: s(entry.reads), unread }];
+  });
+}
+
 /** The icons that are ready. An entry that could not be part of an icon's address is left out. */
 function icons(value: Json): Record<string, string> | null {
   if (!isDict(value)) return null;
@@ -128,10 +185,14 @@ function icons(value: Json): Record<string, string> | null {
   return found;
 }
 
+function names(value: Json): string[] {
+  return Array.isArray(value) ? value.filter((name): name is string => typeof name === "string") : [];
+}
+
 function unsaved(value: Json): Record<string, string[]> {
   const found: Record<string, string[]> = {};
-  for (const [owner, names] of Object.entries(dict(value))) {
-    if (Array.isArray(names)) found[owner] = names.filter((name): name is string => typeof name === "string");
+  for (const [owner, list] of Object.entries(dict(value))) {
+    if (Array.isArray(list)) found[owner] = names(list);
   }
   return found;
 }
@@ -172,6 +233,9 @@ export function readView(view: Json): ReadView {
       return [{ text, tone }];
     }),
     areas: Object.keys(dict(found.areas)),
+    now: now(found.now),
+    not_needed: names(found.not_needed),
+    silent: names(found.silent),
     values: values(found.values),
     icons: icons(found.icons),
   };

@@ -67,7 +67,7 @@ def build(clips: Clips, record: bool, leafpeek: Path, folder: Path, font_set: st
     given, is used instead of the `font_set` setting. `page` is the address of the web page, for the settings window's button."""
     icons = ItemIcons(folder / "item-icons")
     host = Host(clips, folder, [leafpeek / "plugins"], settings_folder=leafpeek / "settings", local=True,
-                font_set=font_set, icons=icons, **_development(clips, folder))
+                font_set=font_set, icons=icons, reads=(), **_development(clips, folder))
     clips.kept = lambda: host.core_settings.get("screenshots_kept", keeping.default("screenshots_kept"))  # asked after each capture
     return host, Watcher(host.engine, clips, record, lambda: host.core_settings), Screen(host.send, leafpeek / "overlay.json", clips.capture,
                                                                                             targets=LocalTargets(host, page), pixels=icons.pixels)
@@ -109,6 +109,13 @@ def watch(watcher: Watcher, until: Callable[[], bool]) -> None:
         between_steps()
 
 
+def _plugins(host: Host) -> str:
+    """What the console says of the plugins at the start: those that run, and those that are off."""
+    plugins = host.view()["plugins"]
+    on, off = (", ".join(p["title"] for p in plugins if p["on"] is wanted) for wanted in (True, False))
+    return f"Running with {on or 'no plugin'}." + (f" Turned off: {off}." if off else "")
+
+
 def play(record: bool = False, started: Callable[[Host], object] = lambda host: None, font_set: str | None = None,
          overlay: bool = True, page: str = "") -> int:
     """Runs everything until Ctrl+C, or the overlay's button for shutting down. `started` is called with the running host, for more displays.
@@ -125,11 +132,11 @@ def play(record: bool = False, started: Callable[[Host], object] = lambda host: 
     except (PermissionError, RuntimeError) as error:
         print(error, file=sys.stderr)
         return 1
-    plugins = ", ".join(p["title"] for p in host.view()["plugins"])
+    running = _plugins(host)
     if overlay:
-        print(f"Running with {plugins}. Ctrl+C, or Shut down in the settings window (the Settings button at the top of the game), stops it.")
+        print(f"{running} Ctrl+C, or Shut down in the settings window (the Settings button at the top of the game), stops it.")
     else:
-        print(f"Running with {plugins}. Ctrl+C stops it.")
+        print(f"{running} Ctrl+C stops it.")
     asked: list[bool] = []  # a stop request's handler takes no lock, not even an Event's (StopRequests.handle): a plain flag
     requests = platform.stop_requests()
     try:

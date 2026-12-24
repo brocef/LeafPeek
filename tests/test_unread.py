@@ -28,6 +28,7 @@ from leafpeek.engine.loop import Looked, StateView
 from leafpeek.engine.state import Accepted
 from leafpeek.extend import Extension, PanelPlace, Reading, Reasons, Unread
 from leafpeek.frames.parts import Parts
+from leafpeek.host.now import Now
 from leafpeek.host.plugins import plain, unread_for_plugins
 from leafpeek.host.readings_file import readings_file
 from leafpeek.platform.base import CaptureReason
@@ -620,8 +621,9 @@ def test_the_engine_keeps_what_the_last_picture_said():
     assert engine.state.unread() == ()
     engine.process(seen(dotless, 3.0))
     assert engine.state.unread() != ()
+    assert engine.state._looked.taken
     engine.process(seen(None, 4.0))  # no picture: nothing of an older one is said
-    assert engine.state.unread() == ()
+    assert engine.state.unread() == () and (engine.state._looked.taken, engine.state._looked.time) == (False, 3.0)
 
 
 def test_nothing_unread_stands_beside_the_values_of_a_newer_picture():
@@ -641,6 +643,39 @@ def test_a_box_without_a_place_is_not_said_to_be_open_by_a_picture_that_did_not_
     assert [one.part for one in engine.state.unread()] == ["box"]
     engine.process(replace(seen(two_lines(), 2.0), parts=Parts(None, False, {"status_bar": (0, 600, 1280, 120)})))
     assert engine.state.unread() == ()
+
+
+def test_an_open_box_without_a_place_stays_on_the_card_while_pictures_come_in_parts():
+    """A whole picture comes every 2 seconds, and the parts between them do not look for the box: "What is read" said "in the picture" and "not in the picture" by turns. Nothing is
+    said of why, since only the whole pictures show it. It goes with the first whole picture that shows no box, and at once where the pictures stop."""
+    engine, now, time = leafpeek.Engine(frames=PushInput()), Now({"descriptions": "descriptions"}), [0.0]
+
+    def entries(pixels, parts=None):
+        time[0] += 0.4
+        engine.process(replace(seen(pixels, time[0]), parts=parts))
+        values, looked = engine.state._of_one_picture()
+        now.see(looked, values)
+        return [(one["panel"], one["unread"]) for one in now.entries({})]
+
+    part, whole, box = Parts(None, False, {"status_bar": (0, 600, 1280, 120)}), Parts(None, False, None), [("descriptions", [])]
+    for _ in range(3):
+        assert entries(two_lines(), whole) == box
+        for _ in range(4):
+            assert entries(two_lines(), part) == box and engine.state.unread() == ()
+    closed = np.zeros_like(two_lines())
+    assert entries(closed, part) == box and entries(closed, whole) == [] == entries(closed, part)
+    assert entries(two_lines(), whole) == box == entries(two_lines(), part)
+    assert entries(two_lines(), Parts(None, False, {"descriptions": (0, 0, 60, 60)})) == [] == entries(two_lines(), part)  # looked for there, and not found
+    assert entries(two_lines(), whole) == box and entries(None) == [] == entries(two_lines(), part)
+    assert entries(two_lines(), whole) == box == entries(two_lines(), part) and entries(None) == [] == entries(two_lines(), part)  # the same where the box is only perhaps open
+
+
+def test_a_search_that_gave_up_gives_no_entry_in_the_parts_after_it():
+    """Nobody knows whether a box is open there."""
+    gave_up, now = UnreadPart("descriptions", "box", "gave_up"), Now({"descriptions": "descriptions"})
+    now.see(Looked(unread=(gave_up,), time=1.0), {})
+    now.see(Looked(time=1.4, perhaps=(gave_up,)), {})
+    assert now.entries({}) == []
 
 
 def test_a_panel_that_was_not_looked_for_keeps_what_it_said():

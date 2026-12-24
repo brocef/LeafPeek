@@ -23,6 +23,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import sys
 import time
 import traceback
@@ -33,14 +34,17 @@ from types import MappingProxyType
 from typing import Any
 
 from leafpeek.engine.subscriptions import RENAMED  # old event names, warned about until the 1.0 freeze
+from leafpeek.host.ui_parts import LONGEST_TEXT
 from leafpeek.overlay import Box, Text
 from leafpeek.overlay import Line as DrawnLine  # the overlay's own line, which a plugin could yield before UI parts, and still can
 from leafpeek.ui_parts import (TONES, Band, Button, Cell, Chart, Chips, Choice, Input, Label, Line, Notice, Outline, Pairs, Part,
-                               Progress, Reference, Row, Section, Series, Shape, Stat, Table, TableRow, TimeRange, actions_of)
+                               Progress, Reference, Row, Section, Series, Shape, Stat, Table, TableRow, TimeRange, actions_of, with_card)
 
-__all__ = ["TONES", "Area", "Band", "Box", "Button", "Cell", "Chart", "Chips", "Choice", "Event", "Input", "Label", "Line", "Notice",
+__all__ = ["TONES", "Area", "Band", "Box", "Button", "Cell", "Chart", "Chips", "Choice", "Event", "Explains", "Input", "Label", "Line", "Notice",
            "Outline", "Pairs", "Plugin", "Progress", "Reference", "Row", "Section", "Series", "Stat", "State", "Table", "TableRow",
            "Text", "TimeRange", "Unread", "Value", "When", "same_name", "set_aside"]
+# The facts by which LeafPeek's own sentences tell one part from another (leafpeek/reasons.yaml), by the reader. A mark sends no others
+NAMED = {"descriptions": ("box", "stat", "need"), "player_shop": ("row",)}
 SHAPES = {"box": Box, "line": Line, "text": Text, "outline": Outline, "label": Label}
 AGAIN_EVERY = 60.0  # seconds between two lines counting the same error again
 # Set only while a host loads a plugin's file in its own Python (leafpeek/host/driven.py): `Plugin.run` hands the plugin to it.
@@ -68,6 +72,27 @@ class When:
             raise TypeError("When needs at least one of the plugin's groups, each True or False: When(items, name=True)")
         object.__setattr__(self, "items", tuple(items))
         object.__setattr__(self, "groups", MappingProxyType(dict(groups)))
+
+
+@dataclass(frozen=True, init=False)
+class Explains:
+    """A part of the panel that tells the player what does not read, such as `Explains(Row("“STR” does not read"), [one])`, with the parts of `State.unread` that it is about.
+    LeafPeek then does not say it too in its own line on the overlay, while the player sees this part (docs/plugins.md, "Saying yourself what does not read").
+    A reader, a part and a code stand for all parts with that code, also for what is not in `State.unread`: `("player_shop", "seller", "unread")`."""
+
+    item: Part
+    of: tuple[tuple[Any, ...], ...]  # each once: reader, part and code, and for one of `State.unread` also its facts of `NAMED`, by their names
+
+    def __init__(self, item: Part, of: Iterable[Unread | tuple[str, str, str]]) -> None:
+        if not isinstance(item, Part):
+            raise TypeError(f"Explains needs a part of the panel, not {type(item).__name__}")
+        object.__setattr__(self, "item", item)
+        object.__setattr__(self, "of", tuple(dict.fromkeys(_marked(one) if isinstance(one, Unread) else tuple(one) for one in of)))
+
+
+def _marked(one: Unread) -> tuple[Any, ...]:
+    facts = tuple((name, one.facts[name]) for name in NAMED.get(one.reader, ()) if name in one.facts)
+    return (one.reader, one.part, one.code, facts) if facts else (one.reader, one.part, one.code)
 
 
 def shape_message(shape: Box | DrawnLine | Text | Shape) -> dict[str, Any]:
@@ -256,6 +281,7 @@ class Plugin:
         self._end: list[Callable[[], object]] = []
         self._draw: Callable[[State], Iterable] = lambda state: []
         self._web_panel: Callable[[State], Iterable] | None = None
+        self._overview: Callable[[State], Iterable] | None = None
         self._data: Callable[[], Any] = lambda: None
         self._state: State | None = None
         self._actions: dict[str, dict[str, Callable | None]] = {"click": {}, "input": {}, "page": {}}
@@ -264,6 +290,7 @@ class Plugin:
         self._out = sys.stdout
         self._errors = _Errors()
         self._web_errors = _Errors()  # of its own, so that a draw function and a web panel that both fail are each printed once, not in turn at every drawing
+        self._card_errors = _Errors()
         self._finished = False
 
     def on(self, kind: str) -> Callable:
@@ -289,6 +316,13 @@ class Plugin:
         drawing the panel. It is asked right after the draw function, with the same state. Clicks, typing and paging work in it as in the
         panel, and no id may be in both."""
         self._web_panel = function
+        return function
+
+    def overview(self, function: Callable[[State], Iterable]) -> Callable:
+        """What the function returns, UI parts alone, is what web pages draw on the plugin's card on their Overview, in place of the first parts
+        of its panel. It is asked last, with the same state, and not after an error in the draw function, which the card then shows. An id
+        may be in it and in the panel or the web panel, if its function is the same there."""
+        self._overview = function
         return function
 
     def data(self, function: Callable[[], Any]) -> Callable:
@@ -331,6 +365,7 @@ class Plugin:
             self._safely(function)
         self._errors.flush()
         self._web_errors.flush()
+        self._card_errors.flush()
 
     def receive(self, message: Mapping[str, Any]) -> None:
         """Any message of a type it does not know is ignored, so that a newer host can send more."""
@@ -377,15 +412,19 @@ class Plugin:
 
     def drawing(self, state: State) -> dict[str, Any]:
         """The message with everything the plugin shows now."""
-        shapes, panel, items, actions, data = [], [], [], {"click": {}, "input": {}, "page": {}}, None
+        shapes, panel, explains, items, actions, data, failed = [], [], [], [], {"click": {}, "input": {}, "page": {}}, None, None
         try:
             data = self._data()
             grouped = [(one, item.groups) if isinstance(item, When) else (one, None)
                        for item in self._draw(state) for one in (item.items if isinstance(item, When) else (item,))]
-            items = [item for item, _ in grouped]
+            items = [item.item if isinstance(item, Explains) else item for item, _ in grouped]
             actions = actions_of(items)
             for item, groups in grouped:
                 when = {} if groups is None else {"when": dict(groups)}
+                if isinstance(item, Explains):
+                    if item.of:
+                        explains.append({"at": len(panel), "of": [[*one[:3], *map(dict, one[3:])] for one in item.of]})
+                    item = item.item
                 if isinstance(item, Part):
                     panel.append(item.message() | when)
                 elif isinstance(item, (Box, DrawnLine, Text, Shape)):
@@ -394,7 +433,8 @@ class Plugin:
                     raise TypeError(f"{type(item).__name__} is neither a part of the panel nor a shape")
         except Exception as error:  # shown, since the plugin's log is easily missed
             self._errors.print()
-            shapes, panel, items, actions = [], [_error_row(error)], [], {"click": {}, "input": {}, "page": {}}
+            failed = _error_row(error)
+            shapes, panel, explains, items, actions = [], [failed], [], [], {"click": {}, "input": {}, "page": {}}
         web = {}
         if self._web_panel is not None:
             try:
@@ -407,12 +447,33 @@ class Plugin:
             except Exception as error:
                 self._web_errors.print()
                 web = {"web_panel": [_error_row(error)]}
+        card = {}
+        if self._overview is not None and failed is not None:  # a card is made from what the drawing kept, so it would show old figures as if they were current
+            card = {"overview": [failed]}
+        elif self._overview is not None:
+            try:
+                parts = list(self._overview(state))
+                for part in parts:
+                    if not isinstance(part, Part):
+                        raise TypeError(f"{type(part).__name__} is not a part of the card on the Overview")
+                all_three = with_card(actions, parts)
+                card, actions = {"overview": [part.message() for part in parts]}, all_three
+            except Exception as error:
+                self._card_errors.print()
+                card = {"overview": [_error_row(error)]}
         self._actions = actions
-        return {"type": "draw", "shapes": shapes, "panel": panel, **web, "data": data}
+        said = {"explains": explains} if explains else {}  # beside the panel and not in its parts, since an older host refuses a part with a field that it does not know
+        return {"type": "draw", "shapes": shapes, "panel": panel, **said, **web, **card, "data": data}
 
 
 def _error_row(error: Exception) -> dict[str, Any]:
-    return {"parts": [{"text": f"{type(error).__name__}: {error}"}], "colour": "#ff5050"}
+    """An error in the place of what could not be drawn. The host refuses a drawing whole for a text that is too long or has half a letter in it (a lone surrogate, as in the name of
+    a file that is not valid text), so a long one is cut, and "?" stands for half a letter; the log has all of it. A path that the cut goes through is left out, since the host could
+    not tell which folder half of one names, and would not hide it."""
+    text = f"{type(error).__name__}: {error}".encode("utf-8", "replace").decode("utf-8")
+    if len(text) > LONGEST_TEXT:
+        text = re.sub(r"\S*[\\/]\S*\Z", "", text[:LONGEST_TEXT - 1]) + "…"
+    return {"parts": [{"text": text}], "colour": "#ff5050"}
 
 
 class _Errors:
@@ -430,7 +491,8 @@ class _Errors:
                 self.flush()
             return
         self.flush()
-        print(text, end="", file=sys.stderr, flush=True)
+        # Half a letter, as in a badly encoded file name, stands there as \udce9: not every standard error takes it as it is, and an error in here would cost the whole drawing
+        print(text.encode("utf-8", "backslashreplace").decode("utf-8"), end="", file=sys.stderr, flush=True)
         self._last, self._said_at = text, now
 
     def flush(self) -> None:

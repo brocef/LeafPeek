@@ -57,7 +57,7 @@ include = ["leafpeek*"]
 exclude = ["leafpeek.devtools*"]  # the Development plugin and its tasks are for LeafPeek's developers only (design section 12.5)
 
 [tool.setuptools.package-data]
-leafpeek = ["builtin/templates/*", "builtin/templates/*/*.json", "builtin/templates/pointer-hand/*.png", "tables/*.json", "tables/item-pictures/*.png", "tables/tier-icons/*.png", "plugins/*/plugin.yaml", "plugins/*/web/*", "host/web/*", "host/web/app/*", "host/web/app/assets/*", "host/settings.yaml", "tools/*.html", "look/look.json", "look/look.css", "look/mark.svg"]
+leafpeek = ["builtin/templates/*", "builtin/templates/*/*.json", "builtin/templates/pointer-hand/*.png", "tables/*.json", "tables/item-pictures/*.png", "tables/tier-icons/*.png", "plugins/*/plugin.yaml", "plugins/*/web/*", "host/web/*", "host/web/app/*", "host/web/app/assets/*", "host/settings.yaml", "tools/*.html", "look/look.json", "look/look.css", "look/mark.svg", "reasons.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

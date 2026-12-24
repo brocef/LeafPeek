@@ -504,7 +504,7 @@ def _run(args: argparse.Namespace) -> int:
     logs.catch_uncaught()
     frames, asking = PushInput(), Asking() if args.less else None
     host = Host(frames, Path(args.folder), args.plugins, args.browser, log_file_kb=args.log_file_kb, log_files_kept=args.log_files_kept,
-                checking=args.checking, hide_computer=True, asking=asking)
+                checking=args.checking, hide_computer=True, asking=asking, reads=())
     process = Process(host, frames, out, asking)
     stops = platform.stop_requests()
     stops.handle(process.stop_asked)  # like closing the input: plugins get their time to save

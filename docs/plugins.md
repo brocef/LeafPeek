@@ -2,15 +2,17 @@
 
 LeafPeek's core reads the game. Everything that does something with it is a plugin: a program of its own that gets values and events from the core, and draws on the game through one shared overlay.
 
-`.venv/bin/leafpeek run` starts the core and every plugin, and shows them on a web page at http://127.0.0.1:8770 (below). `.venv/bin/leafpeek run --overlay` also draws them on the game, as follows. At the top of the game, just right of the minimap, is the **dock**: LeafPeek's mark (drag it to move the dock), a chip for each plugin with a card, a problem or off (its dot says which; a click folds or unfolds its card, or opens the settings window at a plugin with a problem or off), a quiet "Capture in N" while a delayed capture counts down, and the Settings and Hide buttons. Hide hides every drawing at once and leaves only the mark and Show. Each plugin's panel is a **card** in a column on the left under the minimap: one surface with its title bar (click it to fold the card to its title, drag it to move the card) and at most 14 lines, then "N more", which shows the rest. Problems and reports are **notices** under the dock, one line each with its colour and mark, the worst first; past three, "N more in Settings" opens the settings window. The dock, the cards and the notices keep clear of what LeafPeek reads (the status bar, the shops, the inventory, the gain messages and the rest of the areas it reads, and the minimap up to its right edge) and of a fixed allowance for the chat box; a card whose room shrinks, at the bottom of its column or above something in the middle of it, shows fewer lines (at least 4) where it is, a card with no free place is folded to its title (click the title to open it anyway), "N more" shows the lines that fit below the card where it is (when even those are not all of them, the card scrolls: its foot
+A plugin is one of several ways to build on LeafPeek; [for-developers.md](for-developers.md) compares them. What the Progression Tracker and the Market Analyzer show is explained in [bundled-plugins.md](bundled-plugins.md).
+
+`.venv/bin/leafpeek run` starts the core and every plugin that is on, and shows them on a web page at http://127.0.0.1:8770 (below). `.venv/bin/leafpeek run --overlay` also draws them on the game, as follows. At the top of the game, just right of the minimap, is the **dock**: LeafPeek's mark (drag it to move the dock), a chip for each plugin with a card, a problem or off (its dot says which; a click folds or unfolds its card, or opens the settings window at a plugin with a problem or off), a quiet "Capture in N" while a delayed capture counts down, and the Settings and Hide buttons. Hide hides every drawing at once and leaves only the mark and Show. Each plugin's panel is a **card** in a column on the left under the minimap: one surface with its title bar (click it to fold the card to its title, drag it to move the card) and at most 14 lines, then "N more", which shows the rest. Problems and reports are **notices** under the dock, one line each with its colour and mark, the worst first; past three, "N more in Settings" opens the settings window. The dock, the cards and the notices keep clear of what LeafPeek reads (the status bar, the shops, the inventory, the gain messages and the rest of the areas it reads, and the minimap up to its right edge) and of a fixed allowance for the chat box; a card whose room shrinks, at the bottom of its column or above something in the middle of it, shows fewer lines (at least 4) where it is, a card with no free place is folded to its title (click the title to open it anyway), "N more" shows the lines that fit below the card where it is (when even those are not all of them, the card scrolls: its foot
 says which lines it shows, Up and Down move it a line, and so does the mouse wheel over the card on the Mac, and on Windows
 where Windows gives the overlay the wheel; while it scrolls, the card's body takes the mouse, so clicks there do not reach the
 game until "Fewer" closes it), and anything with no free place even so, or dragged over something read, is drawn faint until the mouse is over it. An item description that follows the mouse fades what it meets rather than moving it. Settings opens the settings window, which can be moved by its title bar and is kept where it was left. It lists every plugin (on, on but hidden, or off with its problem); for the one chosen, Configure opens its settings file in a text editor, Start or Stop starts or stops it, Open logs shows its log in Finder, and Report issue opens LeafPeek's issues page. Under **On this overlay** stand the overlay's own settings: Show on game shows or hides the chosen plugin while it keeps running, a switch for each group of its drawings hides that group alone, and the text size and Hide all drawings are for all plugins. For LeafPeek itself the window saves the game's picture as it is now (Capture: a recording of one picture, `capture-` and the time, in the recordings folder; see `docs/recordings.md`; ▾ and ▴ beside it set a delay of up to 30 seconds, counted down on the game, so that the mouse can be put on an item first; a delayed capture closes the window), opens the captures' folder (View screenshots), `settings/core.yaml` (Configure) and the core's log (Open logs), reports an issue, opens the web page in the browser (Open web UI), hides every drawing, and shuts LeafPeek down (after a second click). Clicks on the window never reach the game. The overlay's own settings are in `~/LeafPeekData/overlay.json`, with the places the player dragged things to, for each resolution of the game, and the folded cards, for every resolution (docs/displays.md, "The overlay's own settings").
 
 | Comes with LeafPeek | |
 |---|---|
-| Debugger | everything that is read and where, with each item outlined and described, and what was noticed last; and what was read before, in violet with its age, where the mouse covers it now; and each part that does not read, with the reason; each kind of drawing can be hidden on the overlay ("Groups of drawings", below) |
-| Progression Tracker | EXP, mesos and items in sessions that you start, pause and end, in a panel of its own and nothing else on the game; Show on game in the overlay's settings window hides the panel, and it keeps tracking and saving the session while hidden; it counts EXP even while the level is not read, and says when EXP waits because the level is not read |
+| Debugger | **off until you turn it on,** with Run on its page of the web page or Start in the overlay's settings window; everything that is read and where, with each item outlined and described, and what was noticed last; and what was read before, in violet with its age, where the mouse covers it now; and each part that does not read, with the reason; each kind of drawing can be hidden on the overlay ("Groups of drawings", below) |
+| Progression Tracker | EXP, mesos and items in sessions that you start, pause and end, the items from the game's messages and from the inventory when you show it, for which it asks at the start, after a shop or a pause, and at the end; in a panel of its own and nothing else on the game; Show on game in the overlay's settings window hides the panel, and it keeps tracking and saving the session while hidden; it counts EXP even while the level is not read, and says when EXP waits because the level is not read |
 | Market Analyzer | what player shops offer and sell, and at what price; beside each row of another player's shop, on the game, how far it is from what the item sold for, green for good deals and red for bad ones, or `-` where too few were seen sold, the price read there and that sold value, and the last price you listed that item for in your own shop; beside the rows of your own shop the same with both market values, sold and listed, without that last price, and with a black percent; beside a sold row only its price and market values, light on dark; beside equipment that can be scrolled, that a hover has still to read its stats, which are then kept with its price, and for later visits of the shop, and once they are read the market value of pieces with the same main stats and enhancements left, or the few prices there are, and what a clean, average one goes for; while the mouse is on such a piece, what is missing to keep its stats and what to do; a web page that says what was read of the item under the mouse, shows the same for the shop open now, with the stats read, lists every recorded item with its icon, what it sold for, what it is listed for and how its price went over 7 days, for equipment that can be scrolled those of a clean, average piece, opens an item under its row or by a search (both market values, your last price, history and who lists it now, and for equipment that can be scrolled the same for pieces with other stats, picked by buttons, with each piece's stats and what was sold in the last 30 days), and shows the newest listings. Below a hovered scrolled item's description, what it would cost on average to make from a clean one, and how far the asking price is from that (`leafpeek price` gives the same by hand) |
 
 `leafpeek price` takes the equipment's name and what its description shows as added, for example
@@ -41,6 +43,7 @@ title: Kill Counter
 short_title: Kills               # optional: its name on the dock's chip, at most 16 letters
 command: [python, main.py]       # "python" is the one LeafPeek runs with; any other program works too
 events: [exp_received]           # what it is told about (docs/design.md, sections 7.5 and 8)
+reads: []                        # which panels of the game it takes values from ("What your plugin reads", below)
 on: true                         # whether it starts with LeafPeek the first time; this is the default
 settings:                        # optional: what the player can change (below)
   kills_counted: {type: integer, default: 10, minimum: 1, maximum: 100, description: Kills whose EXP is added up.}
@@ -56,9 +59,10 @@ lower then undoes it (design 8.1); no other event says so. A plugin that keeps a
 - **Turned on later**: those from its start on. Nothing from before is sent.
 - **Started again after a crash, or after a start that failed**: those from its new start on. What happened in between is not sent.
 
-In every case the first `state` holds all the values, and its `picture_time` is not `None` while the game is being read. So a plugin
+In every case the first `state` holds all the values that were read so far, and its `picture_time` is not `None` while the game is being read. So a plugin
 that needs to know where things stand reads the state, and does not wait for `stint_started` or `game_window_found`. The limits on
 events that wait for a slow plugin are in docs/design.md, section 7.6.
+The values of a panel that nobody needed before come with the next picture after your plugin starts.
 
 `title` is text, and `command` and `events` are lists of words; a `plugin.yaml` that breaks this, or cannot be read, leaves its
 plugin out, with a line in the log saying why. `short_title` is optional; one that is not text or is over 16 letters is left out
@@ -178,6 +182,13 @@ plugin.run()
   sort by it, and do not keep it for another visit: once the list changes, the same name can mean another page. `shop.pages` is how many there are, or `None`.
 - `leafpeek.helpers.ShopSlots` gives each row of the open player's shop its true place in the shop, 7 to 12 on the second page: call `follow(state)` with
   every state, then `text(k)` or `spot(k)` for row k of the picture, from 0. `7?` is likely only, and `?+1` a row whose page is not known (design section 8).
+- `leafpeek.helpers.Presence` says whether the player is there, from what the game shows: make one with a time, give it each event (`hear`) and each state
+  (`see`), and `away_since` is the time of the last sign once there was none for two minutes, else None. For `item_gained`, `mesos_gained`, `exp_received`,
+  `item_not_in_table`, `exp_progress`, `stint_started`, `game_window_found` and `capture_resumed`, name the events in your `plugin.yaml`.
+- `leafpeek.helpers.Stretches` holds time that does not count, each second once: `add(start, end)`, or `begin(reason, time)` and `end(reason, time)`.
+  `RateTracker(left_out=stretches)` leaves it out of a rate, which stands still while a stretch goes on.
+- `state.values["inventory_part"].value` says which part of the open inventory's tab is in sight, by its scroll bar: `"whole"` when all of it is, else a number that grows as the player scrolls down, 15 at the top and 166 at the end.
+  While the bar is covered it is not read, and the last value stays with an older `read_at`.
 - In `state.values["inventory"].value["slots"]`, a slot that is neither `empty` nor named says in `covered` whether the mouse covers it: `True` when
   the pointer's hand is over it, `False` when it is in plain view but LeafPeek could not name its item, and `None` when neither is
   certain (under a description's box, for example). For every other slot it is `None`. `False` does not mean that LeafPeek does not know the
@@ -198,6 +209,31 @@ plugin.run()
   could not read it, and `None` that neither is certain, or that the row was read. A value from an older LeafPeek has no `covered`.
 - `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went (in a browser's Python, which has no `os.link`, too); `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
 
+## What your plugin reads
+
+LeafPeek always reads the status bar and the minimap. It reads the other panels only while a plugin that is on needs them. `reads` in `plugin.yaml` says which ones yours needs:
+
+```yaml
+reads: [player_shop, descriptions]
+```
+
+| Panel | Values | Events that are told from it |
+|---|---|---|
+| `status_bar` (always read) | `level`, `exp`, `exp_percent`, `hp`, `hp_max`, `mp`, `mp_max`, `job`, `character_name`, `character_name_folded` | `exp_progress`, `level_up`, `died`, `revived` and `stint_started`, among others |
+| `minimap` (always read) | `map`, `minimap_edge` | `value_changed:map` |
+| `gain_messages` | `gain_lines`, `gain_unread` | `exp_received`, `mesos_gained`, `item_gained`, `item_not_in_table` |
+| `shop`: an NPC's shop | `shop` | `new_item`, with `inventory`, `descriptions` and `gain_messages` |
+| `player_shop` | `player_shop` | |
+| `inventory` | `inventory`, `inventory_part` | `new_item`, as above |
+| `descriptions`: item descriptions | `descriptions`, `equipment_numbers` | `new_item`, as above |
+
+- **An event brings its panels.** A plugin with `events: [mesos_gained]` need not name `gain_messages`. Name what you take from `state.values` and `state.unread`.
+- **`reads: []`** is for a plugin that needs nothing but its events, the status bar and the minimap. **`reads: all`** is for one that uses everything.
+- **Without the line everything is read** while your plugin is on, so a plugin from before it misses nothing. The same holds for a name that LeafPeek does not know. The log and the web page's Overview then say so, by your plugin's name.
+- **Items in the inventory get their names** from NPC shops and descriptions, where a picture does not come with LeafPeek. A plugin that goes by those names also names `shop` and `descriptions`, as the Progression Tracker does.
+- **You still know that a window is open.** `state.areas` has the place of each open panel, needed or not. The `reason` of an area whose panel nobody needs is `not_needed`, and `state.values` has nothing of it.
+- **Try your plugin alone,** with all others off. While another one is on, a panel that you forgot to name can be read for that one.
+
 ## Parts that do not read
 
 `state.unread` names each part of the last picture that a reader looked at and could not read, so that a plugin can say which one it is. It is empty where all reads, and from an older
@@ -214,7 +250,7 @@ for one in state.unread:
 - **For showing only.** It changes no value: go by `state.values` for what was read.
 - **A browser can send parts of a picture.** What was said of a panel that was not looked for stays, as long as its place is known. A `box` has none, so it is said only by a picture that looked.
 - **More codes will come.** Say something general for one you do not know.
-- **To see them,** turn on the Debugger. It outlines each part, also those of your own reader, and says its part, code and facts. It leaves out what the host could not draw, such as a place farther than 20,000 pixels from 0, and says how many.
+- **To see them,** turn on the Debugger, which is off at first: Run on its page of the web page, or Start in the overlay's settings window. It outlines each part, also those of your own reader, and says its part, code and facts. It leaves out what the host could not draw, such as a place farther than 20,000 pixels from 0, and says how many.
 
 **The item descriptions** (`descriptions`). The fact `box` is 1 for the item under the mouse, 2 for the worn one beside it.
 
@@ -248,17 +284,40 @@ def page(state):
     return [Input("search", "Search", search), Table(["Item", "Price"], rows())]
 ```
 
-- **Who draws it:** the plugin's own page on LeafPeek's web page, in place of the panel. The overlay and the Overview go on drawing the panel.
+- **Who draws it:** the plugin's own page on LeafPeek's web page, in place of the panel. The overlay goes on drawing the panel, and so does the plugin's card on the
+  Overview, unless the plugin gives that card itself (below).
 - **When it is asked:** right after `draw`, with the same state, at every drawing. Keep what is slow to work out until something changes.
 - **What it may hold:** parts, as in the panel, and no shapes. Clicks, typing and paging work as in the panel. No id may be in both.
-- **What it counts for:** the limits below count the panel and the web panel together.
+- **What it counts for:** the limits below count all the lists of a drawing together.
 - **Errors:** one in this function shows on the plugin's page, and the panel and the shapes are still drawn. One in `draw` shows in the panel,
-  so on the overlay and the Overview, and the page still draws the web panel.
+  so on the overlay, and on the Overview, and the page still draws the web panel.
 
 A plugin without one has its panel drawn everywhere. An older LeafPeek ignores the web panel and draws the panel.
 
 A web page keeps what the player typed, opened or sorted only while a part keeps its place in the list, so always give the same parts in the
 same order, and an empty one rather than none.
+
+**The plugin's card on the Overview.** The web page's Overview has a card for each plugin, which the player looks at for a second while playing. Without more it draws the
+first stat or section of the panel, or else its first three parts. A plugin that knows better what matters gives a third list of parts:
+
+```python
+@plugin.overview                 # what the plugin's card on the Overview shows
+def card(state):
+    return [Stat("Kills", kills), Stat("Kills per hour", rate), Row("last one 8 s ago")]
+```
+
+- **Who draws it:** the Overview alone. These cards stand first there, before the core's own. The overlay and the plugin's own page do not draw it.
+- **When it is asked:** last, after `draw` and the web panel, with the same state, at every drawing. It should change nothing that the plugin remembers.
+- **What it may hold:** parts, and no shapes, no `When` and no `Explains`: "What is read" stands on the same page. The limits below count it with the other lists.
+- **Ids:** an id may be in the card and also in the panel or the web panel, if it does the same there. So `Button("Pause", tracker.pause)` can be in both. A function made anew each time, such as a `lambda`,
+  is not the same, and the choices of a `Chips` part never are. Within the card an id stands once.
+- **Errors:** one in this function shows on the card alone. After one in `draw` the card shows that error and the function is not asked, since it would show old figures as if they were current.
+- **Room:** a card always has room for 288 pixels of parts, the line about a problem of your plugin included, so that nothing below it moves while less than that is in it. It gets higher when more is in it.
+  Always give the same parts in the same order: an empty row, or a stat with `–`, rather than none.
+- **How it is laid out:** stats stand two beside two, and every other part takes the whole width. The columns of a table have fixed widths, 48% for the first and the rest shared by the others, whatever is in them,
+  so use at most four. A long text wraps.
+
+A plugin that gives none keeps the card made from its panel. An older LeafPeek ignores the list and draws that card too.
 
 **Tones** (`TONES` in the kit):
 
@@ -389,7 +448,7 @@ yield the overlay's own `Box`, `Text` and `Line` (from `leafpeek.overlay`); thei
 shape drawn without it. For a thicker line or outline, or a tone, use the kit's `Line` and `Outline` above, whose `thickness` is part
 of the protocol. The overlay draws a thickness of 1 or 2 as that many times the interface scale, and a `remembered` outline dashed.
 
-**Limits.** They count the panel and the web panel together. A drawing beyond one is refused whole (see "In another language"):
+**Limits.** They count the panel, the web panel and the card on the Overview together. A drawing beyond one is refused whole (see "In another language"):
 
 | Limit | Value | What counts |
 |---|---|---|
@@ -397,10 +456,10 @@ of the protocol. The overlay draws a thickness of 1 or 2 as that many times the 
 | panel entries | 1,500 | parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges; not rows from before UI parts |
 | shapes and rows from before UI parts | 2,000 together | shapes, and the pieces of rows without a `type` (a row with no pieces counts as one), counted as before UI parts |
 | chart points | 4,000 | each series point, each band's point and each spark number |
-| letters | 20,000 | every text and id in the drawing, shapes, panel and web panel together: a button's text and its id both count, so a `Button` with no `id` of its own, which sends its text again as its id, counts its text twice |
+| letters | 20,000 | every text and id in the drawing, shapes, panel, web panel and overview together: a button's text and its id both count, so a `Button` with no `id` of its own, which sends its text again as its id, counts its text twice |
 | ids | 200, each at most 500 letters | everything that can be clicked, typed in or paged |
 | buttons in rows | 30 | the buttons in `row` parts: each is a window on today's overlay |
-| one text | 500 letters | every text but a button's |
+| one text | 500 letters | every text but a button's. The kit cuts the text of an error that it shows in place of a list, and your plugin's log has all of it |
 | button text | 40 letters | a row's button, a value's `button`, an `input`'s `button` and a choice |
 
 They were measured: a drawing at every limit at once, written with letters outside the basic range (each 12 bytes in JSON) and
@@ -528,6 +587,36 @@ the combinations it belongs to. The Market Analyzer does so for its four groups 
 
 **From a setting to a group.** Plugins that declare `show_...` settings of their own go on working as before. Where a plugin turns a setting
 `show_details` into a group `details`, the overlay takes over what the player had chosen in the plugin's settings file, once.
+
+## Saying yourself what does not read
+
+LeafPeek itself says which part of a panel does not read, on the web page's Overview and in one line on the overlay (docs/displays.md, "What is read now"). A plugin that says the same in its own words
+marks the part of its panel in which it does, so that the player does not read it twice:
+
+```python
+from leafpeek.plugin import Explains, Row
+
+@plugin.draw
+def draw(state):
+    for one in state.unread:
+        if one.part == "stat":
+            yield Explains(Row(f"{one.facts.get('stat', 'A stat')} does not read"), [one])
+```
+
+- **The list** has all that the part tells of: entries of `state.unread`, or a reader, a part and a code. LeafPeek says two things itself that are not in `state.unread`: `("player_shop", "seller", "unread")`,
+  and `("minimap", "map", "unreadable")` or `("minimap", "map", "not_in_table")`.
+- **An entry of `state.unread` is that one part.** A row marked for STR says nothing of DEX, though both have the code `value_unread`. A reader, a part and a code stand for all parts with that code.
+- **Where LeafPeek's sentence does not say which part it is,** one marked part counts for all with its code. That is so for lines of the stats without a name, and for covered rows of a shop. Mark such a part only
+  where you tell of all of them.
+- **Mark only what the words really tell.** LeafPeek's line gives way as long as the part is drawn. Said twice is a small fault, and said by nobody a large one.
+- **What nobody marks, LeafPeek says on the web page.** The overlay's line leaves out what is no fault or would stay for long: covered rows of a shop, the parts of the worn item, the word after Type, and the
+  map's name. If the player should know of those on the overlay, your plugin must say it.
+- LeafPeek's line gives way only where the player sees the part: the plugin runs, its card is open, the group that the part is in is shown, and the part is not among the lines behind "N more". So put it near the top. In a group it is `When([Explains(...)], checks=True)`.
+- **Several parts in one sentence** of LeafPeek's: it gives way where the plugin tells of each of them, in one drawn part or in several.
+- **The worn item** beside the hovered one: LeafPeek's sentence about it never gives way, whatever is marked.
+- On the web page, the Overview's "What is read" says it, so the plugin's card there leaves marked parts out. The plugin's own page has them.
+  A plugin that gives the card itself (`plugin.overview`) says there what follows from it, such as that nothing is recorded, and not what does not read.
+- `Explains` is for parts at the top of the panel, not for shapes, not for a web panel and not for the card on the Overview. An older LeafPeek draws a marked part like any other.
 
 ## On a web page, and for other programs
 
@@ -678,6 +767,10 @@ at a time with the time before each (see "Logs" above); write it as UTF-8.
 Any shape, and any part at the top of `panel`, may have `when`: the groups that must be shown (`true`) or hidden (`false`) for it to be drawn, such as
 `"when": {"recent_events": true}` ("Groups of drawings", above).
 
+A drawing may have `explains`: which parts of `panel` tell the player what does not read ("Saying yourself what does not read", above). `at` is the part's number, from 0, and `of` has the reader, the part
+and the code of each thing that it tells of: `"explains": [{"at": 2, "of": [["descriptions", "stat", "value_unread"]]}]`. That stands for all parts with this code. For one part alone a fourth entry has its
+facts: `["descriptions", "stat", "value_unread", {"box": 1, "stat": "STR"}]`. The facts that count are `box`, `stat` and `need` of `descriptions`, and `row` of `player_shop`.
+
 A plugin must ignore a message of a type it does not know, since a later host may send more. The only answer is `draw`, which replaces the one before.
 The host ignores a `collect` message (a collection task's capture or recording, or a `report` of something LeafPeek failed to read) from any plugin but LeafPeek's own Development plugin (docs/recordings.md, "Collection tasks" and "Reports"), and says so once in the core's log. `data` is optional, and can be any JSON value:
 
@@ -699,6 +792,9 @@ shapes `box` and `text` (`{"shape": "text", "x": 5, "y": 6, "text": "+8%", "colo
 
 `web_panel` is optional: a list of parts like `panel`, which web pages draw in place of it ("Parts for web pages alone" above). Leave it out,
 or send `null`, for none; an empty list is a page with nothing on it. Its places are named `web panel 2` in a refusal.
+
+`overview` is optional in the same way: a list of parts, which the web page's Overview draws on the plugin's card ("The plugin's card on the Overview" above). Leave it out, or send
+`null`, for a card made from the panel. No part in it has a `when`. The host does not look whether an id does the same as elsewhere in the drawing: a click comes with the id alone. Its places are named `overview 2` in a refusal.
 
 **The host checks the newest drawing**, and refuses one it cannot use whole: a part, shape, tone, mark or field it does not know, a
 value of the wrong kind, a number out of range, a drawing beyond a limit, a line too long to be a message (1 MB), or a line

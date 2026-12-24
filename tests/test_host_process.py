@@ -17,6 +17,7 @@ import cv2
 import pytest
 
 import waiting
+from debugger_on import debugger_on
 import yaml
 from test_status_bar import frame_with
 
@@ -106,6 +107,16 @@ def test_a_table_of_items_shows_names_alone_and_a_display_that_asks_for_icons_ge
         end(running.program)
 
 
+def test_it_reads_only_what_the_plugins_that_are_on_need(tmp_path):
+    running = Running(tmp_path)
+    try:
+        assert running.wait_for(b"V")["not_needed"] == []
+        running.send(b"M", {"type": "turn", "plugin": "market_analyzer", "on": False})
+        assert running.wait_for(b"V", lambda view: view["not_needed"])["not_needed"] == ["player_shop"]
+    finally:
+        end(running.program)
+
+
 def test_pictures_in_views_out_and_a_clean_end(tmp_path):
     png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
     running = Running(tmp_path)
@@ -117,7 +128,7 @@ def test_pictures_in_views_out_and_a_clean_end(tmp_path):
         running.send(b"P", png)
         running.wait_for(b"V", shown)
         running.send(b"M", {"type": "click", "plugin": "progression_tracker", "id": "Start session"})
-        running.wait_for(b"V", lambda view: buttons(view) == ["Pause", "End"])
+        running.wait_for(b"V", lambda view: buttons(view) == ["Pause", "End", "Not now"])
         running.send(b"G", {"plugin": "debugger", "id": 7})
         page = running.wait_for(b"G")
         assert page["id"] == 7 and page["plugin"] == "debugger" and page["html"].lower().startswith("<!doctype html>")
@@ -150,6 +161,7 @@ def test_a_player_s_host_never_uses_the_items_learned_on_the_computer_it_runs_on
         seen.picture(slots.fingerprint(made(1)), made(1), "Odd Leaf")
         seen.save()
     png = cv2.imencode(".png", through_browser(inventory_with(made(1))))[1].tobytes()
+    debugger_on(tmp_path / "player")  # which shows what the items are
     running = Running(tmp_path, more=["--browser"])
     try:
         rows = []
@@ -255,7 +267,7 @@ def test_a_request_to_stop_ends_it_cleanly(tmp_path):
         running.send(b"P", png)
         running.wait_for(b"V", shown)
         running.send(b"M", {"type": "click", "plugin": "progression_tracker", "id": "Start session"})
-        running.wait_for(b"V", lambda view: buttons(view) == ["Pause", "End"])
+        running.wait_for(b"V", lambda view: buttons(view) == ["Pause", "End", "Not now"])
         running.program.ask_to_stop()
         assert running.program.wait(10) == 130
     finally:
@@ -274,7 +286,7 @@ def test_a_request_to_stop_while_a_picture_is_being_handled_still_saves(tmp_path
         running.send(b"P", png)
         running.wait_for(b"V", shown)
         running.send(b"M", {"type": "click", "plugin": "progression_tracker", "id": "Start session"})
-        running.wait_for(b"V", lambda view: buttons(view) == ["Pause", "End"])
+        running.wait_for(b"V", lambda view: buttons(view) == ["Pause", "End", "Not now"])
         running.send(b"P", png)
         running.program.ask_to_stop()
         assert running.program.wait(15) == 130
@@ -329,6 +341,7 @@ def test_each_player_s_logs_are_in_their_folder_within_the_sizes_given(tmp_path)
     """Criterion 14: the core's log and the plugins' logs in FOLDER/logs, with --log-file-kb and --log-files-kept."""
     more = tmp_path / "more"
     shutil.copytree(Path(__file__).parent / "plugins" / "loud", more / "loud")
+    debugger_on(tmp_path / "player")
     running = Running(tmp_path, more=["--plugins", str(more), "--log-file-kb", "10", "--log-files-kept", "1"])
     try:
         running.wait_for(b"V", lambda view: any(part.get("pieces") == [{"text": "loud and done"}] for p in view["plugins"] for part in p["panel"]), 60)

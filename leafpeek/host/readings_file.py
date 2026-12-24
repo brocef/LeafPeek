@@ -11,6 +11,7 @@ from datetime import datetime
 from typing import Any
 
 import leafpeek
+from leafpeek.engine.analysis import NOT_NEEDED
 from leafpeek.engine.loop import KeptPicture
 from leafpeek.host.plugins import plain
 
@@ -54,6 +55,6 @@ def _withhold(entries: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
 
 
 def counted(dump: Mapping[str, Any]) -> tuple[int, int]:
-    """How many values of a `readings.json` were read, and how many were not."""
-    read = sum(1 for entry in dump["values"].values() if entry["value"] is not None)
-    return read, len(dump["values"]) - read
+    """How many values of a `readings.json` were read, and how many were not. Those that nobody needed count as neither."""
+    read = [entry["value"] is not None for entry in dump["values"].values() if entry["reason"] != NOT_NEEDED]
+    return sum(read), len(read) - sum(read)

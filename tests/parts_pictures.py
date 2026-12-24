@@ -13,7 +13,7 @@ from leafpeek.engine.analysis import ReadArea, corner
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
 from test_descriptions import picture as described
 from test_gain_messages import write as write_message
-from test_inventory import window as inventory_window
+from test_inventory import with_bar as inventory_window
 from test_minimap import bar as minimap_bar
 from test_player_shop_browser import drawn, row
 from test_shop_row_covered import AT, npc
@@ -41,7 +41,8 @@ def paste(pixels: np.ndarray, piece: np.ndarray, at: tuple[int, int]) -> None:
 
 def scene(shown: Iterable[str], bar: str = "level-41", exp: str | None = None, rows=ROWS, counts=None, messages=MESSAGES, name: str = "Iron Ore", shop_at=SHOP_AT,
           inventory_at=INVENTORY_AT, description_at=DESCRIPTION_AT, size=SIZE) -> np.ndarray:
-    """A picture in which these panels are open. `exp` is the bar's EXP text, at level 41, in place of that of `bar`."""
+    """A picture in which these panels are open. `exp` is the bar's EXP text, at level 41, in place of that of `bar`. `messages`: the newest first, each its text, or that
+    and how strong it still is."""
     shown = set(shown)
     pixels = np.full((size[1], size[0], 3), 90, np.uint8)
     if "status_bar" in shown:
@@ -49,7 +50,7 @@ def scene(shown: Iterable[str], bar: str = "level-41", exp: str | None = None, r
     if "minimap" in shown:
         paste(pixels, minimap_bar("Victoria Road", "Kerning City")[:24, :330], (0, 0))
     if "inventory" in shown:
-        window = inventory_window({0: "1", 6: "44", 12: "700"} if counts is None else counts, (0, 0))[:276, :184]
+        window = inventory_window("middle", (0, 0), {0: "1", 6: "44", 12: "700"} if counts is None else counts)[:276, :194]
         paste(pixels, window, inventory_at)
     if "player_shop" in shown:
         paste(pixels, drawn(*rows)[AT[1]:AT[1] + 400, AT[0]:AT[0] + 512], shop_at)
@@ -60,8 +61,9 @@ def scene(shown: Iterable[str], bar: str = "level-41", exp: str | None = None, r
     if "gain_messages" in shown and "status_bar" in shown:
         area, place = GainMessages.areas["lines"], GainMessages().locate(pixels)
         part = pixels[place.y + area.y:place.y + area.y + area.height, place.x + area.x:place.x + area.x + area.width]
-        for slot, text in enumerate(messages):
-            part[:] = write_message(part, slot, text)
+        for slot, line in enumerate(messages):
+            text, strength = (line, 1.0) if isinstance(line, str) else line
+            part[:] = write_message(part, slot, text, strength=strength)
     return pixels
 
 
