@@ -172,11 +172,13 @@ describe("the cards' order", () => {
     expect(order()).toEqual(["Market", ...CORE, "Debugger"]);
   });
 
-  it("puts one that the player turned off last, though it gave a card, and one that waits for its start among the others", () => {
+  it("puts one that the player turned off last, though it gave a card, and back in its place as soon as it is turned on, before it has drawn", () => {
     const connection = new FakeConnection(shows([own("Market"), own("Tracker"), plain("Debugger")]));
     overview(connection);
-    connection.set(shows([own("Market", { ...off, overview: null }), own("Tracker", { on: false, overview: null }), plain("Debugger")]));
-    expect(order()).toEqual([...CORE, "Tracker", "Debugger", "Market"]);
+    connection.set(shows([own("Market", { ...off, overview: null }), own("Tracker", { on: false, overview: null }), plain("Debugger", off)]));
+    expect(order()).toEqual(["Tracker", ...CORE, "Market", "Debugger"]); // the Tracker waits for its start
+    connection.set(shows([own("Market", { overview: null }), own("Tracker"), plain("Debugger", { panel: [] })]));
+    expect(order()).toEqual(["Market", "Tracker", ...CORE, "Debugger"]); // the Debugger never gave a card
     connection.set(shows([own("Market", { ...off, overview: null, problem: "Market stopped" }), own("Tracker"), plain("Debugger")]));
     expect(order()).toEqual(["Tracker", ...CORE, "Debugger", "Market"]);
   });

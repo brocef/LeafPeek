@@ -2269,7 +2269,7 @@ the Progression Tracker's had one of its four numbers and the Market Analyzer's 
   have notes and rows that open); the deals in the panel (the overlay would grow, where the percent stands beside each row already); a mark on parts of `web_panel` (the card needs other columns and words than any part of the page has).
 - **The page's order:** the cards that plugins give, "Status bar" and "What is read", the other plugins that are on, and last those turned off. With the core's cards first, the tracker's figures ended at 1,085 pixels in a window of
   1,000 × 800, out of sight. The player sees level, HP and MP in the game itself.
-- **A card keeps its place while its plugin has a problem,** since a crash takes its drawing away for a moment. The page remembers which plugins have given a card. The Debugger gives none, so with a problem it does not push the deals down.
+- **A card keeps its place as long as its plugin is on,** since a crash takes its drawing away for a moment, and one that is turned on again has none yet. The page remembers which plugins have given a card. The Debugger gives none, so it never pushes the deals down.
 - **Nothing moves:** a card has room for its fullest usual state, 288 pixels, and a table's columns there have fixed widths. Under 1,200 pixels each of these cards takes the whole width, since a figure of seven digits did not fit half of it.
 - **After an error in `draw` the card shows that error alone.** It is made from what the drawing kept, so it would show old figures as if they were current.
 - **An id may be on the card and elsewhere,** if it does the same there: Pause is on the overlay's panel and on the card.

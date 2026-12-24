@@ -214,7 +214,7 @@ or else with its own `colour`. A converted row keeps `colour` only in that case;
 
 - A display that shows many plugins at once draws `overview` for each. Where it is `null` or missing (an older host has no such key), it takes something short from `panel`, as LeafPeek's page does. An empty list is a card with
   nothing on it.
-- LeafPeek's page puts these cards first. While such a plugin has a `problem`, its `overview` can be `null` for a moment, so the page remembers which plugins have given one, and leaves the card in its place.
+- LeafPeek's page puts these cards first. While such a plugin has a `problem`, or was just turned on, its `overview` can be `null` for a moment, so the page remembers which plugins have given one, and leaves the card in its place.
 - An id in it can also be in `panel` or `web_panel`, and does the same there. No part of it has a `when`.
 
 **Reading it.** A display must still read leniently, since a newer host may send what it does not know. In Python,

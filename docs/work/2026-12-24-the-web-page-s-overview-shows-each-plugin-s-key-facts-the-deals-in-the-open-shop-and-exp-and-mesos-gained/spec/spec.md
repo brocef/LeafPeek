@@ -77,7 +77,7 @@ Measured on the whole page with all its cards (the pictures `page-…` and `way-
 | The plugins' cards first, side by side at 1,000 too | 368 and 352 | 368 and 352 | At 1,000 a figure of seven digits runs into the next tile, and the last column's title is cut |
 | **The plugins' cards first, one below the other under 1,200 pixels** | 368 and 352 | 368 and 719 | **Chosen** |
 
-- **A plugin that has given a card keeps its place in the first group while it has a problem.** After a crash its drawing is gone for a moment, and its card must not change its place then. So the page remembers, as long as it is open, which plugins have given a card. The Debugger gives none, so with a problem it stays where it is and pushes no deals down. On a page that is opened during the problem, such a plugin stands in the third group until it gives its card.
+- **A plugin that has given a card keeps its place in the first group as long as it is on.** After a crash its drawing is gone for a moment, and when it is turned off and on again its first drawing comes a moment later. Its card must not change its place then. So the page remembers, as long as it is open, which plugins have given a card. The Debugger gives none, so it stays where it is and pushes no deals down. On a page that is opened during a problem, such a plugin stands in the third group until it gives its card.
 - **With an older host** no plugin gives a card, so the page begins with "Status bar" as today.
 
 ### What does not read must still be seen
@@ -132,6 +132,7 @@ Six parts, always the same: a line with the buttons, four figures, a line.
 |---|---|---|
 | No session | [Start session] no session | "–" in all four |
 | Running | [Pause] [End] running, 1 h 24 min | the numbers. A rate "–" until there is one |
+| Running, with the game minimised or closed | the same, and the time stands still | as they stood when the game went away, on the overlay's panel too |
 | Paused | [Resume] [End] paused, 1 h 24 min | as they stood at the pause |
 | Kept from before LeafPeek was started again | [Resume] [End] paused, 1 h 24 min | what was gained, "–" for both rates, and the session's averages |
 | Ended | [Start session] [Clear] ended, 2 h 03 min | as they stood at the end |
@@ -142,7 +143,7 @@ Six parts, always the same: a line with the buttons, four figures, a line.
   - The large one alone read as the session's. In a made-up session of 60 minutes of play and 12 in town it fell from 318K to nothing, while the average was still 273K.
   - The average is there after a restart too, where the rate is not. Like the rate it begins after 30 seconds.
 - **"–" and 0:** a large "–" stands only where `RateTracker` gives none (`per_hour` is None): before the first gain and for 30 seconds of play after it. 0 is "0". The overlay's panel writes "-" for both, and stays as it is. With rare drops of mesos that "-" stood 82% of the time.
-- **The numbers per hour are made anew every 10 seconds at most,** all in the same drawing: both rates, both averages, and the time to the next level. They have three figures (912K), with the exact number when pointed at. Three figures alone did not calm them: at 4 drawings a second they changed 206 times in the second minute, and 31 times a minute after the twentieth. A start, a pause, a resume, an end and a clear show at once.
+- **The numbers per hour are made anew every 10 seconds at most,** all in the same drawing: both rates, both averages, and the time to the next level. They have three figures (912K), with the exact number when pointed at. Three figures alone did not calm them: at 4 drawings a second they changed 206 times in the second minute, and 31 times a minute after the twentieth. A start, a pause, a resume, an end and a clear show at once, and so does the game going away and coming back.
 - **Under EXP gained** stands "EXP waits: level not read", with the figure in yellow and "!", as long as the panel says it. Else "lost 14,200" after a death.
 - Every figure keeps an empty line below it where there is nothing to say.
 
@@ -183,6 +184,7 @@ Which tabs were seen stays on the plugin's page.
 - **Settings that hide a group** are the overlay's own and hide nothing here, as on the plugin's page. The thresholds and the days to look back count.
 - **An id may stand in `overview` and in one of the other lists, if it does the same there.** The tracker's Pause is on both. Where it would do something else, the card says so as an error, and the other lists keep their buttons. Within the card each id stands once.
 - **An error in the function** shows on the card alone, and is written to the log once. The panel, the shapes and the web panel are still drawn.
+- **An error's text** is cut to 500 letters, the most that one text may have, in every list. The host would refuse the whole drawing.
 - **An error in `draw`** shows on the card too, and the function is not asked. A card is made from what the drawing kept, and would show the last figures as if they were current.
 - **`Explains` is refused there.** "What is read" stands on the same page. A card says what follows from it, such as that nothing is recorded.
 
@@ -250,7 +252,7 @@ With made-up shops, sellers and numbers.
 21. In all those states each column of the table begins at the same place, also with one row, and without any.
 22. While something with a `short` does not read, the line beside the heading says it, in sight at all three widths. Without one there is no line.
 23. At 1,280 two of these cards stand side by side, and at 1,000 one below the other. At all three widths no card is wider than its column. A number of eight digits stays within its tile at 1,280 and 1,000, and one of seven at 700.
-24. The cards stand in the order above, in the document too. A plugin that has given a card and then stops with a problem keeps its place, and so does the Debugger, which gives none.
+24. The cards stand in the order above, in the document too. A plugin that has given a card and then stops with a problem keeps its place, and so does the Debugger, which gives none. One that is turned off and on again is back in its place at once.
 25. Each request of the Progression Tracker stands on one line with its button at 1,280, also with every letter 3% further apart. Criteria 19 to 24 hold with Windows' own font too: the test runs on the Windows PC and is not skipped there.
 
 ## Risks

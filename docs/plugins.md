@@ -427,7 +427,7 @@ of the protocol. The overlay draws a thickness of 1 or 2 as that many times the 
 | letters | 20,000 | every text and id in the drawing, shapes, panel, web panel and overview together: a button's text and its id both count, so a `Button` with no `id` of its own, which sends its text again as its id, counts its text twice |
 | ids | 200, each at most 500 letters | everything that can be clicked, typed in or paged |
 | buttons in rows | 30 | the buttons in `row` parts: each is a window on today's overlay |
-| one text | 500 letters | every text but a button's |
+| one text | 500 letters | every text but a button's. The kit cuts the text of an error that it shows in place of a list, and your plugin's log has all of it |
 | button text | 40 letters | a row's button, a value's `button`, an `input`'s `button` and a choice |
 
 They were measured: a drawing at every limit at once, written with letters outside the basic range (each 12 bytes in JSON) and

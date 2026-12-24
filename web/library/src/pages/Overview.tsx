@@ -24,11 +24,11 @@ export function preview(panel: ReadPart[]): ReadPart[] {
   return first ? [first] : panel.slice(0, 3);
 }
 
-/** Where a plugin's card stands: 0, before the core's cards, for one that gives its card, also while it has a problem and so perhaps no drawing; 1, after them, for the others
- * that are on by their setting; 2 for those that the player turned off. `given`: the plugins that have given a card since the page was opened. */
+/** Where a plugin's card stands: 0, before the core's cards, for one that gives its card, also while it has no drawing: after a problem, or when it was just turned on; 1, after
+ * them, for the others that are on by their setting; 2 for those that the player turned off. `given`: the plugins that have given a card since the page was opened. */
 function group(plugin: ViewPlugin, given: ReadonlySet<string>): 0 | 1 | 2 {
   if (plugin.entry.started === false) return 2;
-  return plugin.overview !== null || (plugin.problem !== "" && given.has(plugin.name)) ? 0 : 1;
+  return plugin.overview !== null || given.has(plugin.name) ? 0 : 1;
 }
 
 /** `first`: it stands before the core's cards, where a card takes the whole width of a narrower window. */
@@ -60,7 +60,7 @@ function UnreadLine({ now }: { now: ViewNow[] | null }) {
 
 interface OverviewProps {
   plugins: ViewPlugin[];
-  /** The plugins that have given a card of their own since the page was opened: such a card keeps its place while its plugin has a problem. */
+  /** The plugins that have given a card of their own since the page was opened: such a card keeps its place while its plugin is on and has no drawing. */
   given: ReadonlySet<string>;
   areas: string[];
   /** What the host says of each panel, or null from a host that does not say. */

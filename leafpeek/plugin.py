@@ -23,6 +23,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import sys
 import time
 import traceback
@@ -33,6 +34,7 @@ from types import MappingProxyType
 from typing import Any
 
 from leafpeek.engine.subscriptions import RENAMED  # old event names, warned about until the 1.0 freeze
+from leafpeek.host.ui_parts import LONGEST_TEXT
 from leafpeek.overlay import Box, Text
 from leafpeek.overlay import Line as DrawnLine  # the overlay's own line, which a plugin could yield before UI parts, and still can
 from leafpeek.ui_parts import (TONES, Band, Button, Cell, Chart, Chips, Choice, Input, Label, Line, Notice, Outline, Pairs, Part,
@@ -465,7 +467,12 @@ class Plugin:
 
 
 def _error_row(error: Exception) -> dict[str, Any]:
-    return {"parts": [{"text": f"{type(error).__name__}: {error}"}], "colour": "#ff5050"}
+    """An error in the place of what could not be drawn. The host refuses a drawing with a longer text whole, so a long one is cut; the log has all of it. A path that the cut
+    goes through is left out, since the host could not tell which folder half of one names, and would not hide it."""
+    text = f"{type(error).__name__}: {error}"
+    if len(text) > LONGEST_TEXT:
+        text = re.sub(r"\S*[\\/]\S*\Z", "", text[:LONGEST_TEXT - 1]) + "…"
+    return {"parts": [{"text": text}], "colour": "#ff5050"}
 
 
 class _Errors:
