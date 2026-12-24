@@ -15,7 +15,11 @@ Branch `second-copy`, worktree `.claude/worktrees/second-copy`. It answers no re
 |---|---|---|---|
 | The code before the review, at random moments (the test's own function, three times 300) | 900 | 29: the first 17 times, the second 12 | 0 |
 | The same at de4c83c1, with the time limit and the review's mends | 900 | 39: the first 19 times, the second 20 | 0 |
+| 975ab7bb, with the page's mark gone each time | 900 | 39: the first 25 times, the second 14 | 0 |
+| The same, with a look at the small database `leafpeek-had:` before the kill and at the next start | 900 | 59: the first 30 times, the second 29 | 0 |
 | The first code, but killed right after a save was confirmed | 900 | 0 | 0 |
+
+**The small database goes with a dropped first storage:** it was there before each kill. At the next start it was gone all 30 times that the first storage had been dropped, and there all 870 other times. That look was made with a changed copy of `store-worker.js`, which is not in the repository.
 
 **The last row shows nothing about the second copy.** The test first killed only at that moment. Now the page itself calls out a random moment of the next save, and the test kills then.
 
@@ -50,14 +54,14 @@ The second review found three things more:
 
 Each new rule was broken on purpose, and a test noticed each. The deletion by an old page was also tried with the worker and the `deleteKept` of the version that was online (5926d27a).
 
-## Test results on the Mac, at de4c83c1
+## Test results on the Mac, at 975ab7bb
 
-- `npm test` at the root: 820 passed in the library, 14 in the local app. In `official-web-app/`: 503 passed. Both with their type checks.
-- `share.test.ts`, whole, with the real reader: 29 passed.
-- `test_store_in_browser.py`, `test_kept_in_browser.py`, `test_hold_in_browser.py`, `test_reader_in_browser.py`, `test_reader_page.py`, `test_built_app.py`, `test_in_browser.py`, `test_no_fixed_sleeps.py`, `test_official_web_app_apart.py`: 110 passed.
+- `npm test` at the root: 962 passed in the library, 14 in the local app. In `official-web-app/`: 640 passed. Both with their type checks.
+- `delete.test.ts` and `share.test.ts`, whole, on a build with the real reader: 44 passed.
+- `test_deleting_in_browser.py`, `test_store_in_browser.py`, `test_kept_in_browser.py`, `test_hold_in_browser.py`, `test_reader_in_browser.py`, `test_reader_page.py`, `test_reader_page_in_browser.py`, `test_built_app.py`, `test_in_browser.py`, `test_no_fixed_sleeps.py`, `test_official_web_app_apart.py`: 118 passed, twice.
 - `leafpeek check-rules leafpeek/`: no forbidden names. `tcw validate`: 0 errors.
 
-**Not run:** the full Python suite and the timing tests, the site's other browser, build and database tests, anything on Windows or in Edge, and a power cut.
+**Not run:** in this branch the full Python suite and the timing tests, the site's other browser, build and database tests, anything on Windows or in Edge, and a power cut.
 
 ## What the plan or spec got wrong
 
