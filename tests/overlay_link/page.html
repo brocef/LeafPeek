@@ -1,0 +1,46 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A page with a host</title>
+<!-- Stands in for a page that reads the game (tests/test_overlay_page_in_browser.py). It loads the library as `npm run build` made it, and tells the test's server what happens. -->
+<script type="module">
+  import { OverlayLink, permission, takeCodes } from "/library/overlay/index.js";
+
+  let telling = Promise.resolve(); // one after another, so that they arrive in this order
+  const tell = (what, more = {}) => (telling = telling.then(() => fetch("/told", { method: "POST", body: JSON.stringify({ what, ...more }) })));
+  const { port, view } = await (await fetch("/given.json")).json();
+  const connection = {
+    current: () => ({ view, state: "connected", failures: 0 }), subscribe: () => () => undefined, close: () => undefined,
+    send: async (message) => { await tell("host", { message }); return { taken: true }; },
+  };
+
+  function begins(options) {
+    const link = new OverlayLink({ connection, port, ...options });
+    let stage = "";
+    link.subscribe(() => {
+      const now = link.current();
+      if (now.stage === stage) return;
+      stage = now.stage;
+      if (stage === "joined") link.look();
+      if (stage !== "connecting") void permission().then((permission) => tell(stage, { ...now, address: location.href, kept: localStorage.getItem("key"), permission }));
+    });
+    return link;
+  }
+
+  let link = null;
+  takeCodes((code) => {
+    link = begins({ by: "code", secret: code, keep: (key) => localStorage.setItem("key", key) });
+    link.connect(); // as at the player's press
+  });
+  if (link === null) {
+    link = begins({ by: "key", secret: localStorage.getItem("key") ?? "A".repeat(43), reached: true });
+    link.look(); // as when the reader looks at the game: nobody presses
+  }
+  // What the test has the page do next. Each answer waits until there is something.
+  for (let next; (next = await (await fetch("/next")).text()) !== "";) {
+    if (next === "reload") {
+      location.reload();
+      break;
+    }
+    link[next]();
+  }
+</script>

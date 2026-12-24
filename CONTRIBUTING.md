@@ -68,6 +68,8 @@ command is enough; `npm run build:reader` builds it alone. `tests/test_built_wor
 `tests/test_reader_page_in_browser.py` tries the reader in a real browser without a window. It is skipped, and says why, without a Chromium, the reader's downloads (`python tools/build_reader.py --download-only`) or the
 built page (`npm run build:reader-page`). A canvas stands in for the game's window: no test takes a picture of a screen.
 
+`tests/test_overlay_page_in_browser.py` joins the overlay and a page in such a browser. It is skipped, and says why, without a Chromium, the built library (`npm run build`) or the package `websockets`.
+
 ### On Windows
 
 The commands below are the Mac's. On Windows, `.venv/bin/` is `.venv\Scripts\`, and in PowerShell an environment
