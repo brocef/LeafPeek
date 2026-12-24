@@ -32,3 +32,18 @@ An idea of the owner in chat.
 - 2026-12-23-plugins-keep-showing-what-was-read-before-while-something-covers-it-… — a tab that was seen is remembered
 
 No blockers.
+
+## Added 2026-12-24
+
+**The owner:** "I think you're ignoring one key detail which is that we know we underreport EXP and collected items as measured through the game messages especially when in a party due to the limited space and short time messages are on screen."
+
+So the way of telling gained from used that stands above is wrong as an exact count, and must not be shown as one:
+
+- **The messages give a lowest number and never the true one,** and in a party they miss the most. Used, worked out as start + messages − end, comes out too low by just as many as were missed.
+- **What is certain** is the difference between two sights of the inventory. For things that are only collected (etc, equipment, scrolls) that is the number of drops, whatever the messages missed. The inventory therefore corrects the messages, and not the other way round.
+- **For things that are also used,** only the difference is certain. Gained and used can each be given as "at least": the messages for gained, and from them for used.
+- **While the inventory is open** each change is seen by itself: a count that falls was used, one that rises was gained. That narrows it.
+- **Another source to look into:** the quick slots, which are always in sight. If the game shows a potion's count there, each use and each gain could be followed the whole time. To be found out from stored pictures; LeafPeek does not read the quick slots today.
+- **The count of missed messages** should be measured by the way: the difference of the inventory against what the messages said, for things that are only collected, alone and in a party. Nobody has a number for a party yet.
+
+**EXP:** the tracker counts it from the status bar (`exp_progress`) and not from the messages, so messages that are missed take nothing from its total. What is counted from messages, such as the party's bonus, is too low in the same way. To be checked in the spec, with a recording of a party.
