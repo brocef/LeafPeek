@@ -38,10 +38,12 @@ The rule in the order in which it works, with what each part is for:
 2. **Something may have been moved** when a place changes its item or its count falls, compared with the last thing read there, also if that was read only once. Then every place not read just now is
    forgotten, so that the tab is not whole until it is read again. When only a count rose, the covered places of that item are forgotten.
 3. **A look** needs all 30 places. An item's time is that of its own oldest place. A thing that was not in the first look is new from the time of that look's oldest empty place.
+   While a place shows a change that waits for its second picture, the look is as old as the last picture before it.
 4. **The first look** is replaced by newer ones for 2 seconds, or until its part goes out of sight.
 5. **A message and a rise find each other,** whichever comes first: a gain told after the item's oldest place was read, and by the time of the look that shows it, or within 4 seconds after that look, gets
    the look's time, or the older one of the part and the joined tab. This also holds for a look from before a shop.
 6. **A new name** in a tab that had unnamed things begins at its present count. So does a stack in a place that had no name before and, in a part of a larger tab, any stack in a place new to it.
+   In a part no rise counts of an item that was seen to leave a place, or one of more than 5 above twice what was told of it.
    When a thing without a name left its place, no rise is a gain unless a message tells of it within those 4 seconds.
 7. **A count that fell while more things have no name** than at that item's last look is not taken.
 8. **Equipment:** when a piece left in the same look, or the tab stayed in sight since the last one, what rose beyond the messages is no gain.

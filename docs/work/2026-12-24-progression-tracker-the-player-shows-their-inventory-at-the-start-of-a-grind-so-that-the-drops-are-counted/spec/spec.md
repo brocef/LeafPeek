@@ -34,18 +34,20 @@ The quick slots; comparing EXP with its messages; the storage and trades; tellin
 Messages from before the first look and after the newest one are added.
 
 - **A look** needs all 30 places, each read alike in two pictures in a row. The first one settles for 2 seconds, or until its part goes out of sight.
+  A change that only the newest picture shows waits for a second one. The look is then only as new as the last picture before that change, so a message after it still counts.
 - **A message** belongs to a look if it was told before it, or comes within 4 seconds after it and the bag had already risen by it.
 - **A new name** in a tab with unnamed things begins at its present count: it may only just have been learned.
 - **A thing without a name that was moved** can be any that came. So when one left its place, what rose is no gain unless it is told. One that has its name again in the same place was not moved.
 - **A covered place** keeps its item until something in the tab may have been moved, or that item's count changes.
 - **Each part of a larger tab** is compared only with itself. A stack new to a part is not counted there, nor is a rise after some of that item left a place: it may have been carried.
+  A rise there that is more than 5 above twice what was told is not counted either: a stack was put onto it from another part.
 - **A piece of equipment that nobody told of** is no gain when it turns up while the tab stays in sight, or when another left in the same look: it was put on or taken off. One that turned up while the tab was closed
   counts, with `at least`: nothing on the screen tells it from a drop.
 - **What was seen to go and is told within 3 minutes** was picked up again, and is no drop, also when the tab was closed or a shop was open in between. One picture that lacks it is enough until a look says
   otherwise. What lay on the ground at a first look is no gain when it is back.
 - **In etc and equip the whole tab has the last word:** if it has fewer than were told since the last look, those told were only picked up again.
 - **In the use tab** arrows, throwing stars and potions go several at a time, and arrows also drop by the bundle. So there only a stack was thrown down of which more left between two pictures
-  than anybody uses in that time (10 a second). The tab must have as many fewer, and the message must tell of as many, each give or take a tenth. All else that is told is a gain.
+  than anybody uses in that time (10 a second, and never fewer than 5, as one shot takes several at once). The tab must have as many fewer, and the message must tell of as many, each give or take a tenth. All else that is told is a gain.
 - **The top and the end,** read within 10 seconds, make a whole tab when they fit in exactly one way with 3 different names in common. That way is kept for the session, and must fit again.
   They are not joined when something was moved after the older of the two was read, when a new thing landed in a place of both, or when a stack in both changed by more than 5 beyond what was told.
 - **What the parts had found** before the tab was first whole stays counted.
