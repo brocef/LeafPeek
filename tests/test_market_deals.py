@@ -460,7 +460,7 @@ def test_the_page_says_its_market_values_are_from_the_last_7_days():
     """Criterion 16's label, so that they are not taken for the value beside a row, which can look back otherwise."""
     game = game_with_opal()
     game.searched("Opal")
-    figures = game.page({"lookback_days": 3})[3]["parts"][0]
+    figures = game.page({"lookback_days": 3})[4]["parts"][0]
     assert figures["title"] == "The last 7 days, every shop's prices, for one" and figures["columns"][1:3] == ["Sold", "Listed"]
 
 
@@ -530,7 +530,7 @@ def test_the_page_says_so_under_the_market_values():
     game = Game(now=NOW)
     market(game.store, "Leaf")
     game.searched("Leaf")
-    figures, said, chart = game.page()[3]["parts"][:3]
+    figures, said, chart = game.page()[4]["parts"][:3]
     assert figures["columns"][1:3] == ["Sold", "Listed"] and chart["type"] == "chart"
     assert said["pieces"] == [{"text": "Several of the game's items have this name, and a shop does not say which one it sells, so these prices can be of different items."}]
 
