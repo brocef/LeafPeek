@@ -10,4 +10,4 @@ What is known (2026-12-24, codes only):
 - Whether a monster's hit moves the dot of a character that stands alone is not known.
 - Finding it takes 7 ms over the corner in a first try, 1.75 ms in the Mac session's.
 - The minimap's reader holds only the title's 66 rows, so the dot needs an area of its own, placed from the "WORLD" button.
-- `tools/measure_silences.py` finds it in recordings.
+- `tools/measure_silences.py` as it was in commit 4e9db939 finds it in recordings.

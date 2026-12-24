@@ -180,6 +180,11 @@ plugin.run()
   sort by it, and do not keep it for another visit: once the list changes, the same name can mean another page. `shop.pages` is how many there are, or `None`.
 - `leafpeek.helpers.ShopSlots` gives each row of the open player's shop its true place in the shop, 7 to 12 on the second page: call `follow(state)` with
   every state, then `text(k)` or `spot(k)` for row k of the picture, from 0. `7?` is likely only, and `?+1` a row whose page is not known (design section 8).
+- `leafpeek.helpers.Presence` says whether the player is there, from what the game shows: make one with a time, give it each event (`hear`) and each state
+  (`see`), and `away_since` is the time of the last sign once there was none for two minutes, else None. For `item_gained`, `mesos_gained`, `exp_received`,
+  `item_not_in_table`, `exp_progress`, `stint_started`, `game_window_found` and `capture_resumed`, name the events in your `plugin.yaml`.
+- `leafpeek.helpers.Stretches` holds time that does not count, each second once: `add(start, end)`, or `begin(reason, time)` and `end(reason, time)`.
+  `RateTracker(left_out=stretches)` leaves it out of a rate, which stands still while a stretch goes on.
 - `state.values["inventory_part"].value` says which part of the open inventory's tab is in sight, by its scroll bar: `"whole"` when all of it is, else a number that grows as the player scrolls down, 15 at the top and 166 at the end.
   While the bar is covered it is not read, and the last value stays with an older `read_at`.
 - In `state.values["inventory"].value["slots"]`, a slot that is neither `empty` nor named says in `covered` whether the mouse covers it: `True` when

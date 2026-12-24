@@ -23,6 +23,7 @@ AGAIN = "Show equip, use and etc again, so that new drops are checked"
 @pytest.fixture(params=[True, False], ids=["events first", "state first"])
 def game(request, tmp_path):
     game = Game(tmp_path, request.param)
+    game.settings = {"pause_when_away": False}  # nobody plays in these minutes; tests/test_progression_away.py is about that
     game.bags["etc"] = things(p0=(CAP, 5), p3=("Leaf", 7))
     game.bags["use"] = things(p0=(POTION, 100))
     game.bags["equip"] = things(p0=(BOOTS, 1))

@@ -38,6 +38,7 @@ class Playing(Game):
 
     def __init__(self, folder, **more):
         super().__init__(folder, **more)
+        self.settings = {"pause_when_away": False}  # nobody plays in these long times; tests/test_progression_away.py is about that
         self.exp = 20_000  # what the status bar says; a `Value` is one that is not accepted anew
         self._draws()
 
@@ -47,7 +48,7 @@ class Playing(Game):
 
     def _draws(self):
         self.plugin = Plugin()
-        self.plugin.draw(self.tracker.rows)
+        self.plugin.draw(lambda state: self.tracker.rows(state, self.settings))
         self.plugin.overview(self.tracker.overview)
 
     def parts(self, state=None):
@@ -338,8 +339,8 @@ def _a_whole_session(folder, asked):
     game, seen, files = Playing(folder), [], []  # `files`: what current.json held after each drawing
     rows = game.tracker.rows
 
-    def both(state):
-        given = rows(state)
+    def both(state, settings):
+        given = rows(state, settings)
         seen.append((state.time, [row.message() for row in given], game.tracker.data()))
         if asked:
             for part in game.tracker.overview(state):
@@ -482,6 +483,8 @@ def drawn(folder):
     def shown_all(game):
         return game.show("equip").show("use").show("etc").close()
 
+    away = _farmed(in_new("away"))
+    away.settings = {}
     games = {
         "running": _farmed(in_new("running")),
         "nothing gained for 10 minutes": _farmed(in_new("nothing"), early=True),
@@ -490,6 +493,7 @@ def drawn(folder):
         "asks once more, after the end": shown_all(_farmed(in_new("once more"), 7381)).press("End"),
         "the level not read": _farmed(in_new("level")).without_the_level(WAIT + 1),
         "paused": _farmed(in_new("paused")).press("Pause"),
+        "the player is away": away.play(130),
         "kept from before": _farmed(in_new("kept")).again(folder / "kept"),
         "ended, EXP lost": _farmed(in_new("lost"), 7381, lost=14_200).press("End").press("Finish"),
         "no session": Playing(in_new("none")).play(1.0),
@@ -506,5 +510,8 @@ def test_the_kept_states_are_what_they_are_called(tmp_path):
     assert [found[name][5] for name in ("just started, asks for the inventory", "asks again, after a shop", "asks once more, after the end")] == [
         FIRST, AGAIN, "Show equip, use and etc once more, or click [Finish]"]
     assert found["the level not read"][1] == (1_284_310, None, main.WAITS) and found["paused"][0] == "[Resume][End]  paused, 1 h 24 min"
+    waits = found["the player is away"]
+    assert waits[0] == "[Pause][End]  waits, 1 h 24 min" and waits[5] == "You seem to be away. The last 2 min do not count. It goes on by itself."
+    assert waits[1:5] == found["running"][1:5]  # its figures stand still
     assert found["kept from before"][2] == (NONE, "last 10 min", "917K over the session") and found["ended, EXP lost"][1] == (1_284_310, None, "lost 14,200")
     assert found["no session"][0] == "[Start session]  no session" and len(found["the drawing failed"]) == 1
