@@ -1,0 +1,56 @@
+{
+  "about": {
+    "what": "The proofs and the key of the connection between the overlay and a page (docs/displays.md). Made once with Python's hmac; the tests of both ends read them. Nothing here is a secret of anybody's.",
+    "all": "32 bytes each, in base64url without the = at the end (43 letters); address and port are what they say",
+    "address": "the page's address, as the browser writes it in Origin",
+    "port": "the port of 127.0.0.1 that the page asks and the overlay listens at",
+    "secret": "the one-time code or the key",
+    "n": "the page's random bytes, from its hello",
+    "m": "the overlay's random bytes, from its hello",
+    "overlay": "the overlay's proof: HMAC-SHA-256 with the secret's 32 bytes as the key, over these lines joined by a line feed, with none at the end: leafpeek-overlay-1, the word overlay, address, port, n, m",
+    "page": "the page's proof: the same with the word page",
+    "key": "the lasting key that both work out when the secret was a code: the same with the word key. It is never sent"
+  },
+  "examples": [
+    {
+      "address": "https://example.org",
+      "port": 8773,
+      "secret": "uN6UtOM7xAQwyfMKwBteSYPoM6j6rC-YNGfc4DJjz_k",
+      "n": "mpeme7ltvb2uPNXcesnBQMhUxOHY1TcZPGkRETYF4-g",
+      "m": "vvsxd-clV4Vbz7bXWyyJ62wk8BkOHl_AQAD3ak2uQis",
+      "overlay": "8UezrMny6vhgzQO6Guv9r05r2vQJJDN8i_e3JCbwOiQ",
+      "page": "y0QptZTmfy9SVijMRrHBDb0YKxc11mZt9c5svorp7iU",
+      "key": "xdwca2gaTNmIYej31qb7evcHzHKL6jymaqybki_2mrQ"
+    },
+    {
+      "address": "https://example.org",
+      "port": 8774,
+      "secret": "uN6UtOM7xAQwyfMKwBteSYPoM6j6rC-YNGfc4DJjz_k",
+      "n": "mpeme7ltvb2uPNXcesnBQMhUxOHY1TcZPGkRETYF4-g",
+      "m": "vvsxd-clV4Vbz7bXWyyJ62wk8BkOHl_AQAD3ak2uQis",
+      "overlay": "hNrxhJGwR4Tst_bNFTZwkWAGXG4peqSPpJ2HQxHgF4c",
+      "page": "tGOch3lmQwTHyhhHJM6cS6pPHvzt7W0g0ylrjs5wnFo",
+      "key": "z-2m5U5hZLz7tYmNem6mZoNQb_oSqgXhvXamaiS4K3o"
+    },
+    {
+      "address": "http://localhost:3000",
+      "port": 8773,
+      "secret": "tUIQryBKpVUPtXsTCjfourRSH3qzRTyio9ra_gpH658",
+      "n": "J-ez6veSDyYUMFLSVfKzQ9VlSQuDmHNDHtmN52H2nSc",
+      "m": "JKHPoe7NBuAluQbpvo-QhM7COefDDULPYY4lOkO4I2A",
+      "overlay": "jKGVEJid_BNh9BngjTCT0hGiJwMe-2MT4wKvpB7Zkvs",
+      "page": "RhmOPdYyWVVmsu36yPRrDX18YJ4dNTse9m6oTlD3IZo",
+      "key": "-FFwwHvEtYGz5GGxZeBgf8X39QiM0FIl6yYCODOokVc"
+    },
+    {
+      "address": "https://overlay.example.org:8443",
+      "port": 8773,
+      "secret": "EZuhyxmsjhYuc41IgAx7jhkac-oyNbDWFxIn-Iv52cM",
+      "n": "ZCEig5MGubdDRXPzal8Xs0dHASjjxkfq9cS6YNmLBZs",
+      "m": "SjO3DC4zB5Wswx0jh-NwTrrIGjk49qMZgR-LEJmOb8Y",
+      "overlay": "mn7V7_6gGmCi_FTEew--6jMc945F6oDwwxZPKWGRIGo",
+      "page": "Y2vzQW0fM1mhKT-yI-t_RdQ1zJ1HzsFtXJ6tiimqQEE",
+      "key": "pcEhQLerAilFM9-ecOPGqExi4_xk4axhPcQ8H6bS7xk"
+    }
+  ]
+}
