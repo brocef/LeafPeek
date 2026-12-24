@@ -174,11 +174,11 @@ def test_another_page_and_another_shop_show_nothing_of_the_first():
     assert shown(game.see(NONE, bar=TOP, seller="Seller K")) == NONE
 
 
-def test_a_seller_that_never_reads_is_said_as_before():
+def test_a_shop_whose_seller_never_reads_shows_only_what_reads_now():
+    """Nothing tells for certain that it is still the same shop (tests/test_market_unread_seller.py)."""
     game = Watched()
-    for _ in range(2):
-        section = game.see(FIRST, seller=None)
-        assert section["parts"][0]["rows"] == [] and section["parts"][0]["empty"] == "The seller's name is not read, so nothing is recorded."
+    for rows in (FIRST, under(FIRST, 1, 2), NONE):
+        assert shown(game.see(rows, seller=None)) == asked(rows)
 
 
 # An evening of shopping
