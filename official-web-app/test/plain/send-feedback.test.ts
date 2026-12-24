@@ -51,22 +51,22 @@ it.each<[string, () => Promise<Response>, string]>([
   expect(feedback.current()).toMatchObject({ step, words: "It broke", wrong: null });
 });
 
-it("a second try has the same id only while kind, words and details are the same", async () => {
+it("a second try has the same id while kind and words are the same, whatever the details are by then", async () => {
   answer = async () => new Response(null, { status: 503 });
   const send = async (change: () => void) => { change(); await feedback.send(); };
   await send(() => feedback.write("It broke"));
-  await send(() => feedback.open(SOURCE)); // the same details, taken anew
+  await send(() => feedback.open({ ...SOURCE, stage: "reading" })); // the player looked at another page meanwhile
+  expect(sent[1]!.form.details).not.toBe(sent[0]!.form.details);
   await send(() => feedback.write("It broke twice"));
-  await send(() => feedback.open({ ...SOURCE, stage: "reading" }));
   await send(() => feedback.choose("idea"));
   const [first, again, ...others] = ids();
   expect(again).toBe(first);
-  expect(new Set([first, ...others]).size).toBe(4);
+  expect(new Set([first, ...others]).size).toBe(3);
   answer = async () => new Response(null, { status: 204 });
   await feedback.send();
   await send(() => feedback.write("It broke twice")); // it was saved, so this is another one
-  expect(ids()[5]).toBe(ids()[4]);
-  expect(ids()[6]).not.toBe(ids()[5]);
+  expect(ids()[4]).toBe(ids()[3]);
+  expect(ids()[5]).not.toBe(ids()[4]);
 });
 
 it.each([["", "empty"], [" \n", "empty"], ["x".repeat(2001), "too long"], ["a\u001b[2J", "odd"], ["\u{1F341}".repeat(2000), null]])("words that cannot be sent are not (%#)", async (words, wrong) => {

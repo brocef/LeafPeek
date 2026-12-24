@@ -251,7 +251,7 @@ What a player reports or suggests. The page is `app/(player)/Feedback.tsx` with 
 - **The details of a problem are built from a list of known fields,** and nothing is searched for names: a name that LeafPeek misread could not be found. Whatever is not on the list is not taken: no text of the log, no sentence of a plugin, nothing of a shop. Whether the character's name was read goes along, and never the name.
 - **The server runs the same function over what arrives** and saves only its result, since anybody can send anything.
 - **The page shows the details before they go,** and sends exactly those. They are taken when the page is opened, and not again while the player writes.
-- **The page makes the id.** The same words with the same details keep it until the server has confirmed them, so a second press after a lost answer saves nothing twice. A page that is loaded anew has forgotten it.
+- **The page makes the id.** The same words of the same kind keep it until the server has confirmed them, whatever the details are by then. So a second press after a lost answer saves nothing twice. A page that is loaded anew has forgotten it.
 - **Limits:** 5 in 24 hours for an account and 200 for the site, counted behind a lock of Postgres's own (`shared/feedback-store.ts`).
 - **The table has no check on a player's text.** Postgres would write a row that it refuses into its log, so all of it is looked at before.
 - **The profile's list waits for a button,** since going to a page asks the server for nothing.

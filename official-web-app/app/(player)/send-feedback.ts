@@ -29,8 +29,8 @@ export class Feedback {
   readonly #account: string;
   readonly #listeners = new Set<() => void>();
   #state: FeedbackState;
-  /** The last try that was not confirmed, and all that it held. The same again has the same id, so that it is saved once. */
-  #tried: { id: string; all: string } | null = null;
+  /** The last try that was not confirmed: its id, kind and words. The same words again are the same report, and have the same id, so that it is saved once; whatever the details are by then. */
+  #tried: { id: string; said: string } | null = null;
 
   constructor(account: string) {
     this.#account = account;
@@ -62,8 +62,8 @@ export class Feedback {
     const { kind, words, step, wrong } = this.#state;
     if (step === "sends" || wrong !== null) return;
     const details = JSON.stringify(kind === "problem" ? this.#state.details : readDetails({ site: this.#state.details.site }));
-    const all = JSON.stringify([kind, words, details]);
-    if (this.#tried?.all !== all) this.#tried = { id: crypto.randomUUID(), all };
+    const said = JSON.stringify([kind, words]);
+    if (this.#tried?.said !== said) this.#tried = { id: crypto.randomUUID(), said };
     this.#set({ step: "sends" });
     const outcome = await this.#answer({ account: this.#account, id: this.#tried.id, kind, words, details });
     if (outcome === "sent") {

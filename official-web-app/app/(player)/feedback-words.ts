@@ -25,7 +25,7 @@ export const SENDS = "It is being sent.";
 export const NOT_SENT: Record<"account" | "site" | "failed", string> = {
   account: "You have sent as much as you can in one day. Try again tomorrow.",
   site: "So much has come in today that no more can be taken. Try again tomorrow.",
-  failed: "It could not be sent. What you wrote is still here. Try again in a minute.",
+  failed: "No answer came, so it may have been sent or not. What you wrote is still here. Send it again in a minute: the same words are kept only once.",
 };
 
 export const WHAT_YOU_SENT = "What you sent";

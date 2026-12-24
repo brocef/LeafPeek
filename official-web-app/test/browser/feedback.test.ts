@@ -17,7 +17,7 @@ const HOME = "https://play.example/";
 const LIMIT = 20_000; // for the reader, which loads Python first
 const TO_IT = "Report a problem or suggest something";
 const SENT = "Thank you. You can see in your profile what becomes of it.";
-const NOT_SENT = "It could not be sent. What you wrote is still here. Try again in a minute.";
+const NOT_SENT = "No answer came, so it may have been sent or not. What you wrote is still here. Send it again in a minute: the same words are kept only once.";
 const PROBLEM = "What happened, and what did you expect?";
 const IDEA = "What should LeafPeek be able to do?";
 

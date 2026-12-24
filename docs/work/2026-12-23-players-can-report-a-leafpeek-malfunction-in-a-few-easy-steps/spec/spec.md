@@ -60,9 +60,9 @@ New term: `feedback`, under the taxonomy's `official-web-app`: a problem or a su
 | saved | "Thank you. You can see in your profile what becomes of it." The field is empty again. |
 | too many (section 4) | "You have sent as much as you can in one day. Try again tomorrow." |
 | the site's own limit | "So much has come in today that no more can be taken. Try again tomorrow." |
-| anything else, or no answer in 30 seconds | "It could not be sent. What you wrote is still here. Try again in a minute." |
+| anything else, or no answer in 30 seconds | "No answer came, so it may have been sent or not. What you wrote is still here. Send it again in a minute: the same words are kept only once." |
 
-In the last three the words stay. **A second try has the same id only while kind, words and details are exactly those of the failed one.** So nothing is there twice, and words that were added after a lost answer are not thrown away.
+In the last three the words stay. **A second try has the same id while kind and words are those of the failed one,** whatever the details are by then *(changed after the review: a player who looked at another page in between got new details, and would have sent it twice)*. So nothing is there twice, and words that were added after a lost answer are not thrown away.
 **This holds until the page is loaded anew:** then the words and the id are gone, and whoever types the same again sends it a second time.
 
 **In the profile,** a card "What you sent" with a button "Show it". Then: newest first, each with its day, its kind, its words and its state. Without any: "Nothing yet.". Without an answer: "It could not be loaded. Try again in a minute.", and the button is there again.
