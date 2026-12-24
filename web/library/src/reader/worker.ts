@@ -41,6 +41,8 @@ interface InPython {
 const page = globalThis as unknown as { postMessage(message: FromReader): void; onmessage: (event: MessageEvent<ToReader>) => void };
 const tell = (message: FromReader): void => page.postMessage(message);
 const loading = (part: Loading): void => tell({ type: "loading", part });
+let take: () => void;
+const asked = new Promise<void>((settle) => (take = settle)); // by the page, for a reader that waits
 const reading = new Reading(tell, () => keeping?.look());
 tellLines(console, tell); // before anything is loaded, so that Python's lines come through it too
 
@@ -49,18 +51,29 @@ let hold: Hold | undefined;
 let keeping: Keeping | undefined;
 
 /** Settled when no other reader of this browser has the part, and none can get it while this worker lives. */
-async function taken(part: string): Promise<void> {
-  hold = new Hold(part, () => tell({ type: "keeping", ...OPENING, state: "elsewhere" }));
-  await hold.take();
+async function taken(part: string, asking = false): Promise<void> {
+  const says = (state: "asking" | "elsewhere" | "unanswered") => () => tell({ type: "keeping", ...OPENING, state });
+  hold = new Hold(part, { elsewhere: says("elsewhere"), unanswered: says("unanswered"), letGo });
+  if (asking) says("asking")();
+  await hold.take(asking);
   tell({ type: "keeping", ...OPENING });
+}
+
+/** Another reader asks for the part. The lock is free only when the last save is confirmed. */
+function letGo(): void {
+  tell({ type: "leaving" });
+  void finish();
 }
 
 /** Nothing is loaded before the part is held, which takes no time when it is free. Else two tabs that share at once would load the same files at once, and the browser can break off one of
  * two downloads of a large file (net::ERR_CACHE_WRITE_FAILURE, where the file is too large for its cache), also that of the reader that has the part.
+ * One that waits to take over loads first: the other one has long done so, and goes on reading until this one needs only the part.
  * The core is made only once what lies there was loaded: it reads and writes there from its first moment on. */
-async function load(checking: boolean, keep?: string): Promise<Core> {
-  if (keep !== undefined) await taken(keep);
-  const python = await loadPython();
+async function load(checking: boolean, keep?: string, waits = false): Promise<Core> {
+  const early = waits ? await loadPython() : null;
+  if (waits) await asked;
+  if (keep !== undefined) await taken(keep, waits);
+  const python = early ?? await loadPython();
   if (keep !== undefined) {
     const format = python.runPython("from leafpeek.host.in_browser import KEPT_FORMAT; KEPT_FORMAT") as number;
     keeping = new Keeping(new Pair(copiesOf(keep)), folderOf(python.FS), format, (told) => tell({ type: "keeping", ...told }));
@@ -83,8 +96,19 @@ function start(loadPyodide: (how: object) => Promise<Python>, how: object): Prom
   }).finally(() => Object.assign(WebAssembly, { instantiateStreaming }));
 }
 
-/** LeafPeek ends, and what is not saved yet is. A reader that still loads has nothing. When the last save fails, the lock stays, and the next call tries that again. */
-async function finish(): Promise<string | null> {
+/** LeafPeek ends for its page or for another reader, and the page is told how that went. One answer is for both when they ask at once, since two last saves at a time would mix. */
+async function finish(): Promise<void> {
+  if (finishing) return;
+  finishing = true;
+  const why = await lastSave().catch(String);
+  finishing = false;
+  tell({ type: "finished", why });
+  if (why === null) self.close(); // a reader that still loads holds the lock until its worker has ended, and a page that sleeps would not end it
+}
+let finishing = false;
+
+/** What is not saved yet is saved. A reader that still loads has nothing. When it fails, the lock stays, and the next call tries that again. */
+async function lastSave(): Promise<string | null> {
   const ran = reading.finish() || ended;
   if (!ran || !keeping) return null;
   ended = true;
@@ -174,11 +198,12 @@ function coreOf(python: Python, checking: boolean): Core {
 }
 
 page.onmessage = ({ data }) => {
-  if (data.type === "load") load(data.checking, data.keep).then((core) => reading.start(core)).catch((error: unknown) => reading.fail(error));
+  if (data.type === "load") load(data.checking, data.keep, data.waits).then((core) => reading.start(core)).catch((error: unknown) => reading.fail(error));
   else if (data.type === "share") reading.follow(data.pictures, data.browser);
   else if (data.type === "begin") reading.begin();
   else if (data.type === "go_on") keeping?.goOn(data.answer);
-  else if (data.type === "finish") finish().catch(String).then((why) => tell({ type: "finished", why }));
+  else if (data.type === "take") take();
+  else if (data.type === "finish") void finish();
   else if (data.type === "send") reading.send(data.ask, data.message);
   else reading.setHidden(data.hidden);
 };
