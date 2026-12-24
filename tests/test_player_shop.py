@@ -3,6 +3,7 @@ folder, so these tests read them only where they are, and never write a seller's
 
 from __future__ import annotations
 
+import random
 from dataclasses import asdict
 from pathlib import Path
 
@@ -10,6 +11,7 @@ import cv2
 import numpy as np
 import pytest
 
+from leafpeek import extend
 from leafpeek.builtin import player_shop, status_bar
 from leafpeek.builtin.gain_messages import font
 from leafpeek.engine.analysis import analyse
@@ -578,12 +580,14 @@ def test_a_title_or_row_name_with_capital_i_cannot_decide_stays_unread():
 
 
 def test_a_seller_reaching_either_end_of_its_box_is_not_read():
-    """Criterion 7. A centred name whose ink is in the box's first or last two columns could go on past it: not read. One whose
-    ink stops at column 2 or 82 is."""
+    """Criterion 7. A centred name whose ink is in the box's first or last two columns could go on past it: not read, but for one of 12 letters
+    (below). One whose ink stops at column 2 or 82 is."""
     width = player_shop.SELLER[2]
     reach = {}  # (first ink, last ink) of a centred name: the name
     for advance in range(76, 86):  # 85 and less, so the name starts inside the box
         for name in _names(advance):
+            if len(name) == player_shop.LONGEST_NAME:
+                continue
             ink = font().draw(name, width=width + 20, start=(width - advance) // 2)
             filled = np.flatnonzero(ink.any(axis=0))
             reach.setdefault((int(filled[0]), int(filled[-1])), name)
@@ -598,6 +602,56 @@ def test_a_seller_reaching_either_end_of_its_box_is_not_read():
             area[:] = np.array(player_shop.SELLER_BLUE, np.uint8)[:, None]
             area[font().draw(name, width=width + 20, start=(width - font().advance(name)) // 2)[:, :width]] = 255
             assert (player_shop._seller(window) == name) is read, name
+
+
+def _cut_window(text, start):
+    """As `_seller_window`, but for a name that begins at this column, also left of the box, and is cut off at both of its ends."""
+    window = _seller_window("K")
+    top, left, width = player_shop.SELLER
+    area = window[top:top + player_shop.LINE, left:left + width]
+    area[:] = np.array(player_shop.SELLER_BLUE, np.uint8)[:, None]
+    area[font().draw(text, width=width + 150, start=start + 60)[:, 60:60 + width]] = 255
+    return window
+
+
+LONG_LETTERS = "abcdeghknopqsuvwxyzBCDEGHKNPRSTVX0234589m"
+
+
+def _long_names(seed, advances, letters=player_shop.LONGEST_NAME, most=60):
+    """Made-up names of this many letters, with one of these advances."""
+    rng, found = random.Random(seed), []
+    while len(found) < most:
+        name = "".join(rng.choices(LONG_LETTERS, k=letters))
+        if font().advance(name) in advances:
+            found.append(name)
+    return found
+
+
+@pytest.mark.parametrize("font_set", ["windows", "crossover"])
+def test_a_seller_of_twelve_letters_that_fills_its_box_is_read(font_set):
+    """No name has more letters, so nothing of it is hidden. With ink in the box's last column, one column off its place, or with one letter
+    fewer, it is not read."""
+    with extend._reading_as(False, font_set):
+        at_an_edge, full = 0, 0
+        for name in _long_names(1, range(82, 86)):
+            to_the_end = bool(font().draw(name, width=85, start=(85 - font().advance(name)) // 2)[:, -1].any())
+            full += to_the_end
+            at_an_edge += font().advance(name) > 82 and not to_the_end
+            assert player_shop._seller(_seller_window(name)) == (None if to_the_end else name), name
+            assert player_shop._seller(_cut_window(name, 1 + (85 - font().advance(name)) // 2)) is None, name
+            assert player_shop._seller(_cut_window(name, -1 + (85 - font().advance(name)) // 2)) is None, name
+        assert at_an_edge > 20 and full
+        for name in _long_names(2, (84, 85), letters=11, most=20):
+            assert player_shop._seller(_seller_window(name)) is None, name
+
+
+@pytest.mark.parametrize("font_set", ["windows", "crossover"])
+def test_a_seller_wider_than_its_box_gives_no_other_name(font_set):
+    """Whatever the game does with one: cut off at both ends, as its centre says, or at the right alone."""
+    with extend._reading_as(False, font_set):
+        for name in _long_names(3, range(86, 110), most=250):
+            for start in ((85 - font().advance(name)) // 2, 0):
+                assert player_shop._seller(_cut_window(name, start)) in (None, name), (name, start)
 
 
 def _seller_moved(window, right):
