@@ -13,6 +13,7 @@ import fakes
 from chrome_like import LINED_UP, STARTS, analysed, as_shown, chrome_like, each_way, moved, starts, through_browser
 from kept_pictures import kept
 
+from leafpeek import extend
 from leafpeek.builtin import inventory, shop, slots
 from leafpeek.engine.analysis import analyse
 from leafpeek.engine.find import Finder
@@ -528,3 +529,94 @@ def test_an_item_in_a_flashing_tab_is_learned_and_named(tmp_path):
     for _ in range(2):
         last = look("151057")  # its description is open
     assert (last.slots[1].name, last.slots[1].id) == ("Blue Snail Shell", 4000002)
+
+
+# Which part of the tab is in sight, told by the scroll bar (`InventoryPart`). The pieces in `fixtures/inventory-bar` are the bar alone, cut from the owner's
+# own captures on Windows and, as `chrome-…`, from what Chrome sent there.
+
+BAR = inventory.InventoryWindow.areas["scroll_bar"]
+BARS = Path(__file__).parent / "fixtures" / "inventory-bar"
+PARTS = {"top": 15, "middle": 90, "end": 166, "whole": "whole"}
+
+
+def with_bar(bar, at=(100, 50), contents=None):
+    """An open inventory with this scroll bar: a file's name in `fixtures/inventory-bar`, or its pixels."""
+    pixels = window(contents or {}, at)
+    x, y = at[0] + BAR.x, at[1] + BAR.y
+    pixels[y:y + BAR.height, x:x + BAR.width] = bar if isinstance(bar, np.ndarray) else cv2.imread(str(BARS / f"{bar}.png"))
+    return pixels
+
+
+def part(pixels):
+    return analyse(pixels, [inventory.EXTENSION])["inventory_part"]
+
+
+@each_way
+@pytest.mark.parametrize("bar, found", PARTS.items())
+def test_the_scroll_bar_says_which_part_of_the_tab_is_in_sight(bar, found, browser):
+    if not browser:
+        assert part(with_bar(bar)).value == found
+        return
+    for system in ("mac", "windows"):
+        for seed in range(3):
+            seen = through_browser(with_bar(bar), *browser, seed=seed, system=system)
+            assert analysed(seen, [inventory.EXTENSION], browser)[1]["inventory_part"].value == found
+
+
+@pytest.mark.parametrize("bar", ["top", "end", "whole"])
+def test_the_scroll_bars_that_chrome_sent_are_read(bar):
+    with extend._reading_as(True):
+        assert inventory.InventoryPart().read(cv2.imread(str(BARS / f"chrome-{bar}.png")))["inventory_part"].value == PARTS[bar]
+
+
+@pytest.mark.parametrize("row", range(13, 165))
+def test_a_handle_is_found_at_every_row(row):
+    bar = cv2.imread(str(BARS / "whole.png"))
+    arrows, _, handle = inventory._bar()
+    bar[:13], bar[189:202], bar[row:row + 25] = arrows[:13], arrows[13:], handle
+    assert part(with_bar(bar)).value == row + 2
+
+
+def test_a_covered_scroll_bar_says_nothing():
+    over_handle, hand = with_bar("description-over-handle"), with_bar("middle")
+    assert (part(over_handle).value, part(over_handle).reason) == (None, "covered")  # the handle is seen through the description, darker
+    hand[50 + BAR.y + 100:50 + BAR.y + 130, 100 + BAR.x + 7:100 + BAR.x + 30] = (221, 221, 187)  # half of the handle under the hand
+    assert (part(hand).value, part(hand).reason) == (None, "covered")
+    both, whole = cv2.imread(str(BARS / "top.png")), cv2.imread(str(BARS / "whole.png"))
+    both[:13] = whole[:13] = 90  # the upper arrow covered: the lower one is enough
+    assert part(with_bar(both)).value == 15 and part(with_bar(whole)).value == "whole"
+    both[189:] = whole[189:] = 90
+    assert part(with_bar(both)).reason == part(with_bar(whole)).reason == "covered"
+
+
+def test_a_description_over_the_lower_arrow_does_not_hide_the_part():
+    assert part(with_bar("description-over-lower-arrow")).value == 15
+
+
+def test_a_bar_with_two_handles_or_arrows_of_both_colours_says_nothing():
+    two, mixed = cv2.imread(str(BARS / "top.png")), cv2.imread(str(BARS / "top.png"))
+    two[100:125], mixed[:13] = inventory._bar()[2], cv2.imread(str(BARS / "whole.png"))[:13]
+    assert part(with_bar(two)).reason == part(with_bar(mixed)).reason == "covered"
+
+
+def test_the_inventory_reads_also_where_its_scroll_bar_is_outside_the_picture(known):
+    for right in (174, 180, 193):  # the picture ends right after the slots, before the bar, and inside it
+        pixels = window({0: "1", 29: "9"})[:, :100 + right]
+        found = analyse(pixels, [inventory.EXTENSION])
+        assert found["inventory"].value == read(window({0: "1", 29: "9"})).value
+        assert (found["inventory_part"].value, found["inventory_part"].reason) == (None, "off_screen")
+
+
+def test_a_closed_inventory_has_no_part():
+    assert part(np.full((720, 1280, 3), 90, np.uint8)).reason == "not_open"
+
+
+def test_the_part_is_not_announced():
+    assert [v.announced for v in inventory.EXTENSION.values if v.name == "inventory_part"] == [False]
+
+
+@pytest.mark.owner_data  # reads the owner's recordings
+@pytest.mark.skipif(not RECORDING.exists(), reason="needs the project owner's recordings")
+@pytest.mark.parametrize("frame, found", [(1, 15), (410, 90), (456, 166), (273, "whole")])
+def test_the_recorded_parts(frame, found):
+    assert part(cv2.imread(str(RECORDING / f"frames/{frame:06}.png"))).value == found

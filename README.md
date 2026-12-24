@@ -410,6 +410,7 @@ picture arrives). Read `picture_time` first and `snapshot()` after it; in the ot
 | `shop` | An open NPC shop's visible rows (a covered row is None), your own rows and your mesos. |
 | `player_shop` | An open player shop's title, seller and visible rows. |
 | `inventory` | The open inventory's tab, mesos and visible slots. A filled slot without a name says in `covered` whether the mouse covers it (`None`: not certain). |
+| `inventory_part` | From the open inventory's scroll bar: which part of the tab is in sight. `"whole"` when all of it is, else a number that grows as the list is scrolled down: 15 at the top, 166 at the end. Not announced. |
 | `descriptions` | The description under the mouse, then the worn item's if shown beside it. |
 | `equipment_numbers` | For the same descriptions, a piece of equipment's stats and remaining enhancements, given also when its name, Type or Attack Speed does not read. Not announced. |
 

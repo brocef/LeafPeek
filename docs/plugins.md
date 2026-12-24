@@ -177,6 +177,8 @@ plugin.run()
   sort by it, and do not keep it for another visit: once the list changes, the same name can mean another page. `shop.pages` is how many there are, or `None`.
 - `leafpeek.helpers.ShopSlots` gives each row of the open player's shop its true place in the shop, 7 to 12 on the second page: call `follow(state)` with
   every state, then `text(k)` or `spot(k)` for row k of the picture, from 0. `7?` is likely only, and `?+1` a row whose page is not known (design section 8).
+- `state.values["inventory_part"].value` says which part of the open inventory's tab is in sight, by its scroll bar: `"whole"` when all of it is, else a number that grows as the player scrolls down, 15 at the top and 166 at the end.
+  While the bar is covered it is not read, and the last value stays with an older `read_at`.
 - In `state.values["inventory"].value["slots"]`, a slot that is neither `empty` nor named says in `covered` whether the mouse covers it: `True` when
   the pointer's hand is over it, `False` when it is in plain view but LeafPeek could not name its item, and `None` when neither is
   certain (under a description's box, for example). For every other slot it is `None`. `False` does not mean that LeafPeek does not know the
