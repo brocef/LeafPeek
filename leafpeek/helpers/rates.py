@@ -23,10 +23,12 @@ class RateTracker:
         if self._start is None:
             self._start = time
             return
+        # Seen from the gain before, and twice the window, since a stretch can be told late: after the gain that ends it, or by up to a window
+        oldest = self._back_from(self._amounts[-1][0] if self._amounts else self._start, 2 * self._window)
         self._amounts.append((time, amount))
-        oldest = self._back_from(time, 2 * self._window)  # twice, since a stretch told late, by up to a window, reaches further back
         while self._amounts and self._amounts[0][0] <= oldest:
             self._amounts.popleft()
+        self._skipped = [one for one in self._skipped if one[1] > oldest]
 
     def skip(self, start: float, end: float) -> None:
         """Leaves out a stretch of time, for example while the game was minimised. It can be told late, after amounts in it: they still count."""
@@ -34,8 +36,7 @@ class RateTracker:
             return
         touching = [one for one in self._skipped if one[0] <= end and one[1] >= start]
         start, end = min([start, *(one[0] for one in touching)]), max([end, *(one[1] for one in touching)])
-        oldest = self._back_from(end, 2 * self._window)
-        self._skipped = sorted([*(one for one in self._skipped if one not in touching and one[1] > oldest), (start, end)])
+        self._skipped = sorted([*(one for one in self._skipped if one not in touching), (start, end)])
 
     def _back_from(self, time: float, seconds: float) -> float:
         """The time from which on, up to `time`, so many seconds count."""

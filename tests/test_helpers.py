@@ -675,6 +675,32 @@ def test_a_break_told_late_leaves_out_its_time_and_no_gain():
     assert rate.per_hour(4210) == pytest.approx(324_000, rel=0.03)
 
 
+def test_a_short_break_before_a_long_one_is_not_forgotten():
+    rate = RateTracker()
+    grind(rate, -10, 3300)
+    rate.skip(3300, 3500)
+    grind(rate, 3500, 3600)
+    rate.skip(3600, 6000)
+    assert rate.per_hour(6000) == pytest.approx(324_000)
+
+
+def test_breaks_before_the_first_gain_are_not_forgotten():
+    rate = RateTracker()
+    rate.add(0, 0)
+    rate.skip(20, 1000)
+    rate.add(5000, 100)
+    rate.skip(1020, 5000)
+    assert rate.per_hour(5000) == pytest.approx(9_000)  # 100 in 40 seconds
+
+
+def test_a_long_break_can_be_told_after_the_gain_that_ends_it():
+    rate = RateTracker()
+    grind(rate, -10, 3600)
+    rate.add(9000, 900)
+    rate.skip(3600, 9000)
+    assert rate.per_hour(9010) == pytest.approx(324_000, rel=0.02)
+
+
 def test_a_rate_needs_half_a_minute_that_counts():
     rate = RateTracker()
     rate.add(0, 0)
