@@ -19,7 +19,7 @@ import { LeaveCard, ShareCard } from "./ShareCard.tsx";
 import { Feedback } from "./send-feedback.ts";
 import { ShareStrip } from "./ShareStrip.tsx";
 import { sideBarSays } from "./sharing-words.ts";
-import { Sharing } from "./sharing.ts";
+import { mustBeSeen, Sharing } from "./sharing.ts";
 import { leaving as leavingFor, sendTo } from "./signing-out.ts";
 import { Doing } from "./YourData.tsx";
 
@@ -69,9 +69,9 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, versio
   useEffect(() => sharing.watch(), [sharing]);
   // The sign-in page leads on to `/` when somebody is signed in, so the page of another account is reached that way too.
   // While an account is being deleted nobody follows them: the news that nobody is signed in would send the page away in the middle.
-  useEffect(() => (deletes ? undefined : followNews({ account, leave: () => deleting.leave(), versionIs: setSites, cover, asks: () => sharing.current().leaving?.asks ?? false })), [account, deleting, deletes, sharing]);
-  // The page can be covered, as another account's. It draws nothing of the game any more, and what it asks must be seen.
-  const asks = leaving?.asks ?? false;
+  useEffect(() => (deletes ? undefined : followNews({ account, leave: () => deleting.leave(), versionIs: setSites, cover, asks: () => mustBeSeen(sharing.current()) })), [account, deleting, deletes, sharing]);
+  // The page can be covered, as another account's.
+  const asks = mustBeSeen(state);
   useEffect(() => { if (asks) cover(false); }, [asks]);
   // The sentence about a sign-out that failed is said once: not again after a reload, nor after another page was shown.
   useEffect(() => { if (location.search) history.replaceState(null, "", location.pathname + location.hash); }, []);

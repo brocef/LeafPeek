@@ -55,7 +55,7 @@ export type SharingState = {
   cannot: "browser" | "site" | null;
   /** Whether LeafPeek runs in another tab of this browser. A press brings it here. */
   elsewhere: boolean;
-  /** Whether another tab took it over from this one. */
+  /** Whether this tab let it go for another one, until a reader of its own has it again. Without `elsewhere` it does not run there either. */
   tookOver: boolean;
   /** What a reader that is to take over waits for: that the other tab has saved, or, when that one does not answer, that the player closes it. */
   waitsFor: "the save" | "the player" | null;
@@ -87,6 +87,9 @@ export type SharingState = {
   /** Whether there is a log to save. */
   hasLog: boolean;
 };
+
+/** Whether the page asks something before it is left. Then it draws nothing of the game any more, and must be seen, also as another account's page. One that asks for another tab still draws the last values. */
+export const mustBeSeen = ({ leaving, handsOver }: Pick<SharingState, "leaving" | "handsOver">): boolean => leaving !== null && leaving.asks && !handsOver;
 
 type Given = {
   /** Of the reader's files on this site, or null when it has none. */

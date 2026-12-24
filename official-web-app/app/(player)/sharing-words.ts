@@ -27,15 +27,18 @@ export const CANNOT: Record<"browser" | "site", string> = {
   site: "This site was set up without LeafPeek's reader, so no game can be shared here.",
 };
 
-/** While LeafPeek runs in another tab, above the button that brings it here. */
-export const elsewhereWords = ({ tookOver }: Pick<SharingState, "tookOver">): string => `LeafPeek runs in another tab of this browser${tookOver ? " now" : ""}.`;
+/** Above the button, while LeafPeek runs in another tab, or was let go here for one in which it does not run: that tab was closed, or its share ended. */
+export function elsewhereWords({ elsewhere, tookOver }: Pick<SharingState, "elsewhere" | "tookOver">): string | null {
+  if (elsewhere) return `LeafPeek runs in another tab of this browser${tookOver ? " now" : ""}.`;
+  return tookOver ? "LeafPeek stopped here to go on in another tab of this browser, but it does not run there now." : null;
+}
 export const USE_IT_HERE = "Use it here";
 export const BEFORE_TAKING_OVER = "You choose the game's window again. Then the other tab saves and stops, and LeafPeek goes on here.";
 export const WAITS_FOR_THE_SAVE = "The other tab saves what it has read. Then LeafPeek goes on here.";
 export const NO_ANSWER = "The other tab does not answer. It may not be able to save; look there first. Close it, and LeafPeek goes on here by itself.";
-/** In the other tab, which has not saved yet. */
-export const HANDS_OVER = "LeafPeek is to go on in another tab of this browser.";
-export const LET_GO_UNSAVED = "Go on there without saving";
+/** In the other tab, which could not save yet. It does not know whether the tab that asked is still there, so both are true in either case. */
+export const HANDS_OVER = "Another tab of this browser has asked for LeafPeek, so this one does not read the game any more.";
+export const LET_GO_UNSAVED = "End it here without saving";
 
 const LOADS: Record<Loading, string> = { python: "Python (1 of 3)", packages: "its packages (2 of 3)", leafpeek: "LeafPeek itself (3 of 3)" };
 export const loadingWords = (loading: Loading): string => `LeafPeek is loading: ${LOADS[loading]}`;

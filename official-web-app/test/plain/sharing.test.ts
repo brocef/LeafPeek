@@ -3,7 +3,7 @@ import type { Connection, Snapshot } from "@leafpeek/web";
 import { MOST_KEPT, type Keeping, type Slow } from "@leafpeek/web/reader";
 import type { Share } from "@leafpeek/web/share";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Sharing, type Loading, type Reader } from "../../app/(player)/sharing.ts";
+import { mustBeSeen, Sharing, type Loading, type Reader } from "../../app/(player)/sharing.ts";
 import { AGAIN, CANNOT, CANNOT_SEE, elsewhereWords, keepingWords, keptQuestion, loadingWords, NO_ANSWER, NORMAL_SIZE, notSaved, seenWords, sideBarSays, silentWords, troubleWords, windowWords } from "../../app/(player)/sharing-words.ts";
 
 const OPENING: Keeping = { state: "opening", why: null, lost: [], empty: false, files: 0, bytes: 0, savedAt: null };
@@ -514,9 +514,12 @@ describe("another tab that takes over", () => {
     await settled();
     expect(sharing.current()).toMatchObject({ stage: "ended", handsOver: true, elsewhere: false, leaving: { asks: true, why: "The disk is full." } });
     expect(sharing.connection.current().view).toBe(GAME);
+    expect(mustBeSeen(sharing.current())).toBe(false); // it still draws the game, which another account must not see
     await pass(600);
     expect(reader().end).not.toHaveBeenCalled();
     expect(asks()).toBe(true);
+    void sharing.again(); // nothing begins meanwhile
+    expect(readers).toHaveLength(1);
     sharing.save();
     await settled();
     expect(sharing.current().leaving).toEqual({ asks: true, why: "The disk is full." });
@@ -537,6 +540,23 @@ describe("another tab that takes over", () => {
     saved(null);
     await settled();
     expect(sharing.current()).toMatchObject({ stage: "before", elsewhere: true, leaving: null });
+  });
+
+  it("a tab that let go says so for as long as LeafPeek runs nowhere, and no more once it has it again", async () => {
+    await start();
+    reader().letGo(Promise.resolve(null)); // and the tab that asked is closed
+    await settled();
+    expect(sharing.current()).toMatchObject({ stage: "before", elsewhere: false, tookOver: true, trouble: null });
+    expect(elsewhereWords(sharing.current())).toBe("LeafPeek stopped here to go on in another tab of this browser, but it does not run there now.");
+    await otherTab(true);
+    expect(elsewhereWords(sharing.current())).toBe("LeafPeek runs in another tab of this browser now.");
+    await otherTab(false);
+    expect(elsewhereWords(sharing.current())).toMatch(/^LeafPeek stopped here/);
+    await check();
+    expect(elsewhereWords(sharing.current())).toBeNull();
+    sharing.stop();
+    await settled();
+    expect(elsewhereWords(sharing.current())).toBeNull();
   });
 
   it("a page that is left at the same time goes as soon as that save is done", async () => {
@@ -1039,6 +1059,7 @@ describe("leaving the page", () => {
     void sharing.leave().then(gone);
     await settled();
     expect(sharing.current().leaving).toEqual({ asks: true, why: "The disk is full." });
+    expect([mustBeSeen(sharing.current()), sharing.connection.current().view]).toEqual([true, null]);
     expect(notSaved("The disk is full.")).toBe("LeafPeek could not save what is new: The disk is full.");
     await pass(60);
     expect(sharing.current().leaving).toEqual({ asks: true, why: "The disk is full." });

@@ -20,7 +20,7 @@ type Follow = {
   versionIs: (version: string) => void;
   /** Hides the page, or shows it again. */
   cover: (is: boolean) => void;
-  /** Whether the page asks the player something before it can be left. It draws nothing of the game then, and must be seen. */
+  /** Whether the page asks the player something and must be seen, since it draws nothing of the game any more (`mustBeSeen` in sharing.ts). */
   asks: () => boolean;
 };
 

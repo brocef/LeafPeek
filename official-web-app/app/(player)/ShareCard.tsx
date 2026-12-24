@@ -96,12 +96,13 @@ export function ShareCard({ sharing, state }: { sharing: Sharing; state: Sharing
       </div>
     );
   }
+  const where = cannot ? CANNOT[cannot] : elsewhereWords(state);
   return (
     <div className="site-share">
       <p className="site-promise">{NO_PICTURE_LEAVES}</p>
       <p className="lp-card-text">{WHAT_IS_KEPT}</p>
       <Wrong state={state} />
-      {(cannot || elsewhere) && <p className="site-promise" role="status">{cannot ? CANNOT[cannot] : elsewhereWords(state)}</p>}
+      {where !== null && <p className="site-promise" role="status">{where}</p>}
       {!cannot && (
         <>
           <div className="site-buttons"><button type="button" className="lp-button" disabled={choosing} onClick={share}>{elsewhere ? USE_IT_HERE : SHARE}</button></div>
