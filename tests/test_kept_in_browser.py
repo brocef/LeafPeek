@@ -25,7 +25,7 @@ import reader_page  # noqa: E402
 from browser_reading import chromium  # noqa: E402
 from leafpeek.host import quiet_server  # noqa: E402
 
-LIMIT = 180  # seconds for one visit, in which Python is loaded up to seven times
+LIMIT = 180  # seconds for one visit, in which Python is loaded about a dozen times
 
 
 def test_settings_a_session_and_a_shop_are_there_after_the_browser_was_killed_and_with_another_version(tmp_path):
@@ -72,6 +72,10 @@ def test_settings_a_session_and_a_shop_are_there_after_the_browser_was_killed_an
     assert kept["format"] == 1 and kept["listed"] == kept["paths"]
     assert {"settings/plugins/market_analyzer.yaml", "plugin-data/market_analyzer/scans.sqlite3", "plugin-data/progression_tracker/current.json"} <= set(kept["paths"])
     assert not [path for path in kept["paths"] if path.startswith("logs/") or path.endswith("-journal")]
+    (off, *off_kept), (again, *again_kept), (still, *still_kept) = second.pop("debugger")
+    assert (off, again, still) == (False, False, True)
+    assert off_kept == [None, "# Mine\n# Whether LeafPeek starts this plugin. (true or false; default: false)\nstarted: false\n"]
+    assert again_kept == still_kept and again_kept[0] is None and again_kept[1].endswith("default: false)\nstarted: true\n")
     assert second == {
         "days": 14, "empty": False, "session": True, "finished": [None, "ended", False], "after": 15, "again": None,
         "refused": {"why": "a made-up full disk", "stage": "ready", "held": True, "days": 15}, "waits": {"held": True, "over": False}, "saved": {"why": None, "stage": "ended", "days": 16},

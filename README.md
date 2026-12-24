@@ -12,11 +12,12 @@ It is an unofficial fan project, not made or endorsed by Nexon ([Disclaimer](#di
 
 - **Read on your own computer.** `leafpeek run` reads the game there and keeps what it saves there. You need
   no account. It contacts one web site, for the icons of items, and you can turn that off.
-- **Or in your own browser.** In [the official web app](official-web-app/README.md), which is being tried out, LeafPeek itself runs
-  inside the page, compiled to WebAssembly, a form of program that browsers can run. No picture of the game is sent to the
-  site, and nothing that is read from it, except the details that go along when you report a problem.
+- **Or in your own browser.** At https://leafpeek.app, [the official web app](official-web-app/README.md), there is nothing to
+  install. It is in an early state, and asks you to sign in with Discord. LeafPeek itself runs inside the page, compiled to
+  WebAssembly, a form of program that browsers can run. No picture of the game is sent to the site, and nothing that is read
+  from it, except the details that go along when you report a problem.
 - **What that site does keep:** who you are at Discord, your sign-ins and your reports. The companies that run it for
-  LeafPeek log the requests that reach them.
+  LeafPeek log the requests that reach them. An AI assistant from Anthropic may read the problems that you report.
 
 On a server that somebody else runs, the pictures go to that server. [docs/privacy.md](docs/privacy.md) says for each way to run
 LeafPeek what is read, what is kept, where, and who can see it.
@@ -167,6 +168,9 @@ flowchart TB
 - **To build a page or a server of your own,** see [docs/for-developers.md](docs/for-developers.md).
 
 ## Install
+
+**To use LeafPeek without installing anything,** open https://leafpeek.app in Chrome or Edge on a computer. It runs in your
+browser, is in an early state, and asks you to sign in with Discord. The rest of this section is for LeafPeek on your own computer.
 
 You need [git](https://git-scm.com/) and Python 3.13 or newer. The steps use [uv](https://docs.astral.sh/uv/), which installs
 a Python for this project alone. The `mac` or `windows` in square brackets in the `pip install` line is an **extra**, an
