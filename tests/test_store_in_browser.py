@@ -59,7 +59,10 @@ def test_a_browser_killed_while_it_saves_holds_the_last_confirmed_save_whole_or_
                 deleted = b"corrupted (and deleted) database" in log.read_bytes()
                 if deleted:
                     confirmed = 0
-                assert left["number"] >= confirmed and left["files"] == ([] if deleted or not start else whole), (start, confirmed, left, deleted)
+                if deleted or not start:  # nothing at all: a list without its files would be a fault of ours
+                    assert (left["number"], left["files"]) == (0, []), (start, left, deleted)
+                else:
+                    assert left["number"] >= confirmed and left["files"] == whole, (start, confirmed, left)
                 if start == 0:
                     refusals = left["refusals"]
                 for _ in range(chance.randint(1, 12)):

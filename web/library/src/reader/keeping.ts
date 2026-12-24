@@ -43,8 +43,8 @@ const words = (error: unknown): string => {
   return message || name || String(error);
 };
 const TAKEN_AWAY = "the browser has deleted what was kept, or lost it";
-/** When it could not be loaded, which may be over at the next visit. */
-const notLoaded = (error: unknown): string => `${words(error).replace(/\.$/, "")}. Whatever was kept before is untouched. Reload the page to try again`;
+/** When it could not be loaded, which may be over at the next visit. Whether the browser still has what was kept is not known here. */
+const notLoaded = (error: unknown): string => `${words(error).replace(/\.$/, "")}. LeafPeek has changed nothing of what was kept before. Reload the page to try again`;
 
 export type Answer = "without the lost files" | "keep nothing";
 
