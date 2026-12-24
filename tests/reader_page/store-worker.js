@@ -28,7 +28,8 @@ async function refusals() {
   const heldBefore = store.lost();
   const another = await findStore("refusals"), found = (await another.list()).savedAt;
   another.close();
-  await new Promise((done, fail) => Object.assign(indexedDB.deleteDatabase("leafpeek:refusals"), { onsuccess: done, onerror: fail, onblocked: fail }));
+  // `blocked` can come while the connections above are still closing. Then the deleting waits for them.
+  await new Promise((done, fail) => Object.assign(indexedDB.deleteDatabase("leafpeek:refusals"), { onsuccess: done, onerror: fail }));
   const closed = await store.save(new Map(), [], list(4, {})).then(() => null, ({ name }) => name);
   const none = await findStore("refusals"), names = (await indexedDB.databases()).map(({ name }) => name);
   return { before, why, after, later, heldBefore, found, lost: store.lost(), closed, none, made: names.includes("leafpeek:refusals") };

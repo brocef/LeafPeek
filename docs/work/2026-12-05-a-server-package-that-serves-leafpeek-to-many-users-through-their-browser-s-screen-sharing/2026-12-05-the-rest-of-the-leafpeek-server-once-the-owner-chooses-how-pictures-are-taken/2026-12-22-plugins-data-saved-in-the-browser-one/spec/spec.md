@@ -17,6 +17,7 @@ The reader is the branch `browser-reader` at `576c4538`. **Tried** means: tried 
 | 5 | `finish()` gives the reason when the save fails | Also when that save finds that nothing can be kept any more | Null would say that all is safe |
 | 5 | `empty`: nothing was there | Only until the first save | A page that looks later would take it for a loss |
 | 6 | The sentences for `full` and `off` | Worded otherwise | Both can begin during a visit, and the number of files can be the limit too |
+| 3, criteria 1 and 2 | A killed browser loses a few seconds at most | Or everything: after 14 of 307 kills during saves without a pause Chromium found its database damaged and deleted it | Found by the full run before the merge. A second copy is an item of its own, and comes before this goes online |
 | 8 | **Try again** and **Leave without saving** together | "Try again" only after a save that failed | The first try of a silent reader still runs |
 
 ## Capability changes

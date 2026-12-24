@@ -423,7 +423,7 @@ async function share() {                                         // called in th
 **Keeping a player's data.** With `keep: "<part>"` the reader saves LeafPeek's files in the browser's own database, and the next reader of that part begins with them. Whoever can open the browser's developer tools can read them.
 
 - **What is kept:** the settings, and what the plugins write into their data folders. Not the logs.
-- **When:** a second after a change at the earliest. A large amount is saved less often: after a save the reader waits ten times as long as that took, but 30 seconds at most. A save is whole or did not happen, also when the browser is killed in the middle of it.
+- **When:** a second after a change at the earliest. A large amount is saved less often: after a save the reader waits ten times as long as that took, but 30 seconds at most. A save is whole or did not happen, also when the browser is killed in the middle of it. But a kill at that moment can damage the browser's database, and Chromium then deletes all of it at its next start: `empty` is true again. A second copy that outlives this is planned.
 - **What can be lost** without `finish()`: what changed after `current().keeping.savedAt` (milliseconds since 1970), and what a plugin has not written yet. LeafPeek's own write an open shop and a running session every 10 seconds.
 - **At most** 200 MB and 2,000 files (`MOST_KEPT`). Beyond that nothing new is saved until it is less.
 
