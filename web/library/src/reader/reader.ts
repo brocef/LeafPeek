@@ -25,6 +25,9 @@ export interface ReaderOptions {
   /** Keeps LeafPeek's files in the browser from now on: settings, and what plugins store. This is the name of the player's part there, which the site chooses: the same for the same player, and another
    * one for every other. No two readers of a browser that name the same part run at once. `current().keeping` says how it goes. */
   keep?: string;
+  /** With `keep`: whether the page still has a mark of its own that something is kept under that name, set once `savedAt` was told and taken away when the data are deleted. Leave it out when the page has
+   * no such mark, or cannot read it. False lets the reader tell data that a page of before 2026-12-24 deleted, in one of their two copies only, from a copy that was damaged. */
+  marked?: boolean;
 }
 
 export const NOT_RUNNING = "LeafPeek is not running.";
@@ -79,7 +82,7 @@ export class BrowserReader {
   private over: ((error: string | null) => void) | null = null; // settles the `read` under way
 
   /** `address` is that of `worker.js` among the reader's files, on the page's own site. It begins to load at once. `make` is for tests. */
-  constructor(address: string, { checking = false, keep }: ReaderOptions = {}, make = (from: string): Worker => new Worker(from, { type: "module", name: "LeafPeek" })) {
+  constructor(address: string, { checking = false, keep, marked }: ReaderOptions = {}, make = (from: string): Worker => new Worker(from, { type: "module", name: "LeafPeek" })) {
     this.connection = {
       current: () => this.snapshot, subscribe: this.views.subscribe, send: (message) => this.send(message),
       close: () => {
@@ -92,7 +95,7 @@ export class BrowserReader {
     this.worker = make(address);
     this.worker.onmessage = ({ data }: MessageEvent<FromReader>) => this.hear(data);
     this.worker.onerror = (event) => this.stop("failed", event.message || `${address} could not be loaded.`);
-    this.post({ type: "load", checking, ...(keep !== undefined && { keep }) });
+    this.post({ type: "load", checking, ...(keep !== undefined && { keep }), ...(marked !== undefined && { marked }) });
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", this.tellHidden);
       this.tellHidden();

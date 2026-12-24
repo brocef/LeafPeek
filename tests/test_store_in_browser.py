@@ -173,6 +173,10 @@ def test_what_the_first_version_kept_in_one_copy_is_taken_over_whole_and_also_wh
     assert seen["update"] == {"taken": {"count": None, "files": old}, "behind": True, "copies": [{"count": 1, "files": old}] * 2}
     assert seen["quiet"] == {"taken": {"count": 1, "files": old}, "behind": False, "copies": [{"count": 2, "files": old}] * 2}
     assert seen["back"] == {"taken": {"count": None, "files": new}, "behind": True, "copies": [{"count": 3, "files": new}] * 2}
+    # Then a page of that version deletes what is kept: the first copy, and the page's mark.
+    kept, empty = {"count": 3, "files": new}, {"count": None, "files": {}}
+    assert seen["deleted"] == {"left": [None, kept], "marked": {"taken": 2, "copies": [empty, kept]}, "unknown": {"taken": 2, "copies": [empty, kept]}, "gone": {"taken": None, "copies": [empty, empty]}}
+    assert seen["damaged"] == {"taken": 0, "copies": [empty, {"count": 1, "files": {}}]}
 
 
 @pytest.mark.parametrize("moment", ["before the second", "during the second", "before the first", "during the first"])

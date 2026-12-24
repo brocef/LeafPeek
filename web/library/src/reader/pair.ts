@@ -33,21 +33,24 @@ export class Pair {
   /** When a copy that could not be written may be written again. */
   private readonly due = new Map<Copy, number>();
   private told = false;
+  private remembered = false;
+  private readonly marked: boolean | undefined;
   private readonly clock: () => number;
   private readonly after: After;
   private readonly warn: (line: string) => void;
 
   /** @param copies the first is taken where both are alike. With one alone, this is only that one.
-   * @param given for a test */
-  constructor(private readonly copies: readonly Copy[], given: { clock?: () => number; after?: After; warn?: (line: string) => void } = {}) {
+   * @param given `marked`: whether the page still has its own mark that something is kept, where it can say so. The others are for a test */
+  constructor(private readonly copies: readonly Copy[], given: { marked?: boolean; clock?: () => number; after?: After; warn?: (line: string) => void } = {}) {
+    this.marked = given.marked;
     this.clock = given.clock ?? (() => performance.now());
     this.after = given.after ?? timer;
     this.warn = given.warn ?? ((line) => console.warn(line));
   }
 
-  /** Makes the copies that are not there, and writes nothing into any. */
+  /** Makes the copies that are not there, and writes nothing into any. Only what somebody has deleted in the first copy alone is deleted in the second one too. */
   async open(): Promise<Store> {
-    return (await this.both((copy) => copy.open()))!;
+    return (await this.both((copy) => copy.open(), this.marked === false))!;
   }
 
   /** Null when there is none. It makes none. */
@@ -55,7 +58,8 @@ export class Pair {
     return this.both((copy) => copy.find());
   }
 
-  private async both(ask: (copy: Copy) => Promise<Store | null>): Promise<Store | null> {
+  /** @param suspects whether it may be that somebody has deleted the first copy alone */
+  private async both(ask: (copy: Copy) => Promise<Store | null>, suspects = false): Promise<Store | null> {
     const get = async (copy: Copy, how = ask) => {
       const store = await answered(how(copy), this.after, PATIENCE, (late) => late?.close());
       return store && this.patient(store);
@@ -91,6 +95,12 @@ export class Pair {
       for (const { store } of ones) store?.close(); // the one that failed may be the newest, so the other one is not taken in its place
       throw error;
     }
+    if (suspects && one.count === NOTHING && two.count !== NOTHING && await this.wasDeleted(first.copy)) {
+      for (const { store } of ones) store?.close();
+      await answered(second.copy.remove(), this.after);
+      await answered(first.copy.remove(), this.after); // with what it remembers, which is of no use any more
+      return this.both(ask);
+    }
     if (!first.store && !second.store) return null;
     // Without a count in one of two lists only the time is left to tell, though a clock can be set back.
     const byTime = one.count >= 0 && two.count >= 0 && one.uncounted !== two.uncounted;
@@ -100,6 +110,12 @@ export class Pair {
     if (!byTime && !its.whole && others.whole && others.count >= its.count - 1 && others.format === its.format) taken = taken === first ? second : first;
     for (const each of ones) each.behind = each !== taken && !(!byTime && one.count === two.count && (one.whole && two.whole || one.count === NOTHING));
     return this.storeOf(ones, Math.max(one.count, two.count, 0) + ahead);
+  }
+
+  /** A page of the version that knew one copy only, which was online from 2026-12-23, deletes the first copy and takes the page's mark. That can stand in a tab for long.
+   * The mark alone does not tell it from a damage: it reaches the disk only some 5 seconds after a save, so a crash can lose it together with the first copy. */
+  private async wasDeleted(first: Copy): Promise<boolean> {
+    return answered(first.remembers(), this.after).catch(() => false);
   }
 
   /** The same store, whose questions have the time limit. Once it was silent it is not asked again: with 2,000 files that would take hours. */
@@ -155,6 +171,10 @@ export class Pair {
         for (const one of [...late(), ...there.filter(({ behind }) => !behind)]) {
           try {
             await (one.behind ? whole(one.store, changed, next) : one.store.save(changed, gone, next));
+            if (one.copy === this.copies[0] && !this.remembered) {
+              this.remembered = true; // once for each visit, whether it works or not
+              await answered(one.copy.remember(), this.after).catch(() => undefined);
+            }
             done.push(one);
           } catch (error) {
             failed.push(one);
@@ -176,7 +196,9 @@ export class Pair {
         if (!deleting) {
           deleting = true;
           for (const { store } of there) store.close(); // the deleting waits for that
-          for (const { copy } of ones) copy.remove().catch((error: unknown) => this.warn(`LeafPeek could not delete a copy of what it kept: ${String(error)}`));
+          // The first one last: what it remembers tells the next visit of a deletion that broke off.
+          void ones.reduceRight((before, { copy }) => before.then(() => copy.remove()), Promise.resolve())
+            .catch((error: unknown) => this.warn(`LeafPeek could not delete a copy of what it kept: ${String(error)}`));
         }
         return "deleted";
       },

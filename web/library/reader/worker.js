@@ -3,14 +3,14 @@
 // d4e32294fab0dd2bc4ee97e980fdc088e1bb09ddf840561068b77b0efaf3f1a5 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
-// ac38d2d8bae13b9849a13356b48b8f09268583fb0c1d608d215215caad6b055a web/library/src/reader/pair.ts
+// e676805922acfddbc5f3957ddbc252a514544d7080650cfb96a66bf09e41a0fc web/library/src/reader/pair.ts
 // 85068117923b750fa635b647e1da76cde0f0ce2b3ee20c4b4828d89dd9db49fe web/library/src/reader/reading.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
-// dbc7433301c343ed303d2f9a0238340af577d932ecd92e38ef9138e2a2a772bf web/library/src/reader/store.ts
-// 68974720a5d1097a64d0b275df5464c63529c1fcece81f66c1797eae0b8a42b9 web/library/src/reader/worker.ts
+// 2c77d8491ac30ada6d48e246db6b2e0b71bc7c498c11ab6d62fc21c3c3182e34 web/library/src/reader/store.ts
+// 401a052a242790b21b6e29fa0e1453a11982f0122839069d1e389845c8ae6d54 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// 88026eb4f9ec2c6c2973fe3aed985d7116476aa96083676b8a981f3c3f790c22 the rest of this file
+// 88cd039368919b956c2da2a4c988ba95206158513b83473eef18079d61f58249 the rest of this file
 // ../library/src/reader/hold.ts
 /** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
 var PATIENCE$1 = 5e3;
@@ -408,6 +408,8 @@ function tellLines(to, tell) {
 }
 // ../library/src/reader/store.ts
 var NAME = "leafpeek:";
+/** Before the part's, for an empty database that says that the part's own held something. The version that knew one copy only neither counts nor deletes it. */
+var HAD = "leafpeek-had:";
 var FILES = "files";
 var LIST = "/list";
 /** What a count jumps by where the other copy can hold a higher one than is known. */
@@ -438,15 +440,19 @@ function copiesOf(part) {
 		},
 		remove: async () => {
 			const there = await browsers(false);
-			if (there) await removed(part, there);
-		}
+			if (!there) return;
+			await removed(NAME + part, there);
+			await removed(HAD + part, there);
+		},
+		remember: async () => settledBy((await browsers(true)).open(HAD + part, 1)).then((database) => database.close()),
+		remembers: async () => (await (await browsers(false))?.databases() ?? []).some(({ name }) => name === HAD + part)
 	}));
 }
-function removed(part, browsers) {
+var removed = async (name, browsers) => void await settledBy(browsers.deleteDatabase(name));
+function settledBy(request) {
 	return new Promise((done, fail) => {
-		const removing = browsers.deleteDatabase(NAME + part);
-		removing.onsuccess = () => done();
-		removing.onerror = () => fail(removing.error);
+		request.onsuccess = () => done(request.result);
+		request.onerror = () => fail(request.error);
 	});
 }
 /** Opens a part's database, and makes it when there is none. */
@@ -516,26 +522,30 @@ var Pair = class {
 	/** When a copy that could not be written may be written again. */
 	due = /* @__PURE__ */ new Map();
 	told = false;
+	remembered = false;
+	marked;
 	clock;
 	after;
 	warn;
 	/** @param copies the first is taken where both are alike. With one alone, this is only that one.
-	* @param given for a test */
+	* @param given `marked`: whether the page still has its own mark that something is kept, where it can say so. The others are for a test */
 	constructor(copies, given = {}) {
 		this.copies = copies;
+		this.marked = given.marked;
 		this.clock = given.clock ?? (() => performance.now());
 		this.after = given.after ?? timer;
 		this.warn = given.warn ?? ((line) => console.warn(line));
 	}
-	/** Makes the copies that are not there, and writes nothing into any. */
+	/** Makes the copies that are not there, and writes nothing into any. Only what somebody has deleted in the first copy alone is deleted in the second one too. */
 	async open() {
-		return await this.both((copy) => copy.open());
+		return await this.both((copy) => copy.open(), this.marked === false);
 	}
 	/** Null when there is none. It makes none. */
 	find() {
 		return this.both((copy) => copy.find());
 	}
-	async both(ask) {
+	/** @param suspects whether it may be that somebody has deleted the first copy alone */
+	async both(ask, suspects = false) {
 		const get = async (copy, how = ask) => {
 			const store = await answered(how(copy), this.after, PATIENCE, (late) => late?.close());
 			return store && this.patient(store);
@@ -575,6 +585,12 @@ var Pair = class {
 			for (const { store } of ones) store?.close();
 			throw error;
 		}
+		if (suspects && one.count === NOTHING && two.count !== NOTHING && await this.wasDeleted(first.copy)) {
+			for (const { store } of ones) store?.close();
+			await answered(second.copy.remove(), this.after);
+			await answered(first.copy.remove(), this.after);
+			return this.both(ask);
+		}
 		if (!first.store && !second.store) return null;
 		const byTime = one.count >= 0 && two.count >= 0 && one.uncounted !== two.uncounted;
 		let taken = !first.store || (byTime ? two.savedAt > one.savedAt : two.count > one.count) ? second : first;
@@ -582,6 +598,11 @@ var Pair = class {
 		if (!byTime && !its.whole && others.whole && others.count >= its.count - 1 && others.format === its.format) taken = taken === first ? second : first;
 		for (const each of ones) each.behind = each !== taken && !(!byTime && one.count === two.count && (one.whole && two.whole || one.count === NOTHING));
 		return this.storeOf(ones, Math.max(one.count, two.count, 0) + ahead);
+	}
+	/** A page of the version that knew one copy only, which was online from 2026-12-23, deletes the first copy and takes the page's mark. That can stand in a tab for long.
+	* The mark alone does not tell it from a damage: it reaches the disk only some 5 seconds after a save, so a crash can lose it together with the first copy. */
+	async wasDeleted(first) {
+		return answered(first.remembers(), this.after).catch(() => false);
 	}
 	/** The same store, whose questions have the time limit. Once it was silent it is not asked again: with 2,000 files that would take hours. */
 	patient(store) {
@@ -634,6 +655,10 @@ var Pair = class {
 				let why;
 				for (const one of [...late(), ...there.filter(({ behind }) => !behind)]) try {
 					await (one.behind ? whole(one.store, changed, next) : one.store.save(changed, gone, next));
+					if (one.copy === this.copies[0] && !this.remembered) {
+						this.remembered = true;
+						await answered(one.copy.remember(), this.after).catch(() => void 0);
+					}
 					done.push(one);
 				} catch (error) {
 					failed.push(one);
@@ -653,7 +678,7 @@ var Pair = class {
 				if (!deleting) {
 					deleting = true;
 					for (const { store } of there) store.close();
-					for (const { copy } of ones) copy.remove().catch((error) => this.warn(`LeafPeek could not delete a copy of what it kept: ${String(error)}`));
+					ones.reduceRight((before, { copy }) => before.then(() => copy.remove()), Promise.resolve()).catch((error) => this.warn(`LeafPeek could not delete a copy of what it kept: ${String(error)}`));
 				}
 				return "deleted";
 			},
@@ -1066,12 +1091,12 @@ async function taken(part) {
 /** Nothing is loaded before the part is held, which takes no time when it is free. Else two tabs that share at once would load the same files at once, and the browser can break off one of
 * two downloads of a large file (net::ERR_CACHE_WRITE_FAILURE, where the file is too large for its cache), also that of the reader that has the part.
 * The core is made only once what lies there was loaded: it reads and writes there from its first moment on. */
-async function load(checking, keep) {
+async function load(checking, keep, marked) {
 	if (keep !== void 0) await taken(keep);
 	const python = await loadPython();
 	if (keep !== void 0) {
 		const format = python.runPython("from leafpeek.host.in_browser import KEPT_FORMAT; KEPT_FORMAT");
-		keeping = new Keeping(new Pair(copiesOf(keep)), folderOf(python.FS), format, (told) => tell({
+		keeping = new Keeping(new Pair(copiesOf(keep), { marked }), folderOf(python.FS), format, (told) => tell({
 			type: "keeping",
 			...told
 		}));
@@ -1195,7 +1220,7 @@ function coreOf(python, checking) {
 	};
 }
 page.onmessage = ({ data }) => {
-	if (data.type === "load") load(data.checking, data.keep).then((core) => reading.start(core)).catch((error) => reading.fail(error));
+	if (data.type === "load") load(data.checking, data.keep, data.marked).then((core) => reading.start(core)).catch((error) => reading.fail(error));
 	else if (data.type === "share") reading.follow(data.pictures, data.browser);
 	else if (data.type === "begin") reading.begin();
 	else if (data.type === "go_on") keeping?.goOn(data.answer);

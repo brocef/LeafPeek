@@ -200,6 +200,66 @@ describe("a list without a count, from the version that knew one copy only", () 
   });
 });
 
+describe("a page of the version with one copy, which deletes the first copy only and takes the page's mark", () => {
+  /** All that such a page leaves, and what the page of today says of its mark. */
+  const deleted = () => { [first.there, first.had] = [null, true]; };
+  const start = (marked: boolean | undefined) => new Pair([first, second], { clock: () => now, after, warn, marked }).open();
+  beforeEach(() => { second.holds(9, { a: "deleted" }); });
+
+  it("has the second one deleted at the next start, which begins with nothing", async () => {
+    deleted();
+    const store = await start(false);
+    expect([await store.list(), await store.paths(), store.behind(), second.there!.all(), first.had]).toEqual([null, [], false, {}, false]);
+    expect(second.remove).toHaveBeenCalledOnce();
+    await store.save(map({ a: "new" }), [], listOf({ a: "new" }));
+    expect([first.there!.all(), second.there!.all()]).toEqual([{ a: "new" }, { a: "new" }]);
+  });
+
+  const MISSING: [string, boolean | undefined, () => void][] = [["the mark is there", true, deleted], ["nobody knows of a mark", undefined, deleted],
+    ["the first copy holds something", false, () => { first.holds(8, { a: "older" }); first.had = true; }], ["the first copy is there and damaged", false, () => { first.holds(8, { a: "?" }).held = null; first.had = true; }],
+    ["all of the first storage is gone, as after a damage: the mark reaches the disk only seconds after a save", false, () => { first.there = null; }]];
+  it.each(MISSING)("is not suspected when %s: the second one is taken", async (_, marked, make) => {
+    make();
+    const store = await start(marked);
+    expect([await store.read("a"), second.remove.mock.calls.length]).toEqual([bytes("deleted"), 0]);
+  });
+
+  it("is not suspected while a lost store is looked for", async () => {
+    deleted();
+    expect(await new Pair([first, second], { clock: () => now, after, warn, marked: false }).find().then((store) => store!.read("a"))).toEqual(bytes("deleted"));
+  });
+
+  it.each([["does not say whether the first one held something", () => void first.remembers.mockRejectedValue(new Error("no")), "taken"], ["refuses to delete the second one", () => void second.remove.mockRejectedValue(new Error("no")), "fails"]])(
+    "when the browser %s: nothing else is deleted", async (_, fail, then) => {
+      deleted();
+      fail();
+      const opening = start(false);
+      if (then === "fails") await expect(opening).rejects.toThrow("no"); // and at the next start it is tried again
+      else expect(await (await opening).read("a")).toEqual(bytes("deleted"));
+      expect([second.there!.all(), first.had]).toEqual([{ a: "deleted" }, true]);
+    });
+
+  it("can be told since the first copy remembers its first save, once, and only when that was confirmed", async () => {
+    const store = await start(true), one = first.there!;
+    expect(first.had).toBe(false); // the first one held nothing yet
+    one.refuses = new Error("no room");
+    await store.save(map({ a: "1" }), [], listOf({ a: "1" }));
+    expect(first.had).toBe(false);
+    [one.refuses, now] = [null, 60_000];
+    await store.save(map({ a: "2" }), [], listOf({ a: "2" }));
+    await store.save(map({ a: "3" }), [], listOf({ a: "3" }));
+    expect([first.had, first.remember.mock.calls.length, second.remember.mock.calls.length]).toEqual([true, 1, 0]);
+  });
+
+  it("does without that when the browser refuses it: the save counts", async () => {
+    first.remember.mockRejectedValue(new Error("no"));
+    const store = await start(true);
+    await store.save(map({ a: "1" }), [], listOf({ a: "1" }));
+    now = 60_000;
+    expect([warn.mock.calls.length, store.behind()]).toEqual([0, false]); // the first copy counts as written too
+  });
+});
+
 describe("a question that the browser never answers", () => {
   const QUESTIONS: [string, number, (place: Place) => void][] = [["the opening", 10, (place) => void place.open.mockImplementation(never)], ["the list", 10, (place) => void (place.there!.list = never)],
     ["the paths", 10, (place) => void (place.there!.paths = never)], ["a file", 30, (place) => void (place.there!.read = never)]]; // a file can be large
@@ -379,6 +439,7 @@ describe("a copy that is lost while LeafPeek runs", () => {
     expect([store.lost(), store.lost()]).toEqual(["deleted", "deleted"]);
     await settled();
     expect([first.there, second.there]).toEqual([null, null]);
+    expect(second.remove.mock.invocationCallOrder[0]).toBeLessThan(first.remove.mock.invocationCallOrder[0]); // what the first one remembers goes last
     expect(await new Pair([first, second]).find()).toBeNull();
   });
 

@@ -41,6 +41,7 @@ async function whatThereIs() {
   const empty = await copiesOf("empty")[0].open();
   await new Promise((done, fail) => Object.assign(indexedDB.open("other"), { onsuccess: ({ target }) => { target.result.close(); done(); }, onerror: fail }));
   for (const store of stores) await store.save(new Map([["a", new Uint8Array(3)], ["b", new Uint8Array(4)]]), [], { format: 1, savedAt: 1, files: new Map([["a", 3], ["b", 4]]) });
+  await all[0].remember(); // as a reader does after its first save; it is no part by itself
   const before = await parts();
   await Promise.all(before.map(({ part }) => deleteKept(part)));
   return { none, before, after: await parts(), lost: [...stores, empty].map((store) => store.lost()), names: await names() };

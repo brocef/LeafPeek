@@ -41,8 +41,9 @@ export interface Keeping {
 }
 
 export type ToReader =
-  /** With `checking`, no plugin starts before `begin`. With `keep`, LeafPeek's files are kept in that part of the browser's storage, and no two readers of a browser that name the same part run at once. */
-  | { type: "load"; checking: boolean; keep?: string }
+  /** With `checking`, no plugin starts before `begin`. With `keep`, LeafPeek's files are kept in that part of the browser's storage, and no two readers of a browser that name the same part run at once. `marked` as in
+   * `ReaderOptions`. */
+  | { type: "load"; checking: boolean; keep?: string; marked?: boolean }
   | { type: "begin" }
   /** The player's answer, while `keeping` is `newer` or `damaged`. */
   | { type: "go_on"; answer: "without the lost files" | "keep nothing" }

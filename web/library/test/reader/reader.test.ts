@@ -41,6 +41,7 @@ describe("BrowserReader", () => {
   it("with a part of the browser's storage says how it stands with that, and goes on loading meanwhile", () => {
     const { reader, tell, sent } = started({ keep: "a-part" });
     expect(sent("load")).toEqual([{ type: "load", checking: false, keep: "a-part" }]);
+    expect(started({ keep: "a-part", marked: false }).sent("load")).toEqual([{ type: "load", checking: false, keep: "a-part", marked: false }]);
     expect(reader.current().keeping).toEqual(OPENING);
     tell({ type: "keeping", ...OPENING, state: "elsewhere" }, { type: "loading", part: "leafpeek" });
     expect(reader.current()).toMatchObject({ stage: "loading", loading: "leafpeek", keeping: { state: "elsewhere" } });

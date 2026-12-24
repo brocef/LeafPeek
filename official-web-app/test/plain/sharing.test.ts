@@ -129,7 +129,7 @@ async function otherTab(held: boolean): Promise<void> {
 }
 
 /** Whether something was once kept in this browser. */
-let marked: boolean;
+let marked: boolean | undefined; // undefined: the browser refuses to say
 const mark = { isThere: (part: string) => part === PART && marked, set: vi.fn(() => { marked = true; }) };
 
 const make = (version: string | null = "v1", lacks: string[] = []) => new Sharing({
@@ -771,6 +771,18 @@ describe("what is kept in this browser", () => {
     sharing.seenDeleted();
     reader().looks(NOTHING);
     reader().keeps({ savedAt: 5 });
+    expect(sharing.current().deleted).toBe(false);
+  });
+
+  it.each([[true, ',"marked":true'], [false, ',"marked":false'], [undefined, ""]])("the reader is told whether the mark is there: %s", async (is, says) => {
+    marked = is;
+    await choose();
+    expect(events.find((one) => one.startsWith("reader"))).toBe(`reader {"checking":true,"keep":"${PART}"${says}}`);
+  });
+
+  it("nothing is said of lost data when the browser refuses to show the mark", async () => {
+    marked = undefined;
+    await loaded(true);
     expect(sharing.current().deleted).toBe(false);
   });
 

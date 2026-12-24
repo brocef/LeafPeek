@@ -41,6 +41,9 @@ export interface Copy {
   find(): Promise<Store | null>;
   /** Settled once it is gone, also when there was none. */
   remove(): Promise<void>;
+  /** Remembers beside it that it held something, until `remove`. When the browser deletes a storage whose files are damaged, that goes too; a page that deletes only the database leaves it. */
+  remember(): Promise<void>;
+  remembers(): Promise<boolean>;
 }
 
 /** What is used of the browser's storage buckets, which Chrome and Edge have: storages beside the usual one, each with files of its own. */
@@ -57,6 +60,8 @@ export interface Kept {
 }
 
 const NAME = "leafpeek:"; // before the part's
+/** Before the part's, for an empty database that says that the part's own held something. The version that knew one copy only neither counts nor deletes it. */
+const HAD = "leafpeek-had:";
 const FILES = "files", LIST = "/list"; // no file's path begins with a stroke
 /** What a count jumps by where the other copy can hold a higher one than is known. */
 export const FAR_AHEAD = 1_000_000;
@@ -89,16 +94,21 @@ export function copiesOf(part: string): Copy[] {
     },
     remove: async () => {
       const there = await browsers(false);
-      if (there) await removed(part, there);
+      if (!there) return;
+      await removed(NAME + part, there);
+      await removed(HAD + part, there); // last: as long as it is there, a deletion that broke off can be told
     },
+    remember: async () => settledBy((await browsers(true))!.open(HAD + part, 1)).then((database) => database.close()),
+    remembers: async () => (await (await browsers(false))?.databases() ?? []).some(({ name }) => name === HAD + part),
   }));
 }
 
-function removed(part: string, browsers: IDBFactory): Promise<void> {
+const removed = async (name: string, browsers: IDBFactory): Promise<void> => void await settledBy(browsers.deleteDatabase(name));
+
+function settledBy<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((done, fail) => {
-    const removing = browsers.deleteDatabase(NAME + part);
-    removing.onsuccess = () => done();
-    removing.onerror = () => fail(removing.error);
+    request.onsuccess = () => done(request.result);
+    request.onerror = () => fail(request.error);
   });
 }
 

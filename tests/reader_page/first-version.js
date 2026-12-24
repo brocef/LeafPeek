@@ -11,3 +11,6 @@ export async function savesInOneCopy(part, savedAt, files) {
   await new Promise((done, fail) => Object.assign(change, { oncomplete: done, onabort: fail }));
   opening.result.close();
 }
+
+/** What its button did: this one database, and the mark in the page's `localStorage`, which a worker does not see. */
+export const deletesInOneCopy = (part) => new Promise((done, fail) => Object.assign(indexedDB.deleteDatabase(`leafpeek:${part}`), { onsuccess: done, onerror: fail }));

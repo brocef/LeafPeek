@@ -42,7 +42,11 @@ export class Place implements Copy {
   there: MadeUpStore | null = null;
   open = vi.fn(async (): Promise<Store> => (this.there ??= new MadeUpStore()));
   find = vi.fn(async (): Promise<Store | null> => this.there);
-  remove = vi.fn(async () => { this.there = null; });
+  /** Whether it remembers that it held something. */
+  had = false;
+  remember = vi.fn(async () => { this.had = true; });
+  remembers = vi.fn(async () => this.had);
+  remove = vi.fn(async () => { [this.there, this.had] = [null, false]; });
   /** As a save with this count left it. */
   holds(count: number, files: Record<string, string>): MadeUpStore {
     this.there = new MadeUpStore();
