@@ -48,7 +48,7 @@ Paths are in `official-web-app/` unless they say otherwise. **Tried** means: tri
 | `mfa_amr_claims` | for each session: that it began at Discord, and when. It goes with the session |
 | `refresh_tokens` | the keys with which a sign-in is renewed |
 | `flow_state` | only of a sign-in that was broken off after Discord: the account's id, and both passes of Discord (`identify` alone). Supabase's program removes it at some later request, [once it is 24 hours old](https://github.com/supabase/auth/blob/v2.200.0/internal/models/cleanup.go). Each request cleans one of several tables, so on a quiet site it can take longer |
-| `audit_log_entries` | nothing new: switched off on the official site since 2026-12-23, and in development. **To look at once** in the SQL Editor: whether rows from before are still there |
+| `audit_log_entries` | nothing new: switched off on the official site since 2026-12-23, and in development. **Before the notice goes online** the old rows are emptied (`spec/qa-plan.md`, step 7): the owner on 2026-12-23 saw a few there, of the first accounts |
 
 No e-mail address, phone number or password is in any of them. **Our own tables hold no player** (`database/migrations/`: only `migrations`).
 
@@ -133,8 +133,8 @@ No e-mail address, phone number or password is in any of them. **Our own tables 
 | **Which address for questions?** | **Decided by the owner on 2026-12-23:** `privacy@` at the site's own domain, forwarded to where the owner reads. The owner has set the forwarding up, and a test message arrived the same day. Not GitHub's issues: they are public, and a player would have to write there who they are |
 | **Does the notice name a person?** | The text says "whoever runs LeafPeek". Laws in Europe ask for the name and address of who is responsible. As long as only friends try the site, leave it so; before it is announced, ask somebody who knows, and about a minimum age too |
 | **Deleting by hand, within a week?** | **Decided by the owner on 2026-12-23:** "Just add a delete button. Easier than fielding emails." |
-| **What of a player who can no longer sign in,** say because Discord closed their account? They cannot reach the button | One sentence more in the notice: "If you can no longer sign in, write to us." It would be a rare mail. *Not answered yet* |
-| **How long are messages to that address kept?** | "Until your question is settled." *Not answered yet* |
+| **What of a player who can no longer sign in,** say because Discord closed their account? | **Decided by the owner on 2026-12-23:** nothing is built for it now; they write to the address for questions. "This is an edge case that doesn't deserve our attention right now." |
+| **How long are messages to that address kept?** | **Decided by the owner on 2026-12-23:** the notice says that they are kept, and promises no end. |
 
 ## Acceptance criteria
 

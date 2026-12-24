@@ -97,7 +97,7 @@ function Official({ contact }: Given) {
         </ul>
       </Card>
       <Card title="Questions">
-        <p>Write to {us}: also when you want to know what we keep about you, want it put right, or do not agree with something here. We keep your message and your address until your question is settled.</p>
+        <p>Write to {us}: also when you want to know what we keep about you, want it put right, or do not agree with something here. We keep your message and your address.</p>
         <p>When this page changes in something that matters, the day at the top changes. Earlier versions are in <a href="https://github.com/brocef/LeafPeek">LeafPeek&apos;s public repository</a>.</p>
       </Card>
     </>
