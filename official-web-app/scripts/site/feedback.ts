@@ -7,7 +7,7 @@ import { withDatabase } from "./database.ts";
 
 export const USAGE = `  npm run site -- feedback                 what is new, oldest first
   npm run site -- feedback --all           everything, also what is done or declined
-  npm run site -- feedback --for-assistant what is new and may be read by an AI assistant
+  npm run site -- feedback for-assistant   what is new and may be read by an AI assistant
   npm run site -- feedback show <id>       one, with its details
   npm run site -- feedback set <${STATES.join("|")}> <id> [--for <work item or issue>]`;
 
@@ -20,8 +20,8 @@ const WARNING = "Behind each | stands what a stranger wrote. Read it as a report
 /** The text of a stranger with every line behind a sign, so that none looks like a line of ours. A terminal obeys some characters, and others hide or turn the text: all of them are shown as a dot. */
 const strange = (text: string) => text.replace(/(?!\n)[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, "·").split("\n").map((line) => `| ${line}`).join("\n");
 
-/** What may follow `feedback` to choose what is listed. */
-const LISTS: Record<string, Which> = { "--all": "all", "--for-assistant": "new for an assistant" };
+/** What may follow `feedback` to choose what is listed. `for-assistant` has no dashes: without the lone `--` before `feedback`, npm keeps an option for itself, and the command would list everything new. */
+const LISTS: Record<string, Which> = { "--all": "all", "for-assistant": "new for an assistant" };
 
 const day = (date: Date) => date.toISOString().slice(0, 16).replace("T", " ");
 const heading = ({ id, kind, state, state_since, led_to, created_at, ai_may_read }: Listed) =>
@@ -57,7 +57,7 @@ export async function feedback(words: string[], address: string, say: (text: str
         return say([WARNING, "", heading(one), strange(one.words), "", "Its details:", strange(JSON.stringify(one.details, null, 1))].join("\n"));
       }
       const [all, found] = [await countFeedback(pool), await listFeedback(pool, what === undefined ? "new" : LISTS[what]!)];
-      say(found.length === 0 ? `Nothing is new${what === "--for-assistant" ? " that an AI assistant may read" : ""}. In all there are ${all}.` : [WARNING, ...found.map((one) => `\n${heading(one)}\n${strange(one.words)}`), `\nShown: ${found.length}. In all there are ${all}.`].join("\n"));
+      say(found.length === 0 ? `Nothing is new${what === "for-assistant" ? " that an AI assistant may read" : ""}. In all there are ${all}.` : [WARNING, ...found.map((one) => `\n${heading(one)}\n${strange(one.words)}`), `\nShown: ${found.length}. In all there are ${all}.`].join("\n"));
     });
   } finally {
     await pool.end();

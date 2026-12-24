@@ -2220,6 +2220,8 @@ The plugins that come with LeafPeek are the Debugger, the Progression Tracker an
     Every other line stays. From then on the file is like a new one, so whoever turns the Debugger on keeps it on, by a button or in the file.
   - **In a browser** it is the same, since the reader keeps the files themselves there.
   - **A file without that comment,** because somebody took it out, stays as it is: nothing in it says how old it is.
+  - **Saved out of an editor that still held the old file** while LeafPeek runs, the file gets the new comment, and `started` counts as the player's word. So where the first writing failed, since another program held the
+    file, and the player then changes something else in the old file by hand, the Debugger comes on and stays on until they turn it off.
   - **No other plugin** is looked at (`TURNED_OFF_ONCE` in `leafpeek/host/settings.py`).
 - **Development mode changes nothing about it.** To have it on there alone, without writing the player's settings, a plugin would need a second kind of default. A developer turns it on once.
 

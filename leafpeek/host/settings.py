@@ -519,8 +519,13 @@ class File:
         LeafPeek itself wrote `started: true` at the first start, so the value does not say whether the player chose it. But the comment
         above it names the default of its time. The new comment takes its place, also where the plugin was off already, so that the file is
         never taken for an old one again: whoever turns the plugin on afterwards, by a button or in the file, keeps it on."""
+        renewed = self._new_comment(data)
+        return STARTED_LINE.sub(rb"\1false", renewed) if renewed != data else None
+
+    def _new_comment(self, data: bytes) -> bytes:
+        """The file with the comment above `started` that names today's default."""
         old, new = (replace(self.by_name["started"], default=default).comment().encode("utf-8") for default in (True, False))
-        return STARTED_LINE.sub(rb"\1false", data.replace(old, new)) if old in data else None
+        return data.replace(old, new)
 
     def check(self, now: float) -> tuple[dict[str, Any], list[str]]:
         """While running, at most once a second: takes in a change once the file is the same at two looks in a row, so that an
@@ -549,6 +554,8 @@ class File:
                 return {}, [f"{self.label} cannot be read: {why}; keeping the values it had"]
             self._broken = False
             problems, _ = self._take(found)
+            if self._turned_off_once and (renewed := self._new_comment(data)) != data:  # saved out of an editor that still held the old file: `started` is the player's word now
+                problems = problems + self._write(renewed)
         return self._changes(before), problems
 
     def set(self, name: str, value: Any) -> tuple[dict[str, Any], list[str]]:

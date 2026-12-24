@@ -87,7 +87,7 @@ function Official({ contact }: Given) {
           <li><b>Whoever runs LeafPeek</b> can see all of the above. No other player can.</li>
           <li><b>Discord</b> learns that you sign in to LeafPeek, and when.</li>
           <li><b>An AI assistant from Anthropic</b> may read the problems that you report, to help us find the fault. It gets your words, the details that went with them, and when you sent them, and nothing else
-            of your account. Anthropic thereby receives them. Here is <a href="https://www.anthropic.com/legal/privacy">Anthropic&apos;s privacy policy</a>. An idea that you suggest is not given to it.</li>
+            of your account. Anthropic thereby receives them. Here is <a href="https://www.anthropic.com/legal/privacy">Anthropic&apos;s privacy policy</a>. How long Anthropic keeps them, we do not know. An idea that you suggest is not given to it.</li>
           <li><b>This holds only for problems sent since this page and the form have said so.</b> Each of those carries a mark. What was sent before has none, and we do not give it to the assistant.</li>
           <li><b>We give it to nobody else,</b> unless a law forces us to.</li>
         </ul>

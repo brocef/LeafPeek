@@ -214,7 +214,7 @@ def test_whoever_turns_the_debugger_on_again_keeps_it_on(tmp_path, on, by_hand):
     write(tmp_path, "debugger", BEFORE.format(on))
     host = make(tmp_path)
     if by_hand:
-        write(tmp_path, "debugger", text_of(tmp_path, "debugger").replace("started: false", "started: true"))
+        settings_file(tmp_path, "debugger").write_bytes(text_of(tmp_path, "debugger").replace("started: false", "started: true").encode("utf-8"))
     else:
         host.send({"type": "turn", "plugin": "debugger", "on": True})
     host.stop()
@@ -252,6 +252,19 @@ def test_no_other_plugin_is_turned_off_by_an_old_comment(tmp_path):
     write(tmp_path, "off", BEFORE.format("true"))
     assert entry(make(tmp_path, "off"), "off")["on"]
     assert settings_file(tmp_path, "off").read_text(encoding="utf-8") == BEFORE.format("true")
+
+
+def test_the_debugger_turned_on_out_of_an_editor_with_the_old_file_stays_on(tmp_path, running, monkeypatch):
+    """The editor's save brings the old comment back while LeafPeek runs. The comment is made new again, and `started` stays as the player wrote it."""
+    monkeypatch.setattr(settings, "CHECKED", 0.05)
+    write(tmp_path, "debugger", BEFORE.format("true"))
+    host = running(make(tmp_path))
+    assert not entry(host, "debugger")["on"]
+    write(tmp_path, "debugger", BEFORE.format("true"))
+    until(lambda: settings_file(tmp_path, "debugger").read_text(encoding="utf-8") == NOW.format("true"))
+    until(lambda: entry(host, "debugger")["on"])
+    host.stop()
+    assert entry(make(tmp_path), "debugger")["on"]
 
 
 def test_the_debugger_is_off_also_where_the_old_file_cannot_be_written(tmp_path):

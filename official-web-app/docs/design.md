@@ -275,7 +275,7 @@ What a player reports or suggests. The page is `app/(player)/Feedback.tsx` with 
 - **Whoever runs the site reads it by a command** (`npm run site -- feedback`), which shows a player's text as text only.
 - **An AI assistant from Anthropic may read problems** (decided by the owner, 2026-12-24), at the official site only. Ideas were no part of that decision, so the notice leaves them out. The form says so beside a problem, and the notice says what it gets.
 - **Whether it may read this one stands in the details, as `ai_may_read`.** The page adds it when its form has said so. A date could not tell: a tab opened before the notice changed still shows the old form, and sends without it.
-  The command says it of each, and `--for-assistant` lists no other.
+  The command says it of each, and `feedback for-assistant` lists no other.
 
 ## The privacy notice
 
