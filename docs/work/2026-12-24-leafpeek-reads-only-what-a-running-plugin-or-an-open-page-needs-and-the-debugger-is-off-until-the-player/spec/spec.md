@@ -23,9 +23,9 @@ Differences of 3 ms or less, either way, are chance. In a calmer run just before
 
 - **Both plugins on: no saving.** Together they need every panel.
 - **The Tracker alone saves nothing while grinding,** and a quarter in players' shops, where a player with the Market Analyzer off spends little time.
-- **The Market Analyzer alone saves 25 to 40 % while grinding,** since the gain messages are the dearest part there, and about a quarter in shops of its own computer's pictures, 15 % in a browser's.
+- **The Market Analyzer alone saves 25 to 40 % while grinding,** since the gain messages are the dearest part there, and in players' shops a quarter to a third, 15 % in a browser's pictures.
 - **Neither saves half or more.**
-- **What that is for a player:** at 4 pictures a second, 36 ms are 14 % of one processor, and 21 ms are 8 %. A web page that reads by itself takes 2.5 to 3.5 times as long (design), so there it counts most.
+- **What that is for a player:** at 4 pictures a second, 36 ms are 14 % of one processor, and 21 ms are 8 %. A web page that reads by itself takes 2.5 to 3.5 times as long for each (design), at 2 pictures a second, so there it counts most.
 - **Reading less of the screen** is the other half of the owner's wish, and holds whatever the milliseconds are.
 
 ## Who needs what
@@ -40,7 +40,7 @@ Differences of 3 ms or less, either way, are chance. In a calmer run just before
 | minimap | no | yes: the map of a visit |
 
 - **The Tracker has to know that a shop is open** (`looks.py`): what is sold or bought there would count as used or gained. So a player's shop is looked for but not read.
-- **The trap is real, on the desktop.** This computer has learned 104 pictures of items in play, and 58 of them have a name. Names come from NPC shops, from descriptions, and from gain messages, never from players' shops, and none from a browser's pictures (`engine/learning.py`). So the Tracker keeps NPC shops and descriptions. Without them it would save about 10 ms in an NPC's shop and nothing while grinding, and name fewer items for good.
+- **The trap is real, on the desktop.** This computer has learned 104 pictures of items in play, and 58 of them have a name. A picture gets its name from an NPC's shop or a description, never from players' shops, and none from a browser's pictures (`engine/learning.py`). So the Tracker keeps NPC shops and descriptions. Without them it would save about 10 ms in an NPC's shop and nothing while grinding, and name fewer items for good.
 - **The minimap** takes 2 to 5 ms, and in a browser about 10 where nothing else is read. The Overview shows the map, so it is needed while a page is open.
 
 ## The smallest version, if it is built
