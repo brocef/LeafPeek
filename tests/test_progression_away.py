@@ -150,8 +150,42 @@ def test_resumed_and_started_again_while_the_game_is_minimised(play):
     assert play.grind(1).length == 60
 
 
+def test_a_kept_session_resumed_while_the_game_is_minimised(tmp_path):
+    """LeafPeek was started again meanwhile, so nobody told the tracker that the pictures stopped."""
+    play = Play(tmp_path).press("Start session").grind(1)
+    play.tracker.close()
+    play._opens()
+    play.picture_time = None
+    play.press("Resume").time += 600
+    play.rows()
+    assert play.length == 60 and play.gain().grind(1).length == 120
+
+
+def test_started_in_the_first_seconds_of_a_failing_capture(tmp_path):
+    """The state has the last picture's time for 3 seconds more, and an event from before the session is not kept."""
+    play = Play(tmp_path).quiet(5)
+    play.tell("capture_paused", reason="failed")
+    play.time += 1
+    play.press("Start session").time += 2
+    play.picture_time = None
+    for _ in range(600):
+        play.rows()
+        play.time += 1
+    assert play.length == 2
+
+
+def test_the_first_picture_after_a_start_without_one_finds_nobody_away(tmp_path):
+    """The player has just clicked Start and shared the game. No event of a browser's new share is a sign."""
+    play = Play(tmp_path)
+    play.picture_time = None
+    play.press("Start session").time += 600
+    play.rows()
+    assert not play.quiet(100).tracker.session.waits and play.length == 99  # from the first picture on
+    assert play.quiet(21).tracker.session.waits and play.length == 0
+
+
 def test_pictures_that_come_back_without_a_word(tmp_path):
-    """As from a browser that shares anew: the first picture ends it. One from before the pictures stopped does not, which the state still has for 3 seconds."""
+    """As when the click comes between the event and the next state: the first picture ends it. One from before the pictures stopped does not, which the state still has for 3 seconds."""
     play = Play(tmp_path)
     play.picture_time = None
     play.rows()

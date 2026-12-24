@@ -90,6 +90,7 @@ class Session:
         self.running_since: float | None = None
         self._resumed_at: float | None = None
         self._paused_at: float | None = None
+        self._waits_for_a_picture = False  # since it was resumed without one
         self.presence: Presence | None = None  # looks for signs of the player while the session runs, unless that is turned off
         # The accepted EXP when it was resumed, if it was not up to date, until it is known from when the next gain counts
         self._old_exp: Value | None = None
@@ -107,7 +108,7 @@ class Session:
         for bag in self.bags.values():
             bag.start = now
         self.running_since, self._resumed_at, self._paused_at, self._old_exp = now, now, None, old_exp
-        self.presence = Presence(now)
+        self.presence, self._waits_for_a_picture = Presence(now), not pictures
 
     def forget(self, another: bool = False) -> None:
         """What happens to the inventory from now on, until it is seen again, is no gain and no loss. Not part of `pause`: End pauses too,
@@ -172,9 +173,16 @@ class Session:
             self.left_out.end("game", event.time)
 
     def picture(self, time: float) -> None:
-        """A picture taken then: the game is in sight. Mostly an event has said so; none comes when a browser's share ends and another begins."""
+        """A picture taken then: the game is in sight. An event says so too, but a click can come between it and the picture's state."""
         if (since := self.left_out.begun("game")) is not None and time > since:
             self.left_out.end("game", time)
+        if self._waits_for_a_picture and time > self._resumed_at:
+            self._waits_for_a_picture = False
+            self.presence = self.presence and Presence(time)  # nobody could give a sign before it
+
+    def no_picture(self, now: float) -> None:
+        """The same the other way round, for a session that began after the event, or that no event reached."""
+        self.left_out.begin("game", now)
 
     def exp_read(self, exp: Value) -> None:
         """The accepted EXP at each drawing. When the old one was read again unchanged, nothing was gained before that reading, so
@@ -634,8 +642,10 @@ class Tracker:
         self._away_after = given["away_after_minutes"] * 60 if given["pause_when_away"] else None
         exp_now, session = state.values.get("exp"), self.session
         self._pictures = state.picture_time is not None or any(value.visible for value in state.values.values())  # an older LeafPeek sends no `picture_time`
-        if session is not None and state.picture_time is not None:
-            session.picture(state.picture_time)
+        if session is not None and self._pictures:
+            session.picture(state.time if state.picture_time is None else state.picture_time)
+        elif session is not None:
+            session.no_picture(self.now)
         # `visible` says only that it was read, also when the reading was not accepted (design 7.3). It is what is left without
         # `picture_time`: when no picture arrives, where nothing is visible, or with an older LeafPeek. No EXP at all is not an old one,
         # since the first one accepted is no gain.
