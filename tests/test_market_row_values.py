@@ -710,6 +710,7 @@ def test_the_rows_for_sale_beside_a_sold_one_and_the_page_are_as_they_were():
     without = drawn_at(game, row("Opal", 1050), None, row("Opal", 1300))
     assert [level(drawn, n) for n in (0, 2)] == [level(without, n) for n in (0, 2)] and len(level(drawn, 0)) == 3
     assert [d.text for d in level(drawn, 1)] == ["900, market sold 1,000"]
+    game.now += 0.5  # the next picture
     cells = rows_of(page(game, shop_of(row("Opal", 1050), sold("Topaz", 900))))
     assert cells[1] == [{"text": "Topaz", "item": "Topaz"}, {"text": "SOLD", "tone": "info", "chip": True}, {"price": 900},
                         {"price": 1000, "note": "sold in 3 shops, last seen today"}]

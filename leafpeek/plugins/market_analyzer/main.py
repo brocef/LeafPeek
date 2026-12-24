@@ -17,7 +17,9 @@ shops ask; it gives way to every other label. While the mouse covers
 the seller's name, the shop is the open visit's (for as long as it lasts, 2 seconds after the name was last read, or until a second picture without it, and only while its
 rows are ones that visit saw, since another shop may have been opened: `_seller`); while it
 covers a row, the row keeps its last label as long as the list has surely not moved (`leafpeek.helpers.covered.unmoved`, the
-rule the Debugger shares). Work item:
+rule the Debugger shares). On the web page covered rows stay by another rule, `leafpeek.helpers.RememberedShop`, and are marked there (work item
+2026-12-23-plugins-keep-showing-what-was-read-before-while-something-covers-it-such-as-the-rows-of-an-open-shop). Nothing
+of either is ever stored. Work item:
 2026-12-08-market-analyzer-overlay-beside-each-row-of-another-player-s-shop-how-far-its-price-is-from-the-market-s.
 
 What stands beside a row belongs to four groups that a player can hide on a display (`GROUPS`). The plugin is not told which are shown. As the labels
@@ -71,7 +73,7 @@ from typing import Any
 from leafpeek import look
 from leafpeek.builtin import descriptions, player_shop
 from leafpeek.builtin.descriptions import hovered_points
-from leafpeek.helpers import ShopSlots, covered
+from leafpeek.helpers import RememberedRow, RememberedShop, ShopSlots, covered
 from leafpeek.helpers.shop_slots import slot_of
 from leafpeek.plugin import Area, Part, Plugin, Row, State, Text, When
 from leafpeek.plugins.market_analyzer import checks, groups, hovers, later, prices, verdict
@@ -101,6 +103,7 @@ TALL = 15 / 11  # the height of a label's box beside a row, for its size: the lo
 GAP = 0.6  # between two labels beside a row, for their size
 BLACK, LINE_GREY = "#000000", "#606060"  # the verdict's lines on the white backing; grey for a line with no figure
 DIALOG_COVERS = 3  # rows covered at once, with no description read, that mean the game's "To sell" dialog: it covers four, the pointer's hand two at most
+COVERED = 1.0  # seconds for which a row is covered before the page says so
 UNREAD = prices.GroupPrices(prices.NO_VALUES, prices.NONE_AT_ALL)  # told from `NO_PRICES` by `is`: the database could not be asked
 # How far the box of an open description reaches from where its name was read, in interface pixels, measured on the recorded ones: the
 # margin above the name, and above that the line naming a piece of equipment's maker, which is not read; the box's end below the last
@@ -228,6 +231,15 @@ def _same(a: ShopRow, b: ShopRow) -> bool:
     return (a.name, a.price, a.per_bundle, a.count, a.sold) == (b.name, b.price, b.per_bundle, b.count, b.sold)
 
 
+def _covered(row: RememberedRow, now: float) -> int | None:
+    """How many seconds ago a covered row was read, in steps of 10, and of a minute from the first one on, so that the page is not built anew each second.
+    None while the row looks as if it were read: until it was covered for `COVERED` seconds, or the hand would change each row that it passes."""
+    if not row.remembered or now - row.covered_since < COVERED:
+        return None
+    age = max(0, int(now - row.read_at))
+    return age - age % (10 if age < 60 else 60)
+
+
 def _shop_visits(count: int) -> str:
     return f"{count} shop visit{'' if count == 1 else 's'}"
 
@@ -284,6 +296,7 @@ class Analyzer:
         self.slots = ShopSlots()  # which slots of the open shop are in sight, as the Debugger numbers them
         self._places = hovers.Places(self.slots)  # what was read at each place of the open shop's list, and the hovers that wait for their row
         self._list = self.slots.number  # the list that `_check` last saw
+        self.shown = RememberedShop()  # the open shop's rows as the page shows them, with those that are covered now; nothing else asks it
         self._under = UnderMouse()  # what the player is told of the item under the mouse
         self._checked: float | None = None  # when the shop last taken in by `_check` was read
         self._page = _no_shop("none in sight", DEFAULTS["lookback_days"])  # the open shop, for the page, from the last drawing
@@ -466,6 +479,7 @@ class Analyzer:
     def _shop(self, state: State, given: Mapping[str, Any], good: int, bad: int) -> Iterator[Row | Text | When]:
         """What the panel says of the open shop, and the labels beside its rows."""
         self.slots.follow(state)
+        self.shown.follow(state)
         shop = state.values.get("player_shop")
         area = state.areas.get("player_shop")
         days = given["lookback_days"]
@@ -505,7 +519,10 @@ class Analyzer:
         spots = [self.slots.spot(number) for number in range(len(judged))]
         held = [None if row is None else self._held(row, spot) for (row, _), spot in zip(judged, spots)]  # once, so that all that is said of a row is of one check
         if state.picture_time is not None:  # None: no picture of the game arrives, and the values are the last one's
-            self._page = self._page_shop(seller, shop.value.get("title"), mine, [(row, check, spot) for (row, _), check, spot in zip(judged, held, spots)], days)
+            page, rows = self.shown.page, [row_of(one.entry) for one in self.shown.rows]
+            places = [None if page is None else (page, k) for k in range(len(rows))]
+            self._page = self._page_shop(seller, shop.value.get("title"), mine, [(row, row and self._held(row, spot), spot) for row, spot in zip(rows, places)], days,
+                                         [_covered(one, state.time) for one in self.shown.rows])
         plain = Row("Your shop", colour=OWN) if mine else Row(f"{seller}'s shop", colour=GREEN)
         found = state.values.get("descriptions")
         if mine and not (found is not None and found.visible and found.value) and list(shop.value.get("covered") or ()).count(True) >= DIALOG_COVERS:
@@ -746,11 +763,12 @@ class Analyzer:
         return visit.seller if same else None
 
     def _page_shop(self, seller: str, title: str | None, mine: bool, rows: list[tuple[ShopRow | None, checks.Check | None, checks.Spot | None]],
-                   days: int) -> dict[str, Any]:
-        """The open shop for the page, with the same prices as on the game. A row that is not read is None; the others are the row, its item's or its price group's
+                   days: int, covered: Sequence[int | None] = ()) -> dict[str, Any]:
+        """The open shop for the page, with the same prices as on the game. A row of which nothing is known is None; the others are the row, its item's or its price group's
         values, `sold`, with which its price is compared, and `listed` (None in another player's shop), the `few` prices of a group without one, and `why` there is none: "several" items have its name, it was not checked ("check"), what was read fits no piece of its
         name ("unfit"), no other piece like it was checked ("alone"), there are too "few" prices, or the records are "unread": the database refuses at the moment. A row that needs a hover has its `check` too, None while it has none. `slot` is its number in the shop, None while that is
-        not certain, `page` where the list stands (`ShopSlots.page`), and `place` which row in sight it is, from 1. `rows` come with their checks and slots."""
+        not certain, `page` where the list stands (`ShopSlots.page`), and `place` which row in sight it is, from 1. `rows` come with their checks and slots, all by the page of
+        `RememberedShop`, those covered now too, so that a row that reads again has the check it had. `covered`: what `_covered` says of each."""
         shown: list[dict[str, Any] | None] = []
         for place, (row, check, spot) in enumerate(rows, 1):
             if row is None:
@@ -759,8 +777,8 @@ class Analyzer:
             hover, group = checks.needs_hover(row.name), None if check is None else groups.group_of(row.name, check)
             known, few = found = asked(self._prices, row, group, seller, days, mine, refused=UNREAD)
             why = "unread" if found is UNREAD else ("check" if check is None else "unfit" if group is None else "alone") if hover else "several" if equipment.shared(row.name) == equipment.DIFFERENT else "few"
-            slot = slot_of(spot, self.slots.pages)
-            shown.append({"row": row, "sold": known.sold, "listed": known.listed, "few": few, "why": why,
+            slot = slot_of(spot, self.shown.pages)
+            shown.append({"row": row, "covered": covered[place - 1] if covered else None, "sold": known.sold, "listed": known.listed, "few": few, "why": why,
                           "slot": slot[0] if slot is not None and slot[1] else None, "page": spot and spot[0], "place": place, **({"check": check} if hover else {})})
         title = title or (self.visits.open.title if self.visits.open is not None else "")
         return {"open": True, "why": None, "seller": seller, "title": title, "own": mine, "days": days, "rows": shown}
