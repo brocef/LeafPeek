@@ -43,4 +43,5 @@ A second reviewer read 3,615 stored pictures on Windows. After that:
 
 - The test over the real Market Analyzer and a real overlay (`tests/test_market_under_mouse.py`) goes through every code of the item details. On the code before, 12 of its cases failed.
 - Each new rule was broken once, and a test failed each time.
-- **Not run:** the full suites, `npm run test:full`, anything on Windows, and no new pictures of the page or the overlay were looked at.
+- `npm test` and `npm run check:next` pass. The page and the overlay were drawn again in the five moments of round 9, from made-up pictures.
+- **Not run:** the full suites, `npm run test:full`, and anything on Windows.
