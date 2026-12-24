@@ -4,7 +4,7 @@ Building begins when the Overview's cards are in main, since both change `leafpe
 
 1. **The dot** (`leafpeek/builtin/minimap.py`): the value `minimap_dot`, not announced. First cropped minimaps as test pictures: standing, walking, a dot beside and under a red one, a yellow thing in the map's picture, the small minimap, a browser's. No player's name is in them. Measure its time.
 2. **`leafpeek/helpers/presence.py`**, with tests of every sign, of what is no sign, and of each case of doubt (criteria 4 and 5). It holds times and the last values only, and asks nothing of the system.
-3. **The rates** (`leafpeek/helpers/rates.py`): the window spans time that counts, in `add` and in `per_hour`. A test with today's minimised game first, which fails. The design's sentence on `RateTracker` says it. It can go in before all else, since it mends a fault that is there now.
+3. **The rates** (`leafpeek/helpers/rates.py`): the window spans time that counts. Built already, as an item of its own on the branch `rates-count-time`.
 4. **The tracker:** `Session` gets one more reason to be away beside the game's. Today `_away_since` has one reason only, and `game_window_found` clears it: two reasons need two times, and the time left out begins with the earlier one. Tests first: criteria 2, 3 and 6 to 9.
 5. **What the player sees:** the status, the line, the two settings; the Overview's card. Criterion 12.
 6. **A check over recordings:** `tools/measure_silences.py` is there already and prints the longest time without each sign, in codes and seconds. It is changed to use `Presence` itself, and run on both computers (criterion 1). The Mac's longer recordings, up to 6 minutes, are looked at before the building.
