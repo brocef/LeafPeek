@@ -196,8 +196,16 @@ class UnderMouse:
         if self._why != STATS_UNREAD or not self._parts:
             return WORDS[self._why]
         first, *more = self._parts
+        differ = {code == "sum_differs" for _, _, code in self._codes}  # whether a stat reads, and only its numbers do not add up
         if first == SOME_LINES:
             return ("Not all lines of its stats read, so they are not kept.", ""), "Not all lines of its stats read"
+        if more and differ == {True}:
+            return (f"{first} and {len(more)} more do not add up, so none are kept.", ""), f"{len(self._parts)} lines of its stats do not add up"
+        if more and True in differ:
+            some = f"{len(self._parts)} of its lines do not read or add up"
+            return (f"{some}, so none are kept.", ""), some
+        if True in differ:
+            return (f"The numbers of {first[0].lower()}{first[1:]} do not add up, so none are kept.", ""), f"{first} does not add up"
         if more:
             return (f"{first} and {len(more)} more do not read, so none are kept.", ""), f"{first} and {len(more)} more do not read"
         return (f"{first} does not read, so {'they' if first.startswith('Line') else 'its stats'} are not kept.", ""), f"{first} does not read"
