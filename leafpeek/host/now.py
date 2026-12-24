@@ -109,10 +109,17 @@ def sentences(panel: str, parts: Iterable[UnreadPart]) -> list[Said]:
     entries = _words()["panels"].get(panel, {}).get("parts", ())
     together: dict[tuple[int, int], list[UnreadPart]] = {}
     for one in parts:
-        facts = dict(one.facts)
-        fits = next((n for n, words in enumerate(entries) if one.part == words["part"] and one.code in words["codes"] and ("with" not in words or words["with"] in facts)), len(entries))
-        together.setdefault((facts.get("box", 1) if fits < len(entries) else 1, fits), []).append(one)
+        together.setdefault(_kind(one, panel, entries), []).append(one)
     return [_sentence(panel, entries[fits], its, box) if fits < len(entries) else _other(panel, its) for (box, fits), its in sorted(together.items(), key=lambda one: one[0])]
+
+
+def _kind(one: UnreadPart, panel: str, entries: Sequence[Mapping[str, Any]]) -> tuple[int, int]:
+    """The item that a part is of (1 for the hovered one, or for no item) and which of the words fit it, the number after the last where none do. The words are for LeafPeek's
+    own reader, which has the panel's name: by the same part and code somebody's own reader can mean something else, and its facts can be anything."""
+    facts = dict(one.facts) if one.reader == panel else {}
+    fits = next((n for n, words in enumerate(entries) if one.reader == panel and one.part == words["part"] and one.code in words["codes"] and ("with" not in words or words["with"] in facts)), len(entries))
+    box = facts.get("box")
+    return box if type(box) is int else 1, fits
 
 
 class Now:

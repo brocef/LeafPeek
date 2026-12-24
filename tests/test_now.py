@@ -285,6 +285,17 @@ def test_several_parts_without_words_are_one_sentence_and_a_long_title_is_cut():
     assert said.text == "3 parts do not read." and said.short.endswith("…: 3 parts do not read.") and len(said.short) == SHORT
 
 
+@pytest.mark.parametrize("box", ["left", None, (1, 2), [3], {"a": 1}, True, 1.5, 10 ** 5000], ids=lambda one: type(one).__name__)
+def test_leafpeek_s_words_are_for_its_own_readers_alone(box):
+    """Somebody's own reader of the item details means something else by the same words, and its facts can be anything."""
+    theirs = UnreadPart("somebody.names", "name", "covered", (("box", box), ("stat", box)))
+    (said,) = sentences("descriptions", [theirs])
+    assert (said.text, said.do, said.short) == ("This part does not read.", "", "Item descriptions: This part does not read.")
+    player = Player({**PANEL_OF, "somebody.names": "descriptions"})
+    assert player.rest(["descriptions"], theirs, POINTER) == {"descriptions": [
+        "The mouse pointer lies on the line of the name of the item, which does not read. Move the mouse a little up or down.", "This part does not read."]}
+
+
 # --- who else says it --------------------------------------------------------------------------------------------------------------
 
 

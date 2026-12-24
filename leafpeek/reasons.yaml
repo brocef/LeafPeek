@@ -2,7 +2,8 @@
 # The words of one place, for every display. Each sentence says what the reader saw where it gives that code, and no more: tests/test_now.py has every code.
 #
 # - `reads`: said while nothing of the panel fails. A panel without it is only "in the picture": its reader does not say which parts fail, so nobody knows that all of it reads.
-# - `parts`: the first entry that fits counts, and a panel's sentences come in this order. `with`: only for a part that has this fact.
+# - `parts`: only for LeafPeek's own reader, which has the panel's name; what somebody's own reader says of the same panel gets the words of `other`.
+#   The first entry that fits counts, and a panel's sentences come in this order. `with`: only for a part that has this fact.
 #   `many`: for several parts of one kind. `do`: what the player can do. `short`: for a place with room for 48 letters, such as the overlay; without it
 #   nothing is said there, since it is no fault (something covers a row), or would stay for as long as the player is on a map.
 # - {item} is "the item" or "the worn item", {count} how many parts; any other name in braces is that fact of the parts.
