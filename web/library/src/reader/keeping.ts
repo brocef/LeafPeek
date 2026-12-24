@@ -101,10 +101,12 @@ export class Keeping {
     } catch (error) {
       return this.stop(notLoaded(error));
     }
-    if (lost.length > 0) {
+    if (lost.length > 0 && this.store.lost() !== "deleted") {
       const answer = await this.ask({ state: "damaged", lost, files: all });
       if (answer === "keep nothing") return this.stop("you chose so");
     }
+    // Somebody can have deleted it meanwhile, as in a tab of an earlier version that this one takes over from. Then none of it may come back, and the page must not mark it as kept again.
+    if (this.store.lost() === "deleted") return this.stop(TAKEN_AWAY);
     try {
       for (const [path, bytes] of whole) this.folder.write(path, bytes);
       this.saved = new Map([...paths, ...listed.keys()].map((path) => [path, null]));

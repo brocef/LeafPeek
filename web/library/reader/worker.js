@@ -1,6 +1,6 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
 // 273f40140dea99874fd3d5848cf6da43272383e5d2804dc209146d0f850aa62c web/library/src/reader/hold.ts
-// f7d5fa31a038423d8defcfcd11727fb53d945a2116ab7d7509b428bce1b440f1 web/library/src/reader/keeping.ts
+// 5b5816587cf91010efdfddf9645f809e3fc4237317d44e7af99640a7b969eba1 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
 // c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
@@ -10,7 +10,7 @@
 // 728da24e94c3d8c353cbdd01e410d14fbab91fca749e3feab724309e1582a0aa web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// 5ac5de763d899abd3e7c82ff240b4cc1c83a277ef1234ce11bbc8d9b605b4e8a the rest of this file
+// aca564b6dbb2838674515e90da0b448f61a0f3e63a598e0b157ffe31475a6c48 the rest of this file
 // ../library/src/reader/hold.ts
 /** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
 var PATIENCE$1 = 5e3;
@@ -220,13 +220,14 @@ var Keeping = class {
 		} catch (error) {
 			return this.stop(notLoaded(error));
 		}
-		if (lost.length > 0) {
+		if (lost.length > 0 && this.store.lost() !== "deleted") {
 			if (await this.ask({
 				state: "damaged",
 				lost,
 				files: all
 			}) === "keep nothing") return this.stop("you chose so");
 		}
+		if (this.store.lost() === "deleted") return this.stop(TAKEN_AWAY);
 		try {
 			for (const [path, bytes] of whole) this.folder.write(path, bytes);
 			this.saved = new Map([...paths, ...listed.keys()].map((path) => [path, null]));

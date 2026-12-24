@@ -160,6 +160,30 @@ describe("loading", () => {
     expect([state().state, state().lost, state().why, store.all()]).toEqual(["off", [], expect.stringContaining("LeafPeek has changed nothing"), { a: "one", b: "two" }]);
   });
 
+  it("puts nothing back that somebody deletes while it is read, and asks nothing about it", async () => {
+    store.fill({ a: "one", b: "two" });
+    const read = store.read;
+    store.read = async (path) => { if (path === "b") [store.gone, store.unreadable] = ["deleted", new Set(["b"])]; return read(path); };
+    await keeping.load();
+    expect(state()).toMatchObject({ state: "off", why: "the browser has deleted what was kept, or lost it" });
+    expect([told.length, folder.all(), store.close.mock.calls.length]).toEqual([1, {}, 1]);
+    folder.put("c", "three");
+    await step(5000);
+    expect([await keeping.last(), store.save.mock.calls.length]).toEqual([null, 0]);
+  });
+
+  it("puts nothing back that somebody deletes while the player is asked", async () => {
+    store.fill({ a: "one", b: "two" });
+    store.files.delete("b");
+    const loading = keeping.load();
+    await settled();
+    expect(state().state).toBe("damaged");
+    store.gone = "deleted";
+    keeping.goOn("without the lost files");
+    await loading;
+    expect([state().state, folder.all()]).toEqual(["off", {}]);
+  });
+
   it.each(["list", "paths"] as const)("keeps nothing when the store opens but its %s cannot be read, and leaves what is there as it is", async (what) => {
     store.fill({ a: "one" });
     vi.spyOn(store, what).mockRejectedValue(new Error("the disk does not answer"));
