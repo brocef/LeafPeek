@@ -4,7 +4,7 @@ import { readView, type ReadView } from "../src/read/view.js";
 
 const EMPTY: ReadView = {
   plugins: [],
-  reading: { state: "waiting", reason: null, per_second: null },
+  reading: { state: "waiting", reason: null, per_second: null, missed: false },
   declarations: {},
   settings: {},
   unsaved: {},
@@ -61,7 +61,7 @@ describe("readView", () => {
       name: "kills", title: "Kill Counter", on: true, problem: "", own_page: false,
       settings: { started: true, kills_counted: 10 }, entry, panel, excerpt: panel, web_panel: null,
     }]);
-    expect(view.reading).toEqual({ state: "reading", reason: null, per_second: 4 });
+    expect(view.reading).toEqual({ state: "reading", reason: null, per_second: 4, missed: false });
     expect(view.declarations).toEqual({
       core: [{ name: "font_set", type: "text", default: "auto", description: "Letters.", minimum: null, maximum: null,
         restart: true, choices: ["auto", "crossover", "windows"] }],
@@ -108,10 +108,11 @@ describe("readView", () => {
 
   it("reads a reading it cannot read as waiting", () => {
     for (const reading of [{}, { state: "dancing" }, { state: 1 }, null]) {
-      expect(readView({ reading }).reading).toEqual({ state: "waiting", reason: null, per_second: null });
+      expect(readView({ reading }).reading).toEqual({ state: "waiting", reason: null, per_second: null, missed: false });
     }
     expect(readView({ reading: { state: "no_picture", reason: "minimized", per_second: null } }).reading)
-      .toEqual({ state: "no_picture", reason: "minimized", per_second: null });
+      .toEqual({ state: "no_picture", reason: "minimized", per_second: null, missed: false });
+    expect(readView({ reading: { state: "reading", per_second: 4, missed: true } }).reading.missed).toBe(true);
   });
 
   it("reads per_second only as a whole number of 0 or more, never throwing on one too large", () => {

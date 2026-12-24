@@ -3,7 +3,7 @@
 import { PartsContext } from "../parts/context.js";
 import { PartList } from "../parts/Parts.js";
 import type { ReadPart } from "../read/types.js";
-import type { ViewNow, ViewPlugin, ViewValue } from "../read/view.js";
+import type { Reading, ViewNow, ViewPlugin, ViewValue } from "../read/view.js";
 import { Banner } from "./Banner.js";
 import { Link } from "./navigation.js";
 import { Now } from "./Now.js";
@@ -42,18 +42,19 @@ interface OverviewProps {
   areas: string[];
   /** What the host says of each panel, or null from a host that does not say. */
   now: ViewNow[] | null;
+  reading: Reading;
   /** The status bar's values, or null when the host gives none: there is then no card for them. */
   values: Record<string, ViewValue> | null;
   send: Sender | null;
 }
 
-export function Overview({ plugins, areas, now, values, send }: OverviewProps) {
+export function Overview({ plugins, areas, now, reading, values, send }: OverviewProps) {
   return (
     <>
       <header className="lp-page-head"><h1>Overview</h1></header>
       <div className="lp-grid">
         {values !== null && <StatusBar values={values} />}
-        <Now areas={areas} now={now} />
+        <Now areas={areas} now={now} reading={reading} />
         {plugins.map((plugin) => <PluginCard key={plugin.name} plugin={plugin} send={send} />)}
       </div>
     </>

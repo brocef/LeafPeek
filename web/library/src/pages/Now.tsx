@@ -1,12 +1,12 @@
 "use client";
 // "What is read": a line for each panel of the game. It says what LeafPeek reads there now, or which part does not read, why, and what to do (the view's `now`,
 // whose words the host makes). A panel that is not open is no fault. The words of an older host, which sends no `now`, are those from before: in the picture or not.
-import { useContext } from "react";
+import { useContext, useState } from "react";
 import { LookContext } from "../look/LookContext.js";
 import { markOf, toneClasses } from "../parts/tone.js";
 import { panels } from "../read/panels.js";
 import type { Tone } from "../read/types.js";
-import type { ViewNow } from "../read/view.js";
+import type { Reading, ViewNow } from "../read/view.js";
 
 /** Sentences of one panel that are shown; the rest are counted. */
 const SHOWN = 2;
@@ -34,17 +34,26 @@ function Line({ name, tone, lines }: { name: string; tone: Tone; lines: string[]
   );
 }
 
-/** `areas`: the readers whose panel was found. `now`: null from a host that does not say. */
-export function Now({ areas, now }: { areas: string[]; now: ViewNow[] | null }) {
-  const found = new Set(areas);
-  const entries = new Map((now ?? []).map((entry) => [entry.panel, entry]));
-  const others = (now ?? []).filter((entry) => !panels.some((panel) => panel.panel === entry.panel)); // of somebody's own readers
+interface Told { areas: string[]; now: ViewNow[] | null }
+
+const NO_PICTURE = { tone: "unknown" as const, lines: ["no picture"] };
+
+/** `areas`: the readers whose panel was found. `now`: null from a host that does not say. While a picture is missing the lines stay as they were; with none at all, which
+ * the page says above, no line says that its panel is not in it. */
+export function Now({ areas, now, reading }: Told & { reading: Reading }) {
+  const [before, setBefore] = useState<Told | null>(null);
+  const reads = reading.state === "reading";
+  const told = !reads ? null : reading.missed ? before : { areas, now };
+  if (told?.areas !== before?.areas || told?.now !== before?.now) setBefore(told); // kept while drawing, as React has it for what an earlier view said
+  const found = new Set(told?.areas);
+  const entries = new Map((told?.now ?? []).map((entry) => [entry.panel, entry]));
+  const others = (told?.now ?? []).filter((entry) => !panels.some((panel) => panel.panel === entry.panel)); // of somebody's own readers
   return (
     <section className="lp-card lp-w6" aria-label="What is read">
       <h2 className="lp-card-title">What is read</h2>
       <ul className="lp-read">
         {panels.map((panel) => (
-          <Line key={panel.panel} name={panel.shown_as} {...said(entries.get(panel.panel), entries.has(panel.panel) || panel.keys.some((key) => found.has(key)))} />
+          <Line key={panel.panel} name={panel.shown_as} {...(told === null ? NO_PICTURE : said(entries.get(panel.panel), entries.has(panel.panel) || panel.keys.some((key) => found.has(key))))} />
         ))}
         {others.map((entry) => <Line key={entry.panel} name={entry.title} {...said(entry, true)} />)}
       </ul>

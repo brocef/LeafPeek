@@ -12,6 +12,8 @@ export interface Reading {
   state: ReadingState;
   reason: string | null;
   per_second: number | null;
+  /** The last picture could not be taken, so `areas` and `now` say nothing of the game, and what they said before it still holds. False from an older host. */
+  missed: boolean;
 }
 
 export const SETTING_TYPES = ["boolean", "integer", "number", "text"] as const;
@@ -104,7 +106,7 @@ export interface ReadView {
   icons: Record<string, string> | null;
 }
 
-const WAITING: Reading = { state: "waiting", reason: null, per_second: null };
+const WAITING: Reading = { state: "waiting", reason: null, per_second: null, missed: false };
 
 function dict(value: Json): Dict {
   return isDict(value) ? value : {};
@@ -131,6 +133,7 @@ function reading(value: Json): Reading {
     state: state as ReadingState,
     reason: s(value.reason),
     per_second: within(perSecond, BIGGEST) && Number.isInteger(perSecond) && perSecond >= 0 ? perSecond : null,
+    missed: b(value.missed),
   };
 }
 
