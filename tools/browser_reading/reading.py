@@ -106,9 +106,11 @@ def versions() -> dict[str, str]:
 
 
 def plugins(folder: str) -> dict[str, str]:
-    """LeafPeek's whole host runs in this folder. Each plugin that started, with its problem or an empty text: nothing that it needs was left out."""
+    """LeafPeek's whole host runs in this folder, with every plugin turned on. Each that started, with its problem or an empty text: nothing that it needs was left out."""
     host = DrivenHost(PushInput(most_waiting=1), folder, browser=True)
     host.start()
+    for plugin in host.view()["plugins"]:
+        host.send({"type": "turn", "plugin": plugin["name"], "on": True})
     host.step()
     host.step()  # tells of a plugin that ended in the first one
     found = {plugin["name"]: plugin["problem"] for plugin in host.view()["plugins"] if plugin["started"]}

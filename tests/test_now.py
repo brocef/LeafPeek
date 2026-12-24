@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 
 import leafpeek
+from debugger_on import debugger_on
 from leafpeek.builtin.descriptions import LABELS, REASONS, EquipmentNumbers, Stat
 from leafpeek.builtin.player_shop import PlayerShop
 from leafpeek.engine.analysis import ReadArea, UnreadPart
@@ -376,6 +377,7 @@ def with_quests(monkeypatch, folder, parts=Quests.parts):
     monkeypatch.setattr(Quests, "parts", parts)
     monkeypatch.setattr(loop, "BUILT_IN_EXTENSIONS", [*BUILT_IN_EXTENSIONS, Extension("somebody", panels=[Whole()], readers=[Quests()], reasons=Reasons({"step": ("torn",)}, {"step": None}))])
     clock = [0.0]
+    debugger_on(folder)
     host = leafpeek.Host(frames := PushInput(clock=lambda: clock[0]), folder)
     for _ in range(3):
         clock[0] += 0.6

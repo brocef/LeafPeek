@@ -7,7 +7,7 @@ Gaps: 'With a host on another computer, the developer brings the connection. On 
   over a game in exclusive full screen. Only what LeafPeek reads is kept clear: the
   chat box, the minimap''s map picture and game windows it does not read are not.
   At 150% text size beside an open inventory (and, at 1366 x 768, a player shop),
-  the built-in plugins'' cards do not all fit open: the Debugger''s card stays folded
+  the built-in plugins'' cards do not all fit open with the Debugger turned on: the Debugger''s card stays folded
   to its title at each window size tested (1366 x 768, 1280 x 720, 1024 x 768), and
   at 1366 x 768 a second, long card is also folded for about the first 3.5 seconds
   after the windows open, then opens. When a browser on Windows shares the game in a

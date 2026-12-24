@@ -1,7 +1,7 @@
 # The plugins that come with LeafPeek
 
 What the Progression Tracker and the Market Analyzer show on the game and on their web pages, and what you have to do for it. The third one, the Debugger, shows everything that is read and where,
-outlined on the game, and each part that does not read, with the reason.
+outlined on the game, and each part that does not read, with the reason. It is off until you turn it on: with **Run** on its page of the web page, or **Start** in the overlay's settings window.
 
 [plugins.md](plugins.md) says how to use the overlay and its settings, and how to write a plugin of your own.
 

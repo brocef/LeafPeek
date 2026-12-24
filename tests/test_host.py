@@ -209,6 +209,7 @@ def test_a_host_without_an_overlay_or_a_game(tmp_path, monkeypatch):
     inputs = [PushInput(), PushInput()]
     one, two = (leafpeek.Host(frames, f"players/{i}") for i, frames in enumerate(inputs))  # a relative folder
     png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
+    one.send({"type": "turn", "plugin": "debugger", "on": True})
 
     def ready():
         inputs[0].submit(png)
@@ -1296,7 +1297,7 @@ def test_only_a_checking_host_can_begin_and_no_display_can_ask_for_it(tmp_path):
     try:
         with pytest.raises(ValueError, match="checking"):
             host.begin()
-        assert "debugger" in _on(host)
+        assert _on(host) == {"market_analyzer", "progression_tracker"}
     finally:
         host._plugins.close()
     checking = _checking(tmp_path / "b", "one")

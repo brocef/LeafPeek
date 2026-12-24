@@ -136,7 +136,6 @@ class Shown:
             self.host = DrivenHost(self._frames, folder)
             self.host.start()
             try:
-                self.host.send({"type": "turn", "plugin": "debugger", "on": False})
                 self._play()
             except BaseException:
                 self.host.stop()

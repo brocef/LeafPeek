@@ -16,6 +16,7 @@ from leafpeek.engine.inputs import PushInput
 from leafpeek.engine.glyphs import CHOICES
 from leafpeek.host import plugins as bridge
 from leafpeek.host import settings
+from leafpeek.host.driven import DrivenHost
 
 FOLDER = Path(__file__).parent / "plugins"
 BUNDLED = ("debugger", "progression_tracker", "market_analyzer")
@@ -98,7 +99,7 @@ def test_files_are_made_with_the_defaults(tmp_path):
     assert on_disk(tmp_path, "core") == {"data_folder": "", "font_set": "auto", "record_moments": True, "debug_pictures": True,
                                          "log_file_kb": 1024, "log_files_kept": 3, "screenshots_kept": 1000, "debug_pictures_kept": 100}
     for name in BUNDLED:
-        assert on_disk(tmp_path, name) == {"started": True, **declared(name)}
+        assert on_disk(tmp_path, name) == {"started": name != "debugger", **declared(name)}
     for owner in ("core", *BUNDLED):
         lines = settings_file(tmp_path, owner).read_text(encoding="utf-8").splitlines()
         for at, line in enumerate(lines):
@@ -160,6 +161,42 @@ def test_a_missing_setting_is_added_and_started_false_is_kept(tmp_path):
     host = make(tmp_path)
     assert on_disk(tmp_path, "debugger") == {"started": False, **declared("debugger")}
     assert not entry(host, "debugger")["on"] and entry(host, "debugger")["started"] is False
+
+
+# As LeafPeek wrote the Debugger's file while it was on by default. It wrote `started: true` at the first start, so that such a file
+# does not say whether the player chose it.
+BEFORE = """# Settings of Debugger. LeafPeek made this file with the defaults.
+# Change a value and save; LeafPeek notices within 3 seconds. A value it cannot use is replaced by its default,
+# and LeafPeek says so. LeafPeek writes this file again when a setting is changed from the overlay or the web
+# page, so comments of your own are not kept. Delete the file to go back to the defaults.
+
+# Whether LeafPeek starts this plugin. (true or false; default: true)
+started: {}
+"""
+
+
+@pytest.mark.parametrize("made", [
+    lambda folder: leafpeek.Host(PushInput(), folder, local=True), lambda folder: leafpeek.Host(PushInput(), folder),
+    lambda folder: DrivenHost(PushInput(most_waiting=1), folder, browser=True)], ids=["leafpeek run", "a host of one's own", "a browser's page"])
+def test_the_debugger_is_off_until_the_player_turns_it_on(tmp_path, made):
+    host = made(tmp_path)
+    assert {p["name"]: p["on"] for p in host.view()["plugins"]} == {"debugger": False, "market_analyzer": True, "progression_tracker": True}
+
+
+def test_the_debugger_stays_on_once_it_was_turned_on(tmp_path):
+    host = make(tmp_path)
+    assert not entry(host, "debugger")["on"]
+    host.send({"type": "turn", "plugin": "debugger", "on": True})
+    host.stop()  # handles what was sent
+    assert on_disk(tmp_path, "debugger")["started"] is True and entry(make(tmp_path), "debugger")["on"]
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_a_settings_file_from_before_the_debugger_was_off_at_first_is_kept(tmp_path, on):
+    before = BEFORE.format(str(on).lower())
+    write(tmp_path, "debugger", before)
+    assert entry(make(tmp_path), "debugger")["on"] is on
+    assert settings_file(tmp_path, "debugger").read_text(encoding="utf-8") == before
 
 
 def test_on_false_in_the_manifest_gives_started_false(tmp_path):
@@ -366,6 +403,7 @@ def test_a_settings_folder_that_cannot_be_written_never_stops_the_host(tmp_path,
     folder.mkdir()
     with unwritable(folder):  # skipped for root, who may write anyway
         host = running(make(tmp_path, settings_folder=folder))
+        host.send({"type": "turn", "plugin": "debugger", "on": True})
         assert "could not be saved" in caplog.text and "could not be saved" in host.view()["notice"]
         until(lambda: all(p["on"] for p in host.view()["plugins"]) and entry(host, "progression_tracker")["panel"])
         caplog.clear()
