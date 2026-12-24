@@ -38,7 +38,7 @@ LABELS = {
 }
 
 # Readers whose area is another's, already outlined and labelled: not drawn again. The folded name is shown by the name's label.
-SAME_PLACE = {"name_folded_text"}
+SAME_PLACE = {"name_folded_text", "inventory_part"}
 
 
 class Remembered:
@@ -128,9 +128,11 @@ def _slot_read(slot: Mapping[str, Any]) -> bool:
     return bool(slot["empty"] or slot["name"])
 
 
-def inventory(area: Area, value: Mapping[str, Any], kept: list[covered.Kept] | None = None, now: float = 0.0) -> Iterator[Box | Text | Row]:
-    """`kept`: each slot as the memory gives it (`Remembered.keep`); a slot neither empty nor named is not read."""
-    yield Row(f"inventory: {value['tab'] or '?'}, {_mesos(value)}", colour=GREEN)
+def inventory(area: Area, value: Mapping[str, Any], kept: list[covered.Kept] | None = None, now: float = 0.0,
+              part: str | int | None = None) -> Iterator[Box | Text | Row]:
+    """`kept`: each slot as the memory gives it (`Remembered.keep`); a slot neither empty nor named is not read. `part`: which part of the tab is in
+    sight (`inventory_part`), None when that is not read now."""
+    yield Row(f"inventory: {value['tab'] or '?'}, {_mesos(value)}" + (f", part {part}" if part is not None else ""), colour=GREEN)
     for number, slot in enumerate(value["slots"], 1):
         entry, _, read_at, remembered = kept[number - 1] if kept else (slot, None, 0.0, False)
         if remembered:
@@ -333,6 +335,8 @@ def items(state: State, memory: Remembered | None = None) -> Iterator[When]:
         given = {} if memory is None or not found.visible else _remembered(name, found.value, found.read_at, memory)
         if given:
             given["now"] = state.time
+        if name == "inventory" and (part := state.values.get("inventory_part")) is not None and _current(state, part):
+            given["part"] = part.value
         if name == "player_shop":  # it tells the player's own shop by the character's name
             # the last name read, also while the status bar is hidden: it changes only with the character, and the core
             # forgets it then. The Market Analyzer takes it the same way, so the two agree.

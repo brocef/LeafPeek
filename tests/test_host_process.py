@@ -117,7 +117,7 @@ def test_pictures_in_views_out_and_a_clean_end(tmp_path):
         running.send(b"P", png)
         running.wait_for(b"V", shown)
         running.send(b"M", {"type": "click", "plugin": "progression_tracker", "id": "Start session"})
-        running.wait_for(b"V", lambda view: buttons(view) == ["Pause", "End"])
+        running.wait_for(b"V", lambda view: buttons(view) == ["Pause", "End", "Not now"])
         running.send(b"G", {"plugin": "debugger", "id": 7})
         page = running.wait_for(b"G")
         assert page["id"] == 7 and page["plugin"] == "debugger" and page["html"].lower().startswith("<!doctype html>")
@@ -255,7 +255,7 @@ def test_a_request_to_stop_ends_it_cleanly(tmp_path):
         running.send(b"P", png)
         running.wait_for(b"V", shown)
         running.send(b"M", {"type": "click", "plugin": "progression_tracker", "id": "Start session"})
-        running.wait_for(b"V", lambda view: buttons(view) == ["Pause", "End"])
+        running.wait_for(b"V", lambda view: buttons(view) == ["Pause", "End", "Not now"])
         running.program.ask_to_stop()
         assert running.program.wait(10) == 130
     finally:
@@ -274,7 +274,7 @@ def test_a_request_to_stop_while_a_picture_is_being_handled_still_saves(tmp_path
         running.send(b"P", png)
         running.wait_for(b"V", shown)
         running.send(b"M", {"type": "click", "plugin": "progression_tracker", "id": "Start session"})
-        running.wait_for(b"V", lambda view: buttons(view) == ["Pause", "End"])
+        running.wait_for(b"V", lambda view: buttons(view) == ["Pause", "End", "Not now"])
         running.send(b"P", png)
         running.program.ask_to_stop()
         assert running.program.wait(15) == 130

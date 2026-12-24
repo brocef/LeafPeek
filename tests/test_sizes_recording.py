@@ -31,7 +31,10 @@ def test_everything_is_read_at_every_size(size):
         amounts |= {(line.kind, line.amount) for line in readings["gain_lines"].value or () if line}
         if shop := readings["shop"].value:
             shops.add((shop.stock[0] and shop.stock[0].name, shop.own[0] and shop.own[0].name))
-        for area in areas.values():
+        for name, area in areas.items():
+            if (name, area.reason) == ("inventory_part", "off_screen"):  # the bag's scroll bar can lie beyond a small window's edge
+                assert readings["inventory"].value is not None and readings["inventory_part"].reason == "off_screen"
+                continue
             assert 0 <= area.x and area.x + area.width <= pixels.shape[1] and area.y + area.height <= pixels.shape[0]
     assert levels >= 0.8 * frames
     assert amounts == {("mesos", 10)}

@@ -1050,6 +1050,10 @@ These ship with the framework and are added through the same extension interface
   - **The box's own colour**, below the dot and at the box's edge, is looked for with a range 6 wider; with the exact range a pushed box was sometimes taken for a free one.
   At normal size nothing is read from a browser. An improved item's orange "(+N)" is read there with the same letters as in the own capture, so on Windows for an N of 1, 2, 3, 4, 6 or 7. With any other N, or another letter not learned, the name does not read: `descriptions` then gives nothing, while `equipment_numbers` still gives the stats and remaining enhancements.
 - Each item in `inventory`, `shop` and `descriptions` has a `place`, relative to the reader's area and in pixels of the interface, so that plugins can draw on it. The Debugger shows every value, each kind in one of its groups of drawings, which the overlay can hide; a test fails when a new reader is not added to it, under one of them. An NPC shop's row or an inventory slot the mouse or a description covers now, and a count the pointer hides, is drawn from the Debugger's own memory of earlier pictures while everything read shows its list has not moved (`leafpeek.helpers.covered`, section 8.4), in violet with how many seconds ago it was read. A covered row of a player's shop is drawn the same way by `RememberedShop` (section 8.4; since 2026-12-24), the rule of the Market Analyzer's web page; a status-bar or minimap label whose area is not read now, or not read in the last picture, is the game state's last accepted value, drawn the same way. Work item 2026-12-13-debugger-overlay-keep-drawing-what-was-read-before-when-the-mouse-covers-it-from-the-game-state.
+- **The part of the inventory's tab in sight** (`inventory_part`, not announced, 2026-12-24): the window shows 30 places and a tab can have more. A reader of its own reads the scroll
+  bar, so that the inventory still reads where the bar lies outside the picture. It compares whole pieces, the arrows and the handle, exactly or, from a browser, within 60 in each channel and 10 in brightness (Chrome's were at most 27 and 2.4 off,
+  a piece of the other colour 119 and 65). One handle, a blue arrow and no grey one give the row at which the handle's blue begins: 15 at the top, 166 at the end. A grey arrow, no blue one and no handle give `"whole"`.
+  Anything else reads nothing, with the reason `covered`: a description lets the handle through darker, and that is never taken for one.
 - **Learning** (`leafpeek/engine/learning.py`, only with `Engine(learn=FOLDER)`, as the host does): readers remember nothing, so a step after them records each new item once and adds the names it learned to `inventory` (`docs/items.md`). A picture is learned only while nothing covers it, judged by its slot's frame; an item's outline, shadow or own colours reaching over that frame are not a cover (`docs/items.md`). The four pictures that equipment scrolls share never get a name, whichever item they are seen with, and one kept earlier is taken away when the list is read (`items.scroll_picture`). It leaves pictures from a browser alone (`ReadArea.browser`).
   For a browser's pictures, `Engine(learned=FOLDER)` names a folder that another program learned in, and `name_learned` names the open inventory's items by the shipped and the learned pictures compared together (`docs/items.md`). The folder is only read (`LearnedPictures`), since `leafpeek run` holds its whole list in memory and writes all of it: two writers would undo each other's entries, and a browser's near copy could be saved as an exact picture. Only the program that starts the host can name it: `leafpeek browser-app` names `<data folder>/items`, and `leafpeek host-process` names none and has no option for it, so a server's players never share learned items. It happens after the readers, as learning does, so a report still shows apart what was read and what was added.
   Each new item is also told as a `new_item` event with `item`, `category` and `seen_in`; a picture without a name is recorded, but told only when its name is seen.
@@ -2287,6 +2291,48 @@ checking since the last renewal took at most a fifth of the time since then, on 
 that writes without end to about a fifth of a core, as the pause did, however fast the host steps and however slow the
 machine. The pause it replaces (four times as long as each line took, at least 20 ms) also held back plugins that were not
 flooding at all, so replies piled up in the pipe behind stale ones.
+
+**The Progression Tracker counts items from the messages and from the inventory** (decided by the owner, 2026-12-24). The messages miss many gains, most of all in a party; the bag misses none but does not say how
+they came. While the inventory is closed each message counts at once. A tab in sight sets its items right, up or down.
+
+- **The rule** is `leafpeek/plugins/progression_tracker/bag.py`, one `Bag` for each of equip, use and etc. It knows no clock, no panel and no file. Each look at a tab is compared with the first one. For what is only
+  collected the rise in the bag is the count. In the use tab the larger of the messages and the rise was gained, and what is missing then was used or is gone.
+- **What was thrown down and picked up again** is no gain: a message within 3 minutes after as many were seen to go, whatever came between. In etc and equip the whole tab has the last word: what was told beyond its rise was
+  only picked up. In the use tab arrows, throwing stars and potions go several at a time and arrows drop by the bundle.
+  So there only a stack counts of which more left between two pictures than anybody uses in that time (10 a second), and only a message of as many. Else what was told is always a gain.
+- **A look** needs each of the 30 places read alike in two pictures in a row. `looks.py` gives it each new picture once.
+- **A tab of more than 30 places** is compared as a whole when its top and its end were read within 10 seconds and fit in just one way, with 3 different names in common. How far down the end lies is then kept for the session.
+  The two are not joined when something was moved or landed between their readings. Else each part is compared with itself alone, and can only raise a count. What the parts had found before the tab was first whole stays counted.
+- **What ends the comparing:** a shop, the Pause button, a restart and another character. What was found stays.
+- **After End** the bag still counts for up to a minute, and events no longer do. A hand that rests over a tab does not keep it from being seen then: what it covers is taken as it lay in the look before, unless something
+  may have been moved since. The things under it are left alone, and beside an empty place under it a look only raises counts.
+- **A shortened name** that fits several items of the game counts with the one thing in the bag that it fits. Where it fits several, only what the bag does not show stays under it.
+- **What is kept** is each item's count, tab, what was used and what the messages told (`tab`, `used`, `by_messages`); no look is. Each name is there once, so that an older version reads every count.
+- **A long session takes no longer than a short one.** The messages of each name have running sums, what went is forgotten once its message can no longer come, and what was found before a shop is added up once.
+- **Who is not asked for the inventory:** a player who clicked `Not now` and showed no tab, for the rest of that session; and anybody whose LeafPeek runs inside a web page, at the interface's normal size, where none is read.
+  `leafpeek browser-app` asks there although it reads none either: no plugin is told where the pictures come from, and `Not now` is beside the line.
+- **Where the rule cannot know, it takes the lower number, `at least` and no mark** (decided 2026-12-24, after a second review found five ways to count too high). So a rise that nobody told of is no gain when a thing without
+  a name left its place, when some of the item had left a place of a larger tab, and for equipment while the tab stays in sight or when another piece went. A piece taken off while the tab was closed does count: nothing tells it from a drop.
+- **`checked in your bag`** stands only beside a difference between two looks at the whole etc tab, the first within 60 seconds of Start and before any message, where everything had a name all the time since Start, and with no message of several.
+  What came out of the storage or from a trade is in that difference too.
+
+Tried on 400 made-up grinds of ten minutes a case with 30% of the messages missed, for things that are only collected (`tests/made_up_grinds.py`; the item's `plan/model/model.py` prints them all):
+
+| Case | Right | Too high | Too low | Share of the truth |
+|---|---|---|---|---|
+| Messages alone, as before | 0% | 0% | 100% | 70% |
+| 30 places; also with 60% missed | 100% | 0% | 0% | 100% |
+| 40 places | 99% | 0% | 1% | 100% |
+| Hand and descriptions in the way | 74% | 0% | 26% | 97% |
+| The same, with stacks moved, 40 places | 45% | 0% | 55% | 89% |
+| A shop, bag shown before and after | 65% | 0% | 35% | 99% |
+| Thrown down and picked up again | 99% | 0.6% | 0% | 101% |
+| Handed in or thrown away | 30% | 0% | 70% | 81% |
+| Everything at once, 40 places | 2% | 0.1% | 98% | 81% |
+
+In the use tab gained is the messages' 70% in every case, for an archer too, and never below what was told but for what was picked up again.
+
+Work item 2026-12-24-progression-tracker-the-player-shows-their-inventory-at-the-start-of-a-grind-so-that-the-drops-are-counted.
 
 **The Market Analyzer's verdict on scrolled equipment** (decided 2026-12-14). While the mouse is on a scrolled piece of
 equipment in another player's shop and its description is read whole, the plugin draws to the right of the description (the owner, 2026-12-22; below it where the worn item's box stands there or the picture ends) what it would

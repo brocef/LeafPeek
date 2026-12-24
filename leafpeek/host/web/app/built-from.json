@@ -56,7 +56,7 @@
   "web/library/src/read/basics.ts": "8cf46a824dbdca110e8164adf350d8b1acd5013b07154f2c72a64687173244e7",
   "web/library/src/read/decimal.ts": "c02d722d08975d94e39fdc542d56e8e57c02cc8283e376775ee58e5a1a9185d9",
   "web/library/src/read/formats.ts": "20548f5a06d4e6cc75848fa946f2c3dc8cfd4117d29e4d7db617484879edf538",
-  "web/library/src/read/panels.json": "6e94a9182341c41b414cadf8f813f231f1caf22d08e34a3a64315bba627ea9df",
+  "web/library/src/read/panels.json": "0a86e0f4985704d68a4de4ed0f0042bc98b896ec732b5f33f537530a458e8db0",
   "web/library/src/read/panels.ts": "1b97bb3b611c221307ae56c14c4b1e9185509e1cbab9b19e3ec9550afc1b5a68",
   "web/library/src/read/parts.ts": "41689c1311bd3fc23a9878bd7825f59a7853fd95abce0b045384ed05e9dd6d58",
   "web/library/src/read/read.ts": "07179a7e3c48cc424198dfe403e93151648ec51db0087637b26d5c594fc07966",
@@ -161,9 +161,9 @@
   "web/local-app/vite.config.ts": "d815904651ea36889dc8f94241dd10065bf78a640d8697d6707db43f19e6958d"
  },
  "outputs": {
-  "assets/index--D4EbQtO.js": "97916cc6058e25ed6d463a0af8979395c2dbc18a065067cfcec5ba9faa26d97d",
   "assets/index-CBf_WUXq.css": "f08f5d898e254f9f0f96cb8462a841034ee66cfc5294c7ae81f6acea2e028c7b",
+  "assets/index-CGPBdVa5.js": "9704bfc666677293d7b9b4ff473e962d53c992e404641c0e4c339f59e377b47b",
   "assets/leafpeek-icon-256-qVTl9HQL.png": "36e73beaa44e0679c03b5fb4114f3222e78ef7f8a9175eecd39cfe924ccf23e5",
-  "index.html": "1ceaf03b6a17593e6df61ff355aaa97fc4e6daa38631bb773c05093022e7d8fd"
+  "index.html": "d44f7a9ac56b4603bc6d26c41bb6e05c27be21aaddb16da5d10852c096eca09d"
  }
 }

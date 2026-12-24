@@ -228,7 +228,7 @@ def test_an_item_s_picture_is_learned_only_while_descriptions_are_looked_for_eve
         assert reads.value("inventory")[1:] == (reads.now, True)
         return len(list(reads.engine._learner.seen.pictures()))
 
-    INVENTORY_PLACE = (INVENTORY_AT[0] - 8, INVENTORY_AT[1] - 8, 200, 292)
+    INVENTORY_PLACE = (INVENTORY_AT[0] - 8, INVENTORY_AT[1] - 8, 210, 292)  # its slots and its scroll bar
     without, described = scene(BASE), scene(WITH_A_DESCRIPTION)
     assert learned("whole", without, with_an_unknown_item(), "whole") == 1
     assert learned("not looked for", without, with_an_unknown_item(), "part") == 0
