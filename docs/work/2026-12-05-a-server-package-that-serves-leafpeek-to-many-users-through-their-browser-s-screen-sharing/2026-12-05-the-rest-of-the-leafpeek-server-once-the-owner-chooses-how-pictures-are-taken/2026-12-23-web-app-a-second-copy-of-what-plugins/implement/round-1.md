@@ -34,6 +34,16 @@ Added after it, each with a test that fails without it:
 - **Data deleted during a search** for a lost store are noticed, and the other copy is deleted too. The lost store is closed when another takes its place.
 - Tests that were missing: the times of failed saves are forgotten after a good one, and a bucket that is not held gets stuck.
 
+## After the version with one copy had gone online
+
+- **Lists without a count** are of that version. Then the time of the save decides.
+- **`deleteKept` and `keptParts`** know both storages. An empty save goes into each copy first, so a deletion that breaks off brings nothing back.
+- **What a page of that version deletes** goes out of the second copy too (spec, section 5). The page's mark and a small database beside the first copy tell it from a damage. Both are needed: each alone was tried or thought through, and has a case where the only whole copy would be deleted.
+- **A small database that is left over** is taken away by the deletion, and by a reader that finds neither copy.
+- **A fault of this change, found by `test_kept_in_browser.py`:** the reader's end cut off the deletion of the other copy. Now it waits for it.
+
+Each new rule was broken on purpose, and a test noticed each. The deletion by an old page was also tried with the worker and the `deleteKept` of the version that was online (5926d27a).
+
 ## Test results on the Mac, at de4c83c1
 
 - `npm test` at the root: 820 passed in the library, 14 in the local app. In `official-web-app/`: 503 passed. Both with their type checks.
@@ -51,7 +61,8 @@ Added after it, each with a test that fails without it:
 
 ## Left open
 
-- `keptParts()` and `deleteKept(part)`: spec, section 5, says what they must do with two copies.
+- What Edge on Windows does when one copy's files are damaged: another session tries it. Until then a silent first copy means `off`.
+- `keptParts()` has no time limit.
 - Clearing the data on the browser's own settings page was not tried, only the header `Clear-Site-Data` and the debugging port's `Storage.clearDataForOrigin`. It is in the QA plan.
 
 ## Records changed

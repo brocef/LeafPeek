@@ -1,4 +1,5 @@
 // Deletes what is kept in a real browser while workers use it, and tells the test's server what was there before and after.
+import { Pair } from "/lib/pair.js";
 import { copiesOf, deleteKept, keptParts } from "/lib/store.js";
 
 function worker(what) {
@@ -47,10 +48,28 @@ async function whatThereIs() {
   return { none, before, after: await parts(), lost: [...stores, empty].map((store) => store.lost()), names: await names() };
 }
 
+/** What is left when the browser is killed at the end of a deletion, before a copy or before the small database that says that the first one held something; and what the next start makes of that. */
+async function whatIsLeftOver() {
+  const ours = async () => (await names()).map((all) => all.filter((name) => name.endsWith(":cut off")));
+  const store = await new Pair(copiesOf("cut off")).open();
+  await store.save(new Map([["a", new Uint8Array(3)]]), [], { format: 1, savedAt: 1, files: new Map([["a", 3]]) });
+  store.close();
+  const saved = await ours();
+  await deleteKept("cut off", copiesOf("cut off").map((copy) => ({ ...copy, remove: async () => undefined })));
+  const emptied = await ours();
+  await deleteKept("cut off");
+  await copiesOf("cut off")[0].remember();
+  const only = await ours(), next = await new Pair(copiesOf("cut off")).open(), begins = await next.list();
+  next.close();
+  return { saved, emptied, only, begins, after: await ours() };
+}
+
 try {
+  const left = await whatIsLeftOver();
+  await deleteKept("cut off");
   const there = await whatThereIs();
   const [saves, hangs] = await Promise.all([whileItSaves(), whileOneHangs()]);
-  await fetch("/told", { method: "POST", body: JSON.stringify({ there, saves, hangs }) });
+  await fetch("/told", { method: "POST", body: JSON.stringify({ left, there, saves, hangs }) });
 } catch (error) {
   await fetch("/failed", { method: "POST", body: JSON.stringify(String(error)) });
 }

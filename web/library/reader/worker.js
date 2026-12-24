@@ -3,14 +3,14 @@
 // f7d5fa31a038423d8defcfcd11727fb53d945a2116ab7d7509b428bce1b440f1 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
-// 08dc66ff13f9b40cd7c91f0b93e05c6a7bfffc986ec4d72a0ab73869c90a4238 web/library/src/reader/pair.ts
+// 91d1a734e8fe5a479c15eca8fbcb6a9ef5affc13d3375e4a78c8ddf575a9b0e2 web/library/src/reader/pair.ts
 // 85068117923b750fa635b647e1da76cde0f0ce2b3ee20c4b4828d89dd9db49fe web/library/src/reader/reading.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
-// e343bdc3be90e7fdd4b8d443f90f4ebd3fb372289a9175d961deab9a03face0c web/library/src/reader/store.ts
+// 00f25d01b9bc913d4a8cb45b036636661ba5b716707f3f438a188597748943e2 web/library/src/reader/store.ts
 // 401a052a242790b21b6e29fa0e1453a11982f0122839069d1e389845c8ae6d54 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// 5de583b8d1414e571977d76b093db38a0763c2fa2c5e5848964cd82adaab2210 the rest of this file
+// 25683226ee960f6ba09bebb015f423890eb90095bb2b7066ff351ad3990b25d8 the rest of this file
 // ../library/src/reader/hold.ts
 /** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
 var PATIENCE$1 = 5e3;
@@ -440,23 +440,27 @@ function storages() {
 }
 /** The places of a part's copies. */
 function copiesOf(part) {
-	return storages().map((browsers) => ({
-		open: async () => openStore(part, await browsers(true)),
-		find: async () => {
+	return storages().map((browsers) => {
+		const gone = async (name) => {
 			const there = await browsers(false);
-			return there && findStore(part, there);
-		},
-		remove: async () => {
-			const there = await browsers(false);
-			if (!there) return;
-			await removed(NAME + part, there);
-			await removed(HAD + part, there);
-		},
-		remember: async () => settledBy((await browsers(true)).open(HAD + part, 1)).then((database) => database.close()),
-		remembers: async () => (await (await browsers(false))?.databases() ?? []).some(({ name }) => name === HAD + part)
-	}));
+			if (there) await settledBy(there.deleteDatabase(name));
+		};
+		return {
+			open: async () => openStore(part, await browsers(true)),
+			find: async () => {
+				const there = await browsers(false);
+				return there && findStore(part, there);
+			},
+			remove: async () => {
+				await gone(NAME + part);
+				await gone(HAD + part);
+			},
+			remember: async () => settledBy((await browsers(true)).open(HAD + part, 1)).then((database) => database.close()),
+			remembers: async () => (await (await browsers(false))?.databases() ?? []).some(({ name }) => name === HAD + part),
+			forget: () => gone(HAD + part)
+		};
+	});
 }
-var removed = async (name, browsers) => void await settledBy(browsers.deleteDatabase(name));
 function settledBy(request) {
 	return new Promise((done, fail) => {
 		request.onsuccess = () => done(request.result);
@@ -547,14 +551,14 @@ var Pair = class {
 	}
 	/** Makes the copies that are not there, and writes nothing into any. Only what somebody has deleted in the first copy alone is deleted in the second one too. */
 	async open() {
-		return await this.both((copy) => copy.open(), this.marked === false);
+		return await this.both((copy) => copy.open(), true);
 	}
 	/** Null when there is none. It makes none. */
 	find() {
 		return this.both((copy) => copy.find());
 	}
-	/** @param suspects whether it may be that somebody has deleted the first copy alone */
-	async both(ask, suspects = false) {
+	/** @param starts whether it is the start of a visit, where it may be that somebody has deleted the first copy alone */
+	async both(ask, starts = false) {
 		const get = async (copy, how = ask) => {
 			const store = await answered(how(copy), this.after, PATIENCE, (late) => late?.close());
 			return store && this.patient(store);
@@ -594,12 +598,13 @@ var Pair = class {
 			for (const { store } of ones) store?.close();
 			throw error;
 		}
-		if (suspects && one.count === NOTHING && two.count !== NOTHING && await this.wasDeleted(first.copy)) {
+		if (starts && this.marked === false && one.count === NOTHING && two.count !== NOTHING && await this.wasDeleted(first.copy)) {
 			for (const { store } of ones) store?.close();
 			await answered(second.copy.remove(), this.after);
 			await answered(first.copy.remove(), this.after);
 			return this.both(ask);
 		}
+		if (starts && one.count === NOTHING && two.count === NOTHING) await answered(first.copy.forget(), this.after).catch(() => void 0);
 		if (!first.store && !second.store) return null;
 		const byTime = one.count >= 0 && two.count >= 0 && one.uncounted !== two.uncounted;
 		let taken = !first.store || (byTime ? two.savedAt > one.savedAt : two.count > one.count) ? second : first;
@@ -609,7 +614,8 @@ var Pair = class {
 		return this.storeOf(ones, Math.max(one.count, two.count, 0) + ahead);
 	}
 	/** A page of the version that knew one copy only, which was online from 2026-12-23, deletes the first copy and takes the page's mark. That can stand in a tab for long.
-	* The mark alone does not tell it from a damage: it reaches the disk only some 5 seconds after a save, so a crash can lose it together with the first copy. */
+	* The mark alone does not tell it from a damage: it reaches the disk only some 5 seconds after a save, so a crash can lose it together with the first copy.
+	* What the first copy remembers alone does not either: Chromium 159 can already keep each database in a file of its own (`IdbSqliteBackingStore`, not on yet), and then a damage takes the first copy only. */
 	async wasDeleted(first) {
 		return answered(first.remembers(), this.after).catch(() => false);
 	}

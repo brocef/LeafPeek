@@ -52,6 +52,27 @@ it("has an empty save confirmed in each before either is deleted, so whenever th
   expect([one.close.mock.calls.length, two.close.mock.calls.length]).toEqual([1, 1]);
 });
 
+it("forgets what the first copy remembers once both empty saves stand, and before either is deleted", async () => {
+  const one = first.there!;
+  [first.had, one.waits] = [true, true];
+  const deleting = go(), seen: boolean[] = [];
+  await settled();
+  expect(first.had).toBe(true);
+  for (const place of [first, second]) place.remove.mockImplementation(async () => { seen.push(first.had); place.there = null; });
+  one.settle();
+  await deleting;
+  expect(seen).toEqual([false, false]);
+});
+
+it.each([["refuses", () => Promise.reject(new Error("no")), settled], ["does not answer", never, () => tooLate()]] as [string, () => Promise<never>, () => Promise<void>][])("deletes both all the same when the browser %s to forget that", async (_, forget, wait) => {
+  first.forget.mockImplementation(forget);
+  const deleting = go();
+  await settled();
+  await wait();
+  await deleting;
+  expect([first.there, second.there]).toEqual([null, null]);
+});
+
 it("writes a list that every version can read", async () => {
   const there = first.there!;
   there.held = { ...there.held!, format: 9 };

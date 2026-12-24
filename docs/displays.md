@@ -428,6 +428,8 @@ async function share() {                                         // called in th
 - **When:** a second after a change at the earliest. A large amount is saved less often: after a save the reader waits ten times as long as that took, but 30 seconds at most. A save is whole or did not happen, also when the browser is killed in the middle of it.
 - **Twice, in Chrome and Edge:** a kill in the middle of a save can damage the browser's database, and Chromium then deletes all of it at its next start. So a second copy lies in the storage bucket `leafpeek-second`, and the next reader takes whichever is whole and newer. Both count for the room that your site has.
   A browser without storage buckets has one copy, and can lose everything that way: `empty` is true again.
+- **If your page keeps a mark of its own** that something is kept, say with `marked: true` or `false` beside `keep` whether it is there. Only a page that offered deletion before 2026-12-24 needs that: with `false` the reader can tell what that page deleted, in one copy only, from a damage. Leave it out
+  when you cannot read the mark.
 - **To delete a player's data** use `deleteKept(part)` (above), which takes both. If you delete only one database, the reader takes it for damaged and makes it good from the other.
 - **What can be lost** without `finish()`: what changed after `current().keeping.savedAt` (milliseconds since 1970), and what a plugin has not written yet. LeafPeek's own write an open shop and a running session every 10 seconds.
 - **At most** 200 MB and 2,000 files (`MOST_KEPT`). Beyond that nothing new is saved until it is less.

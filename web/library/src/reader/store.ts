@@ -43,9 +43,10 @@ export interface Copy {
   find(): Promise<Store | null>;
   /** Settled once it is gone, also when there was none. */
   remove(): Promise<void>;
-  /** Remembers beside it that it held something, until `remove`. When the browser deletes a storage whose files are damaged, that goes too; a page that deletes only the database leaves it. */
+  /** Remembers beside it that it held something, until `remove` or `forget`. When the browser deletes a storage whose files are damaged, that goes too; a page that deletes only the database leaves it. */
   remember(): Promise<void>;
   remembers(): Promise<boolean>;
+  forget(): Promise<void>;
 }
 
 /** What is used of the browser's storage buckets, which Chrome and Edge have: storages beside the usual one, each with files of its own. */
@@ -88,24 +89,27 @@ function storages(): ((make: boolean) => Promise<IDBFactory | null>)[] {
 
 /** The places of a part's copies. */
 export function copiesOf(part: string): Copy[] {
-  return storages().map((browsers) => ({
-    open: async () => openStore(part, (await browsers(true))!),
-    find: async () => {
+  return storages().map((browsers) => {
+    const gone = async (name: string) => {
       const there = await browsers(false);
-      return there && findStore(part, there);
-    },
-    remove: async () => {
-      const there = await browsers(false);
-      if (!there) return;
-      await removed(NAME + part, there);
-      await removed(HAD + part, there); // last: as long as it is there, a deletion that broke off can be told
-    },
-    remember: async () => settledBy((await browsers(true))!.open(HAD + part, 1)).then((database) => database.close()),
-    remembers: async () => (await (await browsers(false))?.databases() ?? []).some(({ name }) => name === HAD + part),
-  }));
+      if (there) await settledBy(there.deleteDatabase(name));
+    };
+    return {
+      open: async () => openStore(part, (await browsers(true))!),
+      find: async () => {
+        const there = await browsers(false);
+        return there && findStore(part, there);
+      },
+      remove: async () => {
+        await gone(NAME + part);
+        await gone(HAD + part); // last: as long as it is there, a deletion that broke off can be told
+      },
+      remember: async () => settledBy((await browsers(true))!.open(HAD + part, 1)).then((database) => database.close()),
+      remembers: async () => (await (await browsers(false))?.databases() ?? []).some(({ name }) => name === HAD + part),
+      forget: () => gone(HAD + part),
+    };
+  });
 }
-
-const removed = async (name: string, browsers: IDBFactory): Promise<void> => void await settledBy(browsers.deleteDatabase(name));
 
 function settledBy<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((done, fail) => {
@@ -180,6 +184,8 @@ export async function deleteKept(part: string, copies: readonly Copy[] = copiesO
     }
   }));
   await allRemoved(copies.filter((_, n) => !emptied[n]));
+  // All that is left is empty, so nobody needs to know any more that something was deleted. Left alone, that would make a later loss of the first copy look like a deletion.
+  await Promise.all(copies.map((copy) => answered(copy.forget(), after).catch(() => undefined)));
   await allRemoved(copies.filter((_, n) => emptied[n]));
 }
 

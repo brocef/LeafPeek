@@ -47,6 +47,7 @@ export class Place implements Copy {
   had = false;
   remember = vi.fn(async () => { this.had = true; });
   remembers = vi.fn(async () => this.had);
+  forget = vi.fn(async () => { this.had = false; });
   remove = vi.fn(async () => { [this.there, this.had] = [null, false]; });
   /** As a save with this count left it. */
   holds(count: number, files: Record<string, string>): MadeUpStore {

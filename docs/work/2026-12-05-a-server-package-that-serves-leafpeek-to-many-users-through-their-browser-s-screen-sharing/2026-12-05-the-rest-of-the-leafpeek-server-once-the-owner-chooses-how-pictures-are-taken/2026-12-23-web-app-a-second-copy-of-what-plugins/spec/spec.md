@@ -26,7 +26,7 @@ Written on 2026-12-23. "The saving" is `2026-12-22-plugins-data-saved-in-the-bro
 ## Goals
 
 1. While both copies work, a killed or crashed browser never costs a save that was confirmed (`savedAt`). With one working copy it can, as with the saving alone.
-2. Data that were deleted do not come back out of the second copy. **Two exceptions:** somebody deletes one of the two databases by hand, between two visits, or during one when the browser is killed before the reader has deleted the other; and a page that is still of the version with one copy deletes (section 5).
+2. Data that were deleted do not come back out of the second copy. **The one exception:** somebody deletes one of the two databases by hand, between two visits, or during one when the browser is killed before the reader has deleted the other.
 3. A browser that has no second storage works as it does today.
 
 ## Non-goals
@@ -48,6 +48,8 @@ Written on 2026-12-23. "The saving" is `2026-12-22-plugins-data-saved-in-the-bro
 | Is it there in a worker? | Yes, in Chromium 159, and in Edge 159 on Windows (tried by the session there). caniuse lists neither Firefox nor Safari |
 | Does clearing the site's data take it? | Yes. `Storage.clearDataForOrigin` over the debugging port, in a new, empty profile: with `indexeddb` it empties the usual storage and the bucket, and with `all` it takes the bucket itself too. The header `Clear-Site-Data: "storage"` takes both as well. Only the click in the browser's settings page was not tried |
 | Does `deleteDatabase` in one leave the other? | Yes |
+| When is the page's mark in `localStorage` on the disk? | About 5 seconds after it was set. A browser killed 4.5 seconds after had lost it 3 of 3 times, and 6 seconds after never. A strict save beside it was there each time |
+| Does a damage always take all databases of a storage? | Today yes. Chromium 159 also has a way to keep each database in a SQLite file of its own (`IdbSqliteBackingStore`, `IdbSqliteOnDiskRollout`), which is off. Turned on, with the first copy's file damaged by hand: the first copy was gone and the small database of section 5 was still there, 2 of 2 times |
 | Can an opening stay without an answer? | Yes: when a deletion waits for an open connection, Chromium answered no opening in 15 seconds |
 | The private file system (OPFS) instead? | Works too. Not taken: it needs a file format of ours, and a file that is open while the site's data are cleared goes on taking writes without an error |
 
@@ -124,7 +126,7 @@ Written on 2026-12-23. "The saving" is `2026-12-22-plugins-data-saved-in-the-bro
 | `deleteKept(part)`, which the site's buttons call | It takes both, as below |
 | Something deletes one database while LeafPeek runs (`versionchange`) | The reader deletes the other one too, and keeps nothing from then on |
 | The browser clears the data while LeafPeek runs | The connections close. A copy that is gone is never made anew during a visit |
-| Somebody deletes one database by hand in the developer tools, while LeafPeek does not run | **They do come back.** Nothing tells this from a damage. The tools' "Clear site data" takes both |
+| Somebody deletes one database by hand in the developer tools, while LeafPeek does not run | **They do come back,** since the page's mark is still there. The tools' "Clear site data" takes both |
 
 **`keptParts()` and `deleteKept(part)`** (in `store.ts`; only `storages()` there knows where copies lie)
 
@@ -143,7 +145,19 @@ Written on 2026-12-23. "The saving" is `2026-12-22-plugins-data-saved-in-the-bro
 - The deletion lets such a reader know (`versionchange`). It ends its save, lets both copies go, asks for the other one's deletion too, and writes nothing more.
 - Between the empty lists and that moment, a few milliseconds, it can save over an empty list. The deletion that follows takes that away as well. Only if the browser is killed in that very moment is something left: some files with a list that does not fit them, about which the player is asked. The player was not told by then that the data are gone.
 
-**Not mended: a page of the version with one copy** that is still open deletes only the first copy. If this version has already written the second one in that browser, the data come back at the next visit. The reader cannot tell this from a damage.
+**A page of the version with one copy** can stay open for long, and its button deletes only the first copy and then the page's mark in `localStorage`. The reader deletes the second copy at its next start, and begins with nothing, when all four hold:
+
+1. The page says that its mark is gone (`marked: false`, a new option beside `keep`). A page that cannot read `localStorage`, or has no mark, says nothing.
+2. The first copy is empty or not there.
+3. The second one holds something.
+4. **The first storage remembers** that the first copy held something: a small, empty database `leafpeek-had:<part>` beside it, made after the first save into the first copy.
+
+- **Why the fourth:** the mark is on the disk only 5 seconds after it was set, also when it is set before the first save. So a crash in the first visit can lose the mark and damage the first copy at once, and the only whole copy would be deleted. When Chromium finds damage it deletes all databases of the storage, the small one too. A page that deletes takes only `leafpeek:<part>`.
+- **Why the first:** in the browser's coming way to keep databases (section 1), a damage can take the first copy and leave the small database. Without the page's word the only whole copy would be deleted. What stays then: a crash in the first 5 seconds after the mark was set, which loses the mark and damages the first copy alone.
+- **When one is missing** the second copy is taken, as with a damage. If the browser refuses the deletion, nothing is kept (`off`), and the next start tries again.
+- **A small database that is left over** would later make a damage look like a deletion. So `deleteKept` takes it away once both empty saves stand, before it deletes the copies, and goes on if the browser refuses that. A reader that finds neither copy takes it away at its start.
+- A reader that deletes the second copy takes the small database away last, so that a deletion that broke off is told at the next start. `keptParts` does not count it.
+- **What stays:** if the old page is closed in the half second between its deletion and the taking of the mark, the data come back.
 
 ### 6. The cost (tried; the middle of 5 to 21 saves, two rounds)
 
@@ -170,7 +184,8 @@ The room on the disk doubles too: 400 MB at the limit. The pause after a save is
 8. A question of the second copy that is never answered costs 10 seconds once (30 for a file), and one of the first ends in a failure after that time. A store that comes late is closed, and nothing is written into it.
 9. What the version with one copy kept is taken over whole and gets its second copy. What it saves after that, from a tab that is still open, wins.
 10. After `deleteKept` neither storage has the part, also while a reader saves without a pause. At no moment in between would the next start find anything but an empty save.
-11. `npm test` in both places, the site's `share.test.ts`, `test_kept_in_browser.py`, `check-rules` and `tcw validate` pass.
+11. When a page of the version with one copy has deleted, the next start finds nothing, and the second storage holds nothing. With any one of the four conditions missing, the second copy is taken. No small database is left after a deletion that broke off, or where neither copy holds anything.
+12. `npm test` in both places, the site's `share.test.ts`, `test_kept_in_browser.py`, `check-rules` and `tcw validate` pass.
 
 ## Risks
 

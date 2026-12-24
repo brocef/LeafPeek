@@ -31,7 +31,7 @@ try {
   const left = await copies(), start = async (marked) => {
     const store = await new Pair(copiesOf(PART), { marked }).open(), list = await store.list();
     store.close();
-    return { taken: list && list.files.size, copies: await copies() };
+    return { taken: list && list.files.size, copies: await copies(), remembered: (await indexedDB.databases()).some(({ name }) => name === `leafpeek-had:${PART}`) };
   };
   // With the mark there it can only be a damage. Nothing was saved, so the first copy stays empty. Then the mark is gone too.
   const deleted = { left, marked: await start(true), unknown: await start(undefined), gone: await start(false) };

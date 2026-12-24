@@ -239,6 +239,25 @@ describe("a page of the version with one copy, which deletes the first copy only
       expect([second.there!.all(), first.had]).toEqual([{ a: "deleted" }, true]);
     });
 
+  it.each([true, false, undefined])("leaves nothing that the first copy remembers once neither holds anything (the mark: %s)", async (marked) => {
+    [first.there, second.there, first.had] = [null, null, true]; // as after a deletion that broke off near its end
+    const store = await start(marked);
+    expect([first.had, first.remove.mock.calls.length, second.remove.mock.calls.length, await store.paths()]).toEqual([false, 0, 0, []]);
+  });
+
+  it("begins all the same when the browser refuses to forget that", async () => {
+    [first.there, second.there, first.had] = [null, null, true];
+    first.forget.mockRejectedValue(new Error("no"));
+    expect(await (await start(false)).list()).toBeNull();
+  });
+
+  it.each([["the second one holds something", () => undefined], ["the second one does not say what it holds", () => { second.there!.list = async () => { throw new Error("no"); }; }]])("goes on being remembered while %s", async (_, make) => {
+    deleted();
+    make();
+    await start(true).catch(() => undefined);
+    expect([first.had, first.forget.mock.calls.length]).toEqual([true, 0]);
+  });
+
   it("can be told since the first copy remembers its first save, once, and only when that was confirmed", async () => {
     const store = await start(true), one = first.there!;
     expect(first.had).toBe(false); // the first one held nothing yet

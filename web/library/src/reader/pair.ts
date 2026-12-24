@@ -50,7 +50,7 @@ export class Pair {
 
   /** Makes the copies that are not there, and writes nothing into any. Only what somebody has deleted in the first copy alone is deleted in the second one too. */
   async open(): Promise<Store> {
-    return (await this.both((copy) => copy.open(), this.marked === false))!;
+    return (await this.both((copy) => copy.open(), true))!;
   }
 
   /** Null when there is none. It makes none. */
@@ -58,8 +58,8 @@ export class Pair {
     return this.both((copy) => copy.find());
   }
 
-  /** @param suspects whether it may be that somebody has deleted the first copy alone */
-  private async both(ask: (copy: Copy) => Promise<Store | null>, suspects = false): Promise<Store | null> {
+  /** @param starts whether it is the start of a visit, where it may be that somebody has deleted the first copy alone */
+  private async both(ask: (copy: Copy) => Promise<Store | null>, starts = false): Promise<Store | null> {
     const get = async (copy: Copy, how = ask) => {
       const store = await answered(how(copy), this.after, PATIENCE, (late) => late?.close());
       return store && this.patient(store);
@@ -95,12 +95,14 @@ export class Pair {
       for (const { store } of ones) store?.close(); // the one that failed may be the newest, so the other one is not taken in its place
       throw error;
     }
-    if (suspects && one.count === NOTHING && two.count !== NOTHING && await this.wasDeleted(first.copy)) {
+    if (starts && this.marked === false && one.count === NOTHING && two.count !== NOTHING && await this.wasDeleted(first.copy)) {
       for (const { store } of ones) store?.close();
       await answered(second.copy.remove(), this.after);
       await answered(first.copy.remove(), this.after); // with what it remembers, which is of no use any more
       return this.both(ask);
     }
+    // Neither holds anything, as after a deletion that broke off near its end. What the first one still remembers would later make a damage look like a deletion.
+    if (starts && one.count === NOTHING && two.count === NOTHING) await answered(first.copy.forget(), this.after).catch(() => undefined);
     if (!first.store && !second.store) return null;
     // Without a count in one of two lists only the time is left to tell, though a clock can be set back.
     const byTime = one.count >= 0 && two.count >= 0 && one.uncounted !== two.uncounted;
@@ -113,7 +115,8 @@ export class Pair {
   }
 
   /** A page of the version that knew one copy only, which was online from 2026-12-23, deletes the first copy and takes the page's mark. That can stand in a tab for long.
-   * The mark alone does not tell it from a damage: it reaches the disk only some 5 seconds after a save, so a crash can lose it together with the first copy. */
+   * The mark alone does not tell it from a damage: it reaches the disk only some 5 seconds after a save, so a crash can lose it together with the first copy.
+   * What the first copy remembers alone does not either: Chromium 159 can already keep each database in a file of its own (`IdbSqliteBackingStore`, not on yet), and then a damage takes the first copy only. */
   private async wasDeleted(first: Copy): Promise<boolean> {
     return answered(first.remembers(), this.after).catch(() => false);
   }
