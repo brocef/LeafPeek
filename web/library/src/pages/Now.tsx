@@ -11,7 +11,7 @@ import type { ViewNow } from "../read/view.js";
 /** Sentences of one panel that are shown; the rest are counted. */
 const SHOWN = 2;
 
-/** What a line says, one sentence or more, and its tone. */
+/** What a line says, one sentence or more, and its tone. `seen`: whether the panel is in the picture. One of which nothing reads has an entry and no area. */
 export function said(entry: ViewNow | undefined, seen: boolean): { tone: Tone; lines: string[] } {
   if (entry !== undefined && entry.unread.length > 0) {
     const more = entry.unread.length - SHOWN;
@@ -44,7 +44,7 @@ export function Now({ areas, now }: { areas: string[]; now: ViewNow[] | null }) 
       <h2 className="lp-card-title">What is read</h2>
       <ul className="lp-read">
         {panels.map((panel) => (
-          <Line key={panel.panel} name={panel.shown_as} {...said(entries.get(panel.panel), panel.keys.some((key) => found.has(key)))} />
+          <Line key={panel.panel} name={panel.shown_as} {...said(entries.get(panel.panel), entries.has(panel.panel) || panel.keys.some((key) => found.has(key)))} />
         ))}
         {others.map((entry) => <Line key={entry.panel} name={entry.title} {...said(entry, true)} />)}
       </ul>

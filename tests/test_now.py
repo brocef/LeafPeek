@@ -184,6 +184,17 @@ def test_a_box_of_which_nothing_reads_has_an_entry_though_its_panel_has_no_place
         "descriptions": ["LeafPeek does not find where the name of the item begins, so no item details are read."], "status_bar": []}
 
 
+def test_a_box_that_is_open_has_an_entry_from_the_first_picture_and_one_that_may_be_open_has_none():
+    """Too many places looked like item details, so nobody knows whether they are open. Once that has held it is said, and the panel is said to be nowhere until then."""
+    for code in ("covered", "no_dot", "normal_size"):
+        assert Player().see(["exp_text"], part("box", code, box=1)) == {"status_bar": [], "descriptions": []}
+    player = Player()
+    assert [player.see(["exp_text"], part("box", "gave_up")) for _ in range(3)] == [
+        {"status_bar": []}, {"status_bar": []}, {"status_bar": [], "descriptions": ["Too many places look like item details, so none are read."]}]
+    assert player.see(["exp_text", "descriptions"], part("box", "gave_up"))["descriptions"]
+    assert Player().see(["descriptions"], part("box", "gave_up")) == {"descriptions": []}  # it has a place, so it is open
+
+
 def test_the_values_of_an_identity_check_say_nothing():
     """The last values are kept then, and are not of this picture."""
     assert Player().rest(["player_shop", "descriptions"], visible=False, player_shop=shop(None), equipment_numbers=item()) == {"descriptions": [], "player_shop": []}

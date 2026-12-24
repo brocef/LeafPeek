@@ -31,6 +31,11 @@ describe("What is read", () => {
     });
   });
 
+  it("says that a panel with an entry is in the picture, though it has no place there, such as item details of which nothing reads", () => {
+    expect(lines({ now: [entry("descriptions")] })["Item descriptions"]).toEqual(["✓", "in the picture"]);
+    expect(lines({ now: [entry("shop")] })["Item descriptions"]).toEqual(["?", "not in the picture"]);
+  });
+
   it("marks what is no fault, such as a covered row, as not read, and warns only of a fault", () => {
     const covered = part("Something covers row 5.", { short: "" });
     expect(lines({ now: [entry("shop", [covered])] })["NPC shop"]).toEqual(["?", "Something covers row 5."]);

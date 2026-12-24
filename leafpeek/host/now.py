@@ -5,7 +5,8 @@
 - **Calm:** a part is named once it has failed for one reason for `HOLDS` seconds, in at least two pictures, and no longer with the first picture in which it does not. Meanwhile the panel is only "in the
   picture". So nothing changes with every picture while the mouse moves, and nothing is shown that the last picture took back. Each part has a time of its own (`_failing`), and a sentence is made
   of those that have failed for long enough: one that always fails is said, whatever comes and goes beside it.
-- **A panel that is not open** has no entry: that is no fault.
+- **A panel that is not open** has no entry: that is no fault. One that is open has one from the first picture, also where nothing of it reads and it has no place. Where too many places look like item
+  details (`gave_up`), nobody knows whether they are open, so they have an entry only once that is said.
 - **The status bar** has no sentences: the view's `values` say of each of its values whether it was read now, and how long ago.
 - **Who else says it:** a plugin that says itself what does not read names those parts in its plugin.yaml (`explains`). `told_by` names it beside the part, and a display that shows that plugin leaves the
   sentence out, so that the player does not read it twice.
@@ -28,6 +29,7 @@ from leafpeek.engine.loop import Looked
 
 HOLDS = 1.0  # seconds
 SHORT = 48  # letters of a `short`
+GAVE_UP = "descriptions", "box", "gave_up"  # the one reason with which nobody knows whether the panel is open
 WORDS = Path(__file__).parents[1] / "reasons.yaml"
 
 
@@ -148,7 +150,7 @@ class Now:
         self._found: tuple[Any, dict[Hashable, UnreadPart | Said]] = None, {}  # what the last picture gave, and what holds in it: the parts that fail, and what is read. Most pictures give the same again
         self._since: dict[Hashable, float] = {}  # the same, each with the time of the first picture of those in a row in which it held
         self._made: tuple[Any, tuple[Said, ...]] = None, ()  # what the last sentences were made from, and they
-        self._shown: tuple[tuple[str, ...], tuple[Said, ...]] = (), ()  # the panels in the picture, and what is said; replaced whole
+        self._shown: tuple[tuple[str, ...], tuple[Said, ...]] = (), ()  # the panels that are open for certain, and what is said; replaced whole
 
     def see(self, looked: Looked, values: Mapping[str, Any]) -> None:
         """Takes in where the readers looked in the last picture, with the values of the same picture (`StateView._of_one_picture`)."""
@@ -159,6 +161,7 @@ class Now:
             self._since, self._shown = {}, ((), ())
             return
         panels = tuple(dict.fromkeys(self._panel_of.get(name, name) for name in (*looked.areas, *(one.reader for one in looked.unread))))
+        known = tuple(dict.fromkeys(self._panel_of.get(name, name) for name in (*looked.areas, *(one.reader for one in looked.unread if (one.reader, one.part, one.code) != GAVE_UP))))
         minimap = looked.areas.get("minimap")
         given = looked.unread, panels, None if minimap is None else minimap.reason, _seller_read(values), _item_read(values)
         if given != self._found[0]:
@@ -168,7 +171,7 @@ class Now:
         long = tuple(one for one, since in self._since.items() if looked.time - since >= HOLDS)
         if (given, long) != self._made[0]:
             self._made = (given, long), tuple(self._say([now[one] for one in long]))
-        self._shown = panels, self._made[1]
+        self._shown = known, self._made[1]
 
     def _holding(self, unread: Sequence[UnreadPart], panels: Sequence[str], minimap: str | None, seller: bool | None, item: str | None) -> Iterable[tuple[Hashable, UnreadPart | Said]]:
         """The parts that fail in one picture, and what is read of the panels of which none does."""
@@ -202,7 +205,8 @@ class Now:
         """The view's `now`: one entry for each panel in the picture, or of which something is said. `telling`: what the plugins that run explain themselves, by their names."""
         panels, said = self._shown
         known = list(_words()["panels"])
-        found = {panel: {"panel": panel, "title": title_of(panel), "reads": None, "unread": []} for panel in sorted(panels, key=lambda one: known.index(one) if one in known else len(known))}
+        found = {panel: {"panel": panel, "title": title_of(panel), "reads": None, "unread": []}
+                 for panel in sorted(dict.fromkeys((*panels, *(one.panel for one in said))), key=lambda one: known.index(one) if one in known else len(known))}
         for one in said:
             if not one.part:
                 found[one.panel]["reads"] = one.text
