@@ -94,7 +94,7 @@ describe("proxy.ts", () => {
     expect(handedOn).not.toContain(UNTIL);
   });
 
-  it.each(["/health", "/sign-in/end?code=x"])("renews none at %s, and gives the policy there too", async (path) => {
+  it.each(["/health", "/sign-in/end?code=x", "/privacy", "/licences"])("renews none at %s, and gives the policy there too", async (path) => {
     vi.mocked(renew).mockClear();
     const { told, handedOn, cookies, cookieHandedOn } = await ask({ cookie: "pass=old" }, path);
     expect(renew).not.toHaveBeenCalled();

@@ -18,6 +18,8 @@ it.each<[Way[], Way]>([
   [["/sign-in"], "/sign-in"],
   [[EVERYWHERE, "/sign-in"], EVERYWHERE], // another tab has signed out meanwhile
   [["/sign-in", "/sign-out"], "/sign-out"],
+  [["/sign-out", "/sign-in?problem=deleted"], "/sign-in?problem=deleted"],
+  [["/sign-in?problem=deleted", EVERYWHERE, "/sign-in"], "/sign-in?problem=deleted"],
 ])("%j during the save: the browser is sent once, when it is over, to %s", async (presses, to) => {
   const { leave, send, press, save } = made();
   for (const one of presses) press(one);

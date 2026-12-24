@@ -25,7 +25,8 @@ function ask(vercel: Vercel, address: string, scratch: string, ...flags: string[
   return { status: Number(first.split(" ")[1]), headers, body: existsSync(body) ? readFileSync(body) : Buffer.alloc(0) };
 }
 
-const NEWS = ["--request", "POST", "--header", `Origin: ${SITE}`];
+/** As a page asks, with a body of length 0. Without `--data` curl would name no length, which the firewall's rule on bodies refuses (firewall.ts). */
+const NEWS = ["--request", "POST", "--header", `Origin: ${SITE}`, "--data", ""];
 
 /** The app's version that this address has, or nothing. */
 export const versionAt = (vercel: Vercel, address: string, scratch: string): string | undefined =>
@@ -49,6 +50,8 @@ export function whatIsWrong(vercel: Vercel, address: string, scratch: string, { 
   const page = get("/sign-in", 200).headers;
   if (!page.get("content-security-policy")?.includes("frame-ancestors 'none'")) wrong.push("/sign-in comes without its policy.");
   if (!page.get("cache-control")?.includes("no-store")) wrong.push("/sign-in may be kept by a browser.");
+  const notice = get("/privacy", 200);
+  if (!/Write to <a href="(mailto:|https:\/\/)[^"]+">/.test(notice.body.toString())) wrong.push("/privacy does not say whom to write to.");
   // A form that nobody is signed in for. Vercel may hand a body on without its length, and app/only-ours.ts or app/form.ts could then refuse it.
   const form = get("/sign-out", 303, "--header", `Origin: ${SITE}`, "--data", "account=x");
   if (form.status === 303 && URL.parse(form.headers.get("location") ?? "", SITE)?.pathname !== "/sign-in") wrong.push("/sign-out does not lead to the sign-in page.");

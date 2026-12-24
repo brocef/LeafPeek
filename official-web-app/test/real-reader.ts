@@ -1,9 +1,10 @@
 // LeafPeek's real reader for the tests, made out of this clone by tools/build_reader.py. It needs 20 MB of downloads, which no test fetches.
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { makeReader } from "../scripts/reader.ts";
+import { findPython, makeReader } from "../scripts/reader.ts";
 import { latestIn } from "../shared/reader-files.ts";
 
 const LIST = new URL("../../tools/reader-packages.json", import.meta.url);
@@ -34,4 +35,26 @@ export function makeRealReader(folder: string): string {
   const version = latestIn(folder);
   if (!version) throw new Error("The reader could not be made. The reason stands above.");
   return version;
+}
+
+/** Writes leafpeek.zip anew, with an endless loop at the beginning of the Debugger's drawing. */
+const HANG = `
+import pathlib, sys, zipfile
+path = pathlib.Path(sys.argv[1])
+with zipfile.ZipFile(path) as archive:
+    files = {name: archive.read(name) for name in archive.namelist()}
+name, = (name for name in files if name.endswith("plugins/debugger/main.py"))
+before = b"def draw(state: State) -> list[When]:\\n"
+assert files[name].count(before) == 1
+files[name] = files[name].replace(before, before + b"    while True: pass\\n")
+with zipfile.ZipFile(path, "w") as archive:
+    for name, data in files.items():
+        archive.writestr(name, data)
+`;
+
+/** Copies a reader that `makeRealReader` made, with the same version, in which the Debugger hangs as soon as it draws. */
+export function makeHangingReader(folder: string, from: string, version: string): void {
+  cpSync(from, folder, { recursive: true });
+  const [program, ...first] = findPython()!;
+  execFileSync(program!, [...first, "-c", HANG, join(folder, version, "leafpeek.zip")]);
 }

@@ -14,6 +14,7 @@ import { buffer } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { gunzipSync } from "node:zlib";
+import { administratorKey } from "../../container/key.ts";
 import { MadeUpDiscord, newPlayer } from "../discord.ts";
 import { Program, runFile } from "../program.ts";
 import { makeVersion } from "../reader.ts";
@@ -195,7 +196,7 @@ exec docker compose -f "$file" -f "$HOME/extra.json" -f "$HOME/ports.yaml" \${TE
   /** Which kinds of secret a text holds; never the secrets themselves. */
   secretsIn(text: string): string[] {
     const { DISCORD_CLIENT_ID: _, ...secret } = this.settings;
-    const kinds = { ...secret, ...Object.fromEntries([...this.discord.secrets].map((value, at) => [`of Discord, ${at}`, value])),
+    const kinds = { ...secret, "the administrator's key": administratorKey(this.settings.LEAFPEEK_SECRET ?? ""), ...Object.fromEntries([...this.discord.secrets].map((value, at) => [`of Discord, ${at}`, value])),
       ...Object.fromEntries([...Visitor.secrets].filter(Boolean).map((value, at) => [`of a cookie, ${at}`, value])) };
     return Object.entries(kinds).filter(([, value]) => text.includes(value)).map(([kind]) => kind);
   }

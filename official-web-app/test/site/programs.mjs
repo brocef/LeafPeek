@@ -3,6 +3,7 @@
 import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { readerAnswer } from "../../shared/reader-files.ts";
+import { allSet } from "../firewall.ts";
 
 const [program, ...args] = process.argv.slice(2);
 const place = process.env.STAND_IN;
@@ -35,6 +36,7 @@ function answer(address) {
   if (path === "/health") return { status: 200, body: "ok" };
   if (path === "/news") return { status: 401, headers: { "leafpeek-news": JSON.stringify({ account: null, version }) } };
   if (path === "/sign-out") return args.includes("account=x") && args.includes("Origin: https://leafpeek.app") ? { status: 303, headers: { location: "/sign-in" } } : { status: 403 };
+  if (path === "/privacy") return { status: 200, body: 'Write to <a href="mailto:privacy@example.org">privacy@example.org</a>' };
   if (path === "/sign-in") return { status: 200, headers: { "content-security-policy": "frame-ancestors 'none'", "cache-control": "no-store" }, body: "page" };
   const { status, headers, file } = readerAnswer("public/reader", { url: path, headers: { host: "leafpeek.app" } });
   // Vercel names the letters' encoding for JSON too, though our rule does not.
@@ -43,7 +45,7 @@ function answer(address) {
 }
 
 const does = {
-  python: () => { for (const [name, text] of Object.entries({ ...(plan.noWorker ? {} : { "worker.js": "work" }), "packages.json": "{}", "python.wasm": "wasm" })) put(join(after("--to"), "v1", name), text); },
+  python: () => { for (const [name, text] of Object.entries({ ...(plan.noWorker ? {} : { "worker.js": "work" }), "packages.json": "{}", "python.wasm": "wasm", ...Object.fromEntries((plan.moreFiles ?? []).map((name) => [name, name])) })) put(join(after("--to"), "v1", name), text); },
   "--version": () => console.log(plan.version ?? "69.9.0"),
   pull: () => {
     put(".vercel/project.json", JSON.stringify({ settings: { rootDirectory: plan.rootDirectory ?? null } }));
@@ -70,7 +72,8 @@ const does = {
   },
   "api projects": () => console.log(plan.project ?? JSON.stringify({ ssoProtection: { deploymentType: plan.protection ?? "all" }, protectionBypass: { MARKER: {} } })),
   "api domains": () => console.log(JSON.stringify({ domains: ["www.leafpeek.app", "leafpeek.app", "leafpeek-site.vercel.app"].map((name) => ({ name })) })),
-  "api env": () => console.log(JSON.stringify({ envs: (plan.atVercel ?? ["SUPABASE_URL"]).map((key) => ({ key, target: ["production"], value: "MARKER" })) })),
+  "api env": () => console.log(JSON.stringify({ envs: (plan.atVercel ?? ["SUPABASE_URL", "LEAFPEEK_CONTACT"]).map((key) => ({ key, target: ["production"], value: "MARKER" })) })),
+  "api security": () => console.log(plan.firewall ?? JSON.stringify(allSet())),
   "api deployments": () => console.log(JSON.stringify({ url: "old-one.vercel.app" })),
 };
 if (program === "npm" && !existsSync("package.json")) process.exit(4);

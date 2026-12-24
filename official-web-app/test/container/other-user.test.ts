@@ -21,12 +21,13 @@ async function as(user: string, program: string): Promise<any> {
 /** Tries to read the settings of every process of the container but this one. */
 const READ = `
   import { readdirSync, readFileSync, statSync } from "node:fs";
-  const found = { own: Object.keys(process.env), others: 0, read: [], refused: [] };
+  const found = { own: Object.keys(process.env), others: 0, secret: [], read: [], refused: [] };
   for (const pid of readdirSync("/proc").filter((name) => Number(name) && Number(name) !== process.pid)) {
     const command = readFileSync("/proc/" + pid + "/cmdline", "utf8").replaceAll("\\0", " ").trim();
     try {
       const text = readFileSync("/proc/" + pid + "/environ", "utf8");
       if (text.includes("LEAFPEEK_DATABASE=")) found.read.push(command);
+      if (text.includes("LEAFPEEK_SECRET=") && command.includes("next")) found.secret.push(command);
     } catch (error) {
       found.refused.push(error.code + " " + command);
     }
@@ -40,7 +41,9 @@ it("cannot read the settings of any of the server's processes", async () => {
   expect(found.read).toEqual([]);
   for (const program of ["container/start.ts", "next"]) expect(found.refused.join("\n")).toMatch(new RegExp(`^EACCES .*${program}`, "m"));
   // The app's own user can, so the attempt itself is a good one.
-  expect((await as("leafpeek-app", READ)).read.length).toBeGreaterThanOrEqual(2);
+  const own = await as("leafpeek-app", READ);
+  expect(own.read.length).toBeGreaterThanOrEqual(2);
+  expect(own.secret, "Next.js has the administrator's key alone").toEqual([]);
 });
 
 it("cannot use Postgres without the password", async () => {
@@ -66,7 +69,7 @@ it("cannot use Postgres without the password", async () => {
 it("ends no session by any request to the server", async () => {
   const statuses = await as("nobody", `
     const found = {};
-    for (const path of ["/", "/sign-out", "/sign-out/everywhere", "/news", "/health"]) {
+    for (const path of ["/", "/sign-out", "/sign-out/everywhere", "/delete-account", "/news", "/health"]) {
       for (const method of ["GET", "POST", "DELETE"]) {
         const { status } = await fetch("http://127.0.0.1:3000" + path, { method, headers: { origin: "${ORIGIN}" }, redirect: "manual" });
         found[method + " " + path] = status;

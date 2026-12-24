@@ -1,0 +1,1 @@
+As who runs the official LeafPeek web app, I can list with one command what players reported and suggested, read one with its details, and set its state, with the work item or issue that it led to. The player sees the state in their profile.

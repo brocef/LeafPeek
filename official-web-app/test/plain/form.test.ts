@@ -22,3 +22,12 @@ it("a form that does not say how long it is, as Vercel may hand one on, is read 
   expect(await readForm(sent(endless, {}))).toMatchObject({ status: 413 });
   expect(given).toBeLessThan(10);
 });
+
+it("a form may be longer where its address allows it, and no longer than that", async () => {
+  const text = `words=${"x".repeat(59_994)}`;
+  for (const length of [{}, { "content-length": "60000" }] as Record<string, string>[]) {
+    expect((await readForm(sent(text, length), 60_000) as URLSearchParams).get("words")!.length).toBe(59_994);
+    expect(await readForm(sent(text, length))).toMatchObject({ status: 413 });
+  }
+  expect(await readForm(sent(`${text}x`, {}), 60_000)).toMatchObject({ status: 413 });
+});

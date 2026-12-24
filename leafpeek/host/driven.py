@@ -10,10 +10,12 @@ import gc
 import io
 import json
 import logging
+import re
 import runpy
 import sys
 import threading
 import traceback
+from collections import deque
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
@@ -24,6 +26,14 @@ from leafpeek.host import plugins as bridge
 from leafpeek.engine.inputs import BROWSER_RATE, RATE, FrameInput, PushInput
 from leafpeek.host.hide import Hide
 from leafpeek.host.host import Host
+
+
+log = logging.getLogger(__name__)
+PACKAGE = Path(leafpeek.__file__).parent
+PLACE = re.compile(r'  File "(.+)", line ([0-9]{1,6}), in ')  # of a traceback
+# LeafPeek's own files, as a traceback names them. An error's message can hold a line that looks like a place, with whatever the plugin read as its file.
+OWN = {str(path): path.relative_to(PACKAGE).as_posix() for path in PACKAGE.rglob("*.py")}
+PLACES = 10  # the last ones, where it broke
 
 
 class _Printed(io.RawIOBase):
@@ -75,6 +85,7 @@ class SamePython(bridge._Process):
         self._printed = _Printed(self)
         self._stream = io.TextIOWrapper(self._printed, encoding="utf-8", errors="replace", newline="\n", write_through=True)
         self._real: tuple[int, Any, Any] | None = None  # while its code runs: on which thread, and the standard output and error of before
+        self._places: deque[str] = deque(maxlen=PLACES)  # in LeafPeek's own files, out of the tracebacks it printed in this call
         self._writing: set[int] = set()  # the threads that are writing a line of its output into its log
         self._level, self._handlers = logging.WARNING, []  # its own of Python's root logger, which begins as in a new program
         self._held: list[BaseException] | None = None  # a list once the host stops, for what would end that too early (`_call`)
@@ -108,6 +119,7 @@ class SamePython(bridge._Process):
         if self._how is not None:
             return
         code: Any = None
+        self._places.clear()
         with self._its_streams(), self._its_logging():
             try:
                 work()
@@ -129,6 +141,8 @@ class SamePython(bridge._Process):
         self._out.truncate()
         for line in written.split("\n")[:-1]:
             self._read_line((line.encode() + b"\n")[:bridge.LONGEST])
+        if self._places:  # its own log stays in the browser's memory; a page that reports a problem can take the places out of this line, so keep its words
+            log.warning("the plugin %s broke at %s", self._name, " ".join(self._places))
         if code is not None:
             self._over(f"stopped with exit code {code}")
 
@@ -173,6 +187,8 @@ class SamePython(bridge._Process):
             if real is not None:
                 _, sys.stdout, sys.stderr = real
             super()._their_line(chunk, cut)
+            if (place := PLACE.match(chunk.decode("utf-8", "replace"))) and (name := OWN.get(place[1])):
+                self._places.append(f"{name}:{place[2]}")
         finally:
             self._writing.discard(me)
             if real is not None:

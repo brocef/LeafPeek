@@ -36,7 +36,7 @@ host.stop()                                      # plugins have 2 seconds to sav
 - `PushInput(pictures_from="windows")`, or `"mac"`, says which computer the pictures come from, so that the game's text is read with that
   computer's letters; without it, with a Mac's. `frames.pictures_from = "mac"` changes it at any time, before the first picture from there.
   A class built on `PushInput` may name it itself, with `pictures_from = "windows"` in the class; the program can still say another.
-- `Host(..., checking=True)` reads the pictures and starts no plugin until `host.begin()`, which starts those whose `started` setting is on.
+- `Host(..., checking=True)` reads the pictures and starts no plugin until `host.begin()`, which starts those whose `started` setting is on. Until then each plugin's `on` is `false`, and its `started` says whether it will start. A `turn` changes that.
   `begin()` raises `ValueError` on a host that is not checking.
 - `Host(..., hide_computer=True)` is for a player who is not at this computer: the logs and the view do not say where things are on it
   ("What a player's logs hide", below).
@@ -402,7 +402,7 @@ async function share() {                                         // called in th
 | `reader.lines()` | The log as a list: the last 2,000 lines that the reader wrote into the browser's console, each cut at 2,000 characters. Also after the reader has failed or ended. |
 | `reader.silent()` | For how many milliseconds the reader has said nothing although it should. |
 | `reader.take()` | For a reader made with `waits`: takes the player's part over from another tab (below). |
-| `reader.finish()` | For a page that is about to go: ends the share and LeafPeek, whose plugins save, then saves for the last time and ends the reader. Settled with null once all is safe, else with the reason. The reader then stays, and `finish()` tries once more. |
+| `reader.finish()` | For a page that is about to go: ends the share and LeafPeek, whose plugins save, then saves for the last time and ends the reader. Settled with null once all is safe, or when somebody has deleted what was kept, else with the reason. The reader then stays, and `finish()` tries once more. |
 | `reader.goOn(answer)` | The player's answer when what is kept is damaged or from a newer LeafPeek (below). |
 | `reader.end()` | Ends it at once, without a save. Make a new `BrowserReader` to go on. |
 
@@ -418,6 +418,8 @@ async function share() {                                         // called in th
   - **End a reader that is not to take over any more** with `reader.end()`, for example when the player closed the chooser. Else it gets the part some day.
 - **What a page can ask without a reader:** `heldElsewhere(part)` says whether a reader has the part, `whenFree(part)` is settled when none has it (look again then, since another one can stand in line), and `onTaken(part, listener)` calls you when
   a reader gets it. All three count the readers of your own page too.
+- **What this browser keeps, for a page that wants to show or delete it:** `keptParts()` gives each part with the size of its files in `bytes`, null when that could not be read. `deleteKept(part)` deletes one and needs no reader. It is settled once all is gone, and fails when
+  the browser refuses. A reader that runs lets go by itself and writes nothing back, but a tab that hangs holds the data until it is closed, so set a time after which you tell the player. End your own page's reader with `end()` first.
 - **The pace** is the setting "Pictures per second", 2 without a choice, and always the newest picture. A slow computer reads fewer, since the reader rests after each picture for half the time that it took. After a minute of that,
   `current().look.slow` says so, and `SLOW` has a sentence for the player.
 - **The places in the view are places in the picture,** its window's title bar included.
@@ -458,7 +460,7 @@ npm ci && npm run build:reader-page
 python tools/reader_page.py --open
 ```
 
-It gives out a small page on this computer alone, and takes nothing back. The page has a strip with the button to share, the numbers above, what an overlay would write on the game, and sentences on what is wrong. Below it are the library's
+It gives out a small page on this computer alone, and takes nothing back. The page has a strip with the button to share, the numbers above, what an overlay would write on the game, sentences on what is wrong, and links to the list of the reader's parts and to their licences. Below it are the library's
 pages. Its source is `web/local-app/reader/`. `--to FOLDER` writes everything into a folder for another web server.
 
 ## A host in a process of its own

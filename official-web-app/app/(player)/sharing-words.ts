@@ -4,7 +4,7 @@ import { MOST_KEPT } from "@leafpeek/web/reader";
 import type { Loading, Seen, SharingState, Trouble } from "./sharing.ts";
 
 export const NO_PICTURE_LEAVES = "Your browser reads the game itself, on this computer. No picture of the game is sent to the site.";
-export const WHAT_IS_KEPT = "The site gets nothing of what is read. Settings, shop visits and sessions are kept in this browser, for this account. A private window forgets them when it is closed.";
+export const WHAT_IS_KEPT = "The site gets nothing of what is read, unless you report a problem. Settings, shop visits and sessions are kept in this browser, for this account. A private window forgets them when it is closed.";
 
 export const SHARE = "Share the game";
 export const BEFORE_THE_PRESS = "You choose the game's window, and this page stays in front. The first time, about 20 MB are loaded.";
@@ -102,6 +102,18 @@ export function keepingWords(keeping: SharingState["keeping"]): string[] {
     default: return [];
   }
 }
+
+/** Where LeafPeek for the computer is found. */
+export const LEAFPEEK_ITSELF = "https://github.com/brocef/LeafPeek";
+export const INSTALLED_IS_FASTER = "LeafPeek installed on the computer is faster.";
+
+/** While the reader says nothing. In the check no plugin runs yet. */
+export const silentWords = (seconds: number, plugins: boolean): string => `LeafPeek has not answered for ${numberText(seconds)} seconds.${plugins ? " A plugin may be stuck." : ""}`;
+export const LOST_BY_IT = "What was read in the last seconds is lost.";
+export const START_AGAIN = "Start the reader again";
+export const START_WITHOUT = "Start it without plugins";
+export const WITHOUT_PLUGINS = "LeafPeek runs without plugins. Turn the one that hung off in Settings, then start the others.";
+export const START_PLUGINS = "Start the plugins";
 
 export const CANNOT_SEE = "LeafPeek cannot see the game. Choose the game's own window, not a tab or the whole screen. It must not be minimised, and your character must be in the game.";
 export const NORMAL_SIZE = "The game draws its interface at normal size. From a browser, LeafPeek then reads only the status bar: no map, inventory, shops or descriptions. "

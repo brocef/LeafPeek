@@ -1,5 +1,6 @@
 // Where a player's files lie in the browser: one IndexedDB database for each part, `leafpeek:<part>`. Each save is one transaction, so it is whole or did not happen.
-// Which files, and when, is said in keeping.ts. Only the reader that holds the part's lock (hold.ts) opens it.
+// Which files, and when, is said in keeping.ts. Only the reader that holds the part's lock (hold.ts) writes into it. A page can look what is there, and
+// delete it, without the lock.
 // There are two such databases, in storages with files of their own, and pair.ts makes one store of them: when Chromium finds one storage's files damaged, it deletes all that lies in it.
 
 /** What one save holds. */
@@ -47,6 +48,14 @@ interface Buckets {
   open(name: string, how: { durability: "strict" }): Promise<{ indexedDB: IDBFactory }>;
 }
 
+/** What this browser keeps of one part. */
+export interface Kept {
+  part: string;
+  /** The size of all its files; null when it could not be read. */
+  bytes: number | null;
+}
+
+const NAME = "leafpeek:"; // before the part's
 const FILES = "files", LIST = "/list"; // no file's path begins with a stroke
 
 const SECOND = "leafpeek-second"; // the bucket with the second copies of all parts
@@ -89,10 +98,41 @@ export function findStore(part: string, browsers: IDBFactory = indexedDB): Promi
   return opened(part, false, browsers);
 }
 
+/** Each part that this browser keeps something of. */
+export async function keptParts(browsers: IDBFactory = indexedDB): Promise<Kept[]> {
+  const names = (await browsers.databases()).flatMap(({ name }) => (name?.startsWith(NAME) ? [name.slice(NAME.length)] : []));
+  return (await Promise.all(names.map((part) => sizeOf(part, browsers)))).filter((kept) => kept !== null);
+}
+
+/** Null when somebody has deleted it meanwhile. */
+async function sizeOf(part: string, browsers: IDBFactory): Promise<Kept | null> {
+  let store: Store | null = null;
+  try {
+    store = await findStore(part, browsers);
+    if (!store) return null;
+    const files = (await store.list())?.files;
+    return { part, bytes: files instanceof Map ? [...files.values()].reduce((all, one) => all + one, 0) : null };
+  } catch {
+    return { part, bytes: null }; // it is there all the same, and can be deleted
+  } finally {
+    store?.close();
+  }
+}
+
+/** Deletes everything that this browser keeps of a part, also when there is nothing. Settled once it is gone; a reader that writes into it ends its save first, lets it go, and writes nothing more.
+ * It waits as long as another tab holds on to it, which one that hangs does until it is closed, so look at the time. It fails when the browser refuses. */
+export function deleteKept(part: string, browsers: IDBFactory = indexedDB): Promise<void> {
+  return new Promise((done, fail) => {
+    const deleting = browsers.deleteDatabase(NAME + part);
+    deleting.onsuccess = () => done();
+    deleting.onerror = () => fail(deleting.error);
+  });
+}
+
 function opened(part: string, make: boolean, browsers: IDBFactory): Promise<Store | null> {
   return new Promise((done, fail) => {
     let none = false;
-    const opening = browsers.open(`leafpeek:${part}`, 1);
+    const opening = browsers.open(NAME + part, 1);
     opening.onupgradeneeded = () => { // there was none
       if (make) return void opening.result.createObjectStore(FILES);
       none = true;

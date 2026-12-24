@@ -2,10 +2,12 @@
 // another of its pages meanwhile. Every way off the page goes through here: of two at once the browser would follow only the last.
 
 export type SignOut = "/sign-out" | "/sign-out/everywhere";
+/** The sign-in page after the player asked for the deletion of the account, with what became of it (shared/problems.ts). */
+export type AfterDeleting = `/sign-in?problem=${"deleted" | "deleted_not_here" | "perhaps_deleted"}`;
 /** The sign-in page alone, when nobody is signed in any more, or another account. */
-export type Way = "/sign-in" | SignOut;
+export type Way = "/sign-in" | SignOut | AfterDeleting;
 
-const WEIGHT: Record<Way, number> = { "/sign-in": 0, "/sign-out": 1, "/sign-out/everywhere": 2 };
+const WEIGHT: Record<Way, number> = { "/sign-in": 0, "/sign-out": 1, "/sign-out/everywhere": 2, "/sign-in?problem=perhaps_deleted": 3, "/sign-in?problem=deleted_not_here": 3, "/sign-in?problem=deleted": 3 };
 
 /** Gives what is called with a way off the page. The one that ends the most holds, whatever comes after it.
  * @param leave is settled when the page may go
@@ -24,8 +26,8 @@ export function leaving(leave: () => Promise<void>, send: (to: Way) => void): (t
 }
 
 export function sendTo(to: Way, account: string): void {
-  if (to === "/sign-in") location.replace(to);
-  else sendForm(to, account);
+  if (to === "/sign-out" || to === "/sign-out/everywhere") sendForm(to, account);
+  else location.replace(to);
 }
 
 /** As the profile's own forms are sent, but by one that no change of the page takes away. */

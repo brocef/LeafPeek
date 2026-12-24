@@ -39,7 +39,8 @@ export function written(view: unknown): [plugin: string, texts: string[]][] {
   return (plugins ?? []).map(({ title, shapes }): [string, string[]] => [title, (shapes ?? []).flatMap(({ text }) => (text ? [text] : []))]).filter(([, texts]) => texts.length > 0);
 }
 
-export function Strip({ reader, anew }: { reader: BrowserReader; anew(): void }) {
+/** @param address where the reader's worker lies; the list of its parts and the texts of their licences are beside it */
+export function Strip({ reader, address, anew }: { reader: BrowserReader; address: string; anew(): void }) {
   const state = useSyncExternalStore(reader.subscribe, useCallback(() => reader.current(), [reader]));
   const { view } = useSyncExternalStore(reader.connection.subscribe, useCallback(() => reader.connection.current(), [reader]));
   const [stop, setStop] = useState<(() => void) | null>(null);
@@ -90,6 +91,7 @@ export function Strip({ reader, anew }: { reader: BrowserReader; anew(): void })
           {written(view).map(([plugin, texts]) => <p key={plugin}>{plugin}: {texts.join(" · ")}</p>)}
         </details>
       )}
+      <p>Made with programs and data by others: <a href={new URL("packages.json", address).href}>the list</a>, and <a href={new URL("licences.txt", address).href}>the texts of their licences</a>.</p>
     </header>
   );
 }

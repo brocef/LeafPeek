@@ -588,6 +588,8 @@ LeafPeek's three plugins run both ways, and the same `main.py` works for both wh
   Python's root logger. Do not use `logging.config.dictConfig` or `fileConfig`: they close every log there is, LeafPeek's too.
 - **`sys.exit` and errors** end the plugin's run with the same words in its log as for a program. The number is written as you gave it, where a system may keep only a
   part of a program's: `sys.exit(-1)` is 255 on a Mac. A file may end with `sys.exit(plugin.run())`: without a number, or with 0, that exit does nothing here.
+- **An error's place is in LeafPeek's log too:** `the plugin … broke at plugin.py:310 …`, with the files of LeafPeek alone and without the error's message. The plugin's own log stays in the
+  browser's memory.
 - **`on_end` has no limit of 2 seconds,** but everything waits for it, as for every other function of the plugin.
 
 Each run begins with nothing remembered, and what the last one held is freed, an open database too.

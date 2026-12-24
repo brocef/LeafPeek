@@ -1,0 +1,10 @@
+new:
+  - leafpeek.capabilities/official-web-app/privacy-notice
+  - leafpeek.capabilities/official-web-app/licences
+changed:
+  - leafpeek.capabilities/tools/browser-reader-files
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

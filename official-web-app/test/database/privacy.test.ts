@@ -1,0 +1,94 @@
+// The privacy notice and the page of the licences: everybody can read them, whatever else is away. And the notice is the right one for who runs the app.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { SITE } from "../../shared/settings.ts";
+import { Between } from "../between.ts";
+import { serverDatabase, type Database } from "../database.ts";
+import { Server } from "../server.ts";
+import type { Visitor } from "../visitor.ts";
+
+const CONTACT = "privacy@example.org";
+const between = new Between();
+let questions = 0; // to Supabase
+let database: Database;
+let server: Server;
+beforeAll(async () => {
+  await between.open();
+  between.instead = () => { questions += 1; return undefined; };
+  database = await serverDatabase();
+  server = await Server.start(database.address, { SUPABASE_URL: between.address, LEAFPEEK_CONTACT: CONTACT });
+});
+afterAll(async () => {
+  await server?.[Symbol.asyncDispose]();
+  await database?.[Symbol.asyncDispose]();
+  await between.close();
+});
+
+/** Gets the page, which must ask Supabase for nothing and change no cookie. */
+async function read(who: Visitor, path: string): Promise<string> {
+  const before = questions;
+  const page = await who.go(path);
+  expect(page).toMatchObject({ status: 200, cookies: [], news: undefined });
+  expect(questions).toBe(before);
+  return page.text;
+}
+
+it.each([
+  ["/privacy", "It stays on your computer when you sign out, until you or the browser delete it. We never get it."],
+  ["/licences", "This software is based in part on the work of the Independent JPEG Group."],
+])("%s is the same for everybody: signed in, with a pass that has run out, and not signed in", async (path, sentence) => {
+  const player = server.visitor();
+  await player.signIn(server.discord);
+  expect(questions).toBeGreaterThan(0);
+  const text = await read(server.visitor(), path);
+  expect(text).toContain(sentence);
+  expect(await read(player, path)).toBe(text);
+  player.expire();
+  expect(await read(player, path)).toBe(text);
+});
+
+describe.each(["/privacy", "/licences"])("%s", (path) => it.each<[string, () => Promise<void> | void, () => Promise<void> | void]>([
+  ["never answers", () => { between.instead = () => "nothing"; }, () => { between.instead = () => undefined; }],
+  ["refuses connections", () => between.close(), () => between.open()],
+])("opens at once while Supabase %s", async (_, goAway, comeBack) => {
+  const visitor = server.visitor();
+  await visitor.signIn(server.discord);
+  visitor.expire();
+  await goAway();
+  try {
+    const page = await Promise.race([visitor.go(path), new Promise<undefined>((resolve) => AbortSignal.timeout(2000).addEventListener("abort", () => resolve(undefined)))]);
+    expect(page).toMatchObject({ status: 200, cookies: [] });
+  } finally {
+    await comeBack();
+  }
+}));
+
+it("the page of the licences shows FFmpeg, the data's credit and the game's names first, and without the reader's files no list of parts", async () => {
+  const { text, html } = await server.visitor().go("/licences");
+  for (const title of ["FFmpeg", "JPEG pictures", "Data about the game", "Names and pictures from the game", "The pages of this site"]) expect(text, title).toContain(`\n${title}\n`);
+  expect(html).toContain('<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>');
+  expect(text).toContain("Copyright (c) Meta Platforms, Inc. and affiliates.");
+  expect(html).not.toMatch(/licences\.txt|packages\.json/);
+});
+
+describe("says who runs the app", () => {
+  it("on a copy: not LeafPeek's makers, and nothing of the companies or the logs that only the official site has", async () => {
+    const { text, html } = await server.visitor().go("/privacy");
+    expect(text).toContain("This copy of LeafPeek is not run by LeafPeek's makers.");
+    expect(html).toContain(`<a href="mailto:${CONTACT}">${CONTACT}</a>`);
+    expect(text).not.toMatch(/Oregon|Vercel|Supabase|hobby|leafpeek\.app/);
+  });
+
+  it("on a copy without an address to write to", async () => {
+    await using other = await Server.start(database.address, { LEAFPEEK_CONTACT: "" });
+    const { text } = await other.visitor().go("/privacy");
+    expect(text).toContain("ask whoever gave you this address");
+  });
+
+  it("on the official site: the whole notice, with two addresses to write to", async () => {
+    await using official = await Server.start(database.address, { LEAFPEEK_ADDRESS: SITE, LEAFPEEK_CONTACT: "https://example.org/contact,support@example.org" });
+    const { text, html } = await official.visitor().go("/privacy");
+    for (const title of ["In short", "What we keep about your account", "Where, and who can see it", "Logs", "In your browser", "How to delete it", "Questions"]) expect(text, title).toContain(`\n${title}\n`);
+    expect(text).not.toContain("This copy");
+    expect(html).toContain('Write to <a href="https://example.org/contact">https://example.org/contact</a> or <a href="mailto:support@example.org">support@example.org</a>'); // scripts/site/ask.ts looks for it
+  });
+});

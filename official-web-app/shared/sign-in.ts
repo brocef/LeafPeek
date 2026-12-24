@@ -1,7 +1,7 @@
 // Signing in with Discord, or in local development with a name alone, through Supabase Auth, which keeps the accounts and the sign-ins. The only file that imports Supabase's packages: everything
 // else asks the functions here. This server stands between the page and Supabase, so no script of a page ever sees a token.
 import { createServerClient, parseCookieHeader, serializeCookieHeader } from "@supabase/ssr";
-import { isAuthApiError, isAuthSessionMissingError } from "@supabase/supabase-js";
+import { isAuthApiError, isAuthSessionMissingError, type User } from "@supabase/supabase-js";
 import { log } from "./log.ts";
 import { nameFrom } from "./names.ts";
 import { partOf } from "./part.ts";
@@ -39,6 +39,12 @@ async function refusalOfPlayer(answer: Response): Promise<Response> {
   return ENDED.has(code) || ENDED.has(error_code) ? answer : new Response(null, { status: 503 });
 }
 
+/** The answer that ends a sign-in, without Discord's own passes. Nothing here needs them, and the library would put them into the player's cookies. */
+async function withoutDiscordPasses(answer: Response): Promise<Response> {
+  const { provider_token, provider_refresh_token, ...session } = await answer.json();
+  return Response.json(session);
+}
+
 /** Asks Supabase, for this request of a player, whose time is over at `until`. */
 const asker = (request: Headers, until: number) => async (to: string | URL | Request, options: RequestInit = {}): Promise<Response> => {
   const address = new URL(String(to));
@@ -50,6 +56,7 @@ const asker = (request: Headers, until: number) => async (to: string | URL | Req
   else address.pathname = address.pathname.replace(/^\/auth\/v1\//, "/");
   const signal = AbortSignal.any([limit(Math.min(QUESTION_LIMIT, until - Date.now())), ...(options.signal ? [options.signal] : [])]);
   const answer = await fetch(address, { ...options, headers, signal, cache: "no-store" });
+  if (address.searchParams.get("grant_type") === "pkce" && answer.ok) return withoutDiscordPasses(answer);
   const whetherSignedIn = address.pathname.endsWith("/user") || address.searchParams.get("grant_type") === "refresh_token";
   return whetherSignedIn && !answer.ok ? refusalOfPlayer(answer) : answer;
 };
@@ -158,11 +165,24 @@ export async function signInByName(request: Headers, typed: string | null): Prom
   return failed("database");
 }
 
+/** A text of what Supabase holds about a player, who can change that by themselves. */
+const text = (value: unknown) => (typeof value === "string" && value !== "" ? value : undefined);
+
 /** `by`: how one signs in to this account, with Discord or with a name alone. `part`: which part of a browser's storage is this player's (part.ts). */
 export type Player = { account: string; name: string; by: "discord" | "name"; part: string };
 
-/** A text of what Supabase holds about a player, who can change that by themselves. */
-const text = (value: unknown) => (typeof value === "string" && value !== "" ? value : undefined);
+/** The player of an account at Supabase, or "nobody" for one that has no way in here. */
+function playerOf({ app_metadata: { provider }, user_metadata: { custom_claims, full_name }, id: account, email = "", identities }: User): Player | "nobody" {
+  if (provider === "discord") {
+    const atDiscord = identities?.find((identity) => identity.provider === "discord")?.id; // not that of user_metadata, which the player can change
+    if (!atDiscord) log("a player's account has no id at Discord"); // so what their browser keeps lies elsewhere than usual
+    return { account, name: text(custom_claims?.global_name) ?? text(full_name) ?? "?", by: "discord", part: partOf(atDiscord ? `discord:${atDiscord}` : `account:${account}`) };
+  }
+  // Such accounts can be there without the setting too, from another way in than Discord.
+  if (!readSettings(process.env).nameSignIn) return "nobody";
+  const name = email.split("@")[0]!;
+  return { account, name, by: "name", part: partOf(`name:${name}`) };
+}
 
 /** Who is signed in, or "away" when nobody can say. It asks Supabase each time: only so is a sign-in that has ended refused at once. It never throws: Next.js would print
  * what a page throws. */
@@ -175,16 +195,7 @@ export async function currentPlayer(request: Headers): Promise<Player | "nobody"
       log("the sign-in is not answering", { error });
       return "away";
     }
-    const { app_metadata: { provider }, user_metadata: { custom_claims, full_name }, id: account, email = "", identities } = user;
-    if (provider === "discord") {
-      const atDiscord = identities?.find((identity) => identity.provider === "discord")?.id; // not that of user_metadata, which the player can change
-      if (!atDiscord) log("a player's account has no id at Discord"); // so what their browser keeps lies elsewhere than usual
-      return { account, name: text(custom_claims?.global_name) ?? text(full_name) ?? "?", by: "discord", part: partOf(atDiscord ? `discord:${atDiscord}` : `account:${account}`) };
-    }
-    // Such accounts can be there without the setting too, from another way in than Discord.
-    if (!readSettings(process.env).nameSignIn) return "nobody";
-    const name = email.split("@")[0]!;
-    return { account, name, by: "name", part: partOf(`name:${name}`) };
+    return playerOf(user);
   } catch (error) {
     log("the sign-in is not answering", { error });
     return "away";
@@ -220,4 +231,39 @@ export async function signOut(request: Headers, asked: string | null, everywhere
     forget(); // in this browser it ends all the same
   }
   return everywhere && player === "nobody" ? failed("already_signed_out", cookies()) : { to: "/sign-in", cookies: cookies() };
+}
+
+/** The account that a pass names. Only for a pass that Supabase has just looked at: this does not check its signature. */
+function accountOf(pass: string): unknown {
+  return JSON.parse(Buffer.from(pass.split(".")[1] ?? "", "base64url").toString()).sub;
+}
+
+/** Deletes the account of whoever these cookies are of, with everything that hangs on it, and no other: which one it is, Supabase says and not the page.
+ * @param asked the account whose page asks. When the cookies are of another, nothing is deleted
+ * @returns 204 when the account is gone, also when it was gone before; 401 when nobody is signed in; 409 for another account's page; 503 when nobody can say whether it is gone */
+export async function deleteAccount(request: Headers, asked: string | null): Promise<{ status: 204 | 401 | 409 | 503; cookies: string[] }> {
+  try {
+    const { auth, cookies, inTime, forget } = open(request);
+    const done = () => {
+      forget();
+      return { status: 204, cookies: cookies() } as const;
+    };
+    const { data: { session } } = await inTime(auth.getSession());
+    const { data: { user }, error } = await inTime(auth.getUser());
+    if (!user) {
+      // The answer to a first try was lost: the pass is good, and its account is gone.
+      if (error?.code === "user_not_found" && session && accountOf(session.access_token) === asked) return done();
+      if (isAuthSessionMissingError(error) || isAuthApiError(error)) return { status: 401, cookies: cookies() };
+      throw error;
+    }
+    const player = playerOf(user);
+    if (player === "nobody") return { status: 401, cookies: [] };
+    if (player.account !== asked) return { status: 409, cookies: [] };
+    const { error: refusal } = await inTime(auth.admin.deleteUser(player.account));
+    if (refusal && refusal.code !== "user_not_found") throw refusal; // another press was quicker
+    return done();
+  } catch (error) {
+    log("an account could not be deleted", { error });
+    return { status: 503, cookies: [] };
+  }
 }

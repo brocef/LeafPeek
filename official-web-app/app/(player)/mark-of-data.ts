@@ -1,6 +1,7 @@
 // The mark that LeafPeek keeps something in this browser for a player. It lies beside the data, where the browser does not clear when the disk is full. So data that are gone while the mark is there
 // were deleted by the browser. Whoever clears the site's data takes both away.
-const nameOf = (part: string) => `leafpeek-kept-${part}`;
+const NAME = "leafpeek-kept-"; // before the part's
+const nameOf = (part: string) => NAME + part;
 
 export function markIsThere(part: string): boolean {
   try {
@@ -18,4 +19,21 @@ export function setMark(part: string): void {
     // as above
   }
   void navigator.storage?.persist?.().catch(() => undefined);
+}
+
+export function takeMark(part: string): void {
+  try {
+    localStorage.removeItem(nameOf(part));
+  } catch {
+    // as above
+  }
+}
+
+/** The part of each mark that is there. */
+export function marks(): string[] {
+  try {
+    return Object.keys(localStorage).flatMap((name) => (name.startsWith(NAME) ? [name.slice(NAME.length)] : []));
+  } catch {
+    return [];
+  }
 }

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { hashFromRoute, type Route } from "@leafpeek/web";
-import { pageAt, PROFILE } from "../../app/(player)/pages.ts";
+import { FEEDBACK, pageAt, PROFILE } from "../../app/(player)/pages.ts";
 
 it.each<[string, Route]>([
   ["#/", { page: "overview" }],
@@ -19,7 +19,12 @@ it("#/profile is ours, and no address of the library's is written so", () => {
   for (const route of [{ page: "plugin", name: "profile" }, { page: "settings", owner: "profile" }] as const) expect(pageAt(hashFromRoute(route))).toEqual(route);
 });
 
-it.each(["", "#", "#/profile/", "#/profile/x", "#profile", "#/Profile", "#/nowhere", "#/plugin", "#/plugin/", "#/plugin/a/b", "#/settings/a/b",
+it("#/feedback is ours too", () => {
+  expect([FEEDBACK, pageAt(FEEDBACK)]).toEqual(["#/feedback", "feedback"]);
+  for (const route of [{ page: "plugin", name: "feedback" }, { page: "settings", owner: "feedback" }] as const) expect(pageAt(hashFromRoute(route))).toEqual(route);
+});
+
+it.each(["", "#", "#/feedback/", "#feedback", "#/profile/", "#/profile/x", "#profile", "#/Profile", "#/nowhere", "#/plugin", "#/plugin/", "#/plugin/a/b", "#/settings/a/b",
   "#/plugin/%E0%A4%A", "#/settings/%FF"])("%j is the Overview", (hash) => {
   expect(pageAt(hash)).toEqual({ page: "overview" });
 });

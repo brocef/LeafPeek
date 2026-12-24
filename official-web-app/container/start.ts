@@ -9,8 +9,9 @@ import { migrate } from "../database/migrate.ts";
 import { startSettings } from "../shared/development.ts";
 import { log } from "../shared/log.ts";
 import { latestIn } from "../shared/reader-files.ts";
-import { orStop } from "../shared/start.ts";
+import { orStop, StartProblem } from "../shared/start.ts";
 import { versionOf } from "../shared/version.ts";
+import { administratorKey } from "./key.ts";
 import { withReader } from "./reader.ts";
 
 const [port = "3000", volume] = process.argv.slice(2);
@@ -22,7 +23,13 @@ const STOP_LIMIT = 7000;
 const folder = fileURLToPath(new URL("../", import.meta.url));
 const reader = join(folder, "reader"); // the image's own version
 
+// With it the app deletes an account whose player asks for that. Next.js needs the key alone, so its own environment does not hold the secret. That is no wall: both run as the same user.
+const { LEAFPEEK_SECRET } = process.env;
+if (LEAFPEEK_SECRET) process.env.SUPABASE_SECRET_KEY = administratorKey(LEAFPEEK_SECRET);
+delete process.env.LEAFPEEK_SECRET;
+
 await orStop(async () => {
+  if (process.env.SUPABASE_SECRET_KEY === "made-by-container-start-ts") throw new StartProblem("LEAFPEEK_SECRET is missing, and without it no account can be deleted. compose.app.yaml hands it to this container.");
   const { database } = await startSettings(process.env);
   process.env.LEAFPEEK_VERSION = versionOf(join(folder, ".next"), reader); // Next.js gets this program's environment
   process.env.LEAFPEEK_READER_VERSION = latestIn(reader) ?? "";
