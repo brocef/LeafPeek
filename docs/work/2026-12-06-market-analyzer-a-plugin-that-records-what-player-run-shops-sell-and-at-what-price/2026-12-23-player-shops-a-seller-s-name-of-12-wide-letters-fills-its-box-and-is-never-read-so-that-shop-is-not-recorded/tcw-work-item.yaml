@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Player shops: a seller''s name of 12 wide letters fills its box and is never
   read, so that shop is not recorded'
-stage: request
+stage: completed
 priority: high
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
