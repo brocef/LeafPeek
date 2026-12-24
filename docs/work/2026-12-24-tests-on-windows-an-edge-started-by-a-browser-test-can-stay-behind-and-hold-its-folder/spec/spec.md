@@ -4,7 +4,8 @@
 
 The browser began at 15:13:17, in a run that ended by itself at about that time: a test in another worker sent half a letter to pytest-xdist, which then ended the whole run and killed its workers. The `finally` that ends the browser never ran in the worker that was killed.
 
-- **Shown:** a Python that starts a headless Edge through `chromium.start` and is then killed leaves Edge running. Its missing parent was that worker, and not another Edge.
+- **Shown:** a Python that starts a headless Edge through `chromium.start` and is then killed leaves Edge running.
+- **Inferred:** the missing parent of the Edge that was found was such a worker. The times fit; its number was not written down anywhere.
 - **Not the cause:** `terminate`. Edge ended with all its programs when it was ended 0 to 4 seconds after its start (seven tries), so nothing is started anew.
 
 A run that is stopped by hand can do the same.
