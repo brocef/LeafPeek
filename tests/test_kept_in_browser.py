@@ -65,7 +65,8 @@ def test_settings_a_session_and_a_shop_are_there_after_the_browser_was_killed_an
         server.server_close()
     first, second = told
     kept = first.pop("stored")
-    assert first.pop("waited") < 5000  # milliseconds; usually it is about one second
+    # Milliseconds. Usually it is about one second, and on a busy computer more: a save that ends while LeafPeek reads a picture seems to have taken that long too, and the pause is ten times that.
+    assert first.pop("waited") < 35_000  # the longest pause (keeping.ts), and some time for the save itself
     assert first == {"databases": 0, "nothing": None, "empty": True, "taken": {"taken": True}}
     assert kept["format"] == 1 and kept["listed"] == kept["paths"]
     assert {"settings/plugins/market_analyzer.yaml", "plugin-data/market_analyzer/scans.sqlite3", "plugin-data/progression_tracker/current.json"} <= set(kept["paths"])

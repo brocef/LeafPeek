@@ -8,6 +8,7 @@ The reader is the branch `browser-reader` at `576c4538`. **Tried** means: tried 
 | Section | Here | Built | Why |
 |---|---|---|---|
 | 2 | The pause is ten times the last save's length | The same, but 30 seconds at most. A save that has not ended after 30 seconds counts as `failing` | A computer that slept in the middle of a save would have saved nothing more for hours |
+| 3 | A changed setting is lost for at most 2 seconds and one save | So it is on a computer with time to spare. On a busy one it was 4 to 7 seconds, and it can be 30 | The end of a save is heard only between two steps of LeafPeek, so a long step makes the save seem long, and the pause is ten times that. Not mended here |
 | 6 | Nothing on data that are deleted while LeafPeek runs | State `off`, and nothing is written back | The player may have cleared the site's data on purpose |
 | 6 | Nothing on a connection that the browser closes | The reader opens the database again without making one, and goes on if the newest save is there | The browser also closes it after one failed write of its own |
 | 6 | Files that cannot be read are damaged | So are files that are not in the list, and all files when there is no list | None may be deleted without the player's answer |
