@@ -1,19 +1,21 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
-// 36d68c00e25fe91d28076cd25301c1b673669001f56d88bf5eefa07fbb0855c9 web/library/src/reader/hold.ts
+// 273f40140dea99874fd3d5848cf6da43272383e5d2804dc209146d0f850aa62c web/library/src/reader/hold.ts
 // 7f5efe1519c04d49e548959157b7eb2c9c34ae108bf67540eb6b5c96dcd73785 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
 // 8db9f3fde12d967a1f137c8589f1c2a3f3021144efa9f2d5af8321978bdd7fe5 web/library/src/reader/pair.ts
 // 85068117923b750fa635b647e1da76cde0f0ce2b3ee20c4b4828d89dd9db49fe web/library/src/reader/reading.ts
 // 6b0ab69e39c2eacf29861be757bcc8e4d751df137415efcf3e2943cb7c285e9d web/library/src/reader/store.ts
-// 68974720a5d1097a64d0b275df5464c63529c1fcece81f66c1797eae0b8a42b9 web/library/src/reader/worker.ts
+// 15106b983ed5c8d6b6b4a603c24442c9d347cea7f6fdb04796e6de788d0fcdfd web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// 69fc9622151c4053f890ed95273801c044d8507a7196ebe9e8181fe274d917ca the rest of this file
+// 8f3dac2030483217e3d1bc041a7f6aa463ecdf3cf5ec2687ac1d262e520eea3d the rest of this file
 // ../library/src/reader/hold.ts
 /** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
 var PATIENCE$1 = 5e3;
-/** The name of the lock, and of the channel on which whoever has got it says so to the other tabs. */
+/** How long one that asks for the lock waits before it says that the other one does not answer. */
+var ANSWER = 1e4;
+/** The name of the lock, and of the channel on which the tabs speak about it. */
 var nameOf = (part) => `leafpeek:${part}`;
 function browsersLocks() {
 	const { locks } = navigator;
@@ -21,46 +23,71 @@ function browsersLocks() {
 	return locks;
 }
 var browsersChannel = (name) => new BroadcastChannel(name);
-/** The lock, for the one that holds it. */
+/** The lock, for the one that holds it. The readers say two words to each other: "let go" by one that wants the part, and "mine" by one that has got it. */
 var Hold = class {
 	part;
-	elsewhere;
+	told;
 	locks;
 	channel;
 	release = null;
-	/** `elsewhere` is called when another reader has the lock and does not let it go. This one stays in line for it. */
-	constructor(part, elsewhere, locks = browsersLocks(), channel = browsersChannel) {
+	constructor(part, told, locks = browsersLocks(), channel = browsersChannel) {
 		this.part = part;
-		this.elsewhere = elsewhere;
+		this.told = told;
 		this.locks = locks;
 		this.channel = channel;
 	}
-	/** Settled as soon as it holds the lock, however long that takes. */
-	take() {
-		return new Promise((got, fail) => {
-			let mine = false;
-			const late = setTimeout(() => void heldElsewhere(this.part, this.locks).then((held) => {
-				if (held && !mine) this.elsewhere();
-			}, () => void 0), PATIENCE$1);
-			this.locks.request(nameOf(this.part), () => {
-				mine = true;
-				clearTimeout(late);
-				const channel = this.channel(nameOf(this.part));
-				channel.postMessage("mine");
-				channel.close();
-				const until = new Promise((release) => this.release = release);
-				got();
-				return until;
-			}).catch((error) => {
-				clearTimeout(late);
-				fail(error);
+	/** Settled as soon as it holds the lock, however long that takes. With `asking`, whoever has it is asked to let it go. */
+	async take(asking = false) {
+		const enough = asking ? await this.alone() : null;
+		const late = enough ? this.told.unanswered : this.told.elsewhere;
+		if (asking && !enough) this.told.elsewhere();
+		const channel = this.channel(nameOf(this.part));
+		let mine = false, timer;
+		try {
+			await new Promise((got, fail) => {
+				const tell = () => void heldElsewhere(this.part, this.locks).then((held) => {
+					if (held && !mine) late();
+				}, () => void 0);
+				if (enough || !asking) timer = setTimeout(tell, enough ? ANSWER : PATIENCE$1);
+				channel.onmessage = ({ data }) => {
+					if (mine && data === "let go") this.told.letGo();
+					if (!mine && enough && data === "mine") channel.postMessage("let go");
+				};
+				this.locks.request(nameOf(this.part), () => {
+					mine = true;
+					channel.postMessage("mine");
+					const until = new Promise((release) => {
+						this.release = () => {
+							channel.close();
+							release();
+						};
+					});
+					got();
+					return until;
+				}).catch(fail);
+				if (enough) channel.postMessage("let go");
 			});
-		});
+		} catch (error) {
+			channel.close();
+			throw error;
+		} finally {
+			clearTimeout(timer);
+			enough?.();
+		}
 	}
 	/** Lets the lock go. */
 	free() {
 		this.release?.();
 		this.release = null;
+	}
+	/** Whether no other reader asks for the part now: gives what ends the asking, or null. A lock of its own decides, since two that ask each other over the channel could both give way, or both go on. */
+	alone() {
+		return new Promise((is, fail) => {
+			this.locks.request(`leafpeek-asks:${this.part}`, { ifAvailable: true }, (lock) => {
+				if (lock) return new Promise((over) => is(over));
+				is(null);
+			}).catch(fail);
+		});
 	}
 };
 /** Whether a reader of this browser holds this part now, this page's own too. */
@@ -1028,30 +1055,46 @@ var loading = (part) => tell({
 	type: "loading",
 	part
 });
+var take;
+var asked = new Promise((settle) => take = settle);
 var reading = new Reading(tell, () => keeping?.look());
 tellLines(console, tell);
 var FOLDER = "/leafpeek-data";
 var hold;
 var keeping;
 /** Settled when no other reader of this browser has the part, and none can get it while this worker lives. */
-async function taken(part) {
-	hold = new Hold(part, () => tell({
+async function taken(part, asking = false) {
+	const says = (state) => () => tell({
 		type: "keeping",
 		...OPENING,
-		state: "elsewhere"
-	}));
-	await hold.take();
+		state
+	});
+	hold = new Hold(part, {
+		elsewhere: says("elsewhere"),
+		unanswered: says("unanswered"),
+		letGo
+	});
+	if (asking) says("asking")();
+	await hold.take(asking);
 	tell({
 		type: "keeping",
 		...OPENING
 	});
 }
+/** Another reader asks for the part. The lock is free only when the last save is confirmed. */
+function letGo() {
+	tell({ type: "leaving" });
+	finish();
+}
 /** Nothing is loaded before the part is held, which takes no time when it is free. Else two tabs that share at once would load the same files at once, and the browser can break off one of
 * two downloads of a large file (net::ERR_CACHE_WRITE_FAILURE, where the file is too large for its cache), also that of the reader that has the part.
+* One that waits to take over loads first: the other one has long done so, and goes on reading until this one needs only the part.
 * The core is made only once what lies there was loaded: it reads and writes there from its first moment on. */
-async function load(checking, keep) {
-	if (keep !== void 0) await taken(keep);
-	const python = await loadPython();
+async function load(checking, keep, waits = false) {
+	const early = waits ? await loadPython() : null;
+	if (waits) await asked;
+	if (keep !== void 0) await taken(keep, waits);
+	const python = early ?? await loadPython();
 	if (keep !== void 0) {
 		const format = python.runPython("from leafpeek.host.in_browser import KEPT_FORMAT; KEPT_FORMAT");
 		keeping = new Keeping(new Pair(copiesOf(keep)), folderOf(python.FS), format, (told) => tell({
@@ -1075,8 +1118,21 @@ function start(loadPyodide, how) {
 		loadPyodide(how).then(got, fail);
 	}).finally(() => Object.assign(WebAssembly, { instantiateStreaming }));
 }
-/** LeafPeek ends, and what is not saved yet is. A reader that still loads has nothing. When the last save fails, the lock stays, and the next call tries that again. */
+/** LeafPeek ends for its page or for another reader, and the page is told how that went. One answer is for both when they ask at once, since two last saves at a time would mix. */
 async function finish() {
+	if (finishing) return;
+	finishing = true;
+	const why = await lastSave().catch(String);
+	finishing = false;
+	tell({
+		type: "finished",
+		why
+	});
+	if (why === null) self.close();
+}
+var finishing = false;
+/** What is not saved yet is saved. A reader that still loads has nothing. When it fails, the lock stays, and the next call tries that again. */
+async function lastSave() {
 	if (!(reading.finish() || ended) || !keeping) return null;
 	ended = true;
 	const why = await keeping.last();
@@ -1178,14 +1234,12 @@ function coreOf(python, checking) {
 	};
 }
 page.onmessage = ({ data }) => {
-	if (data.type === "load") load(data.checking, data.keep).then((core) => reading.start(core)).catch((error) => reading.fail(error));
+	if (data.type === "load") load(data.checking, data.keep, data.waits).then((core) => reading.start(core)).catch((error) => reading.fail(error));
 	else if (data.type === "share") reading.follow(data.pictures, data.browser);
 	else if (data.type === "begin") reading.begin();
 	else if (data.type === "go_on") keeping?.goOn(data.answer);
-	else if (data.type === "finish") finish().catch(String).then((why) => tell({
-		type: "finished",
-		why
-	}));
+	else if (data.type === "take") take();
+	else if (data.type === "finish") finish();
 	else if (data.type === "send") reading.send(data.ask, data.message);
 	else reading.setHidden(data.hidden);
 };
