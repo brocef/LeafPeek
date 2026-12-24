@@ -90,11 +90,11 @@ class Session:
                 bag.start = now
         self.running_since, self._resumed_at, self._paused_at, self._old_exp = now, now, None, old_exp
 
-    def forget(self) -> None:
+    def forget(self, another: bool = False) -> None:
         """What happens to the inventory from now on, until it is seen again, is no gain and no loss. Not part of `pause`: End pauses too,
-        and the inventory shown just after it still counts."""
+        and the inventory shown just after it still counts. `another`: it can be another character's."""
         for bag in self.bags.values():
-            bag.forget()
+            bag.forget(another)
 
     def pause(self, now: float) -> None:
         if self.running_since is not None:
@@ -492,7 +492,7 @@ class Tracker:
     def add(self, event: Event) -> None:
         if self.session is not None and (not self.ended or self._write_at is not None):
             if event.kind == "stint_started":  # another character's inventory, or perhaps one that was changed meanwhile
-                self.session.forget()
+                self.session.forget(another=True)
                 self._looks_on = False
                 self._ask()
                 self.finish()

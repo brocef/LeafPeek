@@ -10,10 +10,15 @@ from dataclasses import replace
 from functools import partial
 from multiprocessing import Pool
 
-from joined import Joined
-
 from leafpeek.plugins.progression_tracker.bag import Bag
 from made_up_grinds import EQUIPMENT, SCENES, Scene, grind
+
+
+class Apart(Bag):
+    """Never joins the top and the end of a larger tab."""
+
+    def _join(self, time: float, part: float | str) -> None:
+        pass
 
 
 def one(seed: int, scene: Scene, bag_of: type[Bag]) -> tuple[int, list]:
@@ -44,7 +49,7 @@ def line(name: str, c: Counter) -> str:
 
 if __name__ == "__main__":
     words = sys.argv[2:]
-    bag_of = Bag if "--apart" in words else Joined
+    bag_of = Apart if "--apart" in words else Bag
     words = [word for word in words if word != "--apart"]
     with Pool(4) as pool:
         for tab in ("etc", "use", "equip"):

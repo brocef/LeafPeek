@@ -20,10 +20,14 @@ ASK = 60.0  # seconds from Start in which the bag must be shown for `checked`
 BACK = 30.0
 MOST_COVERED = 10  # places that may be covered after End in a tab that still counts as seen: a hand and the description under it
 
+JOIN = 10.0  # the most seconds between the readings of a larger tab's top and end that make a whole tab together
 FRESH = 10.0  # seconds: what was last read longer before the newest look than this, as under a hand that rests, is not `checked`
 
 # A place holds a `Thing`, or is EMPTY, or has something in plain view that has no name here (UNNAMED). None: it was not read.
 EMPTY, UNNAMED = "", "?"
+# How the end of a larger tab is laid under its top. An end more than five rows further down has nothing in common with it.
+IN_A_ROW, MOST_ROWS = 5, 5
+IN_COMMON = 3  # different names that both must have
 # Which part of a tab is in sight (the reader's `inventory_part`): one that needs no scrolling is seen whole; any other part is the row of the
 # scroll bar at which its handle begins, between the top and the end.
 WHOLE, TOP, END = "whole", 15, 166
@@ -57,6 +61,8 @@ class Sight:
     at: float = 0.0  # the newest look
     beside_the_hand: bool = False  # it took what lies under a resting hand as it was
     unsure: set[str] = field(default_factory=set)  # items of which more may lie under that hand
+    # For a tab that is whole only since its top and end were laid together: what its parts had found by then, gained and used
+    before: dict[str, tuple[int, int]] = field(default_factory=dict)
     settled: bool = False  # the first look is no longer replaced by newer ones
     changed: bool = False  # something came or went while it settled
     places: Sequence[Placed] = ()
@@ -127,6 +133,7 @@ class Bag:
         self._last: list[Place | None] = [None] * SLOTS  # what each place had, also if it was read only once or is forgotten since
         self._visit = 0
         self._unnamed = 0
+        self._rows: int | None = None  # how many rows further down the end of a larger tab lies than its top, once that is known
 
     # What comes in
 
@@ -170,6 +177,7 @@ class Bag:
             self._forget_covered(time, changes)
         if all(placed is not None for placed in self._places):
             self._compare(time, part, [placed for placed in self._places if placed is not None])
+            self._join(time, part)
         elif self.ending and time - self._opened >= LATE:
             self._look_beside_the_hand(time, part)
 
@@ -178,9 +186,12 @@ class Bag:
         self._part = self._before = None
         self._places, self._last = [None] * SLOTS, [None] * SLOTS
 
-    def forget(self) -> None:
-        """Comparing begins anew: what happens to the bag now is no gain and no loss. What was found stays."""
+    def forget(self, another: bool = False) -> None:
+        """Comparing begins anew: what happens to the bag now is no gain and no loss. What was found stays. `another`: it may be another
+        character's, whose tab can be of another size."""
         self.closed()
+        if another:
+            self._rows = None
         if self._stretches[-1].sights:
             self._stretches.append(Stretch())
         self._first_message = -math.inf  # no mark from here on
@@ -257,7 +268,7 @@ class Bag:
         whole = self._stretches[-1].sights.get(WHOLE)
         if self.tab != "etc" or whole is None or not whole.settled or whole.changed or name not in whole.newest or name in whole.fell | whole.unsure:
             return False
-        if whole.newest[name].at < whole.at - FRESH:
+        if whole.newest[name].at < whole.at - FRESH or whole.before.get(name, (0, 0))[0]:
             return False
         if whole.began > self.start + ASK or self._first_message <= whole.first_at or whole.first[name].at > whole.first_at:
             return False
@@ -335,6 +346,42 @@ class Bag:
         sight.beside_the_hand = True
         sight.unsure |= more - alone
 
+    # How the halves of a larger tab are joined
+
+    def _join(self, time: float, part: float | str) -> None:
+        """The top and the end of a tab, seen soon after each other, make one look at the whole tab when they fit in just one way."""
+        sights = self._stretches[-1].sights
+        top, end = sights.get(TOP), sights.get(END)
+        if part not in (TOP, END) or top is None or end is None or min(top.at, end.at) < time - JOIN or top.beside_the_hand or end.beside_the_hand:
+            return
+        fits = [rows for rows in ([self._rows] if self._rows else range(1, MOST_ROWS + 1)) if self._overlap(top.places, end.places, rows)]
+        if len(fits) != 1:
+            return
+        self._rows = fits[0]
+        cut = self._rows * IN_A_ROW
+        both = [self._better(a, b) for a, b in zip(top.places[cut:], end.places, strict=False)]
+        self._compare(time, WHOLE, [*top.places[:cut], *both, *end.places[SLOTS - cut:]])
+
+    @staticmethod
+    def _better(a: Placed, b: Placed) -> Placed:
+        """The newer reading of a place in both halves, but never one without the name that the other has."""
+        if (a[0] == UNNAMED) != (b[0] == UNNAMED):
+            return b if a[0] == UNNAMED else a
+        return max(a, b, key=lambda placed: placed[1])
+
+    @staticmethod
+    def _overlap(top: Sequence[Placed], end: Sequence[Placed], rows: int) -> bool:
+        """Whether no place differs in its item, with enough different names in common. A thing without a name may be any thing."""
+        names = set()
+        for (a, _), (b, _) in zip(top[rows * IN_A_ROW:], end, strict=False):
+            if isinstance(a, Thing) and isinstance(b, Thing):
+                if a.name != b.name:
+                    return False
+                names.add(a.name)
+            elif a != b and (UNNAMED not in (a, b) or EMPTY in (a, b)):
+                return False
+        return len(names) >= IN_COMMON
+
     # How looks are compared
 
     def _compare(self, time: float, part: float | str, places: Sequence[Placed], alone: Collection[str] = ()) -> None:
@@ -353,6 +400,9 @@ class Bag:
             sight.settled = True
         if not sight.settled:
             sight.fell.clear()
+            if part == WHOLE:
+                parts = [other for other in stretch.sights.values() if other is not sight]
+                sight.before = {name: self._of_parts(stretch, name, parts) for name in set().union(*(other.newest for other in parts))}
         arrived, had_unnamed = self._arrived(sight, part, places), any(place == UNNAMED for place, _ in sight.places)
         swapped = self.tab == "equip" and self._some_left(sight, now, unnamed)
         for name in (set(now) | set(sight.newest)).difference(alone):
@@ -448,13 +498,14 @@ class Bag:
     def _picked_up(self, stretch: Stretch, sight: Sight, name: str) -> int:
         """How many of those told had been seen to go just before, and so are no gain. One potion that goes was used."""
         messages = [(at, n) for at, n in stretch.messages.get(name, ()) if at <= sight.newest[name].at]
+        after = sight.first[name].at if name in sight.before else -math.inf  # what came earlier is in `before`
         found = 0
         went = [(when, True) for when in stretch.stacks.get(name, ())] + [(when, False) for when in sight.single.get(name, ()) if self.collected]
         for when, several in went:
             same = next((message for message in messages if when < message[0] <= when + BACK and (message[1] > 1) == several), None)
             if same is not None:
                 messages.remove(same)
-                found += same[1]
+                found += same[1] if same[0] > after else 0
         return found
 
     def _least(self, stretch: Stretch, sight: Sight, name: str) -> tuple[int, int, int] | None:
@@ -468,21 +519,31 @@ class Bag:
 
     def _correction(self, stretch: Stretch, name: str) -> tuple[int, int]:
         """What to add to the messages of this stretch, and how many were used or are gone."""
-        gained = used = 0
         whole = stretch.sights.get(WHOLE)
-        if whole is not None and (least := self._least(stretch, whole, name)) is not None:
+        if whole is None:
+            return self._of_parts(stretch, name, stretch.sights.values())
+        gained, used = whole.before.get(name, (0, 0))
+        if (least := self._least(stretch, whole, name)) is not None:
             difference, more, back = least
             told = self._told_between(stretch, whole, name)
-            gained = difference - told if self.collected and name not in whole.fell else more - back
-            used = 0 if self.collected else told + gained - difference
-        parts = [(sight, *least) for part, sight in stretch.sights.items() if part != WHOLE and (whole is None or sight.at > whole.at)
-                 and (least := self._least(stretch, sight, name)) is not None]
-        if whole is None and parts:
-            gained = max(more for _, _, more, _ in parts) - max(back for *_, back in parts)
-        elif whole is not None:
-            # What a part has more is added where it was first seen after the whole tab; else the whole tab may have some of it already.
-            since = whole.newest[name].at if name in whole.newest else whole.at
-            gained = max([gained, *((gained if sight.first[name].at >= since else 0) + more for sight, _, more, _ in parts if more)])
+            risen = difference - told if self.collected and name not in whole.fell else more - back
+            gained += risen
+            used += 0 if self.collected else told + risen - difference
+        # What a part has more is added where it was first seen after the whole tab; else the whole tab may have some of it already.
+        since = whole.newest[name].at if name in whole.newest else whole.at
+        parts = self._leasts(stretch, name, [sight for part, sight in stretch.sights.items() if part != WHOLE and sight.at > whole.at])
+        gained = max([gained, *((gained if sight.first[name].at >= since else 0) + more for sight, _, more, _ in parts if more)])
         if not self.collected:
             used = max([used, *(-difference for _, difference, _, _ in parts)])
         return gained, used
+
+    def _leasts(self, stretch: Stretch, name: str, sights: Iterable[Sight]) -> list[tuple[Sight, int, int, int]]:
+        return [(sight, *least) for sight in sights if (least := self._least(stretch, sight, name)) is not None]
+
+    def _of_parts(self, stretch: Stretch, name: str, sights: Iterable[Sight]) -> tuple[int, int]:
+        """The same from parts of a larger tab, of which the one that says the most counts."""
+        parts = self._leasts(stretch, name, sights)
+        if not parts:
+            return 0, 0
+        gained = max(more for _, _, more, _ in parts) - max(back for *_, back in parts)
+        return gained, 0 if self.collected else max(0, *(-difference for _, difference, _, _ in parts))

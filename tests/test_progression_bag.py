@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pytest
 
-from leafpeek.plugins.progression_tracker.bag import ASK, BACK, EMPTY, FRESH, LATE, SLOTS, UNNAMED, WHOLE, Bag, Thing
+from leafpeek.plugins.progression_tracker.bag import ASK, BACK, EMPTY, END, FRESH, JOIN, LATE, SLOTS, UNNAMED, WHOLE, Bag, Thing
 from made_up_grinds import EQUIPMENT, SCENES, grind
 
 CAP, POTION, BOOTS, DAGGER = "Horny Mushroom Cap", "Blue Potion", "Bronze Aroa Boots", "Forked Dagger"
@@ -609,3 +609,142 @@ def test_a_tab_that_is_mostly_covered_was_not_seen():
 def test_a_tab_never_seen_whole_has_nothing_to_go_by():
     player = after_end(Player().show(caps(5), covered={9}).close())
     assert player.show(caps(5), 10.0, covered={9}).bag.looked() == {}
+
+
+# The top and the end of a larger tab make a whole one
+
+
+class Larger(Player):
+    """A tab of eight rows, of which the window shows six; `rows` are how many more than six it has."""
+
+    rows = 2
+    STUFF = {10: Thing("Leaf", 7), 17: Thing("Tree Branch", 3), 22: Thing("Snail Shell", 40), 27: Thing("Firewood", 9)}  # in both halves
+
+    def half(self, things, part, seconds=1.5, covered=()):
+        first = 0 if part == TOP else self.rows * 5
+        places = [None if i in covered else (self.STUFF | things).get(i, EMPTY) for i in range(first, first + SLOTS)]
+        for _ in range(round(seconds * 2)):
+            self.time += 0.5
+            self.bag.look(self.time, part, places)
+        return self
+
+    def tour(self, things, parts=(TOP, END), between=0.0):
+        self.half(things, parts[0])
+        self.time += between
+        return self.half(things, parts[1])
+
+
+@pytest.mark.parametrize("parts", [(TOP, END), (END, TOP)])
+@pytest.mark.parametrize("place", [2, 12, 37])
+def test_a_larger_tab_is_whole_when_its_top_and_end_fit(parts, place):
+    player = Larger().tour(caps(5, place), parts).close().told(times=2).tour(caps(25, place), parts)
+    assert player.gained() == 20 and player.bag.checked(CAP) and WHOLE in player.bag.looked()
+
+
+def test_messages_read_twice_are_set_down_in_a_larger_tab():
+    assert Larger().tour(caps(5)).close().told(times=9).tour(caps(12)).gained() == 7
+
+
+def test_a_thing_new_to_a_larger_tab():
+    assert Larger().tour({}).close().told().tour(caps(4, 36)).gained() == 4
+
+
+def test_a_stack_carried_from_one_half_to_the_other_is_no_gain():
+    player = Larger().tour(caps(40, 1)).close().tour(caps(40, 36))
+    assert player.gained() == 0
+
+
+@pytest.mark.parametrize("between, whole", [(5.0, True), (JOIN, False)])
+def test_halves_read_long_after_each_other_do_not_make_a_whole(between, whole):
+    assert (WHOLE in Larger().tour(caps(5), between=between).bag.looked()) == whole
+
+
+def test_a_gain_told_between_the_two_halves_counts_once():
+    for has_it in (0, 1):
+        player = Larger().tour(caps(5, 12)).close()
+        player.half(caps(5 + has_it, 12), TOP).told(after=0.2).half(caps(6, 12), END)
+        assert player.gained() == 1
+        assert player.close().tour(caps(6, 12)).gained() == 1
+
+
+def test_halves_that_fit_in_two_ways_are_not_joined():
+    """The same three things in each row."""
+    same = {row * 5 + i: Thing(name, 1) for row in range(8) for i, name in enumerate(("Leaf", "Firewood", "Snail Shell"))}
+    player = Larger()
+    player.STUFF = same
+    assert WHOLE not in player.tour({}).bag.looked()
+
+
+def test_halves_with_two_names_in_common_are_not_joined():
+    player = Larger()
+    player.STUFF = {10: Thing("Leaf", 7), 14: Thing("Leaf", 3), 22: Thing("Snail Shell", 40)}
+    assert WHOLE not in player.tour({}).bag.looked()
+
+
+def test_halves_between_which_a_stack_was_moved_wait_for_the_next_look():
+    player = Larger().tour(caps(40, 12)).close()
+    player.half(caps(40, 12), TOP).half(caps(40, 36), END)
+    assert player.gained() == 0
+    assert player.half(caps(40, 36), TOP).gained() == 0 and player.close().tour(caps(43, 36)).gained() == 3
+
+
+def test_a_thing_without_a_name_in_one_half_is_the_other_halfs():
+    player = Larger().tour(caps(5, 12)).close()
+    player.half({12: UNNAMED}, TOP).half(caps(9, 12), END)
+    assert player.gained() == 4
+
+
+def test_nothing_fits_in_a_much_larger_tab():
+    player = Larger()
+    player.rows = 7  # 65 places: the end has nothing in common with the top
+    player.STUFF = {i: Thing(f"thing {i}", 1) for i in range(0, 65, 3)}
+    player.tour(caps(5, 4)).close().told(times=2).tour(caps(9, 4))
+    assert WHOLE not in player.bag.looked() and player.gained() == 4
+
+
+def test_how_far_down_the_end_lies_is_kept():
+    """Later halves must fit that way again, and it settles what would fit in two ways."""
+    player = Larger().tour(caps(5)).close()
+    player.bag.forget()
+    same = {row * 5 + i: Thing(name, 1) for row in range(8) for i, name in enumerate(("Leaf", "Firewood", "Snail Shell"))}
+    player.STUFF = same
+    assert WHOLE in player.tour({}).bag.looked()
+    player.bag.forget()
+    player.STUFF, player.rows = Larger.STUFF, 3  # the tab got a row more
+    assert WHOLE not in player.tour({}).bag.looked()
+
+
+def test_another_characters_tab_can_be_of_another_size():
+    player = Larger().tour(caps(5)).close()
+    player.bag.forget(another=True)
+    player.rows = 3
+    assert WHOLE in player.tour({}).bag.looked()
+
+
+def test_what_the_top_had_more_before_the_tab_was_first_whole_is_kept():
+    """At Start only the top was shown."""
+    player = Larger().half(caps(5), TOP).close().told(times=2).half(caps(15), TOP)
+    assert player.gained() == 10
+    player.half(caps(15), END)
+    assert WHOLE in player.bag.looked() and player.gained() == 10 and not player.bag.checked(CAP)
+    assert player.close().told(times=9).tour(caps(21)).gained() == 16
+
+
+def test_potions_used_before_the_tab_was_first_whole_are_kept():
+    player = Larger("use").half({0: Thing(POTION, 100)}, TOP).close().told(POTION, times=2).half({0: Thing(POTION, 60)}, TOP).half({0: Thing(POTION, 60)}, END)
+    assert player.bag.count(POTION) == (2, 40)
+    assert player.close().tour({0: Thing(POTION, 50)}).bag.count(POTION) == (2, 50)
+
+
+def test_a_stack_picked_up_before_the_tab_was_first_whole_is_left_out_once():
+    player = Larger().half(caps(80), TOP).half({}, TOP).told(count=80, after=0.5).half(caps(80), TOP).half(caps(80), END)
+    assert player.gained() == 0
+    assert player.close().tour(caps(80)).gained() == 0
+
+
+def test_after_end_a_half_beside_the_hand_makes_no_whole():
+    player = Larger().tour(caps(5)).close().told()
+    player.bag.ending, before = True, player.bag.looked()[WHOLE]
+    player.half(caps(9), TOP, 4.0, covered={10}).half(caps(9), END)
+    looked = player.bag.looked()
+    assert looked[WHOLE] == before and min(looked[TOP], looked[END]) > before and player.gained() == 4
