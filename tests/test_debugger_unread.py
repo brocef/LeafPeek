@@ -514,11 +514,12 @@ def test_a_shop_s_lines_stand_beside_its_window(left, side):
     assert all(abs((line[1] + line[3]) / 2 - (100 + 312 + 80 * n + 36)) < 1 for n, line in enumerate(lines))  # level with its row
 
 
-def test_without_room_beside_the_window_the_lines_do_not_lie_over_the_rows():
+def test_without_room_beside_the_window_each_row_has_its_number_alone():
+    """No line stands in the window: over the owner's stored pictures none ever had to."""
     state = shop_state([None] * 6, 1.0, area=Area(100, 100, 1024, 800, "", 2))
     state = replace(state, areas={**state.areas, "exp_text": Area(0, 0, 1130, 900, "", 2)})
-    lines = [_rect(one) for one in on_display(main.placed(state, main.Remembered())[0]) if isinstance(one, Text)]
-    assert len(lines) == 6 and all(100 + 10 + 398 <= line[0] < 100 + 1024 for line in lines)
+    texts = [one for one in on_display(main.placed(state, main.Remembered())[0]) if isinstance(one, Text)]
+    assert [one.text for one in texts] == list("123456") and not any(_meet(_rect(one), words.edges(row.place)) for one in texts for row in state.unread)
 
 
 def test_the_covered_rows_of_a_real_picture():

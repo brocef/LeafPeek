@@ -432,19 +432,18 @@ class ShopRow:
 
 def rows_beside(rows: Sequence[ShopRow], window: Edges, state: State, others: Sequence[Edges] = ()) -> Iterator[Text]:
     """The words of the rows of a shop, each level with its row and over nothing of `others`: left of the shop's window, since the item details open on the right, else right
-    of it. A line is shortened before it changes sides, as long as it keeps its reason. Then comes the short word alone, then a place inside the window beside the rows, and at
-    last the row's number, which a remembered row has already."""
+    of it. A line is shortened before it changes sides, as long as it keeps its reason. Then comes the short word alone, and at last the row's number, which a
+    remembered row has already."""
     unit, size, end = state.scale, 10 * state.scale * state.text_size, picture_end(state)
     gap, height = GAP * unit, size * LINE  # at the largest text size a line is lower than a row, so no two lines meet
     left, right = (window[0] - gap, True), (window[2] + gap, False)
-    inside = max((row.place[2] for row in rows), default=0) + gap, False
     for row in rows:
         _, top, _, bottom = row.place
         middle, small = (top + bottom - height) / 2, 8 * unit
         levels = (middle, top, bottom - height) if height < bottom - top else (middle,)
         lowest, highest = max(bottom, levels[0] + height), min(top, levels[0])
         near = [one for one in others if one[1] < lowest and one[3] > highest]
-        tries = [*product((left, right), row.forms, levels), *product((left, right), (row.short,), levels), *product((inside,), (*row.forms, row.short), levels)]
+        tries = [*product((left, right), row.forms, levels), *product((left, right), (row.short,), levels)]
         found = next((Text(x, y, text, row.colour, size, right=over) for (x, over), text, y in tries if free(rect(x, y, text, size, over), end, near)), None)
         if found is None:
             if row.since:
