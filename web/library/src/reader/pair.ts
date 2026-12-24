@@ -3,12 +3,15 @@
 import type { Copy, List, Store } from "./store.js";
 
 const AGAIN = 60_000; // milliseconds until a copy that could not be written is tried again
-const PATIENCE = 10_000; // milliseconds for the answer to one question: an opening, a list, the paths, one file. A save has no limit, since no other write may begin beside it.
+const PATIENCE = 10_000; // milliseconds for the answer to one question: an opening, a list, the paths. A save has no limit, since no other write may begin beside it.
+const FOR_A_FILE = 30_000; // and for one file, which can be large
+/** What the count jumps by when the first copy goes on without an answer from the second. That one may be ahead by some saves, and must not win over what the player sees from now on. */
+const FAR_AHEAD = 1_000_000;
 
 /** The browser gave no answer to a question. Whether it still will is not known. */
 export class Silent extends Error {
-  constructor() {
-    super(`the browser gave no answer for ${PATIENCE / 1000} seconds`);
+  constructor(milliseconds = PATIENCE) {
+    super(`the browser gave no answer for ${milliseconds / 1000} seconds`);
   }
 }
 
@@ -65,13 +68,23 @@ export class Pair {
   }
 
   private async both(ask: (copy: Copy) => Promise<Store | null>): Promise<Store | null> {
-    const get = async (copy: Copy) => {
-      const store = await this.answer(ask(copy), (late) => late?.close());
+    const get = async (copy: Copy, how = ask) => {
+      const store = await this.answer(how(copy), PATIENCE, (late) => late?.close());
       return store && this.patient(store);
+    };
+    /** Surely nothing lies there, as in a browser that refuses buckets. */
+    const isMissing = async (copy: Copy) => {
+      try {
+        const store = await get(copy, () => copy.find());
+        store?.close();
+        return store === null;
+      } catch {
+        return false;
+      }
     };
     if (this.copies.length === 1) return get(this.copies[0]);
     const ones = this.copies.map((copy): One => ({ copy, store: null, behind: false })), [first, second] = ones;
-    let one: Look, two: Look;
+    let one: Look, two: Look, ahead = 0;
     try {
       first.store = await get(first.copy);
       one = await lookAt(first.store);
@@ -79,10 +92,11 @@ export class Pair {
         second.store = await get(second.copy);
         two = await lookAt(second.store);
       } catch (error) {
-        if (one.count === NOTHING) throw error; // the second may hold everything
+        if (one.count === NOTHING && !await isMissing(second.copy)) throw error; // the second may hold everything
         second.store?.close();
         second.store = null;
         two = await lookAt(null);
+        ahead = FAR_AHEAD;
         this.say(error);
       }
     } catch (error) {
@@ -95,16 +109,16 @@ export class Pair {
     // Only the very save before may take the place of a damaged one. How old another is nobody knows, so then the player is asked (keeping.ts).
     if (!its.whole && others.whole && others.count >= its.count - 1 && others.format === its.format) taken = taken === first ? second : first;
     for (const each of ones) each.behind = each !== taken && !(one.count === two.count && (one.whole && two.whole || one.count === NOTHING));
-    return this.storeOf(ones, Math.max(one.count, two.count, 0));
+    return this.storeOf(ones, Math.max(one.count, two.count, 0) + ahead);
   }
 
   /** What was asked, or `Silent` after the time limit. `late` gets an answer that comes after that. */
-  private answer<T>(asked: Promise<T>, late: (what: T) => void = () => undefined): Promise<T> {
+  private answer<T>(asked: Promise<T>, limit: number, late: (what: T) => void = () => undefined): Promise<T> {
     return new Promise((done, fail) => {
       let over = false;
-      const stop = this.after(PATIENCE, () => {
+      const stop = this.after(limit, () => {
         over = true;
-        fail(new Silent());
+        fail(new Silent(limit));
       });
       asked.then((what) => {
         if (over) return late(what);
@@ -120,10 +134,10 @@ export class Pair {
   /** The same store, whose questions have the time limit. Once it was silent it is not asked again: with 2,000 files that would take hours. */
   private patient(store: Store): Store {
     let silent: Silent | null = null;
-    const within = async <T>(ask: () => Promise<T>): Promise<T> => {
+    const within = async <T>(ask: () => Promise<T>, limit = PATIENCE): Promise<T> => {
       if (silent) throw silent;
       try {
-        return await this.answer(ask());
+        return await this.answer(ask(), limit);
       } catch (error) {
         if (error instanceof Silent) silent = error;
         throw error;
@@ -132,7 +146,7 @@ export class Pair {
     return {
       list: () => within(() => store.list()),
       paths: () => within(() => store.paths()),
-      read: (path) => within(() => store.read(path)),
+      read: (path) => within(() => store.read(path), FOR_A_FILE),
       save: (changed, gone, list) => store.save(changed, gone, list),
       lost: () => store.lost(),
       behind: () => store.behind(),

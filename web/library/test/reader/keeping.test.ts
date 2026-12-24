@@ -297,6 +297,12 @@ describe("a store whose connection the browser has ended", () => {
     [other.held, other.files] = [store.held, store.files];
     folder.put("a", "ONE");
   });
+  /** How often `lost()` said that it is deleted. The pair deletes the other copy when it says so (pair.ts). */
+  let deletionsHeard: number;
+  beforeEach(() => {
+    deletionsHeard = 0;
+    store.lost = () => { if (store.gone === "deleted") deletionsHeard++; return store.gone; };
+  });
   const lose = (how: "closed" | "deleted") => { [store.gone, store.refuses] = [how, new Error("The database connection is closing.")]; };
 
   it("goes on through another one when the newest save still lies there, as after one write that failed", async () => {
@@ -384,6 +390,26 @@ describe("a store whose connection the browser has ended", () => {
     await step(1000);
     expect(state()).toMatchObject({ state: "off", why: TAKEN_AWAY });
   });
+
+  it("closes the lost one when it has another in its place", async () => {
+    lose("closed");
+    find.mockResolvedValue(other);
+    await step(1000);
+    expect([store.close.mock.calls.length, other.close.mock.calls.length, state().state]).toEqual([1, 0, "on"]);
+  });
+
+  const FINDS: [string, () => MadeUpStore | null][] = [["holds the newest save", () => other], ["holds an older one", () => { other.held = { ...other.held!, savedAt: 7 }; return other; }], ["is not there", () => null]];
+  it.each(FINDS)(
+    "gives up when it is deleted while the search goes on, though the one that is found %s, and passes that on", async (_, found) => {
+      lose("closed");
+      const there = found();
+      find.mockImplementation(async () => { store.gone = "deleted"; return there; });
+      await step(1000);
+      expect(state()).toMatchObject({ state: "off", why: TAKEN_AWAY });
+      await step(60_000);
+      expect([other.save.mock.calls.length, other.close.mock.calls.length]).toEqual([0, there ? 1 : 0]);
+      expect(deletionsHeard).toBeGreaterThan(0);
+    });
 
   it("looks again after 10 seconds when the browser does not open it", async () => {
     lose("closed");

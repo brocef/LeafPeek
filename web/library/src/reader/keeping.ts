@@ -200,24 +200,28 @@ export class Keeping {
 
   /** Whether the store is there and holds the newest save. Then it takes the place of the lost one. */
   private async found(): Promise<boolean> {
-    const store = await this.stores.find();
-    if (!store) return false;
+    const store = await this.stores.find(), before = this.store!;
+    let goesOn = false;
     try {
-      const savedAt = (await store.list())?.savedAt ?? null;
-      if (savedAt !== this.told.savedAt) {
-        if (savedAt === null || !this.tried.has(savedAt)) {
-          store.close();
-          return false;
-        }
-        // The save that failed for us is there, whole. What its files were like is not known any more, so all are written anew.
-        this.saved = new Map((await store.paths()).map((path) => [path, null]));
-        this.say({ empty: false, savedAt });
-      }
-    } catch (error) {
-      store.close();
-      throw error;
+      goesOn = store !== null && await this.isNewest(store);
+    } finally {
+      // It can have been deleted during the search. The question also has the other copy deleted (pair.ts), so it is asked whatever was found.
+      if (before.lost() === "deleted") goesOn = false;
+      if (!goesOn) store?.close();
     }
+    if (!goesOn) return false;
     this.store = store;
+    before.close();
+    return true;
+  }
+
+  private async isNewest(store: Store): Promise<boolean> {
+    const savedAt = (await store.list())?.savedAt ?? null;
+    if (savedAt === this.told.savedAt) return true;
+    if (savedAt === null || !this.tried.has(savedAt)) return false;
+    // The save that failed for us is there, whole. What its files were like is not known any more, so all are written anew.
+    this.saved = new Map((await store.paths()).map((path) => [path, null]));
+    this.say({ empty: false, savedAt });
     return true;
   }
 

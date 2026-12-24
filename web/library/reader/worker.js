@@ -1,15 +1,15 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
 // 36d68c00e25fe91d28076cd25301c1b673669001f56d88bf5eefa07fbb0855c9 web/library/src/reader/hold.ts
-// d84c582608b465e9b7381e585554a2cedcf555c6537e4bb2f0668713e757f05a web/library/src/reader/keeping.ts
+// 7f5efe1519c04d49e548959157b7eb2c9c34ae108bf67540eb6b5c96dcd73785 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
-// 480da6574697b717397a7f0c1de5ac5b109e5e188f99d025de300d3cd833fac4 web/library/src/reader/pair.ts
+// 8db9f3fde12d967a1f137c8589f1c2a3f3021144efa9f2d5af8321978bdd7fe5 web/library/src/reader/pair.ts
 // 85068117923b750fa635b647e1da76cde0f0ce2b3ee20c4b4828d89dd9db49fe web/library/src/reader/reading.ts
 // 6b0ab69e39c2eacf29861be757bcc8e4d751df137415efcf3e2943cb7c285e9d web/library/src/reader/store.ts
 // 68974720a5d1097a64d0b275df5464c63529c1fcece81f66c1797eae0b8a42b9 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// b1f77e2a569ed0776a76d5c617540d5d83975c1aae9956dd51f1aa96be47bd2e the rest of this file
+// 69fc9622151c4053f890ed95273801c044d8507a7196ebe9e8181fe274d917ca the rest of this file
 // ../library/src/reader/hold.ts
 /** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
 var PATIENCE$1 = 5e3;
@@ -71,10 +71,13 @@ async function heldElsewhere(part, locks = browsersLocks()) {
 // ../library/src/reader/pair.ts
 var AGAIN$1 = 6e4;
 var PATIENCE = 1e4;
+var FOR_A_FILE = 3e4;
+/** What the count jumps by when the first copy goes on without an answer from the second. That one may be ahead by some saves, and must not win over what the player sees from now on. */
+var FAR_AHEAD = 1e6;
 /** The browser gave no answer to a question. Whether it still will is not known. */
 var Silent = class extends Error {
-	constructor() {
-		super(`the browser gave no answer for ${PATIENCE / 1e3} seconds`);
+	constructor(milliseconds = PATIENCE) {
+		super(`the browser gave no answer for ${milliseconds / 1e3} seconds`);
 	}
 };
 var timer = (milliseconds, call) => {
@@ -107,9 +110,19 @@ var Pair = class {
 		return this.both((copy) => copy.find());
 	}
 	async both(ask) {
-		const get = async (copy) => {
-			const store = await this.answer(ask(copy), (late) => late?.close());
+		const get = async (copy, how = ask) => {
+			const store = await this.answer(how(copy), PATIENCE, (late) => late?.close());
 			return store && this.patient(store);
+		};
+		/** Surely nothing lies there, as in a browser that refuses buckets. */
+		const isMissing = async (copy) => {
+			try {
+				const store = await get(copy, () => copy.find());
+				store?.close();
+				return store === null;
+			} catch {
+				return false;
+			}
 		};
 		if (this.copies.length === 1) return get(this.copies[0]);
 		const ones = this.copies.map((copy) => ({
@@ -117,7 +130,7 @@ var Pair = class {
 			store: null,
 			behind: false
 		})), [first, second] = ones;
-		let one, two;
+		let one, two, ahead = 0;
 		try {
 			first.store = await get(first.copy);
 			one = await lookAt(first.store);
@@ -125,10 +138,11 @@ var Pair = class {
 				second.store = await get(second.copy);
 				two = await lookAt(second.store);
 			} catch (error) {
-				if (one.count === NOTHING) throw error;
+				if (one.count === NOTHING && !await isMissing(second.copy)) throw error;
 				second.store?.close();
 				second.store = null;
 				two = await lookAt(null);
+				ahead = FAR_AHEAD;
 				this.say(error);
 			}
 		} catch (error) {
@@ -140,15 +154,15 @@ var Pair = class {
 		const [its, others] = taken === first ? [one, two] : [two, one];
 		if (!its.whole && others.whole && others.count >= its.count - 1 && others.format === its.format) taken = taken === first ? second : first;
 		for (const each of ones) each.behind = each !== taken && !(one.count === two.count && (one.whole && two.whole || one.count === NOTHING));
-		return this.storeOf(ones, Math.max(one.count, two.count, 0));
+		return this.storeOf(ones, Math.max(one.count, two.count, 0) + ahead);
 	}
 	/** What was asked, or `Silent` after the time limit. `late` gets an answer that comes after that. */
-	answer(asked, late = () => void 0) {
+	answer(asked, limit, late = () => void 0) {
 		return new Promise((done, fail) => {
 			let over = false;
-			const stop = this.after(PATIENCE, () => {
+			const stop = this.after(limit, () => {
 				over = true;
-				fail(new Silent());
+				fail(new Silent(limit));
 			});
 			asked.then((what) => {
 				if (over) return late(what);
@@ -163,10 +177,10 @@ var Pair = class {
 	/** The same store, whose questions have the time limit. Once it was silent it is not asked again: with 2,000 files that would take hours. */
 	patient(store) {
 		let silent = null;
-		const within = async (ask) => {
+		const within = async (ask, limit = PATIENCE) => {
 			if (silent) throw silent;
 			try {
-				return await this.answer(ask());
+				return await this.answer(ask(), limit);
 			} catch (error) {
 				if (error instanceof Silent) silent = error;
 				throw error;
@@ -175,7 +189,7 @@ var Pair = class {
 		return {
 			list: () => within(() => store.list()),
 			paths: () => within(() => store.paths()),
-			read: (path) => within(() => store.read(path)),
+			read: (path) => within(() => store.read(path), FOR_A_FILE),
 			save: (changed, gone, list) => store.save(changed, gone, list),
 			lost: () => store.lost(),
 			behind: () => store.behind(),
@@ -481,26 +495,28 @@ var Keeping = class {
 	}
 	/** Whether the store is there and holds the newest save. Then it takes the place of the lost one. */
 	async found() {
-		const store = await this.stores.find();
-		if (!store) return false;
+		const store = await this.stores.find(), before = this.store;
+		let goesOn = false;
 		try {
-			const savedAt = (await store.list())?.savedAt ?? null;
-			if (savedAt !== this.told.savedAt) {
-				if (savedAt === null || !this.tried.has(savedAt)) {
-					store.close();
-					return false;
-				}
-				this.saved = new Map((await store.paths()).map((path) => [path, null]));
-				this.say({
-					empty: false,
-					savedAt
-				});
-			}
-		} catch (error) {
-			store.close();
-			throw error;
+			goesOn = store !== null && await this.isNewest(store);
+		} finally {
+			if (before.lost() === "deleted") goesOn = false;
+			if (!goesOn) store?.close();
 		}
+		if (!goesOn) return false;
 		this.store = store;
+		before.close();
+		return true;
+	}
+	async isNewest(store) {
+		const savedAt = (await store.list())?.savedAt ?? null;
+		if (savedAt === this.told.savedAt) return true;
+		if (savedAt === null || !this.tried.has(savedAt)) return false;
+		this.saved = new Map((await store.paths()).map((path) => [path, null]));
+		this.say({
+			empty: false,
+			savedAt
+		});
 		return true;
 	}
 	kept() {

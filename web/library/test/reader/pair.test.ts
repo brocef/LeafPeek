@@ -103,13 +103,42 @@ describe("what is taken at the start", () => {
     expect([first.there!.save.mock.calls.length, second.there!.save.mock.calls.length]).toEqual([0, 0]);
   });
 
-  it("the first alone, when the second does not open; but nothing when the first is empty then, since the second may hold everything", async () => {
+  it("the first alone in a browser that refuses buckets, also when it is empty: where no second one is there, it cannot hold anything", async () => {
+    second.open.mockRejectedValue(new Error("buckets are refused"));
+    const store = await pair.open();
+    expect(second.find).toHaveBeenCalledOnce();
+    await store.save(map({ a: "one" }), [], listOf({ a: "one" }));
+    expect([first.there!.all(), store.behind(), warn.mock.calls.length]).toEqual([{ a: "one" }, false, 1]);
+  });
+
+  it("the first alone, when the second does not open; but nothing when the first is empty then and the second is there, or nobody knows", async () => {
     second.open.mockRejectedValue(new Error("the bucket does not open"));
+    const there = second.holds(3, { a: "all" });
+    await expect(pair.open()).rejects.toThrow("the bucket does not open");
+    expect(there.close).toHaveBeenCalledOnce();
+    second.find.mockRejectedValueOnce(new Error("nor can it be looked for"));
     await expect(pair.open()).rejects.toThrow("the bucket does not open");
     first.holds(3, { a: "one" });
     const store = await pair.open();
     await store.save(map({ a: "ONE" }), [], listOf({ a: "ONE" }));
     expect([first.there!.all(), store.behind(), warn.mock.calls.length]).toEqual([{ a: "ONE" }, false, 1]);
+  });
+
+  const UNREACHED: [string, () => void, () => Promise<void>][] = [["does not open", () => void second.open.mockRejectedValueOnce(new Error("the bucket does not open")), settled],
+    ["gives no answer", () => void second.open.mockImplementationOnce(never), () => tooLate()]];
+  it.each(UNREACHED)("what the player saw last, also after the second one had gone ahead and then %s for one visit", async (_, fail, wait) => {
+    first.holds(3, { a: "old" });
+    second.holds(8, { a: "lost to the player" });
+    fail();
+    const opening = pair.open();
+    await settled();
+    await wait();
+    const store = await opening;
+    await store.save(map({ a: "seen last" }), [], listOf({ a: "seen last" }));
+    const next = await new Pair([first, second], { clock: () => now, after, warn }).open();
+    expect([await next.read("a"), next.behind()]).toEqual([bytes("seen last"), true]);
+    await next.save(new Map(), [], listOf({ a: "seen last" }));
+    expect([second.there!.all(), first.there!.held!.count === second.there!.held!.count]).toEqual([{ a: "seen last" }, true]);
   });
 
   it("nothing, when the first does not open or its list cannot be read: it may be the newest", async () => {
@@ -131,8 +160,8 @@ describe("what is taken at the start", () => {
 });
 
 describe("a question that the browser never answers", () => {
-  const QUESTIONS: [string, (place: Place) => void][] = [["the opening", (place) => void place.open.mockImplementation(never)], ["the list", (place) => void (place.there!.list = never)],
-    ["the paths", (place) => void (place.there!.paths = never)], ["a file", (place) => void (place.there!.read = never)]];
+  const QUESTIONS: [string, number, (place: Place) => void][] = [["the opening", 10, (place) => void place.open.mockImplementation(never)], ["the list", 10, (place) => void (place.there!.list = never)],
+    ["the paths", 10, (place) => void (place.there!.paths = never)], ["a file", 30, (place) => void (place.there!.read = never)]]; // a file can be large
   const result = (opening: Promise<Store>) => {
     const seen = vi.fn();
     opening.then(() => seen("opened"), seen);
@@ -143,19 +172,19 @@ describe("a question that the browser never answers", () => {
     second.holds(7, { a: "one", b: "two" });
   });
 
-  it.each(QUESTIONS)("of the second copy, here %s, costs 10 seconds once, and then it goes on with the first", async (_, hush) => {
+  it.each(QUESTIONS)("of the second copy, here %s, costs %i seconds once, and then it goes on with the first", async (_, seconds, hush) => {
     hush(second);
     const opening = pair.open(), seen = result(opening), { there } = second;
     await settled();
-    expect([seen.mock.calls.length, [...limits.values()]]).toEqual([0, [10_000]]);
+    expect([seen.mock.calls.length, [...limits.values()]]).toEqual([0, [seconds * 1000]]);
     await tooLate();
-    expect([seen.mock.calls, limits.size, warn.mock.lastCall]).toEqual([[["opened"]], 0, [expect.stringContaining("no answer for 10 seconds")]]);
+    expect([seen.mock.calls, limits.size, warn.mock.lastCall]).toEqual([[["opened"]], 0, [expect.stringContaining(`no answer for ${seconds} seconds`)]]);
     const store = await opening;
     await store.save(map({ a: "ONE" }), [], listOf({ a: "ONE", b: "two" }));
     expect([first.there!.all(), there!.save.mock.calls.length, store.behind()]).toEqual([{ a: "ONE", b: "two" }, 0, false]);
   });
 
-  it.each(QUESTIONS)("of the first copy, here %s, is a failure after 10 seconds: it may be the newest", async (_, hush) => {
+  it.each(QUESTIONS)("of the first copy, here %s, is a failure after %i seconds: it may be the newest", async (_, _seconds, hush) => {
     hush(first);
     const seen = result(pair.open());
     await settled();
@@ -198,7 +227,7 @@ describe("a question that the browser never answers", () => {
     }
   });
 
-  it("costs its 10 seconds once, also when it comes after the opening: a store that was silent is not asked again", async () => {
+  it("costs its time once, also when it comes after the opening: a store that was silent is not asked again", async () => {
     const store = await pair.open(), seen = vi.fn();
     first.there!.read = vi.fn(never);
     store.read("a").catch(seen);
@@ -348,13 +377,23 @@ describe("a copy that is lost while LeafPeek runs", () => {
     expect(await pair.find()).toBeNull();
   });
 
-  it("still waits its minute after the browser has closed the one that refused", async () => {
-    second.there!.refuses = new Error("no room there");
+  it("still waits its minute after the browser has closed the one that refused, and the newer contents are taken meanwhile", async () => {
+    const there = second.there!;
+    there.refuses = new Error("no room there");
     await store.save(map({ a: "ONE" }), [], listOf({ a: "ONE" }));
+    there.gone = "closed";
+    expect(store.lost()).toBe("closed");
+    [there.gone, there.refuses] = [null, null];
     const found = (await pair.find())!;
-    expect(found.behind()).toBe(false);
+    expect([await found.read("a"), found.behind()]).toEqual([bytes("ONE"), false]);
+    there.save.mockClear();
+    now = 59_999;
+    await found.save(map({ a: "TWO" }), [], listOf({ a: "TWO" }));
+    expect([there.save.mock.calls.length, there.all(), first.there!.all()]).toEqual([0, { a: "one" }, { a: "TWO" }]);
     now = 60_000;
     expect(found.behind()).toBe(true);
+    await found.save(new Map(), [], listOf({ a: "TWO" }));
+    expect(there.all()).toEqual({ a: "TWO" });
   });
 
   it("closes both", () => {
