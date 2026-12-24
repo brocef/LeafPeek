@@ -242,7 +242,7 @@ Three plugins come with LeafPeek.
 
 ### Debugger
 
-Shows everything that is read and where, outlined on the game.
+Shows everything that is read and where, outlined on the game, and each part that does not read, with the reason.
 
 ### Progression Tracker
 

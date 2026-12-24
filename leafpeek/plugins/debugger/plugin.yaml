@@ -5,8 +5,8 @@ events: [level_up, died, death_updated, revived, stint_started, stint_ended, ide
 groups:  # what a display can hide; the Debugger always draws all of it
   inventory: {description: "Each item in the inventory outlined, with what it is."}
   shops: {description: "Each item in an NPC shop outlined, with what it is and its price."}
-  player_shops: {description: "Each row of a player's shop outlined, with its item, price and count."}
-  descriptions: {description: "The item description under the mouse outlined, with what was read in it."}
+  player_shops: {description: "Each row of a player's shop outlined, with its item, price and count, or why it does not read."}
+  descriptions: {description: "The item description under the mouse outlined, with what was read in it, and why a part does not read."}
   gain_messages: {description: "What was read in each gain message, beside it at the bottom right."}
   read_areas: {description: "A box around every other area LeafPeek reads, with its value or why it was not read."}
   recent_events: {description: "The last things LeafPeek noticed, such as level-ups and deaths, in the Debugger's panel."}

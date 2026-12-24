@@ -98,7 +98,7 @@ The second reviewer found eight ways to count wrong (A to H). `handoff-20261224T
 - **A scene with a forced order:** thrown down in sight, bag closed, picked up, then a shop. Of 1,600 counts each, none is too high in etc, and 0.4% (30 places) and 0.1% (40 places) in the use tab. Without the rule for what lies on the ground,
   41 of 240 in etc were.
 - **One more fault, found by the breakages and mended:** a stack that was picked up again before a second picture lacked it counted as a gain, as the moment at which it left was moved to that picture. It is no longer moved when some of it is back.
-  In the model that takes the use tab's "thrown down and picked up" from 1.6% too high to 1.4%, and changes nothing else by more than a tenth.
+  In the model that takes the use tab's "thrown down and picked up" from 1.6% too high to 1.4%, and the arrows' from 2.9% to 2.5%; nothing else changes by more than a tenth.
 - **Breakages:** each comparison, condition and choice of `bag.py` and `looks.py` was broken in a copy, 544 in all, and the tracker's tests were run. 442 were noticed. Of the 102 others, 13 showed something that no test held and have one now, each seen to fail.
   By reading, most of the rest only move a limit by nothing (`<` for `<=`), save time, or repeat what another part does. A few were not looked into: they concern things without a name beside a resting hand, and a part of a tab that was seen after the whole.
 

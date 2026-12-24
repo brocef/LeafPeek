@@ -86,7 +86,7 @@ Messages from before the first look and after the newest one are added.
   The most such counts came where stacks lie 10 to 120 seconds in a tab of 40 places: 2.2%.
 - **An archer,** with bundles of 15 that go two or three at a time: gained is what the messages told in all nine cases, and used 45 to 78% of the truth. Neither was too high but used in 0.2% of the
   counts where stacks are moved. While they shoot on, their arrows are never read alike twice in a row. So who does not stop to show the tab has it seldom seen whole, and used stays lower.
-- **In the use tab** gained stays at the messages' 70%, and is never below them but for what was picked up again. Where stacks are thrown down, 0.1 to 2.6% of the counts are too high, and 2.9% for arrows: no picture showed the stack before, or its empty place after.
+- **In the use tab** gained stays at the messages' 70%, and is never below them but for what was picked up again. Where stacks are thrown down, 0.1 to 2.6% of the counts are too high, and 2.5% for arrows: no picture showed the stack before, or its empty place after.
   Used reaches 75% of the truth, 26% when everything comes at once. It is up to a stack too high in at most 2% of the counts where stacks are moved, and in up to 5% where they are thrown down.
 - **A message counts as the same drop for 4 seconds after the bag showed it.** That is what lowers a shop and a pause: with 2 seconds they are right in 69% and 75%. A message that comes later than 2 seconds would then count twice, and the lower
   number was chosen.
