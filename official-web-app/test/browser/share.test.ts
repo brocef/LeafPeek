@@ -533,46 +533,48 @@ describe("what LeafPeek keeps in this browser", () => {
     expect(asked).toEqual([]);
   }, 180_000);
 
-  it("a reload asks nothing and loses nothing while all is saved; without room the page says so and the browser asks, until there is room again", async () => {
+  /** Until the setting is saved, which is due a second after its change at most. */
+  const isKept = (page: Page, days: string) => expect.poll(() => page.evaluate(async () => {
+    const [{ name }] = await indexedDB.databases() as [{ name: string }];
+    const settled = <T>(asked: IDBRequest<T>) => new Promise<T>((done, fail) => { asked.onsuccess = () => done(asked.result); asked.onerror = () => fail(asked.error); });
+    const database = await settled(indexedDB.open(name));
+    const bytes = await settled(database.transaction("files").objectStore("files").get("settings/plugins/market_analyzer.yaml"));
+    database.close();
+    return new TextDecoder().decode(bytes);
+  }), { timeout: LIMIT }).toContain(`lookback_days: ${days}`);
+  const FAILS = /^LeafPeek cannot save: .+ What is new is lost when this page closes\. Free some space on the disk\.$/;
+  /** Leaves the site no room, and gives what ends that. Before the first share: the browser asks how much room there is only once in 30 seconds, as long as there was enough. */
+  async function noRoom(page: Page): Promise<() => Promise<unknown>> {
+    const devtools = await context.newCDPSession(page);
+    await devtools.send("Storage.overrideQuotaForOrigin", { origin: HOME, quotaSize: 1000 });
+    return () => devtools.send("Storage.overrideQuotaForOrigin", { origin: HOME });
+  }
+
+  it("without room the page says that LeafPeek cannot save, until there is room again; then a reload asks nothing and loses nothing", async () => {
     const page = await signedIn();
     const asked = questions(page);
+    const room = await noRoom(page);
     await toReading(page);
-    await allPluginsRun(page);
+    await says(page, FAILS);
     await setDays(page, "14");
-    // Until the save that follows the change, which is due a second later at most.
-    await expect.poll(() => page.evaluate(async () => {
-      const [{ name }] = await indexedDB.databases() as [{ name: string }];
-      const settled = <T>(asked: IDBRequest<T>) => new Promise<T>((done, fail) => { asked.onsuccess = () => done(asked.result); asked.onerror = () => fail(asked.error); });
-      const database = await settled(indexedDB.open(name));
-      const bytes = await settled(database.transaction("files").objectStore("files").get("settings/plugins/market_analyzer.yaml"));
-      database.close();
-      return new TextDecoder().decode(bytes);
-    }), { timeout: LIMIT }).toMatch(/lookback_days: 14/);
+    await room();
+    await saysNoMore(page, FAILS); // it tries again by itself
+    await isKept(page, "14");
     await page.reload();
     await toReading(page);
     await hasDays(page, "14");
     expect(asked).toEqual([]);
+  }, 180_000);
 
-    const devtools = await context.newCDPSession(page);
-    const room = (quotaSize?: number) => devtools.send("Storage.overrideQuotaForOrigin", { origin: HOME, ...(quotaSize !== undefined && { quotaSize }) });
-    await room(1000);
-    await setDays(page, "21");
-    const FAILS = /^LeafPeek cannot save: .+ What is new is lost when this page closes\. Free some space on the disk\.$/;
-    await says(page, FAILS);
-    await room();
-    await saysNoMore(page, FAILS); // it tries again by itself
-    await page.reload();
-    expect(asked).toEqual([]);
+  it("without room the browser asks before a reload, and signing out goes on only once all is saved or the player says so", async () => {
+    const page = await signedIn();
+    const asked = questions(page);
+    const room = await noRoom(page);
     await toReading(page);
-    await hasDays(page, "21");
-
-    await room(1000);
-    await setDays(page, "28");
     await says(page, FAILS);
     await page.reload();
     expect(asked).toEqual(["beforeunload"]);
 
-    // Signing out: the save fails, and only the player's press leaves without it.
     await toReading(page);
     await setDays(page, "28");
     await goTo(page, "#/profile");
@@ -589,6 +591,38 @@ describe("what LeafPeek keeps in this browser", () => {
     await toReading(page);
     await hasDays(page, "28");
   }, 240_000);
+
+  it("a connection that the browser closes costs nothing, and data that the player clears are not written back", async () => {
+    const page = await signedIn();
+    await toReading(page);
+    await allPluginsRun(page);
+    await setDays(page, "14");
+    await isKept(page, "14");
+
+    // The browser's own page for its databases closes the connections and deletes nothing, as the browser itself does after one failed write.
+    const another = await page.evaluateHandle(async () => {
+      const [{ name }] = await indexedDB.databases() as [{ name: string }];
+      const asked = indexedDB.open(name);
+      await new Promise((done) => { asked.onsuccess = done; });
+      return { closed: new Promise((done) => { asked.result.onclose = () => done(null); }) };
+    });
+    const inside = await context.newPage();
+    await inside.goto("chrome://indexeddb-internals/");
+    await inside.getByText("Force close", { exact: true }).click();
+    await another.evaluate(({ closed }) => closed);
+    await inside.close();
+    await setDays(page, "21");
+    await isKept(page, "21");
+    const NOTHING = "LeafPeek keeps nothing in this browser now: the browser has deleted what was kept, or lost it.";
+    expect(await text(page, NOTHING).count()).toBe(0);
+
+    const devtools = await context.newCDPSession(page);
+    await devtools.send("Storage.clearDataForOrigin", { origin: HOME, storageTypes: "indexeddb" });
+    await says(page, NOTHING); // though nothing changed since
+    await setDays(page, "28");
+    await signOut(page);
+    expect(await page.evaluate(async () => (await indexedDB.databases()).length)).toBe(0);
+  }, 180_000);
 
   it("data of a newer LeafPeek, damaged ones and deleted ones are told, and nothing changes before a press", async () => {
     const page = await signedIn();
