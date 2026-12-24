@@ -1,4 +1,7 @@
 title: Progression Tracker
 short_title: Tracker
 command: [python, main.py]
-events: [stint_started, exp_progress, died, death_updated, mesos_gained, item_gained, capture_paused, capture_resumed, game_window_lost, game_window_found]
+events: [stint_started, exp_progress, exp_received, item_not_in_table, died, death_updated, mesos_gained, item_gained, capture_paused, capture_resumed, game_window_lost, game_window_found]
+settings:
+  pause_when_away: {type: boolean, default: true, description: "While you are away, a running session waits and the time does not count. It goes on by itself at the next sign of you, such as EXP, a gain message or MP that you use."}
+  away_after_minutes: {type: integer, default: 2, minimum: 1, maximum: 30, description: "Minutes without a sign of you after which you are taken to be away. The time is left out from the last sign on."}

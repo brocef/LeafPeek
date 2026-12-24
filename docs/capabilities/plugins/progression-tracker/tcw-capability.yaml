@@ -15,6 +15,6 @@ Gaps: Not yet run for a session on Windows; in Windows pictures the level (but a
   covered the messages. Items count from the inventory only where it is read and named, so not from a browser at the interface's normal size.
   A larger tab is seen whole only when its top and end have three different things in common, so a nearly empty one counts in parts. In the use tab what was gained is at least what the messages told, and what was
   used at least what is missing then. What was thrown away, handed in or traded while the inventory was closed makes a count too low; a stack thrown down and picked up again, or moved while it was covered, can
-  rarely make one too high. What was taken out of the storage or got in a trade counts as gained, and so does a worn piece of equipment that was taken off while its tab was closed. Drops from before the inventory was first shown count only from messages, and then no count is marked as checked. Not yet tried in play.
+  rarely make one too high. A character that monsters hit while the player is away, or that gets a party's EXP, keeps the session running; a player who for two minutes only walks on one map, talks, or looks through one NPC's shop is taken to be away, which costs time only. What was taken out of the storage or got in a trade counts as gained, and so does a worn piece of equipment that was taken off while its tab was closed. Drops from before the inventory was first shown count only from messages, and then no count is marked as checked. Not yet tried in play.
 Subject:
 - leafpeek.taxonomy/helper-library

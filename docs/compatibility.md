@@ -91,6 +91,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Market Analyzer's market values of equipment, by the stats that a hover read | Untested | Tested with made-up shops only. | [Market Analyzer][cap-market] |
 | Market Analyzer's verdict on a scrolled item | Supported | | [Market Analyzer][cap-market] |
 | Progression Tracker sessions | Supported | Tested; the owner's saved sessions load (QA scenario 7); in the owner's use in the game. | [Progression Tracker][cap-tracker], [test_progression_tracker.py][t-tracker], [complete tables QA][q-tables], [plugins and host QA][q-host] |
+| Progression Tracker's wait while the player is away | Untested | Tested with made-up play. While the player's own display settings were tried for 153 seconds without playing, it would wait for half a minute. | [Progression Tracker][cap-tracker], [test_progression_away.py][t-away] |
 | Progression Tracker's items from the inventory | Untested | Tested with made-up evenings, and with two of the owner's recordings; it has not been tried in play. While the scroll bar of the inventory lies beyond the edge of a small window, its items do not count from it. | [Progression Tracker][cap-tracker], [test_progression_evening.py][t-evening] |
 
 ## Windows
@@ -158,6 +159,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Market Analyzer's market values of equipment, by the stats that a hover read | Untested | Tested with made-up shops only; it has not been tried in play. A bow never gets one, since the "%" of its "Knockback Chance" does not read. | [Market Analyzer][cap-market] |
 | Market Analyzer's verdict on a scrolled item | Untested | The names of scrolled pieces read since 2026-12-19, for "(+1)", "(+2)", "(+3)", "(+4)", "(+6)" and "(+7)", and since 2026-12-22 for "(+9)" and "(+10)". Since 2026-12-22 they read in full too. A test gives a verdict on kept pictures of five scrolled pieces; it has not been tried in play. | [Market Analyzer][cap-market], [the "(+N)" on Windows][w-plus-n] |
 | Progression Tracker sessions | Untested | | [Progression Tracker][cap-tracker] |
+| Progression Tracker's wait while the player is away | Untested | The wait while the player is away is tested with made-up play, and never found somebody away in 18 short recordings of play; no absence was tried yet. | [Progression Tracker][cap-tracker], [test_progression_away.py][t-away] |
 | Progression Tracker's items from the inventory | Untested | Made-up evenings only. While the scroll bar of the inventory lies beyond the edge of a small window, its items do not count from it. | [Progression Tracker][cap-tracker], [test_progression_evening.py][t-evening] |
 
 ## Linux
@@ -246,6 +248,7 @@ What such a reader keeps for the player lies there twice where the browser has s
 | Market Analyzer's market values of equipment, by the stats that a hover read | Not supported | Untested | On the web page only, since there is no overlay on the game. Tested with made-up shops only. From a game on Windows a bow never gets one, since the "%" of its "Knockback Chance" does not read. | [Market Analyzer][cap-market] |
 | Market Analyzer's verdict on a scrolled item | Not supported | Untested | It would have appeared in none of the 495 pictures from Chrome on Windows, though scrolled items' names now read for "(+1)" to "(+7)", "(+9)" and "(+10)". Mostly no one row of the shop was certain: the description or the pointer covered it, or the mouse was on no row. The mouse also has to rest on one row for two pictures. Two scrolled items did so: one's Type did not read, and the other's shop had a seller whose name did not. Expect it seldom. | [Market Analyzer][cap-market], [from a browser][b-descriptions], [the "(+N)" on Windows][w-plus-n] |
 | Progression Tracker sessions | Untested | Untested | | [Progression Tracker][cap-tracker] |
+| Progression Tracker's wait while the player is away | Untested | Untested | Tested with made-up play only. While the game's window stands still or is minimised, a share gives no new picture, and that counts as time without a sign. A page that the browser puts to sleep never makes the player away. | [Progression Tracker][cap-tracker], [test_progression_away.py][t-away] |
 | Progression Tracker's items from the inventory | Not supported | Untested | No inventory is read at 1×, so all items count from the messages there. On a web page the tracker does not ask for the inventory there. At 2× the items that have a name count from it. | [Progression Tracker][cap-tracker], [test_progression_evening.py][t-evening] |
 
 ## Other picture sources
@@ -301,6 +304,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [t-mac-pixels]: ../tests/test_mac_capture_pixels.py
 [t-win-dpi]: ../tests/test_win_dpi.py
 [t-tracker]: ../tests/test_progression_tracker.py
+[t-away]: ../tests/test_progression_away.py
 [t-evening]: ../tests/test_progression_evening.py
 [q-tables]: work/2026-12-06-ship-complete-tables-of-the-game-s-items-and-maps-taken-in-bulk-from-a-comprehensive-source/qa/round-1.md
 [q-host]: work/2026-12-01-milestone-3-apps-and-the-host/2026-12-03-plugins-the-host-the-bridge-to-the-core-the-debugger-and-the-progression-tracker/qa/round-1.md

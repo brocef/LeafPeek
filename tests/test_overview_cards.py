@@ -36,7 +36,7 @@ def test_the_kept_drawings_are_today_s(tmp_path):
 def write(folder):
     one_line = lambda value: json.dumps(value, ensure_ascii=False)  # noqa: E731
     plugins = [f"{one_line(name)}: {{\n" + ",\n".join(f"  {one_line(state)}: {one_line(parts)}" for state, parts in states.items()) + "}" for name, states in drawn(folder).items()]
-    KEPT.write_text("{" + ",\n ".join([f'"about": {one_line(ABOUT)}', *plugins]) + "}\n", encoding="utf-8")
+    KEPT.write_text("{" + ",\n ".join([f'"about": {one_line(ABOUT)}', *plugins]) + "}\n", encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,5 @@
+new: []
+changed:
+  - leafpeek.capabilities/plugins/progression-tracker
+  - leafpeek.capabilities/helpers/rates
+removed: []

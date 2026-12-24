@@ -1760,6 +1760,20 @@ real gains (work item 2026-12-19 on gain messages from a pause, which also has t
 `RateTracker` turns any numeric value or running total into a rate per hour over a chosen time window, ignoring
 gaps when asked to: the window is of time that counts, so after a gap left out the rate goes on from where it stood. The EXP tracker uses it for EXP per hour; the same class gives mesos per hour.
 
+`Stretches` (`leafpeek/helpers/stretches.py`) holds the time that does not count: stretches that touch or overlap are one, so each second is left
+out once, whatever for. The Progression Tracker has one for each session, with the pauses by hand, the time without the game and the time without
+the player. The session's length is all its time less what the list covers, and both rates rest on the same list (work item 2026-12-24 on the
+player who is away).
+
+`Presence` (`leafpeek/helpers/presence.py`) says since when the player gives no sign of themselves, from what the game shows and from nothing else:
+no keys, no mouse, no idle time of the computer (section 2). A sign is EXP that rises, a gain message, HP or MP that falls, another map, a window that
+opens or closes, another page of a player's shop, another item under the pointer, or the game coming back from being minimised or closed. HP and MP that
+rise come by themselves, and the rows of the player's own shop change when somebody buys, so they are none. After two minutes without one the
+player is away, since the last sign; while grinding, the longest silence measured was 41 seconds. In doubt they are there: after two pictures more than 5
+seconds apart the two minutes begin again. After two minutes or more without any picture the first one after it tells: with a sign, such as more EXP, somebody
+played meanwhile, and without one they were away. So the computer's sleep does not count, during which Python's clock runs on under Windows. A picture handed in again counts as a picture, since a browser's share gives no new one while the
+game's window stands still.
+
 `covered` (`leafpeek/helpers/covered.py`) says when a place of a list that is not read now (the mouse covers it) may be shown as it
 was read before: only while everything read shows that the list has not moved (the same key fields where both are known, the same
 number of places, at least one place read both times and every such place the same, and no other shift, among the shifts that
