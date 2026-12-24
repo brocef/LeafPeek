@@ -22,7 +22,7 @@ it("takes the code out of the address before it gives it on, and leaves the rest
   expect([location.pathname, location.search, location.hash, history.state, history.length]).toEqual(["/some/page", "?a=b", "#/overlay", { of: "the page" }, length]);
 });
 
-it("takes one that is pasted into the open page, before anybody else hears of the new address (criterion 20)", async () => {
+it("takes one that is pasted into the open page, before anybody else who hears of a new address can look at it (criterion 20)", async () => {
   const seen: string[] = [], take = vi.fn();
   stop = takeCodes(take);
   const others = () => void seen.push(location.hash);

@@ -7,8 +7,11 @@ const CHANGES = ["popstate", "hashchange"]; // a browser tells both of a new par
 /** Takes a code out of the page's address and gives it to `take`: now, and whenever the part behind `#` changes in the open page. `#/overlay` is left there. What has not the form of a code is
  * taken out too, and dropped. Gives back a function that stops it.
  *
- * Call it before anything else of the page runs, so that nobody reads the address first, and so that this is the first to hear of a change. Keep the code in no log and no storage: hand it to an
- * `OverlayLink`. */
+ * Call it before anything else of the page runs, so that no other script finds the code in `location`, now or after a change. The browser itself still holds the address that was opened, and the
+ * page's own scripts can ask it: in the page's navigation entry (`performance.getEntriesByType("navigation")`), and in `newURL` of a `hashchange`. No page can change these. So the code is kept from the
+ * address that is shown, the history and what is copied from them, and not from the page's own scripts. It works once, and for 10 minutes.
+ *
+ * Keep the code in no log and no storage: hand it to an `OverlayLink`. */
 export function takeCodes(take: (code: string) => void): () => void {
   const look = (): void => {
     const found = HOLDS_ONE.exec(location.hash);
