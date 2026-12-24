@@ -135,6 +135,29 @@ def test_a_gain_told_after_a_shop_that_the_look_before_it_showed():
     assert player.told(after=1.0).gained() == 1
 
 
+@pytest.mark.parametrize("tab, found", [("etc", (3, 0)), ("use", (3, 2))])
+def test_what_was_found_between_many_shops_adds_up(tab, found):
+    player = Player(tab)
+    for shops in range(1, 7):
+        player.show(caps(5)).close()
+        if tab == "use":
+            player.told(times=3).show(caps(6)).close()
+        else:
+            player.show(caps(8)).close()
+        assert player.bag.count(CAP) == (found[0] * shops, found[1] * shops)
+        player.bag.forget()
+        assert player.bag.count(CAP) == (found[0] * shops, found[1] * shops)
+
+
+def test_a_gain_told_after_two_pauses_that_the_look_before_them_showed():
+    """Both within the two seconds in which its message can still come."""
+    player = Player().show(caps(5)).show(caps(6), 1.0)
+    player.bag.forget()
+    player.show(caps(6), 1.0).bag.forget()
+    assert player.gained() == 1
+    assert player.told(after=0.5).gained() == 1
+
+
 @pytest.mark.parametrize("shop_first", [True, False])
 def test_a_gain_between_the_last_look_and_a_shop(shop_first):
     player = Player().show(caps(5))
