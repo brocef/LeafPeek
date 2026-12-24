@@ -793,12 +793,29 @@ describe("one connection of a page", () => {
     expect([older.link.current().stage, newer.link.current().stage]).toEqual(["ended", "joined"]);
   });
 
-  it("is that of the newer link when the older one never had any", async () => {
+  it("is taken by a press alone from a link that has it, whichever was made first, and never by a look", async () => {
     clock();
-    const older = plays(), newer = plays("code");
-    await newer.joins();
+    const one = plays(), joined = plays("code"), other = plays();
+    await joined.joins();
     vi.advanceTimersByTime(5000);
-    expect([await tries(older), older.link.current().stage]).toEqual([0, "ended"]);
+    expect([await tries(one), await tries(other), joined.link.current().stage]).toEqual([0, 0, "joined"]);
+    await one.joins();
+    expect([one, joined, other].map(({ link }) => link.current().stage)).toEqual(["joined", "ended", "apart"]);
+  });
+
+  it("leaves a code that waits for the player's press as it is, when another link joins", async () => {
+    clock();
+    const waits = plays("code"), failedOnce = plays("code"), byLook = plays();
+    failedOnce.link.connect();
+    failedOnce.socket.onclose!();
+    await why(failedOnce.link);
+    expect(await tries(byLook)).toBe(1);
+    await byLook.joins();
+    expect([waits, failedOnce].map(({ link }) => link.current().stage)).toEqual(["apart", "apart"]);
+    await failedOnce.joins();
+    expect([waits, byLook].map(({ link }) => link.current().stage)).toEqual(["apart", "ended"]);
+    await waits.joins();
+    expect([waits, failedOnce].map(({ link }) => link.current().stage)).toEqual(["joined", "ended"]);
   });
 
   it("gets the view by the newer link as soon as that has joined, when the looks go to both", async () => {

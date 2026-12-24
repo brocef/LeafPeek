@@ -3,7 +3,7 @@
 // WHERE IT CONNECTS: 127.0.0.1 alone. Only the port can be chosen.
 // WHAT IT SENDS BEFORE THE OVERLAY HAS PROVED ITSELF: its greeting, which holds random bytes and nothing else of the page. Another program at that port gets no more than this.
 // WHAT IT SENDS AFTERWARDS: what the overlay draws of the view, when that has changed; else that it still holds, once for each new look at the game. Never a picture.
-// WHAT IT NEVER DOES: put the code or the key into an error, a log or its state, or stay joined twice: a link of the page that joins ends the older ones.
+// WHAT IT NEVER DOES: put the code or the key into an error, a log or its state, or stay joined twice: a link that the player connected ends the page's others once it has joined.
 import type { Connection } from "../connection/connection.js";
 import { isObject, LARGEST, passed, viewMessage } from "./less.js";
 import { onceGranted, permission } from "./permission.js";
@@ -71,7 +71,8 @@ export type OverlayOptions = {
   keep: (key: string) => void;
 } | { by: "key" });
 
-const links = new Set<OverlayLink>(); // this page's links that have not ended, in the order in which they were made
+const links = new Set<OverlayLink>(); // this page's links that have tried to connect and have not ended
+let presses = 0; // on all links of this page
 
 function parsed(data: unknown): Record<string, unknown> {
   try {
@@ -98,6 +99,7 @@ export class OverlayLink {
   private shown: string | null = null; // the view that the overlay holds, as it was sent
   private sharing = false; // whether a game is shared, by `look` and `nothing`
   private tried = -Infinity; // when the last try began
+  private pressed = 0; // which press on all links of this page was the last on this one; 0 before the first
 
   /** Connects nowhere yet: `connect()` does so, and `look()` where the player need not be asked. Throws for a secret that has not the form of one, without repeating it. */
   constructor(options: OverlayOptions) {
@@ -112,7 +114,6 @@ export class OverlayLink {
     this.keep = options.by === "code" ? options.keep : null;
     this.secret = secretOf(secret);
     this.state = { stage: "apart", why: null, overlay: null, reached };
-    links.add(this);
   }
 
   /** The same object until something in it changes. */
@@ -127,15 +128,17 @@ export class OverlayLink {
   };
 
   /** Connects now. Call it in the player's press, since the browser may ask them. Does nothing while there is a connection.
-   * An older link of this page works on meanwhile, and is ended once this one has joined: with a wrong code the player still has the older one. */
+   * A link of this page that was connected before works on meanwhile, and is ended once this one has joined: with a wrong code the player still has the other. */
   connect(): void {
     if (this.state.stage === "ended" || this.socket) return;
+    this.pressed = presses += 1;
     this.set({ stage: "connecting", why: null });
     if (this.state.stage === "connecting" && !this.socket) this.open(); // else a listener has ended the link, or connected it, as it heard that
   }
 
   /** Call it once for each **new** look at the shared window, and for nothing else: the overlay takes it as the sign that the view holds. Sends the view when it is another one than last, else that it still
-   * holds. Without a connection it tries for one, at most every 5 seconds and only with a key, where the browser need not ask, and not after another page has taken the overlay. */
+   * holds. Without a connection it tries for one, at most every 5 seconds and only with a key, where the browser need not ask, and not after another page has taken the overlay.
+   * It never takes the overlay from another link of this page: only a press does. */
   look(): void {
     if (this.state.stage === "ended") return;
     this.sharing = true;
@@ -160,7 +163,7 @@ export class OverlayLink {
 
   private async again(): Promise<void> {
     if (this.socket || this.keep || this.state.why === "replaced" || performance.now() - this.tried < AGAIN) return;
-    if ([...links].some((link) => link.state.stage === "connecting")) return; // somebody pressed for another link, and this one shall not take the overlay from it
+    if ([...links].some(({ state: { stage } }) => stage === "connecting" || stage === "joined")) return; // another link of this page has the overlay, or the player pressed for it
     this.tried = performance.now();
     const allowed = await permission();
     if (this.socket || !this.sharing) return; // meanwhile somebody pressed, or the share or this link has ended
@@ -170,6 +173,7 @@ export class OverlayLink {
   }
 
   private open(): void {
+    links.add(this);
     this.tried = performance.now();
     this.phase = "opening";
     let socket: WebSocket;
@@ -242,15 +246,15 @@ export class OverlayLink {
         reportError(error); // this link has the key all the same
       }
     }
-    for (const older of links) {
-      if (older === this || this.socket !== socket) break;
+    for (const other of links) {
+      if (other.pressed >= this.pressed) continue; // this one, or one for which the player pressed later
       try {
-        older.end(); // before anything of this overlay reaches the host: an ending link takes the text size back
+        other.end(); // before anything of this overlay reaches the host: an ending link takes the text size back
       } catch (error) {
         reportError(error); // a listener of that link
       }
     }
-    if (this.socket !== socket) return; // `keep` or such a listener can have ended it
+    if (this.socket !== socket) return; // `keep` or a listener can have ended it
     this.phase = "joined";
     if (!this.sharing) this.say({ type: "nothing" });
     this.set({ stage: "joined", why: null, overlay: typeof version === "string" ? version.slice(0, 100) : null });
