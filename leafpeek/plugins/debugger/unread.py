@@ -7,7 +7,8 @@ come from `State.unread` (docs/plugins.md, "Parts that do not read"), each pictu
 - **On the game** the lines stand beside the open boxes, or beside the shop's window, and never over the item details or over a line that is there already (`free`).
   A line that cannot stand level with its part has a letter, which stands at the part's height too. At most `MOST_LABELS` lines are drawn for one reader,
   and the last one says how many more the panel has.
-- **Without room** a line is shortened before it changes sides, and left out where even that does not fit. A row of a shop then has its number alone, another part its letter.
+- **Without room** a line is shortened before it changes sides, and left out where even that does not fit. A row of a shop then has its number alone, another part its letter,
+  and where these would lie over something too, the outline stands alone.
 - **The panel** has every line. A card that is too short for them says itself how many more there are.
 - **A reader of others** can say anything that it declares. What cannot be drawn is left out and counted, since the host refuses a drawing that is too large as a whole.
 
@@ -19,6 +20,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from itertools import product
 from string import ascii_lowercase
 from typing import Any
@@ -34,7 +36,13 @@ MOST_LETTERS = 9_000  # of all lines, on the game and in the panel; the host tak
 MOST_NAMED = 6  # different values of one fact in one line
 LONGEST_FACT, LONGEST_WORDS, LONGEST_LINE = 40, 360, 480  # letters; the host takes 500 in one text
 SHORTEST = 24  # letters: a line cut to fewer says nothing
-LETTER, SIDES, LINE = 0.56, 1.0, 4 / 3  # at least a letter's width, a label's two sides and its height, for its size: a plugin cannot measure a text
+# How wide a label is, for its size, since a plugin cannot measure a text. Each letter's width is at least that of the Mac's font at 15 pixels; Windows' font is narrower
+# (tests/test_canvas_widths.py). Below 15 pixels the font is set wider, by `SMALLER` a letter for each pixel. `OTHER` is any other letter's width, `SIDES` the label's two sides.
+LETTERS = {letter: width for width, letters in (
+    (0.28, " ijl|"), (0.32, "',./:;I\\"), (0.36, "!"), (0.40, "()[]ft{}"), (0.44, "r"), (0.48, "*-"), (0.52, '"`'), (0.56, "?_acsvxyz"), (0.60, "EFJLehknou"),
+    (0.65, "#$+0123456789<=>Tbdgpq~"), (0.69, "BKPRSVYZ"), (0.72, "&ACX^"), (0.76, "DGHNU"), (0.80, "OQ"), (0.84, "w"), (0.88, "M"), (0.92, "@m…"), (1.00, "%W")) for letter in letters}
+SMALLER, OTHER, SIDES = 0.0065, 1.0, 0.85
+LINE = 4 / 3  # a label's height, for its size
 GAP, TAG = 4, 14  # between a box and its lines, in pixels of the interface, and where a letter stands between them
 FOOT, TALLEST = 6, 265  # of a box of item details: from its last line to its end, and from its name to there where the lines do not say it
 SIDE, RIM = 4, 3  # how far such a box goes to the left of its white line, and to the right of its width
@@ -42,8 +50,8 @@ Edges = tuple[float, float, float, float]  # a rectangle's left, top, right and 
 
 # The words for each part and code of LeafPeek's own readers. One that is not here is said by its own words (`_other`).
 BOX = {
-    "covered": "an item's details are open, but the pointer lies where the dot before the name should be: no details are read",
-    "no_dot": "an item's details are open, but no dot is found before the name: no details are read",
+    "covered": "the pointer lies on the place of the name's dot: nothing reads",
+    "no_dot": "no dot is found before the name: nothing reads",
     "gave_up": "too many places look like an item's details: none is read",
     "normal_size": "item details are not read in a browser's picture with the game's interface at its normal size",
 }
@@ -233,8 +241,14 @@ def outlines(line: Said, colour: str) -> Iterator[Box]:
         yield Box(left, top, right - left, bottom - top, colour)
 
 
+@lru_cache(maxsize=512)  # one drawing asks several times for each of its texts, and most stay the same from one drawing to the next
+def _letters(text: str) -> float:
+    return sum([LETTERS.get(letter, OTHER) for letter in text])
+
+
 def wide(text: str, size: float) -> float:
-    return (LETTER * len(text) + SIDES) * size
+    """At least the width of a text's label, and at most about a seventh more."""
+    return (_letters(text) + max(15 - size, 0) * SMALLER * len(text) + SIDES) * size
 
 
 def rect(x: float, y: float, text: str, size: float, right: bool = False) -> Edges:
@@ -320,9 +334,9 @@ def beside(lines: Sequence[Said], around: Sequence[Edges], state: State, colour:
         beside_it = side == "right" and own[2] >= right - 1 or side == "left" and own[0] <= left + 1
         if n >= len(shown) or len(line.places) > 1 or not beside_it or abs(column[n][1] - wanted[n]) > unit:
             for place in line.places:
-                letter = _letter(tag(number), place, own, unit, colour, end, drawn)
-                yield letter
-                drawn.append(rect(letter.x, letter.y, letter.text, letter.size, letter.right))
+                if (letter := _letter(tag(number), place, own, unit, colour, end, drawn)) is not None:
+                    yield letter
+                    drawn.append(rect(letter.x, letter.y, letter.text, letter.size, letter.right))
 
 
 def _columns(forms: Sequence[Sequence[str]], every: Sequence[Edges], about_boxes: bool, wanted: Sequence[float], unit: float, size: float,
@@ -344,22 +358,27 @@ def _columns(forms: Sequence[Sequence[str]], every: Sequence[Edges], about_boxes
     for side, x in (("right", right + (GAP + TAG) * unit), ("left", left - GAP * unit)):
         for texts in forms:
             yield side, [(x, at[n], text) for n, text in enumerate(texts)]
-    fits = int((end[0] / size - SIDES) / LETTER)
-    for texts in (*forms, *([[cut(text, fits) for text in forms[-1]]] if fits >= SHORTEST else [])):
+    for texts in (*forms, [_fitting(text, size, end[0]) for text in forms[-1]]):
         x = max(0, min(left, end[0] - max(wide(text, size) for text in texts)))
         for start in (bottom + GAP * unit, top - GAP * unit - count * step):
             yield "", [(x, start + n * step, text) for n, text in enumerate(texts)]
 
 
-def _letter(text: str, place: Edges, own: Edges, unit: float, colour: str, end: tuple[float, float], drawn: Sequence[Edges]) -> Text:
-    """A part's letter, at its height: right of its box, else right of the part, else left of the box, smaller where it must be. At last over the end of the part itself, where
-    there is seldom anything."""
+def _fitting(text: str, size: float, room: float) -> str:
+    """The text cut to that width, or whole where less than `SHORTEST` letters of it would be left."""
+    longest = next((n for n in range(len(text), SHORTEST - 1, -1) if wide(cut(text, n), size) <= room), len(text))
+    return cut(text, longest)
+
+
+def _letter(text: str, place: Edges, own: Edges, unit: float, colour: str, end: tuple[float, float], drawn: Sequence[Edges]) -> Text | None:
+    """A part's letter, at its height: right of its box, else right of the part, else left of the box, smaller where it must be.
+    None without room: the outline stands alone then."""
     spots = (own[2] + unit, False), (place[2] + unit, False), (own[0] - unit, True), (place[0] - unit, True)
     for size, (x, right) in product((8 * unit, 6 * unit), spots):
         y = max(0, min(place[1], end[1] - size * LINE))
         if free(rect(x, y, text, size, right), end, drawn):
             return Text(x, y, text, colour, size, right=right)
-    return Text(max(min(place[2], end[0]), wide(text, size)), y, text, colour, size, right=True)
+    return None
 
 
 def _box_of(line: Said, around: Sequence[Edges]) -> Edges:
@@ -412,6 +431,6 @@ def rows_beside(rows: Sequence[ShopRow], window: Edges, state: State, others: Se
                 continue
             spots = (row.place[0] - unit, True), left, right, (row.place[2] + unit, False)
             y = max(0, min(top + unit, end[1] - small * LINE))
-            x, over = next(((x, over) for x, over in spots if free(rect(x, y, row.number, small, over), end, others)), (row.place[0] + unit, False))
-            found = Text(x, y, row.number, row.colour, small, right=over)
-        yield found
+            found = next((Text(x, y, row.number, row.colour, small, right=over) for x, over in spots if free(rect(x, y, row.number, small, over), end, others)), None)
+        if found is not None:
+            yield found

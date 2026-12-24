@@ -137,8 +137,8 @@ def many_boxes():
 
 # (the code, the picture, the letters, all that the panel says of it without the reader's own words)
 SEEN = [
-    ("box covered", lambda: two_lines(hand_at=0), "crossover", "under the mouse, an item's details are open, but the pointer lies where the dot before the name should be: no details are read"),
-    ("box no_dot", two_lines, "crossover", "under the mouse, an item's details are open, but no dot is found before the name: no details are read"),
+    ("box covered", lambda: two_lines(hand_at=0), "crossover", "under the mouse, the pointer lies on the place of the name's dot: nothing reads"),
+    ("box no_dot", two_lines, "crossover", "under the mouse, no dot is found before the name: nothing reads"),
     ("box gave_up", many_boxes, "windows", "too many places look like an item's details: none is read"),
     ("name covered", lambda: at_the_bottom(6), "windows", "under the mouse, name: the pointer lies on its line"),
     ("name no_ink", lambda: named("Iron Ore", change=lambda line: line.fill(0)), "crossover", "under the mouse, name: nothing white or orange where it begins"),
@@ -375,8 +375,51 @@ def test_the_width_counted_on_is_enough_for_the_mac_s_font():
     step = look.step("label")
     game = [*said_of(with_boxes(300, count=9))[0], *said_of(state_of(two_boxes()))[0], *(f"a. {text} [box covered]" for text in words.BOX.values()),
             "2. covered, nothing read; from 12 s ago [row covered]", "?+2. in plain view, but not read: name and price read, count not read [row in_view]"]
-    for text, size in product(game, (6, 10, 20, 28)):
-        assert measure(text, "system", step.weight, size) + 0.8 * size <= words.wide(text, size), text
+    for text, size in product(game, (6, 10, 12, 15, 20, 28, 40)):
+        drawn = measure(text, "system", step.weight, size) + 0.8 * size
+        assert drawn <= words.wide(text, size) <= 1.15 * drawn, (text, size)  # and not much more, or a line is shortened that had room
+
+
+@pytest.mark.parametrize("text_size", [1.0, 1.5, 2.0])
+@pytest.mark.parametrize("code", ["covered", "no_dot"])
+def test_the_line_of_a_box_that_does_not_read_lies_beside_it_and_never_over_its_stats(code, text_size):
+    for size in ((1024, 768), (1366, 768)):
+        for x, y in product(range(20, size[0] - 224, 80), range(20, size[1] - 100, 80)):
+            one = Unread("descriptions", "box", code, {"box": 1}, (x, y, d.WIDTH, d.LINE.start + 1))
+            state = State(1.0, {}, {"exp_text": Area(0, 0, *size, "", 1)}, 1, text_size, picture_time=1.0, unread=(one,))
+            box, = words.boxes(state)
+            assert box[3] >= min(y + 200, size[1])  # where its stats are
+            lines = [_rect(one) for one in on_display(main.unread(state)) if isinstance(one, Text) and len(one.text) > 3]
+            assert not any(_meet(line, box) or not _inside(line, size) for line in lines), (size, x, y)
+            assert text_size > 1 or lines and (lines[0][0] >= box[2] or lines[0][2] <= box[0]), (size, x, y)
+
+
+@pytest.mark.parametrize("scale", [1, 2])
+def test_the_item_details_are_kept_free_with_their_margins(scale):
+    """The game's box begins 4 pixels left of its name and 13 above it, and ends 3 right of its lines."""
+    box = (400, 200, 624, 465)
+    kept, = words.details([box], scale)
+    assert kept == _whole(box, scale) == (400 - 4 * scale, 200 - 13 * scale, 624 + 3 * scale, 465)
+
+
+def test_a_width_counts_small_text_wider_and_an_unknown_letter_widest():
+    assert words.wide("covered", 10) / 10 > words.wide("covered", 15) / 15 == words.wide("covered", 30) / 30
+    assert words.wide("\u8449", 20) >= words.wide("W", 20) > words.wide("i", 20)
+
+
+def test_a_text_is_cut_to_the_room_and_left_whole_where_nothing_would_be_left_of_it():
+    text = "under the mouse, the pointer lies on the place of the name's dot"
+    short = words._fitting(text, 10, 200)
+    assert words.SHORTEST <= len(short) < len(text) and 190 < words.wide(short, 10) <= 200
+    assert words._fitting(text, 10, 1000) == words._fitting(text, 10, 50) == text
+
+
+def test_without_any_room_there_is_no_letter_and_no_number_over_what_it_is_about():
+    everywhere = [(0, 0, 1280, 720)]
+    assert words._letter("a", (505, 256, 704, 292), (500, 200, 724, 400), 1, main.RED, (1280, 720), everywhere) is None
+    one = Unread("player_shop", "row", "covered", {"row": 1, **NOTHING}, (505, 256, 199, 36))
+    row = words.ShopRow((505, 256, 704, 292), "1", one, "covered, nothing read", main.RED)
+    assert list(words.rows_beside([row], (500, 100, 1012, 500), State(1.0, {}, {"exp_text": Area(0, 0, 1280, 720, "", 1)}), everywhere)) == []
 
 
 # --- the rows of a player's shop ---------------------------------------------------------------------------------------------------
@@ -499,7 +542,7 @@ def of_rows(state, memory):
 
 
 @pytest.mark.parametrize("size, left", [((1024, 768), None), ((1024, 768), 0), ((1024, 768), 512), ((1280, 720), None), ((1280, 720), 330), ((800, 600), None), ((1366, 768), None)])
-@pytest.mark.parametrize("scale, text_size", [(1, 1.0), (2, 1.0), (1, 1.4), (1, 2.5), (2, 0.6)])
+@pytest.mark.parametrize("scale, text_size", [(1, 1.0), (2, 1.0), (1, 1.5), (1, 2.0), (2, 1.5), (1, 2.5), (2, 0.6)])
 def test_no_row_s_line_lies_over_the_item_details_or_their_lines(size, left, scale, text_size):
     for row, facts, parts, remembered in product((1, 2, 3, 4), (NOTHING, NO_PRICE, NO_COUNT), (1, 3, 9), (True, False)):
         rows = [(row, facts), *((n, NOTHING) for n in range(row + 1, min(row + 4, 7)))]
@@ -521,7 +564,7 @@ def test_one_longer_reason_moves_no_line_to_the_other_side():
     state, memory = shop_and_details((1280, 720), (2, NO_COUNT), (3, NOTHING), (4, NOTHING), left=330, scale=2)
     found = of_rows(state, memory)
     assert {n: found[n] for n in (3, 4)} == before and all(one.text.endswith("from 1 s ago [row covered]") for one in before.values())
-    assert found[2].text == "2. covered: name and price read, count not read" and _rect(found[2])[2] <= 2 * 330
+    assert found[2].text == "2. covered: name and price read, count not read; from 1 s ago" and _rect(found[2])[2] <= 2 * 330
     assert "row 2: covered: name and price read, count not read; from 1 s ago [player_shop row covered]" in [one.parts[0] for one in on_display(main.items(state, memory=memory)) if isinstance(one, Row)]
 
 
