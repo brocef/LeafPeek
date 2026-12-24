@@ -95,7 +95,7 @@
   "web/library/test/look.test.ts": "393849752e20f86809141183ecacd1ca24a8b88449b7c70e8f9258414f05e2c1",
   "web/library/test/overlay/code.test.ts": "df20186ff821384ac3a47e70b96da0795bbc9c0c1547223954e3f3cd84447762",
   "web/library/test/overlay/less.test.ts": "f88594c9622b4353bec51a32220c4511858481a9987cb8a38704b69872d4d4c0",
-  "web/library/test/overlay/link.test.ts": "a23cc2ae83157bb51aed6ca3d0af4a0fa496f771928e87b0cfe4db5a18a85b39",
+  "web/library/test/overlay/link.test.ts": "956ec9d1d08d3c5f9611e12634ad016dd5611cda6f0471361d7aa54cad27c393",
   "web/library/test/overlay/permission.test.ts": "1db7aeaf88dc83fb693ea245c178ce68d57eedf85ea04911b6a971036b7bf957",
   "web/library/test/overlay/proof.test.ts": "91953f3c8d515f4b8dc2bac9ba38db83496c7dc4fdc2bfd718174dfce54e54f5",
   "web/library/test/overlay/stand-ins.ts": "e8a3787650c311447be7f048efd0a90657a778dc71e562d12eeb280c50d3ecc2",

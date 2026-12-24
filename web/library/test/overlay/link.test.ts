@@ -519,7 +519,17 @@ describe("the end", () => {
     expect(page.link.current().stage).toBe("ended");
   });
 
+  it("is told to the host once, also when the player ends the link afterwards", async () => {
+    const page = plays();
+    await page.joins();
+    page.socket.onclose!();
+    await why(page.link);
+    page.link.end();
+    expect(page.toHost).toHaveBeenCalledTimes(1);
+  });
+
   it("by the player takes the drawings away first, and is for good", async () => {
+    clock();
     const page = plays();
     await page.joins();
     page.link.look();
@@ -527,6 +537,7 @@ describe("the end", () => {
     expect([page.socket.sent.at(-1), page.socket.closed, page.toHost.mock.calls]).toEqual([{ type: "nothing" }, true, [FORGET]]);
     page.link.connect();
     page.link.end();
+    vi.advanceTimersByTime(5000);
     expect([await tries(page), page.link.current()]).toEqual([1, { stage: "ended", why: null, overlay: null, reached: true }]);
   });
 
