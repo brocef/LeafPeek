@@ -73,7 +73,7 @@ Vercel's firewall limits requests, so that one visitor cannot use up what is mea
 | Name | What it does |
 |---|---|
 | `Reader files` | One address gets at most 120 requests below `/reader/` in 10 minutes. After that it is answered 429 until the 10 minutes are over |
-| `Bodies` | Refuses a request that says its body has 10,000 bytes or more, and for `/feedback` 100,000 bytes or more. Refuses a request other than GET and HEAD that does not say how long its body is. The answer is 403 |
+| `Bodies` | Refuses a request that says its body has 10,000 bytes or more, for `/feedback` 100,000 bytes or more, and for `/feedback/picture` 3,000,000 bytes or more. Refuses a request other than GET and HEAD that does not say how long its body is. The answer is 403 |
 | Bot Protection | Vercel's own look at whether a browser asks |
 
 **To set `Reader files`:** Vercel > the project > Firewall > Configure > New Rule.
@@ -85,7 +85,7 @@ Vercel's firewall limits requests, so that one visitor cannot use up what is mea
 **To set `Bodies`:** in a terminal, with `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` set as in `settings/env.site.local`:
 
 ```sh
-vercel firewall rules add --data '{"name":"Bodies","conditionGroup":[{"conditions":[{"type":"path","op":"neq","value":"/feedback"},{"type":"header","key":"content-length","op":"re","value":"^[0-9]{5,}$"}]},{"conditions":[{"type":"header","key":"content-length","op":"re","value":"^[0-9]{6,}$"}]},{"conditions":[{"type":"method","op":"ninc","value":["GET","HEAD"]},{"type":"header","key":"content-length","op":"nex"}]}],"action":{"mitigate":{"action":"log"}}}'
+vercel firewall rules add --data '{"name":"Bodies","conditionGroup":[{"conditions":[{"type":"path","op":"neq","value":"/feedback"},{"type":"path","op":"neq","value":"/feedback/picture"},{"type":"header","key":"content-length","op":"re","value":"^[0-9]{5,}$"}]},{"conditions":[{"type":"path","op":"neq","value":"/feedback/picture"},{"type":"header","key":"content-length","op":"re","value":"^[0-9]{6,}$"}]},{"conditions":[{"type":"header","key":"content-length","op":"re","value":"^([3-9][0-9]{6}|[0-9]{8,})$"}]},{"conditions":[{"type":"method","op":"ninc","value":["GET","HEAD"]},{"type":"header","key":"content-length","op":"nex"}]}],"action":{"mitigate":{"action":"log"}}}'
 vercel firewall diff
 vercel firewall publish
 ```
@@ -96,6 +96,9 @@ So it only logs at first. When the first command asks whether to publish at once
 vercel firewall rules update "Bodies" --action deny
 vercel firewall publish
 ```
+
+**When `Bodies` is set already and the command calls it "another"** (as by the first version that takes pictures): `vercel firewall rules update "Bodies" --data '…'`, with the text above between the quotes and `"deny"` in place of `"log"`. Then `vercel firewall diff` and `vercel firewall publish`.
+Do it before that version goes up. Else reports arrive, and pictures do not. Afterwards send one yourself with a large frame around a busy part of the game, so that it has more than 1,000,000 bytes, and look that it is saved.
 
 **To set Bot Protection:** Firewall > Rules > Bot Management > Bot Protection, then Review Changes > Publish.
 
@@ -117,6 +120,12 @@ npm run site -- feedback set <state> <id>            new, planned, done or decli
   problems that were sent before the notice and the form named the assistant. Read those yourself, and do not hand them on. The command cannot see who reads: `feedback` alone and `--all` show them too.
 - **No other assistant or company gets any of it,** unless the notice names it first.
 - **None of it goes into the repository,** a work item or an issue: say in your own words what is to be done.
+
+## Pictures that go by themselves
+
+Vercel asks for `/health` once a day (`vercel.json`, "schedules"), and that deletes pictures from 28 days ago or earlier. The day after the first version with it: Vercel > the project > Schedules must list `old-pictures` with a run that went well.
+
+**After Supabase has paused the project, or after a backup was put back,** run `npm run site -- feedback` at once: it deletes the pictures that should be gone by then.
 
 ## What its messages mean
 

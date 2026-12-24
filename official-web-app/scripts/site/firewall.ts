@@ -20,13 +20,14 @@ export const READER_FILES: Rule = {
   action: { mitigate: { action: "rate_limit", rateLimit: { algo: "fixed_window", window: WINDOW, limit: MOST, keys: ["ip"], action: "rate_limit" } } },
 };
 
-/** How large a request's body may be: below 10,000 bytes, and below 100,000 for what a player reports or suggests, which may have 60,000
- * (app/feedback/route.ts). A request that can have a body must say how long it is. */
+/** How large a request's body may be: below 10,000 bytes, below 100,000 for what a player reports or suggests, which may have 60,000
+ * (app/feedback/route.ts), and below 3,000,000 for the picture of a problem, which may have 2,600,000 (shared/feedback.ts). A request that can have a body must say how long it is. */
 export const BODIES: Rule = {
   name: "Bodies",
   conditionGroup: [
-    { conditions: [{ type: "path", op: "neq", value: "/feedback" }, { type: "header", key: "content-length", op: "re", value: "^[0-9]{5,}$" }] },
-    { conditions: [{ type: "header", key: "content-length", op: "re", value: "^[0-9]{6,}$" }] },
+    { conditions: [{ type: "path", op: "neq", value: "/feedback" }, { type: "path", op: "neq", value: "/feedback/picture" }, { type: "header", key: "content-length", op: "re", value: "^[0-9]{5,}$" }] },
+    { conditions: [{ type: "path", op: "neq", value: "/feedback/picture" }, { type: "header", key: "content-length", op: "re", value: "^[0-9]{6,}$" }] },
+    { conditions: [{ type: "header", key: "content-length", op: "re", value: "^([3-9][0-9]{6}|[0-9]{8,})$" }] },
     { conditions: [{ type: "method", op: "ninc", value: ["GET", "HEAD"] }, { type: "header", key: "content-length", op: "nex" }] },
   ],
   action: { mitigate: { action: "deny" } },
