@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 from test_reader_in_browser import chromium_or_skip
+from test_reader_page_in_browser import played
 
 HERE = Path(__file__).parent
 READER = HERE.parent / "web" / "library" / "dist" / "reader"
@@ -39,7 +40,7 @@ def a_page_that_saves(folder, how):
     if not (READER / "pair.js").is_file():
         pytest.skip("the library is not built: npm ci, then npm run build")
     files = {"index.html": b'<!doctype html><script type="module" src="/start.js"></script>', "start.js": f'new Worker("/store-worker.js", {{ type: "module", name: "{how}" }});'.encode(),
-             "store-worker.js": (HERE / "reader_page/store-worker.js").read_bytes(), **{f"lib/{name}": (READER / name).read_bytes() for name in ("store.js", "pair.js")}}
+             "store-worker.js": (HERE / "reader_page/store-worker.js").read_bytes(), **{f"lib/{path.name}": path.read_bytes() for path in READER.glob("*.js")}}
     said, only = queue.SimpleQueue(), reader_page.handler(files)
 
     class WithAnswers(only):
@@ -159,3 +160,16 @@ def test_a_page_that_goes_on_saving_never_gets_stuck(tmp_path):
     with a_page_that_saves(tmp_path, "two copies, 30 saves") as (started, said), started(tmp_path / "log"):
         assert said.get(timeout=LIMIT)[0] == "/left"
         assert [said.get(timeout=LIMIT) for _ in range(30)] == [("/saved", n) for n in range(1, 31)]
+
+
+def test_what_the_first_version_kept_in_one_copy_is_taken_over_whole_and_also_what_a_tab_with_it_saves_later(tmp_path):
+    program = chromium_or_skip()
+    if not (READER / "pair.js").is_file():
+        pytest.skip("the library is not built: npm ci, then npm run build")
+    seen = played(program, {"index.html": b'<!doctype html><script type="module" src="/one-copy.js"></script>', "one-copy.js": (HERE / "reader_page/one-copy.js").read_bytes(),
+                            **{f"lib/{path.name}": path.read_bytes() for path in READER.glob("*.js")}}, tmp_path / "profile")
+    old, new = ({"plugin-data/scans.sqlite3": rows, "settings/core.yaml": font} for rows, font in (("rows", "font: auto"), ("more rows", "font: mac")))
+    assert seen["before"] == [{"count": None, "files": old}, None]
+    assert seen["update"] == {"taken": {"count": None, "files": old}, "behind": True, "copies": [{"count": 1, "files": old}] * 2}
+    assert seen["quiet"] == {"taken": {"count": 1, "files": old}, "behind": False, "copies": [{"count": 2, "files": old}] * 2}
+    assert seen["back"] == {"taken": {"count": None, "files": new}, "behind": True, "copies": [{"count": 3, "files": new}] * 2}

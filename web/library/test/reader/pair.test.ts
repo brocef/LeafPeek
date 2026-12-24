@@ -159,6 +159,55 @@ describe("what is taken at the start", () => {
   });
 });
 
+describe("a list without a count, from the version that knew one copy only", () => {
+  /** As that version left it in the first place. */
+  const old = (savedAt: number, files: Record<string, string>) => {
+    const there = first.holds(0, files);
+    there.held = { format: 1, savedAt, files: there.held!.files };
+    return there;
+  };
+
+  it("is taken over whole, and the second copy is written before anything else", async () => {
+    const there = old(50, { a: "one", b: "two" }), store = await pair.open();
+    expect([await held(store), store.behind()]).toEqual([{ at: 50, paths: ["a", "b"] }, true]);
+    there.waits = true;
+    void store.save(new Map(), [], listOf({ a: "one", b: "two" }));
+    await settled();
+    expect([second.there!.all(), there.save.mock.calls.length]).toEqual([{ a: "one", b: "two" }, 1]);
+    there.settle();
+    await settled();
+    expect([there.held!.count, second.there!.held!.count, store.behind()]).toEqual([1, 1, false]);
+  });
+
+  it("is the newer one when it was saved later: a tab with the old version has saved after the new one", async () => {
+    old(51, { a: "seen last" });
+    second.holds(9, { a: "older" }).held!.savedAt = 50;
+    const store = await pair.open();
+    expect([await store.read("a"), store.behind()]).toEqual([bytes("seen last"), true]);
+    await store.save(new Map(), [], listOf({ a: "seen last" }));
+    expect([second.there!.all(), first.there!.held!.count, second.there!.held!.count]).toEqual([{ a: "seen last" }, 10, 10]);
+  });
+
+  it("is the older one when it was saved before: the first copy has refused every save of the new version", async () => {
+    old(49, { a: "older" });
+    second.holds(9, { a: "seen last" }).held!.savedAt = 50;
+    const store = await pair.open();
+    expect([await store.read("a"), store.behind()]).toEqual([bytes("seen last"), true]);
+  });
+
+  it("is never replaced when it is the newer one and damaged: nobody knows how old the other is", async () => {
+    old(51, { a: "seen last", b: "two" }).files.delete("b");
+    second.holds(1, { a: "older" }).held!.savedAt = 50;
+    expect(await held(await pair.open())).toEqual({ at: 51, paths: ["a"] });
+  });
+
+  it("wins over a second copy that is damaged and has no list", async () => {
+    old(1, { a: "one" });
+    second.holds(9, { a: "older" }).held = null;
+    expect(await held(await pair.open())).toEqual({ at: 1, paths: ["a"] });
+  });
+});
+
 describe("a question that the browser never answers", () => {
   const QUESTIONS: [string, number, (place: Place) => void][] = [["the opening", 10, (place) => void place.open.mockImplementation(never)], ["the list", 10, (place) => void (place.there!.list = never)],
     ["the paths", 10, (place) => void (place.there!.paths = never)], ["a file", 30, (place) => void (place.there!.read = never)]]; // a file can be large

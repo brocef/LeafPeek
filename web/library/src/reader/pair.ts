@@ -35,6 +35,10 @@ interface One {
 interface Look {
   /** Higher in the newer copy. -1 for files without a list, -2 for nothing at all. */
   count: number;
+  /** Its list has no count. It is of the version that knew one copy only and was online from 2026-12-23. A tab can still have that one, and save after this version did. */
+  uncounted: boolean;
+  /** When it was saved. */
+  savedAt: number;
   format: number | undefined;
   /** Each listed file is there with its size, and no other. */
   whole: boolean;
@@ -104,11 +108,13 @@ export class Pair {
       throw error;
     }
     if (!first.store && !second.store) return null;
-    let taken = !first.store || two.count > one.count ? second : first;
+    // Without a count in one of two lists only the time is left to tell, though a clock can be set back.
+    const byTime = one.count >= 0 && two.count >= 0 && one.uncounted !== two.uncounted;
+    let taken = !first.store || (byTime ? two.savedAt > one.savedAt : two.count > one.count) ? second : first;
     const [its, others] = taken === first ? [one, two] : [two, one];
     // Only the very save before may take the place of a damaged one. How old another is nobody knows, so then the player is asked (keeping.ts).
-    if (!its.whole && others.whole && others.count >= its.count - 1 && others.format === its.format) taken = taken === first ? second : first;
-    for (const each of ones) each.behind = each !== taken && !(one.count === two.count && (one.whole && two.whole || one.count === NOTHING));
+    if (!byTime && !its.whole && others.whole && others.count >= its.count - 1 && others.format === its.format) taken = taken === first ? second : first;
+    for (const each of ones) each.behind = each !== taken && !(!byTime && one.count === two.count && (one.whole && two.whole || one.count === NOTHING));
     return this.storeOf(ones, Math.max(one.count, two.count, 0) + ahead);
   }
 
@@ -222,11 +228,11 @@ export class Pair {
 
 async function lookAt(store: Store | null): Promise<Look> {
   const list = await store?.list() ?? null, paths = await store?.paths() ?? [];
-  if (list === null) return { count: paths.length === 0 ? NOTHING : -1, format: undefined, whole: false };
+  if (list === null) return { count: paths.length === 0 ? NOTHING : -1, uncounted: false, savedAt: 0, format: undefined, whole: false };
   const files: unknown = list.files;
   let whole = files instanceof Map && files.size === paths.length;
   for (const path of whole ? paths : []) whole &&= (await store!.read(path).catch(unlessSilent))?.length === list.files.get(path);
-  return { count: list.count ?? 0, format: list.format, whole };
+  return { count: list.count ?? 0, uncounted: list.count === undefined, savedAt: list.savedAt, format: list.format, whole };
 }
 
 /** For a file that cannot be read: it counts as not there. But when the browser says nothing any more, nobody knows what is there. */
