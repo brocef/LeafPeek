@@ -533,7 +533,7 @@ class Page:
             counts = {kind: sum(i["category"] == kind for i in found) for kind in KINDS}
             choices = [Choice(ALL, "All", len(found)), *(Choice(f"kind {kind}", kind, n) for kind, n in counts.items() if n or self.kind == f"kind {kind}")]
             parts.append(Chips(choices, chosen=self.kind if any(c.id == self.kind for c in choices) else ALL, action=self.choose))
-        empty = f"Nothing recorded is called “{words(self.asked, ASKED)}”." if self.asked else "Nothing recorded yet. LeafPeek records every player shop you open in the game."
+        empty = f"Nothing recorded is called “{words(self.asked, ASKED)}”." if self.asked else "Nothing recorded yet. LeafPeek records every player shop you open in the game, once it has read the seller's name."
         if found and self.kind != ALL:
             found = [i for i in found if f"kind {i['category']}" == self.kind]
             empty = "Nothing recorded in this category."
@@ -740,7 +740,7 @@ class Page:
                      _where(r), age(r["time"])]
             rows.append(self._row(key(f"new {r['visit']}", r["name"]), r["name"], cells, good, bad))
         return Section("Newest listings", [Table(["Item", "Price, each", "In stock", "Seller", "Where", "Seen"], rows, id="newest", total=total, offset=first,
-                                                 page=self.newest_page, empty="The rows of every shop you open come here, newest first.")])
+                                                 page=self.newest_page, empty="The rows of every recorded shop come here, newest first.")])
 
     def _groups_of(self, found: list[dict[str, Any]]) -> dict[tuple, str]:
         """The price group of each of these listings, or `not checked`; of alike rows in one listing every group there is. None of a line for sale whose rows

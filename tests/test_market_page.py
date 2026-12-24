@@ -542,8 +542,8 @@ def test_with_nothing_recorded_each_table_says_what_will_come():
     parts = drawn(page)
     assert parts[1]["pairs"] == [{"label": "Last shop recorded", "value": "none yet"}, {"label": "Recorded so far", "value": "0 shop visits, 0 listings"}]
     assert [t["empty"] for t in of("table", parts)] == ["No player shop in sight. Open one in the game, and its rows show here with their market value.",
-                                                        "Nothing recorded yet. LeafPeek records every player shop you open in the game.",
-                                                        "The rows of every shop you open come here, newest first."]
+                                                        "Nothing recorded yet. LeafPeek records every player shop you open in the game, once it has read the seller's name.",
+                                                        "The rows of every recorded shop come here, newest first."]
 
 
 # The shop open now (plan step 5). tests/test_market_row_values.py shows it shops through the plugin

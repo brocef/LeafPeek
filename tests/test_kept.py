@@ -157,6 +157,23 @@ def test_an_answer_that_holds_while_its_pixels_are_nearly_the_same():
     assert len(asked) == 2  # without a memory
 
 
+def test_a_search_can_push_out_the_answer_that_it_replaces():
+    """The search keeps answers of its own, and with a full memory the one held for its place can be the oldest."""
+    memory = Kept(limit=40_000)
+    with remembering(memory):
+        assert while_alike(numbered, lambda: 1, (1, 2), picture(10), most=4, off=0) == 1
+
+        def search():
+            brightest(numbered(1))
+            assert len(memory) == 1  # its own
+            return 2
+
+        memory.limit = 32_000
+        assert while_alike(numbered, search, (1, 2), picture(90), most=4, off=0) == 2
+        assert while_alike(numbered, search, (1, 2), picture(90), most=4, off=0) == 2
+    assert 0 < memory.size == sum(held[2] for answers in memory._answers.values() for held in answers.values()) <= memory.limit
+
+
 def test_a_loose_answer_makes_room_as_the_others_do():
     memory = Kept(limit=3000)
     with remembering(memory):
