@@ -27,4 +27,4 @@ Codex had reached its limit, so a second reviewer agent took its place, as the o
 | Browser | 101 passed | 100 passed, 1 skipped |
 | Containers | 62 passed | not run |
 
-Merged into `main` on 23 December 2026. Not online yet.
+Merged into `main` on 23 December 2026. Online at the official site since 23 December 2026, 23:29 EST (a1cd146f).

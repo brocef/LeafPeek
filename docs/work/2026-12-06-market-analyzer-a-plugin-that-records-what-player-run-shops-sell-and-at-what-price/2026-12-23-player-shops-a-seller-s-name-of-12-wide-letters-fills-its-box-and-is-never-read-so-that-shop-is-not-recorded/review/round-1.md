@@ -27,4 +27,4 @@ That a character's name has at most 12 letters. A search on 23 December 2026 fou
 | Python | 12,531 passed, 157 skipped | 12,193 passed, 479 skipped |
 | Timing, alone | 141 passed, 2 skipped | 139 passed, 5 skipped |
 
-Merged into `main` on 23 December 2026. It reaches the official site when the site is next brought online.
+Merged into `main` on 23 December 2026. Online at the official site since 23 December 2026, 23:29 EST (a1cd146f).
