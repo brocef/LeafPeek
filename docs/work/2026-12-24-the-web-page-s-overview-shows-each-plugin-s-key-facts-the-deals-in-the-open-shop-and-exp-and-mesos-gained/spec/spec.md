@@ -77,14 +77,14 @@ Measured on the whole page with all its cards (the pictures `page-…` and `way-
 | The plugins' cards first, side by side at 1,000 too | 368 and 352 | 368 and 352 | At 1,000 a figure of seven digits runs into the next tile, and the last column's title is cut |
 | **The plugins' cards first, one below the other under 1,200 pixels** | 368 and 352 | 368 and 719 | **Chosen** |
 
-- **A plugin with a problem counts to the first group,** also without a card of its own. After a crash its drawing is gone for a moment, and its card must not change its place then. The Debugger with a problem therefore comes first too.
+- **A plugin that has given a card keeps its place in the first group while it has a problem.** After a crash its drawing is gone for a moment, and its card must not change its place then. So the page remembers, as long as it is open, which plugins have given a card. The Debugger gives none, so with a problem it stays where it is and pushes no deals down. On a page that is opened during the problem, such a plugin stands in the third group until it gives its card.
 - **With an older host** no plugin gives a card, so the page begins with "Status bar" as today.
 
 ### What does not read must still be seen
 
 - **The page's own warnings,** of the connection and of LeafPeek, stay above everything. One of one line moves the cards down by 62 pixels. The deals and the figures are then still in sight: at 1,000 × 800 the last figure ends at 781.
 - **"What is read"** ends at 752 at 1,280 × 800, in sight. At 1,000 × 800 it is below the window's edge.
-- **So the heading "Overview" has a line at its right:** "! Row 5 of the shop does not read". It is the `short` of the view's `now`, chosen as the overlay chooses: first what the player can do something about. What has no `short` is no fault, and is not said there.
+- **So the heading "Overview" has a line at its right:** "! Row 5 of the shop does not read". It is the `short` of the view's `now`, chosen as the overlay chooses: first what the player can do something about. What has no `short` is not said there. That is not always "no fault": a map's name that does not read has none either.
 - **The line moves nothing.** The heading always has room for two lines of it, enough for 48 letters at 700 pixels.
 - **It says also what a plugin tells on its own panel,** since the Overview does not draw that panel.
 - **The overlay's line** stays as it is: it asks what is drawn of `panel`, never of `overview`.
@@ -141,7 +141,7 @@ Six parts, always the same: a line with the buttons, four figures, a line.
 - **Per hour has two numbers.** Large stands the rate of the last 10 minutes, as on the overlay, and beside it "last 10 min". Below it stands the average: "917K over the session", what was gained by the session's time without its pauses.
   - The large one alone read as the session's. In a made-up session of 60 minutes of play and 12 in town it fell from 318K to nothing, while the average was still 273K.
   - The average is there after a restart too, where the rate is not. Like the rate it begins after 30 seconds.
-- **"–" and 0:** a large "–" stands only where `RateTracker` gives none (`per_hour` is None): before the first gain, and for 30 seconds of play after it. 0 is "0". The overlay's panel writes "-" for both, and stays as it is. With rare drops of mesos that "-" stood 82% of the time.
+- **"–" and 0:** a large "–" stands only where `RateTracker` gives none (`per_hour` is None): before the first gain, for 30 seconds of play after it, and for as long after a pause that outlasted the last 10 minutes. 0 is "0". The overlay's panel writes "-" for both, and stays as it is. With rare drops of mesos that "-" stood 82% of the time.
 - **The numbers per hour are made anew every 10 seconds at most,** all in the same drawing: both rates, both averages, and the time to the next level. They have three figures (912K), with the exact number when pointed at. Three figures alone did not calm them: at 4 drawings a second they changed 206 times in the second minute, and 31 times a minute after the twentieth. A start, a pause, a resume, an end and a clear show at once.
 - **Under EXP gained** stands "EXP waits: level not read", with the figure in yellow and "!", as long as the panel says it. Else "lost 14,200" after a death.
 - Every figure keeps an empty line below it where there is nothing to say.
@@ -227,7 +227,7 @@ With made-up shops, sellers and numbers.
 **The Market Analyzer's card**
 
 6. In each state and for each row of the two tables above, the card says what stands there. "hover" has the tone unknown and no mark. The percents, SOLD and "–" are those of "Shop open now" on the plugin's page in the same drawing.
-7. A deal has the tone good exactly when its percent is below 0 and at the good threshold or below, and bad exactly when it is above 0 and at the bad threshold or above. Tried one percent to each side of both thresholds, with thresholds of 0, and with others than the usual ones. Every other percent has no tone, no mark and no chip.
+7. A deal has the tone good exactly when its percent is below 0 and at the good threshold or below, and bad exactly when it is above 0 and at the bad threshold or above. Tried one percent to each side of both thresholds, with a threshold of 0 on one side at a time, with others than the usual ones, and with both at 0, a wrong setting for which -10 and 10 hold. Every other percent has no tone, no mark and no chip.
 8. A row is violet on the card in exactly the drawings in which it is on the page. A row that LeafPeek does not show on the page is not on the card.
 9. In the own shop, and in one whose seller is not read, no cell has the tone good or bad.
 10. The fullest pages of `tests/test_market_page_groups.py` are accepted by the host together with the fullest overlay, panel and card. The fullest card stays within 800 letters and 40 entries.
@@ -235,7 +235,7 @@ With made-up shops, sellers and numbers.
 **The Progression Tracker's card**
 
 11. In each state the first line and the four figures say what the table says. What was gained is the panel's number in the same drawing. A rate is `per_hour`'s and an average what was gained by the session's time, each rounded to three figures and at most 10 seconds old.
-12. A large "–" stands exactly where `per_hour` gave None. Ten minutes after the last gain "0" stands there, with "last 10 min" and the average, in a session that still runs.
+12. In a session, a large "–" stands for a rate exactly where `per_hour` gave None, also for 30 seconds of play after a pause of ten minutes or so. Without a session all four figures are "–", and "last 10 min" stands only beside the rates. Ten minutes after the last gain "0" stands there, with "last 10 min" and the average, in a session that still runs.
 13. A session that was kept and read again shows what was gained, the averages, and "–" for both rates until it has run and gained again.
 14. The panel's rows and what is saved are the same with and without the card being asked, over a whole session with an inventory shown, a level unread and a death.
 15. "EXP waits", "lost", the notice, the requests and the count of items stand on the card when the panel says them, by the order above.
@@ -250,7 +250,7 @@ With made-up shops, sellers and numbers.
 21. In all those states each column of the table begins at the same place, also with one row, and without any.
 22. While something with a `short` does not read, the line beside the heading says it, in sight at all three widths. Without one there is no line.
 23. At 1,280 two of these cards stand side by side, and at 1,000 one below the other. At all three widths no card is wider than its column. A number of eight digits stays within its tile at 1,280 and 1,000, and one of seven at 700.
-24. The cards stand in the order above, in the document too. One whose plugin stopped with a problem keeps its place.
+24. The cards stand in the order above, in the document too. A plugin that has given a card and then stops with a problem keeps its place, and so does the Debugger, which gives none.
 25. Each request of the Progression Tracker stands on one line with its button at 1,280, also with every letter 3% further apart. Criteria 19 to 24 hold with Windows' own font too: the test runs on the Windows PC and is not skipped there.
 
 ## Risks

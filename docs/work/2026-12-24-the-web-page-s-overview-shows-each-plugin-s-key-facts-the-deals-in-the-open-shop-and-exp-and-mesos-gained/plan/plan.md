@@ -21,7 +21,7 @@ The page's order and styles are settled here, before any plugin gives a card. Fo
 - **`web/library/src/read/types.ts`, `read.ts`, `view.ts`:** `overview: ReadPart[] | null`.
 - **`web/library/src/pages/Overview.tsx`:**
   - A card draws `plugin.overview`, else `preview(plugin.excerpt)`. The parts of a plugin's own card have the class `lp-overview`.
-  - The cards are put in the spec's order in the document itself. The first group is each plugin whose setting `started` is on and that has `overview` or a problem. Its cards have `lp-own-card`.
+  - The cards are put in the spec's order in the document itself. The first group is each plugin whose setting `started` is on and that has `overview`, or has a problem and gave an `overview` since the page was opened. The page remembers these names. Its cards have `lp-own-card`.
   - The heading's line: of all that `now` has with a `short`, the first with a `do`, else the first. It leaves out nothing for `told_by`.
 - **`web/library/src/styles.css`:** the rules of the sketch (`new2.css`):
   - For the cards: two columns of tiles, every other part over both, a least height of `calc(var(--s8) * 9)`, and the whole width under 1,200 pixels.
@@ -64,7 +64,7 @@ The page's order and styles are settled here, before any plugin gives a card. Fo
 
 - **`leafpeek/plugins/market_analyzer/page.py`:**
   - The violet name and price move out of `shop_section` into functions that the card uses too.
-  - `deal` can leave out what is no deal: `deal(…, only=True)` gives the plain percent where the threshold is not reached. The page does not use it.
+  - `deal` can leave out what is no deal: `deal(…, only=True)` gives the plain percent where the threshold is not reached. The page does not use it. The thresholds come from `_thresholds`, which also settles wrong settings.
   - `Page.card(shop, problems, good, bad)` makes the three parts, with the title cut to 30 letters and the problem to 120. It is kept by `_section`, so an error is told as for the page's sections, without a player's name.
   - `MOST_LETTERS` and `MOST_ENTRIES` go down by 800 and 40.
 - **`leafpeek/plugins/market_analyzer/main.py`:** `Analyzer.overview(settings)` gives it the open shop of the last drawing (`_page`) and the panel's problems.
