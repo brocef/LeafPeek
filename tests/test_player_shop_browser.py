@@ -346,7 +346,7 @@ def test_a_line_whose_beginning_is_hidden_is_not_read_beside_a_cover_that_is_see
     assert [short(r) for r in read(pixels).rows] == [None, ("Leaf", 1, 1, 5, False)]
 
 
-WIDE_ON_WINDOWS, WIDE_ON_A_MAC = "WoodenBasket", "CopperMonkey"
+WIDE_ON_WINDOWS, WIDE_ON_A_MAC = "KeduvoNasok9", "KeduvoNasok9"
 PLAIN_SELLERS = ("Marbozz", "Grimoak", "Tobble9", "Wilterna", "Sunnyvale", "Oakenleaf", "Pondhopper", "Quillfern", "Hollybell88")
 
 
@@ -375,6 +375,8 @@ def test_a_seller_that_fills_its_box_is_read(system, start, letters):
     assert font().advance(name) == 84
     assert read(boxed(name)).seller == name
     assert read(boxed(name), system, start).seller in ((name,) if start == STARTS[0] else (name, None))
+    fewer = "WWbdqdwnqkk"  # 11 letters, as wide: one more could be out of sight
+    assert font().advance(fewer) in (84, 85) and read(boxed(fewer), system, start).seller is None
 
 
 @starts

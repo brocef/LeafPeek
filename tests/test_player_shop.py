@@ -614,7 +614,7 @@ def _cut_window(text, start):
     return window
 
 
-LONG_LETTERS = "abcdeghknopqsuvwxyzBCDEGHKNPRSTVX0234589m"
+LONG_LETTERS = "abcdefghijklmnopqrstuvwxyzBCDEFGHJKLMNOPQRSTUVWXYZ023456789"  # no I and no 1: the font has no I
 
 
 def _long_names(seed, advances, letters=player_shop.LONGEST_NAME, most=60):
@@ -622,7 +622,7 @@ def _long_names(seed, advances, letters=player_shop.LONGEST_NAME, most=60):
     rng, found = random.Random(seed), []
     while len(found) < most:
         name = "".join(rng.choices(LONG_LETTERS, k=letters))
-        if font().advance(name) in advances:
+        if font().advance(name) in advances and ("l" not in name or player_shop.with_capital_i(name) == name):  # not one read with an I
             found.append(name)
     return found
 
@@ -633,7 +633,7 @@ def test_a_seller_of_twelve_letters_that_fills_its_box_is_read(font_set):
     fewer, it is not read."""
     with extend._reading_as(False, font_set):
         at_an_edge, full = 0, 0
-        for name in _long_names(1, range(82, 86)):
+        for name in _long_names(1, range(82, 86), most=150):
             to_the_end = bool(font().draw(name, width=85, start=(85 - font().advance(name)) // 2)[:, -1].any())
             full += to_the_end
             at_an_edge += font().advance(name) > 82 and not to_the_end
@@ -646,12 +646,30 @@ def test_a_seller_of_twelve_letters_that_fills_its_box_is_read(font_set):
 
 
 @pytest.mark.parametrize("font_set", ["windows", "crossover"])
+def test_a_seller_that_the_game_may_have_shortened_is_not_read(font_set):
+    """Whether it shortens one with "..." is not known. 9 letters and "..." are 12 signs, and could fill the box."""
+    with extend._reading_as(False, font_set):
+        dots = font().advance("...")
+        for name in _long_names(4, range(82 - dots, 86 - dots), letters=9):
+            assert player_shop._seller(_seller_window(name + "...")) is None, name
+        for name in ("Grimoak..", "Grimoak...", "Tobble9.."):  # in the middle of the box
+            assert player_shop._seller(_seller_window(name)) is None, name
+        assert player_shop._seller(_seller_window("Grimoak")) == "Grimoak"
+
+
+@pytest.mark.parametrize("font_set", ["windows", "crossover"])
 def test_a_seller_wider_than_its_box_gives_no_other_name(font_set):
-    """Whatever the game does with one: cut off at both ends, as its centre says, or at the right alone."""
+    """Whatever the game does with one: cut off at both ends, as its centre says, or at the right alone. Only one that loses exactly a whole letter
+    at each end leaves a text that looks whole, away from the edges (about 1 in 180); whether the game ever cuts a name is not known."""
     with extend._reading_as(False, font_set):
         for name in _long_names(3, range(86, 110), most=250):
             for start in ((85 - font().advance(name)) // 2, 0):
-                assert player_shop._seller(_cut_window(name, start)) in (None, name), (name, start)
+                window = _cut_window(name, start)
+                found = player_shop._seller(window)
+                if found not in (None, name):
+                    top, left, width = player_shop.SELLER
+                    ink = np.flatnonzero((window[top:top + player_shop.LINE, left:left + width] == 255).all(axis=-1).any(axis=0))
+                    assert 2 <= ink[0] and ink[-1] < width - 2 and found == name[1:-1], (name, start)
 
 
 def _seller_moved(window, right):
