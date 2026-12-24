@@ -137,6 +137,7 @@ export class Pair {
       save: (changed, gone, list) => store.save(changed, gone, list),
       lost: () => store.lost(),
       behind: () => store.behind(),
+      cleared: () => store.cleared(),
       close: () => store.close(),
     };
   }
@@ -145,7 +146,7 @@ export class Pair {
     const there = ones.filter((one): one is One & { store: Store } => one.store !== null);
     const newest = () => there.find((one) => !one.behind)!.store; // one of them always is
     const late = () => there.filter((one) => one.behind && this.clock() >= (this.due.get(one.copy) ?? 0));
-    let deleting = false;
+    let deleting: Promise<void> | null = null;
 
     /** Everything, for a copy of which it does not matter what it holds. */
     async function whole(into: Store, changed: ReadonlyMap<string, Uint8Array>, list: List): Promise<void> {
@@ -194,14 +195,14 @@ export class Pair {
         const how = there.map(({ store }) => store.lost());
         if (!how.includes("deleted")) return how.includes("closed") ? "closed" : null;
         if (!deleting) {
-          deleting = true;
           for (const { store } of there) store.close(); // the deleting waits for that
           // The first one last: what it remembers tells the next visit of a deletion that broke off.
-          void ones.reduceRight((before, { copy }) => before.then(() => copy.remove()), Promise.resolve())
+          deleting = answered(ones.reduceRight((before, { copy }) => before.then(() => copy.remove()), Promise.resolve()), this.after)
             .catch((error: unknown) => this.warn(`LeafPeek could not delete a copy of what it kept: ${String(error)}`));
         }
         return "deleted";
       },
+      cleared: async () => { await deleting; },
       close: () => there.forEach(({ store }) => store.close()),
     };
   }

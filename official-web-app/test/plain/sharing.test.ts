@@ -195,7 +195,7 @@ afterEach(() => {
 describe("the press", () => {
   it("makes the reader and opens the chooser at once, in this order, and waits for nothing in between", async () => {
     void sharing.share();
-    expect(events).toEqual([`reader {"checking":true,"keep":"${PART}"}`, "chooser"]); // with no turn in between
+    expect(events).toEqual([`reader {"checking":true,"keep":"${PART}","marked":false}`, "chooser"]); // with no turn in between
     expect(addresses).toEqual(["/reader/v1/worker.js"]);
     expect(sharing.current()).toMatchObject({ stage: "before", choosing: true });
     void sharing.share(); // a second press while the chooser is open

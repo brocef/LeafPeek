@@ -27,6 +27,7 @@ export class MadeUpStore implements Store {
   });
   isBehind = false;
   behind = () => this.isBehind;
+  cleared: () => Promise<void> = async () => undefined;
   lost = () => this.gone;
   close: Mock<() => void> = vi.fn();
   /** As an earlier visit left it. */

@@ -30,6 +30,8 @@ export interface Store {
   lost(): "deleted" | "closed" | null;
   /** One of its copies lacks something, and a save would bring it there now, also one without a change. */
   behind(): boolean;
+  /** Settled when nothing is being deleted any more. After `lost()` has said `deleted` that can take a moment, since the other copy goes too, and a worker that ends would cut it off. */
+  cleared(): Promise<void>;
   close(): void;
 }
 
@@ -238,6 +240,7 @@ function storeOf(database: IDBDatabase): Store {
     }),
     lost: () => lost,
     behind: () => false,
+    cleared: async () => undefined,
     close: () => database.close(),
   };
 }

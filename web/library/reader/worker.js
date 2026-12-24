@@ -1,16 +1,16 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
 // 36d68c00e25fe91d28076cd25301c1b673669001f56d88bf5eefa07fbb0855c9 web/library/src/reader/hold.ts
-// d4e32294fab0dd2bc4ee97e980fdc088e1bb09ddf840561068b77b0efaf3f1a5 web/library/src/reader/keeping.ts
+// f7d5fa31a038423d8defcfcd11727fb53d945a2116ab7d7509b428bce1b440f1 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
-// e676805922acfddbc5f3957ddbc252a514544d7080650cfb96a66bf09e41a0fc web/library/src/reader/pair.ts
+// 08dc66ff13f9b40cd7c91f0b93e05c6a7bfffc986ec4d72a0ab73869c90a4238 web/library/src/reader/pair.ts
 // 85068117923b750fa635b647e1da76cde0f0ce2b3ee20c4b4828d89dd9db49fe web/library/src/reader/reading.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
-// 2c77d8491ac30ada6d48e246db6b2e0b71bc7c498c11ab6d62fc21c3c3182e34 web/library/src/reader/store.ts
+// e343bdc3be90e7fdd4b8d443f90f4ebd3fb372289a9175d961deab9a03face0c web/library/src/reader/store.ts
 // 401a052a242790b21b6e29fa0e1453a11982f0122839069d1e389845c8ae6d54 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// 88cd039368919b956c2da2a4c988ba95206158513b83473eef18079d61f58249 the rest of this file
+// 5de583b8d1414e571977d76b093db38a0763c2fa2c5e5848964cd82adaab2210 the rest of this file
 // ../library/src/reader/hold.ts
 /** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
 var PATIENCE$1 = 5e3;
@@ -154,6 +154,8 @@ var Keeping = class {
 	/** Why the last save was not made, when nothing can be kept any more. */
 	missed = null;
 	answer = null;
+	/** What is still being deleted, because somebody has deleted a part of it. */
+	clearing = Promise.resolve();
 	/** @param stores is used once the lock is held
 	* @param format the number of what this LeafPeek keeps
 	* @param tell is called with each change */
@@ -236,6 +238,11 @@ var Keeping = class {
 	/** Saves whatever is not saved yet, for the last time: LeafPeek must have ended. Null when nothing is left to save, also when nothing was kept before this call, as the page has said then.
 	* Null too when somebody has deleted what was kept: that is what was wanted. Else why it could not be. Then it can be called again. */
 	async last() {
+		const why = await this.lastSave();
+		await this.clearing;
+		return why;
+	}
+	async lastSave() {
 		if (!this.saves) return this.missed;
 		await this.saving;
 		if (this.store?.lost() === "closed") {
@@ -360,6 +367,7 @@ var Keeping = class {
 	}
 	/** From here on nothing is kept, and what the store holds stays as it is. */
 	stop(why) {
+		this.clearing = this.store?.cleared() ?? this.clearing;
 		this.close();
 		this.say({
 			state: "off",
@@ -510,6 +518,7 @@ function storeOf(database) {
 		}),
 		lost: () => lost,
 		behind: () => false,
+		cleared: async () => void 0,
 		close: () => database.close()
 	};
 }
@@ -623,6 +632,7 @@ var Pair = class {
 			save: (changed, gone, list) => store.save(changed, gone, list),
 			lost: () => store.lost(),
 			behind: () => store.behind(),
+			cleared: () => store.cleared(),
 			close: () => store.close()
 		};
 	}
@@ -630,7 +640,7 @@ var Pair = class {
 		const there = ones.filter((one) => one.store !== null);
 		const newest = () => there.find((one) => !one.behind).store;
 		const late = () => there.filter((one) => one.behind && this.clock() >= (this.due.get(one.copy) ?? 0));
-		let deleting = false;
+		let deleting = null;
 		/** Everything, for a copy of which it does not matter what it holds. */
 		async function whole(into, changed, list) {
 			const files = new Map(changed), from = newest();
@@ -676,11 +686,13 @@ var Pair = class {
 				const how = there.map(({ store }) => store.lost());
 				if (!how.includes("deleted")) return how.includes("closed") ? "closed" : null;
 				if (!deleting) {
-					deleting = true;
 					for (const { store } of there) store.close();
-					ones.reduceRight((before, { copy }) => before.then(() => copy.remove()), Promise.resolve()).catch((error) => this.warn(`LeafPeek could not delete a copy of what it kept: ${String(error)}`));
+					deleting = answered(ones.reduceRight((before, { copy }) => before.then(() => copy.remove()), Promise.resolve()), this.after).catch((error) => this.warn(`LeafPeek could not delete a copy of what it kept: ${String(error)}`));
 				}
 				return "deleted";
+			},
+			cleared: async () => {
+				await deleting;
 			},
 			close: () => there.forEach(({ store }) => store.close())
 		};

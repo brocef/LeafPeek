@@ -436,6 +436,19 @@ describe("a store whose connection the browser has ended", () => {
     expect([await keeping.last(), state().state, await keeping.last(), store.save.mock.calls.length]).toEqual([null, "off", null, 1]);
   });
 
+  it.each(["before anybody has looked", "after a look"])("the last save waits until the other copy is deleted too, %s: the reader ends after it, and would cut that off", async (when) => {
+    let done: () => void = () => undefined;
+    store.cleared = () => new Promise((end) => (done = end));
+    lose("deleted");
+    if (when === "after a look") await step(1);
+    const over = vi.fn(), last = keeping.last().then(over);
+    await settled();
+    expect(over).not.toHaveBeenCalled();
+    done();
+    await last;
+    expect(state().state).toBe("off");
+  });
+
   it("nor when that happens while it saves", async () => {
     store.save.mockImplementationOnce(async () => { lose("deleted"); throw store.refuses; });
     expect([await keeping.last(), state().state, await keeping.last(), find.mock.calls.length]).toEqual([null, "off", null, 0]);

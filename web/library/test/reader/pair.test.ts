@@ -443,6 +443,25 @@ describe("a copy that is lost while LeafPeek runs", () => {
     expect(await new Pair([first, second]).find()).toBeNull();
   });
 
+  it("says when the other one is deleted, however that ends, and waits 10 seconds for it at most", async () => {
+    await store.cleared(); // nothing is being deleted
+    const ends: [() => void, (error: Error) => void][] = [];
+    for (const how of ["done", "refused", "silent"]) {
+      const one = await new Pair([first, second], { clock: () => now, after, warn }).open();
+      second.remove.mockImplementationOnce(() => new Promise((done, fail) => ends.push([done, fail])));
+      first.there!.gone = "deleted";
+      expect(one.lost()).toBe("deleted");
+      const over = vi.fn(), cleared = one.cleared().then(over);
+      await settled();
+      expect(over).not.toHaveBeenCalled();
+      if (how === "done") ends.at(-1)![0]();
+      if (how === "refused") ends.at(-1)![1](new Error("no"));
+      if (how === "silent") await tooLate();
+      await cleared;
+      first.holds(7, { a: "one" });
+    }
+  });
+
   it.each([["first", () => first], ["second", () => second]] as const)("says that it is closed when the %s is, deletes nothing, and finds both again", async (_, which) => {
     which().there!.gone = "closed";
     expect(store.lost()).toBe("closed");
