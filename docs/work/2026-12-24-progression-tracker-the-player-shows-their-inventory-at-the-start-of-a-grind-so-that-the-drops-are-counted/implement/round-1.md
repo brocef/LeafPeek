@@ -52,8 +52,8 @@ Decided while building, open to a change:
 
 - **A shop got worse** because of its 5 seconds: the model hunts on at once, and drops in that time count only from messages.
 - **The one count too high by 100:** a stack moved between two places that were both covered since the tab opened.
-- **Used, in the use tab:** 75% of the truth in the plain case, as before. Too high by a stack in 0.1% of the counts of three cases with 40 places or a covered coin, and in 0.8% where stacks are thrown down.
-- **The mark** was right in 99 to 100% of its counts; 83% when the hunt went on while the bag was first shown, 73 to 74% when things were handed in (before: 79%, and 38% to 43% on a joined tab until decision 2).
+- **Used, in the use tab:** 75% of the truth in the plain case, as before. Too high in 0.1% of the counts of four cases, by up to a stack (moves with 40 places, names that come and go, a covered coin, everything with 40 places), and in 0.8% where stacks are thrown down.
+- **The mark** was right in 99 to 100% of its counts; 83% when the hunt went on while the bag was first shown, 73 to 74% when things were handed in (79% in the old model; about 40% on a joined tab until decisions 2 and 3).
 
 ## Stored recordings
 
@@ -72,15 +72,16 @@ Printed and kept: counts and item names only.
 ## Tests
 
 - **New:** `tests/test_progression_bag.py` (99) and `tests/test_progression_looks.py` (26).
-- **Not written before the code:** the rule came first, in the model. So each part was taken out by itself in a copy, 81 parts in all, and each time a test failed. 22 had no test at first and got one; two
-  parts proved needless and went. With 15 broader breakages, each of the tests was seen failing.
+- **Not written before the code:** the rule came first, in the model. So each part was taken out by itself in a copy, 81 parts in all, and each time a test failed. 23 of them had no test at first and got one, and
+  three more parts proved needless and went. With 15 broader breakages, each of the tests was seen failing.
 - **A fault found by a test:** what a part showed after the whole tab replaced that tab's correction and did not add to it.
 - **Result:** 277 passed and 2 skipped (the web library is not built in this worktree) in the tracker's near files; 324 passed in these two files and those that package and start the plugins.
   `check-rules` and `tcw validate` pass. No full run was made, and nothing ran on Windows.
 
 ## What the plan or spec got wrong
 
-- The plan said that an item missing from the tab has the time of the oldest empty place. That made no difference and is gone; only the first look's empty places matter.
+- Three parts of the old rule or plan made no difference and are gone: the time of an item that is missing from the tab, the lower limit of 0 for a whole tab (only an item seen to fall can end below its
+  first look), and a note of the last picture seen in a shop.
 - The spec's old numbers for a joined tab took the offset as known, and never moved a stack while the player scrolled.
 
 ## Open for the next steps
