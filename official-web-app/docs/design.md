@@ -227,13 +227,22 @@ Decided by the owner on 2026-12-23: Supabase signs players in. The more that Sup
 
 ## Deleting an account
 
-`POST /delete-account` (`app/delete-account/route.ts`, `deleteAccount` in `shared/sign-in.ts`). The button for it is not there yet.
+`POST /delete-account` (`app/delete-account/route.ts`, `deleteAccount` in `shared/sign-in.ts`). The profile has the button, and another one for the data in this browser alone (`deleting.ts`, a state without React; `YourData.tsx`).
 
 - **Whose account it is, Supabase says, and never the page.** The app asks who the cookies are of, and deletes that account with its own key. A player's pass opens no such address at Supabase.
 - **The form names the account that the page shows,** which can only stop a deletion. When the browser's cookie is another account's by now, both stay, and the answer is 409.
 - **Only a POST from our own pages counts,** as for signing out. No link and no other site can delete anything.
 - **204 means that the account is gone,** also when it was gone before: an answer can get lost, and the player presses again. Only a pass that had run out before a press whose answer was lost cannot be told from a sign-in that has ended: 401. **401** means that nobody is signed in, and **503** that nobody can say. With 401 and 409 this press deleted nothing. With 503 and 409 no cookie changes, but for a renewed pass from `proxy.ts`, so that the next press can find out.
 - **Everything that names a player must hang on the account,** so that it goes with it. `test/database/delete-account.test.ts` looks for the player in every table of both databases afterwards. The note of a sign-in that was broken off is the one exception.
+
+**On the page:**
+
+- **The account goes first, and nothing in this browser is touched before the 204.** Whoever closes the tab in between finds the data still there, and `/privacy` has a button that deletes them, also signed out.
+- **Then the other tabs hear that nobody is signed in, the page's reader ends without a save, and the data go, then the mark** (`delete-part.ts`). A reader that stood in line for the data can get them just then and make a new, empty database. So the page deletes twice, half a second apart.
+- **No lock is needed:** a reader lets its database go as soon as somebody deletes it, and writes nothing back. A tab that hangs keeps it. After 10 seconds the page says so, and it goes on waiting. It goes by the clock and not by the browser's `blocked` event, which nobody promises for a worker that hangs.
+- **Any other answer than 204, 401 and 409, or none within 30 seconds, means that nobody knows.** The page says that and nothing else, and deletes nothing here. It stops following the news, which would send it to the sign-in page in the middle. If it turns out later that nobody is signed in, the sign-in page says that it could not be found out.
+- **When the browser refuses,** the page says what is gone and what is not, tries again, or goes on without.
+- **`/privacy` deletes the data of every player of this browser** (`DataHere.tsx`), and cannot say whose they are. That gives nobody a new power: the browser's own settings do the same.
 
 ## The privacy notice
 

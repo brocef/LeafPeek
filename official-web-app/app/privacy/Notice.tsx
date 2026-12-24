@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from "react";
+import { DataHere } from "./DataHere.tsx";
 
 // What is said here must be true for the code that goes online with it, and for what Vercel and Supabase keep (docs/design.md, "The privacy notice").
 // The tests kept.test.ts fail when something more is kept; whoever changes this text for that sets the day too.
@@ -21,9 +22,14 @@ const InYourBrowser = () => (
     <ul>
       <li><b>Cookies</b> whose names begin with <code>__Host-leafpeek</code>. They keep you signed in, and serve nothing else. They hold the facts about your account that this page names, and the passes that
         keep you signed in. No script can read them. They go from this browser when you sign out, or about 400 days after your last visit.</li>
-      <li><b>Nothing of the game is kept.</b> What was read is gone when you close the page.</li>
+      <li><b>What LeafPeek keeps for you:</b> your settings, the shops that you looked at, with prices and the names of their sellers, and your sessions. It stays on your computer when you sign out, until you
+        or the browser delete it. We never get it.</li>
+      <li><b>Whoever uses the same browser on your computer can read it,</b> also when you are signed out.</li>
+      <li><b>For each player who used LeafPeek here,</b> a mark that it keeps something, so that it can tell you when the browser has deleted it.</li>
       <li><b>A log that you save</b> is a file on your computer. It can hold names from the game. Look at it before you give it to somebody.</li>
     </ul>
+    <DataHere />
+    <noscript><p>To see here what is kept, and to delete it, switch JavaScript on. Your browser&apos;s settings can delete the data of this site too.</p></noscript>
   </Card>
 );
 
@@ -90,9 +96,11 @@ function Official({ contact }: Given) {
       <InYourBrowser />
       <Card title="How to delete it">
         <ul>
-          <li><b>Your account:</b> Profile &gt; &quot;Delete my account&quot;. It goes at once, with all that we keep about it. Only the note of a sign-in that you broke off stays, for a day or somewhat longer. In the logs
+          <li><b>Your account:</b> Profile &gt; &quot;Delete my account&quot;. It goes at once, with all that we keep about it, and so does what LeafPeek keeps in that browser.
+            In your other browsers it stays until you delete it there. Only the note of a sign-in that you broke off stays, for a day or somewhat longer. In the logs
             above we can still find you for about a day.</li>
-          <li><b>Only what is in this browser:</b> sign out, and the cookies are gone.</li>
+          <li><b>Only what is in this browser:</b> the button above, under &quot;In your browser&quot;, also without signing in. It takes what LeafPeek keeps of every player there. For yours alone: Profile &gt; &quot;Delete my data in
+            this browser, and sign out&quot;. The cookies go when you sign out.</li>
           <li><b>At Discord:</b> User Settings &gt; Authorized Apps, and take LeafPeek away. We cannot do that for you.</li>
           <li><b>Copies:</b> we make no backups today, so nothing comes back.</li>
         </ul>

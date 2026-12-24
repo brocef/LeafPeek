@@ -92,6 +92,7 @@ Nobody deletes an account by hand: the profile has a button for that.
 
 - **Supabase's paid plan:** logs for 7 days, and backups. Its audit log in the database, which outlives a deleted account: it stays off.
 - **Vercel's paid plan:** it can keep logs for 30 days. Bot Protection at "Challenge" shows visitors a page of Vercel's, with a script.
+- **A backup that is put back,** of whatever kind, brings back accounts that were deleted since. Delete them again.
 - **A project that Supabase has paused** has a backup there, which can bring deleted accounts back. Delete them again after that.
 
 ## Limits of the free plans
