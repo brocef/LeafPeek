@@ -1,102 +1,372 @@
-"""A trial of the counting rule, not part of LeafPeek (../plan.md, step 2). The counting rule for one tab: count = the messages + a correction that the bag gives. It has no clock of its own.
-A place reads "" (empty), "?" (in plain view, without a name), (name, count), or None (not read)."""
+"""Counts what came into one tab of the inventory and what went: the game's messages, corrected by what the player shows of the tab.
+
+It knows no clock, no panel and no file, so the made-up grinds (tests/made_up_grinds.py) can run it as the tracker does. Times are the
+pictures' own, on the clock of `event.time`."""
+
+from __future__ import annotations
+
+import math
 from collections import Counter
-LATE = 2.0  # a message is first read at most this long after its item lay in the bag; a first sight settles in it too
-ASK = 60.0
-def named(c): return type(c) is tuple
-class View:
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from typing import NamedTuple
+
+SLOTS = 30  # the places in sight at once
+# A gain's message is first read at most this many seconds after the item lay in the bag. A first look settles in the same time.
+LATE = 2.0
+ASK = 60.0  # seconds from Start in which the bag must be shown for `checked`
+# Seconds after one was seen to go in which a message of one tells of the same one, picked up again; and after a stack left its place, a message
+# of several. Drops come one at a time, but for arrows and the like.
+BACK = 30.0
+
+# A place holds a `Thing`, or is EMPTY, or has something in plain view that has no name here (UNNAMED). None: it was not read.
+EMPTY, UNNAMED = "", "?"
+# Which part of a tab is in sight (the reader's `inventory_part`): one that needs no scrolling is seen whole; any other part is the row of the
+# scroll bar at which its handle begins, between the top and the end.
+WHOLE, TOP, END = "whole", 15, 166
+
+
+class Thing(NamedTuple):
+    name: str
+    count: int
+
+
+Place = Thing | str
+Placed = tuple[Place, float]  # what lies in a place, and when that was last read
+
+
+class Look(NamedTuple):
+    """One item in one look at a part."""
+
+    at: float  # when the oldest of its places was read
+    count: int
+    unnamed: int  # how many things had no name in that look
+
+
+@dataclass
+class Sight:
     """What one part of the tab showed since comparing began in it."""
-    def __init__(s, t, visit): s.begun, s.visit, s.settled, s.first, s.newest, s.places, s.start, s.at = t, visit, False, {}, {}, None, t, t
+
+    began: float
+    visit: int  # which time that a part came into sight, for the first look
+    start: float = 0.0  # when the oldest empty place of the first look was read: from then on a thing that was not there is new
+    first_at: float = 0.0  # the first look, once it has settled
+    at: float = 0.0  # the newest look
+    settled: bool = False  # the first look is no longer replaced by newer ones
+    changed: bool = False  # something came or went while it settled
+    places: Sequence[Placed] = ()
+    first: dict[str, Look] = field(default_factory=dict)
+    newest: dict[str, Look] = field(default_factory=dict)
+    fell: set[str] = field(default_factory=set)  # items of which some were seen to go, or whose rise is not wholly a gain
+    single: dict[str, list[float]] = field(default_factory=dict)  # when just one was seen to go
+
+
+class Stretch:
+    """The looks and the messages between two times at which comparing began anew."""
+
+    def __init__(self) -> None:
+        self.sights: dict[float | str, Sight] = {}
+        self.messages: dict[str, list[tuple[float, int]]] = {}
+        self.stacks: dict[str, list[float]] = {}  # when several left one place: thrown down, moved, handed in
+
+    def add(self, name: str, time: float, count: int) -> None:
+        self.messages.setdefault(name, []).append((time, count))
+
+    def told(self, name: str, after: float, until: float) -> int:
+        return sum(count for time, count in self.messages.get(name, ()) if after < time <= until)
+
+    def bring_forward(self, name: str, to: float, until: float, most: int) -> int:
+        """Gives up to `most` of the gains told after `to` and by `until` the time `to`. Returns how many."""
+        kept, moved = [], 0
+        for time, count in self.messages.get(name, ()):
+            take = min(count, most - moved) if to < time <= until else 0
+            moved += take
+            kept += [(at, n) for at, n in ((to, take), (time, count - take)) if n]
+        if moved:
+            self.messages[name] = kept
+        return moved
+
+
+@dataclass
+class Rise:
+    """The bag rose by `count` more than was told: the messages of these gains may still come."""
+
+    stretch: Stretch
+    name: str
+    seen: float
+    at: float  # the time of the item's look, which can be older than `seen`
+    count: int
+
+
 class Bag:
-    def __init__(s, collected, off=()):
-        s.collected, s.off = collected, set(off)     # `off`: parts of the rule left out, to see what each is worth; "J": never join two parts
-        s.total, s.kept, s.used, s.unsure = Counter(), Counter(), Counter(), set()   # `unsure`: names that something left, or that began anew
-        s.messages, s.rises, s.views = [], [], {}
-        s.part = s.before = None; s.places = [None] * 30; s.visit = 0; s.first_stretch = True; s.first_message = None
-    def told(s, t, x, n):
-        s.total[x] += n
-        if s.first_message is None: s.first_message = t
-        for r in s.rises:       # the bag showed this gain already, a moment before its message was read
-            if r[1] == x and r[2] > 0 and t - LATE <= r[0] <= t and n:
-                k = min(n, r[2]); r[2] -= k; n -= k; s.messages.append((r[0], x, k))
-        if n: s.messages.append((t, x, n))
-    def between(s, x, a, b): return sum(n for t, y, n in s.messages if y == x and a < t <= b)
-    def closed(s): s.part = s.before = None; s.places = [None] * 30
-    def look(s, t, part, cells):
-        """One new picture with the tab in it. `part`: where the scroll bar stands, None when that is covered."""
-        if part is None: s.before = None; return
-        if part != s.part: s.closed(); s.part = part; s.visit += 1
-        changed = []
-        for i, c in enumerate(cells):
-            if c is None or s.before is None or s.before[i] != c: continue   # two pictures in a row must agree
-            old = s.places[i]
-            if c == "?" and old and named(old[0]): continue                  # it lost its name: the item stays, with its old time
-            if old and old[0] != c: changed.append((old[0], c))
-            s.places[i] = (c, t)
-        s.before = cells
-        if changed and "G" not in s.off:   # what is remembered under the hand ends once a stack may have been moved
-            moved = any(not (named(a) and named(b) and a[0] == b[0] and b[1] >= a[1]) for a, b in changed)
-            touched = {c[0] for pair in changed for c in pair if named(c)}
-            for i, p in enumerate(s.places):
-                if p and p[1] < t and (moved or named(p[0]) and p[0][0] in touched and cells[i] in (None, "?")): s.places[i] = None
-        if all(s.places):
-            s.sight(t, part, list(s.places))
-            if "J" not in s.off and part != "whole":
-                a, b = s.views.get("top"), s.views.get("end")
-                if a and b and a.at >= t - 10 and b.at >= t - 10:
-                    top, end = a.places, b.places
-                    if any(named(p[0]) != named(q[0]) or named(p[0]) and p[0][0] != q[0][0] for p, q in zip(top[10:], end[:20])): return   # something moved in between
-                    s.sight(t, "whole", [*top[:10], *[max(p, q, key=lambda c: c[1]) for p, q in zip(top[10:], end[:20])], *end[20:]])
-    def sight(s, t, part, places):
-        now, times = Counter(), {}
-        free = min([at for c, at in places if c == ""], default=t)
-        for c, at in places:
-            if named(c): now[c[0]] += c[1]; times[c[0]] = min(times.get(c[0], at), at)
-        blank = sum(c == "?" for c, _ in places)
-        v = s.views.get(part)
-        if v is None: v = s.views[part] = View(t, s.visit)
-        if v.visit != s.visit or t > v.begun + LATE: v.settled = True
-        came = Counter()    # what lies in places where it did not lie before, and is no gain: it gained its name, or was carried here
-        had_blank = bool(v.places) and any(c == "?" for c, _ in v.places)
-        if v.places:
-            for (a, _), (b, _) in zip(v.places, places):
-                if named(b) and (a == "?" or part != "whole" and "V" not in s.off and not (named(a) and a[0] == b[0])): came[b[0]] += b[1]
-        for x in set(now) | set(v.newest):
-            at, n, old = times.get(x, free), now[x], v.newest.get(x)
-            before = old[:2] if old else (v.start, 0) if v.places else None
-            naming = 0 if "E" in s.off or not before else min(came[x], max(0, n - before[1])) if old else n if had_blank else came[x]
-            if before and at - before[0] <= LATE:
-                rise = n - naming - before[1] - s.between(x, before[0], at)
-                if rise > 0: s.rises.append([at, x, rise])
-            if not v.settled: v.first[x] = (at, n)
-            elif not old: v.first[x] = (at, n) if naming else (v.start, 0)
-            elif n < old[1] and blank > old[2] and "N" not in s.off: continue    # it may only have lost its name
+    def __init__(self, tab: str, start: float = 0.0) -> None:
+        self.tab, self.start = tab, start  # `start`: when the session began
+        self.collected = tab != "use"  # else its things are also used up
+        self.messages: Counter[str] = Counter()  # all that was told
+        self._stretches = [Stretch()]
+        self._rises: list[Rise] = []
+        self._first_message = math.inf
+        self._part: float | str | None = None
+        self._before: Sequence[Place | None] | None = None  # the last picture
+        self._places: list[Placed | None] = [None] * SLOTS
+        self._last: list[Place | None] = [None] * SLOTS  # what each place had, also if it was read only once or is forgotten since
+        self._visit = 0
+        self._unnamed = 0
+
+    # What comes in
+
+    def told(self, time: float, name: str, count: int) -> None:
+        """A message. One of a gain that the bag showed already, a moment before, belongs to that look."""
+        self.messages[name] += count
+        self._first_message = min(self._first_message, time)
+        self._rises = [rise for rise in self._rises if rise.count and time <= rise.seen + LATE]
+        for rise in self._rises:
+            if rise.name == name and count:
+                matched = min(count, rise.count)
+                rise.count -= matched
+                count -= matched
+                rise.stretch.add(name, min(time, rise.at), matched)
+        if count:
+            self._stretches[-1].add(name, time, count)
+
+    def look(self, time: float, part: float | str | None, places: Sequence[Place | None]) -> None:
+        """One new picture with the tab in it. `part` is None when it cannot be told; such a picture says nothing."""
+        if part is None:
+            self._before = None
+            return
+        if part != self._part:
+            self.closed()
+            self._part, self._visit = part, self._visit + 1
+        changes = self._take(time, places)
+        self._before = places
+        if changes:
+            self._forget_covered(time, changes)
+        if all(placed is not None for placed in self._places):
+            self._compare(time, part, [placed for placed in self._places if placed is not None])
+
+    def closed(self) -> None:
+        """The tab, or this part of it, is out of sight."""
+        self._part = self._before = None
+        self._places, self._last = [None] * SLOTS, [None] * SLOTS
+
+    def forget(self) -> None:
+        """Comparing begins anew: what happens to the bag now is no gain and no loss. What was found stays."""
+        self.closed()
+        if self._stretches[-1].sights:
+            self._stretches.append(Stretch())
+        self._first_message = -math.inf  # no mark from here on
+
+    # What it says
+
+    def names(self) -> set[str]:
+        return set(self.messages).union(*(sight.newest for stretch in self._stretches for sight in stretch.sights.values()))
+
+    def count(self, name: str) -> tuple[int, int]:
+        """How many were gained, and how many were used or are gone (0 for a tab whose things are only collected)."""
+        gained, used = self.messages[name], 0
+        for stretch in self._stretches:
+            more, gone = self._correction(stretch, name)
+            gained, used = gained + more, used + gone
+        return gained, used
+
+    def looked(self) -> dict[float | str, float]:
+        """For each part of the tab that was seen since comparing began: since when every place of it was read."""
+        return {part: min(at for _, at in sight.places) for part, sight in self._stretches[-1].sights.items()}
+
+    def unnamed(self) -> int:
+        """How many things of the newest look have no name here."""
+        return self._unnamed
+
+    def checked(self, name: str) -> bool:
+        """Whether the count is the difference between two looks at the whole tab, the first soon after Start and before any message."""
+        whole = self._stretches[-1].sights.get(WHOLE)
+        if self.tab != "etc" or whole is None or not whole.settled or whole.changed or name not in whole.newest or name in whole.fell:
+            return False
+        if whole.began > self.start + ASK or self._first_message <= whole.first_at or whole.first[name].at > whole.first_at:
+            return False
+        stretch = self._stretches[-1]
+        later = [self._least(stretch, sight, name) for sight in stretch.sights.values() if sight.at > whole.at]
+        if any(least and least[1] for least in later) or stretch.told(name, whole.newest[name].at, math.inf):
+            return False
+        # Fewer in the bag than were told: some went between two looks.
+        return whole.newest[name].count - whole.first[name].count >= self._told_between(stretch, whole, name)
+
+    # How a look is made
+
+    def _take(self, time: float, places: Sequence[Place | None]) -> list[tuple[Place, Place]]:
+        """Takes in each place on which this picture and the last agree. Returns what changed."""
+        changes: list[tuple[Place, Place]] = []
+        for i, place in enumerate(places):
+            if place is None:
+                continue
+            if self._before is None or self._before[i] != place:
+                if self._last[i] is None:
+                    self._last[i] = place
+                continue
+            held, last = self._places[i], self._last[i]
+            if held is not None and place == UNNAMED and isinstance(held[0], Thing) and time - held[1] <= LATE:
+                continue  # it lost its name for a moment: the thing stays, with its old time
+            if last is not None and last != place:
+                changes.append((last, place))
+                if isinstance(last, Thing) and last.count - (place.count if isinstance(place, Thing) and place.name == last.name else 0) > 1:
+                    self._stretches[-1].stacks.setdefault(last.name, []).append(time)
+            self._places[i], self._last[i] = (place, time), place
+        return changes
+
+    def _forget_covered(self, time: float, changes: Iterable[tuple[Place, Place]]) -> None:
+        """What is remembered of a covered place ends when a stack may have been moved, and for an item whose count changed."""
+        moved = any(not (isinstance(old, Thing) and isinstance(new, Thing) and old.name == new.name and new.count >= old.count) for old, new in changes)
+        touched = {place.name for change in changes for place in change if isinstance(place, Thing)}
+        for i, placed in enumerate(self._places):
+            if placed is None or placed[1] == time:
+                continue
+            if moved or isinstance(placed[0], Thing) and placed[0].name in touched:
+                self._places[i] = None
+
+    # How looks are compared
+
+    def _compare(self, time: float, part: float | str, places: Sequence[Placed]) -> None:
+        now: Counter[str] = Counter()
+        read: dict[str, float] = {}
+        for place, at in places:
+            if isinstance(place, Thing):
+                now[place.name] += place.count
+                read[place.name] = min(read.get(place.name, at), at)
+        empty = min((at for place, at in places if place == EMPTY), default=time)
+        unnamed = self._unnamed = sum(place == UNNAMED for place, _ in places)
+        stretch = self._stretches[-1]
+        sight = stretch.sights.setdefault(part, Sight(time, self._visit))
+        if sight.visit != self._visit or time > sight.began + LATE:
+            sight.settled = True
+        if not sight.settled:
+            sight.fell.clear()
+        arrived, had_unnamed = self._arrived(sight, part, places), any(place == UNNAMED for place, _ in sight.places)
+        swapped = self.tab == "equip" and self._some_left(sight, now, unnamed)
+        for name in set(now) | set(sight.newest):
+            look, old = Look(read.get(name, empty), now[name], unnamed), sight.newest.get(name)
+            before = old if old is not None else Look(sight.start, 0, 0) if sight.places else None
+            if before is None:
+                sight.first[name] = sight.newest[name] = look
+                self._told_while_reading(sight, name, look, time)
+                continue
+            risen = look.count - before.count
+            if risen < 0 and unnamed > before.unnamed and sight.settled:
+                continue  # it may only have lost its name
+            known = arrived[name] if old is not None else look.count if had_unnamed else arrived[name]
+            known = max(0, min(known, risen))  # of the rise, what is no gain: a thing that was there before, or was carried here
+            untold = risen - known - stretch.told(name, before.at, look.at)
+            if swapped and untold > 0:
+                known, untold = known + untold, 0  # a piece that was put on or taken off
+                sight.fell.add(name)
+            if untold > 0:
+                untold -= stretch.bring_forward(name, look.at, time, untold)
+                self._note_rise(stretch, name, time, look.at, untold)
+            if not sight.settled:
+                sight.changed = sight.changed or risen != 0
+                sight.first[name] = look
+                self._told_while_reading(sight, name, look, time)
             else:
-                if naming: v.first[x] = (v.first[x][0], v.first[x][1] + naming)
-                if n < old[1] or naming: s.unsure.add(x)
-            v.newest[x] = (at, n, blank)
-        if not v.settled: v.start = free
-        v.places, v.at = places, t
-    def compared(s, v, x):
-        """(difference, what the messages told in between), or None."""
-        if v is None or x not in v.newest or not (v.first[x][1] or v.newest[x][1]): return None
-        return v.newest[x][1] - v.first[x][1], s.between(x, v.first[x][0], v.newest[x][0])
-    def correction(s, x):
-        w = s.compared(s.views.get("whole"), x)
-        parts = [p for k, v in s.views.items() if k != "whole" and (w is None or v.at > s.views["whole"].at) for p in [s.compared(v, x)] if p]
-        got = [(max(0, d - m), max(0, -d)) for d, m in parts]
-        if w: d, m = w; got.append((max(0, d) - m, 0) if s.collected else (max(0, d - m), max(m, d) - d))
-        return max([g for g, _ in got], default=0), 0 if s.collected else max([u for _, u in got], default=0)
-    def names(s): return set(s.total) | set(s.kept) | {x for v in s.views.values() for x in v.newest}
-    def forget(s):
-        """A shop, a pause or a restart: what was compared so far stays, and a new stretch begins."""
-        for x in s.names():
-            c, u = s.correction(x); s.kept[x] += c; s.used[x] += u
-        s.views, s.messages, s.first_stretch = {}, [], False; s.closed()
-    def count(s, x):
-        c, u = s.correction(x); return s.total[x] + s.kept[x] + c, s.used[x] + u
-    def checked(s, x):
-        """Everything since Start lies between two sights of the whole tab, and nothing of it left the bag."""
-        w = s.views.get("whole")
-        if not (s.first_stretch and s.collected and w and w.settled and x in w.newest and w.begun <= ASK) or x in s.unsure: return False
-        return (s.first_message is None or s.first_message > w.start) and w.first[x][0] <= w.start and not s.between(x, w.newest[x][0], 1e9)
+                self._go_on(stretch, sight, name, old, look, known)
+            sight.newest[name] = look
+        if not sight.settled:
+            sight.start, sight.first_at = empty, time
+        sight.places, sight.at = places, time
+
+    @staticmethod
+    def _go_on(stretch: Stretch, sight: Sight, name: str, old: Look | None, look: Look, known: int) -> None:
+        """Sets what the item is compared with from now on, and notes what went."""
+        if old is None:
+            sight.first[name] = look if known == look.count else Look(sight.start, known, 0)
+            return
+        if known:
+            sight.first[name] = sight.first[name]._replace(count=sight.first[name].count + known)
+            sight.fell.add(name)
+        if look.count < old.count:
+            for other in (sight, stretch.sights.get(WHOLE, sight)):  # what is seen to go from a part goes from the whole tab
+                other.fell.add(name)
+            went = sight.single if look.count == old.count - 1 else stretch.stacks
+            went.setdefault(name, []).append(look.at)
+
+    @staticmethod
+    def _arrived(sight: Sight, part: float | str, places: Sequence[Placed]) -> Counter[str]:
+        """What lies where it did not lie before and need not be a gain: it had no name yet or, in a part of a larger tab, may have been carried."""
+        arrived: Counter[str] = Counter()
+        for (old, _), (new, _) in zip(sight.places, places, strict=False):
+            if isinstance(new, Thing) and (old == UNNAMED or part != WHOLE and not (isinstance(old, Thing) and old.name == new.name)):
+                arrived[new.name] += new.count
+        return arrived
+
+    @staticmethod
+    def _some_left(sight: Sight, now: Counter[str], unnamed: int) -> bool:
+        """Whether a piece went since the last look, and did not only lose its name."""
+        had_unnamed = sum(place == UNNAMED for place, _ in sight.places)
+        return unnamed < had_unnamed or unnamed == had_unnamed and any(now[name] < look.count for name, look in sight.newest.items())
+
+    def _told_while_reading(self, sight: Sight, name: str, look: Look, time: float) -> None:
+        """A gain told between the readings of an item's places: nobody knows whether the first look has it."""
+        if self._stretches[-1].told(name, look.at, time):
+            sight.fell.add(name)
+            sight.changed = True
+
+    def _note_rise(self, stretch: Stretch, name: str, seen: float, at: float, count: int) -> None:
+        for rise in self._rises:
+            if rise.name == name and rise.seen == seen:  # the same gain, seen in the part and in the tab that was joined from it
+                rise.count = max(rise.count, count)
+                return
+        if count:
+            self._rises.append(Rise(stretch, name, seen, at, count))
+
+    # What the looks add to the messages
+
+    @staticmethod
+    def _difference(sight: Sight, name: str) -> int | None:
+        """How the bag changed between the first look and the newest one. None for an item that it never had."""
+        if name not in sight.newest or not (sight.first[name].count or sight.newest[name].count):
+            return None
+        return sight.newest[name].count - sight.first[name].count
+
+    @staticmethod
+    def _told_between(stretch: Stretch, sight: Sight, name: str) -> int:
+        return stretch.told(name, sight.first[name].at, sight.newest[name].at)
+
+    def _picked_up(self, stretch: Stretch, sight: Sight, name: str) -> int:
+        """How many of those told had been seen to go just before, and so are no gain. One potion that goes was used."""
+        messages = [(at, n) for at, n in stretch.messages.get(name, ()) if at <= sight.newest[name].at]
+        found = 0
+        went = [(when, True) for when in stretch.stacks.get(name, ())] + [(when, False) for when in sight.single.get(name, ()) if self.collected]
+        for when, several in went:
+            same = next((message for message in messages if when < message[0] <= when + BACK and (message[1] > 1) == several), None)
+            if same is not None:
+                messages.remove(same)
+                found += same[1]
+        return found
+
+    def _least(self, stretch: Stretch, sight: Sight, name: str) -> tuple[int, int, int] | None:
+        """For an item whose rise in the bag is not all that was gained: how the bag changed, how many more were gained than was told, and
+        how many of those told were no gain. None for an item that this part never had."""
+        difference = self._difference(sight, name)
+        if difference is None:
+            return None
+        back = self._picked_up(stretch, sight, name)
+        return difference, max(0, difference - (self._told_between(stretch, sight, name) - back)), back
+
+    def _correction(self, stretch: Stretch, name: str) -> tuple[int, int]:
+        """What to add to the messages of this stretch, and how many were used or are gone."""
+        gained = used = 0
+        whole = stretch.sights.get(WHOLE)
+        if whole is not None and (least := self._least(stretch, whole, name)) is not None:
+            difference, more, back = least
+            told = self._told_between(stretch, whole, name)
+            gained = max(0, difference) - told if self.collected and name not in whole.fell else more - back
+            used = 0 if self.collected else told + gained - difference
+        parts = [least for part, sight in stretch.sights.items() if part != WHOLE and (whole is None or sight.at > whole.at)
+                 and (least := self._least(stretch, sight, name)) is not None]
+        if parts:
+            more = max(more for _, more, _ in parts)
+            if whole is None:
+                gained = more - max(back for _, _, back in parts)
+            elif more:
+                gained = max(gained, more)
+            if not self.collected:
+                used = max(used, *(-difference for difference, _, _ in parts))
+        return gained, used
