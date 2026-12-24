@@ -467,9 +467,10 @@ class Plugin:
 
 
 def _error_row(error: Exception) -> dict[str, Any]:
-    """An error in the place of what could not be drawn. The host refuses a drawing with a longer text whole, so a long one is cut; the log has all of it. A path that the cut
-    goes through is left out, since the host could not tell which folder half of one names, and would not hide it."""
-    text = f"{type(error).__name__}: {error}"
+    """An error in the place of what could not be drawn. The host refuses a drawing whole for a text that is too long or has half a letter in it (a lone surrogate, as in the name of
+    a file that is not valid text), so a long one is cut, and "?" stands for half a letter; the log has all of it. A path that the cut goes through is left out, since the host could
+    not tell which folder half of one names, and would not hide it."""
+    text = f"{type(error).__name__}: {error}".encode("utf-8", "replace").decode("utf-8")
     if len(text) > LONGEST_TEXT:
         text = re.sub(r"\S*[\\/]\S*\Z", "", text[:LONGEST_TEXT - 1]) + "…"
     return {"parts": [{"text": text}], "colour": "#ff5050"}

@@ -185,6 +185,17 @@ def test_a_long_error_is_cut_so_that_the_host_takes_the_drawing(where, capsys):
     assert "wrong " * 200 in capsys.readouterr().err  # the log has it whole
 
 
+@pytest.mark.parametrize("where", ["draw", "web", "card"])
+def test_an_error_with_half_a_letter_is_shown_with_a_question_mark_for_it(where, capsys):
+    """As in the name of a file that is not valid text. The host refuses a drawing with such a text whole."""
+    def fails(state):
+        raise RuntimeError("no file caf\udce9.txt")
+
+    drawn = Drawing.of(last(started(**{where: fails})))
+    said = {"draw": drawn.panel, "web": drawn.web_panel, "card": drawn.overview}[where]
+    assert said[0]["pieces"][0]["text"] == "RuntimeError: no file caf?.txt"
+
+
 def test_an_error_is_cut_only_beyond_the_limit_and_never_within_a_path():
     """The host writes a folder of the computer by its name, and would not know half of one."""
     def said(words):

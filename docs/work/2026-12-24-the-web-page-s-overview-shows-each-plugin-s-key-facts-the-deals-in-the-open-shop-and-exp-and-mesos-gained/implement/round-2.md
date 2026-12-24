@@ -13,6 +13,7 @@ Branch `cards-next`, not pushed: main and `now-leftovers` (round 12 of "What is 
   The card's numbers are made anew when the game goes away and when it is back.
 - **A long error:** the kit cuts the text of an error that it shows to 500 letters, for the panel, the plugin's page and the card. The host refused the whole drawing before. A path that the cut goes through is left out, since the host
   would not know half a folder's name and so would not hide it. The log has the whole error.
+  Half a letter in it (a lone surrogate, as in the name of a file that is not valid text) is shown as `?`, since the host refuses that too.
 - **A plugin that is turned off and on again** is back in its card's place at once, before it has drawn. The Debugger, which gives no card, never stands there. The test that expected the old way, and the spec's sentence, are changed.
 - **Two rules have a test now:** the numbers per hour are made anew every 10 seconds, and the average leaves out minimised time.
 - **The rate after a break** (criterion 12) already fitted main's `RateTracker`: nothing to do.
@@ -27,7 +28,3 @@ Branch `cards-next`, not pushed: main and `now-leftovers` (round 12 of "What is 
 - **Node,** after it too: `npm test` in the root 1,016 and 14 passed, `npm run check:next` built. In `official-web-app`, after `npm run library`: `npm test` 747 passed, with the typecheck, which covers `test/browser/share.test.ts` and `test/real-reader.ts`.
 - `check-rules leafpeek/` finds nothing, and `tcw validate` reports 0 errors and 0 warnings.
 - **Not run:** `npm run test:full` in `official-web-app`, and anything on Windows. The README's picture was not made again, since the page looks the same in it.
-
-## Left as it is
-
-- An error's text with half a letter in it (a lone surrogate, as in a file name that is not valid text) still makes the host refuse the drawing.
