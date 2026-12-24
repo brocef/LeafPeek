@@ -81,6 +81,8 @@ const LISTED = "id, kind, words, state, state_since, led_to, created_at";
 export const listFeedback = async (database: pg.Pool, all: boolean): Promise<Listed[]> =>
   (await database.query(`select ${LISTED} from feedback ${all ? "" : "where state = 'new' "}order by created_at, id`)).rows;
 
+export const countFeedback = async (database: pg.Pool): Promise<number> => Number((await database.query("select count(*) from feedback")).rows[0].count);
+
 export const oneFeedback = async (database: pg.Pool, id: string): Promise<(Listed & { details: unknown }) | undefined> =>
   (await database.query(`select ${LISTED}, details from feedback where id = $1`, [id])).rows[0];
 

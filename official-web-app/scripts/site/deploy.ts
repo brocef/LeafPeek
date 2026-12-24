@@ -10,9 +10,9 @@ import { StartProblem } from "../../shared/start.ts";
 import { versionOf } from "../../shared/version.ts";
 import { versionAt, whatAStrangerGets, whatIsWrong } from "./ask.ts";
 import { whatIsOpen as whatIsOpenThere } from "./closed.ts";
+import { databaseIn, withDatabase } from "./database.ts";
 import { apiFor, APP, forOthers, hasSetting, readFile, run, SITE, vercelFor, type Api, type Environment, type Vercel } from "./tools.ts";
 
-const DATABASE = /^postgres:\/\/leafpeek_app\.[a-z0-9]+:[0-9a-f]{64}@[a-z0-9-]+\.pooler\.supabase\.com:6543\/postgres$/;
 const LIMIT = 90_000_000; // bytes; Vercel's free plan takes 100 MB at once
 const TRIES = 20; // requests to the domain until it shows the new version
 
@@ -102,16 +102,10 @@ function sendUp(vercel: Vercel, version: string, reader?: string): string {
 /** The database's part: the migrations, then a look at who may read the tables. */
 async function changeDatabase(address: string, migrate: typeof migrateDatabase, whatIsOpen: typeof whatIsOpenThere): Promise<void> {
   const session = address.replace(":6543/", ":5432/"); // a migration needs one connection for itself from its start to its end
-  try {
+  await withDatabase(async () => {
     await migrate(session);
     stopFor(await whatIsOpen(session));
-  } catch (error) {
-    if (error instanceof StartProblem) throw error;
-    const code = String((error as { code?: unknown } | null)?.code ?? "none");
-    // The error's own text can quote an address or a row, so only its code is shown.
-    throw new StartProblem(`The database refused, with the code ${/^\w+$/.test(code) ? code : "unknown"}.${code === "28P01"
-      ? " That is a wrong password. Do not simply try again: after two wrong ones Supabase shuts this computer out for 30 minutes. Was the text of `prepare` run in the SQL Editor?" : ""}`);
-  }
+  });
 }
 
 /** Fails unless Vercel asks everybody for its own sign-in, at every address of the project. */
@@ -159,9 +153,9 @@ export async function deploy({ folder = APP, environment = process.env as Enviro
   try {
     say(1, "Looking at the settings and the commit");
     const settings = readFile(folder);
-    const { LEAFPEEK_DATABASE = "", VERCEL_PROJECT_ID } = settings;
+    const { VERCEL_PROJECT_ID } = settings;
+    const database = databaseIn(settings);
     const isClosed = settings.LEAFPEEK_SITE_CLOSED !== "no";
-    if (!DATABASE.test(LEAFPEEK_DATABASE)) throw new StartProblem("LEAFPEEK_DATABASE is missing or wrong in official-web-app/.env.site.local. `npm run site -- prepare` writes it.");
     const vercel = vercelFor(environment, settings);
     const env = forOthers(environment);
     const root = run("Looking for the repository", "git", ["-C", folder, "rev-parse", "--show-toplevel"], { env, take: true }).trim();
@@ -188,7 +182,7 @@ export async function deploy({ folder = APP, environment = process.env as Enviro
 
     say(4, "Bringing the database up to date");
     left = `${SITE} is as it was. What was changed in the database stays, and an older version may not work with it. So put right what stands above, and run this again.`;
-    await changeDatabase(LEAFPEEK_DATABASE, migrate, whatIsOpen);
+    await changeDatabase(database, migrate, whatIsOpen);
 
     say(5, "Asking the new version");
     stopFor(whatIsWrong(there, deployment, scratch, expected));
