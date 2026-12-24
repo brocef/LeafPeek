@@ -1,7 +1,8 @@
 """What each button of the settings window opens: a place on this computer, or a sentence saying where the thing is.
 
 `LocalTargets` is for the overlay in the same program as the core (`leafpeek run`); `RemoteTargets` for one whose core runs
-somewhere else (`leafpeek overlay`), which never sees that computer's paths. The paired overlay will add a third.
+somewhere else (`leafpeek overlay`), which never sees that computer's paths; `PageTargets` for one whose core runs in a page of the
+player's browser (`leafpeek overlay --page`).
 """
 
 from __future__ import annotations
@@ -15,6 +16,9 @@ ISSUES = "https://github.com/brocef/LeafPeek/issues"  # every Report issue, for 
 WHAT = ("configure", "logs", "screenshots", "report", "page")
 SETTINGS_ELSEWHERE = "The settings are on the computer that runs LeafPeek's core."
 CAPTURES_ELSEWHERE = "The captures are on the computer that runs LeafPeek's core."
+SETTINGS_ON_PAGE = "The settings are on LeafPeek's page in your browser, under Settings."
+LOG_ON_PAGE = "LeafPeek's log is on its page in your browser: Save the log."
+NO_CAPTURES = "LeafPeek's page in your browser keeps no captures."  # said only if asked: without pictures the window has no button for it
 NO_PAGE = "LeafPeek's web page is not on this computer."  # said only if asked: without an address the window has no button for it
 
 
@@ -61,3 +65,11 @@ class RemoteTargets(Targets):
 
     def _where(self, what: str, owner: str) -> Target | str:
         return {"configure": SETTINGS_ELSEWHERE, "logs": logs.where(owner)[1], "screenshots": CAPTURES_ELSEWHERE}[what]
+
+
+class PageTargets(Targets):
+    """The core runs in a page of the player's browser. The page is named and not opened: that would make a second tab, in which no game is
+    shared and so no setting shows."""
+
+    def _where(self, what: str, owner: str) -> Target | str:
+        return {"configure": SETTINGS_ON_PAGE, "logs": LOG_ON_PAGE, "screenshots": NO_CAPTURES}[what]

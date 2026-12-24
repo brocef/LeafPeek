@@ -50,9 +50,11 @@ def place(window: GameWindow, scale: float | None, view: Mapping[str, Any]) -> P
     return Placed(replace(window, screen=frame, drawing=drawing))
 
 
-def bare(view: Mapping[str, Any], window: GameWindow, scale: float | None) -> dict[str, Any]:
+def bare(view: Mapping[str, Any] | None, window: GameWindow, scale: float | None) -> dict[str, Any]:
     """The view without all that was read, for a picture that has no place: the overlay then draws its dock alone, on the game's own window, and
-    nothing moves with what is read. The settings window still lists the plugins."""
+    nothing moves with what is read. The settings window still lists the plugins. Without a view, as before the first one, there are none."""
+    if view is None:
+        view = {"scale": scale or 1, "plugins": []}
     return {**view, "picture": [window.drawing.width, window.drawing.height], "areas": {}, "minimap_right": None, "status_bar": None,
             "scale": max(1, round(view["scale"] / (scale or 1))),  # the view's is in pixels of the picture, and `window` is in units of the screen
             "plugins": [{**plugin, "shapes": [], "panel": []} for plugin in view["plugins"]]}
