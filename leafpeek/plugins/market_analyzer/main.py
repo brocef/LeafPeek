@@ -75,11 +75,11 @@ from leafpeek.builtin import descriptions, player_shop
 from leafpeek.builtin.descriptions import hovered_points
 from leafpeek.helpers import RememberedRow, RememberedShop, ShopSlots, covered
 from leafpeek.helpers.shop_slots import slot_of
-from leafpeek.plugin import Area, Part, Plugin, Row, State, Text, When
+from leafpeek.plugin import Area, Part, Plugin, Row, State, Text, Unread, When
 from leafpeek.plugins.market_analyzer import checks, groups, hovers, later, prices, verdict
 from leafpeek.plugins.market_analyzer.page import KEPT, Page
 from leafpeek.plugins.market_analyzer.store import Store, asked
-from leafpeek.plugins.market_analyzer.under_mouse import Seen, UnderMouse
+from leafpeek.plugins.market_analyzer.under_mouse import NAME_COVERED, Seen, UnderMouse, name_covered, not_read, unread_box
 from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
 from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Visit, Visits, compare, own, row_of, rows_of
 from leafpeek.tables import equipment
@@ -612,10 +612,11 @@ class Analyzer:
             else:
                 visit.checks.tried(row, tie.spot)
         later.follow(visit.checks, now)  # a new check says more of the other rows too
-        self._tell(state.time, ties, number_of_list)
+        self._tell(state.time, ties, number_of_list, state.unread)
 
-    def _tell(self, now: float, ties: Sequence[hovers.Tie], before: int) -> None:
-        """Tells `_under` of the new picture, after its checks were made (`ties`). `before`: the list's `ShopSlots.number` in the picture before."""
+    def _tell(self, now: float, ties: Sequence[hovers.Tie], before: int, unread: Sequence[Unread]) -> None:
+        """Tells `_under` of the new picture, after its checks were made (`ties`). `before`: the list's `ShopSlots.number` in the picture before. `unread`: the
+        parts of the picture that did not read."""
         places, under = self._places, self._under
         if self.slots.number != before:  # what was said is of another list, or of one that was out of sight
             under.forget()
@@ -626,7 +627,11 @@ class Analyzer:
                 why = hovers.KEPT if self._keeps(numbers, *found) else why  # else the check is of a piece that stood there before
             elif rows and all(self._mark(*at) is None for at in rows) and (places.where is not None or any(self._keeps(numbers, *at) for at in rows)):
                 why = None  # nothing is missing; while the page is not known, only where one of the checks is this item's
-            under.see(now, Seen(*places.shown, why, places.sure, found, places.waits(*places.shown)), holds)
+            if why is None and places.sure and numbers.name is None and name_covered(unread):  # what is said of the row comes first
+                why = NAME_COVERED
+            under.see(now, Seen(*places.shown, why, places.sure, found, places.waits(*places.shown), not_read(unread) if why == hovers.STATS_UNREAD else ()), holds)
+        elif (box := unread_box(unread)) is not None:
+            under.see_box(box)
         else:
             made = next(((tie.row, tie.spot) for tie in ties if tie.fits and under.is_of(tie.numbers, tie.spot) and self._keeps(tie.numbers, tie.row, tie.spot)), None)
             under.miss(now, made, under.last is not None and places.waits(*under.last), holds)
