@@ -42,9 +42,11 @@ create index if not exists checks_by_name on checks(name);
 create index if not exists checks_by_visit on checks(visit);
 create index if not exists visits_by_shop on visits(seller, server, finished);
 """
-# What the queries below find their records by, however many there are. Made after all else, since it is all a database with no room for them lacks
-INDEXES = ("create index if not exists listings_by_item on listings(name, visit)", "create index if not exists listings_by_visit on listings(visit)",
-           "create index if not exists visits_by_seen on visits(seen)", "drop index if exists listings_by_name")  # `listings_by_item` does the work of the last
+# What the queries below find their records by, however many there are. Made after all else, since it is all a database with no room for them lacks. The first does
+# the work of the one dropped after it, which goes at once: it would take the room of the next
+INDEXES = ("create index if not exists listings_by_item on listings(name, visit)", "drop index if exists listings_by_name",
+           "create index if not exists listings_by_visit on listings(visit)", "create index if not exists visits_by_seen on visits(seen)")
+IN_MEMORY = "pragma temp_store = memory"  # large sorts: written to a file, as SQLite would, no read that sorts works while the disk is full
 # Columns added after the first databases were made, with their type: added to an older database when it is opened
 ADDED = {"visits": {"own": "integer"},  # 1 the player's own shop, 0 another's, null not known
          "checks": {"slot": "integer"}}  # the slot's number in the shop, from 1; null not certain
@@ -209,6 +211,7 @@ class Store:
         The file is closed before any error leaves."""
         self._db = sqlite3.connect(str(path), check_same_thread=False)
         self._usual_wait: int | None = None  # milliseconds a lock is waited for otherwise, while `hurry` holds
+        self._db.execute(IN_MEMORY)
         try:
             self._check()
             self._db.executescript(SCHEMA)
@@ -267,6 +270,7 @@ class Store:
         store = cls.__new__(cls)
         store._db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, check_same_thread=False)
         store.changes, store._written, store._last, store._names, store._read_only = 0, Counter(), {}, defaultdict(set), True
+        store._db.execute(IN_MEMORY)
         try:
             tables = {name for (name,) in store._db.execute("select name from sqlite_master where type = 'table'")}
             for table, columns in REQUIRED.items():

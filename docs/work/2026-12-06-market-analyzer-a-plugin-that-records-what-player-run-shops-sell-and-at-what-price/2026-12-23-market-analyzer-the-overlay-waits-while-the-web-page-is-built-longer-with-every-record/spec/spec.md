@@ -39,6 +39,8 @@ The store keeps for each name what `items`, `counts` and `listing_count` need of
   same function as every read, and before the visits are read, so that a write meanwhile is seen the next time. It also refuses while another program holds the database, exactly when the query it replaces did (tried), so "The records
   cannot be read at the moment" comes and goes as before.
 - An ID or a category of a wrong kind in the file (a text for a number) is ordered as SQLite orders it, so it raises nothing.
+- Reading all visits sorts them. SQLite writes a large sort to a temporary file, and with no room for that it refused every read (tried: 20,000 listings still worked, 40,000 did not). So each connection sorts in memory
+  (`pragma temp_store = memory`), the one for reading only too. It takes about 20 MB for a moment after a year (294,400 listings), and 58 MB after three.
 - How often a name was listed in the last 7 days depends on the time, so it is still asked, but only of the visits of these days (2 ms, however many years there are).
 
 ### 2. Three indexes, one of them in place of an old one
@@ -49,8 +51,12 @@ The store keeps for each name what `items`, `counts` and `listing_count` need of
 | `listings_by_visit` on `listings(visit)` | a write; what an earlier visit saw; the week's listings; the newest listings |
 | `visits_by_seen` on `visits(seen)` | the last days' visits; the newest; when a shop was last seen |
 
-They are made when the database is opened, once: 200 ms after a year, and about 12 MB in a file of 26. `listings_by_name` is dropped last, since `listings_by_item` does its work. **Where there is no room for them, or another program holds the
-database, all goes on without them,** only slower: a full disk must not end the recording. An older LeafPeek that opens the file makes it again and works as before.
+They are made when the database is opened, once: 200 ms after a year. `listings_by_name` is dropped as soon as `listings_by_item`, which does its work, is there. **Where there is no room for them, or another program holds
+the database, all goes on without them,** only slower: a full disk must not end the recording.
+
+**The file grows by about half** (28.9 to 43.2 MB for a made year). In the browser that counts more: the whole file is copied at each save, and `keeping.ts` stops keeping at 200 MB, which so comes sooner.
+
+An older LeafPeek that opens the file makes it again and works as before.
 A database opened for reading only gets no index, and every query still gives the same there, only slower.
 
 ### 3. Queries that use them

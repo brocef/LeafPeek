@@ -151,7 +151,9 @@ def test_the_database_finds_a_visit_s_listings_without_the_others(tmp_path):
     store.close()
 
 
-def test_a_database_with_no_room_for_the_indexes_is_used_without_them(tmp_path):
+@pytest.mark.parametrize("room", [0, 1])
+def test_a_database_with_no_room_for_the_indexes_is_used_without_them(tmp_path, room):
+    """`room`: for how many new ones there is some. The old one goes only once its replacement is there, and then at once, so that the file never holds both for good."""
     path = tmp_path / "scans.sqlite3"
     store = years(path, 300)
     for name in ("listings_by_item", "listings_by_visit", "visits_by_seen"):
@@ -162,8 +164,11 @@ def test_a_database_with_no_room_for_the_indexes_is_used_without_them(tmp_path):
     store.close()
 
     class Full(sqlite3.Connection):
+        made = 0
+
         def execute(self, query, *given):
-            if query.startswith("create index"):
+            self.made += query.startswith("create index")
+            if query.startswith("create index") and self.made > room:
                 super().execute(f"pragma max_page_count = {super().execute('pragma page_count').fetchone()[0]}")
             return super().execute(query, *given)
 
@@ -172,8 +177,41 @@ def test_a_database_with_no_room_for_the_indexes_is_used_without_them(tmp_path):
         patch.setattr(sqlite3, "connect", lambda *given, **more: connect(*given, factory=Full, **more))
         store, notice = Store.opened(path)
     assert notice == "" and given(store, 0.0) == found
-    assert store._db.execute("select 1 from sqlite_master where name = 'listings_by_name'").fetchone() == (1,)  # not dropped before the other is there
+    of_names = {name for name, in store._db.execute("select name from sqlite_master where name in ('listings_by_name', 'listings_by_item')")}
+    assert of_names == {"listings_by_item" if room else "listings_by_name"}
     store.close()
+
+
+def test_nothing_that_is_read_needs_room_on_the_disk(tmp_path):
+    """SQLite writes a large sort to a temporary file, and reading all visits is one: with no room for it, every read would be refused."""
+    path = tmp_path / "scans.sqlite3"
+    store = years(path, 3)
+    reading = Store.read_only(path)
+    assert [one._db.execute("pragma temp_store").fetchone() for one in (store, reading)] == [(2,), (2,)]  # 2: in memory
+    reading.close()
+    store.close()
+
+
+def test_a_database_that_refuses_at_the_start_does_not_stop_the_plugin(tmp_path):
+    analyzer, store = Analyzer(lambda: NOW), years(tmp_path / "scans.sqlite3", 3)
+    store._db.execute("pragma busy_timeout = 0")
+    other = sqlite3.connect(tmp_path / "scans.sqlite3", isolation_level=None)
+    other.execute("begin exclusive")
+    analyzer.open(store)
+    assert "locked" in store.unread
+    other.close()
+    store.close()
+
+
+def test_an_older_file_opened_for_reading_only_says_nothing_of_whose_shop_it_was(tmp_path):
+    path = tmp_path / "scans.sqlite3"
+    store = years(path, 30)
+    store._db.execute("alter table visits drop column own")
+    store.close()
+    reading = Store.read_only(path)
+    found = [reading.listings(newest=5), reading.listings(since=0.0), reading.listings("Opal")]
+    assert all(found) and {row["own"] for rows in found for row in rows} == {None}
+    reading.close()
 
 
 def test_the_visits_are_read_before_the_first_drawing(tmp_path, monkeypatch):
