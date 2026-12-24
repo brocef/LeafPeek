@@ -3,7 +3,7 @@
 Building begins when the Overview's cards and `rates-count-time` are in main. The cards change `leafpeek/plugins/progression_tracker/main.py` too.
 
 1. **`leafpeek/helpers/presence.py`**, with tests of every sign, of what is no sign, and of each case of doubt (criteria 4 to 6). It holds times and the last values only, and asks nothing of the system.
-2. **One list of stretches left out,** which `RateTracker` holds inside already: made a small class of its own in `leafpeek/helpers/`, used by the length and by both rates. The random comparison first (criterion 7).
+2. **One list of stretches left out,** which `RateTracker` holds inside already: made a small class of its own in `leafpeek/helpers/`, used by the length and by both rates. The rates may forget what is older than two windows, the length may not (decision 6). The random comparison first (criterion 7).
 3. **The tracker:** `_away_since` has one reason today, and `game_window_found` clears it. Two reasons need two times, and the time left out begins with the earlier one. `seconds` is no longer corrected at the end of each stretch. Tests first: criteria 2, 3 and 7 to 10.
 4. **What the player sees:** the status, the line, the two settings; the Overview's card. Criterion 12.
 5. **A check over recordings:** `tools/measure_silences.py` is there already. It is changed to use `Presence` itself, and run on both computers (criterion 1).
