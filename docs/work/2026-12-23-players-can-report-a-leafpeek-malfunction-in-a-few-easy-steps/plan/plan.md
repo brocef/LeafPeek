@@ -9,7 +9,7 @@ Paths are in `official-web-app/` unless another folder is named. After each step
 - **New `shared/feedback.ts`:** `KINDS`, `STATES`, `LIMITS`; `detailsOf(from)`, which picks the fields of the spec's section 2 out of `{ versions, browser, stage, trouble, view, look, lines }`; `readDetails(unknown)`, the same picking over details that arrived;
   both use one list of fields with a check for each, so they cannot differ. `readWords(text)` trims, counts code points and refuses control characters.
 - It imports nothing of Node or of the page, so both sides can use it.
-- **Jobs:** `JOBS` is copied from `leafpeek/builtin/status_bar.py`. A plain test reads that file's tuple and compares, so a new job cannot be forgotten. **`STAGES` and `TROUBLES`** stand there too, and `sharing.ts` takes its types from them, so that the compiler refuses one that is not on the list.
+- **Jobs:** `JOBS` is copied from `leafpeek/builtin/status_bar.py`. A plain test reads that file's tuple and compares, so a new job cannot be forgotten. **`STAGES` and `TROUBLES`** stand there too, and a plain test compares them with the types in `sharing.ts`. In step 4 that file takes its types from them, so that the compiler refuses one that is not on the list.
 - **New `test/plain/feedback.test.ts`:** criteria 3 (made-up part), 4 and 5 (the function), and that `readDetails(detailsOf(x))` is `detailsOf(x)`. The largest details that the list allows stay below 8,000 bytes.
 
 **Step 2: the table and what is asked of it**

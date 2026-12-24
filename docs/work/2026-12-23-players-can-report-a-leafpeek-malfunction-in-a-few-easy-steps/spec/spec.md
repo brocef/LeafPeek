@@ -103,7 +103,7 @@ The button keeps a rule of the app: going to a page asks the server for nothing 
 anything, and a name that LeafPeek misread cannot be found by searching for the right one.
 
 **Errors are counted by kind.** A line of the log begins with a time, a level and the part of LeafPeek that wrote it (`leafpeek/host/logs.py:83`). Of each `WARNING`, `ERROR` and `CRITICAL` only the level and the part are taken, with how often: `ERROR engine.loop × 3`.
-At most 20 such pairs. Of a traceback, only the lines that name a file of LeafPeek are taken, as `builtin/shop.py:120`, at most the last 10. The text of an error is never taken.
+At most 20 such pairs. **A part, and a file, must begin with one of LeafPeek's own files or folders,** a fixed list that a test compares with the folder `leafpeek/`. Of a traceback, only the lines that name a file of LeafPeek are taken, as `builtin/shop.py:120`, at most the last 10. The text of an error is never taken.
 An error's message can have several lines, and the reader cuts at each `\n` (`web/library/src/reader/reader.ts:186`), so a line of a message can look like a line of the log. Therefore each line must fit **as a whole**: the full time, one of the three levels and a part's name; or `File "…/leafpeek/<path>.py", line <number>, in <name>`.
 
 **Names have one rule.** The name of a setting, a plugin, an area or a part of the log has small letters, digits, `_` and `.`, begins with a letter, and is at most 40 long. A file's path has small letters, digits, `_` and `/`, and is at most 80 long. **The few free texts** (browser, map, versions) may hold no control
@@ -149,7 +149,7 @@ A new migration file with the next free number makes two tables. **`players`** h
 - **Other refusals:** 401 nobody is signed in; 413 from 60,001 to 100,000 bytes, and 404 beyond, as everywhere (`app/only-ours.ts`); 415 another type than a form's, and 404 for a form of files; 422 a field that is missing or not allowed; 429 over a limit, with `{"limit": "account"}` or `{"limit": "site"}`; 503 the sign-in or the database is away.
 - **No answer is kept by a browser** (`cache-control: no-store`). None says whether another account has something.
 - **An id that another account has used** is answered 409.
-- **Words** are cut of spaces at both ends, and count as Unicode code points. Control characters other than a new line are refused: Postgres cannot store one of them, and a terminal obeys others.
+- **Words** are cut of spaces at both ends, and count as Unicode code points. A tab becomes a space. Control characters other than a new line are refused: Postgres cannot store one of them, and a terminal obeys others.
 - **The log** gets a line for each failure, without account, words or details.
 
 **Limits,** each a constant in `shared/feedback.ts`:
@@ -213,7 +213,7 @@ It stays until the account is deleted. The operator's command deletes nothing. *
 2. The request's body holds the account, the id, the kind, the words, and details that are, as JSON, equal to what the page showed. It is the only request that holds the words or the details.
 3. **No names:** a view, a look and a log in which every text that is not on the list holds a marker word give details without the marker. That covers both fields of the character's name, notices, a plugin's drawing, problem and text settings, the look's sentence,
    the text of log lines, and the message of an error, also one whose lines look like a line of the log, like a `File` line, and like either behind U+2028. In the browser test, with the real reader and the made picture, neither the character's name, nor the shop's title, nor its seller is in the body.
-4. The largest details that the list allows are below 8,000 bytes. A name that is put where a job, a stage or a kind of trouble is expected is left out, a version with other characters or 41 of them too, and so is a number that is none, an area with a name of other characters, and a 41st area.
+4. No details are above 8,000 bytes. When they would be, the settings are left out, then the areas, then the browser's name; the errors stay. No real reader comes near. A name that is put where a job, a stage or a kind of trouble is expected is left out, a version with other characters or 41 of them too, and so is a number that is none, an area with a name of other characters, and a 41st area.
 5. The server stores the same for a body made by hand with fields that are not on the list: they are not in the row.
 6. Two sends with one id, one after the other and at the same moment, leave one row, and both are answered 204, also when it is the account's 5th that day, and when it is saved between the other's look for the id and its count. When the first answer is lost and the player then adds a word, both stand in the profile.
 7. The 6th in 24 hours is refused with 429 and `account`, the 201st of the site with `site`, and of 20 sent at once by one account 5 are saved. When 199 are there and ten accounts send at once, one is saved and nine get `site`. A row older than 24 hours no longer counts for the day.
