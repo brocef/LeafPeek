@@ -7,7 +7,7 @@ import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { newPlayer, type DiscordPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
 import { DEVELOPMENT_KEY } from "../settings.ts";
-import { accountOn, type Answer, type Visitor } from "../visitor.ts";
+import { accountOn, type Answer, ONLY_NOW, type Visitor } from "../visitor.ts";
 
 const FORM = { "content-type": "application/x-www-form-urlencoded" };
 const between = new Between();
@@ -58,13 +58,13 @@ async function where(...words: string[]): Promise<string[]> {
 }
 const isThere = async (id = account) => (await accounts.ask("select from auth.users where id = $1", [id])).length === 1;
 
-it("leaves no row that names the player, and every cookie goes", async () => {
+it("leaves no row that names the player, and the sign-in's cookies go", async () => {
   const second = await signedIn();
   const words = [account, player.id, player.username, player.global_name, ...(await accounts.ask("select id from auth.sessions where user_id = $1", [account])).map(({ id }) => id)];
   expect(await where(...words)).toEqual(["auth.identities", "auth.mfa_amr_claims", "auth.refresh_tokens", "auth.sessions", "auth.users"]);
   const { session } = visitor;
   expect(await remove(visitor)).toMatchObject({ status: 204, to: null });
-  expect(visitor.cookies.size).toBe(0);
+  expect(visitor.names).toEqual(ONLY_NOW);
   expect(await where(...words)).toEqual([]);
   visitor.session = session;
   for (const old of [visitor, second]) expect(await news(old)).toMatchObject({ status: 401, news: { account: null } });
@@ -80,7 +80,7 @@ it("lets the same Discord player come back, with a new account", async () => {
 it("deletes with a pass that has run out, too", async () => {
   visitor.expire();
   expect(await remove(visitor)).toMatchObject({ status: 204 });
-  expect([await isThere(), visitor.cookies.size]).toEqual([false, 0]);
+  expect([await isThere(), visitor.names]).toEqual([false, ONLY_NOW]);
 });
 
 it("deletes neither account when the page shows another than the cookie's, or none", async () => {
@@ -139,7 +139,7 @@ it("says that it is done when the account was gone before, but not of another ac
   const { session } = other;
   await accounts.ask("delete from auth.users where id = $1", [session!.user.id]);
   expect(await remove(other, session!.user.id)).toMatchObject({ status: 204 });
-  expect(other.cookies.size).toBe(0);
+  expect(other.names).toEqual(ONLY_NOW);
 });
 
 const ways: [string, () => Promise<void> | void, () => Promise<void> | void][] = [
@@ -182,7 +182,7 @@ it.each(["good", "run out"])("when Supabase deletes and its answer is lost, a se
   expect(await isThere()).toBe(false);
   if (kind === "good") expect(visitor.session).toEqual(before);
   expect(await remove(visitor)).toMatchObject({ status: 204 });
-  expect(visitor.cookies.size).toBe(0);
+  expect(visitor.names).toEqual(ONLY_NOW);
 });
 
 it("nobody can say whether it is done when the browser still has only the pass that had run out", async () => {
@@ -201,7 +201,7 @@ it.each([1, 2])("another press that is quicker, just before question %d to the a
     return undefined;
   };
   expect(await remove(visitor)).toMatchObject({ status: 204 });
-  expect([visitor.cookies.size, questions]).toEqual([0, before]);
+  expect([visitor.names, questions]).toEqual([ONLY_NOW, before]);
 });
 
 it.each(["is there", "is gone"])("a pass that somebody made themselves does nothing, for an account that %s", async (kind) => {

@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { serverDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
-import { accountOn, nameOn, type Visitor } from "../visitor.ts";
+import { accountOn, nameOn, ONLY_NOW, type Visitor } from "../visitor.ts";
 
 const VERSION = "0123456789ab";
 const NOBODY = { status: 401, news: { account: null, version: VERSION }, html: "" };
@@ -28,9 +28,9 @@ beforeEach(async () => {
 
 const ask = (who: Visitor, options: { origin?: string | null; headers?: Record<string, string> } = {}) => who.go("/news", { method: "POST", ...options });
 /** Another browser with the same cookies. */
-function copyOf(who: Visitor): Visitor {
+function copyOf({ cookies }: Visitor): Visitor {
   const copy = server.visitor();
-  copy.session = who.session;
+  for (const [name, value] of cookies) copy.cookies.set(name, value);
   return copy;
 }
 
@@ -76,7 +76,7 @@ describe("a pass that has run out", () => {
     old.expire();
     await visitor.signOut();
     expect(await ask(old)).toMatchObject(NOBODY);
-    expect(old.cookies.size).toBe(0);
+    expect(old.names).toEqual(ONLY_NOW);
   });
 });
 
