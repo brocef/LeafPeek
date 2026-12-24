@@ -375,6 +375,23 @@ describe("a store whose connection the browser has ended", () => {
     expect([state().state, other.all()]).toEqual(["on", { a: "ONE" }]);
   });
 
+  it("goes on with whichever of the saves that failed is there, and takes away a file that only that one knew", async () => {
+    folder.put("c", "new");
+    store.refuses = new Error("the connection was lost");
+    await step(1000);
+    const first = now;
+    await step(10_000); // tried again, in vain
+    lose("closed");
+    other.files.set("c", bytes("new"));
+    other.held = { format: 1, savedAt: first, files: new Map([["a", 3], ["b", 3], ["c", 3]]) };
+    find.mockResolvedValue(other);
+    folder.files.delete("c");
+    await step(1);
+    expect(state()).toMatchObject({ state: "failing", savedAt: first });
+    await step(10_000);
+    expect([state().state, other.all(), [...other.held.files.keys()]]).toEqual(["on", { a: "ONE", b: "two" }, ["a", "b"]]);
+  });
+
   it("looks again after 10 seconds when the browser does not open it", async () => {
     lose("closed");
     find.mockRejectedValueOnce(new Error("Internal error opening backing store")).mockResolvedValue(other);

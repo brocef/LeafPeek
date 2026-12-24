@@ -1,4 +1,4 @@
-import type { FormEvent } from "react";
+import { type FormEvent, useRef } from "react";
 import { Problem } from "../Problem.tsx";
 import { DATA_STAY, SIGNING_OUT_ENDS_IT } from "./sharing-words.ts";
 
@@ -18,12 +18,19 @@ const AccountField = ({ account }: Pick<Account, "account">) => <input type="hid
  * @param endsReading whether LeafPeek runs on this page, or is saving for the last time: then a second press waits for the same save as the first
  * @param leave ends it, and is settled when all is saved */
 export function Profile({ name, signedInWith, account, failed, endsReading, leave }: Account & { failed: boolean; endsReading: boolean; leave: () => Promise<void> }) {
+  const form = useRef<HTMLFormElement>(null);
   /** The form is sent once LeafPeek has saved. Without LeafPeek, or without a script, it is sent as any other. */
   const afterSaving = (event: FormEvent<HTMLFormElement>) => {
     if (!endsReading) return;
     event.preventDefault();
-    const form = event.currentTarget;
-    void leave().then(() => form.submit());
+    // One form is sent, however often a button was pressed: the browser would break off the first of two. "Everywhere" holds, whatever is pressed after it.
+    const waits = form.current !== null;
+    if (!form.current?.action.endsWith("/everywhere")) form.current = event.currentTarget;
+    if (waits) return;
+    void leave().then(() => {
+      form.current!.submit();
+      form.current = null; // the player can stop the browser on its way, and press again
+    });
   };
   return (
     <>

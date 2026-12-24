@@ -712,7 +712,7 @@ describe("what LeafPeek keeps in this browser", () => {
     // A second press waits for the same save. It must not leave the page past it.
     const left: string[] = [];
     page.on("request", (request) => { if (request.isNavigationRequest()) left.push(request.url()); });
-    for (const name of ["Sign out", "Sign out everywhere"]) await press(page, name);
+    for (const name of ["Sign out", "Sign out everywhere", "Sign out"]) await press(page, name);
     await sideBarSays(page, "LeafPeek is saving");
     expect(left).toEqual([]);
     const STUCK = "LeafPeek has not finished saving. A plugin may be stuck.";
@@ -722,6 +722,7 @@ describe("what LeafPeek keeps in this browser", () => {
     expect(await button(page, "Try again").count()).toBe(0);
     await press(page, "Leave without saving");
     await page.waitForURL(SIGN_IN);
+    expect(left.filter((url) => url.includes("/sign-out")).map((url) => new URL(url).pathname)).toEqual(["/sign-out/everywhere"]);
   }, 90_000);
 });
 

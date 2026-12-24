@@ -59,8 +59,8 @@ export class Keeping {
   private due = 0;
   /** When a lost store may be looked for. */
   private searchDue = 0;
-  /** The time in the list of the newest save that was begun. One that failed for us can have reached the disk all the same. */
-  private tried: number | null = null;
+  /** The times in the lists of the saves that failed since the last good one. Any of them can have reached the disk all the same. */
+  private readonly tried = new Set<number>();
   /** Why the last save was not made, when nothing can be kept any more. */
   private missed: string | null = null;
   private answer: ((answer: Answer) => void) | null = null;
@@ -164,9 +164,10 @@ export class Keeping {
       if (changed.length === 0 && gone.length === 0) return this.say({ state: "on", why: null, ...size });
       const copies = new Map(changed.map(({ path }) => [path, this.folder.read(path)]));
       const list: List = { format: this.format, savedAt: now, files: new Map(found.map((file) => [file.path, copies.get(file.path)?.length ?? file.size])) };
-      this.tried = now;
+      this.tried.add(now);
       this.saving = this.store!.save(copies, gone, list).then(() => {
         this.saved = new Map(found.map((file) => [file.path, surely(file, now)]));
+        this.tried.clear();
         const ended = this.clock();
         this.due = Math.max(began + EVERY, Math.min(began + TIMES * (ended - began), ended + LONGEST));
         this.say({ state: "on", why: null, empty: false, savedAt: now, ...size });
@@ -199,7 +200,7 @@ export class Keeping {
     try {
       const savedAt = (await store.list())?.savedAt ?? null;
       if (savedAt !== this.told.savedAt) {
-        if (savedAt === null || savedAt !== this.tried) {
+        if (savedAt === null || !this.tried.has(savedAt)) {
           store.close();
           return false;
         }

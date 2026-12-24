@@ -1,6 +1,6 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
 // 36d68c00e25fe91d28076cd25301c1b673669001f56d88bf5eefa07fbb0855c9 web/library/src/reader/hold.ts
-// 383b8f39ae8bd0e95b39d8b17988c0af43062fcc0c28d44c120bc2ea39ed9df7 web/library/src/reader/keeping.ts
+// 7428a6d4c4ec88c265e548458ffcf31d07f9b0c1fee4b4f499c551c43d0061d2 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
 // 85068117923b750fa635b647e1da76cde0f0ce2b3ee20c4b4828d89dd9db49fe web/library/src/reader/reading.ts
@@ -8,7 +8,7 @@
 // 4409c5ab345bff4d9c9cc7c388852558ad9f47aa2c6c1c08d90e376e38545a95 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// 7cf7bc18f08c5ab0c30460878a5d7913a2541053607487ed524ce7a783cbfa31 the rest of this file
+// 159306ad1112793ce9c74901d1e56100b23d398f14ffd66773efb8e8fc114012 the rest of this file
 // ../library/src/reader/hold.ts
 /** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
 var PATIENCE = 5e3;
@@ -112,8 +112,8 @@ var Keeping = class {
 	due = 0;
 	/** When a lost store may be looked for. */
 	searchDue = 0;
-	/** The time in the list of the newest save that was begun. One that failed for us can have reached the disk all the same. */
-	tried = null;
+	/** The times in the lists of the saves that failed since the last good one. Any of them can have reached the disk all the same. */
+	tried = /* @__PURE__ */ new Set();
 	/** Why the last save was not made, when nothing can be kept any more. */
 	missed = null;
 	answer = null;
@@ -242,9 +242,10 @@ var Keeping = class {
 				savedAt: now,
 				files: new Map(found.map((file) => [file.path, copies.get(file.path)?.length ?? file.size]))
 			};
-			this.tried = now;
+			this.tried.add(now);
 			this.saving = this.store.save(copies, gone, list).then(() => {
 				this.saved = new Map(found.map((file) => [file.path, surely(file, now)]));
+				this.tried.clear();
 				const ended = this.clock();
 				this.due = Math.max(began + EVERY, Math.min(began + TIMES * (ended - began), ended + LONGEST));
 				this.say({
@@ -285,7 +286,7 @@ var Keeping = class {
 		try {
 			const savedAt = (await store.list())?.savedAt ?? null;
 			if (savedAt !== this.told.savedAt) {
-				if (savedAt === null || savedAt !== this.tried) {
+				if (savedAt === null || !this.tried.has(savedAt)) {
 					store.close();
 					return false;
 				}
