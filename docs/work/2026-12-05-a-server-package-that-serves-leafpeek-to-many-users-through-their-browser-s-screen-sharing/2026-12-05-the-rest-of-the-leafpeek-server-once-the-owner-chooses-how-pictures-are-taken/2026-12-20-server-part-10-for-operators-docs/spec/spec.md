@@ -59,7 +59,7 @@ No e-mail address, phone number or password is in any of them. **Our own tables 
 | Vercel, [runtime logs](https://vercel.com/docs/logs/runtime#limits) | time, path, browser's kind; our own lines, which name nobody (`shared/log.ts`) | 1 hour on the free plan |
 | Vercel, [observability](https://vercel.com/docs/observability) and [firewall](https://vercel.com/docs/vercel-firewall/firewall-observability) | requests, the latter also by internet address, with the country and the internet provider | 12 hours for the first. The second goes back [24 hours](https://vercel.com/docs/cli/firewall) on every plan; whether the free one keeps more is not said |
 | Supabase, [logs](https://supabase.com/docs/guides/observability/logs) | requests with address and kind of browser; for each sign-in, sign-out, renewal and deletion the account's id and, as `actor_name`, the Discord username. That goes on although the audit log in the database is off ([source](https://github.com/supabase/auth/blob/v2.200.0/internal/models/audit_log_entry.go)) | 1 day on the free plan |
-| Both, by an open page | it asks `/news` every 5 minutes, and each time Supabase is asked who is signed in. So both see when LeafPeek was open | as above |
+| Both, by an open page | it asks `/news` every 5 minutes, and each time Supabase is asked who is signed in. So both see when LeafPeek was open, and Supabase's [gateway log](https://supabase.com/docs/guides/observability/logs) can name the account each time | as above |
 | Both companies, for themselves | [Vercel](https://vercel.com/legal/privacy-policy) names visitors' addresses and the place derived from them | Vercel names no time, only "the minimum necessary period". Supabase's own notice says that it does not cover the players of its customers, so ours does not send them there |
 
 **Backups:** none. Supabase's free plan [has none](https://supabase.com/pricing), and we make none yet (`docs/official-site.md`, "Not there yet").
@@ -68,7 +68,7 @@ No e-mail address, phone number or password is in any of them. **Our own tables 
 
 | What | Holds | Until |
 |---|---|---|
-| Cookies `__Host-leafpeek…` | passes, and what `users` holds; Discord's own passes for the first hour | signing out, or 400 days after they were last set (`@supabase/ssr`) |
+| Cookies `__Host-leafpeek…` | our passes, and what `users` holds. Discord's own passes are taken out before the cookie is written | signing out, or 400 days after they were last set (`@supabase/ssr`) |
 | With "saving": the database `leafpeek:<part>` (IndexedDB) and the mark `leafpeek-kept-<part>` (`localStorage`) | settings, shop visits with sellers' names, sessions; the mark holds nothing | somebody deletes them |
 
 ### 2. The page
@@ -133,6 +133,7 @@ No e-mail address, phone number or password is in any of them. **Our own tables 
 | **Which address for questions?** | **Decided by the owner on 2026-12-23:** `privacy@` at the site's own domain, forwarded to where the owner reads. The owner has set the forwarding up, and a test message arrived the same day. Not GitHub's issues: they are public, and a player would have to write there who they are |
 | **Does the notice name a person?** | The text says "whoever runs LeafPeek". Laws in Europe ask for the name and address of who is responsible. As long as only friends try the site, leave it so; before it is announced, ask somebody who knows, and about a minimum age too |
 | **Deleting by hand, within a week?** | **Decided by the owner on 2026-12-23:** "Just add a delete button. Easier than fielding emails." |
+| **What of a player who can no longer sign in,** say because Discord closed their account? They cannot reach the button | One sentence more in the notice: "If you can no longer sign in, write to us." It would be a rare mail. *Not answered yet* |
 | **How long are messages to that address kept?** | "Until your question is settled." *Not answered yet* |
 
 ## Acceptance criteria

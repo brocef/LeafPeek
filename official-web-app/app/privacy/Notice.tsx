@@ -18,8 +18,8 @@ const NOTHING_SENT = <li><b>Your browser reads the game itself.</b> No picture o
 const InYourBrowser = () => (
   <Card title="In your browser">
     <ul>
-      <li><b>Cookies</b> whose names begin with <code>__Host-leafpeek</code>. They keep you signed in, and serve nothing else. They hold the facts about your account that this page names, and passes, for the
-        first hour also those from Discord. No script can read them. They go from this browser when you sign out, or about 400 days after your last visit.</li>
+      <li><b>Cookies</b> whose names begin with <code>__Host-leafpeek</code>. They keep you signed in, and serve nothing else. They hold the facts about your account that this page names, and the passes that
+        keep you signed in. No script can read them. They go from this browser when you sign out, or about 400 days after your last visit.</li>
       <li><b>Nothing of the game is kept.</b> What was read is gone when you close the page.</li>
       <li><b>A log that you save</b> is a file on your computer. It can hold names from the game. Look at it before you give it to somebody.</li>
     </ul>
@@ -78,8 +78,9 @@ function Official({ contact }: Given) {
         <ul>
           <li>Both companies write down the requests that reach them: the time, the page, the internet address and the kind of browser. Vercel also works out your country and your internet provider from the
             address.</li>
-          <li>When you sign in or out, and about once an hour while you use LeafPeek, Supabase also writes down your account&apos;s number and your Discord username.</li>
-          <li>An open page asks our site every few minutes whether you are still signed in. So the logs also show when you had LeafPeek open.</li>
+          <li>When you sign in or out, and about once an hour while you use LeafPeek, Supabase writes down your account&apos;s number and your Discord username.</li>
+          <li>An open page asks our site every few minutes whether you are still signed in. So the logs also show when you had LeafPeek open, and Supabase can write
+            down your account&apos;s number each time.</li>
           <li>We can look at these logs for about a day. We use them only to find faults and to stop attacks.</li>
           <li>Vercel and Supabase may keep some of it longer for themselves. We do not know how long. <a href="https://vercel.com/legal/privacy-policy">Vercel&apos;s own notice</a> says a little about it.</li>
           <li>If a visit looks like an attack, Vercel may first show a page of its own that checks your browser.</li>

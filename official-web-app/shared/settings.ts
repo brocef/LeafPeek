@@ -50,9 +50,10 @@ function supabaseProblem(address: string): string | undefined {
 /** What is wrong with the address that players may write to, or nothing. */
 export function contactProblem(contact: string): string | undefined {
   const url = URL.parse(contact);
-  const isPage = url?.protocol === "https:" && !url.username && !url.password && !/\s/.test(contact);
+  // No # and no $: in a settings file one begins a comment, and the other a setting's name.
+  const isPage = /^https:\/\/[\w.~:/?!&()*+,;=%-]+$/.test(contact) && url !== null;
   // Only what needs no care in a link: no name around it, no second address, and nothing that a mail program would take for more than the address.
-  if (!isPage && !/^[\w.+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(contact)) return "must be an e-mail address, such as privacy@play.example, or the address of a page that begins with https://.";
+  if (!isPage && !/^[\w.+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(contact)) return "must be an e-mail address, such as privacy@play.example, or the address of a page that begins with https:// and has no # in it.";
 }
 
 export const NOT_STARTED_BY_DEV = "it was not started by `npm run dev`";

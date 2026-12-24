@@ -29,8 +29,8 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 **What step 2 does**
 
 - It makes `.env.site.local`, and in it a password for `leafpeek_app`, the app's own user in the database.
-- It hands `LEAFPEEK_DATABASE` and `SUPABASE_SECRET_KEY` to Vercel, for Production alone. They are stored as "Secret", so nobody can read them there again. `LEAFPEEK_CONTACT`, the address for players, goes there too, and is no secret. It never goes into the repository.
-- It can be run again. Once Vercel has a key, Enter alone leaves that one, and so with the address for players.
+- It hands `LEAFPEEK_DATABASE` and `SUPABASE_SECRET_KEY` to Vercel, for Production alone. They are stored as "Secret", so nobody can read them there again. `LEAFPEEK_CONTACT`, the address for players, goes there too. It is no secret, but Vercel may not show it again either: `.env.site.local` has it. It never goes into the repository.
+- It can be run again. Once Vercel has a key, Enter alone leaves that one. For the address for players, Enter alone takes the one in `.env.site.local`.
 
 **Done already, on 2026-12-23, so nobody has to do it again**
 

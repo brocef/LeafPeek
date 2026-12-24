@@ -52,7 +52,8 @@ describe("whom players may write to", () => {
   });
 
   it.each(["MARKER", "MARKER@localhost", "a@MARKER.example?bcc=b@example.org", "a@example.org,MARKER@example.org", "A <MARKER@example.org>", " MARKER@example.org", "mailto:MARKER@example.org",
-    "http://MARKER.example", "javascript:MARKER", "https://a:MARKER@example.org", "https://", "a@example.org\nMARKER"])("is refused as %j, and not shown", (contact) => {
+    "http://MARKER.example", "javascript:MARKER", "https://a:MARKER@example.org", "https://", "a@example.org\nMARKER", "HTTPS://MARKER.example", "https:MARKER.example", "https:/MARKER.example", "https:\\\\MARKER.example",
+    "https://example.org/MARKER#a", "https://example.org/$MARKER", "https://example.org/\u202eMARKER"])("is refused as %j, and not shown", (contact) => {
     const [sentence, ...more] = sentences({ LEAFPEEK_CONTACT: contact });
     expect(sentence).toMatch(/^LEAFPEEK_CONTACT must be an e-mail address/);
     expect(sentence).not.toContain("MARKER");

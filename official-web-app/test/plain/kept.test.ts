@@ -1,4 +1,4 @@
-// What the app keeps in a browser and in its own tables is what the privacy notice says (app/privacy/Notice.tsx).
+// What the app keeps in a browser is what the privacy notice says (app/privacy/Notice.tsx).
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,10 +25,7 @@ it("no script keeps anything in the browser: the sign-in's cookies are the serve
   expect(files.filter((path) => KEEPS.test(code(path))), LOOK).toEqual([]);
 });
 
-it("no table of ours holds anything of a player", () => {
-  const folder = join(APP, "database/migrations");
-  const all = readdirSync(folder).sort().map((name) => readFileSync(join(folder, name), "utf8")).join("\n").replace(/--.*/g, "").toLowerCase();
-  const names = (pattern: RegExp) => [...all.matchAll(pattern)].flatMap(([, found]) => found!.split(",").map((name) => name.trim().replace(/^public\./, "")));
-  const gone = new Set(names(/drop\s+table\s+(?:if\s+exists\s+)?([^;]+?)(?:\s+cascade)?\s*;/g));
-  expect(names(/create\s+(?:unlogged\s+)?table\s+(?:if\s+not\s+exists\s+)?([\w.]+)/g).filter((name) => !gone.has(name)), LOOK).toEqual(["migrations"]);
+it("only the sign-in sets cookies", () => {
+  const sets = /set-cookie|\bcookies\s*\(|serializeCookie|\.cookies\s*\.\s*set\b/i;
+  expect(["proxy.ts", ...files].filter((path) => !path.startsWith("node_modules/") && sets.test(code(path))).sort(), LOOK).toEqual(["app/send.ts", "proxy.ts", "shared/sign-in.ts"]);
 });

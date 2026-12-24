@@ -214,8 +214,8 @@ Decided by the owner on 2026-12-23: Supabase signs players in. The more that Sup
 - **`/privacy` asks nothing but the settings:** neither Supabase nor who is signed in, and `proxy.ts` renews no sign-in for it. So it opens while Supabase is away, and sets no cookie.
 - **There are two texts,** both in `app/privacy/Notice.tsx`: that of the official site, chosen by its address alone, and a short one for a copy that somebody else runs, whose logs and backups we do not know.
 - **Whom to write to is a setting,** `LEAFPEEK_CONTACT`. The official site is not brought online without it. The repository never holds that address.
-- **It must be true for the code that it goes online with.** Three tests fail when something more is kept, and name the notice: `test/plain/kept.test.ts` for the browser's storage and for our own tables, and `test/database/kept.test.ts` for what
-  Supabase's program keeps. No test sees what Vercel and Supabase write into their logs. That was taken from their documentation and Supabase's source on 2026-12-23.
+- **It must be true for the code that it goes online with.** Tests fail when something more is kept, and name the notice: `test/plain/kept.test.ts` for the browser's storage and cookies, and `test/database/kept.test.ts` for our own
+  tables and for what Supabase's program keeps. No test sees what Vercel and Supabase write into their logs. That was taken from their documentation and Supabase's source on 2026-12-23.
 - Every page outside the interface links to it, the sign-in page with a sentence, before anything is sent to Discord.
 
 ## Signing in with a name alone

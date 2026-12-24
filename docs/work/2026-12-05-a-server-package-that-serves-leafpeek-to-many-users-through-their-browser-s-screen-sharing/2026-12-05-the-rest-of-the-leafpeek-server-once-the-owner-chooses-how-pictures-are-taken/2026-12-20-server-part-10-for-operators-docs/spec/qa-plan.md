@@ -9,4 +9,7 @@ For the project owner: a browser, and a Discord account. No game is needed.
 5. **Discord.** In Discord's settings, look whether "Authorized Apps" is still its name and LeafPeek stands there.
 6. **Licences.** Open them from the notice. FFmpeg stands at the top; two links of the list lead to a source; the file with the texts opens.
 
+7. **Old log rows.** Before the notice goes online: at Supabase, SQL Editor, `select count(*) from auth.audit_log_entries`. It says 0. Else the rows must go first, since they name accounts and outlive them.
+8. **Other cookies.** Sign in once with the browser's developer tools open. Only cookies whose names begin with `__Host-leafpeek` are set, by our site. If Supabase's address sets one, such as `__cf_bm`, the notice must name it.
+
 Not tested: whether the notice satisfies the law of a country. What Vercel and Supabase keep for themselves.

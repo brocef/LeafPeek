@@ -38,6 +38,12 @@ async function refusalOfPlayer(answer: Response): Promise<Response> {
   return ENDED.has(code) || ENDED.has(error_code) ? answer : new Response(null, { status: 503 });
 }
 
+/** The answer that ends a sign-in, without Discord's own passes. Nothing here needs them, and the library would put them into the player's cookies. */
+async function withoutDiscordPasses(answer: Response): Promise<Response> {
+  const { provider_token, provider_refresh_token, ...session } = await answer.json();
+  return Response.json(session);
+}
+
 /** Asks Supabase, for this request of a player, whose time is over at `until`. */
 const asker = (request: Headers, until: number) => async (to: string | URL | Request, options: RequestInit = {}): Promise<Response> => {
   const address = new URL(String(to));
@@ -49,6 +55,7 @@ const asker = (request: Headers, until: number) => async (to: string | URL | Req
   else address.pathname = address.pathname.replace(/^\/auth\/v1\//, "/");
   const signal = AbortSignal.any([limit(Math.min(QUESTION_LIMIT, until - Date.now())), ...(options.signal ? [options.signal] : [])]);
   const answer = await fetch(address, { ...options, headers, signal, cache: "no-store" });
+  if (address.searchParams.get("grant_type") === "pkce" && answer.ok) return withoutDiscordPasses(answer);
   const whetherSignedIn = address.pathname.endsWith("/user") || address.searchParams.get("grant_type") === "refresh_token";
   return whetherSignedIn && !answer.ok ? refusalOfPlayer(answer) : answer;
 };

@@ -1,4 +1,4 @@
-// What Supabase's sign-in program keeps of a player in the database is what the privacy notice says (app/privacy/Notice.tsx).
+// What our own tables and Supabase's sign-in program keep of a player is what the privacy notice says (app/privacy/Notice.tsx).
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
@@ -30,10 +30,18 @@ async function kept(words: string[]): Promise<Record<string, string[]>> {
   return found;
 }
 
+it("no table of ours holds anything of a player", async () => {
+  const columns = await database.ask("select table_name || '.' || column_name as name from information_schema.columns where table_schema not in ('pg_catalog', 'information_schema') order by 1");
+  expect(columns.map(({ name }) => name), LOOK).toEqual(["migrations.applied_at", "migrations.number"]);
+});
+
 it("the database keeps of a player what the privacy notice says, and no e-mail address", async () => {
   const player = server.discord.player = newPlayer();
   const browsers = [server.visitor(), server.visitor()];
   for (const browser of browsers) await browser.signIn(server.discord);
+  // Discord's passes stay neither in the cookies nor, once a sign-in has ended well, in the database.
+  for (const { session } of browsers) expect(Object.keys(session!).filter((name) => name.startsWith("provider"))).toEqual([]);
+  expect(Object.keys(await kept([player.id, browsers[0]!.session!.user.id]))).not.toContain("auth.flow_state");
   browsers[0]!.expire();
   await browsers[0]!.go("/news", { method: "POST" }); // renews the sign-in
   await server.discord.agree(await server.visitor().start()); // and never comes back from Discord to the app
@@ -53,10 +61,10 @@ it("the database keeps of a player what the privacy notice says, and no e-mail a
   expect(await kept([player.email])).toEqual({});
 
   // What Discord told, which stands in two places.
-  const [{ user, identity }] = await accounts.ask("select raw_user_meta_data as user, identity_data as identity from auth.users join auth.identities on user_id = users.id where users.id = $1", [id]);
+  const [{ app, user, identity }] = await accounts.ask("select raw_app_meta_data as app, raw_user_meta_data as user, identity_data as identity from auth.users join auth.identities on user_id = users.id where users.id = $1", [id]);
   const told = { iss: "https://discord.com/api", sub: player.id, provider_id: player.id, name: `${player.username}#0`, full_name: player.username, custom_claims: { global_name: player.global_name },
     picture: expect.stringContaining(player.avatar), avatar_url: expect.stringContaining(player.avatar), email_verified: false, phone_verified: false };
-  expect([user, identity], LOOK).toEqual([told, told]);
+  expect([user, identity, app], LOOK).toEqual([told, told, { provider: "discord", providers: ["discord"] }]);
   expect(await accounts.ask("select distinct user_agent from auth.sessions where user_id = $1", [id]), "the kind of browser").toEqual([{ user_agent: "node" }]);
 
   // "Until you sign out there or everywhere"
