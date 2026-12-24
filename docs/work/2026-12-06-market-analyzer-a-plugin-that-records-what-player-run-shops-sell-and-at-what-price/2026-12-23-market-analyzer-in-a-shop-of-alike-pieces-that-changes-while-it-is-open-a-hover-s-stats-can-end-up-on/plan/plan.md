@@ -4,6 +4,7 @@
 2. **`tests/test_market_alike_pieces.py`** (new): a test for each cause, played through `ShopSlots` and `Checks`. Done when they fail on the code as it is.
 3. **`leafpeek/plugins/market_analyzer/checks.py`**: the rules, one cause at a time, each measured. Done when step 2's tests pass and each rule broken by itself makes one fail.
 4. **The same shops once more,** and 6,000 fresh ones.
+5. **Round 3:** `checks.py` begun again from `main`, with the rules as a layer that only says which checks count, and `tests/test_market_doubt_keeps_sales.py` (new), which compares what is stored with and without them.
 
 ## Documentation Sync
 

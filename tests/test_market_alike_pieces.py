@@ -1,5 +1,6 @@
 """A shop of alike pieces that changes while it is open: a check never ends up on another piece where a picture showed something that speaks against it (work item
-2026-12-23-market-analyzer-in-a-shop-of-alike-pieces-that-changes-while-it-is-open-a-hover-s-stats-can-end-up-on). Each test is one cause found in made-up shops."""
+2026-12-23-market-analyzer-in-a-shop-of-alike-pieces-that-changes-while-it-is-open-a-hover-s-stats-can-end-up-on). In doubt the check is left out: it counts for no row
+and is told as ended. That this touches no sale is held by `test_market_doubt_keeps_sales.py`."""
 
 from __future__ import annotations
 
@@ -74,53 +75,9 @@ def test_a_piece_put_up_in_the_moment_in_which_another_was_taken_out_hides_nothi
     assert game.checked == [] and [c.ended for c in game.checks] == [2.0]
 
 
-def test_the_only_piece_of_its_kind_is_found_again_after_such_a_moment():
-    """Before, its check was lost."""
-    assert Open().see("ABCD", hover=3).see("ACDE").checked == [2]
-    assert Open().see("ABCD", hover=1).see("ACDB").checked == []  # the B at the end is another one
-
-
 def test_another_price_in_one_slot_leaves_the_checks_of_the_others():
     assert Open().see("ABCD", hover=3).see("AECD").checked == [3]
-    assert Open().see("BACA", hover=2).see("BCCA").checked == [2]  # that more pieces went and others came explains it too, with more changes
-
-
-def test_a_check_without_a_slot_ends_with_the_row_that_it_can_be_of():
-    """A was taken out, and another A put up."""
-    game = Open().see("ADB", HIDDEN, hover=0).see("ADB")
-    assert game.checked == [0]
-    assert game.see("DBA").checked == [] and [c.ended for c in game.checks] == [3.0]
-
-
-def test_the_check_of_a_sold_piece_without_a_slot_goes_to_no_other_piece_that_sells():
-    game = Open().see("Ba").see("BaA", HIDDEN).see("Ba.", HIDDEN, hover=1)
-    assert game.see("BA").checked == [] and game.see("Ba").checked == [] and [(c.sold, c.ended) for c in game.checks] == [(True, None)]
-
-
-def test_a_page_of_other_rows_ends_a_check_without_a_slot_too():
-    game = Open().see("ABCDEF", HIDDEN, hover=0).see("ABCDEF")
-    assert game.checked == [0] and game.see("GHIJKA").checked == []
-
-
-def test_a_change_seen_while_the_bar_was_hidden_speaks_against_a_check():
-    """B was taken out and a C put up; the next picture does not read the second row."""
-    game = Open().see("DBC", hover=2).see("DCC", HIDDEN)
-    assert game.checked == [] and game.see("D.C").checked == [] and game.see("DCC").checked == []
-
-
-def test_a_sold_row_that_is_for_sale_while_the_bar_is_hidden_says_that_rows_moved():
-    game = Open().see("aAAAAA", TOP).see("aAAAAA", TOP, hover=4).see("AAAAA.", HIDDEN)
-    assert game.checked == [] and game.see("AAAAAA", TOP).checked == []
-
-
-def test_the_only_piece_of_its_kind_keeps_its_check_while_the_bar_is_hidden():
-    assert Open().see("DBC", hover=2).see("DCE", HIDDEN).see("DCE").checked == [1]
-
-
-def test_rows_only_move_up_so_one_further_down_is_another_piece():
-    """B was taken out and another B put up, in a picture that hides the scroll bar."""
-    game = Open().see("CBD", hover=1).see("C.B", HIDDEN)
-    assert game.checked == [] and game.see("CDB").checked == []
+    assert Open().see("BACA", hover=2).see("BCCA").checked == [2]
 
 
 def test_a_page_turned_while_the_bar_was_hidden_takes_no_check():
@@ -198,56 +155,86 @@ def test_a_sold_row_and_one_for_sale_in_a_picture_of_no_known_page_can_be_either
     assert game.see("aB.A", HIDDEN).checked == []
 
 
-PAGE_ONE, PAGE_TWO = "AABBAA", "ABBAAA"  # the second as if the first row had been taken out of the first, which is one change; back again takes more
-
-
-def test_a_picture_that_more_than_two_changes_would_have_to_explain_shows_another_page():
-    game = Open().see(PAGE_ONE, TOP, hover=0).see("BABABB", HIDDEN)
-    assert game.checked == [] and [c.ended for c in game.checks] == [None] and game.see(PAGE_ONE, TOP).checked == [0]
-
-
 def test_a_page_turned_and_turned_back_while_the_bar_was_hidden_ends_no_check():
-    assert Open().see(PAGE_ONE, TOP, hover=0).see(PAGE_TWO, HIDDEN).see(PAGE_ONE, TOP).checked == [0]
+    """The second page looks as if the first row had been taken out of the first. A picture without the bar speaks against no check."""
+    assert Open().see("AABBAA", TOP, hover=0).see("ABBAAA", HIDDEN).see("AABBAA", TOP).checked == [0]
 
 
-@pytest.mark.parametrize("hidden", [PAGE_TWO, "BBAACC"])  # one row taken out, or two
-def test_where_few_changes_explain_the_picture_the_check_waits_for_the_bar(hidden):
-    game = Open().see(PAGE_ONE, TOP, hover=0).see(hidden, HIDDEN)
-    assert game.checked == [] and [c.ended for c in game.checks] == [2.0]  # as it is stored, should the shop close now
-    assert game.see("AABB.A", TOP).checked == [] and game.see("AA.BAA", TOP).checked == [] and game.see(PAGE_ONE, TOP).checked == [0]
-    assert [c.ended for c in game.checks] == [None]
+def test_a_piece_that_sold_in_the_hover_s_own_picture_is_not_one_more_for_sale():
+    """It was seen for sale just before, and the bar was hidden then."""
+    assert Open().see("CDEF.").see("CDEfG", HIDDEN, hover=3).see("CDEfG").checked == [3]
+    game = Open().see("CFEF.").see("CFEfG", HIDDEN, hover=3)  # with another one for sale beside it, that one must still be so
+    assert game.see("CFEfG").checked == [3] and Open().see("CFEF.").see("CFEfG", HIDDEN, hover=3).see("CfEG").checked == []
 
 
-def test_nor_does_it_wait_in_vain_where_another_page_comes_first():
-    game = Open().see(PAGE_ONE, TOP, hover=0).see(PAGE_TWO, HIDDEN).see(PAGE_TWO, END)
-    assert game.see(PAGE_ONE, TOP).checked == [0]
+def test_a_check_left_out_comes_back_on_no_row():
+    """Page 1 loses a row while the last page is not in sight, and one of the alike rows there is another piece now."""
+    game = Open().see("CDEFGH", TOP).see("aAAAAA", END, hover=4).see("AAAAAB", HIDDEN).see("aAAA.A", END).see("DEFGHa", TOP)
+    for text in ("aAAA.A", "aAAAAA", "aAAAAA"):
+        assert game.see(text, END).checked == []
 
 
-def test_a_check_waits_over_a_look_at_another_page():
-    game = Open().see(PAGE_ONE, TOP, hover=0).see(PAGE_TWO, HIDDEN).see("AABB.A", TOP).see("CC", END)
-    assert [c.ended for c in game.checks] == [2.0] and game.see(PAGE_ONE, TOP).checked == [0]
+# What a check that is left out leaves behind
+
+LEFT_OUT = ("ABBAA", 4, "ABAAA")  # B was taken out and an A put up: the last row can be either A
 
 
-@pytest.mark.parametrize("then", [PAGE_TWO, "AABBAa", "AABBAC", "AABBA"])
-def test_a_page_that_is_not_as_it_was_ends_what_waited(then):
-    game = Open().see(PAGE_ONE, TOP, hover=0).see(PAGE_TWO, HIDDEN).see(then, TOP)
-    assert game.checked == [] and game.see(then, TOP).checked == [] and [c.ended for c in game.checks] == [2.0]
+def left_out(number=None):
+    first, hover, then = LEFT_OUT
+    return Open().see(first, hover=hover, number=number).see(then)
 
 
-def test_two_changes_that_give_the_same_page_end_it_too():
-    """The sold A was cleared, and the next one sold. The hovered piece stands one row further up now."""
-    game = Open().see("aAAAAA", TOP, hover=4).see("AAAAAA", HIDDEN).see("aAAAAA", TOP)
-    assert game.checked == [] and [c.ended for c in game.checks] == [2.0]
+def told(game):
+    return [(c.stats[0][1], c.spot, c.sold, c.ended) for c in game.checks]
 
 
-def test_such_a_picture_says_nothing_of_a_later_hover():
-    game = Open().see("aAAAAA", TOP, hover=4).see("AAAAAA", HIDDEN).see("aAAAAA", TOP, hover=4)
-    assert game.see("AAAAAB", HIDDEN).checked == [] and game.see("aAAAAA", TOP).checked == [4]  # three changes there and back
+def test_a_row_whose_check_was_left_out_is_hovered_again():
+    game = left_out(7).see("ABAAA", hover=4, number=8)
+    assert game.checked == [4] and told(game) == [(7, ("top", 4), False, 2.0), (8, ("top", 4), False, None)]
 
 
-def test_in_a_shop_of_one_page_no_page_was_turned():
-    game = Open().see("AABBA", hover=0).see("ABBAA", HIDDEN).see("AABBA")
-    assert game.checked == [] and [c.ended for c in game.checks] == [2.0]
+def test_what_it_read_can_be_read_again_and_counts_then():
+    """The same numbers in the same slot, or in another one. Not where the page is not known: one piece would have two records, and count as two sales."""
+    game = left_out(7).see("ABAAA", hover=4, number=7)
+    assert game.checked == [4] and told(game) == [(7, ("top", 4), False, None), (7, ("top", 4), False, 2.0)]
+    assert [c.read for c in game.checks] == [3.0, 1.0]  # its time names a check, and the one that ended stays so in every record
+    assert left_out(7).see("ABAAA", hover=3, number=7).checked == [3]
+    game = Open().see("DBAB", HIDDEN, hover=1, number=7).see("DBAB").see("DBA").see("DBA")
+    assert game.checked == [] and [c.ended for c in game.checks] == [4.0]
+    assert game.see("DBA", hover=1, number=7).checked == [1]
+    game = left_out(7).see("ABAAAC", HIDDEN, hover=4, number=7)
+    assert told(game) == [(7, ("top", 4), False, 2.0)]
+
+
+def test_a_sold_piece_s_check_is_told_as_sold_and_counts_for_no_row():
+    """The piece did sell, whichever row it is now."""
+    game = Open().see("ABBaa", hover=4, number=7).see("ABaaa")
+    assert game.checked == [] and told(game) == [(7, ("top", 4), True, None)] and all(held is None for *_, held in game.checks.slots())
+    assert game.see("ABaaa", hover=4, number=7).checked == [4] and told(game) == [(7, ("top", 4), True, None)] and [c.read for c in game.checks] == [1.0]
+    game = Open().see("ABBaa", hover=4, number=7).see("ABaaa").part()
+    assert game.checked == [] and told(game) == [(7, ("top", 4), True, None)]
+
+
+def test_no_slot_names_a_check_that_was_left_out():
+    """So no later visit takes it over: the stored slot has no check, and the check is stored as ended."""
+    game = left_out()
+    assert [held for *_, held in game.checks.slots()] == [None] * 5 and [c.ended for c in game.checks] == [2.0]
+    assert [spot for spot, *_, held in game.checks.spots() if held is not None] == [("top", 4)]  # `follow` gives that row no older check
+
+
+def test_a_part_of_the_own_shop_s_visit_that_ends_keeps_what_ended_in_it():
+    game = left_out()
+    part = game.checks
+    assert game.part().checked == [] and list(game.checks) == [] and [c.ended for c in part] == [2.0]
+    assert game.see("ABAAA").checked == [] and list(game.checks) == []
+    assert game.see("ABAAA", hover=4, number=9).checked == [4] and told(game) == [(9, ("top", 4), False, None)]
+
+
+def test_a_hover_on_a_page_turned_unseen_brings_back_no_check_that_was_left_out():
+    """The same numbers were read while the bar was hidden, and then it showed another page: that hover can have been there."""
+    game = Open().see("AAAAAA", TOP, hover=0, number=7).see("AB", END).see("B", END).see("AAAAAA", TOP)
+    assert game.checked == [] and game.see("AAAAAA", HIDDEN, hover=0, number=7).checked == [0]
+    assert game.see("B", END).see("AAAAAA", TOP).checked == [] and told(game)[0] == (7, ("top", 0), False, 4.0)
 
 
 def test_a_check_made_on_a_page_that_was_turned_unseen_is_kept_when_the_next_picture_is_of_another_page():
@@ -256,77 +243,10 @@ def test_a_check_made_on_a_page_that_was_turned_unseen_is_kept_when_the_next_pic
     assert [(c.spot, c.ended) for c in game.checks] == [(None, None)]
 
 
-def test_a_row_hovered_again_while_its_check_waits_has_one_check():
-    game = Open().see(PAGE_ONE, TOP, hover=0).see(PAGE_TWO, HIDDEN).see("AABBA.", TOP, hover=0).see(PAGE_ONE, TOP)
-    assert game.checked == [0] and [(c.stats[0][1], c.ended) for c in game.checks] == [(1, 2.0), (2, None)]
-
-
-def test_and_the_checks_of_the_other_rows_wait_on():
-    game = Open().see(PAGE_ONE, TOP, hover=0).see(PAGE_ONE, TOP, hover=4).see(PAGE_TWO, HIDDEN).see("AABBA.", TOP, hover=0)
-    assert game.checked == [0] and game.see(PAGE_ONE, TOP).checked == [0, 4]
-
-
-def test_a_piece_hovered_again_while_the_bar_was_hidden_has_one_check():
-    game = Open().see(PAGE_ONE, TOP, hover=0, number=7).see(PAGE_TWO, HIDDEN).see(PAGE_ONE, HIDDEN, hover=0, number=7)
-    assert game.see(PAGE_ONE, TOP).checked == [0] and [(c.spot, c.ended) for c in game.checks] == [(("top", 0), None)]
-
-
-def test_a_sold_piece_s_check_waits_too_and_does_not_end():
-    """What was read of a piece that sold stays true, for no slot."""
-    game = Open().see("AbABAB", TOP, hover=1).see("bABABA", HIDDEN)
-    assert game.checked == [] and [(c.sold, c.ended) for c in game.checks] == [(True, None)]
-    assert game.see("AbABAB", TOP).checked == [1]
-    game = Open().see("AbABAB", TOP, hover=1).see("bABABA", HIDDEN).see("bABABA", TOP)
-    assert game.checked == [] and [(c.sold, c.ended) for c in game.checks] == [(True, None)]
-
-
-def test_what_waits_goes_on_into_the_next_part_of_the_own_shop_s_visit():
-    game = Open().see(PAGE_ONE, TOP, hover=0).see(PAGE_TWO, HIDDEN)
-    part, game.checks = game.checks, game.checks.copy()
-    assert game.see(PAGE_ONE, TOP).checked == [0] and [c.ended for c in part] == [2.0]
-    game = Open().see(PAGE_ONE, TOP, hover=0).see(PAGE_TWO, HIDDEN).part().see(PAGE_TWO, TOP)
-    assert game.checked == [] and [c.ended for c in game.checks] == [2.0]
-    game = Open().see(PAGE_ONE, TOP, hover=0).see(PAGE_TWO, HIDDEN).see("AABB.A", TOP).part().see("CC", END)
-    assert [c.ended for c in game.checks] == [2.0]
-
-
 def test_nor_is_anything_else_of_the_last_picture_forgotten_there():
     assert Open().see("Bb", HIDDEN, hover=0).part().see("Bb").checked == [0]
     assert Open().see("BBA", hover=2).see("BBAA", HIDDEN).part().checked == []
     assert Open().see("BaBA").see("aBAD", HIDDEN, hover=2).see("aB.A", HIDDEN).part().checked == []
-
-
-# A row that one picture alone had as sold
-
-@pytest.mark.parametrize("next_page, kept", [(None, False), ("FG", False), ("GF", True)])
-def test_the_last_row_of_a_full_page_can_have_been_cleared_and_an_alike_one_moved_up(next_page, kept):
-    """It sells, is cleared, and the first row of the next page stands in its place."""
-    game = Open()
-    if next_page:
-        game.see("ABCDEF", TOP).see(next_page, END).see("ABCDEF", TOP)
-        game.slots.pages = game.checks.pages = 2 if kept else None  # no picture says that no page lies between
-    game.see("ABCDEF", TOP, hover=5).see("ABCDEf", TOP).see("ABCDEF", TOP)
-    assert game.checked == ([5] if kept else []) and [(c.sold, c.ended) for c in game.checks] == [(not kept, None)]
-
-
-def test_what_was_first_on_the_next_page_can_have_gone_too():
-    """The last page lost its first row, so the second page can begin with its second row now, an F."""
-    game = Open().see("ABCDEF", TOP).see("GFIJKL", MIDDLE).see("MN", END).see("ABCDEF", TOP, hover=5).see("ABCDEf", TOP)
-    assert game.see("ABCDEF", TOP).checked == [5]  # a G would stand there
-    game = Open().see("ABCDEF", TOP).see("GFIJKL", MIDDLE).see("MN", END).see("N", END).see("ABCDEF", TOP, hover=5).see("ABCDEf", TOP)
-    game.checks.pages = game.slots.pages = 3
-    assert game.see("ABCDEF", TOP).checked == []
-
-
-def test_nor_is_such_a_sale_taken_back_among_alike_rows():
-    assert Open().see("ABAAAA", TOP, hover=3).see("ABAaAA", TOP).see("ABAAAA", TOP).checked == []
-    assert Open().see("ABAAAC", TOP, hover=3).see("ABAaAC", TOP).see("ABAAAC", TOP).checked == [3]  # the C would have moved up
-
-
-@pytest.mark.parametrize("first, bar", [("ABCDEF", WHOLE), ("ABCDEF", END), ("ABAAA", WHOLE)])
-def test_where_no_row_follows_a_cleared_one_would_leave_a_gap(first, bar):
-    k = len(first) - 1
-    assert Open().see(first, bar, hover=k).see(first[:k] + first[k].lower(), bar).see(first, bar).checked == [k]
 
 
 @pytest.mark.parametrize("second, kept", [("CCCCCC", True), ("ACCCCC", False), ("CCCCCA", True)])

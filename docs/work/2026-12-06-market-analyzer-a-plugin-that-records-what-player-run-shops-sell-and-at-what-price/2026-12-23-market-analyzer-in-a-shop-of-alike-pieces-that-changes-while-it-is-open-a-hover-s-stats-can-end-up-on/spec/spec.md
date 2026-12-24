@@ -33,42 +33,38 @@ The first two cannot be closed. The second is put right when the bar is read aga
 
 ## Goals
 
-- A to G are closed: in doubt the check ends, and the row asks for a hover.
+- In doubt a check ends, and the row asks for a hover, for the causes that the design below names.
+- **What is stored as listings, sales and slots stays as it was,** in any order of pictures. This came first since round 3: a mend had lost a sale.
 - No wrong check in shops where no two pieces are alike, as before.
 
 ## Non-goals
 
 - What no picture showed. Checks of earlier visits (`later.py`). What is stored, and its form.
+- D, E and G (round 3). The rules for them ended more right checks than they were worth, or ended checks in shops where nothing changed.
 
 ## Design
 
-- **A, B:** a check without a slot is doubted for good once any picture shows two rows of its kind, and ends when the bar shows that one such row is left. A row on an unknown page gets no check while its picture shows two alike.
-- **C:** `moves` also thinks of rows taken out with others put up after the last one, on a page that is not full, but only of the fewest that explain the picture.
-- **D:** when rows went, or can have gone, a check without a slot of such a row ends too.
-- **E:** a picture without the bar is compared with the page before. A check there ends unless every explanation leaves its piece in its slot. The only piece of its kind keeps it while the row seen can be that piece;
-  rows only ever move up. If the bar next shows another page, all this is undone, as before.
-- **G:** a sale that one picture alone showed is not taken back where every row from there on can be the one that stood below it, and other pages follow. The first row of the next page counts where it is known.
-- **F:** when rows went from the top of a page, a full page before it can have lost one, if the row that left stands at that page's end now.
+`Checks` goes on as before for the rows, the pages and its own list of checks. Beside it stands which checks are **left out** (`_out`): they count for no row and are told as ended, or as sold where the piece sold. Nothing that is stored of
+the rows asks for it.
 
-**Since the review: nothing ends where nothing changed**
-
-- **A sold row and one for sale are not one piece.** Where both were seen at the hover, a check without a slot is in doubt only once one more has sold, or once the other is no more for sale if the hovered one was sold.
-- **What a picture without the bar speaks against waits for the bar.** Until then the check counts for no row, and is stored as ended. When the bar shows the same page just as it was, and to become so would have taken more than two
-  changes there and back, the page was turned and turned back, and the check counts again. In a shop of one page it ends.
-- **A picture without the bar that more than two changes would have to explain is of another page,** and says nothing of this one.
+- **A, B:** a check without a slot is doubted for good once any picture shows two rows of its kind, and is left out when the bar shows that one such row is left. A row on an unknown page gets no check while its picture shows two alike.
+- **A sold row and one for sale** are not one piece. Where both were seen at the hover, a check without a slot is in doubt only once one more has sold, or once the other is no more for sale if the hovered one was sold.
+- **C:** on a page that is not full, one row can have been taken out and another put up between two pictures. `moves` says so only when it is asked for a check (`put_up`).
+- **F:** when a row went from the top of a later page, a full page before it can have lost one, if the row that left stands at that page's end now (`one`, `_came`).
+- **Hovered again,** a check left out counts again. One told as ended stays so in the records, and the new hover is a check of its own.
 
 ## Acceptance criteria
 
-1. A test for each of A to G fails before and passes after.
-2. On fresh made-up shops, not looked at while building, at least 8 of 10 wrong pairs that a picture spoke against are gone, and none is wrong where no two pieces are alike.
-3. The right checks fall by less than 1 of 100.
-
-4. In made-up shops where nothing changes (`resources/still_shops.py`), at most 1 of 500 checks ends with two kinds of item or more. All alike: at most 1 of 100.
+1. A test for each rule fails before and passes after, and each part of the rules, broken by itself, makes one fail.
+2. In at least 20,000 made-up shops played through the whole plugin, listings, sales and what the slots show are as on `main`. `Store.sold` differs only where a check that tells of a sale was left out.
+3. On fresh made-up shops, at least half of the wrong pairs that a picture spoke against are gone, and none is wrong where no two pieces are alike. (Rounds 1 and 2 asked for 8 of 10 and reached it, at the price of the faults that round 3 took out.)
+4. The right checks fall by less than 1 of 100.
+5. In made-up shops where nothing changes (`resources/still_shops.py`), at most 1 of 500 checks ends with two kinds of item or more. All alike: at most 1 of 100.
 
 ## Risks
 
 - Some hovers are asked for again: that is the price that the request accepts.
-- A few rare sequences stay, such as two changes while the bar is hidden twice.
+- A sale that nothing but a check tells of is not counted when that check is left out.
 
 ## QA plan (for the orchestrator to post)
 
