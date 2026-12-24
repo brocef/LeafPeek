@@ -124,3 +124,11 @@ For somebody who plays the game in Chrome or Edge on a computer and signs in to 
 12. **The operator** saves a picture with `npm run site -- feedback picture <id>`, looks at it, and sets the report to `done`. Expected: the file and the picture are gone, and the profile says "Done".
 
 **Not tested here:** that a picture is deleted after 30 days, and what happens when there is no more room. Tests cover both.
+
+## What building steps 1 to 3 changed (2026-12-24)
+
+- **Step 1:** `showable.py` asks each panel for its place and does not run the whole `analyse`: quicker, and the same places.
+- **Step 3 has no table and no store.** The orchestrator put the table among what waits for the owner's decision, since a new version would otherwise need it in the database before. So migration 0005, `NUMBER`, `shared/picture-store.ts`, the changes in `shared/feedback-store.ts` and criteria 18 to 20 go to step 4, before the addresses.
+- **From step 6, the part of the page is there already, and no page takes it in:** `report-picture.ts`, `ReportPicture.tsx` and, new, `report-picture-words.ts`. A test fails when a page does; step 6 takes that test away. Still to do there: the sound, delay and sound remembered, the tab's title, the details taken again from the picture, sending, dropping it when the page is left, and every sentence about what becomes of a picture.
+- **`readPicture` also refuses** a colour palette and anything behind the packed data. It joins the many data parts that Chromium writes into one.
+- **A release note** waits for step 6: until then players see nothing new.

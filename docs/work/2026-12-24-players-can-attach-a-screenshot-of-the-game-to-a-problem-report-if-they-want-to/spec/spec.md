@@ -275,3 +275,13 @@ npm run site -- feedback picture <id>     saves it as a file, and says where
 **Left out of the first version:** the second sound, two different words for the limits of an account and of the site, and the test that searches the wording: the promises are searched once by hand, and the list goes into the implement round.
 
 **Still to be measured in step 1:** the shop window's edges, so far from one capture.
+
+## What building steps 1 to 3 showed (2026-12-24): this holds over the text above
+
+1. **The window of a player's shop is 523 × 406,** not 524: measured on 182 different shops.
+2. **More is covered than the table of section 2 says,** each time LeafPeek is not sure:
+   - A shop's window is found by its coin, also a poorly seen one, or by the two arrows of its scroll bar. Its rows are shown only with a second mark of the shop.
+   - Without the status bar, the places where the character's name and a shop could be are covered at both sizes.
+   - The maker's line of a description is covered unless it is certain that no description is there. A box in a description's colours that LeafPeek does not find as one hides the whole part below it.
+3. **A name can still be in the frame's picture** when another window hides both the coin and an arrow of a shop. The covered picture does not show it.
+4. **The sentence at the frame** joins the spec's two: LeafPeek does not know every name in the picture, so the player is asked to look at every frame.
