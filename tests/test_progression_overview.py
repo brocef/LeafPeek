@@ -38,6 +38,7 @@ class Playing(Game):
 
     def __init__(self, folder, **more):
         super().__init__(folder, **more)
+        self.settings = {"pause_when_away": False}  # nobody plays in these long times; tests/test_progression_away.py is about that
         self.exp = 20_000  # what the status bar says; a `Value` is one that is not accepted anew
         self._draws()
 
@@ -47,7 +48,7 @@ class Playing(Game):
 
     def _draws(self):
         self.plugin = Plugin()
-        self.plugin.draw(self.tracker.rows)
+        self.plugin.draw(lambda state: self.tracker.rows(state, self.settings))
         self.plugin.overview(self.tracker.overview)
 
     def parts(self, state=None):
@@ -273,8 +274,8 @@ def _a_whole_session(folder, asked):
     game, seen, files = Playing(folder), [], []  # `files`: what current.json held after each drawing
     rows = game.tracker.rows
 
-    def both(state):
-        given = rows(state)
+    def both(state, settings):
+        given = rows(state, settings)
         seen.append((state.time, [row.message() for row in given], game.tracker.data()))
         if asked:
             for part in game.tracker.overview(state):
