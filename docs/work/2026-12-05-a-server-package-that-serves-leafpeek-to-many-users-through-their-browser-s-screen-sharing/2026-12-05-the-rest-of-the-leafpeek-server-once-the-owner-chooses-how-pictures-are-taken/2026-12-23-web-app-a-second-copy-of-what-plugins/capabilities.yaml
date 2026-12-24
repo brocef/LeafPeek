@@ -1,0 +1,9 @@
+# Declared by the spec of 2026-12-23.
+new: []
+changed:
+- leafpeek.capabilities/official-web-app/kept-between-visits
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []
