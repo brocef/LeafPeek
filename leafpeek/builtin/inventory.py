@@ -1,4 +1,4 @@
-"""The open inventory: the chosen tab, the visible slots and the mesos (measured on `auto-session-20261204-105026`)."""
+"""The open inventory: the chosen tab, the visible slots, the mesos, and which part of the tab is in sight (measured on `auto-session-20261204-105026`)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import numpy as np
 from leafpeek.frames import pictures
 from leafpeek.builtin import pointer, slots
 from leafpeek.builtin.shop import digits
-from leafpeek.engine.colours import snapped
+from leafpeek.engine.colours import LIGHT, snapped
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES
 from leafpeek.engine.kept import kept
@@ -34,6 +34,12 @@ TOTAL = (60, 265, 98, 10)  # x, y, width, height of the mesos
 SLOT_FRAME = 1  # the pixels round a slot that say whether it is in plain view (`slots.in_plain_view`)
 NEAR_TITLE = 400  # the title's mean squared difference per value in a browser's pictures: 0 where it is (black and white come through
 # exactly in Chrome's), 8,959 at least anywhere else
+ARROW = 13  # the height of each arrow of the scroll bar; the lower one's first row in the bar's area is `ARROWS[1]`
+ARROWS = (0, 189)
+HANDLE_EDGE = 2  # the handle's outline and its light rim, above the first row of its own blue, which `inventory_part` gives
+# In a browser's pictures, how far each pixel of the bar's pieces may be from the game's, in each channel and in brightness. In Chrome's pictures of
+# 2026-12-19 they were at most 27 and 2.4 off, an arrow of the other colour 119 and 65; the player shop's arrows, at a start a column off, 45 and 6.3.
+NEAR_BAR, NEAR_BAR_LIGHT = 60, 10
 NEAR = 12  # in a browser's pictures, colours within this of the game's are taken as the game's (`leafpeek.engine.colours`)
 
 
@@ -67,7 +73,7 @@ def _title() -> Finder:
 
 class InventoryWindow(PanelDefinition):
     name = "inventory"
-    areas = {"window": AreaSpec(0, 0, 174, 276)}
+    areas = {"window": AreaSpec(0, 0, 174, 276), "scroll_bar": AreaSpec(180, 44, 14, 206)}
 
     def locate(self, pixels: np.ndarray) -> PanelPlace | Reading:
         found = _title().places_or_near(pixels, NEAR_TITLE) if from_browser() else _title().places(pixels)
@@ -168,4 +174,40 @@ class InventoryReader(Reader):
         return {"inventory": Reading.of(Inventory(tab, tuple(found), _mesos(area)))}
 
 
-EXTENSION = Extension("inventory", panels=[InventoryWindow()], readers=[InventoryReader()], values=[ValueDefinition("inventory", announced=False)])
+@cache
+def _bar() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The upper arrow above the lower one, of a tab that can scroll (blue) and of one that cannot (grey), and the handle: cut from the owner's own
+    captures on Windows, 2026-12-19."""
+    blue, grey, handle = (pictures.read(str(TEMPLATES / f"inventory-{name}.png")) for name in ("arrows", "arrows-grey", "thumb"))
+    return blue, grey, handle
+
+
+def _like(part: np.ndarray, drawn: np.ndarray) -> bool:
+    """Whether this part of the scroll bar is the drawn piece: exactly in the game's own pictures, nearly in a browser's."""
+    if part.shape != drawn.shape:
+        return False
+    if from_browser():
+        off = part.astype(np.int16) - drawn
+        return bool((np.abs(off) <= NEAR_BAR).all() and (np.abs(off @ LIGHT) <= NEAR_BAR_LIGHT).all())
+    return bool((part == drawn).all())
+
+
+class InventoryPart(Reader):
+    """Which part of the tab is in sight: "whole" when all of it is, else the row of the scroll bar at which its handle's blue begins (15 at the top,
+    166 at the end). Told by whole pieces alone, so that nothing drawn over the bar is taken for a handle: a description lets the handle through, darker."""
+
+    name, panel, area, produces = "inventory_part", "inventory", "scroll_bar", ("inventory_part",)
+
+    def read(self, area: np.ndarray) -> dict[str, Reading]:
+        *arrows, handle = _bar()
+        blue, grey = (any(_like(area[top:top + ARROW], drawn[i * ARROW:(i + 1) * ARROW]) for i, top in enumerate(ARROWS)) for drawn in arrows)
+        found = [top for top in range(ARROWS[0] + ARROW, ARROWS[1] - len(handle) + 1) if _like(area[top:top + 1], handle[:1]) and _like(area[top:top + len(handle)], handle)]
+        if blue and not grey and len(found) == 1:
+            return {"inventory_part": Reading.of(found[0] + HANDLE_EDGE)}
+        if grey and not blue and not found:
+            return {"inventory_part": Reading.of("whole")}
+        return {"inventory_part": Reading.none("covered")}
+
+
+EXTENSION = Extension("inventory", panels=[InventoryWindow()], readers=[InventoryReader(), InventoryPart()],
+                      values=[ValueDefinition("inventory", announced=False), ValueDefinition("inventory_part", announced=False)])
