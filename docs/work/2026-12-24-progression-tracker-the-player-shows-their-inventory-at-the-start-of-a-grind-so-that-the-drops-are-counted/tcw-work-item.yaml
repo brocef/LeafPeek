@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: 'Progression Tracker: the player shows their inventory at the start of a grind,
+  so that the drops are counted from it'
+stage: request
+priority: medium
