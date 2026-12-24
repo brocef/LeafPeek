@@ -266,6 +266,7 @@ def test_the_page_stays_small_and_is_built_only_when_something_changed(monkeypat
         store._db.executemany("insert into visits values (?, ?, null, null, null, 't', ?, ?, 1, null)", [(n, f"Seller {n}", NOW - n, NOW - n) for n in range(1, 20_001)])
         store._db.executemany("insert into listings values (?, 'Opal', null, 'Etc', ?, 1, 1, 0, 1, null)", [(n, 700 + n % 300) for n in range(1, 20_001)])
         store._db.executemany("insert into listings values (1, ?, null, 'Etc', 5, 1, 1, 0, 1, null)", [(f"Made-up item {n}",) for n in range(5_000)])
+    store._every = None  # what it keeps of the visits: these were not written through it
     store.changes += 1
     game.analyzer.page.search("Opal")
     parts = game.page()
