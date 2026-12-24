@@ -1757,7 +1757,7 @@ real gains (work item 2026-12-19 on gain messages from a pause, which also has t
 
 
 `RateTracker` turns any numeric value or running total into a rate per hour over a chosen time window, ignoring
-gaps when asked to. The EXP tracker uses it for EXP per hour; the same class gives mesos per hour.
+gaps when asked to: the window is of time that counts, so after a gap left out the rate goes on from where it stood. The EXP tracker uses it for EXP per hour; the same class gives mesos per hour.
 
 `covered` (`leafpeek/helpers/covered.py`) says when a place of a list that is not read now (the mouse covers it) may be shown as it
 was read before: only while everything read shows that the list has not moved (the same key fields where both are known, the same
