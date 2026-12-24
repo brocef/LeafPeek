@@ -1,3 +1,4 @@
 title: good
 command: [python, main.py]
 events: [exp_received]
+reads: []

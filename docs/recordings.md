@@ -250,7 +250,7 @@ read from that same picture, for an agent to look into.
   letters it was read with, and the computer the pictures come from, `null` when not known); `picture` (`width`, `height`);
   `values` (every reading by value name: `value` and `reason`, the reason it has none); `completed` (the readings that
   learning items changed, with their new `value`); `areas` (where each reader looked: `x`, `y`, `width`, `height`, `reason`,
-  `scale`); `accepted` (the values LeafPeek held at that moment: `value`, `seconds_old`, `visible`); `withheld` (the fields
+  `scale`); the reason is `not_needed` where no plugin that is on needs the panel, and `N values read, M not read` counts no such value; `accepted` (the values LeafPeek held at that moment: `value`, `seconds_old`, `visible`); `withheld` (the fields
   left out, below).
 - **Other players' words are withheld.** A player shop's title and its seller's name are `"withheld"` in `readings.json`
   (`WITHHELD` in leafpeek/host/readings_file.py; a reader of other players' text adds its fields there). The picture still

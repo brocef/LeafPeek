@@ -39,6 +39,9 @@ host.stop()                                      # plugins have 2 seconds to sav
 - The setting `pictures_per_second` exists only where LeafPeek takes the pictures itself (`LocalCapture()`), and on a host without threads
   (below). With a `PushInput`, your program sets the pace. `LocalCapture(rate=3)` decides it too, and the setting is then left out.
 - `host.engine` gives the values and events themselves (design section 12.2).
+- `Host(..., reads=["player_shop"])` names the panels whose values your program takes from `host.engine`, by the names in docs/plugins.md, "What your plugin reads". Then only these, the
+  status bar, the minimap and what the plugins that are on need are read. `reads=()` is for a program that takes none and only shows the view. Without `reads` everything is read, as before.
+  A name that LeafPeek does not know raises `ValueError`. `leafpeek run`, `browser-app`, `host-process` and the reader in a web page use `reads=()`.
 - `frames.submit()` returns the pixels it took. Handed over again with `again=True`, they need no second unpacking.
 - `PushInput(pictures_from="windows")`, or `"mac"`, says which computer the pictures come from, so that the game's text is read with that
   computer's letters; without it, with a Mac's. `frames.pictures_from = "mac"` changes it at any time, before the first picture from there.
@@ -105,7 +108,7 @@ A plugin must be `[python, <file>.py]` and use the plugin library (docs/plugins.
 ## The view and the messages
 
 `view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `notices`, `notice`,
-`settings` (the core's settings and their values, such as `font_set`), `reading`, `now`, `values`, `declarations`, `unsaved`, `icons`, `text_size`, `earlier`, `share`, and `plugins`. Each
+`settings` (the core's settings and their values, such as `font_set`), `reading`, `now`, `not_needed`, `silent`, `values`, `declarations`, `unsaved`, `icons`, `text_size`, `earlier`, `share`, and `plugins`. Each
 plugin has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`,
 its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what the plugin sent: `shapes`, `panel`, `web_panel`, `overview` and `data`
 (docs/plugins.md).
@@ -122,6 +125,9 @@ its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what th
 - **A plugin can be off from the first start on,** as the Debugger is (`on: false` in its `plugin.yaml`). It is in the list all the same, with `on` and `started` `false`, so
   that a display can offer to turn it on.
 - `now` says what LeafPeek reads of each panel of the game, or which part of it does not read and why ("What is read now", below). `[]` unless `reading` is `reading`.
+- `not_needed` names the panels that are not read, since no plugin that is on needs them: `["shop", "player_shop"]`. It changes as soon as a plugin is turned on or off. Say it in place of "not in the picture",
+  since `areas` has the place of such a panel while it is open, and `now` may say only that it is in the picture. `[]` when everything is read. An older host does not send it.
+- `silent` names the plugins that are on and do not say what they need, or not so that LeafPeek understands it. Everything is read because of them. `[]` when there is none; an older host does not send it.
 - `values` holds what was read from the status bar, and the map, whichever plugins are on: `{name: {"value", "age"}}`, with the names
   `level`, `exp`, `exp_percent`, `hp`, `hp_max`, `mp`, `mp_max`, `character_name`, `character_name_folded` (the name with
   every capital I written as l, read even where `character_name` is not), `job` and `map` (the map's name, from the minimap). `value` is a number or a text, the last

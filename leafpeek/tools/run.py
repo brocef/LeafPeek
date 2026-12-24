@@ -67,7 +67,7 @@ def build(clips: Clips, record: bool, leafpeek: Path, folder: Path, font_set: st
     given, is used instead of the `font_set` setting. `page` is the address of the web page, for the settings window's button."""
     icons = ItemIcons(folder / "item-icons")
     host = Host(clips, folder, [leafpeek / "plugins"], settings_folder=leafpeek / "settings", local=True,
-                font_set=font_set, icons=icons, **_development(clips, folder))
+                font_set=font_set, icons=icons, reads=(), **_development(clips, folder))
     clips.kept = lambda: host.core_settings.get("screenshots_kept", keeping.default("screenshots_kept"))  # asked after each capture
     return host, Watcher(host.engine, clips, record, lambda: host.core_settings), Screen(host.send, leafpeek / "overlay.json", clips.capture,
                                                                                             targets=LocalTargets(host, page), pixels=icons.pixels)

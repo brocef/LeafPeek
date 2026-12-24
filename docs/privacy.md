@@ -10,6 +10,16 @@ each way to run LeafPeek.
   keep who you are at Discord, your sign-ins and your reports.
 - **On a server that somebody else runs,** the pictures go to that server. Ask whoever runs it what happens to them.
 
+## What is read, and when
+
+**While it runs with its plugins, LeafPeek reads what a plugin that is on needs.** It always reads the status bar and the minimap. It reads your inventory, NPC shops, players' shops, item descriptions and the gain
+messages only while a plugin that is on needs them, and "What is read" on the Overview says which are not read. It does look for where these windows are, also when it does not read them: so that the overlay can keep
+clear of them, and so that plugins know that one is open.
+
+With the Progression Tracker and the Market Analyzer on, as at first, everything is read. A plugin of somebody else that does not say what it needs gets everything too, and so do the commands `leafpeek events` and
+`leafpeek browser-check`, and programs of others that use LeafPeek and do not say what they need. `leafpeek read` reads the status bar alone, and `leafpeek record` saves pictures and reads nothing. The pictures themselves are
+always whole, and so are the recordings.
+
 ## The ways compared
 
 | | On your own computer (`leafpeek run`) | In the official web app | On somebody else's server |
@@ -28,7 +38,7 @@ each way to run LeafPeek.
 **What it saves by itself** is in your LeafPeek folder, or in the data folder that you chose:
 
 - **A recording** around each level-up, each death and each level that it cannot read, and **a picture** where something does not read. These show other players' names and chat. Both can be turned off. A recording stays until you delete it.
-- **Small pictures of items,** cut out of your inventory and of shops, so that LeafPeek knows them again. No setting turns this off.
+- **Small pictures of items,** cut out of your inventory and of shops, so that LeafPeek knows them again. No new one is kept while no plugin that is on needs the inventory or NPC shops; no setting turns it off.
 - **What the plugins note,** such as your sessions, and the shops that you opened with their sellers' names. They stay until you delete them.
 - **Logs.** They hold no pictures, and no chat or names of other players, though the message of an error can quote what it failed on. Your own character's name may stand in them.
 

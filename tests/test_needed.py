@@ -3,19 +3,29 @@
 
 from __future__ import annotations
 
+import logging
+import time
 from collections import Counter
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
+import leafpeek
+
 from leafpeek.engine import samples
 from leafpeek.engine.analysis import ReadArea, analyse
+from leafpeek.engine.inputs import PushInput
 from leafpeek.engine.learning import OFTEN
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, Reasons, Unread
 from leafpeek.host.diagnostics import FAILING, Failures
+from leafpeek.host.driven import DrivenHost
+from leafpeek.host.plugins import PANELS as KNOWN
+from leafpeek.host.plugins import Manifest
 from leafpeek.plugin import Area, State
 from leafpeek.plugins.debugger import main as debugger
+from leafpeek.tools import browser_app, run
 from parts_pictures import PANELS, READERS, paste, scene
 from parts_sender import Reads
 from test_parts_reading import doubled, names_of
@@ -266,3 +276,262 @@ def test_the_debugger_draws_no_box_for_what_is_not_needed():
         return [(shape.x, shape.y) for one in debugger.boxes(state) for shape in one.items if type(shape).__name__ == "Box"]
 
     assert boxes("not_needed") == [(0, 90)] and boxes("unreadable") == [(5, 5), (0, 90)]
+
+
+# --- The host goes by the plugins that are on (criteria 1, 3, 4 and 12)
+
+TRACKER, MARKET = "progression_tracker", "market_analyzer"
+OF = {TRACKER: {"gain_messages", "inventory", "shop", "descriptions"}, MARKET: {"player_shop", "descriptions"}, "debugger": set(FIVE)}
+PLUGIN = """
+from leafpeek.plugin import Plugin, Row
+plugin = Plugin()
+@plugin.on_click
+def clicked(id):
+    raise SystemExit(3)
+@plugin.draw
+def draw(state):
+    return [Row("here")]
+plugin.run()
+"""
+
+
+def read_by(panels):
+    return {reader.name for reader in READERS if reader.panel in ALWAYS | set(panels)}
+
+
+@pytest.fixture
+def host_with(tmp_path, ran, caplog):
+    """Makes a host without threads. `on`: the plugins that are on, none at first; `added`: more, each with the lines after its command."""
+    made = []
+    caplog.set_level(logging.INFO, "leafpeek")
+
+    def make(on=(), added=None, reads=(), checking=False):
+        folder = tmp_path / f"plugins{len(made)}"
+        for name, lines in (added or {}).items():
+            (folder / name).mkdir(parents=True)
+            (folder / name / "main.py").write_text(PLUGIN, encoding="utf-8")
+            (folder / name / "plugin.yaml").write_text(f"title: {name.title()}\ncommand: [python, main.py]\n{lines}\n", encoding="utf-8")
+        host = DrivenHost(PushInput(clock=lambda: time.monotonic()), tmp_path / f"host{len(made)}", [folder], checking=checking, **({} if reads == "nothing said" else {"reads": reads}))
+        made.append(host)
+        host.start()
+        for name in (*OF, *(added or {})):
+            host.send({"type": "turn", "plugin": name, "on": name in on})
+        host.step(look=False)
+        return host
+
+    yield make
+    for host in made:
+        host.stop()
+
+
+def picture(host, ran):
+    """The readers that read something of the next picture, in which every panel is open."""
+    ran.clear()
+    host._pictures.submit(everything())
+    host.step()
+    assert host.engine._error == ""
+    return set(ran)
+
+
+def turn(host, name, on):
+    host.send({"type": "turn", "plugin": name, "on": on})
+    host.step(look=False)
+
+
+@pytest.mark.parametrize("on", [(TRACKER,), (MARKET,), (TRACKER, MARKET), (), ("debugger",)], ids=["the tracker", "the market analyzer", "both", "neither", "the debugger"])
+def test_what_the_plugins_that_are_on_use_is_read_and_nothing_else(host_with, ran, on):
+    host = host_with(on)
+    used = set().union(*(OF[name] for name in on))
+    assert picture(host, ran) == read_by(used)
+    view = host.view()
+    assert set(view["not_needed"]) == FIVE - used and view["silent"] == []
+    assert {name for name in FIVE if set(host.engine.state.snapshot()) >= names_of(name)} == used
+
+
+def test_the_plugins_of_leafpeek_name_what_they_use():
+    folder = Path(leafpeek.__file__).parent
+    assert {name: Manifest.read(folder / "plugins" / name).reads & FIVE for name in OF} == OF
+    assert Manifest.read(folder / "devtools" / "development").reads == frozenset()
+    assert set(KNOWN) == set(PANELS)
+
+
+def test_a_plugin_that_is_turned_on_and_off_has_its_panels_with_the_next_picture(host_with, ran, caplog):
+    host = host_with((TRACKER,))
+    assert picture(host, ran) == read_by(OF[TRACKER])
+    caplog.clear()
+    turn(host, MARKET, True)
+    (shown,) = [plugin for plugin in host.view()["plugins"] if plugin["name"] == MARKET]
+    assert shown["on"] and shown["problem"] == "" and shown["panel"]  # it has drawn from a state with the shop's place and nothing in it
+    assert host.engine.state.areas()["player_shop"].reason == "not_needed" and "player_shop" not in host.engine.state.snapshot()
+    assert picture(host, ran) == read_by(FIVE)
+    assert "not read, since no plugin that is on needs it: nothing" in caplog.text
+    turn(host, TRACKER, False)
+    assert picture(host, ran) == read_by(OF[MARKET])
+    assert caplog.text.count("what is read:") == 2  # once for each change
+    assert host.view()["not_needed"] == [panel for panel in KNOWN if panel in {"gain_messages", "inventory", "shop"}]
+
+
+SILENT = {"no line": "", "nothing in it": "reads:", "an unknown name": "reads: [inventory, bag]", "no list": "reads: inventory", "a mapping": "reads: {inventory: true}",
+          "a list in it": "reads: [[inventory]]"}
+
+
+@pytest.mark.parametrize("line", SILENT.values(), ids=SILENT)
+def test_a_plugin_that_does_not_say_what_it_uses_gets_everything_and_the_log_says_so(host_with, ran, caplog, line):
+    host = host_with(("counter",), {"counter": line})
+    said = [record.getMessage() for record in caplog.records if "plugin counter" in record.getMessage() and "`reads`" in record.getMessage()]
+    assert len(said) == 1 and "everything is read while it is on" in said[0]
+    assert picture(host, ran) == read_by(FIVE)
+    view = host.view()
+    assert (view["silent"], view["not_needed"]) == (["counter"], [])
+    assert next(plugin for plugin in view["plugins"] if plugin["name"] == "counter")["panel"]  # it runs
+    turn(host, "counter", False)
+    assert picture(host, ran) == read_by(())  # only it needed them
+    assert host.view()["silent"] == [] and set(host.view()["not_needed"]) == FIVE
+
+
+@pytest.mark.parametrize("lines, used", [
+    ("reads: []", set()), ("reads: []\nevents: [level_up, died]", set()), ("reads: [status_bar, minimap]", set()), ("reads: all", FIVE), ("reads: [shop, shop]", {"shop"}),
+    *[(f"reads: []\nevents: [{event}]", {"gain_messages"}) for event in ("exp_received", "mesos_gained", "item_gained", "item_not_in_table")],
+    ("reads: [inventory]\nevents: [new_item, level_up]", {"inventory", "shop", "descriptions", "gain_messages"})])
+def test_a_plugin_gets_what_it_names_and_what_its_events_are_told_from(host_with, ran, lines, used):
+    host = host_with(("counter",), {"counter": lines})
+    assert picture(host, ran) == read_by(used) and host.view()["silent"] == []
+
+
+def test_a_plugin_that_crashed_and_waits_to_start_again_keeps_its_panels(host_with, ran):
+    host = host_with(("counter",), {"counter": "reads: [shop]"})
+    picture(host, ran)
+    host.send({"type": "click", "plugin": "counter", "id": "crash"})
+    host.step(look=False)
+    host.step(look=False)
+    (counter,) = [plugin for plugin in host._plugins.all if plugin.manifest.name == "counter"]
+    assert counter.problem and counter._process is None and counter.on
+    assert picture(host, ran) == read_by({"shop"})
+
+
+def test_before_the_plugins_begin_only_what_is_always_read_is_read(host_with, ran):
+    """The check before sharing starts."""
+    host = host_with((TRACKER, MARKET), checking=True)
+    assert picture(host, ran) == read_by(())
+    host.begin()
+    host.step(look=False)
+    assert picture(host, ran) == read_by(FIVE)
+
+
+def test_the_very_first_picture_is_read_by_what_is_needed_too(tmp_path, ran, caplog):
+    """A driven host reads it before its first step."""
+    caplog.set_level(logging.INFO, "leafpeek")
+    host = DrivenHost(PushInput(), tmp_path, reads=(), checking=True)
+    assert "what is read: status_bar, minimap; not read, since no plugin that is on needs it: gain_messages, shop, " in caplog.text
+    host.start()
+    assert picture(host, ran) == read_by(())
+    host.stop()
+
+
+def test_a_program_that_makes_a_host_gets_everything_unless_it_says_what_it_uses(host_with, ran):
+    assert picture(host_with(reads="nothing said"), ran) == read_by(FIVE)
+    assert picture(host_with(), ran) == read_by(())
+    assert picture(host_with((MARKET,), reads=["inventory"]), ran) == read_by({"inventory", *OF[MARKET]})
+
+
+@pytest.mark.parametrize("reads", [["bag"], "shop"])
+def test_a_program_that_names_an_unknown_panel_is_told(tmp_path, reads):
+    with pytest.raises(ValueError, match="reads must name panels, which are status_bar, "):
+        DrivenHost(PushInput(), tmp_path, reads=reads)
+
+
+def test_leafpeek_s_own_programs_say_that_they_use_nothing_themselves(tmp_path, monkeypatch):
+    """The two that need a Mac or a share to run. Those in the browser and behind a server are played in tests/test_in_browser.py and tests/test_host_process.py."""
+    class Told(Exception):
+        pass
+
+    def told(*_, **more):
+        raise Told(more["reads"])
+
+    monkeypatch.setattr(run, "Host", told)
+    monkeypatch.setattr(browser_app, "Host", told)
+    for make in (lambda: run.build(None, False, tmp_path, tmp_path), lambda: browser_app.host_for(tmp_path, tmp_path, "share")):
+        with pytest.raises(Told, match=r"^\(\)$"):
+            make()
+
+
+# --- No number of the Progression Tracker becomes wrong (goal 5)
+
+@pytest.fixture
+def play(host_with, monkeypatch):
+    """Shows a host pictures half a second apart, and gives what the Tracker shows after each."""
+    now = [1000.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+
+    def begin():
+        host = host_with((TRACKER, MARKET))
+
+        def shown(**what):
+            now[0] += 0.5
+            host._pictures.submit(everything(**what))
+            host.step()
+            (tracker,) = [plugin for plugin in host.view()["plugins"] if plugin["name"] == TRACKER]
+            assert tracker["problem"] == ""
+            return tracker["panel"]
+
+        return host, shown
+
+    begin.now = now
+    return begin
+
+
+def numbers(panel):
+    """The Tracker's rows as text."""
+    return [" ".join(piece["text"] for piece in row.get("pieces", ()) if "text" in piece) for row in panel]
+
+
+def click(host, button):
+    host.send({"type": "click", "plugin": TRACKER, "id": button})
+    host.step(look=False)
+
+
+def gained(*amounts):
+    """The messages of mesos on the screen, the newest first: one came with each picture, and they fade."""
+    return [(f"You have gained mesos (+{amount})", 1 - 0.1 * age) for age, amount in enumerate(amounts)]
+
+
+def mesos(panel):
+    (row,) = [text for text in numbers(panel) if text.startswith("mesos  ")]
+    return int(row.split()[-1].replace(",", ""))
+
+
+def test_the_tracker_shows_the_same_whatever_else_is_turned_on_and_off(play):
+    """A session with messages, EXP, a bag that changes, and shops that open and close."""
+    open_ = {1: tuple(PANELS), 2: ("status_bar", "gain_messages", "minimap", "inventory"), 0: ("status_bar", "gain_messages", "minimap", "player_shop", "inventory")}
+    story = [{"shown": open_[number // 4 % 3], "exp": f"245,{number * 10:03}[75.6{number % 10}%]", "counts": {0: "1", 6: str(40 + number // 3)},
+              "messages": gained(*range(number, max(0, number - 3), -1))} for number in range(24)]
+    found = []
+    for changes in ({}, {3: (MARKET, False), 7: (MARKET, True), 9: ("debugger", True), 12: (MARKET, False), 14: ("debugger", False), 19: (MARKET, True)}):
+        play.now[0] = 1000.0
+        host, shown = play()
+        shown(**story[0])
+        click(host, "Start session")
+        panels, left_out = [], set()
+        for number, what in enumerate(story):
+            if number in changes:
+                turn(host, *changes[number])
+            panels.append(numbers(shown(**what)))
+            left_out |= set(host.view()["not_needed"])
+        assert left_out == ({"player_shop"} if changes else set())  # something really went unread meanwhile
+        found.append(panels)
+    assert found[0] == found[1] and any(text.split() == ["mesos", str(sum(range(1, 24)))] for text in found[0][-1])
+
+
+def test_a_message_from_while_the_tracker_was_off_is_never_counted(play, ran):
+    host, shown = play()
+    shown(messages=())
+    click(host, "Start session")
+    assert mesos(shown(messages=gained(100))) == 100
+    turn(host, TRACKER, False)
+    ran.clear()
+    shown(messages=gained(20, 100))
+    assert "gain_lines" not in ran
+    turn(host, TRACKER, True)
+    click(host, "Resume")
+    assert mesos(shown(messages=gained(7, 20, 100))) == 100  # all three are on the screen in its first picture
+    assert mesos(shown(messages=gained(3, 7, 20, 100))) == 103

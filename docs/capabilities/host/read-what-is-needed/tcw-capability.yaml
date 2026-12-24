@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+name: Have only what I use read
+Status: Supported
+Subject:
+- leafpeek.taxonomy/host
+- leafpeek.taxonomy/app/manifest
