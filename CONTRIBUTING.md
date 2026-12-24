@@ -3,6 +3,8 @@
 Thank you for helping. Read [docs/design.md](docs/design.md) before changing anything, and keep it up to date when a
 decision changes. Coding agents also follow [AGENTS.md](AGENTS.md).
 
+This page is about changing LeafPeek itself. To build a tool of your own on it, see [docs/for-developers.md](docs/for-developers.md).
+
 ## The rules
 
 These come from the game's Terms of Service ([design, section 2](docs/design.md#2-rules-that-cannot-be-broken)), and a

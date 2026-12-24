@@ -51,11 +51,11 @@ is no part of the library: nothing in the library uses it or depends on it (deci
 |---|---|---|
 | Frame input (section 5) | finds the game window and takes pictures (platform layer, per operating system), or receives pictures sent from elsewhere | capture: on the game's computer; receiving: wherever the engine runs |
 | Capture agent (section 5.5) | **planned, not built** (milestone 4): a small program that takes pictures on the game's computer and sends them to an engine | on the game's computer |
-| Engine: screen analysis (section 6) | the interface's size, panels, readers, same-frame checks | anywhere: same computer, another machine, a container |
+| Engine: screen analysis (section 6) | the interface's size, panels, readers, same-frame checks | anywhere: same computer, another machine, a container, the player's browser (12.5) |
 | Engine: state and events (section 7) | accepted values, stints, generic events, delivery | with the engine |
 | Helper library (section 8) | EXP progress, level-ups, deaths, rates | with the engine |
 | Programs (section 12) | the tools people actually use: **plugins** connecting to an engine, or **applications that embed** an engine | anywhere that can reach the engine |
-| Host (section 12.5) | an ordinary program that runs an engine, and starts and stops plugins while it runs (installing them: **planned, not built**, milestone 3) | usually the user's computer |
+| Host (section 12.5) | an ordinary program that runs an engine, and starts and stops plugins while it runs (installing them: **planned, not built**, milestone 3) | usually the user's computer; also a server, or the player's browser (12.5) |
 
 Each part is meant to use only the public interface of the parts below it, so anything the helper library does, a
 third-party developer can also do. Not so yet: the helpers for level-ups, EXP progress and deaths also use internal modules.
@@ -1757,7 +1757,7 @@ real gains (work item 2026-12-19 on gain messages from a pause, which also has t
 
 
 `RateTracker` turns any numeric value or running total into a rate per hour over a chosen time window, ignoring
-gaps when asked to. The EXP tracker uses it for EXP per hour; the same class gives mesos per hour.
+gaps when asked to: the window is of time that counts, so after a gap left out the rate goes on from where it stood. The EXP tracker uses it for EXP per hour; the same class gives mesos per hour.
 
 `covered` (`leafpeek/helpers/covered.py`) says when a place of a list that is not read now (the mouse covers it) may be shown as it
 was read before: only while everything read shows that the list has not moved (the same key fields where both are known, the same
@@ -2768,6 +2768,16 @@ All local keeps the web app too: it is prebuilt and served by `leafpeek run` wit
 the player signs in to a web app that somebody hosts, shares the game's window there, and runs the overlay on the same computer. The
 overlay is paired with that sign-in (a code shown on the overlay and confirmed on the website), draws every plugin's
 shapes and cards, and sends clicks and settings back; it takes no pictures (part C of the plugin-architecture item).
+
+**A fourth way since then: the player's browser reads** (decided by the owner, 2026-12-22, and built). The core and the plugins run in a worker of a web page, as Python compiled to WebAssembly (`DrivenHost`, below).
+The server gives out files, and gets no picture. The official web app works this way, in the place of "Server only". The other ways stay supported: all local, and a server that somebody makes with the library.
+
+| Way | Player installs | Runs in the player's browser | Runs on the server |
+|---|---|---|---|
+| Browser reads | nothing | core, plugins, web app, and the saved data | nothing of LeafPeek: it gives out the files |
+
+- **No overlay** draws what such a page reads: `leafpeek overlay` takes views on its standard input, which no web page can reach (checked 2026-12-24).
+- **Less is read** from a browser's pictures than from LeafPeek's own ([compatibility.md](compatibility.md)).
 
 **The web library and the workspace** (decided 2026-12-16, web redesign part 1). The web code is an npm workspace rooted at
 the repository's root (`package.json`, one committed `package-lock.json`, Node 24 as `.nvmrc` says), and
