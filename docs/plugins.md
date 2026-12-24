@@ -222,9 +222,9 @@ reads: [player_shop, descriptions]
 | `status_bar` (always read) | `level`, `exp`, `exp_percent`, `hp`, `hp_max`, `mp`, `mp_max`, `job`, `character_name`, `character_name_folded` | `exp_progress`, `level_up`, `died`, `revived` and `stint_started`, among others |
 | `minimap` (always read) | `map`, `minimap_edge` | `value_changed:map` |
 | `gain_messages` | `gain_lines`, `gain_unread` | `exp_received`, `mesos_gained`, `item_gained`, `item_not_in_table` |
-| `shop`: an NPC's shop | `shop` | `new_item`, with `descriptions` and `gain_messages` |
+| `shop`: an NPC's shop | `shop` | `new_item`, with `inventory`, `descriptions` and `gain_messages` |
 | `player_shop` | `player_shop` | |
-| `inventory` | `inventory`, `inventory_part` | |
+| `inventory` | `inventory`, `inventory_part` | `new_item`, as above |
 | `descriptions`: item descriptions | `descriptions`, `equipment_numbers` | `new_item`, as above |
 
 - **An event brings its panels.** A plugin with `events: [mesos_gained]` need not name `gain_messages`. Name what you take from `state.values` and `state.unread`.

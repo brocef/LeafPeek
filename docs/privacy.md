@@ -16,8 +16,8 @@ each way to run LeafPeek.
 messages only while a plugin that is on needs them, and "What is read" on the Overview says which are not read. It does look for where these windows are, also when it does not read them: so that the overlay can keep
 clear of them, and so that plugins know that one is open.
 
-With the Progression Tracker and the Market Analyzer on, as at first, everything is read. A plugin of somebody else that does not say what it needs gets everything too, and so do the commands `leafpeek events` and
-`leafpeek browser-check`, and programs of others that use LeafPeek and do not say what they need. `leafpeek read` reads the status bar alone, and `leafpeek record` saves pictures and reads nothing. The pictures themselves are
+With the Progression Tracker and the Market Analyzer on, as at first, everything is read. A plugin of somebody else that does not say what it needs gets everything too, and so do the commands `leafpeek events`,
+`leafpeek browser-check` and `leafpeek recording moments`, and programs of others that use LeafPeek and do not say what they need. `leafpeek read` reads the status bar alone, and `leafpeek record` saves pictures and reads nothing. The pictures themselves are
 always whole, and so are the recordings.
 
 ## The ways compared

@@ -173,8 +173,13 @@ class Host:
         if not_needed == self._not_needed:
             return
         self.engine._need(needed if not_needed else None)
-        self._not_needed = not_needed
-        log.info("what is read: %s; not read, since no plugin that is on needs it: %s", ", ".join(panel for panel in bridge.PANELS if panel in needed), ", ".join(not_needed) or "nothing")
+        before, self._not_needed = self._not_needed, not_needed
+        if before is not None:  # the first time the log is not open yet: `start` says it
+            self._say_what_is_read()
+
+    def _say_what_is_read(self) -> None:
+        needed, not_needed = [panel for panel in bridge.PANELS if panel not in self._not_needed], self._not_needed
+        log.info("what is read: %s; not read, since no plugin that is on needs it: %s", ", ".join(needed), ", ".join(not_needed) or "nothing")
 
     @staticmethod
     def _allow_development(manifests: list[bridge.Manifest], development: Path, collecting: bool) -> list[bridge.Manifest]:
@@ -240,6 +245,10 @@ class Host:
         early.release(self._log)
         if self._log is not None:
             self._detach = logs.attach(self._log)
+        for plugin in self._plugins.all:
+            if not plugin.manifest.says_reads:
+                log.info("the plugin %s does not say in its plugin.yaml which panels it uses (`reads`), so everything is read while it is on", plugin.manifest.name)
+        self._say_what_is_read()
         for told in self._told:
             told[2] = time.monotonic() + TOLD  # from when a display can show it
         self._begin_running()

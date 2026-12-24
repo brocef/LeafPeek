@@ -389,10 +389,24 @@ def test_a_plugin_that_does_not_say_what_it_uses_gets_everything_and_the_log_say
     assert host.view()["silent"] == [] and set(host.view()["not_needed"]) == FIVE
 
 
+def test_the_log_s_own_file_names_a_plugin_without_the_line_and_what_is_read(tmp_path):
+    """The host works both out before its log is open, and at the level of a program that has set none."""
+    folder = tmp_path / "plugins/counter"
+    folder.mkdir(parents=True)
+    (folder / "main.py").write_text(PLUGIN, encoding="utf-8")
+    (folder / "plugin.yaml").write_text("title: Counter\ncommand: [python, main.py]\n", encoding="utf-8")
+    host = DrivenHost(PushInput(), tmp_path / "host", [folder.parent], reads=())
+    host.start()
+    host.stop()
+    text = (host.logs / "core.log").read_text(encoding="utf-8")
+    assert text.count("the plugin counter does not say in its plugin.yaml which panels it uses (`reads`), so everything is read while it is on") == 1
+    assert text.count("what is read: ") == 1 and "not read, since no plugin that is on needs it: nothing" in text
+
+
 @pytest.mark.parametrize("lines, used", [
     ("reads: []", set()), ("reads: []\nevents: [level_up, died]", set()), ("reads: [status_bar, minimap]", set()), ("reads: all", FIVE), ("reads: [shop, shop]", {"shop"}),
     *[(f"reads: []\nevents: [{event}]", {"gain_messages"}) for event in ("exp_received", "mesos_gained", "item_gained", "item_not_in_table")],
-    ("reads: [inventory]\nevents: [new_item, level_up]", {"inventory", "shop", "descriptions", "gain_messages"})])
+    ("reads: []\nevents: [new_item, level_up]", {"inventory", "shop", "descriptions", "gain_messages"})])
 def test_a_plugin_gets_what_it_names_and_what_its_events_are_told_from(host_with, ran, lines, used):
     host = host_with(("counter",), {"counter": lines})
     assert picture(host, ran) == read_by(used) and host.view()["silent"] == []
@@ -422,8 +436,8 @@ def test_the_very_first_picture_is_read_by_what_is_needed_too(tmp_path, ran, cap
     """A driven host reads it before its first step."""
     caplog.set_level(logging.INFO, "leafpeek")
     host = DrivenHost(PushInput(), tmp_path, reads=(), checking=True)
-    assert "what is read: status_bar, minimap; not read, since no plugin that is on needs it: gain_messages, shop, " in caplog.text
     host.start()
+    assert "what is read: status_bar, minimap; not read, since no plugin that is on needs it: gain_messages, shop, " in caplog.text
     assert picture(host, ran) == read_by(())
     host.stop()
 

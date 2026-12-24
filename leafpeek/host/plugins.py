@@ -71,8 +71,9 @@ LINE_BYTES = 4 * logs.LONGEST  # bytes of one line of a plugin's standard error 
 OUTPUT_WAIT = 1.0  # seconds for which LeafPeek's line about a run's end waits for the end of that run's output
 ENDED_WAIT = 5.0  # seconds for which a run that was ended is waited for, before LeafPeek goes on without it
 PANELS = tuple(panel.name for extension in BUILT_IN_EXTENSIONS for panel in extension.panels)  # what a plugin's `reads` may name
-# The panels without which these events are never told. A new item is told from three of them (leafpeek/engine/learning.py).
-TOLD_FROM = {**dict.fromkeys(Gains.produces, frozenset({"gain_messages"})), "new_item": frozenset({"shop", "descriptions", "gain_messages"})}
+# The panels without which these events are never told. A new item is told from four of them, since a description
+# is only looked at for one while the inventory or an NPC's shop is read too (leafpeek/engine/learning.py).
+TOLD_FROM = {**dict.fromkeys(Gains.produces, frozenset({"gain_messages"})), "new_item": frozenset({"shop", "descriptions", "gain_messages", "inventory"})}
 
 
 @dataclass(frozen=True)
@@ -93,6 +94,7 @@ class Manifest:
     # The panels whose contents it uses, with those that its events are told from. None when it does not say, or not so that LeafPeek understands it:
     # everything is then read while it is on, so that it never misses anything without a word.
     reads: frozenset[str] | None = None
+    says_reads: bool = True  # False: plugin.yaml has no such line, which the core's log says at each start (`Host.start`)
 
     @classmethod
     def read(cls, folder: Path) -> Manifest:
@@ -127,13 +129,12 @@ class Manifest:
         if reads is not None:
             reads = reads.union(*(TOLD_FROM.get(str(kind), ()) for kind in events))
         return cls(folder.name, str(title), command, folder, tuple(map(str, events)), on,
-                   dict(block) if isinstance(block, Mapping) else block, short_title=short, groups=groups, group_problems=problems, reads=reads)
+                   dict(block) if isinstance(block, Mapping) else block, short_title=short, groups=groups, group_problems=problems, reads=reads, says_reads="reads" in entries)
 
 
 def _reads(entries: Mapping[Any, Any], name: str) -> frozenset[str] | None:
-    """The panels that a plugin.yaml says the plugin uses, or None, and then the log says why everything is read while it is on."""
+    """The panels that a plugin.yaml says the plugin uses, or None where it does not. The log names a slip; of a missing line the host tells it."""
     if "reads" not in entries:
-        log.info("the plugin %s does not say in its plugin.yaml which panels it uses (`reads`), so everything is read while it is on", name)
         return None
     said = entries["reads"]
     if said == "all":

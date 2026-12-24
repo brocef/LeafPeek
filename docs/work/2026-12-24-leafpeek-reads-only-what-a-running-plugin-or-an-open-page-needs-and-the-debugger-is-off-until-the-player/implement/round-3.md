@@ -40,3 +40,11 @@ Part 2: LeafPeek reads only the panels that a plugin that is on needs. Branch `r
 
 - **New:** `host/read-what-is-needed`.
 - **Changed:** `host/reading-now` (also an old sentence about `explains`, which no longer stands in `plugin.yaml`), `tools/plugins-web-page`, `plugins/progression-tracker`, `reading/learned-items`, and the term `app/manifest`.
+
+## After the review on the Mac (2026-12-24)
+
+A reviewer who had not built it tried a67d0e29: 112 made pictures and 258 events as on main, 12 random runs in which the need changes, three sessions with plugins turned on and off. No number was wrong, and no gain was told twice. Mended:
+
+- **`new_item` also brings the inventory,** since a description is only looked at for a new item while the inventory or an NPC's shop is read. The test had named the inventory itself and hid this.
+- **The core's log names a plugin without `reads`, and what is read, at each start.** Both lines were logged before the log was open and never reached the file. The test looks into the file now.
+- **`docs/privacy.md`** names `leafpeek recording moments` among the commands that read everything.
