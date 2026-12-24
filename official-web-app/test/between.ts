@@ -8,11 +8,11 @@ export type Instead = { status: number; body: string } | "nothing";
 
 export class Between {
   /** Answers this question instead of passing it on; with "nothing" the question waits for ever. `undefined` passes it on. */
-  instead: (path: string) => Instead | undefined = () => undefined;
+  instead: (path: string) => Instead | undefined | Promise<Instead | undefined> = () => undefined;
   #port = 0;
-  readonly #server = createServer((from, to) => {
+  readonly #server = createServer(async (from, to) => {
     const { method, url, headers } = from;
-    const answer = this.instead(url!);
+    const answer = await this.instead(url!);
     if (answer === "nothing") return;
     if (answer) return void to.writeHead(answer.status, { "content-type": "application/json" }).end(answer.body);
     from.pipe(request(inject("auth") + url, { method, headers }, (back) => back.pipe(to.writeHead(back.statusCode!, back.headers))));

@@ -164,8 +164,7 @@ it.each(ways)("when Supabase %s, nothing is deleted, no cookie changes, and a se
   expect(await isThere()).toBe(false);
 });
 
-it("when Supabase deletes and its answer is lost, a second try says that it is done", async () => {
-  const { session } = visitor;
+it.each(["good", "run out"])("when Supabase deletes and its answer is lost, a second try says that it is done, with a pass that was %s", async (kind) => {
   let lost: Promise<unknown> | undefined;
   let questions = 0;
   between.instead = (path) => {
@@ -174,13 +173,44 @@ it("when Supabase deletes and its answer is lost, a second try says that it is d
     lost ??= new Promise((done) => request(inject("auth") + path, { method: "DELETE", headers: { authorization: `Bearer ${DEVELOPMENT_KEY}` } }, (answer) => answer.resume().once("end", () => done(undefined))).end());
     return "nothing";
   };
-  expect(await remove(visitor)).toMatchObject({ status: 503, cookies: [] });
+  if (kind === "run out") visitor.expire();
+  const before = visitor.session!;
+  const answer = await remove(visitor);
+  expect([answer.status, answer.cookies.length > 0]).toEqual([503, kind === "run out"]); // the renewed pass comes along
   await lost;
   between.instead = () => undefined;
   expect(await isThere()).toBe(false);
-  expect(visitor.session).toEqual(session);
+  if (kind === "good") expect(visitor.session).toEqual(before);
   expect(await remove(visitor)).toMatchObject({ status: 204 });
   expect(visitor.cookies.size).toBe(0);
+});
+
+it("nobody can say whether it is done when the browser still has only the pass that had run out", async () => {
+  visitor.expire();
+  const { session } = visitor;
+  expect(await remove(visitor)).toMatchObject({ status: 204 });
+  visitor.session = session; // as when that answer never came
+  expect(await remove(visitor)).toMatchObject({ status: 401 });
+  expect(await isThere()).toBe(false);
+});
+
+it.each([1, 2])("another press that is quicker, just before question %d to the administrator's address, is as good", async (before) => {
+  let questions = 0;
+  between.instead = async (path) => {
+    if (path.startsWith("/admin/users/") && (questions += 1) === before) await accounts.ask("delete from auth.users where id = $1", [account]);
+    return undefined;
+  };
+  expect(await remove(visitor)).toMatchObject({ status: 204 });
+  expect([visitor.cookies.size, questions]).toEqual([0, before]);
+});
+
+it.each(["is there", "is gone"])("a pass that somebody made themselves does nothing, for an account that %s", async (kind) => {
+  if (kind === "is gone") await accounts.ask("delete from auth.users where id = $1", [account]);
+  const stranger = server.visitor();
+  const { access_token } = visitor.session!;
+  stranger.session = { ...visitor.session!, access_token: `${access_token.slice(0, access_token.lastIndexOf(".") + 1)}${"A".repeat(43)}`, refresh_token: "made-up" };
+  expect(await remove(stranger)).toMatchObject({ status: 401 });
+  expect(await isThere()).toBe(kind === "is there");
 });
 
 it("the output holds nothing of a player and no secret", () => {

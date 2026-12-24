@@ -32,7 +32,7 @@ Paths are in `official-web-app/`, unless they begin with `web/`, `docs/` or `tes
 
 - **`app/(player)/deleting.ts`** (new): the way as a state without React, as `sharing.ts`: `asking`, `at the site`, `in this browser`, `blocked`, `failed`, `done`. What it needs is given to it: the request, `deleteKept`, the mark, the reader's end, the tabs, the clock.
 - **`app/(player)/sharing.ts`:** `drop()`: ends share and reader without a last save.
-- **`app/(player)/follow-news.ts`:** a pause and a going on. While it is not known whether the account is gone, the page does not follow the news.
+- **`app/(player)/follow-news.ts`:** a pause and a going on. While it is not known whether the account is gone, the page does not follow the news. A 401 after a press without a clear answer means "we could not find out", never "nothing was deleted". When another tab signs in or out, the page gives up a request that is still under way.
 - **`app/(player)/mark-of-data.ts`:** `takeMark(part)`, and `marks()` for step 5.
 - **`app/(player)/YourData.tsx`** (new), used by `Profile.tsx`: both buttons and their questions; the texts in **`deleting-words.ts`** (new). The focus goes to "Keep my account"; Escape closes.
 - **`shared/problems.ts`, `app/sign-in/page.tsx`:** the sentences "done" (not a warning) and "did not hear".

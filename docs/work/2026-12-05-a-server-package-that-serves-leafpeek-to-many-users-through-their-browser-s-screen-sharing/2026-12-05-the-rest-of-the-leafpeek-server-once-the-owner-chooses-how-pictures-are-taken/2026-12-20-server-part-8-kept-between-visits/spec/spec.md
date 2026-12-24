@@ -81,7 +81,7 @@ Paths are in `official-web-app/` unless they say otherwise. **Tried** means: tri
 | another account than the page's | 409 | loads anew, and shows that account. Nothing is deleted |
 | no answer from Supabase, before or in the middle, or any other refusal | 503 | "LeafPeek got no answer, and does not know whether your account is deleted. Try again in a minute." |
 
-**A lost answer** is why `user_not_found` counts as done already at the first question. For a good pass Supabase tells an account that is gone (`user_not_found`) from a sign-in that has ended (`session_not_found`). `currentPlayer` makes "nobody" of both, so `deleteAccount` reads the code itself. Only when the pass has run out meanwhile, after an hour, can nobody tell.
+**A lost answer** is why `user_not_found` counts as done already at the first question. For a good pass Supabase tells an account that is gone (`user_not_found`) from a sign-in that has ended (`session_not_found`). `currentPlayer` makes "nobody" of both, so `deleteAccount` reads the code itself. When the pass had run out before the first press, or runs out before the second, nobody can tell, and the answer is 401.
 
 **Why nobody can delete another's account**
 
@@ -131,7 +131,7 @@ The other way round, a Supabase that is away would leave a player with an accoun
 |---|---|
 | **Supabase is away before it** | Account and data are as they were. "Try again in a minute" |
 | **It goes away in the middle** | Either all is deleted or nothing. The page keeps the question open, shows the account number, and does not follow the news until the next answer: else it would leave for `/sign-in` with the data still here. The next press deletes, or learns that the account is gone, and goes on |
-| **Nobody is signed in at the second press** (only when the pass ran out meanwhile, or somebody signed out elsewhere) | The page deletes the browser's part, as was asked, and `/sign-in` says: "You are signed out. We could not find out whether your account was deleted. Write to `<contact>` with your account number, and we will look." It does not send the player to sign in: that would make a new account when the old one is gone |
+| **Nobody is signed in at the second press** (only when the pass ran out, or somebody signed out elsewhere) | The page deletes the browser's part, as was asked, and `/sign-in` says: "You are signed out. We could not find out whether your account was deleted. Write to `<contact>` with your account number, and we will look." It does not send the player to sign in: that would make a new account when the old one is gone |
 | **Nobody is signed in at the first press** | Nothing is deleted. The page leaves for `/sign-in`, as with any ended sign-in |
 | **The page is closed after step 2** | The account is gone, the data in this browser are not. The button on `/privacy` deletes them |
 | **The browser refuses to delete** | "Your account is deleted. This browser did not delete LeafPeek's data: `<why>`. Delete the data of this site in the browser's settings." |
@@ -174,7 +174,7 @@ Data and players are made up. "Browser" is Chromium without a window.
 6. While another tab reads, or waits for its turn to read, both deletions finish; that tab leaves, or says that nothing is kept, without asking whether to leave unsaved; and 5 saves later no database is there again. With a reader that is stuck, the page says so after 10 seconds and is done when that tab is closed.
 7. The page closed right after the server's answer: `/privacy`, signed out, says that there is data of one player and deletes it.
 8. With two players' data in a browser, the profile's button takes one part and signs out, also while Supabase is away. That on `/privacy` takes both.
-9. In Docker the button works, and no output holds the key, an id or a name.
+9. In Docker the button works, and no output holds the key, an id or a name. The one exception: when a deletion fails inside the sign-in program, its log names the account's id.
 10. "Keep my account", Escape and leaving the page delete nothing.
 
 ## Risks
