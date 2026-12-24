@@ -6,7 +6,6 @@ import contextlib
 import json
 import math
 import os
-import sys
 import time
 from collections import Counter
 from collections.abc import Sequence
@@ -15,6 +14,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from leafpeek.helpers.rates import RateTracker
+from leafpeek.platform import in_a_web_page
 from leafpeek.plugin import Button, Event, Plugin, Row, State, Value, set_aside
 from leafpeek.plugins.progression_tracker.bag import END, TOP, WHOLE, Bag
 from leafpeek.plugins.progression_tracker.looks import ALL, NOT_ITS_END, NOTHING, PART, Looks
@@ -583,7 +583,7 @@ class Tracker:
             return []
         # Inside a web page the pictures come from the browser, and at the interface's normal size no inventory is read there
         # (docs/compatibility.md). The scale is 1 also until it is known.
-        if sys.platform == "emscripten" and scale == 1:
+        if in_a_web_page() and scale == 1:
             return []
         seen = {tab: looks.seen(tab) for tab in TABS}
         if self.now - self._asks_since >= ASK_FOR or all(what == ALL for what in seen.values()):

@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import re
+import sys
 
 import pytest
 
@@ -166,7 +167,7 @@ def test_who_shows_their_bag_after_not_now_is_asked_again(game):
 
 def test_it_does_not_ask_where_no_inventory_can_be_read(tmp_path, monkeypatch):
     """Inside the page. The scale is 1 until the game was found, too."""
-    monkeypatch.setattr(main.sys, "platform", "emscripten")
+    monkeypatch.setattr(sys, "platform", "emscripten")
     game = Game(tmp_path)
     game.scale = 1
     assert asked(game.press("Start session").play(5)) == []
