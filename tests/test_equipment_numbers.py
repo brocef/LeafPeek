@@ -19,7 +19,7 @@ from leafpeek.frames import data
 from leafpeek.plugins.market_analyzer import groups
 from leafpeek.tables import equipment
 from fakes import hand, pasted
-from test_descriptions import MAIN, SEEN, covered_dot, picture
+from test_descriptions import MAIN, SEEN, covered_dot, margin, picture
 from test_windows_bold12 import CROPS, frame
 
 CROPS_BY_NAME = {crop["shows"]: crop for crop in CROPS}
@@ -170,7 +170,7 @@ def test_a_description_that_shows_only_a_type_has_no_numbers():
 def test_a_covered_dot_gives_no_value_at_all():
     crop = CROPS_BY_NAME["Bone Helm"]
     x, y = corner(crop)
-    seen = read(covered_dot(frame(crop), x, y, -12, -10))
+    seen = read(covered_dot(margin(frame(crop), x, y), x, y, -12, -10))
     assert (seen["equipment_numbers"].value, seen["equipment_numbers"].reason) == (None, "covered")
     assert read(np.full((720, 1280, 3), 90, np.uint8))["equipment_numbers"].reason == "not_open"
 
@@ -375,13 +375,13 @@ def test_the_tool_prints_each_description_once_and_counts_them(tmp_path, capsys)
     unnamed = nameless(CROPS_BY_NAME["Gold Arbion (+2)"])
     cosmetic = frame(helm)
     cosmetic[line_tops(helm)[1]:, :] = 0
-    out = printed(tmp_path, capsys, frame(helm), frame(helm), unnamed, frame(BOW), cosmetic, covered_dot(frame(helm), x, y, -12, -10))
+    out = printed(tmp_path, capsys, frame(helm), frame(helm), unnamed, frame(BOW), cosmetic, covered_dot(margin(frame(helm), x, y), x, y, -12, -10))
     assert out[0] == ("  1. Bone Helm: STR 4, MaxHP 5, Weapon Def. 49 (-1), Accuracy 4; 7 slots left; numbers fit it, all slots left"
                       " [2 times, first in picture 1]")
     assert out[1].startswith("  2. name not read: ") and "numbers fit " in out[1] and "NO item" not in out[1]
     assert "NOT READ: line 4 (Knockback Chance) [" in out[2]
     assert "Bone Helm: shows only its Type" in out[3]
-    assert out[4:] == ["6 pictures, 1 with a description the pointer covers",
+    assert out[4:] == ["6 pictures, 1 with a description that is covered or has no dot",
                        "3 different descriptions with stats: 2 read, of which 2 fit the tables, 0 do not, 0 are not in them; 1 not read",
                        "1 more show only a Type"]
     assert "a-player" not in "".join(out)  # nor any file name

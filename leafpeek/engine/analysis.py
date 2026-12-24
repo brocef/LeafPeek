@@ -12,7 +12,7 @@ import numpy as np
 from leafpeek import extend
 from leafpeek.engine.glyphs import FONT_SETS
 from leafpeek.engine.kept import Kept, remembering
-from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, PanelPlace, Reader, Reading
+from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, PanelPlace, Reader, Reading, Reasons, Unread
 from leafpeek.frames.parts import Parts, Place
 
 log = logging.getLogger("leafpeek")
@@ -188,6 +188,52 @@ class ReadArea:
     exact: bool = False
 
 
+@dataclass(frozen=True)
+class UnreadPart:
+    """What a reader, or the search for its panel, said of a part that it could not read (`leafpeek.extend.Unread`), with its place in the picture."""
+
+    reader: str  # its name; for a panel that cannot be read, that of the panel's first reader
+    part: str
+    code: str
+    facts: tuple[tuple[str, int | str], ...] = ()
+    place: tuple[int, int, int, int] | None = None  # x, y, width and height in the picture's own pixels
+
+
+def _unread(reader: str, readings: Iterable[Reading], reasons: Reasons, corner: tuple[int, int], size: tuple[int, int, int]) -> list[UnreadPart]:
+    """What is passed on of what these readings say, each part once: all that `reasons` allow. `corner`: where the places are counted from, in the
+    interface's pixels. `size`: the interface's scale, and the row and column where its blocks begin. It never raises, and that something was left out is told
+    once, without the words."""
+    found, (scale, down, across) = [], size
+
+    def passed(one: Unread) -> UnreadPart:
+        if not reasons.allow(one):
+            raise ValueError("not declared")
+        place = None
+        if one.place is not None:
+            x, y, width, height = map(int, one.place)
+            place = scale * (corner[0] + x) + across, scale * (corner[1] + y) + down, scale * width, scale * height
+        return UnreadPart(reader, one.part, one.code, tuple((name, fact) for name, fact in one.facts), place)
+
+    for reading in readings:
+        try:
+            for one in reading.unread:
+                try:
+                    if (part := passed(one)) not in found:
+                        found.append(part)
+                except Exception:
+                    _undeclared(reader)
+        except Exception:  # not even a list
+            _undeclared(reader)
+    return found
+
+
+def _undeclared(reader: str) -> None:
+    """Says it once for each reader. What is wrong may be text of the game, so neither that nor the error is logged."""
+    if (told := (reader, "unread")) not in _told:
+        _told.add(told)
+        log.warning("the reader %s says something of an unread part that its extension does not declare; it is left out, and this is said once", reader)
+
+
 def interface(pixels: np.ndarray, area: ReadArea) -> np.ndarray:
     """The picture as the readers saw it, with the interface at its normal size: what an area's coordinates, less its block start and divided by
     its scale, point into. At scale 2 that is every other pixel when the readers were given those (`ReadArea.exact`), and each 2 x 2 block
@@ -226,7 +272,7 @@ def panels_by_name(extensions: Iterable[Extension]) -> dict[str, PanelDefinition
 
 def analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str, ReadArea] | None = None, browser: bool = False,
             font_set: str = "crossover", parts: Parts | None = None, unseen: set[str] | None = None,
-            lost: set[str] | None = None, kept: Kept | None = None) -> dict[str, Reading]:
+            lost: set[str] | None = None, kept: Kept | None = None, unread: list[UnreadPart] | None = None) -> dict[str, Reading]:
     """Every value the extensions produce. All of them describe this one frame. `areas` is filled with where each reader looked, when its panel was found.
     Extensions always see the interface at its normal size. The areas are at the given picture's own coordinates. `browser` says that the
     picture came through a browser's screen sharing; extensions can ask `leafpeek.extend.from_browser()` while they read it. `font_set`
@@ -234,15 +280,17 @@ def analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str
     `parts` is how the picture was made, when it was sent in parts: the interface's size is then not searched for, and only the panels it
     names are looked for, each in its place. `unseen` is filled with the values of the other panels, which were not looked for (their reason
     is `not_looked_for`), and `lost` with the named panels that were not found in their places. `kept` is the memory of an engine that reads one picture after
-    another (`leafpeek.engine.kept`): with it the answers are the same, and come sooner where the pixels are."""
+    another (`leafpeek.engine.kept`): with it the answers are the same, and come sooner where the pixels are. `unread` is filled with the parts that the
+    readers say they could not read, also of panels that could not be read as a whole."""
     if font_set not in FONT_SETS:
         raise ValueError(f"unknown font set {font_set!r}; known: {', '.join(FONT_SETS)}")
     with extend._reading_as(browser, font_set), remembering(kept):
-        return _analyse(pixels, extensions, areas, browser, parts, set() if unseen is None else unseen, set() if lost is None else lost)
+        return _analyse(pixels, extensions, areas, browser, parts, set() if unseen is None else unseen, set() if lost is None else lost,
+                        [] if unread is None else unread)
 
 
 def _analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str, ReadArea] | None, browser: bool, parts: Parts | None,
-             unseen: set[str], lost: set[str]) -> dict[str, Reading]:
+             unseen: set[str], lost: set[str], unread: list[UnreadPart]) -> dict[str, Reading]:
     extensions = list(extensions)
     panels = panels_by_name(extensions)
 
@@ -276,12 +324,21 @@ def _analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[st
             if not isinstance(places[name], PanelPlace):
                 lost.add(name)
     readings: dict[str, Reading] = {}
+    size = scale, down, across
+    for name, place in places.items():
+        if isinstance(place, Reading) and place.unread:
+            of = next(extension for extension in extensions if any(panel is panels[name] for panel in extension.panels))
+            unread += _unread(next((r.name for e in extensions for r in e.readers if r.panel == name), name), [place], of.reasons, (0, 0), size)
     # What readers work out from this picture, once (`leafpeek.extend._frame`)
     shared = extend._FRAME.set(extend.Frame(pixels, start=(down, across) if scale == 2 else None))
     try:
         for extension in extensions:
             for reader in extension.readers:
                 found = _read(reader, panels, places, pixels)
+                if isinstance(place := places.get(reader.panel), PanelPlace):  # otherwise the panel's own were taken above
+                    if said := [reading for reading in found.values() if reading.unread]:
+                        spec = panels[reader.panel].areas[reader.area]
+                        unread += _unread(reader.name, said, extension.reasons, (place.x + spec.x, place.y + spec.y), size)
                 if unnamed and reader.panel in unnamed:  # a value that a named panel gives too was looked for there
                     unseen.update(found.keys() - readings.keys())
                     readings = found | readings

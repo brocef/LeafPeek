@@ -150,6 +150,11 @@ def areas_for_plugins(areas: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     return {name: {f.name: getattr(area, f.name) for f in fields(Area)} for name, area in areas.items()}
 
 
+def unread_for_plugins(unread: Iterable[Any]) -> list[dict[str, Any]]:
+    """The parts that did not read (`leafpeek.engine.analysis.UnreadPart`), as a plugin's `Unread` takes them."""
+    return [{"reader": one.reader, "part": one.part, "code": one.code, "facts": dict(one.facts), "place": one.place} for one in unread]
+
+
 def plain(value: Any) -> Any:
     """A value as JSON can hold it."""
     if is_dataclass(value) and not isinstance(value, type):

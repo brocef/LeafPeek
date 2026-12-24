@@ -112,7 +112,7 @@ def main() -> int:
         if options.against:
             if (other := capture(path)).exists():
                 theirs, exact = read(other, False, options.font_set)
-                totals["pairs where one of the two is covered"] += "covered" in (reason, theirs) and reason != theirs
+                totals["pairs where one of the two is covered"] += (reason in descriptions.UNSEEN) != (theirs in descriptions.UNSEEN)
                 compared(path.name, found, exact, counts, wrong, apart)
             else:
                 alone += 1

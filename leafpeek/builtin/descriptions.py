@@ -24,7 +24,7 @@ from leafpeek.engine.colours import Ink, within
 from leafpeek.engine.find import Finder, _listed, _packed, fitting
 from leafpeek.engine.glyphs import Font, Glyph, columns, overlaid, per_set
 from leafpeek import extend
-from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
+from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, Reasons, Unread, ValueDefinition
 from leafpeek.tables import equipment as equipment_table, items, straight
 
 # Colours as blue, green, red.
@@ -43,18 +43,50 @@ NAME_HEIGHT = 13  # the rows of the bold name letters, in every font set
 # Intermediate").
 BORDER_FROM = 228
 BESIDE, OWNER = 238, 24  # how far apart two descriptions are, and how much lower a name is below the owner's
+ABOVE_NAME = 13  # the rows of a box above its name, without the owner's line (291 descriptions from Chrome and 69 of the Mac's recordings, 2026-12-24)
 LINE = range(112, 190)  # rows in which the white line can be, below "Untradable" and the like
 REQUIREMENTS, ROW, NUMBER = ("level", "str", "dex", "int", "luk", "fame"), (-96, 12), (142, 165)  # rows above the line, and where the numbers are
 JOBS = {"beginner": (8, 46), "warrior": (57, 96), "magician": (102, 145), "bowman": (149, 190), "thief": (195, 222)}
 STATS, PITCH, HEIGHT = 11, 16, 11  # the first stat below the line
 JOB_ROWS = (-16, -9)  # the jobs row, above the line
 MARK = (4, 4, 7)  # the mark before each stat: its row below the stat's top, and its first and last columns (the last not included)
+UNSEEN = ("covered", "no_dot", "gave_up")  # the reasons for no description where there is one, or may be one
 MOST_PLACES = 64  # places that look like a box's line and mark, at most, whose jobs rows are looked at; with more, the search gives up
 MOST_BOXES = 8  # a picture with more boxes than this is not one the game drew (it draws two at most); the search gives up
 # Some bold letters look alike, so these texts are compared with a list. One that is missing here is read as None.
 TYPES = {"Hat", "Top", "Bottom", "Outfit", "Shoes", "Gloves", "Cape", "Shield", "Earrings", "Claw", "Dagger", "Bow", "Crossbow", "Wand", "Staff", "Spear", "Polearm",
          *(f"{hands}-handed {weapon}" for hands in ("One", "Two") for weapon in ("Sword", "Axe", "Blunt Weapon"))}
 SPEEDS = {"Very Slow", "Slow", "Average", "Fast", "Very Fast"}
+
+# What is said of a part that does not read (`leafpeek.extend.Unread`). Each code says what was seen, and a cause only where that is certain.
+# The labels of the stat lines, the only ones that are passed on: those of the tables (`equipment_table.stat_names`), and the lines beside them.
+LAST_LINE = "Remaining Enhancements"
+LABELS = frozenset({"Accuracy", "Critical Damage", "Critical Rate", "DEX", "Evasion", "INT", "Jump", "LUK", "Magic Attack", "Magic Def.", "MaxHP", "MaxMP",
+                    "STR", "Speed", "Weapon Attack", "Weapon Def.", "Type", "Attack Speed", "Knockback Chance", LAST_LINE})
+REASONS = Reasons(parts={
+    "box": ("covered",  # it is there without its dot, over which the pointer's hand lies
+            "no_dot",  # it is there without its dot, and nothing says that something covers it, as where a name stands on two lines
+            "gave_up",  # more places look like a box than the game draws
+            "normal_size"),  # a browser's picture with the interface at its normal size, where nothing was measured
+    "name": ("covered",  # the pointer's hand lies on its line
+             "no_ink",  # its line has none of a name's two colours where a name begins
+             "letters_unread",  # it has, and no text of the letters known fits
+             "several_texts",  # more than one does
+             "no_such_item",  # what it reads as is no item of the tables
+             "wrong_colour"),  # orange without a "(+N)", or white with one
+    "stat": ("label_unread", "no_value",  # its label does not read; it has no white ink, which its value has
+             "value_unread", "change_unread",  # its label reads and its value does not, or not what stands in brackets after it
+             "sum_differs",  # the value is not the sum of what stands in the brackets
+             "word_unread"),  # the word of Type or Attack Speed, which the numbers do without
+    "stats": ("no_type", "no_last_line"),  # every line reads, and none of them is Type, or the last one is not `LAST_LINE`
+    "requirement": ("unread",),
+    "jobs": ("unread",),
+}, facts={
+    "box": None,  # which description, from the left: 1 is the item under the mouse
+    "line": None, "lines": None, "read": None,  # which line of the stats, from the top; how many there are, and how many of them read
+    "stat": LABELS,
+    "need": frozenset(REQUIREMENTS),
+})
 
 
 @dataclass(frozen=True)
@@ -193,13 +225,19 @@ def _own_name(text: str) -> bool:
     return bool(re.search(r" \([FM]\)$", text)) and items.named(text, among={"Equip"}) is not None
 
 
-def _name(area: np.ndarray) -> tuple[str, int, str | None, int] | None:
-    """The name, its +N, the gender, and where the name ends."""
+def _gave_up(told: list | None, *why: Any) -> None:
+    """Notes why a step gives no answer, for a caller that asks."""
+    if told is not None:
+        told.append(why)
+
+
+def _name(area: np.ndarray, told: list[tuple[int, str]] | None = None) -> tuple[str, int, str | None, int] | None:
+    """The name, its +N, the gender, and where the name ends. `told` gets, for each colour with ink, how wide that is and why it is no name."""
     for colour in (ORANGE, WHITE):
         ink = _first_line(area, colour, NAME_HEIGHT)
         if ink is None:
             continue
-        texts = _all(14, ink)
+        texts = every = _all(14, ink)
         # Only real names are kept when a point and a comma look alike (several readings), and always with the windows letters,
         # which are learned from few pictures (a misread name would be learned as a new item). The name is checked without its
         # (M), (F) and (+N), or whole for the few items whose own name ends in "(M)" or "(F)".
@@ -210,6 +248,7 @@ def _name(area: np.ndarray) -> tuple[str, int, str | None, int] | None:
         found = re.fullmatch(NAME_FORM, texts[0]) if len(texts) == 1 else None
         if found and (found[3] is not None) == (colour == ORANGE):
             return found[1], int(found[3] or 0), found[2], NAME + ink.shape[1]
+        _gave_up(told, ink.shape[1], "letters_unread" if not every else "no_such_item" if not texts else "several_texts" if len(texts) > 1 else "wrong_colour")
     return None
 
 
@@ -267,40 +306,46 @@ def _stat_tops(area: np.ndarray) -> tuple[int, list[int]] | None:
     return line, tops
 
 
-def _line(area: np.ndarray) -> tuple[str, str | int | None, int] | None:
+def _line(area: np.ndarray, told: list[tuple[str, str]] | None = None) -> tuple[str, str | int | None, int] | None:
     """A stat's name, its value, and what was added to it; None when it does not read. Of Type and Attack Speed, whose value is a
-    word, a label that reads is given with None for a word that does not."""
+    word, a label that reads is given with None for a word that does not. `told` gets why something does not read, and the label as far as it reads."""
     parts = _parts(area)
     if parts is None:
-        return None
+        return _gave_up(told, "no_value", "")
     white, filled, label, cream, more, less = parts
     if not label.endswith(":"):
-        return None
+        return _gave_up(told, "label_unread", "")
     label, values = label[:-1], _all(12, white)
     if label in ("Type", "Attack Speed"):
         values = tuple(v for v in values if v in (TYPES if label == "Type" else SPEEDS))
+        if len(values) != 1:
+            _gave_up(told, "word_unread", label)
         return label, values[0] if len(values) == 1 else None, 0
     if len(values) != 1 or not re.fullmatch(r"[+-]?\d+%?", values[0]):
-        return None
+        return _gave_up(told, "value_unread", label)
     total, rest = int(values[0].rstrip("%")), cream[:, filled[-1] + 1:]
     if not rest.any():
         return label, total, 0
     found = _base_and_change(filled, cream, more, less)
     if found is None or sum(found) != total:
-        return None
+        return _gave_up(told, "change_unread" if found is None else "sum_differs", label)
     return label, total, found[1]
 
 
-def _equipment_lines(area: np.ndarray) -> tuple[dict[str, str | int | None], Equipment, int] | None:
+def _equipment_lines(area: np.ndarray, told: list[Unread] | None = None) -> tuple[dict[str, str | int | None], Equipment, int] | None:
     """What an equipment description says, where only the words after Type and Attack Speed may be unread: each line's value by its
-    label, the equipment (whose `type` is "" when unread), and where the description ends. None when anything else does not read."""
+    label, the equipment (whose `type` is "" when unread), and where the description ends. None when anything else does not read.
+    `told` gets the parts that do not, with their places in the area."""
     found = _stat_tops(area)
     if found is None:
         return None
     line, tops = found
     requirements = [_requirement(area[line + ROW[0] + ROW[1] * i:line + ROW[0] + ROW[1] * i + 7, NUMBER[0]:NUMBER[1]]) for i in range(len(REQUIREMENTS))]
     jobs = _jobs(area[line + JOB_ROWS[0]:line + JOB_ROWS[1]])
-    lines = [_line(area[top:top + HEIGHT, 8:WIDTH]) for top in tops]
+    why: list[list[tuple[str, str]]] = [[] for _ in tops]
+    lines = [_line(area[top:top + HEIGHT, 8:WIDTH], its) for top, its in zip(tops, why)]
+    if told is not None and (any(why) or None in requirements or jobs is None or not lines or lines[-1][0] != LAST_LINE or all(one[0] != "Type" for one in lines)):
+        told += _unread_lines(line, tops, lines, why, requirements, jobs)
     top = line + STATS + PITCH * len(tops)
     if None in lines or None in requirements or jobs is None:
         return None
@@ -309,6 +354,30 @@ def _equipment_lines(area: np.ndarray) -> tuple[dict[str, str | int | None], Equ
         return None
     stats = tuple(Stat(*line) for line in lines if line[0] not in ("Type", "Attack Speed", "Remaining Enhancements"))
     return found, Equipment(found["Type"] or "", found.get("Attack Speed"), tuple(zip(REQUIREMENTS, requirements)), jobs, stats, found["Remaining Enhancements"]), top
+
+
+def _unread_lines(line: int, tops: list[int], lines: list[tuple | None], why: list[list[tuple[str, str]]], requirements: list[int | None],
+                  jobs: tuple[str, ...] | None) -> list[Unread]:
+    """What `_equipment_lines` could not read, from what it found already. Nothing where no line of stats has its mark: some items of the Cash Shop show none,
+    and scenery below another item's box can look like the white line."""
+    if not tops:
+        return []
+    counted = ("lines", len(tops)), ("read", len(tops) - sum(map(bool, why)))
+    found = [Unread("requirement", "unread", (("need", need),), (NUMBER[0], line + ROW[0] + ROW[1] * i, NUMBER[1] - NUMBER[0], 7))
+             for i, (need, number) in enumerate(zip(REQUIREMENTS, requirements)) if number is None]
+    if jobs is None:
+        found.append(Unread("jobs", "unread", place=(0, line + JOB_ROWS[0], WIDTH, JOB_ROWS[1] - JOB_ROWS[0])))
+    for i, (top, its) in enumerate(zip(tops, why), 1):
+        for code, label in its:
+            known = (("stat", label),) if label in LABELS else ()  # what else a label reads as is not passed on
+            found.append(Unread("stat", code, (("line", i), *known, *counted), (8, top, WIDTH - 8, HEIGHT)))
+    labels = [one and one[0] for one in lines]
+    # An item of the Cash Shop can show its Type alone, and lacks nothing: only a piece that shows a stat has the last line.
+    if None not in labels and not {"Type", "Attack Speed", LAST_LINE}.issuperset(labels):
+        code = "no_last_line" if labels[-1] != LAST_LINE else "no_type" if "Type" not in labels else None
+        if code is not None:
+            found.append(Unread("stats", code, counted, (0, tops[0], WIDTH, tops[-1] + HEIGHT - tops[0])))
+    return found
 
 
 def _whole(found: tuple[dict[str, str | int | None], Equipment, int] | None) -> tuple[Equipment, int] | None:
@@ -749,17 +818,18 @@ def _has_its_dot(x: int, y: int, dots: list[tuple[int, int]]) -> bool:
     return any(dx - DOT_AT[0] == x and y - (dy - DOT_AT[1]) in LINE for dx, dy in dots)
 
 
-def _white_line(pixels: np.ndarray, x: int, rows: range) -> bool:
-    """Whether a description's white line begins at column x in one of these rows. One that the picture's right edge cuts counts too."""
+def _white_line(pixels: np.ndarray, x: int, rows: range) -> int | None:
+    """The first of these rows in which a description's white line begins at column x, or None. One that the picture's right edge cuts counts too."""
     if not 1 <= x < pixels.shape[1]:
-        return False
+        return None
     part = pixels[max(0, rows.start):rows.stop, x - 1:x + WIDTH + 1]
     white = _is(colours.in_inks(part, (N_LINE,)) if extend.from_browser() else part, WHITE)
-    return bool((white[:, 1:WIDTH + 1].all(axis=1) & ~white[:, 0] & ~white[:, WIDTH + 1:].any(axis=1)).any())
+    found = np.flatnonzero(white[:, 1:WIDTH + 1].all(axis=1) & ~white[:, 0] & ~white[:, WIDTH + 1:].any(axis=1))
+    return max(0, rows.start) + int(found[0]) if len(found) else None
 
 
-def _line_left(pixels: np.ndarray, x: int, y: int) -> bool:
-    """Whether there is another description there, whose dot is covered. The one that was found is then the worn item, not the one under the mouse.
+def _line_left(pixels: np.ndarray, x: int, y: int) -> int | None:
+    """The white line's row of another description there, whose dot is not seen, or None. The one that was found is then the worn item, not the one under the mouse.
     `_white_line_boxes` finds most covered equipment boxes by their jobs row and stat mark; this check, which needs the white
     line alone, is kept for the dotless boxes it cannot find: those whose jobs row or first stat's mark is hidden too, by the
     pointer or below the picture's edge, while the worn item's box beside them still shows its dot."""
@@ -776,7 +846,48 @@ def _worn_box_at_edge(pixels: np.ndarray, x: int, y: int, others: Mapping[tuple[
     if beside:
         return any(beside)
     top = y - DOT_AT[1]
-    return _white_line(pixels, x - DOT_AT[0] + BESIDE, range(top + LINE.start - OWNER, top + LINE.stop + OWNER))
+    return _white_line(pixels, x - DOT_AT[0] + BESIDE, range(top + LINE.start - OWNER, top + LINE.stop + OWNER)) is not None
+
+
+def _box_top(pixels: np.ndarray, x: int, line: int) -> int | None:
+    """The first row of the box of equipment whose white line begins at (x, line), up its right margin, where no hand lies that covers the dot; None where
+    the box's colour does not go up as far as boxes do, or farther."""
+    margins = [column for column in (x + NARROWEST - 6, x + NARROWEST - 4) if column < pixels.shape[1]]
+    up = pixels[max(0, line - LINE.stop - 2 * OWNER):line, margins][::-1]
+    heights = [_box_end(_tinted(up[:, n], NEAR_TINT if extend.from_browser() else 0)) for n in range(len(margins))]
+    height = min(heights, default=0)
+    return line - height if LINE.start < height < LINE.stop + OWNER + NAME_HEIGHT else None
+
+
+def _hand_hides_the_dot(pixels: np.ndarray, x: int, line: int) -> bool:
+    """Whether the pointer's hand lies where the dot of the box should be whose white line begins at (x, line) and whose dot is not seen. Near the screen's
+    bottom edge the game moves a box up, under the hand. Elsewhere the hand stays above the name; the box then has no dot, as where its name stands
+    on two lines."""
+    top = _box_top(pixels, x, line)
+    if top is None:
+        return False
+    side = len(DOT_SHAPE)
+    dots = [(x + DOT_AT[0], top + ABOVE_NAME + lower + DOT_AT[1], side, side) for lower in (0, OWNER)]
+    above, before = max(0, dots[0][1] - pointer.SIZE), max(0, dots[0][0] - pointer.SIZE)
+    hands = pointer.finds(pixels[above:dots[1][1] + side + pointer.SIZE, before:dots[0][0] + side + pointer.SIZE])
+    return any(_lies_on(form, above + down, before + across, dot) for form, down, across in hands for dot in dots)
+
+
+def _lies_on(form: str, top: int, left: int, place: tuple[int, int, int, int]) -> bool:
+    """Whether a pixel of the pointer's hand in this form, with its top left there, lies in this place (x, y, width, height)."""
+    rows, across = np.nonzero(pointer.solid(form))
+    x, y, width, height = place
+    return bool(((rows + top >= y) & (rows + top < y + height) & (across + left >= x) & (across + left < x + width)).any())
+
+
+def _without_dot(pixels: np.ndarray, x: int, line: int) -> Reading:
+    """The reading of a picture with a box at (x, line), the beginning of its white line, whose dot is not seen: nothing is read. An error in finding out
+    why must not change that."""
+    try:
+        code = "covered" if _hand_hides_the_dot(pixels, x, line) else "no_dot"
+    except Exception:
+        code = "no_dot"
+    return Reading.none(code, (Unread("box", code, place=(x, line - LINE.start, WIDTH, LINE.start + 1)),))
 
 
 class DescriptionPanel(PanelDefinition):
@@ -788,12 +899,16 @@ class DescriptionPanel(PanelDefinition):
             found, boxes = _near_dots(pixels), _near_line_boxes(pixels)
         else:
             found, boxes = _dot().places(pixels), _white_line_boxes(pixels)
-        if boxes is None or any(not _has_its_dot(x, y, found) for x, y in boxes):  # a box whose dot the pointer covers, or a search that gave up
-            return Reading.none("covered")
+        if boxes is None:
+            return Reading.none("gave_up", (Unread("box", "gave_up"),))
+        for x, y in boxes:
+            if not _has_its_dot(x, y, found):
+                return _without_dot(pixels, x, y)
         if not found:
             return Reading.none("not_open")
         x, y = min(x for x, _ in found) - DOT_AT[0], min(y for _, y in found) - DOT_AT[1]
-        return Reading.none("covered") if _line_left(pixels, x - BESIDE, y) else PanelPlace(x, y)
+        line = _line_left(pixels, x - BESIDE, y)
+        return PanelPlace(x, y) if line is None else _without_dot(pixels, x - BESIDE, line)
 
 
 def _to_the_picture_s_end(area: np.ndarray) -> np.ndarray:
@@ -842,6 +957,30 @@ def _mouse(area: np.ndarray, one: EquipmentNumbers) -> tuple[int, int] | None:
     return here if one.at_edge else None
 
 
+def _hand_on_name(area: np.ndarray, x: int, y: int, width: int) -> bool:
+    """Whether the pointer's hand lies on the name's line, `width` columns wide, of the box whose dot is at (x, y)."""
+    frame = extend._frame()
+    at = None if frame is None else frame.place(area)
+    if at is None:
+        return False
+    left, top = at[1] + x - DOT_AT[0] + NAME, at[0] + y - DOT_AT[1]
+    above, before = max(0, top - pointer.SIZE), max(0, left - pointer.SIZE)
+    return any(_lies_on(form, above + down, before + across, (left, top, width, NAME_HEIGHT))
+               for form, down, across in pointer.finds(frame.pixels[above:top + NAME_HEIGHT + pointer.SIZE, before:left + width + pointer.SIZE]))
+
+
+def _unread_name(area: np.ndarray, x: int, y: int, told: list[tuple[int, str]], at_edge: bool) -> Unread:
+    """Why the name of the box whose dot is at (x, y) does not read. Of its two colours the one with more ink counts: the hand has a little white too. Only
+    an edge moves a box under the hand (`HOVERED`), so elsewhere it is not looked for. An error there must not lose what was read."""
+    width, code = max(told, default=(WIDTH - NAME, "no_ink"))
+    try:
+        if at_edge and _hand_on_name(area, x, y, width):
+            code = "covered"
+    except Exception:
+        pass
+    return Unread("name", code, place=(NAME, 0, width, NAME_HEIGHT))
+
+
 class DescriptionReader(Reader):
     """`descriptions` gives every description whole or not at all, apart from the stats of equipment. `equipment_numbers` gives beside it
     the stats and slots of equipment whose name or words do not read (the equipment hover item's spec, section 5). It has a value
@@ -852,12 +991,17 @@ class DescriptionReader(Reader):
         boxes, browser = [], extend.from_browser()
         frame = extend._frame()
         if browser and (frame is None or frame.start is None):  # the interface at its normal size, where nothing was measured
-            return {name: Reading.none("unreadable") for name in self.produces}
+            return dict.fromkeys(self.produces, Reading.none("unreadable", (Unread("box", "normal_size"),)))
+        unread: list[tuple[int, Unread]] = []  # each with the number of its box
+        why: list[list[tuple[int, str]]] = []  # for each box, what `_name` says
         for x, y in _dots(area):
             one = area[y - DOT_AT[1]:, x - DOT_AT[0]:]
             if browser:
                 one = _in_exact_colours(one, sum(frame.start))
-            boxes.append((x, y, _name(one), _equipment_lines(one)))
+            why.append([])
+            told: list[Unread] = []
+            boxes.append((x, y, _name(one, why[-1]), _equipment_lines(one, told)))
+            unread += [(len(boxes), part) for part in told]
         picture = _to_the_picture_s_end(area)
         numbers = [_numbers(picture, *box) for box in boxes]
         # Told of the hovered item's description alone, the first
@@ -866,10 +1010,19 @@ class DescriptionReader(Reader):
             numbers[0] = replace(numbers[0], at_edge=True)
         if numbers:
             numbers[0] = replace(numbers[0], mouse=_mouse(area, numbers[0]))
-        if any(name is None for _, _, name, _ in boxes):
-            return {"descriptions": Reading.none("unreadable"), "equipment_numbers": Reading.of(tuple(numbers))}
+        nameless = [n for n, (_, _, name, _) in enumerate(boxes) if name is None]
+        unread += [(n + 1, _unread_name(area, *boxes[n][:2], why[n], numbers[n].at_edge)) for n in nameless]
+        its_numbers = Reading.of(tuple(numbers), tuple(self._of_the_box(part, n, boxes[n - 1]) for n, part in unread))
+        if nameless:
+            return {"descriptions": Reading.none("unreadable"), "equipment_numbers": its_numbers}
         found = [self._description(*box, one.at_edge) for box, one in zip(boxes, numbers)]
-        return {"descriptions": Reading.of(tuple(found)), "equipment_numbers": Reading.of(tuple(numbers))}
+        return {"descriptions": Reading.of(tuple(found)), "equipment_numbers": its_numbers}
+
+    @staticmethod
+    def _of_the_box(part: Unread, number: int, box: tuple) -> Unread:
+        """An unread part of the box with this number, its place counted from the reader's area and not from the box."""
+        x, y, width, height = part.place
+        return replace(part, facts=(("box", number), *part.facts), place=(box[0] - DOT_AT[0] + x, box[1] - DOT_AT[1] + y, width, height))
 
     @staticmethod
     def _description(x: int, y: int, name: tuple[str, int, str | None, int],
@@ -1099,7 +1252,7 @@ def _name_line(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mappi
     ink = _first_line(one, WHITE, NAME_HEIGHT)
     if ink is None or ink.shape[0] != NAME_HEIGHT or _first_line(one, ORANGE, NAME_HEIGHT) is not None:
         return "the name is not white"
-    if _line_left(picture, x - DOT_AT[0] - BESIDE, y - DOT_AT[1]):
+    if _line_left(picture, x - DOT_AT[0] - BESIDE, y - DOT_AT[1]) is not None:
         return "another description beside it"
     if _box_touches_edge(picture, x, y):
         return "the box is at the frame's edge"
@@ -1117,4 +1270,4 @@ def _name_line(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mappi
 
 
 EXTENSION = Extension("descriptions", panels=[DescriptionPanel()], readers=[DescriptionReader()],
-                      values=[ValueDefinition("descriptions", announced=False), ValueDefinition("equipment_numbers", announced=False)])
+                      values=[ValueDefinition("descriptions", announced=False), ValueDefinition("equipment_numbers", announced=False)], reasons=REASONS)

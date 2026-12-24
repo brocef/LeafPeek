@@ -14,7 +14,7 @@ import numpy as np
 
 from leafpeek import extend
 from leafpeek.builtin import descriptions, gain_messages, inventory, minimap, player_shop, shop, status_bar
-from leafpeek.engine.analysis import ReadArea, analyse, panels_by_name
+from leafpeek.engine.analysis import ReadArea, UnreadPart, analyse, panels_by_name
 from leafpeek.engine.asking import Asking
 from leafpeek.engine.glyphs import choose_set
 from leafpeek.engine.helping import Running
@@ -64,6 +64,8 @@ class Looked:
     areas: Mapping[str, ReadArea] = field(default_factory=lambda: MappingProxyType({}))  # empty when the last observation had no picture
     picture: tuple[int, int] | None = None  # the width and height of the last picture; None before the first
     surface: str | None = None  # the last picture's (`Observation.surface`)
+    unread: tuple[UnreadPart, ...] = ()  # the parts that did not read in the last picture; none when the last observation had no picture
+    time: float | None = None  # when that picture was taken, on the clock of the values' `read_at`
 
 
 class StateView:
@@ -87,6 +89,19 @@ class StateView:
     def areas(self) -> Mapping[str, ReadArea]:
         """Where each reader looked in the last picture. Empty when there was none."""
         return self._looked.areas
+
+    def unread(self) -> tuple[UnreadPart, ...]:
+        """The parts that the readers could not read in the last picture, as far as they say so. Empty when there was none."""
+        return self._looked.unread
+
+    def _of_one_picture(self) -> tuple[Mapping[str, Accepted], Looked]:
+        """The values and where the readers looked, from one picture: what is said of an unread part never stands beside another picture's values. The
+        engine replaces the two one right after the other, values first, so a second look is nearly never needed; without agreement nothing unread is given."""
+        for _ in range(3):
+            looked, values = self._looked, self._values
+            if looked.time is None or all(value.read_at <= looked.time for value in values.values()):
+                return values, looked
+        return values, replace(looked, unread=())
 
     @property
     def picture(self) -> tuple[int, int] | None:
@@ -209,6 +224,7 @@ class Engine:
         areas: dict[str, ReadArea] = {}
         shown: Mapping[str, ReadArea] = areas  # for the displays; the rest of this uses only the areas of this picture
         new: list[dict] = []
+        unread: list[UnreadPart] = []
         used = font_set or (seen.again and self._letters) or self.font_set()
         readings_seen: dict[str, Any] = {}
         readings: dict[str, Any] = {}
@@ -220,7 +236,7 @@ class Engine:
             self._letters = used
             unseen: set[str] = set()
             lost: set[str] = set()
-            readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, used, seen.parts, unseen, lost, self._steps)
+            readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, used, seen.parts, unseen, lost, self._steps, unread)
             readings, new = self._learn(lambda learner: learner.complete(seen.pixels, readings_seen, areas)) or (readings_seen, [])
             readings = self._name(seen.pixels, readings, areas, used)
             self._keep_sample(seen.pixels, readings_seen, areas, used)
@@ -228,6 +244,7 @@ class Engine:
             if seen.parts is not None and seen.parts.places is not None:  # a panel that was not looked for is still where it was
                 unnamed = {reader.name for extension in self._extensions for reader in extension.readers if reader.panel not in seen.parts.places}
                 shown = {name: area for name, area in self.state.areas().items() if name in unnamed} | areas
+                unread = [part for part in self.state.unread() if part.reader in unnamed] + unread
             if self._asking is not None:
                 self._asking.seen(seen.time, (seen.pixels.shape[1], seen.pixels.shape[0]), seen.parts, areas, self._panel_of, lost)
         events += self._explain(seen)
@@ -237,8 +254,8 @@ class Engine:
         self._learn(lambda learner: learner.seen.save())
         events += [self._game.make("new_item", seen.time, False, item) for item in new]
         self.state._values, shown = self._game.snapshot(), MappingProxyType(shown)
-        self.state._looked = (replace(self.state._looked, areas=shown) if seen.pixels is None else
-                             Looked(shown, (seen.pixels.shape[1], seen.pixels.shape[0]), seen.surface))
+        self.state._looked = (replace(self.state._looked, areas=shown, unread=()) if seen.pixels is None else
+                             Looked(shown, (seen.pixels.shape[1], seen.pixels.shape[0]), seen.surface, tuple(unread), seen.time))
         self.state.reading = self._reading_after(seen)
         if seen.pixels is not None:
             self.state.picture_time = seen.time  # after the values, so that a reader never compares old values with a new time

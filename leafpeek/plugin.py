@@ -40,7 +40,7 @@ from leafpeek.ui_parts import (TONES, Band, Button, Cell, Chart, Chips, Choice, 
 
 __all__ = ["TONES", "Area", "Band", "Box", "Button", "Cell", "Chart", "Chips", "Choice", "Event", "Input", "Label", "Line", "Notice",
            "Outline", "Pairs", "Plugin", "Progress", "Reference", "Row", "Section", "Series", "Stat", "State", "Table", "TableRow",
-           "Text", "TimeRange", "Value", "When", "same_name", "set_aside"]
+           "Text", "TimeRange", "Unread", "Value", "When", "same_name", "set_aside"]
 SHAPES = {"box": Box, "line": Line, "text": Text, "outline": Outline, "label": Label}
 AGAIN_EVERY = 60.0  # seconds between two lines counting the same error again
 # Set only while a host loads a plugin's file in its own Python (leafpeek/host/driven.py): `Plugin.run` hands the plugin to it.
@@ -118,6 +118,24 @@ class Area:
 
 
 @dataclass(frozen=True)
+class Unread:
+    """One part that LeafPeek could not read in the newest picture. `part`, `code` and the words in `facts` are fixed words that the reader declares,
+    never text read from the game."""
+
+    reader: str  # as in `State.areas`, such as "descriptions"
+    part: str  # such as "stat"
+    code: str  # why, such as "value_unread"
+    facts: Mapping[str, int | str]  # such as {"line": 4, "stat": "Knockback Chance"}
+    place: tuple[float, float, float, float] | None  # x, y, width and height in the game's picture, as an area's
+
+    @classmethod
+    def of(cls, message: Mapping[str, Any]) -> Unread:
+        """From the host's message; what a newer host says besides is left out."""
+        place = message.get("place")
+        return cls(message["reader"], message["part"], message["code"], MappingProxyType(dict(message.get("facts") or {})), None if place is None else tuple(place))
+
+
+@dataclass(frozen=True)
 class State:
     time: float  # on the same clock as `event.time`
     values: Mapping[str, Value]
@@ -130,6 +148,9 @@ class State:
     # When the newest picture was taken that was not the last one sent again, as a browser's share does while the game stands still. Use
     # `looked_at` for when a value was last read in such a picture. None before the first picture, or from an older host.
     new_picture_time: float | None = None
+    # The parts that did not read in the newest picture, as far as their readers say so (docs/plugins.md, "Parts that do not read"). Empty when all
+    # reads, when no picture arrives, and from an older host.
+    unread: tuple[Unread, ...] = ()
 
     def looked_at(self, name: str) -> float:
         """When this value was last read in a new look at the game: its `read_at`, or the newest new picture's time when that is earlier,
@@ -340,7 +361,8 @@ class Plugin:
                 self._safely(function, self.settings)
         elif kind == "state":
             self._state = State(message["time"], {n: Value(**v) for n, v in message["values"].items()}, {n: Area(**a) for n, a in message["areas"].items()},
-                                message["scale"], message["text_size"], message.get("picture_time"), message.get("new_picture_time"))
+                                message["scale"], message["text_size"], message.get("picture_time"), message.get("new_picture_time"),
+                                tuple(map(Unread.of, message.get("unread") or ())))
             self._send_drawing()
 
     def _safely(self, function: Callable, *given: object) -> None:

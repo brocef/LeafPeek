@@ -50,7 +50,7 @@ class Reader:
         self._engine = Engine(self._frames, helpers=BUILT_IN, browser=browser, keep_last_picture=True)
 
     def read(self, png: bytes) -> dict[str, str]:
-        """Everything of one picture, each thing under its kind and name: "value level", "reason level", "area level", "accepted level", "events"."""
+        """Everything of one picture, each thing under its kind and name: "value level", "reason level", "area level", "accepted level", "events", "unread"."""
         self._now += STEP
         self._frames.submit(png)
         events = self._engine.process(self._frames.poll())
@@ -59,6 +59,7 @@ class Reader:
         for name, reading in kept.readings.items():
             found |= {f"value {name}": written(reading.value), f"reason {name}": written(reading.reason)}
         found |= {f"area {name}": written(area) for name, area in kept.areas.items()}
+        found["unread"] = written(self._engine.state.unread())
         return found | {f"accepted {name}": written(value) for name, value in kept.values.items()}
 
 
