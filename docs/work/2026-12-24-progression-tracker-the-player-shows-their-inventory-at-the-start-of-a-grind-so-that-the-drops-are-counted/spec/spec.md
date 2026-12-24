@@ -89,7 +89,7 @@ The page and the overlay draw the same rows.
 
 1. **After Start:** `Open your inventory and show equip, use and etc. Scroll each to its end, and show it again before you sell.` Below it `seen: equip, use (not its end)` and the
    button `Not now`. It goes once all are seen, on `Not now`, or after 5 minutes. Who clicked `Not now` and showed no tab is not asked again in this session.
-   Nor is anybody asked where the pictures come from a browser at the interface's normal size, as no inventory is read there.
+   Nor is anybody asked inside a web page at the interface's normal size, as no inventory is read there. `leafpeek browser-app` asks there all the same: a plugin is not told where its pictures come from, and `Not now` is beside the line.
 2. **Collected, seen since its last message:** `Horny Mushroom Cap: 20 (checked in your bag)`. After the next message: `Horny Mushroom Cap: at least 21`.
    The sum above says `at least` too, unless every count has the mark and all three tabs were seen whole. A name that is a thing in two tabs has its tab behind it: `Leaf (etc): at least 2`.
 3. **A potion:** `Blue Potion: at least 12 gained, at least 50 used or gone`.
@@ -111,7 +111,7 @@ It speaks of the difference in the bag, and README says so: what came and went b
 
 LeafPeek's own capture names nearly all of the owner's bag, from what it learned. The official site at double size names about 100 items, 33 of the 47 kinds that the owner's hunts gained: those are
 set right, the others stay as today, and the player is told. A browser at normal size reads no inventory, so all
-stays as today, and nothing is asked for.
+stays as today, and a web page asks for nothing.
 
 ## Decided
 

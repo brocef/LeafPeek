@@ -34,12 +34,6 @@ WAITS = "EXP waits: level not read"  # it is counted, in one lump if need be, on
 TABS = ("equip", "use", "etc")  # the inventory's tabs in which drops are counted, as the inventory's value names them
 
 
-def from_a_browser(folder: Path) -> bool:
-    """Whether the game's pictures come from a browser's screen sharing: LeafPeek runs inside the page, or as `leafpeek browser-app`, which keeps
-    its plugins' files in a folder of that name (`leafpeek.tools.browser_app.host_for`). Nothing that a plugin is told says so."""
-    return sys.platform == "emscripten" or folder.parent.parent.name == "browser-app"
-
-
 def duration(seconds: float) -> str:
     minutes = int(seconds // 60)
     return f"{minutes // 60} h {minutes % 60:02} min" if minutes >= 60 else f"{minutes} min {int(seconds % 60):02} s"
@@ -368,14 +362,13 @@ class Tracker:
         self._asks_since: float | None = None  # when the panel began to ask for the inventory
         self._asks_again = False  # whether some of it had been shown by then
         self._not_now = False  # whether the player clicked `Not now` in this session
-        self._from_browser = False
         self.notice = ""
         self._keeps = True  # False when current.json could not be opened, or was damaged and could not be moved aside, so it must not be written over
         self._unread: tuple[float, float | None] | None = None  # since when the level is not read, and the accepted EXP's read_at then
         self._exp_read: float | None = None  # the last drawing at which the EXP read
 
     def open(self, folder: Path) -> None:
-        self.folder, self._from_browser = folder, from_a_browser(folder)
+        self.folder = folder
         try:
             data = (folder / "current.json").read_bytes()
         except FileNotFoundError:  # there is none
@@ -588,7 +581,9 @@ class Tracker:
         looks = self.session.looks
         if not running or self._asks_since is None or looks.shop_open(self.now):
             return []
-        if self._from_browser and scale == 1:  # no inventory is read there (docs/compatibility.md); the scale is 1 also until it is known
+        # Inside a web page the pictures come from the browser, and at the interface's normal size no inventory is read there
+        # (docs/compatibility.md). The scale is 1 also until it is known.
+        if sys.platform == "emscripten" and scale == 1:
             return []
         seen = {tab: looks.seen(tab) for tab in TABS}
         if self.now - self._asks_since >= ASK_FOR or all(what == ALL for what in seen.values()):

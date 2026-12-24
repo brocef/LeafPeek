@@ -174,22 +174,8 @@ def test_it_does_not_ask_where_no_inventory_can_be_read(tmp_path, monkeypatch):
     assert asked(game) == [FIRST, "Not now"]
 
 
-def test_browser_app_does_not_ask_there_either(tmp_path):
-    """The folder is the one that the host of `leafpeek browser-app` gives the plugin."""
-    from leafpeek.tools import browser_app
-
-    host = browser_app.host_for(tmp_path, tmp_path, "127.0.0.1:1")
-    try:
-        folder = host.folder / "plugin-data" / "progression_tracker"
-        folder.mkdir(parents=True, exist_ok=True)
-        game = Game(folder)
-    finally:
-        host.stop()
-    game.scale = 1
-    assert asked(game.press("Start session")) == []
-
-
-def test_leafpeeks_own_capture_reads_the_inventory_at_normal_size(game):
+def test_outside_a_web_page_it_asks_at_normal_size_too(game):
+    """LeafPeek's own capture reads the inventory there. `leafpeek browser-app` does not, but nothing tells the plugin that it runs there: `Not now` is beside the line."""
     game.scale = 1
     assert asked(game.press("Start session")) == [FIRST, "Not now"]
 
