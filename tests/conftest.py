@@ -314,6 +314,8 @@ def _audit(event: str, args: tuple) -> None:
 _installed = [False]
 WINDOWS_TEMPORARY = ("Temp", "leafpeek-tests")  # under the system drive: where the tests write on Windows by default
 OLD_RUN = 6 * 3600  # seconds after which what a run left in that folder is deleted: no run lasts nearly so long
+OWN_RUN: list[str] = []  # the folder that this very process made there for its run, if it did; a worker uses the controller's
+_session: list[pytest.Session] = []  # this process's, once its last test is over: its exit status can still change after that
 
 
 def _temporary_folder(home: str, temporary: str, system_drive: str, nt: bool, paths=os.path) -> str | None:
@@ -335,6 +337,12 @@ def _delete_read_only(delete, path, error) -> None:
         with contextlib.suppress(OSError):
             os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
             delete(path)
+
+
+def _leave_what_is_held(delete, path, error) -> None:
+    """As `_delete_read_only`; what still cannot be deleted does not keep the rest."""
+    with contextlib.suppress(OSError):
+        _delete_read_only(delete, path, error)
 
 
 def _clear_old_runs(folder: str, now: float, older_than: float = OLD_RUN) -> None:
@@ -373,6 +381,7 @@ def pytest_configure(config):
             os.makedirs(chosen, exist_ok=True)
             _clear_old_runs(chosen, time.time())
             chosen = tempfile.mkdtemp(prefix="run-", dir=chosen)  # this run's own: two runs at once never share files
+            OWN_RUN.append(chosen)
         except OSError:
             chosen = None
         else:
@@ -564,11 +573,21 @@ def pytest_testnodedown(node, error):
         FROM_WORKERS.append(f"the worker {getattr(node, 'gateway', node).id} ended without finishing: {error}")
 
 
+@pytest.hookimpl(trylast=True)  # after pytest-xdist has ended its workers, which write there, and after every other plugin's last word
+def pytest_unconfigure(config):
+    """A run in which nothing failed clears the folder that it made for itself on Windows (`OWN_RUN`): a full run leaves over 500 MB. Any other
+    run keeps it, for looking into, until a later one clears it (`_clear_old_runs`)."""
+    if OWN_RUN and _session and _session[0].exitstatus in (pytest.ExitCode.OK, pytest.ExitCode.NO_TESTS_COLLECTED):
+        with contextlib.suppress(OSError):  # still open in another program: left for a later run too
+            shutil.rmtree(OWN_RUN[0], onexc=_leave_what_is_held)
+
+
 def pytest_sessionfinish(session, exitstatus):
     """After the last test, joins every thread still running, daemon or not, for SESSION_THREAD_WAIT seconds in all. A thread
     still running then, or a refusal or missed wait no test has failed for yet (a thread's, after its test ended), fails the
     whole run. In a worker, what it finds goes to the controller (`pytest_testnodedown`), which prints it and fails the run: a
     worker's own output and exit status reach nobody."""
+    _session[:] = [session]
     deadline = time.monotonic() + SESSION_THREAD_WAIT
     running = [t for t in threading.enumerate() if t is not threading.current_thread() and not _dummy(t)]
     for thread in running:
