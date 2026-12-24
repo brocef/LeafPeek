@@ -900,6 +900,7 @@ dragged and the folded cards. The core never reads that file, and the overlay ch
 ## The overlay for a host somewhere else
 
 `leafpeek overlay` runs on the computer with the game. It reads views on standard input and writes messages on standard output, one JSON object per line. Connect those to your server in any way you like.
+For a host in a page of a browser on the same computer, see the next section.
 
 **Where it draws** follows from the view's `share`:
 
@@ -923,3 +924,82 @@ never sent anywhere. Its settings window works as `leafpeek run`'s does, except 
 Its own log is `logs/overlay.log` in the data folder of the computer it runs on (`~/LeafPeekData/logs/overlay.log` unless the core's
 `data_folder` setting names another), kept to the logs' default sizes. The core's and the plugins' logs are on the computer that runs the
 core, so "Open logs" in the settings window cannot reach `overlay.log`; open it there.
+
+## The overlay for a page in your browser
+
+`leafpeek overlay --page https://example.org` draws what a page reads that is open in a browser on the same computer. The page is the host, and
+speaks with the overlay by a WebSocket at `ws://127.0.0.1:8773/`. Nothing goes over the internet. A page takes part when its maker has built the page's
+end of what follows.
+
+| Option | What it does |
+|---|---|
+| `--page ADDRESS` | The one page that this overlay serves. `https`, or `http` at `localhost` and `127.0.0.1`. Only its scheme, name and port count |
+| `--join` | Joins the page anew: for another browser, or when the page does not know this overlay any more. The last browser that joined counts |
+| `--port NUMBER` | Another port, for tests |
+
+It needs the Python package `websockets`, which the extras `mac` and `windows` bring. `leafpeek overlay` without `--page` needs it not.
+
+### Joining
+
+- **The first time,** and with `--join`, the overlay makes a one-time code and opens the browser at `<page's address>/#/overlay/<code>`. It prints that
+  address too. The code works once and for 10 minutes, while that overlay runs.
+- **From the code both work out a lasting key,** which is never sent. The overlay keeps it in `overlay-page.json` in the LeafPeek folder, one for each
+  page's address. A joining that fails leaves the old key as it was.
+- **The address itself is not handed to the system,** since it could then stand in a log or in the list of running programs. The browser is given
+  `overlay-join.html` in the LeafPeek folder, a small file that leads on to it. It is deleted once the page has joined, after 10 minutes, and when the
+  overlay ends. On a Mac only the player can read these two files; on Windows they lie in the player's own folder.
+- **The page takes the code out of its address** before it does anything else, and leaves `#/overlay`.
+
+### Who gets in
+
+A connection gets 403, with nothing said about why, unless its `Host` is `127.0.0.1:8773`, its `Origin` is exactly the page's address, and its path is `/`.
+A browser writes both names itself, so no other site gets further. Another program can write what it likes, so both ends then prove that they know the secret:
+the code or the key.
+
+| | From | Message |
+|---|---|---|
+| 1 | page | `{"type": "hello", "link": 1, "by": "code" or "key", "n": …}` |
+| 2 | overlay | `{"type": "hello", "link": 1, "m": …, "proof": …}` |
+| 3 | page, once the overlay's proof is right | `{"type": "proof", "proof": …}` |
+| 4 | overlay, once the page's proof is right | `{"type": "joined", "leafpeek": "<its version>"}` |
+
+- **`n` and `m`** are 32 random bytes each, new for every connection. Bytes are written in base64url without `=`: 43 letters.
+- **A proof** is an HMAC-SHA-256 with the secret's 32 bytes as its key. It is made over six lines, joined by line feeds: `leafpeek-overlay-1`, the word `overlay` or `page` for who
+  makes it, the page's address as in `Origin`, the port, `n`, and `m`.
+- **The lasting key** is the same with the word `key`, from the connection in which the code was used. The overlay saves it before it says `joined`,
+  and the page when it hears that.
+- **The page must check the overlay's proof first,** and send nothing more when it is wrong: another program may have taken the port. An
+  overlay that does not know the secret greets all the same, with a proof that cannot be right.
+- **Wrong or late:** a wrong proof, any other message, or no proof within 5 seconds ends the connection. Until the page's proof is right
+  the overlay sends its greeting alone, and draws and keeps nothing.
+- **Limits:** 1 MB a message, and at most 4 connections at once that have proved nothing.
+
+[`tests/overlay_link/examples.json`](../tests/overlay_link/examples.json) holds examples of the proofs and the key, for a page's own tests.
+
+### After `joined`
+
+| From | Message | |
+|---|---|---|
+| page | `{"type": "view", "view": …}` | A view, with `share` as above |
+| page | `{"type": "same"}` | A new look at the game found nothing new: the last view holds |
+| page | `{"type": "nothing"}` | No game is shared |
+| overlay | `{"type": "send", "message": …}` | A display's message (above, "The view and the messages"), such as `setting` or `text_size` |
+| overlay | `{"type": "replaced"}` | Another page has proved itself and is the overlay's now. The connection ends, and this page should not connect again by itself |
+
+- **Messages of an unknown type** are passed over. Anything that is not a JSON object ends the connection.
+- **When nothing comes for 5 seconds after a view,** or the connection ends, all drawings go. So a page sends `same` for each new look, and for nothing
+  else. After `nothing`, and before its first view, a page may be silent.
+- **An overlay that is stopped by force** cannot say that it goes. So when the connection ends, the page tells its host `{"type": "text_size", "size": null}`.
+- **A page should not trust all it gets** from the overlay: let through what a display needs, and no other setting.
+
+Without a view the overlay shows its dock and one line that says what to do. Configure and Open logs say where these are on the page.
+
+### The connection's number
+
+`link` is the number, today 1. **It rises only when an older overlay would draw something wrong,** and only when a release has an overlay with the new number
+already, since a player who is told to update must find something to update to. What is only new needs no new number: the overlay passes it over.
+
+- The greetings and the proofs stay the same for every number, `leafpeek-overlay-1` included. **Both ends prove themselves first, also when the numbers differ.** So no
+  stranger can make the overlay show a line on the game.
+- After the page's right proof the overlay says which of the two is too old, and ends the connection without `joined`. No key is saved, and the code is not used up.
+- The page knows the overlay's number from its greeting, and says the same with the command that updates LeafPeek.

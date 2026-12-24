@@ -71,6 +71,10 @@ Steps 1 and 3 share only the examples file, so two agents can build them side by
 
 - **A proof** is `HMAC-SHA-256(secret, "leafpeek-overlay-1\n<overlay or page>\n<address>\n<port>\n<n>\n<m>")`. The lasting key is the same with the word `key`. They are compared with `hmac.compare_digest`.
 - **Why the port is in it:** another program at the port that the page asks could else pass everything on to an overlay at another port (`--port`), and stand between the two.
+- **Another number of the connection** *(added while building)*: the greetings and the proofs are the same for every number, `leafpeek-overlay-1` included. Both ends prove themselves first, so the page
+  sends its proof also to an overlay with another number, and says its sentence then. After that proof the overlay shows its notice and ends the connection, without `joined`, a new key or a used code. Else any program could put a
+  notice on the game.
+- **Without a fitting secret** *(added while building)* the overlay greets all the same, with a proof made from random bytes. For the page that is one case: a wrong proof.
 - The overlay saves the new key when the page's proof is right, and only then says `joined`. The page saves it when it hears that. If that word is lost, the player joins anew with `--join`.
 - **Sending never holds up the drawing:** messages go through a queue of 100 and a thread of the connection's own. A full queue ends the connection.
 - `examples.json` holds secrets, random bytes, the proofs and the key, written once with Python's `hmac` and read by both sides' tests.
@@ -86,7 +90,7 @@ Steps 1 and 3 share only the examples file, so two agents can build them side by
 - While nothing is there to draw, it draws `bare(…)` of `placing.py` with the state's notice. It keeps the last view for that, for the list of plugins in the settings window.
 - **When no view has ever come,** there is nothing to keep: `bare(None, window)` then gives an empty view (`plugins` empty, `scale` 1, the window's size as `picture`). That case is added to `bare` here.
 - **The states** are those of the spec's section 4, and one value holds which: `code`, `waiting`, `nothing`, `views`, `gone`. Only in `views` does the clock count to 5 seconds. A connection that ends in `nothing` leaves it `nothing`.
-- **The notice of `waiting`** names `--join`.
+- **The notice of `waiting`** names `--join`. A code that has become too old unused leads to it as well *(added while building)*.
 - `PageTargets(Targets)` in `targets.py` has the two sentences. The site's name in a notice comes from the address.
 - Another number of the connection has a notice of its own (spec, section 6).
 - An address that is refused, and a taken port, are one line on standard error and exit code 1.
@@ -112,6 +116,7 @@ Steps 1 and 3 share only the examples file, so two agents can build them side by
 - **The permission:** `permissions.query({ name: "loopback-network" })` in a `try`; an unknown name counts as "ask". Never `local-network-access`, which crashes older Chromes [1 of the spec's list]. It listens to `change`.
 - **A connection that succeeded counts as allowed.** Chrome does not ask for a page at `http://localhost`, and its answer stays "ask" there. So when a connection has succeeded and the answer is still "ask", `"asks": false` is kept
   beside the key, and the page connects by itself from then on. `denied` counts more than that.
+- **The code's address** is `<the page's address>/#/overlay/<code>`, the code being 32 bytes in base64url, 43 letters *(settled in step 1b)*.
 - **The code** is taken from `location.hash` when the module is loaded **and at each `hashchange`**, and the address becomes `#/overlay` with `history.replaceState`, before anything is drawn. Its listener is added when the module is
   loaded, so it is called before those of the pages. `pages.ts` knows `#/overlay` alone. A later code replaces one that was not used.
 - **A browser that cannot share** (`sharing.current().cannot` is `browser`) is not joined: no button, no connection, and the code is taken from the address and dropped. The overlay's code is not used up by that.
