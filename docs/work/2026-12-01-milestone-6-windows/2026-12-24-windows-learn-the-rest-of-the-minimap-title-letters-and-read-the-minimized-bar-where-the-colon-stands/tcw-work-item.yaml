@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+title: 'Windows: learn the rest of the minimap title letters, and read the minimized
+  bar where the colon stands further off'
+stage: implement
+priority: high
+parent: leafpeek.work/2026-12-01-milestone-6-windows

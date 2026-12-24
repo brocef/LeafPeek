@@ -1021,7 +1021,7 @@ These ship with the framework and are added through the same extension interface
   ID, name, street, region and whether it is a town), or a `MapTitle` with every ID when maps share the title, such as Hidden
   Street's "Coconut Harvest". The minimap is found by its "WORLD" button, and its state by the "–" and "+" beside it. Minimized,
   its one-line bar "Street: Name" is read with the pixel letters of names (the gap before the colon is not
-  fixed: 2 to 5 empty columns, as in "Dungeon:" and "Victoria Road :", so the street is read up to its last ink, alone; no street
+  fixed: 2 to 5 empty columns on the Mac, as in "Dungeon:" and "Victoria Road :", and 7 in the latter on Windows, so the street is read up to its last ink, alone; no street
   begins with another, so a cover over a street's end cannot leave another real street); full, its two lines are read with the minimap's own
   letters (section 9). Compact, it shows no name: the reason is `no_name_shown`. At a change of map the game
   dims the whole screen to black and back: for about a second the minimap is not found (`not_open`), and the last map is kept. A title
@@ -1857,12 +1857,13 @@ from artwork alone, so it never depends on the font set.
   Arial on Windows, so its letters are learned from pictures in their own item
   (2026-12-12-learn-the-bold-description-letters-from-windows-pictures).
 - **The windows overlays so far** (2026-12-13): `names` (the d's shape and 13 letters' spacing, and five signs the Mac's letters lack), `mesos` (only the comma,
-  whose next digit starts a column further on) and `minimap`, learned from Windows titles alone. Counts and the other
+  whose next digit starts a column further on) and `minimap`, learned from Windows titles alone (57 entries on 2026-12-24, enough for at most 227 of the 378 titles;
+  `tasks/win-minimap-letters.yaml` asks for more). Counts and the other
   files read as shared. Windows draws some minimap title letter pairs touching, with no empty column between them (the W
   and a of Warning, the V and i of Victoria). A title letter may therefore be an entry of two characters (decided
   2026-12-13): it is matched over whole pieces like any letter, the gap inside it fits only where the title has no space, and
   `leafpeek minimap-font` learns one when no grouping of single letters fits a word, taking exactly one adjacent pair as one
-  piece that is unlike every known letter and wider than its known letters. The windows overlay holds "Vi" and "Wa". Other
+  piece that is unlike every known letter and wider than its known letters. The windows overlay holds "Vi", "VI", "Wa", "va", "vi" and "ys". Other
   pairs read as no map until a picture shows them; the Mac's letters hold no pair, so its reading is unchanged.
   The overlay also names its own measured gaps (`pair_gaps` and `word_pair_gaps`, below): a key it does not name would be the Mac's.
   In `names`, the "j" keeps one empty column on its left, not none, and `~ $ ] ^ }` were added (2026-12-19). "~" is in five shop
