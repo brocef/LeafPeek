@@ -224,7 +224,7 @@ class _Page:
         try:
             self._messages.put_nowait(message)
         except queue.Full:
-            cut(self._connection.socket)
+            cut(self._connection)
             return False
         return True
 
@@ -233,10 +233,14 @@ class _Page:
         self._thread.join(seconds)
 
 
-def cut(connection: socket.socket) -> None:
-    """Ends a connection at once, from any thread. Whoever reads from it stops waiting, and whoever writes to it too, on Windows only after `TAKING`."""
+def cut(connection: Any) -> None:
+    """Ends a connection at once, from any thread. Whoever reads from it stops waiting, and whoever writes to it too, on Windows only after `TAKING`.
+    The package's reading thread then closes the socket."""
     with contextlib.suppress(OSError):
-        connection.shutdown(socket.SHUT_RDWR)
+        connection.socket.shutdown(socket.SHUT_RDWR)
+    # On Windows that wakes nobody who waits to read. This does: it is what the package's thread waits for beside the socket (not in its documents).
+    with contextlib.suppress(OSError, AttributeError):
+        connection.shutdown_notifier.send(b"x")
 
 
 def _listening(port: int) -> socket.socket:
@@ -271,8 +275,8 @@ class PageLink:
         self._tell: Callable[[str, Any], None] = lambda what, value: None
         self._lock = threading.Lock()  # around all below, and around each `tell`, so that nothing of a page is told after another one's joining
         self._current: _Page | None = None
-        self._open: set[socket.socket] = set()  # every connection's
-        self._unproved: dict[socket.socket, float] = {}  # those that have proved nothing, with the moment at which each is cut
+        self._open: set[Any] = set()  # every connection
+        self._unproved: dict[Any, float] = {}  # those that have proved nothing, with the moment at which each is cut
         self._changed = threading.Condition(self._lock)  # told of a new one, and of the end
         self._say = _Once()
         self._closing = False
@@ -312,8 +316,8 @@ class PageLink:
             page.sent(2 * CLOSING)
         with self._lock:
             left = list(self._open)
-        for sock in left:
-            cut(sock)
+        for connection in left:
+            cut(connection)
         self._server.shutdown()
         for thread in self._threads:
             thread.join()
@@ -343,9 +347,9 @@ class PageLink:
         with self._changed:
             while not self._closing:
                 now = time.monotonic()
-                for sock in [sock for sock, ends in self._unproved.items() if ends <= now]:
-                    del self._unproved[sock]  # its place is free, however long its threads still need
-                    cut(sock)
+                for connection in [connection for connection, ends in self._unproved.items() if ends <= now]:
+                    del self._unproved[connection]  # its place is free, however long its threads still need
+                    cut(connection)
                 self._changed.wait(min(self._unproved.values()) - now if self._unproved else None)
 
     def _connections(self) -> type:
@@ -354,29 +358,33 @@ class PageLink:
 
         class Counted(self._library.ServerConnection):
             def __init__(self, sock: socket.socket, *given: Any, **named: Any) -> None:
+                self.socket = sock  # as the package does later
                 with link._lock:
                     if link._closing or len(link._unproved) >= UNPROVED:
                         raise ConnectionRefusedError  # the package closes it unanswered
-                    link._open.add(sock)
-                    link._unproved[sock] = time.monotonic() + WITHIN
+                    link._open.add(self)
+                    link._unproved[self] = time.monotonic() + WITHIN
                     link._changed.notify()
                 try:
                     sock.settimeout(TAKING)  # for sending: the package reads only what has already come
                     super().__init__(sock, *given, **named)
                 except BaseException:
-                    link._forget(sock)
+                    link._forget(self)
                     raise
+                with link._lock:
+                    if link._closing or self not in link._unproved:  # it was cut before its thread waited for that
+                        cut(self)
 
             def close_socket(self) -> None:  # the package calls it at the end of every connection, however it ended
                 super().close_socket()
-                link._forget(self.socket)
+                link._forget(self)
 
         return Counted
 
-    def _forget(self, sock: socket.socket) -> None:
+    def _forget(self, connection: Any) -> None:
         with self._lock:
-            self._open.discard(sock)
-            self._unproved.pop(sock, None)
+            self._open.discard(connection)
+            self._unproved.pop(connection, None)
 
     def _request(self, connection: Any, request: Any) -> Any:
         """The first check, before a connection becomes one: 403 for all but the page itself, with nothing said about why."""
@@ -397,7 +405,7 @@ class PageLink:
             pass
         except Exception as error:  # its name alone: nothing that was sent goes into the log
             self._say(f"a connection with a page failed: {type(error).__name__}")
-            cut(connection.socket)
+            cut(connection)
 
     def _message(self, connection: Any) -> dict[str, Any] | None:
         """The next message, or None for anything that is not one."""
@@ -433,7 +441,7 @@ class PageLink:
     def _join(self, connection: Any, by: str, secret: bytes, number: int, key: str) -> _Page | None:
         """After the page's right proof."""
         with self._lock:
-            if self._closing or connection.socket not in self._unproved:  # its time is over
+            if self._closing or connection not in self._unproved:  # its time is over
                 return None
             if self._secret(by) != secret:  # since the greeting the code was used or became too old, or another key was made
                 return None
@@ -449,7 +457,7 @@ class PageLink:
                     self._tell("not saved", None)
                     return None
                 self._code.used = True
-            del self._unproved[connection.socket]
+            del self._unproved[connection]
             page, before = _Page(connection, self._ended), self._current
             page.put({"type": "joined", "leafpeek": leafpeek.__version__})
             if before is not None and before.put({"type": "replaced"}):

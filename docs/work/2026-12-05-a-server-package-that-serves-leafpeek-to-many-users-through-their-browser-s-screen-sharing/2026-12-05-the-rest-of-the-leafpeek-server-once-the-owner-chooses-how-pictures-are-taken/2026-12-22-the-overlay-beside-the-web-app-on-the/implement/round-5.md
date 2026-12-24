@@ -16,6 +16,8 @@ Branch `overlay-page`, on 2026-12-24, with main (`bea85377`) merged in. Not merg
 | 1 | On Windows, a page that had joined and then read nothing kept its connection for ever, and the overlay hung when it was closed | One message has 2 seconds (`TAKING`). Then the sending ends by itself, and the connection with it |
 | 2 | Ctrl+Break killed the overlay: no last line in its log, and the file with the unused code stayed | It ends as with Ctrl+C, through `platform.stop_requests()`; so does SIGTERM |
 
+| 3 | On Windows, whoever connected and said nothing kept its socket and two threads for as long as it stayed, and the overlay hung when it was closed. A review found this | `cut` also wakes the package's reading thread, which then closes the socket itself. Neither thread nor socket is left |
+
 ## Autonomous decisions
 
 - **A time limit for sending, and no closing of the socket from another thread.** Closing would wake the sender on Windows, and was the first idea. But a Mac's list of waited-for
@@ -24,7 +26,12 @@ Branch `overlay-page`, on 2026-12-24, with main (`bea85377`) merged in. Not merg
 - **2 seconds on every system,** so that all behave alike. The overlay's messages are small, and the system keeps hundreds of kB for a page that is slow, so only a page that has
   stopped reading reaches the limit.
 
+- **`cut` uses `shutdown_notifier`, an inner part of the package.** On Windows `shutdown` does not wake a `select` for reading, and closing the socket from another thread was ruled out above. The
+  version is pinned; without that part `cut` does what it did before, and a test says what to look for when the version is raised.
+
 ## Open
+
+- **A traceback at closing,** when connections arrive at that very moment: an item of its own.
 
 - **Closing the console window on Windows** stops the overlay by force, tried three times. The file with the code stays until the next start. The code is worth nothing by then, since only the
   overlay that made it knows it. `docs/displays.md` says so.

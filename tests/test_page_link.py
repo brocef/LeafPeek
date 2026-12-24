@@ -443,11 +443,97 @@ def test_the_places_are_free_in_time_even_where_a_cut_ends_nothing(links, moment
     link, key = links.with_key()
     late = [Page(link, key).greet() for _ in range(page_link.UNPROVED)]
     with monkeypatch.context() as system:
-        system.setattr(page_link, "cut", lambda sock: None)
+        system.setattr(page_link, "cut", lambda connection: None)
         moment.now += page_link.WITHIN
         waiting.until(lambda: not link._unproved, SOON, "the places are not free, which nothing tells")
     assert len(link._open) == page_link.UNPROVED and late[0].prove().last_words() == [] and links.told.rest() == [] and FAILED not in caplog.text
     Page(link, key).join()
+
+
+def silent(link):
+    """Programs that hold a connection and say nothing more: one has sent nothing, one half a request, and one has a connection but no proof."""
+    whole = asked([f"Host: {HERE}:{link.port}", f"Origin: {PAGE}"])
+    held = [socket.create_connection((HERE, link.port), timeout=SOON) for _ in range(3)]
+    held[1].sendall(whole[:20])
+    held[2].sendall(whole)
+    assert b" 101 " in held[2].recv(4096)
+    waiting.until(lambda: len(link._open) == 3, SOON, "the connections are not there, which nothing tells")
+    return held
+
+
+def ends(link):
+    """Closes the link, on a thread of its own so that a link that hangs fails the test and no more."""
+    closing = threading.Thread(target=link.close, daemon=True)
+    closing.start()
+    closing.join(SOON)
+    return not closing.is_alive() and not link._open
+
+
+def test_the_overlay_ends_in_time_while_others_say_nothing(links):
+    """On Windows a socket that is shut down wakes nobody who waits to read from it."""
+    link, _ = links.with_key()
+    held = silent(link)
+    try:
+        assert ends(link)
+    finally:
+        for sock in held:
+            sock.close()
+
+
+def test_no_thread_and_no_socket_is_left_of_who_says_nothing_once_the_time_is_over(links, moment, monkeypatch):
+    """Else a program could pile them up, a few more every 5 seconds."""
+    monkeypatch.setattr(page_link, "WITHIN", 0.5)  # how long the link waits before it looks at the time again
+    link, _ = links.with_key()
+    before, held, ours = threading.active_count(), [], []
+    try:
+        for _ in range(4):
+            held += silent(link)
+            ours += [connection.socket for connection in link._open]
+            assert threading.active_count() > before
+            moment.now += page_link.WITHIN
+            waiting.until(lambda: not link._open and threading.active_count() == before, SOON, "something of the connections is left, which nothing tells")
+        assert len(ours) == 12 and all(sock.fileno() < 0 for sock in ours)
+    finally:
+        for sock in held:
+            sock.close()
+
+
+def test_the_package_still_has_what_cut_wakes_its_reading_thread_with(links, monkeypatch):
+    """For whoever raises the version of `websockets`. `shutdown_notifier` is an inner part of the package: its reading thread waits for what is written there, beside
+    the socket. On Windows nothing else ends that thread while the other side says nothing. If this fails, look in the package's `sync/connection.py` for what
+    `close_socket` wakes `recv_events` with now, use that in `cut`, and run this file on Windows: the tests of those who say nothing hold it."""
+    link, key = links.with_key()
+    page = Page(link, key).join()
+    connection = link._current._connection
+    assert isinstance(connection.shutdown_notifier, socket.socket)
+    with monkeypatch.context() as other:
+        other.delattr(connection, "shutdown_notifier")
+        page_link.cut(connection)  # does what it can without it, and raises nothing
+    page_link.cut(connection)
+    page.last_words()
+    waiting.until(lambda: not link._open, SOON, "the connection did not end, which nothing tells")
+    page_link.cut(connection)  # nor once all of it is closed
+
+
+def test_a_connection_that_is_cut_while_it_is_being_made_ends(links, monkeypatch):
+    link, _ = links.with_key()
+    making, go_on = threading.Event(), threading.Event()
+    begin = link._library.ServerConnection.__init__
+
+    def slowly(self, *given, **named):
+        making.set()
+        go_on.wait(SOON)
+        begin(self, *given, **named)
+
+    monkeypatch.setattr(link._library.ServerConnection, "__init__", slowly)
+    with socket.create_connection((HERE, link.port), timeout=SOON):
+        assert making.wait(SOON)
+        closing = threading.Thread(target=link.close, daemon=True)
+        closing.start()
+        waiting.until(lambda: link._server.socket.fileno() < 0, SOON, "the link does not close, which nothing tells")  # after its cuts
+        go_on.set()
+        closing.join(SOON)
+        assert not closing.is_alive() and not link._open
 
 
 def test_only_four_at_once_may_have_proved_nothing(links, monkeypatch):
@@ -538,12 +624,13 @@ def hanging(links):
     link, key = links.with_key()
     page = Page(link, key).join()
     assert links.told.next() == ("joined", None)
+    ours = link._current._connection.socket
     page.socket.recv_flow_control.acquire()  # what the package itself holds while its page has too much to read
     for _ in range(2):  # far more than the system keeps for a page that does not read. Windows can take the first one whole, but no more after it
         link.send({"type": "send", "text": "x" * 2**24})
-    ours, theirs = link._current._connection.socket, page.socket.socket
-    # Some of it has come, and the system takes no more of it.
-    waiting.until(lambda: select.select([theirs], [], [], 0)[0] and not select.select([], [ours], [], 0)[1], SOON, "the message does not hang, which nothing tells")
+    theirs = page.socket.socket
+    # Some of it has come, and the system takes no more of it. On a busy computer the overlay can have given up by then.
+    waiting.until(lambda: ours.fileno() < 0 or select.select([theirs], [], [], 0)[0] and not select.select([], [ours], [], 0)[1], SOON, "the message does not hang, which nothing tells")
     return link, page
 
 
@@ -568,11 +655,8 @@ def test_a_page_that_reads_nothing_more_is_gone_in_time(links, more):
 
 def test_the_overlay_ends_in_time_while_a_page_reads_nothing(links):
     link, page = hanging(links)
-    closing = threading.Thread(target=link.close, daemon=True)
     try:
-        closing.start()
-        closing.join(SOON)
-        assert not closing.is_alive() and not link._open
+        assert ends(link)
     finally:
         released(page)
 
