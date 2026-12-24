@@ -56,6 +56,9 @@ class Observation:
     reason: CaptureReason | None
     again: bool = False  # the same picture as the last one, sent again by its sender: no new look at the game (design 7.2)
     parts: Parts | None = None  # how the picture was made, when it was sent as differences (design 5.5); None for one sent as it is
+    # What the browser shared when the picture came, in its own word: "window", "monitor" (a whole screen) or "browser" (a tab). None when it said
+    # nothing, or the picture comes from no browser. The view's `share` tells displays (docs/displays.md).
+    surface: str | None = None
 
 
 class Stopped(Protocol):
@@ -67,10 +70,6 @@ class FrameInput(ABC):
     # Development plugin shows only the collection tasks for it (docs/recordings.md, "Collection tasks"), and the engine reads
     # them with that computer's letters (design section 9).
     pictures_from: str | None = None
-    # What the browser shares, in its own word: "window", "monitor" (a whole screen) or "browser" (a tab). None when it said nothing, or the
-    # pictures come from no browser. A program that hands pictures over sets it before the first picture of a share; the view's `share` tells
-    # displays (docs/displays.md).
-    surface: str | None = None
     # How many pictures a second this input takes itself while the player chose nothing, or None when something else sets the pace: a
     # program that hands pictures over, or a recording. Only with a number does a host have the setting `pictures_per_second`.
     usual_rate: int | None = None
@@ -201,6 +200,9 @@ class PushInput(FrameInput):
     A class built on this one may name its computer itself (`pictures_from = "windows"`): its objects start with that name."""
 
     _from: str | None = None  # the computer named, by the class or by the program
+    # What the browser shares now (`Observation.surface`). The program sets it before it hands over the first picture of a share, and each picture
+    # keeps the one it came with: those of the share before may still be waiting.
+    surface: str | None = None
 
     def __init_subclass__(cls, **others: Any) -> None:
         """A name the class gives would replace the property, and its check with it: keep the name, and put the property back."""
@@ -218,7 +220,7 @@ class PushInput(FrameInput):
         if pictures_from is not None:
             self.pictures_from = pictures_from
         self._clock = clock
-        self._waiting: queue.Queue[tuple[float, np.ndarray, int, Parts | None]] = queue.Queue(most_waiting)
+        self._waiting: queue.Queue[tuple[float, np.ndarray, int, Parts | None, str | None]] = queue.Queue(most_waiting)
         # Which picture each one shows: its own number, or for one sent again the number of the picture it repeats. A picture
         # sent again is no new look only when the engine took that very picture (`next`); one that replaced or overtook it
         # before the engine read it is new to the engine.
@@ -251,7 +253,7 @@ class PushInput(FrameInput):
         picture was made, when it was sent as differences (`leafpeek.frames.parts.Held`). ValueError for a picture it refuses."""
         with self._lock:
             self._arrived += 1
-            number, now = self._arrived, self._clock()  # unpacking takes longer for some than for others
+            number, now, surface = self._arrived, self._clock(), self.surface  # unpacking takes longer for some than for others
             last = next(reversed(self._unpacking.values()), self._shown)
             shown = self._unpacking[number] = last if again and last else number
         try:
@@ -274,7 +276,7 @@ class PushInput(FrameInput):
                     self._waiting.get_nowait()
                 except queue.Empty:  # the engine took it just now
                     pass
-            self._waiting.put_nowait((now, pixels, shown, parts))  # nobody else adds any
+            self._waiting.put_nowait((now, pixels, shown, parts, surface))  # nobody else adds any
         return pixels
 
     def next(self, stopped: Stopped) -> Observation | None:
@@ -290,7 +292,7 @@ class PushInput(FrameInput):
     def _one(self, wait: float) -> Observation | None:
         """The picture that waits, or the one that comes within `wait` seconds; else, once pictures stopped, that they did; else None."""
         try:
-            at, pixels, shown, parts = self._waiting.get(timeout=wait) if wait else self._waiting.get_nowait()
+            at, pixels, shown, parts, surface = self._waiting.get(timeout=wait) if wait else self._waiting.get_nowait()
         except queue.Empty:
             now = self._clock()
             self._last = now if self._last is None else self._last
@@ -303,7 +305,7 @@ class PushInput(FrameInput):
         if self._window is None or (self._window.drawing.width, self._window.drawing.height) != (width, height):
             self._window = GameWindow(0, "", "", Rect(0, 0, width, height), Size(width, height))
         again, self._read = shown == self._read, shown
-        return Observation(at, self._window, pixels, None, again, parts)
+        return Observation(at, self._window, pixels, None, again, parts, surface)
 
 
 def observations(source: FrameInput, stopped: Stopped | None = None) -> Iterator[Observation]:

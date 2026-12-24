@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -57,13 +57,21 @@ class KeptPicture:
     values: Mapping[str, Accepted]  # the accepted values made at the same moment
 
 
+@dataclass(frozen=True)
+class Looked:
+    """Where the readers looked, and in what kind of picture: all of one picture, so that no display lays its areas on another's place."""
+
+    areas: Mapping[str, ReadArea] = field(default_factory=lambda: MappingProxyType({}))  # empty when the last observation had no picture
+    picture: tuple[int, int] | None = None  # the width and height of the last picture; None before the first
+    surface: str | None = None  # the last picture's (`Observation.surface`)
+
+
 class StateView:
     """The current values, for any thread."""
 
     def __init__(self) -> None:
         self._values: Mapping[str, Accepted] = MappingProxyType({})
-        self._areas: Mapping[str, ReadArea] = MappingProxyType({})
-        self.picture: tuple[int, int] | None = None  # the width and height of the last picture
+        self._looked = Looked()  # replaced whole, never changed in place: read it once for things that must be of one picture
         self.reading: ReadingStatus = WAITING  # how reading goes; replaced whole, never changed in place
         # When the newest picture was taken, on the clock of the values' `read_at`: a value whose `read_at` is at or after it was
         # accepted from that picture. None before the first picture and once `reading` says that no picture arrives. Read it before
@@ -78,7 +86,12 @@ class StateView:
 
     def areas(self) -> Mapping[str, ReadArea]:
         """Where each reader looked in the last picture. Empty when there was none."""
-        return self._areas
+        return self._looked.areas
+
+    @property
+    def picture(self) -> tuple[int, int] | None:
+        """The width and height of the last picture."""
+        return self._looked.picture
 
 
 class Engine:
@@ -214,7 +227,7 @@ class Engine:
             events = self._game.observe(seen.time, seen.window, readings, again=seen.again, unseen=frozenset(unseen))
             if seen.parts is not None and seen.parts.places is not None:  # a panel that was not looked for is still where it was
                 unnamed = {reader.name for extension in self._extensions for reader in extension.readers if reader.panel not in seen.parts.places}
-                shown = {name: area for name, area in self.state._areas.items() if name in unnamed} | areas
+                shown = {name: area for name, area in self.state.areas().items() if name in unnamed} | areas
             if self._asking is not None:
                 self._asking.seen(seen.time, (seen.pixels.shape[1], seen.pixels.shape[0]), seen.parts, areas, self._panel_of, lost)
         events += self._explain(seen)
@@ -223,10 +236,11 @@ class Engine:
         new += self._learn(lambda learner: learner.gained(events)) or []
         self._learn(lambda learner: learner.seen.save())
         events += [self._game.make("new_item", seen.time, False, item) for item in new]
-        self.state._values, self.state._areas = self._game.snapshot(), MappingProxyType(shown)
+        self.state._values, shown = self._game.snapshot(), MappingProxyType(shown)
+        self.state._looked = (replace(self.state._looked, areas=shown) if seen.pixels is None else
+                             Looked(shown, (seen.pixels.shape[1], seen.pixels.shape[0]), seen.surface))
         self.state.reading = self._reading_after(seen)
         if seen.pixels is not None:
-            self.state.picture = (seen.pixels.shape[1], seen.pixels.shape[0])
             self.state.picture_time = seen.time  # after the values, so that a reader never compares old values with a new time
             if not seen.again:
                 self.state.new_picture_time = seen.time

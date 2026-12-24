@@ -540,7 +540,7 @@ picture (`system_of` in `leafpeek/engine/inputs.py`: the end of "Google Chrome 1
 told them, `PushInput(pictures_from=...)`, which can change while it runs, or that it is not known. `leafpeek host-process` is told by the
 message `B`, with the share page's own text and the same rule (decided 2026-12-22; `docs/displays.md`).
 The Development plugin uses it to show only the collection tasks for that computer (12.5; decided 2026-12-12).
-Beside it, an input whose pictures come through a browser says what the browser shares, in the browser's own word (`surface`), which the view tells displays as `share` (12.8).
+Beside it, an input whose pictures come through a browser says what the browser shares, in the browser's own word (`surface`), with each picture, and the view tells displays that of the picture that was read last as `share` (12.8).
 
 **The frame stream** (**planned, not built**, milestone 4) uses exactly the entries of a recording (section 14.2): frames, capture failures, and window
 found or lost, each with its time from the capturing computer's clock. So anything that can be recorded can be

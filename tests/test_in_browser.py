@@ -20,6 +20,7 @@ from leafpeek.host import in_browser
 from leafpeek.host.in_browser import BrowserReader
 
 BAR = 56  # rows of a Mac's title bar on a Retina screen
+SMALL = np.zeros((48, 64, 3), np.uint8)  # a picture with nothing to read
 
 
 def rgba(pixels):
@@ -109,11 +110,24 @@ def test_each_share_says_its_kind(reader):
     assert kind() == {"surface": "unknown"}  # the fixture's page did not say
     for said, surface in (("window", "window"), ("monitor", "monitor"), ("browser", "browser"), ("application", "unknown")):
         reader.shared_from("Google Chrome 159 on Win32", said)
+        given(reader, SMALL)
         assert kind() == {"surface": surface}
     reader.shared_from("Google Chrome 159 on Win32", "window")
     assert json.loads(given(reader, shared())["view"])["share"] == {"surface": "window"}
     reader.shared_from("Google Chrome 159 on Win32")
+    given(reader, SMALL)
     assert kind() == {"surface": "unknown"}
+
+
+def test_a_new_share_has_its_kind_in_the_view_once_a_picture_of_it_is_read(reader):
+    """Until then the view still holds the areas of the share before it, which say nothing of where the game is in this one."""
+    reader.shared_from("Google Chrome 159 on Win32", "monitor")
+    before = json.loads(given(reader, shared())["view"])
+    reader.shared_from("Google Chrome 159 on Win32", "window")
+    reader.step()
+    view = reader.host.view()
+    assert view["areas"] == before["areas"] != {} and view["share"] == before["share"] == {"surface": "monitor"}
+    assert json.loads(given(reader, shared())["view"])["share"] == {"surface": "window"}
 
 
 def test_a_picture_that_is_too_large_is_refused_with_its_size_and_the_next_one_is_read(reader, monkeypatch):

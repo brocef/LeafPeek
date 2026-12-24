@@ -27,7 +27,7 @@ from test_web_page import refused_before_the_body, view_made_for
 from unopenable import close_folder
 from written_paths import names
 from leafpeek.engine.inputs import Observation, PushInput
-from leafpeek.engine.loop import FAILING, StateView
+from leafpeek.engine.loop import FAILING, Looked, StateView
 from leafpeek.engine.state import Accepted
 from leafpeek.extend import Reading
 from leafpeek.desktop import Target
@@ -788,6 +788,7 @@ class _State:
     def __init__(self, areas, values=None, picture=(1366, 768), picture_time=None):
         self._areas, self._values, self.picture, self.picture_time = areas, values or {}, picture, picture_time
         self.new_picture_time = picture_time
+        self._looked = Looked(areas, picture)
         self.reading = WAITING
 
     def areas(self):
@@ -867,16 +868,72 @@ def test_the_view_says_what_kind_of_share_its_pictures_come_from(tmp_path, caplo
     caplog.set_level(logging.INFO)
     host = leafpeek.Host(frames := PushInput(), tmp_path, browser=True)
     frames.surface = said
-    assert host.view()["share"] == {"surface": surface} and "the browser" not in caplog.text
-    host.engine.process(Observation(0.0, GameWindow(0, "", "", Rect(0, 0, 64, 48), Size(64, 48)), np.zeros((48, 64, 3), np.uint8), None))
+    assert host.view()["share"] == {"surface": "unknown"} and "the browser" not in caplog.text
+    _reads(host, frames)
     assert host.view()["share"] == host.view()["share"] == {"surface": surface}
     assert [r.getMessage() for r in caplog.records if r.getMessage().startswith("the browser")] == ([line] if line else [])
+
+
+def _reads(host, frames, width=64):
+    """One picture is handed over, and the engine reads it."""
+    frames.submit(np.zeros((48, width, 3), np.uint8))
+    host.engine.process(frames.poll())
 
 
 def test_pictures_that_come_from_no_browser_are_no_share(tmp_path):
     host = leafpeek.Host(frames := PushInput(), tmp_path)
     frames.surface = "window"
+    _reads(host, frames)
     assert host.view()["share"] is None
+
+
+def test_the_kind_of_share_is_that_of_the_picture_that_was_read(tmp_path):
+    """A share of a screen, then of the game's window at the same size: until a picture of the window is read, the areas are still the screen's."""
+    host = leafpeek.Host(frames := PushInput(), tmp_path, browser=True)
+    kind = lambda: host.view()["share"]["surface"]  # noqa: E731
+    frames.surface = "monitor"
+    _reads(host, frames)
+    frames.submit(np.zeros((48, 64, 3), np.uint8))  # a last one of the screen, which still waits when the next share begins
+    frames.surface = "window"
+    assert kind() == "monitor"
+    host.engine.process(frames.poll())
+    assert kind() == "monitor"
+    frames.submit(np.zeros((48, 64, 3), np.uint8))
+    assert kind() == "monitor"
+    host.engine.process(frames.poll())
+    assert kind() == "window"
+    host.engine.process(Observation(9.0, None, None, CaptureReason.STREAM_LOST))  # the view's `picture` is still the last one's
+    assert kind() == "window"
+
+
+def test_a_picture_read_while_a_view_is_made_is_not_half_in_it(tmp_path, monkeypatch):
+    """The engine reads on a thread of its own: a view holds the size and the kind of one picture, the one that its areas come from."""
+    host = leafpeek.Host(frames := PushInput(), tmp_path, browser=True)
+    frames.surface = "monitor"
+    _reads(host, frames, 64)
+    frames.surface, usual = "window", host._minimap_right
+
+    def and_then_one_is_read(areas):
+        _reads(host, frames, 80)
+        return usual(areas)
+
+    monkeypatch.setattr(host, "_minimap_right", and_then_one_is_read)
+    view = host.view()
+    assert (view["picture"], view["share"]) == ((64, 48), {"surface": "monitor"})
+    monkeypatch.undo()
+    assert (host.view()["picture"], host.view()["share"]) == ((80, 48), {"surface": "window"})
+
+
+def test_only_a_few_unknown_kinds_of_share_are_logged_and_kept(tmp_path, caplog):
+    """A page can say another one with each picture."""
+    caplog.set_level(logging.INFO)
+    host = leafpeek.Host(frames := PushInput(), tmp_path, browser=True)
+    for i in range(20):
+        frames.surface = f"kind {i}"
+        _reads(host, frames)
+        assert host.view()["share"] == {"surface": "unknown"}
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("the browser shares something")]
+    assert len(lines) == len(host._odd_surfaces) == 5 and lines[0].endswith("'kind 0'")
 
 
 def test_the_view_says_which_plugins_have_a_page_of_their_own(tmp_path):

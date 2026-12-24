@@ -1108,14 +1108,14 @@ def test_the_reader_says_which_system_each_picture_comes_from(share):
 
 
 def test_the_reader_says_what_kind_of_share_each_picture_comes_from(share):
-    """"The game's place", criterion 1, for `browser-app`: set before the picture reaches `next()`."""
+    """"The game's place", criterion 1, for `browser-app`: each picture has its own, also one that is read after the next share began."""
     frames = SharedInput(share.address)
-    assert frames.surface is None
     frames.open()
     try:
         for shade, about, surface in ((1, {"surface": "window"}, "window"), (2, {"surface": "monitor"}, "monitor"), (3, {}, None)):
             assert post(share, picture(shade), about) == 204
-            assert int(within(frames).pixels[0, 0, 0]) == shade and frames.surface == surface
+            seen = within(frames)
+            assert int(seen.pixels[0, 0, 0]) == shade and seen.surface == surface
     finally:
         frames.close()
 

@@ -58,7 +58,7 @@ class BrowserReader:
 
     def shared_from(self, browser: str, surface: str | None = None) -> None:
         """A share begins. `browser` is what the page says of its browser, ending with its system, whose letters the game then has. `surface`
-        is the kind of share in the browser's word (`FrameInput.surface`)."""
+        is the kind of share in the browser's word (`PushInput.surface`)."""
         self._last, self._frames.pictures_from, self._frames.surface = None, system_of(browser), surface
 
     def picture(self, pixels: Any, width: int, height: int) -> str:

@@ -230,7 +230,7 @@ class SharedInput(FrameInput):
     read the share: the first time, again when the reason changes, and once when it reads again (`why`); and which system the
     browser runs on, at the first picture and whenever it changes. A share that refuses it (`REFUSED`) is not asked again until the
     input is opened again, since the same address would be refused again. `pictures_from` is that system for the newest picture
-    handed on (`system_of`), so that `font_set: auto` reads it with that system's letters, and `surface` is its kind of share."""
+    handed on (`system_of`), so that `font_set: auto` reads it with that system's letters. Each picture has its kind of share (`Observation.surface`)."""
 
     retry = 1.0  # seconds to wait after a question that failed
 
@@ -310,7 +310,7 @@ class SharedInput(FrameInput):
                     raise ValueError("this is not a picture that can be read")
                 system = system_of(about.get("browser"))
                 self._from = system  # before the picture is handed on: it is read with its own system's letters
-                self.surface = about.get("surface")
+                self._frames.surface = about.get("surface")
                 # Sent again, and the very picture handed on last. A picture this reader skipped may lie between, so the
                 # page's mark alone is not enough; when in doubt it counts as new. Whether the engine read the picture it
                 # repeats is for PushInput to tell.
