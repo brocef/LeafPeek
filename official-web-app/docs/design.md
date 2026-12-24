@@ -95,8 +95,9 @@ Decided by the owner on 2026-12-22: the player's browser reads the game. LeafPee
 - **Another tab says so, and its button is "Use it here".** `Sharing.watch()` looks when the page is drawn, and again whenever a reader of this browser gets the lock. "Share the game" comes back by itself when the lock is free. It looks once more when the player comes back to the page, and 3 seconds after a reader of its own failed: what another tab said meanwhile can be lost.
 - **"Use it here" opens the chooser at once,** since each tab needs a share of its own, and loads a reader meanwhile. The other tab notices nothing before a window was chosen. A closed chooser ends that reader, and so does a share that ends before the reader has the lock: it must not get the data later, without a window.
 - **The other tab saves and lets go by itself** (the repository's `docs/design.md`, 12.5), and then says that LeafPeek runs in another tab now. Until that save is confirmed the browser asks before that tab is closed.
-- **When it cannot save, it keeps its data, the lock and the last values,** and shows why, with "Try again" and "Go on there without saving". This tab says after 10 seconds that the other one does not answer. It sends the player there first, and only then says to close it, since closing it loses what could not be saved.
+- **When it cannot save, it keeps its data, the lock and the last values,** and shows why, with "Try again" and "End it here without saving". It does not know whether the tab that asked is still there, so its words are true in both cases. The tab that asked says after 10 seconds that the other one does not answer. It sends the player there first, and only then says to close it, since closing it loses what could not be saved.
   It goes on by itself once the lock is free.
+- **When the tab that asked is gone,** or its share has ended, the one that let go says that LeafPeek does not run there now, beside "Share the game". It says so until it has a reader again.
 - **Two presses in the same moment:** the browser gives the lock to one. The other one's reader says so after 5 seconds, and ends with its share. It has loaded nothing until then.
 - **The part** (`shared/part.ts`) is a checksum of the player's id at Discord, or of the name where one signs in with a name. A deleted account that is made anew has the same part. The id is taken from the identity that Supabase holds, since the player can change what stands in `user_metadata`.
 
@@ -110,7 +111,8 @@ Decided by the owner on 2026-12-22: the player's browser reads the game. LeafPee
 **Leaving,** by the button "Sign out", or because the account changed or was signed out elsewhere:
 
 - **At once the pages draw nothing of the game any more.** The reader saves for the last time (`finish()`), and then the page goes. That takes well under a second.
-- **After 10 seconds without an answer, or when the save failed,** the page offers "Leave without saving", and after a failure "Try again". Nothing ends a reader without that press. A page that was covered for another account is shown for it, without anything of the game, and a page that asks is not covered.
+- **After 10 seconds without an answer, or when the save failed,** the page offers "Leave without saving", and after a failure "Try again". Nothing ends a reader without that press. A page that was covered for another account is shown for it, without anything of the game, and a page that asks is not covered (`mustBeSeen` in `sharing.ts`).
+  A page that hands over to another tab still draws the last values, so it is covered like any other, also while it asks.
 - **The browser asks before the page is closed or loaded again only while something is not kept.** Otherwise that costs seconds, and a question each time teaches players to press it away. The page listens only then, since a listener that always stands keeps browsers
   from storing the page.
 - Reading needs neither the server nor the database once the page is open, and it goes on when the site has a new version.
