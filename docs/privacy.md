@@ -19,7 +19,7 @@ each way to run LeafPeek.
 | **Where the pictures go** | Nowhere. Some are saved on your computer (below) | Nowhere. None is saved | To the server |
 | **What is kept of your game** | Settings, sessions, shop visits with the sellers' names, some recordings and pictures, logs: on your computer | Settings, sessions, and shop visits with the sellers' names: in your browser | What whoever runs it chooses |
 | **What is kept of you** | Nothing elsewhere | On the site: your Discord identity, your sign-ins, your reports, and requests in logs | What whoever runs it chooses |
-| **Who can see it** | Whoever can use your computer | In your browser: whoever can use that browser. On the site: whoever runs it, and in part the companies that run it for them | Whoever runs it |
+| **Who can see it** | Whoever can use your computer | In your browser: whoever can use that browser. On the site: whoever runs it, in part the companies that run it for them, and for problems that you report an AI assistant from Anthropic | Whoever runs it |
 
 ## On your own computer
 
@@ -66,6 +66,8 @@ chooser, and the page reads it there.
 - **Two companies run the site,** Vercel and Supabase, and both keep logs of the requests that reach them: the time, the page, your internet address and your browser. Supabase also logs your account's number and
   your Discord username when you sign in or out, and about once an hour while you use LeafPeek. So the logs show when you had it open.
 - **How long the logs last:** we can look at them for about a day. How long the companies keep them for themselves, we do not know.
+- **An AI assistant from Anthropic may read the problems that you report,** to help find the fault: your words, the details that went with them, and when you sent them. So Anthropic receives them. It gets
+  nothing else of your account, no idea that you suggest, and no problem that was sent before the site said so.
 - **Discord learns** that you sign in to LeafPeek, and when.
 - **Something can stay a little longer:** if you break off a sign-in half-way, a note of it, with passes from Discord, stays for about a day, and if you only delete your cookies, the entry for that browser stays until you sign out everywhere.
 - **It asks for no e-mail address** and has no password, no advertising and no visitor statistics.

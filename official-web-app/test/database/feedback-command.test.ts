@@ -47,6 +47,20 @@ it("lists what is new, oldest first, and says how many there are; --all shows th
   for (const output of [said, await run("--all"), await run("show", first)]) expect(output).not.toContain(account);
 });
 
+it("says of each whether an AI assistant may read it, and --for-assistant lists only those: new problems whose form said so", async () => {
+  const said = { ai_may_read: true };
+  const [old, marked, idea, done] = [await sent("under the old notice"), await sent("under the new one", "problem", said), await sent("an idea", "idea", said), await sent("done", "problem", said)];
+  await run("set", "done", done);
+  const headings = async (...words: string[]) => (await run(...words)).split("\n").filter((line) => /^[0-9a-f]{8}-/.test(line)).map((line) => [line.slice(0, 36), line.split("  ").at(-1)]);
+  const [may, not] = ["an AI assistant may read it", "NOT for an AI assistant"];
+  expect(await headings("--all")).toEqual([[old, not], [marked, may], [idea, not], [done, may]]);
+  expect(await headings("--for-assistant")).toEqual([[marked, may]]);
+  expect(await run("--for-assistant")).not.toMatch(/old notice|an idea/);
+  expect(await headings("show", old)).toEqual([[old, not]]);
+  await run("set", "done", marked);
+  expect(await run("--for-assistant")).toBe("Nothing is new that an AI assistant may read. In all there are 4.");
+});
+
 it("shows one with its details", async () => {
   const id = await sent("It broke", "problem", { site: "abc", places: ["builtin/shop.py:120"] });
   expect(await run("show", id)).toMatch(new RegExp(`stranger[\\s\\S]*${id}  problem [\\s\\S]*\\| It broke\\n\\nIts details:\\n\\| \\{\\n[\\s\\S]*\\|  +"builtin/shop\\.py:120"`));
@@ -57,7 +71,7 @@ it("sets a state, and what it led to; the same state again leaves its time", asy
   const [before] = await rows();
   await run("set", "new", id);
   expect(await rows()).toEqual([before]);
-  expect(await run("set", "planned", id, "--for", "2026-12-23-an-item")).toMatch(/planned since .* {2}for 2026-12-23-an-item$/);
+  expect(await run("set", "planned", id, "--for", "2026-12-23-an-item")).toMatch(/planned since .* {2}for 2026-12-23-an-item {2}NOT for an AI assistant$/);
   expect(await rows()).toMatchObject([{ state: "planned", led_to: "2026-12-23-an-item" }]);
 });
 

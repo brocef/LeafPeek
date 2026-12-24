@@ -16,7 +16,7 @@ It is an unofficial fan project, not made or endorsed by Nexon ([Disclaimer](#di
   inside the page, compiled to WebAssembly, a form of program that browsers can run. No picture of the game is sent to the
   site, and nothing that is read from it, except the details that go along when you report a problem.
 - **What that site does keep:** who you are at Discord, your sign-ins and your reports. The companies that run it for
-  LeafPeek log the requests that reach them.
+  LeafPeek log the requests that reach them. An AI assistant from Anthropic may read the problems that you report.
 
 On a server that somebody else runs, the pictures go to that server. [docs/privacy.md](docs/privacy.md) says for each way to run
 LeafPeek what is read, what is kept, where, and who can see it.

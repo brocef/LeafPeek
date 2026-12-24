@@ -75,7 +75,7 @@ describe("says who runs the app", () => {
     const { text, html } = await server.visitor().go("/privacy");
     expect(text).toContain("This copy of LeafPeek is not run by LeafPeek's makers.");
     expect(html).toContain(`<a href="mailto:${CONTACT}">${CONTACT}</a>`);
-    expect(text).not.toMatch(/Oregon|Vercel|Supabase|hobby|leafpeek\.app/);
+    expect(text).not.toMatch(/Oregon|Vercel|Supabase|Anthropic|hobby|leafpeek\.app/);
   });
 
   it("on a copy without an address to write to", async () => {
@@ -89,6 +89,19 @@ describe("says who runs the app", () => {
     const { text, html } = await official.visitor().go("/privacy");
     for (const title of ["In short", "What we keep about your account", "Where, and who can see it", "Logs", "In your browser", "How to delete it", "Questions"]) expect(text, title).toContain(`\n${title}\n`);
     expect(text).not.toContain("This copy");
+    // The AI assistant is named before "nobody else", and what was sent under the notice before is left out.
+    expect(text.replace(/\s+/g, " ")).toMatch(/An AI assistant from Anthropic may read the problems that you report.* What was sent before has none, and we do not give it to the assistant\. We give it to nobody else, unless a law forces us to\./);
+    expect(html).toContain('<a href="https://www.anthropic.com/legal/privacy">');
     expect(html).toContain('Write to <a href="https://example.org/contact">https://example.org/contact</a> or <a href="mailto:support@example.org">support@example.org</a>'); // scripts/site/ask.ts looks for it
+  });
+
+  // The form says of the AI assistant what the notice says, so its page has to know the same (shared/feedback.ts, `official`).
+  it("to the page with the form too", async () => {
+    await using official = await Server.start(database.address, { LEAFPEEK_ADDRESS: SITE });
+    const [player, there] = [server.visitor(), official.visitor()];
+    await player.signIn(server.discord);
+    for (const [name, value] of player.cookies) there.cookies.set(name, value);
+    expect((await player.go("/")).html).toContain('\\"official\\":false');
+    expect((await there.go("/")).html).toContain('\\"official\\":true');
   });
 });

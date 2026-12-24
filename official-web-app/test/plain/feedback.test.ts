@@ -12,7 +12,7 @@ const TIME = "2026-12-08 14:03:12.345 -0500";
 const PACKAGE = "/lib/python3.13/site-packages/leafpeek";
 
 const SOURCE: Source = {
-  site: "0123456789ab", reader: "0.1.0-a6256a30318b", browser: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/143.0.0.0", stage: "reading", trouble: null,
+  official: true, site: "0123456789ab", reader: "0.1.0-a6256a30318b", browser: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/143.0.0.0", stage: "reading", trouble: null,
   view: {
     picture: [1920, 1080], scale: 1, status_bar: 1056, areas: { exp_text: [899, 1044, 106, 12], minimap: [0, 0, 200, 150] }, minimap_right: 200,
     notices: [{ text: `${MARKER} is not read`, tone: "warning" }], notice: MARKER, settings: { log_level: MARKER, font_set: "windows", pictures_per_second: 4, dark: true },
@@ -40,7 +40,7 @@ const SOURCE: Source = {
 };
 
 const DETAILS = {
-  format: 1, site: "0123456789ab", reader: "0.1.0-a6256a30318b", browser: SOURCE.browser, stage: "reading",
+  format: 1, ai_may_read: true, site: "0123456789ab", reader: "0.1.0-a6256a30318b", browser: SOURCE.browser, stage: "reading",
   picture: [1920, 1080], scale: 1, status_bar: 1056, areas: { exp_text: [899, 1044, 106, 12], minimap: [0, 0, 200, 150] },
   reading: { state: "no_picture", reason: "minimized", per_second: 4 },
   look: { width: 1922, height: 1112, took: 41.27, per_second: 3.98, slow: "fewer", not_read: true },
@@ -85,7 +85,12 @@ describe("the details of a problem", () => {
 
   it("are there before the reader has said anything", () => {
     const { site, browser } = SOURCE;
-    expect(json(detailsOf({ ...SOURCE, reader: null, stage: "before", trouble: "no window", view: null, look: null, lines: [] }))).toEqual({ format: 1, site, browser, stage: "before", trouble: "no window" });
+    expect(json(detailsOf({ ...SOURCE, reader: null, stage: "before", trouble: "no window", view: null, look: null, lines: [] }))).toEqual({ format: 1, ai_may_read: true, site, browser, stage: "before", trouble: "no window" });
+  });
+
+  it("say that an AI assistant may read it only from a page of the official site, whose form says so", () => {
+    expect(detailsOf({ ...SOURCE, official: false })).not.toHaveProperty("ai_may_read");
+    for (const other of [undefined, false, "true", 1, {}]) expect(readDetails({ ai_may_read: other }), String(other)).toEqual({ format: 1 });
   });
 
   it("come out of the server's check as they were made", () => {
@@ -122,7 +127,7 @@ describe("the details of a problem", () => {
     const long = (index: number) => `engine.${String(index).padStart(33, "x")}`;
     const all = (count: number, value: unknown) => Object.fromEntries(Array.from({ length: count }, (_, index) => [long(index), value]));
     const largest = {
-      site: "a".repeat(40), reader: "a".repeat(40), browser: "\u{1F341}".repeat(300), stage: "checking", trouble: "ended before Start", picture: [-9999999, -9999999], scale: -99999999.123, status_bar: -9999999,
+      ai_may_read: true, site: "a".repeat(40), reader: "a".repeat(40), browser: "\u{1F341}".repeat(300), stage: "checking", trouble: "ended before Start", picture: [-9999999, -9999999], scale: -99999999.123, status_bar: -9999999,
       areas: all(40, [-9999999, -9999999, -9999999, -9999999]), reading: { state: "no_picture", reason: "permission_missing", per_second: -99999999.123 },
       look: { width: -9999999, height: -9999999, took: -99999999.123, per_second: -99999999.123, slow: "too slow", not_read: false },
       values: { ...Object.fromEntries(["level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max"].map((name) => [name, { value: -99999999.123, age: -9999999 }])), job: { value: "Dragon Knight", age: -9999999 }, map: { value: "\u{1F341}".repeat(80), age: -9999999 } },
